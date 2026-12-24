@@ -13,7 +13,7 @@ Die Suite automatisiert die risikoreichsten Punkte aus
 `docs/smoke-checklist.md` gegen einen lokalen Server. LLM-Aufrufe und Login
 sind gemockt; sämtliche serverseitigen Datenzugriffe gehen ausschließlich an
 den lokalen Firestore-Emulator mit der fest allowgelisteten Demo-Projekt-ID
-`demo-consensio-e2e`.
+`demo-consensio-e2e` (mit `-w<N>` je weiterem Prozess).
 
 ## Einmaliges Setup
 
@@ -39,6 +39,11 @@ Emulator-Lebenszyklus und Wiederherstellung der Shell-Umgebung:
 ```powershell
 .\dev.ps1 check browser
 ```
+
+Ab zwei Dateien laufen mehrere Prozesse nebeneinander, jeder mit eigenem
+Demo-Projekt und eigenen Ports (`tests/e2e_worker.py`: Projekt
+`demo-consensio-e2e-w<N>`, Port + 100 je Prozess). Eine neue Fixture mit Server
+oder Firestore-Client nimmt `PROJECT_ID`, `PROJECT_ENV` und `port()` von dort.
 
 Optional grenzt `-TestPath tests/e2e/<datei>.py` die Suite ein, mehrere Dateien
 durch Komma getrennt. Welche Dateien zu einer Änderung gehören, nennt

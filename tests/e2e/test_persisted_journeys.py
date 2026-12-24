@@ -131,6 +131,8 @@ class Journey:
 
     def run(self, question):
         self.page.fill('#questionInput', question)
+        # Two sends within 450 ms count as a double click (run-registry.js claimStartAction).
+        self.page.wait_for_function('() => window.App.runRegistry.list().every(r => Date.now() - r.startedAt > 450)')
         self.page.click('#sendButton')
         self.page.wait_for_function('q => window.App.runRegistry.list().some(r => r.question === q && r.status === "succeeded")', arg=question, timeout=60000)
         self.page.wait_for_function('q => window.App.runRegistry.list().some(r => r.question === q && r.persistence?.status === "saved")', arg=question, timeout=30000)

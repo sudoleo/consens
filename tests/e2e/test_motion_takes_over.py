@@ -109,6 +109,8 @@ def test_the_activity_page_turns_round_and_follows_the_finger(app):
 def profile(page):
     tap(page, "profile")
     state(page, "profile")
+    # The tab is marked before the code of Settings is there.
+    page.wait_for_function("() => systemPromptModal.open")
     page.evaluate("settled(systemPromptModal)")
     # A section asked for together with Settings is there at once
     # (settings-phone.js follow); later it slides in.

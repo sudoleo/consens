@@ -120,9 +120,9 @@ Vendorassets geladen. Die Browserfixtures ersetzen das Firebase-SDK.
 
 Der Befehl führt die Tests aus, die zu den geänderten Dateien gehören, und ist
 die Prüfung vor jedem Push. Die vollständigen Suiten gehören der CI, die sie
-bei jedem Push ausführt. Lokal brauchen sie auf dem Mac rund 4 min (Backend
-3:37 min in einem einzigen Prozess, Frontend 24 s) und bremsen jede Session
-daneben.
+bei jedem Push ausführt. Lokal brauchen sie auf dem Mac rund 2 min (Backend
+50 s in acht Prozessen und 45 s für die Zeitmessungen danach, Frontend 25 s)
+und belegen dabei die meisten Kerne.
 
 Verglichen wird mit `origin/main`, so wie der Checkout es zuletzt geholt hat:
 die Commits, die dort fehlen, dazu Index, Arbeitsverzeichnis und neue Dateien.
@@ -172,9 +172,12 @@ ihrer Dateien (`Info.plist`, `Contents.json`) wählen keine Web-Tests, und
 `ALWAYS` läuft für eine Änderung nur an der App nicht.
 
 Das Programm für eigene Abos (`connect/`) prüft `npm run test:connect` (`node
---test`, rund 6 s): `check changed` startet es ganz bei Änderungen an `connect/`,
+--test`, rund 45 s): `check changed` startet es ganz bei Änderungen an `connect/`,
 `static/connect/`, `tests/connect/` oder `scripts/build_connect.mjs`, die CI im Job
-`frontend` immer. Es läuft nur mit nachgestellten Anbietern, Servern und Schlüsseln
+`connect` immer. Die Dateien laufen nebeneinander, die längste bestimmt die Dauer: eine, die
+weit über die anderen hinauswächst, wird geteilt (`browser*.test.mjs`).
+`tests/connect/no_fsync.mjs` schaltet `fsync` ab, das nur gegen einen Stromausfall schützt und
+auf dem Mac ein Drittel der Zeit kostete. Es läuft nur mit nachgestellten Anbietern, Servern und Schlüsseln
 und richtet keinen Dienst ein. Schlägt der erste Test fehl, hilft `npm run
 build:connect`. Unter Windows entfallen die Tests, die eine Shell brauchen.
 
@@ -328,9 +331,27 @@ Danach stellt das Skript Arbeitsverzeichnis und alle von ihm geänderten
 Umgebungsvariablen wieder her, auch bei Fehlern. Fehlercodes der aufgerufenen
 Werkzeuge werden weitergegeben; fehlende Voraussetzungen liefern Exit-Code 1.
 
+### Mehrere Prozesse
+
+`check backend` startet bis zu acht Prozesse (zwei Drittel der Kerne), `check
+browser` ab zwei Dateien bis zu sechs (die Hälfte der Kerne), beide über
+`pytest-xdist` mit `--dist loadfile`: Eine Datei bleibt ganz in einem Prozess.
+Tests mit dem Marker `tempo` messen Zeit und laufen danach allein.
+
+Die Browser-Prozesse teilen sich einen Firestore-Emulator, aber keine Daten:
+`tests/e2e_worker.py` gibt jedem ein eigenes Demo-Projekt
+(`demo-consensio-e2e-w<N>`) und verschiebt jeden festen Port um 100 je Prozess.
+Neue Fixtures nehmen Projekt und Port von dort. Die ganze Browser-Suite dauert
+so auf dem Mac rund 11 min.
+
+Neben anderen Prozessen ist ein Browser langsamer als allein. Ein Test wartet
+deshalb auf den Zustand, den er braucht, nicht auf eine Zeit: auf den offenen
+Dialog, auf das Ende einer Bewegung, auf die 450 ms, in denen ein zweites
+Senden als Doppelklick gilt.
+
 ### Warteschlange für Browser- und Rules-Läufe
 
-Emulatorport (`firebase.json`) und App-Testports 8031/8033 sind fest; mehrere
+Emulatorport (`firebase.json`) und App-Testports (8031/8033 und folgende) sind fest; mehrere
 Sessions auf demselben Rechner haben sich früher gegenseitig die Läufe
 abgebrochen („Port 8085 is not open“). `browser` und `rules` reihen sich deshalb
 vor dem Emulatorstart in eine rechnerweite Warteschlange ein: ein benannter
@@ -864,7 +885,7 @@ Prüfungen und bewusst angeforderte vollständige Regressionen:
 | Anlass | Prüfungen |
 |---|---|
 | Push auf `main`, PR geöffnet/aktualisiert/wieder geöffnet | Python und JavaScript/Build, `dependency-audit`; keine Browser-/Emulator- oder Windows-Suite |
-| Nachts um 02:17 UTC auf `main` (GitHub startet oft Stunden später) | `browser-and-rules` (in drei parallelen Jobs) und `dependency-audit` |
+| Nachts um 02:17 UTC auf `main` (GitHub startet oft Stunden später) | `browser-and-rules` (in sechs parallelen Jobs) und `dependency-audit` |
 | PR wechselt von Entwurf zu „Ready for review“ | Alle vier Testgruppen, einschließlich Chromium/Firestore/Clientregeln und Windows-Einstiegen, dazu `dependency-audit` |
 | „Run workflow“ → `quick` (Standard) | Python und JavaScript/Build, `dependency-audit` |
 | „Run workflow“ → einzelne Suite | Nur `backend`, `frontend`, `browser-and-rules`, `windows-entry-points`, `dependency-audit` oder `ios` |
@@ -877,10 +898,33 @@ Die iPhone-App prüft der Job `ios` auf einem macOS-Runner (`xcode-27`, Xcode
 er immer, nachts nie. Fehler stehen als Annotation am Lauf. Details in
 [ios-app.md](ios-app.md#prüfen).
 
-Der `backend`-Job verteilt die Suite mit `pytest-xdist` auf alle Kerne des
-Runners (`-n auto --dist loadfile`): jede Testdatei läuft ganz auf einem Worker,
-Modulzustand und Reihenfolge innerhalb einer Datei bleiben also wie bisher.
-Seriell dauerte der Job 11 min. Tests mit dem Marker `tempo` messen Zeit (wie lange
+**Aufteilung.** Jede Suite läuft in mehreren Jobs nebeneinander, damit ein Push
+in rund 3 min und ein `full`-Lauf in rund 12 min fertig ist:
+
+| Suite | Jobs | Aufteilung |
+|---|---|---|
+| `backend` | 2, je alle Kerne (`-n auto --dist loadfile`), dazu `backend-tempo` | `TEST_SHARD` |
+| `frontend` | 2 | `vitest --shard`; `build:check` im ersten |
+| `connect` | 2 | `node --test-shard` |
+| `browser-and-rules` | 6, je zwei Prozesse | `TEST_SHARD`; Clientregeln im ersten |
+| `ios` | `app` und `ui` | `check_ios.py --part` |
+
+`TEST_SHARD=<Teil>/<Anzahl>` liest `tests/conftest.py` und behält nur die
+Testdateien dieses Teils (`tests/shards.py`). Eine Datei bleibt ganz in einem
+Teil, die längsten gehen zuerst an den Teil mit der wenigsten Zeit. Die Dauer
+der langen Dateien steht in `tests/fixtures/file_seconds.json`, jede andere wird
+aus der Zahl ihrer Tests geschätzt; eine neue Datei braucht also keinen Eintrag.
+Laufen die Teile weit auseinander, misst dieser Aufruf aus den JUnit-Berichten
+eines CI-Laufs neu:
+
+```powershell
+venv\Scripts\python.exe tests/shards.py <Bericht.xml> [<weitere>]
+```
+
+Wird eine Suite zu langsam, bekommt ihre Matrix einen weiteren Eintrag; die
+Anzahl liest der Job selbst.
+
+Tests mit dem Marker `tempo` messen Zeit (wie lange
 der Server zu den Modellzeiten addiert) und schlugen neben drei ausgelasteten
 Workern fehl. Sie laufen deshalb gleichzeitig im eigenen Job `backend-tempo`
 (`-m tempo`), der `backend`-Job lässt sie aus (`-m "not tempo"`). Neue Tests, die
@@ -890,12 +934,6 @@ Ein Test, der eine Quelldatei unter `static/` ändert, ändert deshalb nie den
 Checkout, sondern die Kopie aus der Fixture `own_asset_tree`
 (`tests/asset_tree.py`): sonst liest ein anderer Worker die Datei halb
 geschrieben, und `test_dist_is_not_stale` meldet einen veralteten Build.
-`.\dev.ps1 check backend` läuft lokal weiter seriell; parallel lokal (belegt
-alle 4 Kerne, nur ohne laufende Peer-Sessions):
-
-```powershell
-$env:UNIT_TEST_MODE = "1"; venv\Scripts\python.exe -m pytest tests -q -n 4 --dist loadfile -m "not tempo"; Remove-Item Env:UNIT_TEST_MODE
-```
 
 Alle Jobs nehmen die Python-Version aus `.python-version`. `dependency-audit`
 prüft mit `pip-audit --strict` die voll gepinnte `requirements.txt` und die
@@ -911,14 +949,6 @@ Fehlgeschlagene Backend- und Browser-Tests stehen als Annotationen am Lauf
 Annotationen nicht, also ist ein roter Lauf aus der Fehler-Mail heraus lesbar.
 Die zweite Zeile nennt die Stelle im Test (`at tests/...py:<Zeile>`), auch wenn
 die Meldung selbst in Bibliotheks-Frames endet (abgelaufenes Playwright-Warten).
-`browser-and-rules` läuft in drei parallelen Jobs (Matrix `shard`), weil die
-Suite in einem Job nicht mehr ins Zeitlimit von 35 Minuten passte. Jeder Job
-setzt `E2E_SHARD=<Teil>/<Anzahl>`, und `tests/e2e/conftest.py` behält nur die
-Testdateien dieses Teils (`tests/e2e_shards.py`): Eine Datei bleibt ganz in
-einem Teil, die größten Dateien gehen zuerst an den Teil mit den wenigsten
-Tests. Jeder Job rechnet dieselbe Aufteilung selbst aus, es gibt keine Liste zu
-pflegen. Die Clientregeln laufen im ersten Teil. Wird ein Teil zu langsam, bekommt
-die Matrix einen weiteren Eintrag.
 Läuft die Browser-Suite ins Zeitlimit des Jobs, bricht GitHub sie ab, bevor
 pytest den JUnit-Bericht schreibt. Dafür protokolliert `tests/e2e/conftest.py`
 mit `E2E_PROGRESS_LOG` jeden Test schon während des Laufs; die Annotation nennt

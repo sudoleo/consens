@@ -138,23 +138,23 @@ Ein falscher Kommentar ist schlimmer als keiner.
   plus Arbeitsverzeichnis) die betroffenen Backend- und Frontend-Tests ab,
   führt nur diese aus und sagt, warum (Regeln und Messung unter „Vor dem
   Push“ in `docs/testing.md`). Die vollständigen Suiten gehören der CI, die
-  sie bei jedem Push ohnehin ausführt: Lokal dauern sie auf dem Mac rund 4 min
-  (Backend knapp 4 in einem einzigen Prozess, Frontend unter 1), während andere
-  Sessions arbeiten länger, und bremsen sie alle. Ganz laufen sie lokal nur,
-  wenn `check changed` es bei übergreifenden Änderungen selbst so entscheidet
+  sie bei jedem Push ohnehin ausführt: Lokal dauern sie auf dem Mac rund 2 min
+  und belegen dabei die meisten Kerne, das bremst andere Sessions. Ganz laufen
+  sie lokal nur, wenn `check changed` es bei übergreifenden Änderungen selbst so entscheidet
   (Abhängigkeiten,
   Python-Version, `conftest.py`, `dev.ps1`, eine Auswahl ab 40 % einer Suite).
   Browser-Tests startet der Befehl nicht: Er nennt die betroffenen Dateien
   und den fertigen Aufruf (`.\dev.ps1 check browser -TestPath
-  <Datei>,<Datei>`). Davon die Dateien zum geänderten Verhalten starten, meist
-  1–3. Die vollständige Browser-Suite (`tests/e2e`, unter Windows gemessen
-  ca. 6–12 s pro Fall, bei über 300 Fällen 1 Stunde und mehr; auf dem Mac in
-  einer Stichprobe gut 2 s pro Fall) wird lokal
+  <Datei>,<Datei>`). Diese Dateien starten: Sie laufen nebeneinander, und
+  Browser-Tests, die eine UI-Änderung nicht mitgezogen hat, sind die häufigste
+  Ursache roter `full`-Läufe. Nennt er sehr viele, genügen die zum geänderten
+  Verhalten. Die vollständige Browser-Suite (`tests/e2e`, auf dem Mac rund
+  11 min bei der Hälfte der Kerne) wird lokal
   **nicht** nach einer Implementierung gestartet. Sie
   läuft in der CI (`workflow_dispatch` → `browser-and-rules`) und nur lokal,
   wenn der Nutzer sie ausdrücklich verlangt. Browser- und Rules-Läufe nur über
   `dev.ps1` starten: Es reiht sie rechnerweit ein (feste Ports
-  8085/8031/8033) und meldet, hinter wem sie warten. Im Hintergrund starten
+  8085/8031/8033 und folgende) und meldet, hinter wem sie warten. Im Hintergrund starten
   und abwarten; kein direktes `emulators:exec`/`pytest tests/e2e`, keinen
   Lauf „nochmal“ anstoßen, keine fremden Prozesse beenden. Für Verhalten ohne
   Auto-Tests die betroffenen Punkte in `docs/smoke-checklist.md` prüfen;

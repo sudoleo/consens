@@ -15,7 +15,7 @@ Needs a Mac with Xcode and the simulator named in DESTINATION.
 
   python scripts/check_ios.py                  all of it
   python scripts/check_ios.py --part app       steps 1 to 4 without the UI tests
-  python scripts/check_ios.py --part ui-1/2    steps 3 and 4 with every second UI test
+  python scripts/check_ios.py --part ui        steps 3 and 4 with the UI tests only
 
 The CI runs the parts beside each other, each on a Mac of its own.
 
@@ -42,7 +42,8 @@ SOURCES = (
 SIMULATOR = "iPhone 18 Pro"
 DESTINATION = f"platform=iOS Simulator,name={SIMULATOR}"
 UI_TESTS = "ConsensUITests"
-UI_TEST = re.compile(r"\b(?:final\s+)?class\s+(?P<suite>\w+)\s*:\s*XCTestCase|\bfunc\s+(?P<test>test\w+)\s*\(")
+# The tests of a part, as options for xcodebuild.
+PARTS = {"": [], "app": [f"-skip-testing:{UI_TESTS}"], "ui": [f"-only-testing:{UI_TESTS}"]}
 WARNING = re.compile(r"^(?P<path>/[^:\n]+\.swift):\d+:\d+: warning: .+$", re.M)
 # On failure, the end of a step's output says why; the rest is build noise.
 TAIL_LINES = 80
@@ -107,29 +108,6 @@ def failed_tests(bundle: Path) -> list[str]:
         return []
 
 
-def ui_tests(ios: Path = IOS) -> list[str]:
-    """Every UI test as xcodebuild's -only-testing takes it. Read from the
-    sources, so a new test is in one of the parts without a list to keep."""
-    found = []
-    for file in sorted((ios / UI_TESTS).glob("*.swift")):
-        suite = ""
-        for match in UI_TEST.finditer(file.read_text(encoding="utf-8")):
-            suite = match["suite"] or suite
-            if match["test"]:
-                found.append(f"{UI_TESTS}/{suite}/{match['test']}")
-    return found
-
-
-def selection(part: str) -> list[str]:
-    """The tests of ``part`` as options for xcodebuild."""
-    if not part:
-        return []
-    if part == "app":
-        return [f"-skip-testing:{UI_TESTS}"]
-    index, count = (int(number) for number in part.removeprefix("ui-").split("/"))
-    return [f"-only-testing:{test}" for test in ui_tests()[index - 1::count]]
-
-
 def annotate(title: str, lines: list[str]) -> None:
     """In GitHub Actions, a failure as an annotation: unlike the job's log,
     scripts/ci_status.py reads it without a login."""
@@ -160,16 +138,9 @@ def run(label: str, command: list[str], strict: bool, bundle: Path | None = None
     return True
 
 
-def _part(value: str) -> str:
-    match = re.fullmatch(r"ui-(\d+)/(\d+)", value)
-    if value not in ("", "app") and not (match and 1 <= int(match[1]) <= int(match[2])):
-        raise argparse.ArgumentTypeError(f"{value!r}: expected app or ui-<n>/<count>, e.g. ui-1/2")
-    return value
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--part", default="", type=_part, help="app, or ui-<n>/<count>")
+    parser.add_argument("--part", default="", choices=[part for part in PARTS if part])
     part = parser.parse_args(argv).part
     if sys.platform != "darwin" or not shutil.which("xcodebuild"):
         print("[ios] The iPhone app is checked on a Mac with Xcode (docs/ios-app.md); the CI does it (job ios).")
@@ -177,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     xcodebuild = ["-quiet", "-project", "Consens.xcodeproj", "-scheme", "Consens",
                   "-destination", DESTINATION, "-derivedDataPath", "build"]
     steps = []
-    if part in ("", "app"):
+    if part != "ui":
         steps += [
             ("Format (swift format lint)", ["swift", "format", "lint", "--strict", "--recursive", *SOURCES], False, None),
             ("ConsensKit (swift test)", ["swift", "test", "--package-path", "ConsensKit"], True, None),
@@ -185,15 +156,15 @@ def main(argv: list[str] | None = None) -> int:
     steps.append(("App (xcodebuild build-for-testing)", ["xcodebuild", "build-for-testing", *xcodebuild], True, None))
     # On a cold runner XCTest can time out connecting to the device services
     # while the simulator is still starting. Do not retry failed tests.
+    # Its first start takes the small runner's cores: beside a build, both
+    # take several times as long.
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        # It starts while the app is being built; the step waits for the rest.
-        subprocess.Popen(["xcrun", "simctl", "boot", SIMULATOR], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         steps.append(("Simulator boot", ["xcrun", "simctl", "bootstatus", SIMULATOR, "-b"], False, None))
     steps.append(("App in the simulator (xcodebuild test)", [
         "xcodebuild", "test-without-building", *xcodebuild,
         # Use the booted destination. Cold clones competing for WebKit and the
         # software keyboard on the same runner distort first-touch tests.
-        "-parallel-testing-enabled", "NO", *selection(part), "-resultBundlePath", str(RESULT_BUNDLE),
+        "-parallel-testing-enabled", "NO", *PARTS[part], "-resultBundlePath", str(RESULT_BUNDLE),
     ], True, RESULT_BUNDLE))
     for label, command, strict, bundle in steps:
         if not run(label, command, strict, bundle):

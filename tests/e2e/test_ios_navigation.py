@@ -1516,7 +1516,8 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         # The row follows the finger with the next frames.
         page.wait_for_function("([el, x]) => el.getBoundingClientRect().x < x", arg=[row.element_handle(), box["x"] - 80])
         lift(cdp)
-        settle(page)
+        # On its way to its place the tray stands past the edge.
+        row.evaluate("el => Promise.allSettled(el.getAnimations().map(motion => motion.finished))")
         expect(tray).to_be_visible()
         assert drawer.bounding_box()["x"] == 0
         for name in ("Anheften", "Löschen"):

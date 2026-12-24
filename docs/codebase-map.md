@@ -16207,9 +16207,13 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
   reviewbereit führt alle vier Gruppen aus; manuell sind `quick`, einzelne
   Gruppen oder `full` wählbar, sobald der Workflow auf dem Default-Branch liegt.
   Spätere Pushes wiederholen nur die schnellen Prüfungen. Nachts (02:17 UTC)
-  läuft `browser-and-rules` auf `main` in eigener Concurrency-Gruppe, auf
-  drei parallele Jobs verteilt (`E2E_SHARD`, ganze Testdateien nach
-  `tests/e2e_shards.py`, Clientregeln im ersten); der
+  läuft `browser-and-rules` auf `main` in eigener Concurrency-Gruppe. Jede
+  Suite ist auf parallele Jobs verteilt (Backend 2, Vitest 2, `connect` 2,
+  Browser 6 mit je zwei Prozessen, iOS 2): `TEST_SHARD` teilt ganze
+  Testdateien nach gemessener Dauer (`tests/shards.py`,
+  `tests/fixtures/file_seconds.json`). Browser-Prozesse teilen sich den
+  Emulator, jeder mit eigenem Demo-Projekt und eigenen Ports
+  (`tests/e2e_worker.py`); der
   eigene Job `dependency-audit` (pip-audit) läuft bei Push/PR und nachts.
   Python aus `.python-version`, Node 24, Java 21 und Demo-Projekt sind
   festgelegt; kein Produktcredential nötig.

@@ -49,8 +49,7 @@ def test_ci_waits_for_the_test_destination_and_stops_on_boot_failure(monkeypatch
     monkeypatch.setattr(check_ios.sys, "platform", "darwin")
     monkeypatch.setattr(check_ios.shutil, "which", lambda name: name)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    commands, booting = [], []
-    monkeypatch.setattr(check_ios.subprocess, "Popen", lambda command, **_kwargs: booting.append(command))
+    commands = []
 
     def run(label, command, strict, bundle):
         commands.append(command)
@@ -64,16 +63,12 @@ def test_ci_waits_for_the_test_destination_and_stops_on_boot_failure(monkeypatch
     commands.clear()
     assert check_ios.main([]) == 0
     assert [cmd[0] for cmd in commands] == ["swift", "swift", "xcodebuild", "xcrun", "xcodebuild"]
-    # The simulator starts while the app is being built.
-    assert booting[-1] == ["xcrun", "simctl", "boot", check_ios.SIMULATOR]
     assert f"platform=iOS Simulator,name={commands[-2][3]}" in commands[-1]
     assert commands[-1][commands[-1].index("-parallel-testing-enabled") + 1] == "NO"
     monkeypatch.delenv("GITHUB_ACTIONS")
     commands.clear()
-    booting.clear()
     assert check_ios.main([]) == 0
     assert [cmd[:2] for cmd in commands[2:]] == [["xcodebuild", "build-for-testing"], ["xcodebuild", "test-without-building"]]
-    assert not booting
 
 
 def test_the_parts_of_the_ci_run_every_test_once(monkeypatch):
@@ -85,7 +80,7 @@ def test_the_parts_of_the_ci_run_every_test_once(monkeypatch):
     monkeypatch.setattr(check_ios, "run", lambda label, command, strict, bundle: commands.append(command) or True)
     workflow = (check_ios.ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
     parts = re.search(r"part: \[(.+)\]", workflow)[1].split(", ")
-    assert parts[0] == "app"
+    assert parts == ["app", "ui"]
     shares = []
     for part in parts:
         commands.clear()
@@ -93,16 +88,10 @@ def test_the_parts_of_the_ci_run_every_test_once(monkeypatch):
         # Lint and ConsensKit once, the build and its warnings on every Mac.
         assert [cmd[0] for cmd in commands] == ["swift"] * (2 if part == "app" else 0) + ["xcodebuild"] * 2
         shares.append([option for option in commands[-1] if "-testing:" in option])
-    # Everything but the UI tests in one part, every UI test in exactly one other.
-    assert shares[0] == ["-skip-testing:ConsensUITests"]
-    written = [name for file in (check_ios.IOS / "ConsensUITests").glob("*.swift")
-               for name in re.findall(r"func (test\w+)\(", file.read_text(encoding="utf-8"))]
-    dealt = [option.rsplit("/", 1)[1] for share in shares[1:] for option in share]
-    assert written and sorted(dealt) == sorted(written)
-    assert all(shares[1:])
-    for wrong in ("ui-0/2", "ui-3/2", "ui-1", "kit"):
-        with pytest.raises(SystemExit):
-            check_ios.main(["--part", wrong])
+    # The UI tests in the one, everything else in the other.
+    assert shares == [["-skip-testing:ConsensUITests"], ["-only-testing:ConsensUITests"]]
+    with pytest.raises(SystemExit):
+        check_ios.main(["--part", "kit"])
 
 
 def test_a_failure_is_an_annotation_in_the_ci(monkeypatch, capsys):

@@ -1075,7 +1075,8 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
 
 - `pwsh ./dev.ps1 check ios` (`scripts/check_ios.py`, nur auf einem Mac mit
   Xcode): `swift format lint --strict`, `swift test` (ConsensKit) und
-  `xcodebuild test` im Simulator „iPhone 18 Pro“; das Schema baut das Widget
+  `xcodebuild build-for-testing` und `test-without-building` im Simulator
+  „iPhone 18 Pro“; das Schema baut das Widget
   mit. Jede Warnung in einer Swift-Datei unter `ios/` lässt die Prüfung
   scheitern. Ein neuer Ordner mit Swift-Dateien gehört in `SOURCES`
   (`tests/test_check_ios.py` prüft das).
@@ -1107,13 +1108,16 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   (`keyboard.json`).
 - CI: Job `ios` in `.github/workflows/tests.yml` auf `runs-on: xcode-27`
   mit `DEVELOPER_DIR` auf Xcode 27.2, nur wenn `ios-scope` (dieselbe Regel)
-  ihn wählt, oder per `workflow_dispatch` mit `ios`/`full`. Auf dem frischen
+  ihn wählt, oder per `workflow_dispatch` mit `ios`/`full`. Zwei Macs teilen
+  sich die Arbeit: `check_ios.py --part app` (Format, ConsensKit, App-Tests)
+  und `--part ui` (`ConsensUITests`), beide bauen die App. Auf dem frischen
   Runner wartet `xcrun simctl bootstatus "iPhone 18 Pro" -b` vor dem App-Test
-  auf den vollständigen Start des Zielgeräts. Ein Startfehler beendet den
+  auf den vollständigen Start des Zielgeräts, und zwar erst nach dem Bauen:
+  nebeneinander brauchte ConsensKit zehn Minuten statt einer. Ein Startfehler beendet den
   Job. Fehler, die von Xcode genannten Testnamen und ihre Meldungen aus dem
   Ergebnisbündel (`ios/build/Tests.xcresult`) stehen als Annotation im Lauf
   (`scripts/ci_status.py` liest sie ohne Login). Ist der Job rot, lädt die CI
-  das Bündel samt Bildschirmaufnahme als Artefakt `ios-test-results` hoch
+  das Bündel samt Bildschirmaufnahme als Artefakt `ios-test-results-<n>` hoch
   (7 Tage).
 - **Xcode-Version wechseln:** lokal und in der CI zusammen, mit dieser Seite
   und einem grünen `check ios` (Runner-Label, `DEVELOPER_DIR`, Simulatorname
