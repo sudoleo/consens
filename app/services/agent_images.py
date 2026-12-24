@@ -7,8 +7,8 @@ shape (the running trace event's ``width`` and ``height``), and the text is
 written below it, so nothing moves (agent-workspace.js fillMade).
 
 Each picture is booked at what the provider billed (DelegationLoop.book_service).
-Before the request the day must have room for one more, and a message makes at
-most IMAGES_PER_MESSAGE of them.
+Before the request the day and the account's file store must have room for one
+more, and a message makes at most IMAGES_PER_MESSAGE of them.
 """
 from __future__ import annotations
 
@@ -83,7 +83,8 @@ class ImageMaker:
     def __init__(self, loop):
         self.loop = loop
         self.lock = threading.Lock()
-        self.calls = self.made = self.open = 0
+        # ``made`` are paid for, ``kept`` are files of the chat.
+        self.calls = self.made = self.kept = self.open = 0
         self.tool = ReadOnlyTool("create_image", DESCRIPTION, CreateImageArgs, self.create,
                                  argument_limit=4 * image_generation.PROMPT_CHARS, activity=self.activity, reports=True)
 
@@ -147,6 +148,10 @@ class ImageMaker:
         if not prompt:
             raise ValueError("description: say what the picture shows.")
         try:
+            self._files().require_room(loop.uid, image_generation.STORED_BYTES)
+        except FileUnavailable as exc:
+            return {**self._failed("storage"), "reason": f"{REASONS['storage']} {exc}"}
+        try:
             given, templates = self._templates(args.pictures), []
             templates.extend(itertools.islice(given, 1))
             shape = image_generation.shape_of(args.shape, templates)
@@ -171,6 +176,8 @@ class ImageMaker:
         except FileUnavailable as exc:
             # The store's own words: it is full, or there is none here.
             return {**self._failed("storage", ref), "reason": f"{REASONS['storage']} {exc}", "note": "The user sees no picture."}
+        with self.lock:
+            self.kept += 1
         loop.outgoing.put_nowait({"type": "resources", "files": [meta]})
         return {"status": "created", "file": meta["id"], "picture": ref, "width": picture.width, "height": picture.height,
                 "note": SHOWN}

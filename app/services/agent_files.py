@@ -49,6 +49,13 @@ AUDIT_UNTRUSTED = ("The file tools read the attached files; a part they could no
                    "named in their result.")
 
 
+def _require_room(count, size, max_files, max_bytes):
+    """FileUnavailable where one more file, ``size`` bytes with all there is, does not fit."""
+    if count >= max_files or size > max_bytes:
+        raise FileUnavailable(f"File storage limit reached ({max_files} files or "
+                              f"{max_bytes // (1024 * 1024)} MB). Delete old files before uploading more.")
+
+
 def _quota(usage, uploads, files, size):
     """The account's file quota after ``files`` more files of ``size`` bytes
     in all, ``uploads`` of them the user's own (UPLOAD_KINDS)."""
@@ -295,6 +302,13 @@ class AgentFiles:
     def quota_ref(self, uid):
         return self.db.collection("users").document(uid).collection("chat_state").document("file_quota")
 
+    def require_room(self, uid, size):
+        """FileUnavailable where the account's store does not take ``size`` more
+        bytes, for a caller who pays for the file before there is one to save."""
+        self.objects
+        usage = self.quota_ref(uid).get().to_dict() or {}
+        _require_room(usage.get("count", 0), usage.get("bytes", 0) + size, MAX_FILES, MAX_STORAGE_BYTES)
+
     def upload(self, uid, chat_id, item, *, cancellation=None, extra=None, limits=None):
         self.chats.get_chat(uid, chat_id)
         self.objects
@@ -346,9 +360,7 @@ class AgentFiles:
             if uploaded and limits:
                 held.append((usage.get("uploads", 0), usage.get("upload_bytes", 0), limits))
             for count, size, (max_files, max_bytes) in held:
-                if count >= max_files or size + stored > max_bytes:
-                    raise FileUnavailable(f"File storage limit reached ({max_files} files or "
-                                          f"{max_bytes // (1024 * 1024)} MB). Delete old files before uploading more.")
+                _require_room(count, size + stored, max_files, max_bytes)
             tx.set(ref, data)
             tx.set(quota, _quota(usage, 1 if uploaded else 0, 1, stored))
         self.chats._transaction(reserve)
