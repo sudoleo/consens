@@ -56,6 +56,10 @@ final class Shell {
     /// How long the remembered start fills in for a page that said it is
     /// ready before it named its controls. An older web never names them.
     static let startLimit: Duration = .seconds(1)
+    /// So often within `endWindow` a page whose process ended is loaded
+    /// again. A chat that is too much for the phone ends it each time.
+    static let endLimit = 3
+    static let endWindow: Duration = .seconds(60)
 
     @ObservationIgnored private let memory: AppearanceMemory
     @ObservationIgnored private let starts: StartMemory
@@ -68,6 +72,8 @@ final class Shell {
     /// Counts the loads, so that only the latest one moves the cover.
     @ObservationIgnored private var visit = 0
     @ObservationIgnored private var watching: Task<Void, Never>?
+    /// When iOS ended the page's process lately.
+    @ObservationIgnored private var ends: [ContinuousClock.Instant] = []
     @ObservationIgnored private var uncovering: Task<Void, Never>?
     @ObservationIgnored private weak var webView: WKWebView?
     @ObservationIgnored private var selectionMenu: SelectionMenu?
@@ -163,7 +169,18 @@ final class Shell {
     /// link launched the app.
     func start(at link: URL? = nil) {
         guard watching == nil else { return }
-        watching = Task { [weak self] in await self?.reloadAfterCrashes() }
+        watching = Task { [weak self, page] in
+            while !Task.isCancelled {
+                do {
+                    for try await event in page.navigations where event == .committed { self?.committed() }
+                    return
+                } catch WebPage.NavigationError.webContentProcessTerminated {
+                    self?.pageEnded()
+                } catch {
+                    // A failed navigation keeps the page that was there.
+                }
+            }
+        }
         let entry = link.flatMap { AppLink.page(for: $0, at: config) } ?? config.home
         if entry != config.home { forgetStart() }
         open(entry)
@@ -171,6 +188,8 @@ final class Shell {
         FilePicker.removeEarlierPicks()
         live.tidy()
     }
+
+    isolated deinit { watching?.cancel() }
 
     /// "Try again" in the offline view.
     func retry() {
@@ -201,6 +220,8 @@ final class Shell {
     }
 
     func cameToFront() {
+        // Hours may have passed since the server did not answer.
+        if phase.failed, !retrying, !network.offline { reconnect() }
         lookForShared()
         chatSeen()
         live.tidy()
@@ -382,40 +403,44 @@ final class Shell {
         reconnect()
     }
 
+    private func committed() {
+        // A reload may land on a page that doesn't use the tab bar.
+        navigation = nil
+        // The remembered bar takes taps for the page to come.
+        if start == nil { landing = nil }
+        launchDictation.documentCommitted()
+        chat.committed()
+        // Also after a sign-in that loaded the page anew.
+        if entrance == nil, inbox?.holdsSomething() == true { entrance = .shared }
+    }
+
     /// iOS ends a web content process under memory pressure, mostly while
     /// the app is in the background; the page is blank afterwards. The cover
     /// stands over it until the page has painted again.
-    private func reloadAfterCrashes() async {
-        while !Task.isCancelled {
-            do {
-                for try await event in page.navigations where event == .committed {
-                    // A reload may land on a page that doesn't use the tab bar.
-                    navigation = nil
-                    // The remembered bar takes taps for the page to come.
-                    if start == nil { landing = nil }
-                    launchDictation.documentCommitted()
-                    chat.committed()
-                    // Also after a sign-in that loaded the page anew.
-                    if entrance == nil, inbox?.holdsSomething() == true { entrance = .shared }
-                }
-                return
-            } catch WebPage.NavigationError.webContentProcessTerminated {
-                guard !phase.failed || retrying else { continue }
-                if phase == .ready { phase = .covered }
-                forgetStart()
-                open(returning)
-            } catch {
-                // A failed navigation keeps the page that was there.
-            }
-        }
+    private func pageEnded() {
+        guard !phase.failed || retrying else { return }
+        let now = ContinuousClock.now
+        ends = ends.filter { now - $0 < Self.endWindow } + [now]
+        forgetStart()
+        if phase == .ready { phase = .covered }
+        guard ends.count > Self.endLimit else { return open(returning) }
+        // "Try again" opens the start, not what ended the page each time.
+        ends = []
+        visit += 1
+        address = config.home
+        if case .chat = entrance { entrance = nil }
+        failed(.unavailable)
     }
 
     /// The page as it stood, with its chat: `/app` alone would open the start.
-    /// The words in its field come back with it (composer-drafts.js).
+    /// The words in its field come back with it (composer-drafts.js). WebKit
+    /// forgets the address with the process, and a page that ended before it
+    /// said what it shows is the one the app opened.
     private var returning: URL {
+        guard let controls = chat.controls else { return page.url ?? address }
         let url = page.url ?? config.home
-        guard url.path == config.home.path, let chat = chat.controls?.chat, !chat.isEmpty else { return url }
-        return config.home.appending(queryItems: [URLQueryItem(name: "chat", value: chat)])
+        guard url.path == config.home.path, let chat = controls.chat, ChatID.isValid(chat) else { return url }
+        return Entrance.chat(chat).address(at: config) ?? url
     }
 
     /// The keyboard's next move, for composer-keyboard.js. Dispatched as an

@@ -56,7 +56,7 @@ import Testing
 }
 
 /// Every request gets a small page; the paths asked for are kept.
-private nonisolated final class LocalPages: Sendable {
+nonisolated final class LocalPages: Sendable {
     private let listener: NWListener
     private let asked = Mutex<[String]>([])
     private let status: Mutex<Int>
