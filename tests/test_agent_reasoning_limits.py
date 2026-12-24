@@ -259,8 +259,9 @@ def test_answer_step_thinking_excerpts_keep_updating_past_the_stored_bound(store
 class ThoughtOutRouting(Script):
     """The first routing request(s) reason through their allowance."""
 
-    def __init__(self, *, failures=1, partial_tool=False, **kwargs):
+    def __init__(self, *, failures=1, partial_tool=False, finish="length", **kwargs):
         super().__init__(**kwargs)
+        self.finish = finish
         self.failures, self.partial_tool = failures, partial_tool
         self.routing = []
 
@@ -276,10 +277,10 @@ class ThoughtOutRouting(Script):
                         script.calls.append((self.step_id, model.model))
                         self.usage = measured_usage({"prompt_tokens": 50, "completion_tokens": model.max_output_tokens,
                                                      "cost": .001}, model)
-                        self.finish_reason = "length"
+                        self.finish_reason = script.finish
                         # The client marks this as an output limit and raises.
                         self.output_limited = True
-                        raise ModelOutputLimit()
+                        raise ModelOutputLimit() if script.finish == "length" else ModelEmptyAnswer()
                     # Later routing steps answer like before, from their own index.
                     self.step_id = f"completion:{len(script.routing) - 1 - script.failures}"
                     try:
@@ -333,6 +334,17 @@ def test_routing_without_a_lighter_level_ends_as_output_limit_with_advice(store,
     assert len(script.routing) == 1
 
 
+def test_a_step_that_stops_without_a_word_runs_again_at_the_lightest_level_too(store, monkeypatch):
+    """Chance, no limit: at "low", what Free runs at, it ended the turn."""
+    script = ThoughtOutRouting(finish="stop")
+    loop = _routing_loop(store, script, monkeypatch, lighter=None)
+    events = list(loop.run())
+    turn = saved(store, loop)
+    assert turn["status"] == "completed" and reviewed(turn["agent_review"], turn["consensus"])
+    assert script.routing[1][1:] == script.routing[0][1:]
+    assert [e["text"] for e in events if e.get("id") == "completion:1/retry"] == [agent_delegation.PASSING_RETRY_TEXT]
+
+
 def test_routing_that_thinks_out_twice_ends_as_output_limit_not_provider_error(store, monkeypatch):
     script = ThoughtOutRouting(failures=2)
     loop = _routing_loop(store, script, monkeypatch)
@@ -344,8 +356,8 @@ def test_routing_that_thinks_out_twice_ends_as_output_limit_not_provider_error(s
 
 # --- A thought-only last step at a turn limit -----------------------------
 
-@pytest.mark.parametrize("lighter", [low, None])
-def test_a_thought_only_wrap_up_answer_is_written_again_with_lighter_reasoning(store, monkeypatch, lighter):
+@pytest.mark.parametrize("lighter, finish", [(low, "length"), (None, "length"), (None, "stop")])
+def test_a_thought_only_wrap_up_answer_is_written_again_with_lighter_reasoning(store, monkeypatch, lighter, finish):
     """At a turn limit one last step with tools listed but not callable
     writes the answer (_merged_wrap_up). Thinking through its allowance
     there gets the same single retry with lighter reasoning."""
@@ -362,14 +374,14 @@ def test_a_thought_only_wrap_up_answer_is_written_again_with_lighter_reasoning(s
                     script.calls.append((self.step_id, model.model))
                     self.usage = measured_usage({"prompt_tokens": 50, "completion_tokens": model.max_output_tokens,
                                                  "cost": .001}, model)
-                    self.finish_reason, self.output_limited = "length", True
-                    raise ModelOutputLimit()
+                    self.finish_reason, self.output_limited = finish, True
+                    raise ModelOutputLimit() if finish == "length" else ModelEmptyAnswer()
             yield from super().stream(model=model, messages=messages, **kwargs)
 
     loop = chat_loop(store, script)
     loop.factory = ThoughtOutWrapUp
     loop.policy = replace(loop.policy, turn_steps=1, turn_comparisons=10)
-    if lighter is None:
+    if lighter is None and finish == "length":
         with pytest.raises(ModelOutputLimit):
             list(loop.run())
         assert saved(store, loop)["agent_failure"] == {"code": "output_limit", "error": TURN_OUTPUT_LIMIT}
@@ -382,9 +394,10 @@ def test_a_thought_only_wrap_up_answer_is_written_again_with_lighter_reasoning(s
     assert reviewed(turn["agent_review"], turn["consensus"])
     # The comparison, the thought-out last step, its retry at the lighter level.
     assert [step for step, *_ in wrap_up] == ["completion:1", "completion:2"]
-    assert wrap_up[0][2] == answer_output_limit(loop.model) and wrap_up[1][1] == "low"
+    assert wrap_up[0][2] == answer_output_limit(loop.model) and wrap_up[1][1] == (
+        "low" if lighter else loop.model.reasoning_effort)
     retry = [e for e in events if e.get("kind") == "progress" and e["id"] == "completion:2/retry"]
-    assert retry and "Writing the answer again" in retry[0]["text"]
+    assert retry and ("Writing the answer again" if lighter else "Trying this step once more") in retry[0]["text"]
     assert turn["agent_usage"]["output_tokens"] >= wrap_up[0][2]
 
 

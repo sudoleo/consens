@@ -312,11 +312,11 @@ ANSWER = "The script printed 42: the mean of the column is 42."
 
 
 def vm_loop(store, script, *, chat_id=None, request_id="one", vm="on", file_context=None,
-            google_data=False, workspace_closed=False):
+            google_data=False, workspace_closed=False, delegates=False):
     """A turn with the workspace whose reviewers never start
     (agent_reviewers.InertAnswerAudit): ``script`` scripts the agent alone."""
     chat, turn = pending(store, chat_id=chat_id, request_id=request_id)
-    config = {**defaults(), "enabled": False, "max_searches": 0}
+    config = {**defaults(), "enabled": delegates, "max_searches": 0}
     loop = DelegationLoop(store=store, uid=UID, chat_id=chat, turn_id=turn["id"],
         model=resolve_agent_model("claude-haiku-4-5"),
         messages=[{"role": "system", "content": "Answer."}, {"role": "user", "content": "Analyse my data."}],

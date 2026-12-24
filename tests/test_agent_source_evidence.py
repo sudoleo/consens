@@ -2,6 +2,7 @@
 from concurrent.futures import wait
 import json
 import threading
+import time
 
 import pytest
 
@@ -536,3 +537,11 @@ def test_client_drops_it_from_a_partial_answer_too(monkeypatch):
         packet({"content": REPLY}), RuntimeError("connection reset")])
     assert isinstance(events[-1], RuntimeError)
     assert completion.text == REPLY
+
+
+def test_open_brackets_in_a_cited_sentence_cost_one_pass():
+    """The search for links holds the GIL: its time is everyone's."""
+    text = "Reuters says so " + "![" * 20000 + " [Reuters](https://reuters.com/a) at length."
+    started = time.perf_counter()
+    assert evidence._plain(text).endswith("![ Reuters at length.")
+    assert time.perf_counter() - started < 1

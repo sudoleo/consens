@@ -253,8 +253,9 @@ TERMINAL_RETRY_SECONDS = .5
 # Attempts of the run's closing write (_finish_run), TERMINAL_RETRY_SECONDS
 # apart and doubling: 3.5 s in all.
 RUN_END_ATTEMPTS = 4
-# The same for a step's receipt (_settle_step), sooner at first, because the
-# next step waits for it: 3.1 s in all.
+# The same for what else a run may not lose its paid work over (_through_outage:
+# a step's receipt, its claim, the saved comparison), sooner at first, because
+# the next step waits for it: 3.1 s in all.
 RECEIPT_RETRY_SECONDS = .1
 RECEIPT_ATTEMPTS = 6
 
@@ -265,6 +266,19 @@ def _transient_store_error(error):
     transient = (Aborted, DeadlineExceeded, InternalServerError, ServiceUnavailable)
     # Firestore wraps exhausted transaction conflicts in ValueError.
     return isinstance(error, transient) or isinstance(error.__cause__, transient)
+
+
+def _through_outage(call, name):
+    """``call()``, again through a short Firestore outage. It must bear being
+    done twice: a commit may have landed although the client saw an error."""
+    for attempt in range(RECEIPT_ATTEMPTS):
+        try:
+            return call()
+        except Exception as exc:
+            if attempt + 1 == RECEIPT_ATTEMPTS or not _transient_store_error(exc):
+                raise
+            logging.warning("Agent %s retry attempt=%d category=%s", name, attempt + 1, safe_exception(exc))
+            time.sleep(RECEIPT_RETRY_SECONDS * 2 ** attempt)
 
 
 def _run_closed_error(error):
@@ -295,6 +309,17 @@ def _thought_only(value):
     reasoning model that stopped without writing anything)."""
     return bool(getattr(value, "output_limited", False)) or (
         value.finish_reason in {"length", "max_tokens"} and not value.text.strip() and not value.tool_calls)
+
+
+def _thought_only_retry(value, model):
+    """The model of the one retry after such a step (_thought_only): at a
+    lighter level, or None without one. A step that stopped short of its
+    limit without a word is chance (ModelEmptyAnswer): at the lightest level
+    it runs once more as it was, or it would end the whole turn."""
+    lighter = lighter_reasoning(model)
+    if lighter is None and value.finish_reason not in {"length", "max_tokens"}:
+        return model
+    return lighter
 
 
 def _plan_finished(call):
@@ -1116,7 +1141,8 @@ class DelegationLoop(AgentLoop):
             return True
         if self.google_data is not None and not self.google_tools:
             return False
-        found = bool((self.store._chat_ref(self.uid, self.chat_id).get().to_dict() or {}).get("google_data"))
+        chat = _through_outage(self.store._chat_ref(self.uid, self.chat_id).get, "chat read")
+        found = bool((chat.to_dict() or {}).get("google_data"))
         if found and self.google_data is not None:
             self.google_data = True
         return found
@@ -1930,6 +1956,9 @@ class DelegationLoop(AgentLoop):
                      else self._final_review(worker))
         search_limited, waiting = False, False
         delay, recovered_at = .1, time.monotonic()
+        # Claims a short Firestore outage refused, tried again like the
+        # step's receipt (_settle_step): nothing was sent yet.
+        outages = 0
         while True:
             self._check(cancellation)
             tools = [*registry.schemas, *search_tools(model, searches), *server_tools]
@@ -1963,6 +1992,13 @@ class DelegationLoop(AgentLoop):
             except BaseException as exc:
                 if reservation is not None:
                     self.costs.release(reservation)
+                if isinstance(exc, Exception) and _transient_store_error(exc) and outages + 1 < RECEIPT_ATTEMPTS:
+                    logging.warning("Agent claim retry attempt=%d category=%s", outages + 1, safe_exception(exc))
+                    time.sleep(RECEIPT_RETRY_SECONDS * 2 ** outages)
+                    outages += 1
+                    if not worker:
+                        yield from self._events()
+                    continue
                 if isinstance(exc, AgentTokenBudgetExceeded):
                     # The ledger's amounts are micro-euros: the smallest
                     # reservation of this call, its page reads and searches
@@ -2557,21 +2593,11 @@ class DelegationLoop(AgentLoop):
         """Retry only the idempotent receipt write, including ambiguous
         commits. As patient as _finish_run, which refuses a run with an open
         step: a shorter wait here would lose the answer first."""
-        for attempt in range(RECEIPT_ATTEMPTS):
-            try:
-                self.store.settle(self.uid, self.chat_id, self.turn_id, completion=value,
-                                  status=status, step=step, final=False)
-                with self.condition:
-                    self.unsettled.pop(step, None)
-                    self.condition.notify_all()
-                return
-            except Exception as exc:
-                if not _transient_store_error(exc):
-                    raise
-                if attempt + 1 == RECEIPT_ATTEMPTS:
-                    raise
-                logging.warning("Agent receipt write retry attempt=%d", attempt + 1)
-                time.sleep(RECEIPT_RETRY_SECONDS * 2 ** attempt)
+        _through_outage(lambda: self.store.settle(self.uid, self.chat_id, self.turn_id, completion=value,
+                                                  status=status, step=step, final=False), "receipt write")
+        with self.condition:
+            self.unsettled.pop(step, None)
+            self.condition.notify_all()
 
     def worker_completion(self, worker, *, one_off=False, review_round=None):
         """A fresh completion for one request of ``worker``, on the worker's
@@ -2820,6 +2846,10 @@ class DelegationLoop(AgentLoop):
             worker.stop.cancel()
         for (worker, _), _ in self.behind.values():
             worker.join()
+        for helper in self.workers.values():
+            # Its delegate call ended without it, and a helper nobody
+            # waits for would go on spending the allowance kept for the answer.
+            helper.cancellation.cancel()
         self.behind.clear()
 
     def _start_job(self, job):
@@ -4089,12 +4119,13 @@ class DelegationLoop(AgentLoop):
             args = {"answer_candidate": True, "allow_tools": False, "searches_enabled": False}
             value = yield from self._answer_attempt(model, self.messages, index, steps, registry=self.registry, **args)
             if _thought_only(value):
-                lighter = lighter_reasoning(model)
+                lighter = _thought_only_retry(value, model)
                 index = next(steps, None) if lighter else None
                 if index is None:
                     raise ModelOutputLimit(TURN_OUTPUT_LIMIT)
                 yield self.activity({"step_id": f"completion:{index}", "id": "retry", "kind": "progress",
-                                     "text": "The model used its whole output allowance on reasoning before writing. "
+                                     "text": PASSING_RETRY_TEXT if lighter is model else
+                                             "The model used its whole output allowance on reasoning before writing. "
                                              "Writing the answer again with lighter reasoning."})
                 value = yield from self._answer_attempt(lighter, self.messages, index, steps, registry=self.registry,
                                                         **args)
@@ -4242,7 +4273,8 @@ class DelegationLoop(AgentLoop):
                             # Reasoned through the routing allowance without a
                             # complete tool call (prod: Sonnet "max"). One retry with
                             # lighter reasoning, kept for this turn's later steps.
-                            lighter = lighter_reasoning(self.routing_lighter or self.model)
+                            before = self.routing_lighter or self.model
+                            lighter = _thought_only_retry(value, before)
                             index = next(steps, None) if lighter else None
                             if index is None:
                                 raise ModelOutputLimit(TURN_OUTPUT_LIMIT)
@@ -4253,7 +4285,8 @@ class DelegationLoop(AgentLoop):
                             logging.warning("Agent routing step reasoned through its allowance model=%s effort=%s retry_effort=%s",
                                             routing.model, routing.reasoning_effort, lighter.reasoning_effort)
                             yield self.activity({"step_id": f"completion:{index}", "id": "retry", "kind": "progress",
-                                                 "text": "The model used its whole output allowance on reasoning before choosing "
+                                                 "text": PASSING_RETRY_TEXT if lighter is before else
+                                                         "The model used its whole output allowance on reasoning before choosing "
                                                          "its next step. Trying again with lighter reasoning."})
                             self.routing_lighter = lighter
                             self.routing_steps += 1

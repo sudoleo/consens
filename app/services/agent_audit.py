@@ -1487,7 +1487,7 @@ def _locate_in(message, start, end):
     return None
 
 
-_LINK = re.compile(r"\[([^\]\n]+)\]\((?:https?://|www\.)[^)\s]*\)")
+_LINK = re.compile(r"\[([^\[\]\n]++)\]\((?:https?://|www\.)[^)\s]*\)")
 _ELLIPSIS = re.compile(r"\s*(?:\.\.\.|…)\s*")
 
 

@@ -242,3 +242,23 @@ def test_a_deleted_chat_takes_its_pictures_along(store, model, tmp_path, tempora
     assert stored
     store.delete_chat(UID, loop.chat_id)
     assert [path for path in stored if path.exists()] == []
+
+
+def test_a_short_outage_while_it_is_saved_does_not_lose_a_paid_picture(store, model, monkeypatch):
+    """The agent made it anew, and the user paid for both."""
+    from google.api_core.exceptions import ServiceUnavailable
+    from app.services import agent_delegation
+    monkeypatch.setattr(agent_delegation, "RECEIPT_RETRY_SECONDS", .001)
+    save, refused = AgentFiles.save, [1, 1]
+
+    def away(self, *args, **kwargs):
+        if refused:
+            refused.pop()
+            raise ServiceUnavailable("away")
+        return save(self, *args, **kwargs)
+    monkeypatch.setattr(AgentFiles, "save", away)
+    loop, _ = scripted(store, {"description": "A red bicycle"})
+    list(loop.run())
+    [result] = results(loop)
+    assert result["status"] == "created" and len(model.asked) == len(receipts(store)) == 1
+    assert [file["id"] for file in AgentFiles(store.db).list(UID, loop.chat_id)] == [result["file"]]
