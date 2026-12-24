@@ -143,7 +143,7 @@ describe("the view", () => {
     await view();
     expect(state.asked.map(([method, step, sign]) => [method, step, sign])).toEqual([["POST", `/${SHOP}/open`, true], ["POST", "/connect/views", { device_id: MAC, view: "f".repeat(32), key: "k", framed: true, path: "/" }]]);
     expect(frame().src).toBe(`${HOST}/__consens/open?t=1`);
-    expect(frame().getAttribute("sandbox")).toBe("allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox");
+    expect(frame().getAttribute("sandbox")).toBe("allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-pointer-lock allow-popups allow-popups-to-escape-sandbox");
     expect([say(), frame().title]).toEqual(["", ""]);
     state.below.leave();
     await settle();

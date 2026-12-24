@@ -114,6 +114,17 @@ test("empty folders and what programs keep for themselves are no change", async 
   assert.deepEqual(kinds(changes), { "package.json": "deleted" });
 });
 
+test("what a game engine makes for itself is no change, what the person made is", async () => {
+  const { answer, write } = place({ "ProjectSettings/ProjectVersion.txt": "6000", "Assets/a.cs": "1\n", "Assets/Library/b.cs": "1\n" });
+  const changes = await answer(() => {
+    for (let i = 0; i < 300; i += 1) write(`Library/Artifacts/${i}`, "x");
+    write("Builds/game.bin", "x");
+    write("Assets/a.cs", "2\n");
+    write("Assets/Library/b.cs", "2\n");
+  });
+  assert.deepEqual(kinds(changes), { "Assets/Library/b.cs": "changed", "Assets/a.cs": "changed" });
+});
+
 test("what is too large, too much or takes too long costs lines, never the answer", async () => {
   const large = place({ "big.txt": "x\n".repeat(50), "a.txt": "1\n" }, { file: 20 });
   assert.deepEqual(kinds(await large.answer(() => { large.write("big.txt", "y\n"); large.write("a.txt", "2\n"); })), { "a.txt": "changed", "big.txt": "changed, no lines" });

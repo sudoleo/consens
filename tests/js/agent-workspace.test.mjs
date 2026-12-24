@@ -233,7 +233,7 @@ describe('private Agent workspace', () => {
       const figure = pages.querySelector('.agent-page'), stage = figure.querySelector('.agent-page-stage');
       const frame = stage.querySelector('iframe');
       // Its script runs, in an origin of its own: nothing else is allowed.
-      expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+      expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-pointer-lock');
       expect([frame.getAttribute('aria-label'), frame.getAttribute('referrerpolicy')]).toEqual(['benchmark.html', 'no-referrer']);
       // No title: the app draws a title as a tooltip, over the page in use.
       expect(frame.hasAttribute('title')).toBe(false);

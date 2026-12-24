@@ -133,7 +133,7 @@ def test_a_shared_page_runs_in_the_answer_at_the_height_of_its_content(browser, 
         frame = stage.locator('iframe.agent-page-frame')
         expect(figure).to_have_count(1)
         # Sandboxed by the app as well as by the page's own answer.
-        expect(frame).to_have_attribute('sandbox', 'allow-scripts')
+        expect(frame).to_have_attribute('sandbox', 'allow-scripts allow-pointer-lock')
         expect(frame).to_have_attribute('aria-label', 'benchmark-interaktiv.html')
         # The other file of the turn stays a row to download, under the page.
         rows = page.locator('#agentAnswerBody ~ .agent-answer-documents .agent-file-row .agent-file-name')
@@ -289,7 +289,7 @@ def test_a_shared_page_opens_larger_downloads_and_comes_back_with_the_chat(brows
         expect(dialog).to_have_class('modal attachment-viewer-dialog is-stage')
         expect(dialog.locator('#attachmentViewerTitle')).to_have_text('benchmark-interaktiv.html')
         large = dialog.locator('iframe.attachment-viewer-frame')
-        expect(large).to_have_attribute('sandbox', 'allow-scripts')
+        expect(large).to_have_attribute('sandbox', 'allow-scripts allow-pointer-lock')
         expect(large).to_have_attribute('aria-label', 'benchmark-interaktiv.html')
         staged = _inner(page, '#attachmentViewerModal iframe.attachment-viewer-frame')
         expect(staged.locator('#o')).to_have_text('2 models')

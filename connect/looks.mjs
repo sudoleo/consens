@@ -43,8 +43,8 @@ const REASONS = {
 };
 const HEADS = { console: "Console", network: "Network", dialog: "Dialogs", refused: "Not done" };
 const DO = {
-  click: "clicks at `ref`, or at `x` and `y` in the picture", hover: "the same without pressing", type: "puts `text` into the field `ref` in place of what is there, or picks the option of that name; without `ref` it types where the cursor is",
-  key: "presses `key`, such as Enter or Control+a", scroll: "scrolls to `ref`, or by `y` pixels at `ref` or in the middle", open: "goes to `address`, a public web page or a running project", back: "goes back", size: "makes the page `width` × `height`",
+  click: "clicks at `ref`, or at `x` and `y` in the picture, and holds it for `seconds` if given", hover: "the same without pressing", drag: "presses there, moves to `to`, a ref, or to `to_x` and `to_y`, in `seconds`, and lets go", type: "puts `text` into the field `ref` in place of what is there, or picks the option of that name; without `ref` it types where the cursor is",
+  key: "presses `key`, such as Enter or Control+a, or several at once with a space between them, such as w Space, and holds them for `seconds` if given, 10 at most", scroll: "scrolls to `ref`, or by `y` pixels at `ref` or in the middle", open: "goes to `address`, a public web page or a running project", back: "goes back", size: "makes the page `width` × `height`",
   wait: "waits `seconds`, 10 at most", accept: "answers a dialog with OK, a prompt with `text`", dismiss: "answers it with Cancel", window: "turns to the window `number`",
 };
 const object = (properties, required = []) => ({ type: "object", additionalProperties: false, required, properties });
@@ -88,7 +88,7 @@ export class Looks {
         steps: {
           type: "array", minItems: 1, maxItems: MOST_STEPS,
           items: object({
-            do: { type: "string", enum: Object.keys(DO) }, ref: { type: "string" }, x: { type: "number" }, y: { type: "number" }, text: { type: "string" }, key: { type: "string" },
+            do: { type: "string", enum: Object.keys(DO) }, ref: { type: "string" }, x: { type: "number" }, y: { type: "number" }, to: { type: "string" }, to_x: { type: "number" }, to_y: { type: "number" }, text: { type: "string" }, key: { type: "string" },
             address: { type: "string", description: "A whole address, or a path on the site that is open" }, width: { type: "integer" }, height: { type: "integer" }, seconds: { type: "number" }, number: { type: "integer" },
           }, ["do"]),
         },

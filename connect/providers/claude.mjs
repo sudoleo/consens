@@ -408,6 +408,9 @@ export class ClaudeSession {
     this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...(Object.keys(hooks).length ? { hooks } : {}) } });
   }
 
+  /** Whether a command of its runs within its time. Claude Code says nothing meanwhile. */
+  get atWork() { return Boolean(this.turn?.behind.atWork); }
+
   receive(event) {
     this.heard = Date.now();
     if (event.type === "system" && event.subtype === "init") this.sendsNow = (event.capabilities || []).includes("interrupt_send_now_v1");

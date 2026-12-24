@@ -105,6 +105,18 @@ test("results: plain changed files only", posix, (t) => {
   assert.equal(String(takeResult(folder, path.join("sub", "new.txt"))), "new");
 });
 
+test("what an engine makes for itself is no result, a finished build is", (t) => {
+  const folder = createWorkspace(path.join(tempDir(t), "consens"), "x");
+  const put = (...name) => { fs.mkdirSync(path.join(folder, ...name.slice(0, -1)), { recursive: true }); fs.writeFileSync(path.join(folder, ...name), "x"); };
+  put("ProjectSettings", "a.txt");
+  put("Assets", "a.cs");
+  const before = snapshot(folder);
+  put("Library", "b");
+  put("Assets", "c.cs");
+  put("Builds", "game.zip");
+  assert.deepEqual(changedFiles(folder, before).sort(), [path.join("Assets", "c.cs"), path.join("Builds", "game.zip")]);
+});
+
 /** Exchanges a file, or the folder it lies in, for a link to the outside and back, as fast as it can. */
 const FLIP = `const fs = require("fs"); const [dir, secret] = process.argv.slice(1); process.chdir(dir);
 fs.symlinkSync(secret + "/a.txt", ".link"); fs.symlinkSync(secret, ".dir");

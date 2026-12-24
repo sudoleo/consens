@@ -541,7 +541,13 @@ Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hin
 derselben `client_request_id` wiederholen, ohne dass etwas doppelt läuft.
 
 **Stille.** Kommt vom Anbieterprogramm 30 Minuten lang gar nichts, auch kein
-unsichtbares Zeichen, wird es unterbrochen und nach 5 s beendet (`provider_error`).
+unsichtbares Zeichen, wird es unterbrochen und nach 5 s beendet (`provider_error`). Ein Befehl,
+dessen Zeit noch läuft, zählt nicht als Stille (`atWork`): Ein Build sagt oft lange nichts.
+
+**Lange Befehle.** Nennt das Modell für einen Befehl eine Zeit, sind bis zu zwei Stunden möglich
+(`policy.mjs LONGEST_COMMAND`, an Claude Code als `BASH_MAX_TIMEOUT_MS`), ohne Angabe bleiben es 2 Minuten.
+Claude Code allein erlaubt höchstens 10 Minuten; ein erster Import in Unity oder ein ganzer Build in Unreal
+oder Xcode braucht länger. Codex begrenzt seine Befehle selbst.
 
 **Helfer.** Der Agent eines Chats kann Teile seiner Aufgabe an Helfer geben, auch an
 Modelle des anderen Abos, mehrere zugleich, höchstens vier je Antwort und bis zu 16, wenn der
@@ -997,7 +1003,8 @@ schreiben auf demselben Weg.
 - **Die Kopie** hat alles, was der Ordner gerade hat, auch noch nicht Gespeichertes in git und
   `node_modules`. Auf dem Mac klont sie der Dateisystemtreiber (`clonefile`), sonst wird
   kopiert. Über 40.000 eigenen Dateien gibt es keine, und das Programm lehnt mehrere Modelle ab
-  (`too_large`). Sie liegt wie der Ordner jedes Chats unter `~/consens`; was zum Vergleichen
+  (`too_large`). Was eine Spiel-Engine oder Bauwerkzeuge neben dem Projekt selbst erzeugen (`engines.mjs`), etwa
+  `Library` in Unity, ist in der Kopie, wird aber weder gezählt noch verglichen. Sie liegt wie der Ordner jedes Chats unter `~/consens`; was zum Vergleichen
   nötig ist, liegt in `~/.consens`.
 - Ein `.git`, das auf ein Repository außerhalb der Kopie führt, auch über eine Verknüpfung oder
   in `node_modules`, fehlt in ihr: Ein Commit dort wäre einer beim Nutzer.
@@ -2320,8 +2327,10 @@ Die KI eines Chats sieht sich an, was sie gebaut hat, probiert es aus und öffne
 - `look_at_page {line?}`: Bild (JPEG, als Bild im Ergebnis), Text der Seite in der Reihenfolge
   eines Vorleseprogramms mit Marken wie `[e5]` an allem Bedienbaren, bei einem Projekt auch Fehler aus
   Konsole und Netz seit dem letzten Mal. Ein langer Text geht mit `line` weiter.
-- `act_on_page {steps}`: bis zu 20 Schritte (`click`, `hover`, `type`, `key`, `scroll`, `open`, `back`, `size`,
+- `act_on_page {steps}`: bis zu 20 Schritte (`click`, `hover`, `drag`, `type`, `key`, `scroll`, `open`, `back`, `size`,
   `wait`, `accept`, `dismiss`, `window`) bis zum ersten, der nicht geht; zurück kommt dasselbe.
+  Damit lässt sich auch ein Spiel spielen: `key` nimmt bis zu fünf Tasten zugleich (`"w Space"`) und hält sie `seconds`
+  lang, `click` hält die Maus so lange, `drag` zieht von `ref` oder `x`, `y` nach `to` oder `to_x`, `to_y`.
 
 Für einen Klick wird niemand gefragt. Helfer, Prüfer, Verbesserer und Nebenfragen haben die Werkzeuge nicht. Ist ein
 Browser da, steht das auch in den Anweisungen (`instructions.mjs`, `browser`), denn ein Anbieterprogramm kann die
@@ -2394,6 +2403,11 @@ Für die Liste schreibt niemand im Ordner.
 [[" " | "+" | "-" | "@", Text]], from, cut}`; `from` ist die Nummer der ersten Zeile,
 alt und neu (`"12 14"`), `@` steht für Ausgelassenes und trägt die der nächsten. 404
 `changes_gone`, wenn es sie nicht gibt.
+
+Was eine Spiel-Engine oder Bauwerkzeuge selbst erzeugen, steht nicht in der Liste, ebenso wenig wie
+`node_modules`: `Library`, `Temp`, `Builds` in Unity, `Intermediate`, `Saved` in Unreal, `.godot`, `DerivedData`,
+`.gradle` und weitere (`connect/engines.mjs`). Diese Namen gelten nur direkt neben dem, woran man das Projekt erkennt
+(`Assets` mit `ProjectSettings`, `*.uproject`, `project.godot` …); sonst ist `Library` ein Ordner wie jeder andere.
 
 Für das Vorher kopiert das Programm zu Beginn der Antwort Dateien nach `~/.consens/changes`:
 bis 10 MB je Datei, 100 MB je Ordner, die bis 1 MB zuerst und darin die zuletzt bearbeiteten, für
@@ -2614,6 +2628,8 @@ Computer  WS /connect/view  (eigene Leitung, nur solange jemand hinsieht)
 - **Zwei Rahmen ineinander:** Der äußere (`mount` in `project-view.js`) ist leer und gehört zur
   Seite; seine Regel lässt den inneren mit dem Projekt nur auf den App-Host. Die Regel von `/app`
   allein genügt nicht, sie erlaubt für die Anmeldung weitere Adressen.
+- **Für Spiele** erlaubt der innere Rahmen, die Maus zu fangen, Vollbild, Gamepad und die Lagesensoren
+  des Handys. Kamera, Mikrofon und Ortung bleiben aus, Ton beginnt erst mit einem Klick in die Seite.
 - **Hinter der Sperre** (Stufe „Ordner“) lädt die Ansicht auch im Browser nichts von anderen Adressen, sonst könnte eine Seite
   hinaustragen, was ihr Server gelesen hat. `open {outside: true}` hebt das für dieses Projekt auf,
   wenn der Nutzer es will.
@@ -3065,7 +3081,7 @@ ist der Pfad getönt und geht mit einmal Löschen ganz weg; das Feld bleibt ein 
   Unterschrift eines freigegebenen Geräts.
 - **Nur Namen, nie Inhalt.** Es fehlt, was git ignoriert (`.gitignore` auf jeder Ebene,
   `.git/info/exclude`, die Regeln des Kontos), `.git`, Schlüsseldateien (`secrets.mjs`,
-  `places.mjs` `KEYS`), Abhängigkeiten und Caches, Verknüpfungen und Namen mit
+  `places.mjs` `KEYS`), Abhängigkeiten und Caches, was eine Engine erzeugt (`engines.mjs`), Verknüpfungen und Namen mit
   Anführungszeichen oder Steuerzeichen.
 - **Grenzen** (`connect/lookup.mjs` `LIMITS`): 60.000 Namen, 40 Ebenen, 1,5 s Lesen, 3 s bis zur
   Antwort, danach eine leere Liste. Was oben liegt, kommt zuerst dran. Gesucht wird in einem

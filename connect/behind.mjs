@@ -9,6 +9,7 @@
  * in the foreground (`inFront`), a moved command gets no more time than it had,
  * and the answer ends only when none is left, or takes them with it on a Stop.
  */
+import { LONGEST_COMMAND } from "./policy.mjs";
 
 /** What Claude Code gives a command that names no limit of its own. */
 const COMMAND_LIMIT = 120_000;
@@ -46,12 +47,17 @@ export class Behind {
     return this.unread || this.moved.length > 0;
   }
 
+  /** Whether a command runs that still has time. A build can say nothing for longer than any model. */
+  get atWork() {
+    return [...this.calls.values()].some((call) => call.command && call.task && Date.now() < call.since + call.limit);
+  }
+
   get moved() {
     return [...this.calls.values()].filter((call) => call.moved);
   }
 
   called(id, name, input, message) {
-    if (!this.calls.has(id)) this.calls.set(id, { id, message, command: name === "Bash", limit: Math.min(Number(input?.timeout) || this.limit, 600_000), task: "", moved: false, asking: false });
+    if (!this.calls.has(id)) this.calls.set(id, { id, message, command: name === "Bash", limit: Math.min(Number(input?.timeout) || this.limit, LONGEST_COMMAND), task: "", moved: false, asking: false });
   }
 
   /** The model writes a message, or is done with it (""). Claude Code may begin a step before the message is whole. */

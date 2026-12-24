@@ -3064,7 +3064,7 @@ keine Kopien von VM zu VM, kein Tunnel, eigene Regeln der VM nur noch mit der
     unverändert ist und keine Anfrage offen, die die Aktion startete (`fetch`,
     `xhr`, `script`, Frame-Dokument; `Traffic` über Playwrights
     Request-Ereignisse), höchstens `QUIET_SECONDS` (1 s); nach `scroll` und
-    Tasten außer Enter/Space 100 ms, höchstens 0,3 s. Eine Navigation des
+    benannten Tasten außer Enter/Space 100 ms, höchstens 0,3 s. Eine Navigation des
     Tabs (Navigations-Request des Hauptframes) wartet bis zum Commit oder
     Ende (Download, Fehler), höchstens `LOADED_SECONDS`, und lädt dann wie
     bisher (`loaded`: `domcontentloaded`, bis `IDLE_SECONDS` 2 s Netzruhe);
@@ -3167,7 +3167,9 @@ keine Kopien von VM zu VM, kein Tunnel, eigene Regeln der VM nur noch mit der
   `browser`): `action` aus `open`, `read`, `text`, `find`, `click`, `type`,
   `select`, `key`, `scroll`, `back`, `forward`, `tabs`, `tab`, `screenshot`,
   `upload`, `wait` mit typisierten Feldern (`url`, `ref` als `e<Zahl>`, `text`, `enter`,
-  `option`, `key` aus einer festen Liste, `direction`, `tab`, `new_tab`,
+  `option`, `key` (eine Taste aus `KEYS`, Shift, ein Buchstabe, eine Ziffer oder
+  bis zu vier davon zugleich, mit `seconds` so lange gehalten: für Spiele; keine
+  Kürzel des Browsers, nichts in Passwort- und Code-Felder), `direction`, `tab`, `new_tab`,
   `offset`, `seconds`, `file`). Das Backend prüft sie (jede Aktion sagt, was
   ihr fehlt) und ruft `workspace_vm/browser/browser.py` mit dem JSON auf stdin
   auf, ohne Shell für die Eingabe; die Antwort ist JSON (`status`: `ok`,

@@ -1677,7 +1677,7 @@ Server.
       Deutsch („Größer öffnen“, „Seite neu laden“). Ein Link in der Seite zu
       einer anderen Adresse tut nichts, die Seite bleibt stehen.
 - [ ] In DevTools: Die Antwort von `/agent/pages/…` trägt
-      `Content-Security-Policy: sandbox allow-scripts; …`; der Download der
+      `Content-Security-Policy: sandbox allow-scripts allow-pointer-lock; …`; der Download der
       Datei kommt als `application/octet-stream`.
 - [ ] HTML-Block einer Antwort („Schreib mir einen kleinen Rechner als
       HTML“, ohne Arbeitsplatz): Während die Antwort schreibt, steht unter

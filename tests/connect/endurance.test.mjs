@@ -112,6 +112,21 @@ test("a provider that falls silent is stopped, one that shows any sign of life i
   assert.ok(app.runs.idle && !app.runs.warm);
 });
 
+test("a command that says nothing for long is no silence while it has time", async (t) => {
+  const { app, server, drivers } = await computer(t);
+  app.runs.silence = 150;
+  const chat = await newChat(server);
+  const open = drivers.claude.open.bind(drivers.claude);
+  let session;
+  drivers.claude.open = async (options) => { session = Object.assign(await open(options), { atWork: true }); return session; };
+  const alive = server.request("POST", "/agent", question(chat, "slow hush"));
+  await until(() => alive.text().includes("59"));
+  await sleep(500);
+  assert.ok(!app.runs.idle);
+  session.atWork = false;
+  assert.equal(last(await alive.finish()).data.code, "provider_error");
+});
+
 test("a stop frees the chat even when the provider program ignores it", { timeout: 25_000 }, async (t) => {
   const { app, server, drivers } = await computer(t);
   const chat = await newChat(server);

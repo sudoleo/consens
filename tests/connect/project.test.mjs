@@ -68,6 +68,40 @@ test("what a copy changed is listed, told line by line, and gone from the list o
   assert.deepEqual(fs.readdirSync(copies.dir), []);
 });
 
+const UNITY = { "Assets/a.cs": text(3), "ProjectSettings/v.txt": "6000\n", "Library/Artifacts/1": "x", "Library/index": "x" };
+
+test("what a game engine makes is in the copy, and neither compared nor counted", async (t) => {
+  const { project, copies, put, read } = place(t, UNITY);
+  for (let i = 0; i < 41_000; i += 1) {
+    if (i % 1000 === 0) fs.mkdirSync(path.join(project, "Library", `d${i / 1000}`));
+    fs.writeFileSync(path.join(project, "Library", `d${Math.floor(i / 1000)}`, `${i}`), "");
+  }
+  const { id, folder } = await copies.make(project, "x");
+  assert.equal(read("Library/index", folder), "x", "the engine does not begin from nothing");
+  put(folder, { "Library/index": "y", "Library/new": "y", "Logs/a.log": "y", "Assets/a.cs": "new\n" });
+  assert.deepEqual(names((await copies.changes(id)).files), ["Assets/a.cs"]);
+  fs.rmSync(path.join(folder, "Logs"), { recursive: true });
+  // Without what tells whose folder that is it stays what it was.
+  fs.rmSync(path.join(folder, "ProjectSettings"), { recursive: true });
+  assert.deepEqual(names((await copies.changes(id)).files), ["Assets/a.cs", "ProjectSettings/v.txt"]);
+  put(folder, { "ProjectSettings/v.txt": "6000\n" });
+  put(project, { "Assets/a.cs": "new\n" });
+  assert.equal((await copies.missing(id)).state, "gone", "what the engine made keeps no copy");
+});
+
+test("a copy from before engines were known does not take their files for deleted", async (t) => {
+  const { project, copies, put } = place(t, { ...UNITY, "Assets/a.cs": text(3) });
+  const { id, folder } = await copies.make(project, "x");
+  const copy = copies.get(id);
+  delete copy.aside;
+  copy.marks["Library/index"] = "0";
+  copy.marks["Library/Artifacts/1"] = "0";
+  put(folder, { "Assets/a.cs": "new\n" });
+  const found = (await copies.changed(copy)).found;
+  assert.deepEqual(found.filter(({ kind }) => kind === "deleted"), []);
+  assert.ok(found.some(({ name }) => name === "Assets/a.cs"));
+});
+
 test("both changed a file: at different places the lines fit the project's, at the same one both are named", async (t) => {
   const { project, copies, put, read } = place(t);
   const { id, folder } = await copies.make(project, "x");

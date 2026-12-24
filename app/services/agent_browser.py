@@ -71,6 +71,13 @@ ACTIONS = ("open", "read", "text", "find", "click", "drag", "type", "select", "k
            "tabs", "tab", "screenshot", "upload", "download", "wait")
 KEYS = ("Enter", "Tab", "Escape", "Backspace", "Delete", "Space", "ArrowUp", "ArrowDown", "ArrowLeft",
         "ArrowRight", "PageUp", "PageDown", "Home", "End", "Shift+Tab")
+# Beside those a letter, a digit and Shift, which is how a game is played. Up
+# to KEYS_AT_ONCE together, KEY_HOLD_MAX seconds long. No Control, Alt or
+# function key: those are the browser's own shortcuts (the helper's rules are
+# the same, browser.py keys_of).
+KEYS_AT_ONCE = 4
+KEY_HOLD_MAX = 10
+_CHARACTER = re.compile(r"[A-Za-z0-9]\Z")
 TYPE_CHARS = 20_000
 # find: the text to look for (the helper's FIND_CHARS).
 FIND_CHARS = 200
@@ -150,7 +157,8 @@ class BrowserArgs(BaseModel):
         "a list of x,y points of the screenshot, pressed along each (drawing, a slider, drag and drop). A click "
         "or drag at x,y says what lay at its points, each element's box in the screenshot's pixels, and what "
         "changed after it. key: "
-        "press a key. scroll: direction; with ref or x,y the box that scrolls there (a list, a chat, a side "
+        f"press key ({', '.join(KEYS)}, Shift, a letter or a digit), or up to {KEYS_AT_ONCE} at once with a space "
+        f"between them (w Space); with seconds (up to {KEY_HOLD_MAX}) it is held that long. scroll: direction; with ref or x,y the box that scrolls there (a list, a chat, a side "
         "pane) instead of the page. download: the file at url (default: the current page's address) with "
         "the user's sign-ins. "
         "back, forward. tabs: list them; tab: bring tab number to the front. screenshot: a picture of the page. "
@@ -164,7 +172,7 @@ class BrowserArgs(BaseModel):
         "characters)."))
     enter: bool = Field(default=False, description="type: press Enter afterwards.")
     option: str = Field(default="", max_length=500, description="select: the option's label or value.")
-    key: Literal[("",) + KEYS] = ""
+    key: str = Field(default="", max_length=60)
     direction: Literal["", "up", "down"] = ""
     tab: int = Field(default=0, ge=0, le=100)
     new_tab: bool = False
@@ -351,6 +359,14 @@ def required(args):
         raise ValueError(f"find needs text, 1 to {FIND_CHARS} characters.")
     if args.action == "wait" and args.text and not 1 <= len(" ".join(args.text.replace("\ufeff", " ").split())) <= FIND_CHARS:
         raise ValueError(f"wait waits for a text of 1 to {FIND_CHARS} characters.")
+    if args.action == "key":
+        names = args.key.split()
+        if not 1 <= len(names) <= KEYS_AT_ONCE or not all(
+                name in KEYS or name == "Shift" or _CHARACTER.match(name) for name in names):
+            raise ValueError(f"key takes {', '.join(KEYS)}, Shift, a letter or a digit, or up to {KEYS_AT_ONCE} of "
+                             "them with a space between. Text goes in with the action type.")
+        if args.seconds > KEY_HOLD_MAX:
+            raise ValueError(f"A key is held for {KEY_HOLD_MAX} seconds at most.")
     if args.action == "select" and not args.option:
         raise ValueError("select needs option.")
     if args.action == "click" and not args.ref and (args.x is None or args.y is None):
@@ -812,7 +828,7 @@ class BrowserTools:
         if args.action == "open" and args.for_user and shown_as_app(request["url"]):
             raise ValueError(APP_IN_OWN_BROWSER)
         upload = None
-        timeout = CALL_SECONDS + (args.seconds if args.action == "wait" else 0)
+        timeout = CALL_SECONDS + (args.seconds if args.action in {"wait", "key"} else 0)
         left = self.vm.loop.answer_time_left() if hasattr(self.vm.loop, "answer_time_left") else None
         if left is not None:
             if left < MIN_COMMAND_SECONDS:

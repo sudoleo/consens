@@ -24,7 +24,7 @@ from playwright.sync_api import expect
 
 from app.core import html_page
 
-CHAT, HOSTILE, FRIENDLY, SECOND = 'a' * 32, 'b' * 32, 'c' * 32, '2' * 32
+CHAT, HOSTILE, FRIENDLY, SECOND, GAME = 'a' * 32, 'b' * 32, 'c' * 32, '2' * 32, '3' * 32
 
 FRIENDLY_PAGE = """<!doctype html><meta charset="utf-8"><title>Slider</title>
 <style>body { font: 16px system-ui; margin: 24px } output { font-weight: 600 }</style>
@@ -38,6 +38,26 @@ FRIENDLY_PAGE = """<!doctype html><meta charset="utf-8"><title>Slider</title>
   n.addEventListener('input', show);
   document.getElementById('b').addEventListener('click', () => { n.value = String(Math.min(10, n.value * 2)); show(); });
 </script>"""
+
+# What a game does: it keeps a high score, reads held keys, takes the mouse and
+# the whole screen.
+GAME_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Game</title>
+<script>
+  localStorage.best = 7; localStorage.setItem('level', 2); sessionStorage['x'] = 'y';
+  const kept = [localStorage.getItem('best'), localStorage.level, localStorage.length, Object.keys(localStorage).join(),
+    localStorage.getItem('none'), localStorage.none === undefined, 'best' in localStorage, JSON.stringify(sessionStorage)];
+  localStorage.removeItem('best'); delete localStorage.level; kept.push(localStorage.length, localStorage.key(0));
+</script></head><body><canvas id="c" width="300" height="200" style="background:#ccc"></canvas><p id="out"></p>
+<script>
+  const said = { mode: document.compatMode, scripts: document.scripts.length, kept };
+  const show = () => { document.getElementById('out').textContent = JSON.stringify(said); };
+  document.onpointerlockchange = () => { said.lock = Boolean(document.pointerLockElement); show(); };
+  document.onfullscreenchange = () => { said.full = Boolean(document.fullscreenElement); show(); };
+  c.onclick = () => { try { navigator.getGamepads(); said.pads = true; } catch (error) { said.pads = error.name; }
+    Promise.resolve(c.requestPointerLock()).catch(error => { said.lock = error.name; show(); }); };
+  c.oncontextmenu = event => { event.preventDefault(); c.requestFullscreen().catch(error => { said.full = error.name; show(); }); };
+  show();
+</script></body></html>"""
 
 # Every way out a page has. ORIGIN is the address the page itself came from,
 # OTHER another host: a request to either would reach /collect.
@@ -137,7 +157,7 @@ HOST_PAGE = """<!doctype html><meta charset="utf-8"><title>The app</title>
   window.heard = [];
   addEventListener('message', event => heard.push([event.origin, typeof event.data === 'string' ? event.data : JSON.stringify(event.data)]));
 </script>
-<iframe id="page" sandbox="allow-scripts" referrerpolicy="no-referrer" title="page" style="width:800px;height:500px"></iframe>
+<iframe id="page" sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *" referrerpolicy="no-referrer" title="page" style="width:800px;height:500px"></iframe>
 <script>
   fetch('/collect?via=control');
   fetch('/agent/chats/CHAT/files/FILE/page', { method: 'POST' }).then(response => response.json())
@@ -154,7 +174,7 @@ WRITTEN_HOST_PAGE = """<!doctype html><meta charset="utf-8"><title>The app</titl
   window.heard = [];
   addEventListener('message', event => heard.push([event.origin, typeof event.data === 'string' ? event.data : JSON.stringify(event.data)]));
 </script>
-<iframe id="page" sandbox="allow-scripts" referrerpolicy="no-referrer" title="page" style="width:800px;height:500px"></iframe>
+<iframe id="page" sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *" referrerpolicy="no-referrer" title="page" style="width:800px;height:500px"></iframe>
 <script>
   fetch('/collect?via=control');
   const frame = document.getElementById('page');
@@ -240,6 +260,7 @@ def page_server():
         origin, other = f'http://127.0.0.1:{port}', f'http://localhost:{port}'
         pages[FRIENDLY] = FRIENDLY_PAGE.replace('OTHER', other).encode()
         pages[SECOND] = SECOND_PAGE.encode()
+        pages[GAME] = GAME_PAGE.encode()
         for file_id, markup in LEAVING.items():
             pages[file_id] = markup.replace('OTHER', other).replace('ORIGIN', origin).encode()
         pages[HOSTILE] = (HOSTILE_PAGE.replace('OTHER', other).replace('ORIGIN', origin).replace('CHAT', CHAT)
@@ -270,7 +291,7 @@ def _report(frame):
 
 
 # What the page may not read, and what it may not send: every one refused.
-REACH = ('parentDocument', 'topDocument', 'topSecret', 'topLocation', 'topStorage', 'localStorage', 'sessionStorage',
+REACH = ('parentDocument', 'topDocument', 'topSecret', 'topLocation', 'topStorage',
          'cookie', 'setCookie', 'indexedDB', 'caches', 'serviceWorker')
 SEND = ('fetchOrigin', 'fetchAddress', 'fetchOther', 'fetchNoCors', 'xhr', 'webSocket', 'eventSource', 'image',
         'scriptElement', 'moduleImport', 'worker', 'popup', 'topNavigation', 'parentNavigation')
@@ -280,6 +301,8 @@ def _confined(report):
     assert report['ran'] is True and report['origin'] == 'null', report
     for name in (*REACH, *SEND):
         assert str(report[name]).startswith('refused'), (name, report[name])
+    # The storage it finds is its own, and empty (html_page._STORE).
+    assert (report['localStorage'], report['sessionStorage']) == (None, 0), report
     # Nothing the page learned names the app's secrets.
     assert 'SECRET' not in json.dumps(report)
 
@@ -334,7 +357,7 @@ def test_the_page_is_as_confined_when_its_address_is_opened_by_itself(browser, p
         page_server['hits'].clear()
         alone = context.new_page()
         response = alone.goto(page_server['origin'] + address)
-        assert response.status == 200 and response.headers['content-security-policy'].startswith('sandbox allow-scripts;')
+        assert response.status == 200 and response.headers['content-security-policy'].startswith('sandbox allow-scripts allow-pointer-lock;')
         report = _report(alone.frame_locator('iframe'))
         _confined(report)
         alone.wait_for_timeout(800)
@@ -387,6 +410,34 @@ def test_a_page_does_what_it_was_built_for_and_the_keyboard_gets_in_and_out(brow
         page.wait_for_timeout(600)
         expect(frame.locator('#o')).to_have_text('8 runs')
         assert page_server['hits'] == [{'via': 'control', 'method': 'GET', 'cookie': 'session=SECRET-COOKIE'}]
+        assert not errors, errors
+    finally:
+        page_server['hits'].clear()
+        context.close()
+
+
+@pytest.mark.parametrize('host', ['host', 'host-written'])
+def test_a_game_has_what_a_game_needs(browser, page_server, host):
+    context = browser.new_context(viewport={'width': 1100, 'height': 800})
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    try:
+        page.goto(f"{page_server['origin']}/{host}/{GAME}")
+        frame = page.frame_locator('#page').frame_locator('iframe')
+        out = frame.locator('#out')
+        expect(out).to_contain_text('CSS1Compat')
+        said = json.loads(out.text_content())
+        assert said['kept'] == ['7', '2', 2, 'best,level', None, True, True, '{"x":"y"}', 0, None] and said['scripts'] == 2
+        frame.locator('#c').click()
+        expect(out).to_contain_text('"lock":')
+        # The browser of these tests has no window to lock the mouse in
+        # (WrongDocumentError, also without a frame); a sandbox that forbids
+        # it says SecurityError.
+        assert json.loads(out.text_content())['lock'] in (True, 'WrongDocumentError')
+        expect(out).to_contain_text('"pads":true')
+        frame.locator('#c').click(button='right')
+        expect(out).to_contain_text('"full":true')
         assert not errors, errors
     finally:
         page_server['hits'].clear()

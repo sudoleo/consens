@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 
+import { made } from "./engines.mjs";
 import { ignoredIn } from "./ignored.mjs";
 import { KEYS, plainName } from "./places.mjs";
 import { holdsKeys } from "./secrets.mjs";
@@ -45,10 +46,11 @@ export function names(given, { home = "", limits = LIMITS, clock = Date.now } = 
         whole = false;
         continue;
       }
+      const built = made(entries.map(({ name }) => name));
       for (const entry of entries) {
         const isFolder = entry.isDirectory();
         const plain = plainName(entry.name);
-        if ((!isFolder && !entry.isFile()) || UNWRITABLE.test(entry.name) || HEAVY.has(plain) || KEYS.has(plain) || holdsKeys(entry.name)) continue;
+        if ((!isFolder && !entry.isFile()) || UNWRITABLE.test(entry.name) || HEAVY.has(plain) || (isFolder && built.any(entry.name)) || KEYS.has(plain) || holdsKeys(entry.name)) continue;
         const name = dir ? `${dir}/${entry.name}` : entry.name;
         if (left(name, isFolder)) continue;
         if (found.length >= limits.names) return { names: found, whole: false };

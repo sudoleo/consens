@@ -13,7 +13,7 @@ import test from "node:test";
 import { spawn, spawnSync } from "node:child_process";
 
 import { Browser, findBrowser, memoryOf } from "../../connect/browser.mjs";
-import { Page, keyOf } from "../../connect/page.mjs";
+import { Page, keyOf, keysOf } from "../../connect/page.mjs";
 import { lives, strays } from "../../connect/process.mjs";
 import { Way } from "../../connect/way.mjs";
 import { computer, frames, newChat, question, tempDir, until } from "./helpers.mjs";
@@ -69,6 +69,8 @@ test("a key is a name or one character, with what is held", () => {
   assert.equal(keyOf("Shift++").key, "+");
   assert.equal(keyOf("ä").text, "ä");
   for (const wrong of ["Enterr", "Hyper+a", "", undefined]) assert.equal(keyOf(wrong), null);
+  assert.deepEqual([keysOf(" "), keysOf("w Space"), keysOf(" Shift ArrowUp ")].map((keys) => keys.map(({ code }) => code)), [["Space"], ["KeyW", "Space"], ["ShiftLeft", "ArrowUp"]]);
+  for (const wrong of ["w nope", "", undefined, "a b c d e f"]) assert.equal(keysOf(wrong), null);
 });
 
 test("without a browser, without room and with one that does not start, there is a reason and nothing is left", async (t) => {
@@ -130,6 +132,45 @@ test("frames on the page are read and clicked, each at its own place", real, asy
   assert.match((await look()).lines.join("\n"), /Iframe|frame "Inner"\n {2}button "Press"/);
   assert.deepEqual(await act({ do: "click", ref: await ref("Press") }), { done: 1, error: "" });
   assert.ok((await look()).lines.some((line) => line.includes('"Pressed"')));
+});
+
+test("keys are held, also several at once, and let go of", real, async (t) => {
+  const { act, look } = await open(t, { "/": html(`<textarea id=t></textarea><p id=out></p><script>
+    const down = {}; const said = [];
+    onkeydown = (e) => { if (!e.repeat) down[e.code] = performance.now(); else down.again = (down.again || 0) + 1; };
+    onkeyup = (e) => { said.push(e.code, String(performance.now() - down[e.code] > 900), String(Object.keys(down).filter((one) => one !== "again").length)); out.textContent = said.join(" ") + (down.again > 5 ? " again" : ""); };
+  </script>`) });
+  const lines = async () => (await look()).lines.join("\n");
+  assert.deepEqual(await act({ do: "key", key: "w Space", seconds: 1 }), { done: 1, error: "" });
+  assert.match(await lines(), /"Space true 2 KeyW true 2 again"/);
+  await act({ do: "open", address: "/" }, { do: "key", key: "Tab" }, { do: "key", key: "Shift a" }, { do: "key", key: "b" }, { do: "key", key: "Control a" });
+  assert.match(await lines(), /value "Ab" focused/, "Shift counts for what is pressed with it, a shortcut writes nothing");
+  assert.match(await lines(), /ShiftLeft false/);
+  assert.match((await act({ do: "key", key: "w Jump" })).error, /"w Jump" is no key/);
+});
+
+test("something is held down, and dragged from one place to another", real, async (t) => {
+  const { act, look, ref } = await open(t, { "/": html(`<button id=b>Hold</button><button id=from style="position:absolute;left:100px;top:200px">From</button><button id=to style="position:absolute;left:400px;top:300px">To</button><button style="position:absolute;top:9000px">Far</button><div id=card role=button draggable=true style="position:absolute;left:100px;top:400px">Card</div><div id=pile role=button style="position:absolute;left:500px;top:400px;width:80px;height:80px">Pile</div><p id=out></p><script>
+    let since = 0; let moves = 0;
+    b.onpointerdown = () => { since = performance.now(); };
+    b.onpointerup = () => { out.textContent = "held " + (performance.now() - since > 700); };
+    from.onpointerdown = (e) => { from.setPointerCapture(e.pointerId); moves = 0; since = performance.now(); };
+    from.onpointermove = (e) => { if (e.buttons === 1) moves += 1; };
+    from.onpointerup = (e) => { out.textContent = "dragged " + (document.elementFromPoint(e.clientX, e.clientY).id || "nothing") + " " + (moves > 5) + " " + (performance.now() - since > 450); };
+    pile.ondragover = (e) => e.preventDefault();
+    pile.ondrop = () => { out.textContent = "dropped"; };
+  </script>`) });
+  const said = async (words) => assert.ok((await look()).lines.includes(`"${words}"`), (await look()).lines.join("\n"));
+  assert.deepEqual(await act({ do: "click", ref: await ref("Hold"), seconds: 0.8 }), { done: 1, error: "" });
+  await said("held true");
+  assert.deepEqual(await act({ do: "drag", ref: await ref("From"), to: await ref('"To"'), seconds: 0.5 }), { done: 1, error: "" });
+  await said("dragged to true true");
+  assert.deepEqual(await act({ do: "drag", x: 110, y: 210, to_x: 700, to_y: 500 }), { done: 1, error: "" });
+  await said("dragged nothing true false");
+  assert.deepEqual(await act({ do: "drag", ref: await ref("Card"), to: await ref("Pile") }), { done: 1, error: "" });
+  await said("dropped");
+  assert.match((await act({ do: "drag", ref: await ref("From") })).error, /It needs `to`/);
+  assert.match((await act({ do: "drag", ref: await ref("From"), to: await ref("Far") })).error, /not in view together/);
 });
 
 test("errors of the console and the network are told once each, with how often", real, async (t) => {

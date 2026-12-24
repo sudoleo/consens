@@ -13575,6 +13575,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Chats (`kind: "page_view"`), die Seite zeichnet sie unter ihrem Schritt (`agent-activity.js pageView`).
   Tests: `tests/connect/{browser,looks}.test.mjs` (der erste mit dem installierten Browser, alles in einer Datei, damit nie zwei
   zugleich laufen), `tests/js/agent-page-view.test.mjs`, `tests/e2e/test_connect_page_frontend.py`, am Protokoll der echten Programme `desktop/tests/pictures.mjs`.
+- `engines.mjs` (`made(names)`): welche Ordner neben einem Projekt eine Spiel-Engine oder Bauwerkzeuge selbst füllen
+  (`Library`, `Intermediate`, `DerivedData` …). Danach richten sich `changes.mjs`, `lookup.mjs`, `project.mjs` und
+  `workspace.mjs`; eine neue Engine ist dort eine Zeile. Tests: `tests/connect/engines.test.mjs`.
 - `lookup.mjs` (`Lookup.find(folder, words)`): Namen für `@`
   ([Vertrag](connect.md#dateien-mit-)). `names` liest den Ordner in einem Thread ohne
   Ignoriertes, Schlüssel und Verknüpfungen, `best` ordnet. Es wirft nie: zu langsam oder
@@ -17823,7 +17826,7 @@ geteilt wird eine Seite nicht.
   einen anderen Chat, eine andere oder gelöschte Datei oder eine ohne `page`:
   404 ohne Inhalt.
 - **Was jede Antwort trägt** (`html_page.HEADERS`): `Content-Security-Policy`
-  mit `sandbox allow-scripts` (ein eigener Origin, auch wenn die Adresse
+  mit `sandbox allow-scripts allow-pointer-lock` (`SANDBOX`; ein eigener Origin, auch wenn die Adresse
   direkt geöffnet wird: nichts von Seite, Speicher, Cookies oder Anmeldung der
   App; keine Top-Navigation, Popups, Formulare, Downloads, Dialoge),
   `default-src 'none'`, Skript und Stil nur aus der Datei (`'unsafe-eval'` für
@@ -17839,8 +17842,13 @@ geteilt wird eine Seite nicht.
   kein Wörterbuch-Skript.
 - **Das Dokument** (`html_page.document`): nicht die Datei selbst, sondern ein
   Dokument der App ohne Skript, dessen einziger Inhalt ein `<iframe
-  sandbox="allow-scripts" srcdoc="…">` mit der Datei als Text eines Attributs
-  ist. Der innere Rahmen erbt Richtlinie und Sandbox des Dokuments. Wohin ein
+  sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *"
+  srcdoc="…">` mit der Datei als Text eines Attributs
+  ist (`SANDBOX`, `ALLOW`; Maus fangen, Vollbild und Gamepad für Spiele, jeweils
+  erst nach einem Klick in die Seite). Direkt hinter dem Doctype der Datei
+  steht `_STORE`: In einem eigenen Origin wirft schon der erste Zugriff auf
+  `localStorage`, und ein Spiel mit Highscore bliebe stehen. Die Seite bekommt
+  deshalb einen Speicher, der so lange hält, wie sie offen ist. Der innere Rahmen erbt Richtlinie und Sandbox des Dokuments. Wohin ein
   Rahmen gehen darf, bestimmt die Seite um ihn, und dieses Dokument erlaubt
   keine Rahmenadresse: Die Seite bleibt die Datei. Weißes Blatt
   (`color-scheme: light`): Eine Seite ohne eigenes Aussehen steht in beiden
@@ -17878,7 +17886,8 @@ geteilt wird eine Seite nicht.
   den Platz). Eine Figur wird nur eingesetzt, wenn sie neu ist, und nie
   umgehängt, weil ein Rahmen, der aus der Seite genommen wird, neu lädt; die
   Löschfrage öffnet in der Figur (`sync`). `pageCard`: `<iframe
-  sandbox="allow-scripts" referrerpolicy="no-referrer">` mit dem Dateinamen
+  sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *"
+  referrerpolicy="no-referrer">` mit dem Dateinamen
   als `aria-label` (kein `title`: den zeichnet `tooltip.js` als Tooltip, der
   über der benutzten Seite läge) in `.agent-page-stage`, deren Platz mit
   dem Startmaß beginnt (Breite der Antwort, 16:10, mindestens 420 px,
@@ -17938,8 +17947,8 @@ geteilt wird eine Seite nicht.
   Dokument (`html_page.written_document`) unter denselben `HEADERS`. Sein
   einziges Skript (`_HOST`) nimmt genau eine Nachricht `{consensPage:
   {source}}` an, nur von der Seite, die es rahmt (`e.source === parent`,
-  und nie ungerahmt: `parent === window`), und setzt den Code samt `_STAY`
-  als `srcdoc` eines `<iframe sandbox="allow-scripts">`, wie `document` es
+  und nie ungerahmt: `parent === window`), und setzt den Code samt `_STORE`
+  und `_STAY` als `srcdoc` eines Rahmens mit derselben Sandbox, wie `document` es
   mit einer Datei tut. Rahmen darf es nur die App (`frame-ancestors
   'self'`): Direkt oder aus dem Fenster einer fremden Seite geöffnet bleibt
   es leer, unter der Adresse steht also nie fremdes Markup. **Warum so:**

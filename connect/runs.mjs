@@ -51,7 +51,7 @@ const SAVE_EVERY = 2000;
 const PROFILE_WAIT = 1000;
 const PROFILE_FRESH = 10 * 60_000;
 export const UNLINKED_LIMIT = 60 * 60_000;
-/** Without any sign of the provider program. Longer than its longest command (10 minutes) and than any known silent thinking. */
+/** Without any sign of the provider program and without a command it waits for. Longer than any known silent thinking. */
 const SILENCE = 30 * 60_000;
 const TOOLS_OF_CODEX = "search_web";
 /** An interrupted provider program is killed long before that. */
@@ -390,7 +390,7 @@ export class Runs {
       // Counted in rounds, not read from the clock: a computer that slept has heard nothing either.
       const heard = Math.max(run.heard, run.session?.heard || 0);
       // Whoever waits for helpers has nothing to say; each of them is watched on its own.
-      quiet = heard === last && !run.helping ? quiet + every : 0;
+      quiet = heard === last && !run.helping && !run.session?.atWork ? quiet + every : 0;
       last = heard;
       if (quiet >= this.silence) this.stop(run.chat, run.request, "provider_error");
     }, every).unref();

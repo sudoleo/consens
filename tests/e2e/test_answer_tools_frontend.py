@@ -154,7 +154,7 @@ def test_a_table_is_copied_and_an_html_block_runs_as_a_page(browser, phase4_serv
         expect(dialog).to_have_class('modal attachment-viewer-dialog is-stage')
         expect(page.locator('#attachmentViewerTitle')).to_have_text('Heizkostenrechner')
         frame = dialog.locator('iframe.attachment-viewer-frame')
-        expect(frame).to_have_attribute('sandbox', 'allow-scripts')
+        expect(frame).to_have_attribute('sandbox', 'allow-scripts allow-pointer-lock')
         expect(frame).to_have_attribute('src', html_page.WRITTEN_PATH)
         inner = page.frame_locator('#attachmentViewerModal iframe.attachment-viewer-frame').frame_locator('iframe')
         # Its own script ran, in no origin, and did not reach the app's page.

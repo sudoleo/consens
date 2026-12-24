@@ -22,6 +22,10 @@ const MOST_WINDOWS = 5;
 const MOST_NOTES = 20;
 const NOTE = 400;
 const MOST_WAIT = 10;
+/** A key that is held writes again after `first`, as on a keyboard. */
+const REPEAT = { first: 400, then: 50 };
+/** So many places a drag passes in a second. */
+const DRAG_PACE = 60;
 /** One picture for the AI. Both providers make a larger one smaller. */
 const QUALITY = 72;
 
@@ -38,6 +42,7 @@ const KEYS = {
   enter: ["Enter", 13, "\r"], tab: ["Tab", 9], escape: ["Escape", 27], esc: ["Escape", 27], backspace: ["Backspace", 8], delete: ["Delete", 46], space: [" ", 32, " "],
   arrowleft: ["ArrowLeft", 37], arrowup: ["ArrowUp", 38], arrowright: ["ArrowRight", 39], arrowdown: ["ArrowDown", 40], left: ["ArrowLeft", 37], up: ["ArrowUp", 38], right: ["ArrowRight", 39], down: ["ArrowDown", 40],
   home: ["Home", 36], end: ["End", 35], pageup: ["PageUp", 33], pagedown: ["PageDown", 34], ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i + 1}`, [`F${i + 1}`, 112 + i]])),
+  shift: ["Shift", 16], control: ["Control", 17], ctrl: ["Control", 17], alt: ["Alt", 18], option: ["Alt", 18],
 };
 
 /** `Control+Shift+K` as the browser wants it, or null. */
@@ -56,9 +61,16 @@ export function keyOf(text) {
   // With one of these held it is a shortcut and writes nothing.
   const writes = modifiers & 7 ? "" : typed;
   return {
-    modifiers, key, windowsVirtualKeyCode: code, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key === " " ? "Space" : key,
+    modifiers, key, windowsVirtualKeyCode: code, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key === " " ? "Space" : ["Shift", "Control", "Alt"].includes(key) ? `${key}Left` : key,
     ...(writes ? { text: writes } : {}), ...(modifiers & 6 && key.toLowerCase() === "a" ? { commands: ["selectAll"] } : {}),
   };
+}
+
+/** Several with a space between them are pressed together. Null when one of them is no key. */
+export function keysOf(text) {
+  const words = String(text ?? "");
+  const keys = (words === " " ? [words] : words.trim().split(/\s+/)).map(keyOf);
+  return keys.includes(null) || keys.length > 5 ? null : keys;
 }
 
 /** In the page, on the element: is the one at its middle this one or part of it, or it part of that. */
@@ -594,14 +606,14 @@ export class Page {
     return marks.get(node);
   }
 
-  /** The element behind a mark, in view, and the place in its middle. */
-  async place(ref) {
+  /** The element behind a mark, in view, and the place in its middle. Without `bring` nothing is scrolled for it. */
+  async place(ref, bring = true) {
     const { now } = this;
     const node = [...now.marks].find(([, mark]) => mark === ref)?.[0];
     if (!node) throw told(`There is no ${JSON.stringify(cut(ref, 20))} on this page.`);
     const missing = (error) => { throw error.code === "refused" ? told(`${ref} is no longer on the page.`) : error; };
     await now.send("DOM.describeNode", { backendNodeId: node }).catch(missing);
-    await now.send("DOM.scrollIntoViewIfNeeded", { backendNodeId: node }).catch((error) => { throw error.code === "refused" ? told(`${ref} is not visible.`) : error; });
+    if (bring) await now.send("DOM.scrollIntoViewIfNeeded", { backendNodeId: node }).catch((error) => { throw error.code === "refused" ? told(`${ref} is not visible.`) : error; });
     let at = null;
     // What still moves is not clicked where it was.
     for (let tries = 0; tries < 20; tries += 1) {
@@ -648,8 +660,11 @@ export class Page {
       await this.mouse("mouseMoved", at);
       if (what === "click") {
         await this.mouse("mousePressed", at, { button: "left", buttons: 1, clickCount: 1 });
+        await this.pass(step.seconds);
         if (!now.over) await this.mouse("mouseReleased", at, { button: "left", clickCount: 1 });
       }
+    } else if (what === "drag") {
+      await this.drag(step);
     } else if (what === "type") {
       const text = String(step.text ?? "");
       if (step.ref !== undefined) {
@@ -657,16 +672,16 @@ export class Page {
         if (now.area.web && await now.on(node, `function () { return (${SECRET})(this); }`)) throw told(NOT_TYPED);
         const how = await now.until(now.on(node, FILL, { value: text }));
         if (how && !["typed", "done"].includes(how)) throw told(`Nothing was typed into ${step.ref}. ${how}`);
-        if (how === "typed") await now.until(text ? now.send("Input.insertText", { text }) : this.press(keyOf("Delete")));
+        if (how === "typed") await now.until(text ? now.send("Input.insertText", { text }) : this.press([keyOf("Delete")]));
       } else {
         if (now.area.web && await now.secret()) throw told(NOT_TYPED);
         await now.until(now.send("Input.insertText", { text }));
       }
     } else if (what === "key") {
-      const key = keyOf(step.key);
-      if (!key) throw told(`${JSON.stringify(cut(step.key, 40))} is no key. Keys are single characters and Enter, Tab, Escape, Backspace, Delete, Space, ArrowLeft, ArrowUp, ArrowRight, ArrowDown, Home, End, PageUp, PageDown and F1 to F12, with Control+, Shift+, Alt+ or Meta+ in front.`);
-      if (now.area.web && key.text && !["Enter", " "].includes(key.key) && await now.secret()) throw told(NOT_TYPED);
-      await now.until(this.press(key));
+      const keys = keysOf(step.key);
+      if (!keys) throw told(`${JSON.stringify(cut(step.key, 40))} is no key. Keys are single characters and Enter, Tab, Escape, Backspace, Delete, Space, ArrowLeft, ArrowUp, ArrowRight, ArrowDown, Home, End, PageUp, PageDown, Shift, Control, Alt and F1 to F12, with Control+, Shift+, Alt+ or Meta+ in front, and up to 5 at once with a space between them.`);
+      if (now.area.web && keys.some(({ text, key }) => text && !["Enter", " "].includes(key)) && await now.secret()) throw told(NOT_TYPED);
+      await now.until(this.press(keys, step.seconds));
     } else if (what === "scroll") {
       const at = step.ref === undefined ? { x: this.dimensions.width / 2, y: this.dimensions.height / 2 } : await this.place(step.ref);
       if (step.y !== undefined) await this.mouse("mouseWheel", at, { deltaX: 0, deltaY: Number(step.y) || 0 });
@@ -677,8 +692,7 @@ export class Page {
       this.dimensions = { width, height };
       for (const one of this.windows) await one.size(this.dimensions);
     } else if (what === "wait") {
-      const seconds = Math.min(MOST_WAIT, Math.max(0, Number(step.seconds) || 1));
-      await Promise.race([sleep(seconds * 1000), now.until(new Promise(() => {}))]);
+      await this.pass(step.seconds || 1);
     } else if (what === "back") {
       const { currentIndex, entries } = await now.send("Page.getNavigationHistory");
       const before = entries[currentIndex - 1];
@@ -702,10 +716,57 @@ export class Page {
     return undefined;
   }
 
-  async press({ commands, ...key }) {
-    await this.now.send("Input.dispatchKeyEvent", { type: key.text ? "keyDown" : "rawKeyDown", ...key, ...(commands ? { commands } : {}) });
-    const { text: _text, ...up } = key;
-    await this.now.send("Input.dispatchKeyEvent", { type: "keyUp", ...up });
+  /** So long, `MOST_WAIT` at most, or until a dialog opens. */
+  async pass(seconds) {
+    const time = Math.min(MOST_WAIT, Math.max(0, Number(seconds) || 0)) * 1000;
+    if (time) await Promise.race([sleep(time), this.now.until(new Promise(() => {}))]);
+  }
+
+  /** Presses the keys one after the other, holds them for `seconds` and lets go of the last one first. */
+  async press(keys, seconds = 0) {
+    const { now } = this;
+    const send = (type, key, more = {}) => now.send("Input.dispatchKeyEvent", { type, ...key, ...more });
+    const down = [];
+    let held = 0;
+    for (const { commands, ...given } of keys) {
+      held |= { Alt: 1, Control: 2, Shift: 8 }[given.key] || 0;
+      const key = { ...given, modifiers: given.modifiers | held };
+      // What is held with it makes a capital letter or a shortcut of it, as on a keyboard.
+      if (held & 8 && key.text) key.key = key.text = key.text.toUpperCase();
+      if (held & 3) delete key.text;
+      await send(key.text ? "keyDown" : "rawKeyDown", key, commands ? { commands } : {});
+      down.push(key);
+    }
+    const last = down.at(-1);
+    const until = Date.now() + Math.min(MOST_WAIT, Math.max(0, Number(seconds) || 0)) * 1000;
+    for (let wait = REPEAT.first; Date.now() < until && !now.over && !now.dialog; wait = REPEAT.then) {
+      await sleep(Math.min(wait, until - Date.now()));
+      if (Date.now() < until && !now.over && !now.dialog) await send(last.text ? "keyDown" : "rawKeyDown", last, { autoRepeat: true });
+    }
+    for (const { text: _text, ...key } of down.reverse()) await send("keyUp", key);
+  }
+
+  /** From one place to another with the button held, on its way for `seconds`. */
+  async drag(step) {
+    const { now } = this;
+    const both = step.ref !== undefined && step.to !== undefined;
+    if (step.to === undefined && ![step.to_x, step.to_y].every(Number.isFinite)) throw told("It needs `to`, or `to_x` and `to_y`.");
+    if (both) await this.place(step.to);
+    const from = await this.point(step);
+    const to = await this.point(step.to === undefined ? { x: step.to_x, y: step.to_y } : { ref: step.to });
+    // Bringing the one into view can take the other out of it.
+    const still = both ? await this.place(step.ref, false) : from;
+    if (Math.abs(still.x - from.x) + Math.abs(still.y - from.y) > 1) throw told(`${step.ref} and ${step.to} are not in view together.`);
+    const time = Math.min(MOST_WAIT, Math.max(0.2, Number(step.seconds) || 0));
+    const places = Math.round(time * DRAG_PACE);
+    await this.mouse("mouseMoved", from);
+    await this.mouse("mousePressed", from, { button: "left", buttons: 1, clickCount: 1 });
+    const begun = Date.now();
+    for (let i = 1; i <= places && !now.over && !now.dialog; i += 1) {
+      await this.mouse("mouseMoved", { x: from.x + (to.x - from.x) * i / places, y: from.y + (to.y - from.y) * i / places }, { button: "left", buttons: 1 });
+      await sleep(Math.max(0, begun + i * time * 1000 / places - Date.now()));
+    }
+    if (!now.over) await this.mouse("mouseReleased", to, { button: "left", clickCount: 1 });
   }
 
   /** Does the steps up to the first that does not work. Returns `{ done, error }`: how many, and why the next one did not. */

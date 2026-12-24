@@ -50,6 +50,14 @@ test("nothing that git ignores, that holds keys or that belongs to a program is 
   assert.equal(found.whole, true);
 });
 
+test("what a game engine or a toolchain makes is not named, only beside its project", (t) => {
+  const { folder, home } = project(t, {
+    "game/ProjectSettings/a.txt": "", "game/Assets/Logs/b.cs": "", "game/Library/c": "", "game/Builds/d": "",
+    "app/App.xcodeproj/project.pbxproj": "", "app/build/e.o": "", "notes/Library/f.md": "",
+  });
+  assert.deepEqual(paths(names(folder, { home }).names).filter((name) => !name.endsWith("/")).sort(), ["app/App.xcodeproj/project.pbxproj", "game/Assets/Logs/b.cs", "game/ProjectSettings/a.txt", "notes/Library/f.md"]);
+});
+
 test("a folder further down keeps the rules of its repository, unless that ignores the whole folder", (t) => {
   const { folder, home } = project(t, { ".gitignore": "dist\nplay\n", ".git/HEAD": "x", "web/a.js": "", "web/dist/b.js": "", "play/c.js": "", "play/dist/d.js": "" });
   assert.deepEqual(paths(names(path.join(folder, "web"), { home }).names), ["a.js"]);

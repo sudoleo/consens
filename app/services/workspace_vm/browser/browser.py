@@ -154,6 +154,11 @@ SERVE_REQUEST_SECONDS = 10
 API_SOCKET = "/.sprite/api.sock"
 KEYS = {"Enter", "Tab", "Escape", "Backspace", "Delete", "Space", "ArrowUp", "ArrowDown", "ArrowLeft",
         "ArrowRight", "PageUp", "PageDown", "Home", "End", "Shift+Tab"}
+# Several keys at once and how long they are held (agent_browser.py checks the
+# same). A held key writes again after the first pause, as on a keyboard.
+KEYS_AT_ONCE = 4
+KEY_HOLD_MAX = 10
+KEY_REPEAT = (400, 50)
 ACTIONS = {"open", "read", "text", "find", "click", "drag", "type", "select", "key", "scroll", "back", "forward",
            "tabs", "tab", "screenshot", "upload", "download", "wait", "warm", "rest"}
 # The server's own (agent_browser.py), never the agent's: they look at no page.
@@ -508,6 +513,14 @@ FIND_JS = r"""
 
 IS_SECRET_JS = r"""el => el.type === 'password' || /password/i.test(el.autocomplete || '') ||
   /one-time-code/i.test(el.autocomplete || '')"""
+# Whether what is typed now goes into such a field.
+SECRET_NOW_JS = r"""() => {
+  let el = document.activeElement;
+  while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+  return Boolean(el) && (""" + IS_SECRET_JS + r""")(el);
+}"""
+SECRET_REFUSED = ("That is a password or code field: only the user types those. Hand the browser to them "
+                  "with ask_user (browser) to sign in, then go on.")
 
 # The file field of an element, itself or the control of the label around
 # it, else null. Upload sets the files on that field, not on the element:
@@ -999,10 +1012,60 @@ class Traffic:
                 self.page.remove_listener(event, handler)
 
 
+def keys_of(request):
+    """The keys of a request, one or several held together, or Refused. No
+    Control, Alt or function key: those are the browser's own shortcuts."""
+    keys = str(request.get("key") or "").split()
+    if not 1 <= len(keys) <= KEYS_AT_ONCE or not all(
+            key in KEYS or key == "Shift" or re.fullmatch("[A-Za-z0-9]", key) for key in keys):
+        raise Refused("key takes " + ", ".join(sorted(KEYS)) + f", Shift, a letter or a digit, or up to {KEYS_AT_ONCE} "
+                      "of them with a space between. Text goes in with the action type.")
+    return keys
+
+
+def secret_now(page):
+    """Whether the cursor is in a password or code field, in whichever frame."""
+    for frame in page.frames:
+        with contextlib.suppress(Exception):
+            if frame.evaluate(SECRET_NOW_JS):
+                return True
+    return False
+
+
+def held_seconds(request):
+    return min(KEY_HOLD_MAX, max(0, int(request.get("seconds") or 0)))
+
+
+def press(page, keys, seconds):
+    """Presses ``keys`` one after the other, holds them for ``seconds`` and
+    lets go of the last one first."""
+    # Shift+Tab is one press, whatever else is asked for.
+    if keys == ["Shift+Tab"] or (len(keys) == 1 and not seconds):
+        page.keyboard.press(keys[0])
+        return
+    keys = [part for key in keys for part in key.split("+")]
+    down = []
+    try:
+        for key in keys:
+            # Playwright writes the letter it is given, whatever is held.
+            key = key.upper() if len(key) == 1 and "Shift" in down else key
+            page.keyboard.down(key)
+            down.append(key)
+        until, pause = time.monotonic() + seconds, KEY_REPEAT[0]
+        while (left := (until - time.monotonic()) * 1000) > 0:
+            page.wait_for_timeout(min(pause, left))
+            if left > pause:
+                page.keyboard.down(down[-1])
+            pause = KEY_REPEAT[1]
+    finally:
+        for key in reversed(down):
+            page.keyboard.up(key)
+
+
 def brief(action, request):
-    """Whether an action's effect is there almost at once (a scroll, a key
-    but Enter or Space, which act like a click)."""
-    return action == "scroll" or (action == "key" and request.get("key") not in {"Enter", "Space"})
+    """Whether an action's effect is there almost at once: a scroll, a key
+    that moves. Enter, Space and a letter can act like a click."""
+    return action == "scroll" or (action == "key" and request.get("key") in KEYS - {"Enter", "Space"})
 
 
 def quiet(page, traffic, short=False):
@@ -2318,6 +2381,7 @@ def call_seconds(request):
     """How long the browser may take for ``request`` before the watchdog."""
     action = request.get("action")
     return (CALL_LIMIT + (min(WAIT_MAX, max(1, int(request.get("seconds") or 30))) if action == "wait" else 0)
+            + (held_seconds(request) if action == "key" else 0)
             + (DOWNLOAD_SECONDS if action == "download" else 0))
 
 
@@ -2538,8 +2602,7 @@ def act(context, page, action, request, seen=None):
         ref, text = request.get("ref"), str(request.get("text") or "")
         frame, target = located(page, ref)
         if target.evaluate(IS_SECRET_JS):
-            raise Refused("That is a password or code field: only the user types those. Hand the browser to them "
-                          "with ask_user (browser) to sign in, then go on.")
+            raise Refused(SECRET_REFUSED)
         watch([ref], frame)
         if target.evaluate("el => el.isContentEditable"):
             target.click(timeout=ACT_MS)
@@ -2593,12 +2656,12 @@ def act(context, page, action, request, seen=None):
         chooser.set_files(payload, timeout=10_000)
         return f"Clicked {where}, which opened a file picker, and chose {name} in it."
     if action == "key":
-        key = str(request.get("key") or "")
-        if key not in KEYS:
-            raise Refused("key takes one of: " + ", ".join(sorted(KEYS)) + ". Text goes in with the action type.")
+        keys, seconds = keys_of(request), held_seconds(request)
+        if any(len(key) == 1 for key in keys) and secret_now(page):
+            raise Refused(SECRET_REFUSED)
         watch()
-        page.keyboard.press(key)
-        return f"Pressed {key}."
+        press(page, keys, seconds)
+        return f"Pressed {' '.join(keys)}" + (f" for {seconds} s." if seconds else ".")
     if action == "scroll":
         direction = -1 if request.get("direction") == "up" else 1
         ref, frame = request.get("ref"), None

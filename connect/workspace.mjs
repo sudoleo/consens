@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
+import { made } from "./engines.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 
 /** What the line carries in either direction. A larger result stays in the folder. */
@@ -354,10 +355,11 @@ export function snapshot(folder) {
     } catch {
       return;
     }
+    const engine = made(entries.map(({ name }) => name));
     for (const entry of entries) {
       left -= 1;
       if (left < 0) return;
-      if (entry.name.startsWith(".") || SKIP.has(entry.name)) continue;
+      if (entry.name.startsWith(".") || SKIP.has(entry.name) || engine.again.has(entry.name)) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory() && depth < MAX_DEPTH) visit(full, depth + 1);
       if (!entry.isFile()) continue;

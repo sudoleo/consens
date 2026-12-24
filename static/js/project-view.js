@@ -178,9 +178,9 @@
     frame.setAttribute("aria-label", view.ui.title());
     // Its own host, so nothing of consens.io is in its reach. Only one that may
     // reach the network may open windows: a new one is out of the view's rules.
-    frame.setAttribute("sandbox", `allow-scripts allow-same-origin allow-forms allow-modals allow-downloads${view.limited ? "" : " allow-popups allow-popups-to-escape-sandbox"}`);
+    frame.setAttribute("sandbox", `allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-pointer-lock${view.limited ? "" : " allow-popups allow-popups-to-escape-sandbox"}`);
     frame.referrerPolicy = "no-referrer";
-    frame.allow = "clipboard-write; fullscreen"; // i18n-ignore
+    frame.allow = "accelerometer; clipboard-write; fullscreen; gamepad; gyroscope"; // i18n-ignore
     Object.assign(frame.style, { position: "fixed", inset: "0", width: "100%", height: "100%", border: "0" }); // i18n-ignore
     frame.src = url;
     frame.addEventListener("load", () => {

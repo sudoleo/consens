@@ -123,10 +123,13 @@ export function gitIdentity(home = os.homedir()) {
   return `${GIT_SAFE}[user]\n${Object.entries(found).map(([name, value]) => `\t${name} = "${value}"\n`).join("")}`;
 }
 
+/** A build of a game or an app can take an hour. Without it Claude Code lets the model ask for 10 minutes, puts what takes longer into its background and ends it there. */
+export const LONGEST_COMMAND = 2 * 3600_000;
+
 /** What Claude Code's commands find: the variables that differ by what a chat may do, and where each one begins. `file` is where `gitConfig` was written. */
 export function accessEnv({ access, env = process.env, file }) {
   // Always in the folder. After a `cd` a question would otherwise name another place than the command runs in.
-  const begin = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1" };
+  const begin = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: String(LONGEST_COMMAND) };
   const agent = access !== "own" && env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {};
   return { ...begin, ...agent, ...(access === "all" ? {} : { GIT_CONFIG_GLOBAL: file }) };
 }

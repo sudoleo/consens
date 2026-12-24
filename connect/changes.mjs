@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 
 import { count, lineDiff, places } from "./diff.mjs";
+import { made as madeIn } from "./engines.mjs";
 import { MOST, sumOf } from "./exchange.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { ignoredIn } from "./ignored.mjs";
@@ -82,6 +83,7 @@ export function list(folder, { limits = LIMITS, before = null, over = () => fals
     }
     const names = new Set(entries.map((entry) => entry.name));
     const builds = BUILDS.some((name) => names.has(name));
+    const engine = madeIn(names);
     for (const entry of entries) {
       if (files.size >= limits.files || over()) {
         found.whole = false;
@@ -91,7 +93,7 @@ export function list(folder, { limits = LIMITS, before = null, over = () => fals
       const full = path.join(dir, entry.name);
       const name = path.relative(folder, full);
       if (entry.isDirectory()) {
-        const made = before?.aside.has(name) || (!before?.dirs.has(name) && ((builds && BUILT.has(entry.name)) || left(name.split(path.sep).join("/"), true)));
+        const made = before?.aside.has(name) || (!before?.dirs.has(name) && ((builds && BUILT.has(entry.name)) || engine.any(entry.name) || left(name.split(path.sep).join("/"), true)));
         if (made) aside.add(name);
         if (made || before?.unseen.has(name)) unseen.add(name);
         else if (depth >= limits.depth) found.whole = false;

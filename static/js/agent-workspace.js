@@ -984,7 +984,8 @@
   // more (app/core/html_page.py).
   function pageFrame(name, className) {
     const frame = node('iframe', className);
-    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');
+    frame.allow = 'fullscreen *; gamepad *'; // i18n-ignore
     frame.setAttribute('referrerpolicy', 'no-referrer');
     // Its name for a screen reader: the file's, the user's word and not the
     // app's (i18n.js). As a label, not a title: a title is drawn as a

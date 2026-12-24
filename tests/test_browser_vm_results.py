@@ -503,7 +503,8 @@ def test_an_actions_effect_is_there_once_the_page_rests_not_once_the_network_doe
     # A scroll, a key: almost at once.
     assert settle(browser, clock, Settling(browser, clock), short=True) == 0.1
     assert browser.brief("scroll", {}) and browser.brief("key", {"key": "Tab"})
-    assert not browser.brief("key", {"key": "Enter"}) and not browser.brief("click", {"ref": "e1"})
+    assert not browser.brief("key", {"key": "Enter"}) and not browser.brief("key", {"key": "c"})
+    assert not browser.brief("click", {"ref": "e1"})
 
 
 def test_a_navigation_loads_as_before(monkeypatch):
@@ -1318,3 +1319,54 @@ def test_a_scroll_on_a_ref_or_at_x_y_moves_the_box_that_scrolls_there(browser, d
                            "of the box.")
     # Without ref and x,y: the page, as before.
     assert driven(page, action="scroll", direction="down").startswith("Scrolled down: the view shows 648-1368")
+
+
+class Held:
+    """A page that notes what happens to its keys, with a clock of its own."""
+
+    def __init__(self, secret=False):
+        self.did, self.now, self.secret = [], 0.0, secret
+        self.keyboard = self
+        self.frames = [self]
+
+    def press(self, key):
+        self.did.append(f"press {key}")
+
+    def down(self, key):
+        self.did.append(f"down {key}")
+
+    def up(self, key):
+        self.did.append(f"up {key}")
+
+    def wait_for_timeout(self, ms):
+        self.now += ms / 1000
+
+    def evaluate(self, script):
+        return self.secret
+
+
+def test_keys_are_held_together_and_let_go_of(browser, monkeypatch):
+    page = Held()
+    monkeypatch.setattr(browser.time, "monotonic", lambda: page.now)
+    browser.press(page, ["w", "Space"], 1)
+    repeats = page.did[2:-2]
+    assert page.did[:2] == ["down w", "down Space"] and page.did[-2:] == ["up Space", "up w"]
+    assert set(repeats) == {"down Space"} and 8 <= len(repeats) <= 12 and 0.99 < page.now < 1.01
+    for keys, did in ((["Shift", "a"], ["down Shift", "down A", "up A", "up Shift"]), (["Shift+Tab"], ["press Shift+Tab"]),
+                      (["Enter"], ["press Enter"])):
+        page.did = []
+        browser.press(page, keys, 0)
+        assert page.did == did
+
+
+def test_a_key_is_none_of_the_browsers_shortcuts_and_writes_into_no_secret_field(browser):
+    assert browser.keys_of({"key": "w  Shift ArrowUp"}) == ["w", "Shift", "ArrowUp"]
+    for wrong in ("", "Control+a", "F12", "Alt", "Meta", "ab", "a b c d e"):
+        with pytest.raises(browser.Refused):
+            browser.keys_of({"key": wrong})
+    assert browser.call_seconds({"action": "key", "seconds": 99}) == browser.CALL_LIMIT + browser.KEY_HOLD_MAX
+    page = Held(secret=True)
+    context = type("Context", (), {"pages": [page]})()
+    with pytest.raises(browser.Refused, match="password or code field"):
+        browser.act(context, page, "key", {"key": "Shift x"})
+    assert page.did == []

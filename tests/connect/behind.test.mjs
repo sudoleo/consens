@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { inFront } from "../../connect/behind.mjs";
+import { Behind, inFront } from "../../connect/behind.mjs";
+import { LONGEST_COMMAND } from "../../connect/policy.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
 import { sleep, tempDir, until } from "./helpers.mjs";
 
@@ -46,6 +47,19 @@ test("without a message a command stays where it is", posix, async (t) => {
   const { session, emit, moves, steps } = claude(t);
   assert.equal((await session.ask("build", emit)).text, "Built at once.");
   assert.deepEqual([moves(), steps().at(-1)], [[], ["succeeded", undefined, 0]]);
+});
+
+test("a command is at work until its time is over, and may ask for hours", () => {
+  const behind = new Behind({ control() {}, emit() {} });
+  assert.equal(behind.atWork, false);
+  behind.called("c-1", "Bash", { command: "unity -batchmode", timeout: 9 * 3600_000 }, "m");
+  const call = behind.calls.get("c-1");
+  assert.equal(call.limit, LONGEST_COMMAND);
+  assert.equal(behind.atWork, false, "nothing runs yet");
+  Object.assign(call, { task: "t-1", since: Date.now() });
+  assert.equal(behind.atWork, true);
+  call.since -= LONGEST_COMMAND;
+  assert.equal(behind.atWork, false);
 });
 
 test("Claude Code can show a command before it is able to move it", posix, async (t) => {

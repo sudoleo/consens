@@ -150,6 +150,10 @@ def test_an_action_says_what_it_needs_before_anything_runs(store, fake_vm):
                              ({"action": "upload", "ref": "e3"}, "file"), ({"action": "tab"}, "tab")):
         with pytest.raises(ValueError, match=needs):
             call(browser, **arguments)
+    # No shortcut of the browser itself, and no key it does not know.
+    for wrong in ({"key": "Control+a"}, {"key": "F12"}, {"key": "Alt"}, {"key": "a b c d e"}, {"key": "w", "seconds": 11}):
+        with pytest.raises(ValueError, match="key"):
+            call(browser, action="key", **wrong)
     with pytest.raises(ValueError):
         call(browser, action="open", url="file:///etc/passwd")
     assert fake_vm.requests == [] and fake_vm.calls == []
@@ -164,9 +168,11 @@ def test_acting_goes_out_as_typed_fields(store, fake_vm):
     call(browser, action="open", url="example.org", new_tab=True)
     call(browser, action="type", ref="e7", text="Hallo Welt", enter=True)
     call(browser, action="key", key="Enter")
+    call(browser, action="key", key="w Space", seconds=2)
     assert fake_vm.requests == [{"action": "open", "url": "https://example.org", "new_tab": True},
                                 {"action": "type", "ref": "e7", "text": "Hallo Welt", "enter": True},
-                                {"action": "key", "key": "Enter"}]
+                                {"action": "key", "key": "Enter"},
+                                {"action": "key", "key": "w Space", "seconds": 2}]
 
 
 def test_find_looks_up_a_text_and_only_reads(store, fake_vm):

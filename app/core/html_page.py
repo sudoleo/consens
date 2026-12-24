@@ -36,10 +36,17 @@ PATH_PREFIX = "/agent/pages/"
 WRITTEN_PATH = PATH_PREFIX + "written"
 # A page loads whole each time it comes into view, and nothing of it is cached.
 MAX_BYTES = 2 * 1024 * 1024
+# What the page may do, set on the answer and on both frames around the file
+# (agent-workspace.js pageFrame has the outer one). A game needs the mouse, the
+# whole screen and a controller; the browser gives none of them before the
+# reader clicks into the page, and says how to leave. "*": the page's origin
+# is nobody's, so no other name would fit it.
+SANDBOX = "allow-scripts allow-pointer-lock"
+ALLOW = "fullscreen *; gamepad *"
 # 'unsafe-eval' adds nothing to what the file's own inline script may do
 # and is what charting libraries copied into a file need.
 POLICY = "; ".join((
-    "sandbox allow-scripts",
+    f"sandbox {SANDBOX}",
     "default-src 'none'",
     "script-src 'unsafe-inline' 'unsafe-eval'",
     "style-src 'unsafe-inline'",
@@ -209,6 +216,27 @@ def refusal(raw):
             "itself (inline, pictures and fonts as data: URLs).")
 
 
+# Added before the file's own scripts. In an origin of its own a page has no
+# storage, and the first look at it throws, which ends the script of a game
+# that keeps a high score. So the page gets one that lasts as long as it is
+# open. Taken out of the document again, where the page's own script may count.
+_STORE = ("<script>(function(){['localStorage','sessionStorage'].forEach(function(n){"
+          "try{if(window[n])return}catch(x){}"
+          "var m=new Map(),own={getItem:function(k){k=String(k);return m.has(k)?m.get(k):null},"
+          "setItem:function(k,v){m.set(String(k),String(v))},removeItem:function(k){m.delete(String(k))},"
+          "clear:function(){m.clear()},key:function(i){var k=Array.from(m.keys())[i];return k===undefined?null:k}};"
+          "var s=new Proxy({},{get:function(t,k){return k==='length'?m.size:own.hasOwnProperty(k)?own[k]:"
+          "m.has(k)?m.get(k):Object.prototype[k]},set:function(t,k,v){m.set(String(k),String(v));return true},"
+          "has:function(t,k){return k==='length'||own.hasOwnProperty(k)||m.has(k)},"
+          "deleteProperty:function(t,k){m.delete(k);return true},ownKeys:function(){return Array.from(m.keys())},"
+          "getOwnPropertyDescriptor:function(t,k){return m.has(k)?"
+          "{value:m.get(k),writable:true,enumerable:true,configurable:true}:undefined}});"
+          "try{Object.defineProperty(window,n,{value:s,configurable:true})}catch(x){}});"
+          "document.currentScript.remove()})()</script>")
+# Up to the end of its doctype: a script in front of that would put the page
+# into the browser's mode for pages without one. ``_HOST`` has the same rule.
+_DOCTYPE = re.compile(r"(?:\s|<!--.*?-->)*+<!doctype[^>]*>", re.IGNORECASE | re.DOTALL)
+
 # Added after the file's own text. A link to another document cannot open
 # here: followed, it would leave the frame empty where the page stood. So a
 # click on one does nothing. A link within the page (#…) goes there through
@@ -250,13 +278,15 @@ def document(source, name) -> bytes:
     that fills a document of ours. The frame inherits this document's policy
     and sandbox, and the document names no address a frame of it may go to."""
     title = html.escape(str(name or "Page"), quote=True)
-    source = source + "\n" + _STAY + _FIT
+    begins = _DOCTYPE.match(source)
+    at = begins.end() if begins else 0
+    source = source[:at] + _STORE + source[at:] + "\n" + _STAY + _FIT
     return (
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="color-scheme" content="light"><title>' + title + "</title>"
         "<style>html,body{height:100%;margin:0;background:#fff}"
         "iframe{display:block;width:100%;height:100%;border:0}</style></head>"
-        '<body><iframe sandbox="allow-scripts" title="' + title + '" srcdoc="'
+        f'<body><iframe sandbox="{SANDBOX}" allow="{ALLOW}" title="' + title + '" srcdoc="'
         + html.escape(source, quote=True) + '"></iframe></body></html>\n'
     ).encode("utf-8")
 
@@ -271,8 +301,10 @@ _HOST = ("<script>(function(){var shown=0;addEventListener('message',function(e)
          "if(shown||parent===window||e.source!==parent)return;"
          "var said=e.data&&e.data.consensPage,source=said&&said.source;"
          "if(typeof source!=='string')return;shown=1;"
-         "var frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');"
-         "frame.title='Page';frame.srcdoc=source+'\\n'+%s+(said.fit===true?%s:'');"
+         "var frame=document.createElement('iframe');"
+         f"frame.setAttribute('sandbox','{SANDBOX}');frame.allow='{ALLOW}';"
+         "var begins=/^(?:\\s|<!--[^]*?-->)*<!doctype[^>]*>/i.exec(source),at=begins?begins[0].length:0;"
+         "frame.title='Page';frame.srcdoc=source.slice(0,at)+%s+source.slice(at)+'\\n'+%s+(said.fit===true?%s:'');"
          "document.body.appendChild(frame)})})()</script>")
 
 
@@ -282,7 +314,7 @@ def written_document() -> bytes:
     frame it makes inherits this document's policy and sandbox."""
     # A "</script>" inside the literal would end the script it stands in:
     # the literal holds no "<" at all.
-    helpers = tuple(json.dumps(script).replace("<", "\\u003c") for script in (_STAY, _FIT))
+    helpers = tuple(json.dumps(script).replace("<", "\\u003c") for script in (_STORE, _STAY, _FIT))
     return (
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="color-scheme" content="light"><title>Page</title>'

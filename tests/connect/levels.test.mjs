@@ -117,8 +117,8 @@ test("a git command knows the person's name, and nothing else of their settings"
   assert.match(gitIdentity(home), /\n\[user\]\n\tname = "Ada Lovelace"\n/);
   const env = { SSH_AUTH_SOCK: "/agent", ANTHROPIC_API_KEY: "k" };
   assert.equal(accessEnv({ access: "own", env, file: "/c" }).SSH_AUTH_SOCK, undefined);
-  assert.deepEqual(accessEnv({ access: "folder", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", SSH_AUTH_SOCK: "/agent", GIT_CONFIG_GLOBAL: "/c" });
-  assert.deepEqual(accessEnv({ access: "all", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", SSH_AUTH_SOCK: "/agent" });
+  assert.deepEqual(accessEnv({ access: "folder", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: "7200000", SSH_AUTH_SOCK: "/agent", GIT_CONFIG_GLOBAL: "/c" });
+  assert.deepEqual(accessEnv({ access: "all", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: "7200000", SSH_AUTH_SOCK: "/agent" });
 });
 
 test("a full memory arrives whole", () => {

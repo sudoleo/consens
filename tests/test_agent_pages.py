@@ -53,7 +53,7 @@ def sandboxed(response):
     for name, value in html_page.HEADERS.items():
         assert [v.decode() for k, v in response.headers.raw if k.decode().lower() == name.lower()] == [value], name
     policy = response.headers['content-security-policy']
-    assert policy.startswith('sandbox allow-scripts;')
+    assert policy.startswith('sandbox allow-scripts allow-pointer-lock;')
     assert 'allow-same-origin' not in policy and 'allow-top-navigation' not in policy
     assert 'allow-popups' not in policy and 'allow-forms' not in policy and 'allow-downloads' not in policy
     return True
@@ -70,7 +70,7 @@ def address(client, chat, file_id, uid='owner'):
 
 def test_the_policy_confines_a_page_to_itself():
     directives = dict(part.split(' ', 1) for part in html_page.POLICY.split('; '))
-    assert directives['sandbox'] == 'allow-scripts'
+    assert directives['sandbox'] == 'allow-scripts allow-pointer-lock'
     assert directives['default-src'] == "'none'" and directives['connect-src'] == "'none'"
     assert directives['frame-src'] == "'none'" and directives['form-action'] == "'none'"
     assert directives['base-uri'] == "'none'" and directives['frame-ancestors'] == "'self'"
@@ -179,7 +179,7 @@ def test_the_document_holds_the_file_as_text_of_one_attribute():
     hostile = '"></iframe><script>parent.x = 1</script><iframe srcdoc="\'&quot;<b>'
     body = html_page.document(hostile, 'a"><script>alert(1)</script>.html').decode('utf-8')
     assert body.count('<script') == 0 and body.count('<iframe') == 1 and body.count('</iframe>') == 1
-    assert 'sandbox="allow-scripts"' in body and 'allow-same-origin' not in body
+    assert 'sandbox="allow-scripts allow-pointer-lock" allow="fullscreen *; gamepad *"' in body and 'allow-same-origin' not in body
     # A page's parser gives the frame the file's own text back.
     from html.parser import HTMLParser
 
@@ -195,7 +195,11 @@ def test_the_document_holds_the_file_as_text_of_one_attribute():
     assert frame.title == 'a"><script>alert(1)</script>.html'
     # After it, the few lines that keep a click on a link from emptying the
     # frame, and the ones that tell the chat how tall the page is.
-    assert frame.srcdoc == hostile + '\n' + html_page._STAY + html_page._FIT
+    assert frame.srcdoc == html_page._STORE + hostile + '\n' + html_page._STAY + html_page._FIT
+    # Before it the storage it lacks, but after its doctype, which has to stay first.
+    for begins in ('<!doctype html>', '\n<!-- a > b -->\n<!DOCTYPE HTML PUBLIC "x">'):
+        frame.feed(html_page.document(begins + '<p>x</p>', 'a.html').decode('utf-8'))
+        assert frame.srcdoc.startswith(begins + html_page._STORE + '<p>x</p>')
     assert "preventDefault" in html_page._STAY and "consensPage:{height:h}" in html_page._FIT
 
 
@@ -212,12 +216,11 @@ def test_the_document_of_a_written_page_is_one_script_of_ours_that_frames_what_i
     # Only the framing page is heard, never an opener and never the page
     # itself once it runs, and only once.
     assert "if(shown||parent===window||e.source!==parent)return;" in script
-    assert "frame.setAttribute('sandbox','allow-scripts')" in script and 'allow-same-origin' not in script
-    assert "frame.srcdoc=source+'\\n'+" in script
+    assert "frame.setAttribute('sandbox','allow-scripts allow-pointer-lock');frame.allow='fullscreen *; gamepad *';" in script and 'allow-same-origin' not in script
     # Only the inline frame needs height messages. Neither literal may close the host script.
-    stay, fit = re.search(r"""frame\.srcdoc=source\+'\\n'\+(".*")\+\(said\.fit===true\?(".*"):''\);""", script, re.S).groups()
-    assert '<' not in stay + fit
-    assert (json.loads(stay), json.loads(fit)) == (html_page._STAY, html_page._FIT)
+    store, stay, fit = re.search(r"""frame\.srcdoc=source\.slice\(0,at\)\+(".*")\+source\.slice\(at\)\+'\\n'\+(".*")\+\(said\.fit===true\?(".*"):''\);""", script, re.S).groups()
+    assert '<' not in store + stay + fit
+    assert tuple(json.loads(one) for one in (store, stay, fit)) == (html_page._STORE, html_page._STAY, html_page._FIT)
     # Its address is no address of a shared page.
     with pytest.raises(agent_pages.InvalidToken):
         agent_pages.read(html_page.WRITTEN_PATH.removeprefix(html_page.PATH_PREFIX))
@@ -298,7 +301,7 @@ def test_a_shared_page_is_served_sandboxed_as_the_frame_of_a_document(client):
     assert response.headers['content-type'] == 'text/html; charset=utf-8'
     assert 'content-disposition' not in response.headers and 'etag' not in response.headers
     body = response.text
-    assert body.count('<iframe sandbox="allow-scripts"') == 1 and 'srcdoc="&lt;!doctype html&gt;' in body
+    assert body.count('<iframe sandbox="allow-scripts allow-pointer-lock"') == 1 and 'srcdoc="&lt;!doctype html&gt;' in body
     assert 'n.oninput = () =&gt;' in body and '<script' not in body
     # No sign-in goes with the frame's request: the address is the permission.
     assert client.get(url, headers={'x-test-uid': 'someone-else'}).status_code == 200

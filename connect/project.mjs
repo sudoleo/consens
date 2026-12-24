@@ -17,6 +17,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { promisify } from "node:util";
 
 import { count, difference, join, MAX_TEXT, textOf } from "./difference.mjs";
+import { made } from "./engines.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { ignoring } from "./ignored.mjs";
 import { privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
@@ -89,9 +90,21 @@ async function each(items, work) {
   if (failed.length) throw failed.find(({ code }) => code === "EEXIST") || failed[0];
 }
 
-/** Every file of the project with what tells whether it changed. Links are named, never followed; so is a folder nobody may look into. `repositories` gets the names of those in it. */
-async function look(folder, repositories = []) {
+/**
+ * Every file of the project with what tells whether it changed. Links are named,
+ * never followed; so is a folder nobody may look into. `repositories` gets the
+ * names of those in it, `aside` the folders that are left out because an engine
+ * fills them (engines.mjs); what is in it already stays out. One in which
+ * `marks` knows a file is looked at all the same, for otherwise that file would
+ * seem to be deleted.
+ */
+async function look(folder, { repositories = [], aside = new Set(), marks = null } = {}) {
   const files = new Map();
+  let holds = null;
+  const known = (name) => {
+    holds ||= new Set(Object.keys(marks || {}).flatMap((file) => file.split("/").slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join("/"))));
+    return holds.has(name);
+  };
   let dirs = [""];
   while (dirs.length) {
     const below = [];
@@ -102,10 +115,14 @@ async function look(folder, repositories = []) {
         return [];
       });
       const found = [];
+      const { again } = made(entries.map(({ name }) => name));
       for (const entry of entries) {
         const name = path.join(dir, entry.name);
         if (GIT.test(entry.name)) repositories.push(name);
-        if (entry.isDirectory()) { if (!heavy(entry.name) && !worktrees(name)) below.push(name); }
+        if (entry.isDirectory()) {
+          if (again.has(entry.name) && !known(posix(name))) aside.add(posix(name));
+          if (!heavy(entry.name) && !worktrees(name) && !aside.has(posix(name))) below.push(name);
+        }
         else if ((entry.isFile() || entry.isSymbolicLink()) && entry.name !== ".DS_Store" && !heavy(entry.name)) found.push(name);
       }
       if (files.size + found.length + below.length > MAX_FILES) throw problem("project_large");
@@ -378,10 +395,13 @@ export class Copies {
       await fs.promises.unlink(file);
     });
     const repositories = [];
-    const own = await look(folder, repositories);
+    const aside = new Set();
+    const own = await look(folder, { repositories, aside });
+    // Kept, for what tells such a folder can be gone from the copy later.
+    copy.aside = [...aside];
     fs.mkdirSync(this.path(id, "base"));
     const small = ({ size, plain }) => plain && size <= MAX_TEXT;
-    await copyEach(folder, this.path(id, "base"), fs.readdirSync(folder), (name, entry) => (mine(), entry.isDirectory() ? !heavy(entry.name) && !worktrees(name) : small(own.get(posix(name)) || {})));
+    await copyEach(folder, this.path(id, "base"), fs.readdirSync(folder), (name, entry) => (mine(), entry.isDirectory() ? !heavy(entry.name) && !worktrees(name) && !aside.has(posix(name)) : small(own.get(posix(name)) || {})));
     for (const [name, file] of own) {
       copy.marks[name] = file.mark;
       // Looking into them would take longer than all the rest. The project's own is the same as long as nobody has touched it.
@@ -408,6 +428,11 @@ export class Copies {
     const copy = readJson(this.path(id, "copy.json"));
     if (!copy || !this.ours(copy)) throw problem("copy_unknown");
     return copy;
+  }
+
+  /** The files of the copy as they are now, without the folders that were left out when it was made. */
+  look(copy, repositories = []) {
+    return look(copy.folder, { repositories, aside: new Set(copy.aside), marks: marksOf(copy) });
   }
 
   /** What both had in common last: like `version`, or "other" for what was no file to read even then. */
@@ -470,7 +495,7 @@ export class Copies {
   async changed(copy, may = always) {
     const marks = marksOf(copy);
     const open = () => may() && this.here(copy);
-    const now = await look(copy.folder);
+    const now = await this.look(copy);
     const ignored = ignoring((name) => {
       const file = this.base(copy, name);
       return file?.bytes ? textOf(file.bytes) || "" : "";
@@ -723,14 +748,14 @@ export class Copies {
     const { layers: _layers, ...copy } = this.get(id);
     const { found, left } = await this.changed(copy, may);
     const repositories = [];
-    await look(copy.folder, repositories);
+    await this.look(copy, repositories);
     return { files: found.length + left, names: found.map(({ name }) => name), git: copy.git !== standing(copy.folder, repositories) };
   }
 
   /** Whether the files of the copy are still those of `now`, and its repositories as they were when it was made. Asked right before it goes. */
   async untouched(copy, now) {
     const repositories = [];
-    const again = await look(copy.folder, repositories);
+    const again = await this.look(copy, repositories);
     return again.size === now.size && [...again].every(([name, { mark }]) => now.get(name)?.mark === mark) && copy.git === standing(copy.folder, repositories);
   }
 

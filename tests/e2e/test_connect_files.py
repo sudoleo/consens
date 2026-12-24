@@ -194,7 +194,7 @@ def test_html_from_computer_runs_in_the_written_page_sandbox(browser, phase4_ser
         page.route(base + "/" + file["id"], lambda route: route.fulfill(body=source, content_type="application/octet-stream"))
         page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
         page.locator(".agent-page").scroll_into_view_if_needed(timeout=5000)
-        expect(page.locator(".agent-page-frame")).to_have_attribute("sandbox", "allow-scripts")
+        expect(page.locator(".agent-page-frame")).to_have_attribute("sandbox", "allow-scripts allow-pointer-lock")
         expect(page.locator(".agent-page-frame")).to_have_attribute("src", "/agent/pages/written")
         button = page.frame_locator(".agent-page-frame").frame_locator("iframe").locator("button")
         button.click(timeout=5000)

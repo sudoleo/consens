@@ -2008,6 +2008,33 @@ var ChatStore = class {
 import fs7 from "node:fs";
 import path6 from "node:path";
 import { randomBytes as randomBytes4 } from "node:crypto";
+
+// connect/engines.mjs
+var PROJECTS = [
+  { beside: (names3) => names3.has("Assets") && names3.has("ProjectSettings"), again: ["Library", "Temp", "Obj", "obj", "Logs", "MemoryCaptures"], kept: ["UserSettings", "Build", "Builds"] },
+  { file: /\.uproject$/i, again: ["Intermediate", "DerivedDataCache"], kept: ["Binaries", "Saved"] },
+  { file: /\.uplugin$/i, again: ["Intermediate"], kept: ["Binaries"] },
+  { file: /^project\.godot$/, again: [".godot", ".import"] },
+  { file: /\.(?:xcodeproj|xcworkspace)$|^Package\.swift$/, again: [".build", "DerivedData"], kept: ["build"] },
+  { file: /^(?:build|settings)\.gradle(?:\.kts)?$/, again: [".gradle", ".kotlin", ".cxx", ".externalNativeBuild"], kept: ["build"] },
+  { file: /^pubspec\.yaml$/, again: [".dart_tool"], kept: ["build"] },
+  { file: /\.(?:cs|fs|vb)proj$/i, again: ["obj"], kept: ["bin"] },
+  { file: /^Cargo\.toml$/, again: ["target"] },
+  { beside: (names3) => names3.has("package.json") && names3.has("app.json"), again: [".expo"] }
+];
+function made(names3) {
+  const all = new Set(names3);
+  const again = /* @__PURE__ */ new Set();
+  const kept = /* @__PURE__ */ new Set();
+  for (const project of PROJECTS) {
+    if (!(project.beside ? project.beside(all) : [...all].some((name) => project.file.test(name)))) continue;
+    for (const name of project.again) again.add(name);
+    for (const name of project.kept || []) kept.add(name);
+  }
+  return { again, any: (name) => again.has(name) || kept.has(name) };
+}
+
+// connect/workspace.mjs
 var MAX_FILE = 5 * 1024 * 1024;
 var NOFOLLOW_ANY = 536870912;
 var MAX_ENTRIES = 2e4;
@@ -2046,10 +2073,10 @@ async function copyWorkspace(source, target, still = () => {
       const to = path6.join(target, name);
       here();
       fs7.mkdirSync(to, { mode: 448 });
-      const made = identityOf(to);
+      const made2 = identityOf(to);
       await visit(name, () => {
         still();
-        if (realFolder2(to) !== to || !sameFolder(made, identityOf(to))) throw Object.assign(new Error("folder"), { code: "EEXIST" });
+        if (realFolder2(to) !== to || !sameFolder(made2, identityOf(to))) throw Object.assign(new Error("folder"), { code: "EEXIST" });
       });
     }
   };
@@ -2092,9 +2119,9 @@ async function copyEntry(source, target, name, entry2, still) {
     fs7.closeSync(handle);
   }
 }
-async function removeWorkspace(root, folder, made) {
+async function removeWorkspace(root, folder, made2) {
   const aside = path6.join(path6.dirname(folder), `.${path6.basename(folder)}.leaving`);
-  const ours = (place3) => openWorkspace(root, place3) && sameFolder(made, identityOf(place3));
+  const ours = (place3) => openWorkspace(root, place3) && sameFolder(made2, identityOf(place3));
   if (ours(folder)) {
     fs7.renameSync(folder, aside);
     if (!ours(aside)) {
@@ -2117,9 +2144,9 @@ function provenWorkspace(root, folder, asked) {
   if (!/-[0-9a-f]{8}$/.test(folder) || !openWorkspace(root, folder)) return "";
   const at2 = identityOf(folder);
   const [, born, unsure] = at2.split(" ");
-  const made = Number(born) / 1e6;
-  if (unsure || !(made > 0)) return "";
-  for (const time of asked) if (made >= time - COARSE && made <= time + MADE_WITHIN) return at2;
+  const made2 = Number(born) / 1e6;
+  if (unsure || !(made2 > 0)) return "";
+  for (const time of asked) if (made2 >= time - COARSE && made2 <= time + MADE_WITHIN) return at2;
   return "";
 }
 var missing = (folder) => {
@@ -2282,10 +2309,11 @@ function snapshot(folder) {
     } catch {
       return;
     }
+    const engine = made(entries2.map(({ name }) => name));
     for (const entry2 of entries2) {
       left -= 1;
       if (left < 0) return;
-      if (entry2.name.startsWith(".") || SKIP.has(entry2.name)) continue;
+      if (entry2.name.startsWith(".") || SKIP.has(entry2.name) || engine.again.has(entry2.name)) continue;
       const full2 = path6.join(dir, entry2.name);
       if (entry2.isDirectory() && depth2 < MAX_DEPTH) visit(full2, depth2 + 1);
       if (!entry2.isFile()) continue;
@@ -2342,9 +2370,9 @@ var Several = class {
     const project = runs4.projects.where(from);
     const source = !project && runs4.made(from.folder) ? from.folder : "";
     const ours = run2.several.map((one) => {
-      const made = project ? "" : createWorkspace(files, `${from.title} ${one.label}`);
-      const which = made && identityOf(made);
-      return Object.assign(helpers.prepare(call, { ...one, title: one.label, task: run2.turn.question, own: true, folder: made, folder_at: which, files: run2.turn.attachments || [] }), { made, which });
+      const made2 = project ? "" : createWorkspace(files, `${from.title} ${one.label}`);
+      const which = made2 && identityOf(made2);
+      return Object.assign(helpers.prepare(call, { ...one, title: one.label, task: run2.turn.question, own: true, folder: made2, folder_at: which, files: run2.turn.attachments || [] }), { made: made2, which });
     });
     helpers.write(call);
     let kept = runs4.saveNow(run2);
@@ -2404,13 +2432,13 @@ var Several = class {
     }
   }
   /** Nobody has worked in there, so what is in it is a copy and nothing else. */
-  async empty({ helper, made, which }) {
+  async empty({ helper, made: made2, which }) {
     const { store, projects, files } = this.runs;
     const chat = store.get(helper.id);
     if (chat?.copy) await projects.drop(helper.id);
-    if (!made || chat?.folder !== made) return;
+    if (!made2 || chat?.folder !== made2) return;
     try {
-      await removeWorkspace(files, made, which);
+      await removeWorkspace(files, made2, which);
     } catch {
     }
   }
@@ -2689,11 +2717,11 @@ var Branches = class {
     const last = turns.at(-1);
     const answered = turns.findLast((turn) => turn.assistant_response);
     const { helping: helping2 } = store.get(main2.id);
-    const { branching: _branching, ...made } = store.get(id) || no2("chat_not_found");
+    const { branching: _branching, ...made2 } = store.get(id) || no2("chat_not_found");
     const project = main2.project || OWN;
     const apart = parts.some(([other]) => other !== main2.id && store.get(other)?.signed !== true);
     store.save({
-      ...made,
+      ...made2,
       project: apart ? { ...project, access: "own" } : project,
       ...keyed(main2) ? { keyed: true } : {},
       ...helping2 ? { helping: helping2 } : {},
@@ -2728,19 +2756,19 @@ var Branches = class {
   async folder(id, source, title) {
     const { files, store } = this.runs;
     const folder = createWorkspace(files, title);
-    const made = identityOf(folder);
-    store.save({ ...store.get(id), folder, folder_at: made, branching: true });
+    const made2 = identityOf(folder);
+    store.save({ ...store.get(id), folder, folder_at: made2, branching: true });
     const at2 = identityOf(source);
     await copyWorkspace(source, folder, () => {
-      if (!sameFolder(at2, identityOf(source)) || !sameFolder(made, identityOf(folder))) no2("folder_gone");
+      if (!sameFolder(at2, identityOf(source)) || !sameFolder(made2, identityOf(folder))) no2("folder_gone");
     });
   }
   /** Nobody has seen it yet, so everything in it is a copy. */
   async undo(id) {
     const { store, files, log: log2 } = this.runs;
-    const { folder, folder_at: made } = store.get(id) || {};
+    const { folder, folder_at: made2 } = store.get(id) || {};
     try {
-      if (folder && made) await removeWorkspace(files, folder, made);
+      if (folder && made2) await removeWorkspace(files, folder, made2);
       store.delete(id);
     } catch (error) {
       log2("clean_failed", { error: error.code || error.name });
@@ -3001,8 +3029,9 @@ function gitIdentity(home = os6.homedir()) {
 ${Object.entries(found).map(([name, value]) => `	${name} = "${value}"
 `).join("")}`;
 }
+var LONGEST_COMMAND = 2 * 36e5;
 function accessEnv({ access, env = process.env, file }) {
-  const begin2 = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1" };
+  const begin2 = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: String(LONGEST_COMMAND) };
   const agent = access !== "own" && env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {};
   return { ...begin2, ...agent, ...access === "all" ? {} : { GIT_CONFIG_GLOBAL: file } };
 }
@@ -5504,7 +5533,7 @@ function serverFor(provider, form, { env, workspace }) {
 }
 
 // connect/version.mjs
-var VERSION = "1.7.0";
+var VERSION = "1.8.0";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -6902,11 +6931,15 @@ var Behind = class {
   get busy() {
     return this.unread || this.moved.length > 0;
   }
+  /** Whether a command runs that still has time. A build can say nothing for longer than any model. */
+  get atWork() {
+    return [...this.calls.values()].some((call) => call.command && call.task && Date.now() < call.since + call.limit);
+  }
   get moved() {
     return [...this.calls.values()].filter((call) => call.moved);
   }
   called(id, name, input, message) {
-    if (!this.calls.has(id)) this.calls.set(id, { id, message, command: name === "Bash", limit: Math.min(Number(input?.timeout) || this.limit, 6e5), task: "", moved: false, asking: false });
+    if (!this.calls.has(id)) this.calls.set(id, { id, message, command: name === "Bash", limit: Math.min(Number(input?.timeout) || this.limit, LONGEST_COMMAND), task: "", moved: false, asking: false });
   }
   /** The model writes a message, or is done with it (""). Claude Code may begin a step before the message is whole. */
   writes(message) {
@@ -7344,6 +7377,10 @@ ${MOVED}` : instructions2);
     this.limit.unref();
     const hooks = review || mend2 ? {} : { ...commands ? BEFORE_A_COMMAND : {}, ...hears ? AFTER_A_STEP : {} };
     this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...Object.keys(hooks).length ? { hooks } : {} } });
+  }
+  /** Whether a command of its runs within its time. Claude Code says nothing meanwhile. */
+  get atWork() {
+    return Boolean(this.turn?.behind.atWork);
   }
   receive(event) {
     this.heard = Date.now();
@@ -8834,18 +8871,18 @@ var Pictures = class {
     const leave = () => leaving2.abort();
     gone2.addEventListener("abort", leave, { once: true });
     run2.halted.then(leave);
-    const made = await this.make(run2, { description, files, shape, signal: AbortSignal.any([leaving2.signal, AbortSignal.timeout(this.longest)]), sized: (size3) => show2("running", size3) });
+    const made2 = await this.make(run2, { description, files, shape, signal: AbortSignal.any([leaving2.signal, AbortSignal.timeout(this.longest)]), sized: (size3) => show2("running", size3) });
     gone2.removeEventListener("abort", leave);
     const cut5 = run2.over || run2.stopping || leaving2.signal.aborted;
-    const file = !cut5 && made.bytes ? this.keep(run2, made, { ref, description }) : null;
-    const code = cut5 ? "cancelled" : made.code || (file ? "" : "storage");
+    const file = !cut5 && made2.bytes ? this.keep(run2, made2, { ref, description }) : null;
+    const code = cut5 ? "cancelled" : made2.code || (file ? "" : "storage");
     if (code) {
       show2("failed", { outcome: "failed", code });
       return refused2(REASONS2[code] || REASONS2.failed);
     }
     run2.turn.made_images = (run2.turn.made_images || 0) + 1;
-    show2("succeeded", { width: made.width, height: made.height });
-    return { parts: [`The picture is made (${made.width} × ${made.height}). The person sees it above the text of your answer; you have not seen it. As a file of this chat it is "${file.name}", id ${file.id}.`] };
+    show2("succeeded", { width: made2.width, height: made2.height });
+    return { parts: [`The picture is made (${made2.width} × ${made2.height}). The person sees it above the text of your answer; you have not seen it. As a file of this chat it is "${file.name}", id ${file.id}.`] };
   }
   /** The files of this chat that `wanted` names, by id or by name, the newest of a name. */
   find(run2, wanted2) {
@@ -10899,15 +10936,15 @@ var Projects = class {
     const chat = this.store.get(id);
     const project = chat?.apart && !chat.twin ? this.of(chat) : "";
     if (!project) return "";
-    let made;
+    let made2;
     try {
-      made = await this.copies.make(project, chat.title, over);
+      made2 = await this.copies.make(project, chat.title, over);
       const now2 = this.store.get(id);
       if (!now2) no5("cancelled");
-      this.store.save({ ...now2, twin: { id: made.id, folder: made.folder, at: made.made } });
+      this.store.save({ ...now2, twin: { id: made2.id, folder: made2.folder, at: made2.made } });
       return "";
     } catch (error) {
-      if (made) await this.copies.drop(made.id);
+      if (made2) await this.copies.drop(made2.id);
       if (error.code === "cancelled") return error.code;
       this.log("copy_failed", { chat: id, error: error.code || error.name });
       const now2 = this.store.get(id);
@@ -10966,20 +11003,20 @@ var Projects = class {
   }
   /** Gives a chat a copy of its own. Resolves to why it has none, or to "". `over`: whether nobody waits for it any more. */
   async copy(id, root, title, over = void 0) {
-    let made;
+    let made2;
     try {
-      made = await this.copies.make(root, title, over);
+      made2 = await this.copies.make(root, title, over);
       const chat = this.store.get(id);
       if (!chat) {
-        await this.copies.drop(made.id);
+        await this.copies.drop(made2.id);
         return "cancelled";
       }
-      this.store.save({ ...chat, copy: made.id, folder: made.folder, folder_at: made.made, sessions: {}, past: sessionsOf(chat) });
+      this.store.save({ ...chat, copy: made2.id, folder: made2.folder, folder_at: made2.made, sessions: {}, past: sessionsOf(chat) });
       return "";
     } catch (error) {
       if (["cancelled", "folder_gone"].includes(error.code)) return error.code;
       this.log("copy_failed", { chat: id, error: error.code || error.name });
-      if (made) await this.copies.drop(made.id);
+      if (made2) await this.copies.drop(made2.id);
       return error.code === "project_large" ? "too_large" : noSpace(error) ? "disk_full" : "provider_error";
     }
   }
@@ -11935,7 +11972,7 @@ var Runs = class {
         return;
       }
       const heard = Math.max(run2.heard, run2.session?.heard || 0);
-      quiet = heard === last && !run2.helping ? quiet + every : 0;
+      quiet = heard === last && !run2.helping && !run2.session?.atWork ? quiet + every : 0;
       last = heard;
       if (quiet >= this.silence) this.stop(run2.chat, run2.request, "provider_error");
     }, every).unref();
@@ -11996,8 +12033,8 @@ var Runs = class {
     if (!apart || twin || run2.side || !run2.place.path) return "";
     run2.folder = run2.place.path;
     await this.undo.quiet(run2.folder);
-    const made = this.projects.part(run2.chat, () => Boolean(run2.stopping || run2.over));
-    const code = await Promise.race([made, run2.halted.then(() => "cancelled")]);
+    const made2 = this.projects.part(run2.chat, () => Boolean(run2.stopping || run2.over));
+    const code = await Promise.race([made2, run2.halted.then(() => "cancelled")]);
     run2.folder = "";
     if (!code) this.closeWarm(run2.chat);
     return code;
@@ -15740,8 +15777,13 @@ async function each(items, work2) {
   }));
   if (failed2.length) throw failed2.find(({ code }) => code === "EEXIST") || failed2[0];
 }
-async function look2(folder, repositories = []) {
+async function look2(folder, { repositories = [], aside = /* @__PURE__ */ new Set(), marks = null } = {}) {
   const files = /* @__PURE__ */ new Map();
+  let holds2 = null;
+  const known3 = (name) => {
+    holds2 ||= new Set(Object.keys(marks || {}).flatMap((file) => file.split("/").slice(0, -1).map((_, at2, parts) => parts.slice(0, at2 + 1).join("/"))));
+    return holds2.has(name);
+  };
   let dirs = [""];
   while (dirs.length) {
     const below = [];
@@ -15752,11 +15794,13 @@ async function look2(folder, repositories = []) {
         return [];
       });
       const found = [];
+      const { again } = made(entries2.map(({ name }) => name));
       for (const entry2 of entries2) {
         const name = path31.join(dir, entry2.name);
         if (GIT.test(entry2.name)) repositories.push(name);
         if (entry2.isDirectory()) {
-          if (!heavy(entry2.name) && !worktrees(name)) below.push(name);
+          if (again.has(entry2.name) && !known3(posix(name))) aside.add(posix(name));
+          if (!heavy(entry2.name) && !worktrees(name) && !aside.has(posix(name))) below.push(name);
         } else if ((entry2.isFile() || entry2.isSymbolicLink()) && entry2.name !== ".DS_Store" && !heavy(entry2.name)) found.push(name);
       }
       if (files.size + found.length + below.length > MAX_FILES) throw problem2("project_large");
@@ -15990,10 +16034,12 @@ var Copies = class {
       await fs28.promises.unlink(file);
     });
     const repositories = [];
-    const own2 = await look2(folder, repositories);
+    const aside = /* @__PURE__ */ new Set();
+    const own2 = await look2(folder, { repositories, aside });
+    copy2.aside = [...aside];
     fs28.mkdirSync(this.path(id, "base"));
     const small = ({ size: size3, plain: plain6 }) => plain6 && size3 <= MAX_TEXT;
-    await copyEach(folder, this.path(id, "base"), fs28.readdirSync(folder), (name, entry2) => (mine(), entry2.isDirectory() ? !heavy(entry2.name) && !worktrees(name) : small(own2.get(posix(name)) || {})));
+    await copyEach(folder, this.path(id, "base"), fs28.readdirSync(folder), (name, entry2) => (mine(), entry2.isDirectory() ? !heavy(entry2.name) && !worktrees(name) && !aside.has(posix(name)) : small(own2.get(posix(name)) || {})));
     for (const [name, file] of own2) {
       copy2.marks[name] = file.mark;
       if (file.plain && !small(file)) copy2.large[name] = { mode: file.mode, mark: files.get(name)?.mark || "" };
@@ -16005,8 +16051,8 @@ var Copies = class {
     return sameFolder(at2, identityOf(project));
   }
   /** The folder is still the one made for this copy, whatever its name says. */
-  ours({ folder, made }) {
-    return openWorkspace(this.files, folder) && sameFolder(made, identityOf(folder));
+  ours({ folder, made: made2 }) {
+    return openWorkspace(this.files, folder) && sameFolder(made2, identityOf(folder));
   }
   save(copy2) {
     writeJson(this.path(copy2.id, "copy.json"), copy2);
@@ -16015,6 +16061,10 @@ var Copies = class {
     const copy2 = readJson(this.path(id, "copy.json"));
     if (!copy2 || !this.ours(copy2)) throw problem2("copy_unknown");
     return copy2;
+  }
+  /** The files of the copy as they are now, without the folders that were left out when it was made. */
+  look(copy2, repositories = []) {
+    return look2(copy2.folder, { repositories, aside: new Set(copy2.aside), marks: marksOf(copy2) });
   }
   /** What both had in common last: like `version`, or "other" for what was no file to read even then. */
   base(copy2, name) {
@@ -16071,7 +16121,7 @@ var Copies = class {
   async changed(copy2, may = always2) {
     const marks = marksOf(copy2);
     const open3 = () => may() && this.here(copy2);
-    const now2 = await look2(copy2.folder);
+    const now2 = await this.look(copy2);
     const ignored = ignoring((name) => {
       const file = this.base(copy2, name);
       return file?.bytes ? textOf3(file.bytes) || "" : "";
@@ -16301,13 +16351,13 @@ var Copies = class {
     const { layers: _layers, ...copy2 } = this.get(id);
     const { found, left } = await this.changed(copy2, may);
     const repositories = [];
-    await look2(copy2.folder, repositories);
+    await this.look(copy2, repositories);
     return { files: found.length + left, names: found.map(({ name }) => name), git: copy2.git !== standing(copy2.folder, repositories) };
   }
   /** Whether the files of the copy are still those of `now`, and its repositories as they were when it was made. Asked right before it goes. */
   async untouched(copy2, now2) {
     const repositories = [];
-    const again = await look2(copy2.folder, repositories);
+    const again = await this.look(copy2, repositories);
     return again.size === now2.size && [...again].every(([name, { mark: mark2 }]) => now2.get(name)?.mark === mark2) && copy2.git === standing(copy2.folder, repositories);
   }
   /**
@@ -16407,6 +16457,7 @@ function list2(folder, { limits = LIMITS, before = null, over = () => false, lef
     }
     const names3 = new Set(entries2.map((entry2) => entry2.name));
     const builds = BUILDS.some((name) => names3.has(name));
+    const engine = made(names3);
     for (const entry2 of entries2) {
       if (files.size >= limits.files || over()) {
         found.whole = false;
@@ -16416,9 +16467,9 @@ function list2(folder, { limits = LIMITS, before = null, over = () => false, lef
       const full2 = path32.join(dir, entry2.name);
       const name = path32.relative(folder, full2);
       if (entry2.isDirectory()) {
-        const made = before?.aside.has(name) || !before?.dirs.has(name) && (builds && BUILT.has(entry2.name) || left(name.split(path32.sep).join("/"), true));
-        if (made) aside.add(name);
-        if (made || before?.unseen.has(name)) unseen.add(name);
+        const made2 = before?.aside.has(name) || !before?.dirs.has(name) && (builds && BUILT.has(entry2.name) || engine.any(entry2.name) || left(name.split(path32.sep).join("/"), true));
+        if (made2) aside.add(name);
+        if (made2 || before?.unseen.has(name)) unseen.add(name);
         else if (depth2 >= limits.depth) found.whole = false;
         else {
           dirs.add(name);
@@ -16539,10 +16590,10 @@ function compare(job, { limits = LIMITS, over = () => false } = {}) {
   const after = list2(folder, { limits, before, over, left: job.left });
   job.after = after;
   const partial = !before.whole || !after.whole;
-  const made = (name) => under(after.aside, name);
-  const edited = new Set((job.edited || []).map((name) => path32.normalize(name)).filter((name) => partial || made(name)));
+  const made2 = (name) => under(after.aside, name);
+  const edited = new Set((job.edited || []).map((name) => path32.normalize(name)).filter((name) => partial || made2(name)));
   add2(after.files, folder, edited);
-  const names3 = [.../* @__PURE__ */ new Set([...before.files.keys(), ...after.files.keys()])].sort().filter((name) => edited.has(name) && made(name) || ![before, after].some(({ unseen }) => under(unseen, name)));
+  const names3 = [.../* @__PURE__ */ new Set([...before.files.keys(), ...after.files.keys()])].sort().filter((name) => edited.has(name) && made2(name) || ![before, after].some(({ unseen }) => under(unseen, name)));
   const found = [];
   const shown = [];
   const sides = [];
@@ -16551,7 +16602,7 @@ function compare(job, { limits = LIMITS, over = () => false } = {}) {
     const [old, now2] = [before.files.get(name), after.files.get(name)];
     if (old?.stamp === now2?.stamp) continue;
     if (!now2 && !after.whole) continue;
-    const unknown = !old && (made(name) ? !before.inside || before.inside.has(name) : !before.whole && now2.born < job.begun);
+    const unknown = !old && (made2(name) ? !before.inside || before.inside.has(name) : !before.whole && now2.born < job.begun);
     if (unknown && !edited.has(name)) continue;
     const looks = found.length < LISTED && !over();
     const small = ![old, now2].some((file2) => file2?.size > limits.file);
@@ -17855,6 +17906,8 @@ var MOST_WINDOWS = 5;
 var MOST_NOTES = 20;
 var NOTE2 = 400;
 var MOST_WAIT = 10;
+var REPEAT = { first: 400, then: 50 };
+var DRAG_PACE = 60;
 var QUALITY = 72;
 var sleep = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms).unref?.();
@@ -17885,7 +17938,12 @@ var KEYS2 = {
   end: ["End", 35],
   pageup: ["PageUp", 33],
   pagedown: ["PageDown", 34],
-  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i + 1}`, [`F${i + 1}`, 112 + i]]))
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i + 1}`, [`F${i + 1}`, 112 + i]])),
+  shift: ["Shift", 16],
+  control: ["Control", 17],
+  ctrl: ["Control", 17],
+  alt: ["Alt", 18],
+  option: ["Alt", 18]
 };
 function keyOf2(text4) {
   const [, held, last] = /^((?:[^+]+\+)*)(.+)$/s.exec(String(text4 ?? "")) || [];
@@ -17904,10 +17962,15 @@ function keyOf2(text4) {
     modifiers,
     key,
     windowsVirtualKeyCode: code,
-    code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key === " " ? "Space" : key,
+    code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key === " " ? "Space" : ["Shift", "Control", "Alt"].includes(key) ? `${key}Left` : key,
     ...writes ? { text: writes } : {},
     ...modifiers & 6 && key.toLowerCase() === "a" ? { commands: ["selectAll"] } : {}
   };
+}
+function keysOf(text4) {
+  const words5 = String(text4 ?? "");
+  const keys = (words5 === " " ? [words5] : words5.trim().split(/\s+/)).map(keyOf2);
+  return keys.includes(null) || keys.length > 5 ? null : keys;
 }
 var COVERED = `function (other) {
   const up = (node) => node.parentNode || node.host || null;
@@ -18403,8 +18466,8 @@ var Page = class {
     }
     return marks.get(node);
   }
-  /** The element behind a mark, in view, and the place in its middle. */
-  async place(ref) {
+  /** The element behind a mark, in view, and the place in its middle. Without `bring` nothing is scrolled for it. */
+  async place(ref, bring = true) {
     const { now: now2 } = this;
     const node = [...now2.marks].find(([, mark2]) => mark2 === ref)?.[0];
     if (!node) throw told4(`There is no ${JSON.stringify(cut4(ref, 20))} on this page.`);
@@ -18412,7 +18475,7 @@ var Page = class {
       throw error.code === "refused" ? told4(`${ref} is no longer on the page.`) : error;
     };
     await now2.send("DOM.describeNode", { backendNodeId: node }).catch(missing3);
-    await now2.send("DOM.scrollIntoViewIfNeeded", { backendNodeId: node }).catch((error) => {
+    if (bring) await now2.send("DOM.scrollIntoViewIfNeeded", { backendNodeId: node }).catch((error) => {
       throw error.code === "refused" ? told4(`${ref} is not visible.`) : error;
     });
     let at2 = null;
@@ -18457,8 +18520,11 @@ var Page = class {
       await this.mouse("mouseMoved", at2);
       if (what === "click") {
         await this.mouse("mousePressed", at2, { button: "left", buttons: 1, clickCount: 1 });
+        await this.pass(step.seconds);
         if (!now2.over) await this.mouse("mouseReleased", at2, { button: "left", clickCount: 1 });
       }
+    } else if (what === "drag") {
+      await this.drag(step);
     } else if (what === "type") {
       const text4 = String(step.text ?? "");
       if (step.ref !== void 0) {
@@ -18466,16 +18532,16 @@ var Page = class {
         if (now2.area.web && await now2.on(node, `function () { return (${SECRET2})(this); }`)) throw told4(NOT_TYPED);
         const how = await now2.until(now2.on(node, FILL, { value: text4 }));
         if (how && !["typed", "done"].includes(how)) throw told4(`Nothing was typed into ${step.ref}. ${how}`);
-        if (how === "typed") await now2.until(text4 ? now2.send("Input.insertText", { text: text4 }) : this.press(keyOf2("Delete")));
+        if (how === "typed") await now2.until(text4 ? now2.send("Input.insertText", { text: text4 }) : this.press([keyOf2("Delete")]));
       } else {
         if (now2.area.web && await now2.secret()) throw told4(NOT_TYPED);
         await now2.until(now2.send("Input.insertText", { text: text4 }));
       }
     } else if (what === "key") {
-      const key = keyOf2(step.key);
-      if (!key) throw told4(`${JSON.stringify(cut4(step.key, 40))} is no key. Keys are single characters and Enter, Tab, Escape, Backspace, Delete, Space, ArrowLeft, ArrowUp, ArrowRight, ArrowDown, Home, End, PageUp, PageDown and F1 to F12, with Control+, Shift+, Alt+ or Meta+ in front.`);
-      if (now2.area.web && key.text && !["Enter", " "].includes(key.key) && await now2.secret()) throw told4(NOT_TYPED);
-      await now2.until(this.press(key));
+      const keys = keysOf(step.key);
+      if (!keys) throw told4(`${JSON.stringify(cut4(step.key, 40))} is no key. Keys are single characters and Enter, Tab, Escape, Backspace, Delete, Space, ArrowLeft, ArrowUp, ArrowRight, ArrowDown, Home, End, PageUp, PageDown, Shift, Control, Alt and F1 to F12, with Control+, Shift+, Alt+ or Meta+ in front, and up to 5 at once with a space between them.`);
+      if (now2.area.web && keys.some(({ text: text4, key }) => text4 && !["Enter", " "].includes(key)) && await now2.secret()) throw told4(NOT_TYPED);
+      await now2.until(this.press(keys, step.seconds));
     } else if (what === "scroll") {
       const at2 = step.ref === void 0 ? { x: this.dimensions.width / 2, y: this.dimensions.height / 2 } : await this.place(step.ref);
       if (step.y !== void 0) await this.mouse("mouseWheel", at2, { deltaX: 0, deltaY: Number(step.y) || 0 });
@@ -18486,9 +18552,7 @@ var Page = class {
       this.dimensions = { width, height };
       for (const one of this.windows) await one.size(this.dimensions);
     } else if (what === "wait") {
-      const seconds2 = Math.min(MOST_WAIT, Math.max(0, Number(step.seconds) || 1));
-      await Promise.race([sleep(seconds2 * 1e3), now2.until(new Promise(() => {
-      }))]);
+      await this.pass(step.seconds || 1);
     } else if (what === "back") {
       const { currentIndex, entries: entries2 } = await now2.send("Page.getNavigationHistory");
       const before = entries2[currentIndex - 1];
@@ -18510,10 +18574,54 @@ var Page = class {
     if (this.now && this.now !== now2) await this.now.settle();
     return void 0;
   }
-  async press({ commands, ...key }) {
-    await this.now.send("Input.dispatchKeyEvent", { type: key.text ? "keyDown" : "rawKeyDown", ...key, ...commands ? { commands } : {} });
-    const { text: _text, ...up } = key;
-    await this.now.send("Input.dispatchKeyEvent", { type: "keyUp", ...up });
+  /** So long, `MOST_WAIT` at most, or until a dialog opens. */
+  async pass(seconds2) {
+    const time = Math.min(MOST_WAIT, Math.max(0, Number(seconds2) || 0)) * 1e3;
+    if (time) await Promise.race([sleep(time), this.now.until(new Promise(() => {
+    }))]);
+  }
+  /** Presses the keys one after the other, holds them for `seconds` and lets go of the last one first. */
+  async press(keys, seconds2 = 0) {
+    const { now: now2 } = this;
+    const send = (type, key, more = {}) => now2.send("Input.dispatchKeyEvent", { type, ...key, ...more });
+    const down = [];
+    let held = 0;
+    for (const { commands, ...given2 } of keys) {
+      held |= { Alt: 1, Control: 2, Shift: 8 }[given2.key] || 0;
+      const key = { ...given2, modifiers: given2.modifiers | held };
+      if (held & 8 && key.text) key.key = key.text = key.text.toUpperCase();
+      if (held & 3) delete key.text;
+      await send(key.text ? "keyDown" : "rawKeyDown", key, commands ? { commands } : {});
+      down.push(key);
+    }
+    const last = down.at(-1);
+    const until = Date.now() + Math.min(MOST_WAIT, Math.max(0, Number(seconds2) || 0)) * 1e3;
+    for (let wait = REPEAT.first; Date.now() < until && !now2.over && !now2.dialog; wait = REPEAT.then) {
+      await sleep(Math.min(wait, until - Date.now()));
+      if (Date.now() < until && !now2.over && !now2.dialog) await send(last.text ? "keyDown" : "rawKeyDown", last, { autoRepeat: true });
+    }
+    for (const { text: _text, ...key } of down.reverse()) await send("keyUp", key);
+  }
+  /** From one place to another with the button held, on its way for `seconds`. */
+  async drag(step) {
+    const { now: now2 } = this;
+    const both = step.ref !== void 0 && step.to !== void 0;
+    if (step.to === void 0 && ![step.to_x, step.to_y].every(Number.isFinite)) throw told4("It needs `to`, or `to_x` and `to_y`.");
+    if (both) await this.place(step.to);
+    const from = await this.point(step);
+    const to = await this.point(step.to === void 0 ? { x: step.to_x, y: step.to_y } : { ref: step.to });
+    const still = both ? await this.place(step.ref, false) : from;
+    if (Math.abs(still.x - from.x) + Math.abs(still.y - from.y) > 1) throw told4(`${step.ref} and ${step.to} are not in view together.`);
+    const time = Math.min(MOST_WAIT, Math.max(0.2, Number(step.seconds) || 0));
+    const places2 = Math.round(time * DRAG_PACE);
+    await this.mouse("mouseMoved", from);
+    await this.mouse("mousePressed", from, { button: "left", buttons: 1, clickCount: 1 });
+    const begun = Date.now();
+    for (let i = 1; i <= places2 && !now2.over && !now2.dialog; i += 1) {
+      await this.mouse("mouseMoved", { x: from.x + (to.x - from.x) * i / places2, y: from.y + (to.y - from.y) * i / places2 }, { button: "left", buttons: 1 });
+      await sleep(Math.max(0, begun + i * time * 1e3 / places2 - Date.now()));
+    }
+    if (!now2.over) await this.mouse("mouseReleased", to, { button: "left", clickCount: 1 });
   }
   /** Does the steps up to the first that does not work. Returns `{ done, error }`: how many, and why the next one did not. */
   async act(steps, gone2 = null) {
@@ -18586,10 +18694,11 @@ var REASONS4 = {
 };
 var HEADS = { console: "Console", network: "Network", dialog: "Dialogs", refused: "Not done" };
 var DO = {
-  click: "clicks at `ref`, or at `x` and `y` in the picture",
+  click: "clicks at `ref`, or at `x` and `y` in the picture, and holds it for `seconds` if given",
   hover: "the same without pressing",
+  drag: "presses there, moves to `to`, a ref, or to `to_x` and `to_y`, in `seconds`, and lets go",
   type: "puts `text` into the field `ref` in place of what is there, or picks the option of that name; without `ref` it types where the cursor is",
-  key: "presses `key`, such as Enter or Control+a",
+  key: "presses `key`, such as Enter or Control+a, or several at once with a space between them, such as w Space, and holds them for `seconds` if given, 10 at most",
   scroll: "scrolls to `ref`, or by `y` pixels at `ref` or in the middle",
   open: "goes to `address`, a public web page or a running project",
   back: "goes back",
@@ -18643,6 +18752,9 @@ var Looks = class {
             ref: { type: "string" },
             x: { type: "number" },
             y: { type: "number" },
+            to: { type: "string" },
+            to_x: { type: "number" },
+            to_y: { type: "number" },
             text: { type: "string" },
             key: { type: "string" },
             address: { type: "string", description: "A whole address, or a path on the site that is open" },
@@ -18917,10 +19029,11 @@ function names2(given2, { home = "", limits = LIMITS2, clock = Date.now } = {}) 
         whole2 = false;
         continue;
       }
+      const built = made(entries2.map(({ name }) => name));
       for (const entry2 of entries2) {
         const isFolder = entry2.isDirectory();
         const plain6 = plainName(entry2.name);
-        if (!isFolder && !entry2.isFile() || UNWRITABLE.test(entry2.name) || HEAVY2.has(plain6) || KEYS.has(plain6) || holdsKeys(entry2.name)) continue;
+        if (!isFolder && !entry2.isFile() || UNWRITABLE.test(entry2.name) || HEAVY2.has(plain6) || isFolder && built.any(entry2.name) || KEYS.has(plain6) || holdsKeys(entry2.name)) continue;
         const name = dir ? `${dir}/${entry2.name}` : entry2.name;
         if (left(name, isFolder)) continue;
         if (found.length >= limits.names) return { names: found, whole: false };
