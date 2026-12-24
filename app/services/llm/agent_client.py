@@ -73,12 +73,16 @@ CHAT_FALLBACK_MODEL = cfg.DEFAULT_GEMINI_MODEL
 
 
 def agent_model_label() -> str:
-    """The default agent model's display name, without the price catalog.
+    """The name of the chat model an account without a pick of its own gets,
+    without the price catalog and without network access.
 
-    The app's first frame names the model the agent really runs on by
-    default (pages.py, data-agent-default-label), so a showcase name can
-    never drift from the deployment. Same naming rule as agent_model(), no
-    network access."""
+    The app's first frame and a guest's composer show it (pages.py,
+    data-agent-default-label): the same model that answers after the login
+    (agent_model_options, default_model_id)."""
+    if CHAT_DEFAULT_MODEL not in cfg.PREMIUM_MODELS:
+        chosen = next((entry for entry in _ordered_entries() if entry.internal_id == CHAT_DEFAULT_MODEL), None)
+        if chosen:
+            return chosen.label
     defaults = AgentModel()
     model_id = os.environ.get("AGENT_MODEL", defaults.model).strip()
     entry = next((entry for entry in cfg.MODEL_CONFIGS.values() if entry.api_model == model_id), None)
