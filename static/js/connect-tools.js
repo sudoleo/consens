@@ -30,7 +30,7 @@
     if (own.tool.trouble) return own.tool.trouble;
     if (own.asking !== "tool") return "";
     const where = { computer: connect.deviceName(device) };
-    return own.tool.command ? t("Type this on {computer}: {command}", { ...where, command: own.tool.command }) : t("Confirm it on {computer}.", where);
+    return own.tool.command ? t("Type this on {computer}: {command}", { ...where, command: access.line(device, "asks") }) : t("Confirm it on {computer}.", where);
   }
 
   function from(own, item) {

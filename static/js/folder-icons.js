@@ -59,9 +59,6 @@
   function refresh() {
     App.connectFolders.refreshIcons();
     App.connectAccess?.chip?.();
-    const mobile = document.querySelector("#composerModelLabel .folder-art");
-    const next = mobile && App.connectAccess?.next?.();
-    if (next) decorate(mobile, next.device, next.id);
   }
 
   App.folderIcons = Object.freeze({ decorate, clear: () => images.clear() });

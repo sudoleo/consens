@@ -22,6 +22,8 @@
    group in the (+) menu, after the ways to attach, not a chip in the row.
    The groups come from the markup (templates/index.html):
      .composer-lead            (+) with its menu (files, mode, options)
+                               and, before the first message to a plan of the
+                               user's own, the folder (connect-access.css)
      .composer-tools           start screen only, from 701px: the workspace
                                written out; in a chat and on a phone it is in
                                the (+) menu
@@ -67,8 +69,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 0 0 auto;
-  min-width: 0;
+  /* (+) keeps its size; a long folder name beside it gives way. */
+  flex: 0 1 auto;
+  min-width: 36px;
 }
 
 /* The start screen's tools (agent-mode.js renderComposerMode). They take
@@ -190,10 +193,6 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
 /* Who checks an own plan (plan-checker.js): on a phone the sign alone, its
    name with the button. The model beside it keeps its whole name. */
 .composer-reviewers:is([data-checker="offer"], [data-checker="off"]) > .composer-model-icons { display: none; }
-body.is-hero .composer-reviewers[data-checker="on"]:has(~ * .composer-access) > .composer-reviewers-label[data-short] { font-size: 0; }
-body.is-hero .composer-reviewers[data-checker="on"]:has(~ * .composer-access) > .composer-reviewers-label[data-short]::after {
-  content: attr(data-short); font-size: var(--font-size-xs);
-}
 @media (max-width: 700px) {
   body .composer-reviewers[data-checker]:not([data-checker=""]) > .composer-reviewers-label { display: none; }
   body .composer-reviewers[data-checker]:not([data-checker=""]) > .composer-model-icons { display: flex; }

@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 import { isMainThread as isMainThread3 } from "node:worker_threads";
 
 // connect/app.mjs
-import fs37 from "node:fs";
-import path39 from "node:path";
+import fs38 from "node:fs";
+import path40 from "node:path";
 
 // connect/access.mjs
 import fs4 from "node:fs";
@@ -3507,6 +3507,22 @@ In a single chat you can always choose less, and change this later: consens-conn
   "person.disk_full": ["Auf diesem Computer ist kein Platz mehr. Mach etwas Platz frei und versuche es noch einmal.", "There is no space left on this computer. Free up some space and try again."],
   "person.failed": ["Das hat nicht geklappt. Versuche es noch einmal.", "That did not work. Please try again."],
   "person.removed": ["Weggenommen: {name}", "Taken away: {name}"],
+  "window.access": ["Was darf consens auf diesem Mac?", "What may consens do on this Mac?"],
+  "window.access_text": [
+    "Ordner auswählen: Es arbeitet nur dort und fragt dich vor allem anderen.\n\nGanzer Computer: Es darf überall lesen, ändern und Befehle ausführen, ohne zu fragen.",
+    "Choose a folder: it works only there and asks you before anything else.\n\nWhole computer: it may read and change anything and run commands, without asking."
+  ],
+  "window.folders": ["Ordner auswählen …", "Choose a folder…"],
+  "window.all": ["Ganzer Computer", "Whole computer"],
+  "window.keep": ["Nichts ändern", "Change nothing"],
+  "window.folder": ["In welchem Ordner darf consens arbeiten?", "Which folder may consens work in?"],
+  "window.device": ["Dieses Gerät erlauben?", "Allow this device?"],
+  "window.device_text": [
+    "{name}\n\nZahl: {code}\n\nEs darf dann deine Chats auf diesem Mac steuern. Erlaube es nur, wenn dort dieselbe Zahl steht.",
+    "{name}\n\nNumber: {code}\n\nIt may then control your chats on this Mac. Allow it only if it shows the same number."
+  ],
+  "window.allow": ["Erlauben", "Allow"],
+  "window.deny": ["Nicht erlauben", "Don’t allow"],
   "asks.none": ["Gerade wartet nichts auf dich.", "Nothing is waiting for you right now."],
   "asks.window": ["Ja sagst du in der consens-App. Hier geht ein Nein.", "Say yes in the consens app. Here you can say no."],
   "asks.done": ["Mehr wartet nicht.", "Nothing else is waiting."],
@@ -5473,7 +5489,7 @@ function serverFor(provider, form, { env, workspace }) {
 }
 
 // connect/version.mjs
-var VERSION = "1.6.1";
+var VERSION = "1.6.2";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -8771,27 +8787,27 @@ var Pictures = class {
     run2.came = true;
     run2.pictures = (run2.pictures || 0) + 1;
     const ref = `i${run2.pictures}`;
-    const show = (status, more = {}) => {
+    const show2 = (status, more = {}) => {
       if (run2.over) return;
       run2.heard = Date.now();
       run2.writer.picture(ref, status, more);
     };
-    show("running");
+    show2("running");
     const leaving2 = new AbortController();
     const leave = () => leaving2.abort();
     gone2.addEventListener("abort", leave, { once: true });
     run2.halted.then(leave);
-    const made = await this.make(run2, { description, files, shape, signal: AbortSignal.any([leaving2.signal, AbortSignal.timeout(this.longest)]), sized: (size3) => show("running", size3) });
+    const made = await this.make(run2, { description, files, shape, signal: AbortSignal.any([leaving2.signal, AbortSignal.timeout(this.longest)]), sized: (size3) => show2("running", size3) });
     gone2.removeEventListener("abort", leave);
     const cut5 = run2.over || run2.stopping || leaving2.signal.aborted;
     const file = !cut5 && made.bytes ? this.keep(run2, made, { ref, description }) : null;
     const code = cut5 ? "cancelled" : made.code || (file ? "" : "storage");
     if (code) {
-      show("failed", { outcome: "failed", code });
+      show2("failed", { outcome: "failed", code });
       return refused2(REASONS2[code] || REASONS2.failed);
     }
     run2.turn.made_images = (run2.turn.made_images || 0) + 1;
-    show("succeeded", { width: made.width, height: made.height });
+    show2("succeeded", { width: made.width, height: made.height });
     return { parts: [`The picture is made (${made.width} × ${made.height}). The person sees it above the text of your answer; you have not seen it. As a file of this chat it is "${file.name}", id ${file.id}.`] };
   }
   /** The files of this chat that `wanted` names, by id or by name, the newest of a name. */
@@ -9578,10 +9594,10 @@ var Holds = class {
    * chat was allowed for good and `remember` writes that down. `signed`: an
    * answer to the AI's own question needs a signature as well.
    */
-  constructor({ show, remembered = () => ({}), remember = () => {
+  constructor({ show: show2, remembered = () => ({}), remember = () => {
   }, signed: signed2 = false, seconds: seconds2 = HOLD_SECONDS, onChange = () => {
   } }) {
-    Object.assign(this, { show, remembered, remember, signed: signed2, seconds: seconds2, onChange });
+    Object.assign(this, { show: show2, remembered, remember, signed: signed2, seconds: seconds2, onChange });
     this.queue = [];
     this.open = null;
     this.refused = /* @__PURE__ */ new Set();
@@ -14277,10 +14293,10 @@ var page = (query, standard, most) => {
 };
 var Api = class {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs: runs4, reviews, checks, providers, access, extras, changes, lookup: lookup2, hosting, terminal = false, show = showFolder, forgetSessions = () => {
+  constructor({ store, live, runs: runs4, reviews, checks, providers, access, extras, changes, lookup: lookup2, hosting, terminal = false, windows = null, show: show2 = showFolder, forgetSessions = () => {
   }, log: log2 = () => {
   } }) {
-    Object.assign(this, { store, live, runs: runs4, reviews, checks, providers, access, extras, changes, lookup: lookup2, hosting, terminal, show, forgetSessions, log: log2 });
+    Object.assign(this, { store, live, runs: runs4, reviews, checks, providers, access, extras, changes, lookup: lookup2, hosting, terminal, windows, show: show2, forgetSessions, log: log2 });
     this.search = new Search({ store });
     this.branches = new Branches(runs4, { shown: (turn) => reviews.shown(turn) });
     this.takenBack = /* @__PURE__ */ new Map();
@@ -14882,12 +14898,12 @@ var Api = class {
   }
   /** What a person at the computer has to type where no window opens. */
   typed(command2) {
-    return this.terminal ? { command: `consens-connect ${command2}` } : {};
+    return this.terminal && !this.windows?.able ? { command: `consens-connect ${command2}` } : {};
   }
   askAccess({ json: { what, tool } }) {
     if (what === "tool") {
       this.extras.ask(TOOL.test(tool) ? tool : "");
-      return json(202, { asking: what, ...this.typed("asks") });
+      return json(202, { asking: what, ...this.terminal ? { command: "consens-connect asks" } : {} });
     }
     return json(202, { asking: this.access.ask(what), ...this.typed(what) });
   }
@@ -18482,24 +18498,24 @@ var Looks = class {
     const id = `page-${seat.calls}`;
     const what = this.words(seat, wanted2.steps);
     if (what.action === "open" && onTheWeb(wanted2.steps[0].address)) what.url = wanted2.steps[0].address;
-    const show = (state, more = {}) => {
+    const show2 = (state, more = {}) => {
       if (run2.over) return;
       const event = { k: "tool", id, name: "browse", state, ...what, ...more };
       this.runs.after?.heard(run2, event);
       run2.writer.handle(event);
       run2.heard = Date.now();
     };
-    show("running");
+    show2("running");
     try {
       const seen = await this.see(run2, seat, wanted2, gone2);
       const { text: text4, view = null, failed: failed2 = false, url = "", title = "", size: size3, web = false } = seen;
       const file = view && this.keep(run2, seat, view, { url, title, size: size3 });
-      show(failed2 ? "failed" : "succeeded", { url, title, page: text4.slice(0, KEPT_CHARS).toWellFormed(), output: text4, ...file ? { view: file } : {}, ...web && !failed2 ? { sources: [{ url, title: title || new URL(url).hostname }] } : {} });
+      show2(failed2 ? "failed" : "succeeded", { url, title, page: text4.slice(0, KEPT_CHARS).toWellFormed(), output: text4, ...file ? { view: file } : {}, ...web && !failed2 ? { sources: [{ url, title: title || new URL(url).hostname }] } : {} });
       return { parts: [text4, ...view ? [{ type: "image", data: view, mimeType: "image/jpeg" }] : []], failed: failed2 };
     } catch (error) {
       const code = REASONS3[error.code] ? error.code : REASONS3[seat.page?.ended] ? seat.page.ended : "";
       if (seat.page?.ended) await this.leave(run2);
-      show("failed", { ...code ? { reason: code } : {} });
+      show2("failed", { ...code ? { reason: code } : {} });
       if (!code && !error.told) this.runs.log("look_failed", { error: error.code || error.name });
       return refused5(code ? REASONS3[code] : error.told ? error.message : "The page could not be shown: an error in the program on this computer.");
     } finally {
@@ -20138,6 +20154,253 @@ var Views = class {
 };
 var storeKey = ({ chat, folder, command: command2 }) => createHash15("sha256").update(`${chat}\0${folder}\0${command2}`).digest("hex").slice(0, 16);
 
+// connect/window.mjs
+import { execFile as execFile2 } from "node:child_process";
+
+// connect/service.mjs
+import fs37 from "node:fs";
+import os18 from "node:os";
+import path39 from "node:path";
+var LABEL = "io.consens.connect";
+var UNIT = "consens-connect.service";
+var TASK = "consens-connect";
+var xml = (value) => String(value).replace(/[<>&"']/g, (char) => `&#${char.charCodeAt(0)};`);
+var quoted4 = (value) => `"${String(value).replace(/[\\"]/g, "\\$&").replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
+var worded = (part) => /[\s"]/.test(part) ? `"${part}"` : part;
+function launchAgent({ command: command2, home }) {
+  const args = command2.map((part) => `    <string>${xml(part)}</string>`).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+${args}
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict><key>CONSENS_HOME</key><string>${xml(home)}</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>ProcessType</key><string>Interactive</string>
+</dict>
+</plist>
+`;
+}
+function systemdUnit({ command: command2, home }) {
+  return `[Unit]
+Description=consens connect
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=${command2.map(quoted4).join(" ")}
+Environment=${quoted4(`CONSENS_HOME=${home}`)}
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+`;
+}
+function windowsTask({ command: command2, home, user }) {
+  const [program, ...args] = command2;
+  const line5 = ["--headless", program, ...args, "--home", home].map(worded).join(" ");
+  return `<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>${xml(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>conhost.exe</Command><Arguments>${xml(line5)}</Arguments></Exec></Actions>
+</Task>
+`;
+}
+var Service = class {
+  constructor({ paths, command: command2, home = os18.homedir(), platform = process.platform, execute = run, uid = process.getuid?.() }) {
+    Object.assign(this, { paths, command: command2, home, platform, execute, uid });
+  }
+  get file() {
+    if (this.platform === "darwin") return path39.join(this.home, "Library", "LaunchAgents", `${LABEL}.plist`);
+    if (this.platform === "linux") return path39.join(this.home, ".config", "systemd", "user", UNIT);
+    return path39.join(this.home, "AppData", "Local", "consens-connect.xml");
+  }
+  async call(...command2) {
+    const [program, ...args] = command2;
+    return (await this.execute(program, args, { timeout: 2e4 })).code === 0;
+  }
+  /** Safe to repeat: whatever ran before is replaced. Resolves to whether the system took it. */
+  async install() {
+    const options2 = { command: this.command, home: this.paths.home };
+    fs37.mkdirSync(path39.dirname(this.file), { recursive: true });
+    if (this.platform === "darwin") {
+      fs37.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
+      await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
+      for (let i = 0; i < 10; i += 1) {
+        if (await this.call("/bin/launchctl", "bootstrap", `gui/${this.uid}`, this.file)) return true;
+        await new Promise((resolve) => {
+          setTimeout(resolve, 300);
+        });
+      }
+      return false;
+    }
+    if (this.platform === "linux") {
+      fs37.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
+      return await this.call("systemctl", "--user", "daemon-reload") && await this.call("systemctl", "--user", "enable", UNIT) && this.call("systemctl", "--user", "restart", UNIT);
+    }
+    const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os18.userInfo().username}` : os18.userInfo().username;
+    fs37.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
+    await this.call(system("schtasks"), "/End", "/TN", TASK);
+    return await this.call(system("schtasks"), "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call(system("schtasks"), "/Run", "/TN", TASK);
+  }
+  async remove() {
+    if (this.platform === "darwin") await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
+    else if (this.platform === "linux") await this.call("systemctl", "--user", "disable", "--now", UNIT);
+    else {
+      await this.call(system("schtasks"), "/End", "/TN", TASK);
+      await this.call(system("schtasks"), "/Delete", "/TN", TASK, "/F");
+    }
+    fs37.rmSync(this.file, { force: true });
+    if (this.platform === "linux") await this.call("systemctl", "--user", "daemon-reload");
+  }
+  installed() {
+    return fs37.existsSync(this.file);
+  }
+  /** The system keeps one service per person, so it may belong to an installation in another folder. */
+  ours() {
+    if (!this.installed()) return false;
+    const { home } = this.paths;
+    const mark2 = { darwin: `<string>${xml(home)}</string>`, win32: `${xml(` --home ${worded(home)}`)}</Arguments>` }[this.platform] || quoted4(`CONSENS_HOME=${home}`);
+    return fs37.readFileSync(this.file, this.platform === "win32" ? "utf16le" : "utf8").includes(mark2);
+  }
+};
+
+// connect/window.mjs
+var SURE = 0.6;
+var LOOK3 = 15e3;
+var SCRIPT = `
+ObjC.import("AppKit");
+function run(given) {
+  const { title, text, buttons, folder, sure } = JSON.parse(given[0]);
+  const app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy(1);
+  // Without the program that asked, a click here would lead nowhere.
+  ObjC.bindFunction("getppid", ["int", []]);
+  ObjC.registerSubclass({ name: "Left", methods: { "look:": { types: ["void", ["id"]], implementation() { if ($.getppid() === 1) $.exit(0); } } } });
+  const timer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(2, $.Left.alloc.init, "look:", $(), true);
+  $.NSRunLoop.currentRunLoop.addTimerForMode(timer, $.NSRunLoopCommonModes);
+  const pick = () => {
+    const panel = $.NSOpenPanel.openPanel;
+    Object.assign(panel, { canChooseFiles: false, canChooseDirectories: true, allowsMultipleSelection: false, canCreateDirectories: true, message: folder.text, prompt: folder.button });
+    panel.directoryURL = $.NSURL.fileURLWithPath($.NSHomeDirectory());
+    panel.level = 8;
+    return Number(panel.runModal) === 1 ? ObjC.unwrap(panel.URL.path) : "";
+  };
+  if (!buttons) return JSON.stringify({ path: pick() });
+  const alert = $.NSAlert.alloc.init;
+  alert.icon = $.NSImage.imageNamed("NSComputer");
+  alert.messageText = title;
+  alert.informativeText = text;
+  for (const words of buttons) alert.addButtonWithTitle(words).keyEquivalent = "";
+  for (;;) {
+    const from = Date.now();
+    const button = Number(alert.runModal) - 1000;
+    if (Date.now() - from < sure * 1000) continue;
+    alert.window.orderOut(null);
+    return JSON.stringify(folder && button === 0 ? { button, path: pick() } : { button });
+  }
+}`;
+function show(question) {
+  let child;
+  const said3 = new Promise((resolve) => {
+    child = execFile2("/usr/bin/osascript", ["-l", "JavaScript", "-e", SCRIPT, JSON.stringify({ sure: SURE, ...question })], (error, out) => {
+      try {
+        resolve(error ? null : JSON.parse(out));
+      } catch {
+        resolve(null);
+      }
+    });
+  });
+  return { said: said3, close: () => child.kill() };
+}
+var hasScreen = (env = process.env, platform = process.platform) => platform === "darwin" && env.XPC_SERVICE_NAME === LABEL;
+var Windows = class {
+  /** `decide` is App.person, `access` says what is open. */
+  constructor({ access, decide, log: log2 = () => {
+  }, lang = language(), open: open3 = show }) {
+    Object.assign(this, { access, decide, log: log2, lang, open: open3 });
+    this.able = true;
+    this.now = null;
+    this.trouble = "";
+  }
+  text(key, values) {
+    return say(`window.${key}`, this.lang, values);
+  }
+  /** What is open now: the question of the page before the browsers that wait. */
+  get next() {
+    const { question, waiting: [browser] } = this.access.local();
+    if (question === "access" || question === "folder") return { key: question, what: question };
+    return browser ? { key: browser.id, what: "device", browser } : null;
+  }
+  isOpen(key) {
+    const { question, waiting } = this.access.local();
+    return key === question || waiting.some(({ id }) => id === key);
+  }
+  /** After every change. One window at a time, and none for what is over. */
+  look() {
+    if (this.now) {
+      if (!this.isOpen(this.now.key)) this.now.close();
+    } else if (this.able && this.next) this.put(this.next);
+  }
+  async put({ key, what, browser }) {
+    const { said: said3, close } = this.open(this.words(what, browser));
+    this.now = { key, close };
+    const timer = setInterval(() => this.look(), LOOK3);
+    try {
+      const given2 = await said3;
+      if (given2) await this.answer(what, browser, given2);
+      else if (this.isOpen(key)) {
+        this.able = false;
+        this.log("window_failed");
+      }
+    } catch (error) {
+      this.able = false;
+      this.log("window_failed", { error: error.code || error.name });
+    }
+    clearInterval(timer);
+    this.now = null;
+    this.look();
+  }
+  words(what, browser) {
+    const allow = this.text("allow");
+    const folder = { text: [this.trouble, this.text("folder")].filter(Boolean).join(" "), button: allow };
+    if (what === "folder") return { folder };
+    if (what === "device") return { title: this.text("device"), text: this.text("device_text", browser), buttons: [allow, this.text("deny")] };
+    return { title: this.text("access"), text: this.text("access_text"), folder, buttons: [this.text("folders"), this.text("all"), this.text("keep")] };
+  }
+  async answer(what, browser, { button, path: path47 }) {
+    if (what === "device") return this.decide({ do: button === 0 ? "approve" : "decline", id: browser.id });
+    if (what === "access" && button === 1) return this.decide({ do: "grant", level: "all" });
+    this.trouble = "";
+    if (!path47) return this.decide({ do: "decline" });
+    const { error, most } = await this.decide({ do: "folder", path: path47 });
+    if (error) {
+      if (error !== "over") this.trouble = say(`person.${error}`, this.lang);
+      return void 0;
+    }
+    return what === "access" || !most || most === "own" ? this.decide({ do: "grant", level: most === "all" ? "all" : "folder" }) : void 0;
+  }
+  close() {
+    this.able = false;
+    this.now?.close();
+  }
+};
+
 // connect/app.mjs
 var CLEAN_EVERY = 10 * 6e4;
 var SWEEP_EVERY = 60 * 6e4;
@@ -20145,7 +20408,7 @@ var LAST_WAIT = 4e3;
 var SLEPT = 15e3;
 var PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
 var openAccess = (paths, device, more = {}) => new Access({
-  file: path39.join(device.dir, "access.json"),
+  file: path40.join(device.dir, "access.json"),
   device: device.id,
   own: [paths.home, paths.files],
   replaced: () => !connectedAs(paths, device),
@@ -20178,14 +20441,17 @@ var App = class {
   }, awake = new Awake({ log: log2 }), onWelcome = () => {
   }, onBye = () => {
   }, onChange = () => {
-  }, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, home, hosts = {} }) {
-    Object.assign(this, { paths, device, log: log2, onWelcome, onBye, onChange, unlinkedLimit, copies: path39.join(device.dir, "copies") });
-    sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path39.basename(file)));
+  }, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {} }) {
+    Object.assign(this, { paths, device, log: log2, onWelcome, onBye, onChange, unlinkedLimit, copies: path40.join(device.dir, "copies") });
+    sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path40.basename(file)));
     sweepUnfinished(device.dir);
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log: log2 });
     this.live = new LiveRuns();
-    this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.enforce() });
+    this.access = accessOf(paths, device, { home, onChange: () => {
+      this.windows?.look();
+      this.onChange();
+    }, onLess: () => this.enforce() });
     this.extras = new Extras({ access: this.access, paths, log: log2 });
     this.changes = new Changes({ dir: paths.changes, home: this.access.home, kept: (chat) => this.store.path(chat, "changes"), undo: (chat) => this.store.path(chat, "undo"), log: log2 });
     this.lookup = new Lookup({ home: this.access.home, log: log2 });
@@ -20211,13 +20477,13 @@ var App = class {
       limited: (id) => this.providers.states[id].state === "limited",
       label: (id, model) => this.providers.label(id, model),
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since),
-      onLimits: (id, windows) => this.providers.report(id, windows),
+      onLimits: (id, windows2) => this.providers.report(id, windows2),
       onChange: () => this.onChange(),
       copies: () => new Copies({ dir: this.copies, files: paths.files, log: log2 }),
       send: (message) => this.link.send(message)
     });
     this.running = new Running2({
-      file: path39.join(device.dir, "running.json"),
+      file: path40.join(device.dir, "running.json"),
       tmp: () => {
         tmp ||= freshTmp(paths);
         return tmp;
@@ -20240,6 +20506,7 @@ var App = class {
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
+    this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log: log2, ...windows }) : null;
     this.api = new Api({
       store: this.store,
       live: this.live,
@@ -20253,6 +20520,7 @@ var App = class {
       lookup: this.lookup,
       hosting: this.hosting,
       terminal,
+      windows: this.windows,
       log: log2,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions))
     });
@@ -20289,13 +20557,14 @@ var App = class {
     dropTmp(this.paths);
     if (this.runs.shut) return;
     this.runs.recover();
-    if (fs37.existsSync(this.copies)) this.runs.projects.tidy();
+    if (fs38.existsSync(this.copies)) this.runs.projects.tidy();
     this.api.branches.tidy();
     this.running.recover((chat) => Boolean(this.store.get(chat))).catch((error) => this.log("project_recover_failed", { error: error.code || error.name }));
     this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
     this.clean();
     this.changes.clean();
     this.extras.tidy();
+    this.windows?.look();
     this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
     this.guarded = Math.min(3e4, this.unlinkedLimit);
@@ -20409,6 +20678,7 @@ var App = class {
     clearInterval(this.cleaner);
     clearInterval(this.sweeper);
     clearInterval(this.guard);
+    this.windows?.close();
     this.providers.stop();
     this.views.stop();
     const gone2 = Promise.all([this.runs.shutdown(), this.running.shutdown(), this.looks.close(), this.clearing]);
@@ -20427,8 +20697,8 @@ var App = class {
 };
 
 // connect/desktop.mjs
-import fs40 from "node:fs";
-import path42 from "node:path";
+import fs41 from "node:fs";
+import path43 from "node:path";
 import readline2 from "node:readline";
 
 // connect/arrival.mjs
@@ -20534,14 +20804,14 @@ var Arrival = class {
 };
 
 // connect/log.mjs
-import fs38 from "node:fs";
+import fs39 from "node:fs";
 var LIMIT = 1024 * 1024;
 function logger(paths) {
   privateDir(paths.home);
   return (event, data = {}) => {
     try {
-      if ((fs38.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT) fs38.renameSync(paths.log, `${paths.log}.1`);
-      fs38.appendFileSync(paths.log, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data })}
+      if ((fs39.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT) fs39.renameSync(paths.log, `${paths.log}.1`);
+      fs39.appendFileSync(paths.log, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data })}
 `, { mode: 384 });
     } catch {
     }
@@ -20552,8 +20822,8 @@ function survive(log2) {
 }
 
 // connect/update.mjs
-import fs39 from "node:fs";
-import path40 from "node:path";
+import fs40 from "node:fs";
+import path41 from "node:path";
 import { createHash as createHash17, createPublicKey as createPublicKey3, verify as verify3 } from "node:crypto";
 
 // connect/release-key.mjs
@@ -20591,10 +20861,10 @@ var Updater = class {
   } }) {
     Object.assign(this, { base, key, version, request, log: log2 });
     this.dir = paths.app;
-    this.stateFile = path40.join(this.dir, "current.json");
+    this.stateFile = path41.join(this.dir, "current.json");
   }
   file(version) {
-    return path40.join(this.dir, "versions", `${version}.mjs`);
+    return path41.join(this.dir, "versions", `${version}.mjs`);
   }
   get state() {
     return readJson(this.stateFile, {}, { damaged: {} }) || {};
@@ -20619,7 +20889,7 @@ var Updater = class {
       if (!newer(version, this.version) || refused7 === version && Date.now() - refusedAt < REFUSED_FOR) return false;
       const bytes = await this.get(bundleName(version), MAX_BUNDLE);
       if (bytes.length !== size3 || createHash17("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum");
-      privateDir(path40.dirname(this.file(version)));
+      privateDir(path41.dirname(this.file(version)));
       writePrivate(this.file(version), bytes);
       writeJson(this.stateFile, { version, previous: this.version, trial: true });
       this.log("update_ready", { version });
@@ -20634,9 +20904,9 @@ var Updater = class {
     const { state } = this;
     if (!state.trial || state.version !== this.version) return;
     writeJson(this.stateFile, { version: state.version, previous: state.previous });
-    writePrivate(path40.join(this.dir, "consens-connect.mjs"), fs39.readFileSync(this.file(state.version)));
-    for (const name of fs39.readdirSync(path40.join(this.dir, "versions"))) {
-      if (![state.version, state.previous].includes(name.replace(/\.mjs$/, ""))) fs39.rmSync(path40.join(this.dir, "versions", name), { force: true });
+    writePrivate(path41.join(this.dir, "consens-connect.mjs"), fs40.readFileSync(this.file(state.version)));
+    for (const name of fs40.readdirSync(path41.join(this.dir, "versions"))) {
+      if (![state.version, state.previous].includes(name.replace(/\.mjs$/, ""))) fs40.rmSync(path41.join(this.dir, "versions", name), { force: true });
     }
   }
   back() {
@@ -20650,7 +20920,7 @@ var Updater = class {
 async function supervise({ updater, start: start2, trialTime = 3 * 6e4 }) {
   for (; ; ) {
     const { version, trial } = updater.state;
-    const own2 = version && fs39.existsSync(updater.file(version)) ? version : null;
+    const own2 = version && fs40.existsSync(updater.file(version)) ? version : null;
     const child = start2(own2);
     let timer;
     const late = trial && own2 ? new Promise((resolve) => {
@@ -20678,8 +20948,8 @@ async function supervise({ updater, start: start2, trialTime = 3 * 6e4 }) {
 }
 
 // connect/work.mjs
-import os18 from "node:os";
-import path41 from "node:path";
+import os19 from "node:os";
+import path42 from "node:path";
 import { spawn as spawn6 } from "node:child_process";
 var LOOK_FOR_IDLE = 3e4;
 var ASK_AGAIN3 = 24 * 60 * 6e4;
@@ -20697,7 +20967,7 @@ function openPage(url, start2 = spawn6) {
 }
 function widenPath() {
   if (process.platform === "win32") return;
-  const more = ["/opt/homebrew/bin", "/usr/local/bin", path41.join(os18.homedir(), ".local", "bin")];
+  const more = ["/opt/homebrew/bin", "/usr/local/bin", path42.join(os19.homedir(), ".local", "bin")];
   const known3 = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
   process.env.PATH = [...known3, ...more.filter((dir) => !known3.includes(dir))].join(":");
 }
@@ -20763,6 +21033,7 @@ async function work({ paths, entry: entry2, drivers, updateKey, pause: pause2 = 
     paths,
     device,
     log: log2,
+    windows: hasScreen() && !appSetUp(paths),
     drivers: drivers || realDrivers({ paths, log: log2, entry: entry2 }),
     onWelcome: ({ version }) => {
       updater.settle();
@@ -20957,7 +21228,7 @@ var Desktop = class {
     if (process.platform === "win32" || await findClaude({ hint: readJson(this.paths.settings, {})?.claude })) return;
     const { stdout } = await run(process.env.SHELL || "/bin/zsh", ["-ilc", "command -v claude"], { timeout: 5e3 });
     const found = stdout.trim().split("\n").at(-1);
-    if (!path42.isAbsolute(found || "") || !fs40.existsSync(found)) return;
+    if (!path43.isAbsolute(found || "") || !fs41.existsSync(found)) return;
     changeSettings(this.paths, (settings) => ({ ...settings, claude: found }));
     this.app?.providers.refresh("claude");
   }
@@ -20994,7 +21265,7 @@ var Desktop = class {
       // The service of a terminal installation began with the computer. The app does so from now on and answers "adopted".
       adopt: Boolean(this.device) && this.is("adopt"),
       // Never connected before: the app may begin by itself.
-      fresh: !this.device && !fs40.existsSync(this.paths.device),
+      fresh: !this.device && !fs41.existsSync(this.paths.device),
       // Helpers are part of the task they help and end with it.
       running: [...app?.runs.running.values() || []].filter((run2) => !run2.parent).map((run2) => {
         const { chat, request, provider, startedAt } = run2;
@@ -21217,7 +21488,7 @@ var Desktop = class {
     this.tell();
   }
   folder() {
-    fs40.mkdirSync(this.paths.files, { recursive: true, mode: 448 });
+    fs41.mkdirSync(this.paths.files, { recursive: true, mode: 448 });
     return this.open(this.paths.files);
   }
   web() {
@@ -21265,7 +21536,7 @@ async function desktop({ input = process.stdin, output = process.stdout, ...opti
 }
 
 // connect/doctor.mjs
-import os19 from "node:os";
+import os20 from "node:os";
 var NAMES = { claude: "Claude", chatgpt: "ChatGPT" };
 async function sleepMinutes({ platform = process.platform, execute = run } = {}) {
   if (platform === "darwin") {
@@ -21287,7 +21558,7 @@ async function sleepMinutes({ platform = process.platform, execute = run } = {})
   return Number.isFinite(seconds2) ? Math.round(seconds2 / 60) : null;
 }
 async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady }) {
-  const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os19.type()} ${os19.release()} ${process.arch}` }]];
+  const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os20.type()} ${os20.release()} ${process.arch}` }]];
   const device = readDevice(paths);
   const live = await tell(paths, "status", { timeout: 5e3 });
   if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
@@ -21319,129 +21590,6 @@ function describe2(id, { state, detail, account }) {
   if (["update_required", "not_eligible"].includes(detail)) return [`state.${detail}`, values];
   return [`state.${state}`, values];
 }
-
-// connect/service.mjs
-import fs41 from "node:fs";
-import os20 from "node:os";
-import path43 from "node:path";
-var LABEL = "io.consens.connect";
-var UNIT = "consens-connect.service";
-var TASK = "consens-connect";
-var xml = (value) => String(value).replace(/[<>&"']/g, (char) => `&#${char.charCodeAt(0)};`);
-var quoted4 = (value) => `"${String(value).replace(/[\\"]/g, "\\$&").replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
-var worded = (part) => /[\s"]/.test(part) ? `"${part}"` : part;
-function launchAgent({ command: command2, home }) {
-  const args = command2.map((part) => `    <string>${xml(part)}</string>`).join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>${LABEL}</string>
-  <key>ProgramArguments</key>
-  <array>
-${args}
-  </array>
-  <key>EnvironmentVariables</key>
-  <dict><key>CONSENS_HOME</key><string>${xml(home)}</string></dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-  <key>ThrottleInterval</key><integer>10</integer>
-  <key>ProcessType</key><string>Interactive</string>
-</dict>
-</plist>
-`;
-}
-function systemdUnit({ command: command2, home }) {
-  return `[Unit]
-Description=consens connect
-StartLimitIntervalSec=0
-
-[Service]
-ExecStart=${command2.map(quoted4).join(" ")}
-Environment=${quoted4(`CONSENS_HOME=${home}`)}
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=default.target
-`;
-}
-function windowsTask({ command: command2, home, user }) {
-  const [program, ...args] = command2;
-  const line5 = ["--headless", program, ...args, "--home", home].map(worded).join(" ");
-  return `<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
-  <Principals><Principal id="Author"><UserId>${xml(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-  <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>
-  </Settings>
-  <Actions Context="Author"><Exec><Command>conhost.exe</Command><Arguments>${xml(line5)}</Arguments></Exec></Actions>
-</Task>
-`;
-}
-var Service = class {
-  constructor({ paths, command: command2, home = os20.homedir(), platform = process.platform, execute = run, uid = process.getuid?.() }) {
-    Object.assign(this, { paths, command: command2, home, platform, execute, uid });
-  }
-  get file() {
-    if (this.platform === "darwin") return path43.join(this.home, "Library", "LaunchAgents", `${LABEL}.plist`);
-    if (this.platform === "linux") return path43.join(this.home, ".config", "systemd", "user", UNIT);
-    return path43.join(this.home, "AppData", "Local", "consens-connect.xml");
-  }
-  async call(...command2) {
-    const [program, ...args] = command2;
-    return (await this.execute(program, args, { timeout: 2e4 })).code === 0;
-  }
-  /** Safe to repeat: whatever ran before is replaced. Resolves to whether the system took it. */
-  async install() {
-    const options2 = { command: this.command, home: this.paths.home };
-    fs41.mkdirSync(path43.dirname(this.file), { recursive: true });
-    if (this.platform === "darwin") {
-      fs41.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
-      await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
-      for (let i = 0; i < 10; i += 1) {
-        if (await this.call("/bin/launchctl", "bootstrap", `gui/${this.uid}`, this.file)) return true;
-        await new Promise((resolve) => {
-          setTimeout(resolve, 300);
-        });
-      }
-      return false;
-    }
-    if (this.platform === "linux") {
-      fs41.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
-      return await this.call("systemctl", "--user", "daemon-reload") && await this.call("systemctl", "--user", "enable", UNIT) && this.call("systemctl", "--user", "restart", UNIT);
-    }
-    const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os20.userInfo().username}` : os20.userInfo().username;
-    fs41.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
-    await this.call(system("schtasks"), "/End", "/TN", TASK);
-    return await this.call(system("schtasks"), "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call(system("schtasks"), "/Run", "/TN", TASK);
-  }
-  async remove() {
-    if (this.platform === "darwin") await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
-    else if (this.platform === "linux") await this.call("systemctl", "--user", "disable", "--now", UNIT);
-    else {
-      await this.call(system("schtasks"), "/End", "/TN", TASK);
-      await this.call(system("schtasks"), "/Delete", "/TN", TASK, "/F");
-    }
-    fs41.rmSync(this.file, { force: true });
-    if (this.platform === "linux") await this.call("systemctl", "--user", "daemon-reload");
-  }
-  installed() {
-    return fs41.existsSync(this.file);
-  }
-  /** The system keeps one service per person, so it may belong to an installation in another folder. */
-  ours() {
-    if (!this.installed()) return false;
-    const { home } = this.paths;
-    const mark2 = { darwin: `<string>${xml(home)}</string>`, win32: `${xml(` --home ${worded(home)}`)}</Arguments>` }[this.platform] || quoted4(`CONSENS_HOME=${home}`);
-    return fs41.readFileSync(this.file, this.platform === "win32" ? "utf16le" : "utf8").includes(mark2);
-  }
-};
 
 // connect/terminal.mjs
 import os21 from "node:os";

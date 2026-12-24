@@ -182,11 +182,16 @@ def in_folder(page):
     page.evaluate("([id, folder]) => App.connectAccess.choose('folder', folder, id)", [MAC, FOLDERS[0]])
 
 
+PLACES = "#connectPlaceMenu"
+
+
 def access_menu(page):
-    open_models(page)
-    menu = page.locator(MENU)
-    settled(menu)
-    menu.locator('[data-picker-level="access"]').click()
+    """Where the chat works: its own button, no level of the model menu."""
+    button = page.locator("#composerAccess")
+    if not button.is_visible():
+        page.locator("#questionInput").click()
+    button.click()
+    menu = page.locator(PLACES)
     settled(menu)
     return menu
 
@@ -202,24 +207,36 @@ def picture(page, name, view):
 
 
 @VIEWS
-def test_the_level_in_the_menu(browser, phase4_server, view):
+def test_where_a_chat_works_has_its_own_button(browser, phase4_server, view):
     context, page, _ = start(browser, phase4_server, view)
+    phone = view[0] < 700
     try:
+        button = page.locator("#composerAccess")
+        # Before the first message a choice: at the field, on a phone under the greeting.
+        expect(page.locator(".hero-greeting > #composerAccess" if phone else ".composer-lead > #composerAccess")).to_be_visible()
         menu = access_menu(page)
-        rows = menu.locator(".model-picker-access-option")
-        expect(rows).to_have_count(3)
-        expect(rows.nth(2)).to_have_attribute("aria-selected", "true")
-        picture(page, "1-zugriff", view)
-        rows.nth(1).click()
-        settled(menu)
-        expect(menu.locator(".model-picker-access-option").first).to_contain_text("website")
-        picture(page, "1b-ordner", view)
-        menu.locator(f'[data-focus-key="access:{WEBSITE}"]').click()
-        if view[0] < 700:
-            page.locator("#questionInput").click()
-        expect(page.locator("#composerAccess")).to_contain_text("website")
-        picture(page, "1c-feld", view)
-        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+        rows = menu.locator(".place-row")
+        # A phone cannot show the window for a new folder, so it offers none.
+        expect(rows).to_have_count(5 if phone else 6)
+        expect(menu.locator('[aria-checked="true"]')).to_have_text(re.compile("Ganzer Computer"))
+        picture(page, "1-ort", view)
+        menu.locator(f'[data-key="folder:{WEBSITE}"]').click()
+        expect(menu).to_have_count(0)
+        expect(button).to_have_text("website")
+        expect(button).to_have_attribute("aria-label", "Chat arbeitet in: website")
+        picture(page, "1b-gewaehlt", view)
+        # The model menu names models and reviewers only.
+        open_models(page)
+        settled(page.locator(MENU))
+        expect(page.locator(MENU)).not_to_contain_text("website")
+        page.keyboard.press("Escape")
+        assert fits(page)
+        # Afterwards it says where the chat is, over the chat; the field has no more to carry.
+        begin(page)
+        expect(page.locator(".app-mobile-header > #composerAccess" if phone else ".app-top-actions > #composerAccess")).to_be_visible()
+        expect(page.locator("#input-area #composerAccess")).to_have_count(0)
+        picture(page, "1c-laufend", view)
+        assert fits(page)
     finally:
         context.close()
 
@@ -234,7 +251,7 @@ def test_each_level_of_the_menu_says_what_it_holds(browser, phase4_server):
     try:
         pick(page, OPUS)
         page.wait_for_function("id => App.connectAccess.of(id)?.status === 'ready'", arg=MAC)
-        for level, choices in (("", 0), ("access", 3), ("secondary", None), ("models", None)):
+        for level, choices in (("", 0), ("secondary", None), ("models", None)):
             open_models(page)
             settled(menu)
             if level:
@@ -507,18 +524,24 @@ def test_a_browser_is_asked_early_and_once_so_that_nobody_is_stuck_away_from_hom
         hint.get_by_role("button", name="Dieses Gerät erlauben").click()
         dialog = page.locator("#approveDialog")
         expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
-        expect(dialog.locator(".approve-note")).to_contain_text("wartet die Frage dort eine Woche.")
+        expect(dialog.locator(".approve-note")).to_contain_text("Die Frage wartet dort eine Woche")
         expect(dialog.locator(".approve-instead")).to_be_hidden()
         picture(page, "4d-frueh-geraet", view)
         page.keyboard.press("Escape")
         expect(dialog).to_be_hidden()
-        expect(hint).to_be_hidden()
+        # Put off for now: the way back to the same number stays until it is answered there.
+        expect(hint).to_contain_text("Erlaube dieses Gerät einmal auf MacBook Pro.")
+        assert fits(page)
+        picture(page, "4e-spaeter", view)
+        hint.get_by_role("button", name="Zahl zeigen").click()
+        expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
+        page.keyboard.press("Escape")
         # Nothing stood in the way of the message itself.
         page.locator("#questionInput").fill("Hallo")
         expect(page.locator("#sendButton")).to_be_enabled()
+        # Allowed there meanwhile, it goes by itself.
         station.known = "allowed"
-        page.evaluate("id => App.connectAccess.refresh(id, { force: true })", MAC)
-        expect(hint).to_be_hidden()
+        expect(hint).to_be_hidden(timeout=15000)
     finally:
         context.close()
 
@@ -565,7 +588,6 @@ def test_a_program_without_levels_changes_nothing(browser, phase4_server):
         pick(page, OPUS)
         open_models(page)
         expect(page.locator(MENU)).to_be_visible()
-        expect(page.locator(f'{MENU} [data-picker-level="access"]')).to_have_count(0)
         page.keyboard.press("Escape")
         begin(page)
         [body] = asked(page)
@@ -576,32 +598,33 @@ def test_a_program_without_levels_changes_nothing(browser, phase4_server):
         context.close()
 
 
-def test_the_level_by_keyboard(browser, phase4_server):
+def test_the_place_by_keyboard(browser, phase4_server):
     context, page, _ = start(browser, phase4_server)
     try:
         chip = page.locator("#composerAccess")
-        expect(chip).to_have_attribute("aria-label", "Zugriff: Ganzer Computer")
+        expect(chip).to_have_attribute("aria-label", "Chat arbeitet in: Ganzer Computer")
         chip.focus()
         page.keyboard.press("Enter")
-        menu = page.locator(MENU)
+        menu = page.locator(PLACES)
         settled(menu)
-        focused = "() => document.activeElement.dataset.focusKey"
-        for _ in range(6):
-            if page.evaluate(focused) == "access:folder":
+        focused = "() => document.activeElement.dataset.key"
+        for _ in range(8):
+            if page.evaluate(focused) == "own":
                 break
             page.keyboard.press("ArrowDown")
-        assert page.evaluate(focused) == "access:folder"
-        page.keyboard.press("ArrowRight")
-        expect(menu.locator(f'[data-focus-key="access:{WEBSITE}"]')).to_be_visible()
-        page.keyboard.press("ArrowLeft")
-        expect(menu.locator('[data-focus-key="access:own"]')).to_be_visible()
-        assert page.evaluate(focused) == "access:folder"
-        page.locator('[data-focus-key="access:own"]').focus()
+        assert page.evaluate(focused) == "own"
+        page.keyboard.press("Escape")
+        expect(menu).to_have_count(0)
+        expect(chip).to_be_focused()
+        page.keyboard.press("Enter")
+        menu.locator('[data-key="own"]').focus()
         page.keyboard.press("Enter")
         expect(menu).to_have_count(0)
-        expect(chip).to_have_count(0)
+        expect(chip).to_be_focused()
+        expect(chip).to_have_text("Ordner wählen")
         begin(page)
         assert asked(page)[0]["project"] == {"id": "", "access": "own"}
+        expect(chip).to_have_text("Ohne Ordner")
     finally:
         context.close()
 
@@ -610,35 +633,34 @@ def test_the_level_by_keyboard(browser, phase4_server):
 def test_more_is_given_at_the_computer_alone(browser, phase4_server, view):
     context, page, station = start(browser, phase4_server, view, Station(chats=CHATS, most="own"))
     try:
-        expect(page.locator("#composerAccess")).to_have_count(0)
+        expect(page.locator("#composerAccess")).to_have_text("Ordner wählen")
         menu = access_menu(page)
-        menu.locator('[data-focus-key="access:all"]').click()
-        expect(menu.locator('[data-focus-key="access:all"]')).to_contain_text("Bestätige es auf MacBook Pro.")
+        menu.locator('[data-key="all"]').click()
+        expect(menu.locator('[data-key="all"] + .place-todo')).to_contain_text("Bestätige es auf MacBook Pro.")
         assert fits(page)
         shot(page, f"5-warten-{view[0]}")
         station.most, station.asking = "all", ""
-        expect(menu.locator('[data-focus-key="access:all"]')).to_have_attribute("aria-selected", "true", timeout=6000)
+        expect(menu.locator('[data-key="all"]')).to_have_attribute("aria-checked", "true", timeout=6000)
         station.refuse["POST /access/ask"] = (409, {"code": "declined"})
         if view is DESKTOP:
-            menu.locator('[data-focus-key="access:folder"]').click()
-            menu.locator('[data-focus-key="access:choose"]').click()
-            expect(menu.locator('[data-focus-key="access:choose"]')).to_contain_text("Das wurde auf MacBook Pro abgelehnt.")
+            menu.locator('[data-key="choose"]').click()
+            expect(menu.locator('[data-key="choose"] + .place-todo')).to_contain_text("Das wurde auf MacBook Pro abgelehnt.")
             station.refuse.clear()
-            menu.locator('[data-focus-key="access:choose"]').click()
-            expect(menu.locator('[data-focus-key="access:choose"]')).to_contain_text("Das Fenster ist auf MacBook Pro offen.")
+            menu.locator('[data-key="choose"]').click()
+            expect(menu.locator('[data-key="choose"] + .place-todo')).to_contain_text("Das Fenster ist auf MacBook Pro offen.")
             station.folders.insert(0, {"id": "a00000000009", "name": "steuer", "place": "Dokumente"})
             station.asking = ""
             expect(page.locator("#composerAccess")).to_contain_text("steuer", timeout=6000)
             # The same folder again: only `chosen` tells it from a closed window.
             page.keyboard.press("Escape")
-            for chosen, now in (({"id": WEBSITE, "at": 1}, "website"), (None, "")):
+            for chosen, now in (({"id": WEBSITE, "at": 1}, "website"), (None, "Ordner wählen")):
                 if chosen is None:
-                    access_menu(page).locator('[data-focus-key="access:own"]').click()
+                    access_menu(page).locator('[data-key="own"]').click()
                 page.evaluate("id => App.connectAccess.askThere(id, 'folder')", MAC)
                 page.wait_for_function("id => App.connectAccess.of(id).asking === 'folder'", arg=MAC)
                 station.chosen, station.asking = chosen or station.chosen, ""
                 page.wait_for_function("id => App.connectAccess.of(id).asking === ''", arg=MAC)
-                expect(page.locator("#composerAccess")).to_have_text(now) if now else expect(page.locator("#composerAccess")).to_have_count(0)
+                expect(page.locator("#composerAccess")).to_have_text(now)
     finally:
         context.close()
 
@@ -696,14 +718,13 @@ def test_a_chat_goes_down_at_once_and_stays_in_its_folder(browser, phase4_server
     try:
         open_saved(page)
         expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
-        access_menu(page).locator('[data-focus-key="access:own"]').click()
-        expect(page.locator("#composerAccess")).to_have_count(0)
+        access_menu(page).locator('[data-key="own"]').click()
+        expect(page.locator("#composerAccess")).to_have_text("Ohne Ordner")
         assert station.patches == ["own"] and not station.signed
         # Another folder begins a new chat with it.
         menu = access_menu(page)
-        menu.locator('[data-focus-key="access:folder"]').click()
         expect(menu).to_contain_text("Ein anderer Ordner beginnt einen neuen Chat.")
-        menu.locator(f'[data-focus-key="access:{BUDGET}"]').click()
+        menu.locator(f'[data-key="folder:{BUDGET}"]').click()
         expect(page.locator("#composerAccess")).to_contain_text("Haushaltsbuch")
         begin(page, "Trag den Einkauf ein.")
         [body] = asked(page)
@@ -726,7 +747,7 @@ def test_a_message_the_computer_does_not_take(browser, phase4_server):
         expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
         shot(page, "6-ordner-weg")
         panel.get_by_role("button", name="Ordner wählen").click()
-        expect(page.locator(f'{MENU} [data-focus-key="access:{BUDGET}"]')).to_be_visible()
+        expect(page.locator(f'{PLACES} [data-key="folder:{BUDGET}"]')).to_be_visible()
     finally:
         context.close()
 
@@ -869,7 +890,7 @@ def test_what_only_a_new_chat_can_have_takes_the_words_along(browser, phase4_ser
     try:
         page.locator(".sidebar .bookmark", has_text="Kontaktseite").click()
         expect(page.locator("#agentAnswerBody")).to_contain_text("Hallo zurück.")
-        access_menu(page).locator('[data-focus-key="access:all"]').click()
+        access_menu(page).locator('[data-key="all"]').click()
         page.evaluate("refusal => { window.__refuse = refusal; }", {"status": 409, "code": code, "error": "x"})
         page.locator("#questionInput").fill("Räum die Downloads auf.")
         page.locator("#sendButton").click()
@@ -880,7 +901,7 @@ def test_what_only_a_new_chat_can_have_takes_the_words_along(browser, phase4_ser
         panel.get_by_role("button", name="Neuen Chat starten").click()
         expect(page.locator("#questionInput")).to_have_value("Räum die Downloads auf.")
         expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
-        menu = page.locator(f'{MENU} [data-focus-key="access:own"]')
+        menu = page.locator(f'{PLACES} [data-key="own"]')
         if code == "folder_needed":
             expect(menu).to_be_visible()
             page.keyboard.press("Escape")
@@ -933,10 +954,10 @@ def test_the_folder_goes_while_the_answer_begins(browser, phase4_server, view):
         picture(page, "6c-ordner-weg-waehrenddessen", view)
         station.folders[0]["gone"] = True
         panel.get_by_role("button", name="Ordner wählen").click()
-        menu = page.locator(MENU)
-        expect(menu.locator(f'[data-focus-key="access:{BUDGET}"]')).to_be_visible()
+        menu = page.locator(PLACES)
+        expect(menu.locator(f'[data-key="folder:{BUDGET}"]')).to_be_visible()
         settled(menu)
-        menu.locator(f'[data-focus-key="access:{BUDGET}"]').click()
+        menu.locator(f'[data-key="folder:{BUDGET}"]').click()
         expect(page.locator("#composerAccess")).to_contain_text("Haushaltsbuch")
         assert not page.evaluate("() => App.agentChat.openChat()")
         expect(page.locator("#questionInput")).to_have_value("Bau die Kontaktseite um.")
@@ -988,11 +1009,11 @@ def test_nothing_is_decided_there_yet(browser, phase4_server, view):
         station.asking = "access"
         page.evaluate("id => App.connectAccess.refresh(id, { force: true })", MAC)
         menu = access_menu(page)
-        expect(menu.locator(".model-picker-access-note")).to_have_text("Auf MacBook Pro wartet eine Frage auf dich.")
+        expect(menu.locator(".place-hint").last).to_have_text("Auf MacBook Pro wartet eine Frage auf dich.")
         picture(page, "10b-noch-offen-menue", view)
         # What is picked meanwhile waits for the same answer, without a second question.
-        menu.locator('[data-focus-key="access:all"]').click()
-        expect(menu.locator('[data-focus-key="access:all"]')).to_contain_text("Bestätige es auf MacBook Pro.")
+        menu.locator('[data-key="all"]').click()
+        expect(menu.locator('[data-key="all"] + .place-todo')).to_contain_text("Bestätige es auf MacBook Pro.")
         assert not [path for _, path in station.calls if path == "/access/ask"]
         station.most, station.asking = "all", ""
         expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer", timeout=6000)
@@ -1081,7 +1102,7 @@ def test_a_browser_without_storage_keeps_its_key_for_the_page(browser, phase4_se
         shot(page, "4b-abgelehnt")
         dialog.get_by_role("button", name="Ohne Erlaubnis in einem neuen Ordner arbeiten").click()
         expect(dialog).to_be_hidden()
-        expect(page.locator("#composerAccess")).to_have_count(0)
+        expect(page.locator("#composerAccess")).to_have_text("Ordner wählen")
         page.locator("#sendButton").click()
         page.wait_for_function("() => Boolean(window.__asked)")
         assert asked(page)[0]["project"]["access"] == "own"

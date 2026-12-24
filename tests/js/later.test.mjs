@@ -82,7 +82,7 @@ describe("the list of later groups", () => {
     const scripts = start.map(code).join("\n");
     for (const group of bundles.later) for (const selector of group.opens || []) {
       if (selector[0] === "#") expect(page, `${group.name}: ${selector}`).toContain(`id="${selector.slice(1)}"`);
-      else expect(scripts, `${group.name}: ${selector}`).toContain(`'${selector.slice(1)}'`);
+      else expect(scripts, `${group.name}: ${selector}`).toMatch(new RegExp(`['"]${selector.slice(1)}['"]`));
     }
   });
 });

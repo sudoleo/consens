@@ -1,7 +1,7 @@
 // App.connectAccess: what the AI may touch on the user's computer
-// (docs/connect.md "An echten Projekten arbeiten"): the level in the model
-// menu and beside the model, what a message carries of it, and the questions
-// that come back. The computer alone decides and keeps it; this page asks,
+// (docs/connect.md "An echten Projekten arbeiten"): the button that says where
+// a chat works (its menu is connect-place.js), what a message carries of it,
+// and the questions that come back. The computer alone decides and keeps it; this page asks,
 // shows and signs (connect-key.js). connect-approve.js has the window in which
 // a browser is approved.
 //
@@ -17,6 +17,8 @@
   const DIRECT_KEY = "consensio.planDirect.v1";
   const FRESH_MS = 15000;
   const ASKING_MS = 2000;
+  // A browser waits for its yes for up to a week.
+  const WAITING_MS = 10000;
   const AHEAD_KEY = "consensio.approveAhead.v1";
   const AHEAD_DAYS = 3;
   const ORDER = ["own", "folder", "all"];
@@ -32,12 +34,6 @@
     command: svg('<path d="M6 7.5l4.5 4.5L6 16.5M12.5 17H18"></path>'),
     question: svg('<circle cx="12" cy="12" r="8.5"></circle><path d="M9.7 9.7a2.4 2.4 0 1 1 3.5 2.1c-.8.4-1.2.9-1.2 1.7M12 16.4v.1"></path>'),
   };
-  const LEVELS = [
-    { id: "own", name: "New folder", what: "Every chat gets a folder of its own." },
-    { id: "folder", name: "Your folders", what: "Works in the folder you choose." },
-    { id: "all", name: "Whole computer", what: "Works everywhere and doesn’t ask first. Changes outside the chat’s folder can’t be taken back in consens." },
-  ];
-
   function el(tag, className, words = "") {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -145,13 +141,14 @@
       Object.assign(own, { wanted: "", command: "", tool: null });
       // Answered there: what was picked here is now what it is.
       if (before.asking === "access" && wanted && rank(wanted) <= rank(own.most)) {
-        // A folder is still to be picked: the menu has its list now.
+        // Some windows there let the person pick the folder in the same step.
         if (wanted !== "folder") choose(wanted, null, id);
+        else if (own.chosen.at === before.chosen.at && !connect.handheld()) askThere(id, "folder");
       }
-      if (before.asking === "folder") {
+      if (before.asking === "folder" || (before.asking === "access" && wanted === "folder")) {
         const [first] = own.folders;
         // A program without `chosen`: a new first folder is the one.
-        const folder = !own.chosen.id ? JSON.stringify(first) !== JSON.stringify(before.folders[0]) && first
+        const folder = !own.chosen.id ? before.asking === "folder" && JSON.stringify(first) !== JSON.stringify(before.folders[0]) && first
           : own.chosen.at !== before.chosen.at && own.folders.find(item => item.id === own.chosen.id);
         if (folder && !folder.gone) choose("folder", folder, id);
       }
@@ -160,8 +157,8 @@
 
   function watch() {
     clearTimeout(timer);
-    const open = [...lanes].filter(([id, own]) => own.asking && deviceOf(id)?.online).map(([id]) => id);
-    if (open.length) timer = setTimeout(() => { if (document.visibilityState !== "hidden") open.forEach(id => refresh(id, { force: true })); else watch(); }, ASKING_MS);
+    const open = [...lanes].filter(([id, own]) => (own.asking || own.key?.state === "waiting") && deviceOf(id)?.online);
+    if (open.length) timer = setTimeout(() => { if (document.visibilityState !== "hidden") open.forEach(([id]) => refresh(id, { force: true })); else watch(); }, open.some(([, own]) => own.asking) ? ASKING_MS : WAITING_MS);
   }
 
   // --- The level of the next message --------------------------------------------
@@ -262,7 +259,7 @@
     setCopy(copy, here);
   }
 
-  const nameOf = own => (own.access === "own" ? t("New folder") : own.access === "all" ? t("Whole computer") : own.name || t("Your folders"));
+  const nameOf = own => (own.access === "own" ? t("No folder") : own.access === "all" ? t("Whole computer") : own.name || t("Your folders"));
   const wordsOf = (id, chat) => { const name = nameOf(level(id, chat)); return apart(id, chat) ? t("{folder} · copy", { folder: name }) : name; };
   const computer = id => connect.deviceName(id);
 
@@ -362,7 +359,7 @@
     if (now.access !== "own" && now.id && own.folders.some(item => item.id === now.id && item.gone)) {
       return say(t("The folder “{folder}” is no longer there.", { folder: now.name }), "access", "Choose access");
     }
-    if (!allowed(id)) return say(t("Allow this device on {computer} once.", { computer: computer(id) }), "approve", "Allow");
+    if (!allowed(id)) return say(t("Allow this device on {computer} once.", { computer: computer(id) }), "approve", own.key.state === "waiting" ? "Show number" : "Allow");
     return null;
   }
 
@@ -446,11 +443,16 @@
   const unallowed = id => { const own = able(id) ? lane(id) : null; return own?.status === "ready" && own.key.state !== "allowed"; };
 
   // Said ahead, over the field of a new chat: whoever reads it only at the
-  // first question may be far from the computer. Gone for good once the user
-  // looked at it or it stood there on a few days.
+  // first question may be far from the computer. Gone for good once this
+  // browser asked there or it stood there on a few days. While the question
+  // waits at the computer, this is the way back to its number.
   function ahead(id) {
-    if (!deviceOf(id)?.online || !unallowed(id) || !lane(id).key.id || lane(id).key.state === "waiting") return null;
+    if (!deviceOf(id)?.online || !unallowed(id) || !lane(id).key.id) return null;
     const key = `${AHEAD_KEY}:${connect.user()}:${id}`;
+    if (lane(id).key.state === "waiting") {
+      try { localStorage.setItem(key, Array(AHEAD_DAYS).fill("-").join(" ")); } catch (_) { /* no storage: it never stands there */ }
+      return { message: t("Allow this device on {computer} once.", { computer: computer(id) }), action: "approve-ahead", label: "Show number" };
+    }
     try {
       const days = (localStorage.getItem(key) || "").split(" ").filter(Boolean), today = new Date().toDateString().replaceAll(" ", "-");
       if (!days.includes(today)) {
@@ -462,10 +464,7 @@
   }
   function approveAhead() {
     const here = place();
-    if (!here) return;
-    try { localStorage.setItem(`${AHEAD_KEY}:${connect.user()}:${here.device}`, Array(AHEAD_DAYS).fill("-").join(" ")); } catch (_) { /* no storage: it never stood there */ }
-    App.connectApprove?.open(here.device);
-    connect.changed();
+    if (here) App.connectApprove?.open(here.device);
   }
 
   // The same on a question that this browser cannot answer with yes yet.
@@ -510,7 +509,7 @@
   // The card of a message that the computer did not take (connect.js card).
   function problem(code, { device, computer: where, retry }) {
     const again = retry ? [["retry", "Send again"]] : [];
-    const choice = ["access", "Choose access"], folder = ["access-folders", "Choose a folder"];
+    const choice = ["access", "Choose access"], folder = ["access", "Choose a folder"];
     const now = level(device, place()?.chat || "");
     // What this page knew was out of date. Once for each message: the card is
     // drawn again with every change, also with the one this brings.
@@ -533,36 +532,13 @@
     return title ? { title, tone: "partial", body, actions } : null;
   }
 
-  // --- In the model menu ------------------------------------------------------------
-
-  function option(name, what, { selected = false, key, open = false, raw = false, disabled = false, onPick }) {
-    const row = el("button", "model-picker-option model-picker-access-option");
-    row.type = "button";
-    row.tabIndex = -1;
-    row.disabled = disabled;
-    row.dataset.focusKey = `access:${key}`;
-    row.setAttribute("role", "option");
-    row.setAttribute("aria-selected", String(selected));
-    row.classList.toggle("is-selected", selected);
-    if (open) row.dataset.pickerLevel = key;
-    const label = el("span", "model-picker-option-label", name);
-    row.append(raw ? given(label) : label);
-    if (open) {
-      const chevron = el("span", "model-picker-option-chevron");
-      chevron.setAttribute("aria-hidden", "true");
-      row.append(chevron);
-    }
-    if (what) row.append(given(el("span", "model-picker-option-description", t(what))));
-    row.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); onPick(); });
-    return row;
-  }
+  // --- Where it works -------------------------------------------------------------
 
   // What the open question at the computer is waiting for, or why there is none.
   function waiting(id, what) {
     const own = lane(id);
     if (own.trouble && !own.asking) return own.trouble;
     if (own.asking !== what) return "";
-    if (own.command) return t("Type this on {computer}: {command}", { computer: computer(id), command: own.command });
     return what === "folder" ? t("The window is open on {computer}.", { computer: computer(id) }) : t("Confirm it on {computer}.", { computer: computer(id) });
   }
 
@@ -570,151 +546,107 @@
   // tell whether its window for that still stands open.
   const undecided = id => t(lane(id).asking === "access" ? "A question is waiting for you on {computer}." : "Choose on {computer} what the AI may work with.", { computer: computer(id) });
 
-  const handheld = () => connect.handheld();
-
-  function draw(menu, { view, running, back, enter, close }) {
-    const here = place();
-    if (!here) return;
-    const { device: id, chat } = here;
-    const own = lane(id);
-    refresh(id);
-    const now = level(id, chat);
-    if (view === "folders") {
-      back("Your folders", "access", "access:folder");
-      const has = chat && connect.project(chat);
-      if (has && own.folders.some(item => item.id !== has.id)) menu.append(el("p", "model-picker-access-note", "Another folder starts a new chat."));
-      for (const folder of own.folders) {
-        menu.append(option(folder.name, folder.gone ? t("No longer there") : folder.place, { raw: true, key: folder.id, disabled: folder.gone,
-          selected: now.access === "folder" && now.id === folder.id, onPick() { choose("folder", folder); close(); } }));
-      }
-      if (handheld()) {
-        menu.append(given(el("p", "model-picker-access-note", t("You choose new folders on {computer}.", { computer: computer(id) }))));
-      } else menu.append(option("Choose another folder", waiting(id, "folder"), { key: "choose", onPick: () => askThere(id, "folder") }));
-      if (deviceOf(id)?.copies && now.access === "folder" && !has?.copy) menu.append(copyRow());
-      return;
-    }
-    back("Access", "overview", "level:access");
-    for (const item of LEVELS) {
-      const selected = now.access === item.id;
-      const granted = rank(item.id) <= Math.max(0, rank(own.most));
-      const ends = running && chat && rank(item.id) < rank(connect.project(chat)?.access || "own");
-      const words = (own.wanted === item.id && waiting(id, "access")) || (selected && item.id === "folder" && now.name)
-        || (ends ? "Ends the running answer." : item.what);
-      menu.append(option(item.name, words, { key: item.id, selected, open: item.id === "folder" && granted, onPick() {
-        if (!granted) askThere(id, "access", item.id);
-        else if (item.id === "folder") enter("folders");
-        else { choose(item.id); close(); }
-      } }));
-    }
-    if (own.status === "ready" && !own.most && !own.wanted) menu.append(given(el("p", "model-picker-access-note", undecided(id))));
+  // {device, chat, own, now, granted, copy} of the next message, for the menu (connect-place.js); null outside the
+  // user's own plans. `copy`: whether it works in a copy, or null where that is not to be chosen.
+  function here() {
+    const at = place();
+    if (!at) return null;
+    const { device, chat } = at, own = lane(device);
+    refresh(device);
+    const has = chat ? connect.project(chat) : null, now = placed(at);
+    return { device, chat, own, now, has, granted: rank(own.most),
+      copy: deviceOf(device)?.copies && now.access === "folder" && !has?.copy ? chosen(copies, device, chat) : null };
   }
 
-  // Offered before anybody else works there, too. A chat that has its copy keeps it until it is discarded.
-  function copyRow() {
-    const row = el("div", "model-picker-several"), name = el("span", "model-picker-option-label", "In a copy of its own"), control = el("button", "model-picker-switch");
-    name.id = "modelPickerCopy";
-    control.type = "button";
-    control.dataset.focusKey = "access:copy";
-    control.setAttribute("role", "switch");
-    control.setAttribute("aria-labelledby", name.id);
-    const show = () => { const here = place(); control.setAttribute("aria-checked", String(Boolean(here) && chosen(copies, here.device, here.chat))); };
-    show();
-    row.append(name, control);
-    row.addEventListener("click", event => {
-      event.preventDefault(); event.stopPropagation();
-      setCopy(control.getAttribute("aria-checked") !== "true");
-      show();
-    });
-    const foot = el("div", "model-picker-plan-foot");
-    foot.append(row);
-    return foot;
-  }
-
-  // The row of the menu's foot that leads there; null where there is none.
-  function value() {
-    const here = place();
-    return here ? wordsOf(here.device, here.chat) : null;
-  }
-
-  // The same in the iPhone app's own menu (native-chat.js). That menu closes
-  // with the pick, so what the computer waits for is said beside it.
-  function nativeRow() {
-    const here = place();
-    if (!here) return null;
-    const { device: id, chat } = here;
-    const own = lane(id), now = level(id, chat);
-    refresh(id);
-    const has = chat && connect.project(chat);
-    const folders = own.folders.map(folder => ({ title: folder.name, identity: ["access", folder.id], detail: folder.gone ? t("No longer there") : folder.place,
-      disabled: folder.gone, checked: now.access === "folder" && now.id === folder.id, run: () => choose("folder", folder) }));
-    const copy = deviceOf(id)?.copies && now.access === "folder" && !has?.copy ? [{ title: t("In a copy of its own"), identity: ["access", "copy"],
-      checked: chosen(copies, id, chat), run: () => setCopy(!chosen(copies, id, chat)) }] : [];
-    return { title: t("Access"), symbol: "folder", detail: wordsOf(id, chat), children: LEVELS.map(item => {
-      const open = rank(item.id) <= Math.max(0, rank(own.most));
-      if (!open) return { title: t(item.name), identity: ["access", item.id], detail: t("Confirm it on {computer}.", { computer: computer(id) }), async run() {
-        await askThere(id, "access", item.id);
-        const words = waiting(id, "access");
-        if (words) App.toast?.({ message: words });
-      } };
-      if (item.id !== "folder") return { title: t(item.name), identity: ["access", item.id], checked: now.access === item.id, run: () => choose(item.id) };
-      return { title: t(item.name), detail: now.access === "folder" ? now.name : "", children: [
-        ...(has && folders.length ? [{ title: t("Another folder starts a new chat."), disabled: true }] : []), ...folders,
-        { title: t("You choose new folders on {computer}.", { computer: computer(id) }), disabled: true }, ...copy] };
-    }) };
-  }
-
-  // --- At the closed field --------------------------------------------------------------
-
-  // What stands beside the model: nothing while every chat has its own folder.
+  // Where the next message works, in words. `open`: a new chat that has no folder yet, an invitation.
   function shown() {
-    const here = place(), now = placed(here);
-    if (!now || now.access === "own") return null;
-    const { device, chat } = here;
-    const folder = now.id && now.name ? now.id : "";
-    const words = wordsOf(device, chat);
-    return { device, folder, sign: apart(device, chat) ? "copy" : now.access,
-      words: folder && now.access === "all" ? `${now.name} · ${words}` : words };
+    const at = place();
+    if (!at) return null;
+    const { device, chat } = at, now = placed(at);
+    // Not known yet: no word that the next moment takes back.
+    if (!chat && !["ready", "failed"].includes(lane(device).status) && !remembered()[device]) return null;
+    const words = wordsOf(device, chat), folder = now.access !== "own" && now.name ? now.id : "";
+    const open = now.access === "own" && !chat;
+    return { device, folder, open, sign: apart(device, chat) ? "copy" : now.access === "all" ? "all" : "folder",
+      words: open ? t("Choose a folder") : folder && now.access === "all" ? `${now.name} · ${words}` : words };
   }
 
+  // The same in the iPhone app's own menus (native-chat.js). They close with
+  // the pick, so what the computer waits for is said beside it.
+  function nativeRow() {
+    const at = here();
+    if (!at) return null;
+    const { device: id, chat, own, now, has, granted, copy } = at;
+    const tell = async (what, wanted) => {
+      await askThere(id, what, wanted);
+      const words = waiting(id, what);
+      if (words) App.toast?.({ message: words });
+    };
+    const folders = granted < 1 ? [] : own.folders.map(folder => ({ title: folder.name, identity: ["access", folder.id], detail: folder.gone ? t("No longer there") : folder.place,
+      disabled: folder.gone, checked: now.access === "folder" && now.id === folder.id, run: () => choose("folder", folder) }));
+    const level = (name, access) => ({ title: t(name), identity: ["access", access], checked: now.access === access,
+      ...(rank(access) > Math.max(0, granted) ? { detail: t("Confirm it on {computer}.", { computer: computer(id) }), run: () => tell("access", access) } : { run: () => choose(access) }) });
+    return { title: t("Folder"), symbol: "folder", detail: shown()?.words, children: [
+      ...(chat && own.folders.some(folder => folder.id !== has?.id) && folders.length ? [{ title: t("Another folder starts a new chat."), disabled: true }] : []), ...folders,
+      granted < 1 ? { title: t("Choose a folder"), identity: ["access", "folder"], detail: t("Confirm it on {computer}.", { computer: computer(id) }), run: () => tell("access", "folder") }
+        : { title: t("You choose new folders on {computer}.", { computer: computer(id) }), disabled: true },
+      { section: true, children: [level("No folder", "own"), level("Whole computer", "all")] },
+      ...(copy === null ? [] : [{ section: true, children: [{ title: t("In a copy of its own"), identity: ["access", "copy"], checked: copy, run: () => setCopy(!copy) }] }])] };
+  }
+
+  // The button that says it and opens the menu. Before the first message it is a choice and stands at the field,
+  // on a phone's start screen under the greeting. A chat stays where it began, so there it stands over the chat.
+  let beside = null;
+  const phone = window.matchMedia?.("(max-width: 640px)");
+  function home(chat) {
+    const header = document.querySelector(".app-mobile-header");
+    header?.classList.toggle("has-place", Boolean(chat));
+    if (chat) return phone?.matches ? header : document.querySelector(".app-top-actions");
+    const greeting = document.getElementById("composerModelPicker")?.closest(".hero-greeting");
+    if (greeting && !beside && window.ResizeObserver) {
+      const picker = document.getElementById("composerModelPicker");
+      beside = new ResizeObserver(() => picker.parentElement.style.setProperty("--beside-models", `${picker.offsetWidth}px`));
+      beside.observe(picker);
+    }
+    return greeting || document.querySelector(".composer-lead");
+  }
   function chip() {
-    const controls = document.getElementById("agentModelControls");
-    if (!controls) return;
     let button = document.getElementById("composerAccess");
-    const now = shown();
-    if (!now) { button?.remove(); return; }
+    const now = shown(), stand = home(now && place().chat);
+    if (!now || !stand) { button?.remove(); return; }
     if (!button) {
       button = given(el("button", "composer-access"));
       Object.assign(button, { type: "button", id: "composerAccess" });
-      button.setAttribute("aria-haspopup", "dialog");
+      button.setAttribute("aria-haspopup", "menu");
+      button.setAttribute("aria-expanded", "false");
       const arrow = el("span", "chevron");
       arrow.setAttribute("aria-hidden", "true");
       button.append(el("span", "composer-access-mark"), el("span", "composer-access-name"), arrow);
-      button.addEventListener("click", event => {
-        event.stopPropagation();
-        open(button.classList.contains("has-folder") ? "folders" : "access");
-      });
-      controls.prepend(button);
+      button.addEventListener("click", () => App.connectPlace?.toggle(button));
     }
     const [mark, name] = button.children;
-    const { sign, device, folder, words } = now;
+    const { sign, device, folder, words, open } = now;
     if (mark.dataset.level !== sign) {
       mark.dataset.level = sign;
       App.connectFolders?.decorate?.(mark, "", "");
       mark.innerHTML = ICONS[sign];
     }
-    const tools = document.getElementById("composerTools");
-    const parent = folder && tools && !tools.hidden && document.body.classList.contains("asks-own-plan") ? tools : controls;
-    if (button.parentElement !== parent) parent.prepend(button);
+    if (button.parentElement !== stand) { if (stand.matches(".app-top-actions")) stand.prepend(button); else stand.append(button); }
     App.connectFolders?.decorate?.(mark, device, folder);
-    button.classList.toggle("has-folder", Boolean(folder));
+    button.classList.toggle("is-open-choice", open);
     if (name.textContent !== words) name.textContent = words;
-    const said = `${t("Access")}: ${words}`;
+    const said = open ? words : `${t("Chat works in")}: ${words}`;
     if (button.getAttribute("aria-label") !== said) { button.setAttribute("aria-label", said); button.title = said; }
   }
 
-  function open(level = "access") {
+  // What to type at a computer that shows no windows: always this page's own words, with the program where it was installed.
+  function line(id, what) {
+    return connect.systemOf(deviceOf(id)?.platform) === "windows" ? `& "$HOME\\.consens\\bin\\consens-connect.cmd" ${what}` : `~/.consens/bin/consens-connect ${what}`; // i18n-ignore
+  }
+
+  function open() {
     App.composer?.expand?.();
-    App.openModelPicker?.(document.getElementById("agentModelDropdown"), { level });
+    App.connectPlace?.open(document.getElementById("composerAccess"));
   }
 
   // --- A question of the program -----------------------------------------------------------
@@ -865,17 +797,16 @@
       document.querySelectorAll(".agent-hold-first").forEach(note => { note.hidden = !unallowed(note.dataset.device); });
     });
   });
+  phone?.addEventListener?.("change", chip);
   document.addEventListener("visibilitychange", () => {
     const here = document.visibilityState !== "hidden" && place();
     if (here) refresh(here.device);
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, going, sent, back, settle,
-    draw, value, nativeRow, visible, undecided, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, without, keyed, holdsBack,
+    here, shown, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },
-    // For a phone's start screen: "Claude plan · website".
-    beside: () => shown()?.words || "",
     ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, dropped: chat => { copies.delete(chat); },
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },
     early: ahead, approveAhead,

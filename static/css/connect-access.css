@@ -1,43 +1,85 @@
-/* What the AI may touch on the user's computer (connect-access.js) and the
+/* Where a chat on the user's computer works, its questions (connect-access.js) and the
    window in which a browser is allowed there (connect-approve.js). Rows on
    the surface they stand on, no boxes; colour only on a state's dot. */
 
-/* ---- In the model menu ---- */
-.chat-input-container .agent-model-controls .model-picker-access-option { position: relative; flex-wrap: wrap; row-gap: 1px; padding-block: 8px; }
-.model-picker-access-option .model-picker-option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-picker-access-option > .model-picker-option-chevron { position: absolute; top: 50%; right: 12px; margin: 0; translate: 0 -50%; }
-[data-sheet] .model-picker-access-option > .model-picker-option-chevron { right: 20px; }
-.model-picker-access-option .model-picker-option-description {
-  padding-right: 26px; overflow-wrap: anywhere; text-align: left; text-wrap: pretty; white-space: normal;
-}
-.model-picker-access-option:disabled { opacity: 1; cursor: default; }
-.model-picker-access-option:disabled .model-picker-option-label { color: var(--ink-3); }
-.model-picker-access-note { margin: 0; padding: 10px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; text-align: left; text-wrap: balance; }
-[data-sheet] .model-picker-access-note { padding: 14px 20px 14px 10px; font-size: 15px; }
-[data-sheet] .model-picker-access-option .model-picker-option-description { font-size: 15px; }
-
-/* ---- Beside the model ---- */
+/* ---- Where a chat works: the button (home in connect-access.js) ---- */
 .composer-access {
-  display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 170px; min-height: 36px; padding: 7px 10px;
-  border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-2);
+  position: relative; display: inline-flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 0; max-width: 220px; min-height: 36px; padding: 7px 10px;
+  border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink);
   font: inherit; font-size: var(--font-size-xs); font-weight: 500; line-height: 20px; cursor: pointer;
 }
-.composer-access-mark { flex: none; display: grid; color: var(--ink-3); }
+.composer-access.is-open-choice, .composer-access-mark { color: var(--ink-2); }
+.composer-access-mark { flex: none; }
 .composer-access-mark svg { width: 16px; height: 16px; }
 .composer-access-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-access .chevron { --chevron-size: 10px; flex: none; color: var(--ink-3); }
 .composer-access:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.composer-access[aria-expanded="true"] { background: var(--hover); }
 @media (hover: hover) and (pointer: fine) { .composer-access:hover { background: var(--hover); } }
 @media (pointer: coarse) {
-  .composer-access { position: relative; z-index: 1; }
-  .composer-access::before { content: ""; position: absolute; inset: -4px -8px; }
+  .composer-access::before { content: ""; position: absolute; inset: -4px 0; }
 }
-@media (max-width: 700px) {
-  .composer-access { max-width: 152px; padding-inline: 6px; }
-  /* The start screen says it over the field; in a chat only the sign fits. */
-  body.is-hero .composer-access, .composer-access-name { display: none; }
+/* Over a chat its words pass below it. */
+.app-top-actions > .composer-access { background: color-mix(in srgb, var(--ground) 88%, transparent); pointer-events: auto; }
+.app-top-actions > .composer-access[aria-expanded="true"] { background: var(--raise); }
+@media (hover: hover) and (pointer: fine) { .app-top-actions > .composer-access:hover { background: var(--raise); } }
+body.is-watch-view :is(.app-top-actions, .app-mobile-header) > .composer-access { display: none; }
+@media (max-width: 640px) {
+  .hero-greeting > .composer-access {
+    position: absolute; bottom: 0; left: var(--beside-models, 50%); max-width: calc(100% - var(--beside-models, 50%)); min-height: 48px; padding-inline: 4px; gap: 5px;
+    font-size: .9375rem; pointer-events: auto;
+  }
+  .hero-greeting > .composer-access .chevron { --chevron-size: 14px; }
+  .app-mobile-header > .composer-access {
+    position: absolute; bottom: 3px; left: 50%; translate: -50% 0; max-width: calc(100% - 208px); min-height: 0; padding: 0 6px; gap: 4px;
+    color: var(--ink-3); font-size: 12px; font-weight: 400; line-height: 16px;
+  }
+  .app-mobile-header > .composer-access .composer-access-mark { color: var(--ink-3); }
+  .app-mobile-header > .composer-access :is(.composer-access-mark, .composer-access-mark svg) { width: 13px; height: 13px; }
+  .app-mobile-header > .composer-access::before { inset: -4px -12px -24px; }
+  .app-mobile-header.has-place .app-mobile-title-text { padding-block: 4px 20px; }
 }
-/* In a chat the field needs its room: beside a reviewer the sign says it. */
-body:not(.is-hero) .composer-reviewers:not([hidden]) ~ * .composer-access-name { display: none; }
+
+/* ---- Its menu (connect-place.js) ---- */
+.place-menu {
+  --popover-origin-x: 0%;
+  display: flex; flex-direction: column; width: 320px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+.place-menu > * { flex: none; }
+.place-title, .place-hint { margin: 0; padding: 6px 10px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; }
+.place-hint { padding-top: 0; }
+.place-row { grid-template-columns: 16px minmax(0, 1fr) auto; }
+.place-row:disabled { cursor: default; color: var(--ink-3); }
+.place-row .folder-art { color: var(--ink-2); }
+.place-words { display: grid; min-width: 0; }
+.place-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-note { color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+.place-menu .bookmark-menu-divider { height: 1px; margin: 6px 10px; background: var(--line-soft); }
+.place-switch { position: relative; width: 28px; height: 16px; border-radius: var(--radius-pill); background: var(--switch-off); transition: var(--switch-track-transition); }
+.place-switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: var(--switch-knob-transition);
+}
+.place-row[aria-checked="true"] > .place-switch { background: var(--switch-on); }
+.place-row[aria-checked="true"] > .place-switch::after { background: var(--switch-on-knob); transform: translateX(12px); }
+.place-todo { margin: 0; padding: 2px 10px 10px 38px; color: var(--ink-2); font-size: var(--font-size-xs); line-height: 1.45; }
+.place-todo > p { margin: 0 0 6px; }
+.place-todo > code { display: block; padding: 8px 10px; border-radius: 10px; background: var(--hover); font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; user-select: all; }
+.place-copy { margin-top: 8px; padding: 6px 12px; border: 0; border-radius: var(--radius-pill); background: var(--ink); color: var(--ground); font: inherit; font-weight: 500; cursor: pointer; }
+.place-copy:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+[data-sheet].place-menu { width: 100%; }
+[data-sheet] > .place-row { grid-template-columns: 28px minmax(0, 1fr) auto !important; column-gap: 14px !important; --sheet-text-edge: 62px; }
+[data-sheet] > .place-row .folder-art { justify-self: center; width: 22px; height: 22px; }
+[data-sheet] > .place-row .folder-art svg { width: 22px; height: 22px; }
+[data-sheet] > :is(.place-title, .place-hint) { padding-inline: 20px; font-size: 15px; }
+[data-sheet] > .place-title { padding-block: 4px 8px; }
+[data-sheet] > .place-todo { padding: 4px 20px 14px 62px; font-size: 15px; }
+[data-sheet] .place-note { font-size: 15px; }
+@media (forced-colors: active) {
+  .place-switch { border: 1px solid ButtonText; }
+  .place-switch::after { background: ButtonText; }
+  .place-row[aria-checked="true"] > .place-switch { background: Highlight; }
+}
 
 /* ---- A question, on the message field's own surface ---- */
 .agent-hold .agent-hold-card.is-plain {
@@ -165,25 +207,10 @@ dialog.modal.connect-dialog.approve-dialog.is-terminal > .modal-content.connect-
   .agent-ask-row[aria-checked="true"] .agent-ask-row-check { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
 
-/* A folder mark occupies the same square in the list and at the field. */
+/* A folder mark occupies the same square in the list, its menu and at the button. */
 .folder-art, .composer-access-mark { display: grid; place-items: center; width: 16px; height: 16px; }
 :is(.folder-art, .composer-access-mark) img { width: 100%; height: 100%; object-fit: contain; }
 :is(.folder-art, .composer-access-mark).with-icon svg { display: none; }
-/* A chat can hide the name and its copy suffix. Keep the scope visible. */
-body:not(.is-hero) .composer-access-mark.with-icon:is([data-level="copy"], [data-level="all"]) img { display: none; }
-body:not(.is-hero) .composer-access-mark.with-icon:is([data-level="copy"], [data-level="all"]) svg { display: block; }
-#composerModelLabel .folder-art { display: inline-grid; margin-right: 5px; vertical-align: -3px; }
-.composer-tools > .composer-access { max-width: min(100%, 210px); }
-.composer-tools > .composer-access ~ .composer-tool .composer-tool-label { display: none; }
-.composer-tools > .composer-access ~ .composer-tool { flex: none; width: 32px; justify-content: center; padding: 0; }
-.composer-access .chevron { --chevron-size: 10px; color: var(--ink-3); }
-.composer-access:not(.has-folder) .chevron { display: none; }
-@media (min-width: 1000px) {
-  body:not(.is-hero, .file-viewer-docked, .agent-sidebar-open) .composer-reviewers:not([hidden]) ~ * .composer-access.has-folder .composer-access-name { display: block; max-width: 112px; }
-}
-@media (max-width: 700px) {
-  .composer-access .chevron { display: none; }
-}
 
 /* The bookmark rows remain direct children of the list for navigation,
    selection and search. Their backgrounds form one continuous surface. */

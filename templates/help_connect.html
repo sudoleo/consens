@@ -357,15 +357,15 @@
           <div class="guide-answer" id="files">
             <p>You decide that on your computer when you connect it. There are three levels.</p>
             <ul>
-              <li><strong>New folder:</strong> <span>Every chat gets a folder of its own inside “consens”. The AI works there with the files you attach.</span></li>
+              <li><strong>No folder:</strong> <span>Every chat gets a folder of its own inside “consens”. The AI works there with the files you attach.</span></li>
               <li><strong>Your folders:</strong> <span>The AI works in a folder you choose and asks you before it does anything elsewhere.</span></li>
               <li><strong>Whole computer:</strong> <span>The AI may do everything on this computer that you may do, and it doesn’t ask first.</span></li>
             </ul>
             <p>With the first two levels, on some computers the AI also asks before it runs a command.</p>
             {%- if apps %}
-            <p>You pick the level of a chat in the model menu under “Access”. To change what is allowed on your computer, click the consens icon there, then “Access”.</p>
+            <p>You pick it with the folder button: beside the + of a new chat, at the top of a running one. To change what is allowed on your computer, click the consens icon there, then “Access”.</p>
             {%- else %}
-            <p>You pick the level of a chat in the model menu under “Access”. To change what is allowed on your computer, you need one line there.</p>
+            <p>You pick it with the folder button: beside the + of a new chat, at the top of a running one. To change what is allowed on your computer, you need one line there.</p>
             <ul>
               <li>Mac: open Terminal and paste this: <code>~/.consens/bin/consens-connect access</code></li>
               <li>Windows: open PowerShell and paste this: <code>&amp; "$HOME\.consens\bin\consens-connect.cmd" access</code></li>
