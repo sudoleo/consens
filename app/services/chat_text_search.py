@@ -18,7 +18,7 @@ chat (ChatStore._purge_chat) and with the account.
 from __future__ import annotations
 
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 import json
 import logging
 import re
@@ -56,6 +56,8 @@ _writes = ThreadPoolExecutor(max_workers=2, thread_name_prefix="chat-text")
 _lock = threading.Lock()
 _cache: OrderedDict[str, dict] = OrderedDict()
 _changes = 0
+# The reads under way, each by its account and what _changes was at its start.
+_reading: dict[tuple[str, int], Future] = {}
 # What was last written of a message: its text comes twice, when the answer
 # stands and when its review has ended.
 _written: OrderedDict[tuple, int] = OrderedDict()
@@ -239,6 +241,26 @@ def _parts(db, uid):
             _cache.move_to_end(uid)
             return list(held["parts"].values())
         seen = _changes
+        # Whoever types on asks again while the first search still reads.
+        # Not after a deletion: that read may hold what is gone by now.
+        flight = _reading.get((uid, seen))
+        mine = flight is None
+        if mine:
+            flight = _reading[(uid, seen)] = Future()
+    if not mine:
+        return flight.result()
+    try:
+        flight.set_result(_read(db, uid, seen))
+    except BaseException as exc:
+        flight.set_exception(exc)
+        raise
+    finally:
+        with _lock:
+            del _reading[(uid, seen)]
+    return flight.result()
+
+
+def _read(db, uid, seen):
     parts = OrderedDict()
     query = _texts(db, uid).order_by("updated_at", direction=firestore.Query.DESCENDING).limit(MAX_PARTS)
     for snapshot in query.stream():

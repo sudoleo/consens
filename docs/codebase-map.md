@@ -12638,7 +12638,7 @@ lesen wäre teuer. Deshalb liegt der reine Text jeder Nachricht (Frage, Antwort)
 gepackt ein zweites Mal in `chat_texts` (§5): eine Suche liest je Chat ein
 kleines Dokument, höchstens einmal in 10 Minuten (Speicher in
 `app/services/chat_text_search.py`, ein Prozess; Schreiben und Löschen ändern
-ihn mit).
+ihn mit). Suchen, die währenddessen dazukommen, warten auf dasselbe Lesen.
 
 **Füllen.** `routers/agent.py` `_index_text` schreibt nach jeder gespeicherten
 Antwort neben der Anfrage (`later`, eigener Pool; ein Fehler kostet nur den

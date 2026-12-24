@@ -276,3 +276,66 @@ def test_literal_symbols_and_umlauts_at_the_end_of_a_long_answer(store):
     assert hit["match"] == "C++ ÖL"
     assert find(store, "outside") == []
     assert find(store, "ßa") == []
+
+
+def test_searches_at_the_same_time_read_the_account_once(store, monkeypatch):
+    """Whoever types on asks again before the first search has read everything."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    chat_id, _ = chat(store, ("Three days in Rome", "Start at the Colosseum."))
+    index(store, chat_id)
+    chat_text_search._cache.clear()
+    texts, reads, go = chat_text_search._texts, [], threading.Event()
+
+    def slow(db, uid):
+        reads.append(uid)
+        go.wait(5)
+        return texts(db, uid)
+
+    monkeypatch.setattr(chat_text_search, "_texts", slow)
+    with ThreadPoolExecutor(5) as pool:
+        asked = [pool.submit(find, store, query) for query in ("col", "colo", "colos", "colosse", "colosseum")]
+        threading.Timer(0.3, go.set).start()
+        assert [len(item.result(10)) for item in asked] == [1] * 5
+    assert len(reads) == 1
+
+
+def test_a_search_after_a_deletion_does_not_wait_for_what_was_read_before(store, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    chat_id, _ = chat(store, ("Three days in Rome", "Start at the Colosseum."))
+    index(store, chat_id)
+    chat_text_search._cache.clear()
+    texts, begun, go = chat_text_search._texts, threading.Event(), threading.Event()
+    held = list(texts(store.db, UID).stream())
+
+    class Old:
+        def __getattr__(self, name):
+            return lambda *args, **more: self
+
+        def stream(self):
+            begun.set()
+            go.wait(5)
+            return iter(held)
+
+    with ThreadPoolExecutor(1) as pool:
+        monkeypatch.setattr(chat_text_search, "_texts", lambda db, uid: Old())
+        before = pool.submit(find, store, "colosseum")
+        assert begun.wait(5)
+        monkeypatch.setattr(chat_text_search, "_texts", texts)
+        chat_text_search.delete_for_chat(store.db, UID, chat_id)
+        assert find(store, "colosseum") == []
+        go.set()
+        before.result(5)
+    assert find(store, "colosseum") == []
+
+
+def test_a_search_that_failed_does_not_stand_in_the_way_of_the_next(store, monkeypatch):
+    chat_id, _ = chat(store, ("Three days in Rome", "Start at the Colosseum."))
+    index(store, chat_id)
+    chat_text_search._cache.clear()
+    with monkeypatch.context() as broken:
+        broken.setattr(chat_text_search, "_texts", lambda db, uid: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            find(store, "colosseum")
+    assert len(find(store, "colosseum")) == 1
