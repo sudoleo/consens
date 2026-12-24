@@ -22,12 +22,19 @@ LIMIT = 9
 # The test's own lines in the traceback. The end of a Playwright or Firestore
 # error is the library's frames, not the wait in the test that ran out (a
 # timed-out wait_for_function named no line).
-TEST_FRAME = re.compile(r"^(tests/[\w./-]+\.py:\d+)", re.M)
+# Vitest writes "❯ tests/js/…mjs:12:3", node "file:///…/tests/connect/…mjs:12:3".
+TEST_FRAME = re.compile(r"(?:^|❯ |^ +at .*/(?=tests/connect/))(tests/[\w./-]+\.(?:py|mjs):\d+)", re.M)
 SLOWEST = 8
 
 
 def escape(text):
     return text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+
+
+def suite(case):
+    """The file of a test; node:test gives its full path beside the parent's name."""
+    path = (case.get("file") or "").replace("\\", "/")
+    return path[path.rfind("tests/"):] if "tests/" in path else case.get("classname")
 
 
 def cut_off(path, now=None):
@@ -68,10 +75,12 @@ def main(path, progress=None):
     for case, problem in failed[:LIMIT]:
         frames = list(dict.fromkeys(TEST_FRAME.findall(problem.text or "")))
         where = "at " + ", ".join(frames[-3:]) + "\n" if frames else ""
-        text = where + (problem.get("message") or "") + "\n" + (problem.text or "")[-1500:]
-        print(f"::error title={case.get('classname')}::{case.get('name')}%0A{escape(text)}")
+        # Node's text only repeats the message, between its own frames.
+        rest = "" if case.get("file") else "\n" + (problem.text or "")[-1500:]
+        text = where + (problem.get("message") or "") + rest
+        print(f"::error title={suite(case)}::{escape(case.get('name') or '')}%0A{escape(text)}")
     if len(failed) > LIMIT:
-        names = "\n".join(f"{case.get('classname')}::{case.get('name')}" for case, _ in failed[LIMIT:])
+        names = "\n".join(f"{suite(case)}::{case.get('name')}" for case, _ in failed[LIMIT:])
         print(f"::error title={len(failed) - LIMIT} more failed tests::{escape(names)}")
 
 
