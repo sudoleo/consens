@@ -104,8 +104,10 @@ def test_a_picture_is_made_for_this_answer_and_the_day_pays_it_once(server, cons
     [device] = server.client.get("/agent/connect", headers=headers()).json()["devices"]
     assert device["consens_images"] is True
     assert consens.named(computer).status_code == 200
+    consens.provider.gate.clear()
     begun = consens.begin(computer, shape="16:9")
     assert begun.json() == {"state": "working", "width": 1376, "height": 768}
+    consens.provider.gate.set()
     made = look(consens, computer)
     assert (made.content, made.headers["x-image-size"], made.headers["cache-control"]) == (b"\xff\xd8picture", "1376x768", "private, no-store")
     [asked] = consens.provider.asked
