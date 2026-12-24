@@ -328,7 +328,7 @@ export class Storm {
     const { luck } = this;
     const here = () => luck.one(this.chats.filter((chat) => !chat.deleted));
     const kinds = {
-      chat: 1, send: 8, double: 2, note: 4, stop: 2, decide: 3, second: 2, rename: 1, upload: 1, remove: 1, resume: 3, review: 2, side: 1, branch: 1, several: 1, files: 3, undo: 5, apart: 4, take: 4,
+      chat: 1, send: 8, double: 2, note: 4, stop: 2, decide: 3, second: 2, rename: 1, upload: 1, remove: 1, resume: 3, review: 2, side: 1, branch: 1, several: 1, files: 3, undo: 5, apart: 4, take: 4, team: 5, tell: 6,
       cut: 4, half: 1, lag: 1, kill: 2, killAt: 4, close: 1, freeze: 1, full: 1, clock: 1, ...(this.real ? { deploy: 1, crash: 1 } : {}),
     };
     const all = Object.entries(kinds).flatMap(([name, times]) => Array(times).fill(name));
@@ -344,6 +344,37 @@ export class Storm {
         const message = this.message(chat, words);
         if (words === "delegate") message.text = `delegate ${JSON.stringify([{ title: message.word, task: `slow h${message.word}a` }, { title: "b", task: `think h${message.word}b` }])}`;
         this.later(() => this.settle(message));
+      },
+      // More than four that write to each other, and the agent lets one of them go on. Two write at the same moment.
+      team: () => {
+        const chat = here();
+        if (!chat || chat.side) return;
+        const message = this.message(chat, "");
+        const { word } = message;
+        const each = luck.one([3, 5, 6]);
+        const tasks = Array.from({ length: each }, (_, i) => ({
+          title: i ? `t${i + 1}` : word, ...(luck.below(2) ? { model: "plan:chatgpt:gpt-test" } : {}),
+          task: i < 2 ? `use ${JSON.stringify([["message_helper", { helper: 2 - i, message: `p${word}${i}` }], ["helpers_at_work", {}], ["message_helper", { helper: 3, message: `p${word}${i}x` }]])}` : `${luck.one(["slow", "think", "slow deaf", "crash"])} h${word}${i}`,
+        }));
+        message.team = each;
+        message.text = `use ${JSON.stringify([["delegate", { tasks, up_to: 6, together: true }], ["message_helper", { helper: 3, message: `slow w${word}a` }], ["message_helper", { helper: 3, message: `w${word}b` }], ["wait_for_helpers", {}], ["message_helper", { helper: 4, message: `w${word}c` }], ["wait_for_helpers", {}]])}`;
+        this.later(() => this.settle(message));
+      },
+      // The person writes to a helper, at work or over, and the page sends it twice.
+      tell: () => {
+        const message = luck.one(this.running.filter((one) => one.team));
+        if (!message) return;
+        const [which, id, text] = [luck.below(6), luck.hex(12), `slow y${luck.hex(10)}`];
+        this.later(async () => {
+          const { body } = await this.ask("GET", `/agent/chats/${message.chat.id}/live?request_id=${message.request}&after=0`);
+          const all = (body?.events || []).flatMap(({ data }) => data.helpers || []);
+          const helper = all.findLast((one) => one.request.includes(`-helper-${which + 1}`));
+          if (!helper) return;
+          const told = { text, helper: helper.id, state: "sent" };
+          (message.told ||= []).push(told);
+          const answers = await Promise.all([0, 1].map(() => this.sure("POST", `/agent/chats/${helper.id}/requests/${helper.request}/notes`, { text, note_id: id })));
+          told.state = !answers.some(({ status }) => status === 200) ? "not taken" : this.wasFull ? "perhaps" : "taken";
+        });
       },
       // Each of these files belongs to one chat, so `checkFiles` knows what has to be in it.
       files: () => {
@@ -607,6 +638,8 @@ export class Storm {
       .filter((text) => !text.startsWith('{"earlier":'))
       // What is told of files that were taken back names the message they are from.
       .map((text) => text.replace(/\n\n<((?:taken_back|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, ""))
+      // The others' tasks stand in what a helper is told of them.
+      .map((text) => text.replace(/\n\n\[You are helper [^]*$/, ""))
       .map((text) => text.split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1));
   }
 
@@ -647,6 +680,10 @@ export class Storm {
         assert.ok(count <= (message.models?.length || 1), `${label} went out ${count} times`);
         if (message.state !== "arrived") assert.equal(count, 0, `${label} was refused and went out all the same`);
         for (const helper of [`h${message.word}a`, `h${message.word}b`]) assert.ok(asked.filter((text) => !text.startsWith("delegate") && text.includes(helper)).length <= 1, `${label}: a helper worked twice`);
+        for (const own of message.team ? [...Array(message.team).keys()].map((i) => `h${message.word}${i}`).concat(["a", "b", "c"].map((name) => `w${message.word}${name}`)) : []) {
+          assert.ok(asked.filter((text) => !text.startsWith("use ") && new RegExp(`${own}(?!\\w)`).test(text)).length <= 1, `${label}: ${own} was asked twice`);
+        }
+        if (message.team && turn.length) await this.checkTeam(message, turn[0], label);
         if (!turn.length) continue;
         this.checkTurn(message, turn[0], label, count);
       }
@@ -658,6 +695,32 @@ export class Storm {
     }
     if (this.failure) throw this.failure;
     return state;
+  }
+
+  /** Each helper has one answer at a time, none runs on, and what the person told one is there once. */
+  async checkTeam(message, turn, label) {
+    const entries = turn.agent_activity.filter((item) => item.helpers);
+    const helpers = entries.flatMap((item) => item.helpers);
+    const ids = new Set(helpers.map(({ id, request }) => id || request));
+    assert.ok(ids.size <= message.team, `${label}: ${ids.size} helpers for ${message.team} tasks`);
+    this.woken = (this.woken || 0) + helpers.length - ids.size;
+    this.passed = (this.passed || 0) + turn.agent_activity.reduce((sum, item) => sum + (item.messages?.length || 0), 0);
+    assert.ok(helpers.every((helper) => ["done", "failed"].includes(helper.state) && !helper.wakes && !helper.waiting), `${label}: a helper of an answer that is over still works`);
+    // A full disk takes no chat, and a helper without one never began.
+    for (const helper of helpers) assert.ok(helper.id || helper.code === "disk_full", `${label}: a helper without a chat says ${helper.code || helper.state}`);
+    for (const id of new Set(helpers.map((helper) => helper.id).filter(Boolean))) {
+      const { body, status, text: said } = await this.ask("GET", `/bookmarks/${id}/conversation?limit=100`);
+      assert.equal(status, 200, `${label}: the chat of a helper that is ${JSON.stringify(helpers.filter((one) => one.id === id).map(({ state, code }) => [state, code]))} is gone: ${said.slice(0, 200)}`);
+      assert.equal(body?.running ?? null, null, `${label}: a helper runs for ever`);
+      const requests = body.turns.map((one) => one.client_request_id);
+      assert.equal(new Set(requests).size, requests.length, `${label}: a helper has one answer twice`);
+      for (const { text, helper, state } of message.told || []) {
+        if (helper !== id) continue;
+        const times = body.turns.reduce((sum, one) => sum + Number(one.question === text) + one.agent_activity.filter((item) => item.from_user && item.text === text).length + (one.unread_notes || []).filter((note) => note.text === text).length, 0);
+        assert.ok(times <= 1, `${label}: ${text} is with the helper ${times} times`);
+        if (state === "taken") assert.equal(times, 1, `${label}: ${text} is lost`);
+      }
+    }
   }
 
   /** What is in the folder is what the page says of each answer: taken back or not, and nothing of the program's lies between. */
@@ -780,7 +843,7 @@ export async function weather(seed, options) {
   for (const pid of orphans) process.kill(pid, "SIGKILL");
   if (!error && orphans.length) error = new Error(`${orphans.length} processes of a provider outlived the program`);
   if (!error && storm.closed !== 0) error = new Error("the program did not close when told to");
-  return { seed, row: storm.row, deaths: storm.deaths, sent: storm.messages.filter(({ state: at }) => at === "arrived").length, compared: storm.compared || 0, taken: storm.taken || 0, home: storm.home, leftovers: storm.leftovers(), state, error };
+  return { seed, row: storm.row, deaths: storm.deaths, sent: storm.messages.filter(({ state: at }) => at === "arrived").length, compared: storm.compared || 0, woken: storm.woken || 0, passed: storm.passed || 0, taken: storm.taken || 0, home: storm.home, leftovers: storm.leftovers(), state, error };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
@@ -789,7 +852,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const list = Array.from({ length: given("seeds", 20) }, (_, i) => from + i);
   const failed = [];
   const left = {};
-  const sum = { messages: 0, deaths: 0, files: 0, taken: 0 };
+  const sum = { messages: 0, deaths: 0, files: 0, taken: 0, woken: 0, passed: 0 };
   const keep = process.argv.includes("--keep");
   const work = async () => {
     for (let seed = list.shift(); seed !== undefined; seed = list.shift()) {
@@ -799,6 +862,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
       sum.deaths += found.deaths;
       sum.files += found.compared;
       sum.taken += found.taken;
+      sum.woken += found.woken;
+      sum.passed += found.passed;
       if (!found.error) { process.stdout.write("."); continue; }
       failed.push(seed);
       console.log(`\nseed ${seed}: ${found.error.message}${found.error instanceof assert.AssertionError ? "" : `\n${found.error.stack}`}\n  ${found.row.join(" ")}`);
@@ -806,6 +871,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     }
   };
   await Promise.all(Array.from({ length: given("at", 4) }, work));
-  console.log(`\n${sum.messages} messages, ${sum.deaths} ends of the program, ${sum.files} files compared, ${sum.taken} taken over\n${failed.length} failed: ${failed.join(" ")}\nleft behind: ${JSON.stringify(left)}`);
+  console.log(`\n${sum.messages} messages, ${sum.deaths} ends of the program, ${sum.files} files compared, ${sum.taken} taken over, ${sum.woken} times a helper went on, ${sum.passed} messages between helpers\n${failed.length} failed: ${failed.join(" ")}\nleft behind: ${JSON.stringify(left)}`);
   process.exit(failed.length ? 1 : 0);
 }
