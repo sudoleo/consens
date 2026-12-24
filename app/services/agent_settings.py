@@ -114,7 +114,7 @@ VALUES = {
                   "higher/lower by one level",
                   ("default", "none", "minimal", "low", "medium", "high", "xhigh", "max", "higher", "lower")),
     "comparison_lineup": ("reviewers and compare_models: fast (Daily, different labs), balanced (Open Models, "
-                          "open-weight only), thorough (High Quality, strongest, slower and pricier)",
+                          "open-weight only), thorough (High Quality, strongest, slower, uses more of the allowance)",
                           ("fast", "balanced", "thorough")),
     "answer_highlights": ("all, contradictions, concerns, critical, none",
                           ("all", "contradictions", "concerns", "critical", "none")),
@@ -582,7 +582,7 @@ class SettingsTools:
                          "the agent while it works, and once its answer stands every finding on it does: the agent "
                          "corrects the sentence or says why it stands. Settings > Agent > Apply corrections "
                          "automatically (off by default) controls when a visible draft updates. By default the "
-                         "user taps a highlighted passage or Update now. Saved answers include corrections. "
+                         "user taps a highlighted passage or Apply now. Saved answers include corrections. "
                          "A corrected sentence carries no "
                          "mark (the review's details keep what was noted and the original); a disputed or "
                          "unsettled finding keeps its mark, with the agent's reason where it gave one. "

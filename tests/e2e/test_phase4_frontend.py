@@ -668,7 +668,7 @@ def test_two_runs_keep_payloads_views_and_cancel_controllers_isolated(
         expect(page.locator("#threadAskText")).to_have_text(question_a)
 
         # Cancelling A stops only A's requests.
-        expect(page.locator("#sendButton")).to_have_attribute("aria-label", "Cancel this run")
+        expect(page.locator("#sendButton")).to_have_attribute("aria-label", "Stop answer")
         page.click("#sendButton")
         page.wait_for_function("id => window.App.runRegistry.get(id).status === 'canceled'", arg=run_a)
         assert page.evaluate("id => App.runRegistry.get(id).status", run_b) == "succeeded"
@@ -940,7 +940,7 @@ def test_watched_navigation_closes_the_shared_modal(browser, phase4_server):
             "() => { window.App.state.set('lastShareResultId', 'phase4-result', 'share'); window.openShareDialog('confirm'); }"
         )
         expect(page.locator("#shareModal")).to_be_visible()
-        page.click("#watchListLink")
+        page.evaluate("() => window.openWatchDashboard()")
 
         expect(page.locator("#shareModal")).to_be_hidden()
         expect(page.locator("#watchDashboard")).to_be_visible()
