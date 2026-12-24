@@ -226,7 +226,9 @@ def _blocks(work, room):
                 continue
             seen.add(head)
             browser = browser or call["name"] == "browser"
-            body = _shortened(work.result(call) or "", min(RESULT_CHARS, room))
+            # With room for its first line and the mark of the cut: a long
+            # result is cut to what is left, never left out for an older one.
+            body = _shortened(work.result(call) or "", max(0, min(RESULT_CHARS, room - len(prefix) - len(head) - 100)))
             block = f"--- {prefix}{head}\n{body}"
         # A result never ends the record it stands in.
         block = block.replace(agent_compaction.WORK_RECORD_CLOSE, "[…]")

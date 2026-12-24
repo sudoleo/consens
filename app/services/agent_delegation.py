@@ -133,6 +133,7 @@ TURN_INVALID_LIMIT = ("The model repeated invalid tool requests without progress
 # missing file), and three of them in a row ended real work as "invalid".
 INVALID_TOOL_ROUNDS = 3
 FAILED_TOOL_ROUNDS = 6
+REPEATS_REFUSED = 4
 TURN_TOOLS_LIMIT = ("The tools this response needed failed several times in a row. "
                     "The available results have been saved; send a follow-up message to continue.")
 # A call that broke on the app's side (storage, a service of ours): the
@@ -663,6 +664,7 @@ class DelegationLoop(AgentLoop):
         # step of this turn, the answer and a wrap-up included, uses that lighter level.
         self.routing_lighter = None
         self.identical_calls = {}
+        self.identical_refused = set()  # Since the last step that got something done.
         # Calls whose first failure was not counted (_forget_identical).
         self.identical_forgiven = set()
         # The run's own size right after its last compaction (_compact).
@@ -1464,6 +1466,7 @@ class DelegationLoop(AgentLoop):
             # above") are no longer in the conversation: a call may run again.
             self.identical_calls.clear()
             self.identical_forgiven.clear()
+            self.identical_refused.clear()
             if self.work_log is not None:
                 # The summary comes next; the user's messages and the kept step
                 # are in the log already, a message the user sent meanwhile not yet.
@@ -1494,7 +1497,11 @@ class DelegationLoop(AgentLoop):
 
         Arguments compare as normalized JSON. The first
         ``turn_identical_calls`` run normally, the next identical one is
-        refused with a tool error, and one more ends the turn.
+        refused with a tool error, and one more ends the turn. Work between
+        the two (a step with a call that succeeded) makes it a refusal again,
+        REPEATS_REFUSED times in all: hours of work do not end because the
+        model looked the same thing up once too often, and a loop that has a
+        working call in it still does.
         """
         limit = self.policy.turn_identical_calls if self.policy.account_budget_only else None
         key = self._identical_key(call) if limit else None
@@ -1503,7 +1510,10 @@ class DelegationLoop(AgentLoop):
         seen = self.identical_calls[key] = self.identical_calls.get(key, 0) + 1
         if seen <= limit:
             return None
-        return "refuse" if seen == limit + 1 else "stop"
+        if key in self.identical_refused or seen > limit + REPEATS_REFUSED:
+            return "stop"
+        self.identical_refused.add(key)
+        return "refuse"
 
     def _forget_identical(self, call):
         """Take back _identical_call's count of ``call`` (run: a call that
@@ -4523,6 +4533,7 @@ class DelegationLoop(AgentLoop):
                         rejected = getattr(value, "rejected_calls", ())
                         if accepted_tool:
                             self.invalid_tool_rounds = self.failed_tool_rounds = 0
+                            self.identical_refused.clear()
                         elif ran:
                             # Every call that ran failed: the tools' answers,
                             # not the model's mistake in asking.

@@ -1025,3 +1025,15 @@ des Haupt-Checkouts sogar aus `.claude/worktrees/…` heraus. Nötige Werte, etw
 
 Für manuelle Frontend-QA bleibt [`smoke-checklist.md`](smoke-checklist.md)
 verbindlich.
+
+## Lange Agent-Läufe
+
+`tests/agent_marathon.py` spielt einen Lauf im Arbeitsplatz mit Zufall aus
+einer Startzahl: viele Schritte, große Ausgaben, falsche Aufrufe, abreißende
+Streams, Nachrichten des Nutzers, Zusammenfassungen. `test_agent_marathon.py`
+prüft zwei kurze davon, auch mit einem Server, der mittendrin stirbt. Mehr
+und länger, mit den gemessenen Werten:
+
+```bash
+AGENT_MARATHON=10-20 AGENT_MARATHON_STEPS=190 venv/bin/python -m pytest -q -s tests/test_agent_marathon.py
+```

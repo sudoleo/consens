@@ -586,3 +586,20 @@ def test_the_runs_closing_write_is_tried_again_through_a_short_outage(store, mon
     with pytest.raises(ValueError):
         list(other.run())
     assert len(attempts) == 1
+
+
+@pytest.mark.parametrize("stuck", [False, True])
+def test_a_repeat_with_work_in_between_is_refused_and_the_response_goes_on(store, stuck):
+    """The same call a third and a fourth time, hours apart: refused each
+    time; only a repeat right after its refusal, or one too often, is
+    standing still."""
+    from app.services.agent_delegation import REPEATS_REFUSED
+    script = Script()
+    loop = chat_loop(store, script)
+    seen = with_probe(loop, [{"text": "ok"}])
+    rounds = 2 + REPEATS_REFUSED + stuck
+    loop.factory = planned(script, [*(step for n in range(rounds) for step in (
+        [("probe", {"path": "a"})], [("probe", {"path": f"other-{n}"})])), None])
+    list(loop.run())
+    assert (getattr(loop.completion, "wrap_up", None) or {}).get("reason") == ("repeat" if stuck else None)
+    assert seen.count("a") == 2 and len(seen) == 2 + rounds - stuck
