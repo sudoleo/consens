@@ -18,6 +18,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { TASK_TOOLS } from "./plan.mjs";
+
 const MODEL = /^[a-z0-9][a-z0-9._-]{0,63}(\[1m\])?$/i;
 const EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
@@ -223,14 +225,15 @@ export const claudeTools = ({ url, token }) => ({
   mcpServers: { consens: { type: "http", url, headers: { Authorization: `Bearer ${token}` }, timeout: TOOL_WAIT * 1000, alwaysLoad: true, discoveryCache: false } },
 });
 
-export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads = [], pages = true }) {
-  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion"];
+/** `shorten`: this one only gets the word "/compact" (shorten.mjs), which Claude Code takes for itself where its commands are on. Nothing the model gets to see is another. */
+export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads = [], pages = true, shorten = false }) {
+  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion", ...TASK_TOOLS];
   const all = access === "all";
   return [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     // Without asking for them, thoughts stay unsaid (`display`: "updates") and the page has nothing to show for minutes.
     "--include-partial-messages", "--replay-user-messages", "--thinking-display", "summarized",
-    ...(all ? [] : ["--restricted"]), "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome",
+    ...(all ? [] : ["--restricted"]), "--setting-sources", "", "--strict-mcp-config", ...(shorten ? [] : ["--disable-slash-commands"]), "--no-chrome",
     "--permission-mode", all ? "bypassPermissions" : "manual", "--permission-prompt-tool", "stdio",
     "--tools", tools.join(","),
     "--settings", settingsFile,
@@ -314,6 +317,8 @@ const CODEX_OFF = [
   "browser_use", "browser_use_external", "browser_use_full_cdp_access", "in_app_browser", "computer_use",
   "image_generation", "shell_snapshot", "skill_mcp_dependency_install", "tool_suggest", "daemon_auto_start",
   "daemon_updates", "external_agent_memory_import", "workspace_dependencies",
+  // It would wait up to twelve hours without a word. A command that waits is seen as one.
+  "sleep_tool",
 ];
 
 /**
@@ -344,6 +349,9 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  *
  * `review`: for reading over an answer. Nothing can be written and no picture
  * opened. `mend`: for mending one, the same.
+ *
+ * Codex' own tool for a question goes on without waiting for the answer, and
+ * what it asks comes as one more message. Here it has `ask_user` for that.
  *
  * `web_search`: Codex itself never searches. It leaves the built-in search out
  * for the current models, and OpenAI refuses this sign-in at the address of the
@@ -395,6 +403,12 @@ default_tools_approval_mode = "approve"
 ${OWN_TOOLS.map((name) => `[mcp_servers.consens.tools.${name}]\noutput_token_limit = ${TOOL_TOKENS}\n`).join("\n")}
 ` : ""}[skills]
 include_instructions = false
+
+[tools.update_plan]
+enabled = true
+
+[tools.experimental_request_user_input]
+enabled = false
 
 [skills.bundled]
 enabled = false

@@ -13604,6 +13604,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `chatgpt.mjs` verarbeitet gemeldete Verbrauchswerte während der Antwort
   und solange das Programm danach für eine Folgefrage bereitsteht.
   `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.
+  `faults.mjs` übersetzt, warum Claude Code nicht weiterkommt, `retries.mjs` sagt, dass der Anbieter
+  nicht antwortet. Über beiden liegen `plan.mjs` (die Aufgabenlisten als `update_plan`) und
+  `unknown.mjs` (Unbekanntes einmal ins Protokoll, ohne Inhalt).
+- `shorten.mjs`: fasst einen langen Chat auf Klick zusammen, als eigener Lauf neben den Antworten wie
+  eine Prüfung (`Runs.running`, Schlüssel `shorten <chat>`), damit Stop, Rechte und das Ende des
+  Programms auch für ihn gelten. Tests: `tests/connect/shorten.test.mjs`, `faults.test.mjs`.
 - Echte Projekte: `access.mjs` hält Stufe, Ordner und freigegebene Geräte
   (`accounts/<Konto>/access.json`) und lässt mit `place`, `admit` und `still` Arbeit
   beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,

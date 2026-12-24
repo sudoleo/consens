@@ -85,10 +85,10 @@ export class RealClaude {
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, side, mend, copy, hears, once }) {
+  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, side, mend, copy, hears, once, plan, shorten }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, side, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, servers, once });
+    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, side, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, servers, once, plan, shorten, log: this.log });
   }
 
   /**

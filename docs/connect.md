@@ -339,10 +339,11 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 1, shorten?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
-  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie))
+  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
+  `schedules`: [Geplante Aufgaben lesen](#geplante-aufgaben-lesen), `shorten`: [Lange Chats](#lange-chats))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -472,6 +473,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `GET /tasks` → SSE mit `tasks`, `POST /chats/{chat}/seen {turn}` → 200: siehe
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
+- `POST /agent/chats/{chat}/shorten {client_request_id}` → SSE: siehe [Lange Chats](#lange-chats)
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
@@ -855,7 +857,8 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
-too_large | disk_full | folder_gone | review_unreadable | hold_timeout`, bei einem Helfer von consens auch
+too_large | disk_full | folder_gone | review_unreadable | hold_timeout |
+program_outdated | declined | cut_short`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed`. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
 Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
@@ -2559,6 +2562,34 @@ Programm deshalb einmal eine neue Sitzung und gibt ihr den Chat aus dem eigenen 
 während einer Antwort ergänzt hat, bis 200.000 Zeichen. Was davor
 liegt, fehlt, und das steht dabei, damit das Modell den Rest nicht für den ganzen Chat hält.
 
+**Wie voll der Chat ist**, steht nach jeder fertigen Antwort im Turn: `agent_context: {used,
+window}` in Tokens. Codex meldet beides von selbst (`thread/tokenUsage/updated`), Claude Code
+auf Nachfrage (`get_context_usage` mit `detail: "summary"`, kein Aufruf bei Anthropic, höchstens
+1 s). `window` ist, womit das Programm wirklich rechnet; `modelUsage.contextWindow` von Claude Code
+nennt eine größere Zahl. Sagt ein Programm nichts, fehlt das Feld.
+
+**Zusammenfassen auf Wunsch** (`connect/shorten.mjs`): `POST /agent/chats/{chat}/shorten` nimmt die
+Sitzung, in der die letzte Antwort steht, und lässt sie vom Anbieterprogramm selbst
+zusammenfassen, Claude Code mit `/compact`, Codex mit `thread/compact/start`. Was in consens
+steht, bleibt Wort für Wort. Der Strom hat `accepted` und `final {turn_id, context}` oder `error
+{code}`; `context` steht danach mit `shortened: true` als `agent_context` am letzten Turn.
+
+- Es kostet vom Kontingent und beginnt nur auf einen Klick, nie von selbst.
+- Das wartende Programm geht vorher zu, denn zwei dürfen nicht in dieselbe Sitzung schreiben. Das
+  neue bekommt dieselben Werkzeuge und Anweisungen: Dann liest der Anbieter den Chat aus seinem
+  Zwischenspeicher (gemessen: die Anfrage beginnt gleich). Wartet keines, genügen die
+  Rechte des Chats.
+- Claude Code nimmt `/compact` nur ohne `--disable-slash-commands`. Der Schalter fehlt allein in
+  diesem Prozess, und der bekommt nichts als dieses eine Wort. Fragen des Menschen, die mit „/“
+  beginnen, gehen nie dorthin.
+- Währenddessen antwortet `POST /agent` mit `busy`, die Seite schickt die Nachricht danach.
+  Die Unterhaltung trägt so lange `shortening: <client_request_id>`; ein zweiter Klick folgt dem
+  ersten Lauf. Stop, Löschen, weniger Zugriff und das Ende des Programms brechen ihn ab,
+  die Sitzung ist dann wie vorher.
+- 409 `nothing_to_shorten`, wenn keine Sitzung die letzte Antwort enthält (neuer, abgezweigter
+  oder gerade gewechselter Chat). `not_shortened`: Das Programm konnte es nicht, der Chat
+  geht weiter wie er war.
+
 ### Was gerade geschieht
 
 Bis eine Datei von einigen hundert Zeilen geschrieben ist, vergeht eine Minute, und die
@@ -2575,6 +2606,35 @@ zusieht (nicht im gespeicherten Turn):
   Dateiname und Zeilenzahl.
 - Der Satz vor einem Schritt wird zur Notiz, sobald er zu Ende ist: Codex kennzeichnet ihn
   mit `phase: "commentary"`. Folgt nichts mehr, war er die Antwort.
+
+**Der Anbieter antwortet nicht** (`connect/providers/retries.mjs`). Beide Programme fragen von selbst
+noch einmal, minutenlang und zum Teil ohne ein Wort. Dauert es länger als einen Moment (ab dem
+zweiten Versuch, einer Pause von 2 s oder 45 s Stille nach der Anfrage), kommt `{kind: "status", id:
+"…/retry", status: "retrying"}`, und sobald es weitergeht `"working"`. Nach 10 Minuten endet die
+Antwort mit `provider_busy` und lässt sich fortsetzen.
+
+**Pläne** (`connect/plan.mjs`): Die Aufgabenliste von Claude Code (`TaskCreate`, `TaskUpdate`) und der
+Plan von Codex (`turn/plan/updated`) kommen als dieselbe Aktivität wie der Plan des consens-Agenten:
+`{kind: "tool", name: "update_plan", items: [{step, status}]}`, höchstens 20 Schritte zu 200 Zeichen.
+Die Liste von Claude Code gehört zur Sitzung und geht über mehrere Fragen; ein neuer Prozess
+bekommt sie aus den letzten fünf Turns. Anders als beim consens-Agenten können mehrere Schritte zugleich
+`in_progress` sein.
+
+**Ein anderes Modell als gewählt** nimmt der Anbieter, wenn das gewählte im Plan fehlt oder seine
+Schutzregeln greifen (`model_fallback`, `model_refusal_fallback`, `model/rerouted`). Der Turn sagt es in
+`agent_settings.rerouted {from, to, why: "unavailable" | "declined"}`, auch nach dem Ende.
+
+**Was das Programm nicht kennt**, stört keine Antwort: Unbekannte Meldungen und Felder werden
+überlesen, ein unbekannter Grund macht aus einer fertigen Antwort keinen Fehler. Im Protokoll auf dem Rechner
+steht je Art einmal `unknown_event {provider, kind, name}`, nie ein Inhalt (`connect/unknown.mjs`).
+
+**Warum eine Antwort endet** (`connect/providers/faults.mjs`, `chatgptFailure`): Neben den bekannten Gründen
+`program_outdated` (das Modell braucht ein neueres Claude Code; für Codex bleibt es
+`update_required`, denn das bringt consens mit), `declined` (die Schutzregeln des Anbieters, nicht
+fortsetzbar) und `cut_short` (zu lang geworden, fortsetzbar).
+
+**Fragen, auf die Codex nicht wartet** (`delivery: "async"`): Das Werkzeug dafür ist abgeschaltet, weil
+niemand antworten könnte. Kommt trotzdem eine, steht sie am Ende der Antwort.
 
 ## Laufende Projekte
 

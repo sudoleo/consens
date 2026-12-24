@@ -18,6 +18,7 @@ import { namedModels } from "./consens_helpers.mjs";
 import { resumable } from "./resume.mjs";
 import { MOST_ANSWERS, undecided } from "./several.mjs";
 import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
+import { Shortening } from "./shorten.mjs";
 import { Search } from "./search.mjs";
 import { ID, deriveTitle, sessionsOf } from "./store.mjs";
 import { newsOf } from "./tasks.mjs";
@@ -58,6 +59,7 @@ export class Api {
   constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, changes, lookup, hosting, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
     Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, changes, lookup, hosting, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
+    this.shortening = new Shortening(runs);
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
     this.takenBack = new Map();
@@ -87,6 +89,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/branch`, this.branch],
       ["GET", `/agent/chats/${chat}/side`, this.shownSide],
       ["POST", `/agent/chats/${chat}/side`, this.openSide],
+      ["POST", `/agent/chats/${chat}/shorten`, this.shorten],
       ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/pick`, this.pick],
       ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.review],
       ["PATCH", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.checked],
@@ -120,7 +123,7 @@ export class Api {
       ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines],
     ].map(([method, path, handler]) => ({ method, path: new RegExp(`^${path}$`), pattern: path, handler }));
     /** A helper's chat is read and stopped like any other, and the person can write to it while it works. The rest is up to the chat it belongs to. */
-    this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.branch, this.shownSide, this.openSide]);
+    this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.branch, this.shownSide, this.openSide, this.shorten]);
     /** A chat on the side (beside.mjs) can do this and nothing else. */
     this.aside = new Set([this.conversation, this.ask, this.follow, this.stop, this.remove, this.seen, this.branch]);
   }
@@ -198,6 +201,7 @@ export class Api {
         agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids, project: running.agent_settings.project, ...(running.agent_settings.several ? { several: running.agent_settings.several } : {}) },
         ...(running.asked_by ? { asked_by: running.asked_by } : {}), hold: this.runs.running.get(id)?.holds?.hold || null,
       } : null,
+      ...(this.shortening.at(id) ? { shortening: this.shortening.at(id) } : {}),
     });
   }
 
@@ -616,6 +620,24 @@ export class Api {
       whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true && this.heeded(asked, id), own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
+  }
+
+  /** Whoever clicks while it is at work already sees that one through. */
+  async shorten({ json: body }, id) {
+    const request = body.client_request_id;
+    if (!REQUEST.test(request || "")) return refuse(422, "invalid_request");
+    const running = this.shortening.at(id);
+    if (running) return { status: 200, type: "text/event-stream", stream: this.live.get(id, running).follow() };
+    const found = this.shortening.found(id);
+    if (!found) return refuse(409, "nothing_to_shorten", "There is nothing to summarize in this chat right now.");
+    const { provider } = found.turn;
+    if (this.providers.unready(provider) === "signed_out") await this.providers.seen(provider);
+    const refusal = this.shortening.refusal(id, request) || this.providers.refusal(provider, found.turn.agent_settings.model);
+    if (refusal) return refuse(409, refusal);
+    // Looked at anew: an answer may have begun and ended meanwhile.
+    const now = this.shortening.found(id);
+    if (!now) return refuse(409, "nothing_to_shorten", "There is nothing to summarize in this chat right now.");
+    return { status: 200, type: "text/event-stream", stream: this.shortening.start(id, request, now).follow() };
   }
 
   follow({ query }, id) {
