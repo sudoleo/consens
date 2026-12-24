@@ -355,7 +355,7 @@ test("the token stands in a file of the chat, not in arguments or the environmen
   assert.ok(args.includes("--strict-mcp-config"));
   const plain = { workspace: "/w", tmp: "/t", commands: true, tokenCommand: ["x"] };
   assert.ok(!claudeSettings(plain).permissions.allow.some((rule) => rule.startsWith("mcp")));
-  assert.deepEqual(claudeSettings({ ...plain, delegate: true }).permissions.allow.filter((rule) => rule.startsWith("mcp")), ["delegate", "wait_for_helpers", "message_helper", "stop_helper", "start_project", "running_project", "look_at_page", "act_on_page", "create_image"].map((name) => `mcp__consens__${name}`));
+  assert.deepEqual(claudeSettings({ ...plain, delegate: true }).permissions.allow.filter((rule) => rule.startsWith("mcp")), ["delegate", "wait_for_helpers", "message_helper", "stop_helper", "helpers_at_work", "start_project", "running_project", "look_at_page", "act_on_page", "create_image"].map((name) => `mcp__consens__${name}`));
   assert.ok(!codexConfig(plain).includes("mcp_servers"));
   // Codex cuts a result without a word when nothing is set.
   assert.match(codexConfig({ ...plain, tools: { url: "http://127.0.0.1:1/mcp", token: "t" } }), /\[mcp_servers\.consens\.tools\.delegate\]\noutput_token_limit = 25000\n/);
@@ -466,14 +466,14 @@ test("the agent tells one helper something and stops another, and the person wri
   const { server, app } = await computer(t, { pace: 10 });
   const chat = await newChat(server);
   const body = question(chat, use(["delegate", tasksOf("slow", "hush", { task: "slow", model: GPT })], ["message_helper", { helper: 1, message: "shorter" }], ["stop_helper", { helper: 2 }],
-    ["message_helper", { helper: 9, message: "x" }], ["wait_for_helpers", {}], ["message_helper", { helper: 1, message: "late" }]));
+    ["message_helper", { helper: 9, message: "x" }], ["wait_for_helpers", {}], ["message_helper", { helper: 2, message: "late" }]));
   const answer = server.request("POST", "/agent", body);
   await until(() => working(answer));
   const [, , third] = live(answer).helpers;
   await server.ask("POST", `/agent/chats/${third.id}/requests/${third.request}/notes`, { text: "from me", note_id: NOTE });
   await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/notes`, { text: "go on", note_id: "ab0123456789" });
   const { data } = last(await answer.finish());
-  assert.match(data.response, /Helper 1 has the message\.\nHelper 2 is being stopped\.\nREFUSED There is no helper 9\. This answer has 3\.\n1\. Part 1 .*: done\n\nHello.* \[shorter\][^]*2\. .*: failed: stopped by you\n--\n3\. .*: done\n\nHello.* \[from me\][^]*REFUSED Helper 1 is no longer at work\./);
+  assert.match(data.response, /Helper 1 has the message\.\nHelper 2 is being stopped\.\nREFUSED There is no helper 9\. This answer has 3\.\n1\. Part 1 .*: done\n\nHello.* \[shorter\][^]*2\. .*: failed: stopped by you\n--\n3\. .*: done\n\nHello.* \[from me\][^]*REFUSED Helper 2 was stopped and stays so\./);
   const [first] = children(app, chat).filter((child) => app.store.turn(child.id, 1).agent_activity.some((item) => item.from_agent));
   const said = app.store.turn(first.id, 1).agent_activity.find((item) => item.from_agent);
   assert.deepEqual([said.text, said.from_user], ["shorter", undefined], "nobody takes the agent's words for the person's");

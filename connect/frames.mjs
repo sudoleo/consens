@@ -14,6 +14,8 @@ const REASONING_SHOWN = 4000;
 const REASONING_PAUSE = 700;
 const LINE_CHARS = 160;
 const MAX_ACTIVITY = 400;
+/** Messages between helpers in one entry. */
+const SHEET = 20;
 
 /** The page shows its own words for each code; these are for logs and older pages. */
 export const FAILURES = {
@@ -119,8 +121,8 @@ export class Writer {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    // Helpers and running projects are reached only through their entry, and what the person wrote is never lost. All are few.
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.from_user) saved.push({ ...event });
+    // Helpers and running projects are reached only through their entry, and what the person wrote or helpers told each other is never lost. All are few.
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.from_user) saved.push({ ...event });
     this.record("activity", { type: "activity", ...event });
   }
 
@@ -161,7 +163,7 @@ export class Writer {
     else if (event.k === "thinking") this.thinks();
     else if (event.k === "unstarted") event.names.forEach((server) => this.unstarted(server));
     else if (event.k === "note") {
-      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true } : { from_user: true }) });
+      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true, ...(event.from_helper ? { from_helper: event.from_helper } : {}) } : { from_user: true }) });
       this.acted = true;
     } else if (event.k === "hint") this.activity(this.id, `findings-${event.id}`, "progress", { text: event.text });
     else if (event.k === "compact") this.status("compact", { status: event.state });
@@ -269,6 +271,15 @@ export class Writer {
     this.activity(place.step, "tool", "tool", {
       name, status, started_at: new Date(place.at).toISOString(), helpers, ...(status === "running" ? {} : { duration_ms: this.clock() - place.at }),
     });
+  }
+
+  /** What one helper told another (together.mjs). Each entry holds the messages of a while, for it goes out anew with every one of them. */
+  passed(message) {
+    const at = new Date(this.clock()).toISOString();
+    if (!(this.sheet?.messages.length < SHEET)) this.sheet = { step: this.id, number: (this.sheet?.number || 0) + 1, at, messages: [] };
+    const { step, number, messages } = this.sheet;
+    messages.push({ ...message, at });
+    this.activity(step, `messages-${number}`, "tool", { name: "helper_messages", status: "succeeded", started_at: this.sheet.at, messages: [...messages] });
   }
 
   /** A program that goes on after the answer (projects_tool.mjs): the page opens it from here. How it stands now is no part of the turn. */

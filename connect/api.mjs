@@ -194,7 +194,7 @@ export class Api {
         id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position, created_at: running.created_at,
         attachments: publicTurn(running).attachments || [],
         agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids, project: running.agent_settings.project, ...(running.agent_settings.several ? { several: running.agent_settings.several } : {}) },
-        hold: this.runs.running.get(id)?.holds?.hold || null,
+        ...(running.asked_by ? { asked_by: running.asked_by } : {}), hold: this.runs.running.get(id)?.holds?.hold || null,
       } : null,
     });
   }
@@ -635,8 +635,10 @@ export class Api {
     const gone = () => refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
     if (this.takenBack.has(`${id} ${request} ${note}`)) return gone();
     if (this.runs.running.get(id)?.provider === "consens") return refuse(409, "not_possible", "This helper cannot be told anything while it is at work.");
-    if (this.runs.running.get(id)?.notes.size >= NOTES && !this.runs.knowsNote(id, request, note)) return gone();
-    const run = this.runs.of(id).find((one) => one.request === request);
+    // What the agent and other helpers wrote takes no place from the person.
+    if ([...this.runs.running.get(id)?.notes.values() || []].filter(({ fromAgent }) => !fromAgent).length >= NOTES && !this.runs.knowsNote(id, request, note)) return gone();
+    // A helper that is over goes on with it, as long as the answer it helps does.
+    const run = this.runs.of(id).find((one) => one.request === request) || this.runs.helpers.of(id)?.run;
     const owner = this.runs.owner(id);
     if (run && !this.access.enter(asked, { access: run.place.access, always: keyed(owner) }).signed) this.runs.unsigned(id);
     if (await this.runs.note(id, request, { id: note, text })) {

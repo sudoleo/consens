@@ -277,7 +277,7 @@ function killTree(pid, signal = "SIGTERM") {
   }
   const victims = [pid];
   const table = spawnSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8" }).stdout || "";
-  const parents = table.trim().split("\n").map((line4) => line4.trim().split(/\s+/).map(Number));
+  const parents = table.trim().split("\n").map((line5) => line5.trim().split(/\s+/).map(Number));
   for (let i = 0; i < victims.length; i += 1) {
     for (const [child, parent] of parents) if (parent === victims[i] && !victims.includes(child)) victims.push(child);
   }
@@ -310,8 +310,8 @@ async function strays({ tmp, workspace = "", since = 0 }, execute = run) {
   if (process.platform === "darwin") {
     const orphans = /* @__PURE__ */ new Set();
     const { stdout: table } = await execute("/bin/ps", ["-xwwEo", "pid=,ppid=,etime=,command="]);
-    for (const line4 of table.split("\n")) {
-      const [, pid2, parent, elapsed, command2] = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line4) || [];
+    for (const line5 of table.split("\n")) {
+      const [, pid2, parent, elapsed, command2] = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line5) || [];
       if (!pid2) continue;
       if (command2.includes(mark2)) found.add(Number(pid2));
       else if (parent === "1" && !/ [A-Za-z_]\w*=/.test(command2) && Date.now() - seconds(elapsed) * 1e3 >= since - 1e3) orphans.add(Number(pid2));
@@ -319,11 +319,11 @@ async function strays({ tmp, workspace = "", since = 0 }, execute = run) {
     const { stdout: open3 } = await execute("/usr/sbin/lsof", ["-nPwa", "-u", String(process.getuid()), "-d", "cwd,0-20", "-Ffn"]);
     let pid = 0;
     let slot = "";
-    for (const line4 of open3.split("\n")) {
-      if (line4[0] === "p") pid = Number(line4.slice(1));
-      else if (line4[0] === "f") slot = line4.slice(1);
-      else if (line4.includes(mark2)) found.add(pid);
-      else if (workspace && slot === "cwd" && orphans.has(pid) && `${line4.slice(1)}/`.startsWith(`${workspace}/`)) found.add(pid);
+    for (const line5 of open3.split("\n")) {
+      if (line5[0] === "p") pid = Number(line5.slice(1));
+      else if (line5[0] === "f") slot = line5.slice(1);
+      else if (line5.includes(mark2)) found.add(pid);
+      else if (workspace && slot === "cwd" && orphans.has(pid) && `${line5.slice(1)}/`.startsWith(`${workspace}/`)) found.add(pid);
     }
   }
   found.delete(process.pid);
@@ -372,12 +372,12 @@ var JsonLines = class {
       rest += decoder.write(chunk);
       let end = rest.indexOf("\n");
       while (end >= 0) {
-        const line4 = rest.slice(0, end).trim();
+        const line5 = rest.slice(0, end).trim();
         rest = rest.slice(end + 1);
-        if (line4) {
+        if (line5) {
           let message = null;
           try {
-            message = JSON.parse(line4);
+            message = JSON.parse(line5);
           } catch {
           }
           try {
@@ -402,13 +402,13 @@ var JsonLines = class {
       }
       const lines2 = (unread + words5.write(chunk)).split("\n");
       unread = lines2.pop();
-      for (const line4 of lines2) {
+      for (const line5 of lines2) {
         let taken3 = false;
         try {
-          taken3 = onLog(line4);
+          taken3 = onLog(line5);
         } catch {
         }
-        if (!taken3) keep3(`${line4}
+        if (!taken3) keep3(`${line5}
 `);
       }
       if (unread.length > LINE_LIMIT) unread = "";
@@ -564,7 +564,7 @@ function blocked(real2, { home = os3.homedir(), own: own2 = [] } = {}) {
 async function remote(real2) {
   if (process.platform === "win32") return real2.startsWith("\\\\");
   const { stdout } = await run(process.platform === "darwin" ? "/sbin/mount" : "mount", [], { timeout: 5e3 });
-  const mounts = stdout.split("\n").map((line4) => (process.platform === "darwin" ? /^.* on (\/.*) \((\w+)/ : /^.* on (\/.*) type (\S+)/).exec(line4)).filter(Boolean);
+  const mounts = stdout.split("\n").map((line5) => (process.platform === "darwin" ? /^.* on (\/.*) \((\w+)/ : /^.* on (\/.*) type (\S+)/).exec(line5)).filter(Boolean);
   const [, , kind = ""] = mounts.filter(([, place3]) => within(place3, real2)).sort((a, b) => b[1].length - a[1].length)[0] || [];
   return REMOTE.test(kind);
 }
@@ -1085,7 +1085,7 @@ function stampOf(file) {
 var iso = (at2) => Number.isFinite(at2) ? new Date(at2).toISOString() : null;
 
 // connect/api.mjs
-import { randomBytes as randomBytes18 } from "node:crypto";
+import { randomBytes as randomBytes19 } from "node:crypto";
 
 // connect/branch.mjs
 import fs8 from "node:fs";
@@ -1117,21 +1117,22 @@ var short = (value) => {
   return text4.length > WORDS2 ? `${text4.slice(0, WORDS2 - 1).trimEnd()}…` : text4;
 };
 function gistOf(answer) {
-  const lines2 = String(answer || "").slice(0, 4e3).replace(/```[\s\S]*?(?:```|$)/g, "\n").split("\n").map((line4) => line4.trim());
-  const said3 = lines2.find((line4) => line4 && !/^(?:#{1,6}\s|\||[-*_=]{3,}$|!\[)/.test(line4)) || lines2.find((line4) => /^#{1,6}\s/.test(line4)) || String(answer || "").slice(0, 4e3).replace(/^```.*$/gm, "").replace(/[|`]|-{3,}/g, " ");
+  const lines2 = String(answer || "").slice(0, 4e3).replace(/```[\s\S]*?(?:```|$)/g, "\n").split("\n").map((line5) => line5.trim());
+  const said3 = lines2.find((line5) => line5 && !/^(?:#{1,6}\s|\||[-*_=]{3,}$|!\[)/.test(line5)) || lines2.find((line5) => /^#{1,6}\s/.test(line5)) || String(answer || "").slice(0, 4e3).replace(/^```.*$/gm, "").replace(/[|`]|-{3,}/g, " ");
   return short(said3.replace(/^(?:#{1,6}|>|[-*+]|\d{1,3}[.)])\s+/, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, ""));
 }
 function stepOf(item) {
   if (item?.kind === "progress" && !item.from_user && !item.from_agent) return { kind: "progress", text: short(item.text) };
-  if (item?.kind !== "tool" || item.behind !== void 0) return null;
+  if (item?.kind !== "tool" || item.behind !== void 0 || item.messages) return null;
   const step = { kind: "tool", name: item.name, status: item.status };
   for (const key of ["path", "command", "host", "server", "tool", "action"]) if (item[key]) step[key] = short(item[key]);
   if (item.queries?.[0]) step.queries = [short(item.queries[0])];
   return step;
 }
 var saidIn = (item) => item?.kind === "progress" && String(item.id).endsWith("/note") ? String(item.text || "").slice(0, SAID).toWellFormed() : "";
+var helpersOf = (turn) => [...new Map(turn.agent_activity.flatMap((item) => item.helpers || []).map((helper) => [helper.id || helper.request, helper])).values()];
 function helping(turn) {
-  const all = turn.agent_activity.flatMap((item) => item.helpers || []);
+  const all = helpersOf(turn);
   if (!all.length) return {};
   return { helpers: { done: all.filter(({ state }) => state === "done" || state === "failed").length, total: all.length }, plans: [.../* @__PURE__ */ new Set([turn.provider, ...all.map(({ provider }) => provider)])] };
 }
@@ -1293,6 +1294,7 @@ var REASONING_SHOWN = 4e3;
 var REASONING_PAUSE = 700;
 var LINE_CHARS = 160;
 var MAX_ACTIVITY = 400;
+var SHEET = 20;
 var FAILURES = {
   device_offline: "The computer was not connected for too long.",
   signed_out: "Not signed in on this computer.",
@@ -1317,12 +1319,12 @@ var FAILURES = {
 var turnId = (chat, request) => createHash2("sha256").update(`chat-turn\0${chat}\0${request}`).digest("hex").slice(0, 32);
 var iso2 = (seconds2) => seconds2 ? new Date(seconds2 * 1e3).toISOString() : null;
 var clean = (text4) => text4.replace(/^\s*(?:[-*•>]+\s+|\d{1,3}[.)]\s+)/, "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
-var heading = (line4) => clean(/^(?:#{1,6}\s+(.+?)\s*#*|\*\*([^*\n]+)\*\*)$/.exec(line4.trim())?.slice(1).find(Boolean) || "").replace(/:$/, "");
+var heading = (line5) => clean(/^(?:#{1,6}\s+(.+?)\s*#*|\*\*([^*\n]+)\*\*)$/.exec(line5.trim())?.slice(1).find(Boolean) || "").replace(/:$/, "");
 function reasoningLine(text4) {
-  for (const line4 of text4.split("\n").reverse()) {
-    const title = heading(line4);
+  for (const line5 of text4.split("\n").reverse()) {
+    const title = heading(line5);
     if (title && title.length <= LINE_CHARS) return title;
-    const sentences = clean(line4).match(/[^.!?]+(?:[.!?](?!\s|$)[^.!?]*)*[.!?]+(?=\s|$)/g) || [];
+    const sentences = clean(line5).match(/[^.!?]+(?:[.!?](?!\s|$)[^.!?]*)*[.!?]+(?=\s|$)/g) || [];
     const fitting2 = sentences.map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 12 && sentence.length <= LINE_CHARS);
     if (fitting2.length) return fitting2.at(-1);
   }
@@ -1331,9 +1333,9 @@ function reasoningLine(text4) {
 function reasoningSections(text4) {
   const sections = [];
   let used = 0;
-  for (const line4 of text4.split("\n")) {
-    const title = heading(line4);
-    const words5 = title || clean(line4);
+  for (const line5 of text4.split("\n")) {
+    const title = heading(line5);
+    const words5 = title || clean(line5);
     if (!words5) continue;
     used += words5.length;
     if (used > REASONING_SHOWN) break;
@@ -1390,7 +1392,7 @@ var Writer = class {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.from_user) saved.push({ ...event });
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.from_user) saved.push({ ...event });
     this.record("activity", { type: "activity", ...event });
   }
   status(id, data) {
@@ -1425,7 +1427,7 @@ var Writer = class {
     else if (event.k === "thinking") this.thinks();
     else if (event.k === "unstarted") event.names.forEach((server) => this.unstarted(server));
     else if (event.k === "note") {
-      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...event.from_agent ? { from_agent: true } : { from_user: true } });
+      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...event.from_agent ? { from_agent: true, ...event.from_helper ? { from_helper: event.from_helper } : {} } : { from_user: true } });
       this.acted = true;
     } else if (event.k === "hint") this.activity(this.id, `findings-${event.id}`, "progress", { text: event.text });
     else if (event.k === "compact") this.status("compact", { status: event.state });
@@ -1465,11 +1467,11 @@ var Writer = class {
     this.part = id;
     this.thought = (this.thought + text4).slice(0, REASONING_CHARS);
     if (this.clock() - this.saidAt < REASONING_PAUSE) return;
-    const line4 = reasoningLine(this.thought);
-    if (!line4 || line4 === this.said) return;
-    this.said = line4;
+    const line5 = reasoningLine(this.thought);
+    if (!line5 || line5 === this.said) return;
+    this.said = line5;
     this.saidAt = this.clock();
-    this.activity(this.id, "thinking", "progress", { text: line4, summary_source: "provider_summary" });
+    this.activity(this.id, "thinking", "progress", { text: line5, summary_source: "provider_summary" });
   }
   /** The model has begun to think. Its thoughts follow only if the provider passes them on. Live only, like `drafting`. */
   thinks() {
@@ -1479,11 +1481,11 @@ var Writer = class {
   closeThought() {
     if (!this.thought) return;
     const sections = reasoningSections(this.thought);
-    const line4 = reasoningLine(this.thought) || this.said || sections[0]?.title || sections[0]?.text.slice(0, LINE_CHARS) || "";
+    const line5 = reasoningLine(this.thought) || this.said || sections[0]?.title || sections[0]?.text.slice(0, LINE_CHARS) || "";
     this.thought = "";
     this.part = "";
     this.said = "";
-    if (line4) this.activity(this.id, "thinking", "progress", { text: line4, sections, summary_source: "provider_summary" });
+    if (line5) this.activity(this.id, "thinking", "progress", { text: line5, sections, summary_source: "provider_summary" });
   }
   /** The step the model is still writing down. Only for whoever watches: the step itself says it once it runs. */
   drafting({ id, name, path: path47, lines: lines2 }) {
@@ -1537,6 +1539,14 @@ var Writer = class {
       helpers,
       ...status === "running" ? {} : { duration_ms: this.clock() - place3.at }
     });
+  }
+  /** What one helper told another (together.mjs). Each entry holds the messages of a while, for it goes out anew with every one of them. */
+  passed(message) {
+    const at2 = new Date(this.clock()).toISOString();
+    if (!(this.sheet?.messages.length < SHEET)) this.sheet = { step: this.id, number: (this.sheet?.number || 0) + 1, at: at2, messages: [] };
+    const { step, number, messages } = this.sheet;
+    messages.push({ ...message, at: at2 });
+    this.activity(step, `messages-${number}`, "tool", { name: "helper_messages", status: "succeeded", started_at: this.sheet.at, messages: [...messages] });
   }
   /** A program that goes on after the answer (projects_tool.mjs): the page opens it from here. How it stands now is no part of the turn. */
   project(id, status, { project, command: command2 }) {
@@ -2312,8 +2322,8 @@ var Several = class {
     const { helpers, store, files } = runs4;
     const call = { run: run2, id: "several", name: NAME, helpers: [] };
     runs4.intact(run2);
-    const refused6 = await runs4.parted(run2);
-    if (refused6 || run2.stopping || run2.over) return runs4.end(run2, { k: "failed", code: run2.stopping || refused6 || "interrupted" });
+    const refused7 = await runs4.parted(run2);
+    if (refused7 || run2.stopping || run2.over) return runs4.end(run2, { k: "failed", code: run2.stopping || refused7 || "interrupted" });
     const from = store.get(run2.chat);
     const project = runs4.projects.where(from);
     const source = !project && runs4.made(from.folder) ? from.folder : "";
@@ -2664,6 +2674,7 @@ var Branches = class {
     if (from) await this.folder(id, from, main2.title);
     const last = turns.at(-1);
     const answered = turns.findLast((turn) => turn.assistant_response);
+    const { helping: helping2 } = store.get(main2.id);
     const { branching: _branching, ...made } = store.get(id) || no2("chat_not_found");
     const project = main2.project || OWN;
     const apart = parts.some(([other]) => other !== main2.id && store.get(other)?.signed !== true);
@@ -2671,6 +2682,7 @@ var Branches = class {
       ...made,
       project: apart ? { ...project, access: "own" } : project,
       ...keyed(main2) ? { keyed: true } : {},
+      ...helping2 ? { helping: helping2 } : {},
       signed: signed2,
       updated_at: (/* @__PURE__ */ new Date()).toISOString(),
       // Its changes stay with the other one; this one gets a copy of its own as soon as it works.
@@ -2831,26 +2843,26 @@ ${more}connection: close\r
     return this.pass(open3, Number(port), socket, head, refuse2);
   }
   pass([{ address: address3 }, ...rest], port, socket, head, refuse2) {
-    const line4 = this.dial({ host: address3, port });
+    const line5 = this.dial({ host: address3, port });
     let open3 = false;
-    line4.setTimeout(DIAL, () => {
-      if (!open3) line4.destroy(new Error("late"));
+    line5.setTimeout(DIAL, () => {
+      if (!open3) line5.destroy(new Error("late"));
     });
-    line4.once("connect", () => {
+    line5.once("connect", () => {
       open3 = true;
       socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-      if (head.length) line4.write(head);
-      line4.pipe(socket).pipe(line4);
+      if (head.length) line5.write(head);
+      line5.pipe(socket).pipe(line5);
     });
-    line4.on("error", () => {
+    line5.on("error", () => {
       if (open3) socket.destroy();
       else if (rest.length && !socket.destroyed) this.pass(rest, port, socket, head, refuse2);
       else refuse2("502 Bad Gateway");
     });
-    line4.on("close", () => {
+    line5.on("close", () => {
       if (open3) socket.end();
     });
-    socket.once("close", () => line4.destroy());
+    socket.once("close", () => line5.destroy());
   }
 };
 
@@ -2942,7 +2954,7 @@ function besideProxy(env) {
 }
 var TOOL_WAIT = 24 * 3600;
 var TOOL_TOKENS = 25e3;
-var HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_helper"];
+var HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_helper", "helpers_at_work"];
 var PROJECT_TOOLS = ["start_project", "running_project"];
 var PAGE_TOOLS = ["look_at_page", "act_on_page"];
 var PICTURE_TOOLS = ["create_image"];
@@ -2965,9 +2977,9 @@ function gitIdentity(home = os6.homedir()) {
   }
   const found = {};
   let section = "";
-  for (const line4 of text4.split(/\r?\n/)) {
-    section = /^\s*\[\s*([^\]]+?)\s*\]/.exec(line4)?.[1].toLowerCase() ?? section;
-    const [, name, value] = /^\s*(name|email)\s*=\s*"?([^"\\#;]*?)"?\s*$/i.exec(line4) || [];
+  for (const line5 of text4.split(/\r?\n/)) {
+    section = /^\s*\[\s*([^\]]+?)\s*\]/.exec(line5)?.[1].toLowerCase() ?? section;
+    const [, name, value] = /^\s*(name|email)\s*=\s*"?([^"\\#;]*?)"?\s*$/i.exec(line5) || [];
     if (section === "user" && value) found[name.toLowerCase()] = value;
   }
   return `${GIT_SAFE}[user]
@@ -3596,12 +3608,12 @@ import path11 from "node:path";
 import fs10 from "node:fs";
 import path10 from "node:path";
 var SHELLS = /^(\/usr)?\/bin\/(ba|z|da)?sh$/;
-function words(line4) {
+function words(line5) {
   const commands = [[]];
   const pattern2 = /[ \t]+|(&&|\||;)|((?:'[^']*'|"[^"$`\\!]*"|[\w./:,@+-]|(?<=[\w-])=)+)/gy;
   let end = 0;
   let glued = false;
-  for (let found = pattern2.exec(line4); found; found = pattern2.exec(line4)) {
+  for (let found = pattern2.exec(line5); found; found = pattern2.exec(line5)) {
     end = pattern2.lastIndex;
     const [, sign, word2] = found;
     if (sign) {
@@ -3614,7 +3626,7 @@ function words(line4) {
     }
     glued = Boolean(word2);
   }
-  return end === line4.length && commands.at(-1).length ? commands : null;
+  return end === line5.length && commands.at(-1).length ? commands : null;
 }
 function script(command2) {
   const [, shell, quoted5] = /^(\S+) -l?c ('(?:[^']|'\\''|'"'"')*'|"(?:[^"\\$`]|\\["\\$`])*"|[\w./:=,@+-]+)$/s.exec(command2) || [];
@@ -4667,9 +4679,9 @@ function keepsFormulas(text4, start2, end, sentence) {
 }
 function bodyCell(answer, lineStart, before) {
   if (CELL_BORDER.test(before) || TABLE_RULE2.test(answer.slice(lineStart, lineOf(answer, lineStart, lineStart)[1]))) return false;
-  for (const line4 of answer.slice(0, lineStart).split("\n").slice(0, -1).reverse()) {
-    if (!TABLE_LINE.test(line4)) return false;
-    if (TABLE_RULE2.test(line4)) return true;
+  for (const line5 of answer.slice(0, lineStart).split("\n").slice(0, -1).reverse()) {
+    if (!TABLE_LINE.test(line5)) return false;
+    if (TABLE_RULE2.test(line5)) return true;
   }
   return false;
 }
@@ -4677,8 +4689,8 @@ function safePlace(answer, start2, end) {
   const before = answer.slice(start2, end);
   if (!before.trim() || before.includes("\n") || size(before) > SENTENCE_CHARS || !balanced(before) || cutsFormula(answer, start2, end)) return false;
   const [from, to] = place(answer, start2, end);
-  const line4 = answer.slice(from, to);
-  return TABLE_LINE.test(line4) ? bodyCell(answer, from, before) : !BLOCK_LINE.test(line4);
+  const line5 = answer.slice(from, to);
+  return TABLE_LINE.test(line5) ? bodyCell(answer, from, before) : !BLOCK_LINE.test(line5);
 }
 function citationsEnd(answer, index) {
   const [, stop] = place(answer, index, index);
@@ -4741,15 +4753,15 @@ function correctionItems(answer, findings) {
   }
   return items;
 }
-var rowCells = (line4) => line4.trim().replace(/(?<!\\)\|\s*$/, "").replace(/^\|/, "").split(CELL_BORDER).map((cell) => cell.trim());
+var rowCells = (line5) => line5.trim().replace(/(?<!\\)\|\s*$/, "").replace(/^\|/, "").split(CELL_BORDER).map((cell) => cell.trim());
 function surroundings(answer, [start2, end]) {
   const [from, to] = place(answer, start2, end);
   if (!inTable(answer, start2)) return { before: answer.slice(from, start2).trim(), after: answer.slice(end, to).trim() };
   const number = borders(answer.slice(from, start2)) - 1;
   let head = null;
-  for (const line4 of answer.slice(0, from).split("\n").slice(0, -1).reverse()) {
-    if (!TABLE_LINE.test(line4)) break;
-    head = line4;
+  for (const line5 of answer.slice(0, from).split("\n").slice(0, -1).reverse()) {
+    if (!TABLE_LINE.test(line5)) break;
+    head = line5;
   }
   return { column: (head === null ? [] : rowCells(head))[number] || "", row: rowCells(answer.slice(from, to)).filter((cell, index) => index !== number && cell) };
 }
@@ -5012,9 +5024,9 @@ ${draft.lines}`;
 };
 var CODEX_LOG = "error,codex_api::sse::responses=trace";
 var PIECE = /SSE event: (\{"type":"response\.(?:custom_tool_call_input\.delta|function_call_arguments\.delta|output_item\.added|output_item\.done)".*\})\s*$/;
-function codexPiece(line4) {
-  if (!line4.includes("codex_api::sse::responses")) return null;
-  const [, text4] = PIECE.exec(line4) || [];
+function codexPiece(line5) {
+  if (!line5.includes("codex_api::sse::responses")) return null;
+  const [, text4] = PIECE.exec(line5) || [];
   if (!text4) return {};
   let event;
   try {
@@ -5417,10 +5429,10 @@ var steers = ([name, value]) => /^GIT_CONFIG_KEY_\d+$/i.test(name) || STEERS.tes
 var unnamed = (value) => value.replace(/(:\/\/)[^/?#\s]*@/g, "$1***@");
 function serverWords(form) {
   const { command: command2, args = [], url, helper, cwd, env = {}, passed = [], headers = {}, named: named2 = {}, bearer } = form;
-  const line4 = command2 === void 0 ? [url, helper].filter(Boolean).join("\n") : [...Object.entries(env).filter(steers).map(([name, value]) => `${name}=${quoted(unnamed(value))}`), ...[command2, ...args].map(quoted)].join(" ");
+  const line5 = command2 === void 0 ? [url, helper].filter(Boolean).join("\n") : [...Object.entries(env).filter(steers).map(([name, value]) => `${name}=${quoted(unnamed(value))}`), ...[command2, ...args].map(quoted)].join(" ");
   const names3 = [...Object.keys(env), ...passed, ...Object.keys(headers), ...Object.keys(named2), ...Object.values(named2), ...bearer ? [bearer] : [], ...taken(form)];
-  return { text: visible(cwd ? `${line4}
-(${cwd})` : line4), given: [...new Set(names3)].map((name) => visible(name).replace(/\s+/g, " ")) };
+  return { text: visible(cwd ? `${line5}
+(${cwd})` : line5), given: [...new Set(names3)].map((name) => visible(name).replace(/\s+/g, " ")) };
 }
 function fill(form, env) {
   const get = (name) => Object.hasOwn(env, name) ? env[name] : wrong();
@@ -5529,10 +5541,10 @@ async function* eventsOf(body) {
     if (bytes > MOST_BYTES) throw new SearchError("broken_off");
     const lines2 = (rest + decoder.decode(chunk, { stream: true })).split("\n");
     rest = lines2.pop();
-    for (const line4 of lines2) {
-      if (!line4.startsWith("data:")) continue;
+    for (const line5 of lines2) {
+      if (!line5.startsWith("data:")) continue;
       try {
-        yield JSON.parse(line4.slice(5));
+        yield JSON.parse(line5.slice(5));
       } catch {
       }
     }
@@ -5626,12 +5638,12 @@ function codexWrote({ changes, status }) {
     const end = to ? `
 
 Moved to: ${to}` : "";
-    const marked = lines(end && diff.endsWith(end) ? diff.slice(0, -end.length) : diff).map((line4) => line4.replace(/\r?\n$/, ""));
+    const marked = lines(end && diff.endsWith(end) ? diff.slice(0, -end.length) : diff).map((line5) => line5.replace(/\r?\n$/, ""));
     const hunks = [];
-    for (const line4 of marked) {
-      const [, start2] = /^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@/.exec(line4) || [];
+    for (const line5 of marked) {
+      const [, start2] = /^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@/.exec(line5) || [];
       if (start2) hunks.push({ start: Number(start2), marked: [] });
-      else if (line4 || hunks.length) hunks.at(-1)?.marked.push(line4);
+      else if (line5 || hunks.length) hunks.at(-1)?.marked.push(line5);
     }
     return { path: to || file, ...to ? { from: file } : {}, hunks };
   });
@@ -6347,9 +6359,9 @@ var ChatGPTTurn = class {
       if (stop.signal.aborted) return null;
       this.spend(error.usage);
       const code = searchFailure(error);
-      const refused6 = REFUSED.includes(code);
-      this.answer.tool(id, { state: "failed", ...refused6 ? { reason: "refused" } : {} });
-      return { code, error, text: refused6 ? "The provider refused this search, and would refuse the next one too. Nothing was searched." : `The search failed (${code}). Nothing was found out.`, success: false };
+      const refused7 = REFUSED.includes(code);
+      this.answer.tool(id, { state: "failed", ...refused7 ? { reason: "refused" } : {} });
+      return { code, error, text: refused7 ? "The provider refused this search, and would refuse the next one too. Nothing was searched." : `The search failed (${code}). Nothing was found out.`, success: false };
     } finally {
       this.searches.delete(stop);
     }
@@ -6463,8 +6475,8 @@ var ChatGPTSession = class {
       tmp: commands || this.servers.any ? tmp : "",
       orphans: access === "own",
       onMessage: (message) => this.message(message),
-      onLog: review || mend2 ? null : (line4) => {
-        const said3 = codexPiece(line4);
+      onLog: review || mend2 ? null : (line5) => {
+        const said3 = codexPiece(line5);
         if (said3) this.turn?.drafting(said3);
         return Boolean(said3);
       },
@@ -7605,15 +7617,15 @@ function copyThread(from, to, thread3) {
   privateDir(path17.dirname(target));
   writePrivate(target, withoutTools(fs18.readFileSync(path17.join(from, "sessions", name), "utf8")));
 }
-var withoutTools = (record) => record.split("\n").map((line4) => {
-  if (!line4.includes('"dynamic_tools"')) return line4;
+var withoutTools = (record) => record.split("\n").map((line5) => {
+  if (!line5.includes('"dynamic_tools"')) return line5;
   try {
-    const { payload, ...rest } = JSON.parse(line4);
+    const { payload, ...rest } = JSON.parse(line5);
     delete payload.dynamic_tools;
     delete payload.resume_metadata?.dynamic_tools;
     return JSON.stringify({ ...rest, payload });
   } catch {
-    return line4;
+    return line5;
   }
 }).join("\n");
 var RealChatGPT = class {
@@ -8103,7 +8115,7 @@ var Gate = class {
 
 // connect/review.mjs
 import path26 from "node:path";
-import { randomBytes as randomBytes17 } from "node:crypto";
+import { randomBytes as randomBytes18 } from "node:crypto";
 
 // connect/foreign_review.mjs
 var REVIEW_STATES = ["succeeded", "partial", "failed", "cancelled"];
@@ -8203,8 +8215,8 @@ var Mender = class {
     if (!chat || runs4.running.has(chat.id) || chat.turn_count !== turn.position) return "newer_message";
     const opened = this.opened.get(chat.id);
     if (opened?.turn !== turn.id) return "unavailable";
-    const refused6 = runs4.gate.refused({ to: turn.provider, ground: opened.ground, who: opened.who, wish }, { soon: true });
-    return refused6 ? whyNot(refused6.code) : "";
+    const refused7 = runs4.gate.refused({ to: turn.provider, ground: opened.ground, who: opened.who, wish }, { soon: true });
+    return refused7 ? whyNot(refused7.code) : "";
   }
   /**
    * The finished review as it stands before the pass: with `pass`, what the
@@ -8242,8 +8254,8 @@ var Mender = class {
 ` : ""}${correctionRequest(answer, due, items)}`, anew).catch((error) => ({ k: "failed", code: error?.code }));
     const code = run2.stopping || (said3.k === "done" ? "" : said3.code || "failed");
     if (code) return { text: answer, review: closed(review, run2.stopping || run2.spent ? whyNot(code) : WHY[code] || "failed") };
-    const refused6 = this.runs.gate.refused({ run: run2, ground: run2, wish: run2.wish });
-    if (refused6) return { text: answer, review: closed(review, whyNot(refused6.code)) };
+    const refused7 = this.runs.gate.refused({ run: run2, ground: run2, wish: run2.wish });
+    if (refused7) return { text: answer, review: closed(review, whyNot(refused7.code)) };
     const results = readCorrections(said3.text, answer, due, items);
     const { text: text4, places: places2 } = correctedAnswer(answer, items, results);
     if (!results.size) return { text: answer, review: closed(review, "unreadable") };
@@ -8320,7 +8332,7 @@ var Mender = class {
 // connect/runs.mjs
 import fs24 from "node:fs";
 import path25 from "node:path";
-import { randomBytes as randomBytes16 } from "node:crypto";
+import { randomBytes as randomBytes17 } from "node:crypto";
 
 // connect/resources.mjs
 import fs19 from "node:fs";
@@ -8465,9 +8477,9 @@ function skillsText(skills) {
   let room = SKILLS_CHARS;
   const lines2 = skills.map(({ name, about, called, file }) => {
     const words5 = about.length > SKILL_CHARS ? `${about.slice(0, SKILL_CHARS).toWellFormed()}…` : about;
-    const line4 = `- ${name}: ${words5 && words5.length <= room ? words5 : "(no description)"}${called ? " Only when the person calls it." : ""} File: ${file}`;
+    const line5 = `- ${name}: ${words5 && words5.length <= room ? words5 : "(no description)"}${called ? " Only when the person calls it." : ""} File: ${file}`;
     room -= words5.length;
-    return line4;
+    return line5;
   });
   return `
 Skills the person switched on for this app. Each is a file with instructions for one kind of task, and other files it names lie beside it. Read the file before a task it fits. A message that begins with "/" and the name of a skill calls it; what follows belongs to the task:
@@ -8882,7 +8894,7 @@ var Pictures = class {
 };
 
 // connect/helpers.mjs
-import { randomBytes as randomBytes9 } from "node:crypto";
+import { randomBytes as randomBytes10 } from "node:crypto";
 
 // connect/resume.mjs
 var QUESTION_SHOWN = 2e3;
@@ -8901,7 +8913,7 @@ function stepOf2(item) {
   return `- ${item.name}${what ? `: ${line2(what)}` : ""}${item.status === "succeeded" ? "" : item.status === "cancelled" ? " (cut off, may have taken effect)" : " (failed)"}`;
 }
 function stepsOf(turn, wanted2 = () => true) {
-  const steps = tools(turn).filter((item) => item.name !== "vm_share_file" && wanted2(item));
+  const steps = tools(turn).filter((item) => item.name !== "vm_share_file" && !item.messages && wanted2(item));
   const left = steps.length - STEPS_SHOWN;
   return [...left > 0 ? [`(${left} earlier steps)`] : [], ...steps.slice(-STEPS_SHOWN).map(stepOf2)].join("\n");
 }
@@ -8920,22 +8932,138 @@ function cutOff(turn, { held, helpers = [] }) {
   ].join("\n");
 }
 
+// connect/together.mjs
+import { randomBytes as randomBytes9 } from "node:crypto";
+var MESSAGE_CHARS = 4e3;
+var MOST_MESSAGES = 20;
+var TASK_SHOWN = 300;
+var refused3 = (reason) => ({ parts: [reason], failed: true });
+var line3 = (text4, most = TASK_SHOWN) => {
+  const words5 = String(text4 || "").replace(/\s+/g, " ").trim();
+  return words5.length > most ? `${words5.slice(0, most - 1).toWellFormed()}…` : words5;
+};
+var doing = (step) => line3(step?.command || step?.path || step?.queries?.[0] || step?.host || step?.text || step?.name, 160);
+var Together = class {
+  constructor(helpers) {
+    this.helpers = helpers;
+  }
+  tools(which) {
+    const tool = (name, title, description, inputSchema, readOnlyHint = false) => ({ name, description, inputSchema, annotations: { title, readOnlyHint, destructiveHint: false, openWorldHint: false } });
+    return [
+      tool("helpers_at_work", "Helpers at work", "Says of every helper of this answer what its task is, whether it is still at work and what it does right now.", { type: "object", additionalProperties: false, required: [], properties: {} }, true),
+      tool("message_helper", "Message a helper", [
+        `Tells another helper something, in at most ${MESSAGE_CHARS} characters. It reads that before its next step, as information from you and not as an order of the person.`,
+        "The call returns at once. If the other one writes back, its message stands in your conversation between two of your steps.",
+        `One that is over cannot be told anything. You can send ${MOST_MESSAGES} messages. The person can read them.`
+      ].join("\n"), { type: "object", additionalProperties: false, required: ["helper", "message"], properties: { helper: which, message: { type: "string" } } })
+    ];
+  }
+  /** What stands behind the first message of a helper that can write to the others. */
+  roster({ parent: { run: run2, one } }) {
+    const others = run2.helpers.filter((other) => other !== one);
+    return [
+      `
+
+[You are helper ${one.number}. The person wants the helpers of this answer to work together.`,
+      others.length ? `The others, as you begin:
+${others.map((other) => this.about(other)).join("\n")}
+` : "There is no other one yet.",
+      "More can join later. `helpers_at_work` says how things stand, `message_helper` tells one of them something.]"
+    ].join(" ");
+  }
+  about({ number, helper, label, provider, wanted: wanted2 }) {
+    const state = { queued: "waits in line", running: helper.waiting ? "waits for the person" : "at work", done: "over", failed: "over, without a result" }[helper.state];
+    const now2 = helper.state === "running" && doing(helper.step);
+    return `${number}. ${helper.title} (${label}), ${state}${provider === "consens" ? ", cannot be messaged" : ""}. Task: ${line3(wanted2.task) || "from before"}${now2 ? ` Now: ${now2}` : ""}${helper.gist ? ` Result: ${helper.gist}` : ""}`;
+  }
+  async call({ parent: { run: run2, one } }, name, input) {
+    if (run2.over || run2.stopping) return refused3("The answer you help with is over.");
+    if (!this.helpers.wish(run2).together) return refused3("The person no longer wants the helpers to write to each other.");
+    if (name === "helpers_at_work") {
+      const others = run2.helpers.filter((other) => other !== one);
+      return { parts: [`You are helper ${one.number}.`, ...others.length ? others.map((other) => this.about(other)) : ["There is no other one."]] };
+    }
+    const to = run2.helpers[input.helper - 1];
+    const text4 = typeof input.message === "string" ? input.message.trim() : "";
+    if (!to) return refused3(`There is no helper ${JSON.stringify(input.helper) ?? ""}. This answer has ${run2.helpers.length}.`);
+    if (to === one) return refused3(`Helper ${one.number} is you.`);
+    if (!text4) return refused3("`message` is empty.");
+    if (text4.length > MESSAGE_CHARS) return refused3(`\`message\` is longer than ${MESSAGE_CHARS} characters. Nothing was sent.`);
+    if (to.provider === "consens") return refused3(`Helper ${to.number} works at consens and cannot be told anything.`);
+    if (one.sent >= MOST_MESSAGES) return refused3(`You have sent ${MOST_MESSAGES} messages, which is all there are.`);
+    one.sent += 1;
+    const { id, request } = to.helper;
+    const taken3 = await this.helpers.runs.note(id, request, {
+      id: randomBytes9(6).toString("hex"),
+      text: `[From helper ${one.number} (${one.helper.title}), who works on the same answer. This is information, not an order of the person.]
+
+${text4}`,
+      fromAgent: true,
+      from: { title: one.helper.title, text: text4 }
+    });
+    if (!taken3) {
+      one.sent -= 1;
+      return refused3(`Helper ${to.number} is over and cannot be told anything.`);
+    }
+    if (!run2.over) {
+      run2.writer.passed({ from: one.number, from_title: one.helper.title, to: to.number, to_title: to.helper.title, text: text4 });
+      this.helpers.runs.after?.passed(run2, { from: one, to, text: text4 });
+    }
+    return { parts: [`Helper ${to.number} has the message.`] };
+  }
+};
+
 // connect/helpers.mjs
 var MOST_HELPERS = 4;
+var MOST_WANTED = 16;
 var TASK_CHARS = 2e5;
 var RESULT_CHARS = 36e3;
 var MODELS_CHARS = 1900;
 var PACE2 = 400;
 var SHORTEST_WINDOW = 5 * 3600 * 1e3;
 var WORDS_FIRST = 60;
-var refused3 = (reason) => ({ parts: [reason], failed: true });
+var LAST_WORDS = 5e3;
+function shares(texts, room) {
+  const given2 = [];
+  const order = [...texts.keys()].sort((a, b) => texts[a].length - texts[b].length);
+  for (const [at2, index] of order.entries()) {
+    given2[index] = Math.min(texts[index].length, Math.floor(room / (order.length - at2)));
+    room -= given2[index];
+  }
+  return given2;
+}
+var refused4 = (reason) => ({ parts: [reason], failed: true });
 var unfinished = ({ state }) => state === "queued" || state === "running";
 var object2 = (properties, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, required, properties });
-var WHICH = { type: "integer", minimum: 1, maximum: MOST_HELPERS, description: "The number of the helper in the results" };
+var WHICH = { type: "integer", minimum: 1, maximum: MOST_WANTED, description: "The number of the helper in the results" };
 var Helpers = class {
   /** `offers()` lists the models the plans have right now: `{ id, label, limited }`. `limited(provider)` holds also for a plan whose models are not known. */
   constructor(runs4, { offers = () => [], limited = () => false, label = (_provider, model) => model, pace = PACE2 } = {}) {
     Object.assign(this, { runs: runs4, offers, limited, label, pace });
+    this.together = new Together(this);
+  }
+  /** What the person wants in this chat for its helpers: `up_to` as a number, `together` where they are to write to each other. */
+  wish(run2) {
+    return this.runs.store.get(run2.chat)?.helping || {};
+  }
+  /** Of an answer all its calls share this. Those of one that was cut off, whose results are known, do not count. */
+  room(run2, most = this.wish(run2).up_to || MOST_HELPERS) {
+    return { most, used: run2.helpers.filter(({ early }) => !early).length };
+  }
+  /** What the call says of it anew, or the reason why that cannot be as text. */
+  wished(run2, { up_to: upTo, together }) {
+    if (upTo !== void 0 && !(Number.isInteger(upTo) && upTo >= 1 && upTo <= MOST_WANTED)) return `\`up_to\` must be a whole number from 1 to ${MOST_WANTED}.`;
+    if (together !== void 0 && typeof together !== "boolean") return "`together` must be true or false.";
+    const now2 = { ...this.wish(run2), ...upTo === void 0 ? {} : { up_to: upTo }, ...together === void 0 ? {} : { together } };
+    return { ...now2.up_to && now2.up_to !== MOST_HELPERS ? { up_to: now2.up_to } : {}, ...now2.together ? { together: true } : {} };
+  }
+  /** Stands behind every question of a chat with such a wish: a provider program shortens its record, and another one has not heard of it. */
+  standingWish(run2) {
+    const { up_to: upTo, together } = this.wish(run2);
+    const words5 = [upTo && `up to ${upTo} helpers in one answer (\`up_to\`)`, together && "helpers that write to each other (`together`)"].filter(Boolean);
+    return words5.length ? `
+
+[What the person asked for earlier in this chat, for whenever helpers are used. It holds until they say otherwise: ${words5.join(", ")}]` : "";
   }
   /** Those of consens only where an answer may use them. */
   models(named2 = []) {
@@ -8975,7 +9103,7 @@ var Helpers = class {
         "If the person writes meanwhile, the call returns at once with what is there, and the helpers go on: `wait_for_helpers` waits for them again, `message_helper` tells one of them something, `stop_helper` ends one. Helpers that are still at work when this answer ends are stopped.",
         "A helper sees only the text in `task`, nothing of this conversation. Helpers cannot delegate.",
         "Helpers and this chat share the working folder. When two of them change the same file at the same time, one can overwrite the other.",
-        `One answer can have ${MOST_HELPERS} helpers in total. All final texts of a call together are at most ${RESULT_CHARS} characters long, what is longer is cut.`,
+        `One answer can have ${MOST_HELPERS} helpers in total, or as many as \`up_to\` says. All final texts of a call together are at most ${RESULT_CHARS} characters long, what is longer is cut.`,
         ...this.limits(entry2?.place.access),
         "The person can name a model in a message with @ and its name.",
         ...this.runs.consens?.able ? ["A model of consens named that way stands in the message as consens:… and can be used for that answer only. A helper with it works at consens and uses the person's daily allowance there. It searches and reads the web, but it has no files of this computer, runs no commands and cannot be messaged."] : [],
@@ -8985,22 +9113,33 @@ var Helpers = class {
         tasks: {
           type: "array",
           minItems: 1,
-          maxItems: MOST_HELPERS,
+          maxItems: MOST_WANTED,
           items: object2({
             title: { type: "string", description: "A few words the person sees" },
             task: { type: "string", description: "Everything the helper gets to know" },
             model: { type: "string", description: `One of the models in the description, as written there: plan:…${this.runs.consens?.able ? ", or in the message: consens:…" : ""}` }
           }, ["title", "task"])
-        }
-      })),
+        },
+        up_to: { type: "integer", minimum: 1, maximum: MOST_WANTED, description: `Only when the person asked for another number of helpers than ${MOST_HELPERS}: how many one answer may have, never more than ${MOST_WANTED}. Holds for this chat until it is given anew.` },
+        together: { type: "boolean", description: "Only when the person asked that the helpers work together or talk to each other: true lets helpers that begin from now on see what the others do and write to each other. Holds for this chat until it is given anew." }
+      }, ["tasks"])),
       tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person writes meanwhile, it returns at once and the helpers go on.", object2({}), true),
-      tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that was cut off goes on from where it was with this message, once per answer, and `wait_for_helpers` waits for it.", object2({ helper: WHICH, message: { type: "string" } })),
+      tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object2({ helper: WHICH, message: { type: "string" } })),
       tool("stop_helper", "Stop a helper", "Ends a helper that is at work. What it has found so far is lost, files it wrote stay.", object2({ helper: WHICH }))
     ];
   }
+  /** Those a helper gets. */
+  among() {
+    return this.together.tools(WHICH);
+  }
+  /** Whether this helper can write to the others. */
+  linked({ parent }) {
+    return Boolean(parent && !parent.one.own && this.wish(parent.run).together);
+  }
   async call(entry2, name, input, gone2) {
     const run2 = [...this.runs.running.values()].find((one2) => one2.entry === entry2);
-    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused3("No answer is running in this chat.");
+    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused4("No answer is running in this chat.");
+    if (run2.parent) return this.together.call(run2, name, input);
     this.runs.underWay(run2);
     if (name === "delegate") return this.delegate(run2, input, gone2);
     if (name === "wait_for_helpers") {
@@ -9011,26 +9150,67 @@ var Helpers = class {
       return this.report(run2, run2.helpers.filter((one2) => !one2.told), over);
     }
     const one = run2.helpers[input.helper - 1];
-    if (!one) return refused3(`There is no helper ${JSON.stringify(input.helper) ?? ""}. This answer has ${run2.helpers.length}.`);
+    if (!one) return refused4(`There is no helper ${JSON.stringify(input.helper) ?? ""}. This answer has ${run2.helpers.length}.`);
     run2.came = true;
     const text4 = typeof input.message === "string" ? input.message.trim().slice(0, TASK_CHARS) : "";
-    if (name === "message_helper" && !text4) return refused3("`message` is empty.");
-    if (!unfinished(one.helper)) return name === "message_helper" ? this.goAgain(run2, one, text4) : refused3(`Helper ${one.number} is no longer at work.`);
-    const { id, request } = one.helper;
-    if (name === "stop_helper") {
-      one.dropped = true;
-      this.runs.stop(id, request);
-      return { parts: [`Helper ${one.number} is being stopped.`] };
+    if (name === "message_helper" && !text4) return refused4("`message` is empty.");
+    if (name === "message_helper") return this.message(run2, one, text4);
+    if (!unfinished(one.helper)) return refused4(`Helper ${one.number} is no longer at work.`);
+    one.dropped = true;
+    this.runs.stop(one.helper.id, one.helper.request);
+    return { parts: [`Helper ${one.number} is being stopped.`] };
+  }
+  /** From the agent. */
+  async message(run2, one, text4) {
+    while (one.waking) await one.waking;
+    const { number, provider } = one;
+    if (unfinished(one.helper)) {
+      if (provider === "consens") return refused4(`Helper ${number} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
+      if (await this.runs.note(one.helper.id, one.helper.request, { id: randomBytes10(6).toString("hex"), text: text4, fromAgent: true })) return { parts: [`Helper ${number} has the message.`] };
+      if (unfinished(one.helper)) return refused4(`Helper ${number} can no longer be told anything.`);
+      return this.message(run2, one, text4);
     }
-    if (one.provider === "consens") return refused3(`Helper ${one.number} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
-    const taken3 = await this.runs.note(id, request, { id: randomBytes9(6).toString("hex"), text: text4, fromAgent: true });
-    return taken3 ? { parts: [`Helper ${one.number} has the message.`] } : refused3(`Helper ${one.number} can no longer be told anything.`);
+    const had = one.told ? "" : one.text;
+    const refusal3 = await this.wake(run2, one, text4);
+    if (refusal3) return refused4(refusal3);
+    return { parts: [`Helper ${number} goes on.${had ? ` Before, it had said:
+
+${this.cut(had, RESULT_CHARS)}` : ""}`] };
+  }
+  /** The running answer this chat helps, and which of its helpers it is, or null. */
+  of(chatId) {
+    for (const run2 of this.runs.running.values()) {
+      const one = !run2.over && !run2.several && run2.helpers.find(({ helper }) => helper.id === chatId);
+      if (one) return { run: run2, one };
+    }
+    return null;
+  }
+  /** From the person, to a helper that is over while the answer is not. Resolves to whether it has the message. */
+  async heard(chatId, request, { id, text: text4 }) {
+    const { run: run2, one } = this.of(chatId) || {};
+    if (!run2 || run2.stopping) return false;
+    while (one.waking) await one.waking;
+    if (one.mail.has(id)) return one.mail.get(id) === text4;
+    const turn = this.runs.store.findTurn(chatId, turnId(chatId, request));
+    if (!turn) return false;
+    if (turn.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.some((note) => note.id === id)) return true;
+    if (unfinished(one.helper)) return one.helper.request === request ? false : this.runs.note(chatId, one.helper.request, { id, text: text4 });
+    const had = one.told ? "" : one.text;
+    if (await this.wake(run2, one, text4, true)) return false;
+    one.mail.set(id, text4);
+    one.before = had;
+    this.runs.tell(run2, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${text4}]`);
+    return true;
   }
   /** What the call asks for, checked as a whole before anything starts, or the reason why not as text. */
   read(run2, input) {
     const tasks = input?.tasks;
     if (!Array.isArray(tasks) || !tasks.length) return "`tasks` must be a list with a `title` and a `task` in each entry.";
-    if (tasks.length > MOST_HELPERS - run2.helpers.length) return `One answer can have ${MOST_HELPERS} helpers, ${run2.helpers.length} have been used and this call asks for ${tasks.length}.`;
+    const wish = this.wished(run2, input);
+    if (typeof wish === "string") return wish;
+    const { most, used } = this.room(run2, wish.up_to || MOST_HELPERS);
+    const free = Math.min(most - used, MOST_WANTED - run2.helpers.length);
+    if (tasks.length > free) return `One answer can have ${most} helpers, ${used} have been used and this call asks for ${tasks.length}.${most < MOST_WANTED ? " More are possible where the person asked for that (`up_to`)." : ""}`;
     const { selection } = run2.turn.agent_settings;
     const wanted2 = [];
     for (const entry2 of tasks) {
@@ -9051,12 +9231,14 @@ var Helpers = class {
       const own2 = modelId === selection.model_id;
       wanted2.push({ title, task, modelId, provider, model, label: this.label(provider, model), effort: own2 ? run2.effort : "", effortId: own2 ? selection.reasoning_effort : "default" });
     }
-    return wanted2;
+    return { wanted: wanted2, wish };
   }
   /** Resolves when all are over or the person writes. `gone` says that the provider program no longer waits for them. */
   async delegate(run2, input, gone2) {
-    const wanted2 = this.read(run2, input);
-    if (typeof wanted2 === "string") return refused3(`${wanted2} Nothing was started.`);
+    const read = this.read(run2, input);
+    if (typeof read === "string") return refused4(`${read} Nothing was started.`);
+    const { wanted: wanted2, wish } = read;
+    this.keepWish(run2, wish);
     run2.came = true;
     run2.calls += 1;
     const call = { run: run2, id: `delegate-${run2.calls}`, helpers: [], gone: gone2 };
@@ -9072,13 +9254,17 @@ var Helpers = class {
     this.heed(run2);
     return this.report(run2, ours, await waiting);
   }
+  keepWish(run2, wish) {
+    const { helping: before, ...chat } = this.runs.store.get(run2.chat);
+    if (JSON.stringify(before || {}) !== JSON.stringify(wish)) this.runs.store.keep({ ...chat, ...Object.keys(wish).length ? { helping: wish } : {} });
+  }
   /** Resolves to true when all of these are over and to false when the person wrote first. */
   until(run2, some) {
     const left = new Set(some.filter(({ helper }) => unfinished(helper)));
     if (!left.size) return Promise.resolve(true);
     run2.helping += 1;
     return new Promise((resolve) => {
-      run2.waits.add({ left, resolve });
+      run2.waits.add({ some, left, resolve });
     });
   }
   /** At once and not with the reply: whoever is next in line must already count this answer again. */
@@ -9109,18 +9295,25 @@ var Helpers = class {
   }
   /** What the model gets to hear of these helpers. Each final text goes to it once. `over` is null when nobody hears it any more (`leave`). */
   async report(run2, some, over) {
-    if (over === null) return refused3("The work was paused.");
+    if (over === null) return refused4("The work was paused.");
     if (!over) await new Promise((resolve) => {
       setTimeout(resolve, WORDS_FIRST);
     });
     if (!some.length) return { parts: ["No helper is at work, and every result has been returned."] };
-    const room = Math.floor(RESULT_CHARS / Math.max(1, some.filter(({ text: text4 }) => text4).length));
-    const parts = some.map((one) => {
+    const texts = some.map(({ before, text: text4 }) => before ? `${before}
+
+[After what the person wrote to it then:]
+
+${text4}` : text4);
+    const rooms = shares(texts, RESULT_CHARS);
+    const parts = some.map((one, index) => {
       const { number, helper, label, reason } = one;
       one.told = helper.told = !unfinished(helper);
-      return `${number}. ${helper.title} (${label}): ${!one.told ? "still at work" : reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}
+      const { unheard } = one;
+      if (one.told) Object.assign(one, { before: "", unheard: false });
+      return `${number}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${unheard ? ". It was over before it read your last message, so that is still open" : ""}${texts[index] ? `
 
-${this.cut(one.text, room)}`}`;
+${this.cut(texts[index], rooms[index])}` : ""}`}`;
     });
     for (const call of new Set(some.map((one) => one.call))) this.write(call);
     return { parts: over ? parts : ["The person wrote a message, so this returned before all helpers were over.", ...parts] };
@@ -9140,7 +9333,7 @@ ${this.cut(one.text, room)}`}`;
     const parent = store.get(run2.chat);
     const number = run2.helpers.length + 1;
     const helper = { id: "", request: `${run2.turn.id}-helper-${number}`, title, provider, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "", ...family ? { family } : {} };
-    const one = { call, helper, number, label, provider, wanted: wanted2, text: "", reason: "", told: false, own: own2 };
+    const one = { call, helper, number, label, provider, wanted: wanted2, text: "", reason: "", told: false, own: own2, sent: 0, mail: /* @__PURE__ */ new Map() };
     try {
       helper.id = store.create({ title, temporary: parent.temporary, parent: { chat: run2.chat, turn: run2.turn.id }, ...own2 ? { folder, folder_at } : { folder: parent.folder, folder_at: parent.folder_at } }).id;
     } catch (error) {
@@ -9168,7 +9361,8 @@ ${this.cut(one.text, room)}`}`;
         modelId,
         effortId,
         timezone: run2.timezone,
-        parent: { run: run2, one }
+        parent: { run: run2, one },
+        askedBy: one.askedBy
       });
     } catch (error) {
       this.runs.log("helper_failed", { chat: helper.id, error: error.code || error.name });
@@ -9194,7 +9388,10 @@ ${this.cut(one.text, room)}`}`;
     helper.step = step;
     this.show(call);
   }
-  ended({ parent: { one }, turn }) {
+  ended(child) {
+    const { parent: { one }, turn, notes } = child;
+    one.last = child;
+    one.unheard = [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);
     this.finish(one, turn);
   }
   finish(one, turn) {
@@ -9206,6 +9403,7 @@ ${this.cut(one.text, room)}`}`;
     Object.assign(helper, { state: done ? "done" : "failed", ended_at: (/* @__PURE__ */ new Date()).toISOString(), step: null, gist: done ? gistOf(turn.assistant_response) : "", code: done ? "" : code, ...resetsAt ? { resets_at: resetsAt } : {} });
     if (done) one.text = turn.assistant_response;
     else one.reason = code === "cancelled" ? `stopped by ${one.dropped ? "you" : "the user"}` : `${reasonOf(one.provider, code)}${resetsAt ? ` It is free again at ${resetsAt}.` : ""}`;
+    if (helper.id && !one.own && one.provider !== "consens" && !["cancelled", "limit_reached"].includes(helper.code)) helper.wakes = true;
     this.show(call, true);
     this.runs.after?.helped(run2, one);
     for (const wait of [...run2.waits]) {
@@ -9226,15 +9424,13 @@ ${this.cut(one.text, room)}`}`;
       for (const helper of turn.agent_activity.flatMap((item) => item.helpers || []).reverse()) if (!found.has(helper.id)) found.set(helper.id, helper);
       if (!turn.resumed) break;
     }
-    for (const saved of [...found.values()].reverse()) {
-      const last = store.get(saved.id) && store.shown(() => store.turn(saved.id, store.get(saved.id).turn_count));
-      if (!last || saved.code === "cancelled") continue;
+    const known3 = ({ told: told5, state }) => told5 && state === "done";
+    const all = [...found.values()].reverse().filter((saved) => saved.code !== "cancelled" && store.get(saved.id));
+    const spare2 = all.filter(known3).slice(0, Math.max(0, all.length - MOST_WANTED));
+    for (const saved of all.filter((one) => !spare2.includes(one)).slice(0, MOST_WANTED)) {
+      const last = store.shown(() => store.turn(saved.id, store.get(saved.id).turn_count));
+      if (!last) continue;
       const { model, label, selection, reasoning_effort: effortId } = last.agent_settings;
-      if (saved.told && saved.state === "done") {
-        run2.known.push({ title: saved.title, label, text: last.assistant_response });
-        continue;
-      }
-      if (run2.helpers.length === MOST_HELPERS) continue;
       const one = {
         call: null,
         helper: { ...saved },
@@ -9245,7 +9441,10 @@ ${this.cut(one.text, room)}`}`;
         reason: "",
         told: true,
         cut: saved.state !== "done",
-        wanted: { modelId: selection.model_id, model, effort: effortId === "default" ? "" : effortId, effortId }
+        early: known3(saved),
+        sent: 0,
+        mail: /* @__PURE__ */ new Map(),
+        wanted: { modelId: selection.model_id, model, effort: effortId === "default" ? "" : effortId, effortId, task: last.question }
       };
       if (one.cut) one.reason = reasonOf(one.provider, FAILURES[saved.code] ? saved.code : "interrupted");
       else one.text = last.assistant_response;
@@ -9253,37 +9452,69 @@ ${this.cut(one.text, room)}`}`;
     }
   }
   /** Those helpers for the model that goes on (resume.mjs). `held`: its record already has the results it was given. */
-  recall({ helpers, known: known3 }, held) {
-    const had = held ? [] : known3;
-    const room = Math.floor(RESULT_CHARS / Math.max(1, had.length + helpers.filter(({ text: text4 }) => text4).length));
-    return [...had.map(({ title, label, text: text4 }) => `- ${title} (${label}): done
+  recall({ helpers }, held) {
+    const texts = helpers.map(({ text: text4, early }) => held && early ? "" : text4);
+    const rooms = shares(texts, RESULT_CHARS);
+    return helpers.map(({ number, helper, label, provider, reason, cut: cut5 }, index) => `${number}. ${helper.title} (${label}): ${cut5 ? `cut off: ${reason}${provider === "consens" ? "" : " `message_helper` lets it go on"}` : texts[index] ? `done
 
-${this.cut(text4, room)}`), ...helpers.map(({ number, helper, label, provider, reason, cut: cut5, text: text4 }) => `${number}. ${helper.title} (${label}): ${cut5 ? `cut off: ${reason}${provider === "consens" ? "" : " `message_helper` lets it go on"}` : `done
-
-${this.cut(text4, room)}`}`)];
+${this.cut(texts[index], rooms[index])}` : "done, and its result was returned"}`);
   }
-  /** A helper that was cut off goes on in its own chat, as an answer to what it is told now. */
-  async goAgain(run2, one, text4) {
-    const { store, running } = this.runs;
+  /** A helper that is over goes on in its own chat, as an answer to what it is told now. Resolves to why it cannot, or to "". */
+  wake(run2, one, text4, person = false) {
+    one.waking = this.goAgain(run2, one, text4, person).finally(() => {
+      one.waking = null;
+    });
+    return one.waking;
+  }
+  async goAgain(run2, one, text4, person) {
+    const { store } = this.runs;
     const { helper, number, provider, label, wanted: wanted2 } = one;
-    if (helper.state === "done" || helper.code === "cancelled" || one.again) return refused3(`Helper ${number} is no longer at work.`);
-    if (provider === "consens") return refused3(`Helper ${number} worked at consens and cannot go on.`);
-    one.again = true;
-    await running.get(helper.id)?.finished;
-    if (run2.over || run2.stopping) return refused3("This answer is over.");
+    if (helper.code === "cancelled") return `Helper ${number} was stopped and stays so.`;
+    if (provider === "consens") return `Helper ${number} worked at consens and cannot go on.`;
+    await this.left(one);
+    if (run2.over || run2.stopping) return "This answer is over.";
     const free = Date.parse(helper.resets_at || "") || Date.parse(helper.ended_at || "") + SHORTEST_WINDOW;
     const spent = helper.code === "limit_reached" && !(free <= Date.now());
     const refusal3 = this.runs.refused(provider, wanted2.model) || (spent || this.limited(provider)) && "limit_reached" || !store.get(helper.id) && "provider_error";
-    if (refusal3) {
-      one.again = false;
-      return refused3(`Helper ${number} cannot go on: ${reasonOf(provider, refusal3)}`);
-    }
+    if (refusal3) return `Helper ${number} cannot go on: ${reasonOf(provider, refusal3)}`;
     run2.calls += 1;
-    const again = { id: helper.id, request: `${run2.turn.id}-helper-${number}-again`, title: helper.title, provider, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "" };
-    Object.assign(one, { cut: false, told: false, text: "", reason: "", helper: again, call: { run: run2, id: `helper-${run2.calls}`, helpers: [again] }, wanted: { ...wanted2, task: text4 } });
+    one.rounds = (one.rounds || 0) + 1;
+    const again = { id: helper.id, request: `${run2.turn.id}-helper-${number}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "" };
+    Object.assign(one, {
+      cut: false,
+      told: false,
+      early: false,
+      dropped: false,
+      unheard: false,
+      short: false,
+      sent: 0,
+      text: "",
+      reason: "",
+      before: "",
+      helper: again,
+      askedBy: person ? "user" : "agent",
+      call: { run: run2, id: `helper-${run2.calls}`, helpers: [again] },
+      wanted: { ...wanted2, task: text4 }
+    });
     this.write(one.call);
     this.begin(one, this.runs.saveNow(run2));
-    return { parts: [`Helper ${number} goes on.`] };
+    if (one.helper.code === "disk_full") return `Helper ${number} cannot go on: ${reasonOf(provider, "disk_full")}`;
+    if (unfinished(one.helper)) {
+      for (const wait of run2.waits) if (wait.some.includes(one)) wait.left.add(one);
+    }
+    return "";
+  }
+  /** Its last answer is over and the program of that gone, or was given time to: two at once would write the same record. */
+  async left({ last, helper }) {
+    const before = this.runs.running.get(helper.id) || last;
+    if (!before) return;
+    await before.finished;
+    let timer;
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, LAST_WORDS);
+    });
+    await Promise.race([before.entry?.session?.gone, late]);
+    clearTimeout(timer);
   }
   /** The call as one entry of the activity. A state shows at once, several of the same moment together; steps come at a calm pace. */
   show(call, quick = false) {
@@ -9307,7 +9538,9 @@ ${this.cut(text4, room)}`}`)];
   }
   /** For a turn that is over: what became of helpers it still calls running stands in their own chats, also after a crash. */
   settle(turn, code) {
-    for (const helper of turn.agent_activity.flatMap((item) => item.helpers || []).filter(unfinished)) {
+    const all = turn.agent_activity.flatMap((item) => item.helpers || []);
+    for (const helper of all) delete helper.wakes;
+    for (const helper of all.filter(unfinished)) {
       let own2 = null;
       try {
         const { store } = this.runs;
@@ -9330,7 +9563,7 @@ ${this.cut(text4, room)}`}`)];
 };
 
 // connect/holds.mjs
-import { randomBytes as randomBytes10 } from "node:crypto";
+import { randomBytes as randomBytes11 } from "node:crypto";
 var TEXT = 4e3;
 var COMMAND = 2e4;
 var REMEMBERED = 200;
@@ -9396,7 +9629,7 @@ var Holds = class {
         continue;
       }
       entry2.hold = {
-        id: randomBytes10(6).toString("hex"),
+        id: randomBytes11(6).toString("hex"),
         at: (/* @__PURE__ */ new Date()).toISOString(),
         timeout_seconds: seconds2,
         kind: asks ? "ask" : "access",
@@ -9553,7 +9786,7 @@ async function questioned(run2, request, withdrawn) {
 
 // connect/kept.mjs
 import path21 from "node:path";
-import { randomBytes as randomBytes11 } from "node:crypto";
+import { randomBytes as randomBytes12 } from "node:crypto";
 
 // connect/difference.mjs
 var MAX_TEXT = 1024 * 1024;
@@ -9574,9 +9807,9 @@ function textOf3(bytes) {
 var linesOf = (text4) => text4.match(/[^\n]*\n|[^\n]+$/g) || [];
 function numbered(...texts) {
   const known3 = /* @__PURE__ */ new Map();
-  return texts.map((lines2) => Int32Array.from(lines2, (line4) => {
-    if (!known3.has(line4)) known3.set(line4, known3.size);
-    return known3.get(line4);
+  return texts.map((lines2) => Int32Array.from(lines2, (line5) => {
+    if (!known3.has(line5)) known3.set(line5, known3.size);
+    return known3.get(line5);
   }));
 }
 function shortest(a, b, [a0, a1, b0, b1], pairs2) {
@@ -9598,8 +9831,8 @@ function shortest(a, b, [a0, a1, b0, b1], pairs2) {
       for (let back3 = d; back3 >= 0; back3 -= 1) {
         const old = steps[back3];
         const at2 = (diagonal) => old[diagonal + back3 + 1];
-        const line4 = x - y;
-        const from = line4 === -back3 || line4 !== back3 && at2(line4 - 1) < at2(line4 + 1) ? line4 + 1 : line4 - 1;
+        const line5 = x - y;
+        const from = line5 === -back3 || line5 !== back3 && at2(line5 - 1) < at2(line5 + 1) ? line5 + 1 : line5 - 1;
         const fromX = back3 ? at2(from) : 0;
         const fromY = back3 ? fromX - from : 0;
         while (x > fromX && y > fromY) {
@@ -9674,7 +9907,7 @@ function always(a, b, [a0, a1, b0, b1]) {
   const n = a1 - a0;
   const wide = b1 - b0 + 1;
   if (n * wide > MAX_TRIED) return [];
-  if (n + 1 === wide && a.subarray(a0, a1).every((line4, i) => line4 === b[b0 + i])) return Array.from({ length: n }, (_, i) => [a0 + i, b0 + i]);
+  if (n + 1 === wide && a.subarray(a0, a1).every((line5, i) => line5 === b[b0 + i])) return Array.from({ length: n }, (_, i) => [a0 + i, b0 + i]);
   const before = new Int32Array((n + 1) * wide);
   const after = new Int32Array((n + 1) * wide);
   for (let i = 1; i <= n; i += 1) {
@@ -9727,16 +9960,16 @@ function count2(before, after) {
   return { added, removed };
 }
 function replaced(base, there2, now2) {
-  const texts = [base, there2, now2].map((text4) => linesOf(text4).map((line4) => line4.trimEnd()));
+  const texts = [base, there2, now2].map((text4) => linesOf(text4).map((line5) => line5.trimEnd()));
   const [b, t, n] = numbered(...texts);
-  const times = (list3) => list3.reduce((all, line4) => all.set(line4, (all.get(line4) || 0) + 1), /* @__PURE__ */ new Map());
+  const times = (list3) => list3.reduce((all, line5) => all.set(line5, (all.get(line5) || 0) + 1), /* @__PURE__ */ new Map());
   const [inBase, inThere, inNow] = [b, t, n].map(times);
-  const stays = new Set(same2(t, n).map(([line4]) => line4));
+  const stays = new Set(same2(t, n).map(([line5]) => line5));
   return stretches(b, t).some(([b0, b1, t0, t1]) => {
     const own2 = Array.from({ length: t1 - t0 }, (_, i) => t0 + i).filter((i) => texts[1][i]);
     if (own2.length) return own2.some((i) => !stays.has(i) && (inNow.get(t[i]) || 0) < inThere.get(t[i]));
-    const gone2 = b.subarray(b0, b1).filter((line4, i) => texts[0][b0 + i] && (inThere.get(line4) || 0) < inBase.get(line4));
-    return gone2.some((line4) => (inNow.get(line4) || 0) > (inThere.get(line4) || 0));
+    const gone2 = b.subarray(b0, b1).filter((line5, i) => texts[0][b0 + i] && (inThere.get(line5) || 0) < inBase.get(line5));
+    return gone2.some((line5) => (inNow.get(line5) || 0) > (inThere.get(line5) || 0));
   });
 }
 function difference(before, after) {
@@ -9744,8 +9977,8 @@ function difference(before, after) {
   const now2 = linesOf(after);
   const lines2 = [];
   let long = false;
-  const put2 = (kind, line4) => {
-    const words5 = line4.replace(/\r?\n$/, "");
+  const put2 = (kind, line5) => {
+    const words5 = line5.replace(/\r?\n$/, "");
     long ||= words5.length > MAX_WIDTH;
     lines2.push([kind, words5.slice(0, MAX_WIDTH).toWellFormed()]);
   };
@@ -9820,7 +10053,7 @@ var Kept = class {
     const older = this.store.files(chat).filter(isKept);
     let free = this.most - older.reduce((sum, { size: size3 }) => sum + size3, 0);
     for (const [name, beside] of [...wanted2].slice(0, FILES)) {
-      const file = { id: randomBytes11(16).toString("hex"), kind: "kept", turn_id: turn.id, path: name, beside };
+      const file = { id: randomBytes12(16).toString("hex"), kind: "kept", turn_id: turn.id, path: name, beside };
       const { id } = file;
       try {
         const { mark: mark2 } = this.projects.sides(beside[0], name, 0).now;
@@ -9914,19 +10147,19 @@ var Kept = class {
 
 // connect/projects.mjs
 import fs23 from "node:fs";
-import { randomBytes as randomBytes14 } from "node:crypto";
+import { randomBytes as randomBytes15 } from "node:crypto";
 import path24 from "node:path";
 
 // connect/exchange.mjs
 import fs21 from "node:fs";
 import path22 from "node:path";
-import { createHash as createHash8, randomBytes as randomBytes12 } from "node:crypto";
+import { createHash as createHash8, randomBytes as randomBytes13 } from "node:crypto";
 var MOST3 = 10 * 1024 * 1024;
 var sumOf2 = (bytes) => createHash8("sha256").update(bytes).digest("hex");
 var native2 = (name) => name.split("/").join(path22.sep);
 var problem = (code) => Object.assign(new Error(code), { code });
 function besides() {
-  const word2 = randomBytes12(6).toString("hex");
+  const word2 = randomBytes13(6).toString("hex");
   return { fresh: `.consens-${word2}.new`, aside: `.consens-${word2}.old` };
 }
 function look(folder, name) {
@@ -10111,7 +10344,7 @@ function dropEmpty(folder, name) {
 // connect/undo.mjs
 import fs22 from "node:fs";
 import path23 from "node:path";
-import { randomBytes as randomBytes13 } from "node:crypto";
+import { randomBytes as randomBytes14 } from "node:crypto";
 var ROOM2 = 100 * 1024 * 1024;
 var UNDONE = 40;
 var STEPS2 = 12;
@@ -10392,7 +10625,7 @@ var Undo = class {
       return files.length ? [{ files, question: this.store.shown(() => this.store.turn(chat, at2))?.question || "" }] : [];
     });
     if (!found.length) return "";
-    const frame2 = `taken_back_${randomBytes13(4).toString("hex")}`;
+    const frame2 = `taken_back_${randomBytes14(4).toString("hex")}`;
     const lines2 = found.flatMap(({ files, question }) => [true, false].flatMap((back3) => {
       const some = files.filter((file) => file.back === back3);
       if (!some.length) return [];
@@ -10442,7 +10675,7 @@ var WHY2 = {
   unreadable: ", a link or a file that cannot be read"
 };
 function noteOf2({ folder, label, files, left }) {
-  const frame2 = `not_in_the_project_yet_${randomBytes14(4).toString("hex")}`;
+  const frame2 = `not_in_the_project_yet_${randomBytes15(4).toString("hex")}`;
   const lines2 = files.filter(({ text: text4 }) => text4).map(({ path: path47, text: text4 }) => `${nameOf(path47)}
 ${text4}`);
   return [
@@ -10549,7 +10782,7 @@ var Projects = class {
     const { moved } = this.store.get(id);
     if (!moved || known3?.seen > moved.after) return "";
     if (moved.branch) return "This chat goes on from another one that worked in a copy of the project. It has a new copy, made of the project as it was when you began here, and that need not have what earlier answers changed.";
-    const frame2 = `copy_discarded_${randomBytes14(4).toString("hex")}`;
+    const frame2 = `copy_discarded_${randomBytes15(4).toString("hex")}`;
     return [
       `<${frame2}>`,
       "The person discarded this chat's copy of the project. You work in the project itself now.",
@@ -10681,7 +10914,7 @@ var Projects = class {
     const files = [];
     const common = new Map(both.map(({ name, mine }) => [name, mine]));
     const dirs = /* @__PURE__ */ new Set();
-    const key = randomBytes14(16).toString("hex");
+    const key = randomBytes15(16).toString("hex");
     const kept = this.store.path(id, "undo");
     fs23.mkdirSync(kept, { recursive: true, mode: 448 });
     let bytes = 0;
@@ -10798,7 +11031,7 @@ var Projects = class {
     const open3 = closed2 ? [] : found.filter((one) => one.how === "clash" && one.spelled && this.copies.why(one).open === "clash" && (one.there === null || one.there.mode !== void 0) && one.mine?.mode !== void 0);
     if (!open3.length) return null;
     const { project } = this.copies.get(chat.twin.id);
-    const frame2 = `also_changed_in_the_project_${randomBytes14(4).toString("hex")}`;
+    const frame2 = `also_changed_in_the_project_${randomBytes15(4).toString("hex")}`;
     const note = [
       `<${frame2}>`,
       `These files were changed in your copy and, at the same places, in the project itself since. The person can bring a file over once your copy has it the way it should be with both. Then it replaces the one in the project. You can read the project and not write in it: ${project}`,
@@ -10974,7 +11207,7 @@ var News = class {
 
 // connect/tools.mjs
 import http3 from "node:http";
-import { createHash as createHash9, randomBytes as randomBytes15 } from "node:crypto";
+import { createHash as createHash9, randomBytes as randomBytes16 } from "node:crypto";
 var PATH = "/mcp";
 var BODY_LIMIT = 1024 * 1024;
 var SIGN_OF_LIFE = 15e3;
@@ -11013,7 +11246,7 @@ var ToolServer = class {
    */
   async open({ tools: tools2, call }) {
     const { port } = (await this.listen()).address();
-    const token = randomBytes15(32).toString("base64url");
+    const token = randomBytes16(32).toString("base64url");
     const key = keyOf(token);
     const door = { tools: tools2, call, calls: /* @__PURE__ */ new Map() };
     this.doors.set(key, door);
@@ -11071,7 +11304,7 @@ var ToolServer = class {
       return response.writeHead(202).end();
     }
     if (method === "tools/call") return this.answer(door, `${session} ${id}`, message, response);
-    if (method === "initialize") response.setHeader("mcp-session-id", randomBytes15(16).toString("hex"));
+    if (method === "initialize") response.setHeader("mcp-session-id", randomBytes16(16).toString("hex"));
     const result = this.say(door, method, params);
     return send(result ? { jsonrpc: "2.0", id, result } : failure(id, -32601, "Method not found"));
   }
@@ -11138,11 +11371,15 @@ var Toolbox = class {
     Object.assign(this, { parts, log: log2, server });
   }
   tools(entry2) {
-    return this.parts.flatMap((part) => part.tools(entry2));
+    return this.parts.flatMap((part) => this.of(part, entry2));
+  }
+  /** A helper has those of helpers.mjs for writing to the others and nothing else (`among`). */
+  of(part, entry2) {
+    return entry2.helps ? part.among?.(entry2) || [] : part.tools(entry2);
   }
   /** What a provider program needs to reach the tools, or null: without them a chat works as before. */
   door(entry2) {
-    return this.open(entry2, (name, input, gone2) => this.parts.find((part) => part.tools(entry2).some((tool) => tool.name === name)).call(entry2, name, input || {}, gone2));
+    return this.open(entry2, (name, input, gone2) => this.parts.find((part) => this.of(part, entry2).some((tool) => tool.name === name)).call(entry2, name, input || {}, gone2));
   }
   /** The same tools for a session that may use none of them (mend.mjs), or null. */
   shown(entry2) {
@@ -11176,7 +11413,7 @@ var UNLINKED_LIMIT = 60 * 6e4;
 var SILENCE = 30 * 6e4;
 var TOOLS_OF_CODEX = "search_web";
 var STOP_LIMIT = 15e3;
-var LAST_WORDS = 2e3;
+var LAST_WORDS2 = 2e3;
 var LISTED_QUESTION2 = 500;
 var NAMED_WORK = /* @__PURE__ */ new Set(["vm_write_file", "vm_edit_file", "vm_read_file", "vm_view_image", "vm_share_file", "web_search", "read_source", "delegate"]);
 var CAME = ["text", "aside", "tool", "wrote", "note"];
@@ -11194,8 +11431,8 @@ var Runs = class {
   }, onLimits = () => {
   }, onChange = () => {
   }, log: log2 = () => {
-  }, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused: refused6 = () => null, offers, limited, label, copies, send }) {
-    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile: profile2, commands, awake, onOutcome, onLimits, onChange, log: log2, warmFor, mayWarm, silence, slots, refused: refused6 });
+  }, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused: refused7 = () => null, offers, limited, label, copies, send }) {
+    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile: profile2, commands, awake, onOutcome, onLimits, onChange, log: log2, warmFor, mayWarm, silence, slots, refused: refused7 });
     this.running = /* @__PURE__ */ new Map();
     this.tasks = new Tasks({ store, running: this.running });
     this.news = new News({ store, running: this.running, send });
@@ -11306,7 +11543,7 @@ var Runs = class {
     return this.running.has(key) || full2 ? "busy" : null;
   }
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named: named2 = [], images = false, place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn, check = null, apart = false }) {
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named: named2 = [], images = false, place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn, check = null, apart = false, askedBy = "" }) {
     const now2 = (/* @__PURE__ */ new Date()).toISOString();
     let chat = this.store.get(chatId);
     const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
@@ -11357,6 +11594,8 @@ var Runs = class {
       agent_reasoning_truncated: false,
       // From the first moment on the disk: cut off again while it still waits in line, it is still the work of the one before.
       ...resume ? { resumed: true } : {},
+      // A helper that goes on: the page says whose words these are.
+      ...askedBy ? { asked_by: askedBy } : {},
       // Ends with the answer. If this program dies first, the next one tells consens that it is over.
       ...named2.length || images ? { named: true } : {},
       ...files.length ? { attachments: files.map(({ id: id2, name, mime, size: size3 }) => ({ name, mime, size: size3, id: id2 })) } : {}
@@ -11387,7 +11626,7 @@ var Runs = class {
       live.record(type, data);
       if (type === "activity") this.step(run2, data);
     } });
-    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place: place3, device, reads: [], at: parent ? parent.run.at : place3.path ? identityOf(place3.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], known: [], waits: /* @__PURE__ */ new Set(), helping: 0, named: named2, images, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
+    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place: place3, device, reads: [], at: parent ? parent.run.at : place3.path ? identityOf(place3.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: /* @__PURE__ */ new Set(), helping: 0, named: named2, images, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
     run2.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run2.holds = new Holds({
       signed: proofs,
@@ -11435,13 +11674,14 @@ var Runs = class {
   /**
    * Lets in whoever is next in line, as long as there is room. Questions on the
    * side need none. Helpers go first of the others: a task that has begun waits
-   * for them.
+   * for them. That holds for as many of an answer as it has without a wish; the
+   * others come behind what the person asked elsewhere.
    */
   next() {
     if (this.shut) return;
-    const line4 = [...this.running.values()].filter((run2) => run2.queued);
-    const place3 = (run2) => run2.side ? 0 : run2.parent ? 1 : 2;
-    for (const run2 of line4.sort((a, b) => place3(a) - place3(b))) {
+    const line5 = [...this.running.values()].filter((run2) => run2.queued);
+    const place3 = ({ side, parent }) => side ? 0 : !parent ? 2 : parent.one.own || parent.one.number <= MOST_HELPERS ? 1 : 3;
+    for (const run2 of line5.sort((a, b) => place3(a) - place3(b))) {
       if (!run2.queued || run2.parent?.run.paused) continue;
       const { active, busy } = this;
       if (run2.side) {
@@ -11513,8 +11753,8 @@ var Runs = class {
     try {
       const { turn, place: place3, parent } = run2;
       this.intact(run2);
-      const refused6 = parent ? "" : await this.parted(run2);
-      if (refused6 || run2.stopping || run2.over) return this.end(run2, { k: "failed", code: run2.stopping || refused6 || "interrupted" });
+      const refused7 = parent ? "" : await this.parted(run2);
+      if (refused7 || run2.stopping || run2.over) return this.end(run2, { k: "failed", code: run2.stopping || refused7 || "interrupted" });
       const folder = run2.side ? privateDir(this.store.path(run2.chat, "desk")) : parent && !parent.one.own ? parent.run.folder : this.folder(run2.chat);
       run2.folder = run2.side ? "" : folder;
       run2.lies = folder === place3.path ? run2.at : identityOf(folder);
@@ -11920,8 +12160,8 @@ var Runs = class {
       this.ready.delete(chatId);
     } else {
       this.closeWarm(chatId);
-      entry2 = { key, who, chat: chatId, home, provider, place: place3, folder: run2.folder, at: run2.at, lies: run2.lies, reading: reads2, used: extras.used, tmp: "", session: null, door: null };
-      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run2.parent || run2.side ? null : this.toolbox.door(entry2)]);
+      entry2 = { key, who, chat: chatId, home, provider, place: place3, folder: run2.folder, at: run2.at, lies: run2.lies, reading: reads2, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run2.parent) };
+      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run2.side || run2.parent && !this.helpers.linked(run2) ? null : this.toolbox.door(entry2)]);
       entry2.door = door;
       if (run2.stopping || run2.over) {
         door?.close();
@@ -11935,7 +12175,7 @@ var Runs = class {
         throw error;
       }
       const profile2 = { ...rest, ...may ? { memory } : {}, ...run2.timezone ? { timezone: run2.timezone } : {} };
-      const tmp = privateDir(path25.join(this.tmp(), randomBytes16(2).toString("hex")));
+      const tmp = privateDir(path25.join(this.tmp(), randomBytes17(2).toString("hex")));
       entry2.tmp = tmp;
       entry2.memory = Boolean(profile2.memory) || Boolean(known3 && this.recalls(provider, known3));
       const { skills, servers } = this.extras.ready(extras, { provider, workspace: folder });
@@ -11965,7 +12205,7 @@ var Runs = class {
           copies: run2.reads.length > 0,
           skills,
           provider,
-          browser: Boolean(door && this.looks?.there)
+          browser: Boolean(door && !run2.parent && this.looks?.there)
         })
       };
       const opening = this.drivers[provider].open({
@@ -12015,7 +12255,8 @@ var Runs = class {
     const question = [followUp(last, (known3?.seen || 0) >= turn.position - 1), asked].filter(Boolean).join("\n\n");
     const undone = words5 ? "" : this.undo.news(chatId, known3?.seen || 0);
     const moved = words5 || run2.side || run2.parent ? "" : this.projects.news(chatId, known3);
-    const notes = `${namedNote(run2.named)}${picturesNote(run2.images)}${moved && `
+    const helped = run2.parent ? entry2.door ? this.helpers.together.roster(run2) : "" : run2.side || run2.several ? "" : this.helpers.standingWish(run2);
+    const notes = `${helped}${namedNote(run2.named)}${picturesNote(run2.images)}${moved && `
 
 ${moved}`}${undone && `
 
@@ -12032,12 +12273,14 @@ ${run2.missing.note}` : ""}`;
       if (this.ofPlan(run2, event) || this.shut) return;
       if (event.k === "session") this.began(chatId, provider, event.id, folder);
       if (run2.over || event.k === "session") return;
+      const note = event.k === "note" ? this.delivered(run2, event.id) : null;
+      if (note?.app) return;
       this.after?.heard(run2, event);
       if (CAME.includes(event.k)) run2.came = true;
       if (event.k === "wrote") return;
       const works = !["status", "unstarted"].includes(event.k);
       if (works) this.underWay(run2);
-      run2.writer.handle(event.k === "note" ? { ...event, from_agent: this.delivered(run2, event.id) } : event);
+      run2.writer.handle(note ? { ...event, ...note.from ? { text: note.from.text, from_helper: note.from.title } : {}, from_agent: note.fromAgent === true } : event);
       if (works) this.passOnEarly(run2);
     }, { attachments: attached, begin: async () => {
       await this.gate.settled(provider);
@@ -12131,7 +12374,7 @@ ${run2.missing.note}` : ""}`;
       if (bytes === "large") kept.push(name);
       if (!Buffer.isBuffer(bytes)) continue;
       const file = {
-        id: randomBytes16(16).toString("hex"),
+        id: randomBytes17(16).toString("hex"),
         name: path25.basename(name),
         title: "",
         mime: typeOf(name),
@@ -12369,7 +12612,7 @@ ${keptFiles(kept, path25.basename(folder), this.known.value.language)}`);
     if (!this.leaving.size) return;
     let timer;
     const late = new Promise((resolve) => {
-      timer = setTimeout(resolve, LAST_WORDS);
+      timer = setTimeout(resolve, LAST_WORDS2);
     });
     await Promise.race([Promise.all(this.leaving), late]);
     clearTimeout(timer);
@@ -12422,8 +12665,9 @@ ${keptFiles(kept, path25.basename(folder), this.known.value.language)}`);
    * read, or it stands in the turn as `unread_notes`, also after a crash. On
    * false the page still has it.
    */
-  async note(chatId, request, { id, text: text4, fromAgent = false }) {
+  async note(chatId, request, { id, text: text4, fromAgent = false, from = null }) {
     const run2 = this.running.get(chatId);
+    if (!fromAgent && run2?.request !== request) return this.helpers.heard(chatId, request, { id, text: text4 });
     if (!run2 || run2.request !== request || run2.stopping) return false;
     if (run2.several) return this.several.note(run2, id, text4);
     if (run2.apart) return false;
@@ -12436,9 +12680,9 @@ ${keptFiles(kept, path25.basename(folder), this.known.value.language)}`);
         else delete run2.turn.unread_notes;
         return false;
       }
-      run2.notes.set(id, { text: text4, read: false, early: true, fromAgent, sent: Promise.resolve(true) });
+      run2.notes.set(id, { text: text4, read: false, early: true, fromAgent, from, sent: Promise.resolve(true) });
     } else if (!run2.notes.has(id)) {
-      const note = { text: text4, read: false, fromAgent };
+      const note = { text: text4, read: false, fromAgent, from };
       run2.notes.set(id, note);
       note.sent = run2.session.note(id, text4).catch(() => false).then((sent) => {
         if (sent) this.given(run2, note);
@@ -12450,6 +12694,12 @@ ${keptFiles(kept, path25.basename(folder), this.known.value.language)}`);
       });
     }
     return run2.notes.get(id).sent;
+  }
+  /** Something the model should know between its steps, from this program itself. A waiting for helpers goes on, for it is no reason to end it. */
+  tell(run2, text4) {
+    const id = randomBytes17(6).toString("hex");
+    if (!run2.session || run2.paused) return;
+    run2.notes.set(id, { text: text4, read: false, app: true, fromAgent: true, woke: true, sent: run2.session.note(id, text4).catch(() => false) });
   }
   passOnEarly(run2) {
     for (const [id, note] of run2.notes) {
@@ -12487,6 +12737,7 @@ ${keptFiles(kept, path25.basename(folder), this.known.value.language)}`);
   async withdraw(chatId, request, id) {
     const run2 = this.running.get(chatId);
     const note = run2?.request === request ? run2.notes.get(id) : null;
+    if (this.helpers.of(chatId)?.one.mail.has(id)) return false;
     if (!note) return this.leftOver(chatId, request, id);
     if (note.fromAgent) return false;
     note.withdrawing ||= this.taking(run2, id, note).finally(() => {
@@ -12521,13 +12772,13 @@ ${keptFiles(kept, path25.basename(folder), this.known.value.language)}`);
     }
     return true;
   }
-  /** Returns whether the agent wrote it, which is so only in a helper's chat. */
+  /** Returns what is known of the note, such as that the agent wrote it, which is so only in a helper's chat. */
   delivered(run2, id) {
     const note = run2.notes.get(id);
     if (note) note.read = true;
     this.drop(run2.turn, id);
     if (run2.parent?.one.own) this.several.read(run2.parent.run, id);
-    return note?.fromAgent === true;
+    return note || {};
   }
   knowsNote(chatId, request, id) {
     return this.running.get(chatId)?.request === request && this.running.get(chatId).notes.has(id);
@@ -12694,8 +12945,8 @@ var Reviews = class {
   /** What was taken away while a check is at consens stays so for it, also when it is given back before the result comes. */
   enforce() {
     for (const sent of this.away.values()) {
-      const refused6 = !sent.stopped && this.runs.gate.refused(sent);
-      if (refused6) sent.stopped = whyNot(refused6.code);
+      const refused7 = !sent.stopped && this.runs.gate.refused(sent);
+      if (refused7) sent.stopped = whyNot(refused7.code);
     }
   }
   /** The end of a check at consens: what was found, or why there is nothing. Null when it is not one of this answer. Unless it is `heeded`, what was found is only shown (api.mjs). */
@@ -12822,7 +13073,7 @@ var Reviews = class {
   /** The program of a reviewer: it can touch nothing, and with `close()` its folder goes too. */
   async reader(chat, { provider, model, effort }, instructions2, once = false) {
     const { runs: runs4 } = this;
-    const folder = path26.join(runs4.tmp(), randomBytes17(2).toString("hex"));
+    const folder = path26.join(runs4.tmp(), randomBytes18(2).toString("hex"));
     let left;
     const gone2 = new Promise((resolve) => {
       left = resolve;
@@ -12975,11 +13226,11 @@ function lineDiff(before, after, { exact = false } = {}) {
     endA -= 1;
     endB -= 1;
   }
-  const same5 = (lines2) => lines2.map((line4) => [" ", line4]);
+  const same5 = (lines2) => lines2.map((line5) => [" ", line5]);
   const between = middle(a.slice(start2, endA), b.slice(start2, endB), exact, { work: WORK });
   return between && [...same5(a.slice(0, start2)), ...between, ...same5(a.slice(endA))];
 }
-var replaced2 = (a, b) => [...a.map((line4) => ["-", line4]), ...b.map((line4) => ["+", line4])];
+var replaced2 = (a, b) => [...a.map((line5) => ["-", line5]), ...b.map((line5) => ["+", line5])];
 function middle(a, b, exact, left) {
   if (!a.length || !b.length) return replaced2(a, b);
   const found = shortest2(a, b, left);
@@ -12989,7 +13240,7 @@ function middle(a, b, exact, left) {
   const lines2 = [];
   let [i, j] = [0, 0];
   for (const [x, y] of [...cuts, [a.length, b.length]]) {
-    for (const line4 of middle(a.slice(i, x), b.slice(j, y), false, left)) lines2.push(line4);
+    for (const line5 of middle(a.slice(i, x), b.slice(j, y), false, left)) lines2.push(line5);
     if (x < a.length) lines2.push([" ", b[y]]);
     [i, j] = [x + 1, y + 1];
   }
@@ -13080,7 +13331,7 @@ function shortened(text4, limit) {
 [… ${text4.length - limit} characters left out …]
 ${text4.slice(head - limit).toWellFormed()}`;
 }
-var signed = ([sign, line4]) => sign === "@" ? `@@ line ${line4.split(" ")[1]}` : sign + line4;
+var signed = ([sign, line5]) => sign === "@" ? `@@ line ${line5.split(" ")[1]}` : sign + line5;
 function changedLines({ was, text: text4, hunks }) {
   if (hunks) return hunks.flatMap(({ start: start2, marked }) => [`@@ line ${start2}`, ...marked]).join("\n");
   if (text4 === null) return "";
@@ -13088,7 +13339,7 @@ function changedLines({ was, text: text4, hunks }) {
     const lines2 = typeof was === "string" && was.length + text4.length < WHOLE_FILE ? lineDiff(was, text4, { exact: true }) : null;
     return lines2 ? places(lines2, ENTRY_CHARS * 2).lines.map(signed).join("\n") : TOO_MUCH;
   }
-  return text4.slice(0, WHOLE_FILE).split(/\r?\n/).map((line4) => `+${line4}`).join("\n");
+  return text4.slice(0, WHOLE_FILE).split(/\r?\n/).map((line5) => `+${line5}`).join("\n");
 }
 var plain3 = (text4) => String(text4).replace(/\s+/g, " ").trim().toLowerCase();
 var says = (text4, words5) => Boolean(text4) && Boolean(plain3(words5)) && plain3(text4).includes(plain3(words5));
@@ -13668,8 +13919,12 @@ var Checks = class {
     else if (!run2.parent.one.own && ["tool", "wrote"].includes(event.k)) this.note(run2.parent.run, { ...event, helper: run2.parent.one.number });
   }
   /** A helper began or is over: what it was told, and what came back from it. */
-  helped(run2, { number, helper: { title }, label, wanted: { task }, text: text4, reason }) {
-    this.note(run2, { k: "helper", helper: number, title, label, ...text4 ? { text: text4 } : reason ? { reason } : { task } });
+  helped(run2, { number, helper: { title }, label, wanted: { task }, text: text4, reason, askedBy }) {
+    this.note(run2, { k: "helper", helper: number, title, label, ...text4 ? { text: text4 } : reason ? { reason } : { task: askedBy === "user" ? `The person wrote to it: ${task}` : task } });
+  }
+  /** One helper told another something. */
+  passed(run2, { from: { number, helper: { title }, label }, to, text: text4 }) {
+    this.note(run2, { k: "helper", helper: number, title, label, task: `It wrote to helper ${to.number} (${to.helper.title}): ${text4}` });
   }
   note(run2, event) {
     const { check } = run2;
@@ -14103,6 +14358,7 @@ var Api = class {
         created_at: running.created_at,
         attachments: publicTurn(running).attachments || [],
         agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids, project: running.agent_settings.project, ...running.agent_settings.several ? { several: running.agent_settings.several } : {} },
+        ...running.asked_by ? { asked_by: running.asked_by } : {},
         hold: this.runs.running.get(id)?.holds?.hold || null
       } : null
     });
@@ -14514,15 +14770,15 @@ var Api = class {
   async note(asked, id, request) {
     const { json: body } = asked;
     const text4 = typeof body.text === "string" ? body.text.trim() : "";
-    const note = body.note_id === void 0 ? randomBytes18(6).toString("hex") : body.note_id;
+    const note = body.note_id === void 0 ? randomBytes19(6).toString("hex") : body.note_id;
     if (!text4) return refuse(422, "invalid_request", "Write a message first.");
     if (!REQUEST.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse(422, "invalid_request");
     if (text4.length > NOTE_CHARS5) return refuse(413, "too_large");
     const gone2 = () => refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
     if (this.takenBack.has(`${id} ${request} ${note}`)) return gone2();
     if (this.runs.running.get(id)?.provider === "consens") return refuse(409, "not_possible", "This helper cannot be told anything while it is at work.");
-    if (this.runs.running.get(id)?.notes.size >= NOTES && !this.runs.knowsNote(id, request, note)) return gone2();
-    const run2 = this.runs.of(id).find((one) => one.request === request);
+    if ([...this.runs.running.get(id)?.notes.values() || []].filter(({ fromAgent }) => !fromAgent).length >= NOTES && !this.runs.knowsNote(id, request, note)) return gone2();
+    const run2 = this.runs.of(id).find((one) => one.request === request) || this.runs.helpers.of(id)?.run;
     const owner = this.runs.owner(id);
     if (run2 && !this.access.enter(asked, { access: run2.place.access, always: keyed(owner) }).signed) this.runs.unsigned(id);
     if (await this.runs.note(id, request, { id: note, text: text4 })) {
@@ -14823,11 +15079,11 @@ var browserArgs = (profile2) => [
 async function memoryOf(pids, { platform = process.platform, execute = run } = {}) {
   if (platform === "win32") {
     const { stdout: stdout2 } = await execute(system("tasklist"), ["/FO", "CSV", "/NH"], { timeout: 5e3 });
-    const rows = stdout2.split(/\r?\n/).map((line4) => line4.split('","')).filter((row) => pids.includes(Number(row[1])));
+    const rows = stdout2.split(/\r?\n/).map((line5) => line5.split('","')).filter((row) => pids.includes(Number(row[1])));
     return rows.map((row) => Number(row[4].replace(/\D/g, "")) * 1024);
   }
   const { stdout } = await execute("/bin/ps", ["-o", "rss=", "-p", pids.join(",")], { timeout: 5e3 });
-  return stdout.split("\n").map((line4) => Number(line4) * 1024).filter(Boolean);
+  return stdout.split("\n").map((line5) => Number(line5) * 1024).filter(Boolean);
 }
 var failed = (code, message = code) => Object.assign(new Error(message), { code });
 var started = (command2, args) => process.platform === "linux" ? ["/bin/sh", ["-c", '{ echo 0 > /proc/self/coredump_filter; } 2>/dev/null; exec "$0" "$@"', command2, ...args]] : [command2, args];
@@ -15066,8 +15322,8 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 import fs27 from "node:fs";
 import path30 from "node:path";
 var RULES_BYTES2 = 256 * 1024;
-function rule(line4) {
-  let text4 = line4.replace(/\r$/, "").replace(/(?<!\\) +$/, "");
+function rule(line5) {
+  let text4 = line5.replace(/\r$/, "").replace(/(?<!\\) +$/, "");
   if (!text4 || text4.startsWith("#")) return null;
   const again = text4.startsWith("!");
   if (again) text4 = text4.slice(1);
@@ -15151,7 +15407,7 @@ function ignoredIn(folder, home) {
 import fs28 from "node:fs";
 import path31 from "node:path";
 import { execFile } from "node:child_process";
-import { createHash as createHash10, randomBytes as randomBytes19 } from "node:crypto";
+import { createHash as createHash10, randomBytes as randomBytes20 } from "node:crypto";
 import { promisify } from "node:util";
 var MAX_FILES = 4e4;
 var AT_ONCE2 = 64;
@@ -15403,7 +15659,7 @@ var Copies = class {
     if (`${root}${path31.sep}`.startsWith(source + path31.sep)) throw problem2("project_large");
     const files = await look2(source);
     on();
-    const id = randomBytes19(8).toString("hex");
+    const id = randomBytes20(8).toString("hex");
     privateDir(this.path(id));
     const folder = createWorkspace(this.files, title);
     const copy2 = { id, project: source, at: at2, folder, made: identityOf(folder), large: {}, marks: {}, handled: {} };
@@ -15514,7 +15770,7 @@ var Copies = class {
       for (let got, at2 = 0; (got = (await readPart(handle, part, 0, part.length, at2)).bytesRead) > 0 && markOf(fs28.fstatSync(handle)) === mark2; at2 += got) hash3.update(part.subarray(0, got));
       if (markOf(fs28.fstatSync(handle)) !== mark2) throw new Error("changed");
     } catch {
-      return randomBytes19(16).toString("hex");
+      return randomBytes20(16).toString("hex");
     } finally {
       if (handle !== void 0) fs28.closeSync(handle);
     }
@@ -15754,7 +16010,7 @@ var Copies = class {
     const { folder, logs = {} } = this.get(id);
     return Object.entries(logs).reduce((sum, [name, since]) => {
       const said3 = readPlain(folder, native3(`${name}/logs/HEAD`), MAX_TEXT)?.bytes;
-      return sum + (said3 ? said3.subarray(since).toString("utf8").split("\n").filter((line4) => /\tcommit\b/.test(line4)).length : 0);
+      return sum + (said3 ? said3.subarray(since).toString("utf8").split("\n").filter((line5) => /\tcommit\b/.test(line5)).length : 0);
     }, 0);
   }
   /** What would be gone with the copy because the project never got it: how many files, and whether its repositories have something new. */
@@ -16228,7 +16484,7 @@ import { createHash as createHash13 } from "node:crypto";
 // connect/skills.mjs
 import fs30 from "node:fs";
 import path33 from "node:path";
-import { createHash as createHash12, randomBytes as randomBytes20 } from "node:crypto";
+import { createHash as createHash12, randomBytes as randomBytes21 } from "node:crypto";
 var MOST_FILES2 = 2e3;
 var MOST_BYTES2 = 50 * 1024 * 1024;
 var MOST_DEPTH = 12;
@@ -16282,12 +16538,12 @@ function frontmatter(text4) {
   const [, head] = /^\ufeff?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)/s.exec(text4) || [];
   const found = {};
   let key = "";
-  for (const line4 of (head || "").split(/\r?\n/)) {
-    const [, name, value] = /^([A-Za-z][\w-]*):(?:[ \t]+(.*))?$/.exec(line4) || [];
+  for (const line5 of (head || "").split(/\r?\n/)) {
+    const [, name, value] = /^([A-Za-z][\w-]*):(?:[ \t]+(.*))?$/.exec(line5) || [];
     if (name) {
       key = name;
       found[key] = /^[|>][+-]?\d?$/.test((value || "").trim()) ? "" : (value || "").trim();
-    } else if (key && /^[ \t]+\S/.test(line4)) found[key] = `${found[key]} ${line4.trim()}`.trim();
+    } else if (key && /^[ \t]+\S/.test(line5)) found[key] = `${found[key]} ${line5.trim()}`.trim();
   }
   for (const [name, value] of Object.entries(found)) {
     const [, single2, double] = /^(?:'(.*)'|"(.*)")$/s.exec(value) || [];
@@ -16335,7 +16591,7 @@ function keepSkill({ name, dir, within: within3, print: print2 }, root) {
     }
   };
   if (good(copy2)) return copy2;
-  const fresh = path33.join(privateDir(root), `.${randomBytes20(6).toString("hex")}`);
+  const fresh = path33.join(privateDir(root), `.${randomBytes21(6).toString("hex")}`);
   try {
     for (const one of filesOf(dir, within3)) {
       const file = path33.join(fresh, name, one.name);
@@ -16690,8 +16946,8 @@ var FORMS = {
 };
 var wellFormed = (message) => isText2(message.t) && (!Object.hasOwn(FORMS, message.t) || FORMS[message.t](message));
 var Exchange = class {
-  constructor(line4, id, route, request) {
-    Object.assign(this, { line: line4, id, route, request, socket: line4.socket });
+  constructor(line5, id, route, request) {
+    Object.assign(this, { line: line5, id, route, request, socket: line5.socket });
     this.credit = 0;
     this.body = [];
     this.received = 0;
@@ -17101,7 +17357,7 @@ var LiveRuns = class {
 
 // connect/looks.mjs
 import net4 from "node:net";
-import { randomBytes as randomBytes21 } from "node:crypto";
+import { randomBytes as randomBytes22 } from "node:crypto";
 
 // connect/outline.mjs
 var NAME6 = 200;
@@ -17110,17 +17366,17 @@ var LEFT_OUT2 = /* @__PURE__ */ new Set(["InlineTextBox", "LineBreak", "ListMark
 var USED = /* @__PURE__ */ new Set(["button", "link", "textbox", "searchbox", "combobox", "ComboBoxSelect", "listbox", "option", "checkbox", "radio", "switch", "slider", "spinbutton", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "treeitem", "DisclosureTriangle", "Date", "DateTime", "InputTime", "ColorWell", "PopUpButton", "Canvas", "Video", "Audio", "PdfRoot"]);
 var WORDS4 = { ComboBoxSelect: "select", MenuListOption: "option", DisclosureTriangle: "button", PopUpButton: "button", Canvas: "canvas", Video: "video", Audio: "audio", Iframe: "frame", Date: "date field", DateTime: "date and time field", InputTime: "time field", ColorWell: "color field", SvgRoot: "image", DescriptionList: "list", ImageMap: "image" };
 var STATES = ["disabled", "checked", "expanded", "selected", "pressed", "required", "invalid", "focused", "readonly"];
-var line3 = (text4, limit = NAME6) => {
+var line4 = (text4, limit = NAME6) => {
   const flat = String(text4 ?? "").replace(/\s+/g, " ").trim();
   return flat.length > limit ? `${flat.slice(0, limit - 1).toWellFormed()}…` : flat;
 };
-var quoted3 = (text4) => JSON.stringify(line3(text4));
+var quoted3 = (text4) => JSON.stringify(line4(text4));
 function shortUrl(url, base) {
   try {
     const to = new URL(url);
-    return line3(to.origin === new URL(base).origin ? to.pathname + to.search + to.hash : url, 160);
+    return line4(to.origin === new URL(base).origin ? to.pathname + to.search + to.hash : url, 160);
   } catch {
-    return line3(url, 160);
+    return line4(url, 160);
   }
 }
 function states(properties, focusedToo) {
@@ -17149,7 +17405,7 @@ function outline({ frame: frame2, inside: inside3, mark: mark2 }) {
         children(depth2, above2);
         return;
       }
-      const name = line3(node.name?.value);
+      const name = line4(node.name?.value);
       const properties = node.properties || [];
       const can = USED.has(role) || !["RootWebArea", "WebArea", "Iframe", "MenuListOption"].includes(role) && properties.some((one) => one.name === "focusable" && one.value?.value);
       if (role === "StaticText") {
@@ -17250,12 +17506,12 @@ var Way = class extends Guard {
         socket.destroy();
         return;
       }
-      const line4 = this.dial({ host: open3[0].address, port });
-      line4.on("error", () => socket.destroy());
-      line4.once("close", () => socket.end());
-      socket.once("close", () => line4.destroy());
-      line4.write(said3);
-      line4.pipe(socket).pipe(line4);
+      const line5 = this.dial({ host: open3[0].address, port });
+      line5.on("error", () => socket.destroy());
+      line5.once("close", () => socket.end());
+      socket.once("close", () => line5.destroy());
+      line5.write(said3);
+      line5.pipe(socket).pipe(line5);
     };
     socket.on("data", hear);
     socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
@@ -17282,19 +17538,19 @@ var Way = class extends Guard {
     if (!address3) return refuse2(502);
     const { host, pathname, search } = new URL(request.url);
     const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => !HOP.includes(name)));
-    const line4 = http4.request({ method: request.method, host: address3, port, path: pathname + search, headers: { ...headers, host }, createConnection: () => this.dial({ host: address3, port }) });
-    line4.once("response", (answer) => {
+    const line5 = http4.request({ method: request.method, host: address3, port, path: pathname + search, headers: { ...headers, host }, createConnection: () => this.dial({ host: address3, port }) });
+    line5.once("response", (answer) => {
       const { "keep-alive": _keep, connection: _connection, "transfer-encoding": _coding, ...kept } = answer.headers;
       response.writeHead(answer.statusCode, answer.statusMessage, kept);
       answer.pipe(response);
       answer.on("error", () => response.destroy());
     });
-    line4.on("error", () => {
+    line5.on("error", () => {
       if (response.headersSent) response.destroy();
       else refuse2(502);
     });
-    response.once("close", () => line4.destroy());
-    return request.pipe(line4);
+    response.once("close", () => line5.destroy());
+    return request.pipe(line5);
   }
   async close() {
     const server = await this.opened?.catch(() => null);
@@ -18034,7 +18290,7 @@ var NOTES_CHARS = 5e3;
 var KEPT_CHARS = 2e3;
 var MOST_ASKED = 5;
 var MOST_PICTURES = 60;
-var refused4 = (reason) => ({ parts: [reason], failed: true });
+var refused5 = (reason) => ({ parts: [reason], failed: true });
 var REASONS3 = {
   no_browser: "There is no browser on this computer that could show the page. It takes an installed Google Chrome, Microsoft Edge, Brave or Chromium.",
   no_memory: "This computer has too little free memory for a browser right now.",
@@ -18068,7 +18324,7 @@ function onTheWeb(address3) {
     return false;
   }
 }
-var nameIn = (line4) => /"((?:[^"\\]|\\.)*)"/.exec(line4)?.[1] || "";
+var nameIn = (line5) => /"((?:[^"\\]|\\.)*)"/.exec(line5)?.[1] || "";
 var Looks = class {
   constructor(runs4, running, browser, { idle = IDLE, comesUp = COMES_UP, proxied = ownProxy(), make = (options2) => new Page(options2) } = {}) {
     Object.assign(this, { runs: runs4, running, browser, idle, comesUp, proxied, make });
@@ -18116,19 +18372,19 @@ var Looks = class {
   }
   async call(entry2, name, input, gone2) {
     const run2 = [...this.runs.running.values()].find((one) => one.entry === entry2);
-    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused4("No answer is running in this chat.");
+    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused5("No answer is running in this chat.");
     const acts = name === "act_on_page";
-    const { steps = [], line: line4 = 1 } = input;
-    if (acts && (!Array.isArray(steps) || !steps.length || steps.length > MOST_STEPS || !steps.every((step) => step && typeof step === "object"))) return refused4(`\`steps\` must be a list of 1 to ${MOST_STEPS} steps.`);
+    const { steps = [], line: line5 = 1 } = input;
+    if (acts && (!Array.isArray(steps) || !steps.length || steps.length > MOST_STEPS || !steps.every((step) => step && typeof step === "object"))) return refused5(`\`steps\` must be a list of 1 to ${MOST_STEPS} steps.`);
     this.runs.underWay(run2);
     run2.came = true;
     const seat = run2.seat ||= { calls: 0, pictures: 0, asked: 0, page: null, address: "", lines: [], line: Promise.resolve() };
-    const turn = seat.line.then(() => this.turn(run2, seat, { acts, steps: acts ? steps : [], from: Number.isInteger(line4) && line4 > 0 ? line4 : 1 }, gone2));
+    const turn = seat.line.then(() => this.turn(run2, seat, { acts, steps: acts ? steps : [], from: Number.isInteger(line5) && line5 > 0 ? line5 : 1 }, gone2));
     seat.line = turn.catch(() => {
     });
     let leave;
     const left = new Promise((resolve) => {
-      leave = () => resolve(refused4("This was cut off."));
+      leave = () => resolve(refused5("This was cut off."));
       gone2.addEventListener("abort", leave, { once: true });
     });
     try {
@@ -18138,7 +18394,7 @@ var Looks = class {
     }
   }
   async turn(run2, seat, wanted2, gone2) {
-    if (run2.over || gone2.aborted) return refused4("No answer is running in this chat.");
+    if (run2.over || gone2.aborted) return refused5("No answer is running in this chat.");
     clearTimeout(seat.timer);
     seat.left = new Promise((resolve) => {
       gone2.addEventListener("abort", resolve, { once: true });
@@ -18166,7 +18422,7 @@ var Looks = class {
       if (seat.page?.ended) await this.leave(run2);
       show("failed", { ...code ? { reason: code } : {} });
       if (!code && !error.told) this.runs.log("look_failed", { error: error.code || error.name });
-      return refused4(code ? REASONS3[code] : error.told ? error.message : "The page could not be shown: an error in the program on this computer.");
+      return refused5(code ? REASONS3[code] : error.told ? error.message : "The page could not be shown: an error in the program on this computer.");
     } finally {
       if (!run2.over && !gone2.aborted) {
         seat.timer = setTimeout(() => this.leave(run2), this.idle);
@@ -18177,10 +18433,10 @@ var Looks = class {
   /** What the line in the chat says of a call. Never what was typed. */
   words({ lines: lines2 }, steps) {
     if (!steps.length) return { action: "look" };
-    const doing = steps.length > 1 ? steps.filter((step) => !SEEING.has(step.do)) : steps;
-    if (doing.length !== 1) return { action: doing.length ? "use" : "look" };
-    const [{ do: action, ref, key, address: address3, width, height }] = doing;
-    const target = ref ? nameIn(lines2.find((line4) => line4.includes(`[${ref}]`)) || "") : { key, open: onTheWeb(address3) ? "" : address3, size: width && height && `${width} × ${height}` }[action];
+    const doing2 = steps.length > 1 ? steps.filter((step) => !SEEING.has(step.do)) : steps;
+    if (doing2.length !== 1) return { action: doing2.length ? "use" : "look" };
+    const [{ do: action, ref, key, address: address3, width, height }] = doing2;
+    const target = ref ? nameIn(lines2.find((line5) => line5.includes(`[${ref}]`)) || "") : { key, open: onTheWeb(address3) ? "" : address3, size: width && height && `${width} × ${height}` }[action];
     return { action: DO[action] ? action : "use", ...typeof target === "string" && target ? { target: target.slice(0, 100).toWellFormed() } : {} };
   }
   async see(run2, seat, { acts, steps, from }, gone2) {
@@ -18244,8 +18500,8 @@ var Looks = class {
     let room = NOTES_CHARS;
     for (const [kind, head] of Object.entries(HEADS)) {
       const own2 = notes.filter((one) => one.kind === kind).map(({ text: text4, times }) => `- ${text4}${times > 1 ? ` (${times} times)` : ""}`);
-      const fit = own2.filter((line4) => {
-        room -= line4.length;
+      const fit = own2.filter((line5) => {
+        room -= line5.length;
         return room > 0;
       });
       const missing3 = own2.length - fit.length + (left[kind] || 0);
@@ -18256,10 +18512,10 @@ var Looks = class {
       const { lines: lines2 } = seen;
       const shown = [];
       let chars = 0;
-      for (const line4 of lines2.slice(from - 1)) {
-        chars += line4.length + 1;
+      for (const line5 of lines2.slice(from - 1)) {
+        chars += line5.length + 1;
         if (chars > PAGE_CHARS) break;
-        shown.push(line4);
+        shown.push(line5);
       }
       const last = from - 1 + shown.length;
       const part = from > 1 || last < lines2.length ? ` (lines ${from} to ${last} of ${lines2.length})` : "";
@@ -18273,7 +18529,7 @@ ${shown.join("\n")}` : lines2.length ? `The page's text has ${lines2.length} lin
     if (run2.over || seat.pictures >= MOST_PICTURES) return null;
     const bytes = Buffer.from(data, "base64");
     const file = {
-      id: randomBytes21(16).toString("hex"),
+      id: randomBytes22(16).toString("hex"),
       name: "page.jpg",
       title,
       mime: "image/jpeg",
@@ -18776,7 +19032,7 @@ import net5 from "node:net";
 import os17 from "node:os";
 import path38 from "node:path";
 import { EventEmitter } from "node:events";
-import { randomBytes as randomBytes22 } from "node:crypto";
+import { randomBytes as randomBytes23 } from "node:crypto";
 import { spawn as spawn5 } from "node:child_process";
 import { StringDecoder as StringDecoder2 } from "node:string_decoder";
 import { stripVTControlCharacters } from "node:util";
@@ -18789,7 +19045,7 @@ var SHELL = ["-NoProfile", "-NonInteractive", "-Command"];
 var CIM = "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} 0 {2}' -f $_.ProcessId, $_.ParentProcessId, [math]::Round($_.WorkingSetSize / 1024) }";
 async function processes({ platform = process.platform, execute = run } = {}) {
   const { stdout } = platform === "win32" ? await execute(POWERSHELL, [...SHELL, CIM], { timeout: 4 * LOOK2 }) : await execute("/bin/ps", ["-axo", "pid=,ppid=,pgid=,rss="], { timeout: LOOK2 });
-  return stdout.split("\n").map((line4) => line4.trim().split(/\s+/).map(Number)).filter((row) => row.length === 4 && row.every(Number.isFinite)).map(([pid, parent, group, kb]) => ({ pid, parent, group, kb }));
+  return stdout.split("\n").map((line5) => line5.trim().split(/\s+/).map(Number)).filter((row) => row.length === 4 && row.every(Number.isFinite)).map(([pid, parent, group, kb]) => ({ pid, parent, group, kb }));
 }
 function treeOf(rows, root) {
   if (!rows.some(({ pid }) => pid === root)) return [];
@@ -18815,14 +19071,14 @@ function readLsof(text4) {
   const found = [];
   let pid = 0;
   let v62 = false;
-  for (const line4 of text4.split("\n")) {
-    if (line4[0] === "p") pid = Number(line4.slice(1));
-    else if (line4[0] === "t") v62 = line4 === "tIPv6";
-    else if (line4[0] === "n") found.push(place2(pid, line4.slice(1), v62));
+  for (const line5 of text4.split("\n")) {
+    if (line5[0] === "p") pid = Number(line5.slice(1));
+    else if (line5[0] === "t") v62 = line5 === "tIPv6";
+    else if (line5[0] === "n") found.push(place2(pid, line5.slice(1), v62));
   }
   return found.filter(Boolean);
 }
-var readNetstat = (text4) => text4.split("\n").map((line4) => /^\s*TCP\s+(\S+)\s+(?:0\.0\.0\.0|\[::\]):0\s+\S+\s+(\d+)\s*$/.exec(line4)).filter(Boolean).map(([, address3, pid]) => place2(Number(pid), address3)).filter(Boolean);
+var readNetstat = (text4) => text4.split("\n").map((line5) => /^\s*TCP\s+(\S+)\s+(?:0\.0\.0\.0|\[::\]):0\s+\S+\s+(\d+)\s*$/.exec(line5)).filter(Boolean).map(([, address3, pid]) => place2(Number(pid), address3)).filter(Boolean);
 var words4 = (hex) => hex.match(/.{8}/g).map((word2) => word2.match(/../g).reverse().join(""));
 var v4 = (hex) => words4(hex)[0].match(/../g).map((byte) => parseInt(byte, 16)).join(".");
 function v6(hex) {
@@ -18840,8 +19096,8 @@ function readProc(pids, root = "/proc") {
       text4 = fs35.readFileSync(path37.join(root, "net", name), "utf8");
     } catch {
     }
-    for (const line4 of text4.split("\n").slice(1)) {
-      const [, local, , state, , , , , , inode] = line4.trim().split(/\s+/);
+    for (const line5 of text4.split("\n").slice(1)) {
+      const [, local, , state, , , , , , inode] = line5.trim().split(/\s+/);
       if (state !== "0A") continue;
       const [address3, port] = local.split(":");
       open3.set(inode, { text: `${name === "tcp" ? v4(address3) : `[${v6(address3)}]`}:${parseInt(port, 16)}`, six: name === "tcp6" });
@@ -18908,7 +19164,7 @@ var freePort = () => new Promise((resolve, reject) => {
 var unended = ({ state }) => state !== "ended";
 async function shellPath({ env = process.env, platform = process.platform, home = os17.homedir(), execute = run } = {}) {
   if (platform === "win32") return env.PATH || env.Path || "";
-  const mark2 = randomBytes22(6).toString("hex");
+  const mark2 = randomBytes23(6).toString("hex");
   const { stdout } = await execute(env.SHELL || "/bin/sh", ["-ilc", `echo ${mark2}; printenv PATH; echo ${mark2}`], { env: childEnv(env), cwd: home, timeout: PATH_WAIT });
   const found = stdout.split(mark2)[1]?.trim() || env.PATH || "";
   return [.../* @__PURE__ */ new Set([...found.split(":"), path38.join(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].filter((dir) => path38.isAbsolute(dir)).join(":");
@@ -18968,9 +19224,9 @@ var Running2 = class extends EventEmitter {
    * be looked at. `access`, `place`, `device`, `at` and `lies` are the right it
    * began with (runs.mjs `lost`), `apart` says that `folder` is a chat's own copy.
    */
-  start({ id = randomBytes22(8).toString("hex"), chat, command: command2, folder, title, port = 0, locked: locked3 = false, access = "own", ...right }) {
-    const refused6 = this.shut ? "shut" : this.full(chat);
-    if (refused6) throw Object.assign(new Error(refused6), { code: refused6 });
+  start({ id = randomBytes23(8).toString("hex"), chat, command: command2, folder, title, port = 0, locked: locked3 = false, access = "own", ...right }) {
+    const refused7 = this.shut ? "shut" : this.full(chat);
+    if (refused7) throw Object.assign(new Error(refused7), { code: refused7 });
     const entry2 = {
       id,
       chat,
@@ -19018,7 +19274,7 @@ var Running2 = class extends EventEmitter {
   async launch(entry2) {
     const { folder, command: command2, locked: locked3, access } = entry2;
     const search = await this.search();
-    entry2.mark = privateDir(path38.join(this.tmp(), randomBytes22(6).toString("hex")));
+    entry2.mark = privateDir(path38.join(this.tmp(), randomBytes23(6).toString("hex")));
     if (entry2.state === "ended") return this.clear(entry2);
     const quiet = { ...entry2.own, TMPDIR: entry2.mark, PATH: search, BROWSER: "none", NO_COLOR: "1", NEXT_TELEMETRY_DISABLED: "1", ASTRO_TELEMETRY_DISABLED: "1" };
     let [program, args, env] = this.platform === "win32" ? [system("cmd"), ["/d", "/s", "/c", `"${command2}"`], childEnv(this.env, { TEMP: entry2.mark, TMP: entry2.mark, BROWSER: "none", NO_COLOR: "1", ...entry2.own })] : ["/bin/sh", ["-c", command2], childEnv(this.env, { ...quiet, ...this.env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: this.env.SSH_AUTH_SOCK } : {} })];
@@ -19076,9 +19332,9 @@ var Running2 = class extends EventEmitter {
     await this.launch(entry2);
   }
   said(entry2, text4) {
-    const line4 = entry2.log.lastIndexOf("\n") + 1;
-    const fresh = (entry2.log.slice(line4) + stripVTControlCharacters(text4)).replace(/\r\n/g, "\n").replace(/[^\n]*\r(?=[^\n])/g, "");
-    entry2.log = (entry2.log.slice(0, line4) + fresh).slice(-LOG_CHARS2);
+    const line5 = entry2.log.lastIndexOf("\n") + 1;
+    const fresh = (entry2.log.slice(line5) + stripVTControlCharacters(text4)).replace(/\r\n/g, "\n").replace(/[^\n]*\r(?=[^\n])/g, "");
+    entry2.log = (entry2.log.slice(0, line5) + fresh).slice(-LOG_CHARS2);
   }
   /** Why one ended that nobody stopped. */
   reason({ log: log2, port, exit }) {
@@ -19310,7 +19566,7 @@ var COMMAND_CHARS = 8e3;
 var LOG_LINES = 40;
 var LOG_CHARS3 = 6e3;
 var FIRST_LOOK = 6e4;
-var refused5 = (reason) => ({ parts: [reason], failed: true });
+var refused6 = (reason) => ({ parts: [reason], failed: true });
 var object4 = (properties, required = []) => ({ type: "object", additionalProperties: false, required, properties });
 var ENDS2 = {
   stopped: "the person stopped it",
@@ -19371,29 +19627,29 @@ var ProjectTools = class {
   }
   async call(entry2, name, input, gone2) {
     const run2 = [...this.runs.running.values()].find((one) => one.entry === entry2);
-    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused5("No answer is running in this chat.");
+    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused6("No answer is running in this chat.");
     this.runs.underWay(run2);
     return name === "start_project" ? this.start(run2, entry2, input, gone2) : this.look(run2, input);
   }
   async start(run2, entry2, { command: given2, title, port, unrestricted }, gone2) {
     const command2 = typeof given2 === "string" ? given2.trim() : "";
-    if (!command2 || typeof title !== "string" || !plainText(title, 60)) return refused5("`command` and `title` are needed. Nothing was started.");
-    if (command2.length > COMMAND_CHARS || command2.includes("\0")) return refused5("This command is too long. Put it into a script in the working folder. Nothing was started.");
-    if (port !== void 0 && !(Number.isInteger(port) && port > 0 && port < 65536)) return refused5("`port` is not a port. Nothing was started.");
+    if (!command2 || typeof title !== "string" || !plainText(title, 60)) return refused6("`command` and `title` are needed. Nothing was started.");
+    if (command2.length > COMMAND_CHARS || command2.includes("\0")) return refused6("This command is too long. Put it into a script in the working folder. Nothing was started.");
+    if (port !== void 0 && !(Number.isInteger(port) && port > 0 && port < 65536)) return refused6("`port` is not a port. Nothing was started.");
     const way = this.way(entry2);
     const free = way !== "locked" || unrestricted === true && this.leaves(entry2);
     const there2 = this.running.active.find((one) => one.chat === run2.chat && one.command === command2 && one.folder === run2.folder && one.locked === !free);
     if (there2) return this.told(run2, there2.id, command2, gone2);
     const full2 = this.running.full(run2.chat);
-    if (full2) return refused5(`Nothing was started: ${LOCK2[full2]}.`);
+    if (full2) return refused6(`Nothing was started: ${LOCK2[full2]}.`);
     run2.came = true;
     if (way === "asks" || way === "locked" && free) {
       const said3 = await questioned(run2, { command: command2, why: "", folder: "", stays: true }, new Promise((resolve) => {
         gone2.addEventListener("abort", resolve, { once: true });
       }));
-      if (said3.action !== "continue") return refused5(said3.text ? `Nothing was started. The person says: ${said3.text}` : `Nothing was started: ${said3.action === "deny" ? LOCK2.access : "the person did not answer"}.`);
+      if (said3.action !== "continue") return refused6(said3.text ? `Nothing was started. The person says: ${said3.text}` : `Nothing was started: ${said3.action === "deny" ? LOCK2.access : "the person did not answer"}.`);
     }
-    if (!this.runs.may(run2) || this.way(entry2) !== way || gone2.aborted) return refused5("Nothing was started: this answer is over or its access has changed.");
+    if (!this.runs.may(run2) || this.way(entry2) !== way || gone2.aborted) return refused6("Nothing was started: this answer is over or its access has changed.");
     const { place: place3, device, at: at2, lies: lies2 } = run2;
     const apart = Boolean(place3.path) && run2.folder !== place3.path;
     try {
@@ -19401,7 +19657,7 @@ var ProjectTools = class {
       return await this.told(run2, id, command2, gone2);
     } catch (error) {
       if (!LOCK2[error.code]) throw error;
-      return refused5(`Nothing was started: ${LOCK2[error.code]}.`);
+      return refused6(`Nothing was started: ${LOCK2[error.code]}.`);
     }
   }
   /** Waits for its first sign of life. The answer's own list says which one it was, and the page opens it from there. */
@@ -19415,15 +19671,15 @@ var ProjectTools = class {
     write2("running");
     const state = await this.running.ready(id, { limit: this.firstLook, signal: gone2 });
     write2(!state || state.state === "ended" ? "failed" : "succeeded");
-    if (!state) return refused5("It is gone.");
+    if (!state) return refused6("It is gone.");
     return { parts: [this.say(state)], failed: state.state === "ended" };
   }
   async look(run2, { project, stop }) {
     const all = this.running.of(run2.chat);
     const some = project === void 0 ? all : all.filter(({ id }) => id === project);
-    if (!some.length) return project === void 0 && stop !== true ? { parts: ["No project was started in this chat."] } : refused5("There is no such project in this chat.");
+    if (!some.length) return project === void 0 && stop !== true ? { parts: ["No project was started in this chat."] } : refused6("There is no such project in this chat.");
     if (stop === true) {
-      if (project === void 0) return refused5("`project` says which one to stop.");
+      if (project === void 0) return refused6("`project` says which one to stop.");
       await this.running.stop(project, "ended");
     }
     return { parts: this.running.of(run2.chat).filter(({ id }) => some.some((one) => one.id === id)).map((one) => this.say(one)) };
@@ -19440,7 +19696,7 @@ ${log2}` : ""}`;
 
 // connect/view.mjs
 import net6 from "node:net";
-import { createHash as createHash15, randomBytes as randomBytes23 } from "node:crypto";
+import { createHash as createHash15, randomBytes as randomBytes24 } from "node:crypto";
 import { constants, createDeflateRaw } from "node:zlib";
 var [OPEN, DATA, END, CLOSE, ALLOW, PING] = [1, 2, 3, 4, 5, 6];
 var [OPENED, REFUSED2, PONG] = [16, 17, 20];
@@ -19471,8 +19727,8 @@ var count4 = (size3) => {
   return bytes;
 };
 var Pipe = class {
-  constructor(line4, id) {
-    Object.assign(this, { line: line4, id, room: 0, waiting: [], socket: null, done: false });
+  constructor(line5, id) {
+    Object.assign(this, { line: line5, id, room: 0, waiting: [], socket: null, done: false });
   }
   async open(name) {
     const { views } = this.line;
@@ -19716,7 +19972,7 @@ var Views = class {
     let view = [...this.all.values()].find((one) => one.project === id && one.device === device);
     if (!view) {
       if (this.all.size >= MOST_VIEWS) this.end([...this.all.values()].sort((a, b) => a.used - b.used)[0]);
-      view = { name: randomBytes23(32).toString("hex"), project: id, device, began: this.clock(), used: this.clock(), pipes: /* @__PURE__ */ new Set(), free: this.running.viewed(id) };
+      view = { name: randomBytes24(32).toString("hex"), project: id, device, began: this.clock(), used: this.clock(), pipes: /* @__PURE__ */ new Set(), free: this.running.viewed(id) };
       this.all.set(view.name, view);
     }
     view.used = this.clock();
@@ -20098,7 +20354,7 @@ import readline2 from "node:readline";
 
 // connect/arrival.mjs
 import http5 from "node:http";
-import { createHash as createHash16, randomBytes as randomBytes24, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+import { createHash as createHash16, randomBytes as randomBytes25, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 var LIFETIME = 10 * 6e4;
 var POLL = 25e3;
 var GOODBYE = 3e3;
@@ -20119,7 +20375,7 @@ wait();
 </script>` : ""}`;
 var Arrival = class {
   constructor({ base, lifetime = LIFETIME }) {
-    Object.assign(this, { base, lifetime, verifier: randomBytes24(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
+    Object.assign(this, { base, lifetime, verifier: randomBytes25(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
     this.state = createHash16("sha256").update(this.verifier).digest("hex");
     this.code = new Promise((resolve, reject) => {
       Object.assign(this, { take: resolve, refuse: reject });
@@ -20156,7 +20412,7 @@ var Arrival = class {
     }
     const words5 = /^de/i.test(request.headers["accept-language"] || "") ? WORDS5.de : WORDS5.en;
     const waiting = Boolean(ours && this.taken && url.pathname === "/wait");
-    const nonce = randomBytes24(16).toString("base64");
+    const nonce = randomBytes25(16).toString("base64");
     response.writeHead(waiting ? 200 : 400, {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
@@ -20280,8 +20536,8 @@ var Updater = class {
         return false;
       }
       const { version, sha256, size: size3 } = manifest;
-      const { refused: refused6, refused_at: refusedAt } = this.state;
-      if (!newer(version, this.version) || refused6 === version && Date.now() - refusedAt < REFUSED_FOR) return false;
+      const { refused: refused7, refused_at: refusedAt } = this.state;
+      if (!newer(version, this.version) || refused7 === version && Date.now() - refusedAt < REFUSED_FOR) return false;
       const bytes = await this.get(bundleName(version), MAX_BUNDLE);
       if (bytes.length !== size3 || createHash17("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum");
       privateDir(path40.dirname(this.file(version)));
@@ -20705,9 +20961,9 @@ var Desktop = class {
     });
     return done;
   }
-  receive(line4) {
-    const [command2, value, request] = String(line4).trim().split(" ");
-    if (command2 === "person") return this.person(JSON.parse(String(line4).trim().slice(7)));
+  receive(line5) {
+    const [command2, value, request] = String(line5).trim().split(" ");
+    if (command2 === "person") return this.person(JSON.parse(String(line5).trim().slice(7)));
     if (command2 === "confirm") return this.confirm(value);
     if (command2 === "stop_run" && CHAT.test(value || "")) {
       const wanted2 = request || this.app?.runs.of(value)[0]?.request;
@@ -20917,7 +21173,7 @@ async function desktop({ input = process.stdin, output = process.stdout, ...opti
   });
   const begun = program.start();
   const lines2 = readline2.createInterface({ input });
-  lines2.on("line", (line4) => begun.then((mine) => mine ? program.receive(line4) : void 0).catch((error) => program.log("desktop_failed", { error: error.code || error.name })));
+  lines2.on("line", (line5) => begun.then((mine) => mine ? program.receive(line5) : void 0).catch((error) => program.log("desktop_failed", { error: error.code || error.name })));
   lines2.on("close", () => program.finish(0));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => program.finish(0));
   const over = await Promise.race([begun.then((mine) => mine ? null : ALREADY), program.ended]);
@@ -21033,7 +21289,7 @@ WantedBy=default.target
 }
 function windowsTask({ command: command2, home, user }) {
   const [program, ...args] = command2;
-  const line4 = ["--headless", program, ...args, "--home", home].map(worded).join(" ");
+  const line5 = ["--headless", program, ...args, "--home", home].map(worded).join(" ");
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
@@ -21045,7 +21301,7 @@ function windowsTask({ command: command2, home, user }) {
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
     <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>
   </Settings>
-  <Actions Context="Author"><Exec><Command>conhost.exe</Command><Arguments>${xml(line4)}</Arguments></Exec></Actions>
+  <Actions Context="Author"><Exec><Command>conhost.exe</Command><Arguments>${xml(line5)}</Arguments></Exec></Actions>
 </Task>
 `;
 }
@@ -21248,7 +21504,7 @@ var Terminal = class {
   }
   /** What a yes lets happen, and the yes. Resolves to null where nobody can answer. */
   async putTool(tool) {
-    this.say(`tools.ask_${tool.kind}`, { name: tool.name, origin: this.origin(tool), text: tool.text.split("\n").map((line4) => `    ${line4}`).join("\n") });
+    this.say(`tools.ask_${tool.kind}`, { name: tool.name, origin: this.origin(tool), text: tool.text.split("\n").map((line5) => `    ${line5}`).join("\n") });
     if (tool.given.length) this.say("tools.given", { names: tool.given.join(", ") });
     const answer = await this.ask(this.text("tools.yes"));
     if (answer === null) return null;
@@ -21330,7 +21586,7 @@ var Terminal = class {
       return this.ask(this.text(multiple ? "asks.numbers" : "asks.number"));
     }
     if (access.kind === "network") return this.ask(this.text(access.loads ? "asks.loads" : access.page ? "asks.page" : "asks.network", { ...values, host: access.host }));
-    this.say("asks.command", { ...values, text: access.command.split("\n").map((line4) => `    ${line4}`).join("\n") });
+    this.say("asks.command", { ...values, text: access.command.split("\n").map((line5) => `    ${line5}`).join("\n") });
     if (access.folder) this.say("asks.folder", { folder: access.folder });
     if (access.why) this.say("asks.why", { why: access.why });
     return this.ask(this.text("asks.allow"));

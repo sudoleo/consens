@@ -3,12 +3,16 @@
 // `delegate`; agent-activity.js draws them as rows here, in the live lines and
 // in the history. A row opens a small window: what the helper was asked, what
 // it does now, what it found, a field to write to it, and Stop. The helper is a chat of its own on
-// that computer and is read the way every other chat there is.
+// that computer and is read the way every other chat there is. Written to after
+// its end it goes on, as long as the answer it helps is not over (`wakes`), and
+// what it found before stands above that.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
   const STATES = new Set(["queued", "running", "done", "failed"]);
   const MOST = 16;
+  // So many rows stand there at first, or one more where that is all of them.
+  const ROWS = 5;
   // As long as the computer takes it (connect/api.mjs).
   const NOTE_CHARS = 4000;
   // A second tap on Send meets the Stop that took its place: never meant so.
@@ -37,10 +41,13 @@
       found.push({ id: item.id, state: item.state, title: words(item.title, 300), plan: words(item.provider, 20), family: words(item.family, 40), label: words(item.label, 80),
         request: words(item.request, 128), since: Date.parse(item.since || "") || 0, ended: Date.parse(item.ended_at || "") || 0,
         waiting: item.waiting === true && item.state === "running", step: item.step && typeof item.step === "object" ? item.step : null, gist: words(item.gist, 200), code: words(item.code, 40),
-        resets_at: words(item.resets_at, 40), copy: item.copy === true });
+        resets_at: words(item.resets_at, 40), copy: item.copy === true, wakes: item.wakes === true && !works(item) });
     }
     return found;
   }
+
+  // One that went on stands in several steps: here once, in its first place and as it is now.
+  const once = helpers => [...new Map(helpers.map(helper => [helper.id, helper])).values()];
 
   function doing(helper, device) {
     if (helper.code === "cancelled") return App.t("Stopped");
@@ -131,9 +138,26 @@
       keepTime(made.time, helper, device);
       sign(made.sign, helper.waiting ? "asking" : helper.state);
       if (list.children[index] !== made.row) list.insertBefore(made.row, list.children[index] || null);
+      made.row.hidden = !list._all && helpers.length > ROWS + 1 && index >= ROWS;
       if (view?.helper.id === helper.id && view.device === device) view.told(helper);
     });
     for (const [id, made] of list._rows) if (!wanted.has(id)) { made.row.remove(); list._rows.delete(id); }
+    const behind = helpers.filter(helper => list._rows.get(helper.id).row.hidden);
+    if (!behind.length) { list._more?.remove(); return; }
+    if (!list._more) {
+      list._more = element("button", "helper-more");
+      list._more.type = "button";
+      list._more.dataset.i18nSkip = "";
+      list._more.addEventListener("click", () => {
+        list._all = true;
+        const next = [...list.children].find(row => row.hidden);
+        for (const row of list.children) row.hidden = false;
+        list._more.remove();
+        next?.focus({ preventScroll: true });
+      });
+    }
+    say(list._more, [App.t("{count} more helpers", { count: behind.length }), ...(behind.some(helper => helper.waiting) ? [App.t("Waiting for you")] : [])].join(" · "));
+    if (list.lastChild !== list._more) list.append(list._more);
   }
 
   // --- The window --------------------------------------------------------------------
@@ -160,6 +184,7 @@
         </header>
         <div class="helper-body" tabindex="0" role="region" aria-labelledby="helperDialogTitle">
           <details class="helper-task" hidden><summary>What it was asked<span class="chevron" aria-hidden="true"></span></summary><p data-i18n-skip></p></details>
+          <div class="helper-earlier"></div>
           <div class="helper-activity"></div>
           <div class="helper-answer consensus-answer-body markdown-content"></div>
           <div class="helper-changes"></div>
@@ -177,7 +202,7 @@
     frame = dialog.querySelector(".helper-window");
     const find = name => dialog.querySelector(name);
     parts = { title: find("h2"), logo: find(".helper-mark"), label: find(".helper-label"), body: find(".helper-body"),
-      task: find(".helper-task"), asked: find(".helper-task > p"), activity: find(".helper-activity"), answer: find(".helper-answer"), changes: find(".helper-changes"), waiting: find(".helper-waiting"),
+      task: find(".helper-task"), asked: find(".helper-task > p"), earlier: find(".helper-earlier"), activity: find(".helper-activity"), answer: find(".helper-answer"), changes: find(".helper-changes"), waiting: find(".helper-waiting"),
       note: find(".helper-note"), unread: find(".helper-unread"), foot: find(".helper-foot"), hold: find(".agent-hold"), write: find(".helper-write"), field: find(".helper-write input"), send: find(".helper-send") };
     // The page gives the keys to the text so that they scroll it, and a browser
     // may draw its ring around the whole of it then, on a phone as well. The
@@ -192,7 +217,7 @@
     find(".close-button").addEventListener("click", () => App.modalDialog.close(dialog));
     parts.field.addEventListener("input", button);
     // One button, as at the chat's own field: words go out, without any it is Stop.
-    parts.send.addEventListener("click", () => { if (parts.field.value.trim()) write(); else if (Date.now() - sentAt > TAP_MS) stop(); });
+    parts.send.addEventListener("click", () => { if (parts.field.value.trim()) write(); else if (!view?.turn && Date.now() - sentAt > TAP_MS) stop(); });
     parts.write.addEventListener("submit", event => { event.preventDefault(); write(); });
   }
 
@@ -202,6 +227,7 @@
     view.close();
     view = null;
     App.agentActivity?.dispose?.(parts.activity);
+    App.connectRounds?.clear(parts.earlier);
     parts.activity.replaceChildren();
     delete parts.activity._agentActivity;
     parts.waiting.replaceChildren();
@@ -235,8 +261,16 @@
       over() {
         for (const item of own.mail.sent) own.mail.unread.set(item.noteId, item.text);
         own.mail.sent = [];
+      },
+      again() {
+        own.stopping = own.listed = false;
+        if (view !== own) return;
+        App.agentActivity?.dispose?.(parts.activity);
+        parts.activity.replaceChildren();
+        delete parts.activity._agentActivity;
       } });
     view = Object.assign(own, { mail: mailOf(own.uid, own.chat), stopping: false });
+    parts.earlier._own = own;
     parts.field.value = view.mail.draft;
     parts.task.open = false;
     parts.task.hidden = true;
@@ -256,12 +290,19 @@
   function draw() {
     const { helper, device, turn, events, text } = view;
     const running = !turn && works(helper);
+    // It is over, and a message lets it go on.
+    const rests = Boolean(turn) && helper.wakes;
+    if (view.earlier.length) {
+      // The message it goes on with is read by that.
+      if (view.now?.asked_by === "user") view.mail.sent = view.mail.sent.filter(item => item.text !== view.now.question);
+      App.connectRounds.draw(parts.earlier, view);
+    }
     say(parts.title, helper.title || helper.label);
     const maker = `${helper.plan} ${helper.family}`;
     if (parts.logo.dataset.plan !== maker) { parts.logo.dataset.plan = maker; parts.logo.replaceChildren(...mark(helper.plan, helper.family)); }
     // The same model can be one of the plan as well.
     say(parts.label, atConsens(helper) ? `${helper.label} · consens` : helper.label);
-    if (turn) App.agentActivity.renderTurn(parts.activity, turn, { steering: { keys: view.mail.keys, under: parts.waiting } });
+    if (turn) App.agentActivity.renderTurn(parts.activity, turn, { steering: rests ? steering(view) : { keys: view.mail.keys, under: parts.waiting } });
     else if (running) {
       App.agentActivity.render(parts.activity, { events, running: true, responding: Boolean(text), answerText: text,
         settings: { device_id: device }, status: "running", steering: steering(view),
@@ -285,7 +326,7 @@
     say(parts.unread, unread && App.t("The helper was done before it could read this: “{text}”", { text: unread }));
     parts.unread.hidden = !unread;
     const held = parts.foot.contains(document.activeElement);
-    parts.foot.hidden = !running || !helper.request;
+    parts.foot.hidden = !(running || rests) || !helper.request;
     // Stop goes with the helper's work; the keys have to go on working without it.
     if (held && parts.foot.hidden) parts.body.focus({ preventScroll: true });
     if (!running && helper.copy && !view.listed) {
@@ -302,10 +343,10 @@
   }
 
   function button() {
-    const words = Boolean(parts.field.value.trim());
-    const label = words ? "Send message" : "Stop helper";
-    parts.send.classList.toggle("is-stop", !words);
-    parts.send.disabled = !words && Boolean(view?.stopping);
+    const words = Boolean(parts.field.value.trim()), over = Boolean(view?.turn);
+    const label = words || over ? "Send message" : "Stop helper";
+    parts.send.classList.toggle("is-stop", !words && !over);
+    parts.send.disabled = !words && Boolean(over || view?.stopping);
     if (parts.send.dataset.label === label) return;
     parts.send.dataset.label = label;
     parts.send.setAttribute("aria-label", label);
@@ -332,11 +373,12 @@
     const waits = sent.find(item => item.state === "waiting");
     const failed = sent.filter(item => item.state === "failed");
     return { keys, under: parts.waiting, items: sent.map(item => ({ key: item.key, text: item.text, row: false, sent: item.sent,
-      change: ["waiting", "failed"].includes(item.state) && App.connect.knows(own.chat) ? edit => withdraw(own, item, edit) : null })),
-      label: has("sending") ? "Sending…" : failed.length ? failed.at(-1).why || "Not sent. Is your computer on?" : has("now") ? "Sending now…"
+      change: !own.turn && ["waiting", "failed"].includes(item.state) && App.connect.knows(own.chat) ? edit => withdraw(own, item, edit) : null })),
+      // One that is over goes on with it: there is no step to wait for.
+      label: has("sending") || (own.turn && !failed.length) ? "Sending…" : failed.length ? failed.at(-1).why || "Not sent. Is your computer on?" : has("now") ? "Sending now…"
         : waits && Date.now() - waits.waits >= App.agentActivity.WAITS_MS ? App.agentActivity.waitsFor(own.events, own.text) : "Read before the next step",
       hurry: has("sending") ? null : failed.length ? { title: "Send this message again", keys: "", run: () => failed.forEach(item => deliver(own, item)) }
-        : waits && !has("now") ? { title: "Stop the current step and give the helper this message now", keys: "", run: () => hurry(own, waits) } : null };
+        : waits && !has("now") && !own.turn ? { title: "Stop the current step and give the helper this message now", keys: "", run: () => hurry(own, waits) } : null };
   }
 
   function taken(own, event) {
@@ -356,7 +398,7 @@
   const message = text => ({ key: `own-${++serial}`, text, sent: Date.now(), state: "sending", noteId: crypto.randomUUID().replaceAll("-", "").slice(-12) });
   function write() {
     const own = view, text = parts.field.value.trim();
-    if (!own || !text || own.turn || !own.helper.request) return;
+    if (!own || !text || (own.turn && !own.helper.wakes) || !own.helper.request) return;
     // The question on the page, which the words were written under.
     if (App.connectHold?.open(own)) {
       // Nobody can have read it yet, so the words were not meant for it.
@@ -480,5 +522,5 @@
     }
   }
 
-  App.connectHelpers = Object.freeze({ read, create, update, open, line: doing, keepTime, sign, mark });
+  App.connectHelpers = Object.freeze({ read, once, create, update, open, line: doing, keepTime, sign, mark });
 })();

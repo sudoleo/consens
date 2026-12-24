@@ -75,7 +75,7 @@
   function readTurn(turn) {
     const helpers = [];
     for (const step of turn.agent_activity || []) if (["delegate", "ask_several"].includes(step?.name)) helpers.push(...(App.connectHelpers?.read(step.helpers) || []));
-    return { id: String(turn.id || turn.turn_id || ""), question: String(turn.question || ""), helpers,
+    return { id: String(turn.id || turn.turn_id || ""), question: String(turn.question || ""), helpers: App.connectHelpers?.once(helpers) || [],
       changes: turn.changes?.files?.length ? turn.changes : null };
   }
 
@@ -507,7 +507,8 @@
 
   function drawTeam(view) {
     const { helpers } = view.latest;
-    const before = view.turns.filter(turn => turn !== view.latest).reverse().flatMap(turn => turn.helpers);
+    const before = App.connectHelpers.once(view.turns.filter(turn => turn !== view.latest).reverse().flatMap(turn => turn.helpers))
+      .filter(({ id }) => !helpers.some(helper => helper.id === id));
     parts.team.hidden = !helpers.length && !before.length;
     const done = helpers.filter(helper => helper.state === "done").length;
     say(parts.said, helpers.length ? App.t("{done} of {total} done", { done, total: helpers.length }) : "");

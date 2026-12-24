@@ -537,8 +537,8 @@ derselben `client_request_id` wiederholen, ohne dass etwas doppelt läuft.
 unsichtbares Zeichen, wird es unterbrochen und nach 5 s beendet (`provider_error`).
 
 **Helfer.** Der Agent eines Chats kann Teile seiner Aufgabe an Helfer geben, auch an
-Modelle des anderen Abos, mehrere zugleich, höchstens vier je Antwort
-(`connect/helpers.mjs`). Er tut das nur, wenn der Nutzer darum bittet: um Helfer, um
+Modelle des anderen Abos, mehrere zugleich, höchstens vier je Antwort und bis zu 16, wenn der
+Nutzer mehr will (`connect/helpers.mjs`). Er tut das nur, wenn der Nutzer darum bittet: um Helfer, um
 Arbeit nebeneinander oder um ein bestimmtes Modell. Helfer verbrauchen das Kontingent
 mehrfach, deshalb steht das als Vertrag in der Beschreibung von `delegate`, wie beim Agenten
 von consens (`agent_delegation.py`); das Modell liest die Bitte, kein Wortvergleich. Es ist
@@ -552,7 +552,8 @@ immer zu sehen:
   Anbieter), auch nach ihrem Ende. Ohne Helfer fehlen beide Felder.
 - `id` ist ein Chat, `request` seine Anfrage. `GET …/conversation`, `GET …/live`,
   `POST …/stop` und `…/notes` gehen damit wie bei jedem Chat: Der Nutzer darf einem Helfer
-  schreiben. Was der Agent ihm nachreicht, trägt `from_agent: true` statt `from_user`. Fragen, Umbenennen, Anheften, Hochladen
+  schreiben. Was der Agent ihm nachreicht, trägt `from_agent: true` statt `from_user`, was ein
+  anderer Helfer ihm sagt, dazu `from_helper` mit dessen Titel. Fragen, Umbenennen, Anheften, Hochladen
   und Löschen lehnt der Rechner ab (409 `helper_chat`). In Listen und `/tasks` steht der
   Chat eines Helfers nie, als ungelesen zählt er nicht, `bookmark_meta` ist `null`.
 - Er arbeitet im Ordner des Chats, zu dem er gehört, und geht mit ihm. Dateien, die er
@@ -563,12 +564,27 @@ immer zu sehen:
   wiederholt, nichts wechselt Abo oder Modell. Nach einem Absturz sind Antwort und
   laufende Helfer `interrupted`, ein fertiger bleibt fertig, und nichts beginnt von selbst
   (weiter geht es [auf Klick](#weiter-nach-einem-abbruch)).
+- **Ein Helfer, der fertig ist, kann weiterarbeiten,** solange die Antwort läuft, der er hilft, und
+  beliebig oft: Der Agent schreibt ihm mit `message_helper`, der Nutzer in seinem Fenster. Beides
+  ist die nächste Nachricht in seinem Chat, er kennt also alles von vorher. Ein solcher Helfer
+  trägt `wakes: true`; mit dem Ende der Antwort verschwindet das Feld. Wen der Nutzer oder der Agent gestoppt
+  hat, der bleibt gestoppt. Jede Runde ist ein eigener Eintrag mit derselben `id` und neuer
+  `request`; der jüngste gilt, und als Helfer zählt er einmal. Weckt ihn der Nutzer, trägt
+  die Notiz weiter die `request`, die seine Seite kannte, und der Agent erfährt davon.
+  `running.asked_by` in `GET …/conversation` sagt, von wem die laufende Runde kommt (`user` oder `agent`).
+- **Helfer schreiben sich, wenn der Nutzer will, dass sie zusammenarbeiten**
+  (`connect/together.mjs`). Jede Nachricht steht in der Aktivität der Antwort als Eintrag
+  `helper_messages` mit `messages: [{from, from_title, to, to_title, text, at}]`, höchstens 20 je Eintrag,
+  und beim Empfänger zwischen seinen Schritten.
 - Die Seite zeigt alle Helfer einer laufenden Antwort als einen Block Zeilen über dem,
   was die Antwort gerade tut („Wartet auf 2 Helfer…“), ob ein Aufruf sie brachte oder
   mehrere. Danach stehen sie im Verlauf der Antwort. Ein Klick öffnet den Helfer in einem
   kleinen Fenster: Auftrag, laufende Arbeit, Antwort, ein Feld „Dem Helfer schreiben“, dessen
   Knopf ohne Text den Helfer stoppt. Es öffnet sich nie von selbst, ändert seine Größe nicht, wenn Text
-  dazukommt, und schließt sich leer, sobald das Konto wechselt.
+  dazukommt, und schließt sich leer, sobald das Konto wechselt. Sind es mehr als sechs, stehen fünf
+  Zeilen da und der Rest hinter „5 weitere Helfer“; wartet dort einer auf den Nutzer, sagt es die
+  Zeile. Frühere Antworten eines Helfers, der weiterging, stehen in seinem Fenster über
+  der neuen, die Nachrichten der Helfer untereinander zugeklappt im Verlauf.
 - `@` im Eingabefeld eines solchen Chats listet die übrigen Modelle der Abos auf
   demselben Rechner, das andere Abo zuerst. Die Wahl schreibt nur den Namen in die
   Nachricht; der Agent kennt dieselben Namen aus seinem Werkzeug. Darunter stehen in einer
@@ -897,7 +913,10 @@ schreiben auf demselben Weg.
 - **Der Chat und seine Helfer arbeiten direkt im Projekt**, alle im selben Ordner, solange der Nutzer
   für den Chat keine [eigene Kopie](#ein-chat-in-eigener-kopie) wählt. Ändern zwei
   zugleich dieselbe Datei, kann einer den anderen überschreiben; das steht als Tatsache in der
-  Beschreibung von `delegate`. Was sie ändern, gehört zur Antwort, der sie helfen.
+  Beschreibung von `delegate`. Was sie ändern, gehört zur Antwort, der sie helfen. Helfer
+  bekommen keine Kopie je Helfer: Sie teilen sich eine Aufgabe und bauen aufeinander auf, sähen in
+  Kopien aber die Arbeit der anderen nicht, und erst der Nutzer könnte die Teile einzeln
+  übernehmen. In der eigenen Kopie eines Chats arbeiten alle seine Helfer gemeinsam.
 - **Mehrere Modelle mit derselben Frage bekommen je eine Kopie** (`connect/projects.mjs`,
   `connect/project.mjs`), denn sie täten dieselbe Arbeit an denselben Stellen. Die Einträge
   tragen `copy: true`.
@@ -1116,8 +1135,9 @@ erscheint der Knopf, sobald das Abo wieder frei ist. Ein eigener Stopp ist kein 
   Programme erst auf, wenn er ganz ist; ohne ihn begann Claude im echten Versuch von vorn.
   Kennt der Anbieter die Antwort gar nicht (anderes Abo, Sitzung verloren), kommen der Verlauf
   und alle Schritte mit.
-- **Helfer:** Fertige, deren Ergebnis noch nicht ankam, liefern es mit. Abgebrochene gehen mit
-  `message_helper` in ihrem eigenen Chat weiter, einmal je Antwort. Ob, entscheidet der Agent.
+- **Helfer:** Fertige, deren Ergebnis noch nicht ankam, liefern es mit. Abgebrochene und fertige gehen mit
+  `message_helper` in ihrem eigenen Chat weiter. Ob, entscheidet der Agent. Fertige, deren Ergebnis er
+  schon hat, zählen nicht zu den Helfern, die diese Antwort noch haben darf.
   Verarbeitet das Programm des Helfers den Stopp noch, wartet der Aufruf darauf.
   Dazu gehören auch Helfer aus mehreren Abbrüchen hintereinander (`turn.resumed`). Eine
   gewöhnliche neue Nachricht erbt keine Helfer.
@@ -2581,13 +2601,29 @@ und den Werkzeugen des Programms (`toolbox.mjs`). Für Helfer sind es vier: `del
 wartet weiter, `message_helper {helper, message}` reicht einem Helfer etwas nach,
 `stop_helper {helper}` beendet ihn. Jede geöffnete Sitzung hat ein eigenes Token, das
 zu ihrem Chat gehört und mit ihr endet; falsches Token, fremder `Host` und jeder `Origin`
-werden abgelehnt. Helfer bekommen die Werkzeuge nicht, es gibt also nur eine Ebene.
-- Eingabe `{tasks: [{title, task, model?}]}`, `model` wie `model_id`, sonst das Modell des
+werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine Ebene.
+- Eingabe `{tasks: [{title, task, model?}], up_to?, together?}`, `model` wie `model_id`, sonst das Modell des
   Chats. Geprüft wird der ganze Aufruf, bevor etwas beginnt. Die Beschreibung nennt den
   Vertrag (nur auf Bitte des Nutzers) und sonst nur Fakten, darunter die Modelle, die die Abos gerade bieten, und dass ein mit @ genanntes
   Modell von consens das Netz liest, aber keine Dateien dieses Rechners.
+- **Was der Nutzer will, liest das Modell aus seinen Worten**, kein Wortfilter: `up_to` (1 bis 16) steht
+  für mehr oder weniger als vier Helfer, `together` dafür, dass sie sich schreiben. Ohne sie bleibt es bei vier, die
+  einander nicht schreiben. Der Wunsch gilt für den ganzen Chat, bis der Nutzer etwas anderes
+  sagt: Er steht als `helping` in `chat.json` und als Tatsache hinter jeder weiteren Nachricht an das
+  Modell, übersteht also Zusammenfassen, Neustart, Abzweigen und Anbieterwechsel.
+- **16 ist die feste Grenze.** `slots.mjs` lässt höchstens acht zugleich laufen, 16 sind also zwei
+  Runden. Alle Ergebnisse teilen sich 36.000 Zeichen, und der Eintrag mit allen Helfern geht mit
+  jedem Schritt neu an die Seite, die auch in älteren Fassungen 16 davon liest.
+- **`message_helper` an einen Helfer, der fertig ist,** startet seine nächste Runde und kommt sofort
+  zurück, mit seinem letzten Text, falls der Agent ihn noch nicht hatte; `wait_for_helpers` wartet dann auf ihn. Nicht weiter
+  gehen gestoppte, Modelle von consens und solche, deren Abo am Limit ist.
+- **Mit `together` haben Helfer zwei eigene Werkzeuge:** `helpers_at_work` (wer woran arbeitet)
+  und `message_helper` (einem anderen etwas sagen, höchstens 4.000 Zeichen). Wer die anderen sind, steht
+  hinter ihrem Auftrag. Eine Nachricht unter Helfern weckt nie einen, der fertig ist, und jeder hat 20
+  je Runde. Deshalb können zwei sich nicht endlos beschäftigen. Helfer
+  mit einem Modell von consens stehen in der Liste mit dem Zusatz, dass ihnen niemand etwas sagen kann.
 - Zurück kommt je Helfer sein letzter Text oder der Grund, zusammen höchstens 36.000
-  Zeichen. Beide Programme reichen davon bis zu 25.000 Token an ihr Modell weiter.
+  Zeichen; was kurze Texte übrig lassen, bekommen die langen. Beide Programme reichen davon bis zu 25.000 Token an ihr Modell weiter.
 - **Das Token steht in einer Datei (0600) im Ordner des Chats unter `~/.consens`**, nie in
   Argumenten und nicht in der Umgebung, die auf dem Mac jedes Programm desselben Nutzers
   lesen kann. Befehle in der Sandbox dürfen dort nicht lesen und `127.0.0.1` nicht
@@ -2609,7 +2645,8 @@ werden abgelehnt. Helfer bekommen die Werkzeuge nicht, es gibt also nur eine Ebe
   allein die Regel „Stille“; für die wartende Antwort ruht sie. Legt das
   Anbieterprogramm auf, enden die Helfer dieses Aufrufs, außer bei einem
   [Halt des Prüfers](#anhalten-und-hinweise-während-der-arbeit).
-- **Plätze.** Helfer gehen durch dieselbe Schlange wie alle Aufgaben, vor den neuen. Eine
+- **Plätze.** Helfer gehen durch dieselbe Schlange wie alle Aufgaben, vor den neuen. Der fünfte
+  und jeder weitere einer Antwort steht hinter den anderen Fragen des Nutzers. Eine
   Antwort, die auf Helfer wartet, belegt keinen Platz, ihr Speicher zählt weiter. Warten
   alle, ist immer Platz für einen Helfer, sonst warteten sie ewig aufeinander. Danach
   arbeitet die Antwort sofort weiter, auch wenn es kurz einer mehr ist als vorgesehen: Ihr

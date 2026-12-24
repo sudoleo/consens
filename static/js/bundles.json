@@ -851,6 +851,16 @@
       ]
     },
     {
+      "name": "helper-rounds",
+      "note": "What is only seen after a click on helpers of the user's computer: the earlier answers of one that went on, and what helpers wrote to each other (connect-helpers.js and agent-activity.js ask for it).",
+      "provides": {
+        "connectRounds": { "waits": ["draw", "letters"], "until": { "clear": null } }
+      },
+      "files": [
+        "static/js/connect-rounds.js"
+      ]
+    },
+    {
       "name": "share",
       "note": "The dialog for public links. answer-share.js has the pill and window.openShareDialog.",
       "provides": {

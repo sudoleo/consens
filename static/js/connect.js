@@ -830,7 +830,7 @@
   // allowance. Ids become this page's ids.
   const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
-    "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images"];
+    "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images", "asked_by"];
   const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable"];
   const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold"]);
 

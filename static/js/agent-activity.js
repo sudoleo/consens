@@ -947,6 +947,9 @@
   // A message written into the run: the user's, or in a helper's run the
   // agent's that brought it in.
   const isMessage = item => Boolean(item.from_user || item.from_agent);
+  // What another helper wrote stands in the history alone: the live lines are
+  // for what the person or the agent said.
+  const isAddressed = item => isMessage(item) && !item.from_helper;
   // One sentence of a note, whole and as plain text. Of a longer one the first
   // that fits, also from a later line; only words without any end that fits are
   // cut, at a word. Code and tables say nothing on a line of their own.
@@ -1064,7 +1067,7 @@
   // the answer, and never write these transient lines to the transcript.
   function workUpdate(view, events, tools, step, plan, aside, written) {
     const elapsed = view.elapsedMs;
-    const boundary = events.findLast(isMessage);
+    const boundary = events.findLast(isAddressed);
     if (view.boundary !== boundary?.id) {
       view.boundary = boundary?.id;
       view.afterSteering = elapsed;
@@ -2174,12 +2177,13 @@
     node.replaceChildren(button);
   }
 
-  function userNote(className, { text, from_agent: agent }) {
+  function userNote(className, { text, from_agent: agent, from_helper: helper }) {
     const p = document.createElement('p');
     p.className = className;
     const who = document.createElement('span');
     who.className = 'agent-user-note-who';
-    who.textContent = agent ? 'Agent' : 'You';
+    who.textContent = helper || (agent ? 'Agent' : 'You');
+    if (helper) who.dataset.i18nSkip = '';
     const words = document.createElement('span');
     words.className = 'agent-user-note-text';
     words.dataset.i18nSkip = '';
@@ -2187,6 +2191,20 @@
     words.textContent = String(text || '').slice(0, 4000);
     p.append(who, words);
     return p;
+  }
+  // What helpers told each other (docs/connect.md): one line, each message behind it.
+  const lettersOf = item => item.name === 'helper_messages' && Array.isArray(item.messages);
+  function lettersView() {
+    const fold = foldView();
+    fold.addEventListener('toggle', () => updateLetters(fold, fold._letters));
+    return fold;
+  }
+  function updateLetters(fold, messages) {
+    fold._letters = messages;
+    const { length: count } = messages;
+    fold._label.dataset.i18nSkip = '';
+    fold._label.textContent = count === 1 ? App.t('1 message between helpers') : App.t('{count} messages between helpers', { count });
+    if (fold.open) App.connectRounds.letters(fold._list, messages);
   }
   // What the user wrote into the run (agent-chat.js steer) is part of the
   // conversation, not of the work: it stands as the user's message from the
@@ -2202,7 +2220,7 @@
   function messagesOf(events, steering) {
     const found = new Map();
     events.forEach((item, at) => {
-      if (item.kind !== 'progress' || !isMessage(item) || !item.text) return;
+      if (item.kind !== 'progress' || !isAddressed(item) || !item.text) return;
       const id = String(steering?.keys?.[item.id] ?? item.id);
       if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent) });
     });
@@ -2672,7 +2690,7 @@
     // `answer` only ends the steering; the answer itself is what follows.
     // Older saved turns also carry a step of the removed contradiction source
     // check (`check_contradictions`); it has no result left to show.
-    const tools = events.filter(item => item.kind === "tool" && !["answer", "check_contradictions"].includes(item.name) && !(item.name === "web_search"
+    const tools = events.filter(item => item.kind === "tool" && !["answer", "check_contradictions", "helper_messages"].includes(item.name) && !(item.name === "web_search"
       && item.status === "unknown" && (item.server_tool || item.provider_native)
       && !(Number.isInteger(item.count) && item.count > 0) && !item.sources?.length));
     // A command that made room for the user's message runs on behind the
@@ -2730,7 +2748,7 @@
     const written = running && !activeTool && latest?.status === 'working' && namesStep(latest.tool)
       && !afterLatest.some(item => item.kind === 'tool') ? { name: latest.tool, status: 'running', path: latest.path, lines: latest.lines } : null;
     // Several models at once show their answers instead of rows.
-    const helpers = tools.filter(item => item.name === 'delegate').flatMap(helpersOf);
+    const helpers = App.connectHelpers?.once(tools.filter(item => item.name === 'delegate').flatMap(helpersOf)) || [];
     const device = settings?.device_id || events.findLast(item => item.settings?.device_id)?.settings.device_id || '';
     // Several helpers can be asked at once, each by a step of its own.
     const step = activeTool?.name === 'delegate' && helpers.length ? { ...activeTool, waiting: busy(helpers) } : activeTool || written;
@@ -3041,7 +3059,7 @@
     // closed <details>; the app has none.
     view.stepsWaiting = Boolean(App.native) && !running && !view.stepsWanted && !view.details.open && !view.nodes.size;
     const entries = view.stepsWaiting ? [] : events.filter(item => isProgress.has(item) || isReasoning.has(item) || (isTool.has(item)
-      && !(hasPlan(item) && item.status !== 'failed' && item !== firstPlan)) || isHold.has(item));
+      && !(hasPlan(item) && item.status !== 'failed' && item !== firstPlan)) || isHold.has(item) || lettersOf(item));
     for (const item of entries) {
       ids.add(item.id);
       let node = view.nodes.get(item.id);
@@ -3055,7 +3073,7 @@
         node = card;
       }
       if (!node) {
-        node = item.kind === 'hold' ? holdView('agent-activity-tool agent-hold-step')
+        node = lettersOf(item) ? lettersView() : item.kind === 'hold' ? holdView('agent-activity-tool agent-hold-step')
           : item.kind === 'tool' && vmTools.has(item.name) ? stepView('agent-activity-tool agent-vm', item)
           : hasPlan(item) ? planView()
           : isMessage(item) ? userNote('agent-activity-update agent-user-note', item)
@@ -3067,7 +3085,8 @@
         view.content.appendChild(node);
         if (item.kind === 'progress' && view.details.open && running) reveal(node);
       }
-      if (item.kind === 'hold') {
+      if (lettersOf(item)) updateLetters(node, item.messages);
+      else if (item.kind === 'hold') {
         updateHold(node, item);
       } else if (item.kind === "tool" && vmTools.has(item.name)) {
         updateVm(node, item);

@@ -16,7 +16,7 @@ import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
 import { picturesNote } from "./pictures.mjs";
 import { followUp } from "./corrections.mjs";
 import { groundNow } from "./gate.mjs";
-import { Helpers } from "./helpers.mjs";
+import { Helpers, MOST_HELPERS } from "./helpers.mjs";
 import { Holds } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
@@ -211,7 +211,7 @@ export class Runs {
   }
 
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false }) {
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "" }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
@@ -243,6 +243,8 @@ export class Runs {
       agent_reasoning_truncated: false,
       // From the first moment on the disk: cut off again while it still waits in line, it is still the work of the one before.
       ...(resume ? { resumed: true } : {}),
+      // A helper that goes on: the page says whose words these are.
+      ...(askedBy ? { asked_by: askedBy } : {}),
       // Ends with the answer. If this program dies first, the next one tells consens that it is over.
       ...(named.length || images ? { named: true } : {}),
       ...(files.length ? { attachments: files.map(({ id, name, mime, size }) => ({ name, mime, size, id })) } : {}),
@@ -255,7 +257,7 @@ export class Runs {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => { live.record(type, data); if (type === "activity") this.step(run, data); } });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], known: [], waits: new Set(), helping: 0, named, images, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run.holds = new Holds({
@@ -300,12 +302,13 @@ export class Runs {
   /**
    * Lets in whoever is next in line, as long as there is room. Questions on the
    * side need none. Helpers go first of the others: a task that has begun waits
-   * for them.
+   * for them. That holds for as many of an answer as it has without a wish; the
+   * others come behind what the person asked elsewhere.
    */
   next() {
     if (this.shut) return;
     const line = [...this.running.values()].filter((run) => run.queued);
-    const place = (run) => (run.side ? 0 : run.parent ? 1 : 2);
+    const place = ({ side, parent }) => (side ? 0 : !parent ? 2 : parent.one.own || parent.one.number <= MOST_HELPERS ? 1 : 3);
     for (const run of line.sort((a, b) => place(a) - place(b))) {
       // A helper of an answer that stands still begins once that goes on.
       if (!run.queued || run.parent?.run.paused) continue;
@@ -847,8 +850,8 @@ export class Runs {
       this.ready.delete(chatId);
     } else {
       this.closeWarm(chatId);
-      entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null };
-      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.parent || run.side ? null : this.toolbox.door(entry)]);
+      entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent) };
+      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
         door?.close();
@@ -873,7 +876,7 @@ export class Runs {
         instructions: instructions({
           profile, commands, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), copy: chat.copy ? "answer" : (run.parent ? this.owner(chatId) : chat).twin && place.path ? "chat" : "",
-          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider, browser: Boolean(door && this.looks?.there),
+          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there),
         }),
       };
       const opening = this.drivers[provider].open({
@@ -920,7 +923,8 @@ export class Runs {
     const question = [followUp(last, (known?.seen || 0) >= turn.position - 1), asked].filter(Boolean).join("\n\n");
     const undone = words ? "" : this.undo.news(chatId, known?.seen || 0);
     const moved = words || run.side || run.parent ? "" : this.projects.news(chatId, known);
-    const notes = `${namedNote(run.named)}${picturesNote(run.images)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}`;
+    const helped = run.parent ? (entry.door ? this.helpers.together.roster(run) : "") : run.side || run.several ? "" : this.helpers.standingWish(run);
+    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     const carried = new Map([...missed.flatMap((one) => one.attachments || []), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
@@ -931,12 +935,15 @@ export class Runs {
       // Known as soon as the provider program says so: cut off before its end, its record is there all the same.
       if (event.k === "session") this.began(chatId, provider, event.id, folder);
       if (run.over || event.k === "session") return;
+      const note = event.k === "note" ? this.delivered(run, event.id) : null;
+      // This program's own words to the model are nobody's in the chat.
+      if (note?.app) return;
       this.after?.heard(run, event);
       if (CAME.includes(event.k)) run.came = true;
       if (event.k === "wrote") return;
       const works = !["status", "unstarted"].includes(event.k);
       if (works) this.underWay(run);
-      run.writer.handle(event.k === "note" ? { ...event, from_agent: this.delivered(run, event.id) } : event);
+      run.writer.handle(note ? { ...event, ...(note.from ? { text: note.from.text, from_helper: note.from.title } : {}), from_agent: note.fromAgent === true } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works) this.passOnEarly(run);
     }, { attachments: attached, begin: async () => { await this.gate.settled(provider); return this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null });
@@ -1343,8 +1350,9 @@ export class Runs {
    * read, or it stands in the turn as `unread_notes`, also after a crash. On
    * false the page still has it.
    */
-  async note(chatId, request, { id, text, fromAgent = false }) {
+  async note(chatId, request, { id, text, fromAgent = false, from = null }) {
     const run = this.running.get(chatId);
+    if (!fromAgent && run?.request !== request) return this.helpers.heard(chatId, request, { id, text });
     if (!run || run.request !== request || run.stopping) return false;
     if (run.several) return this.several.note(run, id, text);
     if (run.apart) return false;
@@ -1360,9 +1368,9 @@ export class Runs {
         else delete run.turn.unread_notes;
         return false;
       }
-      run.notes.set(id, { text, read: false, early: true, fromAgent, sent: Promise.resolve(true) });
+      run.notes.set(id, { text, read: false, early: true, fromAgent, from, sent: Promise.resolve(true) });
     } else if (!run.notes.has(id)) {
-      const note = { text, read: false, fromAgent };
+      const note = { text, read: false, fromAgent, from };
       run.notes.set(id, note);
       note.sent = run.session.note(id, text).catch(() => false).then((sent) => {
         if (sent) this.given(run, note);
@@ -1374,6 +1382,13 @@ export class Runs {
       });
     }
     return run.notes.get(id).sent;
+  }
+
+  /** Something the model should know between its steps, from this program itself. A waiting for helpers goes on, for it is no reason to end it. */
+  tell(run, text) {
+    const id = randomBytes(6).toString("hex");
+    if (!run.session || run.paused) return;
+    run.notes.set(id, { text, read: false, app: true, fromAgent: true, woke: true, sent: run.session.note(id, text).catch(() => false) });
   }
 
   passOnEarly(run) {
@@ -1412,6 +1427,8 @@ export class Runs {
   async withdraw(chatId, request, id) {
     const run = this.running.get(chatId);
     const note = run?.request === request ? run.notes.get(id) : null;
+    // A helper that was over goes on with it already.
+    if (this.helpers.of(chatId)?.one.mail.has(id)) return false;
     if (!note) return this.leftOver(chatId, request, id);
     if (note.fromAgent) return false;
     note.withdrawing ||= this.taking(run, id, note).finally(() => { note.withdrawing = null; });
@@ -1448,13 +1465,13 @@ export class Runs {
     return true;
   }
 
-  /** Returns whether the agent wrote it, which is so only in a helper's chat. */
+  /** Returns what is known of the note, such as that the agent wrote it, which is so only in a helper's chat. */
   delivered(run, id) {
     const note = run.notes.get(id);
     if (note) note.read = true;
     this.drop(run.turn, id);
     if (run.parent?.one.own) this.several.read(run.parent.run, id);
-    return note?.fromAgent === true;
+    return note || {};
   }
 
   knowsNote(chatId, request, id) {

@@ -12,18 +12,20 @@
   const words = value => (typeof value === "string" ? value.slice(0, TEXT_CHARS) : "");
 
   // `changed()` after everything new, `took(event)` for each step, `over(turn)`
-  // once at the end. Null for what is no chat of a computer.
-  function open({ helper, device, changed = () => {}, took = () => {}, over = () => {} }) {
+  // once at the end, `again()` when it goes on after that. Null for what is no
+  // chat of a computer.
+  function open({ helper, device, changed = () => {}, took = () => {}, over = () => {}, again: goesOn = () => {} }) {
     const chat = App.connect?.chatId?.(device, helper?.id);
     if (!chat) return null;
     const uid = window.auth?.currentUser?.uid || null;
     const control = new AbortController();
     const { signal } = control;
-    const own = { helper, device, chat, uid, asked: "", turn: null, events: [], text: "", failed: false, headers, close, load, told,
+    // What it answers now stands in `now`, what it answered before in `earlier`.
+    const own = { helper, device, chat, uid, asked: "", now: null, earlier: [], turn: null, events: [], text: "", failed: false, headers, close, load, told,
       // What it asks the person (connect-hold.js), the answer on its way and why the last one did not arrive.
       hold: null, deciding: "", trouble: "", redraw: () => { if (!signal.aborted) changed(); }, decided };
     const answered = new Set();
-    let loading = false, again = false, watch = null, timer = 0;
+    let loading = false, again = false, watch = null, timer = 0, round = 0;
 
     // Only ever with the sign-in of the account that opened it. A message or a
     // Stop still goes out when the reader is closed behind it.
@@ -36,6 +38,7 @@
 
     async function saved() {
       let asked = "", cursor = "";
+      const earlier = [];
       for (;;) {
         const response = await App.connect.fetch(`/bookmarks/${encodeURIComponent(chat)}/conversation?limit=20${cursor && `&cursor=${encodeURIComponent(cursor)}`}`,
           { headers: await headers(), cache: "no-store", signal });
@@ -47,8 +50,10 @@
         const { request } = own.helper;
         const turn = (request ? turns.find(one => one.client_request_id === request) : turns.at(-1)) || null;
         const next = data.has_more === true && data.next_cursor !== cursor ? data.next_cursor || "" : "";
+        earlier.push(...turns.slice(0, turn ? turns.indexOf(turn) : turns.length));
         if (!turn && next) { cursor = next; continue; }
-        return { turn, running: data.running || null, asked };
+        const running = turn ? null : data.running || null;
+        return { turn, running, asked, earlier, now: turn || running };
       }
     }
 
@@ -59,11 +64,13 @@
       if (loading) { again = true; return; }
       loading = true;
       again = false;
+      const at = round;
       try {
         const found = await saved();
         if (signal.aborted) return;
-        own.asked = found.asked;
-        if (!found.running && found.turn) ended(found.turn);
+        if (at !== round) { again = true; return; }
+        Object.assign(own, { asked: found.asked, now: found.now, earlier: found.earlier });
+        if (found.turn) ended(found.turn);
         else asks(found.running?.hold);
         own.failed = false;
         changed();
@@ -100,10 +107,11 @@
     // page began (agent-live.js).
     function follow() {
       if (watch) return;
-      const seen = App.agentLive.sequence();
+      const seen = App.agentLive.sequence(), at = round;
+      const late = () => signal.aborted || at !== round;
       watch = App.agentLive.watch({ chatId: chat, requestId: own.helper.request, headers, signal, cursor: () => seen.last,
         deliver(type, data, seq) {
-          if (signal.aborted || !seen.accept(seq, type) || !data) return;
+          if (late() || !seen.accept(seq, type) || !data) return;
           if (type === "delta") own.text += words(data.text);
           else if (type === "reset") own.text = words(data.text);
           else if (type === "activity") {
@@ -126,8 +134,8 @@
       watch.reconnect();
       watch.finished.then(async result => {
         // A last word that names no turn: what the computer kept says it.
-        const turn = result?.data?.turn || result?.data?.saved_answer?.turn || (!signal.aborted && (await saved().catch(() => null))?.turn) || null;
-        if (signal.aborted) return;
+        const turn = result?.data?.turn || result?.data?.saved_answer?.turn || (!late() && (await saved().catch(() => null))?.turn) || null;
+        if (late()) return;
         watch = null;
         if (turn) ended(turn);
         own.failed = !own.turn;
@@ -138,7 +146,22 @@
     // The entry learned something new while it is read.
     function told(next) {
       const before = own.helper;
+      const other = next.request !== before.request;
+      // It went on: an older entry of the chat still says how it was then.
+      if (other && next.since < before.since) return;
       own.helper = next;
+      if (other && before.request && next.request) {
+        round += 1;
+        watch?.stop();
+        watch = null;
+        if (own.turn) own.earlier = [...own.earlier, own.turn];
+        Object.assign(own, { turn: null, now: null, events: [], text: "" });
+        asks(null);
+        goesOn();
+        changed();
+        load();
+        return;
+      }
       if (before.state === next.state) return;
       if (before.state === "queued" && next.request && !watch && !own.turn) load();
       else changed();

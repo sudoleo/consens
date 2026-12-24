@@ -1,5 +1,5 @@
 {
-  "sources": "aaf7767bb5f4",
+  "sources": "7304ed129bcb",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -167,6 +167,7 @@
     "static/js/connect-panel.js",
     "static/js/connect-projects.js",
     "static/js/connect-reader.js",
+    "static/js/connect-rounds.js",
     "static/js/connect-scene.js",
     "static/js/connect-search.js",
     "static/js/connect-setup.js",
@@ -731,7 +732,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.1f4282919c3a.js",
+      "src": "/static/dist/app.1f007b9c455f.js",
       "module": false,
       "defer": true
     }
@@ -778,6 +779,11 @@
       "style": "/static/dist/later-project-files.29aa429007c2.css"
     },
     {
+      "name": "helper-rounds",
+      "src": "/static/dist/later-helper-rounds.6c2c8fa84b1a.js",
+      "style": "/static/dist/later-helper-rounds.9fd58559418b.css"
+    },
+    {
       "name": "share",
       "src": "/static/dist/later-share.96a7a1675987.js",
       "style": "/static/dist/later-share.4e5470fcb659.css"
@@ -788,7 +794,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.42539f7bf54e.css",
+    "app": "/static/dist/app.48d4a8b6448c.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
     "public": "/static/dist/public.94d3ba3a4a19.css"
@@ -796,7 +802,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "673c3950b56a",
+      "hash": "7512149d9fdd",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
