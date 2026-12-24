@@ -10,6 +10,7 @@ import { Branches } from "./branch.mjs";
 import { ownWords } from "./checks.mjs";
 import { branchOf, folderIcon, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
+import { said } from "./guide.mjs";
 import { isKept } from "./kept.mjs";
 import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
@@ -316,6 +317,8 @@ export class Api {
     const files = ids.map((file) => this.store.file(id, file));
     if (ids.length > FILES || new Set(ids).size !== ids.length || files.includes(null)) return refuse(422, "invalid_request", "Invalid file IDs");
     if (!this.asSent(id, files, body.attached)) return refuse(409, "file_changed", "An attachment is not the one that was sent.", { recoverable: false });
+    const guide = said(body);
+    if (!guide.ok) return refuse(422, "invalid_request", "Project instructions are too long");
     const signedIn = this.providers.now();
     // Signed in a moment ago, perhaps in a terminal: nobody has looked since.
     for (const { provider, model } of models) {
@@ -346,7 +349,7 @@ export class Api {
 
     const live = this.runs.start(id, {
       request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true }), place, device, signed, signedIn,
-      apart, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
+      apart, guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
