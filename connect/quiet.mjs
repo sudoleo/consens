@@ -70,7 +70,9 @@ function reads(command, folders, cwd) {
   let { first } = tool;
   for (let i = 0; i < rest.length; i += 1) {
     const word = rest[i];
-    if (tool.list === word && !files.length) {
+    if (tool.list === word) {
+      // Behind a word it makes a place of that word, which was taken for what to look for.
+      if (!first) return false;
       first = null;
       lists = true;
     } else if (word.startsWith("-")) {
@@ -89,7 +91,8 @@ function reads(command, folders, cwd) {
   if (!files.length && !command.piped && !tool.alone && !lists && tool.most !== 0) return false;
   // What a search finds below a folder nobody has looked at one by one, and a file there may have a second name.
   const whole = tool.alone || lists;
-  return files.every((file) => inside(folders, path.resolve(cwd, file), whole));
+  // Put together as it stands: `path.resolve` takes a ".." before the link in front of it, the system after.
+  return files.every((file) => inside(folders, path.isAbsolute(file) ? file : `${cwd}/${file}`, whole));
 }
 
 /** Where it really is, whatever links lead there. A file with a second name may lie elsewhere just as well. */
