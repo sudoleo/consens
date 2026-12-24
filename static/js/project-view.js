@@ -76,7 +76,7 @@
   function open(chat, id, from = null) {
     if (view?.chat === chat && view.id === id && panel.wake(from)) return;
     const found = projects.find(chat, id);
-    const body = panel.enter(from, { kind: "project", title: found?.title || t("Project"), leave });
+    const body = panel.enter(from, { kind: "project", chat, title: found?.title || t("Project"), leave });
     if (!body) return;
     view = { chat, id, ui: build(), turn: 0, at: { path: "/", title: "", back: false }, phone: false, state: "", retried: 0, tries: 0, news: Date.now() };
     body.append(view.ui.root);

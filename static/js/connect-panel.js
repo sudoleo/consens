@@ -246,8 +246,9 @@
   }
 
   // A running project is opened from the chat or from here (project-view.js).
+  // `spec.chat`: whose level it is. Its code may have loaded so long that another chat is open.
   function enter(from, spec) {
-    if (!now) return null;
+    if (!now || (spec.chat && spec.chat !== now.chat)) return null;
     if (!opened) open(from);
     return down({ ...spec, from });
   }
@@ -473,8 +474,10 @@
     if (branch) list.push({ key: "branch", glyph: "branch", own: true, words: branch });
     const changes = view.turns.map(turn => turn.changes).filter(Boolean);
     if (changes.length) {
-      // Of an answer with more files than its list has, nobody here knows the sum.
-      const [added, removed] = ["added", "removed"].map(way => changes.some(({ more }) => more) ? 0 : changes.reduce((sum, { files }) => files.reduce((all, file) => all + file[way], sum), 0));
+      // Of an answer with more files than its list has, nobody here knows the sum,
+      // nor of a chat whose beginning is still with its computer.
+      const unknown = Boolean(App.chatPages?.turns(view.chat)[0]?.earlier) || changes.some(({ more }) => more);
+      const [added, removed] = ["added", "removed"].map(way => unknown ? 0 : changes.reduce((sum, { files }) => files.reduce((all, file) => all + file[way], sum), 0));
       list.push({ key: "changes", glyph: "changes", words: App.t("Changes"), arrow: true, run: showChanges,
         tail: [...(added ? [{ kind: "is-added", words: `+${count(added)}` }] : []), ...(removed ? [{ kind: "is-removed", words: `\u2212${count(removed)}` }] : [])] });
     }

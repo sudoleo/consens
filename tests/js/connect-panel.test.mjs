@@ -249,4 +249,28 @@ describe("App.connectPanel", () => {
     expect(button.hidden).toBe(true);
     expect(panel().hidden).toBe(true);
   });
+
+  it("sums the changes only of a chat it has whole", () => {
+    const { follow, button, window, document } = boot();
+    const answer = id => ({ id, agent_activity: [], changes: { files: [{ path: "a.txt", kind: "update", added: 3, removed: 1 }], more: 0 } });
+    let turns = [{ ...answer("t1"), earlier: { chat: CHAT, cursor: "c" } }];
+    window.App.chatPages = { join: () => turns, turns: () => turns };
+    follow({ turn: answer("t2") });
+    button.click();
+    const row = () => [...document.querySelectorAll(".connect-panel-row")].find((node) => node.textContent.startsWith("Changes")).textContent;
+    expect(row()).toBe("Changes");
+    turns = [answer("t0"), answer("t1")];
+    window.dispatchEvent(new window.CustomEvent("consensio:chat-pages", { detail: { chat: CHAT } }));
+    expect(row()).toBe("Changes+9\u22123");
+  });
+
+  it("takes no level of a chat that is no longer the open one", () => {
+    const { follow, window, document } = boot();
+    const panel = window.App.connectPanel, other = `pc_${MAC}_${HEX(9)}`;
+    follow();
+    follow({ chat: other });
+    expect(panel.enter(null, { kind: "project", chat: CHAT, title: "Shop", leave() {} })).toBe(null);
+    expect(document.querySelector("#connectPanel.is-open, .project-view")).toBe(null);
+    expect(panel.enter(null, { kind: "project", chat: other, title: "Shop", leave() {} })).not.toBe(null);
+  });
 });
