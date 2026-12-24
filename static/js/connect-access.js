@@ -33,7 +33,7 @@
   const LEVELS = [
     { id: "own", name: "New folder", what: "Every chat gets a folder of its own." },
     { id: "folder", name: "Your folders", what: "Works in the folder you choose." },
-    { id: "all", name: "Whole computer", what: "Works everywhere and doesn’t ask first. Only a backup or Git can undo changes, not consens." },
+    { id: "all", name: "Whole computer", what: "Works everywhere and doesn’t ask first. Changes outside the chat’s folder can’t be taken back in consens." },
   ];
 
   function el(tag, className, words = "") {
@@ -682,20 +682,23 @@
     return file => handed.has(nameIn(file)) && names.indexOf(nameIn(file)) === names.lastIndexOf(nameIn(file));
   }
 
+  const unreached = (device, error) => (error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(device) }) : t("That didn’t work. Try again."));
+
   // `turn`: a saved answer of a chat on the user's computer, else nothing is drawn.
   function changes(body, turn) {
     App.connectProjects?.under(body, turn);
     if (!body || !App.changedFiles) return;
     const own = turn?.changes && turn.status !== "pending" ? connect.chat(turn.plan_chat) : null;
     if (!own) { App.changedFiles.draw(body, null); return; }
-    const base = `/chats/${own.chat}/turns/${turn.id || turn.turn_id}`;
-    App.changedFiles.draw(body, { key: `${turn.plan_chat}:${turn.id || turn.turn_id}`, ...turn.changes, there: handedOver(turn),
+    const id = turn.id || turn.turn_id, base = `/chats/${own.chat}/turns/${id}`;
+    const undo = turn.changes.files.some(file => file.undo) ? request => App.connectUndo.step(turn, request) : null;
+    // A new file in a project stands in the answer and lies in the folder: from there it can be taken back.
+    const there = undo && ![undefined, "own"].includes(turn.agent_settings?.project?.access) ? null : handedOver(turn);
+    App.changedFiles.draw(body, { key: `${turn.plan_chat}:${id}`, ...turn.changes, there, undo,
       lines: index => connect.ask(own.device, "GET", `${base}/changes/${index}`)
         .catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
       own: file => App.agentWorkspace.download(turn.plan_chat, { id: file.own, name: file.path.split("/").at(-1) }),
-      trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.")
-        : error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(own.device) })
-        : t("That didn’t work. Try again.")) });
+      trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.") : unreached(own.device, error)) });
   }
 
   // --- Wiring -----------------------------------------------------------------------------
@@ -732,7 +735,7 @@
     if (here) refresh(here.device);
   });
 
-  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, folderAhead, forMessage, known, going, sent, settle,
+  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, going, sent, settle,
     draw, value, nativeRow, visible, undecided, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },

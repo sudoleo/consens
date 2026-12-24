@@ -1,5 +1,5 @@
 {
-  "sources": "712dc6e8cb03",
+  "sources": "1452949bfbe1",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -172,6 +172,7 @@
     "static/js/connect-several.js",
     "static/js/connect-tasks.js",
     "static/js/connect-tools.js",
+    "static/js/connect-undo.js",
     "static/js/connect.js",
     "static/js/consensus-actions.js",
     "static/js/consensus-anchor.js",
@@ -729,7 +730,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.d8ded07742eb.js",
+      "src": "/static/dist/app.d5f26d3d04b0.js",
       "module": false,
       "defer": true
     }
@@ -753,7 +754,7 @@
     {
       "name": "google",
       "src": "/static/dist/later-google.70442cb2dbee.js",
-      "style": "/static/dist/later-google.a1b694828cab.css"
+      "style": "/static/dist/later-google.40f2616bbac4.css"
     },
     {
       "name": "workspace-view",
@@ -771,6 +772,10 @@
       "style": "/static/dist/later-project-view.c65c01ef7323.css"
     },
     {
+      "name": "undo",
+      "src": "/static/dist/later-undo.f38ce8bb9594.js"
+    },
+    {
       "name": "share",
       "src": "/static/dist/later-share.96a7a1675987.js",
       "style": "/static/dist/later-share.4e5470fcb659.css"
@@ -781,7 +786,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.d7d0893fe520.css",
+    "app": "/static/dist/app.6c6d7e2873a0.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
     "public": "/static/dist/public.8a3314620f7d.css"
@@ -789,7 +794,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "220f86a0d9ce",
+      "hash": "6118d187a54b",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -905,10 +910,10 @@
     }
   },
   "previous_assets": [
-    "app.24d7c7aed420.css",
-    "app.7fa20872ce27.css",
-    "app.b7f9916b801d.js",
-    "app.b1ee3a3c6bf6.js",
+    "app.d09c1ee8b860.css",
+    "app.d7d0893fe520.css",
+    "app.4b4518b2923d.js",
+    "app.d8ded07742eb.js",
     "auth.c6559e5cf866.js",
     "auth.274581eb7f5c.js",
     "demo.e49145651503.js",
@@ -921,6 +926,7 @@
     "home.387e9047b076.css",
     "landing.012784e6ac01.css",
     "landing.9de411c0a92d.css",
+    "later-google.a1b694828cab.css",
     "public.0ace56a3c866.css",
     "public.1bb4b4459a38.css"
   ]

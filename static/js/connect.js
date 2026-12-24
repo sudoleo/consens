@@ -850,6 +850,7 @@
     const files = raw.files.slice(0, 200).map(file => ({ path: typeof file?.path === "string" ? file.path.slice(0, 1000) : "",
       kind: ["added", "deleted"].includes(file?.kind) ? file.kind : "changed", added: amount(file?.added), removed: amount(file?.removed),
       lines: file?.lines === true, ...(Array.isArray(file?.rights) && file.rights.length === 2 ? { rights: file.rights.map(value => text(value, 4)) } : {}), ...(file?.ends === true ? { ends: true } : {}),
+      ...(file?.undo === true ? { undo: true, ...(file.back === true ? { back: true } : {}) } : {}),
       ...(file?.replaced === true ? { replaced: true, ...(/^[0-9a-f]{32}$/.test(file.own) ? { own: file.own } : {}) } : {}) }));
     return files.length ? { files, more: amount(raw.more), ...(raw.partial === true ? { partial: true } : {}) } : null;
   }

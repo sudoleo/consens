@@ -28,6 +28,10 @@ button.changed-files-file { cursor: pointer; }
 .changed-files .changed-files-note { margin: 10px 0 0; color: var(--ink-3); text-wrap: pretty; }
 .changed-files .changed-files-words { margin: 0; padding: 0 0 10px; color: var(--ink-3); text-wrap: pretty; }
 .changed-files .changed-files-own { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0; padding: 0 0 8px; color: var(--ink-2); text-wrap: pretty; }
+.changed-files .changed-files-stays { padding: 0 0 12px 30px; }
+.changed-files .changed-files-one { padding-left: 30px; }
+.changed-files-turn { flex: none; margin-left: auto; }
+.changed-files-item.is-back :is(.changed-files-base, .file-diff-stat) { opacity: 0.55; }
 .changed-files button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 @media (hover: hover) and (pointer: fine) {
   .changed-files-all:hover { color: var(--ink); }
@@ -42,7 +46,9 @@ button.changed-files-file { cursor: pointer; }
   .changed-files-folder { flex-shrink: 0; }
   .changed-files-file.is-told { flex-wrap: wrap; row-gap: 0; padding: 5px 0; }
   .changed-files-file.is-told > .changed-files-kind { order: 1; flex-basis: 100%; padding-left: 30px; }
-  .changed-files-own > .text-link { min-height: 44px; }
+  :is(.changed-files-own > .text-link, .changed-files-turn) { min-height: 44px; }
   .changed-files-file .file-diff-stat { min-width: 0; }
 }
+/* Beside "Taken back" the counts would leave no room for the name. */
+@media (max-width: 380px) { .changed-files-item.is-back .file-diff-stat, .changed-files-head.can-turn .file-diff-stat { display: none; } }
 @media (prefers-reduced-motion: reduce) { .changed-files-more { transition: none; } }

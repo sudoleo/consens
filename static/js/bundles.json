@@ -836,6 +836,14 @@
       ]
     },
     {
+      "name": "undo",
+      "note": "Taking back what an answer changed in a project. changed-files.js has the buttons.",
+      "provides": {
+        "connectUndo": { "waits": ["step"] }
+      },
+      "files": ["static/js/connect-undo.js"]
+    },
+    {
       "name": "share",
       "note": "The dialog for public links. answer-share.js has the pill and window.openShareDialog.",
       "provides": {
