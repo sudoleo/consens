@@ -121,6 +121,11 @@ test("a git command knows the person's name, and nothing else of their settings"
   assert.deepEqual(accessEnv({ access: "all", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", SSH_AUTH_SOCK: "/agent" });
 });
 
+test("a full memory arrives whole", () => {
+  const memory = `${"A note. ".repeat(1000)}\n${Array.from({ length: 100 }, (_one, i) => `- m${i} ${"x".repeat(294)}`).join("\n")}\nEND OF USER MEMORY.`;
+  assert.ok(instructions({ profile: { memory }, commands: "contained", access: "own" }).endsWith(memory));
+});
+
 test("a project's rules are read from the folder itself, and the saved memory stays with the chat's own folder", { skip: process.platform === "win32" }, () => {
   const folder = tempDir();
   const outside = tempDir();

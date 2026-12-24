@@ -260,6 +260,7 @@ import path2 from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 var LINE_LIMIT = 32 * 1024 * 1024;
+var LEAVING = 1e3;
 var system = (name, folder = "") => process.platform === "win32" ? path2.join(process.env.SystemRoot || "C:\\Windows", "System32", folder, `${name}.exe`) : name;
 var POWERSHELL = system("powershell", "WindowsPowerShell\\v1.0");
 function stepBack(child) {
@@ -329,12 +330,27 @@ async function strays({ tmp, workspace = "", since = 0 }, execute = run) {
   return [...found];
 }
 async function endStrays(session, execute) {
-  for (const pid of await strays(session, execute).catch(() => [])) {
+  const found = await strays(session, execute).catch(() => []);
+  for (const pid of found) {
     try {
       process.kill(pid, "SIGKILL");
     } catch {
     }
   }
+  await ended(found);
+}
+function lives(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function ended(pids, limit = LEAVING) {
+  for (const end = Date.now() + limit; Date.now() < end && pids.some(lives); ) await new Promise((resolve) => {
+    setTimeout(resolve, 10);
+  });
 }
 var JsonLines = class {
   /** `onLog` takes the lines of the program's log that are for it (returns true); the others are what it says before it fails. */
@@ -403,10 +419,10 @@ var JsonLines = class {
     this.gone = new Promise((resolve) => {
       left = resolve;
     });
-    let ended = false;
+    let ended2 = false;
     const finish = (code) => {
-      if (ended) return;
-      ended = true;
+      if (ended2) return;
+      ended2 = true;
       this.alive = false;
       if (unread) keep(unread);
       onExit(code, this.stderr);
@@ -1173,8 +1189,8 @@ var Tasks = class {
   }
   all() {
     const later = (chat) => Number(chat.unseen.state !== "failed");
-    const ended = [...this.store.chats.values()].filter((chat) => chat.unseen && !chat.temporary && !this.running.has(chat.id)).sort((a, b) => later(a) - later(b) || (a.updated_at < b.updated_at ? 1 : -1)).slice(0, ENDED_SHOWN);
-    return [...this.running.keys(), ...ended.map((chat) => chat.id)].map((id) => this.describe(id)).filter(Boolean);
+    const ended2 = [...this.store.chats.values()].filter((chat) => chat.unseen && !chat.temporary && !this.running.has(chat.id)).sort((a, b) => later(a) - later(b) || (a.updated_at < b.updated_at ? 1 : -1)).slice(0, ENDED_SHOWN);
+    return [...this.running.keys(), ...ended2.map((chat) => chat.id)].map((id) => this.describe(id)).filter(Boolean);
   }
   projectsOf(chats) {
     return Object.fromEntries(chats.map((chat) => [chat, this.hosting.standing(chat)]));
@@ -5502,7 +5518,7 @@ var unmarked = (text4) => text4.replace(/[?&]utm_source=openai(?![\w&=-])/g, "")
 async function searchWeb(asked, { model, cached, token, signal, seen = () => {
 }, base = RESPONSES, request = globalThis.fetch, longest = LONGEST }) {
   const limit = AbortSignal.timeout(longest);
-  const ended = AbortSignal.any([limit, ...signal ? [signal] : []]);
+  const ended2 = AbortSignal.any([limit, ...signal ? [signal] : []]);
   const found = { queries: [], pages: [], sources: [] };
   const cited = [];
   const read = [];
@@ -5523,7 +5539,7 @@ async function searchWeb(asked, { model, cached, token, signal, seen = () => {
     const response = await request(`${base}/responses`, {
       method: "POST",
       redirect: "error",
-      signal: ended,
+      signal: ended2,
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "text/event-stream" },
       body: JSON.stringify(searchBody(asked, { model, cached }))
     });
@@ -6570,9 +6586,9 @@ var ChatGPTSession = class {
       return;
     }
     const search = this.look ? [SEARCH_WEB] : [];
-    const started2 = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true, dynamicTools: search } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER, ...search] });
-    this.agreed(started2);
-    this.thread = started2.thread.id;
+    const started3 = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true, dynamicTools: search } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER, ...search] });
+    this.agreed(started3);
+    this.thread = started3.thread.id;
     await this.servers.started();
   }
   /** Codex says which rules it goes by. If they are not the ones it was given, nothing is asked at all. */
@@ -6610,13 +6626,13 @@ var ChatGPTSession = class {
     });
   }
   async start(turn, what) {
-    const { turn: started2 } = await this.request("turn/start", {
+    const { turn: started3 } = await this.request("turn/start", {
       threadId: this.thread,
       model: this.model,
       ...this.effort ? { effort: this.effort } : {},
       ...what
     });
-    turn.id ||= started2?.id || "";
+    turn.id ||= started3?.id || "";
     if (turn.stopping) this.interrupt(turn);
   }
   async goOn(turn, begin) {
@@ -8319,7 +8335,7 @@ async function mayStayWarm({ total = os10.totalmem(), free = freeMemory, mains =
 // connect/instructions.mjs
 import fs20 from "node:fs";
 import path20 from "node:path";
-var MEMORY_CHARS = 12e3;
+var MEMORY_CHARS = 64e3;
 var SKILL_CHARS = 1e3;
 var SKILLS_CHARS = 24e3;
 var RULES_BYTES = 32 * 1024;
@@ -8552,7 +8568,7 @@ var ConsensHelpers = class {
   /** Does the work of the helper's run: it only waits for the server. */
   async drive(run2) {
     const { runs: runs3 } = this;
-    const ended = new Promise((resolve) => {
+    const ended2 = new Promise((resolve) => {
       run2.settle = resolve;
     });
     const saving = setInterval(() => runs3.keep(run2), SAVE_EVERY);
@@ -8560,7 +8576,7 @@ var ConsensHelpers = class {
     try {
       run2.writer.started();
       this.ask(run2);
-      const said3 = await Promise.race([ended, run2.halted]);
+      const said3 = await Promise.race([ended2, run2.halted]);
       if (!said3 || run2.over || run2.stopping) {
         this.send({ t: "helper_stop", id: run2.chat });
         runs3.end(run2, { k: "failed", code: run2.stopping || "interrupted" });
@@ -11575,8 +11591,8 @@ var Reviews = class {
     const audit = { ...foreignReview(given2.audit, turn.assistant_response), ...heeded && review.audit.feedback ? { feedback: review.audit.feedback } : {} };
     const { ground, wish, stopped } = this.sent(turn, review.request_id) || { stopped: "unavailable" };
     this.away.delete(`${turn.chat_id} ${review.request_id}`);
-    const { review: ended, pass } = this.mender.prepare(turn, { ...review, status: given2.status, completed_at: (/* @__PURE__ */ new Date()).toISOString(), audit }, { wish, stopped });
-    const saved = this.save({ ...turn, agent_review: ended });
+    const { review: ended2, pass } = this.mender.prepare(turn, { ...review, status: given2.status, completed_at: (/* @__PURE__ */ new Date()).toISOString(), audit }, { wish, stopped });
+    const saved = this.save({ ...turn, agent_review: ended2 });
     if (pass) this.follow(saved, { request: review.request_id, provider: turn.provider, model: "", effort: "", ground, wish }, (run2) => this.mended(run2, pass));
     return saved;
   }
@@ -12297,7 +12313,7 @@ var Watch = class {
   /** `limit` of its own, as a hanging program must not hold the next round for ever. */
   async ask(material, limit = this.limit) {
     const { heard = () => {
-    }, begin, ended = () => {
+    }, begin, ended: ended2 = () => {
     } } = this.asks();
     let timer;
     const late = new Promise((resolve) => {
@@ -12319,7 +12335,7 @@ var Watch = class {
       const { session } = this;
       const text4 = JSON.stringify({ ...fresh ? { ...this.first(), ...this.marks.length ? { your_earlier_marks: this.marks } : {} } : {}, ...material });
       const result = await Promise.race([session.ask(text4, heard, { begin: async () => await begin?.() || (this.session === session ? null : { k: "failed", code: "cancelled" }) }), late, this.closing()]) || { k: "failed", code: "cancelled" };
-      ended(result);
+      ended2(result);
       return result;
     } finally {
       clearTimeout(timer);
@@ -13247,8 +13263,8 @@ var Api = class {
     if (ends) {
       if (ours && body.stopped === true) this.reviews.halted(id, request);
       const heeded = !given2 || !ours || !turn.agent_review.audit.feedback || this.heeded(asked, id);
-      const ended = ours && this.reviews.finish(turn, given2, code, heeded);
-      return ended ? reviewed(ended) : refuse(409, "answer_unavailable", "This check does not belong to the answer.");
+      const ended2 = ours && this.reviews.finish(turn, given2, code, heeded);
+      return ended2 ? reviewed(ended2) : refuse(409, "answer_unavailable", "This check does not belong to the answer.");
     }
     if (!ours && this.reviews.stands(turn, request)) return reviewed(turn);
     const closed2 = this.unreviewable(turn);
@@ -13630,13 +13646,14 @@ async function memoryOf(pids, { platform = process.platform, execute = run } = {
   return stdout.split("\n").map((line4) => Number(line4) * 1024).filter(Boolean);
 }
 var failed = (code, message = code) => Object.assign(new Error(message), { code });
+var started = (command2, args) => process.platform === "linux" ? ["/bin/sh", ["-c", '{ echo 0 > /proc/self/coredump_filter; } 2>/dev/null; exec "$0" "$@"', command2, ...args]] : [command2, args];
 var Running = class {
   constructor({ command: command2, profile: profile2, onEnd }) {
     Object.assign(this, { profile: profile2, onEnd, alive: true, last: 0, why: "" });
     this.waiting = /* @__PURE__ */ new Map();
     this.sessions = /* @__PURE__ */ new Map();
     this.contexts = /* @__PURE__ */ new Map();
-    this.child = spawn4(command2, browserArgs(profile2), {
+    this.child = spawn4(...started(command2, browserArgs(profile2)), {
       cwd: profile2,
       env: childEnv(process.env),
       stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
@@ -13759,7 +13776,7 @@ var Browser = class {
    * every window in it before that has loaded anything, `ended(why)` when the browser is gone.
    * Throws with `code`: "no_browser", "no_memory" or "no_start".
    */
-  async context({ proxy, attached, ended, downloads }) {
+  async context({ proxy, attached, ended: ended2, downloads }) {
     if (this.shut) throw failed("no_start");
     this.starting ||= this.start().finally(() => {
       this.starting = null;
@@ -13775,7 +13792,7 @@ var Browser = class {
     let id;
     try {
       ({ browserContextId: id } = await browser.send("Target.createBrowserContext", { proxyServer: proxy, proxyBypassList: "<-loopback>", disposeOnDetach: true }));
-      browser.contexts.set(id, { attached, ended, downloads });
+      browser.contexts.set(id, { attached, ended: ended2, downloads });
       await browser.send("Browser.setDownloadBehavior", { behavior: "deny", browserContextId: id, eventsEnabled: true });
       await browser.send("Browser.grantPermissions", { permissions: [], browserContextId: id });
     } catch (error) {
@@ -13843,7 +13860,7 @@ var Browser = class {
     browser.contexts = /* @__PURE__ */ new Map();
     browser.sessions = /* @__PURE__ */ new Map();
     sessions.clear();
-    for (const { ended } of contexts.values()) ended?.(browser.why || "gone");
+    for (const { ended: ended2 } of contexts.values()) ended2?.(browser.why || "gone");
   }
   /** Resolves when nothing of it is left. */
   async close() {
@@ -14671,7 +14688,7 @@ var Hosting = class {
   }
   /** For the lists of every page: how each one stands, and nothing it said. */
   standing(chat) {
-    return this.running.of(chat).map(({ id, title, state, port, code, since, ended }) => ({ id, title, state, port, since, ...state === "ended" ? { code, ended } : {} }));
+    return this.running.of(chat).map(({ id, title, state, port, code, since, ended: ended2 }) => ({ id, title, state, port, since, ...state === "ended" ? { code, ended: ended2 } : {} }));
   }
   /** The chats that have any. */
   get chats() {
@@ -17577,8 +17594,8 @@ var Running2 = class extends EventEmitter {
   }
   // What others see -----------------------------------------------------------
   /** `host` is where on this computer it is reached, which can be another program's place under the name `localhost`. */
-  shown({ id, title, port, host, state, code, exit, since, ended }) {
-    return { id, title, port, origin: port ? `http://localhost:${port}` : "", host, state, since, ...state === "ended" ? { code, ended, ...Number.isInteger(exit) ? { exit } : {} } : {} };
+  shown({ id, title, port, host, state, code, exit, since, ended: ended2 }) {
+    return { id, title, port, origin: port ? `http://localhost:${port}` : "", host, state, since, ...state === "ended" ? { code, ended: ended2, ...Number.isInteger(exit) ? { exit } : {} } : {} };
   }
   /** Those of a chat, the latest first. */
   of(chat) {
@@ -17848,24 +17865,15 @@ var Running2 = class extends EventEmitter {
       const tree = (entry.left ? rows.filter(({ group }) => group === pid) : treeOf(rows, pid)).map((one) => one.pid);
       if (entry.left) for (const one of tree) this.kill(one, "SIGTERM");
       else killTree(pid);
-      for (const end = Date.now() + this.times.grace; Date.now() < end && tree.some((one) => this.lives(one)); ) await new Promise((resolve) => {
-        setTimeout(resolve, 25);
-      });
+      await ended(tree, this.times.grace);
       for (const one of tree) this.kill(one, "SIGKILL");
+      await ended(tree);
       entry.guard?.kill("SIGKILL");
       child.stdin.destroy();
     }
     if (entry.mark) await endStrays({ tmp: entry.mark, workspace: entry.access === "own" ? entry.folder : "", since: entry.since }, this.execute);
     this.clear(entry);
     this.keep();
-  }
-  lives(pid) {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch {
-      return false;
-    }
   }
   kill(pid, signal) {
     try {
@@ -17906,7 +17914,7 @@ var Running2 = class extends EventEmitter {
   }
   /** How each one can be started again and, while it runs, how to know its process. No output: that can hold anything. */
   keep() {
-    const kept = [...this.entries.values()].map(({ id, chat, command: command2, folder, title, wanted: wanted2, locked: locked3, access, state, code, exit, since, ended, pid, birth, mark: mark2 }) => ({ id, chat, command: command2, folder, title, wanted: wanted2, locked: locked3, access, state, code, exit, since, ended, pid, birth, mark: mark2 }));
+    const kept = [...this.entries.values()].map(({ id, chat, command: command2, folder, title, wanted: wanted2, locked: locked3, access, state, code, exit, since, ended: ended2, pid, birth, mark: mark2 }) => ({ id, chat, command: command2, folder, title, wanted: wanted2, locked: locked3, access, state, code, exit, since, ended: ended2, pid, birth, mark: mark2 }));
     try {
       if (kept.length || fs34.existsSync(this.file)) writeJson(this.file, { version: 1, entries: kept });
     } catch (error) {
@@ -18708,9 +18716,9 @@ var App = class {
     const late = new Promise((resolve) => {
       timer = setTimeout(() => resolve("late"), LAST_WAIT);
     });
-    return Promise.race([gone, late]).then((ended) => {
+    return Promise.race([gone, late]).then((ended2) => {
       clearTimeout(timer);
-      if (ended !== "late") dropTmp(this.paths);
+      if (ended2 !== "late") dropTmp(this.paths);
     });
   }
 };
@@ -19001,7 +19009,7 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, a
   if (!device) return 0;
   let app;
   let finish;
-  const ended = new Promise((resolve) => {
+  const ended2 = new Promise((resolve) => {
     finish = resolve;
   });
   const door = await listen(paths, {
@@ -19074,7 +19082,7 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, a
   survive(log2);
   log2("started", { version: VERSION });
   await app.start();
-  const code = await ended;
+  const code = await ended2;
   clearTimeout(timer);
   await app.stop();
   door.close();
@@ -20221,11 +20229,11 @@ var Cli = class {
       start: (version) => {
         child = spawn8(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true });
         const own2 = child;
-        const ended = new Promise((resolve) => {
+        const ended2 = new Promise((resolve) => {
           own2.once("error", () => resolve(1));
           own2.once("exit", (code) => resolve(stopping ? 0 : code ?? 1));
         });
-        return { ended, stop: () => own2.kill("SIGKILL") };
+        return { ended: ended2, stop: () => own2.kill("SIGKILL") };
       }
     });
   }
@@ -20374,8 +20382,8 @@ async function main(argv, more = {}) {
   }
   return cli[command2](rest);
 }
-var started = isMainThread3 && process.argv[1] && fs41.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
-if (started) {
+var started2 = isMainThread3 && process.argv[1] && fs41.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+if (started2) {
   const code = await main(process.argv.slice(2));
   process.stdout.write("", () => process.exit(code));
 }

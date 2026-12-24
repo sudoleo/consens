@@ -39,11 +39,18 @@ test("a chat may start what it may run: the tools follow the way its commands go
   assert.deepEqual([first.name, Object.keys(first.inputSchema.properties)], ["start_project", ["command", "title", "port"]]);
   assert.doesNotMatch(first.description, /locked in|say no/);
   const locked = (list) => [/locked in/.test(list[0].description), "unrestricted" in list[0].inputSchema.properties, /say no/.test(list[0].description)];
-  assert.deepEqual(locked(tools("contained", "folder", "darwin")), [true, true, true]);
-  assert.deepEqual(locked(tools("contained", "own", "darwin")), [true, false, false]);
-  assert.deepEqual(locked(tools("asks", "own", "darwin")), [true, true, true]);
   assert.deepEqual(locked(tools("contained", "own", "linux")), [false, false, true]);
   assert.deepEqual(tools("", "own", "darwin"), []);
+});
+
+test("where this computer has the lock, the tools say what is locked in and what can be asked for", mac, () => {
+  const locked = (commands, access) => {
+    const [{ description, inputSchema }] = new ProjectTools({ commands: () => commands }, null, { platform: "darwin" }).tools({ provider: "claude", place: { access } });
+    return [/locked in/.test(description), "unrestricted" in inputSchema.properties, /say no/.test(description)];
+  };
+  assert.deepEqual(locked("contained", "folder"), [true, true, true]);
+  assert.deepEqual(locked("contained", "own"), [true, false, false]);
+  assert.deepEqual(locked("asks", "own"), [true, true, true]);
 });
 
 test("the AI starts a project, it goes on after the answer, and every page hears of it", posix, async (t) => {

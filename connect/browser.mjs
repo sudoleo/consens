@@ -85,6 +85,15 @@ export async function memoryOf(pids, { platform = process.platform, execute = ru
 
 const failed = (code, message = code) => Object.assign(new Error(message), { code });
 
+/**
+ * Linux writes down the whole memory of a program that crashes, hundreds of
+ * gigabytes of mostly empty addresses for a page, and until that is done the
+ * browser does not hear of the crash. So nothing of it is written, which also
+ * keeps what was on the page off the disk. Everything the browser starts inherits it.
+ */
+const started = (command, args) => (process.platform === "linux"
+  ? ["/bin/sh", ["-c", '{ echo 0 > /proc/self/coredump_filter; } 2>/dev/null; exec "$0" "$@"', command, ...args]] : [command, args]);
+
 /** One started browser and the line to it. */
 class Running {
   constructor({ command, profile, onEnd }) {
@@ -93,7 +102,7 @@ class Running {
     /** Session or context to whoever hears of it. */
     this.sessions = new Map();
     this.contexts = new Map();
-    this.child = spawn(command, browserArgs(profile), {
+    this.child = spawn(...started(command, browserArgs(profile)), {
       cwd: profile, env: childEnv(process.env), stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true,
     });
     stepBack(this.child);

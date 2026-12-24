@@ -5,7 +5,8 @@ import path from "node:path";
 import { lies, realFolder } from "./places.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
-const MEMORY_CHARS = 12_000;
+/** The server keeps a note and up to 100 memories of 300 characters each. All of it fits, and this only holds against a server that sends more. */
+const MEMORY_CHARS = 64_000;
 const SKILL_CHARS = 1000;
 const SKILLS_CHARS = 24_000;
 const RULES_BYTES = 32 * 1024;

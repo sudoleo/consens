@@ -21,7 +21,7 @@ import { LISTEN_HERE, LOCK, lockFor, lockable } from "./contained.mjs";
 import { birthOf, listeners, outward, processes, reach, treeOf } from "./listening.mjs";
 import { privateDir, readJson, sweep, writeJson, writePrivate } from "./paths.mjs";
 import { childEnv } from "./policy.mjs";
-import { endStrays, killTree, run, stepBack, system } from "./process.mjs";
+import { ended, endStrays, killTree, run, stepBack, system } from "./process.mjs";
 import { plainText } from "./proof.mjs";
 import { freeMemory, pluggedIn } from "./resources.mjs";
 
@@ -365,23 +365,15 @@ export class Running extends EventEmitter {
       const tree = (entry.left ? rows.filter(({ group }) => group === pid) : treeOf(rows, pid)).map((one) => one.pid);
       if (entry.left) for (const one of tree) this.kill(one, "SIGTERM");
       else killTree(pid);
-      for (const end = Date.now() + this.times.grace; Date.now() < end && tree.some((one) => this.lives(one));) await new Promise((resolve) => { setTimeout(resolve, 25); });
+      await ended(tree, this.times.grace);
       for (const one of tree) this.kill(one, "SIGKILL");
+      await ended(tree);
       entry.guard?.kill("SIGKILL");
       child.stdin.destroy();
     }
     if (entry.mark) await endStrays({ tmp: entry.mark, workspace: entry.access === "own" ? entry.folder : "", since: entry.since }, this.execute);
     this.clear(entry);
     this.keep();
-  }
-
-  lives(pid) {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch {
-      return false;
-    }
   }
 
   kill(pid, signal) {
