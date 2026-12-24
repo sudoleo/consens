@@ -195,6 +195,8 @@ test("after a crash what is left ends, nothing begins again, and nobody else's p
   await running.ready(id);
   const left = pid();
   // As a crash leaves it: the file says that it runs, and nobody has ended it.
+  // When its process began is asked of the system and can come after its port.
+  await until(() => JSON.parse(fs.readFileSync(file, "utf8")).entries[0].birth);
   const saved = fs.readFileSync(file, "utf8");
   // The system says to the second when a program began.
   await sleep(1100);
