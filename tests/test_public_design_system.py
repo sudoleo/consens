@@ -327,3 +327,11 @@ def test_public_pages_keep_the_page_grid_and_the_bar_on_a_phone():
     assert "100% - 24px" not in css
     assert "min-height: 50px" not in css and "width: 21px" not in css
     assert "100vw - 40px" not in css
+
+
+def test_about_says_what_the_agent_does_with_the_reviewers_notes():
+    # The account's findings_to_agent is on unless it was switched off.
+    assert 'get?.("findings_to_agent") !== false' in read("static/js/agent-chat.js")
+    about = read("templates/about.html")
+    assert "never sees their notes" not in about
+    assert "The agent reads their notes" in about
