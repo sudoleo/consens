@@ -43,6 +43,11 @@ HEAD_SECONDS = 30
 # A computer that floods the line is read slower, not cut off.
 MESSAGES_PER_SECOND = 500
 MESSAGE_BURST = 2000
+# One long message full of small parts is as much work as many short ones. A
+# second of it counts as so many messages, which leaves the others most of the process.
+MESSAGES_PER_WORK_SECOND = 5000
+# Reading what has already arrived never gives way to anybody by itself.
+TURN_SECONDS = 0.005
 # How many computers one process holds at the same time (docs/connect.md
 # "Obergrenze" has the measurement). CONNECT_MAX_LINES changes it.
 MOST_LINES = 300
@@ -324,15 +329,23 @@ def parse(text: str) -> dict | None:
 class Pace:
     """How fast a computer's messages are read."""
 
-    tokens: float = MESSAGE_BURST
+    rate: float = MESSAGES_PER_SECOND
+    burst: float = MESSAGE_BURST
+    tokens: float = field(init=False)
     at: float = field(default_factory=time.monotonic)
+    rested: float = field(default_factory=time.monotonic)
 
-    async def wait(self):
+    def __post_init__(self):
+        self.tokens = self.burst
+
+    async def wait(self, work: float = 0.0):
+        """After each message; ``work``: the seconds of computing it took."""
         now = time.monotonic()
-        self.tokens = min(MESSAGE_BURST, self.tokens + (now - self.at) * MESSAGES_PER_SECOND) - 1
+        self.tokens = min(self.burst, self.tokens + (now - self.at) * self.rate) - 1 - work * MESSAGES_PER_WORK_SECOND
         self.at = now
-        if self.tokens < 0:
-            await asyncio.sleep(-self.tokens / MESSAGES_PER_SECOND)
+        if self.tokens < 0 or now - self.rested > TURN_SECONDS:
+            await asyncio.sleep(max(0.0, -self.tokens / self.rate))
+            self.rested = time.monotonic()
 
 
 class Hub:

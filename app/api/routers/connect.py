@@ -751,6 +751,8 @@ async def _listen(line: Line) -> None:
             # Closed from either side; a binary message ends it as well.
             return
         line.heard = time.monotonic()
+        # Of this thread alone: a busy machine is not the computer's doing.
+        began = time.thread_time()
         message = parse(text)
         if message is None:
             await line.end("protocol")
@@ -773,7 +775,7 @@ async def _listen(line: Line) -> None:
                     service.withdraw(line.device.uid, line.device.device_id, message["run"], over=True)
         elif kind == "news":
             _news(line, message)
-        await pace.wait()
+        await pace.wait(time.thread_time() - began)
 
 
 async def _ping(line: Line) -> None:

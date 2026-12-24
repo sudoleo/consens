@@ -1354,6 +1354,28 @@ def test_a_chat_with_a_long_answer_opens():
     assert asyncio.run(connect_relay.collected(Answer(), 200)).body == turn
 
 
+def test_a_computer_is_read_slower_by_the_work_its_messages_make(monkeypatch):
+    import asyncio
+    rests = []
+
+    async def rest(seconds):
+        rests.append(seconds)
+
+    async def read(work):
+        rests.clear()
+        pace = connect_hub.Pace(at=1000.0, rested=1000.0)
+        for _ in range(100):
+            await pace.wait(work)
+        return sum(rests)
+
+    monkeypatch.setattr(connect_hub.asyncio, "sleep", rest)
+    monkeypatch.setattr(connect_hub.time, "monotonic", lambda: 1000.0)
+    # Pieces of a file: a tenth of a millisecond each.
+    assert asyncio.run(read(0.0001)) == 0
+    # A second and a half of work in one go.
+    assert asyncio.run(read(0.015)) > 5
+
+
 async def time_forever():
     import asyncio
     await asyncio.sleep(3600)
