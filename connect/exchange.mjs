@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 
-import { openNoLinks, readPlain, written } from "./workspace.mjs";
+import { openNoLinks, readPlain, writtenThere } from "./workspace.mjs";
 
 /** Read into memory as a whole, one at a time. */
 export const MOST = 10 * 1024 * 1024;
@@ -38,7 +38,7 @@ export function look(folder, name) {
   const file = readPlain(folder, native(name), MOST);
   if (file === null) return null;
   if (typeof file === "string") return "link";
-  if (written(folder, native(name)) !== native(name)) return "name";
+  if (writtenThere(folder, native(name)) !== native(name)) return "name";
   if (file.large) return "large";
   return { bytes: file.bytes, mode: file.mode, sum: sumOf(file.bytes) };
 }

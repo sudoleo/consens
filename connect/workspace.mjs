@@ -292,6 +292,9 @@ export function written(folder, name) {
   }
 }
 
+/** The same for the file alone: a folder with other letters is the same folder there, and its name is no part of the file. */
+export const writtenThere = (folder, name) => path.join(path.dirname(name), path.basename(written(folder, name)));
+
 /** Opens a plain file to copy from, or throws. The caller closes it. */
 export function openPlain(folder, name) {
   const handle = openNoLinks(folder, name, fs.constants.O_RDONLY);

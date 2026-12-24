@@ -990,6 +990,9 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
   darf.
 - Neue Dateien, die `.gitignore` nennt, werden nur gezählt (`left`); eine, die es im Projekt
   schon gab, ist eine Änderung wie jede andere, auch wenn sie nur einen neuen Namen bekam.
+- Unterscheidet die Festplatte groß und klein nicht, gehört die Schreibweise eines Ordners nicht zur
+  Datei darin: Ein nur anders geschriebener Ordner bekommt beim Übernehmen den neuen Namen, wenn alles aus
+  ihm mitgeht. Liegt noch etwas anderes darin, behält er seinen, und die Dateien kommen trotzdem an.
 - Große Dateien (über 1 MB) unterscheidet ihr Inhalt (SHA-256), gerechnet nur für die, die in der
   Kopie geändert wurden.
 - **Ein Lesefehler ist keine Löschung:** Nur „gibt es nicht“ heißt, dass eine Datei fehlt. Bei

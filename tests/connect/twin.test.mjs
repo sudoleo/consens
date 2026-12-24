@@ -384,6 +384,43 @@ test("other letters in a name, on a disk that takes both for one", { skip: proce
   assert.ok(all().includes("Read.txt") && !all().includes("READ.txt"), String(all()));
 });
 
+test("a folder that only got other letters goes over and comes back, and the chat can go on in it", { skip: process.platform !== "darwin" }, async (t) => {
+  const { ask, take, back, changes, copy, all, read, write } = await twin(t, { "Src/In/x.js": "1\n", "Src/y.js": "y\n" });
+  const rename = (from, to) => fs.renameSync(path.join(copy(), from), path.join(copy(), to));
+  rename("Src/In", "Src/in");
+  rename("Src", "src");
+  fs.writeFileSync(path.join(copy(), "src/in/x.js"), "2\n");
+  const folders = (word) => all().filter((name) => name.toLowerCase().startsWith("src")).map((name) => name.replaceAll(path.sep, "/")).join(" ") === word;
+  assert.deepEqual(how(await take()), { "src/in/x.js": "there", "src/y.js": "there" });
+  assert.ok(folders("src src/in src/in/x.js src/y.js"), String(all()));
+  assert.deepEqual(how((await back((await changes()).taken.id)).files), { "Src/In/x.js": "back", "src/in/x.js": "back", "Src/y.js": "back", "src/y.js": "back" });
+  assert.ok(folders("Src Src/In Src/In/x.js Src/y.js"), String(all()));
+  assert.equal(read("Src/In/x.js"), "1\n");
+  // With something of the person's in it the folder keeps its name, and everything else goes on.
+  write("Src/own.txt", "own\n");
+  assert.deepEqual(how(await take()), { "src/in/x.js": "there", "src/y.js": "there" });
+  assert.deepEqual([read("src/in/x.js"), read("Src/own.txt"), names(await changes())], ["2\n", "own\n", []]);
+  await ask(save({ "src/in/x.js": "3\n", "src/y.js": null }));
+  assert.deepEqual(how(await take()), { "src/in/x.js": "there", "src/y.js": "there" });
+  assert.deepEqual([read("src/in/x.js"), read("src/y.js")], ["3\n", null]);
+  for (let i = 0; i < 2; i += 1) assert.ok((await back((await changes()).taken.id)).files.every((file) => file.back));
+  assert.deepEqual([read("Src/In/x.js"), read("Src/y.js"), read("Src/own.txt")], ["1\n", "y\n", "own\n"]);
+});
+
+test("a folder the person gave other letters keeps them, whatever goes over into it or out of it", { skip: process.platform !== "darwin" }, async (t) => {
+  const { take, back, changes, copy, all, at, read } = await twin(t, { "src/x.js": "1\n" });
+  fs.renameSync(at("src"), at("Src"));
+  const was = all();
+  fs.rmSync(path.join(copy(), "src/x.js"));
+  assert.deepEqual(how(await take()), { "src/x.js": "there" });
+  assert.deepEqual([read("Src/x.js"), all().includes("Src")], [null, true]);
+  await back((await changes()).taken.id);
+  assert.deepEqual([all(), read("Src/x.js")], [was, "1\n"]);
+  fs.writeFileSync(path.join(copy(), "src/x.js"), "2\n");
+  assert.deepEqual(how(await take()), { "src/x.js": "there" });
+  assert.deepEqual([all(), read("Src/x.js")], [was, "2\n"]);
+});
+
 test("a deleted chat takes its copy along, but not work that is nowhere else", async (t) => {
   const { server, copies, chat, take, plain, ask, copy, app } = await twin(t, {}, save({ "a.txt": "mine\n" }));
   const other = await newChat(plain);

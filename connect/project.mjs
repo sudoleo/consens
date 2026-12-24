@@ -20,7 +20,7 @@ import { count, difference, join, MAX_TEXT, textOf } from "./difference.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { ignoring } from "./ignored.mjs";
 import { privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
-import { createWorkspace, folded, markOf, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
+import { createWorkspace, folded, markOf, openPlain, openWorkspace, readPlain, removeWorkspace, written, writtenThere } from "./workspace.mjs";
 
 /** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
 const MAX_FILES = 40_000;
@@ -498,7 +498,8 @@ export class Copies {
       if (was === name && same(base, mine)) continue;
       const closed = !open();
       const there = closed ? base : await this.version(copy.project, was);
-      const called = closed ? was : posix(written(copy.project, native(was)));
+      const real = closed ? was : posix(written(copy.project, native(was)));
+      const called = real === name ? real : posix(writtenThere(copy.project, native(was)));
       const one = { name, was, kind: mine === null ? "deleted" : base ? "changed" : "added", base, mine, there, spelled: called === name, ...(closed ? { closed } : {}) };
       // Where a file went and a folder came, both can have that by now.
       // One that is new on both sides is only the same under the same spelling.
