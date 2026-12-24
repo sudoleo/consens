@@ -170,7 +170,8 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
         page.evaluate("() => App.modalDialog.open(document.getElementById('helpModal'))")
         questions = page.locator("#helpModal .faq-question")
         expect(questions.first).to_be_visible()
-        heights = questions.evaluate_all("all => all.map(question => question.getBoundingClientRect().height)")
+        # The laid out height: the box on the screen is a hair smaller while the dialog still comes in.
+        heights = questions.evaluate_all("all => all.map(question => question.offsetHeight)")
         assert len(heights) > 3 and min(heights) >= 44, heights
     finally:
         context.close()
