@@ -53,7 +53,7 @@ PAGE_WAIT_SECONDS = 4.0
 # The source documents' DNS gate admits four lookups at once (dns_busy beyond).
 _pages = ThreadPoolExecutor(max_workers=3, thread_name_prefix="agent-source-page")
 
-_LINK = re.compile(r"!?\[([^\]\n]*)\]\(\s*<?https?://[^\s)>]*>?\s*\)")
+_LINK = re.compile(r"!?\[([^\[\]\n]*+)\]\(\s*<?https?://[^\s)>]*>?\s*\)")
 _BARE_URL = re.compile(r"<?https?://[^\s<>()\[\]]+>?")
 # What surrounds links and URLs in a citation marker; a longer span is text.
 _MARKER_SEPARATORS = re.compile(r"[\s()\[\],;]+")

@@ -100,3 +100,12 @@ def test_one_very_long_word_costs_one_pass():
 def test_an_ellipsis_before_the_quote_does_not_hide_it(quote):
     answer = "The tower opened in 1889. Tickets to the top cost 14 euros. It is 330 metres tall."
     assert found(answer, quote) == "Tickets to the top cost 14 euros."
+
+
+def test_open_brackets_cost_one_pass():
+    """A line of "[" without a link: the search for links runs for every
+    mark, and holds the GIL as well."""
+    answer = "The tower cost [7 million](https://example.com/a) francs. " + "[" * 40000
+    started = time.perf_counter()
+    assert found(answer, "cost 7 million francs") == "cost [7 million](https://example.com/a) francs."
+    assert time.perf_counter() - started < 1
