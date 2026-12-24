@@ -151,6 +151,13 @@ import WebKit
         #expect(sent == 1)
     }
 
+    /// The page cuts a title by UTF-16 units, also through an emoji. Refused
+    /// once, the page keeps its own field until it is loaded anew.
+    @Test func aTitleCutThroughAnEmojiStillReachesTheApp() async throws {
+        let shell = try await thread("App.nativeChat = { receive: () => true };", "{title: '🎒'.slice(0, 1) + '…'}")
+        #expect(shell.chat.controls?.title == "\u{FFFD}…")
+    }
+
     @Test func theFirstLetterTurnsTheButtonBeforeThePageAnswers() async throws {
         let shell = try await thread("App.nativeChat = { receive: () => true };", "{text:'', caret:0, submit:'stop'}")
         #expect(shell.chat.submit == .stop)

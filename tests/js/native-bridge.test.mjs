@@ -77,6 +77,17 @@ describe("native bridge", () => {
     await expect(inApp(replies.refused).window.App.native.setChatControls(request.payload)).rejects.toMatchObject({ code: "too-large" });
   });
 
+  it("never hands the app half an emoji, which would refuse the whole field", async () => {
+    const { request } = fixture("chat-controls");
+    const { window, postMessage } = inApp(replies.completed);
+    const title = "Packliste 🎒".slice(0, 11);
+    await window.App.native.setChatControls({ ...request.payload, title });
+    await window.App.share({ text: "ganz 🎒", title });
+    const sent = type => postMessage.mock.calls.map(([message]) => message).find(message => message.type === type).payload;
+    expect(sent("chat-controls")).toEqual({ ...request.payload, title: "Packliste \ufffd" });
+    expect(sent("share")).toEqual({ text: "ganz 🎒", title: "Packliste \ufffd" });
+  });
+
   it("requires a positive native reply for the account's launch request", async () => {
     const { request } = fixture("launch-dictation");
     const { window, postMessage } = inApp(replies.completed);

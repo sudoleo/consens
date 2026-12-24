@@ -187,6 +187,41 @@ describe("the iPhone chat editor", () => {
     expect(clicks).toEqual([["Hello!", true]]);
   });
 
+  // The app replaces its draft with the page's on a new revision, and what was
+  // typed since the last edit is not the page's yet.
+  it("leaves the words typed while a chat loads to the one who types", async () => {
+    const p = await phone();
+    const { App } = p.window;
+    let place = "new";
+    App.composerDrafts = { current: () => place };
+    const change = async (type, next = place) => {
+      place = next;
+      p.window.dispatchEvent(new p.window.CustomEvent("consensio:run-registry-change", { detail: { type } }));
+      await p.frame();
+      return p.last().revision;
+    };
+    const opening = await change("opening", "chat-1");
+    p.command("edit", { text: "And in winte" });
+    await p.frame();
+    expect(await change("saved-view")).toBe(opening);
+    expect(await change("visible")).toBe(opening);
+    // Tapped before the chat stood there, it still goes out.
+    const click = vi.fn();
+    p.send.addEventListener("click", click);
+    expect(p.command("send", { text: "And in winter?", revision: opening })).toBe(true);
+    expect(click).toHaveBeenCalledOnce();
+    // Another chat: a late letter must not follow into it.
+    expect(await change("opening", "chat-2")).toBeGreaterThan(opening);
+    expect(p.command("edit", { text: "late", revision: opening })).toBe(false);
+    // The first message gives the new chat its name, and no reason to stop typing.
+    expect(p.input.value).toBe("And in winter?");
+    const other = p.last().revision;
+    expect(await change("conversation-selected", "chat-4")).toBeGreaterThan(other);
+    const fresh = await change("visible-cleared", "new");
+    expect(await change("created", "chat-3")).toBe(fresh);
+    expect(await change("visible")).toBe(fresh);
+  });
+
   it("does not turn a delayed Send into Stop or act behind a sheet", async () => {
     const p = await phone();
     const click = vi.fn();

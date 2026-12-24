@@ -31,6 +31,11 @@
     if (!manifest || !handler || manifest.version !== SPOKEN || !Array.isArray(manifest.capabilities)) return null;
     const capabilities = new Set(manifest.capabilities);
 
+    // A text cut in the middle of an emoji leaves half of it, which JSON in
+    // the app cannot carry: it would refuse the whole message.
+    const whole = ([key, value]) => [key, typeof value === "string" ? value.toWellFormed?.() ?? value : value];
+    const legible = payload => Object.fromEntries(Object.entries(payload).map(whole));
+
     // Resolves with the reply, rejects with an Error carrying the app's
     // reason as `code` and `message` as a sentence for the person.
     function post(type, payload, sentence) {
@@ -57,7 +62,7 @@
       setNavigation: ({ tab, visible, language }) =>
         post("navigation", { tab, visible, language }, "").then(() => undefined),
       // Only a host that actually mounted the editor may replace the page's.
-      setChatControls: state => post("chat-controls", state, "").then(reply => reply.completed === true),
+      setChatControls: state => post("chat-controls", legible(state), "").then(reply => reply.completed === true),
       launchDictation: (action, account) => post("launch-dictation", { action, account }, "")
         .then(reply => reply.completed === true),
       // Google's ID token, for signInWithCredential. Google refuses its
@@ -70,7 +75,7 @@
       webSignIn: url => post("web-sign-in", { url: String(url) }, "").then(reply => reply.callback),
       haptic: kind => post("haptics", { kind }, "").then(() => undefined),
       // True if the person shared it, false if they closed the sheet.
-      share: content => post("share", content, "").then(reply => reply.completed === true),
+      share: content => post("share", legible(content), "").then(reply => reply.completed === true),
       // What other apps shared, one share at a time: "take" resolves with
       // {id, text, files} and without an id when nothing is left, "done"
       // removes that one, "clear" all of them.

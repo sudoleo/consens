@@ -207,8 +207,9 @@ läuft im Hintergrund.
   bei Bedarf entfällt das Zeichen und nur der Text scrollt.
   Ein Tipp gibt einen leichten Impuls. Kehrt das Netz zurück
   (`NWPathMonitor`, nur der Wechsel von keinem zu einem Weg), versucht es
-  die App von selbst, ohne Impuls. Beim Laden bleibt der Knopf mit einem
-  Fortschrittsrad stehen, bis die Seite bereit ist oder der Versuch scheitert.
+  die App von selbst, ohne Impuls, ebenso wenn sie wieder nach vorne kommt.
+  Beim Laden bleibt der Knopf mit einem Fortschrittsrad stehen, bis die Seite
+  bereit ist oder der Versuch scheitert.
 
 ## Die WebView als App
 
@@ -246,8 +247,12 @@ sucht sie im Fenster):
   Die App gibt das Schema frei, und Seite, Leiste und Tastatur wechseln mit
   iOS. Ohne eigene Wahl gilt „Automatisch“, gespeichert wird nur eine Wahl.
 - **Beendet iOS den Prozess der Seite**, öffnet die App den Chat wieder, der
-  zu sehen war (`chat` in `chat-controls`, `/app?chat=<id>`). Ohne `chat`
-  stünde danach der Start da. Den Entwurf bringt die Seite selbst zurück.
+  zu sehen war (`chat` in `chat-controls`, `/app#chat=<id>`: Die Kennung
+  erreicht keinen Server). Ohne `chat` stünde danach der Start da. Den Entwurf
+  bringt die Seite selbst zurück. Endet der Prozess binnen einer Minute öfter
+  als dreimal (`Shell.endLimit`), lädt die App nicht weiter: Es steht „consens
+  ist nicht erreichbar“ da, und **Erneut versuchen** öffnet den
+  Startbildschirm statt desselben Chats.
 - **Tippen auf die Statusleiste** scrollt die Scroll-View der WebView nach
   oben (`scrollsToTop` bleibt an). Der Thread scrollt im Dokument, nicht in
   einem eigenen Kasten; ein innerer Scroll-Bereich (ein Blatt) folgt dem
@@ -472,7 +477,9 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   Sendezustand und Vordergrund vor jedem Aufruf. `channel` kennzeichnet
   Dokument und Konto, `revision` eine Ersetzung des Entwurfs durch die
   Seite. Ein verspäteter Tastendruck kann dadurch eine abgeschickte Frage
-  nicht zurückholen. Ein früher Entwurf und ein gleichzeitig
+  nicht zurückholen. Hat ein Chat fertig geladen, dem das Feld schon gehört
+  (`App.composerDrafts.current()`), bleibt die `revision` stehen, damit
+  inzwischen Getipptes nicht verschwindet. Ein früher Entwurf und ein gleichzeitig
   wiederhergestellter Text bleiben gemeinsam editierbar.
 - Während ein gespeicherter Chat lädt (`App.runRegistry.opening()`), zeigt die
   App schon dessen Bedienelemente: das Modell aus der Chatliste
