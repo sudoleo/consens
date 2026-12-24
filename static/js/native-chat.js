@@ -35,8 +35,12 @@
   let nativeInput = null;
   let submitting = false;
   let wired = document.readyState === "complete";
+  let place = "";
   let prepared;
   const ready = new Promise(resolve => { prepared = resolve; });
+
+  // The chat the field belongs to (composer-drafts.js).
+  const fieldOwner = () => App.composerDrafts?.current?.() || "";
 
   function surface() {
     const nav = App.nativeNavigation;
@@ -475,6 +479,7 @@
       aboveField,
       available: () => !failed, submitting: () => submitting,
     };
+    place = fieldOwner();
     // Never observe message text or the entire document for child changes.
     const controls = new MutationObserver(sync);
     for (const node of [input, send, plus, mic, temporary, demo, demoLogin, demoAnswer, byId("authTopActions"), byId("agentHold")]) {
@@ -491,8 +496,16 @@
     input.addEventListener("input", () => { reconcile(); sync(); });
     if (window.ResizeObserver) new ResizeObserver(sync).observe(section);
     window.addEventListener("consensio:run-registry-change", event => {
-      if (!["saved-view", "visible", "visible-cleared", "cleared", "opening", "opening-failed"].includes(event.detail?.type)) return;
-      revision++;
+      const type = event.detail?.type;
+      // The new chat's first message made it a chat, or its run got its name:
+      // the field stays with the one who types.
+      if (type === "created" || type === "updated") place = fieldOwner();
+      if (!["saved-view", "visible", "visible-cleared", "cleared", "opening", "opening-failed", "conversation-selected"].includes(type)) return;
+      const next = fieldOwner();
+      // A chat that has loaded, or shows another run, has had the field all
+      // along. A new revision would take back what was typed meanwhile.
+      if (!next || next !== place) revision++;
+      place = next;
       sync();
     });
     window.addEventListener("consensio:auth-state", sync);

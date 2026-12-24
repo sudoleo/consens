@@ -472,7 +472,9 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   Sendezustand und Vordergrund vor jedem Aufruf. `channel` kennzeichnet
   Dokument und Konto, `revision` eine Ersetzung des Entwurfs durch die
   Seite. Ein verspäteter Tastendruck kann dadurch eine abgeschickte Frage
-  nicht zurückholen. Ein früher Entwurf und ein gleichzeitig
+  nicht zurückholen. Hat ein Chat fertig geladen, dem das Feld schon gehört
+  (`App.composerDrafts.current()`), bleibt die `revision` stehen, damit
+  inzwischen Getipptes nicht verschwindet. Ein früher Entwurf und ein gleichzeitig
   wiederhergestellter Text bleiben gemeinsam editierbar.
 - Während ein gespeicherter Chat lädt (`App.runRegistry.opening()`), zeigt die
   App schon dessen Bedienelemente: das Modell aus der Chatliste
