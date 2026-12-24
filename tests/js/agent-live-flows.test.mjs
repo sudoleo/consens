@@ -78,6 +78,16 @@ it("shows every step of the opened history with Detailed progress, and folds the
   render(false);
   // A few lookups stay as they are, with their sources.
   expect(host.querySelector(".agent-activity-steps")).toBeNull();
+  // So do a few looks at a page: what was seen stands there with one click.
+  const seen = { action: "look", title: "Shop", url: "http://localhost:5173/", view: { id: "a".repeat(32), width: 1280, height: 800 } };
+  activity.receive(events, { version: 1, kind: "progress", id: "completion:0/note", text: "I look at the page." });
+  for (const id of ["l1", "l2", "l3"]) step(id, "browser", seen);
+  render(false);
+  expect(host.querySelector(".agent-activity-steps")).toBeNull();
+  step("l4", "browser", seen);
+  render(false);
+  expect(host.querySelector(".agent-activity-steps summary").textContent).toBe("4 steps in the browser");
+  events.splice(events.findIndex(({ id }) => id === "l1"), 4);
   activity.receive(events, { version: 1, kind: "progress", id: "completion:1/note", text: "Now the files." });
   step("c", "vm_write_file", { path: "x.js" });
   step("d", "vm_write_file", { path: "x.js" });

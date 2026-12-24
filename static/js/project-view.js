@@ -103,7 +103,7 @@
     hang();
     view.frame?.remove();
     const { grant } = view;
-    Object.assign(view, { frame: null, grant: null, loaded: false, blocked: false });
+    Object.assign(view, { frame: null, page: null, grant: null, loaded: false, blocked: false });
     point(false);
     if (grant) projects.ask(view.chat, "POST", `/${view.id}/close`, { view: grant.view }).catch(() => {});
   }
@@ -152,28 +152,46 @@
     return url;
   }
 
+  // Two frames, one in the other. The outer one is ours and empty: its rule says
+  // which address the project's own frame may go to, while the page of the app
+  // has to allow others for the sign-in.
   function mount(url) {
-    const frame = el("iframe", "project-frame");
+    const { origin } = new URL(url);
+    const around = el("iframe", "project-frame");
     // Not `title`: the app shows that as a tip over the tools.
+    around.setAttribute("aria-label", view.ui.title());
+    around.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${origin} blob:">`; // i18n-ignore
+    around.addEventListener("load", () => {
+      const inside = view?.frame === around && !view.page ? around.contentDocument : null;
+      // A browser may report the blank page before it, which has no rule yet.
+      if (!inside?.querySelector("meta")) return;
+      view.page = pageOf(inside, url);
+      inside.body.append(view.page);
+    });
+    Object.assign(view, { origin, frame: around, page: null });
+    view.ui.fit.append(around);
+    measure();
+  }
+
+  function pageOf(inside, url) {
+    const frame = inside.createElement("iframe");
     frame.setAttribute("aria-label", view.ui.title());
     // Its own host, so nothing of consens.io is in its reach. Only one that may
     // reach the network may open windows: a new one is out of the view's rules.
     frame.setAttribute("sandbox", `allow-scripts allow-same-origin allow-forms allow-modals allow-downloads${view.limited ? "" : " allow-popups allow-popups-to-escape-sandbox"}`);
     frame.referrerPolicy = "no-referrer";
     frame.allow = "clipboard-write; fullscreen"; // i18n-ignore
+    Object.assign(frame.style, { position: "fixed", inset: "0", width: "100%", height: "100%", border: "0" }); // i18n-ignore
     frame.src = url;
-    view.origin = new URL(url).origin;
-    view.frame = frame;
     frame.addEventListener("load", () => {
-      if (view?.frame !== frame) return;
+      if (view?.page !== frame) return;
       // A page that said nothing until it was loaded has no script of ours in it,
       // and the line still leads to the one before.
       if (!view.fresh) hang();
       view.fresh = false;
       shown();
     });
-    view.ui.fit.append(frame);
-    measure();
+    return frame;
   }
 
   function hang() {
@@ -189,7 +207,7 @@
   }
 
   function hear(event) {
-    if (!view?.frame || event.source !== view.frame.contentWindow || event.origin !== view.origin || event.data?.consens !== "project") return;
+    if (!view?.page || event.source !== view.page.contentWindow || event.origin !== view.origin || event.data?.consens !== "project") return;
     if (event.data.hello && event.ports[0]) {
       hang();
       Object.assign(view, { line: event.ports[0], loaded: true, fresh: true, tries: 0 });

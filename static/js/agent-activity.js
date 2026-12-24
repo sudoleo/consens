@@ -2433,7 +2433,8 @@
   // Opened, the history reads as a short story: what the agent said stands as
   // text, and the steps between two of its sentences in one line that says how
   // many there were; each of them, with its command, is behind that line. A few
-  // lookups with their sources stay as they are. The Display switch "Detailed
+  // lookups with their sources stay as they are, and so do a few looks at a
+  // page with what was seen. The Display switch "Detailed
   // progress" shows every step at once.
   const FEW_STEPS = 3;
   const isStep = item => item.kind === 'reasoning' || isThought(item)
@@ -2477,7 +2478,7 @@
     const folds = view.folds ||= new Map(), inside = new Map(), used = new Set();
     for (const items of found) {
       const steps = items.filter(item => item.kind === 'tool');
-      if (!steps.some(item => vmTools.has(item.name)) && steps.length <= FEW_STEPS) continue;
+      if (!steps.some(item => vmTools.has(item.name) && !item.view) && steps.length <= FEW_STEPS) continue;
       const { id } = items[0];
       const fold = folds.get(id) || foldView();
       if (!folds.has(id)) fold.addEventListener('toggle', () => ownStep(view));

@@ -168,6 +168,7 @@ def test_desktop_watch_dialog_stays_centered_through_both_fades(browser, phase4_
         }))
         expect(page.locator("#sidebarWatchAdd")).to_be_visible()
         page.evaluate("document.fonts.ready")
+        assert page.evaluate("App.later.load('watches')")
         # Seek the scrim while the dialog is still painted, including after
         # close() removes [open]. A settled screenshot misses the jump.
         frames = page.evaluate("""async () => {

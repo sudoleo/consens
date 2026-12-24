@@ -617,8 +617,7 @@
         },
         "userMemory": {
           "waits": [
-            "enableAgentMemory",
-            "copy"
+            "enableAgentMemory"
           ]
         }
       },
@@ -637,7 +636,7 @@
         },
         {
           "file": "static/js/user-memory.js",
-          "note": "App.userMemory: Settings › Memory as one grouped profile. Before its three neighbours, which use App.userMemory (request, accept, load, snapshot, copy) at runtime."
+          "note": "App.userMemory: Settings › Memory as one grouped profile. Before its three neighbours, which use App.userMemory (request, accept, load, snapshot) at runtime."
         },
         {
           "file": "static/js/memory-history.js",

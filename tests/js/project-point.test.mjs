@@ -13,7 +13,8 @@ afterEach(() => { dom?.window.close(); dom = null; });
 const BODY = `<main><h1>Coffee</h1><form><label>Mail <input id="mail" value="secret@example.org"></label></form>
   <div class="cards"><p class="card wide">One</p><p class="card wide">Two</p></div><button aria-label="Buy it">B</button></main>`;
 
-// `parent`: what stands around the frame. jsdom has one window, so its parent is played.
+// `parent`: what stands around the frame. jsdom has one window, so what is around it is played:
+// the site, in it its empty frame and in that the project.
 function boot({ parent = "site", body = BODY, site = SITE } = {}) {
   dom = new JSDOM(`<!doctype html><html><head></head><body>${body}</body></html>`, { url: "https://apps.example/shop?a=1#top", runScripts: "outside-only", pretendToBeVisual: true });
   const { window: w } = dom, d = w.document;
@@ -25,10 +26,12 @@ function boot({ parent = "site", body = BODY, site = SITE } = {}) {
     lines.port = this.port1;
   } };
   w.CSS = { escape: value => value };
-  const around = { postMessage: (...message) => posted.push(message) };
+  const top = { postMessage: (...message) => posted.push(message) };
+  top.parent = top;
   const text = SOURCE.replace("__CONSENS_SITE__", site).replaceAll("window.parent", "__parent").replaceAll("window.top", "__top");
-  w.__parent = parent === "none" ? w : around;
-  w.__top = parent === "deeper" ? {} : w.__parent;
+  const empty = { parent: top };
+  w.__parent = { none: w, direct: top, deeper: { parent: empty } }[parent] || empty;
+  w.__top = parent === "none" ? w : top;
   w.eval(text);
   const say = data => lines.port.onmessage({ data });
   const press = (node, { type = "mouse", moved = 0, id = 1 } = {}) => {
@@ -55,7 +58,7 @@ describe("the page in the view", () => {
   });
 
   it("is idle in a tab of its own, in a frame of the project and without a site", () => {
-    for (const more of [{ parent: "none" }, { parent: "deeper" }, { site: "" }]) expect(boot(more).posted).toEqual([]);
+    for (const more of [{ parent: "none" }, { parent: "direct" }, { parent: "deeper" }, { site: "" }]) expect(boot(more).posted).toEqual([]);
   });
 
   it("says that something from another address stayed away, and nothing of the page's own", () => {

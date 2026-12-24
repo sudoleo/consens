@@ -89,7 +89,7 @@ def _own_page(view: View, title: str, text: str, language: str, told: dict) -> t
     """A page of ours, ``text`` as HTML. In a frame it tells the page around it."""
     script, rule = "", "script-src 'none'"
     if view.site:
-        say = f"parent.postMessage({json.dumps({'consens': 'project', **told})}, {json.dumps(view.site)})".replace("<", "\\u003c")
+        say = f"top.postMessage({json.dumps({'consens': 'project', **told})}, {json.dumps(view.site)})".replace("<", "\\u003c")
         rule = f"script-src 'sha256-{_hash(say)}'"
         script = f"<script>{say}</script>"
     body = PAGE.format(lang=language, title=html.escape(title), text=text, script=script).encode("utf-8")

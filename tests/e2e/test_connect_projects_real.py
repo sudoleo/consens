@@ -99,7 +99,7 @@ def start(page, place, level="all", title="Rösterei"):
 
 
 def opened(page, words=WAS):
-    site = page.frame_locator(".project-frame")
+    site = page.frame_locator(".project-frame").frame_locator("iframe")
     expect(site.locator("body")).to_contain_text(words, timeout=30_000)
     page.wait_for_function("() => !document.querySelector('[data-tool=\"point\"]').disabled")
     return site
@@ -126,7 +126,7 @@ def test_started_seen_changed_pointed_at_and_stopped(browser, served, place, vie
 
     tool = page.locator('[data-tool="point"]')
     tool.click()
-    part = page.frame_locator(".project-frame").get_by_text("Ein neuer Satz").first
+    part = page.frame_locator(".project-frame").frame_locator("iframe").get_by_text("Ein neuer Satz").first
     if view[0] < 700:
         part.tap()
         page.locator(".project-pick .is-main").click()
@@ -155,7 +155,7 @@ def test_it_leads_elsewhere_crashes_and_comes_back(browser, served, place):
     site = opened(page)
     # Another site never stands in the view: it is offered as a link.
     site.get_by_role("link", name="Partner").click()
-    expect(page.frame_locator(".project-frame").locator("body")).to_contain_text("elsewhere.example")
+    expect(page.frame_locator(".project-frame").frame_locator("iframe").locator("body")).to_contain_text("elsewhere.example")
     shot(page, "echt-4-andere-adresse")
     page.locator('[data-tool="reload"]').click()
     site = opened(page)

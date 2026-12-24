@@ -562,7 +562,7 @@
       }
     });
     $("memoryImportPromptCopy")?.addEventListener("click", event =>
-      App.userMemory?.copy?.(App.t(PROMPT), event.currentTarget));
+      App.copyText(App.t(PROMPT), event.currentTarget));
     const buttons = fromButtons();
     buttons.forEach((button, index) => {
       button.addEventListener("click", () => pickFrom(button.dataset.from));

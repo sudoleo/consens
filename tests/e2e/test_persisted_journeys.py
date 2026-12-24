@@ -218,7 +218,9 @@ def test_j02_stop_reload_recover_preserves_partial_and_charges_only_started_step
     bookmark_id = next(iter(state['collections']['bookmarks']))
     j.page.evaluate('id => window.openBookmark(id)', bookmark_id)
     expect(j.page.locator('#agentAnswerBody')).to_contain_text('Saved partial answer', timeout=15000)
-    expect(j.page.locator('#agentAnswerError')).to_contain_text('This answer may be incomplete')
+    # The head says it once, as before the reload.
+    expect(j.page.locator('#agentAnswerActivity')).to_contain_text('Stopped after')
+    expect(j.page.locator('#agentAnswerError')).to_be_hidden()
     recover = j.request('POST', '/agent', {**original_request,
         'chat_id': chat_id, 'recover_only': True})
     assert recover.ok, recover.text()

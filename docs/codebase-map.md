@@ -5118,6 +5118,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`clean`, `text` für „Copy consensus“, `payload` = Markdown als Text +
   gerendertes HTML; `write` legt Text und HTML zusammen auf die
   Zwischenablage, auch für eine einzelne Tabelle aus `markdown-stream.js`).
+  `App.copyText(text, button)` kopiert eine Zeile Text (Befehl, Link, Token) und
+  gehört zum Start: Safari erlaubt Kopieren nur direkt nach dem Klick, nicht
+  erst nach dem Nachladen einer späteren Gruppe.
   Dazu das „…“ der Leiste am Handy (`.agent-more-pill`, am Ende der
   Evidenzzeile): ein Blatt über `App.popover` mit einer Zeile aus Glyphe und
   Wort je Zelle, die das Stylesheet am Handy ausblendet (`display: none`,

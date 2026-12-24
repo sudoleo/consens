@@ -259,7 +259,7 @@ def test_the_page_around_the_frame_hears_why_nothing_shows(seen, reason, status)
     seen.viewer.answers[VIEW] = reason
     page = client.get("/")
     assert page.status_code == status
-    said = re.search(r"<script>parent\.postMessage\((\{.*?\}), \"(.*?)\"\)</script>", page.text)
+    said = re.search(r"<script>top\.postMessage\((\{.*?\}), \"(.*?)\"\)</script>", page.text)
     assert json.loads(said[1]) == {"consens": "project", "state": reason if reason != "made up" else "refused"} and said[2] == seen.site
     assert "script-src 'sha256-" in page.headers["content-security-policy"]
 

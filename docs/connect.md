@@ -2280,6 +2280,9 @@ Computer  WS /connect/view  (eigene Leitung, nur solange jemand hinsieht)
   meldet. Das Projekt sieht Anfragen wie von einem Browser auf demselben Computer. Weiterleitungen
   auf eine eigene Adresse bleiben auf dem App-Host; führt eine woanders hin, steht im Rahmen eine
   Seite mit dem Link statt des Ziels.
+- **Zwei Rahmen ineinander:** Der äußere (`mount` in `project-view.js`) ist leer und gehört zur
+  Seite; seine Regel lässt den inneren mit dem Projekt nur auf den App-Host. Die Regel von `/app`
+  allein genügt nicht, sie erlaubt für die Anmeldung weitere Adressen.
 - **Hinter der Sperre** (Stufe „Ordner“) lädt die Ansicht auch im Browser nichts von anderen Adressen, sonst könnte eine Seite
   hinaustragen, was ihr Server gelesen hat. `open {outside: true}` hebt das für dieses Projekt auf,
   wenn der Nutzer es will.
@@ -2349,7 +2352,7 @@ Parts of the running project, as its page shows them:
 - Stehen Zeilen und Stellen zusammen, heißt die erste Zeile `Comments on changed lines and parts
   of the running project:`.
 - `static/js/project-point.js` steht als erstes Skript in jeder HTML-Seite im Rahmen, nie in einem
-  eigenen Tab. Es redet nur mit der Seite von consens.io, die den Rahmen hält, über einen Kanal
+  eigenen Tab. Es redet nur mit der Seite von consens.io ganz außen, über einen Kanal
   je Seite, und lässt nichts in der Seite zurück. Die eigenen Regeln der Seite (CSP) bleiben, wie sie
   sind: Hat sie eine Nonce, trägt das Skript sie, und wo kein Skript laufen darf, geht das Zeigen nicht.
 - Was in einem Feld steht, liest es nie; es nennt nur dessen Beschriftung.

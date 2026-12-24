@@ -95,7 +95,7 @@
 
   // True once the tap is taken: done, or kept until the page is wired.
   function select(target, previewed = false) {
-    const tab = current();
+    const tab = coming || current();
     if (!destinations.includes(target) || !visible(tab) || App.popover?.anyOpen()) return false;
     waiting = null;
     if (target === tab && !behind(target)) {
@@ -123,14 +123,15 @@
       history: "toggleSidebarButton", watches: "viewSwitchWatches", chat: "viewSwitchConsensus" }[target]);
     const files = button && App.later?.before(button);
     coming = files ? target : null;
-    button?.click();
-    // The click goes on right after them. Whether it led there or not, the
-    // page says from then on where it is.
-    files?.then(() => setTimeout(() => {
+    if (!files) button?.click();
+    // Pressed only once they are there, and only if no other tab was tapped
+    // meanwhile. Whether it led there or not, the page then says where it is.
+    files?.then(there => {
       if (coming !== target) return;
       coming = null;
+      if (there) button.click();
       sync();
-    }));
+    });
     if (drawer.dataset.goesTo) {
       // Only this change: a finger that closes the drawer later slides it.
       // The next frame has styled it. Reading the style here instead would do

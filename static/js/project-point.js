@@ -7,8 +7,9 @@
   "use strict";
   const SITE = "__CONSENS_SITE__";
   document.currentScript?.remove();
-  // A frame inside the project is not the view.
-  if (window.parent === window || window.parent !== window.top || !SITE) return;
+  // The view is consens.io, its own empty frame and in that the project
+  // (project-view.js). A frame inside the project is not the view.
+  if (window.parent === window.top || window.parent.parent !== window.top || !SITE) return;
   const TEXT = 80, SELECTOR = 300, FILE = 160;
   const STILL_PX = 8;
   // Taken now: what a page changes later does not change this.
@@ -202,7 +203,7 @@
     if (data?.go === "back" && steps?.canGoBack) steps.back();
     if (data?.go === "reload") location.reload();
   };
-  // Only the page around the frame can hear this, and only if it is consens.io.
-  window.parent.postMessage({ consens: "project", hello: 1 }, SITE, [theirs]);
+  // Only the page around it all can hear this, and only if it is consens.io.
+  window.top.postMessage({ consens: "project", hello: 1 }, SITE, [theirs]);
   where();
 })();

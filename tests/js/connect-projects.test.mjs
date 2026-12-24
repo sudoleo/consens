@@ -21,6 +21,11 @@ function boot({ projects = [project()], able = true, online = true, phone = fals
   env = loadScripts(["static/js/connect-projects.js"], {
     body: '<div class="answer"><div id="body">Done.</div><div id="after"></div></div><div id="panel"></div>',
     before(w) {
+      // jsdom leaves a frame with `srcdoc` blank. Set before anybody listens, so it is filled first.
+      Object.defineProperty(w.HTMLIFrameElement.prototype, "srcdoc", { set(html) {
+        this.rule = html;
+        this.addEventListener("load", () => { this.contentDocument.documentElement.innerHTML = html.replace("<!doctype html>", ""); }, { once: true });
+      } });
       w.matchMedia = query => ({ matches: query.includes("640") ? phone : !phone, addEventListener() {} });
       w.BroadcastChannel = class { constructor() { state.channel = this; } postMessage(data) { (state.said ||= []).push(data); } addEventListener(_, listener) { this.hear = data => listener({ data }); } };
       w.App = {
@@ -52,7 +57,8 @@ function boot({ projects = [project()], able = true, online = true, phone = fals
     w.App.projectView.open(CHAT, SHOP);
     await settle();
   };
-  const frame = () => d.querySelector(".project-frame");
+  const around = () => d.querySelector(".project-frame");
+  const frame = () => around()?.contentDocument.querySelector("iframe") || null;
   const hears = (data, { origin = HOST, source = frame()?.contentWindow } = {}) => w.dispatchEvent(new w.MessageEvent("message", { data, origin, source }));
   const lineUp = () => {
     const port = { said: [], postMessage(data) { this.said.push(data); }, close() {} };
@@ -63,7 +69,7 @@ function boot({ projects = [project()], able = true, online = true, phone = fals
   };
   const tool = name => d.querySelector(`[data-tool="${name}"]`);
   const say = () => { const node = d.querySelector(".project-say"); return node.hidden ? "" : node.textContent; };
-  return { w, d, state, tell, view, frame, hears, lineUp, tool, say, under: turn => connectProjects.under(d.getElementById("body"), turn), projects: connectProjects, lines: () => [...d.querySelectorAll(".project-line")] };
+  return { w, d, state, tell, view, around, frame, hears, lineUp, tool, say, under: turn => connectProjects.under(d.getElementById("body"), turn), projects: connectProjects, lines: () => [...d.querySelectorAll(".project-line")] };
 }
 const opens = state => state.asked.filter(([, step]) => String(step).endsWith("/open")).length;
 
@@ -176,6 +182,21 @@ describe("the view", () => {
     await view();
     expect([opens(state), frame()]).toEqual([0, null]);
     expect(say()).toContain("Allow this device on Mac once");
+  });
+
+  it("stands in a frame of ours that lets it go to no other host", async () => {
+    const { view, around, frame, w } = boot();
+    await view();
+    expect(around().rule).toContain(`content="default-src 'none'; frame-src ${HOST} blob:"`);
+    const stood = frame();
+    around().dispatchEvent(new w.Event("load"));
+    expect([frame() === stood, around().contentDocument.querySelectorAll("iframe").length]).toEqual([true, 1]);
+    // Without the rule in it nothing of the project is put there.
+    env.window.close();
+    const early = boot();
+    Object.defineProperty(early.w.HTMLIFrameElement.prototype, "srcdoc", { set() {} });
+    await early.view();
+    expect([Boolean(early.around()), early.frame()]).toEqual([true, null]);
   });
 
   it("hears only its own frame", async () => {

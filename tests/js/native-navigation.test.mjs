@@ -181,8 +181,6 @@ describe("a tap on the iPhone tab bar", () => {
       const button = p.document.getElementById("editSystemPromptBtn");
       let arrive;
       const files = new Promise(resolve => { arrive = resolve; });
-      const hold = event => { event.stopImmediatePropagation(); files.then(ok => { p.window.removeEventListener("click", hold, true); if (ok) button.click(); }); };
-      p.window.addEventListener("click", hold, true);
       p.window.App.later = { before: element => (element === button ? files : null) };
       p.setNavigation.mockClear();
       expect(p.tap("profile")).toBe(true);
@@ -193,6 +191,29 @@ describe("a tap on the iPhone tab bar", () => {
       await p.settle();
       expect(p.setNavigation.mock.calls.map(([state]) => state.tab)).toEqual(there ? ["profile"] : ["profile", "chat"]);
     }
+  });
+
+  it("goes where the last tap says, also when the files of the one before arrive later", async () => {
+    const p = bar();
+    await p.settle();
+    let arrive;
+    const files = new Promise(resolve => { arrive = resolve; });
+    const button = p.document.getElementById("editSystemPromptBtn");
+    const pressed = vi.fn();
+    button.addEventListener("click", pressed);
+    p.window.App.later = { before: element => (element === button ? files : null) };
+    p.tap("profile");
+    await p.settle();
+    expect(p.tab()).toBe("profile");
+    p.tap("chat");
+    await p.settle();
+    expect(p.tab()).toBe("chat");
+    expect(p.document.activeElement.id).not.toBe("questionInput");
+    arrive(true);
+    await p.settle();
+    await p.settle();
+    expect(p.tab()).toBe("chat");
+    expect(pressed).not.toHaveBeenCalled();
   });
 
   it("waits for the scripts and then follows the last tap without ticking again", async () => {

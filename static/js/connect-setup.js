@@ -351,7 +351,7 @@
   function sendLink(address, pressed = () => {}) {
     const canShare = App.native?.can?.("share") || typeof navigator.share === "function";
     const main = canShare ? big("Send the link to my computer", () => { pressed(); App.share({ title: "consens.io", url: address }); })
-      : big("Copy the link", () => { pressed(); App.userMemory.copy(address, main.lastChild); });
+      : big("Copy the link", () => { pressed(); App.copyText(address, main.lastChild); });
     return main;
   }
 
@@ -623,7 +623,7 @@
     const snippet = node("div", "memory-snippet connect-command");
     const code = data("code");
     snippet.append(code);
-    const copy = big("Copy the line", () => { taken(); App.userMemory.copy(code.textContent, copy.lastChild); }, { focus: "copy" });
+    const copy = big("Copy the line", () => { taken(); App.copyText(code.textContent, copy.lastChild); }, { focus: "copy" });
     code.addEventListener("copy", taken);
     const number = node("p", "connect-number");
     number.append(data("strong"), node("span", "", "The same number appears on your computer. Allow this browser there only if they match."));

@@ -97,7 +97,7 @@ class Shop(Station):
         self.served.append(route.request.url)
         path = parts.path
         if self.site != "site":
-            return route.fulfill(status=200, content_type="text/html", body=f"<script>parent.postMessage({{consens:'project',state:{json.dumps(self.site)}}}, '*')</script>")
+            return route.fulfill(status=200, content_type="text/html", body=f"<script>top.postMessage({{consens:'project',state:{json.dumps(self.site)}}}, '*')</script>")
         title = "Unsere Sorten" if path.startswith("/sorten") else "Frisch gerösteter Kaffee"
         origin = urlsplit(self.server)._replace(path="").geturl()
         body = PAGE.format(script=SCRIPT.replace("__CONSENS_SITE__", origin), title=title)
@@ -120,7 +120,7 @@ def stands(page):
     """The project stands in the view, and the view knows it."""
     page.wait_for_function("() => document.querySelector('.project-view') && !document.querySelector('[data-tool=\"point\"]').disabled")
     level(page.locator("#connectPanel"))
-    return page.frame_locator(".project-frame")
+    return page.frame_locator(".project-frame").frame_locator("iframe")
 
 
 @VIEWS
@@ -323,16 +323,44 @@ def test_a_limited_view_says_what_it_leaves_out(browser, phase4_server):
         line.get_by_role("button").click()
         stands(page)
         frame = next(one for one in page.frames if one.url.startswith(HOST))
-        assert "allow-popups" not in page.locator(".project-frame").get_attribute("sandbox")
+        rights = "() => document.querySelector('.project-frame')?.contentDocument.querySelector('iframe')?.getAttribute('sandbox') || ''"
+        assert "allow-scripts" in page.evaluate(rights) and "allow-popups" not in page.evaluate(rights)
         frame.evaluate("""() => { const meta = document.createElement('meta'); meta.httpEquiv = 'Content-Security-Policy'; meta.content = "img-src 'self'";
             document.head.append(meta); const picture = new Image(); picture.src = 'https://elsewhere.example/x.png'; document.body.append(picture); }""")
         strip = page.locator(".project-strip")
         expect(strip).to_contain_text("anderen Adressen")
         shot(page, "11-andere-adressen")
         strip.get_by_role("button").click()
-        page.wait_for_function("() => document.querySelector('.project-frame')?.getAttribute('sandbox').includes('allow-popups')")
+        page.wait_for_function(f"() => ({rights})().includes('allow-popups')")
         stands(page)
         assert shop.opened[-1].get("outside") is True
+    finally:
+        context.close()
+
+
+def test_the_view_stays_on_the_host_of_the_projects(browser, phase4_server):
+    # The rule of /app allows some other addresses for the sign-in. They are none of the project's.
+    shop = Shop(running(limited=True))
+    context, page, line = start(browser, phase4_server, DESKTOP, shop)
+    try:
+        asked = []
+        for address in ("https://elsewhere.web.app/**", "https://docs.google.com/**", "https://elsewhere.example/**"):
+            context.route(address, lambda route: (asked.append(route.request.url), route.fulfill(status=200, content_type="text/html", body="<p>away</p>")))
+        for address in ("https://elsewhere.web.app/?a=1", "https://docs.google.com/a", "https://elsewhere.example/"):
+            line.get_by_role("button").click()
+            expect(stands(page).locator("h1")).to_be_visible()
+            frame = next(one for one in page.frames if one.url.startswith(HOST))
+            with page.expect_console_message(lambda message: "frame-src" in message.text or "Content Security Policy" in message.text):
+                frame.evaluate("address => { setTimeout(() => { location.href = address; }); }", address)
+            page.wait_for_timeout(300)
+            page.locator("#connectPanel .connect-panel-level:not([inert]) .connect-panel-back").click()
+        assert asked == []
+        # Its own pages still open one another.
+        line.get_by_role("button").click()
+        stands(page)
+        frame = next(one for one in page.frames if one.url.startswith(HOST))
+        frame.evaluate("() => { setTimeout(() => { location.href = '/sorten'; }); }")
+        expect(stands(page).locator("h1")).to_have_text("Unsere Sorten")
     finally:
         context.close()
 

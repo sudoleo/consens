@@ -1613,34 +1613,6 @@
     App.trackAppEvent?.("app_memory_exported", { format });
   }
 
-  // Copies `text`; the button says so for a moment (its label comes back).
-  async function copy(text, trigger) {
-    let ok = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        ok = true;
-      }
-    } catch (_) {
-      ok = false;
-    }
-    if (!ok) {
-      App.toast?.({ message: "Copy to clipboard failed.", tone: "error" });
-      return false;
-    }
-    if (trigger) {
-      clearTimeout(trigger.__copiedTimer);
-      if (!trigger.dataset.label) trigger.dataset.label = trigger.textContent;
-      trigger.textContent = "Copied";
-      trigger.classList.add("is-copied");
-      trigger.__copiedTimer = setTimeout(() => {
-        trigger.textContent = trigger.dataset.label;
-        trigger.classList.remove("is-copied");
-      }, 1600);
-    }
-    return true;
-  }
-
   function settingsModalIsOpen() {
     const modal = document.getElementById("systemPromptModal");
     // A <dialog>: `open`, not the display, which stays set while it fades out.
@@ -1796,7 +1768,7 @@
   App.userMemory = {
     load, save, isDirty, enableAgentMemory,
     // For memory-history.js, memory-import.js and memory-connections.js.
-    request: api, accept: acceptResult, reload: reloadItems, snapshot, exportFile, copy,
+    request: api, accept: acceptResult, reload: reloadItems, snapshot, exportFile,
     groups: GROUPS, groupTitle: group => sectionTitle(GROUPS.includes(group) ? group : null), importedFrom,
   };
 })();
