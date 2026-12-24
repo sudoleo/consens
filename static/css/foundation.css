@@ -449,7 +449,6 @@ html.is-held {
   .cx-sheet-fold:has(+ .cx-sheet-corrections)::before,
   .agent-google-empty .agent-google-row > .agent-google-btn::after,
   #shareModal[data-presentation="sheet"] .share-modal-actions .share-link-btn::after,
-  #viewSwitchWatches.has-watch-pulse::after,
   .app-mobile-header .sidebar-toggle::after,
   .wc-row::after,
   .wc-level-chevron,

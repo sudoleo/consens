@@ -6,7 +6,6 @@
 // Telegram pairing. Classic script: exports window.openWatchDashboard,
 // window.App.watch and window.App.watchUi.
 (function () {
-  const VIEW_SWITCH_HINT_STORAGE_KEY = "consensio.watchViewSwitchHint.seen.v1";
   // What a guest asked for before signing in (the sign-in reloads the page):
   // the sheet opens again with it afterwards.
   const PENDING_STORAGE_KEY = "consensio.watchAfterLogin.v1";
@@ -533,37 +532,6 @@
     }, VIEW_OUT_MS);
   }
 
-  function acknowledgeViewSwitchHint() {
-    document.getElementById("viewSwitchWatches")?.classList.remove("has-watch-pulse");
-    try { localStorage.setItem(VIEW_SWITCH_HINT_STORAGE_KEY, "true"); } catch (_) {}
-  }
-
-  function initViewSwitchHint() {
-    const watchesButton = document.getElementById("viewSwitchWatches");
-    if (!watchesButton || onWatchPagePath()) return;
-    try {
-      if (localStorage.getItem(VIEW_SWITCH_HINT_STORAGE_KEY) === "true") return;
-    } catch (_) {}
-    // A dot stands only where something waits that can be opened: a guest
-    // could only be asked for an account behind it, so the hint waits for
-    // a signed-in account, also on the phone's menu button.
-    let scheduled = false;
-    const schedule = () => {
-      if (scheduled || !window.auth?.currentUser) return;
-      scheduled = true;
-      window.removeEventListener("consensio:auth-state", schedule);
-      setTimeout(() => {
-        if (!window.auth?.currentUser || onWatchPagePath()) return;
-        watchesButton.addEventListener("animationend", () => {
-          watchesButton.classList.remove("has-watch-pulse");
-        }, { once: true });
-        watchesButton.classList.add("has-watch-pulse");
-      }, 1400);
-    };
-    schedule();
-    if (!scheduled) window.addEventListener("consensio:auth-state", schedule);
-  }
-
   function wireWatchPage() {
     const { page } = dashEls();
     if (!page || page.dataset.wired) return;
@@ -630,7 +598,6 @@
   // no toast that says "log in" and leaves them where they were.
   function openWatchDashboard(options = {}) {
     closeShareDialog();
-    acknowledgeViewSwitchHint();
     withWatches(() => {
       enterPath("watches");
       showWatchPage(options);
@@ -679,7 +646,6 @@
     // Firebase auth state and only then loads -- without a line of
     // "Checking your session…" in between.
     if (!onWatchPagePath()) return;
-    acknowledgeViewSwitchHint();
     const { page, body } = dashEls();
     if (!page || !body) return;
     wireWatchPage();
@@ -851,12 +817,10 @@
     consensusButton.addEventListener("click", () => closeWatchDashboard());
     document.getElementById("watchBackToChat")?.addEventListener("click", () => closeWatchDashboard());
     watchesButton.addEventListener("click", () => {
-      acknowledgeViewSwitchHint();
       if (watchViewIsOpen() && onWatchPagePath()) return;
       openWatchDashboard();
     });
     setViewSwitchState(onWatchPagePath());
-    initViewSwitchHint();
   }
 
   function resetAfterLogout() {

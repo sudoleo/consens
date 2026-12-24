@@ -1190,7 +1190,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   teuer“). `html`: `is-held` (Scroll-Sperre), `is-dimmed` (`dialog.modal`
   offen), `is-dark`, `is-start-at-rest`. `body`: `is-sidebar-open`,
   `is-sidebar-collapsed`, `is-sidebar-over` (Schublade offen),
-  `is-sidebar-dragged`, `is-watch-page-empty`, `has-watch-hint`, `has-dialog`,
+  `is-sidebar-dragged`, `is-watch-page-empty`, `has-dialog`,
   `has-claim-sheet`, `is-writing` (Fokus in einem Feld mit eigenem „Fertig“).
   `html[data-by-pointer]` hält den Tastaturrahmen beim Start und nach Klick oder
   Tipp aus dem Bild, auch bei automatischem Fokus in Dialogen und Menüs.
@@ -2473,11 +2473,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Seitenfarbe, oder darunter bleiben; `SAFARI_BAR_COLOURS` in
   `tests/e2e/test_mobile_navigation.py` bildet die Regel nach und meldet
   „kept from before“. Popover an den Inseln (`.consensus-actions-menu`)
-  liegen darüber. Der einmalige Watches-Hinweis
-  (`#viewSwitchWatches.has-watch-pulse`) erscheint am Handy als ruhiger Punkt
-  (7 px) am Menü-Knopf und am Watches-Reiter der Sidebar, bis Watches geöffnet
-  wurde. Beide verwenden wie der Desktop-Reiter `--watch-hint`, die Tinte: Ein Hinweis
-  wartet auf nichts, also hat er keine eigene Farbe (Orange heißt „wartet auf dich“). Die
+  liegen darüber. Ein Punkt am Menü-Knopf heißt immer, dass etwas wartet oder
+  fertig ist (`data-news`, `tasks.css`); für Neues oder Unentdecktes gibt es keinen. Die
   eingeschalteten Schalter (`--switch-on`, `--switch-on-knob` in `variables.css`)
   verwenden die gemeinsame Palette (`--orbit-*` in `foundation.css`). Bei reduzierter
   Bewegung wechseln Schalter direkt in die neue Position. Die Statusfarben

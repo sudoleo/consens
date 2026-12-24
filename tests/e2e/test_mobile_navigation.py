@@ -390,34 +390,16 @@ def test_touch_fields_are_large_enough_that_ios_does_not_zoom(browser, phase4_se
         context.close()
 
 
-@pytest.mark.parametrize("theme", ["light", "dark"])
-def test_menu_island_carries_the_watches_hint_until_watches_opens(browser, phase4_server, theme):
-    context, page = _real_firebase_page(browser, phase4_server,
-        init_script=f"localStorage.setItem('theme','{theme}');localStorage.setItem('consensio.watchViewSwitchHint.seen.v1','true')")
+def test_a_new_account_has_no_dot_at_the_menu(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server)
     try:
         page.set_viewport_size({'width': 390, 'height': 820})
-        dot = "() => getComputedStyle(document.getElementById('toggleSidebarButton'), '::after').content"
-        assert page.evaluate(dot) == 'none'
-        page.evaluate("document.getElementById('viewSwitchWatches').classList.add('has-watch-pulse')")
-        assert page.evaluate(dot) != 'none'
-        mark = """id => {
-          const style = getComputedStyle(document.getElementById(id), '::after');
-          return [style.backgroundColor, style.width, style.height];
-        }"""
-        color, width, height = page.evaluate(mark, "toggleSidebarButton")
-        assert width == height == "7px"
-        assert color == page.evaluate("""() => {
-          const probe = document.createElement('span');
-          probe.style.backgroundColor = 'var(--watch-hint)';
-          document.body.append(probe);
-          const expected = getComputedStyle(probe).backgroundColor;
-          probe.remove();
-          return expected;
-        }""")
+        marks = """() => ['toggleSidebarButton', 'viewSwitchWatches'].map(id =>
+          getComputedStyle(document.getElementById(id), '::after').content)"""
+        # Nothing waits, so nothing is marked; a dot is for tasks (tasks.css).
+        assert page.evaluate(marks) == ['none', 'none']
         page.locator('#toggleSidebarButton').click()
         expect(page.locator('#mobileSidebarViews #viewSwitchWatches')).to_be_visible()
-        assert page.evaluate("getComputedStyle(document.getElementById('viewSwitchWatches'), '::after').content") != 'none'
-        assert page.evaluate(mark, "viewSwitchWatches")[0] == color
         # Popovers of the islands sit above the fade but never above the
         # open sidebar that covers the islands.
         page.evaluate("""() => { const probe = document.createElement('span');
@@ -425,10 +407,9 @@ def test_menu_island_carries_the_watches_hint_until_watches_opens(browser, phase
           document.body.append(probe); }""")
         expect(page.locator('#menuProbe')).to_be_hidden()
         page.evaluate("document.getElementById('menuProbe').remove()")
-        reader_screenshot(page, 'mobile-sidebar-watches-hint')
         page.locator('#viewSwitchWatches').click()
         expect(page.locator('#watchDashboard')).to_be_visible()
-        assert page.evaluate(dot) == 'none'
+        assert page.evaluate(marks) == ['none', 'none']
     finally:
         context.close()
 

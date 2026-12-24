@@ -2253,15 +2253,6 @@ class WatchFrontendContractTests(unittest.TestCase):
         # The agreement score is not what a watch reports.
         self.assertNotIn("/100", source)
 
-    def test_view_switch_hint_is_finite(self):
-        watch_source = Path("static/js/watch.js").read_text(encoding="utf-8")
-        css = Path("static/css/components-watch.css").read_text(encoding="utf-8")
-
-        self.assertIn('consensio.watchViewSwitchHint.seen.v1', watch_source)
-        # Two beats of the one tempo that repeats.
-        self.assertIn('animation: watchSwitchPulse var(--dur-beat) var(--ease-out) 2', css)
-        self.assertIn('prefers-reduced-motion: reduce', css)
-
     def test_watch_limits_are_visible_in_the_plan_panel(self):
         html_source = Path("templates/index.html").read_text(encoding="utf-8")
         self.assertIn('id="watchUsageDisplay"', html_source)
