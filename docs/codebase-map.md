@@ -13334,7 +13334,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Seitenleiste. `group(dates)` fasst direkt aufeinanderfolgende Chats desselben Arbeitsordners
   je Zeitabschnitt zusammen. Kopf (`.chat-project.connect-folder`), Chats (`.folder-chat`) und
   ggf. „Alle anzeigen“ bleiben direkte Kinder von `#bookmarksContainer`. Die Blöcke merken ihren
-  Zustand in `consensio.closedFolders.v1`. `decorate` lädt dasselbe lokale Icon für die Liste und
+  Zustand in `consensio.closedFolders.v1`. `decorate` fordert beim ersten Ordner die Gruppe
+  `folder-icons` über `App.later` an. `folder-icons.js` (`App.folderIcons`) liest beim Laden und
+  beim Wechsel der Farbdarstellung die aktuellen Ordner erneut und lädt dasselbe lokale Icon für die Liste und
   `#composerAccess` über `POST /access/folders/{folder}/icon` nur mit Freigabe und Unterschrift
   (Fähigkeit `folder_icons` in `GET /access`, siehe `docs/connect.md`). Ohne Bild gilt das Ordnersymbol.
   Auf dem Startbildschirm steht die Ordnerwahl links in `#composerTools`, am Handy im

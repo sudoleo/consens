@@ -831,6 +831,16 @@
       ]
     },
     {
+      "name": "folder-icons",
+      "note": "App.folderIcons: local favicons for working folders. connect-folders.js asks quietly when there is a folder. A missing script leaves the folder glyph.",
+      "provides": {
+        "folderIcons": { "until": { "decorate": null, "clear": null } }
+      },
+      "files": [
+        "static/js/folder-icons.js"
+      ]
+    },
+    {
       "name": "project-files",
       "note": "What an AI changed in the user's projects: taking back what an answer changed (changed-files.js has the buttons), the files that are only in a copy, and a chat's own copy (connect-several.js and connect-panel.js ask for them).",
       "provides": {

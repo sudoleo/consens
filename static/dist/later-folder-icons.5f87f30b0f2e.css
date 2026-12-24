@@ -1,0 +1,1 @@
+:is(.folder-art,.composer-access-mark).with-icon svg{display:none}body:not(.is-hero) .composer-access-mark.with-icon:is([data-level=copy],[data-level=all]) img{display:none}body:not(.is-hero) .composer-access-mark.with-icon:is([data-level=copy],[data-level=all]) svg{display:block}
