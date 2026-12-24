@@ -3154,6 +3154,14 @@ Die Leitungen leben im Speicher des einen Serverprozesses
 (`app/services/connect_hub.py`). Ein zweiter Prozess kennt sie nicht; bei einem
 Neustart verbinden die Rechner nach `bye shutdown` mit dem neuen.
 
+**Übergabe beim Livestellen.** Der Anbieter leitet zuerst um und beendet den alten Prozess
+erst Minuten später; so lange hingen die Rechner am alten, während jede Seite den neuen
+fragt und „offline“ hört. Deshalb fragt ein Prozess, an dem Rechner hängen, alle 5 s
+`/api/build` unter der öffentlichen Adresse (`app/services/connect_handover.py`). Die Antwort
+nennt im Kopf `X-Consens-Instance`, welcher Prozess sie gab. War er es zuvor selbst und ist es
+zweimal nacheinander ein anderer, beendet er seine Leitungen mit `bye shutdown`. Er nimmt
+weiter neue an: Führt die Adresse doch wieder zu ihm, geht nichts verloren.
+
 **Obergrenze.** Ein Prozess hält höchstens `CONNECT_MAX_LINES` Rechner zugleich
 (Standard 300; leer, null oder kein Zahlwert zählt als Standard). Der nächste bekommt `bye busy`,
 bevor irgendetwas für ihn gelesen wird. Ein Rechner, der noch eingetragen ist, bekommt

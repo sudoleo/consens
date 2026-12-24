@@ -445,10 +445,13 @@ class Hub:
     def begin_shutdown(self) -> None:
         """The process goes away: the computers connect to the next one."""
         self.closing = True
+        self.end_all("shutdown")
+
+    def end_all(self, reason: str) -> None:
         with self._lock:
             lines = list(self._lines.values())
         for line in lines:
-            self._end(line, "shutdown")
+            self._end(line, reason)
 
     def _end(self, line: Line, reason: str) -> None:
         self._on_loop(line, lambda: line.end(reason))

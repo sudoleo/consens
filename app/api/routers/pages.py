@@ -28,7 +28,7 @@ from app.core.security import (
 from firebase_admin import firestore
 from google.api_core.exceptions import FailedPrecondition
 from google.cloud.firestore_v1.base_query import FieldFilter
-from app.services import connect_access, model_pulse, persistence_guard, starter_questions
+from app.services import connect_access, connect_handover, model_pulse, persistence_guard, starter_questions
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 from app.services.llm.provider_runtime import (
     PROVIDER_KEY_CHECK_TIMEOUT_SECONDS,
@@ -695,7 +695,7 @@ def live_build(request: Request):
     """The build this server runs. An open app window (an installed app, a tab
     left open for days) compares it with its own and reloads itself while
     idle (static/js/app-update.js). Reads no database."""
-    return JSONResponse({"build": get_commit_short()}, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"build": get_commit_short()}, headers={"Cache-Control": "no-store", connect_handover.HEADER: connect_handover.INSTANCE})
 
 @router.get("/admin", response_class=HTMLResponse)
 def admin_page(request: Request):

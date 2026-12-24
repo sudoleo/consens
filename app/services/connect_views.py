@@ -371,6 +371,9 @@ class ViewLines:
     def close_all(self) -> None:
         """The process goes away: the computers connect to the next one."""
         self.closing = True
+        self.end_all()
+
+    def end_all(self) -> None:
         for line in list(self._lines.values()):
             line.lost()
 

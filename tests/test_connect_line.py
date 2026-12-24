@@ -663,6 +663,15 @@ def test_a_restart_says_so_before_the_line_closes(server):
     assert Computer(server, computer.token, hello=False).bye() == "shutdown"
 
 
+def test_lines_handed_over_to_the_next_process_leave_the_door_open(server):
+    computer = server.connected()
+    server.hub.end_all("shutdown")
+    assert computer.bye() == "shutdown"
+    again = Computer(server, computer.token)
+    assert again.next("welcome")
+    again.close()
+
+
 # --- nothing waits for the database that need not --------------------------------
 
 

@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routers import pages
+from app.services import connect_handover
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,6 +31,7 @@ def test_the_live_build_is_never_cached(monkeypatch):
     assert response.status_code == 200
     assert response.json() == {"build": "4c542cc"}
     assert response.headers["cache-control"] == "no-store"
+    assert response.headers[connect_handover.HEADER] == connect_handover.INSTANCE
 
 
 def test_an_unknown_build_stays_empty(monkeypatch):

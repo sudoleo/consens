@@ -294,6 +294,7 @@ def test_lifespan_gates_prod_writers_behind_mock_llm(monkeypatch):
         "full-account-deletion-cleanup",
         "model-configuration-backfill",
         "telegram-watch-startup-maintenance",
+        "connect-handover",
     }
     assert supervised == ["model-configuration-sync"]
 

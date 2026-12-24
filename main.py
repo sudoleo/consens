@@ -54,7 +54,7 @@ from app.core.notice_page import notice_page
 from app.core.rate_limit import (
     RATE_LIMITED_CODE, limiter, rate_limit_message, retry_after_seconds,
 )
-from app.services import agent_warmup
+from app.services import agent_warmup, connect_handover
 from app.services.agent_background import agent_background
 
 from app.api.routers import (
@@ -276,6 +276,11 @@ async def lifespan(app: FastAPI):
     account_deletion_task = _scheduler_task(
         account_deletion.retry_loop, "full-account-deletion-cleanup"
     )
+    # Only the process behind the public address has something to hand over.
+    connect_handover_task = _scheduler_task(
+        lambda: connect_handover.watch_loop(connect.hub, connect.connect_views.lines),
+        "connect-handover",
+    )
     tasks = (
         watch_task,
         topic_task,
@@ -288,6 +293,7 @@ async def lifespan(app: FastAPI):
         model_config_backfill_task,
         model_config_sync_task,
         telegram_webhook_task,
+        connect_handover_task,
     )
     _drain_agent_runs_on_sigterm()
     try:

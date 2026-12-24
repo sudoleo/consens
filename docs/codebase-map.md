@@ -13188,7 +13188,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Richtungen, 256 KiB Fenster; die ersten 64 KiB eines Anfragekörpers gehen ohne
   `pull` hinaus. `drop` merkt sich, was es trennt: Wer währenddessen noch in der
   Prüfung steckt, bekommt keine Leitung (`Hub.register(line, since)`). Prozessspeicher: setzt den einen Worker voraus wie
-  `agent_background`. SIGTERM schickt `bye shutdown`, bevor uvicorn schließt.
+  `agent_background`. SIGTERM schickt `bye shutdown`, bevor uvicorn schließt; schon vorher
+  gibt `connect_handover.watch_loop` die Leitungen ab, sobald unter der öffentlichen Adresse
+  ein anderer Prozess antwortet (`X-Consens-Instance` auf `/api/build`).
 - Je Leitung laufen Empfang, `_ping`, `_watch` (Schalter) und `_keep` (Datenbank)
   getrennt, damit eine langsame Firestore weder Antworten noch Pings noch das
   Abschalten aufhält. `_keep` arbeitet auf vier eigenen Threads, liest den
@@ -14623,6 +14625,7 @@ app/services/
   live_activity.py           Der laufende Lauf auf dem Sperrbildschirm des iPhones, Adressen nur im Speicher
   connect_state.py           Was ein Rechner über sich und seine Abos sagt, auf seine Form gekürzt; MINIMUM_VERSION
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
+  connect_handover.py        Gibt die Leitungen beim Livestellen an den nächsten Prozess ab (INSTANCE, watch_loop)
   connect_views.py           Laufende Projekte auf dem Rechner des Nutzers: zweite Leitung (ViewLines, Stream), Freigabe als Cookie (View), Grenzen
   connect_view_pages.py      Was ein solches Projekt im Rahmen der Seite anders hat: Kopfzeilen, Cookies, eigene Seiten, das Skript zum Draufzeigen
   connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen
