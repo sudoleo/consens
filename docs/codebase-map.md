@@ -768,8 +768,7 @@ den Betreiber-Browser ausschliesst. Die Kern-Events `open_app`, `signup`,
 `app-core.js`, gleich fuer Agent und Pipeline) und die Bedeutung aller
 Event-Namen stehen in [`docs/analytics.md`](analytics.md). Die vier Informationsseiten beschreiben automatische
 Chat-/Bookmark-Speicherung, zusätzliche KI-/Suchaufrufe und tatsächliche Retention;
-Betreiberangaben werden als direkt lesbares HTML ausgegeben. Offene rechtliche
-Betriebsfragen und Quellen: `docs/legal-review-2026-09-05.md`. Die gemeinsame Navigation
+Betreiberangaben werden als direkt lesbares HTML ausgegeben. Die gemeinsame Navigation
 in `partials/public_nav.html` führt zu Produkt, Demo, Watches, Themen, Fragen
 und zur App. Das Makro `sections()` liefert die Links für Leiste und Menü.
 Die Fußzeile in `partials/public_footer.html` gruppiert Produkt, Entdecken,
@@ -10040,7 +10039,7 @@ Platz (`marked`-Renderer `image`, `<span class="md-picture" data-picture>`;
 eine Zeile nur aus Bildern wird `div.md-picture-line` statt eines
 Absatzes), lädt nichts, zeigt beim Streamen kein halbes
 `![…](` (`holdOpenImage`) und behält einen gefüllten Platz beim Morphen samt
-Inhalt (`PICTURE_NODES`). `agent-workspace.js` `fillPictures`/`placePictures`
+Inhalt. `agent-workspace.js` `fillPictures`/`placePictures`
 setzt das Bild der Turn mit dieser `ref` hinein (je Bild eine Figur, die nur
 bei Name/Status/Löschfrage neu entsteht), ein `MutationObserver` am Body füllt
 neue Plätze jedes Schreibens (Stream, Voll-Render, Prüfer-Marken) vor dem
@@ -11216,7 +11215,7 @@ Hash und Zahl, nie den Text.
   Gescheiterte Finals tragen `error: true`. `chat.py` erkennt Fehlertexte über
   `is_consensus_error_text` und überspringt dann Differences (Judge darf nie
   den Fehlertext "analysieren") sowie die Share-Persistenz; die Differences-
-  Spalte zeigt `DIFFERENCES_SKIPPED_TEXT`.
+  Spalte zeigt den Ersatztext des Aufrufers (`skipped_differences_text`).
 - Bei erfolgreichem Lauf eines verifizierten Nutzers wird das Ergebnis als
   `pending_result` für das Share-Feature persistiert (→ `result_id`).
 
@@ -13203,7 +13202,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Dateiname reist in `X-File-Name`. `test_nothing_that_passes_is_stored_or_logged`
   schickt einen Marker durch alle Wege und sucht ihn danach.
 - `RequestBodyLimitMiddleware` lässt auf `PUT …/files/…` rohe Bytes zu
-  (`RAW_BODY_ROUTE`); jede andere Route weist Nullbytes weiter ab.
+  (`RAW_BODY_ROUTES`); jede andere Route weist Nullbytes weiter ab.
 - Gegenprüfung durch ein eigenes Abo (`POST …/turns/{turn}/review`): Der Server prüft
   nur, ob der Anbieter des Prüfers offen ist. Von wem die Antwort ist, weiß allein der
   Rechner, er verlangt auch deren Anbieter offen (`api.mjs`). Prüfen und Marken setzen
@@ -16246,12 +16245,6 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
   unterstützte Einstiegspunkte: Dry-run/Live schließen sich aus, Live verlangt
   ein positives endliches Budget, Sample-Run-IDs bleiben ein einzelner
   Verzeichnisname. Die Validierung erfolgt vor Dataset- oder Providerarbeit.
-- **Claim-Key-Backfill** (`scripts/backfill_claim_keys.py`): Normalbetrieb ergänzt
-  nur fehlende Keys; vorhandene Teilzuordnungen bleiben erhalten und werden
-  vor Judge-/Fallbackzuordnungen reserviert. Neue Zuordnungen kollidieren weder
-  mit erhaltenen Keys noch untereinander. `--force`
-  erlaubt ausdrücklich erneute Zuordnung. Dry-run zählt geplante Änderungen
-  korrekt und schreibt nichts, kann aber weiterhin den Identity-Judge aufrufen.
 - JS-Syntaxcheck einzelner Module:
   ```powershell
   node --check static\js\<modul>.js
