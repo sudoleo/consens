@@ -178,11 +178,12 @@ test("what a provider program still does after a hard end is over before the nex
   const chat = await until(() => storm.newChat());
   void storm.send(storm.message(chat, "a busy hush"));
   await until(() => storm.orphans().length === 1);
-  const before = storm.child;
+  const { child: before, server: { lines } } = storm;
   before.kill("SIGKILL");
   await before.gone;
   assert.equal(storm.orphans().length, 1, "it outlives the program");
-  await until(() => storm.child !== before && storm.server.up, 20_000);
+  // The line of the one that was ended can still count as open here.
+  await until(() => storm.server.lines > lines && storm.server.up, 20_000);
   assert.deepEqual(storm.orphans(), []);
 });
 
