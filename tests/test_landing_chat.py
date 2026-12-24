@@ -32,9 +32,9 @@ def test_five_chapters_share_the_only_player_before_the_examples():
     assert LANDING.index('id="product"') < LANDING.index('id="demo-video"') < LANDING.index('id="models"')
     assert LANDING.count('id="demo-video"') == LANDING.count('class="lc-device"') == 1
     assert re.findall(r'data-at="([\d.]+)" aria-controls="demo-video"', LANDING) == [
-        "0", "7", "21", "31.35", "42"]
+        "0", "11", "19", "26", "35.6"]
     assert LANDING.count('class="lc-caption"') == 5
-    assert re.findall(r'class="ct-choice" data-example="(.*?)"', LANDING) == ["websites", "workspace", "watch"]
+    assert re.findall(r'class="ct-choice" data-example="(.*?)"', LANDING) == ["websites", "pictures", "workspace", "watch"]
     assert LANDING.count("<video ") == 1
     assert "Venus" not in LANDING
     assert '<details class="lc-credits">' in LANDING
@@ -43,7 +43,7 @@ def test_five_chapters_share_the_only_player_before_the_examples():
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_each_localized_film_has_a_matching_poster_and_can_stream(theme):
-    for kind, size, budget in [("demo", (1920, 1200), 15_000_000), ("pc", (1648, 944), 5_000_000),
+    for kind, size, budget in [("demo", (1920, 1200), 15_000_000), ("demo-tall", (1080, 1620), 12_000_000), ("pc", (1648, 944), 5_000_000),
                                ("web", (1648, 1228), 3_500_000), ("watch", (1648, 800), 1_500_000)]:
         name = f"{kind}-{theme}"
         for lang in ("de", "en"):
@@ -128,12 +128,13 @@ def test_german_home_is_complete_without_the_client_dictionary(home):
     assert response.status_code == 200 and response.headers["content-language"] == "de"
     page = response.text
     assert "/i18n/" not in page
-    for text in ("Frage stellen", "Demo ansehen", "Hinweise", "Korrektur", "Video abspielen",
+    for text in ("Frage stellen", "Demo ansehen", "Prüfung", "Korrektur", "Video abspielen",
                  "Video pausieren", "Prüf den Preis", "Beispielseite öffnen", "Modellübersicht",
                  "Ein Abo von consens gibt es noch nicht.", "Beispielchat starten", "Eine laufende Watch ansehen"):
         assert text in page
     assert 'href="/de/#watch"' in page and 'href="/de/ai-model-comparison"' in page
     assert 'data-dark="/static/landing/films/de/demo-dark.mp4' in page
+    assert 'data-tall-dark="/static/landing/films/de/demo-tall-dark.mp4' in page
 
 
 @pytest.mark.parametrize("prefix,route", [("", "Pass loop"), ("/de", "Passrunde")])
@@ -146,7 +147,9 @@ def test_localized_examples_and_sample_site(home, prefix, route):
     for colour in ("black", "grey", "teal"):
         assert f'data-photo="/static/landing/allez-{colour}.avif' in html
     assert f'href="{prefix}/demo/sunday-ride"' in html
-    assert "morningstar.com/markets/" in html and "gmt8press.com/flash/" in html
+    assert "bormio.eu/" in html and "Stilfser_Joch_7886.jpg" in html and "licenses/by/3.0/" in html
+    for mood in ("evening", "day", "night"):
+        assert f"/static/landing/south-tyrol-{'de' if prefix else 'en'}-{mood}.webp" in html
     assert ("specialized.com/de/de/" if prefix else "specialized.com/ie/en/") in html
     sample = home.get(prefix + "/demo/sunday-ride")
     assert sample.status_code == 200 and route in sample.text

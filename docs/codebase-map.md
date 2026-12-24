@@ -793,27 +793,30 @@ teilen sich den Pfeil (`partials/send_icon.html`) und die Füllfarbe mit der
 App. Bei normaler Fensterhöhe beginnt das erste Beispiel bereits im
 sichtbaren Bereich. „Demo ansehen“ springt zum Film.
 
-In `#harness` zeigt der stumme Hauptfilm anhand einer Frage zu KI-Aktien,
-wie Prüfhinweise, manuelle Korrektur und Quellenvergleich zusammenhängen.
-Bei ausgeschalteter automatischer Übernahme bleibt die Antwort bis zum Klick
-auf „Jetzt aktualisieren“ stehen. Nur der Abschlag für den US-Markt wechselt
-von 20 % auf 11 %. Die Nvidia-Schätzung bleibt als offene Frage markiert.
-Die fünf Kapitel beginnen bei `#harness`, `#notes`,
-`#refinement`, `#sources` und `#follow-up`. In `templates/landing.html` steht
+In `#harness` zeigt der stumme Hauptfilm eine Reiseplanung: Frage und
+Antwort, eine rot markierte Etappe mit Anmerkung und Quelle, die Korrektur
+per „Jetzt aktualisieren“, ein erstelltes Titelbild und eine Watch, die sich
+Wochen später meldet. Die Bilder sind Zustände der echten App mit
+nachgestellten Antworten. Die fünf Kapitel beginnen bei `#harness`, `#notes`,
+`#refinement`, `#picture` und `#follow-up`. In `templates/landing.html` steht
 die Startzeit in Sekunden in `data-at` der Kapitelknöpfe. Unter dem Film
 erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
 `.lc-credits` nennt die Quellen und die nachgestellten Teile der Demo.
 
-- Die Sprungmarken `#websites`, `#workspace` und `#watch` öffnen die Beispiele
+- Die Sprungmarken `#websites`, `#pictures`, `#workspace` und `#watch` öffnen die Beispiele
   im selben Abschnitt. `static/js/landing-examples.js` setzt `data-example`
   für `public-nav.js` und schaltet die inaktiven Ansichten per `inert` ab.
+  Das Bildbeispiel blendet zwischen drei gezeichneten Fassungen desselben
+  Titelbilds um (`static/landing/south-tyrol-{de,en}-{evening,day,night}.webp`).
   Im Beispielbrowser wechselt der Besucher zwischen drei Produktfotos aus
   `static/landing/`. Die simulierte Watch behält die Farbauswahl und zeigt auf
   Wunsch die Preismeldung. Beides läuft lokal ohne Kontozugriff oder Anfrage
   beim Shop. Der optionale Link aus `live_watch_path` führt zur echten Watch.
 - `request.state.language` wählt `static/landing/films/{de,en}/demo` mit
   `-light` und `-dark` als MP4 mit vorangestellten Metadaten und WebP-Vorschaubild.
-  Beide Varianten haben denselben Schnitt. Beim Wechsel der Farbe behält
+  Hochkant gehaltene Handys bekommen `demo-tall-light` und `demo-tall-dark`, im
+  Handy-Layout der App (2:3 statt 8:5). Alle Varianten haben denselben Schnitt.
+  Beim Wechsel der Farbe oder beim Drehen behält
   `static/js/landing-chat.js` Abspielposition und Pausenstatus. Der
   Anzeigeschalter verwendet `sessionStorage["landing-theme"]` nur für die
   Landingpage. Die App-Einstellung bleibt unberührt.
@@ -828,6 +831,8 @@ erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
   Finger und Tastatur bedienbar. Es gibt keine Abfrage von Standort oder
   Kontodaten. Die Startseite lädt das Stylesheet mit `landing-chat.css` und
   `landing-scenes.css` im Bundle `home`.
+- `#more` nennt in einer Liste weitere Funktionen, die jedem angemeldeten Konto
+  offenstehen. Was erst eine Umgebungsvariable freischaltet, steht dort nicht.
 - `#models` zeigt alle Modellfamilien direkt aus `cfg.PROVIDERS`. Versionsangaben
   und Presets gehören in die App. Der Pro-Hinweis erklärt den beschränkten
   Zugang während der Testphase. `/about` und `/ai-model-comparison` nutzen

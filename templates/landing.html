@@ -92,38 +92,38 @@
     <section class="lc-films" id="harness" aria-label="Product demo">
       <span class="lc-anchor" id="notes" aria-hidden="true"></span>
       <span class="lc-anchor" id="refinement" aria-hidden="true"></span>
-      <span class="lc-anchor" id="sources" aria-hidden="true"></span>
+      <span class="lc-anchor" id="picture" aria-hidden="true"></span>
       <span class="lc-anchor" id="follow-up" aria-hidden="true"></span>
       <div class="lc-theatre">
         <div class="lc-guide" id="review">
           <div class="lc-captions">
             <div class="lc-caption">
-              <h2 class="lc-h2" id="review-title">Are AI stocks expensive?</h2>
-              <p class="lc-summary" id="review-summary">ChatGPT and Claude check the figures as you read the answer.</p>
+              <h2 class="lc-h2" id="review-title">Four days in South Tyrol</h2>
+              <p class="lc-summary" id="review-summary">The agent plans the trip. ChatGPT and Claude check the answer.</p>
             </div>
             <div class="lc-caption">
-              <h2 class="lc-h2" id="notes-title">Doubt or error?</h2>
-              <p class="lc-summary" id="notes-summary"><mark class="clue-gold">Yellow</mark> flags a difference between two estimates. <mark class="clue-red">Red</mark> marks a claim that contradicts the source.</p>
+              <h2 class="lc-h2" id="notes-title">The pass is still closed</h2>
+              <p class="lc-summary" id="notes-summary">Claude marks the stop in <mark class="clue-red">red</mark> and says what is wrong with it. The source is right below.</p>
             </div>
             <div class="lc-caption">
-              <h2 class="lc-h2" id="refinement-title">What does Consens change?</h2>
-              <p class="lc-summary" id="refinement-summary">Click a marked passage to update just that part. You can turn on automatic corrections in settings.</p>
+              <h2 class="lc-h2" id="refinement-title">A stop that works in May</h2>
+              <p class="lc-summary" id="refinement-summary">The agent rewrites that one stop. You apply the correction with a click, or automatically.</p>
             </div>
             <div class="lc-caption">
-              <h2 class="lc-h2" id="sources-title">Before and after</h2>
-              <p class="lc-summary" id="sources-summary">The notes show both versions of the sentence and the source behind the correction.</p>
+              <h2 class="lc-h2" id="picture-title">A cover picture for the trip</h2>
+              <p class="lc-summary" id="picture-summary">The agent also creates pictures, right in the chat.</p>
             </div>
             <div class="lc-caption">
-              <h2 class="lc-h2" id="follow-up-title">Without those seven stocks?</h2>
-              <p class="lc-summary" id="follow-up-summary">How much difference can seven companies make to the valuation of an entire market?</p>
+              <h2 class="lc-h2" id="follow-up-title">When does the pass open?</h2>
+              <p class="lc-summary" id="follow-up-summary">A Watch checks every morning and messages you when it does.</p>
             </div>
           </div>
           <div class="lc-chapters" role="group" aria-label="Video chapters">
             <button type="button" data-chapter="harness" data-at="0" aria-controls="demo-video" aria-pressed="true">Question</button>
-            <button type="button" data-chapter="notes" data-at="7" aria-controls="demo-video" aria-pressed="false">Findings</button>
-            <button type="button" data-chapter="refinement" data-at="21" aria-controls="demo-video" aria-pressed="false">Refine</button>
-            <button type="button" data-chapter="sources" data-at="31.35" aria-controls="demo-video" aria-pressed="false">Compare</button>
-            <button type="button" data-chapter="follow-up" data-at="42" aria-controls="demo-video" aria-pressed="false">Follow-up</button>
+            <button type="button" data-chapter="notes" data-at="11" aria-controls="demo-video" aria-pressed="false">Check</button>
+            <button type="button" data-chapter="refinement" data-at="19" aria-controls="demo-video" aria-pressed="false">Correction</button>
+            <button type="button" data-chapter="picture" data-at="26" aria-controls="demo-video" aria-pressed="false">Picture</button>
+            <button type="button" data-chapter="follow-up" data-at="35.6" aria-controls="demo-video" aria-pressed="false">Watch</button>
           </div>
         </div>
         {% set films = '/static/landing/films/' ~ film_language ~ '/' %}
@@ -132,22 +132,23 @@
           <div class="lc-device">
             <div class="lc-screen">
               <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="{{ asset_url(base ~ '-dark.webp') }}">
+                <source data-scheme="dark" data-shape="tall" media="(prefers-color-scheme: dark) and (max-width: 720px) and (orientation: portrait)" width="1080" height="1620" srcset="{{ asset_url(base ~ '-tall-dark.webp') }}">
+                <source data-scheme="dark" media="(prefers-color-scheme: dark)" srcset="{{ asset_url(base ~ '-dark.webp') }}">
+                <source data-scheme="light" data-shape="tall" media="(max-width: 720px) and (orientation: portrait)" width="1080" height="1620" srcset="{{ asset_url(base ~ '-tall-light.webp') }}">
                 <img width="1920" height="1200" loading="lazy" decoding="async" alt="" src="{{ asset_url(base ~ '-light.webp') }}">
               </picture>
               <video id="demo-video" playsinline muted loop preload="none" lang="{{ film_language }}" aria-labelledby="review-title" aria-describedby="review-summary"
-                     data-light="{{ asset_url(base ~ '-light.mp4') }}" data-dark="{{ asset_url(base ~ '-dark.mp4') }}"></video>
+                     data-light="{{ asset_url(base ~ '-light.mp4') }}" data-dark="{{ asset_url(base ~ '-dark.mp4') }}"
+                     data-tall-light="{{ asset_url(base ~ '-tall-light.mp4') }}" data-tall-dark="{{ asset_url(base ~ '-tall-dark.mp4') }}"></video>
             </div>
           </div>
           <div class="lc-explainer">
-            <p data-at="0.12" data-end="3.54" aria-hidden="true">Are AI stocks expensive or cheap right now?</p>
-            <p data-at="7.4" data-end="12.95" aria-hidden="true">The answer says <strong>8–13×</strong> for Nvidia. Claude finds <strong>17×</strong>. Are both figures from the same day?</p>
-            <p data-at="13.48" data-end="20.73" aria-hidden="true">ChatGPT spots a mix-up. The discount was <strong>20%</strong> for tech stocks and <strong>11%</strong> for the US market.</p>
-            <p data-at="21.34" data-end="25.17" aria-hidden="true">“Update now” applies all pending corrections in one click.</p>
-            <p data-at="25.72" data-end="30.93" aria-hidden="true">The last sentence now says 11% for the US market. The figure for tech stocks stays at 20%.</p>
-            <p data-at="31.7" data-end="35.04" aria-hidden="true">One correction applied. The question about Nvidia is still open.</p>
-            <p data-at="35.2" data-end="41.41" aria-hidden="true">The notes show why Consens changed 20% to 11% in the last sentence.</p>
-            <p data-at="48.94" data-end="54.41" aria-hidden="true">The market was 11% below fair value with the seven stocks and 1% above without them.</p>
+            <p data-at="6.6" data-end="10.8" aria-hidden="true">The two reviewers read along while the agent is still writing.</p>
+            <p data-at="13.4" data-end="18.4" aria-hidden="true">The trip is planned for early May. Most years the Stelvio Pass opens in <strong>late May</strong>.</p>
+            <p data-at="21" data-end="25.6" aria-hidden="true">“Update now” replaces the third stop. The rest of the plan stays the same.</p>
+            <p data-at="31.6" data-end="35.2" aria-hidden="true">If something in the picture isn’t right, choose “Change” and say what you want instead.</p>
+            <p data-at="40" data-end="44.6" aria-hidden="true">You start the Watch yourself. It looks every morning at eight.</p>
+            <p data-at="46.8" data-end="51" aria-hidden="true">The message arrives in the same chat.</p>
           </div>
           <div class="lc-tools">
             <button type="button" class="lc-toggle">
@@ -167,15 +168,16 @@
       </div>
       <div class="lc-film-meta">
         <details class="lc-credits"><summary>About the demo</summary>
-          <p>Based on a real chat, with a sample account and simulated replies. The film shows the review notes and how to apply a correction with automatic corrections turned off. The follow-up is illustrative. The market estimates refer to November 30, 2026.</p>
-          <p data-i18n-skip><a href="https://www.morningstar.com/markets/2027-stock-market-outlook-how-position-your-portfolio-stock-selection-gets-trickier" rel="noreferrer">Morningstar</a> · <a href="https://gmt8press.com/flash/detail/1541647" rel="noreferrer">GMT Eight</a></p>
-          <p>The workspace demo uses screenshots of the Specialized shop. The interactions, routes and price alert are examples.</p>
+          <p>The film shows the real app with a sample account and simulated replies. Waiting times are shortened. The cover picture was drawn for the film.</p>
+          <p><a href="https://www.bormio.eu/en/stelvio-pass" rel="noreferrer">When the Stelvio Pass is open</a> · <a href="https://commons.wikimedia.org/wiki/File:Stilfser_Joch_7886.jpg" rel="noreferrer">Photo of the pass: Varus111, cropped</a>, <a data-i18n-skip href="https://creativecommons.org/licenses/by/3.0/" rel="noreferrer">CC BY 3.0</a></p>
+          <p>The browser example uses screenshots of the Specialized shop. The interactions, routes and price alert are examples.</p>
           <a data-i18n-skip href="https://www.specialized.com/{{ 'de/de/allez-sport' if film_language == 'de' else 'ie/en/allez-sport-shimano-tiagra' }}/p/4221797" rel="noreferrer">Specialized Allez Sport</a>
         </details>
       </div>
     </section>
 
     <section class="scene" id="websites" aria-labelledby="examples-title" data-example="websites">
+      <span class="lc-anchor" id="pictures" aria-hidden="true"></span>
       <span class="lc-anchor" id="workspace" aria-hidden="true"></span>
       <span class="lc-anchor" id="watch" aria-hidden="true"></span>
       <div class="ct-layout">
@@ -188,6 +190,13 @@
                 <span class="chevron" aria-hidden="true"></span>
               </button>
               <p id="websites-summary">“Make us a page for our Sunday ride so we can compare the two routes.”</p>
+            </div>
+            <div>
+              <button type="button" class="ct-choice" data-example="pictures" aria-pressed="false" aria-controls="ct-picture" aria-describedby="pictures-summary">
+                <span>Create a picture</span><small>Picture</small>
+                <span class="chevron" aria-hidden="true"></span>
+              </button>
+              <p id="pictures-summary" hidden>“Make us a cover picture for our trip to South Tyrol. A road in the mountains, in the evening sun.”</p>
             </div>
             <div>
               <button type="button" class="ct-choice" data-example="workspace" aria-pressed="false" aria-controls="ct-browser" aria-describedby="workspace-summary">
@@ -206,12 +215,29 @@
           </div>
           <div class="ct-fallback">
             <p>“Make us a page for our Sunday ride so we can compare the two routes.”</p>
+            <p>Describe a picture and the agent creates it in the chat. You can have it changed until it fits.</p>
             <p>Your agent can browse the web, work with files and run code on your virtual PC. Take over the browser at any time or work in the terminal yourself.</p>
             <p>Set your price limit. A Watch checks the bike’s price every morning at eight. When it drops below €1,600, you get a message in the chat.</p>
           </div>
         </div>
         <div class="ct-stage">
           {% include "partials/sunday_ride.html" %}
+          {% set poster = '/static/landing/south-tyrol-' ~ film_language ~ '-' %}
+          <section id="ct-picture" class="ct-piece ct-poster" aria-label="Picture example" inert>
+            <div class="ct-canvas">
+              <img data-mood="evening" src="{{ asset_url(poster ~ 'evening.webp') }}" loading="lazy" decoding="async" width="1376" height="768" alt="A mountain road winds towards the evening sun.">
+              <img data-mood="day" src="{{ asset_url(poster ~ 'day.webp') }}" loading="lazy" decoding="async" width="1376" height="768" alt="The same road by day under a blue sky." aria-hidden="true">
+              <img data-mood="night" src="{{ asset_url(poster ~ 'night.webp') }}" loading="lazy" decoding="async" width="1376" height="768" alt="The same road at night under the stars." aria-hidden="true">
+            </div>
+            <div class="ct-bar">
+              <span>Change the picture</span>
+              <div class="ct-moods" role="group" aria-label="Change the picture">
+                <button type="button" data-mood="evening" aria-pressed="true">Evening</button>
+                <button type="button" data-mood="day" aria-pressed="false">Day</button>
+                <button type="button" data-mood="night" aria-pressed="false">Night</button>
+              </div>
+            </div>
+          </section>
           <section id="ct-browser" class="ct-piece ct-browse" aria-label="Browser example" inert>
             <div class="ct-bar">
               <div id="ct-owner">
@@ -279,10 +305,37 @@
           </section>
         </div>
         <div class="ct-links">
+          <span class="ct-drawn">Example, drawn for this page</span>
           <a class="ride-link" href="/demo/sunday-ride" target="_blank" rel="noopener">Open the sample site <span aria-hidden="true">↗</span></a>
           {% if live_watch_path %}<a class="lp-link lc-live" href="{{ live_watch_path }}" data-umami-event="landing_watch_live">See a live Watch</a>{% endif %}
         </div>
       </div>
+    </section>
+
+    <section class="lc-more" id="more" aria-labelledby="more-title">
+      <h2 class="lc-h2" id="more-title">Also in the app</h2>
+      <dl>
+        <div>
+          <dt>Projects</dt>
+          <dd>Keep the chats on one topic together. What you write in the project instructions applies to all of them.</dd>
+        </div>
+        <div>
+          <dt>Ask on the side</dt>
+          <dd>Ask a quick question next to a chat. The answer takes the whole chat into account and leaves it as it is.</dd>
+        </div>
+        <div>
+          <dt>Files</dt>
+          <dd>Add a PDF, a Word document or photos to your question. You can open presentations and tables from the agent next to the chat.</dd>
+        </div>
+        <div>
+          <dt>Memory</dt>
+          <dd>You decide whether the agent remembers things about you. You can read, change and delete every entry, and import notes from another AI.</dd>
+        </div>
+        <div>
+          <dt>Read aloud</dt>
+          <dd>Listen to an answer, for example while you cook.</dd>
+        </div>
+      </dl>
     </section>
 
     <section class="lc-models" id="models" aria-labelledby="team-title">

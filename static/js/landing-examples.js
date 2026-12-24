@@ -50,6 +50,17 @@
     photo.setAttribute("aria-label", zoom ? photo.dataset.show : photo.dataset.hide);
   });
 
+  const moods = [...scene.querySelectorAll(".ct-moods button")];
+  for (const button of moods) {
+    button.addEventListener("click", () => {
+      for (const other of moods) other.setAttribute("aria-pressed", String(other === button));
+      for (const image of scene.querySelectorAll(".ct-canvas img")) {
+        if (image.dataset.mood === button.dataset.mood) image.removeAttribute("aria-hidden");
+        else image.setAttribute("aria-hidden", "true");
+      }
+    });
+  }
+
   function previewNotice(show) {
     setLabel(next, show);
     setLabel(scene.querySelector("#ct-status"), show);
