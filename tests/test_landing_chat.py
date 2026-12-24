@@ -43,7 +43,7 @@ def test_five_chapters_share_the_only_player_before_the_examples():
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_each_localized_film_has_a_matching_poster_and_can_stream(theme):
-    for kind, size, budget in [("demo", (1920, 1200), 15_000_000), ("demo-tall", (1080, 1620), 12_000_000)]:
+    for kind, size, budget in [("demo", (1920, 1200), 15_000_000), ("demo-tall", (1080, 2348), 12_000_000)]:
         name = f"{kind}-{theme}"
         for lang in ("de", "en"):
             poster = FILMS / lang / f"{name}.webp"

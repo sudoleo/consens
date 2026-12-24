@@ -814,8 +814,11 @@ erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
   beim Shop. Der optionale Link aus `live_watch_path` führt zur echten Watch.
 - `request.state.language` wählt `static/landing/films/{de,en}/demo` mit
   `-light` und `-dark` als MP4 mit vorangestellten Metadaten und WebP-Vorschaubild.
-  Hochkant gehaltene Handys bekommen `demo-tall-light` und `demo-tall-dark`, im
-  Handy-Layout der App (2:3 statt 8:5). Alle Varianten haben denselben Schnitt.
+  Hochkant gehaltene Handys bekommen `demo-tall-light` und `demo-tall-dark`: den
+  ganzen Bildschirm eines iPhones samt Statusleiste (402 × 874 Punkte), den
+  `landing-chat.css` in ein gezeichnetes Gehäuse setzt. Dort stehen nur Überschrift,
+  Gerät und Pausenknopf; Kapitel, Regler und Erklärungen gibt es nur auf breiteren
+  Bildschirmen, die Sprungmarken wirken überall. Alle Varianten haben denselben Schnitt.
   Beim Wechsel der Farbe oder beim Drehen behält
   `static/js/landing-chat.js` Abspielposition und Pausenstatus. Der
   Anzeigeschalter verwendet `sessionStorage["landing-theme"]` nur für die
