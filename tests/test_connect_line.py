@@ -1350,8 +1350,65 @@ def test_a_chat_with_a_long_answer_opens():
         async def read(self, seconds):
             return parts.pop(0)
 
+        async def close(self):
+            pass
+
     assert len(turn) > 1024 * 1024
     assert asyncio.run(connect_relay.collected(Answer(), 200)).body == turn
+
+
+def test_long_answers_together_stay_within_the_memory_of_the_server(monkeypatch):
+    """Each may be FRAME_BYTES long, and counts until its browser has it."""
+    import asyncio
+    monkeypatch.setattr(connect_relay, "HELD_BYTES", 1_000_000)
+
+    class Answer:
+        def __init__(self, size):
+            self.parts = [b"x" * 50_000] * (size // 50_000) + [None]
+
+        async def read(self, seconds):
+            return self.parts.pop(0)
+
+        async def close(self):
+            pass
+
+    def read(size):
+        return connect_relay.collected(Answer(size), 200)
+
+    async def run():
+        first = await read(900_000)
+        with pytest.raises(connect_hub.LineError) as refused:
+            await read(900_000)
+        assert refused.value.code == "busy"
+        # A usual answer always has its place.
+        assert len((await read(connect_relay.USUAL_BYTES)).body) == connect_relay.USUAL_BYTES // 50_000 * 50_000
+        del first
+        assert len((await read(900_000)).body) == 900_000
+        assert connect_relay.held == 0
+
+    asyncio.run(run())
+
+
+def test_a_computer_is_read_slower_by_the_work_its_messages_make(monkeypatch):
+    import asyncio
+    rests = []
+
+    async def rest(seconds):
+        rests.append(seconds)
+
+    async def read(work):
+        rests.clear()
+        pace = connect_hub.Pace(at=1000.0, rested=1000.0)
+        for _ in range(100):
+            await pace.wait(work)
+        return sum(rests)
+
+    monkeypatch.setattr(connect_hub.asyncio, "sleep", rest)
+    monkeypatch.setattr(connect_hub.time, "monotonic", lambda: 1000.0)
+    # Pieces of a file: a tenth of a millisecond each.
+    assert asyncio.run(read(0.0001)) == 0
+    # A second and a half of work in one go.
+    assert asyncio.run(read(0.015)) > 5
 
 
 async def time_forever():

@@ -35,6 +35,7 @@ from app.core.observability import safe_exception
 from app.services import agent_apps
 from app.services.agent_app_tunnel import Refused
 from app.services.connect_devices import DEVICE_ID_RE
+from app.services.connect_hub import Pace
 
 OPEN, DATA, END, CLOSE, ALLOW, PING = 1, 2, 3, 4, 5, 6
 OPENED, REFUSED, PONG = 16, 17, 20
@@ -57,6 +58,8 @@ SEND_SECONDS = 20
 # The line comes back by itself after a cut; a request that hits the gap waits.
 LINE_SECONDS = 4
 DEAD_SECONDS = 60
+# Far more than a page with a thousand files needs; faster ones are read slower.
+FRAMES_PER_SECOND = FRAME_BURST = 4000
 WATCH_SECONDS = 5
 # A page that loads the same large files again and again must not use up what
 # the service can carry for everybody.
@@ -439,6 +442,7 @@ async def serve(websocket, uid: str, device_id: str, online) -> None:
     logging.info("Connect view open device=%s", device_id)
 
     async def listen():
+        pace = Pace(FRAMES_PER_SECOND, FRAME_BURST)
         while not line.closed.is_set():
             message = await websocket.receive()
             if message["type"] != "websocket.receive" or message.get("bytes") is None:
@@ -447,6 +451,7 @@ async def serve(websocket, uid: str, device_id: str, online) -> None:
             if not await line.receive(message["bytes"]):
                 logging.info("Connect view protocol device=%s", device_id)
                 return
+            await pace.wait()
 
     async def watch():
         missed = 0

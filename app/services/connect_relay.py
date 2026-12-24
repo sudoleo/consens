@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import weakref
 
 from starlette.responses import Response
 
@@ -21,6 +22,12 @@ FILE_PART_SECONDS = 60
 # The final frame carries a whole turn: 400,000 characters and its activity.
 FRAME_BYTES = 4 * 1024 * 1024
 FRAME_END = b"\n\n"
+# What all computers' answers together may keep in memory while they are put
+# together and while a browser takes them. A usual one does not count and is
+# never refused.
+HELD_BYTES = 48 * 1024 * 1024
+USUAL_BYTES = 256 * 1024
+held = 0
 
 HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 STREAM_HEADERS = {**SSE_HEADERS, **HEADERS, "Cache-Control": "private, no-store, no-transform"}
@@ -61,19 +68,51 @@ def refusal(code: str) -> Response:
                     media_type=connect_paths.JSON_TYPE, headers={**HEADERS, **refusal_headers(code)})
 
 
+class Held:
+    """One answer's part of HELD_BYTES."""
+
+    def __init__(self):
+        self.size = 0
+
+    def keep(self, size: int) -> None:
+        global held
+        size = size if size > USUAL_BYTES else 0
+        held += size - self.size
+        self.size = size
+        if size and held > HELD_BYTES:
+            self.free()
+            raise LineError("busy")
+
+    def free(self) -> None:
+        global held
+        held -= self.size
+        self.size = 0
+
+
 async def collected(exchange: Exchange, status: int, limit: int = FRAME_BYTES) -> Response:
-    """The whole JSON answer. LineError when it does not come whole."""
-    body, until = bytearray(), time.monotonic() + ANSWER_SECONDS
-    while True:
-        part = await exchange.read(max(0.0, until - time.monotonic()))
-        if part is None:
-            break
-        body += part
-        if len(body) > limit:
-            raise LineError("too_large")
+    """The whole JSON answer, which ends the exchange. LineError when it does not come whole."""
+    body, room, until = bytearray(), Held(), time.monotonic() + ANSWER_SECONDS
+    try:
+        while True:
+            part = await exchange.read(max(0.0, until - time.monotonic()))
+            if part is None:
+                break
+            body += part
+            if len(body) > limit:
+                raise LineError("too_large")
+            room.keep(len(body))
+        # In here: whoever leaves now gives the room back, too.
+        await exchange.close()
+    except BaseException:
+        room.free()
+        raise
     if status == 204:
+        room.free()
         return Response(status_code=204, headers=HEADERS)
-    return Response(bytes(body), status_code=status, media_type=connect_paths.JSON_TYPE, headers=HEADERS)
+    response = Response(bytes(body), status_code=status, media_type=connect_paths.JSON_TYPE, headers=HEADERS)
+    # A slow browser keeps it here for long.
+    weakref.finalize(response, room.free)
+    return response
 
 
 class RelayResponse(Response):
@@ -133,6 +172,13 @@ class RelayResponse(Response):
 
         await self._start(send)
         await write(SSE_PADDING.encode())
+        room = Held()
+        try:
+            await self._frames(write, room)
+        finally:
+            room.free()
+
+    async def _frames(self, write, room):
         # Only whole frames pass on: a keepalive or our own error in the
         # middle of one would make the browser read two broken ones.
         rest = bytearray()
@@ -156,6 +202,10 @@ class RelayResponse(Response):
                 del rest[:end]
             if len(rest) > FRAME_BYTES:
                 return await write(self._error("too_large"), more=False)
+            try:
+                room.keep(len(rest))
+            except LineError as exc:
+                return await write(self._error(exc.code), more=False)
 
     @staticmethod
     def _error(code: str) -> bytes:

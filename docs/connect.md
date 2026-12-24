@@ -404,6 +404,8 @@ der Antwort kommen nur Status und Typ, dazu setzt der Server `no-store`, `nosnif
 und für Dateien `Content-Disposition: attachment`. JSON hin höchstens 1 MiB, zurück 4 MiB, Dateien
 wie bei Anhängen (5 MB), 64 offene Anfragen je Rechner (die 65. ist 429 `busy`), davon höchstens
 56 Streams (`POST /agent`, `GET /tasks`), damit Stop und Löschen immer durchkommen.
+Alle Antworten über 256 KB zusammen dürfen im Speicher des Servers 48 MB belegen, bis
+ihr Browser sie hat (`connect_relay.HELD_BYTES`); was nicht mehr passt, ist 429 `busy`.
 Logs: Rechner, Pfadmuster ohne IDs, Status, Dauer. Rechner nicht verbunden: 503
 `device_offline`, sofort. Ein fremder Rechner ist 404 `not_found` wie ein
 unbekannter.
@@ -2686,7 +2688,8 @@ Computer  WS /connect/view  (eigene Leitung, nur solange jemand hinsieht)
   hinauf viel enger ist als herunter. Eine eigene Leitung, damit eine
   große Seite keinen Chat aufhält.
 - **Grenzen** je Rechner 48 Anfragen und 16 WebSockets, je Prozess des Servers 320
-  Verbindungen und 60 Leitungen, je Konto 3 GB in der Stunde. Reißt die Leitung, wartet eine
+  Verbindungen und 60 Leitungen, je Konto 3 GB in der Stunde. Gelesen werden je Leitung höchstens
+  4000 Rahmen in der Sekunde. Reißt die Leitung, wartet eine
   Anfrage 4 s auf die neue.
 
 Server: `app/services/connect_views.py` (Leitung, Freigabe), `connect_view_pages.py` (was im
@@ -3216,6 +3219,10 @@ fragt und „offline“ hört. Deshalb fragt ein Prozess, an dem Rechner hängen
 nennt im Kopf `X-Consens-Instance`, welcher Prozess sie gab. War er es zuvor selbst und ist es
 zweimal nacheinander ein anderer, beendet er seine Leitungen mit `bye shutdown`. Er nimmt
 weiter neue an: Führt die Adresse doch wieder zu ihm, geht nichts verloren.
+
+**Lesetempo.** Der Server liest je Leitung höchstens 500 Nachrichten in der Sekunde (2000 auf
+einmal), und weniger, wenn sie viel Rechenzeit kosten (`connect_hub.Pace`): Alle Rechner und
+Seiten teilen sich einen Prozess. Wer schneller schickt, wird langsamer gelesen, nicht getrennt.
 
 **Obergrenze.** Ein Prozess hält höchstens `CONNECT_MAX_LINES` Rechner zugleich
 (Standard 300; leer, null oder kein Zahlwert zählt als Standard). Der nächste bekommt `bye busy`,

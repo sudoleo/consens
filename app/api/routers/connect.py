@@ -751,6 +751,8 @@ async def _listen(line: Line) -> None:
             # Closed from either side; a binary message ends it as well.
             return
         line.heard = time.monotonic()
+        # Of this thread alone: a busy machine is not the computer's doing.
+        began = time.thread_time()
         message = parse(text)
         if message is None:
             await line.end("protocol")
@@ -773,7 +775,7 @@ async def _listen(line: Line) -> None:
                     service.withdraw(line.device.uid, line.device.device_id, message["run"], over=True)
         elif kind == "news":
             _news(line, message)
-        await pace.wait()
+        await pace.wait(time.thread_time() - began)
 
 
 async def _ping(line: Line) -> None:
@@ -1149,7 +1151,6 @@ async def _answer(exchange, route, target, query, body, log):
     # A file may be JSON, too; what is no 200 is an answer of the app.
     if status == 204 or (kind == connect_paths.JSON_TYPE and not (route.answer == "file" and status == 200)):
         response = await collected(exchange, status)
-        await exchange.close()
         log(status)
         return response
     if status != 200:
