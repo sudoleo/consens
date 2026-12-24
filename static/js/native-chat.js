@@ -117,7 +117,7 @@
       if (children.length) items.push({ title: App.t("Example questions"), symbol: "lightbulb", children });
     }
 
-    const tools = [];
+    const tools = [folder()].filter(Boolean);
     const modes = byId("runModeControl");
     if (modes && !modes.hidden) {
       const children = [...modes.querySelectorAll(".attach-menu-mode:not([hidden])")].map(button => ({
@@ -149,6 +149,9 @@
   // Only transient indices go to the host, never option values or handlers.
   const ownPlan = () => byId("composerModelPicker")?.classList.contains("own-plan") === true;
 
+  // Where a chat of the user's own plan works: no part of the model's menu.
+  const folder = () => App.connectAccess?.nativeRow() || null;
+
   function menuContents(kind) {
     const model = App.nativeModelMenu(modelSelect());
     const actions = [];
@@ -158,7 +161,7 @@
     } else if (kind === "reviewers" && !App.isGuest?.() && App.composer.isStartScreen()
         && plainStart() && !model.reviewers?.disabled) {
       // Under the greeting stands the user's own plan then (agent-mode.js).
-      rows = ownPlan() ? Object.values(model) : model.reviewers?.children || [];
+      rows = ownPlan() ? [...Object.values(model), folder()].filter(Boolean) : model.reviewers?.children || [];
     } else if (kind === "options" && !plus.disabled && !plus.hidden) {
       rows = optionsMenu(model);
     }
@@ -298,7 +301,7 @@
     // The reviewers stand above the field and stay there while one writes.
     const label = menus && view === "start" && !preview && plainStart() && byId("composerModelLabel");
     const now = submit(), typed = !!text.trim();
-    const reviewers = label && !label.hidden ? label.textContent.trim() : "";
+    const reviewers = label && !label.hidden ? [label.textContent.trim(), ownPlan() && App.connectAccess?.shown()?.words].filter(Boolean).join(" · ") : "";
     const providers = reviewers && !byId("composerModelPicker")?.classList.contains("reviewers-off")
       ? byId("composerModelIcons")?.dataset.providers || "" : "";
     return {
@@ -493,6 +496,7 @@
       sync();
     });
     window.addEventListener("consensio:auth-state", sync);
+    App.connect?.subscribe?.(sync);
     window.addEventListener("pageshow", event => { if (event.persisted) { last = null; sync(); } });
     if (!wired) document.addEventListener("DOMContentLoaded", () => { wired = true; sync(); }, { once: true });
     sync();

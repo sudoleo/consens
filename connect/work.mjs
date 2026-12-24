@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 
 import { App } from "./app.mjs";
 import { appSetUp, listen } from "./control.mjs";
+import { hasScreen } from "./window.mjs";
 import { logger, survive } from "./log.mjs";
 import { system } from "./process.mjs";
 import { forgetToken, readDevice } from "./pair.mjs";
@@ -92,7 +93,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   };
 
   app = new App({
-    paths, device, log,
+    paths, device, log, windows: hasScreen() && !appSetUp(paths),
     drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
       updater.settle();

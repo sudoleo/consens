@@ -69,6 +69,8 @@ class Making:
         self.prompt, self.shape, self.templates = prompt, shape, [None] * templates
         self.cancellation = ProviderCancellation()
         self.state, self.code, self.why = "waiting", "", "cancelled"
+        # Its price is held on the day's allowance (Allowance.reserve).
+        self.reserved = False
         self.picture: Picture | None = None
         self.timer: threading.Timer | None = None
 
@@ -172,7 +174,7 @@ class ConnectImages:
                 return "busy"
             allowance.asked.add(picture_id)
             making = self._pictures[key] = Making(uid, device_id, picture_id, run, prompt, shape, templates)
-            ahead = len(open_now) + 1
+            ahead = sum(not one.reserved for one in open_now) + 1
         self._keep(making, GIVE_SECONDS)
         code = self._short(allowance, ahead)
         if code:
@@ -224,8 +226,8 @@ class ConnectImages:
 
     @staticmethod
     def _short(allowance, ahead) -> str:
-        """Whether the day has no room for ``ahead`` more: those still being
-        made are not on the account yet."""
+        """Whether the day has no room for ``ahead`` more: this one and those
+        that hold no place on it yet."""
         try:
             left = allowance.remaining()
         except Exception as exc:
@@ -286,6 +288,7 @@ class ConnectImages:
         try:
             if not allowance.reserve(usage_key):
                 return "interrupted"
+            making.reserved = True
         except HTTPException as exc:
             return {403: "allowance_reached", 409: "interrupted"}.get(exc.status_code, "busy")
         except Exception as exc:

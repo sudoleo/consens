@@ -1196,8 +1196,6 @@
       const checker = window.App.planChecker?.view?.();
       if (checker) foot.append(valueRow('Reviewer', checker.value, 'checker', enter('checker')));
       if (canChooseDepth(checker)) foot.append(depthRow(select, state, checker));
-      const access = window.App.connectAccess?.value();
-      if (access) foot.append(valueRow('Access', access, 'access', enter('access')));
     }
     const part = currentPart(select, side);
     if (part) {
@@ -1806,8 +1804,6 @@
             })) };
         }
       }
-      const access = planOf(select) && window.App.connectAccess?.nativeRow();
-      if (access) result.access = access;
       if (select.dataset.running === "true") {
         result.note = { title: t("The running response keeps its settings. Changes apply to your next message."), disabled: true };
       }
@@ -2023,19 +2019,9 @@
     if ((primary !== select && !owner.visited) || !owner.side) owner.side = 'consens';
     if (String(state.view).startsWith('checker') && owner.side !== 'consens' && drawCheckerLevel(select, state)) { /* drawn */ }
     else if (owner.side === 'consens' || state.view === 'secondary' || primary !== select) drawOwnLevel(select, state);
-    else if (['access', 'folders'].includes(state.view) && window.App.connectAccess?.value()) drawAccess(select, state);
     else if (state.view === 'models' && planOf(select) === owner.side) drawPlanModelLevel(select, state);
     else { state.view = 'overview'; drawPlanSide(select, state); }
     setInRail(primary, owner);
-  }
-
-  // What the AI may touch on the computer (connect-access.js).
-  function drawAccess(select, state) {
-    window.App.connectAccess.draw(state.menu, { view: state.view, running: select.dataset.running === "true",
-      back: (label, view, key) => renderBackRow(select, state, label, view, select, key),
-      enter: view => enterOwnLevel(select, state, view),
-      close() { collapseExpandedModelPicker(select); state.displayButton?.focus({ preventScroll: true }); } });
-    syncCustomModelPicker(select);
   }
 
   function drawOwnLevel(select, state) {
@@ -2357,7 +2343,7 @@
     }
     if (state.secondarySelect) state.view = level === "secondary" ? 'secondary' : 'models';
     if (state.companion) {
-      state.view = ["secondary", "models", "access", "folders", "checker"].includes(level) ? level : "overview";
+      state.view = ["secondary", "models", "checker"].includes(level) ? level : "overview";
     }
 
     if (hasRail(select)) state.side = planOf(select) || 'consens';

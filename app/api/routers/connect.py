@@ -35,6 +35,7 @@ from app.core.security import (
 )
 from app.core.site import SITE_URL
 from app.services import account_language, agent_apps, agent_memory, agent_quota, connect_access, connect_paths, connect_state, connect_views, image_generation, mailer, persistence_guard, push, user_memory
+from app.services.agent_budget_config import micro_eur
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.agent_tools import argument_schema
 from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAccountCleanup
@@ -982,11 +983,11 @@ def _provider_key(what: str) -> str:
     return key
 
 
-def _reserving(uid: str, purpose: str):
+def _reserving(uid: str, purpose: str, estimate: int | None = None):
     def reserve(usage_key: str) -> bool:
         # Without the task: the receipt keeps a hash of what it is given.
         _, result, _ = chat.reserve_usage_run(uid, {"usage_run_key": usage_key}, tier=get_user_tier(uid), deep_think=False,
-                                              purpose=purpose, mode="compare", planned_operations=1)
+                                              purpose=purpose, mode="compare", planned_operations=1, estimate=estimate)
         return not result.idempotent
     return reserve
 
@@ -1000,7 +1001,7 @@ def _allow_images(uid: str, device_id: str, payload: dict) -> str | None:
         raise _refused("image_unavailable")
     require_ai_consent(uid)
     new = connect_images.allow(
-        uid, device_id, run, reserve=_reserving(uid, "connect_image"), api_key=_provider_key("image"),
+        uid, device_id, run, reserve=_reserving(uid, "connect_image", micro_eur(image_generation.NEEDED_NANOS)), api_key=_provider_key("image"),
         remaining=lambda: agent_quota.remaining_allowance(db_firestore, uid), repository=chat.run_usage_repository)
     return run if new else None
 

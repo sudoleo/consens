@@ -65,8 +65,7 @@
     how.hidden = system === "linux";
     how.textContent = system === "mac" ? t("Press Command + Space and search for “Terminal”.")
       : t("Press the Windows key and search for “PowerShell”.");
-    // Only copy the installed launcher. A computer's reply is never shell input.
-    const line = system === "windows" ? '& "$HOME\\.consens\\bin\\consens-connect.cmd" asks' : "~/.consens/bin/consens-connect asks"; // i18n-ignore
+    const line = access.line(call.device, "asks");
     if (command.textContent !== line) command.textContent = line;
     browser.textContent = call.name;
     const other = access.of(call.device)?.devices.some(item => item.state === "waiting" && item.id !== call.id);
@@ -129,10 +128,10 @@
     ui.instead.hidden = !call.instead;
     ui.instead.textContent = access.keyed(call.device) ? "Continue in a new chat without it" : "Work in a new folder without it";
     // A program from before "access" 2 forgets the question after a quarter of an hour.
-    const stays = device?.access >= 2 && !call.terminal;
+    const stays = device?.access >= 2;
     ui.note.hidden = !waiting || (call.lasting !== false && !stays);
     ui.note.textContent = call.lasting === false ? t("In a private window this lasts until you close it.")
-      : t("You only do this once. If you’re away from {computer}, the question waits there for a week.", { computer: computer() });
+      : t("Not at {computer} right now? Close this. The question waits there for a week, and you can show the number again above the message field.", { computer: computer() });
   }
 
   async function ask() {
@@ -187,8 +186,10 @@
 
   function closed() {
     clearTimeout(timer);
-    const { resolve, done } = call || {};
+    const { resolve, done, device, status } = call || {};
     call = null;
+    // The way back to the number stands there at once.
+    if (!done && status === "waiting") access.refresh(device, { force: true });
     resolve?.(done === true);
     if (done) document.getElementById("questionInput")?.focus({ preventScroll: true });
   }
@@ -240,7 +241,7 @@
     }
     if (own.devices.length) {
       result.push(openRow(device, "devices", "Allowed devices", String(own.devices.length), () => own.devices.map(item =>
-        entry(item.name, item.id === own.key.id ? t("This device") : item.state === "waiting" ? t("Waiting to be confirmed")
+        entry(item.name, item.state === "waiting" ? t("Waiting to be confirmed") : item.id === own.key.id ? t("This device")
           : item.used ? t("Last used {when}", { when: App.format.relative(item.used) }) : "", `device-${item.id}`,
         () => taken(`/access/devices/${item.id}`, "The device couldn’t be removed. Try again.")))));
     }
@@ -250,7 +251,7 @@
       const words = node("span", "connect-plan-words");
       words.append(node("strong", "", "This device"));
       row.append(App.connectScene.icon("devices", "connect-icon connect-access-icon"), words,
-        action(device, "approve", "Allow", () => open(device.id).then(rerender), "connect-btn is-light is-small"));
+        action(device, "approve", own.key.state === "waiting" ? "Show number" : "Allow", () => open(device.id).then(rerender), "connect-btn is-light is-small"));
       line.append(row);
       result.push(line);
     }

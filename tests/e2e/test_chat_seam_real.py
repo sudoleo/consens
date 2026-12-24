@@ -126,6 +126,29 @@ def test_a_stopped_and_a_failed_answer_read_the_same_after_a_reload(page):
         assert "Response stopped" not in page.locator("#appMain").inner_text()
 
 
+def test_a_stopped_and_a_failed_message_stand_in_the_chat_opened_again(page):
+    for own in (False, True):
+        chats = []
+        for question in ("The other chat", "The first question"):
+            page.locator("#newRunButton").click()
+            pick(page, own)
+            ask(page, question)
+            settled(page)
+            chats.append(shown_id(page))
+        other, both = chats
+        for question in ("slow one", "crash busy"):
+            ask(page, question)
+            if question == "slow one":
+                expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
+                page.locator("#sendButton").click()
+            settled(page)
+            saved(page, other)
+            saved(page, both)
+            expect(page.locator("#threadAsk")).to_contain_text(question)
+        expect(page.locator("#threadHistory .thread-history-question")).to_have_count(2)
+        expect(page.locator("#threadHistory")).to_contain_text("slow one")
+
+
 def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):
     _, computer = world
     page.locator("#newRunButton").click()

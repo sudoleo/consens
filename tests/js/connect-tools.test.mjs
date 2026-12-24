@@ -73,7 +73,7 @@ it("switches off by itself and on only by asking at the computer", async () => {
   press("letters");
   await vi.waitFor(() => expect(line("letters").querySelector("button").textContent).toBe("Turn on"));
   press("docs");
-  await vi.waitFor(() => expect(note("docs")).toBe("Type this on Mac: consens-connect asks"));
+  await vi.waitFor(() => expect(note("docs")).toBe("Type this on Mac: ~/.consens/bin/consens-connect asks"));
   expect(line("docs").querySelector("button").textContent).toBe("Turn on");
   expect(calls).toEqual([["DELETE", `/access/tools/${LETTERS.id}`, undefined], ["POST", "/access/ask", { what: "tool", tool: DOCS.id }]]);
   // Confirmed there: the page looks again by itself.

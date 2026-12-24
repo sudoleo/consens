@@ -1,7 +1,7 @@
 ﻿import time
 import logging
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from fastapi import APIRouter, Request, Body, HTTPException
@@ -171,10 +171,15 @@ def reserve_usage_run(
     purpose: Optional[str] = None,
     mode=None,
     planned_operations: Optional[int] = None,
+    estimate: Optional[int] = None,
 ):
+    """``estimate``: what the day must have left for it and holds until it is
+    booked, in micro-euros, where the mode's own is not what it costs."""
     key = get_usage_run_key(data)
     kind = RunKind.DEEP_THINK if deep_think else RunKind.REGULAR
     admission = token_admission_for(uid, tier, deep_think=deep_think, mode=mode)
+    if estimate is not None:
+        admission = replace(admission, estimate=estimate)
     try:
         result = run_usage_repository.reserve(
             uid,

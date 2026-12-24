@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { run, system } from "./process.mjs";
 
-const LABEL = "io.consens.connect";
+export const LABEL = "io.consens.connect";
 const UNIT = "consens-connect.service";
 const TASK = "consens-connect";
 

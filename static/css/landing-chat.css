@@ -264,6 +264,7 @@
   overflow: hidden;
   border-radius: 16px;
   background: var(--ground);
+  box-shadow: 0 0 0 1px var(--line-soft);
 }
 .lc-screen :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .lc-screen video { opacity: 0; transition: opacity var(--dur-state) var(--ease-standard); }
@@ -345,6 +346,38 @@
 }
 @media (forced-colors: active) {
   .lc-tools input { appearance: auto; }
+}
+
+.lc-more {
+  width: min(840px, var(--page-width));
+  margin: 0 auto;
+  border-top: 1px solid var(--line-soft);
+  padding: clamp(80px, 9.5vw, 144px) 0;
+}
+.lc-more .lc-h2 { text-align: center; }
+.lc-more dl { margin: clamp(32px, 4.4vw, 58px) 0 0; }
+.lc-more dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr);
+  align-items: baseline;
+  gap: 4px 28px;
+  padding: clamp(18px, 2vw, 25px) 0;
+}
+.lc-more dl > div + div { border-top: 1px solid var(--line-soft); }
+.lc-more dt {
+  font-size: clamp(1.0625rem, 1.5vw, 1.25rem);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+  letter-spacing: -.025em;
+}
+.lc-more dd {
+  margin: 0;
+  color: var(--ink-3);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+@media (max-width: 640px) {
+  .lc-more dl > div { grid-template-columns: minmax(0, 1fr); }
 }
 
 .lc-models {
@@ -432,7 +465,13 @@
 .lc-film:fullscreen .lc-screen{border-radius:0}
 .lc-film:fullscreen .lc-tools{max-width:85%}
 @media(max-width:899px){.lc-interactive:not(:fullscreen) .lc-tools{width:min(96%,480px)}.lc-interactive .lc-explainer{width:93%}.lc-film{width:100%}}
-@media(max-width:720px) and (orientation:portrait){.lc-theatre{width:100%}.lc-screen{border-radius:0}.lc-chapters button{padding-inline:0}.lc-enabled .lc-guide{padding-inline:16px}.lc-enabled .lc-chapters button{font-size:clamp(11.5px,3.2vw,14px)}.lc-interactive:not(:fullscreen) .lc-tools{width:90%}}
+/* The upright cut shows the app as a phone does, whole and beside its controls. */
+@media(max-width:720px) and (orientation:portrait){
+  .lc-film:not(:fullscreen) .lc-device{width:min(100% - 2 * var(--page-gutter), 430px, max(280px, (100svh - 350px) / 1.5));margin-inline:auto}
+  .lc-screen{aspect-ratio:2/3;border-radius:22px}
+  .lc-film:fullscreen .lc-device{width:min(100%, (100svh - 105px) / 1.5)}
+}
+@media(max-width:720px) and (orientation:portrait){.lc-theatre{width:100%}.lc-chapters button{padding-inline:0}.lc-enabled .lc-guide{padding-inline:16px}.lc-enabled .lc-chapters button{font-size:clamp(11.5px,3.2vw,14px)}.lc-interactive:not(:fullscreen) .lc-tools{width:90%}}
 .lc-summary mark {font-weight:550; color:inherit; border-radius:.23em; padding:.035em .21em; box-decoration-break:clone; -webkit-box-decoration-break:clone}
 .lc-summary .clue-gold{background:#ffdf905e;color:#815309}
 .lc-summary .clue-red{background:#f5aca459;color:#9b312a}

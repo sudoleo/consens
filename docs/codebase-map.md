@@ -794,27 +794,30 @@ teilen sich den Pfeil (`partials/send_icon.html`) und die Füllfarbe mit der
 App. Bei normaler Fensterhöhe beginnt das erste Beispiel bereits im
 sichtbaren Bereich. „Demo ansehen“ springt zum Film.
 
-In `#harness` zeigt der stumme Hauptfilm anhand einer Frage zu KI-Aktien,
-wie Prüfhinweise, manuelle Korrektur und Quellenvergleich zusammenhängen.
-Bei ausgeschalteter automatischer Übernahme bleibt die Antwort bis zum Klick
-auf „Jetzt aktualisieren“ stehen. Nur der Abschlag für den US-Markt wechselt
-von 20 % auf 11 %. Die Nvidia-Schätzung bleibt als offene Frage markiert.
-Die fünf Kapitel beginnen bei `#harness`, `#notes`,
-`#refinement`, `#sources` und `#follow-up`. In `templates/landing.html` steht
+In `#harness` zeigt der stumme Hauptfilm eine Reiseplanung: Frage und
+Antwort, eine rot markierte Etappe mit Anmerkung und Quelle, die Korrektur
+per „Jetzt aktualisieren“, ein erstelltes Titelbild und eine Watch, die sich
+Wochen später meldet. Die Bilder sind Zustände der echten App mit
+nachgestellten Antworten. Die fünf Kapitel beginnen bei `#harness`, `#notes`,
+`#refinement`, `#picture` und `#follow-up`. In `templates/landing.html` steht
 die Startzeit in Sekunden in `data-at` der Kapitelknöpfe. Unter dem Film
 erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
 `.lc-credits` nennt die Quellen und die nachgestellten Teile der Demo.
 
-- Die Sprungmarken `#websites`, `#workspace` und `#watch` öffnen die Beispiele
+- Die Sprungmarken `#websites`, `#pictures`, `#workspace` und `#watch` öffnen die Beispiele
   im selben Abschnitt. `static/js/landing-examples.js` setzt `data-example`
   für `public-nav.js` und schaltet die inaktiven Ansichten per `inert` ab.
+  Das Bildbeispiel blendet zwischen drei gezeichneten Fassungen desselben
+  Titelbilds um (`static/landing/south-tyrol-{de,en}-{evening,day,night}.webp`).
   Im Beispielbrowser wechselt der Besucher zwischen drei Produktfotos aus
   `static/landing/`. Die simulierte Watch behält die Farbauswahl und zeigt auf
   Wunsch die Preismeldung. Beides läuft lokal ohne Kontozugriff oder Anfrage
   beim Shop. Der optionale Link aus `live_watch_path` führt zur echten Watch.
 - `request.state.language` wählt `static/landing/films/{de,en}/demo` mit
   `-light` und `-dark` als MP4 mit vorangestellten Metadaten und WebP-Vorschaubild.
-  Beide Varianten haben denselben Schnitt. Beim Wechsel der Farbe behält
+  Hochkant gehaltene Handys bekommen `demo-tall-light` und `demo-tall-dark`, im
+  Handy-Layout der App (2:3 statt 8:5). Alle Varianten haben denselben Schnitt.
+  Beim Wechsel der Farbe oder beim Drehen behält
   `static/js/landing-chat.js` Abspielposition und Pausenstatus. Der
   Anzeigeschalter verwendet `sessionStorage["landing-theme"]` nur für die
   Landingpage. Die App-Einstellung bleibt unberührt.
@@ -829,6 +832,8 @@ erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
   Finger und Tastatur bedienbar. Es gibt keine Abfrage von Standort oder
   Kontodaten. Die Startseite lädt das Stylesheet mit `landing-chat.css` und
   `landing-scenes.css` im Bundle `home`.
+- `#more` nennt in einer Liste weitere Funktionen, die jedem angemeldeten Konto
+  offenstehen. Was erst eine Umgebungsvariable freischaltet, steht dort nicht.
 - `#models` zeigt alle Modellfamilien direkt aus `cfg.PROVIDERS`. Versionsangaben
   und Presets gehören in die App. Der Pro-Hinweis erklärt den beschränkten
   Zugang während der Testphase. `/about` und `/ai-model-comparison` nutzen
@@ -8022,7 +8027,10 @@ Run-Zeile wird sofort die gespeicherte Zeile des Chats mit Menü
 (`App.bookmarkUi.settleStopped`, Meta vorläufig in `bookmarksData`, wenn der
 Chat dort noch fehlt), Löschen geht ohne Reload. Ein temporärer Chat beginnt
 nach dem Stop seiner ersten Nachricht neu, ein Stop vor dem Absenden behält
-nichts. Eine gescheiterte Folge-Nachricht und eine gestoppte im temporären Chat
+nichts. Wird der Chat nach einem Wechsel wieder geöffnet, kommt er vom Server oder
+Rechner: Eine frühere Antwort dieser Seite steht nicht mehr für ihn, sobald eine
+spätere Nachricht hinausging und scheiterte oder gestoppt wurde
+(`run-registry.js findByBookmarkId`). Eine gescheiterte Folge-Nachricht und eine gestoppte im temporären Chat
 lassen die Basis davor gewählt, auch mit begonnener Prüfung: Ohne Basis begänne
 die nächste Nachricht still einen anderen Chat. Nach dem Absenden liegt `{at, body, title, followup, settings,
 attachmentMeta, stop?, queue?}` in `sessionStorage["agent_pending_runs_<uid>"]` (≤ 4,
@@ -13204,7 +13212,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   nichts, dafür gibt es keine Route; Stufe, Ordner und Unterschriften prüft der Rechner
   (`connect/access.mjs`). Läuft die
   App, kommen ein Ja und jedes Erteilen nur aus ihrem Fenster, der Socket nimmt nur
-  Weniger an (`onlyLess` in `connect/person.mjs`). `test_connect_shapes.py` hält beide Routenlisten gleich.
+  Weniger an (`onlyLess` in `connect/person.mjs`). Ohne die App zeigt am Mac
+  `connect/window.mjs` die Fragen der Seite als Fenster des Systems. `test_connect_shapes.py` hält beide Routenlisten gleich.
 - **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
   `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der
   Dateiname reist in `X-File-Name`. `test_nothing_that_passes_is_stored_or_logged`
@@ -13350,10 +13359,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   beim Wechsel der Farbdarstellung die aktuellen Ordner erneut und lädt dasselbe lokale Icon für die Liste und
   `#composerAccess` über `POST /access/folders/{folder}/icon` nur mit Freigabe und Unterschrift
   (Fähigkeit `folder_icons` in `GET /access`, siehe `docs/connect.md`). Ohne Bild gilt das Ordnersymbol.
-  Auf dem Startbildschirm steht die Ordnerwahl links in `#composerTools`, am Handy im
-  Modellnamen (`#composerModelLabel`). Der Zusatz „Kopie“ bleibt neben dem Ordnernamen.
-  Im Chat bei den Modellen hat das Symbol für eine Kopie oder den ganzen Rechner Vorrang
-  vor dem Favicon, weil der Text bei wenig Platz verschwindet.
+  Der Knopf zieht um (`connect-access.js home`): neuer Chat `.composer-lead` neben „+“, am Handy
+  `.hero-greeting`; laufender Chat `.app-top-actions`, am Handy `.app-mobile-header`.
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
   Fassung, Settings › Connections; `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
@@ -13366,17 +13373,19 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“) zeigen sich nur an
   einem Computer mit `Device.access`; fehlt es, geht kein `project` mit und nichts davon
   ist zu sehen. `connect-access.js` (`App.connectAccess`) hält je Computer den Stand von
-  `GET /access` (nachgesehen wird, wenn jemand hinsieht, und alle 2 s nur, solange am
-  Computer eine Frage offen ist), die Stufe der nächsten Nachricht (`forMessage`,
+  `GET /access` (nachgesehen wird, wenn jemand hinsieht, und von selbst nur, solange am
+  Computer eine Frage der Seite offen ist (2 s) oder dieses Gerät dort wartet (10 s)), die Stufe der nächsten Nachricht (`forMessage`,
   `level`: der Chat behält seine, ein neuer beginnt mit der zuletzt gewählten,
-  `consensio.planAccess.v1`), die Zeile „Zugriff“ im Modellmenü (`value`, `draw`,
-  `nativeRow` für die iPhone-App), den Knopf `#composerAccess`, was vor dem Senden fehlt
+  `consensio.planAccess.v1`), wo gearbeitet wird (`shown` in Worten, `here` fürs Menü,
+  `nativeRow` für die iPhone-App) samt Knopf `#composerAccess`, was vor dem Senden fehlt
   (`blocker`, aus `connect.sendBlocker`), die Karten der Absagen (`problem`) und die
   Rückfragen (`card`, `question`, gezeichnet in `#agentHold` von `agent-chat.js`
   `holdCard`). Weniger Zugriff gilt sofort (`PATCH`), mehr mit der nächsten Nachricht,
   ein anderer Ordner beginnt einen neuen Chat. Was nur ein neuer Chat haben kann
   (`folder_needed`, `chat_unsigned`), bietet ihn an und nimmt den Text mit
-  (`agent-chat.js` `anotherChat`).
+  (`agent-chat.js` `anotherChat`). `connect-place.js` (`App.connectPlace`, `later`:
+  `connect-place`) zeichnet das Menü des Knopfs (`#connectPlaceMenu`): eine Ebene, keine eigene
+  Entscheidung.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit
@@ -13464,7 +13473,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ausstehende Dateiliste des geöffneten Chats erneut angefragt.
   Tests in `tests/e2e/test_connect_files.py`.
 - Tests: `tests/js/connect.test.mjs`, `connect-desktop.test.mjs`,
-  `agent-chat-plan.test.mjs`, `limits.test.mjs`, `connect-access.test.mjs`,
+  `agent-chat-plan.test.mjs`, `limits.test.mjs`, `connect-access.test.mjs`, `connect-place.test.mjs`,
   `changed-files.test.mjs`, `tests/e2e/test_connect_frontend.py` und
   `test_connect_access.py` (Endpunkte nachgestellt, Unterschriften nachgerechnet),
   `test_connect_access_real.py` (Seite, Server und Programm echt, nur die

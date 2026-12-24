@@ -19,7 +19,7 @@ from queue import Empty, Queue
 
 import pytest
 from playwright.sync_api import expect
-from test_connect_frontend import MENU, open_models, settled
+from test_connect_frontend import settled
 from test_connect_real import DESKTOP, PHONE, Device
 
 from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
@@ -136,19 +136,17 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         page.evaluate(choose, person.device)
         page.wait_for_function("id => App.connectAccess.of(id)?.key.state === 'allowed'", arg=person.device)
         chip = page.locator("#composerAccess")
-        expect(chip).to_have_count(0)
+        expect(chip).to_have_text("Ordner wählen")
 
         # The level is asked for here and given there, and so is the folder.
-        open_models(page)
-        menu = page.locator(MENU)
-        menu.locator('[data-picker-level="access"]').click()
+        chip.click()
+        menu = page.locator("#connectPlaceMenu")
         settled(menu)
-        menu.locator('[data-focus-key="access:all"]').click()
+        menu.locator('[data-key="all"]').click()
         assert person.sees(lambda now: now["question"]) == "access"
         person.does("grant", level="all")
         expect(chip).to_contain_text("Ganzer Computer", timeout=10000)
-        menu.locator('[data-focus-key="access:folder"]').click()
-        menu.locator('[data-focus-key="access:choose"]').click()
+        menu.locator('[data-key="choose"]').click()
         assert person.sees(lambda now: now["question"]) == "folder"
         person.does("folder", path=str(project))
         expect(chip).to_contain_text("shop", timeout=10000)
@@ -189,7 +187,7 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
 
         # Turned down, the chat still takes nothing unsigned.
         page.evaluate("() => App.connectAccess.choose('own')")
-        expect(chip).to_have_count(0)
+        expect(chip).to_have_text("Ohne Ordner")
 
         # Another device of the account: the same number here and there, then it may.
         phone = Device(browser, server, PHONE, pictures, "echt-handy")

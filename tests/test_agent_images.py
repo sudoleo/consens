@@ -9,7 +9,7 @@ from PIL import Image
 
 from app.services import agent_images, agent_quota, image_generation, share_snapshots
 from app.services.agent_budget_config import micro_eur
-from app.services.agent_files import AgentFiles
+from app.services.agent_files import MAX_FILES, AgentFiles, PrivateObjects
 from app.services.image_generation import ImageError, Picture
 from app.services.llm.provider_runtime import ProviderCancellation, ProviderCancelled
 from test_agent_audit import Audit, audit_loop, saved
@@ -197,6 +197,28 @@ def test_the_pictures_go_with_their_chat(store, model):
     assert files.download(UID, loop.chat_id, file["id"])[1] == MADE
     files.cleanup_chat(UID, loop.chat_id)
     assert not files.list(UID, loop.chat_id)
+
+
+def test_a_full_store_is_said_before_anything_is_paid(store, model):
+    loop, _ = scripted(store, {"description": "A boat"}, {"description": "A ship"})
+    AgentFiles(store.db).quota_ref(UID).set({"count": MAX_FILES, "bytes": 1})
+    list(loop.run())
+    for result in results(loop):
+        assert (result["code"], result["note"]) == ("storage", agent_images.NOTHING)
+        assert "Delete old files" in result["reason"]
+    assert not model.asked and not receipts(store)
+    turn = saved(store, loop)
+    assert turn["status"] == "completed" and "made_images" not in turn
+
+
+def test_a_paid_picture_that_was_not_kept_is_no_picture_of_the_answer(store, model, monkeypatch):
+    def broken(*_):
+        raise RuntimeError("the store is away")
+    loop, _ = scripted(store, {"description": "A boat"})
+    monkeypatch.setattr(PrivateObjects, "put", broken)
+    list(loop.run())
+    assert "error" in results(loop)[0] and len(receipts(store)) == 1
+    assert not AgentFiles(store.db).list(UID, loop.chat_id) and "made_images" not in saved(store, loop)
 
 
 def test_the_tool_is_off_by_configuration_and_beside_google_and_side_questions(store, monkeypatch):

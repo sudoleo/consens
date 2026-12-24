@@ -5,7 +5,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 from test_connect_access import FILES, WEBSITE, FOLDERS, Station, open_saved
-from test_connect_frontend import MAC, MENU, OPUS, _iso, _json, chat_row, device, frame, open_app, open_models, phase4_server, pick, settled, turn  # noqa: F401 - pytest finds the server here
+from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, device, frame, open_app, phase4_server, pick, settled, turn  # noqa: F401 - pytest finds the server here
 from test_connect_tasks_frontend import TASKS, task
 from test_connect_undo_frontend import VIEWS, WIDTHS, picture
 
@@ -107,8 +107,7 @@ def test_a_message_asks_first_while_another_chat_works_there(browser, phase4_ser
         assert (body["own_copy"], body["project"]) == (True, {"id": WEBSITE, "access": "folder"})
         expect(notice).to_be_hidden()
         frame(page, "accepted", chat_id=body["chat_id"], turn_id="t1", status="accepted")
-        if view[0] > 700:
-            expect(page.locator("#composerAccess")).to_have_text("website · Kopie")
+        expect(page.locator("#composerAccess")).to_have_text("website · Kopie")
         picture(page, "2-laeuft", view)
     finally:
         context.close()
@@ -163,19 +162,15 @@ def test_the_answer_holds_for_that_chat_alone(browser, phase4_server, answer, co
 def test_a_new_chat_can_begin_with_a_copy(browser, phase4_server, view):  # noqa: F811
     context, page, _ = begun(browser, phase4_server, view)
     try:
-        open_models(page)
-        menu = page.locator(MENU)
+        page.locator("#composerAccess").click()
+        menu = page.locator("#connectPlaceMenu")
         settled(menu)
-        menu.locator('[data-picker-level="access"]').click()
-        settled(menu)
-        menu.locator('[data-picker-level="folder"]').click()
-        settled(menu)
-        switch = menu.get_by_role("switch", name="In eigener Kopie")
+        switch = menu.get_by_role("menuitemcheckbox", name="In eigener Kopie")
         expect(switch).to_have_attribute("aria-checked", "false")
         menu.get_by_text("In eigener Kopie").click()
         expect(switch).to_have_attribute("aria-checked", "true")
         picture(page, "3-menue", view)
-        menu.locator(f'[data-focus-key="access:{WEBSITE}"]').click()
+        menu.locator(f'[data-key="folder:{WEBSITE}"]').click()
         write(page)
         page.wait_for_function("() => Boolean(window.__frame)")
         assert page.evaluate("() => window.__asked[0].body.own_copy") is True
@@ -205,8 +200,6 @@ def test_the_project_gets_the_files_and_gives_them_back(browser, phase4_server, 
         back.click()
         expect(box.locator(".agent-changes-title")).to_have_text("3 Dateien noch nicht im Projekt")
         assert station.asked_for == [("take", {}), ("back", {"take": "a" * 32})]
-        # A phone's closed field shows none of its tools.
-        page.locator("#questionInput").click()
         expect(page.locator('#composerAccess [data-level="copy"]')).to_be_visible()
     finally:
         context.close()

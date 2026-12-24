@@ -393,7 +393,7 @@
         },
         {
           "file": "static/js/connect-access.js",
-          "note": "App.connectAccess: what the AI may touch on the user's computer (docs/connect.md \"An echten Projekten arbeiten\"): the level in the model menu and beside the model, what a message carries of it, the program's questions. Needs App.connect and App.connectKey at load; model-picker.js, agent-mode.js, agent-chat.js and thread-history.js ask it at runtime."
+          "note": "App.connectAccess: what the AI may touch on the user's computer (docs/connect.md \"An echten Projekten arbeiten\"): the button that says where a chat works (its menu is connect-place.js), what a message carries of it, the program's questions. Needs App.connect and App.connectKey at load; composer-collapse.js, native-chat.js, agent-chat.js and thread-history.js ask it at runtime."
         },
         {
           "file": "static/js/plan-offer.js",
@@ -807,6 +807,30 @@
         {
           "file": "static/js/file-viewer.js",
           "note": "App.fileViewer (pdf.js from static/vendor/pdfjs, imported when a preview first needs it). attachments.js opens it at runtime, agent-workspace.js also asks it for a card's first page. Needs App.fileKinds at load."
+        }
+      ]
+    },
+    {
+      "name": "connect-place",
+      "note": "App.connectPlace: the menu in which the user picks the folder a chat of an own plan works in. connect-access.js has its button.",
+      "opens": [
+        ".composer-access"
+      ],
+      "provides": {
+        "connectPlace": {
+          "waits": [
+            "open",
+            "toggle"
+          ],
+          "until": {
+            "close": null
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/connect-place.js",
+          "note": "App.connectPlace. Needs App.connect and App.connectAccess at load; popover.js, connect-folders.js and answer-copy.js at runtime."
         }
       ]
     },

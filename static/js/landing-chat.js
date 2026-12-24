@@ -18,7 +18,11 @@
   const language = document.querySelector(".film-lang");
   const sample = document.querySelector(".ride-link");
   const dark = () => root.classList.contains("dark-mode");
-  const source = el => dark() ? el.dataset.dark : el.dataset.light;
+  // An upright phone gets its own cut, filmed in the app's phone layout.
+  const upright = window.matchMedia("(max-width: 720px) and (orientation: portrait)");
+  const source = ({ dataset: film }) => upright.matches
+    ? (dark() ? film.tallDark : film.tallLight)
+    : (dark() ? film.dark : film.light);
   let shown = -1;
   let visible = false;
   let stopped = false;
@@ -197,7 +201,7 @@
     autoplay();
   });
 
-  // The two colour variants share the same edit, including every cue time.
+  // Every variant shares the same edit, including every cue time.
   function switchSource(media) {
     const path = source(media);
     media.closest("figure").querySelector(".lc-fallback").href = path;
@@ -219,7 +223,10 @@
     currentMode = mode;
     theme?.setAttribute("aria-pressed", String(mode));
     if (sample) sample.hash = mode ? "dark" : "light";
-    figure.querySelector("source").media = mode ? "all" : "not all"; // i18n-ignore: CSS media query
+    for (const poster of figure.querySelectorAll("source")) {
+      const fits = poster.dataset.scheme === (mode ? "dark" : "light");
+      poster.media = !fits ? "not all" : poster.dataset.shape ? upright.media : "all"; // i18n-ignore: CSS media query
+    }
     switchSource(video);
     if (failed) {
       stopped = false;
@@ -257,6 +264,7 @@
     }, { rootMargin: "-54px 0px 0px", threshold: [0, .45] }).observe(figure.querySelector(".lc-device"));
   }
 
+  upright.addEventListener("change", () => switchSource(video));
   motion.addEventListener("change", () => {
     if (motion.matches) video.pause();
     autoplay();

@@ -624,6 +624,8 @@
     const show = dockedStart() && !document.body.matches(".temporary-chat, .project-armed, .start-greeting-yields");
     if (show && picker.parentElement !== greetings[0]) greetings[0].append(picker);
     if (!show && picker.parentElement !== models) models.prepend(picker);
+    // Where the chat works stands beside it.
+    window.App.connectAccess?.chip();
   }
   function placeGreetings() {
     if (phoneQuery.matches) dock.before(...greetings);

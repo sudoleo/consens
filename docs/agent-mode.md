@@ -7148,7 +7148,9 @@ aller Aufrufe (`provider_routing`, ohne Datensammlung).
 (`DelegationLoop.book_service("image", …)`, eigener Beleg mit `service: "image"`),
 einmal und erst danach. Ein abgelehntes, abgebrochenes oder gescheitertes Bild
 kostet nichts. Vor dem Aufruf muss für jedes laufende und das neue Bild
-`NEEDED_NANOS` frei sein, sonst kommt die Absage ohne Anfrage.
+`NEEDED_NANOS` frei sein, sonst kommt die Absage ohne Anfrage. Dasselbe gilt für den
+Dateispeicher des Kontos (`AgentFiles.require_room`): Ist er voll, wird nichts bezahlt,
+was danach nicht abgelegt werden könnte.
 
 **Was hinausgeht und hereinkommt.** Hinaus gehen Beschreibung und Vorlagen, die
 Vorlagen neu kodiert (aufrecht, höchstens 1536 px, ohne Metadaten). Herein kommt
@@ -7167,7 +7169,7 @@ gilt es als zu groß.
 **Ablage.** Eine Datei des Chats (`AgentFiles`, Art `made_image`,
 `origin {source: "made", ref: "i1", caption}`): Sie geht mit dem Chat, auch mit
 einem temporären, und hat die Frist aller Chat-Dateien. Der Turn merkt sich nur
-die Zahl (`made_images`); der Export und eine geteilte Seite sagen damit, dass
+die Zahl der abgelegten (`made_images`); der Export und eine geteilte Seite sagen damit, dass
 dort ein Bild fehlt.
 
 **Anzeige.** Über dem Text der Antwort, nicht an einer Stelle im Text: Schon der

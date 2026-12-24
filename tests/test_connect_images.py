@@ -14,7 +14,7 @@ from test_connect_line import MARKER, OTHER, UID, headers, message, server, unti
 from usage_test_support import make_usage_repository
 from app.api.routers import chat, connect as router_module, connect_images as images_router
 from app.core import security
-from app.services import connect_images as service, image_generation
+from app.services import agent_budget_config, agent_quota, connect_images as service, image_generation
 from app.services.agent_background import AgentBackgroundRuns
 from app.services.agent_budget_config import micro_eur
 
@@ -51,7 +51,7 @@ def consens(server, monkeypatch):  # noqa: F811
     (repository, db), provider = make_usage_repository(), Provider()
     clock, consent = SimpleNamespace(now=1000.0), {UID, OTHER}
     images = service.ConnectImages(background=AgentBackgroundRuns(), clock=lambda: clock.now)
-    left = SimpleNamespace(day=1_000_000)
+    left, remaining = SimpleNamespace(day=1_000_000), agent_quota.remaining_allowance
 
     def require_consent(uid):
         if uid not in consent:
@@ -84,7 +84,7 @@ def consens(server, monkeypatch):  # noqa: F811
     def begin(computer, number=1, *, run="r-1", prompt="Ein Boot", **more):
         return call(computer, "POST", json={"id": f"{number:032x}", "run": run, "prompt": prompt, **more})
 
-    yield SimpleNamespace(provider=provider, images=images, consent=consent, clock=clock, left=left, db=db, computer=computer, named=named,
+    yield SimpleNamespace(provider=provider, images=images, consent=consent, clock=clock, left=left, remaining=remaining, db=db, computer=computer, named=named,
                           call=call, begin=begin, monkeypatch=monkeypatch,
                           book=lambda: next((data for path, data in db.documents.items() if path[-1].startswith("agent_tokens_")), {}))
     provider.gate.set()
@@ -210,14 +210,29 @@ def test_four_pictures_of_one_message_and_eight_attempts(server, consens):  # no
 def test_a_day_without_room_is_said_before_the_call(server, consens):  # noqa: F811
     computer = consens.computer()
     consens.named(computer)
-    need = micro_eur(image_generation.NEEDED_NANOS)
-    consens.left.day = need - 1
+    consens.left.day = micro_eur(image_generation.NEEDED_NANOS) - 1
     assert consens.begin(computer).json()["code"] == "allowance_reached"
     assert not consens.provider.asked
-    # One that is still being made counts as well.
-    consens.left.day, _ = 2 * need - 1, consens.provider.gate.clear()
-    assert consens.begin(computer, 2).json()["state"] in {"working", "made"}
+
+
+@pytest.mark.parametrize("tier", ["free", "pro"])
+def test_the_rest_of_the_day_makes_as_many_as_it_has_room_for(server, consens, monkeypatch, tier):  # noqa: F811
+    need, config = micro_eur(image_generation.NEEDED_NANOS), agent_budget_config.get_config(consens.db)
+    ledger = agent_quota.quota_ref(consens.db, UID, agent_quota.period_key(config))
+    consens.db.documents[ledger.path] = {"used": agent_budget_config.limit_for(config, tier) - 2 * need}
+    monkeypatch.setattr(router_module, "get_user_tier", lambda uid: tier)
+    monkeypatch.setattr(router_module.agent_quota, "remaining_allowance",
+                        lambda db, uid, **_: consens.remaining(consens.db, uid, tier=tier))
+    computer = consens.computer()
+    consens.named(computer)
+    consens.provider.gate.clear()
+    # The ones still being made have their place on the day, once each.
+    for number in (1, 2):
+        assert consens.begin(computer, number).json()["state"] == "working"
+        until(lambda: len(consens.provider.asked) == number)
     assert consens.begin(computer, 3).json()["code"] == "allowance_reached"
+    consens.provider.gate.set()
+    assert [look(consens, computer, number).status_code for number in (1, 2)] == [200, 200]
 
 
 def test_stop_ends_the_request_and_costs_nothing(server, consens):  # noqa: F811

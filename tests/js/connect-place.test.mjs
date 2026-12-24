@@ -1,0 +1,93 @@
+// App.connectPlace: the menu with the places a chat can work in. What holds
+// and what the computer is asked belongs to connect-access.js.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadScripts } from './helpers/appWindow.mjs';
+
+const DEVICE = 'a1b2c3d4e5f60718';
+const FOLDER = { id: 'a00000000001', name: 'website', place: 'Projekte', gone: false };
+const GONE = { id: 'a00000000002', name: 'old', place: 'Projekte', gone: true };
+const contexts = [];
+afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
+
+function boot({ own = {}, platform = 'macos', handheld = false, ...more } = {}) {
+  const at = { device: DEVICE, chat: '', has: null, granted: 1, copy: null, now: { access: 'folder', id: FOLDER.id, name: FOLDER.name },
+    own: { folders: [FOLDER, GONE], asking: '', command: '', trouble: '', wanted: '', status: 'ready', most: 'folder', ...own }, ...more };
+  let heard;
+  const access = { here: () => at, choose: vi.fn(), setCopy: vi.fn(), askThere: vi.fn(), undecided: () => 'undecided', waiting: (_, what) => (at.own.asking === what ? 'Confirm it on Mac.' : ''), line: (_, what) => `the-line ${what}` };
+  const ctx = loadScripts(['static/js/connect-place.js'], {
+    before(w) {
+      w.Element.prototype.scrollIntoView = () => {};
+      w.App = { connectAccess: access, copyText: vi.fn(), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
+        connect: { handheld: () => handheld, deviceName: () => 'Mac', devices: () => [{ id: DEVICE, platform }], systemOf: value => value, subscribe: listener => { heard = listener; } },
+        popover: { register() {}, unregister() {}, opened() {}, menuKeys() {}, leave: (_, done) => done() } };
+    },
+  });
+  contexts.push(ctx);
+  const { document, App } = ctx.window;
+  const button = document.body.appendChild(document.createElement('button'));
+  App.connectPlace.open(button);
+  const menu = () => document.getElementById('connectPlaceMenu');
+  return { App, at, access, button, menu, row: key => menu().querySelector(`[data-key="${key}"]`), heard: () => heard() };
+}
+
+describe('the menu of places', () => {
+  it('shows every choice at once and marks the one that holds', () => {
+    const { menu, row, access, button } = boot();
+    expect([...menu().querySelectorAll('.place-row')].map(node => node.dataset.key)).toEqual([`folder:${FOLDER.id}`, `folder:${GONE.id}`, 'choose', 'own', 'all']);
+    expect([...menu().querySelectorAll('[aria-checked="true"]')].map(node => node.dataset.key)).toEqual([`folder:${FOLDER.id}`]);
+    expect(row(`folder:${GONE.id}`).disabled).toBe(true);
+    row(`folder:${FOLDER.id}`).click();
+    expect(access.choose).toHaveBeenCalledWith('folder', FOLDER);
+    expect([menu(), button.getAttribute('aria-expanded')]).toEqual([null, 'false']);
+  });
+
+  it('asks at the computer for what is not allowed yet, and for a folder together with the access', () => {
+    const first = boot({ granted: -1, own: { most: '', folders: [] }, now: { access: 'own', id: '', name: '' } });
+    first.row('choose').click();
+    expect(first.access.askThere).toHaveBeenLastCalledWith(DEVICE, 'access', 'folder');
+    first.row('all').click();
+    expect(first.access.askThere).toHaveBeenLastCalledWith(DEVICE, 'access', 'all');
+    expect(first.access.choose).not.toHaveBeenCalled();
+    const later = boot();
+    later.row('choose').click();
+    expect(later.access.askThere).toHaveBeenLastCalledWith(DEVICE, 'folder', 'folder');
+  });
+
+  it('says only that a window waits there, or what to type where none can open', () => {
+    const { at, menu, heard, App } = boot({ own: { asking: 'access', wanted: 'all' } });
+    expect(menu().querySelector('.place-todo').textContent).toBe('Confirm it on Mac.');
+    expect(menu().querySelector('code')).toBe(null);
+    at.own = { ...at.own, command: 'anything the computer says' };
+    heard();
+    expect(menu().querySelector('.place-todo p').textContent).toBe('Open the Terminal app on Mac, paste this and press Enter:');
+    expect(menu().querySelector('code').textContent).toBe('the-line access');
+    menu().querySelector('.place-copy').click();
+    expect(App.copyText.mock.calls[0][0]).toBe('the-line access');
+    expect(boot({ platform: 'windows', own: { asking: 'access', wanted: 'all', command: 'x' } }).menu().textContent).toContain('Open PowerShell on Mac');
+  });
+
+  it('exchanges no row while nothing in it is new', () => {
+    const { row, heard, at } = boot();
+    const before = row('own');
+    heard();
+    expect(row('own')).toBe(before);
+    at.now = { access: 'own', id: '', name: '' };
+    heard();
+    expect(row('own')).not.toBe(before);
+    expect(row('own').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('has a switch for a copy only where that is to be chosen', () => {
+    expect(boot().row('copy')).toBe(null);
+    const { row, access } = boot({ copy: false });
+    expect([row('copy').getAttribute('role'), row('copy').getAttribute('aria-checked')]).toEqual(['menuitemcheckbox', 'false']);
+    row('copy').click();
+    expect(access.setCopy).toHaveBeenCalledWith(true);
+  });
+
+  it('offers no window for a new folder on a phone, which nobody could see there', () => {
+    const { row, menu } = boot({ handheld: true });
+    expect(row('choose')).toBe(null);
+    expect(menu().textContent).toContain('You choose new folders on Mac.');
+  });
+});

@@ -55,8 +55,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, changes, lookup, hosting, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, changes, lookup, hosting, terminal, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, changes, lookup, hosting, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, changes, lookup, hosting, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
@@ -686,13 +686,13 @@ export class Api {
 
   /** What a person at the computer has to type where no window opens. */
   typed(command) {
-    return this.terminal ? { command: `consens-connect ${command}` } : {};
+    return this.terminal && !this.windows?.able ? { command: `consens-connect ${command}` } : {};
   }
 
   askAccess({ json: { what, tool } }) {
     if (what === "tool") {
       this.extras.ask(TOOL.test(tool) ? tool : "");
-      return json(202, { asking: what, ...this.typed("asks") });
+      return json(202, { asking: what, ...(this.terminal ? { command: "consens-connect asks" } : {}) });
     }
     return json(202, { asking: this.access.ask(what), ...this.typed(what) });
   }

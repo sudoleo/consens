@@ -728,7 +728,8 @@ nicht mit `recover_only`. Eine fortgesetzte Antwort („Weiter“) bringt keine 
 Die KI eines Chats kann ein Bild erstellen oder Bilder des Chats ändern lassen: mit dem
 Werkzeug `create_image` (`connect/pictures.mjs`), vom Bildmodell bei consens
 ([`docs/agent-mode.md`](agent-mode.md#bilder-erzeugen-und-ändern-create_image)), auf das
-Tageskontingent gebucht.
+Tageskontingent gebucht. Bis dahin hält jedes laufende Bild dort `NEEDED_NANOS` frei; reicht
+der Rest des Tages dafür nicht, kommt `allowance_reached` ohne Anfrage.
 
 **Erlaubnis** wie bei den [Modellen von consens](#modelle-von-consens-als-helfer): Der Nutzer
 schreibt `@Bild` (englisch `@Image`, beide gelten in jeder Sprache) in die Nachricht. Der
@@ -1158,9 +1159,8 @@ zwei Wege, „In eigener Kopie“ und „Direkt im Projekt“. Der Klick schickt
 - Die Frage verschwindet, sobald der andere Chat fertig ist.
 - Nicht gefragt wird bei Nachrichten, die von selbst hinausgehen, und bei Fragen an mehrere Modelle.
 - Für einen neuen Chat, oder einen, der noch im Projekt arbeitet, steht „In eigener Kopie“ auch als Schalter
-  unter „Zugriff“ › „Deine Ordner“.
-- Am Eingabefeld steht dann „website · Kopie“, wo der Name keinen Platz hat das Zeichen für Kopie
-  (am Handy im geöffneten Feld). Die Leiste sagt
+  im Menü des [Ordner-Knopfs](#wo-ein-chat-arbeitet).
+- Am Ordner-Knopf steht dann „website · Kopie“ mit dem Zeichen für Kopie. Die Leiste sagt
   „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
 - Unter der neuesten Antwort steht zugeklappt, was dem Projekt noch fehlt, mit „Ins Projekt übernehmen“, „Kopie
   verwerfen“ und der Zahl der Commits. Offen stehen nur Dateien, die man vorher ansehen sollte (`open`,
@@ -1778,9 +1778,24 @@ gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt is
 
 | `access` | Name | Darf |
 |---|---|---|
-| `own` | Neuer Ordner | im Ordner dieses Chats unter `~/consens`, wie [oben](#was-auf-dem-rechner-erlaubt-ist) |
+| `own` | Ohne Ordner | im Ordner dieses Chats unter `~/consens`, wie [oben](#was-auf-dem-rechner-erlaubt-ist) |
 | `folder` | Deine Ordner | im gewählten Ordner lesen, ändern, Befehle ausführen; alles andere fragt |
 | `all` | Ganzer Computer | alles, was der Nutzer dort darf, ohne Frage |
+
+#### Wo ein Chat arbeitet
+
+Ein Knopf mit Ordnerzeichen sagt es und öffnet die Auswahl (`#composerAccess`, `connect-access.js`;
+das Menü zeichnet `connect-place.js`). Er steht nie im Modellmenü, denn wo gearbeitet wird und wer
+antwortet, sind zwei Fragen.
+
+- **Neuer Chat:** links am Feld neben dem „+“, am Handy unter der Begrüßung neben dem Abo. Ohne Ordner
+  steht dort „Ordner wählen“.
+- **Laufender Chat:** oben über dem Chat, am Handy unter dem Titel. Das Feld trägt nur, was für die
+  nächste Nachricht zählt: Prüfer, Modell, Senden.
+- **iPhone-App:** in der Zeile unter der Begrüßung und im „+“-Menü.
+
+Das Menü hat eine Ebene: die Ordner, „Anderen Ordner wählen“, „In eigener Kopie“, „Ohne Ordner“,
+„Ganzer Computer“. Fehlt dafür noch ein Ja am Computer, steht direkt unter der Zeile, was dort zu tun ist.
 
 **Wer entscheidet.** Die Stufe steht nur auf dem Computer
 (`accounts/<Konto>/access.json`, 0600). Erteilt wird sie dort, beim Verbinden oder
@@ -1926,7 +1941,7 @@ den Ort, an dem er läuft.
 ### Fähigkeit
 
 `hello` trägt `access: 2` (`1`: Ein Gerät wartet dort nur 15 Minuten auf sein Ja), `Device.access` reicht die Zahl weiter (sonst `0`). Fehlt
-sie, kann das Programm keine Stufen: Die Seite zeigt keine Zeile „Zugriff“ und schickt
+sie, kann das Programm keine Stufen: Die Seite zeigt keinen Ordner-Knopf und schickt
 kein `project`. Ein älteres Programm überginge das Feld und bliebe in `own`.
 
 ### Stand: `GET /access?key=<Kennung>`
@@ -1948,13 +1963,15 @@ Der Server speichert nichts davon, auch keine Ordnernamen.
 
 `id` eines Ordners: 12 Hex-Zeichen, vom Computer gewürfelt. `place` ist der Name des
 Ordners darüber, bei Verwechslung auch dessen darüber, im Benutzerordner leer. Den Pfad erfährt
-weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2 s neu.
+weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2 s neu, solange nur ihr eigenes Gerät wartet, alle 10 s.
 
 - `POST /access/ask {what: "access" | "folder"}` → 202 `{asking}`. Öffnet am Computer
   die Frage nach der Stufe oder den Ordnerdialog, mehr nicht. Eine Frage zur Zeit
-  (409 `busy`), nach zwei Nein eine Stunde Ruhe (409 `declined`). Ohne Fenster
-  (Installation im Terminal) steht der Befehl in `command`: `consens-connect access`
-  bzw. `consens-connect folder`.
+  (409 `busy`), nach zwei Nein eine Stunde Ruhe (409 `declined`). Kann der Computer kein
+  Fenster zeigen (im Terminal eingerichtet unter Windows oder Linux, oder ein Programm im Vordergrund),
+  ist `command` gefüllt. Die Seite zeigt dann ihre eigene Zeile zum Kopieren
+  (`connect-access.js line`, mit dem Ort des Programms, denn `consens-connect` allein kennt kein
+  Terminal), nie den Text des Computers.
 - `POST /access/ask {what: "tool", tool: id}` → 202 `{asking: "tool"}`: dieselbe Frage zu einem
   Eintrag aus `tools`. 409 `access_denied` unterhalb von `all`, 404 `tool_unknown`, wenn es ihn
   nicht mehr gibt. Ohne Fenster nennt `command` `consens-connect asks`.
@@ -2032,9 +2049,10 @@ Neustart des Programms (`waiting` in `access.json`): Wer unterwegs fragt, bekomm
 wenn wieder jemand am Computer sitzt. Dieselbe Seite bekommt so lange denselben Code. Neben ihr
 können die Frage nach Stufe, Ordner oder Werkzeug offen sein. Programme mit `access: 1` vergessen
 sie nach 15 Minuten. Damit das nicht erst unterwegs auffällt, bittet die Seite früh darum: über
-dem Feld eines neuen Chats (an höchstens drei Tagen, nach einem Klick nie wieder), an jeder
+dem Feld eines neuen Chats (an höchstens drei Tagen, nach einer Anfrage nie wieder), an jeder
 Rückfrage, die ein Ja mit Unterschrift braucht, und in den Einstellungen unter „Verbindungen“.
-Höchstens drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
+Solange die Anfrage am Computer wartet, steht dort statt „Erlauben“ überall „Zahl zeigen“, über dem
+Feld auch ohne Nachricht: Wer das Fenster wegdrückt, findet dieselbe Zahl wieder. Höchstens drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
 `declined`). Ohne Fenster steht auch hier der Befehl in `command`: `consens-connect asks`. Der Browser, in dem der Computer verbunden wurde, kann gleich freigegeben werden: `POST
 /agent/connect/pairings` nimmt dafür `key: {spki, name}`, `POST /connect/pair/inspect`
 gibt es dem Programm mit `account` zurück; im Terminal braucht es dafür die
@@ -2158,6 +2176,17 @@ nichts hier verspricht das.
 
 `pair` fragt nach der Adresse des Kontos auch nach
 der Stufe (Enter = „Ganzer Computer“).
+
+**Kleine Fenster ohne die App** (`connect/window.mjs`). Am Mac zeigt das im Terminal eingerichtete
+Programm, was die Seite fragt, selbst: Zugriff, Ordner und ein wartendes Gerät, über `osascript` und die
+Dialoge des Systems. Das gilt nur für den Dienst von launchd (`hasScreen`), ein von Hand gestartetes
+Programm hat sein Terminal.
+- Das Fenster nimmt die Tastatur nicht weg, wählt nichts vor, und ein Ja zählt erst nach 0,6 s. Es
+  schließt sich, wenn sich die Frage erledigt hat oder das Programm endet.
+- Beim Zugriff führt „Ordner auswählen …“ gleich in die Ordnerauswahl. Der gewählte Ordner erteilt die
+  Stufe `folder` mit, die Seite nimmt ihn aus `chosen` und fragt nicht noch einmal.
+- Rückfragen zu Befehlen und Werkzeugen bleiben auf der Seite und im Terminal.
+- Geht einmal kein Fenster auf, nennt die Seite ab da wieder die Zeile fürs Terminal.
 
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
 

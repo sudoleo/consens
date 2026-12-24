@@ -33,6 +33,7 @@ import { ChatStore } from "./store.mjs";
 import { waits } from "./tasks.mjs";
 import { VERSION } from "./version.mjs";
 import { Views } from "./view.mjs";
+import { Windows } from "./window.mjs";
 
 const CLEAN_EVERY = 10 * 60_000;
 /** Takes a thread each time, and what it clears away is a day old. */
@@ -73,14 +74,14 @@ export class App {
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats.
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, home, hosts = {} }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {} }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
-    this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.enforce() });
+    this.access = accessOf(paths, device, { home, onChange: () => { this.windows?.look(); this.onChange(); }, onLess: () => this.enforce() });
     this.extras = new Extras({ access: this.access, paths, log });
     this.changes = new Changes({ dir: paths.changes, home: this.access.home, kept: (chat) => this.store.path(chat, "changes"), undo: (chat) => this.store.path(chat, "undo"), log });
     this.lookup = new Lookup({ home: this.access.home, log });
@@ -108,8 +109,9 @@ export class App {
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
+    this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, changes: this.changes, lookup: this.lookup, hosting: this.hosting, terminal, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, changes: this.changes, lookup: this.lookup, hosting: this.hosting, terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -147,6 +149,8 @@ export class App {
     this.clean();
     this.changes.clean();
     this.extras.tidy();
+    // A browser that asked before a restart still waits for its yes.
+    this.windows?.look();
     this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
     this.guarded = Math.min(30_000, this.unlinkedLimit);
@@ -270,6 +274,7 @@ export class App {
     clearInterval(this.cleaner);
     clearInterval(this.sweeper);
     clearInterval(this.guard);
+    this.windows?.close();
     this.providers.stop();
     this.views.stop();
     const gone = Promise.all([this.runs.shutdown(), this.running.shutdown(), this.looks.close(), this.clearing]);

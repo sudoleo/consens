@@ -4601,7 +4601,7 @@ class DelegationLoop(AgentLoop):
                     self._end_hold(hold, decision, self.clock() - self.hold_started)
                 # Saved with the turn (agent_runs.finish_run: agent_holds).
                 self.completion.holds = self.holds
-                self.completion.made_images = self.image_maker.made if self.image_maker is not None else 0
+                self.completion.made_images = self.image_maker.kept if self.image_maker is not None else 0
                 if self.notes:
                     # Arrived after the answer was written: said, not lost silently.
                     self.outgoing.put_nowait(self.activity({"step_id": "run", "id": "notes-unread",

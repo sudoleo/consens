@@ -1,0 +1,173 @@
+// App.connectPlace: the menu in which the user picks where a chat of an own
+// plan works (docs/connect.md "An echten Projekten arbeiten"): one of the
+// folders, another one, none, or the whole computer. One level, so everything
+// there is to choose is seen at once. connect-access.js has the button, knows
+// what holds now and asks the computer; this only draws.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const { connect, connectAccess: access } = App;
+  const t = (text, vars) => App.t(text, vars);
+  const CHECK = "M5 12.5l4.5 4.5L19 7.5", PLUS = "M12 5v14M5 12h14";
+  const FOLDER = "M3.5 7.4a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.5.7l1 1.2h6.9a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z";
+  const NONE = "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM6.4 17.6 17.6 6.4";
+  const COMPUTER = "M5.5 5.5h13a1 1 0 0 1 1 1v9h-15v-9a1 1 0 0 1 1-1zM2.5 18.5h19";
+  let menu = null, button = null, drawn = "";
+
+  function el(tag, className, words = "") {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (words) node.textContent = words;
+    return node;
+  }
+  // Names and sentences with a name in them are no texts of the page.
+  function given(node) {
+    node.translate = false;
+    node.dataset.i18nSkip = "";
+    return node;
+  }
+  function icon(path, className = "") {
+    const mark = el("span", className);
+    mark.setAttribute("aria-hidden", "true");
+    mark.innerHTML = `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>`;
+    return mark;
+  }
+
+  function row(key, name, { path = FOLDER, note = "", chosen = null, disabled = false, raw = false, run }) {
+    const node = el("button", "bookmark-menu-item place-row");
+    node.type = "button";
+    node.tabIndex = -1;
+    node.disabled = disabled;
+    node.dataset.key = key;
+    node.setAttribute("role", chosen === null ? "menuitem" : "menuitemradio");
+    if (chosen !== null) node.setAttribute("aria-checked", String(chosen));
+    const words = el("span", "place-words"), label = el("span", "place-name", name);
+    words.append(raw ? given(label) : label);
+    if (note) words.append(given(el("small", "place-note", t(note))));
+    const mark = icon(path, "folder-art");
+    node.append(mark, words);
+    if (chosen) node.append(icon(CHECK, "place-check"));
+    node.addEventListener("click", run);
+    return { node, mark };
+  }
+
+  // What to do at the computer, right under the row that asked for it. The
+  // line is this page's own: a computer's reply is never shell input.
+  function todo(at, what) {
+    const words = access.waiting(at.device, what);
+    if (!words) return [];
+    if (!at.own.command || at.own.asking !== what) return [given(el("p", "place-todo", words))];
+    const where = connect.systemOf(connect.devices().find(item => item.id === at.device)?.platform), vars = { computer: connect.deviceName(at.device) };
+    const box = el("div", "place-todo"), line = given(el("code", "", access.line(at.device, what)));
+    const copy = el("button", "place-copy", "Copy the command");
+    copy.type = "button";
+    copy.setAttribute("aria-live", "polite");
+    copy.addEventListener("click", () => App.copyText(line.textContent, copy));
+    box.append(given(el("p", "", where === "windows" ? t("Open PowerShell on {computer}, paste this and press Enter:", vars) : t("Open the Terminal app on {computer}, paste this and press Enter:", vars))), line, copy);
+    return [box];
+  }
+
+  function parts(at) {
+    const { device, chat, own, now, has, granted, copy } = at;
+    const pick = (level, folder) => { close({ focus: true }); access.choose(level, folder); };
+    const divider = () => el("div", "bookmark-menu-divider"), list = [el("p", "place-title", "Chat works in")];
+    if (chat && granted >= 1 && own.folders.some(folder => folder.id !== has?.id)) list.push(el("p", "place-hint", "Another folder starts a new chat."));
+    if (granted >= 1) for (const folder of own.folders) {
+      const made = row(`folder:${folder.id}`, folder.name, { raw: true, note: folder.gone ? "No longer there" : folder.place, disabled: folder.gone,
+        chosen: now.access === "folder" && now.id === folder.id, run: () => pick("folder", folder) });
+      App.connectFolders?.decorate?.(made.mark, device, folder.id);
+      list.push(made.node);
+    }
+    if (connect.handheld() && granted >= 1) list.push(given(el("p", "place-hint", t("You choose new folders on {computer}.", { computer: connect.deviceName(device) }))));
+    else {
+      const what = granted >= 1 ? "folder" : "access";
+      list.push(row("choose", granted >= 1 && own.folders.length ? "Choose another folder" : "Choose a folder", { path: PLUS, run: () => access.askThere(device, what, "folder") }).node,
+        ...(what === "folder" || own.wanted === "folder" ? todo(at, what) : []));
+    }
+    if (copy !== null) {
+      const line = row("copy", "In a copy of its own", { path: "M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16",
+        note: "The folder stays as it is until you take the changes over.", run: () => access.setCopy(!copy) }).node;
+      line.setAttribute("role", "menuitemcheckbox");
+      line.setAttribute("aria-checked", String(copy));
+      line.append(el("span", "place-switch"));
+      list.push(divider(), line);
+    }
+    const running = chat && window.isRunActive?.(), lower = level => running && (has?.access === "all" || (has?.access === "folder" && level === "own"));
+    list.push(divider(),
+      row("own", "No folder", { path: NONE, chosen: now.access === "own", note: lower("own") ? "Ends the running answer." : "The chat gets an empty folder of its own.", run: () => pick("own") }).node,
+      row("all", "Whole computer", { path: COMPUTER, chosen: now.access === "all", note: "Works everywhere and doesn’t ask first.",
+        run: () => (granted >= 2 ? pick("all") : access.askThere(device, "access", "all")) }).node,
+      ...(own.wanted === "all" ? todo(at, "access") : []));
+    if (own.status === "ready" && !own.most && !own.wanted) list.push(given(el("p", "place-hint", access.undecided(device))));
+    return list;
+  }
+
+  const rows = () => [...menu.querySelectorAll(".place-row:not(:disabled), .place-copy")];
+
+  function place() {
+    if (menu.hasAttribute("data-sheet")) { menu.style.removeProperty("left"); menu.style.removeProperty("top"); return; }
+    const from = button.getBoundingClientRect(), above = from.top - 12, below = window.innerHeight - from.bottom - 12;
+    const up = below < Math.min(menu.scrollHeight, 420) && above > below;
+    menu.style.maxHeight = `${Math.round(Math.min(up ? above : below, 520))}px`;
+    // At the right end of the window it ends where its button ends.
+    const left = from.left + menu.offsetWidth + 8 > window.innerWidth ? from.right - menu.offsetWidth : from.left;
+    menu.style.left = `${Math.round(Math.max(8, left))}px`;
+    menu.style.top = `${Math.round(up ? from.top - 6 - menu.offsetHeight : from.bottom + 6)}px`;
+  }
+
+  function draw() {
+    const at = access.here();
+    if (!at || !button.isConnected) { close(); return; }
+    // Drawn anew only when something in it is new: under a finger nothing may be exchanged for the same.
+    const { folders, asking, command, trouble, wanted, status, most, icons } = at.own;
+    const state = JSON.stringify([at.device, at.chat, at.now, at.copy, at.has, folders, asking, command, trouble, wanted, status, most, icons]);
+    if (state === drawn) return;
+    drawn = state;
+    const focused = document.activeElement?.closest?.(".place-row")?.dataset.key, top = menu.scrollTop;
+    for (const node of [...menu.children]) if (!node.matches(".sheet-grip, .sheet-end")) node.remove();
+    const end = menu.querySelector(":scope > .sheet-end");
+    for (const node of parts(at)) if (end) end.before(node); else menu.append(node);
+    if (focused) menu.querySelector(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
+    place();
+    menu.scrollTop = top;
+  }
+
+  function open(from) {
+    if (menu || !from || !access.here()) return;
+    button = from;
+    drawn = "";
+    menu = el("div", "bookmark-menu place-menu");
+    menu.id = "connectPlaceMenu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Chat works in");
+    menu.tabIndex = -1;
+    App.popover.register(menu, { close });
+    App.popover.opened(menu, { trigger: button });
+    App.popover.menuKeys(menu, { items: rows, close, opener: () => button });
+    document.body.append(menu);
+    button.setAttribute("aria-expanded", "true");
+    draw();
+    if (!menu) return;
+    menu.focus({ preventScroll: true });
+    (menu.querySelector('[aria-checked="true"]') || menu).scrollIntoView({ block: "nearest" });
+  }
+
+  function close({ focus = false } = {}) {
+    if (!menu) return;
+    const old = menu;
+    menu = null;
+    // Another one may open while this one fades.
+    old.removeAttribute("id");
+    button.setAttribute("aria-expanded", "false");
+    App.popover.leave(old, () => { App.popover.unregister(old); old.remove(); });
+    if (focus && button.isConnected) button.focus({ preventScroll: true });
+  }
+
+  connect.subscribe(() => { if (menu) draw(); });
+  document.addEventListener("pointerdown", event => {
+    if (menu && !menu.contains(event.target) && !button.contains(event.target)) close();
+  }, { passive: true, capture: true });
+  window.addEventListener("resize", () => { if (menu) place(); });
+
+  App.connectPlace = Object.freeze({ open, close, toggle: from => (menu ? close() : open(from)) });
+})();

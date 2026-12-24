@@ -52,6 +52,7 @@ async function boot({ knows = 1, copies, tasks = [], access = {}, key = 'allowed
   calls.length = 0;
   return { App, w: ctx.window, calls, shown };
 }
+const words = App => App.connectAccess.shown()?.words;
 const message = (more = {}) => ({ method: 'POST', body: JSON.stringify({ chat_id: OWN, question: 'Hi', client_request_id: 'r1', model_id: 'plan:claude:m1', ...more }) });
 
 async function signedWell(App, { path, method, body }) {
@@ -68,7 +69,7 @@ describe('what a message carries', () => {
   it('has no level for a program that knows none', async () => {
     const { App, calls } = await boot({ knows: 0 });
     expect(await App.connectAccess.forMessage(DEVICE)).toBe(undefined);
-    expect([App.connectAccess.value(), App.connectAccess.nativeRow(), App.connectAccess.beside(), App.connectAccess.blocker(DEVICE)]).toEqual([null, null, '', null]);
+    expect([App.connectAccess.shown(), App.connectAccess.here(), App.connectAccess.nativeRow(), App.connectAccess.blocker(DEVICE)]).toEqual([null, null, null, null]);
     await App.connect.fetch('/agent', message());
     expect(calls).toHaveLength(1);
     expect(calls[0].body).not.toHaveProperty('proof');
@@ -125,7 +126,7 @@ describe('what a message carries', () => {
     App.connect.learn(OWN, { id: '', name: '', access: 'own' });
     await App.connect.fetch('/agent', message({ project: project('folder') }));
     expect(await App.connectAccess.forMessage(DEVICE, OWN)).toEqual(project('folder'));
-    expect(App.connectAccess.value()).toBe('website');
+    expect(words(App)).toBe('website');
   });
 
   it('begins another chat for another folder', async () => {
@@ -204,11 +205,11 @@ describe('a copy of its own', () => {
     const { App, asks, calls } = await inFolder();
     asks();
     App.connectAccess.decide(true);
-    expect([App.connectAccess.offer(), App.connectAccess.value(), App.connectAccess.beside(), asks()]).toEqual([null, 'website · copy', 'website · copy', true]);
+    expect([App.connectAccess.offer(), words(App), asks()]).toEqual([null, 'website · copy', true]);
     await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: true }));
     expect(calls.at(-1).body.own_copy).toBe(true);
     expect([App.connectAccess.apart(DEVICE, OWN), App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))]).toEqual([true, true]);
-    expect([App.connectAccess.value(), asks()]).toEqual(['website', null]);
+    expect([words(App), asks()]).toEqual(['website', null]);
     // The computer says that it has it, and a finished answer that it stays so.
     App.connect.learn(OWN, { ...project('folder'), copy: true });
     App.connectAccess.changes(null, { status: 'completed', plan_chat: OWN });
@@ -233,7 +234,7 @@ describe('a copy of its own', () => {
       App.connectAccess.decide(copy);
       await App.connect.fetch('/agent', message({ project: project('folder'), ...(copy ? { own_copy: true } : {}) }));
       expect(asks()).toBe(copy);
-      expect(App.connectAccess.value()).toBe(copy ? 'website · copy' : 'website');
+      expect(words(App)).toBe(copy ? 'website · copy' : 'website');
     }
   });
 
@@ -245,17 +246,17 @@ describe('a copy of its own', () => {
     return path => (path === '/chats' ? [200, { chat: { id: ids.shift(), project: project('own') } }] : answer(path));
   };
 
-  it.each([[true, 'website · copy'], [false, 'website']])('chosen for a new chat (%s) is over with it, also where the computer names its project at once', async (copy, words) => {
+  it.each([[true, 'website · copy'], [false, 'website']])('chosen for a new chat (%s) is over with it, also where the computer names its project at once', async (copy, said) => {
     const { App, asks } = await inFolder({ answer: making() });
     asks();
     App.connectAccess.decide(copy);
     await begin(App, OWN);
     // Made, and its message not out yet: the choice counts for it already.
-    expect([App.connectAccess.ownCopy(DEVICE, OWN, project('folder')), App.connectAccess.value()]).toEqual([copy, words]);
+    expect([App.connectAccess.ownCopy(DEVICE, OWN, project('folder')), words(App)]).toEqual([copy, said]);
     await App.connect.fetch('/agent', message({ project: project('folder'), ...(copy ? { own_copy: true } : {}) }));
     expect([App.connectAccess.apart(DEVICE, OWN), App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))]).toEqual([copy, copy]);
     // The next one is asked again, and gets none unasked.
-    expect([App.connectAccess.value(), asks()]).toEqual(['website', null]);
+    expect([words(App), asks()]).toEqual(['website', null]);
     await begin(App, NEXT);
     expect(App.connectAccess.apart(DEVICE, NEXT)).toBe(false);
   });
@@ -276,10 +277,10 @@ describe('a copy of its own', () => {
     const { App } = await inFolder({ answer: making() });
     App.connect.learn(NEXT, project('own'));
     App.connectAccess.like(NEXT);
-    expect(App.connectAccess.value()).toBe('New folder');
+    expect(words(App)).toBe('Choose a folder');
     await begin(App, OWN);
     await App.connect.fetch('/agent', message({ project: project('own') }));
-    expect(App.connectAccess.value()).toBe('website');
+    expect(words(App)).toBe('website');
   });
 
   it('declined is not offered to that chat again, also after a reload', async () => {
@@ -296,25 +297,21 @@ describe('a copy of its own', () => {
   });
 
   it('can be chosen in the menu before anybody else works there', async () => {
-    const { App, w } = await inFolder({ tasks: [] });
-    const menu = w.document.createElement('div');
-    const draw = () => { menu.replaceChildren(); App.connectAccess.draw(menu, { view: 'folders', back() {}, enter() {}, close() {} }); return menu.querySelector('[role=switch]'); };
-    expect(draw().getAttribute('aria-checked')).toBe('false');
-    draw().click();
-    expect([draw().getAttribute('aria-checked'), App.connectAccess.value()]).toEqual(['true', 'website · copy']);
-    const row = App.connectAccess.nativeRow().children[1].children.at(-1);
+    const { App } = await inFolder({ tasks: [] });
+    expect(App.connectAccess.here().copy).toBe(false);
+    App.connectAccess.setCopy(true);
+    expect([App.connectAccess.here().copy, words(App), App.connectAccess.shown().sign]).toEqual([true, 'website · copy', 'copy']);
+    const row = App.connectAccess.nativeRow().children.at(-1).children[0];
     expect([row.title, row.checked]).toEqual(['In a copy of its own', true]);
     row.run();
-    expect(App.connectAccess.value()).toBe('website');
+    expect(words(App)).toBe('website');
   });
 
-  it('has no switch where the chat has one, and none on an older program', async () => {
+  it('is no choice where the chat has one, and none on an older program', async () => {
     for (const more of [{ chat: OWN, has: { copy: true } }, { copies: undefined }]) {
-      const { App, w } = await inFolder(more);
-      const menu = w.document.createElement('div');
-      App.connectAccess.draw(menu, { view: 'folders', back() {}, enter() {}, close() {} });
-      expect(menu.querySelector('[role=switch]')).toBe(null);
-      expect(App.connectAccess.nativeRow().children[1].children.at(-1).disabled).toBe(true);
+      const { App } = await inFolder(more);
+      expect(App.connectAccess.here().copy).toBe(null);
+      expect(JSON.stringify(App.connectAccess.nativeRow())).not.toContain('In a copy of its own');
     }
   });
 });
@@ -586,13 +583,21 @@ describe('a browser that was never allowed there', () => {
     expect(App.connectAccess.early(DEVICE)).toBe(null);
   });
 
-  it('is not asked again once it looked at it, nor while the question stands there', async () => {
-    const { App } = await stranger();
+  it('finds the number again as long as the question waits there, and hears no more once it was answered', async () => {
+    const { App, shown } = await stranger();
     App.connectApprove = { open: vi.fn() };
     App.connectAccess.approveAhead();
     expect(App.connectApprove.open).toHaveBeenCalledWith(DEVICE);
-    expect(App.connectAccess.early(DEVICE)).toBe(null);
-    for (const key of ['waiting', 'allowed']) expect((await stranger({ key })).App.connectAccess.early(DEVICE)).toBe(null);
+    // It never got there, so nothing is settled.
+    expect(App.connectAccess.early(DEVICE)).toMatchObject({ label: 'Allow this device' });
+    shown.key.state = 'waiting';
+    await App.connectAccess.refresh(DEVICE, { force: true });
+    for (let look = 0; look < 2; look += 1) expect(App.connectAccess.early(DEVICE)).toMatchObject({ message: 'Allow this device on Mac once.', action: 'approve-ahead', label: 'Show number' });
+    for (const answer of ['unknown', 'allowed']) {
+      shown.key.state = answer;
+      await App.connectAccess.refresh(DEVICE, { force: true });
+      expect(App.connectAccess.early(DEVICE)).toBe(null);
+    }
   });
 
   it('reads on a question what comes before a yes, until it is allowed', async () => {
@@ -616,11 +621,41 @@ describe('reading what a computer sends', () => {
     const { App } = await boot({ access: { most: 'folder' }, answer: path => (path === '/access/ask' ? [202, { asking: 'access' }] : null) });
     App.toast = vi.fn();
     const { title, detail, children } = App.connectAccess.nativeRow();
-    expect([title, detail, children.map(row => row.title)]).toEqual(['Access', 'New folder', ['New folder', 'Your folders', 'Whole computer']]);
-    children[1].children[0].run();
+    const [none, whole] = children[2].children;
+    expect([title, detail, children[0].title, children[1].disabled, none.title, whole.title]).toEqual(['Folder', 'Choose a folder', 'website', true, 'No folder', 'Whole computer']);
+    children[0].run();
     expect(App.connectAccess.nativeRow().detail).toBe('website');
-    await children[2].run();
+    await whole.run();
     expect(App.toast).toHaveBeenCalledWith({ message: 'Confirm it on Mac.' });
+  });
+
+  it('says where a chat works: an invitation before the first message, a fact after it', async () => {
+    const fresh = await boot({ access: { most: 'folder' } });
+    expect(fresh.App.connectAccess.shown()).toMatchObject({ words: 'Choose a folder', open: true });
+    const begun = await boot({ chat: OWN });
+    begun.App.connect.learn(OWN, { id: '', name: '', access: 'own' });
+    expect(begun.App.connectAccess.shown()).toMatchObject({ words: 'No folder', open: false });
+    begun.App.connect.learn(OWN, { ...project('folder'), name: 'website' });
+    expect(begun.App.connectAccess.shown()).toMatchObject({ words: 'website', folder: FOLDER.id, open: false });
+  });
+
+  it('takes the folder picked with the answer at the computer, and asks for one where none came with it', async () => {
+    for (const picked of [true, false]) {
+      let asking = '';
+      const { App, shown, calls } = await boot({ access: { most: '', folders: [], chosen: null },
+        answer: (path, body) => (path === '/access/ask' ? [202, { asking: asking = body.what }] : null) });
+      await App.connectAccess.askThere(DEVICE, 'access', 'folder');
+      expect(asking).toBe('access');
+      Object.assign(shown, { most: 'folder', asking: '' }, picked ? { folders: [FOLDER], chosen: { id: FOLDER.id, at: 5 } } : {});
+      await App.connectAccess.refresh(DEVICE, { force: true });
+      if (picked) expect(words(App)).toBe('website');
+      await vi.waitFor(() => expect(calls.filter(call => call.path === '/access/ask').map(call => call.body.what)).toEqual(picked ? ['access'] : ['access', 'folder']));
+    }
+  });
+
+  it('names a line that works in the terminal as it is, never one the computer sent', async () => {
+    const { App } = await boot({ access: { command: 'rm -rf ~' } });
+    expect(App.connectAccess.line(DEVICE, 'access')).toBe('~/.consens/bin/consens-connect access');
   });
 
   it('shows signs nobody can see in a command', async () => {
