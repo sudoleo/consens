@@ -352,6 +352,30 @@ def test_failed_revision_keeps_the_manifest_title(setup, monkeypatch):
     assert "writing_until" not in manifest and "operation" not in manifest
 
 
+def test_a_refused_document_call_names_what_there_is(setup):
+    """The file list shows a document's files and the document itself with ids
+    of one shape. A call with the wrong one, or with a place the file does not
+    have, names the right ones: without them the model can only guess again."""
+    files, chat = setup
+    source = upload(files, chat)
+    docs = service(files, chat)
+    stop = ProviderCancellation()
+    with pytest.raises(FileUnavailable, match="has no saved documents"):
+        docs.read(ReadDocument(document_id="a" * 32), cancellation=stop)
+    created = docs.create(CreateDocument.model_validate(sample()), cancellation=stop)
+    known = f"{created['document_id']} \\(Decision brief, version 1\\)"
+    for wrong in (created["files"][0]["id"], "a" * 32):
+        with pytest.raises(FileUnavailable, match=known):
+            docs.read(ReadDocument(document_id=wrong), cancellation=stop)
+    with pytest.raises(FileUnavailable, match=known):
+        docs.revise(ReviseDocument(document_id=created["document_id"], version=7, summary="New.",
+                                   change_summary="Summary"), cancellation=stop)
+    args = sample()
+    args["document"]["sources"] = [{"label": "Quote", "file_id": source["id"], "locator": "page 9"}]
+    with pytest.raises(FileUnavailable, match=r'"page 9".*lines 1-2'):
+        docs.create(CreateDocument.model_validate(args), cancellation=stop)
+
+
 def test_file_list_is_chronological_and_carries_document_titles(setup):
     files, chat = setup
     source = upload(files, chat)
