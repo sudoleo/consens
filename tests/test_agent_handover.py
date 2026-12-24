@@ -8,12 +8,15 @@ between wait in the browser ("Send after this response").
 """
 import json
 from datetime import datetime, timedelta, timezone
+import threading
 
+from app.api.routers import agent
 from app.services.agent_runs import AgentRunStore
 from app.services.llm.agent_client import AgentModel
 from test_agent_audit import ANSWER, Audit, audit_loop
 from test_agent_first_request import COMPARISON_MODELS
 from test_agent_runs import AUTH, UID, api, store  # noqa: F401  (fixtures)
+from test_chat_history import FakeDocumentRef
 
 
 def next_turn(store, chat_id, request_id="next"):
@@ -165,3 +168,27 @@ def test_the_stream_says_handover_with_the_saved_turn_before_its_final_frame(api
     assert frame["turn"]["consensus"] == "A helpful answer" and frame["turn"]["status"] == "pending"
     assert frame["turn"]["agent_review"]["status"] in {"required", "running"}
     assert frame["bookmark_meta"]["id"] == "agent_test"
+
+
+def test_the_frame_that_frees_the_composer_reads_the_chat_once(api, monkeypatch):  # noqa: F811
+    """The browser waits for this frame, not for the answer's last word: the
+    chat is read with the turn, and the allowance beside the entry's save."""
+    from types import SimpleNamespace
+    client, store_, _ = api
+    chat = client.post("/chats", json={"execution_mode": "agent"}, headers=AUTH).json()["chat"]["id"]
+    turn = next_turn(store_, chat)
+    payload = SimpleNamespace(chat_id=chat, bookmark_id="b_frame", project_id=None)
+    read, chats, asked = FakeDocumentRef.get, [], threading.Event()
+
+    def get(self, transaction=None, **options):
+        if transaction is None and self.path[-2] == "chats":
+            chats.append(self.path)
+        return read(self, transaction=transaction, **options)
+    monkeypatch.setattr(FakeDocumentRef, "get", get)
+    monkeypatch.setattr(agent.agent_quota, "snapshot", lambda db, uid: asked.set() or {"remaining": 1})
+    save = agent.persistence_guard.write_bookmark
+    monkeypatch.setattr(agent.persistence_guard, "write_bookmark",
+                        lambda **kwargs: save(**kwargs) if asked.wait(2) else None)
+    frame = agent._handover_frame(UID, payload, store_, {"turn_id": turn["id"]})
+    assert frame["token_budget"] == {"remaining": 1} and frame["bookmark_meta"]["id"] == "b_frame"
+    assert len(chats) == 1

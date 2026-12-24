@@ -35,7 +35,7 @@ from app.services.agent_tools import configured_model
 from app.services.chat_branches import Beside
 from app.services.agent_runtime import AgentCapacityExceeded, AgentStreamingResponse, agent_capacity
 from app.services.agent_background import AgentRunDuplicate, AgentRunStopped, AgentShuttingDown, agent_background
-from app.services.chat_store import branch_servers, normalize_question, ChatNotFound, TurnStatusConflict, _idempotent_turn_id
+from app.services.chat_store import branch_servers, chat_metadata, normalize_question, ChatNotFound, TurnStatusConflict, _idempotent_turn_id
 from app.services.llm.agent_client import (PRO_REASONING_EFFORTS, REASONING_EFFORT_PATTERN, AgentCompletion, agent_model,
                                            agent_model_options, default_agent_model_id, free_default_effort,
                                            resolve_agent_model)
@@ -254,14 +254,15 @@ class AgentRequest(BaseModel):
         return normalize_question(value)
 
 
-def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, extra=None):
+def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, extra=None, chat_data=None):
     """The chat's sidebar entry after ``turn``. ``quiet``: a Watch's run that
     found nothing keeps the entry where it is; only a chat that has none yet
     (one the Watches page opened, agent_watches.create) gets it. ``started``:
     the turn only began, so the entry is made and never replaced: written
     beside the run, it can come after the answer's. ``extra``: more fields of
-    the entry (a branch's name, routers/chat_branches.py)."""
-    chat = store.get_chat(uid, payload.chat_id)
+    the entry (a branch's name, routers/chat_branches.py). ``chat_data``: the
+    chat's stored fields, read just now with the turn (_saved_turn)."""
+    chat = store.get_chat(uid, payload.chat_id) if chat_data is None else chat_metadata(payload.chat_id, chat_data)
     if chat["status"] != "active":
         raise ChatNotFound("Chat not found")
     ref = db_firestore.collection("users").document(uid).collection("bookmarks").document(payload.bookmark_id)
@@ -353,9 +354,21 @@ def _watch_history_chars():
     return agent_watches.HISTORY_CHARS
 
 
-def _final(uid, payload, store, turn):
+def _saved_turn(uid, payload, store, turn_id):
+    """The chat's stored fields and the turn, in one round trip."""
+    chat_data, turn = store.chat_and_turn(uid, payload.chat_id, turn_id)
+    if turn is None:
+        raise ChatNotFound("Chat not found")
+    return chat_data, turn
+
+
+def _final(uid, payload, store, turn, *, chat_data=None):
+    """The frame a finished answer goes out with. The browser frees the
+    composer on it, so what can be read beside the chat entry's save is.
+    ``chat_data`` as for _save_bookmark."""
+    allowance = _ALLOWANCE_READS.submit(agent_quota.snapshot, store.db, uid)
     bookmark_meta = None if _temporary(turn) else _save_bookmark(uid, payload, store, turn,
-                                                                quiet=_quiet_watch_run(turn))
+                                                                quiet=_quiet_watch_run(turn), chat_data=chat_data)
     _index_text(uid, payload, store, turn)
     # Tell the browser whether the next message needs Google consent. The
     # chat marker can be set by a tool during this turn (Gmail evidence).
@@ -365,7 +378,8 @@ def _final(uid, payload, store, turn):
     servers = []
     if not google_data:
         try:
-            chat = store._chat_ref(uid, payload.chat_id).get().to_dict() or {}
+            chat = (chat_data if chat_data is not None
+                    else store._chat_ref(uid, payload.chat_id).get().to_dict() or {})
             servers = branch_servers(chat)
             google_data = bool(chat.get("google_data"))
             google_consent = google_data and chat.get("google_consent") is True
@@ -377,7 +391,7 @@ def _final(uid, payload, store, turn):
              "response": turn.get("consensus", ""), "execution_mode": "agent", "bookmark_meta": bookmark_meta,
              "google_data": google_data, "google_consent": google_consent, "temporary": _temporary(turn)}
     try:
-        final["token_budget"] = agent_quota.snapshot(store.db, uid)
+        final["token_budget"] = allowance.result()
     except Exception as exc:
         # Answer and chat entry are saved; without it the browser asks for the allowance itself.
         logging.warning("Agent allowance unavailable category=%s", safe_exception(exc))
@@ -389,7 +403,8 @@ def _handover_frame(uid, payload, store, event):
     answer fixed and its review still running, and the chat entry saved. None
     when it cannot be read or saved; the final frame follows anyway."""
     try:
-        return _final(uid, payload, store, store.get_turn(uid, payload.chat_id, event["turn_id"]))
+        chat_data, turn = _saved_turn(uid, payload, store, event["turn_id"])
+        return _final(uid, payload, store, turn, chat_data=chat_data)
     except Exception as exc:
         logging.warning("Agent hand-over frame unavailable category=%s", safe_exception(exc))
         return None
@@ -988,8 +1003,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             yield pack("error", {"error": error, **failure})
             return
         try:
-            completed = store.get_turn(uid, payload.chat_id, turn["id"])
-            yield pack("final", _final(uid, payload, store, completed))
+            chat_data, completed = _saved_turn(uid, payload, store, turn["id"])
+            yield pack("final", _final(uid, payload, store, completed, chat_data=chat_data))
         except persistence_guard.PersistenceLimitError as exc:
             refused = _bookmark_limit_failure(exc)
             logging.warning("Agent bookmark refused code=%s", refused["code"])
