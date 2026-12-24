@@ -68,7 +68,9 @@
     const at = value => { const time = Date.parse(value || ""); return Number.isFinite(time) ? time + offset : 0; };
     return { id, device, state: raw.waiting === true && raw.state === "running" ? "asking" : raw.state, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
       since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), said: readSaid(raw), gist: text(raw.gist), code: text(raw.code, 40),
-      resets_at: text(raw.resets_at, 40), resumable: raw.resumable === true };
+      resets_at: text(raw.resets_at, 40), resumable: raw.resumable === true,
+      // The project it works in itself, not in a copy of it (connect-access.js).
+      worksIn: text(raw.works_in, 12) };
   }
 
   function take(device, line, data) {
@@ -260,6 +262,7 @@
       const said = view.get(own.id);
       // Only the computer knows that one of the helpers waits for the person.
       if (said?.state === "asking" && own.state === "running") own.state = "asking";
+      own.worksIn = said?.worksIn || "";
       view.set(own.id, said && EXECUTING.has(said.state) && !own.step ? { ...own, step: said.step, said: said.said } : own);
     }
     return view;

@@ -40,7 +40,7 @@
     for (const item of (Array.isArray(raw) ? raw : []).slice(0, MOST)) {
       const path = words(item?.path, PATH_CHARS);
       if (!path || !["added", "changed", "deleted"].includes(item.kind)) continue;
-      files.push({ path, kind: item.kind, added: number(item.added), removed: number(item.removed), lines: item.lines === true, open: Object.hasOwn(WHY, item.open) ? item.open : "", ...(item.open === "clash" || item.clash === true ? { clash: true } : {}), seen: words(item.seen, 64) });
+      files.push({ path, kind: item.kind, added: number(item.added), removed: number(item.removed), lines: item.lines === true, open: Object.hasOwn(WHY, item.open) ? item.open : "", ...(item.open === "clash" || item.clash === true ? { clash: true } : {}), ...(item.replaces === true ? { replaces: true } : {}), seen: words(item.seen, 64) });
     }
     return files;
   }
@@ -60,15 +60,16 @@
 
   // `spec`: files (as `read` gives them, `word` says what its kind does not, `clash` that somebody else
   // changed it as well, `told` that the word stands on a phone too), title,
-  // note (a line under them), action { label, run }, and
+  // note (a line under them), action { label, run }, `foot` (what the caller
+  // keeps up under them, also when there is no file), and
   // look(file) for a difference, whose lines take comments where `source` names
   // the chat and the answer it is of (line-notes.js). Drawn again with the same files the page stays
   // as it is, and what was open stays open.
   function draw(host, spec) {
     if (!host) return;
-    const { files = [], total: all = files.length, title = "", note = "", action = null, look = null, source = "" } = spec || {};
-    if (!files.length) { host.replaceChildren(); host._changes = null; return; }
-    const key = JSON.stringify([files, all, title, note, action?.label]);
+    const { files = [], total: all = files.length, title = "", note = "", action = null, look = null, source = "", foot = null } = spec || {};
+    if (!files.length && !foot) { host.replaceChildren(); host._changes = null; return; }
+    const key = JSON.stringify([files, all, title, note, action?.label, Boolean(foot)]);
     const own = host._changes ||= { key: "", open: new Set(), found: new Map() };
     Object.assign(own, { look, action, source, count: all });
     if (own.key === key) return;
@@ -84,7 +85,9 @@
       node.dataset.focus = "action";
       head.append(node);
     }
-    host.replaceChildren(element("section", "agent-changes", [head, element("ul", "agent-changes-list", files.map(file => item(own, file))), ...(note ? [element("p", "agent-changes-why", [App.t(note)])] : [])]));
+    const rows = files.filter(file => !file.hidden);
+    host.replaceChildren(element("section", "agent-changes", [...(all ? [head] : []), ...(rows.length ? [element("ul", "agent-changes-list", rows.map(file => item(own, file)))] : []),
+      ...(note ? [element("p", "agent-changes-why", [App.t(note)])] : []), ...(foot ? [foot] : [])]));
     if (held) [...host.querySelectorAll("[data-focus]")].find(node => node.dataset.focus === held)?.focus({ preventScroll: true });
   }
 
@@ -96,13 +99,15 @@
     const row = button("agent-changes-file", [App.fileDiff.mark(App.fileDiff.typeOf(file.path), "agent-changes-mark"), name], () => flip());
     row.dataset.focus = `file:${file.path}`;
     // Said before anybody opens it: the AI may leave only one of the two changes.
-    const word = file.clash ? "Also changed in the project" : file.word || KINDS[file.kind];
-    row.classList.toggle("is-told", Boolean(file.clash || file.told));
+    const word = file.clash ? "Also changed in the project" : file.replaces ? "Replaces changes in the project" : file.word || KINDS[file.kind];
+    row.classList.toggle("is-told", Boolean(file.clash || file.replaces || file.told));
     if (word) row.append(element("span", "agent-changes-kind", [App.t(word)]));
     if (file.lines) row.append(stat(file));
+    // Why the click left it as it was.
+    const stays = file.stays ? [element("p", "agent-changes-why agent-changes-stays", [file.stays])] : [];
     const opens = Boolean((file.lines && own.look) || file.open);
     row.disabled = !opens;
-    node.append(row);
+    node.append(row, ...stays);
     if (!opens) return node;
     row.append(App.fileDiff.mark("more", "agent-changes-more"));
     row.setAttribute("aria-expanded", "false");
@@ -131,7 +136,8 @@
     }
     // The row itself stays where it is, and with it the focus.
     function under(parts) {
-      while (row.nextSibling) row.nextSibling.remove();
+      const last = stays[0] || row;
+      while (last.nextSibling) last.nextSibling.remove();
       node.append(...parts);
     }
     function close() {

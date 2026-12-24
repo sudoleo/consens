@@ -102,8 +102,9 @@ export class ProjectTools {
     // Asked last: a yes can take an hour, and by then the folder may be another one.
     if (!this.runs.may(run) || this.way(entry) !== way || gone.aborted) return refused("Nothing was started: this answer is over or its access has changed.");
     const { place, device, at, lies } = run;
+    const apart = Boolean(place.path) && run.folder !== place.path;
     try {
-      const { id } = this.running.start({ chat: run.chat, command, folder: run.folder, title, port, locked: !free, access: place.access, place, device, at, lies });
+      const { id } = this.running.start({ chat: run.chat, command, folder: run.folder, title, port, locked: !free, access: place.access, place, device, at, lies, apart });
       return await this.told(run, id, command, gone);
     } catch (error) {
       if (!LOCK[error.code]) throw error;

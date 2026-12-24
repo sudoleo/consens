@@ -1,0 +1,183 @@
+// A chat's own copy of a project: what its list offers, what is asked of the
+// computer, and what its answer does to the page (docs/connect.md "Ein Chat
+// in eigener Kopie").
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadScripts } from './helpers/appWindow.mjs';
+
+let ctx;
+afterEach(() => { ctx?.window.close(); ctx = null; });
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+const CHAT = 'pc_mac_c1';
+const file = (path, more = {}) => ({ path, kind: 'changed', added: 2, removed: 1, lines: true, seen: 's', ...more });
+
+async function boot({ found = {}, answer = () => ({ files: [] }), ready = true, confirm = true, own = true, project = { copy: true }, follow = true } = {}) {
+  const asked = [], bring = vi.fn();
+  const state = { found: { files: [], left: 0, ...(own ? { own: true, commits: 0 } : {}), ...found } };
+  ctx = loadScripts(['static/js/file-diff.js', 'static/js/connect-undo.js', 'static/js/project-changes.js', 'static/js/connect-copy.js'], { body: '<div id="host"></div>', before(w) {
+    w.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]), toast: vi.fn(), confirm: vi.fn(async () => confirm),
+      connect: { user: () => 'u1', chat: id => ({ device: 'mac', chat: id.replace('pc_mac_', '') }), project: () => project, learn: vi.fn(), changed: vi.fn(),
+        ask: async (...args) => {
+          if (args[1] === 'GET') { if (!state.found) throw new Error('away'); return state.found; }
+          asked.push(args);
+          return answer(args[2], args[3], state);
+        } },
+      connectPanel: { refresh: vi.fn() },
+      connectAccess: { ready: async () => ready, dropped: vi.fn(), unproven: () => '', unreached: () => 'Not reachable' } };
+  } });
+  const { document: d, window: w } = ctx;
+  const host = d.getElementById('host');
+  const spec = { own, chat: CHAT, answer: own ? CHAT : 'pc_mac_a1', bring };
+  if (follow) await w.App.connectCopy.follow(host, spec);
+  const all = selector => [...host.querySelectorAll(selector)];
+  const link = name => all('button').find(node => node.textContent === name);
+  return { d, w, App: w.App, host, spec, asked, bring, state, all, link, action: () => host.querySelector('.agent-changes-action'),
+    rows: () => all('.agent-changes-base').map(node => node.textContent), said: () => all('.copy-foot .agent-changes-why').map(node => node.textContent), title: () => host.querySelector('.agent-changes-title')?.textContent };
+}
+const refuse = (code, data) => () => { throw Object.assign(new Error('no'), { code, data }); };
+
+describe('under the newest answer', () => {
+  it('says how much the project lacks, and names at once only what needs a look', async () => {
+    const { rows, title, action, link, all } = await boot({ found: { files: [file('a.js'), file('b.js', { replaces: true }), file('c.js', { open: 'clash' })], commits: 2 } });
+    expect(title()).toBe('3 files not in your project yet');
+    expect(rows()).toEqual(['b.js', 'c.js']);
+    expect(all('.agent-changes-kind').map(node => node.textContent)).toEqual(['Replaces changes in the project', 'Also changed in the project']);
+    expect(action().textContent).toBe('Bring into the project');
+    expect(all('.copy-foot .agent-changes-why').map(node => node.textContent)).toEqual(['2 commits stay in the copy.']);
+    link('Show files').click();
+    expect(rows()).toEqual(['a.js', 'b.js', 'c.js']);
+    expect(ctx.document.activeElement.textContent).not.toBe('Show files');
+    link('Hide files').click();
+    expect(rows()).toEqual(['b.js', 'c.js']);
+  });
+
+  it('shows nothing while there is nothing to say, and nothing once the chat has no copy of its own', async () => {
+    expect((await boot()).host.childElementCount).toBe(0);
+    ctx.window.close();
+    expect((await boot({ found: { own: undefined, files: [file('a.js')] } })).host.childElementCount).toBe(0);
+  });
+
+  it('believes no file the computer cannot name', async () => {
+    const { host } = await boot({ found: { files: [{ path: 7 }, null, { path: 'a', kind: 'odd' }], taken: { id: 't', files: 'x' } } });
+    expect(host.childElementCount).toBe(0);
+  });
+});
+
+describe('into the project', () => {
+  it('goes with one signed request, says what came and offers the way back', async () => {
+    const taken = { id: 'a'.repeat(32), files: [{ path: 'a.js', kind: 'changed' }] };
+    const { action, asked, said, link, title, d } = await boot({ found: { files: [file('a.js')] }, answer(path, body, state) {
+      state.found = { files: [], own: true, commits: 0, ...(path.endsWith('/take') ? { taken } : {}) };
+      return { files: [{ path: 'a.js', ...(path.endsWith('/take') ? { done: true } : { back: true }) }] };
+    } });
+    action().focus();
+    action().click(); action().click();
+    await settle();
+    expect(asked).toEqual([['mac', 'POST', '/agent/chats/c1/copy/take', {}, { sign: true }]]);
+    expect(said()).toEqual(['1 file is in the project now.']);
+    expect(title()).toBeUndefined();
+    expect(d.activeElement).toBe(link('Take the files out of the project again'));
+    link('Take the files out of the project again').click();
+    await settle();
+    expect(asked[1].slice(2)).toEqual(['/agent/chats/c1/copy/back', { take: taken.id }, { sign: true }]);
+  });
+
+  it('says of each file that stays why, and that a next click goes on', async () => {
+    const files = [file('a.js'), file('b.js'), file('c.js')];
+    const { action, said, all, rows } = await boot({ found: { files }, answer: () => ({ files: [{ path: 'a.js', done: false, why: 'changed' }, { path: 'b.js', done: false, why: 'rest' }, { path: 'c.js', done: false, why: '__proto__' }] }) });
+    action().click();
+    await settle();
+    expect(rows()).toEqual(['a.js', 'c.js']);
+    expect(all('.agent-changes-stays').map(node => node.textContent)).toEqual(['It was changed again since, so it stays as it is.', 'That didn’t work. Try again.']);
+    expect(said()).toEqual(['There was too much for one click. The next one goes on.']);
+    expect(action().textContent).toBe('Bring into the project');
+  });
+
+  it('asks the chat’s AI only for what clashes, and not by itself', async () => {
+    const { action, asked, bring } = await boot({ found: { files: [file('a.js', { open: 'clash' }), file('.env', { open: 'guarded' })] } });
+    expect(action().textContent).toBe('Have the AI combine them');
+    expect(bring).not.toHaveBeenCalled();
+    action().click();
+    expect([bring.mock.calls.length, asked]).toEqual([1, []]);
+  });
+
+  it('has no button where only the person can change what is left', async () => {
+    expect((await boot({ found: { files: [file('.env', { open: 'guarded' })] } })).action()).toBe(null);
+  });
+
+  it.each([
+    ['folder_busy', { title: 'Shop' }, '“Shop” is still working in this folder. Try again after that.'],
+    ['access_denied', {}, 'This chat may no longer work in this folder.'],
+    ['folder_gone', {}, 'The folder isn’t there anymore, or another one is in its place.'],
+    ['device_offline', {}, 'Not reachable'],
+  ])('%s says so, and the files stay listed', async (code, data, words) => {
+    const { action, said, title } = await boot({ found: { files: [file('a.js')] }, answer: refuse(code, data) });
+    action().click();
+    await settle();
+    expect(said()).toEqual([words]);
+    expect(title()).toBe('1 file not in your project yet');
+  });
+
+  it('asks nothing of the computer for a browser nobody approved', async () => {
+    const { action, asked, said } = await boot({ found: { files: [file('a.js')] }, ready: false });
+    action().click();
+    await settle();
+    expect([asked, said()]).toEqual([[], []]);
+  });
+
+  it('of an answer that was taken goes the same way, into the copy where the chat has one', async () => {
+    const one = await boot({ own: false, project: {}, found: { files: [file('a.js')] } });
+    expect([one.action().textContent, one.rows(), one.link('Discard the copy')]).toEqual(['Bring into the project', ['a.js'], undefined]);
+    one.action().click();
+    await settle();
+    expect(one.asked[0][2]).toBe('/agent/chats/a1/copy/take');
+    ctx.window.close();
+    expect((await boot({ own: false, found: { files: [file('a.js')] } })).action().textContent).toBe('Bring into the copy');
+  });
+
+  it('a list that comes late does not take the place of a newer one', async () => {
+    const { w, host, spec, state, title } = await boot({ found: { files: [file('a.js')] } });
+    let late;
+    const { ask } = w.App.connect;
+    w.App.connect.ask = () => new Promise(resolve => { late = resolve; });
+    const old = w.App.connectCopy.follow(host, spec);
+    w.App.connect.ask = ask;
+    state.found = { files: [file('a.js'), file('b.js')], own: true };
+    await w.App.connectCopy.follow(host, spec);
+    late({ files: [], own: true });
+    await old;
+    expect(title()).toBe('2 files not in your project yet');
+  });
+});
+
+describe('without the copy', () => {
+  it('goes at once where nothing would be lost, also from the panel', async () => {
+    const { App, asked } = await boot({ follow: false, answer: () => ({ status: 'success', project: { id: 'p', access: 'folder' } }) });
+    await App.connectCopy.drop(CHAT);
+    expect(asked).toEqual([['mac', 'POST', '/agent/chats/c1/copy/drop', {}, { sign: true }]]);
+    expect(App.confirm).not.toHaveBeenCalled();
+    expect(App.connect.learn).toHaveBeenCalledWith(CHAT, { id: 'p', access: 'folder' });
+    expect(App.connectAccess.dropped).toHaveBeenCalledWith(CHAT);
+  });
+
+  it('asks first where work would be gone, and says how much', async () => {
+    const { link, asked, App, host } = await boot({ found: { files: [file('a.js')] },
+      answer: (_, body) => { if (!body.sure) refuse('copy_unsaved', { files: 3, git: true })(); return { status: 'success', project: {} }; } });
+    link('Discard the copy').click();
+    await settle();
+    expect(App.confirm.mock.calls[0][0]).toMatchObject({ danger: true, body: '3 files are only in this copy. Commits of this copy may be nowhere else. They would be gone for good.' });
+    expect(asked.map(([, , , body]) => body)).toEqual([{}, { sure: true }]);
+    expect(host.childElementCount).toBe(0);
+  });
+
+  it('keeps everything when the person says no, and when an answer is at work there', async () => {
+    const no = await boot({ found: { files: [file('a.js')] }, confirm: false, answer: refuse('copy_unsaved', { files: 1, git: false }) });
+    no.link('Discard the copy').click();
+    await settle();
+    expect([no.asked.length, no.title()]).toEqual([1, '1 file not in your project yet']);
+    ctx.window.close();
+    const busy = await boot({ found: { files: [file('a.js')] }, answer: refuse('folder_busy', {}) });
+    busy.link('Discard the copy').click();
+    await settle();
+    expect(busy.said()).toEqual(['A chat is still working in this folder. Try again after that.']);
+  });
+});

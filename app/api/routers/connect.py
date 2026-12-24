@@ -237,6 +237,8 @@ def list_computers(request: Request):
                    **({"consens_helpers": True} if line is not None and line.helpers else {}),
                    **({"consens_images": True} if line is not None and line.images and image_generation.enabled() else {}),
                    **({"files": True} if line is not None and line.files else {}),
+                   **({"undo": line.undo} if line is not None and line.undo else {}),
+                   **({"copies": line.copies} if line is not None and line.copies else {}),
                    # Its projects can be looked at from here: the program knows how, and there is a host for them.
                    **({"projects": True} if line is not None and line.projects and agent_apps.host() else {}))
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
@@ -616,6 +618,8 @@ async def computer_line(websocket: WebSocket):
     line.images = hello.get("consens_images") is True
     line.files = hello.get("files") is True
     line.projects = connect_state.projects_of(hello.get("projects"))
+    line.undo = connect_state.undo_of(hello.get("undo"))
+    line.copies = connect_state.copies_of(hello.get("copies"))
     refused = hub.register(line, since)
     if refused:
         await _refuse_line(websocket, refused)

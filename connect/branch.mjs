@@ -51,6 +51,8 @@ function copied(turn, chat, position) {
   if (several) copy.agent_activity = copy.agent_activity.filter(({ name }) => name !== "ask_several");
   if (copy.agent_review?.status === "running") delete copy.agent_review;
   if (copy.agent_failure) delete copy.agent_failure.resumable;
+  // Taken back is what the chat did that has the versions for it.
+  if (copy.changes) copy.changes.files = copy.changes.files.map(({ undo: _undo, ...file }) => file);
   if (copy.attachments) copy.attachments = copy.attachments.map(({ placed: _placed, ...file }) => file);
   return copy;
 }
@@ -106,6 +108,8 @@ export class Branches {
     // From here on it is in the list.
     store.save({
       ...made, project: apart ? { ...project, access: "own" } : project, ...(keyed(main) ? { keyed: true } : {}), signed, updated_at: new Date().toISOString(),
+      // Its changes stay with the other one; this one gets a copy of its own as soon as it works.
+      ...(main.twin || main.apart ? { apart: true, moved: { after: turns.length, branch: true } } : {}),
       turn_count: turns.length, turns: turns.map((turn) => turn.id), query: last.question.slice(0, LISTED_QUESTION).toWellFormed(), model_label: last.agent_settings.label,
       attachment_count: last.attachments?.length || 0, provider: (answered || last).provider, unseen: null, ...(answered ? { answered: true } : {}),
       gist: last.status === "completed" ? gistOf(last.assistant_response) : "",

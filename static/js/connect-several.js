@@ -281,15 +281,30 @@
       several: turn.agent_settings.several, helpers: helpersIn(turn.agent_activity), turn, pick, picking } : null);
   }
 
-  // --- What the answer that was taken changed ----------------------------------------------
-  // In a project of the person's it is in that answer's copy until the chat's
-  // AI brings it over, so it stands under the answer, looked at again after
-  // every later answer of the chat.
+  // --- What the project does not have yet --------------------------------------------------
+  // The answer that was taken worked in a copy of the project, and so does a
+  // chat with a copy of its own. What is only there stands under that answer,
+  // or under the newest of such a chat, and is looked at again after every
+  // later answer (connect-copy.js draws it).
 
   const lists = new Set();
   function drop(list) {
     list.host.remove();
     lists.delete(list);
+  }
+  function put(body, place, wanted) {
+    let list = body[place];
+    if (list && list.key !== wanted?.key) {
+      drop(list);
+      list = body[place] = null;
+    }
+    if (!list && wanted) {
+      list = body[place] = { ...wanted, host: element("div", "several-missing"), after: "", soon: 0 };
+      lists.add(list);
+    }
+    if (!list) return;
+    const above = App.answerTail?.(body) || body;
+    if (above !== list.host && above.nextElementSibling !== list.host) above.after(list.host);
   }
   function missing(body, turn) {
     if (!body) return;
@@ -297,41 +312,38 @@
     const own = id ? App.connect?.chat?.(turn.plan_chat) : null;
     const picked = own && turn.agent_settings?.picked;
     const helper = picked && helpersIn(turn.agent_activity).find(item => item.id === picked && item.copy);
+    const chat = turn?.plan_chat, at = String(turn?.created_at || "0");
+    const keyOf = what => JSON.stringify([window.auth?.currentUser?.uid, chat, id, what]);
+    // Only the newest answer of a chat has the list of its own copy.
+    const newest = own && App.connect.project?.(chat)?.copy && ![...lists].some(list => list.own && list.chat === chat && list.at > at);
+    if (newest) for (const list of lists) if (list.own && list.chat === chat && list.turn !== id) drop(list);
+    put(body, "_apart", newest ? { key: keyOf("copy"), own: true, at, chat, answer: chat, turn: id, bring: () => App.agentChat.bringOver(App.t("Combine the changes with those made in the project."), id) } : null);
     // A choice the computer refused is taken back, and another one can follow in the same turn.
-    const key = helper ? JSON.stringify([window.auth?.currentUser?.uid, turn.plan_chat, id, picked]) : "";
-    let list = body._missing;
-    if (list && list.key !== key) {
-      drop(list);
-      list = body._missing = null;
-    }
+    put(body, "_missing", helper ? { key: keyOf(picked), chat, answer: App.connect.chatId(own.device, picked), turn: id,
+      bring: () => App.agentChat.bringOver(App.t("Bring the changes from {name}’s answer into the project.", { name: helper.label }), id) } : null);
     if (!own) return;
-    if (!list && key) {
-      list = body._missing = { key, turn: id, name: helper.label, host: element("div", "several-missing"), chat: turn.plan_chat, answer: App.connect.chatId(own.device, picked), after: "", soon: 0 };
-      lists.add(list);
-    }
-    if (list) {
-      const above = App.answerTail?.(body) || body;
-      if (above !== list.host && above.nextElementSibling !== list.host) above.after(list.host);
-    }
-    const at = String(turn.created_at || "0");
     for (const one of lists) {
       if (one.shown && !one.host.isConnected) lists.delete(one);
-      else if (one.chat === turn.plan_chat && at > one.after) {
+      else if (one.chat === chat && at > one.after) {
         one.after = at;
         // A chat that opens draws all its answers at once.
         one.soon ||= setTimeout(() => { one.soon = 0; one.shown = true; if (lists.has(one)) look(one); });
       }
     }
   }
-  function look(list) {
-    App.projectChanges?.follow(list.host, { chat: list.answer, bring: () => App.agentChat.bringOver(list.name, list.turn) })
-      .then(() => App.connectPanel?.refresh()).catch(() => { list.after = ""; });
+  // A program that can write there itself does so on the click; for an older one the chat's AI is asked.
+  async function follows(host, list) {
+    const { device } = App.connect.chat(list.chat);
+    if (list.own || App.connect.devices?.().find(({ id }) => id === device)?.copies) await App.connectCopy.follow(host, list);
+    else await App.projectChanges?.follow(host, { chat: list.answer, bring: list.bring });
   }
-
+  function look(list) {
+    follows(list.host, list).then(() => App.connectPanel?.refresh()).catch(() => { list.after = ""; });
+  }
   // What of it still waits, for the panel beside the chat (connect-panel.js).
-  const waiting = chat => [...lists].filter(list => list.chat === chat && list.host.isConnected && list.host._changes)
-    .map(list => ({ answer: list.answer, files: list.host._changes.count, bring: () => App.agentChat.bringOver(list.name, list.turn) }));
+  const waiting = chat => [...lists].filter(list => list.chat === chat && list.host.isConnected && list.host._changes?.count)
+    .map(list => ({ list, own: list.own === true, answer: list.answer, files: list.host._changes.count }));
 
   window.addEventListener("consensio:auth-state", () => { ids = null; lists.forEach(drop); });
-  App.connectSeveral = Object.freeze({ STEP, on, offered, set, again, together, marked, blocked, flip, chosen, read, helpersIn, undecided, wordsOf, fitting, taken, render, renderTurn, missing, waiting });
+  App.connectSeveral = Object.freeze({ STEP, on, offered, set, again, together, marked, blocked, flip, chosen, read, helpersIn, undecided, wordsOf, fitting, taken, render, renderTurn, missing, waiting, follows });
 })();

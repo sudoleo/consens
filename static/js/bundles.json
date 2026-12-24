@@ -472,10 +472,6 @@
           "note": "App.connectHold: the question of a helper or of one of several models, on the card of connect-access.js, answered where that one is read. connect-helpers.js and connect-several.js ask it at runtime."
         },
         {
-          "file": "static/js/project-changes.js",
-          "note": "App.projectChanges: files an AI changed in the person's project, each with its difference, and taking them over from a copy. connect-helpers.js and connect-several.js ask it at runtime."
-        },
-        {
           "file": "static/js/connect-helpers.js",
           "note": "App.connectHelpers: the helpers of a chat on the user's computer, as rows (drawn by agent-activity.js) and the window a row opens. Asks connect.js, connect-tasks.js, agent-live.js and agent-activity.js at runtime."
         },
@@ -831,6 +827,26 @@
         {
           "file": "static/js/project-view.js",
           "note": "App.projectView: one running project in its frame, one level down in the panel, and pointing at a part of it (static/js/project-point.js runs in that page and is no part of a bundle). Needs App.connect, App.connectProjects and App.connectPanel at load; connect-access.js and line-notes.js at runtime."
+        }
+      ]
+    },
+    {
+      "name": "project-files",
+      "note": "What an AI changed in the user's projects: taking back what an answer changed (changed-files.js has the buttons), the files that are only in a copy, and a chat's own copy (connect-several.js and connect-panel.js ask for them).",
+      "provides": {
+        "connectUndo": { "waits": ["step"] },
+        "projectChanges": { "waits": ["draw", "follow"], "until": { "clear": null } },
+        "connectCopy": { "waits": ["follow", "drop"] }
+      },
+      "files": [
+        "static/js/connect-undo.js",
+        {
+          "file": "static/js/project-changes.js",
+          "note": "App.projectChanges: files an AI changed in the person's project, each with its difference. connect-helpers.js, connect-panel.js and connect-several.js ask it at runtime."
+        },
+        {
+          "file": "static/js/connect-copy.js",
+          "note": "App.connectCopy: what a copy has that the project lacks, bringing it over, taking that back, discarding the copy. Uses the two above."
         }
       ]
     },

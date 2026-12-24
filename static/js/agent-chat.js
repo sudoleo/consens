@@ -1005,7 +1005,12 @@
     startElsewhere({ ...selection() }, document.getElementById("questionInput")?.value.trim() ? null : unanswered || null);
   }
   // The chat the next message goes to; "" for a new one.
-  const openChat = () => registry.visible()?.metadata.chatId || registry.getSelectedConversationIdentity()?.chatId || "";
+  // A first message that was refused began none: the next one gets another id.
+  const openChat = () => {
+    const context = registry.visible();
+    if (context?.status === "failed" && context.metadata.unsent && !context.metadata.requestSent && !context.basis) return "";
+    return context?.metadata.chatId || registry.getSelectedConversationIdentity()?.chatId || "";
+  };
   // The set-up ended (connect-setup.js): its first model is the pick.
   function choosePlan(model) {
     if (!canUse()) return;
@@ -1752,6 +1757,17 @@
     else if (action === 'access') App.connectAccess?.open();
     else if (action === 'access-folders') App.connectAccess?.open('folders');
     else if (action === 'access-reload') App.connectAccess?.reload();
+    else if (action === 'own-copy' || action === 'work-direct') {
+      const asked = App.connectAccess?.offer();
+      App.connectAccess?.decide(action === 'own-copy');
+      syncComposer();
+      if (asked && held) held();
+      else if (!asked) {
+        // A refused message stands in the field again and goes out from there.
+        const { draftRestored, threadOnly: beside } = registry.visible()?.metadata || {};
+        if (draftRestored && !beside && document.getElementById('questionInput')?.value.trim()) send(); else retryFailed();
+      }
+    }
     else if (action === 'approve') App.connectAccess?.approve();
     else if (action === 'approve-ahead') App.connectAccess?.approveAhead();
     else if (action === 'connect-update') App.connectSetup?.update?.(chatSide() || selection().device_id);
@@ -1801,7 +1817,7 @@
   // (docs/connect.md, "Kopien eines Projekts"). It goes to one model, however
   // many are chosen beside the field: several would only make copies again.
   const bringing = new Set();
-  async function bringOver(name, turnId) {
+  async function bringOver(question, turnId) {
     const chatId = registry.getSelectedConversationIdentity()?.chatId;
     const busy = () => {
       const context = registry.visible();
@@ -1821,7 +1837,7 @@
       const basis = registry.getSelectedConversationBasis();
       if (busy() || taking.has(basis?.turnId) || !basis?.chatId || basis.chatId !== chatId || basis.continuationUnavailable) return;
       await send(null, { retry: {
-        question: App.t("Bring the changes from {name}’s answer into the project.", { name }), basis, chatId, bookmarkId: basis.bookmarkId, alone: true,
+        question, basis, chatId, bookmarkId: basis.bookmarkId, alone: true,
         fileIds: [], attachmentMeta: [], googleSelection: null, googleDataConsent: App.agentGoogle?.consent?.() === true,
       } });
     } finally { bringing.delete(chatId); }
@@ -1934,7 +1950,7 @@
     const agent = selectedMode() === 'agent';
     const running = registry.isExecuting(registry.visible()?.runId);
     // Nothing stands in a guest's way: Send asks for the login (composer-invite.js).
-    const blocker = running || guest() ? null : agent ? sendBlocker() || waitNotice() || approvalNotice() : expectingAgent() ? accessBlocker() : null;
+    const blocker = running || guest() ? null : agent ? sendBlocker() || waitNotice() || App.connectAccess?.offer?.() || approvalNotice() : expectingAgent() ? accessBlocker() : null;
     const notice = document.getElementById('agentComposerNotice');
     const message = document.getElementById('agentComposerMessage');
     const action = document.getElementById('agentComposerAction');
@@ -1948,12 +1964,19 @@
     if (notice) {
       notice.hidden = !blocker || quiet;
       notice.toggleAttribute('data-in-field', Boolean(blocker?.field));
+      notice.toggleAttribute('data-two', Boolean(blocker?.also));
     }
     if (message && message.textContent !== window.App.t(blocker?.message || '')) message.textContent = blocker?.message || '';
     if (action) {
       action.hidden = !blocker?.action;
       action.textContent = blocker?.label || '';
       action.dataset.action = blocker?.action || '';
+    }
+    const also = document.getElementById('agentComposerAlso');
+    if (also) {
+      also.hidden = !blocker?.also;
+      also.textContent = blocker?.also?.label || '';
+      also.dataset.action = blocker?.also?.action || '';
     }
     const input = document.getElementById('questionInput');
     if (!input) return;
@@ -4409,7 +4432,7 @@
     // Its files are there already, or not one of them is known to be.
     const fileIds = context.metadata.fileIds || [], stored = fileIds.length > 0;
     if (!(await App.connectOutbox?.put(chatId, { id: context.requestIdentity, text: context.question, files, model_id, reasoning_effort: reasoning_effort || "default",
-      project: context.config.planProject, timezone: deviceTimezone(), tried: context.metadata.requestSent === true,
+      project: context.config.planProject, ...(context.config.ownCopy ? { own_copy: true } : {}), timezone: deviceTimezone(), tried: context.metadata.requestSent === true,
       ...(stored ? { fileIds, meta: context.attachmentMeta } : {}) }))) return false;
     if (!registry.isAuthCurrent(context)) return true;
     // The row over the field has the message now, so the thread is the saved one.
@@ -4426,6 +4449,8 @@
     return true;
   }
   let putAside = false;
+  // Sends the message that waits for the answer at the field (connect-access.js offer).
+  let held = null;
   function emptyField(input) {
     App.clearQuestionDraft?.();
     if (input) { input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })); }
@@ -4495,7 +4520,8 @@
       if (App.attachments?.isImporting?.() || putAside) return;
       putAside = true;
       const stored = await App.connectOutbox.put(home, { text: question, files: window.getAttachmentsPayload?.() || [], model_id: own.model_id,
-        reasoning_effort: settings.reasoning_effort || "default", project: App.connectAccess?.known(own.device_id, home), timezone: deviceTimezone() })
+        reasoning_effort: settings.reasoning_effort || "default", project: App.connectAccess?.known(own.device_id, home),
+        ...(App.connectAccess?.ownCopy(own.device_id, home, App.connectAccess.known(own.device_id, home), false) ? { own_copy: true } : {}), timezone: deviceTimezone() })
         .finally(() => { putAside = false; });
       if (stored && asked() === clicked) emptyField(input);
       if (!stored) App.showPopup?.("This message can’t wait for your computer. It stays in the field.");
@@ -4504,6 +4530,14 @@
     // What the AI may touch there, as it stands beside the model now.
     const planProject = own ? await App.connectAccess?.forMessage(own.device_id, home || "") : undefined;
     if (asked() !== clicked) return;
+    // Another chat is at work there: whether this one gets a copy is asked at the field, and nothing goes out yet.
+    const ownCopy = planProject && !retry?.resume && !retry?.alone
+      ? App.connectAccess.ownCopy(own.device_id, home || "", planProject, !several.length && following?.text !== draft) : false;
+    if (ownCopy === null) {
+      held = () => send(null, { retry });
+      syncComposer();
+      return;
+    }
     if (fits) {
       replaceTurn(basis.chatId, App.connectSeveral.taken(basis.currentTurn, fits));
       basis = { ...basis, currentTurn: App.connectSeveral.taken(basis.currentTurn, fits) };
@@ -4551,7 +4585,7 @@
             mcpServers,
             googleSelection: own ? null : retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
             googleDataConsent: !own && (retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true),
-            temporary, projectId, ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}),
+            temporary, projectId, ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}), ...(ownCopy ? { ownCopy } : {}),
             ...(several.length ? { several: several.map(entry => ({ model_id: entry.model_id, label: entry.label,
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
@@ -4663,6 +4697,7 @@
         ...(retry?.resume && planRun(context) ? { resume: true, turn: retry.basis?.turnId } : {}),
         ...(context.config.projectId ? { project_id: context.config.projectId } : {}),
         ...(context.config.planProject ? { project: context.config.planProject } : {}),
+        ...(context.config.ownCopy ? { own_copy: true } : {}),
         // Who checks this message's work: what the composer showed (Settings >
         // Agent); nobody without a chosen reviewer ("No cross-check").
         reviewers: Object.keys(context.config.comparisonModels).length ? App.words.reviewerSetting() : "off",
@@ -4816,7 +4851,7 @@
       control?.addEventListener("change", changeSelection, true);
     }
     document.getElementById("agentModelsRetry")?.addEventListener("click", () => { catalogStatus = "idle"; render(); });
-    document.getElementById('agentComposerAction')?.addEventListener('click', event => {
+    for (const id of ['agentComposerAction', 'agentComposerAlso']) document.getElementById(id)?.addEventListener('click', event => {
       // The shared picker's outside-click handler must not close this shortcut's menu.
       event.stopPropagation();
       runNoticeAction(event.currentTarget.dataset.action);

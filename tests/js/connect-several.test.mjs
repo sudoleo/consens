@@ -20,7 +20,7 @@ function boot() {
     body: '<div class="agent-answer"><div id="first"></div></div><div class="agent-answer"><div id="second"></div></div>',
     before(win) {
       win.App = {
-        t: (text) => text, projectChanges: { follow }, agentChat: { bringOver: vi.fn() }, connectHelpers: { read: (helpers) => helpers },
+        t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]), projectChanges: { follow }, agentChat: { bringOver: vi.fn() }, connectHelpers: { read: (helpers) => helpers },
         connect: { chat: (id) => (id === CHAT ? { device: MAC, chat: "c".repeat(32) } : null), chatId: (device, id) => `pc_${device}_${id}` },
       };
     },
@@ -42,7 +42,7 @@ describe("App.connectSeveral.missing", () => {
     expect(follow).toHaveBeenCalledTimes(1);
     expect(follow.mock.calls[0][1].chat).toBe(`pc_${MAC}_${TAKEN}`);
     follow.mock.calls[0][1].bring();
-    expect(window.App.agentChat.bringOver).toHaveBeenCalledWith("Opus", "one");
+    expect(window.App.agentChat.bringOver).toHaveBeenCalledWith("Bring the changes from Opus’s answer into the project.", "one");
   });
 
   it("looks again after a later answer of the same chat, and when the computer could not be asked", async () => {
@@ -87,5 +87,36 @@ describe("App.connectSeveral.missing", () => {
     missing(first, chosen());
     missing(first, null);
     expect(shown()).toBe(0);
+  });
+
+  it("shows what a chat with a copy of its own has, under its newest answer alone", async () => {
+    const { window, first, second, missing, shown } = boot();
+    const copy = vi.fn(async (host) => { host._changes = { count: 2 }; });
+    Object.assign(window.App, { connectCopy: { follow: copy } });
+    window.App.connect.project = () => ({ copy: true });
+    const answer = (second) => later(second, { agent_settings: {} });
+    missing(second, answer(5));
+    missing(first, answer(2));
+    await settled();
+    expect(shown()).toBe(1);
+    expect(second.nextElementSibling.className).toBe("several-missing");
+    expect(copy.mock.calls.map(([, { answer: chat, own, turn }]) => [chat, own, turn])).toEqual([[CHAT, true, "later-5"]]);
+    expect(window.App.connectSeveral.waiting(CHAT)).toMatchObject([{ own: true, answer: CHAT, files: 2 }]);
+    copy.mock.calls[0][1].bring();
+    expect(window.App.agentChat.bringOver).toHaveBeenCalledWith("Combine the changes with those made in the project.", "later-5");
+    // Discarded, the next look at the chat takes the list away.
+    window.App.connect.project = () => ({});
+    missing(second, answer(5));
+    expect(shown()).toBe(0);
+  });
+
+  it("lets the computer bring over what was taken where it can", async () => {
+    const { window, first, follow, missing } = boot();
+    const copy = vi.fn(async () => {});
+    window.App.connectCopy = { follow: copy };
+    window.App.connect.devices = () => [{ id: MAC, copies: true }];
+    missing(first, chosen());
+    await settled();
+    expect([copy.mock.calls.length, follow.mock.calls.length]).toEqual([1, 0]);
   });
 });

@@ -32,6 +32,7 @@ import { News } from "./news.mjs";
 import { Tasks, gistOf, helping, saidIn, stepOf } from "./tasks.mjs";
 import { Toolbox } from "./toolbox.mjs";
 import { keptFiles } from "./text.mjs";
+import { Undo, overlap } from "./undo.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
 /** Running and in line together. */
@@ -59,6 +60,8 @@ const LAST_WORDS = 2000;
 /** The list searches in it and shows its beginning; the turn holds the whole question. */
 const LISTED_QUESTION = 500;
 
+/** Steps that write nowhere, or say where. After any other one nobody can tell what an answer did. */
+const NAMED_WORK = new Set(["vm_write_file", "vm_edit_file", "vm_read_file", "vm_view_image", "vm_share_file", "web_search", "read_source", "delegate"]);
 /** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 
@@ -79,6 +82,7 @@ export class Runs {
     this.news = new News({ store, running: this.running, send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
     this.kept = new Kept({ store, projects: this.projects, changes, log });
+    this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), log });
     this.helpers = new Helpers(this, { offers, limited, label });
     /** Others put their tools in here as well (app.mjs). */
     this.toolbox = new Toolbox([this.helpers], { log });
@@ -134,6 +138,32 @@ export class Runs {
     return this.access.intact({ path: folder }) ? folder : "";
   }
 
+  /** Where a chat works: its project as long as that is still allowed, else its own folder. "" when there is none within reach. */
+  placeOf(id) {
+    const chat = this.store.get(id);
+    // A helper, or one of several answers, has the rights of the chat it belongs to. Nobody opens its folder from the page.
+    if (!chat || chat.parent) return "";
+    const { access, id: folder } = publicProject(chat);
+    if (access === "own" || !folder) return this.made(chat.folder) ? chat.folder : "";
+    const place = this.access.still({ access, id: folder }) ? this.access.path(folder) : "";
+    if (!place || !this.access.usable({ path: place })) return "";
+    return chat.twin ? (this.projects.there(id) ? chat.twin.folder : "") : place;
+  }
+
+  /** Whether this program may write there on the person's click: where the chat works, and in the project that its copy, or the one an answer of it was given in, was made of. */
+  mayWrite(id, folder) {
+    const chat = this.store.get(id);
+    if (!chat) return false;
+    return folder === this.placeOf(id) || ((chat.twin || chat.copy) && this.projects.reached(id) && folder === this.projects.project(id)) || (Boolean(chat.twin) && folder === this.projectOf(chat));
+  }
+
+  /** The chat whose answer works in this folder, above or below it right now, or null. */
+  atWork(folder) {
+    const run = this.active.find((one) => overlap(one.folder, folder));
+    const { id, title = "", temporary } = (run && this.owner(run.chat)) || {};
+    return run ? { chat: id, title: temporary ? "" : title } : null;
+  }
+
   /** The chat's answer and whatever else runs for it. */
   of(chatId) {
     return [...this.running.values()].filter((run) => run.chat === chatId);
@@ -166,6 +196,8 @@ export class Runs {
         this.log("pick_failed", { chat: chat.id, error: error.code || error.name });
       }
     }
+    this.undo.recover();
+    this.projects.recover(this.undo);
   }
 
   /** null, or the code of the reason why nothing can start now. `key`: a review's place in `running` (review.mjs). */
@@ -179,7 +211,7 @@ export class Runs {
   }
 
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null }) {
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
@@ -199,7 +231,7 @@ export class Runs {
     const position = chat.turn_count + 1;
     const settings = {
       model_id: modelId, model, label, reasoning_effort: effortId, file_ids: files.map((file) => file.id),
-      selection: { model_id: modelId, reasoning_effort: effortId }, project: publicProject({ keyed: proofs, project }), ...(chat.temporary ? { temporary: true } : {}),
+      selection: { model_id: modelId, reasoning_effort: effortId }, project: publicProject({ ...chat, ...(apart ? { apart } : {}), keyed: proofs, project }), ...(chat.temporary ? { temporary: true } : {}),
       ...(several ? { several: several.map((one) => ({ model_id: one.modelId, label: one.label, reasoning_effort: one.effortId })) } : {}),
       // The page that sees this answer end has consens check it.
       ...(check?.source === "consens" && !several ? { check: "consens" } : {}),
@@ -217,7 +249,7 @@ export class Runs {
     };
     this.store.saveTurn(turn);
     chat = {
-      ...chat, archived_at: null, ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
+      ...chat, archived_at: null, ...(apart ? { apart: true } : {}), ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
       model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider, unseen: null,
     };
     this.store.save(chat);
@@ -357,15 +389,20 @@ export class Runs {
       const { turn, place, parent } = run;
       // It may have waited in line, and another folder can stand there by now.
       this.intact(run);
+      const refused = parent ? "" : await this.parted(run);
+      if (refused || run.stopping || run.over) return this.end(run, { k: "failed", code: run.stopping || refused || "interrupted" });
       // A helper works where the answer does that it helps now, also when it began in one before.
       const folder = run.side ? privateDir(this.store.path(run.chat, "desk")) : parent && !parent.one.own ? parent.run.folder : this.folder(run.chat);
       // The empty one of a question on the side holds nothing that could be lost or changed.
       run.folder = run.side ? "" : folder;
       run.lies = folder === place.path ? run.at : identityOf(folder);
       this.intact(run);
+      if (run.folder) await this.undo.quiet(run.folder);
       run.missing = await this.missing(run);
       run.reads = run.missing?.folders || [];
       if (run.missing && !parent) await this.kept.before(run.chat, turn, run.missing);
+      run.clashes = parent || run.side ? null : await this.projects.clashes(run.chat).catch((error) => { this.log("compare_failed", { chat: run.chat, error: error.code || error.name }); return null; });
+      if (run.clashes) run.reads = [...run.reads, run.clashes.folder];
       if (run.stopping || run.over) return this.end(run, { k: "failed", code: run.stopping || "interrupted" });
       this.intact(run);
       let result = await this.ask(run, folder);
@@ -397,11 +434,26 @@ export class Runs {
       if (run.before && this.stands(run)) this.collect(run, folder, run.before);
       await this.compared(run);
       if (run.missing && !parent) await this.projects.arrived(run.missing, result.k === "done" && !run.stopping ? this.worked(run) : null).catch((error) => this.log("compare_failed", { chat: run.chat, error: error.code || error.name }));
+      if (run.clashes && result.k === "done" && !run.stopping) await this.projects.merged(run.chat, turn.id, run.clashes, this.worked(run)).catch((error) => this.log("compare_failed", { chat: run.chat, error: error.code || error.name }));
       return this.end(run, run.stopping ? { ...result, k: "failed", code: run.stopping } : result);
     } finally {
       clearInterval(saving);
       run.release();
     }
+  }
+
+  /** Makes the copy this chat is to work in, if it has none yet (projects.mjs). Resolves to why there is none, or to "". */
+  async parted(run) {
+    const { apart, twin } = this.store.get(run.chat);
+    if (!apart || twin || run.side || !run.place.path) return "";
+    // Until everything is copied nobody may put the project back to how it was.
+    run.folder = run.place.path;
+    await this.undo.quiet(run.folder);
+    const made = this.projects.part(run.chat, () => Boolean(run.stopping || run.over));
+    const code = await Promise.race([made, run.halted.then(() => "cancelled")]);
+    run.folder = "";
+    if (!code) this.closeWarm(run.chat);
+    return code;
   }
 
   /** What the answer changed in its folder, for the turn. */
@@ -413,15 +465,28 @@ export class Runs {
     } catch (error) {
       this.log("compare_failed", { chat: run.chat, error: error.code || error.name });
     }
-    const changes = await this.changes.finish(run.changing, edited);
+    const changes = await this.changes.finish(run.changing, edited, this.shared(run));
     if (changes) run.turn.changes = changes;
+  }
+
+  /**
+   * What of the changes in the folder cannot be this answer's: the files other
+   * answers there edited meanwhile, as seen from this one's folder, and then
+   * everything it is not known to have edited itself. null while it was alone
+   * and used commands, which name no file.
+   */
+  shared(run) {
+    const others = [...run.others || []];
+    const steps = this.stepsOf(run.turn);
+    if (!others.length && steps.some(({ name }) => !NAMED_WORK.has(name))) return null;
+    return new Set(others.flatMap((other) => [...this.edited(other)].map((name) => path.relative(run.folder, path.resolve(other.folder, name)))));
   }
 
   /** The copy, a place in the queue, a sign-in and a person who is asked all take time. Afterwards the folder or one it may read can be another one, and the right to it or the device gone. */
   intact(run) {
     const { reading = [] } = run;
     if (!this.rightful(run)) throw Object.assign(new Error("access"), { code: "cancelled" });
-    if (!this.stands(run) || !reading.every((dir) => this.made(dir))) throw Object.assign(new Error("folder"), { code: "folder_gone" });
+    if (!this.stands(run) || !reading.every((dir) => this.reads(run, dir))) throw Object.assign(new Error("folder"), { code: "folder_gone" });
   }
 
   /** The folder a run works in is still the one it began in. `at` is which one the person chose, `lies` the one the work is done in: that can be a copy of it. */
@@ -545,17 +610,23 @@ export class Runs {
    * only a folder this program made for one of its chats counts, never the one
    * they all lie in.
    */
-  readable({ chat, place, reads }) {
-    if (!reads.every((dir) => this.made(dir))) throw Object.assign(new Error("reads"), { code: "folder_gone" });
+  readable(run) {
+    const { chat, place, reads } = run;
+    if (!reads.every((dir) => this.reads(run, dir))) throw Object.assign(new Error("reads"), { code: "folder_gone" });
     const { folder } = this.owner(chat);
     return [...new Set([...(place.path && this.made(folder) ? [folder] : []), ...reads])];
   }
+
+  /** One this program made, or the project itself for a chat that works in a copy of it: the person let the chat into that. */
+  reads({ chat, place }, dir) { return dir === place.path && this.owner(chat).twin ? this.access.intact(place) : this.made(dir); }
 
   /**
    * Whether this is still the very folder this program made for one of its
    * chats. Helpers share that of their chat.
    */
   made(folder) {
+    const apart = folder && [...this.store.chats.values()].find(({ twin }) => twin?.folder === folder);
+    if (apart) return openWorkspace(this.files, folder, apart.twin.at);
     const chats = folder ? [...this.store.chats.values()].filter((other) => other.folder === folder) : [];
     const chat = chats.find((other) => other.folder_at) || chats.find((other) => !other.parent);
     return Boolean(chat) && (chat.folder_at ? openWorkspace(this.files, folder, chat.folder_at) : this.prove(chat));
@@ -616,6 +687,11 @@ export class Runs {
       run.looked = true;
       // Whoever helps an answer or works in a copy has no list of its own: what the one changed stands with the answer, the other's stays in the copy.
       if (!run.parent && !chat.copy) run.changing = this.changes?.begin({ chat: run.chat, turn: run.turn.id, folder });
+      for (const other of this.active) {
+        if (other === run || !overlap(other.folder, folder) || [run, run.parent?.run].includes(other.parent?.run || other)) continue;
+        (run.others ||= new Set()).add(other);
+        (other.others ||= new Set()).add(run);
+      }
       // What a helper leaves in the folder comes with the answer it helps: with several at work nobody could tell whose it is.
       // In a project the person sees what changed there and not files to download.
       run.before = (run.parent && !run.parent.one.own) || theirs ? null : snapshot(folder);
@@ -655,10 +731,14 @@ export class Runs {
   }
 
   /** The files the answer and its helpers say they edited. */
-  edited({ chat, turn }) {
-    const helpers = this.store.children(chat).filter(({ parent }) => parent.turn === turn.id).map(({ id, turn_count: last }) => this.store.shown(() => this.store.turn(id, last)));
-    const steps = [turn, ...helpers].flatMap((one) => one?.agent_activity || []).filter(({ status }) => status === "succeeded");
-    return new Set(steps.filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
+  edited({ turn }) {
+    return new Set(this.stepsOf(turn).filter(({ status }) => status === "succeeded").filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
+  }
+
+  /** What an answer and its helpers did. */
+  stepsOf(turn) {
+    const helpers = this.store.children(turn.chat_id).filter(({ parent }) => parent.turn === turn.id).map(({ id, turn_count: last }) => this.store.shown(() => this.store.turn(id, last)));
+    return [turn, ...helpers].flatMap((one) => one?.agent_activity || []).filter(({ name }) => name);
   }
 
   /** Where the bytes of a question's file are: with the chat the person asked in. */
@@ -675,6 +755,7 @@ export class Runs {
   folder(chatId) {
     const chat = this.store.get(chatId);
     const project = !chat.copy && this.projects.where(chat);
+    if (project && chat.twin && !this.projects.there(chatId)) throw Object.assign(new Error("folder"), { code: "folder_gone" });
     if (project) return project;
     if (chat.folder && (chat.copy ? this.projects.there(chatId) : this.made(chat.folder))) return chat.folder;
     if (chat.parent || chat.copy) throw new Error("folder");
@@ -791,7 +872,7 @@ export class Runs {
         chat: chatId, workspace: folder, reads, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
         instructions: instructions({
           profile, commands, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
-          helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), copy: Boolean(chat.copy),
+          helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), copy: chat.copy ? "answer" : (run.parent ? this.owner(chatId) : chat).twin && place.path ? "chat" : "",
           reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider, browser: Boolean(door && this.looks?.there),
         }),
       };
@@ -837,7 +918,9 @@ export class Runs {
     const asked = own.length ? `${turn.question}\n\n[Attached files in ${where}: ${own.map((file) => file.placed).join(", ")}]` : turn.question;
     const last = turn.position > 1 && !words && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
     const question = [followUp(last, (known?.seen || 0) >= turn.position - 1), asked].filter(Boolean).join("\n\n");
-    const notes = `${namedNote(run.named)}${picturesNote(run.images)}${run.missing ? `\n\n${run.missing.note}` : ""}`;
+    const undone = words ? "" : this.undo.news(chatId, known?.seen || 0);
+    const moved = words || run.side || run.parent ? "" : this.projects.news(chatId, known);
+    const notes = `${namedNote(run.named)}${picturesNote(run.images)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     const carried = new Map([...missed.flatMap((one) => one.attachments || []), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));

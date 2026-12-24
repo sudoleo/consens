@@ -8,6 +8,7 @@
  *   huge    writes film.bin, too large to download
  *   carry   brings what a chosen answer changed into the project, as far as its question names it
  *   save {"path": "text"}  writes these files and removes those with null
+ *   write {…}, run {…}  the same, once as an agent edits files, once with a command
  *   bring own words  puts "both" into a.txt, the way an agent edits
  *   use [["tool", {…}]…]  uses the helper tools one after the other and reads notes in between
  *   After a pause it waits for the helpers it is told of.
@@ -80,8 +81,9 @@ export class FakeSession {
     }
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
-    const [question, missing = ""] = text.split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
-    const hands = /^(?:delegate|use|save) /.test(question);
+    const [question, missing = ""] = text.replace(/\n\n<((?:taken_back|copy_discarded|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, "").split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
+    const [, saves] = /^(save|write|run) \{/.exec(question) || [];
+    const hands = saves || /^(?:delegate|use) /.test(question);
     // A reviewer goes by the question alone: the log of the work has words like these as well.
     const about = this.options.review && !this.options.side && text.startsWith("{") ? JSON.parse(text).question ?? "" : question.split("\n\n[Named with @: the person")[0];
     const wants = (word) => !hands && about.includes(word);
@@ -175,12 +177,14 @@ export class FakeSession {
         say(` [${note.text}]`);
       }
     };
-    if (question.startsWith("save ")) {
-      for (const [name, content] of Object.entries(JSON.parse(question.slice(5)))) {
+    if (saves) {
+      if (saves === "run") tool({ name: "command", state: "succeeded", command: "make files", output: "", exit_code: 0 });
+      for (const [name, content] of Object.entries(JSON.parse(question.slice(saves.length + 1)))) {
         const file = path.join(this.options.workspace, name);
         fs.mkdirSync(path.dirname(file), { recursive: true });
         if (content === null) fs.rmSync(file);
         else fs.writeFileSync(file, content);
+        if (saves === "write") emit({ k: "tool", id: `write-${name}`, name: "write", state: "succeeded", path: name });
       }
     }
     if (wants("carry")) {
@@ -200,7 +204,7 @@ export class FakeSession {
       const { message } = await callTool(this.options.tools, "tools/call", { name: "wait_for_helpers", arguments: {} });
       say(`${message.result.content.map((part) => part.text).join("\n--\n")}\n`);
     }
-    if (hands && !question.startsWith("save ")) {
+    if (hands && !saves) {
       this.leaving = new AbortController();
       const list = JSON.parse(question.slice(question.indexOf(" ")).split(/\n\n\[(?:Named with @|Attached files in )/)[0]);
       try {

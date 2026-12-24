@@ -335,9 +335,10 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, projects?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, projects?: 1, undo?: 1, copies?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
-  [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte))
+  [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
+  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -608,7 +609,8 @@ unberührt und darf dabei arbeiten.
   Eingeschaltete Skills und Werkzeuge hat der neue Chat mit `all` wie jeder andere, und wer
   eines ausschaltet, beendet auch hier die Antwort, die es nutzt.
 - **Dateien werden nicht zurückgedreht.** Im Projektordner arbeiten beide Chats an denselben
-  Dateien, so wie sie jetzt sind. Aus dem eigenen Ordner des Chats (`own`) bekommt
+  Dateien, so wie sie jetzt sind; hat das Original eine [eigene Kopie](#ein-chat-in-eigener-kopie),
+  bekommt der neue eine frische. Aus dem eigenen Ordner des Chats (`own`) bekommt
   der neue eine Kopie des heutigen Stands.
 - Anhänge und Ergebnisse werden kopiert und überleben das Löschen des Originals. Bricht das Kopieren
   ab, verschwindet der halbe Chat, nach einem Absturz beim nächsten Start.
@@ -886,10 +888,14 @@ Nutzers](#an-echten-projekten-arbeiten) arbeitet (`Runs.projectOf`). Auf `own` u
 gewählten Ordner teilen sich Helfer den Ordner des Chats, mehrere Modelle bekommen davon je
 eine Kopie.
 
-**Dieses Programm schreibt nie ins Projekt des Nutzers.** Das tut nur das Programm des
-Anbieters, mit den Rechten des Chats und den Rückfragen, die dazugehören.
+**Von selbst schreibt dieses Programm nie ins Projekt des Nutzers.** Das tut nur das Programm des
+Anbieters, mit den Rechten des Chats und den Rückfragen, die dazugehören. Die Ausnahmen sind zwei
+Klicks des Nutzers, mit der Unterschrift eines freigegebenen Geräts:
+[„Zurücknehmen“](#zurücknehmen) und [„Ins Projekt übernehmen“](#ein-chat-in-eigener-kopie). Beide
+schreiben auf demselben Weg.
 
-- **Der Chat und seine Helfer arbeiten direkt im Projekt**, alle im selben Ordner. Ändern zwei
+- **Der Chat und seine Helfer arbeiten direkt im Projekt**, alle im selben Ordner, solange der Nutzer
+  für den Chat keine [eigene Kopie](#ein-chat-in-eigener-kopie) wählt. Ändern zwei
   zugleich dieselbe Datei, kann einer den anderen überschreiben; das steht als Tatsache in der
   Beschreibung von `delegate`. Was sie ändern, gehört zur Antwort, der sie helfen.
 - **Mehrere Modelle mit derselben Frage bekommen je eine Kopie** (`connect/projects.mjs`,
@@ -907,9 +913,11 @@ Anbieters, mit den Rechten des Chats und den Rückfragen, die dazugehören.
 die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
 
 - Unter der Antwort stehen die fehlenden Dateien mit „Ins Projekt übernehmen“
-  (`connect-several.js missing`). Der Knopf schickt eine gewöhnliche, sichtbare Nachricht an den
-  Chat, immer an ein einzelnes Modell; es gibt dafür weder ein Feld noch eine Route. Der Nutzer
-  kann es genauso gut selbst schreiben.
+  (`connect-several.js missing`). Was klar ist, schreibt das Programm auf diesen Klick selbst
+  (`…/copy/take` am Chat der gewählten Antwort, wie bei einer
+  [eigenen Kopie](#ein-chat-in-eigener-kopie)). Für das Übrige, und für alles bei einem Programm ohne
+  `copies`, schickt der Knopf eine gewöhnliche, sichtbare Nachricht an den Chat, immer an ein
+  einzelnes Modell. Der Nutzer kann sie genauso gut selbst schreiben.
 - Zu **jeder** Nachricht des Chats legt das Programm dem Modell bei, was fehlt
   (`Projects.missing`): die Dateien (200 mit Namen), die Zeilen dazu bis 40.000 Zeichen und den
   Ordner der Kopie. Der Rahmen heißt jedes Mal anders (`<not_in_the_project_yet_…>`), und
@@ -975,7 +983,10 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
   auch solange sie entsteht: Ein Ordner, der an ihre Stelle kam, wird weder gelesen noch geändert
   noch gelöscht.
 - Womit die Kopie begann (`base`), ändert sich nie. Was das Projekt seither bekam, steht daneben
-  (`handled` in `copy.json`), in einem Schreibvorgang.
+  (`handled` in `copy.json`), in einem Schreibvorgang. Was übernommen wurde, ist ein neuer
+  gemeinsamer Stand und liegt als eigene Schicht darüber (`layers`, je Datei an- und ausschaltbar),
+  denn der Chat arbeitet in seiner Kopie weiter. Ob beim Löschen etwas verloren ginge
+  (`needless`), fragt die Schichten nicht.
 
 **Rechte und Ende:**
 
@@ -997,9 +1008,78 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
   unter der Antwort. Ein „immer“ gilt nur in diesem Chat, weder im Chat, dem er hilft, noch bei
   anderen Helfern. Während er wartet, gibt er seinen Platz ab.
 
+### Ein Chat in eigener Kopie
+
+Zwei Chats im selben Ordner können einander überschreiben. Auf Wunsch arbeitet ein Chat deshalb in
+einer Kopie, die ihm allein gehört (`connect/projects.mjs`, dieselben Kopien wie oben).
+
+**Beginnen.** `POST /agent` mit `own_copy: true`. Das gilt ab dieser Nachricht für den ganzen Chat, seine
+Helfer und [mehrere Modelle](#mehrere-modelle-zugleich), die von dieser Kopie ausgehen; noch einmal
+gesendet ändert es nichts. Kopiert wird vor der Antwort, der Chat trägt solange `apart`, danach `twin`.
+`project` hat dann `copy: true`. Der eigene Ordner des Chats bleibt der Platz für Anhänge.
+- 422 ohne Projekt. 409 `copies_full` (12 Chats mit eigener Kopie) und `disk_full` (unter 1 GB frei) vor
+  der Frage; `copy_large` (über 40.000 Dateien), `disk_full` oder `folder_gone` als Ende der Antwort,
+  wenn es sich erst beim Kopieren zeigt. Dann ist nichts übrig, und der Chat steht wieder ohne
+  Kopie da: Nichts weicht still ins Projekt aus.
+- In `GET /tasks` trägt eine laufende Aufgabe, die im Projekt selbst arbeitet, `works_in: <Ordner>`. Daran
+  erkennt die Seite, dass dort schon jemand arbeitet, und bietet die Kopie an.
+- Ein abgezweigter Chat bekommt mit seiner nächsten Frage eine neue Kopie vom heutigen Projekt, und das
+  Modell erfährt es.
+
+**Übernehmen.** `POST /agent/chats/{chat}/copy/take {paths?}` → `{files: [{path, done, why?}]}`, am Chat mit
+eigener Kopie oder an dem einer gewählten Antwort. Ohne Modell: Eine Datei, die im Projekt noch so
+dasteht wie beim Kopieren, wird geschrieben, ebenso eine, in der sich beide Änderungen sauber
+zusammenführen lassen.
+- Übernehmen ist ein umgekehrtes [Zurücknehmen](#zurücknehmen): Beide Fassungen werden als etwas
+  aufgeschrieben, das schon zurückgenommen ist, und dann wiederhergestellt. So gelten Unterschrift,
+  Prüfung im letzten Moment, `folder_busy` und das Verhalten nach einem harten Ende genauso. Gesperrt
+  ist es, solange im Projekt oder in der Kopie eine Antwort arbeitet.
+- `why`: die Gründe von dort, dazu `clash`, `guarded`, `unreadable` und `rest` (über 500 Dateien oder
+  200 MB auf einen Klick; der nächste macht weiter).
+- `…/copy/back {take}` nimmt die letzte Übernahme zurück, danach die davor, höchstens zehn. Eine andere als
+  die letzte: 404 `undo_gone`. Jeder Klick wartet auf den davor.
+- **An derselben Stelle geändert:** Zu jeder Nachricht hört das Modell des Chats, welche Dateien das
+  betrifft, und darf für diese Antwort das Projekt lesen, nicht beschreiben (`Projects.clashes`). Es führt
+  beide in der Kopie zusammen. Für eine Datei, an der es nachweislich gearbeitet hat, gilt danach die
+  Fassung des Projekts von eben als bekannt (`merged`), und sie lässt sich übernehmen wie jede andere.
+  Fehlt darin etwas, was das Projekt hat, trägt sie `replaces: true`, und die Seite sagt es vorher.
+  Ändert sich das Projekt dort noch einmal, ist es wieder ein `clash`.
+
+**Git.** Ein Commit in der Kopie bleibt in der Kopie; `…/changes` zählt sie (`commits`), und das Modell weiß es.
+Übernommen werden Dateien, nie Commits. Ein `git worktree` legt das Programm nie an: Es schriebe in das
+Repository des Nutzers.
+
+**Verwerfen.** `POST …/copy/drop {sure?}` → `{project}`. Geht mit der Kopie etwas verloren, erst 409
+`copy_unsaved` mit `{files, git}` (Zahl der Dateien, neuer Stand in einem Repository), und nichts
+geschieht ohne `sure: true`. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
+den Dateien, die weg sind. Von selbst löscht das Programm eine solche Kopie nie.
+
+**Auf der Seite.** Gefragt wird nur, wenn beim Senden ein anderer Chat im selben Projekt arbeitet
+(`connect-access.js ownCopy`): Die Nachricht bleibt im Feld, darüber stehen der Titel des anderen Chats und
+zwei Wege, „In eigener Kopie“ und „Direkt im Projekt“. Der Klick schickt ab, was dann im Feld steht.
+- Die Antwort gilt für den Chat. „Direkt im Projekt“ merkt sich der Browser für 50 Chats
+  (`consensio.planDirect.v1`). Der Wunsch nach einer Kopie bleibt, bis der Rechner sie angelegt hat; eine
+  abgelehnte erste Nachricht gibt ihn an den nächsten neuen Chat weiter.
+- Nicht gefragt wird bei Nachrichten, die von selbst hinausgehen, und bei Fragen an mehrere Modelle.
+- Für einen neuen Chat, oder einen, der noch im Projekt arbeitet, steht „In eigener Kopie“ auch als Schalter
+  unter „Zugriff“ › „Deine Ordner“.
+- Am Eingabefeld steht dann „website · Kopie“, wo der Name keinen Platz hat das Zeichen für Kopie
+  (am Handy im geöffneten Feld). Die Leiste sagt
+  „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
+- Unter der neuesten Antwort steht zugeklappt, was dem Projekt noch fehlt, mit „Ins Projekt übernehmen“, „Kopie
+  verwerfen“ und der Zahl der Commits. Offen stehen nur Dateien, die man vorher ansehen sollte (`open`,
+  `replaces`). Nach dem Übernehmen gibt es „Übernahme zurücknehmen“ (`connect-copy.js`).
+- Bleibt nur, was sich überschneidet, heißt der Knopf „Von der KI zusammenführen lassen“ und schickt eine
+  sichtbare Nachricht. Das geschieht nie von selbst.
+- Ohne `copies` im `hello` des Programms bietet die Seite nichts davon an.
+- Ein temporärer Chat hat den Eintrag „Kopie verwerfen“ in der Leiste nicht; seine Kopie geht mit ihm.
+
+**Rechte.** Wie das Projekt, nie mehr: Ist der Ordner entzogen, verschoben oder ein anderer, arbeitet auch in
+der Kopie niemand mehr, und nichts wird übernommen.
+
 | | |
 |---|---|
-| `GET /agent/chats/{chat}/changes` | `{files: [{path, kind: added\|changed\|deleted, added, removed, lines, open?: clash\|guarded\|unreadable, clash?, seen}], left}` |
+| `GET /agent/chats/{chat}/changes` | `{files: [{path, kind: added\|changed\|deleted, added, removed, lines, open?: clash\|guarded\|unreadable, clash?, replaces?, seen}], left, taken?: {id, files: [{path, kind}]}, own?: true, commits?}` |
 | `POST …/changes/look` `{path}` | `{path, kind, lines: [[" "\|"+"\|"-"\|"@", text]], from, cut, seen}`, sonst 404 `change_unknown` |
 
 Beide lesen nur. Der Pfad steht im Körper und nicht in der Adresse, denn Adressen landen in
@@ -1585,9 +1665,12 @@ aufgehört hat, und umgekehrt.
 
 ## An echten Projekten arbeiten
 
-**Im Projekt des Nutzers schreibt, verschiebt und löscht consens nie selbst etwas.** Das tut nur
-das Programm des Anbieters, in den Grenzen unten. Deshalb kann consens Änderungen an Dateien
-auch nicht zurücknehmen. Git oder ein Backup kann es.
+**Im Projekt des Nutzers schreibt, verschiebt und löscht consens nie von selbst etwas.** Das tut nur
+das Programm des Anbieters, in den Grenzen unten. Auf einen Klick des Nutzers nimmt consens
+zurück, was eine Antwort an Dateien im Ordner des Chats geändert hat
+([Zurücknehmen](#zurücknehmen)), und bringt ins Projekt, was ein Chat in
+[eigener Kopie](#ein-chat-in-eigener-kopie) geändert hat. Was ein Befehl sonst getan hat, können nur Git oder ein Backup
+zurückholen.
 
 Ein Chat arbeitet auf einer von drei Stufen. Neue Chats beginnen mit der zuletzt
 gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt ist.
@@ -1857,7 +1940,7 @@ verschwindet, sobald die Seite nach ihm fragt oder das Konto den nächsten holt.
 `project: {id, name, access}` steht am Listeneintrag, in `bookmark_meta`, am `chat` und
 in `agent_settings` jedes Turns. `id` ist der Ordner aus der Liste oder leer, `name`
 sein Name. Bei `own` und bei `all` ohne Ordner arbeitet der Chat in seinem eigenen.
-Dazu `keyed: true`, wenn die nächste Nachricht in diesem Chat eine Unterschrift braucht,
+`copy: true`, wenn der Chat in [eigener Kopie](#ein-chat-in-eigener-kopie) arbeitet oder arbeiten soll. Dazu `keyed: true`, wenn die nächste Nachricht in diesem Chat eine Unterschrift braucht,
 auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/access` und bei
 409 `access_changed` und `project_fixed`. Es kommt vom Programm und gehört nicht in das `project` einer Anfrage.
 
@@ -2150,7 +2233,7 @@ Dateien erscheint: Das Bild bleibt auf dem Computer und geht mit dem Chat. `reas
 sich dort nichts geändert hat:
 
 ```
-{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"], ends?: true, replaced?: true, own?: "<32 hex>"}],
+{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"], ends?: true, replaced?: true, own?: "<32 hex>", undo?: true, back?: true}],
  more: 0, partial?: true}
 ```
 
@@ -2161,22 +2244,23 @@ der sich nur das geändert hat, steht mit 0 Zeilen da. `ends`: Nur die Zeilenend
 `replaced`: Was der Nutzer dort vor dieser Antwort geändert hatte, steht so nicht mehr in der Datei
 ([wann das geprüft wird](#kopien-eines-projekts)). Die Seite zeigt solche Dateien zuerst und gibt
 mit `own` seine ganze Fassung, auch wo der Unterschied gekürzt ist oder keine Zeilen hat.
+`undo`: Die Änderung lässt sich [zurücknehmen](#zurücknehmen), `back`: Das ist geschehen.
 Eine Verknüpfung steht als solche da, ohne Zeilen; wohin sie führt, sieht niemand nach.
 `partial`: Nicht jede Datei ließ sich ansehen, etwa weil es zu viele sind. Dann stehen auch die
 Dateien da, die die KI nach ihren Schritten bearbeitet hat, und die Seite sagt, dass etwas fehlen kann.
 
 **Die Liste zeigt, was sich im Ordner während der Antwort geändert hat**, gleich durch wen: auch,
-was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat. Sie ist nur zum Ansehen
-(`connect/changes.mjs`), im Ordner schreibt dabei niemand.
+was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat (`connect/changes.mjs`).
+Für die Liste schreibt niemand im Ordner.
 
 `GET /chats/{chat}/turns/{turn}/changes/{n}` (Platz in `files`) → `{path, kind, lines:
 [[" " | "+" | "-" | "@", Text]], from, cut}`; `from` ist die Nummer der ersten Zeile,
 alt und neu (`"12 14"`), `@` steht für Ausgelassenes und trägt die der nächsten. 404
 `changes_gone`, wenn es sie nicht gibt.
 
-Für das Vorher kopiert das Programm zu Beginn der Antwort Textdateien nach `~/.consens/changes`:
-bis 1 MB je Datei, 100 MB je Ordner, die zuletzt bearbeiteten zuerst, für höchstens drei Ordner und
-einen Tag. Aufgeräumt werden nur Kopien, die nach Namen und Ort die eigenen sind, und durch einen Verweis
+Für das Vorher kopiert das Programm zu Beginn der Antwort Dateien nach `~/.consens/changes`:
+bis 10 MB je Datei, 100 MB je Ordner, die bis 1 MB zuerst und darin die zuletzt bearbeiteten, für
+höchstens drei Ordner und einen Tag. Zeilen zeigt die Liste nur von Text bis 1 MB. Aufgeräumt werden nur Kopien, die nach Namen und Ort die eigenen sind, und durch einen Verweis
 schreibt und liest das Programm dort nicht. Alles geschieht in
 einem eigenen Thread je Antwort. Während das Anbieterprogramm startet, sieht er den Ordner an, und
 die Antwort wartet darauf höchstens 1,5 s, am Ende, auch nach Stopp, höchstens 0,5 s auf den
@@ -2210,6 +2294,57 @@ await job.ready                             // bevor jemand dort schreiben darf
 turn.changes = await changes.finish(job, edited)    // `edited`: Dateien, die die KI bearbeitet hat; null, wenn alles beim Alten blieb oder es zu lange dauert
 changes.drop(job)                           // stattdessen, wenn niemand mehr warten kann
 ```
+
+### Zurücknehmen
+
+Der Nutzer kann zurücknehmen, was eine Antwort an Dateien im Ordner ihres Chats geändert hat, alles
+oder eine einzelne Datei, und es danach wiederherstellen (`connect/undo.mjs`). Das ruft kein Modell
+und zählt nicht zum Verbrauch.
+
+`POST /agent/chats/{chat}/turns/{turn}/undo` `{back: true | false, paths?: [1 bis 200 aus files]}`
+→ 200 `{files: [{path, back, why?}]}`. `back: false` stellt wieder her; ohne `paths` gilt es für
+alle. `back` in der Antwort sagt, wie die Datei jetzt ist, `why`, warum sie blieb. Zweimal
+gefragt ist zweimal dieselbe Antwort.
+
+- **Nur auf einen Klick:** Die Route verlangt auf jeder Stufe die [Unterschrift](#unterschrift)
+  eines freigegebenen Geräts, und der Chat muss in dem Ordner noch arbeiten dürfen. Sonst 409
+  `access_denied`, oder `folder_gone`, wenn dort ein anderer Ordner liegt oder keiner.
+- **Nicht, während im Ordner, darüber oder darunter eine Antwort arbeitet:** 409 `folder_busy`
+  mit `{chat, title}` von ihr. Umgekehrt wartet eine Antwort, die dort beginnt, bis die Dateien
+  geschrieben sind.
+- **Geschrieben wird nur, was nachweislich noch so dasteht, wie die Antwort es hinterließ**
+  (Inhalt und Rechte). Hat seitdem jemand die Datei geändert, geht nur der Teil der Antwort heraus,
+  wo er sich sauber trennen lässt (`difference.mjs join`). Sonst bleibt sie (`changed`).
+- **Auch zwischen Nachsehen und Schreiben geht nichts verloren** (`connect/exchange.mjs`): Der neue
+  Inhalt entsteht unter eigenem Namen daneben, die alte Datei wird beiseite gelegt und noch
+  einmal angesehen, und der neue bekommt den Namen nur, wenn er frei ist. Kam jemand dazwischen,
+  liegt danach dessen Datei da. Jede Datei ist zu jedem Zeitpunkt ganz die eine oder die andere.
+- Eine neue Datei verschwindet, eine gelöschte kommt wieder, Rechte gehen mit. Ordner, die nur für
+  neue Dateien entstanden, gehen, wenn sie leer sind.
+- `why`: `changed`, `shared` (siehe unten), `guarded` ([dieselben Dateien](#kopien-eines-projekts)
+  wie bei einer Kopie), `link` (Verknüpfung, zweiter Name, nicht lesbar), `large` (über 10 MB),
+  `kept` (keine Version mehr da), `access` (mittendrin entzogen), `full`, `denied` (geöffnet,
+  schreibgeschützt), `failed`.
+- **Was andere währenddessen taten, gehört nicht der Antwort.** Arbeitete im selben Ordner noch
+  eine Antwort, oder kam diese ganz ohne Befehle aus, lässt sich nur zurücknehmen, was sie nach
+  ihren Schritten selbst bearbeitet hat; der Rest ist `shared`. Hat sie Befehle benutzt, weiß
+  niemand, ob ein Befehl oder der Nutzer eine Datei gespeichert hat: Dann geht beides zurück, und
+  beides kommt mit „Wiederherstellen“ wieder.
+- **Die Versionen** liegen beim Chat (`undo/<Antwort>.json` und je Version eine Datei) und gehen
+  mit ihm. Je Chat höchstens 100 MB, die zuletzt nicht mehr gebrauchten Antworten gehen zuerst;
+  dann ist es 404 `undo_gone` oder `kept`. Ein abgezweigter Chat hat keine.
+- **Nach einem harten Ende mittendrin** steht im Chat, welche Antwort offen ist (`undoing`), und in
+  ihrem Eintrag, welche Datei (`doing`). Der nächste Start räumt die beiden Hilfsdateien
+  (`.consens-….new`, `.old`) weg und trägt ein, was gilt. Was noch nicht dran war, bleibt, wie es
+  ist; ein neuer Klick macht weiter.
+- **Das Modell erfährt es als Tatsache:** Vor der nächsten Nachricht stehen die Dateien, die
+  zurückgenommen oder wiederhergestellt wurden, einmal je Modell (`Undo.news`). Wer die Antwort
+  nur aus dem Verlauf kennt, liest es dort bei ihr (`instructions.mjs`).
+- Eine Antwort, die endete, weil das Programm beendet wurde, hat keine Liste und lässt sich nicht
+  zurücknehmen. Was ein Befehl außerhalb des Ordners tat, auch nicht; die Seite sagt das erst
+  nach „Zurücknehmen“ und nur, wenn die Antwort Befehle benutzt hat.
+
+Kann ein Programm das nicht, fehlt `undo` in `hello` und an den Dateien, und die Seite zeigt keinen Knopf.
 
 ### Lange Chats
 
@@ -2269,6 +2404,11 @@ ist nur lesbar. Die Sperre der Anbieter endet mit der Antwort und taugt dafür n
 Sperre für Linux und Windows gibt es nicht; dort fragt jeder Start den Nutzer mit dem ganzen
 Befehl ([Rückfragen](#rückfragen), `access.stays: true`). Dasselbe geschieht auf dem Mac mit
 `unrestricted`. Ein solches Ja gilt einmal, „Immer“ gibt es dafür nicht.
+
+**Derselbe Port.** Ein Chat in [eigener Kopie](#ein-chat-in-eigener-kopie) startet sein eigenes Projekt aus der
+Kopie. Hat das des Nutzers oder eines anderen Chats den Port schon und endet es deshalb, startet das
+Programm es genau einmal neu, mit `PORT` auf einem freien. Wer seinen Port fest eingetragen hat, endet mit
+`port_taken`, und die KI hört das.
 
 **Enden.** Durch Nutzer oder KI, mit dem Chat, wenn Ordner, Stufe oder Verbindung wegfallen,
 mit dem Programm, und nach 2 Stunden ohne Zuschauer und ohne Antwort im Chat (im Akkubetrieb
@@ -2781,7 +2921,8 @@ auf ihren Knopf oben rechts; ein Punkt daran heißt, dass etwas auf den Nutzer w
 darunter liegt sie darüber, am Handy über die ganze Seite.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, Branch und Änderungen, die
+Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
+und was dem Projekt aus ihr fehlt, Branch und Änderungen, die
 Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste), die Helfer
 der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer

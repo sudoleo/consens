@@ -36,6 +36,8 @@ export class Several {
     const { helpers, store, files } = runs;
     const call = { run, id: "several", name: NAME, helpers: [] };
     runs.intact(run);
+    const refused = await runs.parted(run);
+    if (refused || run.stopping || run.over) return runs.end(run, { k: "failed", code: run.stopping || refused || "interrupted" });
     const from = store.get(run.chat);
     const project = runs.projects.where(from);
     const source = !project && runs.made(from.folder) ? from.folder : "";

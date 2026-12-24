@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
@@ -13,8 +14,8 @@ const RULES_BYTES = 32 * 1024;
 
 const WHERE = {
   own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths or repeat the file contents. Files over 5 MB stay on the person's computer.",
-  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed; the app cannot take changes back.",
-  all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder; the app cannot take changes back.",
+  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed and can take changes to these files back there; what else a command did stays.",
+  all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder and can take changes to these files back there; what else a command did stays.",
 };
 
 /** What it reaches and what not is said by the tools (looks.mjs). A program may keep their descriptions from its model until it looks for one. */
@@ -53,9 +54,14 @@ const SIDE = "This is a side question: the person asks it beside a chat they hav
 
 /** Whoever works beside others is told so. What everyone may do there stays the same. */
 function whereOf({ access, helper, project, copy }) {
+  const everywhere = access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "";
+  if (copy === "chat") {
+    return "Your working folder is a copy of the person's project that belongs to this chat, because others may be at work in the project. Nothing you change in it is in the project until the person takes it over in the app, below your answer. A commit you make stays in the copy. The project may be running from its own folder at the same time, so a port can be taken."
+      + everywhere + (helper ? " You share the copy with that model and with its other helpers, who may be at work in it now." : "");
+  }
   if (copy) {
     return "Your working folder is a copy of the person's project, made when this began. Nothing you change in it is in the project until the person chooses this answer and has it brought over."
-      + (access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "");
+      + everywhere;
   }
   if (!helper) return `${WHERE[access]}${project ? " Others may be at work in it now." : ""}`;
   const shared = "You share the working folder with that model and with its other helpers, who may be at work in it now.";
@@ -106,7 +112,8 @@ export function projectRules(folder) {
 /**
  * `access` and `commands` as in policy.mjs. A `helper` works for the model that
  * gave it the task (helpers.mjs), so other things are true for it. `project` and
- * `copy`: the folder is one of the person's, or a copy of it (projects.mjs). The
+ * `copy`: the folder is one of the person's, or a copy of it (projects.mjs),
+ * "answer" for one of several answers and "chat" for a chat of its own. The
  * person's saved memory comes from the server, so it stays out where an answer
  * can reach their own files: having the account must not be a way to talk to an
  * agent there. `reads`: where what the person attached lies, beside the folder.
@@ -116,7 +123,7 @@ export function projectRules(folder) {
  * looks.mjs are there, and a browser for them. A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = false, reads = [], copies = false, skills = [], provider = "claude", browser = false, date = new Date() }) {
+export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], copies = false, skills = [], provider = "claude", browser = false, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -173,6 +180,14 @@ export function withHistory(turns, question, cut = "") {
   return [...(earlier ? [`<earlier_in_this_chat>\n${earlier}\n</earlier_in_this_chat>`] : []), ...(cut ? [cut] : []), question].join("\n\n");
 }
 
+/** What the person took back of an answer's changes (undo.mjs). */
+export const takenBack = (changes) => (changes?.files || []).filter(({ back }) => back).map(({ path: name }) => name);
+const NAMED = 50;
+function backWords(turn) {
+  const names = takenBack(turn.changes);
+  return names.length ? `\n\n[The person took back these changes of the answer afterwards; the files no longer have them: ${names.slice(0, NAMED).map(nameOf).join(", ")}${names.length > NAMED ? ` and ${names.length - NAMED} more` : ""}]` : "";
+}
+
 /** The turns as a model reads them. */
 export function told(turns) {
   let room = HISTORY_CHARS;
@@ -186,7 +201,7 @@ export function told(turns) {
     const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
     const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
     const files = (turn.attachments || []).map((file) => file.placed || file.name).join(", ");
-    const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}`;
+    const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}${backWords(turn)}`;
     if (part.length > room) break;
     room -= part.length;
     parts.unshift(part);
