@@ -39,6 +39,24 @@ describe("scheduled tasks of the plans", () => {
     expect(window.localStorage.getItem(KEY)).not.toContain("SECRET PROMPT");
   });
 
+  it("reads the computers once the account says which plans it has, also when the page asked before", async () => {
+    const plans = [];
+    const { window, ask, schedules } = boot({ plans });
+    let tell;
+    window.App.connect.subscribe = listener => { tell = listener; return () => {}; };
+    const drawn = vi.fn();
+    schedules.subscribe(drawn);
+    await schedules.load();
+    tell({ account: true });
+    expect(ask).not.toHaveBeenCalled();
+    plans.push("claude");
+    tell({ account: true });
+    await vi.waitFor(() => expect(schedules.items()).toHaveLength(1));
+    await vi.waitFor(() => expect(drawn).toHaveBeenCalled());
+    tell();
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
   it("drops what it does not know and links to nothing but claude.ai", async () => {
     const { schedules } = boot({ tasks: [
       { ...TASK, source: "elsewhere" }, { ...TASK, name: "" }, null, "x",

@@ -30,6 +30,8 @@
   let seen = {};
   let unsubscribe = null;
   let known = "";
+  // Asked for before the account said which plans it has.
+  let early = false;
 
   const text = (value, limit = 400) => (typeof value === "string" ? value.trim().slice(0, limit) : "");
   const moment = value => (typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : "");
@@ -130,11 +132,22 @@
   // Resolves once every computer that can be asked has answered.
   async function load({ force = false } = {}) {
     restore();
-    if (!App.connect || !App.connect.allowed().length) return;
-    if (!unsubscribe) unsubscribe = App.connect.subscribe(() => { settle(); changed(); });
+    if (!App.connect) return;
+    if (!unsubscribe) unsubscribe = App.connect.subscribe(follow);
+    early = !App.connect.allowed().length;
+    if (early) return;
     if (App.connect.status() !== "ready") await App.connect.load();
     settle();
     await Promise.all(devices().filter(device => device.online && device.schedules).map(device => read(device, force)));
+    changed();
+  }
+
+  function follow() {
+    if (early && App.connect.allowed().length) {
+      load().catch(() => {});
+      return;
+    }
+    settle();
     changed();
   }
 

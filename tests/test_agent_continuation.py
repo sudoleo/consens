@@ -9,6 +9,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 import pytest
 
+from app.core.openrouter_contract import provider_session_id
 from app.services import agent_sessions, agent_quota
 from app.services.agent_delegation import DelegationLoop
 from app.services.agent_delegation_config import defaults
@@ -283,7 +284,7 @@ def test_interrupted_routing_recovery_preserves_failure_without_publishing_uncon
 def test_failure_before_answer_preserves_question_activity_and_bookmark(api, monkeypatch):
     client, store, calls = api
     def stream(self, **kwargs):
-        calls.append(kwargs)
+        calls.append((kwargs.get("session_id"), self.step_id))
         yield {"type": "activity", "kind": "reasoning", "id": "thinking", "step_id": self.step_id,
                "format": "summary", "text": "Checking the available information."}
         raise httpx.ReadTimeout("private provider body")
@@ -302,7 +303,10 @@ def test_failure_before_answer_preserves_question_activity_and_bookmark(api, mon
     recovered = client.post('/agent', json={**payload, 'recover_only': True}, headers=AUTH)
     assert recovered.status_code == 200 and recovered.json()['response'] == ''
     # The step and its one retry after it broke off; recovery adds no call.
-    assert len(calls) == 2
+    # A run of an earlier test in this process may still be ending in its
+    # thread; what it calls belongs to another chat.
+    foreign = {session for session, _ in calls} - {provider_session_id(UID, chat), None}
+    assert len([call for call in calls if call[0] not in foreign]) == 2, calls
 
 
 def test_recovery_reaps_expired_producer_and_restores_checkpoint_without_paid_retry(api):

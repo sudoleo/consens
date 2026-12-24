@@ -202,7 +202,8 @@ test("who is over the usual number stands behind what the person asks elsewhere"
   const { begin: first } = app.runs;
   app.runs.begin = function (run) { order.push(run.turn.question.split(" ")[1]); return first.call(this, run); };
   const all = call("delegate", { ...tasksOf(...Array(6).fill("slow helper")), up_to: 6 });
-  await until(() => app.runs.active.length === 2);
+  // The answer itself and the two helpers there is room for.
+  await until(() => app.runs.active.length === 3);
   const other = server.request("POST", "/agent", question(await newChat(server), "slow elsewhere"));
   await all;
   await other.finish();
