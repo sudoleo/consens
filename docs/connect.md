@@ -2910,6 +2910,14 @@ Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Endet der Aufseher,
 die Fassung unter ihm. Nur während eine Antwort
 läuft, hält das Programm den Computer wach.
 
+**Weckzeiten** (`connect/clock.mjs`, `clock.json` im Ordner des Kontos): Wer im Programm eine
+braucht, meldet eine Art mit `clock.on(kind, { ring, missed, turned })` und stellt sie mit
+`clock.set({ id, kind, at, grace, data })`. Sie übersteht Schlaf und Neustart und klingelt höchstens
+einmal: Vor dem Klingeln verschwindet sie aus der Datei, damit ein Absturz nichts doppelt
+startet. Was mehr als `grace` (sonst 2 Stunden) zu spät käme, wird als verpasst gemeldet, nicht
+nachgeholt. `turned` sagt, dass die Uhr zurückgestellt wurde oder der Computer in einer anderen
+Zeitzone steht. Danach rechnet jeder seine Zeiten neu.
+
 **Ein Programm je Installation.** Der Socket ist die Sperre. Wer dort eine Verbindung
 annimmt, behält den Platz, auch wenn er gerade nicht antwortet; nur ein Socket, hinter dem
 niemand mehr ist, wird ersetzt. Ohne diese Sperre beginnt nichts.

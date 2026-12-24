@@ -8,6 +8,7 @@ import { Awake } from "./awake.mjs";
 import { Browser } from "./browser.mjs";
 import { Checks } from "./checks.mjs";
 import { Changes } from "./changes.mjs";
+import { Clock } from "./clock.mjs";
 import { Extras } from "./extras.mjs";
 import { Gate } from "./gate.mjs";
 import { Hosting } from "./hosting.mjs";
@@ -82,6 +83,7 @@ export class App {
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
+    this.clock = new Clock({ file: path.join(device.dir, "clock.json"), log });
     this.access = accessOf(paths, device, { home, onChange: () => { this.windows?.look(); this.onChange(); }, onLess: () => this.enforce() });
     this.extras = new Extras({ access: this.access, paths, log });
     this.changes = new Changes({ dir: paths.changes, home: this.access.home, kept: (chat) => this.store.path(chat, "changes"), undo: (chat) => this.store.path(chat, "undo"), log });
@@ -162,6 +164,8 @@ export class App {
     this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); }, this.guarded);
     this.link.start();
     await this.providers.start();
+    // What rings needs the providers.
+    if (!this.runs.shut) this.clock.start();
   }
 
   /** What lost its right ends: answers, projects that go on after them, and whoever looks at one. */
@@ -278,6 +282,7 @@ export class App {
     clearInterval(this.cleaner);
     clearInterval(this.sweeper);
     clearInterval(this.guard);
+    this.clock.stop();
     this.windows?.close();
     this.providers.stop();
     this.views.stop();
