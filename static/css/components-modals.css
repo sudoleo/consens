@@ -294,6 +294,7 @@
 }
 
 /* Das Loeschkreuz in Tinte statt im Akzentblau des Browsers. */
+#chatSearch::-webkit-search-cancel-button,
 .settings-search input::-webkit-search-cancel-button,
 .memory-search input::-webkit-search-cancel-button {
   -webkit-appearance: none;

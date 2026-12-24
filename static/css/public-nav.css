@@ -180,7 +180,7 @@ html { scroll-padding-top: 54px; }
   width: fit-content;
   max-width: 100%;
   min-height: 30px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .footer-meta {
   display: flex;
@@ -193,7 +193,8 @@ html { scroll-padding-top: 54px; }
 }
 .footer-meta a { color: var(--ink); font-weight: var(--font-weight-medium); }
 @media (max-width: 640px) {
-  .footer-links { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; }
+  /* A long word ("Nutzungsbedingungen") takes from the other column before it breaks. */
+  .footer-links { grid-template-columns: repeat(2, minmax(min-content, 1fr)); gap: 24px 12px; }
   .site-footer { padding-top: 32px; }
 }
 @media (pointer: coarse) {

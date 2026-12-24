@@ -71,7 +71,7 @@
   gap: 8px clamp(18px, 2.3vw, 32px);
   margin-top: clamp(26px, 4.7svh, 50px);
 }
-.lc-action, .lc-film-link, .lc-evidence a {
+.lc-action, .lc-film-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -502,9 +502,7 @@
   .lc-interactive:not(:fullscreen) .lc-toggle { background: var(--line-soft); }
 }
 .lc-summary mark {font-weight:550; color:inherit; border-radius:.23em; padding:.035em .21em; box-decoration-break:clone; -webkit-box-decoration-break:clone}
-.lc-summary .clue-gold{background:#ffdf905e;color:#815309}
 .lc-summary .clue-red{background:#f5aca459;color:#9b312a}
-.dark-mode .lc-summary .clue-gold{background:#69491781;color:#facc74}
 .dark-mode .lc-summary .clue-red{background:#7d332e87;color:#ffaba2}
 .lc-summary {text-wrap:balance}
 @media(min-width:900px){.lc-enabled .lc-chapters button{font-size:clamp(13px,1vw,15px)}}

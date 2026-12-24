@@ -327,3 +327,31 @@ def test_public_pages_keep_the_page_grid_and_the_bar_on_a_phone():
     assert "100% - 24px" not in css
     assert "min-height: 50px" not in css and "width: 21px" not in css
     assert "100vw - 40px" not in css
+
+
+def test_about_says_what_the_agent_does_with_the_reviewers_notes():
+    # The account's findings_to_agent is on unless it was switched off.
+    assert 'get?.("findings_to_agent") !== false' in read("static/js/agent-chat.js")
+    about = read("templates/about.html")
+    assert "never sees their notes" not in about
+    assert "The agent reads their notes" in about
+
+
+def test_every_search_field_of_the_app_clears_in_ink():
+    css = read("static/css/components-modals.css")
+    selectors = css.split("/* Das Loeschkreuz", 1)[1].split("{", 1)[0]
+    fields = {"chatSearch": "#chatSearch", "settingsSearch": ".settings-search input", "memorySearch": ".memory-search input"}
+    ids = re.findall(r'<input type="search" id="(\w+)"', read("templates/index.html"))
+    assert ids and all(f"{fields[name]}::-webkit-search-cancel-button" in selectors for name in ids)
+
+
+def test_public_styles_carry_no_rules_for_pages_that_are_gone():
+    """The watch and topic pages were rebuilt: a class only their old markup had costs every public page its bytes."""
+    written = "\n".join(path.read_text(encoding="utf-8") for folder, kinds in (("templates", ("html",)), ("static/js", ("js", "mjs")), ("app", ("py",)))
+                        for kind in kinds for path in (ROOT / folder).rglob(f"*.{kind}"))
+    for sheet in ("public-shell.css", "public-pages.css", "topics.css"):
+        css = re.sub(r"/\*.*?\*/", "", read(f"static/css/{sheet}"), flags=re.S)
+        names = set(re.findall(r"\.((?:watch|topics?|timeline|share)-[a-z-]+)", css))
+        assert names, sheet
+        gone = sorted(name for name in names if not re.search(rf"(?<![\w-]){name}(?![\w-])", written))
+        assert not gone, f"{sheet}: {gone}"

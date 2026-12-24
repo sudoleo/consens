@@ -300,3 +300,11 @@ def test_every_picture_exists_with_its_size(client, switches, downloads, chatgpt
         assert shown == {f"{name}-claude" for name in alone} | base - alone
     else:
         assert shown == {f"{name}-both" for name in planned} | base - planned
+
+
+def test_a_busy_computer_is_explained_as_the_program_works():
+    """The program decides by the computer's memory how many run (connect/slots.mjs), and what it refuses waits its turn (connect-outbox.js)."""
+    assert int(re.search(r"const MOST = (\d+);", (ROOT / "connect/slots.mjs").read_text(encoding="utf-8")).group(1)) > 2
+    guide = (ROOT / "templates/help_connect.html").read_text(encoding="utf-8")
+    busy = re.search(r'<p id="busy">(.+?)</p>', guide).group(1)
+    assert "Two answers" not in busy and "starts by itself" in busy

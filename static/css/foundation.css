@@ -430,8 +430,6 @@ html.is-held {
   .chat-input-container :is(.composer-lead, .composer-models) .model-picker-display::after,
   .chat-input-container .attach-menu .attach-menu-item[aria-haspopup] .attach-menu-value::after,
   .lp-link::after,
-  .lp-run-chip i,
-  .lp-agent-clock i,
   .answer-reader-context summary::after,
   .answer-reader-chevron,
   .answer-reader-sources summary::after,

@@ -1081,8 +1081,8 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 /* On a phone: a calm line across the width (the floating surface, ink
    words) above the composer, the keyboard and the safe area. It comes up
    from below and goes back down; a finger pushes it down and away
-   (notices.js). Short words keep to one line; a long one gets a second
-   rather than lose its end. */
+   (notices.js). Short words keep to one line; a long text gets as many as it
+   needs rather than lose its end. */
 @media (max-width: 640px) {
   .toast-region {
     right: 20px;
@@ -1125,12 +1125,22 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   }
 
   .toast-text {
-    display: -webkit-box;
-    flex: 1;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
+    flex: 1 1 var(--toast-basis, 0%);
+    padding-block: var(--toast-air, 0);
+  }
+
+  /* Beside "Rückgängig machen" a long text would have a third of the width:
+     the button goes under it. */
+  .toast:has(> .toast-action:not([hidden])) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    --toast-basis: auto;
+    --toast-air: 8px;
+  }
+
+  /* The dot (7px and the gap) stays on the text's line. */
+  .toast[data-tone="error"] > .toast-text {
+    max-width: calc(100% - 19px);
   }
 
   .toast .close-button {

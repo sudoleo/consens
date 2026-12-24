@@ -74,7 +74,7 @@
 }
 /* With the folder of a new chat it grows as the models do, after them and
    ahead of the tools: a long folder name gives way before the model's. */
-.composer-lead:has(> .composer-access) { flex: 10 1 0; min-width: 140px; max-width: max-content; }
+.composer-lead:has(> .composer-access) { flex: 10 1 0; min-width: min(140px, 36vw); max-width: max-content; }
 
 /* The start screen's tools (agent-mode.js renderComposerMode). They take
    the room between (+) and the models and give up their words before the
@@ -412,7 +412,9 @@ body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .compos
     max-width: none;
     margin-left: 0;
   }
-  .chat-input-container > .input-actions-container { order: 4; margin-left: 0; }
+  .chat-input-container > .input-actions-container { order: 4; margin-left: auto; }
+  /* As on a wide screen: the folder's name gives way before the model's. */
+  .composer-lead:has(> .composer-access) ~ .composer-models { flex-grow: 100; max-width: max-content; }
   .agent-model-picker { max-width: 100%; }
   .chat-input-container :is(.composer-lead, .composer-models) .model-picker-display { padding-inline: 8px; }
   /* The chip already says in words who answers, and its words come first
@@ -433,6 +435,12 @@ body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .compos
   .composer-models > .composer-mode-models:has(> .composer-tool-label:not([hidden])) { gap: 0; }
   .composer-reviewers-label { margin-left: 0; }
   .chat-input-container .composer-models .model-picker-display { gap: 4px; padding-inline: 4px; }
+  .composer-lead > .composer-access { gap: 4px; padding-inline: 4px; }
+}
+/* Beside a folder there is room for the words or for the marks. */
+@media (max-width: 340px) {
+  .composer-lead > .composer-access > .composer-access-mark,
+  .composer-lead:has(> .composer-access) ~ .composer-models .model-picker-display-mark { display: none; }
 }
 /* The narrowest phones: the onboarding Demo button keeps its play mark and
    its accessible name but gives up the word, so the bottom row stays one. */
