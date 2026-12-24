@@ -1350,8 +1350,43 @@ def test_a_chat_with_a_long_answer_opens():
         async def read(self, seconds):
             return parts.pop(0)
 
+        async def close(self):
+            pass
+
     assert len(turn) > 1024 * 1024
     assert asyncio.run(connect_relay.collected(Answer(), 200)).body == turn
+
+
+def test_long_answers_together_stay_within_the_memory_of_the_server(monkeypatch):
+    """Each may be FRAME_BYTES long, and counts until its browser has it."""
+    import asyncio
+    monkeypatch.setattr(connect_relay, "HELD_BYTES", 1_000_000)
+
+    class Answer:
+        def __init__(self, size):
+            self.parts = [b"x" * 50_000] * (size // 50_000) + [None]
+
+        async def read(self, seconds):
+            return self.parts.pop(0)
+
+        async def close(self):
+            pass
+
+    def read(size):
+        return connect_relay.collected(Answer(size), 200)
+
+    async def run():
+        first = await read(900_000)
+        with pytest.raises(connect_hub.LineError) as refused:
+            await read(900_000)
+        assert refused.value.code == "busy"
+        # A usual answer always has its place.
+        assert len((await read(connect_relay.USUAL_BYTES)).body) == connect_relay.USUAL_BYTES // 50_000 * 50_000
+        del first
+        assert len((await read(900_000)).body) == 900_000
+        assert connect_relay.held == 0
+
+    asyncio.run(run())
 
 
 def test_a_computer_is_read_slower_by_the_work_its_messages_make(monkeypatch):

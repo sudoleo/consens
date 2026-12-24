@@ -404,6 +404,8 @@ der Antwort kommen nur Status und Typ, dazu setzt der Server `no-store`, `nosnif
 und für Dateien `Content-Disposition: attachment`. JSON hin höchstens 1 MiB, zurück 4 MiB, Dateien
 wie bei Anhängen (5 MB), 64 offene Anfragen je Rechner (die 65. ist 429 `busy`), davon höchstens
 56 Streams (`POST /agent`, `GET /tasks`), damit Stop und Löschen immer durchkommen.
+Alle Antworten über 256 KB zusammen dürfen im Speicher des Servers 48 MB belegen, bis
+ihr Browser sie hat (`connect_relay.HELD_BYTES`); was nicht mehr passt, ist 429 `busy`.
 Logs: Rechner, Pfadmuster ohne IDs, Status, Dauer. Rechner nicht verbunden: 503
 `device_offline`, sofort. Ein fremder Rechner ist 404 `not_found` wie ein
 unbekannter.

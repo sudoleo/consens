@@ -1151,7 +1151,6 @@ async def _answer(exchange, route, target, query, body, log):
     # A file may be JSON, too; what is no 200 is an answer of the app.
     if status == 204 or (kind == connect_paths.JSON_TYPE and not (route.answer == "file" and status == 200)):
         response = await collected(exchange, status)
-        await exchange.close()
         log(status)
         return response
     if status != 200:
