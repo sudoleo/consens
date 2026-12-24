@@ -15,6 +15,8 @@ from types import SimpleNamespace
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e_worker import PROJECT_ENV, port as own_port
+
 
 FIREBASE_APP_STUB = """
 export function initializeApp(config) { return { config }; }
@@ -80,7 +82,7 @@ def phase4_server(request):
     intentionally not a prerequisite for these browser-only regressions.
     """
 
-    port = int(os.environ.get("E2E_PHASE4_PORT", "8033"))
+    port = int(os.environ.get("E2E_PHASE4_PORT", own_port(8033)))
     base_url = f"http://127.0.0.1:{port}"
     # Imported fixtures acquire one FixtureDef per test module. Keep one
     # server per pytest invocation so modules never attach to another child
@@ -95,9 +97,7 @@ def phase4_server(request):
     env.update({
         "E2E_TEST_MODE": "1",
         "FIRESTORE_EMULATOR_HOST": "127.0.0.1:8085",
-        "GOOGLE_CLOUD_PROJECT": "demo-consensio-e2e",
-        "GCLOUD_PROJECT": "demo-consensio-e2e",
-        "FIREBASE_PROJECT_ID": "demo-consensio-e2e",
+        **PROJECT_ENV,
         "MOCK_LLM": "1",
         "MOCK_AUTH": "1",
         "DISABLE_RATE_LIMIT": "1",

@@ -1,6 +1,7 @@
 import asyncio
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 from unittest.mock import patch
@@ -29,6 +30,21 @@ def test_e2e_guard_accepts_only_the_local_demo_project():
     assert_safe_e2e_environment(safe_env())
 
 
+def test_each_process_of_a_parallel_run_has_a_demo_project_and_ports_of_its_own(monkeypatch):
+    seen = set()
+    for worker in (None, "gw0", "gw1", "gw11"):
+        if worker:
+            monkeypatch.setenv("PYTEST_XDIST_WORKER", worker)
+        else:
+            monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
+        own = runpy.run_path(str(Path(__file__).with_name("e2e_worker.py")))
+        assert_safe_e2e_environment(safe_env(**own["PROJECT_ENV"]))
+        seen |= {own["PROJECT_ID"], *map(own["port"], (8031, 8033, 8044, 8046, 8047, 8048))}
+        if not worker:
+            assert (own["PROJECT_ID"], own["port"](8031)) == (E2E_PROJECT_ID, 8031)
+    assert len(seen) == 4 * 7 and 8085 not in seen
+
+
 @pytest.mark.parametrize(
     ("overrides", "message"),
     [
@@ -37,6 +53,9 @@ def test_e2e_guard_accepts_only_the_local_demo_project():
         ({"GOOGLE_CLOUD_PROJECT": "consensio-production"}, "not allowlisted"),
         ({"GCLOUD_PROJECT": "unknown-test-project"}, "not allowlisted"),
         ({"FIREBASE_PROJECT_ID": "consensio-production"}, "not allowlisted"),
+        ({"FIREBASE_PROJECT_ID": f"{E2E_PROJECT_ID}-w"}, "not allowlisted"),
+        ({"FIREBASE_PROJECT_ID": f"{E2E_PROJECT_ID}-prod"}, "not allowlisted"),
+        ({"FIREBASE_PROJECT_ID": f"x-{E2E_PROJECT_ID}-w1"}, "not allowlisted"),
     ],
 )
 def test_e2e_guard_rejects_missing_remote_or_unknown_targets(overrides, message):

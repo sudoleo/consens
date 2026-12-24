@@ -10,8 +10,9 @@ import pytest
 from playwright.sync_api import expect
 from test_connect_checks_real import DESKTOP, Computer, ask, empty_account, open_page
 from test_connect_real import ROOT, serving
+from tests.e2e_worker import port
 
-PORT = 8048
+PORT = port(8048)
 # The second word of an answer to "slow", on either side: no answer before it has it.
 SLOW = re.compile(r"Hello (0 1|consens-000)")
 READY = "() => window.App?.connect?.devices?.()[0]?.providers.claude?.state === 'ready'"

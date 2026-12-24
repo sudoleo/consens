@@ -16,10 +16,11 @@ from test_connect_access import Station
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     DARK, DESKTOP, MAC, PHONE, PHONE_DARK, _json, chat_row, device, phase4_server, shot, suffix, turn)
 from test_connect_panel_frontend import PROJECT, begin, choose, level, open_panel
+from tests.e2e_worker import port
 
 VIEWS = pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
 SHOP, API = "1111111111111111", "2222222222222222"
-HOST = "http://apps.localhost:8033"
+HOST = f"http://apps.localhost:{port(8033)}"
 SCRIPT = (Path(__file__).resolve().parents[2] / "static/js/project-point.js").read_text(encoding="utf-8")
 PAGE = """<!doctype html><html lang="de"><head><script>{script}</script><title>{title}</title><meta name="viewport" content="width=device-width">
 <style>body{{margin:0;font:16px/1.5 system-ui;color:#2b211a;background:#faf6f0}}header{{display:flex;gap:24px;align-items:center;padding:18px 32px;background:#2f4a3c;color:#fff}}

@@ -16,17 +16,20 @@ import time
 import socket
 import urllib.error
 import urllib.request
-from collections import Counter
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import sync_playwright
 
-from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
-from tests.e2e_shards import files_of_shard, parse_shard
+from app.core.e2e_profile import assert_safe_e2e_environment
+from tests.e2e_worker import PROJECT_ENV, WORKER, port
+
+if WORKER:
+    # Tests that use the app in this process find its project here.
+    os.environ.update(PROJECT_ENV)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-E2E_PORT = int(os.environ.get("E2E_PORT", "8031"))
+E2E_PORT = int(os.environ.get("E2E_PORT", port(8031)))
 BASE_URL = f"http://127.0.0.1:{E2E_PORT}"
 FIRESTORE_EMULATOR_HOST = os.environ.get(
     "FIRESTORE_EMULATOR_HOST", "127.0.0.1:8085"
@@ -63,18 +66,12 @@ def _log_progress(event, nodeid):
         log.write(f"{time.time():.1f} {event} {nodeid}\n")
 
 
-def pytest_collection_modifyitems(config, items):
-    """E2E_SHARD=<shard>/<count> keeps the files of one CI shard."""
-    shard = os.environ.get("E2E_SHARD")
-    if not shard:
-        return
-    index, count = parse_shard(shard)
-    file_of = lambda item: item.nodeid.split("::", 1)[0]
-    mine = files_of_shard(Counter(map(file_of, items)), index, count)
-    dropped = [item for item in items if file_of(item) not in mine]
-    if dropped:
-        config.hook.pytest_deselected(items=dropped)
-        items[:] = [item for item in items if file_of(item) in mine]
+def pytest_configure(config):
+    # In a parallel run the process that hands out the tests hears of each one
+    # as well; only the one that runs it writes it down.
+    global PROGRESS_LOG
+    if not WORKER and getattr(config.option, "numprocesses", None):
+        PROGRESS_LOG = None
 
 
 def pytest_runtest_logstart(nodeid, location):
@@ -92,9 +89,7 @@ def app_server():
     env = os.environ.copy()
     env["E2E_TEST_MODE"] = "1"
     env["FIRESTORE_EMULATOR_HOST"] = FIRESTORE_EMULATOR_HOST
-    env["GOOGLE_CLOUD_PROJECT"] = E2E_PROJECT_ID
-    env["GCLOUD_PROJECT"] = E2E_PROJECT_ID
-    env["FIREBASE_PROJECT_ID"] = E2E_PROJECT_ID
+    env.update(PROJECT_ENV)
     env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
     assert_safe_e2e_environment(env)
     _assert_emulator_is_reachable(FIRESTORE_EMULATOR_HOST)

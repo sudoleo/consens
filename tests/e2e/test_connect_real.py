@@ -28,7 +28,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
+from app.core.e2e_profile import assert_safe_e2e_environment
+from tests.e2e_worker import PROJECT_ENV, port
 from test_phase4_frontend import FIREBASE_APP_STUB, FIREBASE_AUTH_STUB
 
 KIND = os.environ.get("CONNECT_REAL", "")
@@ -39,7 +40,7 @@ pytestmark = [
 
 ROOT = Path(__file__).resolve().parents[2]
 UID = "connect-real"
-PORT, LINE_PORT = 8046, 8047
+PORT, LINE_PORT = port(8046), port(8047)
 MOST = int(os.environ.get("CONNECT_REAL_MOST", "12"))
 MOST_USED = 0.8
 MODEL = "haiku" if KIND == "claude" else "opus"
@@ -212,7 +213,7 @@ def stamp(text):
 @contextmanager
 def serving(tmp_path, port=PORT, app="connect_real_server", **switches):
     env = {**os.environ, "E2E_TEST_MODE": "1", "FIRESTORE_EMULATOR_HOST": os.environ.get("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8085"),
-           "GOOGLE_CLOUD_PROJECT": E2E_PROJECT_ID, "GCLOUD_PROJECT": E2E_PROJECT_ID, "FIREBASE_PROJECT_ID": E2E_PROJECT_ID,
+           **PROJECT_ENV,
            "MOCK_LLM": "1", "MOCK_AUTH": "0", "MOCK_LLM_DELAY_MS": "0", "OPENROUTER_API_KEY": "e2e-dummy-key", "CONNECT_ACCESS": "all", "CONNECT_CLAUDE": "all",
            # Codex would be fetched for the first look at a plan nobody asks here.
            "CONNECT_CHATGPT": "off", **switches}

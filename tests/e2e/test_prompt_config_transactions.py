@@ -5,7 +5,8 @@ import uuid
 
 from google.cloud import firestore
 
-from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
+from app.core.e2e_profile import assert_safe_e2e_environment
+from tests.e2e_worker import PROJECT_ID
 from app.services.prompt_config import PromptConfigConflict, PromptConfigStore, defaults, editable
 
 ZONES = {"editor-a": "UTC", "editor-b": "Asia/Tokyo"}
@@ -13,7 +14,7 @@ ZONES = {"editor-a": "UTC", "editor-b": "Asia/Tokyo"}
 
 def test_prompt_configuration_conflict_and_history_are_atomic():
     assert_safe_e2e_environment()
-    db = firestore.Client(project=E2E_PROJECT_ID)
+    db = firestore.Client(project=PROJECT_ID)
     ref = db.collection("app_config").document("prompt-test-" + uuid.uuid4().hex)
 
     class IsolatedStore(PromptConfigStore):

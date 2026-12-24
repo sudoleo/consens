@@ -1,6 +1,6 @@
 """Fail-closed runtime contract for the browser E2E profile.
 
-The E2E server is allowed to use exactly one local Firestore emulator project.
+The E2E server is allowed to use only the demo project of the local Firestore emulator.
 Keeping this guard independent from ``firebase_admin`` lets unit tests prove the
 startup decision without opening a Firebase connection.
 """
@@ -8,11 +8,14 @@ startup decision without opening a Firebase connection.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from urllib.parse import urlsplit
 
 
 E2E_PROJECT_ID = "demo-consensio-e2e"
+# A parallel run gives each of its processes a project of its own (tests/e2e_worker.py).
+_ALLOWED_PROJECT = re.compile(re.escape(E2E_PROJECT_ID) + r"(-w[1-9][0-9]?)?")
 _PROJECT_ENV_KEYS = (
     "GOOGLE_CLOUD_PROJECT",
     "GCLOUD_PROJECT",
@@ -65,7 +68,7 @@ def assert_safe_e2e_environment(env: Mapping[str, str] | None = None) -> None:
     unexpected = {
         key: project_id
         for key, project_id in configured_projects.items()
-        if project_id != E2E_PROJECT_ID
+        if not _ALLOWED_PROJECT.fullmatch(project_id)
     }
     if unexpected:
         details = ", ".join(f"{key}={value}" for key, value in unexpected.items())

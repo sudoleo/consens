@@ -6,7 +6,8 @@ import uuid
 
 from google.cloud import firestore
 
-from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
+from app.core.e2e_profile import assert_safe_e2e_environment
+from tests.e2e_worker import PROJECT_ID
 from app.services.account_deletion import FirestoreAccountDeletion
 from app.services.agent_runs import AgentRunStore
 from app.services.agent_costs import aggregate_usage
@@ -29,7 +30,7 @@ FLAT = AgentModel(input_usd_per_million="1.15", output_usd_per_million="1.15",
 
 def test_stop_and_first_admission_are_atomic_without_process_lock(monkeypatch):
     assert_safe_e2e_environment()
-    db = firestore.Client(project=E2E_PROJECT_ID)
+    db = firestore.Client(project=PROJECT_ID)
     uid = 'agent-stop-race-' + uuid.uuid4().hex
     store = AgentRunStore(db)
     model = FLAT
@@ -79,7 +80,7 @@ def test_chat_admission_waits_across_runs_then_uses_released_allowance():
     from app.services.agent_tools import ToolRegistry
     from app.services.llm.provider_runtime import ProviderCancellation
     assert_safe_e2e_environment()
-    db = firestore.Client(project=E2E_PROJECT_ID)
+    db = firestore.Client(project=PROJECT_ID)
     uid = 'agent-admission-wait-' + uuid.uuid4().hex
     store = AgentRunStore(db)
     entered, finish, waiting = threading.Event(), threading.Event(), threading.Event()
@@ -141,7 +142,7 @@ def test_chat_admission_waits_across_runs_then_uses_released_allowance():
 
 def test_parallel_legacy_hold_repair_preserves_measured_usage_and_live_reservations():
     assert_safe_e2e_environment()
-    db = firestore.Client(project=E2E_PROJECT_ID)
+    db = firestore.Client(project=PROJECT_ID)
     uid = 'agent-hold-repair-' + uuid.uuid4().hex
     try:
         db.collection('users').document(uid).set({})
@@ -165,7 +166,7 @@ def test_parallel_legacy_hold_repair_preserves_measured_usage_and_live_reservati
 
 def test_concurrent_budget_refresh_recovers_orphaned_receipt_and_saved_usage_once():
     assert_safe_e2e_environment()
-    db = firestore.Client(project=E2E_PROJECT_ID)
+    db = firestore.Client(project=PROJECT_ID)
     uid = 'agent-orphan-repair-' + uuid.uuid4().hex
     store, model = AgentRunStore(db), FLAT
     try:
@@ -207,7 +208,7 @@ def test_concurrent_budget_refresh_recovers_orphaned_receipt_and_saved_usage_onc
 def test_daily_token_admission_and_idempotent_settlement_in_firestore(monkeypatch):
     assert_safe_e2e_environment()
     monkeypatch.setitem(agent_budget_config.DEFAULT_TIER_LIMITS, "pro", 100)
-    db = firestore.Client(project=E2E_PROJECT_ID)
+    db = firestore.Client(project=PROJECT_ID)
     uid = "agent-token-race-" + uuid.uuid4().hex
     store, model = AgentRunStore(db), FLAT
     config = defaults()
@@ -250,7 +251,7 @@ def test_daily_token_admission_and_idempotent_settlement_in_firestore(monkeypatc
 
 def test_delegation_budget_journal_and_receipts_are_atomic_in_firestore():
     assert_safe_e2e_environment()
-    db = firestore.Client(project=E2E_PROJECT_ID)
+    db = firestore.Client(project=PROJECT_ID)
     uid = "delegation-race-" + uuid.uuid4().hex
     store, model = AgentRunStore(db), FLAT
     try:
@@ -309,7 +310,7 @@ def test_a_journal_batch_is_one_transaction_with_its_own_refusals_in_firestore(m
     saved, a retried batch finds its first commit, and two batches racing
     without the process lock still number every event exactly once."""
     assert_safe_e2e_environment()
-    db = firestore.Client(project=E2E_PROJECT_ID)
+    db = firestore.Client(project=PROJECT_ID)
     uid = "journal-batch-" + uuid.uuid4().hex
     store, model = AgentRunStore(db), FLAT
     monkeypatch.setattr(AgentRunStore, "_agent_transaction", lambda self, uid, op: self._transaction(op))
@@ -359,7 +360,7 @@ def test_a_journal_batch_is_one_transaction_with_its_own_refusals_in_firestore(m
 
 def test_parallel_workers_share_admission_and_settle_each_receipt_once():
     assert_safe_e2e_environment()
-    db = firestore.Client(project=E2E_PROJECT_ID)
+    db = firestore.Client(project=PROJECT_ID)
     uid = "agent-race-" + uuid.uuid4().hex
     store = AgentRunStore(db)
     model = FLAT

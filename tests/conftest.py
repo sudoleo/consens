@@ -1,8 +1,11 @@
 import os
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
+
+from shards import files_of_shard, parse_shard, weights
 
 
 def _isolate_from_local_configuration():
@@ -35,6 +38,20 @@ if os.environ.get("RUN_E2E") != "1":
     os.environ.setdefault("UNIT_TEST_MODE", "1")
     collect_ignore = ["e2e"]
     _isolate_from_local_configuration()
+
+
+def pytest_collection_modifyitems(config, items):
+    """TEST_SHARD=<shard>/<count> keeps the files of one CI job."""
+    shard = os.environ.get("TEST_SHARD")
+    if not shard:
+        return
+    index, count = parse_shard(shard)
+    file_of = lambda item: item.nodeid.split("::", 1)[0]
+    mine = files_of_shard(weights(Counter(map(file_of, items))), index, count)
+    dropped = [item for item in items if file_of(item) not in mine]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+        items[:] = [item for item in items if file_of(item) in mine]
 
 
 @pytest.fixture(autouse=True)

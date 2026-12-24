@@ -122,6 +122,36 @@ function Invoke-DevStep([string]$Label, [string]$Executable, [string[]]$Argument
     }
 }
 
+# Test files run side by side, each whole in one process (--dist loadfile): a
+# file may rely on its order, never on another file. A share of the cores stays
+# free for the sessions working next to this one. A browser process also has a
+# server and a Chromium beside it, so there are fewer of them.
+$cores = [Environment]::ProcessorCount
+$backendWorkers = [Math]::Max(1, [Math]::Min(8, [Math]::Floor($cores * 2 / 3)))
+$browserWorkers = [Math]::Max(1, [Math]::Min(6, [Math]::Floor($cores / 2)))
+
+function Get-ParallelOption([string[]]$Paths, [int]$Workers) {
+    $whole = $Paths | Where-Object { Test-Path -LiteralPath $_ -PathType Container }
+    if (-not $whole) { $Workers = [Math]::Min($Workers, $Paths.Count) }
+    if ($Workers -gt 1) { return @('-n', "$Workers", '--dist', 'loadfile') }
+    return @()
+}
+
+# Tests that measure time (marker tempo) fail beside busy processes, so their
+# files run alone, after the others.
+function Invoke-BackendTests([string[]]$Paths) {
+    $timed = @(Get-ChildItem -LiteralPath $Paths -Recurse -Filter 'test_*.py' |
+        Where-Object { Select-String -LiteralPath $_.FullName -Pattern '^(pytestmark = |\s*@)pytest\.mark\.tempo\b' -Quiet } |
+        ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1).Replace('\', '/') })
+    $others = @($Paths | Where-Object { $_ -notin $timed })
+    if ($others) {
+        $options = @('-q') + @(Get-ParallelOption $others $backendWorkers)
+        if ($timed) { $options += @('-m', 'not tempo') }
+        Invoke-DevStep 'Backend tests' $python (@('-m', 'pytest') + $others + $options)
+    }
+    if ($timed) { Invoke-DevStep 'Backend tests that measure time' $python (@('-m', 'pytest') + $timed + @('-q', '-m', 'tempo')) }
+}
+
 # Browser and rules runs share fixed ports (the emulator port from
 # firebase.json, the app test ports 8031/8033). So that sessions working in
 # parallel do not break each other's runs, a later run queues on a named mutex
@@ -359,8 +389,8 @@ try {
             if ($plan.connect) { Invoke-DevStep 'Program for own plans (build: npm run build:connect)' $npm @('run', 'test:connect') }
             if ($plan.desktop -and (Get-Command 'cargo' -ErrorAction SilentlyContinue)) { Invoke-DevStep 'Computer app (desktop/)' 'cargo' @('test', '--locked', '--manifest-path', 'desktop/Cargo.toml') }
             elseif ($plan.desktop) { Write-Host '[dev] Not started here: the computer app needs a Rust compiler; the CI checks it on macOS and Windows (workflow desktop.yml).' }
-            if ($plan.backend.whole) { Invoke-DevStep 'Backend tests' $python @('-m', 'pytest', 'tests', '-q') }
-            elseif ($backendTests) { Invoke-DevStep 'Backend tests' $python (@('-m', 'pytest') + $backendTests + @('-q')) }
+            if ($plan.backend.whole) { $backendTests = @('tests') }
+            if ($backendTests) { Invoke-BackendTests $backendTests }
             if ($plan.ios -and $IsMacOS) { Invoke-DevStep 'iPhone app (scripts/check_ios.py)' $python @('scripts/check_ios.py') }
             elseif ($plan.ios) { Write-Host '[dev] Not started here: the iPhone app needs a Mac with Xcode; the CI checks it (job ios).' }
             foreach ($call in @($plan.not_started | Where-Object { $_ })) { Write-Host "[dev] Not started here: $call" }
@@ -372,7 +402,7 @@ try {
             Invoke-DevStep 'Frontend build freshness (fix: npm run build)' $npm @('run', 'build:check')
         }
         'backend' {
-            Invoke-DevStep 'Backend tests' $python (@('-m', 'pytest') + $selectedTests + @('-q'))
+            Invoke-BackendTests $selectedTests
         }
         'ios' {
             # Standard library only: any Python 3 does, the venv is not needed.
@@ -421,7 +451,8 @@ with sync_playwright() as p:
             # Firebase owns startup and shutdown, including a failing pytest
             # command. No background process or second terminal is needed.
             $pytestPython = $venvPython.Replace('/', [IO.Path]::DirectorySeparatorChar)
-            $testCommand = if ($Target -eq 'rules') { "node --test $selectedTests" } else { "$pytestPython -m pytest $selectedTests -q" }
+            $testCommand = if ($Target -eq 'rules') { "node --test $selectedTests" }
+            else { "$pytestPython -m pytest $selectedTests -q $(Get-ParallelOption $selectedTests $browserWorkers)".TrimEnd() }
             Invoke-DevStep "$Target tests with temporary Firestore emulator" $firebase @(
                 'emulators:exec', '--only', 'firestore', '--project', $project,
                 '--config', 'firebase.json', '--non-interactive', $testCommand

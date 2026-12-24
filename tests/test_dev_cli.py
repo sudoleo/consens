@@ -219,19 +219,45 @@ def test_backend_isolates_inherited_e2e_flags_and_restores_caller(cli, failure):
     assert calls[0]["env"]["E2E_TEST_MODE"] is None
 
 
+def beside(workers):
+    """The options that run test files side by side."""
+    return ["-n", str(workers), "--dist", "loadfile"] if workers > 1 else []
+
+
+CORES = os.cpu_count() or 1
+BACKEND_WORKERS = min(8, CORES * 2 // 3)
+BROWSER_WORKERS = min(6, CORES // 2)
+
+
 def test_several_test_paths_run_in_one_call(cli):
     root, run = cli
     (root / "tests/test_other.py").touch()
     (root / "tests/e2e/test_other.py").touch()
     result, calls = run("backend", test_path="tests/test_example.py,tests/test_other.py")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert calls[0]["args"] == ["tests/test_example.py", "tests/test_other.py", "-q"]
+    assert calls[0]["args"] == ["tests/test_example.py", "tests/test_other.py", "-q", *beside(min(BACKEND_WORKERS, 2))]
     # The call `check changed` prints for the browser tests it names.
     result, calls = run("browser", test_path="tests/e2e/test_example.py,tests/e2e/test_other.py")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert calls[-4]["args"][-1] == f"{VENV_PYTHON} -m pytest tests/e2e/test_example.py tests/e2e/test_other.py -q"
+    assert calls[-4]["args"][-1] == " ".join(
+        [f"{VENV_PYTHON} -m pytest tests/e2e/test_example.py tests/e2e/test_other.py -q", *beside(min(BROWSER_WORKERS, 2))])
     result, calls = run("backend", test_path="tests/test_example.py,tests/e2e/test_other.py")
     assert result.returncode == 1 and "Use check browser" in result.stderr
+
+
+@pytest.mark.parametrize("failure", ["", "pytest"])
+def test_tests_that_measure_time_run_alone_after_the_others(cli, failure):
+    root, run = cli
+    timed = root / "tests/test_timed.py"
+    timed.write_text("import pytest\n\npytestmark = pytest.mark.tempo\n", encoding="utf-8")
+    result, calls = run("backend", failure=failure)
+    others = ["tests", "-q", *beside(BACKEND_WORKERS), "-m", "not tempo"]
+    alone = ["tests/test_timed.py", "-q", "-m", "tempo"]
+    assert result.returncode == (23 if failure else 0), result.stdout + result.stderr
+    assert [call["args"] for call in calls] == ([others] if failure else [others, alone])
+    if not failure:
+        result, calls = run("backend", test_path="tests/test_timed.py")
+        assert [call["args"] for call in calls[2:]] == [alone]
 
 
 def plan_of(**parts):
@@ -242,6 +268,7 @@ def plan_of(**parts):
 
 def test_changed_runs_the_selected_tests_like_the_other_targets_do(cli):
     root, run = cli
+    (root / "tests/test_other.py").touch()
     browser = ".\\dev.ps1 check browser -TestPath tests/e2e/test_example.py"
     result, calls = run("changed", plan=plan_of(
         backend={"whole": False, "files": ["tests/test_example.py", "tests/test_other.py"]},
@@ -252,7 +279,7 @@ def test_changed_runs_the_selected_tests_like_the_other_targets_do(cli):
     assert not Path(selection["args"][3]).exists()
     assert [(call["tool"], call["args"]) for call in runners] == [
         ("npm", ["test", "--", "tests/js/example.test.mjs"]), ("npm", ["run", "build:check"]),
-        ("pytest", ["tests/test_example.py", "tests/test_other.py", "-q"]),
+        ("pytest", ["tests/test_example.py", "tests/test_other.py", "-q", *beside(min(BACKEND_WORKERS, 2))]),
     ]
     assert all(call["cwd"] == str(root) for call in calls)
     assert runners[-1]["env"]["UNIT_TEST_MODE"] == "1"
@@ -270,7 +297,7 @@ def test_changed_runs_whole_suites_when_the_selection_says_so_and_compares_with_
     assert result.returncode == 0, result.stdout + result.stderr
     assert calls[0]["args"][:2] == ["--base", "HEAD~1"]
     assert [(call["tool"], call["args"]) for call in calls[1:]] == [
-        ("npm", ["test"]), ("npm", ["run", "build:check"]), ("pytest", ["tests", "-q"])]
+        ("npm", ["test"]), ("npm", ["run", "build:check"]), ("pytest", ["tests", "-q", *beside(BACKEND_WORKERS)])]
 
 
 def test_changed_with_nothing_selected_runs_nothing_and_needs_no_node(cli):

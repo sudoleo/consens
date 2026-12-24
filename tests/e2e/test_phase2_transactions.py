@@ -11,7 +11,8 @@ from google.auth.credentials import AnonymousCredentials
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.api_core.exceptions import Aborted
 
-from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
+from app.core.e2e_profile import assert_safe_e2e_environment
+from tests.e2e_worker import PROJECT_ID
 from app.services import chat_store, share_snapshots, watch_service
 from native_support import race_with_worker_retry, tree
 
@@ -19,7 +20,7 @@ from native_support import race_with_worker_retry, tree
 def _emulator_db():
     assert os.environ.get("E2E_TEST_MODE") == "1", "Native tests require the explicit demo profile"
     assert_safe_e2e_environment(os.environ)
-    return google_firestore.Client(project=E2E_PROJECT_ID, credentials=AnonymousCredentials())
+    return google_firestore.Client(project=PROJECT_ID, credentials=AnonymousCredentials())
 
 
 def _delete_collection(collection):

@@ -18,21 +18,21 @@ import uuid
 import pytest
 from playwright.sync_api import expect
 
-from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
+from app.core.e2e_profile import assert_safe_e2e_environment
+from tests.e2e_worker import PROJECT_ENV, port as own_port
 from test_phase4_frontend import FIREBASE_APP_STUB, FIREBASE_AUTH_STUB
 
 
 
 @pytest.fixture(scope='module')
 def journey_server():
-    port = int(os.environ.get('E2E_JOURNEY_PORT', '8044'))
+    port = int(os.environ.get('E2E_JOURNEY_PORT', own_port(8044)))
     with socket.socket() as probe:
         assert probe.connect_ex(('127.0.0.1', port)) != 0, f'Journey port {port} is occupied'
     secret = uuid.uuid4().hex
     env = os.environ.copy()
     env.update(E2E_TEST_MODE='1', FIRESTORE_EMULATOR_HOST='127.0.0.1:8085',
-        GOOGLE_CLOUD_PROJECT=E2E_PROJECT_ID, GCLOUD_PROJECT=E2E_PROJECT_ID,
-        FIREBASE_PROJECT_ID=E2E_PROJECT_ID, MOCK_LLM='1', MOCK_AUTH='0',
+        **PROJECT_ENV, MOCK_LLM='1', MOCK_AUTH='0',
         DISABLE_RATE_LIMIT='1', OPENROUTER_API_KEY='journey-provider-key',
         JOURNEY_CONTROL_SECRET=secret, MOCK_LLM_DELAY_MS='0', WATCH_UNSUBSCRIBE_SECRET=secret)
     env.pop('GOOGLE_APPLICATION_CREDENTIALS', None)

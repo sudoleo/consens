@@ -16,10 +16,11 @@ import httpx
 import pytest
 from playwright.sync_api import expect
 from test_connect_frontend import DESKTOP, MENU, PHONE_DARK, open_models, shot, suffix
-from test_connect_real import E2E_PROJECT_ID, FIREBASE_APP_STUB, FIREBASE_AUTH_STUB, UID, serving, until
+from test_connect_real import FIREBASE_APP_STUB, FIREBASE_AUTH_STUB, UID, serving, until
+from tests.e2e_worker import PROJECT_ID, port
 
 ROOT = Path(__file__).resolve().parents[2]
-PORT = 8048
+PORT = port(8048)
 GPT = [{"id": "gpt-6.3-astra", "label": "GPT-6.3-Astra", "efforts": ["low", "medium", "high"], "default": True},
        {"id": "gpt-6.2-sol", "label": "GPT-6.2-Sol", "efforts": ["low", "medium"], "default": False}]
 CLAUDE = [{"id": "claude-opus-5.6", "label": "Claude Opus 5.6", "efforts": ["low", "medium", "high"], "default": True},
@@ -121,7 +122,7 @@ class Computer:
 
 def empty_account():
     """Every file shares the account and the emulator: no choice and no computer goes from one test to the next."""
-    emulator, project = os.environ["FIRESTORE_EMULATOR_HOST"], E2E_PROJECT_ID
+    emulator, project = os.environ["FIRESTORE_EMULATOR_HOST"], PROJECT_ID
     httpx.delete(f"http://{emulator}/emulator/v1/projects/{project}/databases/(default)/documents").raise_for_status()
 
 

@@ -237,7 +237,7 @@ test("a page is opened where the person's files are only after a yes for its hos
 test("the browser asks for a website where the person's files are, with both plans, and a yes for what it loads is one for the chat", async (t) => {
   const { server, browser, folder, app } = await granted(t);
   const url = "https://books.example/item";
-  // What a page does with its addresses is in browser.test.mjs.
+  // What a page does with its addresses is in browser_reach.test.mjs.
   app.looks.make = ({ outside }) => ({
     now: null, ended: "", ours: () => false, open: async () => {}, close: async () => {}, news: () => ({ notes: [], left: {} }),
     look: async () => ({ url, title: "Item", web: true, picture: "", lines: ["In stock"], windows: [{}], size: { width: 1, height: 1 }, loading: 0 }),

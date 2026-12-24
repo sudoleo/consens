@@ -13,7 +13,8 @@ from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore as google_firestore
 from playwright.sync_api import expect
 
-from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
+from app.core.e2e_profile import assert_safe_e2e_environment
+from tests.e2e_worker import PROJECT_ID
 from app.services import share_snapshots
 from test_phase4_frontend import phase4_server
 
@@ -58,7 +59,7 @@ def _turn():
 def shared_page():
     assert os.environ.get("E2E_TEST_MODE") == "1", "Native tests require the explicit demo profile"
     assert_safe_e2e_environment(os.environ)
-    db = google_firestore.Client(project=E2E_PROJECT_ID, credentials=AnonymousCredentials())
+    db = google_firestore.Client(project=PROJECT_ID, credentials=AnonymousCredentials())
     uid = f"share-notes-{uuid.uuid4().hex}"
     payload = share_snapshots.build_agent_pending_result(uid, _turn())
     document = share_snapshots._build_share_document(uid, payload, visibility="public")

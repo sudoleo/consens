@@ -48,16 +48,20 @@ concurrency:
 jobs:
   backend:
     if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.suite == 'quick' || inputs.suite == 'backend' || inputs.suite == 'full')
+    # Each job runs a share of the test files (tests/shards.py). One shard's
+    # failure must not cancel the others' results.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
+      TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       UNIT_TEST_MODE: "1"
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v7
-        with:
-          # Cache-key contracts compare each asset with its actual change date.
-          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
@@ -78,7 +82,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: backend-results
+          name: backend-results-${{ matrix.shard }}
           path: test-results/
           if-no-files-found: error
 
@@ -115,6 +119,10 @@ jobs:
 
   frontend:
     if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.suite == 'quick' || inputs.suite == 'frontend' || inputs.suite == 'full')
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -124,29 +132,42 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - run: npm test -- --reporter=default --reporter=junit --outputFile=test-results/frontend.xml
       - run: npm run build:check
-      - run: npm run test:connect
+      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default --reporter=junit --outputFile=test-results/frontend.xml
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: frontend-results
+          name: frontend-results-${{ matrix.shard }}
           path: test-results/
           if-no-files-found: error
 
+  connect:
+    # The program for the user's own computer (connect/, docs/connect.md).
+    if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.suite == 'quick' || inputs.suite == 'frontend' || inputs.suite == 'full')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run test:connect
+
   browser-and-rules:
     if: github.event_name == 'schedule' || github.event.action == 'ready_for_review' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'browser-and-rules' || inputs.suite == 'full'))
-    # In one job the suite outgrew the time limit. Each job runs a share of
-    # the test files (tests/e2e_shards.py); the first also the client rules.
-    # One shard's failure must not cancel the others' results.
+    # Each job runs a share of the test files (tests/shards.py), two at a time;
+    # the first also the client rules. One shard's failure must not cancel the
+    # others' results.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 20
     env:
-      E2E_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+      TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       RUN_E2E: "1"
       E2E_TEST_MODE: "1"
       PYTHONUTF8: "1"
@@ -183,7 +204,7 @@ jobs:
       - name: Client rules, native transactions and Chromium
         run: >-
           firebase emulators:exec --only firestore --project demo-consensio-e2e --config firebase.json --non-interactive
-          "${{ matrix.shard == 1 && 'npm run test:rules && ' || '' }}python -m pytest tests/e2e -q --junitxml=test-results/browser.xml"
+          "${{ matrix.shard == 1 && 'npm run test:rules && ' || '' }}python -m pytest tests/e2e -q -n 2 --dist loadfile --junitxml=test-results/browser.xml"
       - name: Failed tests as annotations
         # Also when the job's time limit cancels the suite before its report;
         # a green report prints nothing.
@@ -249,19 +270,24 @@ jobs:
   ios:
     needs: ios-scope
     if: ${{ !cancelled() && (needs.ios-scope.outputs.run == 'true' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'ios' || inputs.suite == 'full'))) }}
+    # The UI tests take most of the time: they have two Macs of their own.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, ui-1/2, ui-2/2]
     runs-on: xcode-27
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
-      - name: Format, ConsensKit and the app in the simulator
-        run: python3 scripts/check_ios.py
+      - name: Format, ConsensKit and the app in the simulator (scripts/check_ios.py)
+        run: python3 scripts/check_ios.py --part ${{ matrix.part }}
       # The failure messages and the screen recording of a red app test.
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: ios-test-results
+          name: ios-test-results-${{ strategy.job-index }}
           path: ios/build/Tests.xcresult
           retention-days: 7
           if-no-files-found: ignore

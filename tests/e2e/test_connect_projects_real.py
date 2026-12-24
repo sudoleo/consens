@@ -23,7 +23,9 @@ from test_connect_checks_real import Computer, ask, empty_account, open_page
 from test_connect_frontend import DESKTOP, PHONE, shot, suffix
 from test_connect_real import serving, until
 
-PORT = int(os.environ.get("CONNECT_PROJECT_PORT", "8048"))
+from tests.e2e_worker import port
+
+PORT = int(os.environ.get("CONNECT_PROJECT_PORT", port(8048)))
 OWN = os.environ.get("CONNECT_PROJECT", "")
 START = os.environ.get("CONNECT_PROJECT_START", "node server.cjs")
 FILE = os.environ.get("CONNECT_PROJECT_FILE", "page.html")

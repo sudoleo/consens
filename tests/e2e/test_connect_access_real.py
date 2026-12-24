@@ -22,22 +22,23 @@ from playwright.sync_api import expect
 from test_connect_frontend import settled
 from test_connect_real import DESKTOP, PHONE, Device
 
-from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
+from app.core.e2e_profile import assert_safe_e2e_environment
+from tests.e2e_worker import PROJECT_ENV, PROJECT_ID, port
 
 ROOT = Path(__file__).resolve().parents[2]
-PORT = 8046
+PORT = port(8046)
 
 
 @pytest.fixture()
 def server(tmp_path):
     env = {**os.environ, "E2E_TEST_MODE": "1", "FIRESTORE_EMULATOR_HOST": os.environ.get("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8085"),
-           "GOOGLE_CLOUD_PROJECT": E2E_PROJECT_ID, "GCLOUD_PROJECT": E2E_PROJECT_ID, "FIREBASE_PROJECT_ID": E2E_PROJECT_ID,
+           **PROJECT_ENV,
            "MOCK_LLM": "1", "MOCK_AUTH": "0", "MOCK_LLM_DELAY_MS": "0", "OPENROUTER_API_KEY": "e2e-dummy-key",
            "CONNECT_ACCESS": "all", "CONNECT_CLAUDE": "all", "CONNECT_CHATGPT": "all"}
     env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
     assert_safe_e2e_environment(env)
     # Other files use the same account and emulator: a reviewer chosen there would check the answers here as well.
-    emptied = urllib.request.Request(f"http://{env['FIRESTORE_EMULATOR_HOST']}/emulator/v1/projects/{E2E_PROJECT_ID}/databases/(default)/documents", method="DELETE")
+    emptied = urllib.request.Request(f"http://{env['FIRESTORE_EMULATOR_HOST']}/emulator/v1/projects/{PROJECT_ID}/databases/(default)/documents", method="DELETE")
     urllib.request.urlopen(emptied, timeout=10).close()
     base, log = f"http://127.0.0.1:{PORT}", tmp_path / "server.txt"
     with log.open("w", encoding="utf-8") as out:

@@ -10,7 +10,8 @@ from google.cloud import firestore
 from google.api_core.exceptions import Aborted
 import pytest
 
-from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
+from app.core.e2e_profile import assert_safe_e2e_environment
+from tests.e2e_worker import PROJECT_ID
 
 
 def race(*operations):
@@ -67,7 +68,7 @@ def tree(ref):
 def native_db():
     assert os.environ.get("E2E_TEST_MODE") == "1", "Native tests require the explicit demo profile"
     assert_safe_e2e_environment()
-    db = firestore.Client(project=E2E_PROJECT_ID, credentials=AnonymousCredentials())
+    db = firestore.Client(project=PROJECT_ID, credentials=AnonymousCredentials())
     roots = []
     def tracked(collection, identifier=None):
         ref = db.collection(collection).document(identifier or uuid.uuid4().hex)
