@@ -136,6 +136,17 @@ def test_a_run_that_reports_nothing_still_reaches_the_user_with_its_answer(store
     assert agent_watches.claim(watch["id"], now=AT + timedelta(days=1), db=store.db)[1] == "not_due"
 
 
+def test_run_now_is_its_one_run(store, told, monkeypatch):
+    from app.services import watch_scheduler
+    monkeypatch.setattr(watch_scheduler, "wake_watch_scheduler", lambda: None)
+    watch, _chat = planned(store)
+    agent_watches.run_now(UID, watch["id"], db=store.db, now=NOW)
+    ran(store, watch, now=NOW, consensus="Call the dentist today.")
+    data = record(store, watch["id"])
+    assert (data["status"], data["ended"], data["next_run_at"]) == ("done", "ran", None)
+    assert agent_watches.claim(watch["id"], now=AT, db=store.db)[1] == "not_due"
+
+
 def test_a_long_answer_is_cut_at_a_word(store):
     watch, _chat = planned(store)
     ran(store, watch, consensus="wordy " * 400)

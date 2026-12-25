@@ -451,6 +451,14 @@ def chat_title(task: str) -> str:
     return title.rstrip(" .,:;") or _line(task, 60)
 
 
+def _own_task(value) -> str:
+    """The user's own words for what a run does, or the refusal."""
+    task = _line(value, TASK_MAX_CHARS + 1)
+    if not TASK_MIN_CHARS <= len(task) <= TASK_MAX_CHARS:
+        raise AgentWatchError("invalid_task", "Say in a sentence what the Agent should do.")
+    return task
+
+
 def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | None = None,
            goal: str | None = None, timezone_name: str = "", interval: str | None = None,
            run_time: str | None = None, weekday: str | None = None, day: int | None = None,
@@ -471,9 +479,7 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
     store = AgentRunStore(db)
     own = task is not None
     if own:
-        task = _line(task, TASK_MAX_CHARS + 1)
-        if not TASK_MIN_CHARS <= len(task) <= TASK_MAX_CHARS:
-            raise AgentWatchError("invalid_task", "Say in a sentence what the Agent should do.")
+        task = _own_task(task)
         goal = _line(goal, GOAL_MAX_CHARS + 1)
         if len(goal) > GOAL_MAX_CHARS:
             raise AgentWatchError("invalid_goal", "Keep the goal to one short sentence.")
@@ -576,7 +582,8 @@ def _pause(tx, db, watch_id: str, data: dict, *, now: datetime) -> dict:
     _free_slot(slots, watch_id)
     tx.set(slots_ref, {**slots, "updated_at": now})
     # A busy run's retry (retry_of) ends here: after the resume, late counts from the new time.
-    return {"status": STATUS_PAUSED, "next_run_at": None, "retry_of": None, "updated_at": now}
+    return {"status": STATUS_PAUSED, "next_run_at": None, "retry_of": None, "regular_run_at": None,
+            "updated_at": now}
 
 
 def pause(uid: str, watch_id: str, *, db=None, now: datetime | None = None) -> dict:
@@ -616,12 +623,40 @@ def resume(uid: str, watch_id: str, *, tier, db=None, now: datetime | None = Non
                     "run_day": int(data.get("run_day") or 1) if interval == "monthly" else 0,
                     "timezone": data.get("timezone") or "UTC"}
         patch = {"status": STATUS_ACTIVE, **schedule, "next_run_at": next_run(schedule, now=now), "retry_of": None,
-                 "updated_at": now}
+                 "regular_run_at": None, "updated_at": now}
         tx.update(_ref(db, watch_id), patch)
         tx.set(slots_ref, {**slots, "updated_at": now})
         return {**data, **patch}
 
     return serialize(watch_id, watch_service._run_transaction(db, operation))
+
+
+def run_now(uid: str, watch_id: str, *, db=None, now: datetime | None = None) -> dict:
+    """The user wants a run now: the Watch is due at once and takes the way of
+    any other run, with its caps and retries. Its schedule stays
+    (``regular_run_at``, claim)."""
+    db = _db(db)
+    now = now or utcnow()
+
+    def operation(tx):
+        data = _owned(tx, db, uid, watch_id)
+        if data.get("status") != STATUS_ACTIVE:
+            raise AgentWatchError("not_active", "Resume this Watch first.", status=409)
+        attempt = data.get("next_run_at")
+        # Clicked twice, or due anyway: that run is the one that was asked for.
+        if _looking(data, now) or (isinstance(attempt, datetime) and attempt <= now):
+            return data
+        regular = data.get("regular_run_at") if isinstance(data.get("regular_run_at"), datetime) else attempt
+        # Something that runs once has run then.
+        patch = {"next_run_at": now, "retry_of": None, "regular_run_at": None if data.get("interval") == ONCE else regular,
+                 "updated_at": now}
+        tx.update(_ref(db, watch_id), patch)
+        return {**data, **patch}
+
+    data = watch_service._run_transaction(db, operation)
+    from app.services import watch_scheduler
+    watch_scheduler.wake_watch_scheduler()
+    return serialize(watch_id, data)
 
 
 def seen(uid: str, watch_id: str, *, db=None, now: datetime | None = None) -> dict:
@@ -648,9 +683,9 @@ def set_channels(uid: str, watch_id: str, *, email: bool | None = None, telegram
 def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, telegram: bool | None = None,
            goal: str | None = None, interval: str | None = None, run_time: str | None = None,
            weekday: str | None = None, day: int | None = None, date: str | None = None,
-           timezone_name: str | None = None, db=None, now: datetime | None = None) -> dict:
+           timezone_name: str | None = None, task: str | None = None, db=None, now: datetime | None = None) -> dict:
     """What the user changes on a Watch's page (PATCH): its channels, its
-    goal ("" runs it until they end it) and how often it runs. A new
+    task (what the next run asks), its goal ("" runs it until they end it) and how often it runs. A new
     schedule counts from now; one saved as it stands keeps its next run and
     a pending retry. A paused Watch keeps a new one for
     its resume; an ended Watch keeps what it had. A one-time task gets
@@ -665,16 +700,20 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
         goal = _line(goal, GOAL_MAX_CHARS + 1)
         if len(goal) > GOAL_MAX_CHARS:
             raise AgentWatchError("invalid_goal", "Keep the goal to one short sentence.")
+    if task is not None:
+        task = _own_task(task)
     reschedules = any(value is not None for value in (interval, run_time, weekday, day, date, timezone_name))
 
     def operation(tx):
         data = _owned(tx, db, uid, watch_id)
         patch = dict(channels)
-        if (goal is not None or reschedules) and data.get("status") not in {STATUS_ACTIVE, STATUS_PAUSED}:
+        if (task is not None or goal is not None or reschedules) and data.get("status") not in {STATUS_ACTIVE, STATUS_PAUSED}:
             raise AgentWatchError("ended", "This Watch has ended.", status=409)
         once = data.get("interval") == ONCE
         if once and _looking(data, now):
             raise AgentWatchError("running", "It is running right now.", status=409)
+        if task is not None:
+            patch["task"] = task
         if goal is not None and not once:
             patch["goal"] = goal
         if reschedules:
@@ -696,7 +735,7 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
                     raise AgentWatchError("interval_not_allowed", "Runs this often need a higher plan.", status=403)
                 patch.update(schedule)
                 if data.get("status") == STATUS_ACTIVE:
-                    patch.update({"next_run_at": next_run(schedule, now=now), "retry_of": None})
+                    patch.update({"next_run_at": next_run(schedule, now=now), "retry_of": None, "regular_run_at": None})
         if patch:
             tx.update(_ref(db, watch_id), {**patch, "updated_at": now})
         return {**data, **patch}
@@ -1032,10 +1071,17 @@ def claim(watch_id: str, *, now: datetime | None = None, db=None, tier=None) -> 
         if tier is not None and schedule["interval"] not in {*allowed_intervals(tier), ONCE}:
             schedule = validate_schedule(fit_interval(schedule["interval"], tier), schedule["run_time"],
                                          schedule["run_weekday"], schedule["timezone"], schedule["run_day"], now=now)
-        following = next_run(schedule, now=now, previous=scheduled)
+        # A run in between (run_now) moves the regular times no more than its retries do.
+        regular = data.get("regular_run_at")
+        if data.get("interval") == ONCE:
+            following = None
+        elif isinstance(regular, datetime) and schedule["interval"] == data.get("interval"):
+            following = regular if regular > now else next_run(schedule, now=now, previous=regular)
+        else:
+            following = next_run(schedule, now=now, previous=scheduled)
         if now - scheduled > LATE_AFTER:
-            tx.update(ref, {**schedule, "next_run_at": following, "retry_of": None, "last_skipped_at": now,
-                            "updated_at": now})
+            tx.update(ref, {**schedule, "next_run_at": following, "retry_of": None, "regular_run_at": None,
+                            "last_skipped_at": now, "updated_at": now})
             return None, "late"
         uid = str(data.get("uid") or "")
         day_data = (day.to_dict() or {}) if day.exists else {}
@@ -1047,7 +1093,7 @@ def claim(watch_id: str, *, now: datetime | None = None, db=None, tier=None) -> 
             return None, "account_budget"
         # Each attempt its own request: a refused one may have left its turn.
         request_id = f"watch.{watch_id[:16]}.{int(attempt.timestamp())}"
-        tx.update(ref, {**schedule, "next_run_at": following, "retry_of": None,
+        tx.update(ref, {**schedule, "next_run_at": following, "retry_of": None, "regular_run_at": None,
                         "running": {"request_id": request_id, "started_at": now, "scheduled_at": scheduled},
                         "runs": int(data.get("runs") or 0) + 1, "updated_at": now})
         tx.set(day_ref, {"runs": runs_today + 1, "accounts": {**accounts, uid: account_runs + 1}, "updated_at": now})
@@ -1189,6 +1235,7 @@ def _retry_soon(watch_id: str, run: dict, *, db, now: datetime, request_id: str 
                 and not (isinstance(following, datetime) and following <= retry)):
             # Before the schedule's next time: the same run once more.
             patch["next_run_at"], patch["retry_of"] = retry, scheduled
+            patch["regular_run_at"] = following
         tx.update(ref, patch)
 
     watch_service._run_transaction(db, operation)
