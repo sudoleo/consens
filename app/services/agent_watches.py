@@ -722,6 +722,20 @@ def _wake_scheduler() -> None:
     watch_scheduler.wake_watch_scheduler()
 
 
+def _moved(db, operation) -> dict:
+    """Runs a change that gives the Watch a new time and wakes the scheduler
+    for it, also after an error of the database: it may be saved."""
+    try:
+        data = watch_service._run_transaction(db, operation)
+    except AgentWatchError:
+        raise
+    except Exception:
+        _wake_scheduler()
+        raise
+    _wake_scheduler()
+    return data
+
+
 def _owned(tx, db, uid: str, watch_id: str) -> dict:
     data = watch_data(_ref(db, watch_id).get(transaction=tx))
     if data.get("uid") != uid:
@@ -783,9 +797,7 @@ def resume(uid: str, watch_id: str, *, tier, db=None, now: datetime | None = Non
         tx.set(slots_ref, {**slots, "updated_at": now})
         return {**data, **patch}
 
-    data = watch_service._run_transaction(db, operation)
-    _wake_scheduler()
-    return serialize(watch_id, data)
+    return serialize(watch_id, _moved(db, operation))
 
 
 def run_now(uid: str, watch_id: str, *, db=None, now: datetime | None = None) -> dict:
@@ -810,9 +822,7 @@ def run_now(uid: str, watch_id: str, *, db=None, now: datetime | None = None) ->
         _change(tx, db, watch_id, data, patch)
         return {**data, **patch}
 
-    data = watch_service._run_transaction(db, operation)
-    _wake_scheduler()
-    return serialize(watch_id, data)
+    return serialize(watch_id, _moved(db, operation))
 
 
 def seen(uid: str, watch_id: str, *, db=None, now: datetime | None = None) -> dict:
@@ -898,9 +908,12 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
         moved["time"] = "next_run_at" in patch
         return {**data, **patch}
 
-    data = watch_service._run_transaction(db, operation)
-    if moved["time"]:
-        _wake_scheduler()
+    try:
+        data = watch_service._run_transaction(db, operation)
+    finally:
+        # Also after an error of the database: the new time may be saved.
+        if moved.get("time"):
+            _wake_scheduler()
     return serialize(watch_id, data)
 
 

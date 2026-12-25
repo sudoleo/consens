@@ -294,3 +294,19 @@ def test_a_choice_that_cannot_be_read_puts_the_run_off_and_is_not_replaced(store
     assert agent_watches.start_run(run, db=store.db, now=at) is False and not starts
     data = record(store, watch["id"])
     assert (data["status"], data["retry_of"], data["next_run_at"]) == ("active", at, at + agent_watches.BUSY_RETRY)
+
+
+# --- a new time ------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("act", ["run_now", "resume", "update"])
+def test_the_scheduler_looks_also_when_a_new_time_was_saved_without_an_answer(store, monkeypatch, database, act):
+    watch = start(store, *proposed_chat(store))
+    if act == "resume":
+        agent_watches.pause(UID, watch["id"], db=store.db, now=NOW)
+    woken = []
+    monkeypatch.setattr(agent_watches, "_wake_scheduler", lambda: woken.append(1))
+    change = {"run_now": {}, "resume": {"tier": "free"}, "update": {"tier": "free", "run_time": "14:00"}}[act]
+    database.fails(act, saved=True)
+    with pytest.raises(DeadlineExceeded):
+        getattr(agent_watches, act)(UID, watch["id"], db=store.db, now=NOW, **change)
+    assert woken == [1] and record(store, watch["id"])["next_run_at"]
