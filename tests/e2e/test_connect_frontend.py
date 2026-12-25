@@ -457,7 +457,7 @@ def test_without_a_plan_the_menu_is_the_known_one(browser, phase4_server):
     menu = page.locator(MENU)
     try:
         open_models(page)
-        expect(menu).to_have_attribute("role", "menu")
+        expect(menu).to_have_attribute("role", "dialog")
         assert menu.evaluate("el => [...el.classList].sort().join()") == "is-open,model-picker-menu"
         assert menu.evaluate("el => [...el.children].map(row => row.className.split(' ').pop())") == [
             "model-picker-section-label", "model-picker-level-option", "model-picker-level-option",

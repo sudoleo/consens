@@ -640,7 +640,7 @@ def test_more_is_given_at_the_computer_alone(browser, phase4_server, view):
         assert fits(page)
         shot(page, f"5-warten-{view[0]}")
         station.most, station.asking = "all", ""
-        expect(menu.locator('[data-key="all"]')).to_have_attribute("aria-checked", "true", timeout=6000)
+        expect(menu.locator('[data-key="all"]')).to_have_attribute("aria-current", "true", timeout=6000)
         station.refuse["POST /access/ask"] = (409, {"code": "declined"})
         if view is DESKTOP:
             menu.locator('[data-key="choose"]').click()
