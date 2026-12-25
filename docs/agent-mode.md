@@ -5558,6 +5558,17 @@ danach vorbei:
   (`agent_watch_*_once_limit`), in jeder Stufe. Im Dokument der Plätze stehen
   sie als `once` neben `active`. Ein Chat kann neben seiner Watch beliebig viele
   davon haben; die Pille unter der Antwort meint weiter nur die Watch.
+- **Ein Server, der sie nicht kennt, sieht sie nicht**: Während eines Deploys und
+  nach einem Rollback arbeiten zwei Fassungen am selben Bestand. Die ältere nähme
+  `once` für einen Rhythmus, den die Stufe nicht hat, und machte daraus einen
+  täglichen Auftrag. Gespeichert heißen Status, Termin und laufender Lauf deshalb
+  anders (`STATUS_PLANNED`, `ONCE_FIELDS`), weder ihre Abfragen noch ihre Knöpfe
+  greifen; der Code hier arbeitet über `watch_data` und `_stored` mit denselben
+  Namen wie bei jeder Watch. Auch das Dokument der Plätze schreibt die ältere
+  Fassung ohne `once` neu, darum zählt das Anlegen die Aufgaben selbst mit
+  (`_once_ahead`). `tests/test_agent_watch_versions.py` lässt den älteren Code
+  gegen diese Datensätze laufen. Ein neues Feld, das einen Lauf auslöst oder
+  verhindert, gehört dort hinein.
 - **Sie räumen sich weg**: Der Datensatz geht sieben Tage nach dem Ende
   (`purge_once`, täglich), einer, den niemand geöffnet hat, nach dreißig. Der
   Chat bleibt, außer die Aufgabe hatte einen eigenen und lief nie.

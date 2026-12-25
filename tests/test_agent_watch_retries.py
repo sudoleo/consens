@@ -52,10 +52,15 @@ def scheduled(watch_api, monkeypatch, woken):
 
         def watch(self, **fields):
             now = datetime.now(timezone.utc)
-            self.ref.set({"uid": UID, "chat_id": chat_id, "bookmark_id": BOOKMARK, "task": TASK, "goal": "", "interval": "once",
-                          "run_date": now.date().isoformat(), "run_time": "08:00", "timezone": "UTC", "status": "active",
-                          "next_run_at": now, "runs": 0, **fields})
+            watch = {"uid": UID, "chat_id": chat_id, "bookmark_id": BOOKMARK, "task": TASK, "goal": "", "interval": "once",
+                     "run_date": now.date().isoformat(), "run_time": "08:00", "timezone": "UTC", "status": "active",
+                     "next_run_at": now, "runs": 0, **fields}
+            self.ref.set(agent_watches._stored(watch, watch["interval"]))
             return self
+
+        def move(self, at):
+            """Its next run, with what is noted for it, comes at ``at``."""
+            self.ref.update(agent_watches._stored({"next_run_at": at, "noted_for": at}, self.saved()["interval"]))
 
         def answers(self, error=None):
             """From now on; what the model did before is long past."""
@@ -75,7 +80,7 @@ def scheduled(watch_api, monkeypatch, woken):
             if record(store, ID).get("next_run_at") is None:
                 return False
             # A second apart, as each attempt is named after its time.
-            self.ref.update({"next_run_at": datetime.now(timezone.utc) - timedelta(seconds=60 - len(store.db.turns(UID, chat_id)))})
+            self.move(datetime.now(timezone.utc) - timedelta(seconds=60 - len(store.db.turns(UID, chat_id))))
             return client.post("/test-due", headers=AUTH).status_code == 200
 
         def retry(self, turn, question=None, request="retry"):
@@ -323,7 +328,7 @@ def test_a_retry_that_still_runs_when_the_watch_is_due_keeps_the_run(scheduled, 
     seen = []
 
     def due_meanwhile(self, **kwargs):
-        scheduled.ref.update({"next_run_at": datetime.now(timezone.utc) - timedelta(seconds=1)})
+        scheduled.move(datetime.now(timezone.utc) - timedelta(seconds=1))
         run, reason = agent_watches.claim(ID, now=datetime.now(timezone.utc), db=store.db, tier="pro")
         assert reason == "" and agent_watches.start_run(run, db=store.db) is False
         seen.append(record(store, ID)["running"])

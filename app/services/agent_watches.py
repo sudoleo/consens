@@ -22,7 +22,8 @@ The agent prepares a Watch (agent_watch.py prepare_watch, the card under its
 answer); only the user starts it (POST /agent/watches), in the chat where
 it was prepared. The records live in the top-level collection
 ``agent_watches``: the due query spans all accounts, a single-field range on
-``next_run_at``, which only an active Watch carries. The account's slots
+``next_run_at``, which only an active Watch carries (a one-time task keeps its
+time under another name, ONCE_FIELDS). The account's slots
 (``users/{uid}/agent_watch_state/slots``) keep the limit and one Watch per
 chat in one transaction. Schedules reuse watch_service's local-time rules
 for daily and weekly runs.
@@ -76,6 +77,14 @@ DAYS_KEPT = 2
 STATUS_ACTIVE = "active"
 STATUS_PAUSED = "paused"
 STATUS_DONE = "done"
+# A one-time task still ahead is STATUS_ACTIVE here and for the page. Stored,
+# this word and the two fields below take the place of the recurring Watch's:
+# while a deploy replaces a server, or after a rollback, one that knows only
+# rhythms works on the same records. It would find the task due, take ``once``
+# for a rhythm the plan does not allow and run it at the shortest one from
+# then on. This way neither its queries nor its actions reach the task.
+STATUS_PLANNED = "planned"
+ONCE_FIELDS = {"next_run_at": "once_at", "running": "once_running"}
 
 TASK_MIN_CHARS = 8
 # Room for a daily brief of several parts in the user's own words (one ran to
@@ -177,6 +186,33 @@ def _ref(db, watch_id: str):
     return db.collection(COLLECTION).document(watch_id)
 
 
+def watch_data(snapshot) -> dict:
+    """The stored Watch as everything here works with it; {} for none."""
+    data = snapshot.to_dict() or {}
+    if data.get("interval") == ONCE:
+        for name, stored in ONCE_FIELDS.items():
+            if stored in data:
+                data[name] = data.pop(stored)
+        if data.get("status") == STATUS_PLANNED:
+            data["status"] = STATUS_ACTIVE
+    return data
+
+
+def _stored(data: dict, interval) -> dict:
+    """``data``, a whole Watch or a change to one of this ``interval``, as it is stored."""
+    if interval != ONCE:
+        return data
+    data = {ONCE_FIELDS.get(name, name): value for name, value in data.items()}
+    if data.get("status") == STATUS_ACTIVE:
+        data["status"] = STATUS_PLANNED
+    return data
+
+
+def _change(tx, db, watch_id: str, watch: dict, patch: dict) -> None:
+    """Writes ``patch`` to the Watch read as ``watch``."""
+    tx.update(_ref(db, watch_id), _stored(patch, watch.get("interval")))
+
+
 def _slots_ref(db, uid: str):
     return db.collection("users").document(uid).collection(STATE_COLLECTION).document("slots")
 
@@ -206,12 +242,21 @@ def _slot_kind(data: dict) -> str:
     return "once" if data.get("interval") == ONCE else "active"
 
 
-def _take_slot(slots: dict, data: dict, watch_id: str, tier) -> None:
-    """Puts the Watch in its kind's slots, or says why it cannot start."""
+def _once_ahead(db, uid: str) -> set[str]:
+    """The account's one-time tasks still ahead, from the tasks themselves: a
+    server from before there were any rewrites the slots without theirs."""
+    query = db.collection(COLLECTION).where(filter=FieldFilter("uid", "==", uid))
+    return {snapshot.id for snapshot in query.stream()
+            if (snapshot.to_dict() or {}).get("status") == STATUS_PLANNED}
+
+
+def _take_slot(slots: dict, data: dict, watch_id: str, tier, ahead=frozenset()) -> None:
+    """Puts the Watch in its kind's slots, or says why it cannot start.
+    ``ahead``: _once_ahead, for a one-time task."""
     kind = _slot_kind(data)
     if kind == "active" and data["chat_id"] in slots["active"].values():
         raise AgentWatchError("already_watched", "This chat already has a Watch.", status=409)
-    if len(slots[kind]) >= (once_limit if kind == "once" else active_limit)(tier):
+    if len({*slots[kind], *(ahead if kind == "once" else ())}) >= (once_limit if kind == "once" else active_limit)(tier):
         raise _full(kind)
     slots[kind][watch_id] = data["chat_id"]
 
@@ -373,6 +418,25 @@ def serialize(watch_id: str, data: dict) -> dict:
     }
 
 
+def _with_next(data: dict, name: str):
+    """``regular_run_at`` or ``retry_turn``, while the next run is the one it
+    was noted with (``noted_for``). Another server may have moved the run on
+    without knowing them; what they say then belongs to a time that is over."""
+    return data.get(name) if data.get("noted_for") == data.get("next_run_at") else None
+
+
+def _following(data: dict, schedule: dict, *, now: datetime, scheduled: datetime) -> datetime | None:
+    """The time after the run ``scheduled``: a run in between (run_now, a
+    retry) moves the regular times no more than its retries do. None for a
+    one-time task."""
+    if data.get("interval") == ONCE:
+        return None
+    regular = _with_next(data, "regular_run_at")
+    if isinstance(regular, datetime) and schedule["interval"] == data.get("interval"):
+        return regular if regular > now else next_run(schedule, now=now, previous=regular)
+    return next_run(schedule, now=now, previous=scheduled)
+
+
 def _earlier(data: dict) -> list[dict]:
     return [chat for chat in data.get("earlier_chats") or [] if isinstance(chat, dict) and chat.get("chat_id")]
 
@@ -512,6 +576,7 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
     elif not (chat_id and turn_id):
         raise AgentWatchError("no_proposal", "This answer has no Watch to start.", status=404)
     allowed = {*allowed_intervals(tier), ONCE}
+    ahead = frozenset() if interval in INTERVALS else _once_ahead(db, uid)
     # The page opens a chat of its own, listed once a run answers; any other
     # Watch starts in a chat the sidebar has already, whatever its entry's id.
     own_chat = own and not chat_id
@@ -521,7 +586,7 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
                                      date or "", now=now)
         if schedule["interval"] not in allowed:
             raise AgentWatchError("interval_not_allowed", "Runs this often need a higher plan.", status=403)
-        _take_slot(_slots(_slots_ref(db, uid).get()), {**schedule, "chat_id": ""}, "", tier)
+        _take_slot(_slots(_slots_ref(db, uid).get()), {**schedule, "chat_id": ""}, "", tier, ahead)
         chat_id = store.create_chat(uid, title=chat_title(task), execution_mode="agent")["id"]
         bookmark_id = "agent_watch_" + secrets.token_hex(8)
         first_run = next_run(schedule, now=now) if schedule["interval"] == ONCE else now
@@ -561,7 +626,7 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
         if schedule["interval"] not in allowed:
             raise AgentWatchError("interval_not_allowed", "Runs this often need a higher plan.", status=403)
         taken = _slots(slots)
-        _take_slot(taken, {**schedule, "chat_id": chat_id}, watch_id, tier)
+        _take_slot(taken, {**schedule, "chat_id": chat_id}, watch_id, tier, ahead)
         data = {"uid": uid, "chat_id": chat_id, "turn_id": turn_id, "bookmark_id": bookmark_id, "own_chat": own_chat,
                 "task": watch_task, **schedule,
                 # Something that runs once has nothing to wait for.
@@ -569,7 +634,7 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
                 "status": STATUS_ACTIVE, "next_run_at": first_run or next_run(schedule, now=now),
                 "runs": 0, "last_run": None, "running": None, "unread": False,
                 "email_enabled": True, "telegram_enabled": True, "created_at": now, "updated_at": now}
-        tx.set(_ref(db, watch_id), data)
+        tx.set(_ref(db, watch_id), _stored(data, data["interval"]))
         tx.set(slots_ref, {**taken, "updated_at": now})
         return data
 
@@ -597,8 +662,7 @@ def _wake_scheduler() -> None:
 
 
 def _owned(tx, db, uid: str, watch_id: str) -> dict:
-    snapshot = _ref(db, watch_id).get(transaction=tx)
-    data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+    data = watch_data(_ref(db, watch_id).get(transaction=tx))
     if data.get("uid") != uid:
         raise AgentWatchError("not_found", "This Watch no longer exists.", status=404)
     return data
@@ -678,11 +742,11 @@ def run_now(uid: str, watch_id: str, *, db=None, now: datetime | None = None) ->
         # Clicked twice, or due anyway: that run is the one that was asked for.
         if _looking(data, now) or (isinstance(attempt, datetime) and attempt <= now):
             return data
-        regular = data.get("regular_run_at") if isinstance(data.get("regular_run_at"), datetime) else attempt
+        regular = _with_next(data, "regular_run_at") or attempt
         # Something that runs once has run then.
         patch = {"next_run_at": now, "retry_of": None, "regular_run_at": None if data.get("interval") == ONCE else regular,
-                 "updated_at": now}
-        tx.update(_ref(db, watch_id), patch)
+                 "noted_for": now, "updated_at": now}
+        _change(tx, db, watch_id, data, patch)
         return {**data, **patch}
 
     data = watch_service._run_transaction(db, operation)
@@ -769,7 +833,7 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
                 if data.get("status") == STATUS_ACTIVE:
                     patch.update({"next_run_at": next_run(schedule, now=now), "retry_of": None, "regular_run_at": None})
         if patch:
-            tx.update(_ref(db, watch_id), {**patch, "updated_at": now})
+            _change(tx, db, watch_id, data, {**patch, "updated_at": now})
         moved["time"] = "next_run_at" in patch
         return {**data, **patch}
 
@@ -797,7 +861,7 @@ def parse_unsubscribe_token(token: str) -> str:
 
 def watch_of(watch_id: str, *, db=None) -> dict | None:
     snapshot = _ref(_db(db), watch_id).get()
-    return serialize(watch_id, snapshot.to_dict() or {}) if snapshot.exists else None
+    return serialize(watch_id, watch_data(snapshot)) if snapshot.exists else None
 
 
 def stop_emails(watch_id: str, *, db=None, now: datetime | None = None) -> dict | None:
@@ -810,7 +874,7 @@ def stop_emails(watch_id: str, *, db=None, now: datetime | None = None) -> dict 
         snapshot = ref.get(transaction=tx)
         if not snapshot.exists:
             return None
-        data = snapshot.to_dict() or {}
+        data = watch_data(snapshot)
         tx.update(ref, {"email_enabled": False, "updated_at": now})
         return {**data, "email_enabled": False}
 
@@ -821,7 +885,7 @@ def stop_emails(watch_id: str, *, db=None, now: datetime | None = None) -> dict 
 def list_for(uid: str, *, chat_id: str = "", db=None) -> list[dict]:
     db = _db(db)
     query = db.collection(COLLECTION).where(filter=FieldFilter("uid", "==", uid))
-    items = [serialize(snapshot.id, snapshot.to_dict() or {}) for snapshot in query.stream()]
+    items = [serialize(snapshot.id, watch_data(snapshot)) for snapshot in query.stream()]
     if chat_id:
         items = [item for item in items if belongs_to(item, chat_id)]
     return sorted(items, key=lambda item: (item["status"] != STATUS_ACTIVE, item["next_run_at"] or ""))
@@ -839,8 +903,8 @@ def _end(tx, db, watch_id: str, data: dict, *, reason: str, now: datetime) -> No
     """Ends a Watch inside ``tx``: no next run, its slot free. Reads first."""
     slots_ref = _slots_ref(db, data["uid"])
     slots = _slots(slots_ref.get(transaction=tx))
-    tx.update(_ref(db, watch_id), {"status": STATUS_DONE, "next_run_at": None, "ended": reason,
-                                   "ended_at": now, "updated_at": now})
+    _change(tx, db, watch_id, data, {"status": STATUS_DONE, "next_run_at": None, "ended": reason,
+                                     "ended_at": now, "updated_at": now})
     if _free_slot(slots, watch_id):
         tx.set(slots_ref, {**slots, "updated_at": now})
 
@@ -850,7 +914,7 @@ def _end_unrun(tx, db, watch_id: str, data: dict, *, reason: str, now: datetime)
     the task in their own words, which for a reminder is what they wanted.
     ``reason`` is its ``ended`` and the outcome of its one look. Reads first."""
     _end(tx, db, watch_id, data, reason=reason, now=now)
-    tx.update(_ref(db, watch_id), {
+    _change(tx, db, watch_id, data, {
         "running": None, "retry_of": None, "unread": True,
         "last_run": {"at": now, "turn_id": "", "outcome": reason, "summary": ""},
         "looks": _with_look(data, _look(reason, now))})
@@ -875,14 +939,10 @@ def stop(uid: str, watch_id: str, *, db=None, now: datetime | None = None) -> di
     """The user ends their Watch; a run already going finishes."""
     db = _db(db)
     now = now or utcnow()
-    ref = _ref(db, watch_id)
     unrun = {}
 
     def operation(tx):
-        snapshot = ref.get(transaction=tx)
-        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
-        if data.get("uid") != uid:
-            raise AgentWatchError("not_found", "This Watch no longer exists.", status=404)
+        data = _owned(tx, db, uid, watch_id)
         # Never claimed (claim counts runs): no run can start in its chat any more.
         unrun["ended"] = data.get("status") in {STATUS_ACTIVE, STATUS_PAUSED} and not int(data.get("runs") or 0)
         if data.get("status") in {STATUS_ACTIVE, STATUS_PAUSED}:
@@ -1032,12 +1092,12 @@ def list_all(*, db=None, limit: int = ADMIN_LIST_LIMIT, now: datetime | None = N
     db = _db(db)
     now = now or utcnow()
     watches = []
-    for status in (STATUS_ACTIVE, STATUS_PAUSED, STATUS_DONE):
+    for status in (STATUS_ACTIVE, STATUS_PLANNED, STATUS_PAUSED, STATUS_DONE):
         if len(watches) >= limit:
             break
         query = db.collection(COLLECTION).where(filter=FieldFilter("status", "==", status))
         for snapshot in query.limit(limit - len(watches)).stream():
-            data = snapshot.to_dict() or {}
+            data = watch_data(snapshot)
             watches.append({**serialize(snapshot.id, data), "uid": str(data.get("uid") or ""),
                             "failing": failing(data), "overdue": overdue(data, now=now)})
     order = {STATUS_ACTIVE: 0, STATUS_PAUSED: 1}
@@ -1068,23 +1128,30 @@ def due(*, now: datetime | None = None, db=None, max_items: int = DUE_BATCH) -> 
     skipped each day, not always the same."""
     db = _db(db)
     now = now or utcnow()
-    query = (db.collection(COLLECTION).where(filter=FieldFilter("next_run_at", "<=", now))
-             .order_by("next_run_at").limit(max_items))
-    found = [(snapshot.id, snapshot.to_dict() or {}) for snapshot in _stream(query)]
+    found = _up_to(db, "next_run_at", now, max_items)
     found.sort(key=lambda item: (item[1].get("next_run_at") if isinstance(item[1].get("next_run_at"), datetime)
                                  else now, _waited_since(item[1])))
     return [(watch_id, str(data.get("uid") or "")) for watch_id, data in found]
 
 
+def _up_to(db, field: str, moment: datetime, limit: int) -> list[tuple[str, dict]]:
+    """(watch id, Watch) of those whose ``field`` holds a time up to
+    ``moment``, the earliest first, at most ``limit`` of the recurring ones
+    and as many one-time tasks (ONCE_FIELDS). One range on one field each: no
+    composite index."""
+    name, _, rest = field.partition(".")
+    found = []
+    for path in (field, ".".join(filter(None, (ONCE_FIELDS[name], rest)))):
+        query = db.collection(COLLECTION).where(filter=FieldFilter(path, "<=", moment)).order_by(path).limit(limit)
+        found += [(snapshot.id, watch_data(snapshot)) for snapshot in _stream(query)]
+    return found
+
+
 def earliest_next_run_at(*, db=None) -> datetime | None:
     """When the next run is due, for the scheduler's sleep (an ended Watch has none)."""
     db = _db(db)
-    query = (db.collection(COLLECTION).where(filter=FieldFilter("next_run_at", "<=", datetime.max.replace(tzinfo=timezone.utc)))
-             .order_by("next_run_at").limit(1))
-    for snapshot in _stream(query):
-        value = (snapshot.to_dict() or {}).get("next_run_at")
-        return value if isinstance(value, datetime) else None
-    return None
+    found = _up_to(db, "next_run_at", datetime.max.replace(tzinfo=timezone.utc), 1)
+    return min((data["next_run_at"] for _, data in found if isinstance(data.get("next_run_at"), datetime)), default=None)
 
 
 def _day_ref(db, now: datetime):
@@ -1109,8 +1176,7 @@ def claim(watch_id: str, *, now: datetime | None = None, db=None, tier=None) -> 
     cap, account_cap = cfg.get_agent_watch_max_runs_per_day(), cfg.get_agent_watch_max_runs_per_account_day()
 
     def operation(tx):
-        snapshot, day = ref.get(transaction=tx), day_ref.get(transaction=tx)
-        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        data, day = watch_data(ref.get(transaction=tx)), day_ref.get(transaction=tx)
         attempt = data.get("next_run_at")
         if data.get("status") != STATUS_ACTIVE or not isinstance(attempt, datetime) or attempt > now:
             return None, "not_due"
@@ -1125,14 +1191,7 @@ def claim(watch_id: str, *, now: datetime | None = None, db=None, tier=None) -> 
         if tier is not None and schedule["interval"] not in {*allowed_intervals(tier), ONCE}:
             schedule = validate_schedule(fit_interval(schedule["interval"], tier), schedule["run_time"],
                                          schedule["run_weekday"], schedule["timezone"], schedule["run_day"], now=now)
-        # A run in between (run_now) moves the regular times no more than its retries do.
-        regular = data.get("regular_run_at")
-        if data.get("interval") == ONCE:
-            following = None
-        elif isinstance(regular, datetime) and schedule["interval"] == data.get("interval"):
-            following = regular if regular > now else next_run(schedule, now=now, previous=regular)
-        else:
-            following = next_run(schedule, now=now, previous=scheduled)
+        following = _following(data, schedule, now=now, scheduled=scheduled)
         if now - scheduled > LATE_AFTER:
             tx.update(ref, {**schedule, "next_run_at": following, "retry_of": None, "regular_run_at": None,
                             "last_skipped_at": now, "updated_at": now})
@@ -1147,11 +1206,11 @@ def claim(watch_id: str, *, now: datetime | None = None, db=None, tier=None) -> 
             return None, "account_budget"
         # Each attempt its own request: a refused one may have left its turn.
         request_id = f"watch.{watch_id[:16]}.{int(attempt.timestamp())}"
-        failed_turn = (data.get("retry_turn") or "") if scheduled is not attempt else ""
-        tx.update(ref, {**schedule, "next_run_at": following, "retry_of": None, "regular_run_at": None, "retry_turn": None,
-                        "running": {"request_id": request_id, "started_at": now, "scheduled_at": scheduled,
-                                    "retry_turn": failed_turn},
-                        "runs": int(data.get("runs") or 0) + 1, "updated_at": now})
+        failed_turn = (_with_next(data, "retry_turn") or "") if scheduled is not attempt else ""
+        _change(tx, db, watch_id, data, {
+            **schedule, "next_run_at": following, "retry_of": None, "regular_run_at": None, "retry_turn": None,
+            "running": {"request_id": request_id, "started_at": now, "scheduled_at": scheduled, "retry_turn": failed_turn},
+            "runs": int(data.get("runs") or 0) + 1, "updated_at": now})
         tx.set(day_ref, {"runs": runs_today + 1, "accounts": {**accounts, uid: account_runs + 1}, "updated_at": now})
         return {**data, **schedule, "id": watch_id, "request_id": request_id, "scheduled_at": scheduled,
                 "retry_turn": failed_turn}, ""
@@ -1269,8 +1328,7 @@ def _retry_soon(watch_id: str, run: dict, *, db, now: datetime, request_id: str 
     ref = _ref(db, watch_id)
 
     def operation(tx):
-        snapshot = ref.get(transaction=tx)
-        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        data = watch_data(ref.get(transaction=tx))
         running = data.get("running") if isinstance(data.get("running"), dict) else {}
         if request_id and running.get("request_id") != request_id:
             return False
@@ -1308,11 +1366,10 @@ def _retry_soon(watch_id: str, run: dict, *, db, now: datetime, request_id: str 
         patch = {"running": None, "runs": max(0, int(data.get("runs") or 0) - 1), "updated_at": now}
         if again:
             patch["next_run_at"], patch["retry_of"] = retry, scheduled
-            patch["regular_run_at"] = following
-            patch["retry_turn"] = attempt
+            patch["regular_run_at"], patch["retry_turn"], patch["noted_for"] = following, attempt, retry
             if failed_ref is not None:
                 tx.update(failed_ref, {"agent_watch_again": retry.isoformat()})
-        tx.update(ref, patch)
+        _change(tx, db, watch_id, data, patch)
         return again
 
     return watch_service._run_transaction(db, operation)
@@ -1335,7 +1392,7 @@ def _not_started(watch_id: str, outcome: str, *, db, now: datetime) -> None:
         snapshot = ref.get(transaction=tx)
         if not snapshot.exists:
             return
-        data = snapshot.to_dict() or {}
+        data = watch_data(snapshot)
         if data.get("interval") == ONCE and data.get("status") == STATUS_ACTIVE:
             if outcome != "already_ran":
                 _end_unrun(tx, db, watch_id, data, reason=outcome, now=now)
@@ -1348,7 +1405,7 @@ def _not_started(watch_id: str, outcome: str, *, db, now: datetime) -> None:
         if outcome in _ENDING and data.get("status") in {STATUS_ACTIVE, STATUS_PAUSED}:
             _end(tx, db, watch_id, data, reason=outcome, now=now)
             patch["unread"] = outcome != "chat_gone"
-        tx.update(ref, patch)
+        _change(tx, db, watch_id, data, patch)
 
     watch_service._run_transaction(db, operation)
 
@@ -1438,12 +1495,11 @@ def go_on(run: dict, *, db, now: datetime) -> dict | None:
 
     def operation(tx):
         persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=tx)
-        snapshot, slots = ref.get(transaction=tx), _slots(slots_ref.get(transaction=tx))
-        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        data, slots = watch_data(ref.get(transaction=tx)), _slots(slots_ref.get(transaction=tx))
         if (data.get("running") or {}).get("request_id") != run["request_id"]:
             return None
         if data.get("status") != STATUS_ACTIVE or data.get("chat_id") != full:
-            tx.update(ref, {"running": None, "updated_at": now})
+            _change(tx, db, watch_id, data, {"running": None, "updated_at": now})
             return None
         moved = {"chat_id": new_id, "bookmark_id": bookmark_id,
                  "earlier_chats": [*_earlier(data), before][-EARLIER_CHATS:]}
@@ -1548,15 +1604,15 @@ def take_over(asked_run: dict, failed_turn: str, *, db=None, now: datetime | Non
     ref = _ref(db, asked_run["watch_id"])
 
     def operation(tx):
-        snapshot = ref.get(transaction=tx)
-        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
-        if (data.get("status") != STATUS_ACTIVE or data.get("retry_turn") != failed_turn
+        data = watch_data(ref.get(transaction=tx))
+        if (data.get("status") != STATUS_ACTIVE or _with_next(data, "retry_turn") != failed_turn
                 or not isinstance(data.get("retry_of"), datetime) or data.get("running")):
             return False
-        tx.update(ref, {"next_run_at": data.get("regular_run_at"), "retry_of": None, "regular_run_at": None, "retry_turn": None,
-                        "running": {"request_id": asked_run["request_id"], "started_at": now,
-                                    "scheduled_at": data["retry_of"], "asked": True},
-                        "runs": int(data.get("runs") or 0) + 1, "updated_at": now})
+        _change(tx, db, asked_run["watch_id"], data, {
+            "next_run_at": data.get("regular_run_at"), "retry_of": None, "regular_run_at": None, "retry_turn": None,
+            "running": {"request_id": asked_run["request_id"], "started_at": now, "scheduled_at": data["retry_of"],
+                        "asked": True},
+            "runs": int(data.get("runs") or 0) + 1, "updated_at": now})
         return True
 
     try:
@@ -1586,10 +1642,11 @@ def _leave_to(run: dict, turn_id: str, turn: dict, *, db, now: datetime) -> None
                                        "scheduled_at": run["scheduled_at"].isoformat(), "asked": True}
 
     def operation(tx):
-        data = ref.get(transaction=tx).to_dict() or {}
+        data = watch_data(ref.get(transaction=tx))
         if (data.get("running") or {}).get("request_id") == run["request_id"]:
-            tx.update(ref, {"running": {"request_id": asked["request_id"], "started_at": now,
-                                        "scheduled_at": run["scheduled_at"], "asked": True}, "updated_at": now})
+            _change(tx, db, run["id"], data, {
+                "running": {"request_id": asked["request_id"], "started_at": now,
+                            "scheduled_at": run["scheduled_at"], "asked": True}, "updated_at": now})
 
     watch_service._run_transaction(db, operation)
     if turn.get("status") in {"completed", "failed"}:
@@ -1637,10 +1694,7 @@ def _lost(*, now: datetime, db) -> list[tuple[str, dict]]:
     """(watch id, record) of the runs noted as running for LOST_RUN_AFTER or
     longer that this process does not run. Only a running Watch carries
     ``running.started_at``, so a tick without one reads nothing."""
-    query = (db.collection(COLLECTION)
-             .where(filter=FieldFilter("running.started_at", "<=", now - LOST_RUN_AFTER))
-             .order_by("running.started_at").limit(DUE_BATCH))
-    found = [(snapshot.id, snapshot.to_dict() or {}) for snapshot in _stream(query)]
+    found = _up_to(db, "running.started_at", now - LOST_RUN_AFTER, DUE_BATCH)
     with _running_lock:
         return [(watch_id, data) for watch_id, data in found if watch_id not in _running]
 
@@ -1879,8 +1933,7 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
     evidence_url = str(details.get("evidence_url") or "")[:URL_MAX_CHARS]
 
     def operation(tx):
-        snapshot = ref.get(transaction=tx)
-        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        data = watch_data(ref.get(transaction=tx))
         if data.get("uid") != uid:
             return None
         running = data.get("running") if isinstance(data.get("running"), dict) else {}
@@ -1913,7 +1966,7 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
             patch["unread"] = True
         if running.get("request_id") == watch_run.get("request_id"):
             patch["running"] = None
-        tx.update(ref, patch)
+        _change(tx, db, watch_id, data, patch)
         if not tells or withdrawn:
             return data, ""
         payload = {

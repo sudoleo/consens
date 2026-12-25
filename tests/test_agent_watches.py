@@ -44,7 +44,8 @@ def start(store, chat_id, turn_id, *, tier="free", **kwargs):
 
 
 def record(store, watch_id):
-    return store.db.collection(agent_watches.COLLECTION).document(watch_id).get().to_dict()
+    """The Watch as the app reads it (watch_data), None when it is gone."""
+    return agent_watches.watch_data(store.db.collection(agent_watches.COLLECTION).document(watch_id).get()) or None
 
 
 def outbox_items(store):
