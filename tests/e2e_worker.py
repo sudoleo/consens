@@ -16,4 +16,6 @@ PROJECT_ENV = dict.fromkeys(("GOOGLE_CLOUD_PROJECT", "GCLOUD_PROJECT", "FIREBASE
 
 
 def port(number: int) -> int:
-    return number + 100 * WORKER
+    # The next hundred stays free: a second browser run beside this one has
+    # its ports there (E2E_PORT, E2E_PHASE4_PORT).
+    return number + 100 * (WORKER + 1) if WORKER else number
