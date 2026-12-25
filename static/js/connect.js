@@ -670,8 +670,9 @@
     if (pick.reason === "loading") return { message: "Loading your plans…", loading: true };
     const field = pick.unavailable_reason;
     const message = pick.reason === "offline" ? `${field} ${t("It may be asleep or switched off.")}` : field;
-    if (SETUP.has(pick.reason) && pick.reason !== "not_eligible") return { field, message, action: `connect:${pick.plan}`, label: "Show how" };
-    if (pick.reason === "update") return { field, message, action: "connect-update", label: "Show how" };
+    // What the user can settle stands with its button below the field from the start: said in the field only, a phone cut it off and the way showed once something was typed.
+    if (SETUP.has(pick.reason) && pick.reason !== "not_eligible") return { message, action: `connect:${pick.plan}`, label: "Show how" };
+    if (pick.reason === "update") return { message, action: "connect-update", label: "Show how" };
     if (pick.reason === "unknown") return { field, message, action: "plans-reload", label: "Try again" };
     return { field, message, action: "choose-model", label: "Choose another model" };
   }

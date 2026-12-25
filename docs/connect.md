@@ -3073,6 +3073,8 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
 - Im Eingabefeld stehen nur Zeichen, Modell und Denkstufe; der Name des Knopfs nennt
   Screenreadern Abo und Rechner. Kann das Abo gerade nicht antworten, ist das Zeichen
   grau und das leere Feld nennt den Grund („MacBook Pro ist nicht erreichbar.“).
+  Was der Nutzer selbst lösen kann (Programm veraltet, abgemeldet, Gerät noch nicht
+  erlaubt), steht dagegen von Anfang an mit seinem Knopf unter dem Feld.
 - **Von einer Seite zur anderen ist es ein Tipp.** Jede Seite der Modellwahl nennt das Modell, das dort
   antworten würde: das zuletzt dort gewählte, sonst der Standard (`App.agentChat.pickOn`). „Zu Claude
   wechseln“ oder „Zu consens wechseln“ nimmt genau das (`turnTo`); die Liste steht hinter „Modell“.

@@ -529,6 +529,25 @@ def test_model_menu_says_why_a_plan_cannot_answer(browser, phase4_server):
         context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE, PHONE_DARK], ids=suffix)
+def test_the_way_out_stands_below_the_empty_field(browser, phase4_server, view):
+    """A program that is too old: the sentence in full with its button, before a word is typed."""
+    stale = device()
+    stale["update_required"] = True
+    row = CHATS[0]["id"]
+    context, page = open_app(browser, phase4_server, Computer(stale, chats=CHATS, apps=APPS, turns={row: [turn(1, "Frage", "Antwort", "claude")]}), view, handheld=view[0] < 700)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
+        field, notice = page.locator("#questionInput"), page.locator("#agentComposerNotice")
+        expect(notice).to_contain_text("Das consens-Programm auf MacBook Pro ist veraltet.")
+        expect(field).to_have_attribute("placeholder", "Stell eine Nachfrage")
+        shot(page, f"eingabefeld-programm-alt-{suffix(view)}")
+        notice.get_by_role("button", name="So geht’s").click()
+        expect(page.locator("#connectDialog").get_by_role("heading")).to_have_text("Aktualisiere consens auf deinem Mac")
+    finally:
+        context.close()
+
+
 def test_the_pick_stays_while_the_computer_is_away(browser, phase4_server):
     computer = Computer(device())
     context, page = open_app(browser, phase4_server, computer)
