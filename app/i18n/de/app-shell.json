@@ -622,6 +622,8 @@
   "Instructions can have at most 8,000 characters.": "Anweisungen können höchstens 8.000 Zeichen haben.",
   "Remove from project": "Aus Projekt entfernen",
   "Delete project": "Projekt löschen",
+  "Hide project": "Projekt ausblenden",
+  "{name} is hidden until a new chat starts there. Its chats stay.": "{name} ist ausgeblendet, bis dort ein neuer Chat beginnt. Die Chats bleiben.",
   "Project options: {name}": "Projekt-Optionen: {name}",
   "New chat in {name}": "Neuer Chat in {name}",
   "New chat in this project.": "Neuer Chat in diesem Projekt.",

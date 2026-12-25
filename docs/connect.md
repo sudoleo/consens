@@ -3905,15 +3905,12 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
 - Im Browser heißt ein Abo-Chat `pc_<device_id>_<chat>`. Eine einzige Stelle in
   `connect.js` macht daraus die Adresse über `/connect/d/…`; kein anderer Code
   baut sie selbst.
-- Seitenleiste: Abo-Chats stehen zwischen den anderen, nach Datum, mit dem Zeichen
-  des Anbieters, der zuletzt geantwortet hat (`provider` im Listeneintrag). Chats, die in
-  einem Ordner des Nutzers arbeiten, stehen in ihrem Zeitabschnitt als aufklappbare Gruppe
-  mit den unmittelbar benachbarten Chats desselben Ordners. Der Browser merkt sich pro Konto
-  die Reihenfolge nach dem Verschieben. Ein Ordner zeigt bei mehr als sechs Chats die ersten
-  fünf und den offenen Chat, den Rest hinter
-  „Alle 9 Chats anzeigen“. Angeheftetes steht oben. Ob ein Chat läuft, wartet oder fertig ist, sagt
+- Seitenleiste: Abo-Chats stehen zwischen den anderen, nach Datum und ohne Zeichen des Anbieters:
+  Man sucht einen Chat nach seinem Thema, und welches Abo antwortet, sagt der Chat selbst. Chats, die in
+  einem Ordner des Nutzers arbeiten, stehen unter „Projekte“ ([Ordner sind Projekte](#ordner-sind-projekte)).
+  Der Browser merkt sich pro Konto die Reihenfolge nach dem Verschieben. Angeheftetes steht oben. Ob ein Chat läuft, wartet oder fertig ist, sagt
   seine Zeile selbst; er bleibt dabei in seinem Ordner, Projekt oder Datum. Nur eine neue
-  Nachricht bringt ihn beim Senden einmal an den Anfang seiner Gruppe. Das Schreibsymbol am Ordner beginnt dort einen neuen Chat. Der Browser merkt
+  Nachricht bringt ihn beim Senden einmal an den Anfang seiner Gruppe. Das „+“ am Projekt beginnt dort einen neuen Chat. Der Browser merkt
   sich je Konto die letzten 50 Einträge (Kennung, Titel, Zeit, Anbieter, angeheftet,
   Kennung und Name des Ordners), damit die Liste beim Laden nicht springt und bei
   ausgeschaltetem Rechner grau stehen bleibt. Abmelden und Trennen löschen sie. Hat ein
@@ -3978,10 +3975,10 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Stand: Ring und Dauer, solange er läuft, „wartet“ in der Schlange, ein bernsteinfarbener
   Punkt, wenn er dich braucht (gescheitert oder eine Rückfrage), ein grüner, wenn er fertig
   und ungesehen ist. Beginn und Ende einer Antwort bewegen nichts. Beim Senden rückt der Chat
-  einmal an den Anfang seines Projekts, seines Ordners oder von „Heute“, auch wenn ein
+  einmal an den Anfang seines Projekts oder von „Heute“, auch wenn ein
   anderes Gerät ihn schickt; Angeheftetes bleibt stehen, und solange die Maus auf der Liste
-  liegt, wartet die Bewegung. Verdeckt ein zugeklapptes Projekt oder ein Ordner solche Chats,
-  trägt er selbst ein Zeichen: zuerst, was dich braucht, dann Fertiges, dann den Ring
+  liegt, wartet die Bewegung. Verdeckt ein zugeklapptes Projekt solche Chats,
+  trägt es selbst ein Zeichen: zuerst, was dich braucht, dann Fertiges, dann den Ring
   (`connect-tasks.js hides`). `/app/tasks` zeigt alles auf einer Seite mit dem Schritt, der gerade
   läuft; der Eintrag dorthin steht nur bei Konten mit verbundenem Rechner. Eine Frage
   steht mit dem Klick auf Senden darin, bevor der Rechner geantwortet hat. Die Grenze
@@ -4063,8 +4060,9 @@ Projekt. Einer, den es nirgends mehr gibt, zeigt nichts an.
 zu 100 Projekt-Chats über die neuesten 50 hinaus. Ist ein Projekt offen und fehlt ihm ein Chat, blättert
 `connect-chats.js` in den Listen der Rechner nach ihm, je Chat einmal.
 
-**Projekt und Ordner.** Ein Chat steht genau an einer Stelle: im Projekt, sonst bei den Chats seines
-Ordners. Ein Projekt hat keinen eingestellten Ordner. Ein neuer Abo-Chat darin beginnt in dem Ordner, in
+**Projekt und Ordner.** Ein Chat steht genau an einer Stelle: im Projekt, in das ihn der Nutzer gelegt
+hat, sonst im [Projekt seines Ordners](#ordner-sind-projekte). Ein eigenes Projekt hat keinen
+eingestellten Ordner. Ein neuer Abo-Chat darin beginnt in dem Ordner, in
 dem der neueste Abo-Chat des Projekts arbeitet (`connect-access.js along`); der Knopf am Feld zeigt ihn
 und ändert ihn wie immer. Mehr Zugriff als dieser Chat bekommt er dadurch nie.
 
@@ -4090,6 +4088,26 @@ geschieht, wenn Chats in ein Projekt kommen oder es verlassen, wenn Anweisungen 
 Öffnen der App und sobald ein Rechner wieder erreichbar ist; nur in einem Browser, der dort erlaubt ist.
 „Einmal zeigen“ gilt auch hier: Beim Verschieben fragt die Seite, sonst läuft die Aufgabe mit den alten
 Worten weiter, bis jemand die neuen gesehen hat.
+
+### Ordner sind Projekte
+
+Ein Ordner auf einem verbundenen Rechner steht in der Seitenleiste unter „Projekte“, sobald ein Chat in
+ihm arbeitet, gleich neben den selbst angelegten. Für den Nutzer ist beides dasselbe: ein Name mit
+seinen Chats. Auf dem Rechner ändert die Liste nie etwas, und bei consens steht von einem Ordner nichts.
+
+- **Was ein Ordner ist.** Rechner und Kennung des Ordners. Eigene [Kopien](#ein-chat-in-eigener-kopie)
+  tragen dieselbe Kennung und zählen zum selben Projekt. Der eigene Ordner eines Chats (`access: own`)
+  ist keiner.
+- **Gleiche Namen.** Nur dann steht hinter dem Namen ein leiser Zusatz: der Rechner, wenn ein anderer
+  Rechner oder ein eigenes Projekt so heißt, der übergeordnete Ordner bei zweien auf einem Rechner.
+- **Auf oder zu.** Beim ersten Mal offen, wenn dort heute ein Chat war (höchstens zwei) oder gerade einer
+  beginnt, sonst zu; danach gilt, was der Nutzer tat.
+- **Menü.** „Neuer Chat“ und „Projekt ausblenden“. Umbenennen und Löschen fehlen, weil Name und Ordner dem
+  Rechner gehören. Ausgeblendet stehen die Chats unter ihrem Datum, bis dort ein neuer Chat beginnt.
+- **Verschieben.** Ein begonnener Chat behält seinen Ordner (`project_fixed`), deshalb bietet „In Projekt
+  verschieben“ nur eigene Projekte an. Von dort zurück kommt er in das Projekt seines Ordners.
+- **Rechner aus.** Name, Logo-Platz und Chats kommen aus dem, was der Browser behielt, blass und an ihrem Platz.
+  Erst mit dem Entfernen des Rechners geht der Ordner.
 
 ### Teilen
 

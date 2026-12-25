@@ -290,6 +290,9 @@
       if (context.config?.projectId) row.dataset.projectId = context.config.projectId;
       // Likewise one of the user's own plan, under its computer (connect-chats.js).
       if (context.config?.planDevice) row.dataset.planDevice = context.config.planDevice;
+      // And in its folder there (connect-folders.js ofRow).
+      const folder = context.config?.planProject;
+      if (folder?.id && folder.access !== "own") Object.assign(row.dataset, { folderId: folder.id, folderName: folder.name || "" });
       row.setAttribute("role", "button");
       row.setAttribute("tabindex", "0");
       const label = document.createElement("p");
@@ -300,7 +303,7 @@
       if (taken) {
         // A follow-up begins where its chat stands, with its marking.
         if (taken.classList.contains("is-active")) row.classList.add("is-active");
-        for (const key of ["listTime", "stoodAt"]) if (taken.dataset[key]) row.dataset[key] = taken.dataset[key];
+        for (const key of ["listTime", "folder"]) if (taken.dataset[key]) row.dataset[key] = taken.dataset[key];
         taken.replaceWith(row);
       } else {
         container.prepend(row);

@@ -2117,6 +2117,11 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Nach einer fertigen Antwort öffnet „Models“ den Picker normal — es gibt
       keine Entscheidung mehr, die ihn sperren könnte.
 - [ ] Bookmarks laden/aufklappen, Chat-Suche filtert.
+- [ ] Unter „Projekte“ stehen eigene Projekte und die Ordner des verbundenen Rechners als eine Liste:
+      alle Zeilen gleich hoch und einzeilig, Chattitel genau unter dem Projektnamen, kein Kasten. Beim
+      Drüberfahren tauscht das Logo mit dem Pfeil, „+“ und „…“ stehen an der Kante der Chatzeilen, nichts
+      rückt. „Projekt ausblenden“ an einem Ordner legt seine Chats unter ihr Datum, Rückgängig holt ihn
+      zurück, ein neuer Chat dort auch. Am Handy: Pfeil hinter dem Namen, „+“ nur am offenen Projekt.
 - [ ] Ein abgewiesener Bookmark-Save (Count-/Speicher-/Rate-Limit) zeigt genau
       eine verständliche Meldung, auch wenn sechs Modell-Merges parallel
       denselben Fehler erhalten; es entsteht keine Popup-Kaskade.

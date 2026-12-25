@@ -495,13 +495,16 @@
       dot.setAttribute("aria-label", App.t(words));
     }
   }
-  // A project or folder says for the chats it hides what a person would look
+  // A project says for the chats it hides what a person would look
   // for first. Without a computer, a row of this page's own run says it itself.
   function hides(node, rows) {
     const states = new Set(rows.filter(row => row.classList.contains("is-folded")).map(row => all().get(row.dataset.id)?.state
       || (row.classList.contains("is-pending") && (row.classList.contains("is-paused") ? "asking" : "running"))));
     if (states.has("queued")) states.add("running");
-    mark(node, ["asking", "failed", "done", "running"].find(state => states.has(state)) || "");
+    const sign = ["asking", "failed", "done", "running"].find(state => states.has(state)) || "";
+    mark(node, sign);
+    if (sign && node.dataset.sign !== sign) node.dataset.sign = sign;
+    else if (!sign) delete node.dataset.sign;
   }
 
   function tick() {

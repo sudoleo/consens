@@ -29,10 +29,9 @@ async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, open = [MOVE],
       win.App = {
         showPopup: words => state.popups.push(words), authState: { generation: 1 },
         undoNotice: { show: vi.fn(options => { state.undo = options.onAction; return { settle() {}, focusAction() {} }; }) },
-        connect: { chat: parse, author: () => "claude", setAuthor() {}, PROVIDERS: { claude: { family: "Claude", name: "Claude" } }, isTemporary: () => false,
+        connect: { chat: parse, author: () => "claude", setAuthor() {}, isTemporary: () => false,
           status: () => "ready", devices: () => state.devices, allowed: () => ["claude"], subscribe: listener => { state.tell = listener; },
           chatPage: vi.fn(async () => state.lists.shift() || { bookmarks: [], has_more: false }) },
-        createModelMark: () => win.document.createElement("i"),
         connectTasks: { sentAt: id => state.sent[id] || 0, dress() {} },
         bookmarkUi: { addListRows(items) {
           for (const item of items) {
@@ -71,15 +70,15 @@ async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, open = [MOVE],
 describe("a computer's chat in a project", () => {
   it("stands there by its id alone, on whichever computer, and moves out again", async () => {
     const { App, state, layout } = await boot({ chats: [on(LEASE), on(TRIP, PC)], placed: { [LEASE]: MOVE } });
-    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "a", "Yesterday", "b"]);
+    expect(layout()).toEqual(["Projects", "[Move]", "a", "[Tax]", "Yesterday", "b"]);
     await App.chatProjects.move(on(TRIP, PC), MOVE);
     expect(state.requests).toEqual([["POST", "/projects/plan-chats", { chats: [TRIP], project_id: MOVE }]]);
-    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "a", "b"]);
+    expect(layout()).toEqual(["Projects", "[Move]", "a", "b", "[Tax]"]);
     expect(App.chatProjects.placed()).toEqual({ [LEASE]: MOVE, [TRIP]: MOVE });
     state.undo();
     await settle();
     expect(state.requests.at(-1)).toEqual(["POST", "/projects/plan-chats", { chats: [TRIP], project_id: null }]);
-    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "a", "Yesterday", "b"]);
+    expect(layout()).toEqual(["Projects", "[Move]", "a", "[Tax]", "Yesterday", "b"]);
   });
 
   it("follows a move made on another device, and one this page is making comes first", async () => {
@@ -107,14 +106,14 @@ describe("a computer's chat in a project", () => {
     expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "New chat", "Today", "a", "Yesterday", "b"]);
   });
 
-  it("keeps its marks there, whatever its answer does", async () => {
+  it("keeps its place and its light there, whatever its answer does", async () => {
     const { App, state, layout, document } = await boot({ placed: { [LEASE]: TAX, [TRIP]: TAX }, open: [] });
     expect(layout()).toEqual(["Projects", "[Tax]", "[Move]"]);
     // A message sent on another device: the closed project stays closed and where it is.
     state.sent = { [on(TRIP)]: Date.now() };
     App.chatList.sync();
     expect(layout()).toEqual(["Projects", "[Tax]", "[Move]"]);
-    expect(document.querySelectorAll(".in-project > .plan-chat-mark")).toHaveLength(2);
+    expect(document.querySelectorAll(".in-project")).toHaveLength(2);
     state.devices[0].online = false;
     App.chatList.sync();
     expect(document.querySelectorAll(".in-project.is-away")).toHaveLength(2);
@@ -167,8 +166,8 @@ describe("a project with many chats", () => {
   it("shows the newest five and the rest on a click", async () => {
     const ids = Array.from({ length: 9 }, (_, index) => on(String(index).repeat(32)));
     const { document, layout } = await boot({ chats: ids, placed: Object.fromEntries(ids.map(id => [id.slice(-32), MOVE])) });
-    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "0", "1", "2", "3", "4", "Show all 9 chats"]);
+    expect(layout()).toEqual(["Projects", "[Move]", "0", "1", "2", "3", "4", "Show more", "[Tax]"]);
     document.querySelector(".chat-project-more").click();
-    expect(layout()).toHaveLength(12);
+    expect(layout()).toEqual(["Projects", "[Move]", ..."012345678", "Show less", "[Tax]"]);
   });
 });

@@ -83,7 +83,7 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
     context, page, rows = begin(browser, phase4_server, view, computer, helpers)
     try:
         if view[0] > 700:
-            expect(page.locator("#bookmarksContainer [data-task] .plan-chat-mark")).to_be_visible()
+            expect(page.locator("#bookmarksContainer [data-task] .task-dot")).to_be_visible()
         expect(rows.nth(0)).to_contain_text("312 Buchungen aus 6 PDF-Dateien erkannt")
         expect(rows.nth(0).locator(".helper-time")).to_have_text("1:48")
         expect(rows.nth(0).get_by_role("img", name="Fertig")).to_be_visible()

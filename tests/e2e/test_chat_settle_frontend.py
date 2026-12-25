@@ -12,7 +12,7 @@ from test_plan_chat_projects_frontend import MOVE, Shelf
 from test_sidebar_motion_frontend import WATCH
 
 FOLDER = {"project": {"id": "aaaaaaaaaaa1", "name": "website", "access": "folder"}}
-LONG = "Ein Chat mit einem Namen, der länger ist als die Leiste und zwei Zeilen braucht"
+LONG = "Ein Chat mit einem Namen, der länger ist als die Leiste und am Ende verblasst"
 PROJECT = [f"Projekt {number}" for number in range(1, 4)]
 FILES = [LONG, *(f"Ordner {number}" for number in range(2, 5))]
 PLAIN = [f"Allein {number}" for number in range(1, 7)]
@@ -121,15 +121,12 @@ def test_three_in_a_row_without_moving_the_pointer(browser, phase4_server, first
     try:
         before = titles(page)
         at = before.index(first)
-        # In a folder the last names have one line, the first has two: from the second on they stand alike.
         point(page, first)
         for number in range(3):
             page.mouse.down()
             page.mouse.up()
             expect(row(page, before[at + number])).to_have_count(0)
             page.wait_for_timeout(430)
-            if first == FILES[0] and number == 0:
-                point(page, before[at + 1])
         assert titles(page) == before[:at] + before[at + 3:]
         expect(notice(page)).to_have_count(1)
         expect(notice(page)).to_contain_text("3 Chats erledigt")

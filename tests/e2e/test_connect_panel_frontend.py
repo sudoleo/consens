@@ -339,16 +339,17 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
         drawer()
         folders, chats = page.locator(".sidebar .connect-folder"), page.locator(".sidebar .bookmark.in-project:not(.is-folded)")
         expect(folders.locator(".chat-project-name")).to_have_text(["website", "notizen"])
-        expect(page.locator(".chat-projects-heading")).to_have_count(0)
+        expect(page.locator(".chat-projects-heading")).to_contain_text("Projekte")
         expect(folders.first.locator(".folder-art img")).to_be_visible()
         expect(folders.last.locator(".folder-art svg")).to_be_visible()
         expect(chats).to_have_count(6)
-        expect(chats.last).to_have_css("border-bottom-left-radius", "13px")
         expect(page.locator(".sidebar .bookmark:not(.in-project)", has_text="Impressum prüfen")).to_be_visible()
         page.wait_for_timeout(400)
         shot(page, f"liste-{suffix(view)}")
-        page.get_by_role("button", name="Alle 9 Chats anzeigen").click()
+        page.get_by_role("button", name="Mehr anzeigen: website").click()
         expect(chats).to_have_count(10)
+        page.get_by_role("button", name="Weniger anzeigen: website").click()
+        expect(chats).to_have_count(6)
         page.wait_for_timeout(400)
 
         # Closed it is one row, here and after the next visit.
@@ -369,7 +370,7 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
         page.evaluate("() => { document.getElementById('chatSearch').value = ''; filterBookmarks(''); }")
 
         if phone:
-            assert_tappable(page, ".sidebar .connect-folder-new")
+            assert_tappable(page, ".sidebar .chat-project-new")
         folders.nth(1).hover()
         page.get_by_role("button", name="Neuer Chat in notizen").click()
         expect(page.locator("#composerAccess")).to_contain_text("notizen")
@@ -391,7 +392,7 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
 
 
 @pytest.mark.parametrize("view", [(1440, 900, "light"), (1440, 900, "dark"), PHONE, PHONE_DARK], ids=suffix)
-def test_a_folder_stands_once_under_a_date_and_never_moves_under_the_pointer(browser, phase4_server, view):
+def test_a_folder_stands_once_and_takes_its_new_place_out_of_sight(browser, phase4_server, view):
     desk, phone = Shelf(), view[0] < 700
     web, other = [row for row in desk.rows if row.get("project") == PROJECT], [row for row in desk.rows if row.get("project") != PROJECT]
     desk.rows[:] = [other[1], web[0], other[0], *web[1:4]]  # one of no folder between the chats of one
@@ -414,10 +415,15 @@ def test_a_folder_stands_once_under_a_date_and_never_moves_under_the_pointer(bro
             stood = [loose.bounding_box()["y"], folders.first.bounding_box()["y"]]
         page.evaluate("id => App.connectChats.again(id)", MAC)
         expect(page.locator(".sidebar .bookmark", has_text="Neue Notiz")).to_be_visible()
+        page.wait_for_timeout(400)
+        # The new chat stands in its folder; the folder itself waits until nobody looks.
+        expect(folders.locator(".chat-project-name")).to_have_text(["website", "notizen"])
         if not phone:
-            page.wait_for_timeout(400)
-            assert [loose.bounding_box()["y"], folders.first.bounding_box()["y"]] == stood
+            assert folders.first.bounding_box()["y"] == stood[1]
             page.mouse.move(900, 400)
+        for _ in range(2):
+            page.evaluate("() => document.getElementById('toggleSidebarButton').click()")
+            page.wait_for_timeout(500)
         expect(folders.locator(".chat-project-name")).to_have_text(["notizen", "website"])
     finally:
         context.close()
@@ -444,7 +450,7 @@ def test_drag_folder_and_chat_locally(browser, phase4_server):
     try:
         folders = page.locator(".sidebar .connect-folder")
         expect(folders).to_have_count(2)
-        chats = page.locator(".sidebar .folder-chat:not(.is-folded)")
+        chats = page.locator(".sidebar .bookmark.in-project:not(.is-folded)")
 
         def move(source, target):
             first, second = source.bounding_box(), target.bounding_box()
@@ -481,7 +487,6 @@ def test_folders_stand_before_the_computer_answers_and_go_with_it(browser, phase
         desk.devices = []
         page.evaluate("() => App.connect.load({ force: true })")
         expect(folders).to_have_count(0)
-        expect(page.locator(".chat-projects-heading")).to_have_count(0)
     finally:
         context.close()
 

@@ -1,7 +1,7 @@
 // =====================================================================
 // sidebar-glide.js
-// App.sidebarGlide: the one motion of the chats in the sidebar. A folder or
-// project opens or closes, or a chat with a new message comes to the top, and
+// App.sidebarGlide: the one motion of the chats in the sidebar. A project
+// opens or closes, or a chat with a new message comes to the top, and
 // everything that moves for it does so at once, for the same time and on the
 // same curve.
 //
@@ -27,7 +27,8 @@
   "use strict";
   const App = window.App = window.App || {};
 
-  const CORNER = 13;            // of a folder's surface (connect-access.css)
+  // The edge starts above its row: the last pixels of one would round to nothing.
+  const ABOVE = 24;
   const list = () => document.getElementById("bookmarksContainer");
   const isHeading = node => node.classList.contains("chat-list-heading");
 
@@ -51,7 +52,7 @@
   }
   function clear() {
     if (!current) return;
-    const { all, leaving, heads, ghosts } = current;
+    const { all, leaving, ghosts } = current;
     current = null;
     all.forEach(animation => animation.cancel());
     for (const [node, { style, added }] of leaving) {
@@ -61,7 +62,6 @@
       else node.setAttribute("style", style);
       if (added) node.remove();
     }
-    heads.forEach(({ end }, head) => [head, end].forEach(node => node?.classList.remove("is-gliding")));
     ghosts.forEach(ghost => ghost.remove());
   }
 
@@ -80,13 +80,11 @@
       }
       return found;
     };
-    const show = (node, rect, edges, way, top = 0) => animate(node, [0, 1].map(at => ({
-      clipPath: `inset(${top}px 0px ${(rect.bottom - edges[at]).toFixed(2)}px 0px${node.classList.contains("folder-end") ? ` round 0 0 ${CORNER}px ${CORNER}px` : ""})`, transform: `translateY(${way[at]}px)` }))); // i18n-ignore
+    const show = (node, rect, edges, way) => animate(node, [0, 1].map(at => ({
+      clipPath: `inset(0px 0px ${(rect.bottom - edges[at]).toFixed(2)}px 0px)`, transform: `translateY(${way[at]}px)` }))); // i18n-ignore
     const origin = container.getBoundingClientRect();
     for (const { above, nodes } of runs(seen, now)) {
       const [first, last] = [nodes[0], nodes.at(-1)].map(node => seen.get(node));
-      // The one above may end the folder now and be higher for it: two tones would lie over each other.
-      const higher = above ? Math.max(0, now.get(above).height - seen.get(above).height) : 0;
       for (const node of nodes) {
         const rect = seen.get(node);
         if (rect.bottom <= box.top || rect.top >= box.bottom) continue;
@@ -100,7 +98,7 @@
         Object.assign(ghost.style, { top: `${rect.top - origin.top}px`, left: `${rect.left - origin.left}px`, width: `${rect.width}px`, height: `${rect.height}px` });
         container.append(ghost);
         ghosts.push(ghost);
-        show(ghost, rect, [last.bottom, first.top], [0, above ? -moveOf(above) : 0], node === nodes[0] ? higher : 0);
+        show(ghost, rect, [last.bottom, first.top], [0, above ? -moveOf(above) : 0]);
       }
     }
     for (const { above, nodes } of runs(now, seen)) {
@@ -127,12 +125,6 @@
       if (node.isConnected && !node.hidden && !(head && isHeading(head))) heads.set(node, { from: from + (to - from) * at });
     }
     if (head && seen.has(head) && !heads.has(head)) heads.set(head, { from: bottomOf([head, ...membersOf(head)]) - seen.get(head).top });
-    // A folder's surface ends with its last chat.
-    if (rows) {
-      for (const node of seen.keys()) {
-        if (node.matches(".connect-folder") && !heads.has(node)) heads.set(node, { from: bottomOf([node, ...membersOf(node)]) - seen.get(node).top });
-      }
-    }
     const before = new Map([...heads.keys()].map(node => [node, membersOf(node).filter(row => seen.has(row))]));
     for (const [row, { of }] of current?.leaving || []) before.get(of)?.push(row);
     const padding = new Map([...before.values()].flat().map(row => [row, getComputedStyle(row).paddingBottom]));
@@ -164,7 +156,6 @@
           covered.set(row, [node, from + rect.height]);
         }
         for (const row of stay) if (!rows || seen.has(row)) covered.set(row, [node, now.get(row).bottom - top]);
-        way.end = stay.find(row => row.classList.contains("folder-end"));
       }
 
       // Taken out of the flow only once everything else has been measured.
@@ -177,17 +168,10 @@
         Object.assign(row.style, { top: `${now.get(of).top - origin.top + from}px`, left: `${now.get(of).left - origin.left}px`, width: `${width}px`, height: `${height}px`, paddingBottom: below });
       }
 
-      const clip = (row, bottom, { from, to }, folder) => {
-        const corner = folder ? ` round 0 0 ${CORNER}px ${CORNER}px` : ""; // i18n-ignore
-        // From above the row: the last pixels of one would round to nothing.
-        const edges = [from, to].map(edge => `inset(${-2 * CORNER}px 0px ${(bottom - edge).toFixed(2)}px 0px${corner})`); // i18n-ignore
+      const clip = (row, bottom, { from, to }) => {
+        const edges = [from, to].map(edge => `inset(${-ABOVE}px 0px ${(bottom - edge).toFixed(2)}px 0px)`); // i18n-ignore
         all.push(row.animate(edges.map(clipPath => ({ clipPath })), options));
       };
-      for (const [node, way] of heads) {
-        if (!node.classList.contains("connect-folder")) continue;
-        for (const part of [node, way.end]) part?.classList.add("is-gliding");
-        clip(node, now.get(node).height, way, true);
-      }
       // What passes over others covers them: its own tone on the sidebar's.
       const colour = node => getComputedStyle(node).backgroundColor;
       const ground = node => [colour(node), colour(container.closest(".sidebar"))].map(tone => `linear-gradient(${tone}, ${tone})`).join(", ");
@@ -200,7 +184,7 @@
         const by = head && (leaving.has(node) || !seen.has(node)) ? moveOf(head) : moveOf(node);
         const shown = seen.has(node) && inSight(seen.get(node).top, seen.get(node).bottom);
         if (!shown && !inSight(rect.top, rect.bottom)) continue;
-        if (head) clip(node, bottom, heads.get(head), head.classList.contains("connect-folder"));
+        if (head) clip(node, bottom, heads.get(head));
         if (lifted.includes(node) && !shown) { all.push(node.animate([{ opacity: 0 }, { opacity: 1 }], options)); continue; }
         if (Math.abs(by) < .5) continue;
         const over = lifted.includes(node) ? { zIndex: 1, backgroundImage: ground(node) } : {};

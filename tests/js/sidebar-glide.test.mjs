@@ -7,8 +7,8 @@ const ROW = 30;
 
 function boot({ reduced = false } = {}) {
   const { window, document } = loadScripts(["static/js/sidebar-glide.js"], { body: `<div class="sidebar"><div class="sidebar-content"><div id="bookmarksContainer">
-    <div class="chat-project connect-folder" id="head"></div>
-    <div class="bookmark in-project folder-chat" id="one"></div><div class="bookmark in-project folder-chat" id="two" style="color: red"></div>
+    <div class="chat-project" id="head"></div>
+    <div class="bookmark in-project" id="one"></div><div class="bookmark in-project" id="two" style="color: red"></div>
     <button class="chat-project-empty" id="more"></button>
     <div class="bookmark" id="below"></div></div></div></div>` });
   const list = document.getElementById("bookmarksContainer"), $ = id => document.getElementById(id) || more;
@@ -52,23 +52,22 @@ describe("App.sidebarGlide", () => {
     expect(rows.every(row => row.matches(".is-folded.is-folding") && row.inert)).toBe(true);
     expect(of($("below"), "transform")).toEqual(["translateY(90px)", "translateY(0px)"]);
     // The edge starts at the group's end and stops at its head's, on every row.
-    expect(of($("head"), "clipPath")).toEqual(["inset(-26px 0px -90.00px 0px round 0 0 13px 13px)", "inset(-26px 0px 0.00px 0px round 0 0 13px 13px)"]);
-    expect(of(rows[1], "clipPath")).toEqual(["inset(-26px 0px -30.00px 0px round 0 0 13px 13px)", "inset(-26px 0px 60.00px 0px round 0 0 13px 13px)"]);
+    expect(of(rows[1], "clipPath")).toEqual(["inset(-24px 0px -30.00px 0px)", "inset(-24px 0px 60.00px 0px)"]);
     expect([rows[1].style.top, more.style.top, more.parentNode]).toEqual(["60px", "90px", list]);
     expect(new Set(live().map(item => `${item.options.duration} ${item.options.easing}`))).toEqual(new Set(["320 glide"]));
     await end();
-    expect([list.querySelectorAll(".is-folding, .is-gliding, [inert]").length, live().length, more.isConnected]).toEqual([0, 0, false]);
+    expect([list.querySelectorAll(".is-folding, [inert]").length, live().length, more.isConnected]).toEqual([0, 0, false]);
     expect([rows[0].getAttribute("style"), rows[1].getAttribute("style")]).toEqual([null, "color: red"]);
   });
 
   it("turns around from where the list is seen to stand", async () => {
-    const { $, list, of, run, more, to, end } = boot();
+    const { $, list, of, rows, run, more, to, end } = boot();
     run(true);
     to(0.5);
     run(false);
     // Half of 90px was gone.
     expect(of($("below"), "transform")).toEqual(["translateY(-45px)", "translateY(0px)"]);
-    expect(of($("head"), "clipPath")).toEqual(["inset(-26px 0px -45.00px 0px round 0 0 13px 13px)", "inset(-26px 0px -90.00px 0px round 0 0 13px 13px)"]);
+    expect(of(rows[1], "clipPath")).toEqual(["inset(-24px 0px 15.00px 0px)", "inset(-24px 0px -30.00px 0px)"]);
     expect([list.querySelectorAll(".is-folding").length, more.isConnected, more.inert]).toEqual([0, true, false]);
     to(1);
     await end();

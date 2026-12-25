@@ -110,9 +110,8 @@ def test_what_runs_and_what_waits_says_so_in_its_place(browser, phase4_server, v
             words = [part.evaluate("el => el.getBoundingClientRect().x") for part in (new_chat.locator("span"), entry.locator("span").first)]
             assert words[0] == words[1], words
         expect(row(page, "Vier Tage Lissabon").get_by_role("img", name="Läuft")).to_have_class(re.compile("spinner"))
-        for title, sign in (("Vier Tage Lissabon", ".task-dot"), ("Steuerunterlagen sortieren", ".plan-chat-mark")):
-            time, mark = (row(page, title).locator(part).bounding_box() for part in (".task-time", sign))
-            assert time["x"] + time["width"] <= mark["x"], "the time keeps clear of the sign beside it"
+        time, mark = (row(page, "Vier Tage Lissabon").locator(part).bounding_box() for part in (".task-time", ".task-dot"))
+        assert time["x"] + time["width"] <= mark["x"], "the time keeps clear of the sign beside it"
         heights = {box["height"] for box in (part.bounding_box() for part in page.locator("#bookmarksContainer .bookmark:visible").all())}
         assert len(heights) == 1, ("a state changes no height", heights)
         shot(page, f"aufgaben-leiste-{suffix(view)}")

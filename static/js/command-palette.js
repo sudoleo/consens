@@ -79,7 +79,7 @@
   function chatRows() {
     const time = meta => App.chatList?.toTime?.(meta.timestamp) || Date.parse(meta.timestamp) || 0;
     return (window.bookmarksData || []).filter(meta => meta?.id).sort((a, b) => time(b) - time(a)).map(meta => {
-      const project = App.chatProjects?.nameOf?.(meta.project_id) || "";
+      const project = App.chatProjects?.nameOf?.(meta.project_id) || App.connectFolders?.of(meta.id)?.name || "";
       return {
         id: `chat:${meta.id}`, chat: meta.id, group: "Chats", own: true,
         title: String(meta.title || meta.query || "").replace(/\s+/g, " ").trim() || t("(untitled)"),

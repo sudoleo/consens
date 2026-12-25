@@ -68,7 +68,7 @@
     const uid = account();
     if (!uid) return;
     const projects = (App.chatProjects?.ordered?.() || []).filter(project => !project.draft).reverse()
-      .map(({ id, name, created_at, instructions }) => ({ id, name, created_at, instructions }));
+      .map(({ id, name, created_at, instructions }) => ({ id, name, created_at, instructions, used: App.chatProjects.usedAt(id) }));
     const open = new Set(projects.filter(project => App.chatProjects.isOpen(project.id)).map(project => project.id));
     let first = 0;
     const kept = chats.filter(chat => chat?.id && !onComputer(chat.id))

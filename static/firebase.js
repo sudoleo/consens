@@ -3614,7 +3614,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       // before the list shows (chat-projects.js, bounded wait).
       const projectChats = Array.isArray(data.projects) ? window.App.chatProjects?.adopt?.(data.projects, { placed: data.plan_chats }) : null;
       const skeleton = container?.querySelector(".bookmarks-skeleton");
-      const shown = append ? null : new Set(container?.children || []);
+      const shown = append ? null : new Set([...(container?.children || [])].filter(node => node.getClientRects().length));
       // The pinned chats come with the first page whatever their age; one
       // that comes again with its own page keeps its one row.
       const page = [...(data.pinned || []), ...(data.bookmarks || [])];
@@ -3630,7 +3630,11 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       // A search can still be loading pages. New rows must match the
       // current term before the browser paints them.
       if (loadAll) window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "", { pending: true });
-      else window.App.chatList?.sync?.();
+      else {
+        // Its time is over: what waited beside it (chat-list.js) comes with the page.
+        skeleton?.setAttribute("aria-hidden", "true");
+        window.App.chatList?.sync?.();
+      }
       if (!append && container) revealLoadedBookmarks(container, skeleton, shown);
       else skeleton?.remove();
       bookmarksNextCursor = data.next_cursor || null;
@@ -3682,7 +3686,6 @@ function revealLoadedBookmarks(container, skeleton, shown) {
     // Out of the flow at its exact place, so the rows take its slot now.
     const top = skeleton.getBoundingClientRect().top - container.getBoundingClientRect().top - container.clientTop;
     skeleton.removeAttribute("role");
-    skeleton.setAttribute("aria-hidden", "true");
     Object.assign(skeleton.style, { position: "absolute", top: `${top}px`, left: "0", right: "0", pointerEvents: "none" });
     container.style.position = "relative";
     const fade = skeleton.animate([{ opacity: 1 }, { opacity: 0 }], { duration: window.App?.motion?.ms?.("state") ?? 200, easing: window.App?.motion?.ease?.("out") ?? "ease-out", fill: "forwards" });
