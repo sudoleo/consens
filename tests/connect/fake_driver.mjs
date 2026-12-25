@@ -207,7 +207,7 @@ export class FakeSession {
     }
     if (hands && !saves) {
       this.leaving = new AbortController();
-      const list = JSON.parse(question.slice(question.indexOf(" ")).split(/\n\n\[(?:Named with @|Attached files in |You are helper |What the person asked for)/)[0]);
+      const list = JSON.parse(question.slice(question.indexOf(" ")).split(/\n\n\[(?:The app: |Named with @|Attached files in |You are helper |What the person asked for)/)[0]);
       try {
         for (const [name, input] of question.startsWith("use ") ? list : [["delegate", { tasks: list }]]) {
           if (this.options.memory?.tool.name === name) {

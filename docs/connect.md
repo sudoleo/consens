@@ -353,13 +353,13 @@ Rechner → Server
 - `helper_start {id, run, model, task, timezone?, again?}`, `helper_stop {id}`,
   `helper_got {id}`, `helper_over {run}`, `helpers {ids}`:
   [Modelle von consens als Helfer](#modelle-von-consens-als-helfer)
-- `news {chat, kind}`: Eine Antwort ist zu Ende oder wartet, für die
+- `news {chat, kind, task?}`: Eine Antwort ist zu Ende oder wartet, für die
   [Mitteilungen](#mitteilungen)
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
-  `news`: Der Server will `news` hören)
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, news?: true, planned_news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll)
 - `memory {}`: Das Gedächtnis des Kontos hat sich geändert, egal wo. Ohne Inhalt; der Rechner holt
   `GET /connect/profile` neu. Nur an Rechner mit `consens_memory`
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?}`, `helper_end {id, text, cut,
@@ -990,9 +990,9 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
 | Route | Wofür | Unterschrift |
 |---|---|---|
 | `GET /planned` | `{now, zone, most, tasks}` in der Form von `POST /schedules`, `source: "consens"` | nein |
-| `POST /planned` | anlegen: `{id, text, when, model_id, reasoning_effort, project, name?, chat?}`; dieselbe `id` legt nie zweimal an | ja |
+| `POST /planned` | anlegen: `{id, text, when, model_id, reasoning_effort, project, name?, chat?, check?, only_news?, mail?, telegram?}`; dieselbe `id` legt nie zweimal an | ja |
 | `PATCH /planned/{task}` | ändern oder fortsetzen; genau `{enabled: false}` hält nur an | ja, außer zum Anhalten |
-| `POST /planned/{task}/run` | jetzt laufen lassen, `{request}` einmal je Klick | ja |
+| `POST /planned/{task}/run` | jetzt laufen lassen, `{request}` einmal je Klick; bei `once` ist das ihr einer Lauf | ja |
 | `DELETE /planned/{task}` | löschen, der Chat bleibt | nein |
 
 - **Rechte.** Jeder Klick, nach dem etwas laufen kann, braucht die
@@ -1011,7 +1011,22 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
   Programm alle 20 Sekunden wieder. Nach zwei Stunden gilt der Lauf als `missed` und wird nicht
   nachgeholt. Schlief der Computer über mehrere Termine, läuft höchstens der letzte. Ein Lauf, der
   begonnen hat, wird nie von selbst wiederholt.
-- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn}`, `state`
+- **Prüfer.** `check` ist derselbe Wunsch wie an einer Nachricht ([Prüfer](#prüfer)) und gehört der
+  Aufgabe: Was der Nutzer später für seine Chats wählt, ändert ihn nicht. Aus einem Chat vorbereitet
+  gilt der Prüfer, der für Chats gewählt ist, auf der Seite „Geplant“ ist keiner gewählt. Wessen Kontingent er
+  nutzt, steht an der Auswahl. Vor jedem Lauf wird neu gefragt, ob er noch darf. Kann er nicht, läuft
+  die Aufgabe trotzdem, und der Lauf trägt `unchecked: true`, sonst `objections` (Zahl der
+  Anmerkungen). Ein anderes Abo als Verfasser ohne neuen `check` nimmt den Prüfer weg. Die Modelle von consens kosten
+  das Tageskontingent, und das gibt nur eine Seite aus: Sie prüfen die neueste Antwort, sobald ihr
+  Chat geöffnet wird (`plan-review.js` `arrive`), einmal und ohne die Läufe davor.
+- **Nur bei Neuem melden** (`only_news`, nie bei `once`). Einem fälligen Lauf nach dem ersten
+  fertigen gibt das Programm das Werkzeug `nothing_new`. Ruft das Modell es auf, trägt der Lauf
+  `quiet: true`, und niemand wird benachrichtigt. Ohne den Aufruf wird gemeldet, ebenso wenn der
+  Lauf scheitert, wartet oder der Prüfer etwas anmerkt.
+- **Wen sie erreicht.** Die Geräte des Nutzers immer, E-Mail und Telegram nach `mail` und
+  `telegram` (ab Werk an, bei Läufen mehrmals am Tag aus, nie nach „Jetzt ausführen“):
+  [Mitteilungen](#mitteilungen).
+- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn, check?, objections?, unchecked?, quiet?}`, `state`
   `running | needs | done | failed | stopped | missed`. Der Turn trägt
   `agent_settings.planned = {task, due}`.
 - **Vorbereiten im Chat.** `prepare_schedule` (`connect/planned_tool.mjs`) legt nichts an: Es
@@ -1023,7 +1038,7 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
 - **Trennen und Konto löschen:** Mit der Verbindung endet das Recht, etwas zu beginnen. Nach einem
   neuen Verbinden stehen die Aufgaben ausgeschaltet da.
 
-Tests: `tests/connect/planned.test.mjs`, `tests/connect/clock.test.mjs`,
+Tests: `tests/connect/planned.test.mjs`, `tests/connect/planned_told.test.mjs`, `tests/connect/clock.test.mjs`,
 `tests/js/plan-tasks.test.mjs`, `tests/e2e/test_plan_tasks_frontend.py`.
 
 ## Mehrere Modelle zugleich
@@ -3031,8 +3046,17 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   Frage steht noch offen, die Antwort hat noch niemand gesehen). Ist der Computer aus, kommt
   nichts.
 
-Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
-`tests/connect/news.test.mjs`, `tests/test_connect_line.py`.
+**Eine Aufgabe für das eigene Abo** hat zwei Arten mehr: `off` (sie wurde von selbst
+abgeschaltet, mehrere zugleich sind eine Meldung) und `missed` (eine einmalige lief nicht), beide mit leerem
+`chat`. Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
+aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
+bei Telegram ankommen soll. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
+höchstens 100 am Tag je Konto. Die Nachricht nennt den Computer, was geschah, und den Link zum
+Chat, nicht den Auftrag und nicht die Antwort: Beide bleiben auf dem Computer. Eine Rückfrage, die
+nach 35 Minuten noch nicht verschickt ist, und alles von einem getrennten Computer verfällt.
+
+Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`, `app/services/planned_news.py`. Tests:
+`tests/connect/news.test.mjs`, `tests/test_connect_line.py`, `tests/test_planned_news.py`.
 
 ## Oberfläche
 

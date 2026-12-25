@@ -65,7 +65,7 @@ const LISTED_QUESTION = 500;
 /** Steps that write nowhere in the folder, or say where. After any other one nobody can tell what an answer did. */
 export const NAMED_WORK = new Set([
   TOOLS.write, TOOLS.edit, TOOLS.read, TOOLS.view, TOOLS.search, TOOLS.fetch, TOOLS.browse,
-  "vm_share_file", "delegate", "ask_several", "helper_messages", "create_image", MEMORY_TOOL, "prepare_schedule",
+  "vm_share_file", "delegate", "ask_several", "helper_messages", "create_image", MEMORY_TOOL, "prepare_schedule", "nothing_new",
 ]);
 /** The others: a command, a program that goes on, a tool of the person's, and one this program does not know. */
 export const UNNAMED_WORK = new Set([TOOLS.command, TOOLS.own, "start_project", "other"]);

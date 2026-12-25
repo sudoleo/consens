@@ -16,6 +16,7 @@ import { Refusal, above, publicProject } from "./access.mjs";
 import { GRACE, zoneNow } from "./clock.mjs";
 import { turnId } from "./frames.mjs";
 import { HOLD_SECONDS } from "./holds.mjs";
+import { SOURCES, ownWords } from "./checks.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
 import { plainText } from "./proof.mjs";
 import { OTHER, describe, nextOf, once } from "./rhythm.mjs";
@@ -74,10 +75,22 @@ const rhythmOf = (when) => (when.every === "once" ? once(Date.parse(when.at)) : 
 /** What it is called while the person gave it no name: the first line of what it is to do. */
 const nameOf = (name, text) => plainText(String(name || "").trim() || text.trim().split("\n")[0], NAME_CHARS);
 
+/** More often than daily, a mail or a Telegram message for each run is there only when the person wants it. */
+const OFTEN = ["hourly", "every_6_hours"];
+
+/** The reviewer of a task's answers in the words of a message's `check` (checks.mjs `read`), null for none, undefined when it cannot be one. What of it is possible is decided anew with each run. */
+function readCheck(given) {
+  if (given === null) return null;
+  const { source, model_id: id, reasoning_effort: effort, depth, findings_to_agent: mend, reviewer_instructions: words } = typeof given === "object" ? given : {};
+  if (!SOURCES.includes(source)) return undefined;
+  const said = (key, value) => (typeof value === "string" && value.length <= 200 ? { [key]: value } : {});
+  return { source, ...said("model_id", id), ...said("reasoning_effort", effort), ...said("depth", depth), ...(mend === true ? { findings_to_agent: true } : {}), ...(ownWords(words) ? { reviewer_instructions: ownWords(words) } : {}) };
+}
+
 /** So many answers of the runs before are told with the next one. */
 export const TOLD_RUNS = 5;
 /** What the model gets to know beside the words of the task. */
-export const plannedNote = (planned) => (planned ? `\n\n[The app: this message was sent by a schedule the person set up. They may not be there: a question to them stays open for ${HOLD_SECONDS / 60} minutes and then counts as no.${planned.fresh ? ` Of the earlier runs at most the last ${TOLD_RUNS} answers are shown above.` : ""}]` : "");
+export const plannedNote = (planned) => (planned ? `\n\n[The app: this message was sent by a schedule the person set up. They may not be there: a question to them stays open for ${HOLD_SECONDS / 60} minutes and then counts as no.${planned.fresh ? ` Of the earlier runs at most the last ${TOLD_RUNS} answers are shown above.` : ""}${planned.quiet ? " The person wants to hear of a run only when it brings something new compared with the runs before. The tool nothing_new says that this one does not. Without it they are notified." : ""}]` : "");
 
 export class Planned {
   /** `online`: whether the line to consens is there. Without it nobody knows whether this computer is still connected, and there is mostly no internet either. */
@@ -85,6 +98,7 @@ export class Planned {
     Object.assign(this, { file, clock, access, store, runs, providers, online, again, now, log });
     const known = readJson(file, null, { damaged: null });
     const fine = (task) => typeof task?.id === "string" && typeof task.text === "string" && readWhen(task.when) && Array.isArray(task.runs);
+    this.off = [];
     this.tasks = new Map((Array.isArray(known?.tasks) ? known.tasks : []).filter(fine).map((task) => [task.id, task]));
     clock.on("plan", { ring: (alarm) => this.due(alarm), missed: (alarm) => this.due(alarm), turned: () => this.turned() });
     clock.on("plan-wait", { ring: ({ data }) => this.attempt(data), missed: ({ data }) => this.missed(data.task, data.due, "offline") });
@@ -174,6 +188,7 @@ export class Planned {
     if (!task) return;
     this.note(task, { due, state: "missed", code });
     this.over(task);
+    this.unrun(task);
     this.keep();
     this.runs.tasks.changed(task.chat);
   }
@@ -181,6 +196,11 @@ export class Planned {
   /** One that was to run once is done with it, whatever came of it. */
   over(task) {
     if (task.when.every === "once" && !this.clock.get(`plan:${task.id}`)) Object.assign(task, { enabled: false, next: null });
+  }
+
+  /** One time only and it did not begin: there will be no other run that could show it. */
+  unrun(task) {
+    if (task.when.every === "once" && !task.off) this.runs.news.tell("", "missed", this.channels(task));
   }
 
   note(task, { due = null, at = this.now(), ...run }) {
@@ -209,6 +229,7 @@ export class Planned {
       this.note(task, { due, state: "failed", code });
       if (RIGHTS.includes(code)) this.turnOff(task, code);
       this.over(task);
+      this.unrun(task);
       this.runs.tasks.changed(task.chat);
     }
     this.keep();
@@ -251,14 +272,21 @@ export class Planned {
     const place = this.access.place(this.store.get(task.chat) || {}, task.project);
     const chat = task.chat || this.store.create({ title: task.name }).id;
     task.chat = chat;
-    const run = this.note(task, { due, state: "running", request, turn: turnId(chat, request), chat });
+    // Whoever pressed "Run now" waits for it, and the first one has nothing to be compared with.
+    const quiet = Boolean(due && task.only_news && task.when.every !== "once" && task.runs.some(({ state }) => state === "done"));
+    // Asked anew with each run: what the server or the plans no longer allow is left out, and the answer comes all the same.
+    const check = task.check && this.runs.after.read(task.check, task.provider);
+    const run = this.note(task, { due, state: "running", request, turn: turnId(chat, request), chat, ...(task.check ? { check: task.check.source } : {}) });
     this.runs.start(chat, {
       request, question: task.text, files: [], provider: task.provider, model: task.model, modelId: task.modelId, effort: task.effort, effortId: task.effortId,
-      label: this.providers.label(task.provider, task.model), place, device, signed: true, signedIn: this.providers.now(), timezone: zoneNow(), planned: { task: task.id, due: run.due, fresh: this.freshen(task) },
+      label: this.providers.label(task.provider, task.model), place, device, signed: true, signedIn: this.providers.now(), timezone: zoneNow(), check, planned: { task: task.id, due: run.due, fresh: this.freshen(task), quiet },
     });
     // It stands in the chat with its reason, like any other answer that could not begin.
     const refused = this.providers.refusal(task.provider, task.model);
+    if (quiet) this.runs.closeWarm(chat);
     if (refused) this.runs.stop(chat, request, refused);
+    // What is to run once has run then, also when somebody could not wait for its time.
+    else if (!due && task.when.every === "once") for (const kind of ["plan", "plan-wait"]) this.clock.drop(`${kind}:${task.id}`);
     this.over(task);
     this.keep();
     return run;
@@ -291,7 +319,66 @@ export class Planned {
     const mine = task?.runs.find(({ turn }) => turn === run.turn.id);
     if (!mine) return;
     this.settle(mine, run.turn);
+    if (mine.state === "done") {
+      if (mine.check && mine.check !== "consens" && !run.turn.agent_review) mine.unchecked = true;
+      if (run.nothing) {
+        mine.quiet = true;
+        this.unseen(run.chat, null);
+      }
+    }
     this.keep();
+  }
+
+  unseen(id, unseen) {
+    const chat = this.store.get(id);
+    if (chat) this.store.keep({ ...chat, unseen });
+  }
+
+  /** The check of an answer is over (review.mjs). What a reviewer objects to is never "nothing new". */
+  reviewed(turn) {
+    const task = this.tasks.get(turn.agent_settings?.planned?.task);
+    const mine = task?.runs.find((run) => run.turn === turn.id);
+    const { status, audit = {} } = turn.agent_review || {};
+    if (!mine || mine.state !== "done" || !["succeeded", "partial", "failed"].includes(status)) return;
+    if (status === "failed") mine.unchecked = true;
+    else {
+      delete mine.unchecked;
+      mine.objections = [audit.claims, audit.unplaced, audit.process].reduce((sum, marks) => sum + (marks?.length || 0), 0);
+    }
+    const chat = this.store.get(task.chat);
+    if (mine.quiet && mine.objections && chat && !this.runs.running.has(chat.id) && chat.turn_count === turn.position) {
+      delete mine.quiet;
+      this.unseen(chat.id, { state: "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id });
+      this.runs.news.tell(chat.id, "done", this.channels(task, turn.id, Boolean(mine.due)));
+    }
+    this.keep();
+    this.runs.tasks.changed(task.chat);
+  }
+
+  // Telling the person ----------------------------------------------------------
+
+  /** Where the news of a task goes beside the person's devices (news.mjs). `run` is what they are of: of each there is one message, however often it is sent. Whoever pressed "Run now" needs none. */
+  channels(task, run = randomBytes(16).toString("hex"), due = true) {
+    const { mail, telegram } = this.wants(task);
+    return { run, mail: due && mail, telegram: due && telegram };
+  }
+
+  wants({ when, mail, telegram }) {
+    const usual = !OFTEN.includes(when.every);
+    return { mail: mail ?? usual, telegram: telegram ?? usual };
+  }
+
+  /** The same for a run or a helper of one, null for an answer nobody scheduled. */
+  telling(run) {
+    const task = run.planned && this.tasks.get(run.planned.task);
+    return task ? this.channels(task, run.turn.id, Boolean(run.planned.due)) : null;
+  }
+
+  /** Several at once, as after the computer was connected anew, are one message. */
+  tellOff() {
+    const tasks = this.off.splice(0);
+    // Only who said no gets none: how often a task runs says nothing about this one message.
+    this.runs.news.tell("", "off", { run: randomBytes(16).toString("hex"), mail: tasks.some(({ mail }) => mail !== false), telegram: tasks.some(({ telegram }) => telegram !== false) });
   }
 
   /** `turn` is how it ended. A chat that was deleted meanwhile took it along. */
@@ -306,6 +393,7 @@ export class Planned {
 
   turnOff(task, code) {
     Object.assign(task, { enabled: false, off: code, next: null });
+    if (this.off.push(task) === 1) queueMicrotask(() => this.tellOff());
     this.clock.drop(`plan:${task.id}`);
     this.clock.drop(`plan-wait:${task.id}`);
   }
@@ -340,7 +428,11 @@ export class Planned {
     if (when.every === "once" && given.when !== undefined && !(Date.parse(when.at) > this.now() && Date.parse(when.at) < this.now() + FAR)) throw new Refusal(422, "time_over");
     const { id = "", access = "own" } = given.project === undefined && before ? before.project : given.project || {};
     const { provider, model: name, modelId, effort, effortId } = { ...before, ...model };
-    return { text, name: nameOf(given.name ?? before?.given ?? "", text), given: given.name ?? before?.given ?? "", provider, model: name, modelId, effort, effortId, when, project: { id, access } };
+    // "The other plan" is another one once the task has changed its own.
+    const check = readCheck(given.check === undefined ? (before?.provider === provider && before.check) || null : given.check);
+    const switches = Object.fromEntries(["only_news", "mail", "telegram"].map((key) => [key, given[key] === undefined ? before?.[key] : given[key]]));
+    if (check === undefined || Object.values(switches).some((value) => value !== undefined && typeof value !== "boolean")) bad();
+    return { text, name: nameOf(given.name ?? before?.given ?? "", text), given: given.name ?? before?.given ?? "", provider, model: name, modelId, effort, effortId, when, project: { id, access }, check, ...switches };
   }
 
   /**
@@ -373,12 +465,24 @@ export class Planned {
     this.access.place(this.store.get(chat) || {}, read.project);
     const enabled = given.enabled === undefined ? task.enabled : given.enabled === true;
     if (enabled && read.when.every === "once" && !(Date.parse(read.when.at) > this.now())) throw new Refusal(422, "time_over");
-    Object.assign(task, read, { chat, key, connection: this.access.device, enabled, off: "", updated_at: iso(this.now()) });
-    return this.written(task, before);
+    const same = enabled && before.enabled && JSON.stringify(read.when) === JSON.stringify(before.when);
+    // Why it was turned off stands until it is resumed.
+    const off = given.enabled === undefined && !enabled ? task.off : "";
+    Object.assign(task, read, { chat, key, connection: this.access.device, enabled, off, updated_at: iso(this.now()) });
+    return this.written(task, before, same);
   }
 
-  /** On the disk, or nothing of it happened. */
-  written(task, before) {
+  /** On the disk, or nothing of it happened. `same`: its times stay, and so does a run that waits to begin. */
+  written(task, before, same = false) {
+    if (same) {
+      try {
+        this.save();
+      } catch (error) {
+        this.tasks.set(task.id, before);
+        throw error;
+      }
+      return task;
+    }
     try {
       this.clock.drop(`plan-wait:${task.id}`);
       if (task.enabled) this.plan(task);
@@ -438,8 +542,14 @@ export class Planned {
     return {
       id: task.id, source: "consens", name: task.name, given: task.given, about: "", prompt: task.text, rhythm: rhythmOf(task.when), when: task.when, enabled: task.enabled, off: task.off || "", next: task.next, last: runs.find(({ state }) => state !== "missed")?.at || null,
       over: task.when.every === "once" && !task.enabled && !task.off && runs.length > 0, folder: name, project: task.project, provider: task.provider, model_id: task.modelId, reasoning_effort: task.effortId, model: this.providers.label(task.provider, task.model),
+      check: task.check && this.reviewer(task), only_news: task.only_news === true, ...this.wants(task),
       where: "computer", url: "", chat: chat ? task.chat : "", unread: Boolean(chat?.unseen && chat.unseen.turn === task.runs[0]?.turn), runs,
     };
+  }
+
+  reviewer({ check: { source, model_id: id = "" } }) {
+    const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(id) || [];
+    return { source, ...(provider ? { provider, model: this.providers.label(provider, model) } : {}) };
   }
 
   folderOf(id) {

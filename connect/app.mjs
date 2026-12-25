@@ -114,6 +114,7 @@ export class App {
     this.planned = this.runs.plans = new Planned({
       file: path.join(device.dir, "planned.json"), clock: this.clock, access: this.access, store: this.store, runs: this.runs, providers: this.providers, online: () => this.link.up && !this.runs.shut, log, ...hosts.planned,
     });
+    this.runs.news.telling = (run) => this.planned.telling(run);
     this.runs.toolbox.parts.push(new PlannedTool(this.runs, this.planned));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
@@ -183,7 +184,7 @@ export class App {
     this.planned.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, news }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, news, planned_news: planned }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
     this.checks.welcome(checks, depths);
@@ -192,7 +193,7 @@ export class App {
     this.runs.consens.linked(able === true);
     this.pictures.able = pictures === true;
     this.memory.able = memory === true;
-    this.runs.news.linked(news === true);
+    this.runs.news.linked(news === true, planned === true);
     this.downSince = 0;
     this.farewell = "";
     this.link.announce();

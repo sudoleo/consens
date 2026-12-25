@@ -9,33 +9,9 @@ import { nextTime, readWhen } from "../../connect/planned.mjs";
 import { Browser } from "./browser.mjs";
 import { callTool } from "./fake_driver.mjs";
 import { FakeServer, computer, granted, newChat, question, sleep, until } from "./helpers.mjs";
+import { HOUR, MORNING, OPUS, daily, local, planner } from "./planner.mjs";
 
 process.env.TZ = "Europe/Berlin";
-const HOUR = 3600_000;
-const MORNING = Date.parse("2026-03-02T08:00:00+01:00");
-const local = (text) => new Date(text).getTime();
-const OPUS = { model_id: "plan:claude:opus", reasoning_effort: "default" };
-const daily = { every: "daily", time: "08:00" };
-
-/** A computer whose clock the test moves. The signatures go by the real one. */
-async function planner(t, options = {}) {
-  const time = { now: MORNING - HOUR };
-  const setup = await granted(t, { hosts: { planned: { now: () => time.now, again: 0 } }, ...options });
-  const { app, server, browser } = setup;
-  const { clock } = app;
-  clock.now = () => time.now;
-  clock.seen.at = time.now;
-  const plan = (body = {}, how = {}) => {
-    const { by = browser, id = randomBytes(16).toString("hex") } = how;
-    return by.send(server, "POST /planned", { id, text: "hi there", when: daily, project: { id: "", access: "own" }, ...OPUS, ...body });
-  };
-  const list = async () => (await server.ask("GET", "/planned")).json.tasks;
-  const only = async () => (await list())[0];
-  const go = (at) => { time.now = typeof at === "number" ? at : local(at); clock.check(); };
-  const change = (id, body, by = browser) => by.send(server, `PATCH /planned/${id}`, body);
-  const settled = (state) => until(async () => { const task = await only(); return task.runs[0]?.state === state && task; });
-  return { ...setup, time, plan, list, only, go, change, settled };
-}
 
 const turnsOf = async (server, chat) => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
 
@@ -364,6 +340,17 @@ test("a chat that was given less access takes its task along, and a deleted one 
 });
 
 // What the person does --------------------------------------------------------
+
+test("run now is the one run of a task that runs once", async (t) => {
+  const { app, server, browser, plan, go, settled } = await planner(t);
+  const { json: { task } } = await plan({ when: { every: "once", at: new Date(MORNING + HOUR).toISOString() } });
+  assert.equal((await browser.send(server, `POST /planned/${task.id}/run`, { request: "click" })).status, 202);
+  const now = await settled("done");
+  assert.deepEqual([now.over, now.enabled, now.next, now.runs.length], [true, false, null, 1]);
+  assert.ok(!app.clock.get(`plan:${task.id}`));
+  go(MORNING + 2 * HOUR);
+  assert.equal((await settled("done")).runs.length, 1);
+});
 
 test("run now begins once per click, also on a paused task, and leaves its times alone", async (t) => {
   const { server, plan, settled, only, browser } = await planner(t);
