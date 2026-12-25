@@ -139,6 +139,8 @@ def test_the_tasks_of_both_plans_stand_among_the_watches(browser, phase4_server,
         shot(page, f"geplant-{suffix(view)}")
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight); document.querySelector('.container')?.scrollTo(0, 1e6)")
         shot(page, f"geplant-unten-{suffix(view)}")
+        elsewhere = page.locator(".aw-note", has_text="Was du auf chatgpt.com geplant hast, siehst du nur dort.")
+        expect(elsewhere.get_by_role("link", name="chatgpt.com öffnen")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.locator(".aw-filter-choice", has_text="ChatGPT").click()
         expect(plan_rows(page)).to_have_count(2)

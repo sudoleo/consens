@@ -505,7 +505,7 @@ def _goal_status_line(delta: dict) -> str:
     if delta.get("goal_status") == "not_met":
         return _t("Not yet. {reason}", reason=reason) if reason else _t("Not yet.")
     if delta.get("goal_status") == "met":
-        return _t("Reported met, re-checking before the watch closes.")
+        return _t("Reported met, looking once more before the watch closes.")
     return reason
 
 
@@ -596,13 +596,13 @@ def build_run_message(*, recipient: str, question: str, delta: dict, moved: bool
 
     ``answer_sources`` are the sources of the answer's version: its [S1]
     citations link to them."""
-    subject = _t("New check: {question}", question=_subject_clip(question))
+    subject = _t("New look: {question}", question=_subject_clip(question))
     consensus_text = str(consensus or "").strip()
     if not moved:
-        delta = {**delta, "summary": _t("Nothing moved on evidence in this check."), "cause": "", "sources": []}
+        delta = {**delta, "summary": _t("Nothing moved on evidence in this look."), "cause": "", "sources": []}
     delta_html, delta_plain = _delta_parts(delta, notable=moved)
     plain = "\n\n".join(part for part in (
-        _t("Your Watch completed a new check."),
+        _t("Your Watch looked again."),
         delta_plain,
         _question_plain(question),
         _answer_plain(consensus_text, answer_sources),
@@ -615,12 +615,12 @@ def build_run_message(*, recipient: str, question: str, delta: dict, moved: bool
         + _button_html(share_url, _t("Open the watch"))
     )
     html_body = _shell_html(
-        eyebrow=_t("Watch · Moved") if moved else _t("Watch · Checked again"),
-        heading=_t("The answer moved") if moved else _t("Checked again"),
+        eyebrow=_t("Watch · Moved") if moved else _t("Watch · New look"),
+        heading=_t("The answer moved") if moved else _t("New look"),
         preheader=_split_lead(delta.get("summary"))[0],
         body=body,
         footer=_h(
-            "You chose to receive every check. {link}.",
+            "You chose to hear about every look. {link}.",
             link=_link_html(unsubscribe_url, _t("Pause this watch"), muted=True),
         ),
         width=640,
@@ -668,7 +668,7 @@ def build_condition_message(*, recipient: str, question: str, goal: str, reason:
         preheader=_split_lead(clipped_reason)[0] or clipped_goal,
         body=body,
         footer=_h(
-            "The watch stopped checking and freed its slot. Open it to watch for "
+            "The watch stopped looking and freed its slot. Open it to watch for "
             "something new."
         ),
         width=640,
@@ -969,13 +969,13 @@ def build_follower_change_message(*, recipient: str, question: str, delta: dict,
 @_localized
 def build_paused_message(*, recipient: str, question: str, share_url: str,
                          unsubscribe_url: str, resume_url: str = "") -> EmailMessage:
-    """Three failed checks paused the watch. The way out is resuming it, so
+    """Three failed looks paused the watch. The way out is resuming it, so
     that is the button; a link to pause it again would be no help. The
     List-Unsubscribe header still lets a mail client stop these mails."""
     subject = _t("Watch paused: {question}", question=_subject_clip(question))
     action_url, action_label = (resume_url, _t("Resume watch")) if resume_url else (share_url, _t("Open the watch"))
     plain = "\n\n".join(part for part in (
-        _t("Your watch was paused after three failed checks in a row. Nothing was "
+        _t("Your watch was paused after three failed looks in a row. Nothing was "
            "lost: resuming it continues the same history."),
         _question_plain(question),
         _t("Resume this watch: {url}", url=resume_url) if resume_url else "",
@@ -983,7 +983,7 @@ def build_paused_message(*, recipient: str, question: str, share_url: str,
     ) if part) + "\n"
     body = (
         f'<p class="cx-soft" style="margin:16px 0 0;color:{INK_SOFT}">'
-        + _h("Three checks in a row could not be completed, so this watch was paused. "
+        + _h("Three looks in a row could not be completed, so this watch was paused. "
              "Nothing was lost – resuming it continues the same history.")
         + "</p>"
         + _question_html(question, share_url)
@@ -993,9 +993,9 @@ def build_paused_message(*, recipient: str, question: str, share_url: str,
     html_body = _shell_html(
         eyebrow=_t("Watch · Paused"),
         heading=_t("This watch was paused"),
-        preheader=_t("Three checks in a row failed. Resume it with one click."),
+        preheader=_t("Three looks in a row failed. Resume it with one click."),
         body=body,
-        footer=_h("A resumed watch checks again on its usual schedule."),
+        footer=_h("A resumed watch looks again on its usual schedule."),
     )
     return _base_message(recipient, subject, plain, html_body, unsubscribe_url=unsubscribe_url)
 

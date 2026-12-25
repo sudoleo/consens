@@ -3,7 +3,7 @@
 // (watch-dashboard.js) holds the large one with chips; the sheet, of its
 // "New Watch" and of the pill under an answer (watch-sheet.js), has rows and
 // an explicit Start. Both post to /agent/watches. The schedule picker is
-// also the detail panel's (watch-dashboard.js, "How often").
+// also the detail panel's (watch-dashboard.js) and the card's (agent-watch.js).
 //
 //   const composer = App.watchComposer.create({ mode: 'hero'|'sheet',
 //     chatId, task, source, onStarted });
@@ -18,14 +18,17 @@
 //   (plan-tasks.js `control`: who does it, in which folder). `item` and
 //   `proposal` are such a task to change and one to look at before it starts;
 //   `onHead` hears the title and the lead that fit.
-//   App.watchComposer.schedulePicker({ schedule, allowed, onChange })
-//     -> { element, value() }
+//   App.watchComposer.schedulePicker({ schedule, allowed, precise, onChange })
+//     -> { element, value(), setAllowed(intervals) }; `allowed` only once the
+//     account's intervals are known.
 (function () {
   'use strict';
   const App = window.App = window.App || {};
   // Shortest first, as the server orders them (agent_watches.ORDER).
   const ORDER = ['hourly', 'every_6_hours', 'daily', 'weekdays', 'weekly', 'monthly'];
   const TIMED = new Set(['daily', 'weekdays', 'weekly', 'monthly']);
+  // What every plan has (agent_watches.allowed_intervals without a tier): offered until the account's own are known.
+  const EVERY_PLAN = ['daily', 'weekdays', 'weekly', 'monthly'];
   const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   const DEFAULT_TIME = '08:00';
   const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -41,7 +44,6 @@
     pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15.6 5.2 3.2 3.2M4.5 19.5l4.3-1.1L20 7.2a2.26 2.26 0 0 0-3.2-3.2L5.6 15.2Z"/></svg>',
     flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20.5V4"/><path d="M5.5 4.5h11l-2.2 4 2.2 4h-11"/></svg>',
     send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>',
-    lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
     person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.7"/><path d="M4.8 19.6c.9-3.6 3.7-5.4 7.2-5.4s6.3 1.8 7.2 5.4"/></svg>',
     folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.4a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.5.7l1 1.2h6.9a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
     reader: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.5 2.5 4.9-5.3"/></svg>',
@@ -103,21 +105,21 @@
   }
 
   // What the intervals the plan leaves out need.
-  function lockedNote(allowed) {
-    const locked = ORDER.filter(value => !allowed.includes(value));
-    if (locked.includes('every_6_hours')) return App.t('Shorter intervals come with Plus and Pro.');
-    if (locked.includes('hourly')) return App.t('Every hour comes with Pro.');
+  function shorterNote(allowed) {
+    if (!allowed.includes('every_6_hours')) return App.t('Shorter intervals come with Plus and Pro.');
+    if (!allowed.includes('hourly')) return App.t('Every hour comes with Pro.');
     return '';
   }
 
-  // --- how often: the segments, the weekday, the time --------------------------
+  // --- the schedule: the segments, the weekday, the time --------------------------
 
-  function schedulePicker({ schedule = {}, allowed = ['daily', 'weekly'], sheet = false, precise = false, onChange = () => {} } = {}) {
+  function schedulePicker({ schedule = {}, allowed = null, precise = false, onChange = () => {} } = {}) {
     const id = 'wcPick' + (++serial);
     const state = normalizeSchedule(schedule);
-    let permitted = allowed.length ? allowed : ['daily', 'weekly'];
+    let known = Boolean(allowed?.length);
+    let permitted = known ? allowed : EVERY_PLAN;
     const root = node('div', 'wc-picker');
-    const caption = node('div', 'wc-picker-caption', 'How often');
+    const caption = node('div', 'wc-picker-caption', 'Schedule');
     caption.id = id + '-caption';
     const segments = node('div', 'wc-segments');
     segments.setAttribute('role', 'radiogroup');
@@ -126,7 +128,7 @@
     days.setAttribute('role', 'radiogroup');
     days.setAttribute('aria-label', App.t('Day'));
     const timeRow = node('div', 'wc-time-row');
-    const timeLabel = node('label', 'wc-time-label', sheet ? 'Time' : 'At');
+    const timeLabel = node('label', 'wc-time-label', 'Time');
     // Keep minute precision in the Agent's inline editor, including the
     // phone's native time wheel. Other pickers offer half-hour presets.
     // A one-time task has its own minute too: "remind me at 9:20".
@@ -176,7 +178,6 @@
       button.setAttribute('role', 'radio');
       button.append(node('span', 'wc-segment-label', intervalLabel(value)));
       button.addEventListener('click', () => {
-        if (button.getAttribute('aria-disabled') === 'true') return;
         state.interval = value;
         sync(true);
       });
@@ -185,9 +186,7 @@
     segments.append(...segmentButtons);
     const dayButtons = WEEKDAYS.map((value, index) => {
       // Narrow initials collide (Tue/Thu and Sa/So).
-      const name = sheet || document.documentElement.classList.contains('native-tabs-ready')
-        ? weekdayName(index, 'short').replace(/\.$/, '') : weekdayName(index, 'narrow');
-      const button = node('button', 'wc-day', name);
+      const button = node('button', 'wc-day', weekdayName(index, 'short').replace(/\.$/, ''));
       button.type = 'button';
       button.dataset.weekday = value;
       button.setAttribute('role', 'radio');
@@ -225,7 +224,7 @@
     // Arrows move within a group of radios, as in every radio group.
     const arrows = (buttons) => event => {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-      const usable = buttons.filter(button => !button.hidden && button.getAttribute('aria-disabled') !== 'true');
+      const usable = buttons.filter(button => !button.hidden);
       const index = usable.indexOf(document.activeElement);
       if (index < 0) return;
       event.preventDefault();
@@ -248,21 +247,9 @@
       const fixed = permitted.every(interval => interval === 'once');
       segmentButtons.forEach(button => {
         const on = button.dataset.interval === state.interval;
-        const missing = !permitted.includes(button.dataset.interval);
-        // Never a matter of the plan: this Watch repeats, or an older server knows no other.
-        const none = missing && button.dataset.interval === 'once';
-        const locked = missing && !none;
         button.setAttribute('aria-checked', String(on));
         button.tabIndex = on ? 0 : -1;
-        button.classList.toggle('is-locked', locked);
-        button.hidden = none || ((sheet || fixed) && locked);
-        if (locked) {
-          button.setAttribute('aria-disabled', 'true');
-          if (!button.querySelector('.wc-lock')) button.prepend(icon('lock', 'wc-lock'));
-        } else {
-          button.removeAttribute('aria-disabled');
-          button.querySelector('.wc-lock')?.remove();
-        }
+        button.hidden = !permitted.includes(button.dataset.interval);
       });
       dayButtons.forEach(button => {
         const on = button.dataset.weekday === state.weekday;
@@ -288,8 +275,8 @@
       if (time.parentNode !== timeRow) timeRow.lastElementChild.replaceWith(time);
       timeLabel.htmlFor = time.id;
       if (time.value !== state.time) time.value = state.time;
-      note.textContent = lockedNote(permitted);
-      note.hidden = sheet || fixed || !note.textContent;
+      note.textContent = known && !fixed ? shorterNote(permitted) : '';
+      note.hidden = !note.textContent;
       if (changed) onChange(value());
     }
 
@@ -298,7 +285,8 @@
       element: root,
       value,
       setAllowed(next) {
-        permitted = next?.length ? next : permitted;
+        known = Boolean(next?.length);
+        permitted = known ? next : EVERY_PLAN;
         sync(false);
       },
       set(next) {
@@ -364,15 +352,15 @@
     // Done when: a quiet chip, a token to type into, then the goal with its cross.
     const goalAdd = node('button', 'wc-chip is-quiet wc-goal-add');
     goalAdd.type = 'button';
-    goalAdd.append(icon('flag'), node('span', 'wc-chip-text', native ? App.t('Set end') : App.t('Done when')));
+    goalAdd.append(icon('flag'), node('span', 'wc-chip-text', App.t('Done when')));
     const goalChip = node('span', 'wc-chip wc-goal');
     goalChip.hidden = true;
-    const goalLabel = node('label', 'wc-goal-label', native ? App.t('End condition') : App.t('Done when'));
+    const goalLabel = node('label', 'wc-goal-label', App.t('Done when'));
     const goal = node(sheet || native ? 'textarea' : 'input', 'wc-goal-input');
     if (sheet || native) {
       goal.rows = sheet ? 2 : 1;
       goal.setAttribute('enterkeyhint', 'done');
-      goal.setAttribute('aria-label', App.t('When should the Watch end?'));
+      goal.setAttribute('aria-label', App.t('Done when'));
     } else goal.type = 'text';
     goal.id = id + '-goal';
     goal.maxLength = GOAL_MAX;
@@ -384,7 +372,7 @@
     goalLabel.htmlFor = goal.id;
     const goalClear = node('button', 'wc-goal-clear');
     goalClear.type = 'button';
-    goalClear.setAttribute('aria-label', App.t('Remove goal'));
+    goalClear.setAttribute('aria-label', App.t('Clear “Done when”'));
     goalClear.innerHTML = ICONS.clear;
     goalChip.append(icon('flag'), goalLabel, goal, goalClear);
     chips.append(when, goalAdd, goalChip);
@@ -405,9 +393,9 @@
 
     const popover = node('div', 'wc-popover');
     popover.setAttribute('role', 'dialog');
-    popover.setAttribute('aria-label', App.t('How often'));
+    popover.setAttribute('aria-label', App.t('Schedule'));
     popover.hidden = true;
-    const picker = schedulePicker({ sheet, schedule: state.schedule, allowed: ['daily', 'weekly'], onChange(next) {
+    const picker = schedulePicker({ schedule: state.schedule, onChange(next) {
       state.schedule = next;
       if (limited()) showLimit();
       else if (state.errorKind === 'limit') showError('');
@@ -431,7 +419,7 @@
       return { button, value };
     }
     const whenRow = row('wc-row-when', 'clock', 'Schedule');
-    const goalRow = row('wc-row-goal', 'flag', 'End automatically');
+    const goalRow = row('wc-row-goal', 'flag', 'Done when');
     const rows = node('div', 'wc-rows');
     const plan = sheet && !options.chatId && App.planTasks ? App.planTasks.control({ item: options.item, proposal: options.proposal, row, onChange: planChanged }) : null;
     const byPlan = () => Boolean(plan?.on());
@@ -491,7 +479,7 @@
     // The slots and intervals of consens say nothing about the user's own plan.
     const limited = () => !byPlan() && state.full[once() ? 'once' : 'rhythm'];
     function allow() {
-      picker.setAllowed(byPlan() ? ['once', ...ORDER] : state.intervals || ['daily', 'weekly']);
+      picker.setAllowed(byPlan() ? ['once', ...ORDER] : state.intervals);
       state.schedule = picker.value();
     }
     function planChanged() {
@@ -508,8 +496,8 @@
     function previewText() {
       if (once()) return options.chatId ? App.t('It runs once in this chat and tells you the result.') : App.t('It runs once and tells you the result.');
       const first = options.chatId ? App.t('It looks again in this chat on this schedule.')
-        : App.t('Its first look starts right away, in a chat of its own.');
-      const end = line(goal.value) ? App.t('It ends by itself once its goal is reached.') : App.t('It runs until you end it.');
+        : App.t('The first look starts right away, in a chat of its own.');
+      const end = line(goal.value) ? App.t('The Watch ends once its goal is reached.') : App.t('The Watch runs until you end it.');
       return first + ' ' + end;
     }
 
@@ -521,7 +509,7 @@
       const schedule = byPlan() ? App.planTasks.scheduleText(state.schedule, plan.zone()) : scheduleText(state.schedule);
       const { interval, run_weekday: weekday, run_time: time } = state.schedule;
       if (native && TIMED.has(interval)) {
-        // The schedule, end condition and start button share a single row.
+        // The schedule, “Done when” and the start button share a single row.
         // Keep the full interval and weekday for VoiceOver.
         const day = interval !== 'weekly' ? intervalLabel(interval)
           : weekdayName(WEEKDAYS.indexOf(weekday), 'short').replace(/\.$/, '');
@@ -533,7 +521,7 @@
       }
       whenText.setAttribute('data-i18n-skip', '');
       whenRow.value.textContent = schedule;
-      goalRow.value.textContent = line(goal.value) || App.t('Never');
+      goalRow.value.textContent = line(goal.value) || App.t('you end it');
       goalRow.button.classList.toggle('has-goal', Boolean(line(goal.value)));
       if (sheet) goalClear.hidden = !goal.value;
       const showGoal = state.editingGoal || Boolean(line(goal.value));
@@ -609,7 +597,7 @@
       return loading;
     }
 
-    // --- how often --------------------------------------------------------
+    // --- the schedule -----------------------------------------------------
 
     function closePopover({ focus = false } = {}) {
       if (!state.popover) return;
@@ -720,7 +708,7 @@
         level.hidden = false;
       } else if (kind) {
         form.dataset.level = kind;
-        backTitle.textContent = kind === 'schedule' ? App.t('Schedule') : App.t('When should the Watch end?');
+        backTitle.textContent = kind === 'schedule' ? App.t('Schedule') : App.t('Done when');
         levelBody.replaceChildren(...(kind === 'schedule' ? [picker.element, ...(byPlan() ? [plan.news] : [])] : [goalField, goalHint]));
         level.hidden = false;
       } else {

@@ -93,7 +93,6 @@
   --wc-size: var(--font-size-base);
 }
 .agent-watch-schedule .wc-picker { padding: 12px 0 4px; }
-.agent-watch-card .agent-watch-hint { margin-top: 8px; font-size: var(--font-size-sm); }
 .agent-watch-schedule.wc-level .wc-time-row input.wc-time {
   min-width: 5.5em;
   padding: 0 12px;

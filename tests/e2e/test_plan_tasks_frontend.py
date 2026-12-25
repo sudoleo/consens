@@ -185,7 +185,7 @@ def test_the_dialog_that_starts_a_watch_makes_one(browser, phase4_server, view):
 def test_the_empty_page_leads_to_it(browser, phase4_server, view):
     context, page = open_page(browser, phase4_server, Doer(), view, watches=[])
     try:
-        link = page.get_by_role("button", name="Etwas nach Zeitplan vom eigenen Abo erledigen lassen")
+        link = page.get_by_role("button", name="Aufgabe mit eigenem Abo planen")
         expect(link).to_be_visible()
         shot(page, f"leer-{suffix(view)}")
         link.click()

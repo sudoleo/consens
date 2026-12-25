@@ -271,7 +271,7 @@
   function syncPicker(view, allowed) {
     if (!view.picker) {
       view.picker = App.watchComposer.schedulePicker({
-        schedule: view.choice, allowed, sheet: true, precise: true,
+        schedule: view.choice, allowed, precise: true,
         onChange(choice) {
           if (choice.interval !== view.choice.interval || choice.run_weekday !== view.choice.run_weekday) App.haptic?.('selection');
           view.choice = choice;
@@ -279,17 +279,12 @@
         },
       });
       view.scheduleRow.append(view.picker.element);
-      if (view.proposal.goal) {
-        view.hint = node('p', 'agent-watch-hint', App.t('This Watch stops automatically when it reaches its goal.'));
-        view.scheduleRow.append(view.hint);
-      }
     } else if (view.allowed !== allowed.join(',')) {
       view.picker.setAllowed(allowed);
       view.picker.set(view.choice);
     }
     view.allowed = allowed.join(',');
     view.choice = view.picker.value();
-    if (view.hint) view.hint.hidden = isOnce(view.choice);
   }
 
   function create(key) {
@@ -362,7 +357,7 @@
     if (!last?.at) return '';
     if (['finding', 'needs_you', 'done'].includes(last.outcome) && last.summary) return last.summary;
     if (last.outcome === 'quiet') return App.t('Nothing new.');
-    return App.t(last.reason === 'allowance' ? 'The check did not finish: the day’s allowance was used up.' : 'The check did not finish.');
+    return App.t(last.reason === 'allowance' ? 'The last look did not finish: the day’s allowance was used up.' : 'The last look did not finish.');
   }
 
   // What a one-time task that is over says: its result, or why there is none.
@@ -420,7 +415,7 @@
     view.task.textContent = shownWatch.task || proposal.task;
     const goal = line(shownWatch.goal);
     view.goal.hidden = state === 'ended' || once;
-    view.goal.textContent = goal ? App.t('Goal · {goal}', { goal }) : App.t('Runs until you end it');
+    view.goal.textContent = goal ? App.t('Done when: {goal}', { goal }) : App.t('Runs until you end it');
     const schedule = scheduleLabel(shownWatch);
     view.cadence.textContent = schedule;
     view.cadence.hidden = offer || state === 'ended' || once;
@@ -429,12 +424,12 @@
     view.change.setAttribute('aria-label', App.t('Change schedule, {schedule}', { schedule }));
     const next = state === 'watching' && when(own.next_run_at);
     view.next.hidden = !next;
-    view.next.textContent = next ? App.t(once ? 'Runs {when}' : 'Next check {when}', { when: next }) : '';
+    view.next.textContent = next ? App.t(once ? 'Runs {when}' : 'Next look {when}', { when: next }) : '';
     // A refusal takes the place of the previous result. Its timestamp
     // must not suggest the new error happened on the previous check.
     const last = !view.message && own?.last_run;
     view.last.hidden = !last?.at;
-    view.last.textContent = last?.at ? App.t(once ? 'Ran {when}' : 'Last check · {when}', { when: ago(last.at) }) : '';
+    view.last.textContent = last?.at ? App.t(once ? 'Ran {when}' : 'Last look · {when}', { when: ago(last.at) }) : '';
     if (once && last?.outcome && last.outcome === own.ended && own.ended !== 'failed') view.last.hidden = true;
     view.status.textContent = state === 'taken' ? App.t('This chat already has a Watch. End it first to start this one.')
       : state === 'full' ? App.t(once ? 'You have planned as many one-time tasks as your plan allows. End one first.'

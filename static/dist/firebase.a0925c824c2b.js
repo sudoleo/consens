@@ -13,7 +13,7 @@ var Qo=Object.defineProperty;var r=(e,t)=>Qo(e,"name",{value:t,configurable:!0})
                  (the overview and Account, settings-phone.js). -->
             <button type="button" id="sharedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Shared links</span></button>
             <button type="button" id="archivedChatsButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Archived chats</span></button>
-            <button type="button" id="watchedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Watches</span></button>
+            <button type="button" id="watchedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Scheduled</span></button>
             <!-- The landing page for someone signed in: opening consens.io
                  itself leads into the app (routers/pages.py), and the app
                  shows no brand to click. "?home" says the page is meant. -->

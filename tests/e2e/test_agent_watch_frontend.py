@@ -99,7 +99,7 @@ def test_agent_watch_card_starts_the_prepared_watch_and_ends_it(browser, phase4_
         expect(card).to_be_visible()
         expect(card).to_have_attribute("data-state", "proposal")
         expect(card.locator(".agent-watch-question")).to_have_text(TASK)
-        expect(card.locator(".agent-watch-goal")).to_have_text("Goal · " + GOAL)
+        expect(card.locator(".agent-watch-goal")).to_have_text("Done when: " + GOAL)
         expect(card.locator(".agent-watch-settings")).to_have_text("Daily at 08:00")
         # The task gets the answer's full left edge, with the schedule and
         # Start side by side even on a narrow phone.
@@ -139,7 +139,7 @@ def test_agent_watch_card_starts_the_prepared_watch_and_ends_it(browser, phase4_
         expect(card).to_have_attribute("data-state", "watching")
         expect(card.locator(".agent-watch-title")).to_have_text("Watch running")
         expect(card.locator(".agent-watch-cadence")).to_have_text("Weekly on Friday at 07:23")
-        expect(card.locator(".agent-watch-next")).to_contain_text("Next check")
+        expect(card.locator(".agent-watch-next")).to_contain_text("Next look")
         expect(card.locator(".agent-watch-change")).to_be_hidden()
         assert len(creates) == 1
         created = creates[0]

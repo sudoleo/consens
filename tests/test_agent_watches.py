@@ -5,7 +5,9 @@ mail, and a run through the Agent route itself."""
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -84,6 +86,12 @@ def test_each_tier_has_its_shortest_interval_and_its_slots():
     assert agent_watches.allowed_intervals("pro") == ["hourly", "every_6_hours", "daily", "weekdays", "weekly", "monthly"]
     assert [agent_watches.active_limit(tier) for tier in ("free", "plus", "pro")] == [2, 5, 20]
     assert agent_watches.fit_interval("hourly", "free") == "daily"
+
+
+def test_the_page_offers_what_every_plan_has_until_it_knows_the_accounts_intervals():
+    composer = Path("static/js/watch-composer.js").read_text(encoding="utf-8")
+    offered = re.search(r"const EVERY_PLAN = \[([^\]]*)\]", composer).group(1)
+    assert re.findall(r"'(\w+)'", offered) == agent_watches.allowed_intervals(None)
 
 
 def test_daily_runs_at_its_local_time_and_the_short_ones_by_the_hour():

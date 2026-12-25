@@ -1464,7 +1464,7 @@ class MailerTests(unittest.TestCase):
             unsubscribe_url="https://consens.io/watch/unsubscribe?token=x",
         )
         rendered = message.as_string()
-        self.assertIn("New check:", rendered)
+        self.assertIn("New look:", rendered)
         self.assertIn("The updated consensus content.", rendered)
         self.assertIn("Nothing moved on evidence", rendered)
 
@@ -2219,6 +2219,8 @@ class WatchFrontendContractTests(unittest.TestCase):
         source = Path("static/firebase.js").read_text(encoding="utf-8")
         self.assertLess(source.index('id="sharedLinksButton"'), source.index('id="watchedLinksButton"'))
         self.assertIn("window.openWatchDashboard?.()", source)
+        # The page has one name wherever a way leads to it.
+        self.assertRegex(source, r'id="watchedLinksButton"[^>]*><span>Scheduled</span>')
 
     def test_every_way_to_start_a_watch_opens_the_one_field(self):
         """One field starts a Watch (watch-composer.js): on

@@ -166,6 +166,7 @@ body.is-view-settle.is-watch-view .watch-page {
 /* ==========================================================================
    Shared controls (one primary button for the whole feature)
    ========================================================================== */
+/* --raise is the tone of a dark sheet itself; the wash stays visible on the page and on a sheet. */
 .wd-button {
   display: inline-flex;
   align-items: center;
@@ -175,8 +176,7 @@ body.is-view-settle.is-watch-view .watch-page {
   padding: 0 14px;
   border: 0;
   border-radius: var(--radius-sm);
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--line-soft);
+  background: var(--hover);
   color: var(--ink);
   font: inherit;
   font-size: var(--font-size-sm);
@@ -184,11 +184,11 @@ body.is-view-settle.is-watch-view .watch-page {
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--dur-press) var(--ease-standard), box-shadow var(--dur-press) var(--ease-standard),
+  transition: background-color var(--dur-press) var(--ease-standard),
     opacity var(--dur-press) var(--ease-standard), transform var(--dur-press) var(--ease-standard);
 }
 @media (hover: hover) and (pointer: fine) {
-  .wd-button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line); }
+  .wd-button:hover:not(:disabled) { background: var(--selected); }
 }
 .wd-button:active:not(:disabled) { transform: scale(var(--press-scale)); }
 .wd-button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
@@ -196,9 +196,9 @@ body.is-view-settle.is-watch-view .watch-page {
 .wd-button svg { width: 15px; height: 15px; }
 /* .wd-button.is-primary wears the .btn material (components-input.css). */
 .wd-button.is-wide { width: 100%; min-height: 46px; border-radius: var(--radius-md); font-size: var(--font-size-base); }
-.wd-button.is-danger { background: transparent; box-shadow: none; color: var(--dispute); }
+.wd-button.is-danger { background: transparent; color: var(--dispute); }
 @media (hover: hover) and (pointer: fine) {
-  .wd-button.is-danger:hover:not(:disabled) { background: var(--hover); box-shadow: none; }
+  .wd-button.is-danger:hover:not(:disabled) { background: var(--hover); }
 }
 /* A quiet action inside a row: Change, Add, Set up. */
 .wd-pill {
@@ -207,7 +207,7 @@ body.is-view-settle.is-watch-view .watch-page {
   padding: 0 12px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--raise);
+  background: var(--hover);
   color: var(--ink);
   font: inherit;
   font-size: var(--font-size-ui);
@@ -216,7 +216,7 @@ body.is-view-settle.is-watch-view .watch-page {
   cursor: pointer;
   transition: background-color var(--dur-press) var(--ease-standard);
 }
-@media (hover: hover) and (pointer: fine) { .wd-pill:hover { background: var(--raise-hover); } }
+@media (hover: hover) and (pointer: fine) { .wd-pill:hover { background: var(--selected); } }
 .wd-pill:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
 /* ==========================================================================
@@ -328,7 +328,7 @@ body.is-view-settle.is-watch-view .watch-page {
   padding: 0 12px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--raise);
+  background: var(--hover);
   color: var(--ink);
   font: inherit;
   font-size: var(--font-size-ui);
@@ -341,14 +341,14 @@ body.is-view-settle.is-watch-view .watch-page {
 .wc-chip[hidden] { display: none; }
 .wc-chip.is-quiet { background: transparent; color: var(--ink-3); }
 @media (hover: hover) and (pointer: fine) {
-  .wc-chip:hover:not(:disabled) { background: var(--raise-hover); }
+  .wc-chip:hover:not(:disabled) { background: var(--selected); }
   .wc-chip.is-quiet:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 }
-.wc-chip[aria-expanded="true"] { background: var(--raise-selected); }
+.wc-chip[aria-expanded="true"] { background: var(--selected); }
 .wc-chip:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .wc-chip:disabled { cursor: default; opacity: .6; }
 .wc-chip-text { overflow: hidden; text-overflow: ellipsis; }
-:is(.wc-icon, .wc-lock) svg, .wc-send svg, .wc-goal-clear svg {
+.wc-icon svg, .wc-send svg, .wc-goal-clear svg {
   display: block;
   fill: none;
   stroke: currentColor;
@@ -458,7 +458,9 @@ body.is-view-settle.is-watch-view .watch-page {
 .wc-picker-caption { margin: 2px 4px 10px; color: var(--ink-3); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
 .wc-segments {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* One row, each as wide as its word needs. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
   gap: 2px;
   padding: 3px;
   border-radius: 12px;
@@ -473,7 +475,7 @@ body.is-view-settle.is-watch-view .watch-page {
   gap: 4px;
   min-width: 0;
   min-height: 34px;
-  padding: 0 4px;
+  padding: 0 7px;
   border: 0;
   border-radius: 9px;
   background: transparent;
@@ -486,10 +488,7 @@ body.is-view-settle.is-watch-view .watch-page {
   transition: background-color var(--dur-press) var(--ease-standard);
 }
 .wc-segment[aria-checked="true"] { background: var(--well); box-shadow: 0 1px 2px rgba(20, 22, 26, 0.1); font-weight: var(--font-weight-semibold); cursor: default; }
-.wc-segment.is-locked { color: var(--ink-3); cursor: default; }
 .wc-segment:focus-visible, .wc-day:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
-.wc-lock { display: inline-flex; }
-.wc-lock svg { width: 12px; height: 12px; stroke-width: 2; }
 .wc-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
 :is(.wc-segments, .wc-segment, .wc-picker-caption)[hidden], .wc-days[hidden], .wc-time-row[hidden], .wc-picker-note[hidden] { display: none; }
 .wc-day {
@@ -505,7 +504,7 @@ body.is-view-settle.is-watch-view .watch-page {
   cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) {
-  .wc-day:hover:not([aria-checked="true"]), .wc-segment:hover:not([aria-checked="true"]):not(.is-locked) { background: var(--hover); }
+  .wc-day:hover:not([aria-checked="true"]), .wc-segment:hover:not([aria-checked="true"]) { background: var(--hover); }
 }
 .wc-day[aria-checked="true"] { background: var(--ink); color: var(--ground); font-weight: var(--font-weight-semibold); cursor: default; }
 .wc-time-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 0 4px; }
@@ -672,17 +671,16 @@ body.is-view-settle.is-watch-view .watch-page {
   padding: 0 14px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--ink-3);
+  background: var(--raise);
+  color: var(--ink-2);
   font: inherit;
   font-size: var(--font-size-ui);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
-  transition: color var(--dur-press) var(--ease-standard), box-shadow var(--dur-press) var(--ease-standard);
+  transition: color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard);
 }
 @media (hover: hover) and (pointer: fine) {
-  .aw-starter:hover { color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, transparent); }
+  .aw-starter:hover { background: var(--raise-hover); color: var(--ink); }
 }
 .aw-starter:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .aw-hero-note { margin: 36px 0 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.5; text-wrap: balance; }
@@ -797,7 +795,7 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
 .wd-detail .wd-sheet-title { font-size: 1.375rem; line-height: 1.22; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .wd-detail .wd-sheet-main { display: flex; flex-direction: column; flex: 1 1 auto; }
 .wd-detail-status { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.45; }
-.wd-activity { margin-top: 22px; padding: 16px; border-radius: 18px; background: var(--raise); }
+.wd-activity { margin-top: 22px; padding: 16px; border-radius: 18px; background: var(--hover); }
 .wd-activity-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--ink-3); font-size: var(--font-size-xs); }
 .wd-activity-title { margin: 0; color: var(--ink-3); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
 .wd-activity-empty { margin: 8px 0 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.45; }
@@ -1024,7 +1022,7 @@ dialog.wd-detail .wd-finds.is-runs .wd-find { grid-template-columns: minmax(0, 1
     min-height: 48px;
     padding: 0 32px 0 4px;
     border-radius: 14px;
-    box-shadow: none;
+    background: transparent;
     color: var(--ink);
     font-size: 1rem;
     font-weight: var(--font-weight-regular);
@@ -1406,8 +1404,7 @@ dialog.watch-sheet .wc.is-sheet .wc-error { margin: 10px 0 0; font-size: var(--w
 .wc-level-chevron { flex: none; width: 16px; height: 16px; transform: rotate(90deg); }
 .wc-level .wc-picker-caption, .wc-level .wc-segment[hidden], .wc-stop-field .wc-goal-clear[hidden] { display: none; }
 .wc-level .wc-segments { padding: 3px; background: var(--wc-fill); }
-.wc-level .wc-segments:not(.is-two-rows) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); }
-.wc-level .wc-segment { min-height: 38px; padding: 0 7px; font-size: var(--font-size-sm); }
+.wc-level .wc-segment { min-height: 38px; font-size: var(--font-size-sm); }
 .wc-level .wc-segment[aria-checked="true"] { background: var(--well); }
 .dark-mode .wc-level .wc-segment[aria-checked="true"] { background: color-mix(in srgb, var(--ink) 19%, var(--ground)); }
 .wc-level .wc-days { gap: 0; margin-top: 14px; }
@@ -1415,6 +1412,7 @@ dialog.watch-sheet .wc.is-sheet .wc-error { margin: 10px 0 0; font-size: var(--w
 .wc-level .wc-day[aria-checked="true"] { border-radius: 12px; }
 .wc-level .wc-time-row { min-height: 50px; margin: 10px 0 0; padding: 0; }
 .wc-level .wc-time-label { font-size: var(--wc-size); }
+.wc-level .wc-picker-note { margin-inline: 0; }
 .wc-level .wc-time-row .wc-time { min-height: 40px; padding: 0 34px 0 14px; border-radius: 12px; background-color: var(--wc-fill); font-size: var(--wc-size); }
 .wc-stop-field .wc-goal-clear { margin: -10px -12px -10px 0; height: 44px; width: 44px; }
 .wc-stop-field .wc-goal-clear svg { width: 16px; height: 16px; }
@@ -1438,7 +1436,7 @@ dialog.watch-sheet .wc-level-hint { margin: 10px 0 0; color: var(--ink-3); font-
   .wc-row.has-goal .wc-row-value, dialog.watch-sheet .wc-level-hint { font-size: 15px; }
 }
 @media (max-width: 385px) {
-  .wc-level .wc-segment { padding: 0 3px; font-size: 13px; }
+  .wc-picker .wc-segment { padding: 0 3px; font-size: 13px; }
   .wc-row-copy { column-gap: 8px; }
   .wc-row-value { margin-left: 0; }
   .wc-row-title { margin-right: auto; }
@@ -1451,7 +1449,7 @@ dialog.watch-sheet .wc-level-hint { margin: 10px 0 0; color: var(--ink-3); font-
   .watch-sheet-content:has(.wc-error:not([hidden])) .wc-box { margin-top: 6px; }
 }
 @media (max-width: 359px) {
-  .wc-level .wc-segments { grid-template-columns: repeat(2, 1fr); grid-auto-flow: row; }
+  :where(.wc-level) .wc-segments.is-two-rows { grid-template-columns: repeat(2, 1fr); }
 }
 
 /* ---- Phones: one Watch's page in rows --------------------------------------

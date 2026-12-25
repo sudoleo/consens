@@ -134,7 +134,7 @@ describe("Agent Watch card", () => {
     expect(card().previousElementSibling.id).toBe("agentAnswerBody");
     expect(card().dataset.state).toBe("proposal");
     expect(text(".agent-watch-question")).toBe(TASK);
-    expect(text(".agent-watch-goal")).toBe("Goal · Registration is open");
+    expect(text(".agent-watch-goal")).toBe("Done when: Registration is open");
     expect(text(".agent-watch-settings")).toBe("Daily at 08:00");
     expect(card().querySelector(".agent-watch-start").disabled).toBe(false);
     expect(card().querySelector(".agent-watch-end").hidden).toBe(true);
@@ -179,7 +179,7 @@ describe("Agent Watch card", () => {
     expect(card().dataset.state).toBe("watching");
     expect(text(".agent-watch-title")).toBe("Watch running");
     expect(text(".agent-watch-cadence")).toBe("Daily at 08:00");
-    expect(text(".agent-watch-next")).toMatch(/^Next check /);
+    expect(text(".agent-watch-next")).toMatch(/^Next look /);
     expect(card().querySelector(".agent-watch-change").hidden).toBe(true);
     expect(window.App.haptic).toHaveBeenCalledWith("success");
     expect(card().querySelector(".agent-watch-start").hidden).toBe(true);
@@ -270,7 +270,7 @@ describe("Agent Watch card", () => {
     await settle();
     expect(card().dataset.state).toBe("watching");
     expect(text(".agent-watch-goal")).toBe("Runs until you end it");
-    expect(text(".agent-watch-last")).toMatch(/^Last check · /);
+    expect(text(".agent-watch-last")).toMatch(/^Last look · /);
     expect(text(".agent-watch-status")).toBe("Registration is open.");
     card().querySelector(".agent-watch-end").click();
     await settle();

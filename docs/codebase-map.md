@@ -5346,7 +5346,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     inzwischen Zeilen ankommen (`idle`).
   - **Panel** (`dialog.wd-detail`, `App.modalDialog`; am Handy eine Seite von
     rechts, `data-presentation="page"`). Watch: Status, die letzten 30 Blicke,
-    „What it found“, „Done when“ und „How often“ zum Ändern (`PATCH`; die
+    „What it found“, „Done when“ und „Schedule“ zum Ändern (`PATCH`; die
     Zeitzone ist die der Watch, die des Browsers nur für eine ohne),
     Email/Telegram, Open chat, Pause/Resume, End Watch (`App.confirm`). Plan:
     Zeitplan, Ort, Modell, die letzten Läufe und der Auftrag. Aus der App
@@ -5359,11 +5359,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     der iPhone-App gehören Zeilentext und Wert zum zugänglichen Namen. Ist die
     Zeile beim Schließen weg, geht der Fokus auf eine andere, nie auf die
     Seite. Eine Watch ohne gespeicherte `looks`, aber mit mehr als einem Lauf
-    nennt ihren einen Blick „Its last look“.
+    nennt ihren einen Blick „Its last look“. Ohne jeden Blick steht der
+    nächste Zeitpunkt nur im Status („Running · first look …“).
   - **Fuß** (`footer`): Hinweise zu den Abos (`.aw-note`, aus
-    `App.planSchedules.notes()`), darunter leise Links
+    `App.planSchedules.notes()`: ein Satz mit höchstens einem Knopf oder Link,
+    etwa zu chatgpt.com), darunter leise Links
     (`.aw-foot-link[data-key]`): Notifications (`dialog.wd-notify`), „Ended“,
-    die archivierten Consensus-Watches, „Tasks on chatgpt.com“.
+    die archivierten Consensus-Watches.
   - `focusWatch(id)` (die Pille „Watching“) öffnet das Panel; eine beendete
     klappt „Ended“ auf, eine verschwundene vergisst es nach dem Zeichnen. Gäste
     sehen dieselbe Seite mit Feld, ein Start schickt in die Anmeldung, danach
@@ -5398,21 +5400,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   iPhone-App (`native-tabs-ready`) steht der Titel auch über der leeren
   Liste, und das unberührte Feld ist so schmal wie im Chat (`is-resting`,
   ohne Fokus und Text). `.aw-starter` setzt mit `setTask` ein Beispiel samt passendem
-  Platzhalter für die Endbedingung. Bei eigenem Text oder einem Ziel
+  Platzhalter für „Done when“. Bei eigenem Text oder einem Ziel
   (`hasDraft()`) fragt `App.confirm` vor dem Ersetzen. Das mehrzeilige
   Zielfeld schließt mit Return nur die Tastatur. Die Wochenwahl nutzt
   unterscheidbare Kurzformen, der zugängliche Name enthält den vollständigen
   Zeitplan. Darunter die
-  Chips „How often“ (Popover `.wc-popover` mit `schedulePicker`: die
-  Intervalle der Stufe aus `GET /agent/watches`, gesperrte mit Schloss und
-  Satz, Wochentag oder Tag des Monats, Uhrzeit als Liste im halbstündigen 24-Stunden-Takt) und
+  Chips „Schedule“ (Popover `.wc-popover` mit `schedulePicker`: die
+  Intervalle der Stufe aus `GET /agent/watches`, darunter ein Satz, was
+  kürzere brauchen, Wochentag oder Tag des Monats, Uhrzeit als Liste im halbstündigen 24-Stunden-Takt) und
   „Done when“ (ein Token zum Eintippen, × nimmt es weg); ein Satz darunter
   sagt, was passiert. `POST /agent/watches` mit `task`, `goal`, Zeitplan,
   Zeitzone und, im Blatt der Pille, `chat_id`. Prüft einen ganzen Satz,
   nennt ein volles Konto beim Fokus; die Absage geht von selbst, sobald neue
   Angaben einen freien Platz melden, und `reset()` vergisst das volle Konto
   bis zum nächsten Lesen. Gast: `watchUi.requireAccount` mit dem
-  Satz. `schedulePicker({schedule, allowed, onChange})` nutzt auch das Panel;
+  Satz. `schedulePicker({schedule, allowed, precise, onChange})` ist der eine
+  Zeitwähler für Feld, Blatt, Panel und Chatkarte. Ohne `allowed` (die Angaben
+  des Kontos sind noch nicht da) bietet er `EVERY_PLAN`, was der Server jeder
+  Stufe erlaubt, und nennt keinen Tarif;
   Wochentage kommen aus `App.format.weekday`.
 - **`watch-sheet.js`** (seit 2026-11-03) — `App.watchSheet.open({chatId,
   task, trigger, source, onStarted})`: das Blatt (`<dialog class="modal

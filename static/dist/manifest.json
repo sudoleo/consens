@@ -1,5 +1,5 @@
 {
-  "sources": "a3d52b7c218c",
+  "sources": "37950ea00e19",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -750,7 +750,7 @@
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.d6c316afd581.js",
+      "src": "/static/dist/firebase.a0925c824c2b.js",
       "module": true,
       "defer": false
     },
@@ -762,7 +762,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.06c8f0d48320.js",
+      "src": "/static/dist/app.af5cc8daba2f.js",
       "module": false,
       "defer": true
     }
@@ -829,7 +829,7 @@
     {
       "name": "settings",
       "src": "/static/dist/later-settings.b360b6da53bd.js",
-      "style": "/static/dist/later-settings.332b1fd69647.css"
+      "style": "/static/dist/later-settings.4d3f620949c8.css"
     },
     {
       "name": "connect-setup",
@@ -838,8 +838,8 @@
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.1c82bc198e8d.js",
-      "style": "/static/dist/later-watches.ee0a8c900057.css"
+      "src": "/static/dist/later-watches.bff3811e30d9.js",
+      "style": "/static/dist/later-watches.1157211f1e5a.css"
     },
     {
       "name": "account-line",
@@ -933,7 +933,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.f58ee5a17f74.css",
+    "app": "/static/dist/app.89652187f7e5.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"
@@ -941,7 +941,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "7a6b3c4940b8",
+      "hash": "37d116009031",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",

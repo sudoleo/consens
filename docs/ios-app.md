@@ -317,12 +317,12 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
   Tipp auf Verlauf öffnet die Liste wieder.
 - **Geplant** bietet, solange nichts läuft, vier Beispiele. Darunter steht dasselbe schmale Feld wie
-  im Chat (`.wc.is-resting`). Zeitplan und Endbedingung erscheinen, sobald
-  es den Fokus oder Text hat. Eigene Ergänzungen oder eine
-  Endbedingung lassen sich erst nach Bestätigung durch ein Beispiel
+  im Chat (`.wc.is-resting`). Zeitplan und „Fertig, wenn“ erscheinen, sobald
+  es den Fokus oder Text hat. Eigene Ergänzungen oder ein Text
+  unter „Fertig, wenn“ lassen sich erst nach Bestätigung durch ein Beispiel
   ersetzen. Die Wochentage stehen als Kurzform im Zeitplan. VoiceOver
   liest den vollen Namen. In einer laufenden oder pausierten Watch öffnet
-  die ganze Zeile den Editor für Zeitplan oder Endbedingung. Bis zum
+  die ganze Zeile den Editor für Zeitplan oder „Fertig, wenn“. Bis zum
   Speichern oder Abbrechen bleiben die Aktionen der Watch ausgeblendet.
   Eingaben überstehen einen fehlgeschlagenen Speicherversuch.
 - Die Leiste lässt einer Unterhaltung, Unterseiten der Einstellungen,

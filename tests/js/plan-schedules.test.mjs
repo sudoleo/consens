@@ -95,7 +95,8 @@ describe("scheduled tasks of the plans", () => {
     await old.schedules.load();
     expect(old.ask).not.toHaveBeenCalled();
     expect(old.schedules.notes().map(note => note.key)).toEqual(["old:d1", "chatgpt"]);
-    expect(old.schedules.notes()[1].link.href).toBe("https://chatgpt.com/");
+    expect(old.schedules.notes()[1]).toMatchObject({ words: "What you scheduled on chatgpt.com can only be seen there.",
+      link: { label: "Open chatgpt.com", href: "https://chatgpt.com/" } });
     const failed = boot({ sources: [{ id: "claude_cloud", state: "failed" }], plans: ["claude"] });
     await failed.schedules.load();
     expect(failed.schedules.notes().map(note => note.key)).toEqual(["failed:d1"]);
