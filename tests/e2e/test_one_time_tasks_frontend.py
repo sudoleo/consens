@@ -71,7 +71,7 @@ def test_one_is_made_shown_and_deleted(browser, phase4_server, view):
         assert (sent[0]["interval"], sent[0]["goal"]) == ("once", "")
         rows.filter(has_text="Zahnarzt").locator(".aw-open").click()
         panel = page.locator("dialog.wd-detail[open]")
-        expect(panel.locator(".wd-detail-actions button")).to_have_text(["Aufgabe löschen"])
+        expect(panel.locator(".wd-detail-actions button")).to_have_text(["Jetzt ausführen", "Aufgabe löschen"])
         shot(page, f"einmalig-aufgabe-{name}")
         panel.get_by_role("button", name="Aufgabe löschen").click()
         question = page.locator("dialog[open]", has_text="Diese Aufgabe löschen?")

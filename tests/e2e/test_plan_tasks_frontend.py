@@ -18,6 +18,12 @@ ALL = pytest.mark.parametrize("view", [DESKTOP, DARK, WIDE, PHONE, PHONE_DARK, N
 CHAT = chat_row(7, "Offene Issues")
 OPUS = "plan:claude:opus"
 
+# On a phone a panel slides in from the side first.
+FITS = """async one => {
+    await Promise.all(one.getAnimations({ subtree: true }).map(each => each.finished.catch(() => {})));
+    return one.scrollWidth <= one.clientWidth;
+}"""
+
 
 def own(number, name, when, **more):
     return {"id": f"{number:032x}", "source": "consens", "name": name, "given": "", "about": "", "prompt": name, "rhythm": {"every": "other", "n": 1, "times": []}, "when": when, "enabled": True, "off": "",
@@ -122,11 +128,7 @@ def test_they_stand_in_the_one_list_and_can_be_run_paused_and_deleted(browser, p
         expect(mail).to_have_attribute("aria-checked", "false")
         assert doer.asked_for[-1] == ("PATCH", f"/planned/{ISSUES['id']}", {"mail": False})
         shot(page, f"abo-mitteilungen-{name}")
-        # On a phone it slides in from the side first.
-        assert panel.evaluate("""async one => {
-            await Promise.all(one.getAnimations({ subtree: true }).map(each => each.finished.catch(() => {})));
-            return one.scrollWidth <= one.clientWidth;
-        }""")
+        assert panel.evaluate(FITS)
     finally:
         context.close()
 
@@ -235,7 +237,7 @@ def test_a_watch_can_do_what_a_task_of_a_plan_can(browser, phase4_server, view):
         expect(panel.locator(".wd-detail-actions button")).to_have_text(["Chat öffnen", "Jetzt ausführen", "Pausieren", "Watch beenden"])
         shot(page, f"watch-{suffix(view)}-{view[0]}")
         assert panel.locator(".wd-detail-more button").evaluate_all("all => all.every(one => one.scrollWidth <= one.clientWidth)")
-        assert panel.evaluate("one => one.scrollWidth <= one.clientWidth")
+        assert panel.evaluate(FITS)
         panel.locator('[data-key="task"] .wd-pill').click()
         expect(panel.locator("#wdTaskInput")).to_be_focused()
         shot(page, f"watch-text-{suffix(view)}-{view[0]}")

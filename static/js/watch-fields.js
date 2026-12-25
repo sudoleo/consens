@@ -21,14 +21,9 @@
   }
 
   // What the clocks of a zone show now, in winter and in summer. Vienna's are Berlin's.
-  function clocks(zone) {
+  function clocks(timeZone) {
     const year = new Date().getUTCFullYear();
-    try {
-      const at = new Intl.DateTimeFormat("en-GB", { timeZone: zone, dateStyle: "short", timeStyle: "short" });
-      return [Date.now(), Date.UTC(year, 0, 1), Date.UTC(year, 6, 1)].map(moment => at.format(moment)).join();
-    } catch (_) {
-      return zone;
-    }
+    return [Date.now(), Date.UTC(year, 0, 1), Date.UTC(year, 6, 1)].map(moment => App.format.dateTime(moment, { timeZone })).join();
   }
 
   // A watch's time zone is named only when its clocks differ from the
