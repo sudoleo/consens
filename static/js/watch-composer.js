@@ -17,7 +17,9 @@
 //   In the sheet the user's own plan can do the task instead of consens
 //   (plan-tasks.js `control`: who does it, in which folder). `item` and
 //   `proposal` are such a task to change and one to look at before it starts;
-//   `onHead` hears the title and the lead that fit.
+//   `onHead` hears the title and the lead that fit. `taken` is a task of the
+//   Claude or ChatGPT app the user's own plan is to do here from now on: all of
+//   it stands there to look over, and what cannot stay as it was is said.
 //   App.watchComposer.schedulePicker({ schedule, allowed, precise, onChange })
 //     -> { element, value(), setAllowed(intervals) }; `allowed` only once the
 //     account's intervals are known.
@@ -26,7 +28,10 @@
   const App = window.App = window.App || {};
   // Shortest first, as the server orders them (agent_watches.ORDER).
   const ORDER = ['hourly', 'every_6_hours', 'daily', 'weekdays', 'weekly', 'monthly'];
-  const TIMED = new Set(['daily', 'weekdays', 'weekly', 'monthly']);
+  // What the program on the user's computer keeps beside these, in the order of the picker (connect/planned.mjs EVERY).
+  const PLAN_ORDER = ['once', 'hourly', 'every_6_hours', 'daily', 'days', 'weekdays', 'weekly', 'monthly'];
+  const MOST_DAYS = 10;
+  const TIMED = new Set(['daily', 'days', 'weekdays', 'weekly', 'monthly']);
   // What every plan has (agent_watches.allowed_intervals without a tier): offered until the account's own are known.
   const EVERY_PLAN = ['daily', 'weekdays', 'weekly', 'monthly'];
   const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -36,8 +41,6 @@
   // The server's bounds (agent_watches.TASK_MIN_CHARS, TASK_MAX_CHARS, GOAL_MAX_CHARS).
   const TASK_MIN = 8;
   const TASK_MAX = 1000;
-  // What the program on the user's computer takes (connect/planned.mjs TASK_CHARS).
-  const PLAN_TASK_MAX = 8000;
   const GOAL_MAX = 200;
   const ICONS = {
     clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
@@ -87,14 +90,15 @@
   }
 
   function normalizeSchedule(value = {}) {
-    const interval = value.interval === 'once' || ORDER.includes(value.interval) ? value.interval : 'daily';
+    const interval = PLAN_ORDER.includes(value.interval) ? value.interval : 'daily';
     const once = interval === 'once';
     const time = CLOCK.test(value.run_time || '') ? value.run_time : DEFAULT_TIME;
     const date = /^\d{4}-\d{2}-\d{2}$/.test(value.run_date || '') ? value.run_date : dayFromNow(1);
     const weekday = WEEKDAYS.includes(value.run_weekday) ? value.run_weekday : weekdayToday();
     const day = Number.isInteger(value.run_day) && value.run_day >= 1 && value.run_day <= 31 ? value.run_day : new Date().getDate();
+    const every = Number.isInteger(value.run_every) && value.run_every >= 2 && value.run_every <= MOST_DAYS ? value.run_every : 2;
     return { interval, run_time: once || TIMED.has(interval) ? time : '', run_weekday: interval === 'weekly' ? weekday : '',
-      run_day: interval === 'monthly' ? day : 0, run_date: once ? date : '', time, weekday, day, date };
+      run_day: interval === 'monthly' ? day : 0, run_date: once ? date : '', run_every: interval === 'days' ? every : 0, time, weekday, day, date, every };
   }
 
   // The schedule as the app writes it everywhere (watch-fields.js).
@@ -169,9 +173,25 @@
       sync(true);
     });
     dateRow.append(dateLabel, date);
+    const everyRow = node('div', 'wc-time-row');
+    const everyLabel = node('label', 'wc-time-label', 'Repeats');
+    const every = node('select', 'wc-time');
+    every.id = id + '-every';
+    every.setAttribute('data-i18n-skip', '');
+    everyLabel.htmlFor = every.id;
+    for (let days = 2; days <= MOST_DAYS; days += 1) {
+      const option = node('option', '', App.t('Every {n} days', { n: days }));
+      option.value = String(days);
+      every.append(option);
+    }
+    every.addEventListener('change', () => {
+      state.every = Number(every.value);
+      sync(true);
+    });
+    everyRow.append(everyLabel, every);
     const note = node('div', 'wc-picker-note');
 
-    const segmentButtons = ['once', ...ORDER].map(value => {
+    const segmentButtons = PLAN_ORDER.map(value => {
       const button = node('button', 'wc-segment');
       button.type = 'button';
       button.dataset.interval = value;
@@ -238,7 +258,7 @@
     root.append(caption, segments, days, timeRow, note);
 
     function value() {
-      return normalizeSchedule({ interval: state.interval, run_time: state.time, run_weekday: state.weekday, run_day: state.day, run_date: state.date });
+      return normalizeSchedule({ interval: state.interval, run_time: state.time, run_weekday: state.weekday, run_day: state.day, run_date: state.date, run_every: state.every });
     }
 
     function sync(changed) {
@@ -250,6 +270,7 @@
         button.setAttribute('aria-checked', String(on));
         button.tabIndex = on ? 0 : -1;
         button.hidden = !permitted.includes(button.dataset.interval);
+        if (button.dataset.interval === 'days') button.firstChild.textContent = intervalLabel('days', state.every);
       });
       dayButtons.forEach(button => {
         const on = button.dataset.weekday === state.weekday;
@@ -264,6 +285,9 @@
       if (state.interval === 'monthly') timeRow.before(dateRow);
       else dateRow.remove();
       date.value = String(state.day);
+      if (state.interval === 'days') timeRow.before(everyRow);
+      else everyRow.remove();
+      every.value = String(state.every);
       const single = state.interval === 'once';
       if (single) timeRow.before(onceRow);
       else onceRow.remove();
@@ -275,7 +299,7 @@
       if (time.parentNode !== timeRow) timeRow.lastElementChild.replaceWith(time);
       timeLabel.htmlFor = time.id;
       if (time.value !== state.time) time.value = state.time;
-      note.textContent = known && !fixed ? shorterNote(permitted) : '';
+      note.textContent = state.interval === 'days' ? App.t('The count starts again on the 1st of each month.') : known && !fixed ? shorterNote(permitted) : '';
       note.hidden = !note.textContent;
       if (changed) onChange(value());
     }
@@ -320,7 +344,7 @@
     const native = !sheet && document.documentElement.classList.contains('native-tabs-ready');
     const options = { mode: 'hero', chatId: '', source: '', onStarted: null, ...config };
     const state = { schedule: normalizeSchedule(config.schedule), goal: '', editingGoal: false, busy: false,
-      intervals: null, full: { rhythm: false, once: false }, loaded: false, popover: false, errorKind: '', starter: '', pressing: false };
+      intervals: null, full: { rhythm: false, once: false }, loaded: false, popover: false, errorKind: '', starter: '', pressing: false, unset: false };
 
     const form = node('form', 'wc');
     form.noValidate = true;
@@ -397,6 +421,7 @@
     popover.hidden = true;
     const picker = schedulePicker({ schedule: state.schedule, onChange(next) {
       state.schedule = next;
+      state.unset = false;
       if (limited()) showLimit();
       else if (state.errorKind === 'limit') showError('');
       else sync();
@@ -421,10 +446,13 @@
     const whenRow = row('wc-row-when', 'clock', 'Schedule');
     const goalRow = row('wc-row-goal', 'flag', 'Done when');
     const rows = node('div', 'wc-rows');
-    const plan = sheet && !options.chatId && App.planTasks ? App.planTasks.control({ item: options.item, proposal: options.proposal, row, onChange: planChanged }) : null;
+    const plan = sheet && !options.chatId && App.planTasks ? App.planTasks.control({ item: options.item, proposal: options.proposal, taken: options.taken, row, onChange: planChanged }) : null;
     const byPlan = () => Boolean(plan?.on());
     const planRows = plan?.rows || {};
     rows.append(...(plan ? [planRows.who, whenRow.button, planRows.folder, planRows.reader] : [whenRow.button]), goalRow.button);
+    const told = node('p', 'wc-taken');
+    told.setAttribute('data-i18n-skip', '');
+    told.hidden = true;
     const start = node('button', 'wc-start');
     start.type = 'submit';
     const level = node('div', 'wc-level');
@@ -444,7 +472,7 @@
     if (sheet) {
       goalField.addEventListener('click', event => { if (event.target === goalField) goal.focus(); });
       goalField.append(goal, goalClear);
-      form.append(box, rows, error, start, level);
+      form.append(box, rows, told, error, start, level);
     } else form.append(box, popover, preview, error);
 
     // --- size and state ---------------------------------------------------
@@ -479,7 +507,7 @@
     // The slots and intervals of consens say nothing about the user's own plan.
     const limited = () => !byPlan() && state.full[once() ? 'once' : 'rhythm'];
     function allow() {
-      picker.setAllowed(byPlan() ? ['once', ...ORDER] : state.intervals);
+      picker.setAllowed(byPlan() ? plan.intervals(PLAN_ORDER) : state.intervals);
       state.schedule = picker.value();
     }
     function planChanged() {
@@ -520,7 +548,7 @@
         when.removeAttribute('aria-label');
       }
       whenText.setAttribute('data-i18n-skip', '');
-      whenRow.value.textContent = schedule;
+      whenRow.value.textContent = state.unset ? App.t('Choose a time') : schedule;
       goalRow.value.textContent = line(goal.value) || App.t('you end it');
       goalRow.button.classList.toggle('has-goal', Boolean(line(goal.value)));
       if (sheet) goalClear.hidden = !goal.value;
@@ -530,11 +558,13 @@
       goalRow.button.hidden = once() || byPlan();
       if (plan) {
         plan.sync({ once: once() });
-        task.maxLength = byPlan() ? PLAN_TASK_MAX : TASK_MAX;
+        task.maxLength = byPlan() ? plan.most() : TASK_MAX;
         task.placeholder = App.t(byPlan() ? 'What should it do?' : 'What should I watch for?');
+        told.textContent = plan.told({ unset: state.unset }).join('\n');
+        told.hidden = !told.textContent;
       }
       // Without a lead of its own it is a Watch, and the sheet says what that one does.
-      options.onHead?.({ title: App.t(options.item ? 'Change task' : once() || byPlan() ? 'New task' : 'New Watch'),
+      options.onHead?.({ title: options.taken ? App.t('Take over “{name}”', { name: options.taken.name }) : App.t(options.item ? 'Change task' : once() || byPlan() ? 'New task' : 'New Watch'),
         lead: byPlan() ? plan.lead() : once() ? App.t('It runs once and tells you the result.') : '' });
       const act = App.t(options.item ? 'Save' : once() || byPlan() ? 'Plan it' : 'Start Watch');
       start.textContent = act;
@@ -546,7 +576,7 @@
       }
       const ready = line(task.value).length > 0 && !unfinished() && !state.busy;
       send.disabled = !ready;
-      start.disabled = !ready || limited();
+      start.disabled = !ready || limited() || state.unset;
       form.classList.toggle('is-busy', state.busy);
       form.classList.toggle('is-ready', ready);
       task.readOnly = state.busy;
@@ -721,6 +751,8 @@
     }
 
     function turnLevel(kind) {
+      // Whoever looked at the times and went back means what stands there.
+      if (!kind && form.dataset.level === 'schedule') state.unset = false;
       const was = { schedule: whenRow.button, goal: goalRow.button, ...planRows }[form.dataset.level];
       const surface = form.closest('.modal-content');
       if (surface && App.popover?.turn) App.popover.turn(surface, () => drawLevel(kind), { back: !kind });
@@ -796,7 +828,7 @@
     });
 
     async function submit() {
-      if (state.busy || form.dataset.level || (sheet && limited())) return;
+      if (state.busy || form.dataset.level || state.unset || (sheet && limited())) return;
       const text = byPlan() ? task.value.trim() : line(task.value);
       if (text.length < TASK_MIN || unfinished()) {
         showError(App.t('Say in a sentence what the Agent should do.'));
@@ -856,7 +888,7 @@
           return;
         }
         reset();
-        App.toast?.({ message: options.item || !made.next ? App.t('Saved.') : App.t('Planned: {when}', { when: App.format.upcoming(made.next) }) });
+        App.toast?.({ message: options.taken ? App.planTasks.takenText(options.taken, made) : options.item || !made.next ? App.t('Saved.') : App.t('Planned: {when}', { when: App.format.upcoming(made.next) }) });
         options.onStarted?.(made);
       } catch (failure) {
         state.busy = false;
@@ -902,8 +934,11 @@
       }
       if (sheet) {
         plan?.reset();
-        picker.set(config.schedule || {});
+        // The picker takes only what it may offer.
         allow();
+        picker.set(config.schedule || {});
+        state.schedule = picker.value();
+        state.unset = Boolean(options.taken && !options.taken.when);
       }
       task.value = '';
       goal.value = '';
@@ -943,8 +978,8 @@
       hasDraft: () => Boolean(line(goal.value)) || (Boolean(line(task.value)) && !unfinished()),
       isBusy: () => state.busy,
       load: loadOptions,
-      // The dialog opens with the user's own plan chosen.
-      preferPlan: () => plan?.prefer(),
+      // The dialog opens with the user's own plan chosen, `kind` where it is to be that one.
+      preferPlan: kind => plan?.prefer(kind),
       destroy() {
         measure?.disconnect();
         plan?.destroy();

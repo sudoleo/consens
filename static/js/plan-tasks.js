@@ -10,8 +10,10 @@
   "use strict";
   const App = window.App = window.App || {};
   const t = (text, vars, context) => App.t(text, vars, context);
-  const RHYTHMS = ["once", "hourly", "every_6_hours", "daily", "weekdays", "weekly", "monthly"];
+  const RHYTHMS = ["once", "hourly", "every_6_hours", "daily", "days", "weekdays", "weekly", "monthly"];
   const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+  // What the program on the computer takes (connect/planned.mjs TASK_CHARS), and one that has not updated itself yet.
+  const TASK_MAX = 16000, TASK_MAX_BEFORE = 8000;
   const MODEL = /^plan:(claude|chatgpt):.+$/;
   const OWN = { id: "", access: "own" };
   const CHECK = "M5 12.5l4.5 4.5L19 7.5";
@@ -51,10 +53,10 @@
 
   // --- Times: the picker's words (watch-composer.js) and the program's (connect/planned.mjs) ---
 
-  function whenOf({ interval, run_time: time, run_weekday: weekday, run_day: day, run_date: date }) {
+  function whenOf({ interval, run_time: time, run_weekday: weekday, run_day: day, run_date: date, run_every: n }) {
     // A day and a time are meant where the user sits. Everything else goes by the clock of the computer.
     if (interval === "once") return { every: "once", at: new Date(`${date}T${time}`).toISOString() };
-    return { every: interval, ...(time ? { time } : {}), ...(interval === "weekly" ? { day: WEEKDAYS.indexOf(weekday) + 1 } : interval === "monthly" ? { day } : {}) };
+    return { every: interval, ...(time ? { time } : {}), ...(interval === "weekly" ? { day: WEEKDAYS.indexOf(weekday) + 1 } : interval === "monthly" ? { day } : interval === "days" ? { n } : {}) };
   }
 
   function scheduleOf(when) {
@@ -65,7 +67,7 @@
       if (Number.isNaN(at.getTime())) return { interval: "once" };
       return { interval: "once", run_date: `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`, run_time: `${two(at.getHours())}:${two(at.getMinutes())}` };
     }
-    return { interval: when.every, run_time: when.time || "", run_weekday: when.every === "weekly" ? WEEKDAYS[when.day - 1] || "" : "", run_day: when.every === "monthly" ? when.day : 0 };
+    return { interval: when.every, run_time: when.time || "", run_weekday: when.every === "weekly" ? WEEKDAYS[when.day - 1] || "" : "", run_day: when.every === "monthly" ? when.day : 0, run_every: when.every === "days" ? when.n : 0 };
   }
 
   // The words of a schedule, with the place whose clock it goes by where that is not the user's own.
@@ -148,7 +150,7 @@
     if (unproven) return unproven;
     const WHY = {
       device_offline: "{computer} isn’t reachable. Try again when it is on.", offline: "{computer} has no connection right now.", busy: "It is still running.", undecided: "First choose one of the answers in its chat.", goes_on: "An answer in its chat is still to continue after a limit.", cancelled: "The answer was stopped.", time_over: "This time is over. Choose another one.",
-      too_many: "{computer} keeps up to 40 tasks. Delete one first.", access_denied: "{computer} doesn’t allow this access.", folder_unknown: "This folder is no longer allowed on {computer}.",
+      too_many: "{computer} keeps up to 40 tasks. Delete one first.", tasks_full: "All tasks on {computer} are too long together. Shorten this one or delete another.", access_denied: "{computer} doesn’t allow this access.", folder_unknown: "This folder is no longer allowed on {computer}.",
       folder_gone: "This folder is no longer there.", access_changed: "Its chat has less access now. Choose the folder again.", chat_unsigned: "This chat can’t get more access. Plan the task on the page Scheduled.",
       chat_gone: "Its chat was deleted.", chat_damaged: "A file of its chat is damaged on {computer}.", task_unknown: "This task no longer exists.", disk_full: "{computer} has no space left.",
       account_changed: "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.", account_unsure: "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
@@ -221,6 +223,20 @@
     }
   }
 
+  // --- Taking over a task of the Claude or ChatGPT app -------------------------------------
+
+  // A task whose words are not all here, or that runs here already, is not offered. Neither is one whose plan nobody could run here.
+  const takeable = item => item.source !== "consens" && item.takes && Boolean(item.prompt) && !item.cut && !item.over && !item.twin
+    && targets().some(({ device, plan, off }) => device === item.device && plan === item.plan && !off);
+
+  // consens changes nothing in the other app, so the user has to end it there.
+  function takenText(item, { next }) {
+    const saved = next ? t("Planned: {when}", { when: App.format.upcoming(next) }) : t("Saved.");
+    const words = item.where === "cloud" ? "{saved} Now pause it in Claude’s cloud so it doesn’t run twice."
+      : item.plan === "chatgpt" ? "{saved} Now pause it in the ChatGPT app so it doesn’t run twice." : "{saved} Now pause it in the Claude app so it doesn’t run twice.";
+    return item.enabled ? t(words, { saved: next ? `${saved}.` : saved }) : saved;
+  }
+
   // --- In the dialog: who does it, and where -------------------------------------------
 
   function choice({ key, mark, name, raw = false, note = "", chosen, disabled = false, run }) {
@@ -256,20 +272,41 @@
 
   // `item`: the task to change; it stays on its computer. `chat`: the card's
   // proposal, whose runs stay in that chat, so there is nothing to choose.
-  function control({ item = null, proposal = null, onChange, row }) {
+  // `taken`: a task of another app, which everything begins with here.
+  function control({ item = null, proposal = null, taken = null, onChange, row }) {
     // `reader`: who checks the answers, as in the chat a task comes from, else nobody.
     const reader = item ? item.check?.source || "" : proposal ? App.planChecker?.source() || "" : "";
-    const state = { target: "", model: "", effort: "default", project: { ...OWN, name: "" }, reader, picked: false, chosen: false, news: item?.only_news === true, last: null };
+    const state = { target: "", model: "", effort: "default", project: { ...OWN, name: "" }, reader, picked: false, chosen: false, placed: false, news: item?.only_news === true, last: null };
     const who = row("wc-row-who", "person", "Who does it");
     const folder = row("wc-row-folder", "folder", "Folder");
     const check = row("wc-row-reader", "reader", "Reviewer");
     const news = newsRow();
     let drawn = null;
     const fixed = item || proposal;
-    const all = () => targets().filter(target => !fixed || target.device === fixed.device);
+    const takes = id => Boolean(App.connect.devices().find(device => device.id === id)?.takes);
+    const all = () => targets().filter(target => (!fixed || target.device === fixed.device) && (!taken || takes(target.device)));
     const target = () => all().find(({ key }) => key === state.target) || null;
     const model = () => target()?.models.find(({ model_id: id }) => id === state.model) || null;
     const lane = () => App.connectAccess.of(target()?.device);
+
+    function takeOver() {
+      const now = all().find(({ device, plan }) => device === taken.device && plan === taken.plan);
+      const { most, folders = [] } = App.connectAccess.of(taken.device) || {};
+      const place = ["folder", "all"].includes(most) && folders.find(({ id, gone }) => id === taken.folder_id && !gone);
+      Object.assign(state, { target: now?.key || "", model: (now?.models.find(({ model_id: id }) => id === taken.model_id) || (now && firstModel(now)))?.model_id || "",
+        project: place ? { id: place.id, access: "folder", name: place.name } : { ...OWN, name: "" }, placed: false });
+      state.wanted = taken.model && state.model !== taken.model_id ? state.model : "";
+    }
+
+    // What of a task that is taken over is not as it was there, for as long as nobody chose something else.
+    function told({ unset }) {
+      if (!taken) return [];
+      return [
+        unset && t("consens has no schedule like “{schedule}”. Choose another one.", { schedule: App.planSchedules.rhythmText(taken) }),
+        state.wanted && state.wanted === state.model && t("{model} isn’t available here, so {other} does it.", { model: App.planSchedules.modelText(taken.model), other: model()?.label || "" }),
+        taken.folder && !state.placed && state.project.access === "own" && t("The folder {folder} isn’t allowed here yet. Choose it under “Folder” if the task needs it.", { folder: taken.folder }),
+      ].filter(Boolean);
+    }
 
     function choose(next, wanted = "") {
       const before = target()?.device;
@@ -292,7 +329,7 @@
 
     function whoLevel(box) {
       const list = group(t("Who does it"));
-      if (!fixed) {
+      if (!fixed && !taken) {
         list.append(choice({ key: "consens", mark: icon(EYE, "wc-choice-mark"), name: "consens", raw: true, note: t("Looks for changes for you, also while your computer is off."),
           chosen: !state.target, run: () => choose(null) }));
       }
@@ -328,7 +365,7 @@
       const { device, name } = target() || {};
       if (!own) return;
       const list = group(t("Folder"));
-      const pick = (access, id = "", label = "") => () => { state.project = { id, access, name: label }; state.chosen = access === "folder"; App.haptic?.("selection"); changed(); };
+      const pick = (access, id = "", label = "") => () => { state.project = { id, access, name: label }; state.chosen = access === "folder"; state.placed = true; App.haptic?.("selection"); changed(); };
       const is = (access, id = "") => state.project.access === access && state.project.id === id;
       list.append(choice({ key: "own", mark: icon(NONE, "wc-choice-mark"), name: t("No folder"), chosen: state.project.access === "own", run: pick("own") }));
       const reaches = ["folder", "all"].includes(own.most);
@@ -430,8 +467,8 @@
     return {
       rows: { who: who.button, folder: folder.button, reader: check.button }, news, sync,
       on: () => Boolean(state.target),
-      prefer: () => { const [first] = all().filter(({ off }) => !off); if (first && !fixed) choose(first); },
-      reset: () => { if (!fixed) Object.assign(state, { target: "", model: "", project: { ...OWN, name: "" }, reader: "", picked: false, news: false }); state.last = null; },
+      prefer: kind => { const some = all().filter(({ off }) => !off), first = some.find(({ plan }) => plan === kind) || some[0]; if (first && !fixed) choose(first); },
+      reset: () => { if (!fixed) Object.assign(state, { target: "", model: "", project: { ...OWN, name: "" }, reader: "", picked: false, news: false }); if (taken) takeOver(); state.last = null; },
       destroy: () => stop?.(),
       level(kind) {
         const box = el("div", "wc-choice-level");
@@ -439,6 +476,9 @@
         LEVELS[kind].draw(box);
         return { title: t(LEVELS[kind].title), nodes: [box], back: LEVELS[kind].back.button, focus: () => box.querySelector('[aria-checked="true"], .wc-choice')?.focus({ preventScroll: true }) };
       },
+      told,
+      intervals: every => every.filter(interval => interval !== "days" || takes(target()?.device) || item?.when?.every === "days"),
+      most: () => (takes(target()?.device) ? TASK_MAX : TASK_MAX_BEFORE),
       zone: () => App.planSchedules.zoneOf(target()?.device),
       lead: () => { const now = target(); return now ? t("Runs on {computer} with your {plan} plan while the computer is on.", { computer: now.name, plan: now.label }) : ""; },
       // Resolves to the task, or null when the user said no on the way.
@@ -446,14 +486,14 @@
         const now = target();
         if (!now) throw Object.assign(new Error("gone"), { code: "device_offline" }); // i18n-ignore
         const { id, access } = state.project;
-        const body = { text, when: whenOf(schedule), model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}),
+        const body = { ...(taken ? { name: taken.name } : {}), text, when: whenOf(schedule), model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}),
           only_news: state.news, ...(!item || state.picked || now.plan !== item.plan ? { check: state.reader && App.planChecker.wish(now.plan, now.device, state.reader) || null } : {}) };
         // Sent once more after a lost answer it is the same task, and a changed one is another.
         const same = JSON.stringify(body);
         if (state.last?.same !== same) state.last = { same, id: item?.id || proposal?.id || newId() };
         return save({ device: now.device, plan: now.plan, id: state.last.id, change: Boolean(item), body });
       },
-      error: error => errorText(error, target()?.device || fixed?.device),
+      error: error => errorText(error, target()?.device || (fixed || taken)?.device),
     };
   }
 
@@ -562,5 +602,5 @@
   }
   App.planSchedules.subscribe(() => shown.forEach(view => (view.card.isConnected ? syncCard(view) : shown.delete(view))));
 
-  App.planTasks = Object.freeze({ card, control, targets, offText, runText, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun });
+  App.planTasks = Object.freeze({ card, control, targets, offText, runText, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun, takeable, takenText });
 })();

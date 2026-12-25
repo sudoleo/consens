@@ -1496,7 +1496,11 @@ Server.
 - [ ] Geplante Aufgaben aus den Abos (echter Rechner mit Claude- oder
       ChatGPT-App): stehen auf der Seite zwischen den Watches, mit dem
       Zeitplan, den die App nennt, und der nächsten Zeit. Das Panel zeigt die
-      letzten Läufe und den Auftrag, ändert aber nichts. Rechner aus: der letzte
+      letzten Läufe und den Auftrag, ändert aber nichts. Ein beendeter Lauf der
+      Claude-App öffnet sich als Chat, in dem man weiterschreiben kann. „In
+      consens übernehmen“ füllt das Blatt mit Zeitplan, Modell und Ordner; danach
+      sagen Panel und Seite, dass die Aufgabe doppelt läuft, bis sie in der App
+      pausiert ist. Rechner aus: der letzte
       Stand bleibt, mit Hinweis. Ein nicht erlaubter Browser sieht keine. Nach dem
       Abmelden ist `consensio.planSchedules.v1` weg.
 - [ ] Pille unter der neuesten Agent-Antwort öffnet das Blatt mit demselben

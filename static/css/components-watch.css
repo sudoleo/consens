@@ -467,7 +467,7 @@ body.is-view-settle.is-watch-view .watch-page {
   background: var(--raise);
 }
 .wc-segments.is-two-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; }
-.wc-segments[data-count="7"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.wc-segments:is([data-count="7"], [data-count="8"]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .wc-segment {
   display: inline-flex;
   align-items: center;
@@ -699,6 +699,8 @@ body.is-view-settle.is-watch-view .watch-page {
 .aw-notes { display: grid; gap: 6px; text-wrap: pretty; }
 .aw-note { margin: 0; line-height: 1.5; }
 .aw-note-action { display: inline; min-height: 0; padding: 0; color: var(--ink); font-size: inherit; font-weight: var(--font-weight-medium); line-height: inherit; }
+.aw-note-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.aw-note-action.is-quiet { color: var(--ink-3); font-weight: inherit; }
 .aw-foot-links { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .aw-foot-link {
   position: relative;
@@ -1428,7 +1430,9 @@ dialog.watch-sheet .wc.is-sheet .wc-error { margin: 10px 0 0; font-size: var(--w
 .wc-level .wc-time-row .wc-time { min-height: 40px; padding: 0 34px 0 14px; border-radius: 12px; background-color: var(--wc-fill); font-size: var(--wc-size); }
 .wc-stop-field .wc-goal-clear { margin: -10px -12px -10px 0; height: 44px; width: 44px; }
 .wc-stop-field .wc-goal-clear svg { width: 16px; height: 16px; }
-dialog.watch-sheet .wc-level-hint { margin: 10px 0 0; color: var(--ink-3); font-size: var(--font-size-sm); line-height: 1.4; }
+dialog.watch-sheet :is(.wc-level-hint, .wc-taken) { margin: 10px 0 0; color: var(--ink-3); font-size: var(--font-size-sm); line-height: 1.4; }
+/* One sentence to a line. */
+dialog.watch-sheet .wc-taken { white-space: pre-line; }
 @media (hover: hover) and (pointer: fine) {
   .wc-row:hover:not(:disabled), .wc-choice:hover:not(:disabled), .wc-level-back:hover { background-color: var(--hover); }
   .wc.is-sheet :is(.wc-start, .wc-done):hover:not(:disabled) { background: color-mix(in srgb, var(--button-bg) 86%, var(--button-text)); }
@@ -1442,7 +1446,7 @@ dialog.watch-sheet .wc-level-hint { margin: 10px 0 0; color: var(--ink-3); font-
   .wc-level .wc-segments { background: color-mix(in srgb, var(--ink) 8%, transparent); }
   .wc-level .wc-segment { min-height: 42px; }
   /* As wide as their words: the longest needs more than a quarter. */
-  .wc-level .wc-segments[data-count="7"] { grid-template-columns: repeat(4, auto); }
+  .wc-level .wc-segments:is([data-count="7"], [data-count="8"]) { grid-template-columns: repeat(4, auto); }
   .wc-level .wc-time-row .wc-time { min-height: 44px; }
   .wc-row { min-height: 54px; }
   .wc-row.has-goal .wc-row-value, dialog.watch-sheet .wc-level-hint { font-size: 15px; }

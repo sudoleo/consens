@@ -56,6 +56,7 @@ const WORDS = {
   run_unknown: "This run is not on the computer any more.",
   run_unreadable: "Nothing of this run can be read.",
   too_many: "There are as many tasks as this computer keeps.",
+  tasks_full: "All the tasks together are too long.",
   time_over: "This time is over.",
   task_changed: "This task was changed meanwhile.",
   not_saved: "This could not be written down on the computer yet.",

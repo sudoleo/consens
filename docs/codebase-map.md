@@ -5383,16 +5383,20 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Aufgaben (`source: "consens"`, `readOwn`) kommen aus `GET /planned`, ohne
   Unterschrift und auch in einem nicht erlaubten Browser; `put` und `drop`
   übernehmen, was der Computer auf einen Klick geantwortet hat, `again` fragt
-  ihn nach einem Nein neu. `forget(device, chat)` ruft `connect-chats.js`, wenn
+  ihn nach einem Nein neu. Eine fremde Aufgabe trägt `when`, `model_id`,
+  `folder_id` und `cut` zum Übernehmen; `twin` steht an beiden, wenn derselbe
+  Auftrag hier und dort eingeschaltet ist (`twiceText`). `forget(device, chat)` ruft `connect-chats.js`, wenn
   ein Chat gelöscht wurde.
 - **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
-  resume, remove, openRun, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
+  resume, remove, openRun, takeable, takenText, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
   das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
   (docs/connect.md, „Über das eigene Abo planen“). `openRun(item, run)` öffnet
   einen beendeten Lauf der Claude-App als Chat („Einen Lauf als Chat öffnen“). `control` gibt dem Blatt
   von `watch-composer.js` die Zeilen „Who does it“ (consens oder ein Abo je
   Computer, dazu das Modell) und „Folder“; ohne Programm mit `schedules: 2`
-  fehlen beide. `card` zeichnet, was `prepare_schedule` vorbereitet hat
+  fehlen beide. Mit `taken` füllt es das Blatt aus einer Aufgabe der Claude- oder
+  ChatGPT-App („Eine Aufgabe übernehmen“) und sagt mit `told()`, was nicht so
+  bleiben kann. `card` zeichnet, was `prepare_schedule` vorbereitet hat
   (`agent-watch.js` `render` reicht es weiter).
 - **`watch-composer.js`** (seit 2026-11-04) — `App.watchComposer.create({
   mode: 'hero'|'sheet', chatId, task, source, onStarted})`:
@@ -5416,7 +5420,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Angaben einen freien Platz melden, und `reset()` vergisst das volle Konto
   bis zum nächsten Lesen. Gast: `watchUi.requireAccount` mit dem
   Satz. `schedulePicker({schedule, allowed, precise, onChange})` ist der eine
-  Zeitwähler für Feld, Blatt, Panel und Chatkarte. Ohne `allowed` (die Angaben
+  Zeitwähler für Feld, Blatt, Panel und Chatkarte. Alle n Tage (`days`) gibt es
+  nur beim eigenen Abo (`PLAN_ORDER`). Ohne `allowed` (die Angaben
   des Kontos sind noch nicht da) bietet er `EVERY_PLAN`, was der Server jeder
   Stufe erlaubt, und nennt keinen Tarif;
   Wochentage kommen aus `App.format.weekday`.
@@ -13812,7 +13817,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `planned.mjs` (Aufgaben des eigenen Abos, [Vertrag](connect.md#über-das-eigene-abo-planen)): Eine Aufgabe ist eine
   unveränderliche Fassung (`order`), ihr Termin steht in derselben Datei. Ob ein Lauf noch gilt, sagt allein
   `overtaken`; `runs.mjs` `strayed` fragt es direkt vor dem Absenden, neben Konto und Ordner. `clock.mjs` hält die
-  Weckzeiten. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
+  Weckzeiten. `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
+  Zeiten; `schedules.mjs` nennt ihn zum [Übernehmen](connect.md#eine-aufgabe-übernehmen), Modell und Ordner fügt
+  `app.mjs` (`here`) hinzu. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
 - Was von selbst beginnt (`planned.mjs`, `check_fixer.mjs`, eine Runde von `later.mjs`), trägt am Lauf `unprompted`
   ([Vertrag](connect.md#was-von-selbst-beginnt)): Wer in `runs.mjs` bei einer Nachricht etwas wählt, zurücknimmt oder am Chat
   ändert, fragt danach. Ob es beginnen darf, sagt `Runs.open(chat)`; `spoken.mjs` sagt, welcher Turn das Wort des Nutzers war

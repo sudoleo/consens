@@ -354,7 +354,7 @@ Rechner → Server
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
   `schedules`: [Geplante Aufgaben lesen](#geplante-aufgaben-lesen) (1) und [eigene ausführen](#über-das-eigene-abo-planen) (2),
-  [einen Lauf öffnen und eine Aufgabe übernehmen](#einen-lauf-als-chat-öffnen) (3),
+  [einen Lauf öffnen](#einen-lauf-als-chat-öffnen) und [eine Aufgabe übernehmen](#eine-aufgabe-übernehmen) (3),
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
   `installs`: [Claude Code einrichten](#claude-code-einrichten))
@@ -1014,7 +1014,9 @@ in der die Aufgabe entstand.
 | `chatgpt_app` | Aufgaben der ChatGPT-App | `~/.codex/automations/*/automation.toml`, Termine und Läufe aus `~/.codex/sqlite/codex.db` (nur lesend geöffnet) |
 
 - **Nicht lesbar** sind Aufgaben, die auf chatgpt.com angelegt wurden: Dafür gibt es keinen
-  offiziellen Weg. Unter der Liste sagt das ein Satz mit einem Link dorthin.
+  offiziellen Weg. Unter der Liste sagt das ein Satz mit einem Link dorthin. Kann ein Rechner
+  [eigene Aufgaben](#über-das-eigene-abo-planen) mit ChatGPT ausführen, bietet er stattdessen an, sie hier
+  anzulegen, und lässt sich ausblenden (`consensio.chatgptNote.v1` in diesem Browser, je Konto).
 - **Kein Modell, kein Kontingent.** Die Cloud von Claude antwortet über das offizielle,
   unveränderte Claude Code mit dessen eigener Anmeldung, höchstens einmal je Minute und mit
   15 s Frist. Private Adressen des Anbieters ruft das Programm nicht auf.
@@ -1067,6 +1069,30 @@ sagte und die Antwort, und darunter das Feld zum Weiterschreiben (`connect/opene
   `interrupted`). Sehr lange Läufe verlieren zuerst die Ausgaben ihrer ersten Schritte, damit jede
   Nachricht durch die Leitung passt.
 
+### Eine Aufgabe übernehmen
+
+Eine Aufgabe der anderen Apps lässt sich hier nicht ändern. „In consens übernehmen“ öffnet
+stattdessen das Blatt für [eigene Aufgaben](#über-das-eigene-abo-planen), ausgefüllt mit Name, Auftrag,
+Zeitplan, Modell und Ordner (`static/js/plan-tasks.js` `control({taken})`). Der Nutzer sieht es
+durch und bestätigt. Angelegt wird sie mit `POST /planned` wie jede andere.
+
+Dafür trägt jede Aufgabe in `POST /schedules` neben dem, was die Seite anzeigt:
+
+| Feld | Was |
+|---|---|
+| `when` | der Zeitplan in der Form von `POST /planned`, oder `null`. Gesetzt ist er nur, wenn er genau dieselben Zeiten ergibt (`planned.mjs` `whenFrom`); der 31. eines Monats etwa nicht, weil cron kurze Monate auslässt und consens deren letzten Tag nimmt |
+| `model_id` | der Eintrag des Abos für dieses Modell (`plan:claude:opus`), leer, wenn es ihn nicht hat. Eine andere Version gilt als anderes Modell |
+| `folder_id` | die Kennung des Ordners, wenn Chats darin arbeiten dürfen, sonst leer. Der Pfad bleibt auf dem Computer |
+| `cut` | `true`, wenn der Auftrag gekürzt wurde: über 16.000 Zeichen oder weil alle zusammen nicht in eine Antwort passten |
+
+- **Nichts ändert sich still.** Fehlt der Zeitplan, steht dort „Zeit wählen“, und das Blatt startet
+  erst danach. Ein fehlendes Modell und ein nicht freigegebener Ordner stehen als Satz im Blatt.
+  Eine Aufgabe mit `cut` lässt sich nicht übernehmen, und ihr Panel sagt es.
+- **Die alte läuft weiter.** Keine Datei der Claude- oder ChatGPT-App wird geschrieben. Nach dem
+  Speichern sagt ein Satz, dass sie dort noch anzuhalten ist. Solange beide eingeschaltet sind und
+  denselben Auftrag haben, steht das auch in beiden Panels und unter der Liste (`twins` in
+  `plan-schedules.js`, verglichen ohne Leerraum).
+
 ## Über das eigene Abo planen
 
 Der Nutzer legt eine Aufgabe an, die sein Computer zu festen Zeiten mit seinem Claude- oder
@@ -1086,9 +1112,11 @@ unveränderte Claude Code mit dem eigenen Abo),
 Zeitplan auf dem eigenen Computer),
 [Codex im ChatGPT-Abo](https://help.openai.com/en/articles/11369540).
 
-**Schnittstelle.** `when` ist `{every: once|hourly|every_6_hours|daily|weekdays|weekly|monthly,
-time, day, at}` mit `time` `HH:MM`, `day` 1–7 (Montag zuerst) oder 1–31 und `at` als Zeitpunkt nur
-bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
+**Schnittstelle.** `when` ist `{every: once|hourly|every_6_hours|daily|days|weekdays|weekly|monthly,
+time, day, n, at}` mit `time` `HH:MM`, `day` 1–7 (Montag zuerst) oder 1–31 und `at` als Zeitpunkt nur
+bei `once`. Ein Monat ohne den Tag nimmt seinen letzten. `days` ist jeder `n`-te Tag
+(2–10), jeden Monat neu ab dem 1. gezählt, wie `*/n` bei cron. Es gibt ihn ab `schedules: 3`. Ein Auftrag hat
+höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort passt (409 `tasks_full`).
 
 | Route | Wofür | Unterschrift |
 |---|---|---|

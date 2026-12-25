@@ -14,12 +14,16 @@
   const App = window.App = window.App || {};
   // connect-chats.js deletes it with everything else of the computers.
   const KEY = "consensio.planSchedules.v1";
+  // The accounts that put the note about chatgpt.com away. Apart from the list, which goes when they sign out.
+  const HIDDEN_KEY = "consensio.chatgptNote.v1";
   const FRESH_MS = 45000;
   // What the program itself keeps costs it nothing to say.
   const OWN_FRESH_MS = 3000;
   const WAIT_MS = 1500;
   const MOST = 60;
   const LATE_MS = 120000;
+  // One prompt, as the program takes it (connect/planned.mjs TASK_CHARS).
+  const PROMPT_MAX = 16000;
   const STATES = new Set(["running", "done", "needs", "failed", "stopped", "missed"]);
   const EVERY = new Set(["minute", "hour", "day", "week", "month", "once", "event", "other"]);
   // Which of the sources of schedules.mjs is whose, and what it is called.
@@ -50,6 +54,13 @@
   const foreign = task => Boolean(task) && task.source !== "consens";
   const allowed = plan => Boolean(App.connect?.allowed?.().includes(plan));
 
+  // What a task of another app is made of in consens, where it can be taken over (connect/schedules.mjs).
+  function readMade({ when, model_id: model, folder_id: folder, cut }) {
+    const { every, time, day, n, at } = when && typeof when === "object" ? when : {};
+    const kept = { every: text(every, 20), time: text(time, 5), at: moment(at), ...(Number.isInteger(day) ? { day } : {}), ...(Number.isInteger(n) ? { n } : {}) };
+    return { when: kept.every ? kept : null, model_id: /^plan:(claude|chatgpt):/.test(model) ? text(model, 200) : "", folder_id: /^[0-9a-f]{12}$/.test(folder) ? folder : "", cut: cut === true };
+  }
+
   // Believed as little as anything else from a computer: named fields, short, drawn as text.
   function readTask(raw) {
     if (!SOURCES[raw?.source] || !text(raw.id, 40) || !text(raw.name)) return null;
@@ -57,11 +68,12 @@
     const numbers = (value, most) => (Array.isArray(value) ? value.filter(one => Number.isInteger(one) && one >= 1 && one <= most) : []);
     const link = value => (/^https:\/\/claude\.ai\//.test(value) ? text(value) : "");
     return {
-      id: text(raw.id, 40), source: raw.source, name: text(raw.name, 120), about: text(raw.about), prompt: text(raw.prompt, 8000),
+      id: text(raw.id, 40), source: raw.source, name: text(raw.name, 120), about: text(raw.about), prompt: text(raw.prompt, PROMPT_MAX),
       rhythm: { every: EVERY.has(rhythm.every) ? rhythm.every : "other", n: Number.isInteger(rhythm.n) && rhythm.n > 0 ? rhythm.n : 1,
         times: (Array.isArray(rhythm.times) ? rhythm.times : []).map(time => text(time, 30)).filter(Boolean).slice(0, 4), days: numbers(rhythm.days, 7), dates: numbers(rhythm.dates, 31) },
       enabled: raw.enabled === true, next: moment(raw.next), last: moment(raw.last), over: raw.over === true, folder: text(raw.folder, 120), model: text(raw.model, 80),
       url: link(raw.url), where: ["computer", "cloud", "elsewhere"].includes(raw.where) ? raw.where : "computer",
+      ...(raw.source === "consens" ? {} : readMade(raw)),
       runs: list(raw.runs).filter(run => moment(run.at)).slice(0, 10).map(run => ({ at: run.at, due: moment(run.due), state: STATES.has(run.state) ? run.state : "",
         text: text(run.text), needs: text(run.needs), url: link(run.url),
         // Only a run whose conversation the computer still has can be opened as a chat (plan-tasks.js openRun).
@@ -76,7 +88,7 @@
     if (task?.source !== "consens" || !plan || !/^[0-9a-f]{32}$/.test(raw.id)) return null;
     const { id = "", access = "own" } = raw.project || {};
     const runs = list(raw.runs).filter(run => moment(run.at)).slice(0, 10);
-    return { ...task, plan, prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, 8000) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
+    return { ...task, plan, prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, PROMPT_MAX) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
       unread: raw.unread === true, project: { id: text(id, 64), access: ["folder", "all"].includes(access) ? access : "own" }, model_id: text(raw.model_id, 200), reasoning_effort: text(raw.reasoning_effort, 40),
       // Beside a run that began when it was to, its time says nothing.
       only_news: raw.only_news === true, mail: raw.mail === true, telegram: raw.telegram === true,
@@ -271,13 +283,34 @@
 
   function items() {
     restore();
-    return [...lists].flatMap(([device, own]) => [...own.own, ...own.tasks].map(task => ({ ...task, plan: task.plan || SOURCES[task.source].plan })).filter(({ plan }) => allowed(plan)).map(task => ({
+    return twins([...lists].flatMap(([device, own]) => [...own.own, ...own.tasks].map(task => ({ ...task, plan: task.plan || SOURCES[task.source].plan })).filter(({ plan }) => allowed(plan)).map(task => ({
       ...task, key: `plan:${device}:${task.id}`, device, computer: deviceOf(device)?.name || own.name || t("Computer"), zone: own.zone,
       // Its computer is away: what stands here is from then.
       away: task.where !== "cloud" && App.connect?.status?.() === "ready" && !deviceOf(device)?.online,
       // Its computer can do more with it than tell of it: open a run, hand the task over.
       takes: Boolean(deviceOf(device)?.takes && deviceOf(device).online),
-    })));
+    }))));
+  }
+
+  // The same words at work here and in another app: `twin` is the other one of each.
+  function twins(all) {
+    const words = item => (item.enabled && !item.over && !item.cut ? item.prompt.replace(/\s+/g, " ").trim() : "");
+    const ours = new Map(all.filter(item => item.source === "consens" && words(item)).map(item => [words(item), item]));
+    for (const item of all.filter(foreign)) {
+      const own = words(item) && ours.get(words(item));
+      if (!own) continue;
+      item.twin = own.key;
+      own.twin ||= item.key;
+    }
+    return all;
+  }
+
+  // That it runs twice, with where it can be paused: consens cannot do that there.
+  function twiceText(item) {
+    const other = item.source === "consens" ? items().find(({ key }) => key === item.twin) : item;
+    if (!item.twin || !other) return "";
+    return other.where === "cloud" ? t("This task runs twice, in consens and in Claude’s cloud. Pause it there.")
+      : other.plan === "chatgpt" ? t("This task runs twice, in consens and in the ChatGPT app. Pause it there.") : t("This task runs twice, in consens and in the Claude app. Pause it there.");
   }
 
   const running = item => item.runs[0]?.state === "running" && !item.away;
@@ -391,8 +424,25 @@
       : t("It runs while the Claude app is open and {computer} is awake. You change it in the app.", { computer: item.computer });
   }
 
+  const hidden = () => {
+    try { return [].concat(JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]")); } catch (_) { return []; }
+  };
+  function hide() {
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...new Set([...hidden(), uid])])); } catch (_) { /* the note comes back */ }
+    listeners.forEach(listener => listener());
+  }
+
+  // Nobody but chatgpt.com can read what was planned there, but the user's own computer can do the same task.
+  function chatgptNote() {
+    const link = { label: t("Open chatgpt.com"), href: CHATGPT_PAGE };
+    if (!App.planTasks?.targets().some(({ plan, off }) => plan === "chatgpt" && !off)) return { key: "chatgpt", words: t("What you scheduled on chatgpt.com can only be seen there."), link };
+    return { key: "chatgpt", words: t("Tasks from chatgpt.com can’t be shown here. Create them in consens and you’ll see their results here too."),
+      action: { label: t("New task with ChatGPT"), run: (trigger, onStarted) => App.watchSheet.open({ plan: "chatgpt", trigger, source: "watch_page", onStarted }) }, link, dismiss: { label: t("Hide"), run: hide } };
+  }
+
   // What the page says under its list: {key, words, action: {label, run}} for
-  // what is to do, {key, words, link: {label, href}} for what is elsewhere.
+  // what is to do, {key, words, link: {label, href}} for what is elsewhere,
+  // `dismiss` where the user can put it away.
   function notes() {
     if (!App.connect?.allowed?.().length || App.connect.status() !== "ready") return [];
     const all = devices();
@@ -414,13 +464,16 @@
         said.push({ key: `failed:${device.id}`, words: t("Not all tasks of {computer} could be read.", vars), action: { label: t("Try again"), run: () => load({ force: true }) } });
       }
     }
-    if (allowed("chatgpt") && all.some(device => ["ready", "limited"].includes(device.providers.chatgpt?.state))) {
-      said.push({ key: "chatgpt", words: t("What you scheduled on chatgpt.com can only be seen there."), link: { label: t("Open chatgpt.com"), href: CHATGPT_PAGE } });
+    const twice = items().filter(item => item.twin && foreign(item));
+    if (twice.length) {
+      said.push({ key: "twice", words: twice.length > 1 ? t("{count} tasks run twice, in consens and in the app they come from. Pause them there.", { count: twice.length })
+        : t("“{name}” runs twice, in consens and in the app it comes from. Pause it there.", { name: twice[0].name }) });
     }
+    if (allowed("chatgpt") && !hidden().includes(uid) && all.some(device => ["ready", "limited"].includes(device.providers.chatgpt?.state))) said.push(chatgptNote());
     return said;
   }
 
-  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, checkText, about, placeOf, rhythmText, modelText, put, drop, forget, again,
+  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, checkText, about, twiceText, placeOf, rhythmText, modelText, put, drop, forget, again,
     // The time zone a computer's clock goes by, once it said so.
     zoneOf: device => lists.get(device)?.zone || "",
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },

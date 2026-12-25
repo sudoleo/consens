@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 
 import { childEnv } from "./policy.mjs";
 import { JsonLines } from "./process.mjs";
+import { TASK_CHARS, whenFrom } from "./planned.mjs";
 import { plainText } from "./proof.mjs";
 import { OTHER, cron, once, rrule } from "./rhythm.mjs";
 import { frontmatter } from "./skills.mjs";
@@ -27,8 +28,8 @@ const MOST_RUNS = 10;
 const MOST_SESSIONS = 400;
 const NAME_CHARS = 120;
 const TEXT_CHARS = 400;
-/** All prompts together have to fit into one answer over the line. */
-const PROMPT_CHARS = 8000;
+/** One answer over the line holds 1 MiB (api.mjs). What is left beside everything else is for the prompts. */
+const ANSWER_BYTES = 900_000;
 const FILE_BYTES = 4 * 1024 * 1024;
 const CLOUD_LIMIT = 15_000;
 const CLOUD_AGAIN = 60_000;
@@ -43,7 +44,8 @@ const OVER_FOR = 7 * 86_400_000;
 
 const text = (value, limit = TEXT_CHARS) => (typeof value === "string" ? plainText(value, limit) : "");
 /** Several lines of somebody's own words. The one sign without a width that is kept joins emojis. */
-const long = (value) => (typeof value === "string" ? value.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu, (sign) => ("\n\t\u200d".includes(sign) ? sign : "")).trim().slice(0, PROMPT_CHARS).toWellFormed() : "");
+const long = (value) => (typeof value === "string" ? value.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu, (sign) => ("\n\t\u200d".includes(sign) ? sign : "")).trim() : "");
+const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
 const record = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const list = (value) => (Array.isArray(value) ? value.filter(record) : []);
 /** A moment as any of them writes it: milliseconds, seconds or a date. */
@@ -59,6 +61,18 @@ const words = (name) => {
   return /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(plain) ? plain[0].toUpperCase() + plain.slice(1).replace(/[-_]/g, " ") : plain;
 };
 const folderName = (place) => (typeof place === "string" && place ? text(path.basename(place), NAME_CHARS) : "");
+const single = (at, now) => ({ rhythm: once(at), next: at > now ? at : null });
+const onceAt = (at, now) => (at > now ? { every: "once", at: iso(at) } : null);
+/** The prompts as far as they fit. One that had to be cut says so: it is no longer what the task does. */
+function fitting(tasks) {
+  let room = ANSWER_BYTES - bytes(tasks.map((task) => ({ ...task, prompt: "" })));
+  return tasks.map((task) => {
+    const some = [TASK_CHARS, TEXT_CHARS].map((most) => task.prompt.slice(0, most).toWellFormed());
+    const prompt = some.find((words) => bytes(words) <= room) ?? "";
+    room -= bytes(prompt);
+    return { ...task, prompt, ...(prompt.length < task.prompt.length ? { cut: true } : {}) };
+  });
+}
 const newestFirst = (runs) => runs.sort((a, b) => b.at.localeCompare(a.at)).slice(0, MOST_RUNS);
 
 function readSmall(file) {
@@ -88,10 +102,10 @@ function lastChanged(parent, name) {
 }
 
 export class Schedules {
-  /** `claude` returns the Claude Code to ask about its cloud, "" while nobody is signed in there. Another home than this user's has nothing to do with this user's environment. */
-  constructor({ home = os.homedir(), env = home === os.homedir() ? process.env : {}, platform = process.platform, claude = () => "", clock = Date.now, log = () => {} }) {
+  /** `here` says of the model and the folder of a task what they are called in consens (app.mjs). `claude` returns the Claude Code to ask about its cloud, "" while nobody is signed in there. Another home than this user's has nothing to do with this user's environment. */
+  constructor({ home = os.homedir(), env = home === os.homedir() ? process.env : {}, platform = process.platform, claude = () => "", here = () => ({}), clock = Date.now, log = () => {} }) {
     const apps = { darwin: path.join(home, "Library", "Application Support"), win32: env.APPDATA || path.join(home, "AppData", "Roaming") }[platform] || env.XDG_CONFIG_HOME || path.join(home, ".config");
-    Object.assign(this, { claude, clock, log, app: path.join(apps, "Claude"), codex: env.CODEX_HOME || path.join(home, ".codex"), records: path.join(env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "projects"), sessions: new Map(), cloud: null });
+    Object.assign(this, { claude, here, clock, log, app: path.join(apps, "Claude"), codex: env.CODEX_HOME || path.join(home, ".codex"), records: path.join(env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "projects"), sessions: new Map(), cloud: null });
   }
 
   /** `sources` says of each whether it could be read: "ready", "absent" where there is nothing of it here, or "failed". */
@@ -106,14 +120,16 @@ export class Schedules {
     const tasks = found.flatMap(({ tasks: some }) => some).filter((task) => !task.over || now - Date.parse(task.last || task.rhythm.times[0] || 0) < OVER_FOR);
     return {
       now: iso(now), zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-      sources: found.map(({ source, state }) => ({ id: source, state })), tasks: tasks.slice(0, MOST_TASKS), more: tasks.length > MOST_TASKS,
+      sources: found.map(({ source, state }) => ({ id: source, state })), tasks: fitting(tasks.slice(0, MOST_TASKS)), more: tasks.length > MOST_TASKS,
     };
   }
 
   async from(source, look) {
     try {
       const tasks = await look();
-      return { source, state: tasks ? "ready" : "absent", tasks: (tasks || []).map((task) => ({ ...task, id: idOf(source, task.id), source })) };
+      const plan = source === "chatgpt_app" ? "chatgpt" : "claude";
+      // The folder stays here as a path: the page gets its name and, where consens may work in it, what it is called there.
+      return { source, state: tasks ? "ready" : "absent", tasks: (tasks || []).map(({ cwd = "", ...task }) => ({ ...task, id: idOf(source, task.id), source, folder: folderName(cwd), ...this.here({ plan, model: task.model, cwd: typeof cwd === "string" ? cwd : "" }) })) };
     } catch (error) {
       this.log("schedules_failed", { source, error: error.code || error.name });
       return { source, state: "failed", tasks: [] };
@@ -135,7 +151,7 @@ export class Schedules {
       const at = moment(task.fireAt);
       const last = moment(task.lastRunAt);
       const due = moment(task.lastScheduledFor);
-      const { rhythm, next } = at ? { rhythm: once(at), next: at > now ? at : null } : cron(task.cronExpression, { now });
+      const { rhythm, next, rule } = at ? single(at, now) : cron(task.cronExpression, { now });
       const enabled = task.enabled !== false;
       const own = newestFirst(runs.get(task.id) || []);
       // Only of the last run does the app say what time it was for.
@@ -144,8 +160,8 @@ export class Schedules {
       if (newest) newest.due = late;
       else if (last && (!own[0] || last > Date.parse(own[0].at))) own.unshift({ at: iso(last), due: late, state: "", text: "", needs: "", url: "" });
       return {
-        id: task.id, name: words(head.name || task.id), about: text(head.description), prompt: long(bodyOf(told)), rhythm, enabled,
-        next: enabled ? iso(next) : null, last: iso(last) || own[0]?.at || null, over: Boolean(at && (last || at < now - OVER_FOR)), folder: folderName(task.cwd),
+        id: task.id, name: words(head.name || task.id), about: text(head.description), prompt: long(bodyOf(told)), rhythm, when: at ? onceAt(at, now) : whenFrom(rule), enabled,
+        next: enabled ? iso(next) : null, last: iso(last) || own[0]?.at || null, over: Boolean(at && (last || at < now - OVER_FOR)), cwd: task.cwd,
         model: text(task.model, 80), url: "", where: task.place ? "elsewhere" : "computer", runs: own.slice(0, MOST_RUNS),
       };
     });
@@ -225,7 +241,7 @@ export class Schedules {
   cloudTask(trigger, found) {
     const now = this.clock();
     const at = moment(trigger.run_once_at);
-    const told = at ? { rhythm: once(at), next: at > now ? at : null } : trigger.cron_expression ? cron(trigger.cron_expression, { now, zone: "UTC" }) : { rhythm: { ...OTHER, every: "event" }, next: null };
+    const told = at ? single(at, now) : trigger.cron_expression ? cron(trigger.cron_expression, { now, zone: "UTC" }) : { rhythm: { ...OTHER, every: "event" }, next: null };
     const runs = newestFirst(found.map((run) => {
       const began = moment(run.created_at ?? run.started_at ?? run.fired_at);
       return began ? { at: iso(began), due: null, state: stateOf(run.status), text: text(run.title), needs: "", url: claudeLink(run.url ?? run.link) || sessionLink(run.id) } : null;
@@ -233,8 +249,8 @@ export class Schedules {
     const enabled = trigger.enabled !== false;
     const last = moment(trigger.last_fired_at ?? trigger.last_run_at);
     return {
-      id: trigger.id, name: words(trigger.name || trigger.id), about: "", prompt: long(promptIn(trigger)), rhythm: told.rhythm, enabled,
-      next: enabled ? iso(moment(trigger.next_run_at) || told.next) : null, last: runs[0]?.at || iso(last), over: Boolean(at && !enabled), folder: "", model: text(modelIn(trigger), 80),
+      id: trigger.id, name: words(trigger.name || trigger.id), about: "", prompt: long(promptIn(trigger)), rhythm: told.rhythm, when: at ? onceAt(at, now) : whenFrom(told.rule), enabled,
+      next: enabled ? iso(moment(trigger.next_run_at) || told.next) : null, last: runs[0]?.at || iso(last), over: Boolean(at && !enabled), model: text(modelIn(trigger), 80),
       url: /^[\w-]{1,100}$/.test(trigger.id) ? `https://claude.ai/code/routines/${trigger.id}` : "", where: "cloud", runs,
     };
   }
@@ -258,14 +274,14 @@ export class Schedules {
       }
       const id = typeof task.id === "string" && task.id ? task.id : entry.name;
       const row = known.tasks.get(id) || {};
-      const { rhythm, next } = rrule(task.rrule, { now });
+      const { rhythm, next, rule } = rrule(task.rrule, { now });
       const enabled = task.status !== "PAUSED";
       const due = moment(row.next_run_at) || next;
       const runs = newestFirst(known.runs.get(id) || []);
       tasks.push({
-        id, name: words(task.name || id), about: "", prompt: long(task.prompt), rhythm: rhythm.every === "once" ? once(due ?? NaN) : rhythm, enabled,
+        id, name: words(task.name || id), about: "", prompt: long(task.prompt), rhythm: rhythm.every === "once" ? once(due ?? NaN) : rhythm, when: rhythm.every === "once" ? onceAt(due, now) : whenFrom(rule), enabled,
         next: enabled ? iso(due) : null, last: iso(moment(row.last_run_at)) || runs[0]?.at || null, over: false,
-        folder: folderName(Array.isArray(task.cwds) ? task.cwds[0] : ""), model: text(task.model, 80), url: "", where: "computer", runs,
+        cwd: Array.isArray(task.cwds) ? task.cwds[0] : "", model: text(task.model, 80), url: "", where: "computer", runs,
       });
     }
     return tasks;

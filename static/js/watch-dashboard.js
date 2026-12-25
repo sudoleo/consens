@@ -576,18 +576,29 @@
   // What is to do about the computers and their plans, a quiet line each.
   function planNotes(notes) {
     const box = el('div', 'aw-notes');
-    for (const { key, words, action, link } of notes) {
+    for (const { key, words, action, link, dismiss } of notes) {
       const note = el('p', 'aw-note');
       const said = el('span', '', words);
       said.setAttribute('data-i18n-skip', '');
       note.append(said);
-      if (action || link) {
-        const control = action ? button('text-link aw-note-action', action.label, event => action.run(event.currentTarget))
-          : Object.assign(el('a', 'text-link aw-note-action', link.label), { href: link.href, target: '_blank', rel: 'noopener' });
-        control.dataset.key = key;
+      // One control ends the sentence, several have a line of their own.
+      const place = [action, link, dismiss].filter(Boolean).length > 1 ? el('span', 'aw-note-actions') : note;
+      if (place !== note) note.append(place);
+      const add = (control, name) => {
+        control.dataset.key = name;
         control.setAttribute('data-i18n-skip', '');
-        note.append(document.createTextNode(' '), control);
-      }
+        place.append(document.createTextNode(' '), control);
+      };
+      // Beside something to do, the rest is quieter.
+      const second = action ? ' is-quiet' : '';
+      if (action) add(button('text-link aw-note-action', action.label, event => action.run(event.currentTarget, showStarted)), key);
+      if (link) add(Object.assign(el('a', 'text-link aw-note-action' + second, link.label), { href: link.href, target: '_blank', rel: 'noopener' }), action ? key + ':link' : key);
+      if (dismiss) add(button('text-link aw-note-action' + second, dismiss.label, event => {
+        // It goes with its button, so the focus moves on to the next line.
+        event.currentTarget.blur();
+        page.refocus = { selector: '.aw-foot-link[data-key="notify"]' };
+        dismiss.run();
+      }), key + ':dismiss');
       box.append(note);
     }
     return box;
@@ -1291,12 +1302,24 @@
     // What stands in the way of the buttons stays beside them. The rest scrolls, or a small phone shows little else.
     if (own && !item.away) sections.push(about);
     else foot.append(about);
+    const twice = schedules.twiceText(item) || (item.takes && item.cut && !item.over ? App.t('Its text is too long for consens to take the task over.') : '');
+    if (twice) {
+      const note = el('p', 'wd-plan-note', twice);
+      note.setAttribute('data-i18n-skip', '');
+      about.after(note);
+    }
     if (item.url) {
       const open = el('a', 'wd-button is-primary is-wide', App.t('Open at Claude'));
       Object.assign(open, { href: item.url, target: '_blank', rel: 'noopener' });
       foot.append(open);
     }
     if (own) foot.append(planActions(item));
+    else if (App.planTasks.takeable(item)) {
+      const take = button('wd-button is-wide', App.t('Take over into consens'), () => App.watchSheet.open({ taken: item, task: item.prompt, trigger: take, source: 'watch_page',
+        onStarted: () => renderDetail({ focus: 'take' }) }));
+      take.dataset.focusKey = 'take';
+      foot.append(take);
+    }
     parts.main.replaceChildren(...sections, pairUp(foot));
     if (keep) parts.main.querySelector(`[data-focus-key="${keep}"]`)?.focus({ preventScroll: true });
   }
