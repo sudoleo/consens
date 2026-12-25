@@ -201,7 +201,7 @@ def test_a_direct_agent_answer_gets_a_public_page_without_empty_parts(share_app)
     assert "It sends science data every day." in body
     assert "science.nasa.gov" in body
     assert "Claude Sonnet 5.5" in body
-    assert "Claude Sonnet 5.5 answered this question on 2026-10-21." in body
+    assert "Claude Sonnet 5.5 answered this question on October 21, 2026." in body
     assert 'Answer to "Is the James Webb telescope still working?". Answer model: Claude Sonnet 5.5.' in body
     # A direct answer compared nothing and checked nothing: nothing says so.
     for absent in ("Models compared", "Models consulted", 'id="toggleDifferencesView"', "contradiction",

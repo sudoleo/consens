@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.core.assets import register_asset_globals
 from app.core.history_cache import HistoryCache
+from app.core.i18n_middleware import request_language
 from app.core.rate_limit import limiter
 from app.core.observability import safe_exception
 from app.core.security import (
@@ -989,7 +990,7 @@ def share_page(request: Request, slug_id: str):
         # are there only when the agent compared (share_snapshots).
         "is_agent": payload["answer_mode"] == snapshots.AGENT_ANSWER_MODE,
         "has_judge_check": bool(differences_data),
-        "date_display": date_iso[:10] if date_iso else "",
+        "date_display": i18n.long_date(date_iso, request_language(request)),
         "canonical_url": canonical_url,
         "page_url": page_url,
         "robots_meta": robots_meta,
