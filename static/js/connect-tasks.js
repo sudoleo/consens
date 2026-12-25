@@ -78,7 +78,11 @@
   const ours = request => Boolean(request) && Boolean(App.runRegistry?.list?.().some(run => run.requestIdentity === request));
   // The chat on screen goes on with what another page asked in it, or takes
   // the answer that page has heard. Once for each: the chat then follows by itself.
+  // The computer may not have answered, or not known of it yet: twice more.
+  const BRING_AGAIN_MS = 3000;
   let brought = "";
+  let tries = 0;
+  let bringing = 0;
   function bring() {
     const { id = "", turn = "" } = onScreen() || {};
     const own = id ? App.connect?.chat?.(id) : null;
@@ -87,7 +91,20 @@
     const what = `${id} ${task.request} ${working(task) ? "" : task.turn}`;
     if (what === brought) return;
     brought = what;
+    tries = 0;
+    fetchShown(id, what);
+  }
+  function fetchShown(id, what) {
     App.bookmarkUi?.refresh?.(id);
+    clearTimeout(bringing);
+    if (++tries > 2) return;
+    bringing = setTimeout(() => {
+      const here = onScreen() || {};
+      const own = App.connect?.chat?.(here.id || "");
+      const task = own && lines.get(own.device)?.tasks.get(here.id);
+      if (what !== brought || here.id !== id || !task || ours(task.request) || (!working(task) && task.turn === here.turn)) return;
+      fetchShown(id, what);
+    }, BRING_AGAIN_MS);
   }
 
   function take(device, line, data) {

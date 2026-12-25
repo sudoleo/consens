@@ -191,7 +191,7 @@ def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):
     page.locator("#questionInput").fill("")
 
 
-def test_a_second_tab_hears_that_this_chat_is_still_answering(page, world):
+def test_what_a_second_tab_writes_goes_into_the_answer_under_way(page, world):
     for own in (False, True):
         page.locator("#newRunButton").click()
         pick(page, own)
@@ -204,8 +204,18 @@ def test_a_second_tab_hears_that_this_chat_is_still_answering(page, world):
         saved(other, both)
         ask(page, "slow one")
         expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
-        ask(other, "And this?")
-        expect(other.locator("#agentAnswer")).to_contain_text("In diesem Chat läuft schon eine Antwort", timeout=15000)
-        expect(other.locator("#questionInput")).to_have_value("And this?")
-        settled(page)
+        expect(other.locator("#agentAnswerBody")).to_contain_text(SLOW)
+        with other.expect_response(re.compile("/notes$")) as taken:
+            ask(other, "And this?")
+        assert taken.value.ok
+        expect(other.locator("#questionInput")).to_have_value("")
+        # Read in between, or sent as the next message where there was no step to read it.
+        where = "#agentAnswerBody" if own else "#threadAsk"
+        for tab in (page, other):
+            expect(tab.locator(where)).to_contain_text("And this?", timeout=30000)
+        for tab in (page, other):
+            expect(tab.locator("#agentAnswerBody")).to_contain_text(re.compile(r"from (consens|the fake plan)\."), timeout=30000)
+            # The answer of another tab may stand there as the saved chat, without a run of this page.
+            tab.wait_for_function("() => { const run = App.runRegistry.visible(); return !(run && App.runRegistry.isExecuting(run.runId)); }")
         other.close()
+        page.wait_for_timeout(500)
