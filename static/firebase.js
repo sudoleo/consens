@@ -4422,11 +4422,12 @@ const BOOKMARK_MENU_ITEMS = [
 const BOOKMARK_UNDO_MS = 5000;
 
 // Share only offers a chat with a saved answer to share: a Consensus or
-// an Agent answer (its turn, share-dialog.js). A direct
+// an Agent answer (its turn, share-dialog.js), or a chat on the user's own
+// computer (plan-share.js). A direct
 // comparison has none and leaves Share out instead of opening a dialog that
 // can only say no; so does a row whose chat is not in the list.
 function bookmarkShareable(meta) {
-  return meta?.has_consensus === true;
+  return meta?.has_consensus === true || Boolean(window.App?.connect?.chat?.(meta?.id));
 }
 
 function labelBookmarkMenu(control, title) {
@@ -4530,7 +4531,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   const projects = window.App.chatProjects;
   const inProject = projects?.known?.(meta?.project_id) === true;
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
-    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "move", "unproject", "instructions", "download", "select", "delete"].includes(action)
+    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "delete"].includes(action)
         && !(action === "settle" && window.App.connectArchive?.can(row.dataset.id))) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
     if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
@@ -4899,6 +4900,7 @@ async function shareBookmark(bookmarkId) {
   await window.openBookmark(bookmarkId);
   // Another chat was chosen while this one opened or was checked.
   if (activeBookmarkId() !== bookmarkId || window.App.runRegistry?.awaited?.()) return;
+  if (window.App?.connect?.chat?.(bookmarkId)) { window.App.answerShare?.newest(); return; }
   // A chat whose Agent run is on screen opens no saved view to prepare:
   // Share takes the answer of that run, by its turn (share-dialog.js).
   const run = window.App.runRegistry?.visible?.();

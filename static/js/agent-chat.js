@@ -679,7 +679,8 @@
       App.answerShare?.button?.(document.getElementById('agentAnswerBody'), {
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId,
         question: basis.currentTurn?.question || basis.question,
-        eligible: !own && basis.temporary !== true && basis.currentTurn?.status === 'completed'
+        turn: own ? basis.currentTurn : null,
+        eligible: basis.temporary !== true && basis.currentTurn?.status === 'completed'
           && Boolean(String(basis.consensus || '').trim()) });
       App.chatBranch?.button?.(document.getElementById('agentAnswerBody'), { turnId: basis.currentTurn?.id || basis.turnId,
         eligible: App.chatBranch?.copies?.(basis.chatId, basis.currentTurn) && basis.temporary !== true && basis.currentTurn?.status === 'completed' });
@@ -1474,8 +1475,8 @@
         && context.config.temporary !== true });
     // Share beside it, for every finished answer (share-dialog.js).
     App.answerShare?.button?.(answerBody, { chatId: context.metadata.chatId, turnId: state.completedTurn?.id,
-      question: context.question,
-      eligible: !own && context.config.temporary !== true && stands && state.completedTurn?.status === 'completed'
+      question: context.question, turn: own ? state.completedTurn : null,
+      eligible: context.config.temporary !== true && stands && state.completedTurn?.status === 'completed'
         && Boolean(String(state.text || '').trim()) });
     // The chat goes on from here in a new one (chat-branch.js).
     App.chatBranch?.button?.(answerBody, { turnId: state.completedTurn?.id,

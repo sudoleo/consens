@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import expect
 from test_connect_access import FOLDERS, WEBSITE, Station
 from test_connect_frontend import CHATS, DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, SAVED, _json, device, frame, leaks, open_app, phase4_server, pick, shot, suffix  # noqa: F401
-from test_connect_tasks_frontend import TASKS
+from test_connect_tasks_frontend import TASKS, task
 
 VIEWS = pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
 LEASE, COSTS, LETTER = (row["id"] for row in CHATS)
@@ -104,6 +104,25 @@ def test_a_project_holds_chats_from_consens_and_from_the_computer(browser, phase
         page.locator("#appToasts button", has_text="Rückgängig").click()
         expect(inside).to_have_count(3)
         assert shelf.filed == {LEASE: MOVE, COSTS: MOVE}
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_closed_project_shows_that_an_answer_is_there(browser, phase4_server, view):  # noqa: F811
+    shelf = Shelf(filed={LEASE: TAX, COSTS: MOVE})
+    done = json.dumps([task(int(LEASE, 16), "Mietvertrag prüfen", "done")])
+    context, page = open_app(browser, phase4_server, shelf, view, before=f"window.__firstTasks = {done};{TASKS}")
+    try:
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        dot = folder(page, TAX).locator(".task-dot")
+        expect(dot).to_be_visible()
+        expect(page.locator(".chat-project > .task-dot")).to_have_count(1)
+        shot(page, f"projekt-fertig-{suffix(view)}")
+        folder(page, TAX).locator(".chat-project-toggle").click()
+        expect(dot).to_have_count(0)
+        expect(row(page, LEASE).locator(".task-dot")).to_be_visible()
     finally:
         context.close()
 

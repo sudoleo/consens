@@ -422,7 +422,10 @@
       time.setAttribute("data-i18n-skip", "");
       time.textContent = words;
     }
-    const news = NEWS[state];
+    mark(row, NEWS[state]);
+  }
+
+  function mark(row, news) {
     const dot = put(row, "task-dot", Boolean(news));
     if (dot && dot.dataset.news !== news) {
       dot.dataset.news = news;
@@ -430,6 +433,8 @@
       dot.setAttribute("aria-label", App.t(news));
     }
   }
+  // A project or folder that hides a chat with an answer nobody has opened.
+  const hides = (node, rows) => mark(node, rows.some(row => row.classList.contains("is-folded") && all().get(row.dataset.id)?.state === "done") && NEWS.done);
 
   function tick() {
     if (document.visibilityState === "hidden") return;
@@ -498,7 +503,7 @@
       const task = tasks.get(id);
       return Boolean(task) && ["running", "queued", "asking"].includes(task.state) && task.request !== request;
     }),
-    dress, line, age, look, stop, resume, canResume, freeAt, connected,
+    dress, hides, line, age, look, stop, resume, canResume, freeAt, connected,
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
     gist: id => gists.get(id) ?? App.connect.gist(id),

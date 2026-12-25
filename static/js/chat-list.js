@@ -228,6 +228,7 @@
         App.connectTasks?.dress(row);
       });
       const more = !folded && open && count < chats.length ? App.chatProjects.moreFor(project.id, chats.length) : null;
+      tasks?.hides?.(node, chats);
       setClass(node, "is-open", open);
       setClass(node, "is-current", armed === project.id || (!open && activeProject === project.id));
       const matches = !term || project.name.toLowerCase().includes(term) || chats.some(isShown);
@@ -258,6 +259,7 @@
         setClass(row, "in-project", true);
         setClass(row, "is-folded", !open || index >= count);
       });
+      tasks?.hides?.(node, folder.rows);
       setClass(node, "is-open", open);
       setClass(node, "is-current", !open && folder.rows.includes(openRow));
       setHidden(node, loading || Boolean(term && !folder.name.toLowerCase().includes(term) && !folder.rows.some(isShown)));

@@ -682,6 +682,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
 | `connect_images.py` | `/connect/images`: Bilder, die ein verbundener Rechner für einen Chat machen lässt, mit dessen Token ([`docs/connect.md`](connect.md#bilder)). |
 | `connect_memory.py` | `POST /connect/memory`: Änderungen am Gedächtnis, die die KI eines Chats auf einem verbundenen Rechner macht, mit dessen Token ([`docs/connect.md`](connect.md#gedächtnis)). |
+| `connect_share.py` | `POST /agent/connect/share-result`: Pending-Snapshot aus einer Antwort, die nur der Browser hat (`services/connect_share.py`, [`docs/connect.md`](connect.md#teilen)). |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
 | `push.py` | Mitteilungen bei geschlossener App: `PUT /api/my/push/devices` (Browser oder iPhone-App), `DELETE /api/my/push/devices/{id}`, nur mit `Authorization`; `GET /push-worker.js` (Service Worker, `no-cache`, CSP `default-src 'none'`). Siehe §4 „Mitteilungen“ |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
@@ -5092,8 +5093,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Alle betroffenen JS-Stellen waren bereits null-gesichert.
 - **`answer-share.js`** — der Teilen-Knopf unter Antworten (`App.answerShare`)
   und `window.openShareDialog`; beide rufen den Dialog über `App.sharedModal`.
+- **`plan-share.js`** (`later`: `share`) — was von einer Antwort des eigenen Rechners
+  hinausgeht, mit Vorschau (`App.planShare {draft, open}`, [connect.md](connect.md#teilen)).
 - **`share-dialog.js`** (`later`: `share`) — Dialog, Share-Liste und
-  `window.App.sharedModal{open,answer,close}` (einziger innerer Scrollbereich,
+  `window.App.sharedModal{open,answer,request,close}` (einziger innerer Scrollbereich,
   Background-Scroll-Lock, Escape/Focus-Restore). Esc schließt nur diese
   Ebene (`preventDefault` + `stopPropagation`, nichts bei `isComposing`);
   die Watch-Seite darunter hat seit 2026-10-20 gar keinen Esc-Handler mehr
@@ -13982,7 +13985,9 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   genügt.
 - Ein `pending_results`-Dokument (→ `result_id`) baut der Server aus einem
   gespeicherten Turn: eine Agent-Antwort (`/agent/chats/…/share-result`) oder
-  ein gespeicherter Consensus-Chat (`/bookmark/consensus/share-result`); bis
+  ein gespeicherter Consensus-Chat (`/bookmark/consensus/share-result`). Nur bei Chats auf dem
+  eigenen Rechner kommt der Text aus dem Browser (`/agent/connect/share-result`,
+  `answer_origin: "plan"`, [connect.md](connect.md#teilen)); bis
   2026-10-25 legte es auch `/consensus` an.
 - Die Consensus-API publiziert dagegen direkt aus ihrem 30-Tage-Run-Snapshot;
   `source_api_run_id` bleibt serverintern und wird nie Teil der Public-Payload.

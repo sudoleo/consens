@@ -3023,7 +3023,8 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
 - Aufgaben: Über den angehefteten Chats stehen „Wartet auf dich“ (gescheitert oder
   eine Rückfrage, bernsteinfarbener Punkt) und „Läuft“ (Dauer, „wartet“ für die
   Schlange). Was fertig und ungesehen ist, hat einen grünen Punkt und steht unter
-  seinem Datum. `/app/tasks` zeigt alles auf einer Seite mit dem Schritt, der gerade
+  seinem Datum; ein zugeklapptes Projekt oder ein Ordner, der so einen Chat verdeckt, trägt den
+  Punkt selbst (`connect-tasks.js hides`). `/app/tasks` zeigt alles auf einer Seite mit dem Schritt, der gerade
   läuft; der Eintrag dorthin steht nur bei Konten mit verbundenem Rechner. Eine Frage
   steht mit dem Klick auf Senden darin, bevor der Rechner geantwortet hat. Die Grenze
   von zwei gleichzeitigen Läufen gilt nur für Antworten, die consens bezahlt.
@@ -3041,6 +3042,7 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   zurück ins Feld, vor das, was dort schon steht, oder verschwindet. Der Rechner entscheidet, ob
   sie noch zu haben war; war sie gelesen, bleibt sie stehen und die Seite sagt es.
 - Projekte von consens nehmen auch Abo-Chats auf, siehe [Projekte von consens](#projekte-von-consens).
+- Eine Antwort lässt sich als öffentliche Seite teilen, siehe [Teilen](#teilen).
 - Watches und Google-Daten gibt es für Abo-Chats nicht.
 - Im Eingabefeld stehen nur Zeichen, Modell und Denkstufe; der Name des Knopfs nennt
   Screenreadern Abo und Rechner. Kann das Abo gerade nicht antworten, ist das Zeichen
@@ -3108,6 +3110,42 @@ diesem Browser geschrieben wurde, gilt als gezeigt; gemerkt wird je Projekt nur 
 (`consensio.planProject.v1`). „Weglassen“ gilt, bis sich der Text ändert. Gefragt wird nur vor dem
 Senden; eine Nachricht, die wartet und von selbst hinausgeht, geht mit `null`, wenn sich der Text
 inzwischen geändert hat. Ein Programm ohne `guides` nennt die Seite je Rechner einmal.
+
+### Teilen
+
+„Teilen“ unter einer fertigen Antwort und im Menü eines Chats (dort: seine letzte Antwort) macht aus ihr
+dieselbe öffentliche Seite wie bei einem Chat von consens, auch wenn der Rechner aus ist. Bei mehreren
+Modellen zugleich gibt es den Knopf erst, wenn eine Antwort gewählt ist, in temporären und Nebenchats nicht.
+
+**Vor dem Klick.** consens hat den Text nicht, also baut ihn der Browser (`static/js/plan-share.js`), und
+der Dialog zeigt genau das, was gesendet wird. Vorher geht nichts hinaus, auch kein Vorbereiten.
+Gesendet werden Frage, Antwort, öffentliche Quellen, Abo, Modellname, Zeit und die Zahl der gemachten
+Bilder, sonst nichts vom Turn: keine Kennung von Chat oder Rechner, keine Schritte, Befehle,
+Änderungen, Anhänge, Erinnerungen, Anmerkungen der Prüfer.
+
+| Steht im Text | Geht hinaus |
+| --- | --- |
+| Pfad im Benutzerordner, auf Laufwerken, dort, wo die KI gearbeitet hat | `…/name.ext`, ohne Dateinamen `…` |
+| Weg im Projekt (`src/shop/cart.js`), nur in Chats mit Ordner; in Codeblöcken nur, was die Arbeit berührt hat | `…/cart.js` |
+| Name des Ordners, eines verbundenen Rechners, des angemeldeten Nutzers aus einem Pfad | `…` |
+| Adresse im eigenen Netz; Zugangsdaten in einer Adresse | `…` |
+| Link auf eine nicht öffentliche Adresse; nicht öffentliche Quelle | nur seine Wörter; nichts |
+| Bild | nichts |
+| Zitat oder Zeilen einer Datei an der Frage | nichts, nur das Getippte |
+
+Was der Nutzer selbst in seine Frage geschrieben hat, bleibt stehen. Alltagswörter („Mac“, ein Ordner
+„shop“) fallen nur weg, wo sie als Name stehen. Allgemeine Pfade (`/etc/nginx/nginx.conf`) und
+`localhost` bleiben. Die Vorschau hebt jedes „…“ hervor. Die Erkennung ist eine Hilfe, kein Beweis:
+Deshalb die Vorschau.
+
+**Auf dem Server.** `POST /agent/connect/share-result` (`app/services/connect_share.py`,
+`routers/connect_share.py`) nimmt nur benannte Felder mit festen Grenzen an, entfernt Steuerzeichen und
+nicht öffentliche Quellen und legt einen Pending-Snapshot mit `answer_origin: "plan"` an. Von da an ist es
+ein Share wie jeder andere: `POST /api/share`, Tageskontingent, „Meine geteilten Links“, Indexierung
+nur durch Admins, hartes Löschen. Die Kennung hängt an Konto und Wortlaut, dieselbe Antwort behält
+ihren Link. Die Seite zeigt HTML als Text, keine Bilder, Links nur auf Adressen, die
+`share_snapshots.public_link` zulässt, und sagt, dass die Antwort auf dem Computer der Person entstanden
+ist. Sie nennt consens.io nicht als Urheber.
 
 ### Geänderte Zeilen kommentieren
 
