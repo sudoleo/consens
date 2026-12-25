@@ -3148,7 +3148,7 @@ class AnswerAudit:
                 results = self._corrections(
                     model, fb.correction_message(due, items, cells, beside), cancellation,
                     fb.CORRECTION_SECONDS if left is None else min(fb.CORRECTION_SECONDS, left - REVIEW_TIME_MARGIN),
-                    items, self._finding_sources(due), cells, beside, requests)
+                    items, self._finding_sources(due), cells, beside, requests, answer)
                 if not results:
                     skipped = "unreadable"
             except ProviderCancelled:
@@ -3170,7 +3170,7 @@ class AnswerAudit:
                     requests[-1]["outcome"] = "rejected"
             if requests:
                 feedback.traced(getattr(model, "model", None), requests)
-            settled = {key: ("corrected", items[key][2], result[1]) if result[0] == "corrected" else result
+            settled = {key: ("corrected", items[key][2], *result[1:]) if result[0] == "corrected" else result
                        for key, result in results.items()}
             if text != answer:
                 self._place_corrected(text, settled)
@@ -3178,7 +3178,8 @@ class AnswerAudit:
             if self.work_log is not None:
                 self.work_log.app("answer_corrected", {
                     "findings": [{"id": key, "state": result[0],
-                                  **({"sentence": result[2]} if result[0] == "corrected" else {"stands": result[1]})}
+                                  **({"sentence": result[2]} if result[0] == "corrected" else {"stands": result[1]}),
+                                  **({"also": [new for _, new in result[3]]} if result[3:] else {})}
                                  for key, result in settled.items()],
                     **({"skipped": skipped} if skipped else {}), **({"requests": requests} if requests else {})})
             self._save_open(latest=text != answer)
@@ -3222,7 +3223,32 @@ class AnswerAudit:
                 named.update(filter(None, map(source_url, [note.get("source"), *_urls(str(note.get("note") or ""))])))
         return sources
 
-    def _corrections(self, model, message, cancellation, seconds, items, sources, cells, beside, requests):
+    def _known_page(self, finding, sources, answer):
+        """Where an address the correction of ``finding`` may not link stands
+        all the same (agent_review_feedback.link_fault): the reviewers named
+        it for another finding, the answer links it elsewhere, or the run
+        found or opened it."""
+        from app.services import agent_review_feedback as fb
+        loop = self.tools.loop
+
+        def known(url):
+            page = fb._page(url)
+            if any(page == fb._page(fb._address(source)) for key, named in sources.items() if key != finding
+                   for source in named):
+                return "other_finding"
+            if page in map(fb._page, fb._urls(answer)):
+                return "answer"
+            found = (source.get("url") for source in [*(getattr(loop, "search_sources", None) or ()),
+                                                      *(getattr(loop, "chat_sources", None) or ())]
+                     if isinstance(source, dict))
+            if (page in (fb._page(fb._address(address)) for address in found if isinstance(address, str))
+                    or any(url in json.dumps(message.get("content"), ensure_ascii=False)
+                           for message in loop.own_messages() if message.get("role") == "tool")):
+                return "run"
+            return None
+        return known
+
+    def _corrections(self, model, message, cancellation, seconds, items, sources, cells, beside, requests, answer):
         """The pass's requests on one helper session (_correction_request)
         and what they settled ({id: result}, agent_review_feedback.read_reply;
         a new link only where its page was found within the pass's time,
@@ -3237,10 +3263,13 @@ class AnswerAudit:
         user's Stop raises. The session ends on every path, also where
         reading a reply broke. ``requests`` gets per request its outcome, the
         findings it left with why, and where one more request was due but
-        did not go, why (Findings.traced): codes only."""
+        did not go, why (Findings.traced): codes only. ``answer``: the text
+        the pass corrects, for the other places a correction names
+        (also_places)."""
         from app.services import agent_review_feedback as fb
         loop = self.tools.loop
         deadline = time.monotonic() + seconds
+        marked = self.feedback.marked(answer) + [(start, end) for start, end, _ in items.values()]
         worker = self._correction_worker(model)
         first_error, note, logged = None, None, len(requests)
         try:
@@ -3269,7 +3298,18 @@ class AnswerAudit:
                     if first_error is not None:
                         raise first_error
                     return {}
-                results, rejected, fault = fb.read_reply(value.text, items, sources, cells, beside)
+                links = {}
+
+                def turned_down(key, before, after):
+                    links[key] = fb.log_safe(lambda: fb.link_fault(before, after, sources.get(key, ()),
+                                                                   self._known_page(key, sources, answer)),
+                                             "link kind") or "unknown"
+                results, rejected, fault = fb.read_reply(
+                    value.text, items, sources, cells, beside,
+                    also=lambda named: fb.log_safe(lambda: fb.also_places(answer, named, marked), "other places") or [],
+                    links=turned_down)
+                # An entry of the reply after the one turned down may have settled its finding.
+                links = {key: kind for key, kind in links.items() if rejected.get(key) == "links"}
                 new = fb.new_links(results, items)
                 for key, state in (fb.check_links(new, deadline - time.monotonic()) if new else {}).items():
                     # A link the sentence did not have stands only where its page was found in time.
@@ -3277,9 +3317,11 @@ class AnswerAudit:
                         results.pop(key)
                         rejected[key] = state
                 outcome = "settled" if results else fault or "rejected"
-                requests.append({"outcome": outcome, **({"rejected": rejected} if rejected else {})})
+                requests.append({"outcome": outcome, **({"rejected": rejected} if rejected else {}),
+                                 **({"links": links} if links else {})})
                 if outcome != "settled" or rejected:
-                    self._correction_unusable(model, attempt, outcome, rejected, reply_shape(None, value), None)
+                    named = {key: f"{rule}/{links[key]}" if key in links else rule for key, rule in rejected.items()}
+                    self._correction_unusable(model, attempt, outcome, named, reply_shape(None, value), None)
                 if not results and not attempt:
                     note = self._correction_again(outcome, rejected, deadline, requests[-1], fault)
                     if note:

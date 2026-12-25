@@ -1383,14 +1383,29 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   Antwort brach, die Sitzung endet dann trotzdem; `rejected` {Befund: Regel aus
   `REJECTIONS`: `missing`, `empty`, `unchanged`, `line_break`, `too_long`,
   `too_short`, `cell_border`, `sentences`, `sentence_end`, `repeats`, `brackets`, `links`,
-  `pictures`, `markdown`, `link_not_found`, `link_unchecked`, `place`}; eine
+  `pictures`, `markdown`, `link_not_found`, `link_unchecked`, `place`};
+  `links` {Befund: Art aus `LINK_FAULTS`} sagt bei der Regel `links`, was für
+  ein Link es war, nie welcher (`link_fault`, bei mehreren neuen der
+  unbekannteste): `dropped` ein eigener fehlt ohne Ersatz, `raw_html`,
+  `other_finding` nannte ein Prüfer für einen anderen Befund, `answer` steht
+  woanders in der Antwort, `run` hat der Lauf gefunden oder geöffnet,
+  `same_site` liegt auf der Seite eines erlaubten Links, sonst `unknown`; eine
   Anfrage, deren korrigierte Sätze alle ihre Stelle verloren (`place`), hat
   den Ausgang `rejected`, nicht `settled`; nur eine `id` als Text nennt
   einen Befund; `again`, wo ein zweiter
   Versuch fällig war und nicht ging: `no_time`, `newer_message`,
   `unavailable`), im App-Eintrag `answer_corrected` (`requests`), als
   Logzeile „Agent correction left findings open“ (Befund-Kennungen, Codes,
-  Länge, Tokens) und in den Tageszählern. Ersetzt werden nur
+  Länge, Tokens) und in den Tageszählern. **Dieselbe Angabe an anderer
+  Stelle** (eine Zahl steht im Text und noch einmal in der Zusammenfassung):
+  Der Eintrag darf in `also` bis zu `ALSO_PLACES` = 2 weitere Stellen nennen,
+  `was` den Wortlaut, `now` den Ersatz (`also_places`). Gilt nur, was genau
+  einmal in der Antwort steht, an einer sicheren Stelle ohne eigenen Befund
+  liegt und als Ganzes die Regeln eines korrigierten Satzes ohne neuen Link
+  hält; was nicht passt, fällt still weg, die Korrektur bleibt. Der Befund
+  trägt sie als `also` [{`before`, `after`}], die Seite zeigt sie in derselben
+  Korrektur. Der Agent nennt die Stelle, die App sucht nicht nach Wörtern.
+  Ersetzt werden nur
   diese Sätze (`corrected_answer`); überlappen sich zwei erweiterte Stellen,
   gilt die des schwereren Befunds (die Reihenfolge von `correctable`), der
   andere bleibt offen. Die korrigierte Antwort wird Version 2
@@ -1436,7 +1451,7 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
 - **Messung:** `agent_audit_metrics` zählt je Tag `findings_to_agent`
   (`turns`, `delivered`, `corrected`, `disputed`, `cut`) und `correction`
   (`correction_counters`: `skipped`, `passes`, `first` und `again` je
-  Ausgang, `not_again`, `rejected` je Regel, `models.<Modell>.settled` bzw.
+  Ausgang, `not_again`, `rejected` je Regel, `links` je Art, `models.<Modell>.settled` bzw.
   `unsettled`), ohne Texte. `scripts/audit_report.py` zeigt das unter
   „Correction pass“, je Agent-Modell aus `feedback.skipped` auch für Turns von
   vor der Spur.
