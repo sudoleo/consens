@@ -78,8 +78,12 @@ def test_german_selection_actions_fit_on_a_phone(browser, phase4_server, width):
         _agent_answer_with_sources(page)
         _press_and_select(page, "race", "Monaco")
         menu = page.locator("#memorySelectionMenu")
-        fits = '''el => el.scrollWidth <= el.clientWidth + 1
-            && [...el.querySelectorAll('button:not([hidden])')].every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth + 1)'''
+        # The bar is drawn lower than a finger; what counts is where it hears one.
+        fits = '''el => { const reach = b => { const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+              const hit = step => { let n = 0; while (n < 40 && b.contains(document.elementFromPoint(x, y + step * n))) n += 0.5; return n; };
+              return hit(1) + hit(-1); };
+            return el.scrollWidth <= el.clientWidth + 1
+            && [...el.querySelectorAll('button:not([hidden])')].every(b => reach(b) >= 44 && b.scrollWidth <= b.clientWidth + 1); }'''
         correct = menu.get_by_role("button", name="Gedächtnis korrigieren")
         more = menu.get_by_role("button", name="Weitere Aktionen")
         expect(more).to_be_visible()

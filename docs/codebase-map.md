@@ -2975,8 +2975,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das die meisten nie öffnen.
   `memory-edit.js` bietet nach einer Textauswahl in aktiver/archivierter
   Frage, Consensus (`#consensusAnswerBody`, `#agentAnswerBody`,
-  `.thread-history-answer`) oder Modellantwort das app-native Kontextmenü **Ask about
-  this | Ask on the side | …** an (die erste Aktion gehört
+  `.thread-history-answer`) oder Modellantwort eine kleine Leiste **Ask | On the side | …** an, nur Worte, mit der
+  vollen Bezeichnung („Ask about this“, „Ask on the side“) im `aria-label` und im iPhone-Menü (die erste Aktion gehört
   `composer-quote.js` und braucht kein Konto, die zweite `side-chat.js`).
   Hinter dem „…“ stehen **Remember** und **Correct memory**: Ein Klick tauscht
   den Inhalt derselben Leiste, jede neue Auswahl beginnt wieder eingeklappt.
@@ -2988,8 +2988,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Auswahl, die `App.selectionMenu.open(key)` für die Kopieren-Leiste
   abfragt. Die App bekommt nur Aktionstitel.
   `choose(key, action)` löst die Aktion einmalig bei unveränderter Auswahl
-  und Identität aus. Im Web bis 480 px stehen die Aktionen als
-  Text ohne Symbole nebeneinander und können an Wortgrenzen umbrechen
+  und Identität aus. Mit der Maus steht die Leiste (30 px hoch) über der Auswahl, damit der Text
+  danach lesbar bleibt, ohne Platz dort oder bei einer hohen Auswahl darunter (`placeMenu`). Für den
+  Finger ist sie 40 px hoch, ihre Flächen reichen auf 44 px
   (`components-memory-edit.css`). Der Dialog besitzt Quellvorschau, Fokusfalle,
   Escape-/Backdrop-Schließen, zustandsabhängige Copy und Undo über die
   gemeinsame Hinweis-Zeile (`App.toast`); mobil erscheint er als Bottom-Sheet. `POST /api/my/memory/edit`
@@ -11813,7 +11814,7 @@ Auswahl 350 ms still, reserviert `touchMenuTop` unter oder über ihr
 sichtbare Viewport, Kopf und Eingabefeld begrenzen den Platz. Bei einer
 bildschirmfüllenden Auswahl bleibt der weiter entfernte Rand. Verschwindet
 die Auswahl, geht das Menü mit (außer der Finger ist
-auf dem Menü). Auf Touch haben die Aktionen 44-px-Flächen.
+auf dem Menü).
 `tests/e2e/test_touch_selection.py` wählt ohne Maus-Ereignis.
 Die originalen `.response-box`-IDs bleiben versteckte Render-/Konfigurationsziele;
 im ungesendeten Hero bleiben sie verborgen und inert; die Modellauswahl erfolgt

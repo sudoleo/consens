@@ -49,10 +49,8 @@
     return error;
   }
   const icons = {
-    ask: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6.5 4 11.5l5 5"/><path d="M4.5 11.5h9.25a6 6 0 0 1 6 6v.75"/></svg>',
     remember: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3.75a6.25 6.25 0 0 0-3.87 11.16L7.5 19.75l4.5-2.5 4.5 2.5-.63-4.84A6.25 6.25 0 0 0 12 3.75Z"/><path d="M9.5 10.5h5M12 8v5"/></svg>',
     correct: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14.75 5.25 4 4L9.5 18.5l-4.75.75.75-4.75 9.25-9.25Z"/><path d="m12.75 7.25 4 4"/></svg>',
-    side: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14.5 9.5A1.5 1.5 0 0 1 13 11H7l-3.5 3V4.5A1.5 1.5 0 0 1 5 3h8a1.5 1.5 0 0 1 1.5 1.5Z"/><path d="M18 9.5h1A1.5 1.5 0 0 1 20.5 11v10L17 18h-6a1.5 1.5 0 0 1-1.5-1.5V15"/></svg>',
     more: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg>',
     close: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>',
     check: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9"/></svg>'
@@ -115,23 +113,24 @@
     menu.hidden = true;
     menu.setAttribute("role", "toolbar");
     menu.setAttribute("aria-label", "Actions for selected text");
-    // Asking is what a selection is for. The memory is changed rarely, so
+    // Words alone, as short as they are clear; the full name is for a screen
+    // reader. Asking is what a selection is for. The memory is changed rarely, so
     // its two actions wait behind the dots and then take the bar.
     menu.innerHTML = `
-      <button type="button" class="memory-selection-action" data-selection-group="ask" data-selection-action="ask">
-        ${icons.ask}<span>Ask about this</span>
+      <button type="button" class="memory-selection-action" data-selection-group="ask" data-selection-action="ask" aria-label="Ask about this">
+        <span>Ask</span>
       </button>
-      <button type="button" class="memory-selection-action" data-selection-group="side" data-selection-action="side">
-        ${icons.side}<span>Ask on the side</span>
+      <button type="button" class="memory-selection-action" data-selection-group="side" data-selection-action="side" aria-label="Ask on the side">
+        <span>On the side</span>
       </button>
       <button type="button" class="memory-selection-action memory-selection-more" data-selection-group="more" data-selection-action="more" aria-label="More actions" aria-expanded="false">
         ${icons.more}
       </button>
       <button type="button" class="memory-selection-action" data-selection-group="memory" data-memory-intent="add">
-        ${icons.remember}<span>Remember</span>
+        <span>Remember</span>
       </button>
       <button type="button" class="memory-selection-action" data-selection-group="memory" data-memory-intent="correct">
-        ${icons.correct}<span>Correct memory</span>
+        <span>Correct memory</span>
       </button>`;
 
     const backdrop = document.createElement("div");
@@ -303,14 +302,25 @@
     state.place?.();
   }
 
+  // The mouse's bar stands over the selection: what comes next stays free to
+  // read. A tall selection ends where the hand is, so there it stands below.
+  const GAP = 6;
+  const TALL = 240;
+
   function placeMenu(menu, rect, touch, readerDialog) {
     const menuWidth = menu.offsetWidth;
     const menuHeight = menu.offsetHeight;
     const center = rect.left + (rect.width / 2);
     const left = Math.max(10, Math.min(window.innerWidth - menuWidth - 10, center - (menuWidth / 2)));
-    const below = rect.bottom + 10;
+    const above = rect.top - GAP - menuHeight;
+    const below = rect.bottom + GAP;
+    const fits = below + menuHeight <= window.innerHeight - 10;
     const top = touch ? touchMenuTop(rect, menuHeight, readerDialog)
-      : below + menuHeight <= window.innerHeight - 10 ? below : Math.max(10, rect.top - menuHeight - 10);
+      : above >= 10 && !(fits && rect.height > TALL) ? above
+        : fits ? below : Math.max(10, above);
+    // It comes from the side of the selection.
+    menu.style.setProperty("--popover-shift", top < rect.top ? "3px" : "-3px");
+    menu.style.setProperty("--popover-origin-y", top < rect.top ? "100%" : "0%");
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
   }

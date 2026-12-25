@@ -1,14 +1,13 @@
-/* Contextual, explicit selection actions (ask, and behind the dots remember / correct).
-   Surface, edge and shadow are the menus' own (overlays.css). */
+/* The bar at a selection: words only, no taller than it has to be. Its surface
+   is the menus' (overlays.css), its edge one soft shadow. */
 .memory-selection-menu {
   position: fixed;
   z-index: calc(var(--z-modal) - 100);
   display: inline-flex;
   align-items: center;
-  gap: 2px;
   max-width: calc(100vw - 20px);
   box-sizing: border-box;
-  padding: 4px;
+  padding: 3px;
   color: var(--ink);
 }
 
@@ -22,19 +21,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 34px;
+  height: 24px;
   margin: 0;
-  padding: 0 12px 0 10px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 7px;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
   font: inherit;
-  font-size: var(--font-size-ui);
-  font-weight: var(--font-weight-medium);
+  font-size: 12.5px;
+  font-weight: 500;
   line-height: var(--line-height-solid);
+  letter-spacing: -0.004em;
   white-space: nowrap;
   transition: background-color var(--dur-press) var(--ease-standard);
 }
@@ -48,7 +47,6 @@
   }
 }
 
-.memory-selection-action svg,
 .memory-edit-title-icon svg {
   width: 16px;
   height: 16px;
@@ -59,31 +57,18 @@
   stroke-linejoin: round;
   flex: 0 0 auto;
 }
-.memory-selection-action svg { color: var(--ink-2); }
 
-.memory-selection-more { min-width: 34px; padding: 0; }
-.memory-selection-more svg { width: 20px; height: 20px; stroke-width: 2.4; }
+.memory-selection-more { width: 26px; padding: 0; color: var(--ink-3); }
+.memory-selection-more svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
 
-/* 44px to the finger: on touch the menu comes from a
-   finger's selection (memory-edit.js); the bar keeps its drawing. */
-@media (pointer: coarse) {
-  .memory-selection-action { position: relative; }
-  .memory-selection-action::after { content: ""; position: absolute; inset: var(--hit-slop); }
-}
-
-/* On a phone every action is as tall as a finger. */
-@media (max-width: 480px) {
-  .memory-selection-menu { gap: 0; padding: 0 var(--space-1); }
-  .memory-selection-action { min-width: min-content; min-height: 44px; gap: 6px; padding: var(--space-1) 9px; }
-  .memory-selection-more { flex: none; min-width: 44px; padding: 0; }
-}
-
-/* The narrowest phones leave the width to the labels. Longer translations can
-   take a second line without pushing the last action out of the measured menu. */
-@media (max-width: 359px) {
-  .memory-selection-action { white-space: normal; line-height: 1.3; }
-  .memory-selection-action span { text-wrap: balance; }
-  .memory-selection-action:not(.memory-selection-more) svg { display: none; }
+/* A finger gets 44px in height around the smaller drawing: up and down only,
+   the neighbours stand close. */
+@media (pointer: coarse), (max-width: 480px) {
+  .memory-selection-menu { padding: 3px 4px; }
+  .memory-selection-action { position: relative; height: 34px; min-width: 44px; padding: 0 12px; font-size: 14px; }
+  .memory-selection-action::after { content: ""; position: absolute; inset: var(--hit-slop) 0; }
+  .memory-selection-more { padding: 0; }
+  .memory-selection-more svg { width: 18px; height: 18px; }
 }
 
 .memory-edit-backdrop {

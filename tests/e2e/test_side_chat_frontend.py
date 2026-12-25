@@ -167,6 +167,39 @@ def test_a_side_question_leaves_the_chat_as_it_is(browser, phase4_server, width,
     finally: context.close()
 
 
+def test_the_bar_at_a_selection_is_small_and_leaves_the_text_free(browser, phase4_server):
+    """One low line of words without a frame, over the selection: the
+    selected words and what comes after them stay free to read. Where there
+    is no room over it, and at a tall selection, it stands below."""
+    context, page, _calls, errors = _open(browser, phase4_server, 1440)
+    try:
+        def select(shift, tall=0):
+            page.evaluate("""([shift, tall]) => { const words = document.querySelector('#agentAnswerBody p');
+              words.style.lineHeight = tall ? tall + 'px' : '';
+              const body = document.querySelector('#agentAnswerBody'); body.style.transform = '';
+              body.style.transform = `translateY(${shift - words.getBoundingClientRect().top}px)`;
+              const range = document.createRange(); range.selectNodeContents(words);
+              getSelection().removeAllRanges(); getSelection().addRange(range);
+              for (const event of [new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }), new MouseEvent('mouseup', { bubbles: true })]) words.dispatchEvent(event); }""", [shift, tall])
+            expect(page.locator('#memorySelectionMenu')).to_be_visible()
+            return page.evaluate("""() => new Promise(done => setTimeout(() => { const menu = document.querySelector('#memorySelectionMenu');
+              const box = menu.getBoundingClientRect(), words = getSelection().getRangeAt(0).getBoundingClientRect(), style = getComputedStyle(menu);
+              done({ height: box.height, width: box.width, over: words.top - box.bottom, under: box.top - words.bottom, border: style.borderTopWidth, filled: style.backgroundColor }); }, 350))""")
+
+        bar = select(shift=400)
+        assert bar['height'] <= 32 and bar['width'] <= 200 and bar['border'] == '0px', bar
+        assert 4 <= bar['over'] <= 10, bar
+        assert 4 <= select(shift=12)['under'] <= 10
+        assert 4 <= select(shift=12)['under'] <= 10
+        menu = page.locator('#memorySelectionMenu')
+        assert menu.locator('button:visible').evaluate_all("els => els.map(el => el.textContent.trim())") == ['Ask', 'On the side', '']
+        # A contrast mode has no shadow to go by.
+        page.emulate_media(forced_colors='active')
+        expect(menu).to_have_css('border-top-width', '1px')
+        assert not errors
+    finally: context.close()
+
+
 def test_selected_text_can_be_asked_about_on_the_side(browser, phase4_server):
     context, page, calls, errors = _open(browser, phase4_server, 1440)
     try:

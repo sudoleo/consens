@@ -496,6 +496,21 @@ body #memorySelectionMenu,
   -webkit-backdrop-filter: var(--menu-filter, none);
   backdrop-filter: var(--menu-filter, none);
 }
+/* The bar at a selection is no menu but a touch of one: no edge, one soft
+   shadow. In the dark its lighter tone lifts it off the page. */
+body #memorySelectionMenu {
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 3px 14px rgb(0 0 0 / .16);
+}
+body.dark-mode #memorySelectionMenu { --menu-fill: #2e2e2e; box-shadow: 0 3px 14px rgb(0 0 0 / .4); }
+@media (prefers-contrast: more), (forced-colors: active) {
+  body #memorySelectionMenu { border: 1px solid var(--menu-edge); }
+}
+@media (pointer: coarse), (max-width: 480px) {
+  body #memorySelectionMenu { border-radius: 13px; }
+  .memory-selection-action { border-radius: 10px; }
+}
 body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:not([data-sheet]) {
   padding: 7px;
   & :is(.model-picker-option, .attach-menu-item, .attach-menu-toggle, .attach-menu-source, .attach-menu-mode) {
