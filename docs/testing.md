@@ -911,6 +911,11 @@ Abbruch über 80 % eines Limits). In `CONNECT_REAL_OUT` liegen je Test Bilder, P
 CONNECT_REAL=claude CONNECT_REAL_OUT=<Ordner> pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_claude_real.py
 ```
 
+`tests/e2e/test_connect_claude_real_code.py` geht auf demselben Weg durch den Alltag eines Entwicklers: Pull Request
+mit Checks, die auf dem gepushten Commit wirklich laufen, Konflikt, Prüfer, mehrere Modelle, Helfer, ein laufendes
+Projekt, Plan und Rückfragen, Skills und „/“-Befehle, ein Projekt mit Tausenden Dateien. `gh` ist dort ein Skript über einem lokalen Repository.
+Einzelne Fälle wählt `PYTEST_ADDOPTS="-k '<Name>' -s"`.
+
 ## CI
 
 [`tests.yml`](../.github/workflows/tests.yml) unterscheidet schnelle automatische

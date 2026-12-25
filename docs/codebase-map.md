@@ -2435,8 +2435,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Der Zustand ist rein transient als `body.is-reading-chrome-hidden` und
   verändert weder Sidebar-Persistenz noch Watch-/Consensus-Daten. Agent-Chats
   blenden nichts aus. Ab 1100 px schützt `.app-mobile-header-edge` beim
-  Scrollen die Navigation auf der Watch-Seite und bei eingeklappter Sidebar
-  auch im Chat. Der Rand beginnt neben der Sidebar, ist 76 px hoch und
+  Scrollen die Navigation auf der Watch-Seite und im Chat bei eingeklappter
+  Sidebar, offener Leiste am Chat oder dem Ordner-Knopf oben rechts. Der Rand beginnt neben der Sidebar, ist 76 px hoch und
   blendet `--ground` ab 46 px aus (`.app-mobile-header.is-scrolled`,
   `mobile-header.js`).
 - **Titel in der Kopfleiste (Handy)** — `#mobileChatTitle` (`mobile-header.js`):
@@ -6330,7 +6330,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   für `#threadAsk`, `#threadPendingAsk` und `.thread-history-question-text`)
   zeigt jeden Auszug als `.thread-ask-quote` mit seinem Kommentar unter der Frage statt des
   „Quoted from …"-Satzes. Seit 2026-10-09 behält die Blase außerdem die Absätze
-  (`App.normalizeQuestionText` ebnet nur Leerzeichen und Leerzeilen-Folgen ein,
+  (`App.normalizeQuestionText` ebnet nur Leerzeichen und Leerzeilen-Folgen ein, nicht die Einrückung,
   `white-space: pre-wrap`); mehrere Absätze werden `.thread-ask-paragraph`-
   Blöcke, damit eine Leerzeile keine der eingeklappten Zeilen belegt.
   Eingeklappt wird großzügig: `App.observeQuestionFold(wrap, text)` (aktiver
@@ -13839,7 +13839,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`accounts/<Konto>/access.json`) und lässt mit `place`, `admit` und `still` Arbeit
   beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,
   ruft `admit`. `places.mjs` (echte Pfade, Sperrliste, `plainName` für jeden Vergleich von
-  Namen), `identity.mjs` (ob ein Ordner noch derselbe ist), `agreed.mjs` (Konto und Ordner eines Auftrags für später), `proof.mjs` (Unterschriften,
+  Namen), `toolchains.mjs` (Programme im Benutzerordner, die ein gesperrter Befehl lesen darf), `identity.mjs` (ob ein Ordner noch derselbe ist), `agreed.mjs` (Konto und Ordner eines Auftrags für später), `proof.mjs` (Unterschriften,
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte

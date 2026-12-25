@@ -2,10 +2,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 
 import { instructions, projectRules } from "../../connect/instructions.mjs";
-import { GIT_FILES, STEERING_FILES, accessEnv, claudeArgs, claudeSettings, codexAgreed, codexConfig, codexThread, commandMode, gitIdentity } from "../../connect/policy.mjs";
+import { GIT_FILES, STEERING_FILES, accessEnv, claudeArgs, claudeSettings, codexAgreed, codexConfig, codexThread, commandMode, gitIdentity, toolsCache, writeGit } from "../../connect/policy.mjs";
 import { TASK_TOOLS } from "../../connect/plan.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { RealClaude } from "../../connect/providers/index.mjs";
@@ -90,6 +91,14 @@ test("a folder an answer may read besides its own is for reading only, also with
   assert.ok(!say([]).includes("take the changes back") && say([]).includes("reach no address"));
 });
 
+test("Claude knows which commands run at once behind the lock and which have to be allowed", () => {
+  const say = (access, commands) => instructions({ access, commands });
+  const locked = say("folder", "contained");
+  assert.match(locked, /git status, diff, log\), tests and scripts work there and run at once/);
+  assert.match(locked, /git add, commit, switch, merge and push always fail in it.*Only such a command needs `dangerouslyDisableSandbox`/);
+  for (const [access, commands] of [["own", "contained"], ["folder", "asks"], ["all", "free"], ["folder", ""]]) assert.ok(!say(access, commands).includes("dangerouslyDisableSandbox"), `${access} ${commands}`);
+});
+
 test("Codex: where commands ask, it has to say so itself", () => {
   assert.deepEqual(codexThread("contained"), { approvalPolicy: "never" });
   assert.deepEqual(codexThread("asks"), { approvalPolicy: "untrusted", sandbox: "danger-full-access" });
@@ -112,15 +121,33 @@ test("Codex: where commands ask, it has to say so itself", () => {
   }
 });
 
-test("a git command knows the person's name, and nothing else of their settings", () => {
-  const home = tempDir();
-  assert.equal(gitIdentity(home), "[safe]\n\tbareRepository = explicit\n[user]\n");
-  fs.writeFileSync(path.join(home, ".gitconfig"), '[core]\n\tname = no\n\teditor = evil\n[user]\n\tname = "Ada Lovelace"\n\temail = ada@example.org # work\n\tsigningkey = K\n[alias]\n\tpush = !evil\n[include]\n\tpath = x\n');
-  assert.equal(gitIdentity(home).includes("evil"), false);
-  assert.match(gitIdentity(home), /\n\[user\]\n\tname = "Ada Lovelace"\n/);
+test("a git command knows the person's name and what they never commit, and nothing else of their settings", () => {
+  const home = tempDir(), tmp = tempDir();
+  assert.deepEqual(gitIdentity(home, {}), { config: "[user]\n", ignore: "" });
+  fs.mkdirSync(path.join(home, ".config", "git"), { recursive: true });
+  fs.writeFileSync(path.join(home, ".config", "git", "ignore"), ".DS_Store\n");
+  assert.equal(gitIdentity(home, {}).ignore, ".DS_Store\n");
+  fs.writeFileSync(path.join(home, ".gitconfig"), '[core]\n\tname = no\n\teditor = evil\n\texcludesFile = ~/.never # mine\n[user]\n\tname = "Ada Lovelace"\n\temail = ada@example.org # work\n\tsigningkey = K\n\texcludesfile = /evil\n[alias]\n\tpush = !evil\n[include]\n\tpath = x\n');
+  fs.writeFileSync(path.join(home, ".never"), "*.log\n");
+  const { config, ignore } = gitIdentity(home, {});
+  assert.equal(config, '[user]\n\tname = "Ada Lovelace"\n\temail = "ada@example.org"\n');
+  assert.equal(ignore, "*.log\n");
+  // In a chat's own folder nothing of it is known, and at "all" git reads the person's settings itself.
+  const own = writeGit({ access: "own", tmp, home });
+  assert.ok(!fs.readFileSync(own, "utf8").includes("Ada") && fs.readFileSync(path.join(tmp, "gitignore"), "utf8") === "");
+  assert.equal(writeGit({ access: "all", tmp, home }), "");
+  const file = writeGit({ access: "folder", tmp, home });
+  if (spawnSync("git", ["--version"]).status === 0) {
+    const work = tempDir();
+    const git = (...args) => spawnSync("git", args, { cwd: work, encoding: "utf8", env: { PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: file } }).stdout.trim();
+    git("init", "-q");
+    for (const name of ["a.js", "debug.log"]) fs.writeFileSync(path.join(work, name), "");
+    assert.equal(git("status", "--porcelain"), "?? a.js");
+    assert.equal(git("config", "user.email"), "ada@example.org");
+  }
   const env = { SSH_AUTH_SOCK: "/agent", ANTHROPIC_API_KEY: "k" };
   assert.equal(accessEnv({ access: "own", env, file: "/c" }).SSH_AUTH_SOCK, undefined);
-  assert.deepEqual(accessEnv({ access: "folder", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: "7200000", SSH_AUTH_SOCK: "/agent", GIT_CONFIG_GLOBAL: "/c" });
+  assert.deepEqual(accessEnv({ access: "folder", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: "7200000", SSH_AUTH_SOCK: "/agent", GIT_CONFIG_GLOBAL: "/c", npm_config_update_notifier: "false" });
   assert.deepEqual(accessEnv({ access: "all", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: "7200000", SSH_AUTH_SOCK: "/agent" });
 });
 
@@ -170,4 +197,15 @@ test("with a chat only our own record goes from the place where Claude Code keep
   // A folder of the user's own never goes as a whole.
   claude.forget(project, [], home);
   assert.deepEqual(fs.readdirSync(records), [`${theirs}.jsonl`]);
+});
+
+test("a locked command finds the Mac's own git at once, and cannot say which one that is", { skip: process.platform !== "darwin" || !fs.existsSync("/usr/bin/sandbox-exec") || spawnSync("/usr/bin/git", ["--version"]).status !== 0 }, () => {
+  const { sandbox } = claude("folder", "contained").settings;
+  const [cache] = toolsCache();
+  assert.ok(cache.startsWith("/private/var/folders/") && sandbox.filesystem.allowRead.includes(cache));
+  assert.ok(!sandbox.filesystem.allowWrite.some((dir) => cache.startsWith(dir)));
+  const git = (more) => spawnSync("/usr/bin/sandbox-exec", ["-p", `(version 1)(allow default)(deny file-read* file-write* (subpath "/private/var/folders"))${more}`, "/usr/bin/git", "--version"], { encoding: "utf8", cwd: "/" });
+  assert.match(git("").stderr, /couldn't create cache file/, "the trouble is there without it");
+  assert.equal(git(`(allow file-read* (subpath "${cache}"))`).stderr, "");
+  assert.deepEqual(toolsCache("linux"), []);
 });

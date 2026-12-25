@@ -6159,6 +6159,28 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  it("says from the start that a message was sent by itself, also after a reload", async () => {
+    const running = async (_url, body) => body.recover_only
+      ? { ok: false, status: 409, data: { code: "request_running", recovery_state: "running" } } : new Promise(() => {});
+    const pages = [{ known: true, done: false, last_seq: 0, events: [] }];
+    const { window: w, dom } = bootFollow({ pages });
+    w.streamSSERequest.mockImplementation(running);
+    w.App.followup.markWatchRun = vi.fn();
+    w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_agent_chat" }, { bookmarkId: "b_agent_chat", chatId: CHAT, turnId: TURN,
+      question: "First", consensus: "First answer", executionMode: "agent", currentTurn: { id: TURN, question: "First", status: "completed" }, historyTurns: [], title: "Chat" });
+    const begun = new Date().toISOString(), sent = { once: true, plan: true, checks: true };
+    expect(await w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_agent_chat",
+      turn: { id: "d".repeat(32), question: "Fix the checks", client_request_id: "req-checks", created_at: begun, agent_settings: { watch_run: sent } } })).toBe(true);
+    const said = { agent_settings: { watch_run: sent }, created_at: begun };
+    w.App.agentChat.project(w.App.runRegistry.visible());
+    expect(w.App.followup.markWatchRun.mock.lastCall[1]).toEqual(said);
+    const kept = w.sessionStorage.getItem("agent_pending_runs_owner");
+    dom.window.close();
+    const { window: again, dom: reloaded } = bootFollow({ pages, before: window => window.sessionStorage.setItem("agent_pending_runs_owner", kept) });
+    await vi.waitFor(() => expect(again.App.runRegistry.visible()?.metadata.watchRun).toEqual(said));
+    reloaded.window.close();
+  });
+
   // While the reviewers work, the chat's entry has the answer already and the
   // transcript names the same message as running.
   it("shows a message once whose answer is saved while its reviewers still work", async () => {

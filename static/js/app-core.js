@@ -123,7 +123,9 @@
   }
 
   // Absaetze der Nachricht bleiben stehen (die Blase setzt pre-wrap); nur
-  // Leerzeichenfolgen und mehr als eine Leerzeile werden eingeebnet.
+  // Leerzeichenfolgen und mehr als eine Leerzeile werden eingeebnet. Eine
+  // Einrueckung bleibt: Bearbeiten und Pfeil-hoch holen den Text von hier
+  // zurueck, und eingefuegter Code waere ohne sie ein anderer.
   function normalizeQuestionText(question) {
     // Lines of a file (line-notes.js) keep their indentation.
     const text = String(question || ""), kept = window.App.lineNotes?.span(text);
@@ -134,8 +136,9 @@
   function flattened(text) {
     return text
       .replace(/\r\n?/g, "\n")
-      .replace(/[^\S\n]+/g, " ")
-      .replace(/ ?\n ?/g, "\n")
+      .replace(/[^\S\n]+$/gm, "")
+      .replace(/(^[^\S\n]{2,}|^\t)|[^\S\n]+/gm, (_, indent) => indent || " ")
+      .replace(/^ (?=\S)/gm, "")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
   }

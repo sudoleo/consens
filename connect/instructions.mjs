@@ -72,7 +72,7 @@ function whereOf({ access, helper, project, copy }) {
 const RUNS = {
   "": "You cannot run commands here. Use the file editor for text formats such as SVG, CSV or HTML. Only report a file as created after writing it successfully.",
   contained: "Commands run in a sandbox: they can write only to the working folder and reach only the Python and npm package registries.",
-  project: "Commands run in a sandbox: they can write only to the working folder and reach no address. What needs more, such as git commit or installing packages, is put before the person, who has to allow it and may be away.",
+  project: "Commands run in a sandbox: they can read and write the working folder and reach no address. Reading the repository (git status, diff, log), tests and scripts work there and run at once. The repository itself (`.git`) can only be read there, so git add, commit, switch, merge and push always fail in it, as does everything that needs the network. Only such a command needs `dangerouslyDisableSandbox`, and it needs it from the first try on: the app then puts it before the person, who has to allow it and may be away. The person knows nothing of a sandbox.",
   asks: "Every command is put before the person, who has to allow it and may be away. So use as few as possible, one clear command at a time, and never chain unrelated things together.",
   free: "",
 };

@@ -484,3 +484,32 @@ def test_folders_stand_before_the_computer_answers_and_go_with_it(browser, phase
         expect(page.locator(".chat-projects-heading")).to_have_count(0)
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK], ids=suffix)
+@pytest.mark.parametrize("opened", [True, False], ids=["neben-der-leiste", "ohne-leiste"])
+def test_what_scrolls_away_fades_below_the_folder(browser, phase4_server, view, opened):
+    """The folder stands over the thread's right end: words end below it, and never behind it."""
+    desk = Desk()
+    desk.turns[desk.rows[0]["id"]][1]["consensus"] = "\n\n".join("Das Impressum nennt jetzt Anschrift, Telefon und die verantwortliche Person, und jede Zeile reicht bis an den Rand." for _ in range(30))
+    context, page = begin(browser, phase4_server, view, desk)
+    try:
+        if opened:
+            open_panel(page)
+        folder, edge, words = page.locator(".app-top-actions > .composer-access"), page.locator(".app-mobile-header-edge"), page.locator("#agentAnswerBody")
+        expect(folder).to_contain_text("website")
+        page.evaluate("() => window.scrollTo(0, 0)")
+        expect(edge).to_have_css("opacity", "0")
+        place = folder.bounding_box()
+        page.evaluate("() => window.scrollTo(0, document.querySelector('#agentAnswerBody').getBoundingClientRect().top + scrollY + 200)")
+        expect(edge).to_have_css("opacity", "1")
+        over, under = edge.bounding_box(), words.bounding_box()
+        assert folder.bounding_box() == place
+        assert over["x"] <= under["x"] and over["x"] + over["width"] >= under["x"] + under["width"]
+        # Solid down to 46 px (layout.css), which is where the button ends.
+        assert over["y"] == 0 and place["y"] + place["height"] <= 48
+        shot(page, f"ordner-beim-scrollen-{'leiste' if opened else 'breit'}-{suffix(view)}")
+        folder.click()
+        expect(folder).to_have_attribute("aria-expanded", "true")
+    finally:
+        context.close()

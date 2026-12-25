@@ -1260,7 +1260,8 @@ Programm ohne Rechte, denselben Marken und derselben [Stelle vor jeder Anfrage](
 Ein Schalter am Pull Request, ab Werk aus: Schlagen dessen Checks fehl, schickt der Rechner dem Chat, in
 dem er eingeschaltet wurde, dieselbe Nachricht, die der Knopf „Von der KI beheben lassen“ schickt
 (`connect/check_fixer.mjs`, auf der Seite `connect-fix.js`). Sie steht im Chat wie jede andere, mit
-„Von selbst gesendet“ darüber, denn `agent_settings.fixing` = `{number, tried}`. Das Einschalten ist
+„Von selbst gesendet“ darüber, auch solange die Antwort noch läuft oder auf eine Freigabe wartet, denn
+`agent_settings.fixing` = `{number, tried}`. Das Einschalten ist
 der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
 
 - `POST /agent/chats/{chat}/git/checks {repository, on, number, words, timezone, check?}`, mit
@@ -2336,6 +2337,28 @@ Code gelten dieselben Namen in jeder Tiefe (die `Edit`-Regeln in `claudeSettings
 `contained.mjs`. Ein Befehl außerhalb der Sandbox fragt jedes Mal. Eine Datei mit einem zweiten Namen
 (Hardlink) kann zugleich anderswo liegen: Die Dateiwerkzeuge schreiben sie nicht, und ein Befehl,
 der sie nur liest, fragt trotzdem, wo Befehle fragen.
+
+**Was ein Befehl hinter der Sperre außerhalb des Ordners liest** (Claude Code auf Mac und Linux):
+der Benutzerordner ist zu, drei Dinge darin sind es nicht, und keines davon lässt sich beschreiben.
+- Die Programme, mit denen Projekte arbeiten (`connect/toolchains.mjs`): nvm, Volta, pyenv, uv und
+  Installationen von Hand legen `node` und seinesgleichen in den Benutzerordner. Ohne sie liefe kein
+  Test eines Projekts, oder jeder müsste mit einer Rückfrage aus der Sperre heraus. Frei sind für
+  bekannte Namen aus dem `PATH` der Link und die eine Installation dahinter, nie `~/.local`,
+  `~/Library` oder `~/.cargo` im Ganzen, denn daneben liegen Anmeldungen. Führt der Weg durch einen
+  Ordner, in dem ein Chat arbeiten darf, gilt er nicht: Eine Antwort könnte sonst mit einem Link
+  bestimmen, was die nächste liest.
+- Git aus dem Benutzerkonto (`gitIdentity`): Name, E-Mail und die Liste dessen, was der Nutzer nirgends
+  committet (`core.excludesFile` oder `~/.config/git/ignore`), als eigene Abschrift. Der Rest von
+  `~/.gitconfig` bleibt draußen, dort können Programme stehen.
+- Auf dem Mac die Notiz, welches Programm hinter `/usr/bin/git` steht (`toolsCache`). Ohne sie sucht
+  jeder Git-Befehl eine halbe Sekunde und meldet zwei Fehler.
+
+Dass npm bei jedem Befehl nach einer neuen Fassung von sich sucht, ist dort aus (`accessEnv`), sonst käme zu
+jedem `npm test` eine Rückfrage nach `registry.npmjs.org`.
+
+Claude weiß aus seiner Anweisung (`RUNS.project` in `connect/instructions.mjs`), dass Lesen, Tests und
+Skripte in der Sperre laufen und dass Schreiben am Repository und alles mit Netz die Freigabe von
+Anfang an braucht. Sonst scheitert jeder Commit einmal an `.git/index.lock`, bevor die Frage kommt.
 
 **Anhänge** legt das Programm auf `folder` und `all` mit Ordner nicht ins Projekt, sondern in den
 eigenen Ordner des Chats unter `~/consens`. Den darf die Antwort lesen, auch mit Befehlen, und

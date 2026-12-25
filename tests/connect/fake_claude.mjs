@@ -42,7 +42,7 @@ const RECORDED = {
     result("t1", "Task #1 created successfully: Write tests", { task: { id: "1", subject: "Write tests" } }), result("t2", "Task #2 created successfully: Docs", { task: { id: "2", subject: "Docs" } }),
     ...call("t3", "TaskUpdate", { taskId: "1", status: "in_progress" }), result("t3", "Updated task #1 status", { success: true, taskId: "1", updatedFields: ["status"] }), good()],
   goes_on: [request, ...call("t4", "TaskUpdate", { taskId: "1", status: "completed" }), result("t4", "Updated task #1 status", { success: true, taskId: "1" }), ...words("Done."), good()],
-  tomorrow: [request, { type: "telepathy", secret: "blue" }, { type: "telepathy", secret: "red" }, { type: "system", subtype: "mind_reading", secret: "blue" }, { type: "bad name with blue" }, ...words("hello"), good({ a_new_field: { deep: true } })],
+  tomorrow: [request, { type: "system", subtype: "vcs_state_changed" }, { type: "system", subtype: "code_change_published" }, { type: "telepathy", secret: "blue" }, { type: "telepathy", secret: "red" }, { type: "system", subtype: "mind_reading", secret: "blue" }, { type: "bad name with blue" }, ...words("hello"), good({ a_new_field: { deep: true } })],
   silence: [request],
 };
 

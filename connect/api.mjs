@@ -244,7 +244,9 @@ export class Api {
       running: running ? {
         id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position, created_at: running.created_at,
         attachments: publicTurn(running).attachments || [],
-        agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids, project: running.agent_settings.project, ...(running.agent_settings.several ? { several: running.agent_settings.several } : {}) },
+        agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids, project: running.agent_settings.project, ...(running.agent_settings.several ? { several: running.agent_settings.several } : {}),
+          // Who opens the chat meanwhile reads that nobody typed this message.
+          ...(running.agent_settings.planned ? { planned: running.agent_settings.planned } : {}), ...(running.agent_settings.fixing ? { fixing: running.agent_settings.fixing } : {}) },
         ...(running.asked_by ? { asked_by: running.asked_by } : {}), hold: this.runs.running.get(id)?.holds?.hold || null,
       } : null,
       ...(this.shortening.at(id) ? { shortening: this.shortening.at(id) } : {}),
