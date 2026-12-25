@@ -143,6 +143,8 @@ html.has-tasks .sidebar-tasks { display: block; }
   .tasks-open { grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 11px; padding-inline: 10px; }
   .tasks-mark { display: none; }
   .tasks-time { min-width: 0; }
+  /* What a task waits for is longer than a phone is wide. */
+  .tasks-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 }
 /* Without a pointer that hovers a finger stops a task in its chat. */
 @media (hover: none) { .tasks-stop:not(:focus-visible) { display: none; } }

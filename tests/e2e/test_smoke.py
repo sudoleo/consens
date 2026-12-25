@@ -226,6 +226,7 @@ def test_question_input_grows_and_caps_on_desktop_and_mobile(app_page):
     assert desktop["overflowY"] == "auto"
 
     # No slivers of the following line peek out above the tools.
+    wide = app_page.viewport_size
     for width, height, lines in [(320, 568, 3), (375, 667, 4), (390, 844, 5)]:
         app_page.set_viewport_size({"width": width, "height": height})
         _settle_field(app_page)
@@ -239,6 +240,8 @@ def test_question_input_grows_and_caps_on_desktop_and_mobile(app_page):
         assert mobile["textHeight"] == round(lines * mobile["lineHeight"])
         assert mobile["overflowY"] == "auto"
 
+    # An empty field is lower on a narrow page than on the one it was measured on.
+    app_page.set_viewport_size(wide)
     input_box.fill("")
     _wait_for_composer_width(app_page)
     _settle_field(app_page)
