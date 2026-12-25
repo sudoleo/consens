@@ -690,5 +690,15 @@
   "{provider} stopped in the middle. “Continue” picks up from there.": "{provider} hat mittendrin abgebrochen. Mit „Weitermachen“ geht es dort weiter.",
   "{provider} stopped in the middle.": "{provider} hat mittendrin abgebrochen.",
   "This model needs a newer Claude Code": "Dieses Modell braucht ein neueres Claude Code",
-  "The answer got too long": "Die Antwort wurde zu lang"
+  "The answer got too long": "Die Antwort wurde zu lang",
+  "Needs a login": "Braucht eine Anmeldung",
+  "Needs a login for {provider}": "Braucht eine Anmeldung für {provider}",
+  "{tool} needs a login": "{tool} braucht eine Anmeldung",
+  "{tool} needs a login.": "{tool} braucht eine Anmeldung.",
+  "Opening the browser on {computer}…": "Browser auf {computer} wird geöffnet…",
+  "Continue in the browser on {computer}.": "Mach im Browser auf {computer} weiter.",
+  "The login didn’t work. Try again.": "Die Anmeldung hat nicht geklappt. Versuch es noch einmal.",
+  "The login to {tool} didn’t work.": "Die Anmeldung bei {tool} hat nicht geklappt.",
+  "You’re logged in to {tool}. Your next message can use it.": "Du bist bei {tool} angemeldet. Ab deiner nächsten Nachricht lässt es sich nutzen.",
+  "Logged in": "Angemeldet"
 }

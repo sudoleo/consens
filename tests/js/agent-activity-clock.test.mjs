@@ -486,4 +486,19 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     expect(activity.savedDuration({ ...turn, agent_answer_fixed_at: undefined })).toBe(32500);
     app.dom.window.close();
   });
+
+  it("an answer the provider ended itself has not failed, live and after a reload", () => {
+    const { app, host, activity } = boot();
+    const turn = (code, seconds) => ({ status: "failed", consensus: "Half of it", created_at: "2026-11-13T17:00:00.000Z", completed_at: new Date(Date.parse("2026-11-13T17:00:00.000Z") + seconds * 1000).toISOString(),
+      agent_failure: { code }, agent_activity: [{ kind: "status", id: "end", status: "failed" }] });
+    for (const code of ["cut_short", "declined"]) {
+      expect(activity.endOf(turn(code, 12))).toBe("ended");
+      activity.renderTurn(host, turn(code, 12));
+      expect(head(host)).toBe("Ended after 12s");
+      activity.renderTurn(host, turn(code, 0));
+      expect(head(host)).toBe("Ended");
+    }
+    expect(activity.endOf(turn("provider_error", 12))).toBe("failed");
+    app.dom.window.close();
+  });
 });

@@ -3,7 +3,7 @@
   "use strict";
   const App = window.App = window.App || {};
   // The glossary's words for a run (App.words).
-  const statuses = { failed: "Failed", cancelled: "Stopped", canceled: "Stopped" };
+  const statuses = { failed: "Failed", ended: "Ended", cancelled: "Stopped", canceled: "Stopped" };
   // One table per tool: noun (history/failure rows), running and completed copy.
   // Unknown future tools fall back to a neutral label instead of a raw name.
   const tools = {
@@ -195,10 +195,10 @@
   function waitingForHelpers(count) {
     return count > 1 ? App.t('Waiting for {count} helpers…', { count }) : 'Waiting for a helper…';
   }
-  // "Used docs · search"; without a tool the server itself did not start.
+  // "Used docs · search"; without a tool the server itself did not start, or lets nobody in yet.
   function ownToolSummary(item) {
     if (!item.server) return null;
-    if (!item.tool) return item.status === 'failed' ? App.t('{tool} didn’t start', { tool: item.server }) : null;
+    if (!item.tool) return item.status === 'failed' ? App.t(item.login ? '{tool} needs a login' : '{tool} didn’t start', { tool: item.server }) : null;
     const tool = `${item.server} · ${item.tool}`;
     return { running: App.t('Using {tool}…', { tool }), succeeded: App.t('Used {tool}', { tool }), failed: App.t('Couldn’t use {tool}', { tool }) }[item.status] || null;
   }
@@ -291,7 +291,7 @@
   // (the page translates it on its own; tests/test_i18n.py reads this list):
   // a word without German of its own stands in English before "0 Sek.".
   const HEAD_VERBS = Object.freeze({ working: 'Working for', reviewing: 'Reviewing',
-    paused: 'Paused', asking: 'Waiting for you', succeeded: 'Thought for', failed: 'Failed after',
+    paused: 'Paused', asking: 'Waiting for you', succeeded: 'Thought for', failed: 'Failed after', ended: 'Ended after',
     cancelled: 'Stopped after', ready: 'Answer in', readyUntimed: 'Answer ready', queued: 'In line' });
   const nativeChat = () => document.documentElement.classList.contains('native-chat');
   const wide = window.matchMedia?.('(min-width: 641px)');
@@ -307,6 +307,7 @@
     if (wide?.matches && !now && !ready && !statuses[status] && ms < 1000) {
       return { verb: 'Activity', gap: '', time: '' };
     }
+    if (status === 'ended' && !now && !ready && ms < 1000) return { verb: statuses.ended, gap: '', time: '' };
     if (nativeChat() || liveVerb) {
       if (ready && !now && ms < 1000) return { verb: HEAD_VERBS.readyUntimed, gap: '', time: '' };
       if (!ready) {
@@ -320,7 +321,7 @@
     if (!Number.isFinite(ms)) return { verb: now ? PHASE_WORDS[now] : statuses[status] || 'Activity', gap: '', time: '' };
     const time = durationText(ms);
     if (now) return { verb: HEAD_VERBS[now], gap: now === 'working' ? ' ' : ' · ', time };
-    const settled = status === 'failed' ? 'failed' : statuses[status] === statuses.cancelled ? 'cancelled'
+    const settled = status === 'failed' || status === 'ended' ? status : statuses[status] === statuses.cancelled ? 'cancelled'
       : ready ? 'ready' : 'succeeded';
     return { verb: HEAD_VERBS[settled], gap: ' ', time };
   }
@@ -3230,9 +3231,12 @@
     return Boolean(App.planOffer?.spent(failure?.code || failure?.error_code))
       && (events || []).every(item => ["usage", "status"].includes(item?.kind));
   }
+  // The provider stopped there itself, and the card says why (connect.js): nothing broke.
+  const ENDED = new Set(["cut_short", "declined"]);
   // How a saved turn ended, the same on the page that saw it end and after a reload.
   function endOf(turn) {
     const terminal = (turn?.agent_activity || []).findLast(item => item.kind === "status" && ["succeeded", "failed", "cancelled", "canceled"].includes(item.status));
+    if (turn?.status === "failed" && ENDED.has(turn.agent_failure?.code || turn.error_code)) return "ended";
     return turn?.error_code === "cancelled" ? "cancelled" : terminal?.status || (turn?.status === "failed" ? "failed" : "succeeded");
   }
   function renderTurn(host, turn, options = {}) {
