@@ -27,7 +27,7 @@ test("the end of an answer and a failure are told with the chat's id and one wor
   assert.deepEqual(news(server), [{ chat, kind: "done" }, { chat, kind: "failed" }]);
 });
 
-test("a question is told once, a yes and a Stop are no news", async (t) => {
+test("a question is told once, and that it is answered; a Stop is no news", async (t) => {
   const { server } = await setup(t);
   const chat = await newChat(server);
   const body = question(chat, "choose");
@@ -37,8 +37,8 @@ test("a question is told once, a yes and a Stop are no news", async (t) => {
   const address = `/agent/chats/${chat}/requests/${body.client_request_id}`;
   await server.ask("POST", `${address}/hold`, { id: hold.id, action: "choose", choice: 0 });
   await answer.finish();
-  await until(() => news(server).length === 2);
-  assert.deepEqual(news(server), [{ chat, kind: "waiting" }, { chat, kind: "done" }]);
+  await until(() => news(server).length === 3);
+  assert.deepEqual(news(server), [{ chat, kind: "waiting" }, { chat, kind: "over" }, { chat, kind: "done" }]);
 
   const second = question(chat, "hush");
   const stopped = server.request("POST", "/agent", second);
@@ -46,7 +46,7 @@ test("a question is told once, a yes and a Stop are no news", async (t) => {
   assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${second.client_request_id}/stop`, {})).status, 200);
   await stopped.finish();
   await sleep(50);
-  assert.equal(news(server).length, 2);
+  assert.equal(news(server).length, 3);
 });
 
 test("helpers say nothing of their own, but a question of theirs is one of the chat's", async (t) => {
@@ -59,8 +59,8 @@ test("helpers say nothing of their own, but a question of theirs is one of the c
   const run = app.runs.running.get(helper.id);
   assert.equal((await server.ask("POST", `/agent/chats/${helper.id}/requests/${run.request}/hold`, { id: run.holds.hold.id, action: "choose", choice: 0 })).status, 200);
   await answer.finish();
-  await until(() => news(server).length === 2);
-  assert.deepEqual(news(server)[1], { chat, kind: "done" });
+  await until(() => news(server).length === 3);
+  assert.deepEqual(news(server).slice(1), [{ chat, kind: "over" }, { chat, kind: "done" }]);
 });
 
 test("temporary chats and quick answers are not told", async (t) => {

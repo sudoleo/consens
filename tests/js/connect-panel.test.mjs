@@ -105,6 +105,23 @@ describe("App.connectPanel", () => {
     expect(words()).toEqual(["Mac", "Projekte/website", "Open in Finder", "main"]);
   });
 
+  it("hears how the project stands in Git only from a program that can say it", async () => {
+    const { follow, button, window, words } = boot();
+    const git = window.App.connectGit = { follow: vi.fn(), rows: () => ({ waits: [], work: [{ key: "git:", glyph: "branch", own: true, words: "feat/vat", tail: "", run: vi.fn() }] }) };
+    window.App.later = { load: vi.fn(async () => true) };
+    const { devices } = window.App.connect;
+    follow();
+    await settle();
+    expect(window.App.later.load).not.toHaveBeenCalled();
+    window.App.connect.devices = () => devices().map((device) => ({ ...device, git: true }));
+    follow({ running: true });
+    follow({ running: false });
+    await settle();
+    expect(git.follow).toHaveBeenLastCalledWith(expect.objectContaining({ chat: CHAT }), { fresh: true });
+    button.click();
+    expect(words()).toEqual(["Mac", "Projekte/website", "Open in Finder", "feat/vat"]);
+  });
+
   it("opens the folder with a signature, and only where the computer still has it", async () => {
     const { follow, state, button, document, window } = boot();
     follow();

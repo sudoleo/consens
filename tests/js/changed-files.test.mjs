@@ -122,6 +122,46 @@ describe('the way back', () => {
   });
 });
 
+describe('files nobody asked for', () => {
+  it('are one line that opens the list, and stay as the user left them', () => {
+    const { d, box, draw } = boot({ files: [file('a.py', { undo: true }), file('b.py', { undo: true })], undo: vi.fn(), quiet: true });
+    const toggle = () => box().querySelector('.changed-files-title > button');
+    expect([box().textContent, toggle().getAttribute('aria-expanded'), box().querySelectorAll('button').length]).toEqual(['2 files changed', 'false', 1]);
+    toggle().click();
+    expect([box().querySelectorAll('.changed-files-item').length, toggle().getAttribute('aria-expanded'), d.activeElement === toggle()]).toEqual([2, 'true', true]);
+    expect(box().querySelector('.changed-files-turn').textContent).toBe('Take back');
+    draw({ files: [file('a.py')] });
+    expect([toggle().textContent, box().querySelectorAll('.changed-files-item').length]).toEqual(['1 file changed', 1]);
+    toggle().click();
+    expect(box().querySelector('.changed-files-item')).toBe(null);
+    draw({ files: [] });
+    expect(box()).toBe(null);
+  });
+});
+
+describe('what the click had to say', () => {
+  async function said(bottom, field = null) {
+    const { d, box } = boot({ files: [file('a.js', { undo: true })], undo: async () => ({ said: 'Not reachable' }) });
+    const w = ctx.window, toast = w.App.toast = vi.fn();
+    if (field) d.body.insertAdjacentHTML('beforeend', '<div class="input-section"></div>');
+    w.Element.prototype.getBoundingClientRect = function () { return this.matches('.input-section') ? { top: field, height: 90 } : { bottom, height: 20 }; };
+    box().querySelector('.changed-files-turn').click();
+    await settle();
+    return { toast, note: box().querySelector('.changed-files-said') };
+  }
+
+  it('stands at the end of the list where it can be read', async () => {
+    const { toast, note } = await said(300, 400);
+    expect([toast.mock.calls.length, note.textContent, note.getAttribute('role')]).toEqual([0, 'Not reachable', 'status']);
+  });
+
+  it.each([['behind the field', 420, 400], ['below the edge', 5000, null]])('is said above the field when the end is %s', async (_, bottom, field) => {
+    const { toast, note } = await said(bottom, field);
+    expect(toast).toHaveBeenCalledWith({ message: 'Not reachable', key: 'changed-files' });
+    expect([note.textContent, note.getAttribute('role')]).toEqual(['Not reachable', null]);
+  });
+});
+
 describe('new files the answer shows itself', () => {
   const made = (path, more) => file(path, { kind: 'added', removed: 0, ...more });
   const there = () => true;

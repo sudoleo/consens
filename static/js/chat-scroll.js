@@ -188,13 +188,23 @@
     return Boolean(field?.matches("textarea, input, [contenteditable='true']"))
       && Boolean(container()?.contains(field)) && !button.parentElement.contains(field);
   }
+  // A message that failed says under it what can be done now. On a small phone
+  // that stands under the field and still is not far enough away for the button.
+  const STEPS = ":is(#agentPlanCard, #agentReviewNotice):not([hidden]) button";
+  function coversStep() {
+    const edge = button.parentElement.getBoundingClientRect().top;
+    return [...document.querySelectorAll(STEPS)].some(step => step.getClientRects().length && step.getBoundingClientRect().bottom > edge);
+  }
+  function showFrom(distance) {
+    return distance > 0 && distance <= SHOW_FAR && coversStep() ? 0 : SHOW_FAR;
+  }
   function syncButton() {
     if (button) {
-      const distance = distanceToEnd(), away = distance > NEAR_END && (crowded() || writing());
-      if (distance <= SHOW_FAR || away) {
+      const distance = distanceToEnd(), away = distance > NEAR_END && (crowded() || writing()), far = showFrom(distance);
+      if (distance <= far || away) {
         if (showTimer) window.clearTimeout(showTimer);
         showTimer = 0;
-        if (!button.hidden && (distance <= NEAR_END || away)) {
+        if (!button.hidden && (distance <= Math.min(far, NEAR_END) || away)) {
           App.motion?.hold?.(button);
           button.hidden = true;
           App.nativeChat?.sync();
@@ -204,7 +214,8 @@
         // needs a fresh measurement, not every frame of a half-second.
         showTimer = window.setTimeout(() => {
           showTimer = 0;
-          if (distanceToEnd() > SHOW_FAR && !crowded() && !writing()) {
+          const distance = distanceToEnd();
+          if (distance > showFrom(distance) && !crowded() && !writing()) {
             App.motion?.resume?.(button);
             button.hidden = false;
             App.nativeChat?.sync();

@@ -70,5 +70,10 @@
   "This page doesn’t allow pointing": "Auf dieser Seite geht das Zeigen nicht",
   "Tap a part of the page.": "Tippe auf eine Stelle der Seite.",
   "Click a part of the page.": "Klicke auf eine Stelle der Seite.",
-  "Resize the view": "Breite der Ansicht ändern"
+  "Resize the view": "Breite der Ansicht ändern",
+  "This project’s instructions reach chats on {computer} once consens is up to date there.": "Die Anweisungen dieses Projekts gelten für Chats auf {computer}, sobald consens dort aktuell ist.",
+  "Send the instructions of “{name}” along?": "Anweisungen von „{name}“ mitschicken?",
+  "This chat can work on your computer. Its AI follows what is written here.": "Dieser Chat kann auf deinem Computer arbeiten. Die KI richtet sich nach diesem Text.",
+  "Send along": "Mitschicken",
+  "Leave out": "Weglassen"
 }

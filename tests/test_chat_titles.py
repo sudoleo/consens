@@ -1,6 +1,8 @@
 import json
+import time
 from unittest.mock import patch
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -306,3 +308,21 @@ def test_the_chat_gets_the_generated_name_only_while_the_bookmark_still_carries_
         bookmark_ref.data.update({"title": "Heat pump", "title_source": "generated"})
         assert bookmarks_router._name_chat_as_generated("uid-1", chat_id, bookmark_ref, "Heat pump") is True
     assert store.ref.updates == [{"title": "Heat pump"}]
+
+
+@pytest.mark.parametrize("raw, clean", [
+    ('  "Heat pump – 1978 house."  ', "Heat pump – 1978 house"),
+    ("**Heat: pump?!**", "Heat: pump"),
+    ("- « Heat pump » …", "Heat pump » …"),
+    (".5 mg of iron", ".5 mg of iron"),
+    ('"\'…', "…"), ("...", ""), ("", ""),
+])
+def test_a_title_loses_its_edges(raw, clean):
+    assert chat_titles.clean_title(raw) == clean
+
+
+@pytest.mark.parametrize("filler", [" x\" ", ". ", "... ", "\" "])
+def test_a_title_of_thousands_of_marks_is_cleaned_at_once(filler):
+    started = time.perf_counter()
+    chat_titles.clean_title("a" + filler * 12_000 + "a")
+    assert time.perf_counter() - started < 0.5

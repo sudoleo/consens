@@ -37,6 +37,9 @@ export const FAILURES = {
   disk_full: "There is no space left on this computer.",
   review_unreadable: "The review could not be read.",
   allowance_reached: "The person's daily allowance at consens is used up.",
+  program_outdated: "This model needs a newer version of the provider's program.",
+  declined: "The provider's safeguards stopped this answer.",
+  cut_short: "The answer became too long and was cut off.",
   not_allowed: "The person did not name this model with @ in this message.",
 };
 
@@ -74,6 +77,18 @@ export function reasoningSections(text) {
   }
   return sections;
 }
+
+/** A model's name out of what its provider calls it: "claude-opus-5-5" and "gpt-6-luna". */
+export function modelName(id) {
+  const [family, ...parts] = String(id || "").replace(/\[1m\]$/i, "").slice(0, 60).split("-");
+  const words = parts.filter((part) => !/^\d{6,}$/.test(part));
+  if (!family) return "";
+  if (family !== "claude") return [`${family.length > 3 ? capital(family) : family.toUpperCase()}${/^\d/.test(words[0] || "") ? `-${words.shift()}` : ""}`, ...words.map(capital)].join(" ");
+  const version = words.filter((part) => /^\d+$/.test(part)).join(".");
+  return ["Claude", ...words.filter((part) => !/^\d+$/.test(part)).map(capital), ...(version ? [version] : [])].join(" ");
+}
+
+const capital = (word) => word.slice(0, 1).toUpperCase() + word.slice(1);
 
 export const TOOLS = {
   command: "vm_exec", read: "vm_read_file", write: "vm_write_file", edit: "vm_edit_file", view: "vm_view_image",
@@ -121,8 +136,8 @@ export class Writer {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    // Helpers and running projects are reached only through their entry, and what the person wrote or helpers told each other is never lost. All are few.
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.from_user) saved.push({ ...event });
+    // Helpers and running projects are reached only through their entry, the plan on the page is its newest one, and what the person wrote or helpers told each other is never lost. All are few.
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.from_user) saved.push({ ...event });
     this.record("activity", { type: "activity", ...event });
   }
 
@@ -160,6 +175,7 @@ export class Writer {
     else if (event.k === "reasoning") this.reasoning(event);
     else if (event.k === "tool") this.tool(event);
     else if (event.k === "drafting") this.drafting(event);
+    else if (event.k === "printed") this.printed(event);
     else if (event.k === "thinking") this.thinks();
     else if (event.k === "unstarted") event.names.forEach((server) => this.unstarted(server));
     else if (event.k === "note") {
@@ -167,6 +183,9 @@ export class Writer {
       this.acted = true;
     } else if (event.k === "hint") this.activity(this.id, `findings-${event.id}`, "progress", { text: event.text });
     else if (event.k === "compact") this.status("compact", { status: event.state });
+    else if (event.k === "retry") this.status("retry", { status: event.state === "waiting" ? "retrying" : "working" });
+    else if (event.k === "plan") this.plan(event.items);
+    else if (event.k === "rerouted") this.rerouted(event);
     else if (event.k === "usage") this.usage(event);
   }
 
@@ -240,6 +259,14 @@ export class Writer {
     });
   }
 
+  /** The last lines of a command that still runs (printed.mjs). Live only: its end brings them for the turn. */
+  printed({ id, text, cut }) {
+    const place = this.tools.get(id);
+    if (!place) return;
+    place.printed = true;
+    this.record("activity", { type: "activity", version: 1, step_id: place.step, kind: "tool", id: `${place.step}/tool`, name: TOOLS.command, status: "running", output: text, output_truncated: cut }, place.step);
+  }
+
   tool(tool) {
     // The end of a command that went on behind the answer (behind.mjs) is no step of its own.
     const later = tool.behind === false;
@@ -252,9 +279,30 @@ export class Writer {
     if (!later) this.acted = true;
     this.activity(place.step, "tool", "tool", {
       name: TOOLS[tool.name] || "other", status: tool.state, started_at: new Date(place.at).toISOString(), ...toolFields(tool),
+      ...(place.printed && tool.state !== "running" ? { output: tool.output || "", output_truncated: false } : {}),
       ...(tool.behind === undefined ? {} : { behind: tool.behind }),
       ...(tool.state === "running" ? {} : { duration_ms: this.clock() - place.at }),
     });
+  }
+
+  /** Every state of the list is an entry of its own, as with consens' agent, and the page shows the newest (docs/connect.md). */
+  plan(items) {
+    const said = JSON.stringify(items);
+    // Nothing on the page needs to go where there was no list.
+    if ((!items.length && !this.planned) || said === this.planned) return;
+    this.planned = said;
+    this.closeThought();
+    this.acted = true;
+    this.lists = (this.lists || 0) + 1;
+    this.activity(`${this.id}:plan-${this.lists}`, "tool", "tool", { name: "update_plan", status: "succeeded", started_at: new Date(this.clock()).toISOString(), duration_ms: 0, items });
+  }
+
+  /** The provider took another model than the person chose, and that must not happen unsaid. */
+  rerouted({ from, to, why }) {
+    if (!to || to === from) return;
+    const first = this.turn.agent_settings.rerouted?.from || modelName(from) || this.turn.agent_settings.label;
+    this.turn.agent_settings.rerouted = { from: first, to: modelName(to), why };
+    this.status("rerouted", { status: "working", settings: this.turn.agent_settings, clear_response: false });
   }
 
   /** One of the person's servers did not start: the answer goes on without its tools. */
@@ -314,6 +362,13 @@ export class Writer {
     this.activity(place.step, "tool", "tool", {
       name: "update_memory", status, started_at: new Date(place.at).toISOString(), ...(code ? { outcome: "failed", code } : {}), ...(status === "running" ? {} : { duration_ms: this.clock() - place.at }),
     });
+  }
+
+  /** A schedule stands in the turn for the person to confirm (planned_tool.mjs). */
+  prepared() {
+    this.closeThought();
+    this.acted = true;
+    this.activity("schedule", "tool", "tool", { name: "prepare_schedule", status: "succeeded" });
   }
 
   /** What the answer waits for, and later how that ended (holds.mjs). */

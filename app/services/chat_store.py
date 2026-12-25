@@ -569,6 +569,15 @@ def model_answer_metadata(data: object) -> dict | None:
     return result
 
 
+def replaceable(turn: dict) -> bool:
+    """A failed Agent message with nothing to keep: no answer, no work of its
+    own and nothing the user wrote into it meanwhile. Asked again, the new
+    message stands in its place (create_turn ``replaces``)."""
+    return (turn.get("execution_mode") == "agent" and turn.get("status") == TURN_STATUS_FAILED
+            and not str(turn.get("assistant_response") or turn.get("consensus") or "").strip()
+            and not turn.get("agent_work_record") and not turn.get("agent_user_notes") and not turn.get("made_images"))
+
+
 def turn_detail(turn_id: object, data: object, model_answers: dict[str, dict]) -> dict:
     source = data if isinstance(data, dict) else {}
     if source.get("execution_mode") == "agent" and "assistant_response" in source:
@@ -613,6 +622,12 @@ def turn_detail(turn_id: object, data: object, model_answers: dict[str, dict]) -
             result["agent_wait_seconds"] = round(waited, 1)
         if source.get("made_images"):
             result["made_images"] = source["made_images"]
+        if replaceable(source):
+            result["replaceable"] = True
+        # The files it changed in the workspace (agent_changes.py), under the
+        # name an answer of the user's own plan has for them.
+        if isinstance(source.get("agent_changes"), dict):
+            result["changes"] = source["agent_changes"]
     if "consensus" in source:
         if source.get("execution_mode") != "agent":
             result["consensus"] = _bounded_text(
@@ -951,6 +966,7 @@ class ChatStore:
         app_context: str | None = None,
         sweep: bool = True,
         read_back: bool = True,
+        replaces: str | None = None,
     ) -> dict:
         """``app_context``: the app's context block an Agent question is sent
         with (agent_runs.with_app_context). Stored on the turn, never in its
@@ -959,7 +975,11 @@ class ChatStore:
         sweep_abandoned_turns itself (the Agent route, beside its other reads).
         ``read_back=False``: the turn as written instead of read back, one
         round trip less before an Agent message's first request; the commit's
-        moment stands in for the server's timestamps, a moment off."""
+        moment stands in for the server's timestamps, a moment off.
+        ``replaces``: the failed message this one asks again. While it is the
+        chat's newest and ``replaceable``, it leaves the chat for this one
+        (_list_turn_snapshots); its document stays for the accounting. The
+        returned turn names it as ``replaced``."""
         question = normalize_question(question)
         if app_context is not None and (not isinstance(app_context, str) or len(app_context) > MAX_APP_CONTEXT_CHARS):
             raise ValueError("app_context must be a short string")
@@ -1027,6 +1047,12 @@ class ChatStore:
                     f"At most {MAX_TURNS_PER_CHAT} turns per chat",
                     error_code="turn_limit_reached",
                 )
+            failed_ref = None
+            if replaces and execution_mode == "agent" and chat_data.get("agent_turn_id") == replaces:
+                failed_ref = chat_ref.collection("turns").document(replaces)
+                failed = failed_ref.get(transaction=transaction)
+                if not failed.exists or not replaceable(failed.to_dict() or {}):
+                    failed_ref = None
             turn_document = {
                 "schema_version": TURN_SCHEMA_VERSION,
                 "position": position,
@@ -1073,6 +1099,9 @@ class ChatStore:
 
             transaction.set(turn_ref, turn_document)
             transaction.update(chat_ref, chat_updates)
+            if failed_ref is not None:
+                transaction.update(failed_ref, {"replaced_by": turn_id})
+                chat_data = {**chat_data, "replaced_turn_id": replaces}
             if chat_data.get("temporary") is True:
                 # A temporary chat in use lives on from its latest message.
                 self._expire_later(transaction, uid, chat_id)
@@ -1092,6 +1121,8 @@ class ChatStore:
             # Whether the chat holds Google data, as this transaction saw it:
             # the Agent route's own read came before (routers/agent.py).
             turn["chat_google_data"] = bool(chat_data.get("google_data"))
+            if chat_data.get("replaced_turn_id"):
+                turn["replaced"] = chat_data["replaced_turn_id"]
             # The chat's newest corrected answer as this transaction saw it
             # (agent_review_feedback): the history read before may predate it.
             if chat_data.get("agent_answer_corrected"):
@@ -1259,7 +1290,9 @@ class ChatStore:
         turns: an Agent turn keeps its activity next to its answer, up to
         about a megabyte. ``checked``: the caller saw the chat live itself.
         ``after``: only the turns past this position. ``newest``: from the
-        chat's end; a cursor goes on in the direction it is given back in."""
+        chat's end; a cursor goes on in the direction it is given back in.
+        A failed message that was asked again (create_turn ``replaces``) is
+        no part of the chat any more; ``replaced`` counts those left out."""
         chat_ref = self._chat_ref(uid, chat_id)
         if not checked and not _is_live_chat(chat_ref.get()):
             raise ChatNotFound("Chat not found")
@@ -1279,7 +1312,7 @@ class ChatStore:
                 FieldPath.document_id(): cursor_id,
             })
         if fields:
-            query = query.select(sorted({"position", *fields}))
+            query = query.select(sorted({"position", "replaced_by", *fields}))
         snapshots = list(query.limit(limit + 1).stream())
         has_more = len(snapshots) > limit
         page = snapshots[:limit]
@@ -1293,8 +1326,10 @@ class ChatStore:
             )
         if newest:
             page.reverse()
+        shown = [snapshot for snapshot in page if not (snapshot.to_dict() or {}).get("replaced_by")]
         return {
-            "snapshots": page,
+            "snapshots": shown,
+            "replaced": len(page) - len(shown),
             "next_cursor": next_cursor,
             "has_more": has_more,
         }
@@ -1703,6 +1738,7 @@ class ChatStore:
         })
 
     def _delete_chat_tree(self, chat_ref) -> None:
+        from app.services.agent_changes import delete_for_chat
         from app.services.agent_work_log import delete_turn_log
         # Deepest level first: an interrupted run can simply be repeated and
         # never leaves a level that is no longer reachable from its parent.
@@ -1728,6 +1764,8 @@ class ChatStore:
             for version_ref in _child_documents(document_ref.collection("versions")):
                 version_ref.delete()
             document_ref.delete()
+        # The lines its answers changed in the workspace's files.
+        delete_for_chat(chat_ref)
         # Proposed Google actions carry event/mail payloads and recipients.
         for action_ref in _child_documents(chat_ref.collection("actions")):
             action_ref.delete()

@@ -121,6 +121,9 @@ def test_groups_move_edit_and_undo_in_recently_changed(app_page, get_console_err
     expect(_row(page, "Short answers, conclusion first")).to_have_count(0)
     expect(_toast(page)).to_contain_text("Memory deleted")
     _toast(page).locator(".toast-action").click()
+    # The deleted row still fades out in its group, so the group's text says
+    # nothing about the answer of the server.
+    expect(_row(page, "Short answers, conclusion first")).to_have_count(1)
     expect(_group(page, "style")).to_contain_text("Short answers, conclusion first")
 
     stored = _api(page, "GET", "/api/my/memory")["body"]["items"]

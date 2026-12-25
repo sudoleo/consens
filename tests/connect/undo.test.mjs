@@ -402,6 +402,19 @@ test("a disk that gets full in the middle leaves whole files, and the click work
   assert.deepEqual(how({ files: await undo.step(id, turn, { back: true }) }), { "a.txt": "back", "b.txt": "back" });
 });
 
+test("a version that has to last is on the disk, also where it was kept before", (t) => {
+  const dir = tempDir(t);
+  const bytes = Buffer.from("one\n");
+  const change = { path: "a.txt", before: { sum: sumOf(bytes), mode: 0o644, bytes }, after: null };
+  const turn = "a".repeat(32), forced = [], real = fs.fsyncSync;
+  fs.fsyncSync = (handle) => { forced.push(fs.fstatSync(handle).ino); };
+  t.after(() => { fs.fsyncSync = real; });
+  entry(dir, turn, change);
+  assert.deepEqual(forced, []);
+  entry(dir, turn, change, true);
+  assert.deepEqual(forced, [fs.statSync(path.join(dir, `${turn}.${change.before.sum}`)).ino]);
+});
+
 test("the versions of a chat have an end, the oldest first", () => {
   const dir = tempDir();
   const put = (turn, size, at) => { const file = path.join(dir, `${turn.repeat(32)}.${"0".repeat(63)}${turn}`); fs.writeFileSync(file, Buffer.alloc(size)); fs.utimesSync(file, at, at); };

@@ -2,9 +2,11 @@
 // the pill under an answer in that chat, its question already written, and
 // from "New Watch" on the page Scheduled, whose empty page has the field
 // itself (watch-dashboard.js compose). The Watch the Agent prepared itself
-// has its card under the answer (agent-watch.js).
+// has its card under the answer (agent-watch.js). The same sheet makes and
+// changes a task of the user's own plan (plan-tasks.js): `item` is one to
+// change, `proposal` one the AI of a chat prepared, `plan` begins with it.
 //
-//   App.watchSheet.open({ chatId, task, trigger, source, onStarted })
+//   App.watchSheet.open({ chatId, task, trigger, source, onStarted, item, proposal, plan })
 (function () {
   'use strict';
   const App = window.App = window.App || {};
@@ -18,8 +20,9 @@
     return element;
   }
 
-  function build(chatId, source) {
-    if (sheet?.dialog.isConnected && sheet.chatId === chatId && sheet.source === source) return sheet;
+  function build(chatId, source, { item, proposal }) {
+    const own = item || proposal;
+    if (!own && !sheet?.own && sheet?.dialog.isConnected && sheet.chatId === chatId && sheet.source === source) return sheet;
     sheet?.composer.destroy();
     sheet?.dialog.remove();
     const dialog = node('dialog', 'modal watch-sheet');
@@ -33,15 +36,21 @@
     title.id = 'watchSheetTitle';
     title.tabIndex = -1;
     dialog.setAttribute('aria-describedby', 'watchSheetLead');
-    const lead = node('p', 'watch-sheet-lead', chatId
-      ? 'I’ll let you know here if anything changes.'
-      : 'You’ll only be notified when something changes.');
+    const about = App.t(chatId ? 'I’ll let you know here if anything changes.' : 'You’ll only be notified when something changes.');
+    const lead = node('p', 'watch-sheet-lead', about);
     lead.id = 'watchSheetLead';
-    const composer = App.watchComposer.create({ mode: 'sheet', chatId, source, onStarted(watch) {
-      const opened = current;
-      closeSheet();
-      opened?.onStarted?.(watch);
-    } });
+    const schedule = own ? App.planTasks.scheduleOf(own.when) : undefined;
+    const say = (element, words) => { if (element.textContent !== words) element.textContent = words; };
+    const composer = App.watchComposer.create({ mode: 'sheet', chatId, source, schedule, item, proposal,
+      onHead(head) {
+        say(title, head.title);
+        say(lead, head.lead || about);
+      },
+      onStarted(watch) {
+        const opened = current;
+        closeSheet();
+        opened?.onStarted?.(watch);
+      } });
     content.append(close, title, lead, composer.element);
     dialog.append(content);
     document.body.append(dialog);
@@ -49,7 +58,7 @@
     App.modalDialog?.bind(dialog, { onClose: () => { current = null; }, keepOpen: () => composer.isBusy() });
     dialog.addEventListener('cancel', event => { if (composer.isBusy()) event.preventDefault(); });
     close.addEventListener('click', () => { if (!composer.isBusy()) closeSheet(); });
-    sheet = { dialog, composer, chatId, source, title };
+    sheet = { dialog, composer, chatId, source, title, own };
     return sheet;
   }
 
@@ -60,16 +69,17 @@
     current = null;
   }
 
-  function open({ chatId = '', task = '', trigger = null, source = '', onStarted = null } = {}) {
+  function open({ chatId = '', task = '', trigger = null, source = '', onStarted = null, item = null, proposal = null, plan = false } = {}) {
     if (!window.auth?.currentUser) {
       App.watchUi?.requireAccount?.({ question: task }, trigger);
       return;
     }
     const chat = String(chatId || '');
-    build(chat, source || (chat ? 'agent_answer' : 'sheet'));
+    build(chat, source || (chat ? 'agent_answer' : 'sheet'), { item, proposal });
     current = { chatId: chat, source, onStarted };
     sheet.composer.reset();
-    sheet.composer.setTask(task);
+    sheet.composer.setTask(task, { raw: Boolean(item || proposal) });
+    if (plan) sheet.composer.preferPlan();
     // The slots and intervals as they are now (a Watch ended since the last time).
     sheet.composer.load();
     // A prefilled question is ready for review. Focusing it would bring up

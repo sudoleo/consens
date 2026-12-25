@@ -94,6 +94,12 @@ def public_key() -> str:
     return keys[0] if keys else ""
 
 
+def shows_every_message(device: dict) -> bool:
+    """Whether the browser behind this address is Safari, which lets no message
+    pass without showing it."""
+    return (urlsplit(str(device.get("endpoint") or "")).hostname or "").endswith(".push.apple.com")
+
+
 def clean_endpoint(value: object) -> str:
     """The address of a known push service, or InvalidSubscription."""
     text = value if isinstance(value, str) else ""

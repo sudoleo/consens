@@ -10,7 +10,8 @@
  * CONSENS_HOME keeps its chats; without it they go into a new temporary folder.
  * CONSENS_TEST_FOLDER is a folder its person has shared; every device that asks
  * is let in there at once. Their signatures name the computer as the server
- * does, so it needs CONSENS_TEST_DEVICE as well.
+ * does, so it needs CONSENS_TEST_DEVICE as well. CONSENS_TEST_LATER: a chat goes on
+ * the moment its plan is free again, and not a minute later.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -22,7 +23,7 @@ import { locate, writeJson } from "../../connect/paths.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { ScriptedDriver } from "./scripted.mjs";
 
-const { CONSENS_TEST_BASE: base, CONSENS_TEST_TOKEN: token, CONSENS_TEST_DEVICE: id = "test", CONSENS_TEST_SIGNED_OUT: out = "", CONSENS_TEST_SCRIPT: script = "", CONSENS_TEST_FOLDER: folder = "" } = process.env;
+const { CONSENS_TEST_BASE: base, CONSENS_TEST_TOKEN: token, CONSENS_TEST_DEVICE: id = "test", CONSENS_TEST_SIGNED_OUT: out = "", CONSENS_TEST_SCRIPT: script = "", CONSENS_TEST_FOLDER: folder = "", CONSENS_TEST_LATER: later = "" } = process.env;
 if (!base || !token) {
   console.error("CONSENS_TEST_BASE and CONSENS_TEST_TOKEN are needed.");
   process.exit(2);
@@ -38,6 +39,7 @@ const app = new App({
   drivers: Object.fromEntries(["claude", "chatgpt"].map((id) => [id, script ? new ScriptedDriver(id, script) : new FakeDriver(id, { signedIn: !out.split(",").includes(id) })])),
   log: (event, data) => console.log(event, JSON.stringify(data)),
   awake: { hold: () => () => {} },
+  ...(later ? { later: { after: 0, again: 200 } } : {}),
   // The lock of a running project opens the folder of the runtime, which lies in the real home.
   ...(folder ? { hosts: { home: os.homedir() } } : {}),
 });

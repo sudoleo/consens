@@ -226,7 +226,7 @@
       try { saved = JSON.parse(sessionStorage.getItem(`agent-view:${key}`) || "{}"); } catch (_) {}
       views.set(key, { key, uid: owner, user: ownerUser, authGeneration: ownerGeneration, chatId, turnId, agents: new Map(), details: new Map(), progress: new Map(),
         controller: new AbortController(), expanded: new Set(saved.expanded || []), closed: true,
-        scroll: saved.scroll || 0, loaded: false, loading: false, running: false, ended: false, settling: false, usage: null, lastSync: 0 });
+        scroll: saved.scroll || 0, loaded: false, loading: false, running: false, ended: false, settling: false, settleLooks: 0, usage: null, lastSync: 0 });
       if (views.size > 24) {
         const old = [...views.values()].find(v => v.key !== current?.key && !v.running);
         if (old) { old.controller.abort(); views.delete(old.key); }
@@ -1104,7 +1104,11 @@
       if (current.running && [...current.agents.values()].some(agent => activeStates.has(agent.status))) render();
       // SSE already carries session updates. Poll only to repair a quiet or
       // interrupted stream, instead of rereading every agent every 2.5s.
-      if (Date.now() - current.lastSync >= 10000) load(current);
+      // Just ended here, the server is about to say how each one finished.
+      const soon = current.settling && current.settleLooks < 3;
+      if (Date.now() - current.lastSync < (soon ? 2400 : 10000)) return;
+      if (soon) current.settleLooks++;
+      load(current);
     }, 2500);
   }
   // demo.js plays a turn the server never sees. Its rows arrive here as a
@@ -1131,7 +1135,7 @@
     if (!view || view.turnId !== spec.turnId) {
       view = { key: "demo", local: true, uid: owner, chatId: "demo", turnId: spec.turnId, agents: new Map(), details: new Map(),
         progress: new Map(), controller: new AbortController(), expanded: new Set(), closed: true,
-        scroll: 0, loaded: true, loading: false, running: true, ended: false, settling: false, usage: null, lastSync: Date.now() };
+        scroll: 0, loaded: true, loading: false, running: true, ended: false, settling: false, settleLooks: 0, usage: null, lastSync: Date.now() };
       views.set("demo", view);
     }
     if (current !== view) {

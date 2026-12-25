@@ -53,7 +53,8 @@ def case(index, reviews, reply):
     sources = {finding["id"]: {url for note in finding["notes"] for url in map(
         agent_audit.source_url, [note.get("source"), *fb._urls(note["note"])]) if url} for finding in due}
     text = reply([item["id"] for item in data], {item["id"]: item["sentence"] for item in data})
-    results, _, _ = fb.read_reply(text, items, sources, cells, beside)
+    taken = register.marked(answer) + [(start, end) for start, end, _ in items.values()]
+    results, _, _ = fb.read_reply(text, items, sources, cells, beside, also=lambda named: fb.also_places(answer, named, taken))
     corrected = fb.corrected_answer(answer, items, results)
     given = {
         "answer": index, "claims": placed_claims, "unplaced": placed_unplaced, "data": data,
@@ -63,8 +64,9 @@ def case(index, reviews, reply):
     }
     return given, {
         "reply": text,
-        "results": {key: {"state": state, ("sentence" if state == "corrected" else "reason"): said}
-                    for key, (state, said) in results.items()},
+        "results": {key: {"state": state, ("sentence" if state == "corrected" else "reason"): said,
+                          **({"also": [{"before": old, "after": new} for old, new in also[0]]} if also else {})}
+                    for key, (state, said, *also) in results.items()},
         "text": hashlib.sha256(corrected.encode()).hexdigest()[:16],
     }
 
@@ -115,6 +117,27 @@ QUOTES = {
 }
 
 
+# (answer, the marked words, the change of their sentence, the other places the reply names)
+ALSO = [
+    (0, "Laut der offiziellen Seite ist er", ("täglich", "werktags"), [{"was": "kostet ein Ticket 14 Euro", "now": "kostet ein Ticket 16 Euro"}]),
+    (0, "31. März 1889", ("1889", "1890"), [{"was": "die Fläche beträgt 125 m²", "now": "die Fläche beträgt 130 m²"},
+                                          {"was": "Der 3. Platz ging an Lyon.", "now": "Der 2. Platz ging an Lyon."},
+                                          {"was": "Ein Zitat steht hier", "now": "Kein Zitat steht hier"}]),
+    # Twice in the answer, not in it, its own place, a line break, a new link, nothing new, no text.
+    (0, "31. März 1889", ("1889", "1890"), [
+        {"was": "Er ist täglich offen.", "now": "Er ist werktags offen."}, {"was": "Der Turm ist rot.", "now": "Der Turm ist blau."},
+        {"was": "31. März", "now": "1. April"}, {"was": "Kurz.", "now": "Kurz.\n\nLang."},
+        {"was": "die Fläche beträgt 125 m²", "now": f"die Fläche beträgt [130 m²]({SOURCE})"}, {"was": "Kurz.", "now": " Kurz. "},
+        {"was": 3, "now": "x"}, "kein Eintrag"]),
+    (0, "31. März 1889", ("1889", "1890"), {"was": "Kurz.", "now": "Kurz gesagt."}),
+    (1, "12.000 € nach Förderung", ("12.000", "11.000"), [{"was": "8.000 € ohne Förderung", "now": "9.000 € ohne Förderung"},
+                                                        {"was": "14 Euro je Ticket", "now": "15 Euro je Ticket"},
+                                                        {"was": "16 Euro je Ticket", "now": "17 Euro je Ticket"}]),
+    (1, "12.000 € nach Förderung", ("12.000", "11.000"), [{"was": "Kosten", "now": "Preis | Preis"}, {"was": "Kriterium", "now": "Punkt"}]),
+    (3, "17–20 $/Monat", ("17–20", "18–21"), [{"was": "$a_1$ kostet 5 $", "now": "$a_1$ kostet 6 $"}, {"was": "83,6 Millionen", "now": "84 Millionen"}]),
+]
+
+
 def cases():
     for index, quotes in QUOTES.items():
         for number, quote in enumerate(quotes):
@@ -131,6 +154,9 @@ def cases():
                  '[{"id": "s1", "stands": "Ja."}, {"id": "s1", "sentence": "Nein."}]', '{"findings": [{"id": ["s1"]}, 3, null]}',
                  'Here:\n```json\n{"findings": [{"id": "s1", "stands": "Er sagt "ja".",},]}\n```'):
         yield 0, one, lambda ids, sentences, text=text: text
+    for index, quote, change, also in ALSO:
+        yield index, [("Anthropic", [mark(quote, "wrong", source=SOURCE)], False)], said(
+            lambda s, change=change, also=also: {"sentence": s.replace(*change), "also": also})
     dice = random.Random(3)
     for n in range(160):
         index = n % 4

@@ -7,6 +7,8 @@ The VM is FakeVM (test_agent_vm.py); no test calls a provider.
 """
 from dataclasses import replace
 import json
+import threading
+import time
 
 import pytest
 
@@ -623,3 +625,78 @@ def test_a_turn_without_tool_calls_saves_no_record(store, fake_vm):
     failed = vm_loop(store, LongAgent([[("vm_exec", {"command": "ls"})]]), request_id="two")
     list(failed.run())
     assert stored(store, failed)["agent_work_record"].splitlines()[1].startswith("1. vm_exec $ ls -> error: ")
+
+
+# --- Reads of one step --------------------------------------------------------------
+
+class SlowFiles:
+    """The fake VM's files, where a read takes a moment: how many run at
+    once, and in which order reads and writes reached the VM."""
+
+    def __init__(self, monkeypatch, vm, path):
+        self.at_once = self.most = 0
+        self.order, lock, backend = [], threading.Lock(), type(vm.backend())
+        read, write = backend.read_file, backend.write_file
+
+        def slow(own, name, file, **kwargs):
+            if not file.startswith(path):
+                return read(own, name, file, **kwargs)
+            with lock:
+                self.order.append(("read", file.rsplit("/", 1)[-1]))
+                self.at_once += 1
+                self.most = max(self.most, self.at_once)
+            time.sleep(.1)
+            with lock:
+                self.at_once -= 1
+            return read(own, name, file, **kwargs)
+
+        def seen(own, name, file, data, **kwargs):
+            if file.startswith(path):
+                self.order.append(("write", file.rsplit("/", 1)[-1]))
+            return write(own, name, file, data, **kwargs)
+        monkeypatch.setattr(backend, "read_file", slow)
+        monkeypatch.setattr(backend, "write_file", seen)
+
+
+FILES = [("vm_write_file", {"path": f"{name}.py", "content": f"{name} = 1\n"}) for name in "abc"]
+
+
+def reads(*names):
+    return [("vm_read_file", {"path": f"{name}.py"}) for name in names]
+
+
+def test_reads_of_the_workspace_in_one_step_run_side_by_side(store, fake_vm, monkeypatch):
+    script = LongAgent([FILES, [("update_plan", {"items": [{"content": "Read", "status": "in_progress"}]}),
+                                *reads("a", "b", "c")]])
+    loop = vm_loop(store, script)
+    files = SlowFiles(monkeypatch, fake_vm, chat_path(loop.chat_id))
+    list(loop.run())
+    assert files.most == 3
+    results = [json.loads(m["content"]) for m in script.seen[-1] if str(m.get("tool_call_id")).startswith("call_1_")]
+    assert [result.get("content") for result in results[1:]] == ["a = 1\n", "b = 1\n", "c = 1\n"]
+
+
+def test_a_read_after_a_change_in_the_same_step_waits_for_it(store, fake_vm, monkeypatch):
+    change = ("vm_write_file", {"path": "c.py", "content": "c = 2\n"})
+    script = LongAgent([FILES, [*reads("a", "b"), change, *reads("c")]])
+    loop = vm_loop(store, script)
+    files = SlowFiles(monkeypatch, fake_vm, chat_path(loop.chat_id))
+    list(loop.run())
+    assert files.most == 2 and files.order[-2:] == [("write", "c.py"), ("read", "c.py")]
+    assert json.loads(script.seen[-1][-2]["content"])["content"] == "c = 2\n"
+
+
+def test_reads_wait_their_turn_while_the_user_has_the_browser(store, fake_vm, monkeypatch):
+    from app.services import agent_workspace
+    script = LongAgent([FILES, reads("a", "b")])
+    loop = vm_loop(store, script)
+    files = SlowFiles(monkeypatch, fake_vm, chat_path(loop.chat_id))
+    asked = []
+
+    def has_browser(db, uid, fresh=False):
+        asked.append(True)
+        return files.order[-1:] == [("write", "c.py")] and len(asked) < 6
+    monkeypatch.setattr(agent_workspace, "user_has_browser", has_browser)
+    monkeypatch.setattr(loop, "_takeover_wait", lambda: iter(()))
+    list(loop.run())
+    assert files.most == 1 and files.order[-2:] == [("read", "a.py"), ("read", "b.py")]

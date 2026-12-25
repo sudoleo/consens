@@ -1188,33 +1188,23 @@ body.is-watch-view .temporary-chat-button,
 #planChatsAway { margin: 14px 10px 4px; }
 @media (max-width: 640px) { #planChatsAway { margin-inline: 12px; } }
 
-/* Ein Run reserviert seinen Sidebar-Platz sofort: gleiche schlichte Zeile wie
-   ein fertiges Bookmark, nur gedaempft und mit kleinem Spinner rechts. Sie
-   hat die Hoehe einer gespeicherten Zeile (shell.css .sidebar .bookmark):
-   2 px mehr verschoben am Laufende die ganze Liste. */
+/* A run holds its place in the list from the start, as a quieter row of the
+   same height as a saved one (shell.css .sidebar .bookmark): 2 px more moved
+   the whole list when the run ended. */
 .sidebar .bookmark.is-pending {
   display: block;
-  padding-right: 30px;
   border: 0;
   background: transparent;
   box-shadow: none;
-  cursor: default;
-  pointer-events: none;
 }
 .sidebar .bookmark.is-pending p {
   color: var(--sidebar-text-muted);
   animation: bookmarkPendingPulse var(--dur-beat) var(--ease-standard) infinite;
 }
-/* Registry runs are intentionally openable while they are pending. The
-   legacy one-off placeholder above remains inert for old clients. */
 /* Room for the state beside the name: the name gives way with its ellipsis,
    never the state ("Wartet auf …" in 78px). */
 .sidebar .bookmark.run-entry {
   padding-right: calc(96px + var(--space-4));
-}
-.sidebar .bookmark.run-entry.is-pending {
-  cursor: pointer;
-  pointer-events: auto;
 }
 .sidebar .bookmark.run-entry:focus-visible {
   background-color: var(--hover);
@@ -1251,16 +1241,6 @@ body.is-watch-view .temporary-chat-button,
    12px word keeps 4.5:1 (unleaned, amber, green and red stand at 4.3:1
    there in light mode; in dark mode the lean brightens it). */
 .sidebar .bookmark.run-entry.is-active .run-entry-status { color: color-mix(in srgb, var(--run-status-ink) 82%, var(--ink)); }
-.bookmark-pending-spinner {
-  position: absolute;
-  right: 11px;
-  top: 50%;
-  width: 11px;
-  height: 11px;
-  margin-top: -6px;
-  /* Look and turn: the one spinner (motion.css). */
-}
-
 @keyframes bookmarkPendingPulse {
   0%, 100% { opacity: 1; }
   50% { opacity: .62; }

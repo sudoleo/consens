@@ -36,6 +36,8 @@ _PARTS = {"chat": _ID, "file": _ID, "turn": _ID, "note": r"[0-9a-f]{12,32}",
           "key": _ID, "folder": r"[0-9a-f]{12}", "tool": r"[0-9a-f]{12}", "index": r"[0-9]{1,3}",
           # A program that goes on after its answer.
           "project": r"[0-9a-f]{16}",
+          # What the computer does at set times.
+          "task": _ID,
           # The browser's own request identity (AgentRequest.client_request_id).
           "request": r"[A-Za-z0-9](?:[A-Za-z0-9_:-]|\.(?!\.)){0,127}"}
 _CURSOR, _NUMBER = re.compile(r"[A-Za-z0-9_=.:-]{0,512}"), re.compile(r"[0-9]{1,16}")
@@ -84,9 +86,12 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/branch", body="json"),
     Route("GET", "agent/chats/{chat}/side"),
     Route("POST", "agent/chats/{chat}/side", body="json"),
+    Route("POST", "agent/chats/{chat}/shorten", body="json", answer="stream"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/review", body="json", answer="stream"),
     Route("PATCH", "agent/chats/{chat}/turns/{turn}/review", body="json"),
     Route("POST", "agent/chats/{chat}/resume", body="json"),
+    Route("POST", "agent/chats/{chat}/later", body="json"),
+    Route("DELETE", "agent/chats/{chat}/later"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/pick", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/undo", body="json"),
     Route("GET", "agent/chats/{chat}/changes"),
@@ -96,7 +101,11 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/copy/drop", body="json"),
     Route("GET", "agent/chats/{chat}/folder"),
     Route("POST", "agent/chats/{chat}/folder/open", body="json"),
+    Route("POST", "agent/chats/{chat}/git", body="json"),
+    Route("POST", "agent/chats/{chat}/git/lines", body="json"),
+    Route("POST", "agent/chats/{chat}/git/pull", body="json"),
     Route("POST", "agent/chats/{chat}/find", body="json"),
+    Route("POST", "agent/chats/{chat}/file", body="json"),
     Route("GET", "agent/chats/{chat}/projects"),
     Route("POST", "agent/chats/{chat}/projects/{project}/open", body="json"),
     Route("POST", "agent/chats/{chat}/projects/{project}/close", body="json"),
@@ -104,6 +113,11 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/projects/{project}/stop", body="json"),
     Route("POST", "usage", body="json"),
     Route("POST", "schedules", body="json"),
+    Route("GET", "planned"),
+    Route("POST", "planned", body="json"),
+    Route("PATCH", "planned/{task}", body="json"),
+    Route("POST", "planned/{task}/run", body="json"),
+    Route("DELETE", "planned/{task}"),
     Route("POST", "providers/claude/install", body="json"),
     # Working on real projects. None of these grants anything: that happens at
     # the computer, and it checks each signature itself (connect/access.mjs).

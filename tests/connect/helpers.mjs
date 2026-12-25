@@ -396,7 +396,8 @@ export async function computer(t, { server, home = tempDir(t), pace = 5, times =
   t.after(() => app.stop());
   if (start) {
     await app.start();
-    await until(() => app.link.up);
+    // Many of these start at once, and beside other test runs the computer can stand still for seconds.
+    await until(() => app.link.up, 30_000);
   }
   return { app, server: line, drivers, paths, home };
 }

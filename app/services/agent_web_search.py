@@ -90,7 +90,7 @@ def site(value):
 class WebSearchArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     queries: list[Query] = Field(min_length=1, max_length=QUERIES_PER_CALL, description=(
-        "The searches, each a question or keywords in any language; they run side by side."))
+        "Each a question or keywords in any language."))
     domains: list[Domain] = Field(default_factory=list, max_length=DOMAINS_PER_CALL, description=(
         'Only pages of these sites, such as ["europa.eu"]. Empty: the whole web.'))
     since: str = Field(default="", pattern=r"^(\d{4}-\d{2}-\d{2})?$", description=(

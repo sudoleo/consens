@@ -1213,6 +1213,8 @@
       if (checker) foot.append(valueRow('Reviewer', checker.value, 'checker', enter('checker')));
       if (checker && canChooseDepth(checker)) foot.append(depthRow(select, state, checker));
     }
+    const room = active && answers && window.App.connect.room();
+    if (room) foot.append(valueRow('This chat', window.App.t('{share} full', { share: room.words }), 'context', () => enterOwnLevel(select, state, 'context')));
     if (part) {
       const left = window.App.connect.leftOf(part.device, side.plan);
       foot.append(left ? valueRow(left.words, '', 'limits', openLimits, left.full) : usageLink(side.usage));
@@ -1251,6 +1253,9 @@
     if (planOf(select) && side.parts.length && window.App.connectSeveral?.offered()) {
       const foot = el('div', 'model-picker-plan-foot');
       foot.append(severalRow(select));
+      // Said before the question goes out: several answers draw on the same rest.
+      const rest = several && window.App.limits?.ring(side.plan, currentPart(select, side).device.id);
+      if (rest?.state === 'low') foot.append(given(el('p', 'model-picker-plan-note', `${rest.label} ${window.App.t('Each model uses some of it.')}`)));
       state.menu.append(foot);
     }
   }
@@ -1508,6 +1513,10 @@
   }
 
   // The computer whose limits are shown: the chosen model's, else the first.
+  function currentPart(select, side) {
+    return side.parts.find(part => part.models.some(model => model.id === select.value)) || side.parts[0] || null;
+  }
+
   function valueRow(name, value, level, onEnter, note = '') {
     const row = el('button', 'model-picker-option model-picker-row-open model-picker-value-option');
     row.type = 'button';
@@ -2062,7 +2071,13 @@
     if (String(state.view).startsWith('checker') && owner.side !== 'consens' && drawCheckerLevel(select, state)) { /* drawn */ }
     else if (owner.side === 'consens' || state.view === 'secondary' || primary !== select) drawOwnLevel(select, state);
     else if (state.view === 'models' && window.App.connect.side(owner.side).parts.length) drawPlanModelLevel(select, state);
-    else { state.view = 'overview'; drawPlanSide(select, state); }
+    else if (state.view === 'context' && planOf(select) === owner.side && window.App.connect.room()) {
+      renderBackRow(select, state, 'This chat', 'overview', select, 'level:context');
+      const place = el('div', 'model-picker-plan-head');
+      state.menu.append(place);
+      window.App.connectContext.draw(place);
+      syncCustomModelPicker(select);
+    } else { state.view = 'overview'; drawPlanSide(select, state); }
     setInRail(primary, owner);
   }
 

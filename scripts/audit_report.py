@@ -466,7 +466,7 @@ def corrections(rows, counters):
     how the first and a second request went and which rules turned findings
     down; from the daily counters the same for every turn, deleted chats
     included (``correction``, agent_audit_metrics.correction_counters)."""
-    ended, first, again, rejected = defaultdict(Counter), Counter(), Counter(), Counter()
+    ended, first, again, rejected, links = defaultdict(Counter), Counter(), Counter(), Counter(), Counter()
     for row in rows:
         feedback = row["info"].get("feedback")
         if not feedback:
@@ -480,8 +480,10 @@ def corrections(rows, counters):
             if isinstance(request, dict):
                 (again if index else first)[request.get("outcome")] += 1
                 rejected.update((request.get("rejected") or {}).values())
+                links.update((request.get("links") or {}).values())
     return {"turns": {model: dict(value) for model, value in sorted(ended.items())},
             "first": dict(first), "again": dict(again), "rejected": dict(rejected),
+            "links": dict(links),
             "counters": counters.get("correction") or {}}
 
 
@@ -737,7 +739,7 @@ def render(result):
     for model, value in correction["turns"].items() or [("no turns", {})]:
         add(f"  {model:<30} {value or '-'}")
     add(f"  first request {correction['first'] or '-'}; second {correction['again'] or '-'}")
-    add(f"  findings turned down {correction['rejected'] or '-'}")
+    add(f"  findings turned down {correction['rejected'] or '-'}; by link {correction['links'] or '-'}")
     add(f"  daily counters {correction['counters'] or '-'}")
     add("\nYield per reviewer (completed reviewed turns)")
     for model, item in result["reviewer_yield"].items() or [("no turns", None)]:

@@ -12,6 +12,7 @@ from app.core.background_tasks import task_succeeded
 from app.core.observability import safe_exception
 from app.core.security import invalidate_auth_tombstone_cache
 from app.services import (
+    account_changes,
     account_tier,
     connect_devices,
     follow_challenges,
@@ -86,6 +87,7 @@ class FirestoreAccountDeletion:
             payload["email"] = normalized_email
         ref.set(payload, merge=True)
         invalidate_auth_tombstone_cache(uid, blocked=True)
+        account_changes.changes.close(uid)
         user_memory.invalidate_profile_snapshots(uid)
         return {**existing, **payload}
 

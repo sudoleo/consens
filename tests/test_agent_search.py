@@ -271,6 +271,129 @@ def test_a_google_chats_rate_limit_does_not_block_the_fastest_route():
         gate.check(google, "key")
 
 
+def _busy_provider(monkeypatch, calls, *, refusals=99, status=429, retry_after=60):
+    """The model's provider refuses the first ``refusals`` steps, then answers."""
+    gate = ProviderCooldowns()
+    monkeypatch.setattr(agent, "provider_cooldowns", gate)
+    monkeypatch.setattr(agent_loop, "provider_cooldowns", gate)
+    answers = AgentCompletion.stream
+
+    def stream(self, **kwargs):
+        if self.step_id.startswith("completion:") and len(calls) < refusals:
+            calls.append(kwargs)
+            raise _ProviderHTTPStatusError(status, **({"retry_after": retry_after} if status == 429 else {}))
+        yield from answers(self, **kwargs)
+    monkeypatch.setattr(AgentCompletion, "stream", stream)
+
+
+def _turns(store, chat):
+    return store.list_turn_details(UID, chat)["turns"]
+
+
+@pytest.mark.parametrize("status,code", [(429, "provider_rate_limited"), (404, "provider_unavailable")])
+def test_asking_again_after_a_failed_provider_leaves_one_question_in_the_chat(api, monkeypatch, status, code):
+    """The question failed before anything came of it: asked again, it stands
+    once in the chat, and the model does not read the failed one either."""
+    client, store, calls = api
+    _busy_provider(monkeypatch, calls, refusals=1, status=status, retry_after=1)
+    chat = store.create_chat(UID, execution_mode="agent")["id"]
+    payload = {"chat_id": chat, "question": "Hi", "client_request_id": "first", "bookmark_id": "entry"}
+    first = client.post("/agent", headers=AUTH, json=payload)
+    assert code in first.text
+    [failed] = _turns(store, chat)
+    assert failed["status"] == "failed" and failed["replaceable"] is True
+    second = client.post("/agent", headers=AUTH, json={**payload, "client_request_id": "second",
+        "model_id": "claude-haiku-4-5", "replaces": failed["id"]})
+    assert "event: final" in second.text
+    [answered] = _turns(store, chat)
+    assert answered["status"] == "completed" and answered["id"] != failed["id"]
+    asked = [message["content"] for message in calls[-1]["messages"] if message["role"] == "user"]
+    assert len(asked) == 1 and asked[0].endswith("Hi")
+    # The failed one is kept for the accounting, and its place in the count.
+    assert store.get_turn(UID, chat, failed["id"])["status"] == "failed"
+    assert store.get_chat(UID, chat)["turn_count"] == 2
+    # The next message reads the chat as it stands, from the page read ahead.
+    monkeypatch.setattr(store.__class__, "history_page", _counted_reads(store.__class__.history_page, reads := []))
+    client.post("/agent", headers=AUTH, json={**payload, "question": "And now?", "client_request_id": "third"})
+    assert len(reads) == 1 and len(_turns(store, chat)) == 2
+    assert not any("did not finish" in str(message["content"]) for message in calls[-1]["messages"])
+
+
+def _counted_reads(read, reads):
+    def page(*args, **kwargs):
+        reads.append(1)
+        return read(*args, **kwargs)
+    return page
+
+
+def test_only_the_newest_message_that_came_to_nothing_gives_up_its_place(api):
+    client, store, calls = api
+    chat = store.create_chat(UID, execution_mode="agent")["id"]
+
+    def ask(request, **fields):
+        return client.post("/agent", headers=AUTH, json={"chat_id": chat, "question": "Hi", "client_request_id": request,
+                                                         "bookmark_id": "entry", **fields})
+    ask("one")
+    [answered] = _turns(store, chat)
+    ask("two", replaces=answered["id"])
+    assert len(_turns(store, chat)) == 2
+    # Failed, but with work or a part of its answer to go on from.
+    # Or with something the user wrote into it while it waited for its provider.
+    for kept in ({"agent_work_record": "[work]"}, {"assistant_response": "Half of it"}, {"agent_user_notes": ["In German."]}):
+        newest = _turns(store, chat)[-1]
+        store._turn_ref(UID, chat, newest["id"]).update({"status": "failed", "assistant_response": "", "consensus": "", **kept})
+        before = len(_turns(store, chat))
+        assert "replaceable" not in _turns(store, chat)[-1]
+        ask(f"after-{before}", replaces=newest["id"])
+        assert len(_turns(store, chat)) == before + 1
+    # Empty by now, but the chat went on: another tab's click changes nothing.
+    store._turn_ref(UID, chat, answered["id"]).update({"status": "failed", "assistant_response": "", "consensus": ""})
+    before = len(_turns(store, chat))
+    ask("late", replaces=answered["id"])
+    assert len(_turns(store, chat)) == before + 1
+
+
+def test_a_message_asked_again_waits_for_its_busy_provider(api, monkeypatch):
+    """"Retry" within the provider's pause met the closed gate and failed at
+    once, with the message back in the box. The user chose to ask this model
+    again: the run waits the pause out."""
+    client, store, calls = api
+    _busy_provider(monkeypatch, calls, refusals=1, retry_after=20)
+    waits = []
+    monkeypatch.setattr(agent_loop_delegation().DelegationLoop, "_pause", lambda self, seconds: waits.append(seconds) or iter(()))
+    chat = store.create_chat(UID, execution_mode="agent")["id"]
+    payload = {"chat_id": chat, "question": "Hi", "client_request_id": "first", "bookmark_id": "entry"}
+    client.post("/agent", headers=AUTH, json=payload)
+    assert waits == []
+    [failed] = _turns(store, chat)
+    again = client.post("/agent", headers=AUTH, json={**payload, "client_request_id": "second", "replaces": failed["id"]})
+    assert "event: final" in again.text and "Trying again in a moment" in again.text
+    assert len(waits) == 1 and 0 < waits[0] <= 20
+
+
+def test_going_on_waits_for_its_busy_provider_too(api, monkeypatch):
+    """"Continue" is the same choice as "Retry": this model again."""
+    client, store, calls = api
+    _busy_provider(monkeypatch, calls, refusals=1, retry_after=20)
+    waits = []
+    monkeypatch.setattr(agent_loop_delegation().DelegationLoop, "_pause", lambda self, seconds: waits.append(seconds) or iter(()))
+    chat = store.create_chat(UID, execution_mode="agent")["id"]
+    payload = {"chat_id": chat, "question": "Hi", "client_request_id": "first", "bookmark_id": "entry"}
+    client.post("/agent", headers=AUTH, json=payload)
+    [failed] = _turns(store, chat)
+    store._turn_ref(UID, chat, failed["id"]).update({"agent_work_record": "[work]"})
+    again = client.post("/agent", headers=AUTH, json={**payload, "question": "Continue.", "client_request_id": "second",
+                                                      "resume_turn_id": failed["id"]})
+    assert "event: final" in again.text and len(waits) == 1
+    # What the work was asked for stays above it.
+    assert [turn["question"] for turn in _turns(store, chat)] == ["Hi", "Continue."]
+
+
+def agent_loop_delegation():
+    from app.services import agent_delegation
+    return agent_delegation
+
+
 @pytest.mark.parametrize("streamed", [False, True])
 def test_rate_limit_blocks_immediate_resubmission_without_another_paid_claim(api, monkeypatch, streamed):
     client, store, calls = api
@@ -290,9 +413,11 @@ def test_rate_limit_blocks_immediate_resubmission_without_another_paid_claim(api
     first = client.post("/agent", headers=AUTH, json=payload)
     assert "provider_rate_limited" in first.text and "private content" not in first.text
     second = client.post("/agent", headers=AUTH, json={**payload, "client_request_id": "new"})
-    assert second.status_code == 429 and int(second.headers["retry-after"]) > 0
+    # Its question stands in the chat like the first one, with the same ways on.
+    assert second.status_code == 200 and "provider_rate_limited" in second.text and "event: final" not in second.text
     assert len(calls) == totals(store)["calls"] == 1
-    assert store.get_chat(UID, chat)["turn_count"] == 1
+    assert [turn["agent_failure"]["code"] for turn in _turns(store, chat)] == ["provider_rate_limited"] * 2
+    assert not store.active_ref(UID).get().to_dict()["leases"]
 
 
 def test_a_google_chat_waits_for_its_own_route_not_for_the_one_other_chats_take(api, monkeypatch):
@@ -315,11 +440,10 @@ def test_a_google_chat_waits_for_its_own_route_not_for_the_one_other_chats_take(
     # The 429 of the plain chat's route says nothing about the zero-retention one.
     first = client.post("/agent", headers=AUTH, json=payload)
     assert first.status_code != 429 and "provider_rate_limited" in first.text
-    # Its own 429 holds the next message back before a turn is created.
+    # Its own 429 holds the next message back before a model call.
     second = client.post("/agent", headers=AUTH, json={**payload, "client_request_id": "again"})
-    assert second.status_code == 429 and int(second.headers["retry-after"]) > 0
+    assert "provider_rate_limited" in second.text
     assert len(calls) == 2
-    assert store.get_chat(UID, google)["turn_count"] == 1
 
 
 def test_provider_404_has_an_actionable_message_and_releases_the_chat(api, monkeypatch):

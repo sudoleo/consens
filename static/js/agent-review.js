@@ -668,7 +668,8 @@
   // the review carries `audit.feedback`, and every placed mark the id of its
   // finding (`finding`). After the review the agent takes each solid finding
   // once: it corrects the sentence (state "corrected": the answer's next
-  // version, `before` and `after`, no mark any more) or says why it stands
+  // version, `before` and `after`, `also` [{before, after}] for other places
+  // that said the same, no mark any more) or says why it stands
   // ("disputed": the mark stays, with its `reason`). Without the setting
   // there is no `feedback`, and nothing here changes a thing.
   function findingsOf(audit) {
@@ -1079,6 +1080,12 @@
         code.setAttribute('data-i18n-skip', '');
         ref.append(code);
       }
+      if (item.file) {
+        const place = node('code', '', item.line ? App.lineNotes.place({ ...item, path: item.file, first: item.line, last: item.line }) : item.file.split('/').at(-1));
+        place.title = item.file;
+        place.setAttribute('data-i18n-skip', '');
+        ref.append(place);
+      }
       entry.append(ref);
     }
     const text = node('p', 'agent-audit-text', String(item.note || ''));
@@ -1093,6 +1100,13 @@
         entry.append(link);
       }
     } catch (_) { /* No source. */ }
+    // What concerns a file of the user's project (connect/worklog.mjs) can go to the work (connect-git.js).
+    if (item.file) {
+      const fix = node('button', 'agent-audit-fix text-link', 'Have the AI fix it');
+      fix.type = 'button';
+      fix.addEventListener('click', () => App.connectGit.give([item]));
+      entry.append(fix);
+    }
     if (draft) {
       // The body in a box of its own: a details element does not lay out
       // as a grid in every browser.
@@ -1279,10 +1293,11 @@
   }
   function correctedPassage(finding, audit, expanded) {
     const passage = node('section', 'agent-audit-passage agent-audit-corrected');
-    const [before, after] = [plainWords(finding.before), plainWords(finding.after)];
-    const line = before && after ? changeLine(before, after) : null;
-    if (line) passage.append(line);
-    else {
+    // `also`: other places that said the same and changed with the sentence.
+    for (const place of [finding, ...(Array.isArray(finding.also) ? finding.also : [])]) {
+      const [before, after] = [plainWords(place?.before), plainWords(place?.after)];
+      const line = before && after ? changeLine(before, after) : null;
+      if (line) { passage.append(line); continue; }
       const change = node('div', 'agent-audit-change');
       for (const [tag, cls, text] of [['del', 'agent-audit-before', before], ['ins', 'agent-audit-after', after]]) {
         if (!text) continue;

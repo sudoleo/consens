@@ -11,6 +11,7 @@
   {% endif %}
   {% if page_has_diagram() %}
   <script defer src="{{ asset_url('/static/js/diagram-render.js') }}"></script>
+  <script defer src="{{ asset_url('/static/js/diagram-draw.js') }}"></script>
   {% endif %}
   {% if page_has_code() %}
   <script defer src="{{ asset_url('/static/js/code-highlight.js') }}"></script>

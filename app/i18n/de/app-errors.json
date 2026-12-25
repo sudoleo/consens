@@ -1,4 +1,5 @@
 {
+  "There is no answer to share.": "Es gibt keine Antwort zum Teilen.",
   "Couldn’t upload {name}. {reason}": "{name} ließ sich nicht hochladen. {reason}",
   "Message not sent. Couldn’t upload {name}. {reason}": "Nachricht nicht gesendet. {name} ließ sich nicht hochladen. {reason}",
   "This model is busy at its provider right now. It is available again in about {seconds} seconds, or you can choose another model.": "Dieses Modell ist bei seinem Anbieter gerade überlastet. In etwa {seconds} Sekunden geht es wieder, oder du wählst ein anderes Modell.",

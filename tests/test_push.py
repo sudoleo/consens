@@ -67,6 +67,7 @@ def db(monkeypatch):
     limiter.reset()
     api_uid_limiter.reset()
     push._none.clear()
+    push._told.clear()
     for name in ("WEB_PUSH_PUBLIC_KEY", "WEB_PUSH_PRIVATE_KEY", "APNS_KEY_ID", "APNS_TEAM_ID", "APNS_PRIVATE_KEY", "APNS_TOPIC"):
         monkeypatch.delenv(name, raising=False)
     database = FakeChatDatabase()
@@ -321,6 +322,20 @@ def test_nobody_hears_of_it_after_signing_off_between_two_tries(db, keys, monkey
     monkeypatch.setattr(push.time, "sleep", lambda _: gone())
     push.tell(UID, CHAT, push.DONE)
     assert len(service.requests) == 1
+
+
+def test_only_a_browser_that_said_it_can_takes_a_notification_away(client, db, keys, monkeypatch):
+    """Older ones would show it as news, and Safari shows every message."""
+    service = Service(monkeypatch, 201)
+    for name, over in {"new": True, "old": False}.items():
+        client.put("/api/my/push/devices", json={**browser(f"{ENDPOINT}-{name}"), **({"over": True} if over else {})}, headers=headers())
+    client.put("/api/my/push/devices", json={**browser("https://web.push.apple.com/c"), "over": True}, headers=headers())
+    push.tell(UID, CHAT, push.DONE)
+    assert len(service.requests) == 3
+    push.over(UID, CHAT)
+    assert [str(request.url) for request in service.requests[3:]] == [f"{ENDPOINT}-new"]
+    # Still waiting at the push service, it is replaced there.
+    assert service.requests[3].headers["topic"] in {request.headers["topic"] for request in service.requests[:3]}
 
 
 def test_one_broken_device_does_not_cost_the_others_theirs(db, keys, monkeypatch):

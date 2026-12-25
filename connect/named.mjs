@@ -1,0 +1,49 @@
+/**
+ * A file an answer names (docs/connect.md, "Dateien in der Antwort"): what the
+ * provider's program wrote ("/Users/…/src/a.js:12", "src/a.js#L12", "a.js:12")
+ * as a file of the folder the chat works in, and its text. Only ever a plain
+ * file inside that folder, no link, and nothing that is there to hold keys.
+ */
+import fs from "node:fs";
+import path from "node:path";
+
+import { textOf } from "./difference.mjs";
+import { holdsKeys } from "./secrets.mjs";
+import { readPlain } from "./workspace.mjs";
+
+export const MOST_TEXT = 512 * 1024;
+const refuse = (code) => Object.assign(new Error("file"), { code });
+const inside = (name) => Boolean(name) && !path.isAbsolute(name) && !name.split(/[/\\]/).some((part) => part === ".." || part.toLowerCase() === ".git");
+const plainFile = (folder, name) => {
+  try {
+    return inside(name) && fs.statSync(path.join(folder, name)).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** The path without its place in the file, and the line, 0 for none. */
+export function placeIn(said) {
+  const [, name, line] = /^(.*?)(?:(?::|#L)(\d{1,7})(?:[:\-–]L?\d{1,7}){0,2})?$/s.exec(said) || [];
+  return { name: name || "", line: Number(line) || 0 };
+}
+
+/** Resolves to `{ path, line, text }`; rejects with file_gone, file_unclear or file_unreadable. `find(words)` looks for names in the folder. */
+export async function namedFile(folder, said, find) {
+  const { name: given, line } = placeIn(said);
+  const plain = given.split(path.sep === "\\" ? /[/\\]/ : "/").join(path.sep).replace(/^\.[/\\]/, "");
+  let name = path.isAbsolute(plain) ? path.relative(folder, plain) : path.normalize(plain);
+  if (!inside(name)) throw refuse("file_gone");
+  if (!plainFile(folder, name)) {
+    // An answer often says only the end of a path.
+    const end = name.split(path.sep).join("/");
+    const { files } = path.isAbsolute(plain) ? { files: [] } : await find(end);
+    const same = files.filter((one) => !one.folder && (one.path === end || one.path.endsWith(`/${end}`)));
+    if (same.length !== 1) throw refuse(same.length ? "file_unclear" : "file_gone");
+    name = same[0].path.split("/").join(path.sep);
+  }
+  const file = holdsKeys(name) ? null : readPlain(folder, name, MOST_TEXT);
+  const text = file?.bytes ? textOf(file.bytes) : null;
+  if (text === null) throw refuse(file === null && !holdsKeys(name) ? "file_gone" : "file_unreadable");
+  return { path: name.split(path.sep).join("/"), line, text };
+}

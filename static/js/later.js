@@ -10,6 +10,13 @@
 //             reaching it with the keyboard already starts loading.
 //   paths     the addresses whose page it is: there the page itself asks for
 //             its sheets and the group loads at once.
+//   when      a selector: the group loads right after the first picture where
+//             the page matches it.
+//   wakes     what else shows that it will be wanted, as [event, selector].
+//             The event goes its way; the group looks for itself, once it is
+//             there, at what it missed.
+//   rest      it runs by itself once the page has come to rest: for what
+//             listens to the page and has no opener of its own.
 //   provides  the group's App.* names, so no caller has to know whether it is
 //             there: `waits` lists the functions that load it first and
 //             answer with a promise, `until` what the others answer meanwhile.
@@ -33,6 +40,8 @@
 //                it waits for. A script that clicks and goes on asks first,
 //                or the click arrives after what the script did next.
 //   ready(name)  whether it is there (also when the page has no such group)
+//   pointer(name)  "touch", "pen" or "mouse" that woke it, else "": the group
+//                came too late to hear it.
 // =====================================================================
 (function () {
   "use strict";
@@ -47,6 +56,13 @@
   const groups = new Map(described().map(group => [group.name, { ...group, loading: null, ready: false }]));
 
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // Asking for files while the app starts costs the start more than the files
+  // do: what nobody waits for asks after the first picture. A page opened in
+  // the background has none.
+  const painted = new Promise(resolve => {
+    window.requestAnimationFrame?.(() => setTimeout(resolve));
+    setTimeout(resolve, 1000);
+  });
   function add(tag, attributes, place) {
     return new Promise((resolve, reject) => {
       const node = Object.assign(document.createElement(tag), attributes);
@@ -117,6 +133,7 @@
   async function load(name, { quiet = false, shown = false } = {}) {
     const group = groups.get(name);
     if (!group || group.ready) return true;
+    if (quiet) await painted;
     if (await (quiet || shown ? start(group) : patiently(start(group)))) return true;
     if (quiet) return false;
     // Several waiting for the same group say it once.
@@ -176,10 +193,27 @@
     if (found) for (const name of found.names) start(groups.get(name));
   };
   for (const type of ["pointerover", "pointerdown", "focusin"]) document.addEventListener(type, ahead, { capture: true, passive: true });
+  for (const group of groups.values()) {
+    for (const [type, selector] of group.wakes || []) {
+      const wake = event => {
+        const element = event.target instanceof Element ? event.target : event.target?.parentElement;
+        if (!element?.closest(selector)) return;
+        document.removeEventListener(type, wake, true);
+        group.pointer = event.pointerType || "";
+        start(group);
+      };
+      document.addEventListener(type, wake, { capture: true, passive: true });
+    }
+  }
 
   // --- Ahead of the first click -----------------------------------------------
   const idle = window.requestIdleCallback ? run => window.requestIdleCallback(run, { timeout: 5000 }) : run => setTimeout(run, 200);
   async function warm() {
+    for (const group of groups.values()) {
+      if (!group.rest || group.ready) continue;
+      await new Promise(idle);
+      await start(group);
+    }
     if (navigator.connection?.saveData) return;
     for (const image of document.querySelectorAll("img[loading=lazy]")) image.setAttribute("loading", "eager");
     for (const group of groups.values()) {
@@ -190,12 +224,16 @@
         fetch(url, { priority: "low" }).then(response => response.blob()).catch(() => {})));
     }
   }
-  for (const group of groups.values()) if (group.paths?.includes(window.location.pathname)) start(group);
+  for (const group of groups.values()) {
+    if (group.paths?.includes(window.location.pathname)) start(group);
+    else if (group.when) painted.then(() => { if (document.querySelector(group.when)) start(group); });
+  }
   if (groups.size) {
     const rest = () => setTimeout(warm, WARM_AFTER_MS);
     if (document.readyState === "complete") rest();
     else window.addEventListener("load", rest, { once: true });
   }
 
-  App.later = Object.freeze({ load, before, ready: name => !groups.has(name) || groups.get(name).ready });
+  App.later = Object.freeze({ load, before, ready: name => !groups.has(name) || groups.get(name).ready,
+    pointer: name => groups.get(name)?.pointer || "" });
 })();

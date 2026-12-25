@@ -9,15 +9,19 @@ import { Answer, clip, webSources } from "../answer.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
+import { codexPlan } from "../plan.mjs";
+import { Printing } from "../printed.mjs";
 import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
 import { accountKey, shownPath } from "../text.mjs";
+import { Unknown } from "../unknown.mjs";
 import { VERSION } from "../version.mjs";
 import { reportOf, RESPONSES, SEARCH_WEB, SearchError, searchFor, searchWeb } from "../websearch.mjs";
 import { typeOf } from "../workspace.mjs";
 import { codexWrote } from "../wrote.mjs";
+import { Retries } from "./retries.mjs";
 import { AGENT_NAME } from "./siwc.mjs";
 
 const REQUEST_TIMEOUT = 30_000;
@@ -55,12 +59,18 @@ const KINDS = {
   usageLimitExceeded: "limit_reached", rateLimitExceeded: "provider_busy", serverOverloaded: "provider_busy",
   internalServerError: "provider_busy", modelNotFound: "model_unavailable", unauthorized: "signed_out",
   contextWindowExceeded: "too_large", sandboxError: "sandbox_unavailable",
+  apiKeySpendLimitExceeded: "limit_reached", projectSpendLimitExceeded: "limit_reached", organizationSpendLimitExceeded: "limit_reached", gatewaySpendLimitExceeded: "limit_reached",
+  flexUnavailable: "provider_busy", policyCapacityUnavailable: "provider_busy",
+  inferenceHookDenied: "not_eligible", cyberPolicy: "declined", bioPolicy: "declined", misalignmentPolicyViolation: "declined",
 };
+/** Codex has no word of its own for it: the model wants a newer Codex, which comes with this program. */
+const NEWER = /requires a newer version of Codex/i;
 
 export function chatgptFailure(error) {
   const text = `${error?.message || ""} ${error?.additionalDetails || ""}`;
   for (const [pattern, code] of CODES) if (pattern.test(text)) return code;
   const info = error?.codexErrorInfo;
+  if (NEWER.test(text)) return "update_required";
   if (typeof info === "string") return KINDS[info] || "provider_error";
   const status = Object.values(info || {})[0]?.httpStatusCode;
   if (status === 401) return "signed_out";
@@ -120,13 +130,34 @@ function describe(item, workspace, servers) {
 /** Steps of this computer. While one runs, the model reads nothing. */
 const STEPS = ["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall"];
 
+/** What it says of itself and nobody here has to know. Whatever is neither here nor handled goes into the log by name. */
+const QUIET = new Set([
+  "account/updated", "configWarning", "deprecationNotice", "fs/changed", "hook/completed", "hook/started", "item/reasoning/summaryPartAdded", "item/reasoning/textDelta",
+  "item/commandExecution/terminalInteraction", "item/fileChange/outputDelta", "item/fileChange/patchUpdated", "item/mcpToolCall/progress", "item/plan/delta", "mcpServer/startupStatus/updated",
+  "model/safetyBuffering/updated", "model/verification", "modelProvider/authRecoveryCompleted", "modelProvider/authRecoveryStarted", "rawResponseItem/completed", "remoteControl/status/changed", "serverRequest/resolved",
+  "skills/changed", "thread/compacted", "thread/name/updated", "thread/readState/changed", "thread/settings/updated", "thread/started", "thread/status/changed", "turn/diff/updated", "turn/moderationMetadata", "warning",
+]);
+/** Steps that are seen by another way, or are none of the person's. */
+const QUIET_ITEMS = ["userMessage", "agentMessage", "reasoning", "contextCompaction", "dynamicToolCall", "functionCallOutput", "hookPrompt", "mcpToolCall", "plan"];
+
 /** One question answered by Codex. Fed with its notifications, it emits ours. */
 export class ChatGPTTurn {
   /** `goOn` begins again with the notes nobody has read, after the current step was broken off for one. */
-  constructor({ workspace, emit, finish, goOn = () => {}, thread, model, limits = {}, servers = new OwnServers() }) {
-    Object.assign(this, { workspace, emit, finish, goOn, thread, model, limits, servers });
+  constructor({ workspace, emit, finish, goOn = () => {}, thread, model, limits = {}, servers = new OwnServers(), unknown = new Unknown("chatgpt"), giveUp, patience }) {
+    Object.assign(this, { workspace, emit, goOn, thread, model, limits, servers, unknown });
+    this.retries = new Retries({ emit, giveUp, ...patience });
+    this.finish = (event) => {
+      this.retries.over();
+      this.printing.close();
+      finish(event);
+    };
     this.answer = new Answer(emit);
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
+    this.printing = new Printing({
+      emit,
+      // Of a command nobody was told about, or one that is over, the page has no step to write into.
+      runs: (id) => { const { name, state } = this.answer.tools.get(id) || {}; return name === "command" && state === "running"; },
+    });
     this.id = "";
     this.usage = null;
     this.open = "";
@@ -134,6 +165,8 @@ export class ChatGPTTurn {
     /** What the person wrote meanwhile, until the model has read it. `kept`: Codex does not have it yet. */
     this.notes = new Map();
     this.steps = new Set();
+    /** Words that come beside the answer and are no part of the message being written, like a question it does not wait with. They close it, or they would get lost. */
+    this.asides = [];
     /** The note the current step is being broken off for. */
     this.hurried = null;
     /** What each search that still runs is broken off with, and what they used. */
@@ -144,6 +177,7 @@ export class ChatGPTTurn {
   notification(method, params) {
     if (params.threadId && this.thread && params.threadId !== this.thread) return;
     this.follow(method, params);
+    if (/^(item|turn)\//.test(method)) this.retries.over();
     if (method === "turn/started") this.id = params.turn?.id || this.id;
     else if (method === "item/started" || method === "item/completed") this.item(params.item || {}, method === "item/completed");
     else if (method === "item/agentMessage/delta") {
@@ -151,15 +185,28 @@ export class ChatGPTTurn {
       this.answer.add(params.delta);
     } else if (method === "item/reasoning/summaryTextDelta") {
       this.emit({ k: "reasoning", id: `${params.itemId}-${params.summaryIndex || 0}`.slice(-100), text: String(params.delta || "") });
-    } else if (method === "thread/tokenUsage/updated") this.usage = params.tokenUsage?.last || this.usage;
+    } else if (method === "item/commandExecution/outputDelta") this.printing.add(params.itemId, params.delta);
+    else if (method === "thread/tokenUsage/updated") {
+      this.usage = params.tokenUsage?.last || this.usage;
+      this.window = params.tokenUsage?.modelContextWindow || this.window;
+    } else if (method === "turn/plan/updated") {
+      this.emit({ k: "plan", items: codexPlan(params.plan) });
+    } else if (method === "model/rerouted") {
+      this.model = params.toModel || this.model;
+      this.emit({ k: "rerouted", from: String(params.fromModel || ""), to: String(params.toModel || ""), why: "declined" });
+    }
     else if (method === "account/rateLimits/updated") {
       if (mergeLimits(this.limits, params.rateLimits)) this.emit({ k: "limits", windows: planWindows(this.limits) });
     }
-    else if (method === "error" && !params.willRetry) {
+    // Codex has tried a few times without a word before it says so.
+    else if (method === "error" && params.willRetry) {
+      if (!this.stopping) this.retries.again({ attempt: 2 });
+    } else if (method === "error") {
       this.error = params.error;
       if (chatgptFailure(params.error) === "limit_reached") this.emit({ k: "spent", ...this.free() });
     }
     else if (method === "turn/completed") this.completed(params.turn || {});
+    else if (!QUIET.has(method)) this.unknown.heard("event", method);
   }
 
   /**
@@ -173,7 +220,10 @@ export class ChatGPTTurn {
       this.steps.add(item.id);
       return;
     }
-    if (method === "item/completed" && STEPS.includes(item.type)) this.steps.delete(item.id);
+    if (method === "item/completed" && STEPS.includes(item.type)) {
+      this.steps.delete(item.id);
+      this.printing.end(item.id);
+    }
     else if (/^item\/(?:started$|agentMessage|reasoning)/.test(method) && item.type !== "userMessage") this.steps.clear();
     else return;
     if (!this.steps.size) this.passOn?.();
@@ -187,6 +237,10 @@ export class ChatGPTTurn {
         this.notes.delete(id);
         this.emit({ k: "note", id, text });
       }
+    }
+    if (item.type === "agentMessage" && item.delivery === "async") {
+      if (completed && item.text) this.asides.push(item.text);
+      return;
     }
     if (item.type === "agentMessage") {
       if (!completed && this.open && this.open !== item.id) this.another();
@@ -206,7 +260,10 @@ export class ChatGPTTurn {
     if (item.type === "contextCompaction") this.emit({ k: "compact", state: completed ? "compacted" : "compacting" });
     if (item.type === "fileChange" && completed) this.emit({ k: "wrote", steps: codexWrote(item) });
     const tool = describe(item, this.workspace, this.servers);
-    if (!tool) return;
+    if (!tool) {
+      if (!QUIET_ITEMS.includes(item.type)) this.unknown.heard("item", item.type);
+      return;
+    }
     this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
   }
 
@@ -273,6 +330,7 @@ export class ChatGPTTurn {
   }
 
   completed(turn) {
+    this.printing.close();
     this.endSearches();
     // An error that ended the step is the end: a used-up plan would only be asked again.
     const error = turn.error || this.error;
@@ -295,7 +353,8 @@ export class ChatGPTTurn {
       this.goOn();
       return;
     }
-    const { inputTokens = 0, outputTokens = 0 } = this.usage || {};
+    // After a summary Codex estimates the sum and leaves its parts at 0.
+    const { inputTokens = 0, outputTokens = 0, totalTokens = 0 } = this.usage || {};
     this.emit({
       k: "usage", input_tokens: inputTokens + this.searched.input_tokens, output_tokens: outputTokens + this.searched.output_tokens,
       ...(this.searched.input_tokens ? { context_tokens: inputTokens } : {}),
@@ -303,7 +362,13 @@ export class ChatGPTTurn {
     this.answer.settle("succeeded");
     // Nothing came after it, so it was the answer.
     if (!this.answer.text && this.spoken) this.answer.add(this.spoken);
-    this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
+    for (const words of this.asides) {
+      this.answer.paragraph();
+      this.answer.add(words);
+    }
+    const used = inputTokens ? inputTokens + outputTokens : totalTokens;
+    const context = this.window && used ? { used, window: this.window } : null;
+    this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread, ...(context ? { context } : {}) });
   }
 
   /** When a used-up plan is free again, as far as Codex said. */
@@ -350,8 +415,9 @@ export function planWindows(limits) {
 /** One running app-server for one chat. */
 export class ChatGPTSession {
   /** `token` resolves to the key of the sign-in, for the searches this program makes. Without it there are none. */
-  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
-    Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, log, onIdleLimits, thread: session || "" });
+  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {}, patience }) {
+    Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, log, onIdleLimits, patience, thread: session || "" });
+    this.unknown = new Unknown("chatgpt", log);
     // In a folder of the person's and in a review an address could carry away what was read, so nothing but OpenAI's copy of the web is looked at there.
     this.look = token && !mend ? (asked, more) => searchWeb(asked, { ...more, model, cached: review || access === "folder", token, base: baseUrl }) : null;
     /** `{ tool, call }` of memory.mjs, for a chat that may change the person's memory. */
@@ -385,7 +451,7 @@ export class ChatGPTSession {
       onExit: () => {
         for (const { reject } of this.calls.values()) reject(new Error("exit"));
         this.calls.clear();
-        this.turn?.fail(this.turn.stopping ? "cancelled" : "provider_error");
+        this.turn?.fail(this.turn.stopping ? "cancelled" : this.turn.unanswered ? "provider_busy" : "provider_error");
         onExit();
       },
     });
@@ -549,7 +615,7 @@ export class ChatGPTSession {
   }
 
   /** `begin` and `there` as in ClaudeSession.ask. */
-  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true, hints } = {}) {
+  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true, hints, start = (turn, what) => this.start(turn, what) } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands && this.commands !== "asks" });
     const text = question + inlined;
     return new Promise((resolve) => {
@@ -558,7 +624,11 @@ export class ChatGPTSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, goOn: () => { this.goOn(turn, begin).catch((error) => turn.fail(error.code || chatgptFailure(error.detail))); }, thread: this.thread, model: this.model, limits: this.limits, servers: this.servers });
+      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, goOn: () => { this.goOn(turn, begin).catch((error) => turn.fail(error.code || chatgptFailure(error.detail))); }, thread: this.thread, model: this.model, limits: this.limits, servers: this.servers, unknown: this.unknown, patience: this.patience, giveUp: () => {
+        if (this.turn !== turn) return;
+        turn.unanswered = true;
+        this.lines.kill();
+      } });
       Object.assign(turn, { hold, there, hints, passOn: () => this.passOn(turn) });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
@@ -570,9 +640,19 @@ export class ChatGPTSession {
         if (end) return finish(end);
         if (turn.stopping) return turn.fail("cancelled");
         this.servers.tell(emit);
-        return this.start(turn, { input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))] });
+        return start(turn, { input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))] });
       }).catch((error) => turn.fail(error.code || chatgptFailure(error.detail)));
     });
+  }
+
+  /** Has the thread summarized. Codex does it as a turn of its own. Resolves as `ask` does. */
+  async shorten(emit, { begin } = {}) {
+    let done = false;
+    const end = await this.ask("", (event) => {
+      if (event.k === "compact") done = event.state === "compacted";
+      emit(event);
+    }, { begin, start: () => this.request("thread/compact/start", { threadId: this.thread }) });
+    return end.k === "done" && !done ? { k: "failed", code: "not_shortened", session: end.session } : end;
   }
 
   async start(turn, what) {

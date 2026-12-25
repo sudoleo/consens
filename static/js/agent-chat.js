@@ -626,7 +626,7 @@
     }
     const recover = document.getElementById("agentRecover");
     if (recover) {
-      recover.hidden = !agent || !["failed", "canceled"].includes(context?.status) || !context?.metadata.requestSent || context.metadata.recoverable === false;
+      recover.hidden = !agent || !["failed", "canceled"].includes(context?.status) || !context?.metadata.requestSent || context.metadata.recoverable === false || stoppedByHand(context);
       recover.disabled = Boolean(context?.metadata.recovering);
       recover.textContent = context?.metadata.recovering ? 'Checking saved answer…'
         : context?.metadata.recoveryState === 'running' ? 'Check run status'
@@ -700,7 +700,8 @@
       App.answerShare?.button?.(document.getElementById('agentAnswerBody'), {
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId,
         question: basis.currentTurn?.question || basis.question,
-        eligible: !own && basis.temporary !== true && basis.currentTurn?.status === 'completed'
+        turn: own ? basis.currentTurn : null,
+        eligible: basis.temporary !== true && basis.currentTurn?.status === 'completed'
           && Boolean(String(basis.consensus || '').trim()) });
       App.chatBranch?.button?.(document.getElementById('agentAnswerBody'), { turnId: basis.currentTurn?.id || basis.turnId,
         eligible: App.chatBranch?.copies?.(basis.chatId, basis.currentTurn) && basis.temporary !== true && basis.currentTurn?.status === 'completed' });
@@ -889,7 +890,7 @@
       const control = document.createElement(link ? "a" : "button");
       if (link) Object.assign(control, { href: action.href, target: "_blank", rel: "noopener" });
       else { control.type = "button"; control.dataset.action = action[0]; }
-      control.className = `connect-btn is-small${index ? " is-light" : ""}`;
+      control.className = `connect-btn is-small${index || card.calm ? " is-light" : ""}`;
       control.textContent = link ? action.label : action[1];
       actions.append(control);
     });
@@ -925,7 +926,7 @@
       errorEl.setAttribute('role', error?.calm ? 'status' : 'alert');
     }
     if (!actionsEl) return;
-    const actions = text ? error.actions || [] : [];
+    const actions = text || error?.bare ? error.actions || [] : [];
     const signature = JSON.stringify(actions);
     if (actionsEl.dataset.signature !== signature) {
       actionsEl.dataset.signature = signature;
@@ -947,13 +948,16 @@
   // reader's unit, the allowance, never ledger terms.
   function failureNotice(failure, review, text, { retry = true, model = null, device = "", unsent = false, kept = false, past = false } = {}) {
     const code = failure?.code || failure?.error_code;
+    // Its work is saved (agent_resume.py): the next message goes on from
+    // there; without any, the same message starts again.
+    const again = !retry ? [] : failure?.resumable === true ? [['continue', 'Continue']] : [['retry', 'Retry']];
     if (device || isPlanId(model)) {
       const card = App.connect?.card?.({ ...failure, plan: failure?.plan || App.connect.planOf(model) },
         { retry, unsent, answered: Boolean(String(text || "").trim()), device });
-      if (card) return { card };
+      if (card) return { card: (retry && !unsent && App.planLater?.shown(card, failure, openChat())) || card };
     }
     // The allowance of a day that is over holds nobody up any more.
-    if (past && App.planOffer?.spent(code)) return { text: "The day’s allowance was used up.", calm: true, actions: retry ? [['retry', 'Retry']] : [] };
+    if (past && App.planOffer?.spent(code)) return { text: "The day’s allowance was used up.", calm: true, actions: again };
     const spent = App.planOffer?.card(code, { clock: resetTime(), kept });
     if (spent) return { card: spent };
     if (code === 'agent_token_reservation') {
@@ -966,46 +970,49 @@
     // In a Watch's scheduled run nobody was there to wait for (unattended).
     if (code === 'hold_timeout') {
       return { text: failure.unattended ? 'Stopped: this run was scheduled, and nobody was there to decide.'
-        : 'Stopped after 30 minutes without your decision.', actions: retry ? [['retry', 'Retry']] : [] };
+        : 'Stopped after 30 minutes without your decision.', actions: again };
     }
     // The answer is complete; only its sidebar entry was not saved. Said even
     // under a checked answer, which failureNote treats as settled: the
     // reader must know to free space and recover it.
     if (BOOKMARK_FAILURES.has(code)) return { text: failure.error || failure.message || '' };
-    const note = App.agentReview?.failureNote?.(failure, review, text);
-    const unreachable = code === 'provider_unavailable' && retry ? unreachableNotice(model, note) : null;
-    if (unreachable) return unreachable;
+    const answered = Boolean(String(text || '').trim());
+    const note = (answered || code !== 'provider_rate_limited' && code !== 'provider_unavailable'
+      ? App.agentReview?.failureNote?.(failure, review, text) : null) ?? providerNotice(code, model);
     // Any other stop (provider busy, timeout, lost connection) can be sent
     // again as it was; a busy model can also be swapped first. A refusal of
     // the request itself (agent_provider_limits) would fail again unchanged.
-    const repeats = ['conversation_too_long', 'file_unavailable', 'provider_rejected', 'model_declined'].includes(code);
-    const actions = retry && !repeats ? [['retry', 'Retry']] : [];
-    // A refused request names the way out itself: another chat model.
-    if (['provider_rate_limited', 'provider_unavailable', 'provider_rejected', 'model_declined'].includes(code)) actions.push(['choose-model', 'Choose another model']);
-    return { text: note ?? (failure?.error || failure?.message || ''), actions };
+    const repeats = ['conversation_too_long', 'file_unavailable', 'provider_rejected', 'model_declined', 'not_resumable'].includes(code);
+    const actions = repeats ? [] : again;
+    // It failed at the model's provider: the other way is another model. The
+    // click on its name is the user's pick as in the picker: the chip shows it
+    // and later messages keep it. Nothing switches without that click. It
+    // goes on from saved work as "Continue" does, and says so (sendWith).
+    if (['provider_rate_limited', 'provider_unavailable', 'provider_error', 'provider_timeout', 'provider_rejected', 'model_declined'].includes(code)) {
+      const other = retry ? replacementModel(model) : null;
+      actions.push(other ? [`send-with:${other.id}`, `${failure?.resumable === true ? 'Continue' : 'Send'} with ${other.label}`] : ['choose-model', 'Choose another model']);
+    }
+    // A computer newer than this page can name an end it does not know yet.
+    if (!failure?.error && code && code !== 'cancelled' && (device || isPlanId(model))) {
+      const card = App.connect?.card?.({ ...failure, code: 'provider_error', plan: failure.plan || App.connect.planOf(model) }, { retry, device });
+      if (card) return { card };
+    }
+    // The head says that it was stopped: only the way on is missing.
+    return { text: note ?? (failure?.error || failure?.message || ''), actions, bare: code === 'cancelled' };
   }
-  // The chat model is not reachable at its provider (provider_unavailable:
-  // no endpoint left, after the server's own retry on another one where the
-  // model has it). Sent again unchanged, it fails at once; another model is
-  // the way out. The notice names both models, and the click is the user's
-  // pick as in the picker: the chip shows it and later messages keep it.
-  // The app never switches the model without that click.
+  // Also read days later in the reopened chat: what happened, no "now".
+  function providerNotice(code, failedId) {
+    if (code !== 'provider_rate_limited' && code !== 'provider_unavailable') return null;
+    const label = modelLabel(failedId) || modelLabel(catalog?.models[0]?.id) || App.t('The model');
+    return App.t(code === 'provider_rate_limited' ? '{label} couldn’t answer because its provider was busy.'
+      : '{label} couldn’t answer because its provider wasn’t reachable.', { label });
+  }
   function replacementModel(failedId) {
     if (!catalog || catalogStatus !== 'ready' || !canUse()) return null;
     const failed = canonicalId(failedId) || catalog.models[0]?.id;
     return [catalog.default_model_id, catalog.fallback_model_id]
       .map(id => catalog.models.find(item => item.id === id))
       .find(item => selectable(item) && item.id !== failed) || null;
-  }
-  function unreachableNotice(failedId, note) {
-    const other = replacementModel(failedId);
-    if (!other) return null;
-    const failedLabel = modelLabel(failedId) || modelLabel(catalog.models[0]?.id);
-    const text = failedLabel
-      ? `${failedLabel} isn’t reachable at its provider right now. You can send your message with ${other.label} instead.`
-      : `This model isn’t reachable at its provider right now. You can send your message with ${other.label} instead.`;
-    return { text: note ?? text,
-      actions: [[`send-with:${other.id}`, `Send with ${other.label}`], ['choose-model', 'Choose another model']] };
   }
   function sendWith(id) {
     const model = modelOf(id);
@@ -1335,12 +1342,15 @@
       return node;
     },
   };
+  // Stopped by the person, the turn is saved in its chat (keepStoppedChat):
+  // it can be sent again at once, as after a reload.
+  const stoppedByHand = context => context?.status === "canceled" && Boolean(context.metadata.stoppedTurn) && !context.config.several;
   function project(context) {
     renderShell();
     const framed = projectFrame(context);
     const state = context.consensus;
     const running = registry.isExecuting(context.runId);
-    const failure = state.error || state.completedTurn?.agent_failure;
+    const failure = state.error || state.completedTurn?.agent_failure || (stoppedByHand(context) ? { code: "cancelled" } : null);
     // A run on the user's own plan: nothing of consens is offered on it.
     const own = Boolean(planRun(context));
     if (own && !running) App.planReview?.sync(state.completedTurn);
@@ -1495,8 +1505,8 @@
         && context.config.temporary !== true });
     // Share beside it, for every finished answer (share-dialog.js).
     App.answerShare?.button?.(answerBody, { chatId: context.metadata.chatId, turnId: state.completedTurn?.id,
-      question: context.question,
-      eligible: !own && context.config.temporary !== true && stands && state.completedTurn?.status === 'completed'
+      question: context.question, turn: own ? state.completedTurn : null,
+      eligible: context.config.temporary !== true && stands && state.completedTurn?.status === 'completed'
         && Boolean(String(state.text || '').trim()) });
     // The chat goes on from here in a new one (chat-branch.js).
     App.chatBranch?.button?.(answerBody, { turnId: state.completedTurn?.id,
@@ -1679,7 +1689,6 @@
     if (App.agentGoogle?.selection?.()) return { message: 'Your own plan can’t read your Google data here.', ...leave };
     const large = (window.pendingAttachments || []).find(file => Number(file?.size) > App.connect.FILE_LIMIT);
     if (large) return { message: App.t('{name} is too large for your computer. The limit is 5 MB per file.', { name: large.name }) };
-    if (!basis && App.chatProjects?.armed?.()) return { message: 'Chats on your own plan can’t be part of a project.', ...leave };
     return null;
   }
   function sendBlocker() {
@@ -1766,6 +1775,8 @@
     else if (action === 'retry') retryFailed();
     else if (action?.startsWith('send-with:')) sendWith(action.slice('send-with:'.length));
     else if (action === 'continue') continueWork();
+    else if (action === 'later') App.planLater.order(openChat(), registry.getSelectedConversationBasis()?.turnId);
+    else if (action === 'not-later') App.planLater.drop(openChat());
     else if (action === 'status-retry') App.retryAccountStatus?.();
     else if (action === 'ask-consens') askConsens();
     else if (action?.startsWith('ask-plan:')) askPlan(action.slice('ask-plan:'.length));
@@ -1810,7 +1821,7 @@
         else return retryFailed();
       });
     }
-    if (context?.config.executionMode === 'agent' && ['failed', 'canceled'].includes(context.status)) {
+    if (context?.config.executionMode === 'agent' && ['failed', 'canceled'].includes(context.status) && !stoppedByHand(context)) {
       return send(null, { retry: {
         runId: context.runId, question: context.question, basis: context.basis,
         temporaryToken: context.metadata.temporaryToken || "",
@@ -1819,6 +1830,7 @@
         fileIds: context.metadata.fileIds || [], attachmentMeta: context.attachmentMeta || [],
         googleSelection: context.config.googleSelection || null, googleDataConsent: context.config.googleDataConsent === true,
         projectId: context.config.projectId || null, mcpServers: context.config.mcpServers,
+        replaces: context.metadata.requestSent && context.metadata.agentTurnId || context.metadata.replaces || "",
       } });
     }
     // A saved failed turn (reopened chat, or a run that ended with a saved
@@ -1831,7 +1843,11 @@
     return send(null, { retry: {
       question: basis.question, basis, chatId: basis.chatId, bookmarkId: basis.bookmarkId,
       fileIds: turn.agent_settings?.file_ids || [], attachmentMeta: turn.attachments || [],
-      googleSelection: null, googleDataConsent: App.agentGoogle?.consent?.() === true,
+      googleSelection: turn.agent_settings?.google_selection || null, googleDataConsent: App.agentGoogle?.consent?.() === true,
+      replaces: basis.turnId,
+      // Stopped on this page, it still knows what the message went out with.
+      ...(stoppedByHand(context) ? { fileIds: context.metadata.fileIds || [], googleSelection: context.config.googleSelection || null,
+        googleDataConsent: context.config.googleDataConsent === true, mcpServers: context.config.mcpServers } : {}),
     } });
   }
   // The chat's next message, in the reader's words: what the answer they took
@@ -1876,9 +1892,10 @@
     if (context && registry.isExecuting(context.runId)) return;
     const basis = registry.getSelectedConversationBasis();
     if (!basis?.chatId || basis.continuationUnavailable) return;
+    // Work that broke off goes on with the calendar and mail its message had.
     return send(null, { retry: {
       question: App.t("Continue."), resume: cutOff(), basis, chatId: basis.chatId, bookmarkId: basis.bookmarkId,
-      fileIds: [], attachmentMeta: [], googleSelection: null, googleDataConsent: App.agentGoogle?.consent?.() === true,
+      fileIds: [], attachmentMeta: [], googleSelection: cutOff() && basis.currentTurn.agent_settings?.google_selection || null, googleDataConsent: App.agentGoogle?.consent?.() === true,
     } });
   }
   // Handing the workspace's browser back with its button (workspace-view.js,
@@ -3641,6 +3658,10 @@
       status: "failed", error_code: "cancelled", mode: "Agent", execution_mode: "agent",
       agent_activity: structuredCopy(context.metadata.agentActivity || []), attachments: context.attachmentMeta || [],
       ...(context.metadata.agentReview ? { agent_review: structuredCopy(context.metadata.agentReview) } : {}),
+      // Nothing to keep, as the server sees it too (chat_store.replaceable):
+      // asked again, the new message takes its place.
+      ...(!context.consensus.streamText && !planRun(context) && (context.metadata.agentActivity || [])
+        .every(item => ["thinking", "progress", "usage"].includes(item?.kind) && !item.from_user) ? { replaceable: true } : {}),
       created_at: new Date(context.startedAt || context.createdAt || Date.now()).toISOString(),
       failed_at: new Date().toISOString(),
     } : null;
@@ -4564,6 +4585,11 @@
     if (basis && (!basis.chatId || basis.continuationUnavailable)) {
       App.showPopup?.("Reopen this saved chat before continuing."); return;
     }
+    const guide = own && App.chatProjects?.guiding(home);
+    if (guide) {
+      await App.planProject.ask(guide, { device: own.device_id, files: App.connect.inFiles(home, App.connectAccess?.next()) });
+      if (asked() !== clicked) return;
+    }
     if (waits) {
       // A second click while the first is written down is the same message.
       if (App.attachments?.isImporting?.() || putAside) return;
@@ -4587,6 +4613,18 @@
       syncComposer();
       return;
     }
+    // The failed message this one asks again has nothing to keep
+    // (chat_store.replaceable): the new one stands in its place, here and in
+    // the saved chat, whether it comes from the button or was typed again.
+    const failed = basis?.currentTurn;
+    const inPlace = !own && failed?.replaceable === true && question === String(basis.question || "").trim()
+      && (retry || !(failed.attachments || []).length);
+    const replaces = own ? "" : inPlace ? basis.turnId : retry?.replaces || "";
+    if (inPlace) {
+      const history = basis.historyTurns || [], last = history.at(-1) || null;
+      basis = { ...basis, currentTurn: last, turnId: last?.turn_id || last?.id || "", question: last?.question || "",
+        consensus: last?.consensus || "", historyTurns: history.slice(0, -1) };
+    }
     if (fits) {
       replaceTurn(basis.chatId, App.connectSeveral.taken(basis.currentTurn, fits));
       basis = { ...basis, currentTurn: App.connectSeveral.taken(basis.currentTurn, fits) };
@@ -4605,7 +4643,7 @@
     // A new chat started in a project (chat-projects.js): its first message
     // carries the project and the server files the chat there. Read before
     // the run exists: its showing ends the armed project.
-    const projectId = basis || temporary || own ? null
+    const projectId = basis || temporary ? null
       : retry ? retry.projectId || null : App.chatProjects?.armed?.() || null;
     const mcpServers = own || home ? undefined : retry ? retry.mcpServers : App.agentMcp?.draft(temporary);
     let context, signal;
@@ -4639,7 +4677,7 @@
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
           metadata: { unsent: true, draftQuestion: draft, quotedContext: retry ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
-            ...(retry ? { fileIds: retry.fileIds } : {}), ...(undecided ? { undecided } : {}), ...(waited ? { sends: waited.notes } : {}),
+            ...(retry ? { fileIds: retry.fileIds } : {}), ...(replaces ? { replaces } : {}), ...(undecided ? { undecided } : {}), ...(waited ? { sends: waited.notes } : {}),
             ...(temporaryToken ? { temporaryToken } : {}),
             agentActivity: [], agentSettings: { ...settings, label: own?.label || modelLabel(settings.model_id) } },
           usage: { status: "simulation", key: null },
@@ -4709,7 +4747,10 @@
         }
         chatId = data.chat.id;
         // On the computer the chat is its own list entry, under one id.
-        if (own) App.bookmarkUi?.adoptRunId?.(context, chatId);
+        if (own) {
+          App.bookmarkUi?.adoptRunId?.(context, chatId);
+          App.chatProjects?.join(chatId, context.config.projectId);
+        }
         // Left while the server created it: the chat goes again at once.
         if (temporary && !temporaryChat?.adopt?.(temporaryToken, chatId)) return;
       }
@@ -4725,9 +4766,10 @@
       context.consensus.status = "streaming";
       registry.update(context.runId, () => {});
       // What a quote says names nobody.
-      const mentions = own && !context.config.several && !retry?.resume && App.connectMention;
       const typed = App.quote?.split?.(question).typed ?? question;
-      const named = mentions ? mentions.named(typed, own.device_id) : [];
+      const mentions = own && !context.config.several && !retry?.resume && typed.includes("@") && App.connectMention;
+      const named = mentions && await mentions.named(typed, own.device_id) || [];
+      const images = mentions && await mentions.images(typed, own.device_id);
       const body = {
         chat_id: chatId, question, client_request_id: context.requestIdentity,
         bookmark_id: context.bookmark.id,
@@ -4736,15 +4778,16 @@
         reasoning_effort: settings.reasoning_effort || "default",
         ...(context.config.several ? { models: context.config.several.map(({ model_id, reasoning_effort }) => ({ model_id, reasoning_effort })) } : {}),
         ...(named.length ? { consens_models: named } : {}),
-        ...(mentions && mentions.images(typed, own.device_id) ? { consens_images: true } : {}),
+        ...(images ? { consens_images: true } : {}),
         comparison_models: context.config.comparisonModels,
         file_ids: context.metadata.fileIds || [],
         google_selection: context.config.googleSelection || null,
         google_data_consent: context.config.googleDataConsent === true,
         timezone: deviceTimezone(),
         // Which answer goes on: a second page may have clicked before.
-        ...(retry?.resume && planRun(context) ? { resume: true, turn: retry.basis?.turnId } : {}),
-        ...(context.config.projectId ? { project_id: context.config.projectId } : {}),
+        ...(retry?.resume ? planRun(context) ? { resume: true, turn: retry.basis?.turnId } : { resume_turn_id: retry.basis?.turnId } : {}),
+        ...(replaces ? { replaces } : {}),
+        ...(!own && context.config.projectId ? { project_id: context.config.projectId } : {}),
         ...(context.config.planProject ? { project: context.config.planProject } : {}),
         ...(context.config.ownCopy ? { own_copy: true } : {}),
         // Who checks this message's work: what the composer showed (Settings >
@@ -4800,6 +4843,9 @@
     // Agent's composer is on screen (also while its access is still loading).
     looksAgent,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
+    // connect.js room(): the newest finished answer on the page, and whether one is being written.
+    shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,
+    answering: () => Boolean(registry.visible() && registry.isExecuting(registry.visible().runId)),
     pick: () => selection(), modelLabel, effortLabel, applyPick, pickOn, turnTo,
     // connect-mention.js: the models of consens this account can use.
     consensModels: () => (catalog?.models || []).filter(selectable),

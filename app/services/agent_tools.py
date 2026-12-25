@@ -101,6 +101,31 @@ def _flat_schema(arguments):
     return json.dumps(resolve(schema, frozenset()))
 
 
+def advertised_schema(arguments):
+    """``argument_schema`` as the model gets it with every step: an optional
+    field is one that is not in ``required``, so its null option and an empty
+    default (null, "", [], {}, false) say nothing more and stay out. A call
+    that sends them all the same is as valid as before: arguments are checked
+    against the model itself."""
+    def slim(node, field=False):
+        if isinstance(node, list):
+            return [slim(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        # A field's name is no keyword: "default" may be one.
+        found = {key: ({name: slim(child, True) for name, child in value.items()} if key == "properties"
+                       else value if key in {"default", "examples", "const", "enum"} else slim(value))
+                 for key, value in node.items()}
+        if field and (found.get("default", 0) in (None, "", [], {}) or found.get("default") is False):
+            del found["default"]
+        options = [option for option in found.get("anyOf", ()) if option != {"type": "null"}]
+        if options and len(options) < len(found["anyOf"]):
+            del found["anyOf"]
+            found = {**options[0], **found} if len(options) == 1 else {"anyOf": options, **found}
+        return found
+    return slim(argument_schema(arguments))
+
+
 def argument_shape(node):
     """A flat schema in one line, optional fields with "?":
     {title: string, sections: [{heading: string, paragraphs?: [string]}]}.
@@ -160,7 +185,7 @@ class ReadOnlyTool:
                 or not self.arguments.model_config.get("strict")):
             raise ValueError("Tools require strict server-owned argument schemas")
         return {"type": "function", "function": {"name": self.name, "description": self.description,
-                "parameters": argument_schema(self.arguments)}}
+                "parameters": advertised_schema(self.arguments)}}
 
 
 def _decode_stringified(arguments, value, unique):
@@ -304,5 +329,6 @@ class ToolRegistry:
         cancellation.raise_if_cancelled()
         encoded = json.dumps(result, ensure_ascii=False, allow_nan=False)
         if len(encoded) > limit:
-            raise ValueError("Tool result exceeds limit")
+            raise ValueError(f"{tool.name} ran, but its result has {len(encoded):,} characters, more than the {limit:,} "
+                             "one result may have, so it is not shown: ask for less in one call.")
         return encoded

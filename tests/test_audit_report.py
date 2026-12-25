@@ -158,7 +158,7 @@ def test_the_correction_pass_by_model_request_and_rule():
             "skipped": "unreadable", "counts": {"delivered": 1}, "pass": None}},
         (GUEST, "c1", "t5"): {**turn(reviewers=[LUNA]), "feedback": {
             "skipped": None, "counts": {"delivered": 2, "corrected": 1},
-            "pass": {"model": TERRA, "requests": [{"outcome": "rejected", "rejected": {"s1": "links"}},
+            "pass": {"model": TERRA, "requests": [{"outcome": "rejected", "rejected": {"s1": "links"}, "links": {"s1": "run"}},
                                                   {"outcome": "settled", "rejected": {"s2": "missing"}}]}}},
         (GUEST, "c1", "t6"): {**turn(reviewers=[LUNA]), "feedback": {"skipped": None, "counts": {}, "pass": None}}})
     source["counters"].append({"day": "2026-10-31", "correction": {
@@ -166,7 +166,7 @@ def test_the_correction_pass_by_model_request_and_rule():
     result = report(source)["correction"]
     assert result["turns"] == {TERRA: {"unreadable": 1, "settled": 1, "none": 1}}
     assert result["first"] == {"rejected": 1} and result["again"] == {"settled": 1}
-    assert result["rejected"] == {"links": 1, "missing": 1}
+    assert result["rejected"] == {"links": 1, "missing": 1} and result["links"] == {"run": 1}
     assert result["counters"]["passes"] == 2 and result["counters"]["rejected"] == {"links": 1}
     text = render(report(source))
     assert "Correction pass" in text and "'unreadable': 1" in text and GUEST not in text

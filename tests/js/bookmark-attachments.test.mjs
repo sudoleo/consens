@@ -19,7 +19,7 @@ import { loadScripts, ROOT } from "./helpers/appWindow.mjs";
 // firebase.js ist ein ES-Modul mit Firebase-Imports und laesst sich nicht als
 // Ganzes laden. Die drei reinen Funktionen, um die es hier geht, haengen an
 // nichts als ihren Argumenten - also genau dieses Stueck ausschneiden und mit
-// seinen Abhaengigkeiten aufrufen (wie in bookmark-pending-state.test.mjs).
+// seinen Abhaengigkeiten aufrufen (wie in bookmark-meta.test.mjs).
 function conversationHarness() {
   const source = readFileSync(path.join(ROOT, "static/firebase.js"), "utf8");
   const start = source.indexOf("function normalizeConversationTurn(turn) {");

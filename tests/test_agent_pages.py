@@ -228,7 +228,7 @@ def test_the_document_of_a_written_page_is_one_script_of_ours_that_frames_what_i
 
 def test_the_browser_frames_a_written_page_at_the_address_the_route_answers():
     from pathlib import Path
-    script = (Path(__file__).resolve().parents[1] / 'static' / 'js' / 'attachments.js').read_text(encoding='utf-8')
+    script = (Path(__file__).resolve().parents[1] / 'static' / 'js' / 'attachment-viewer.js').read_text(encoding='utf-8')
     assert f'const WRITTEN_PAGE = "{html_page.WRITTEN_PATH}";' in script
     assert script.count('consensPage: { source: att.htmlSource }') == 1
 

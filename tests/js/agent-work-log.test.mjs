@@ -15,7 +15,7 @@ const entries = [
     content: '{"text":"330 m"}', chars: 16 },
 ];
 function boot(status = "succeeded") {
-  return loadScripts(["static/js/request-deadline.js", "static/js/agent-work-log.js", "static/js/agent-delegation.js"], {
+  return loadScripts(["static/js/request-deadline.js", "static/js/late-parts.js", "static/js/agent-work-log.js", "static/js/agent-delegation.js"], {
     body: '<div id="agentAnswerActivity"></div>', before(w) {
       w.auth = { currentUser: { uid: "owner", getIdToken: async () => "token" } };
       w.App = { runRegistry: { isAuthCurrent: c => c.auth.uid === w.auth.currentUser.uid } };
@@ -82,7 +82,7 @@ describe("Agent work log", () => {
   // A turn whose only content in the panel is its log (audit, answer check
   // off) opens no empty panel for an account that cannot see the log.
   it("keeps the panel of a turn with only a log to the admins who see it", async () => {
-    const { window: w, document: d } = loadScripts(["static/js/request-deadline.js", "static/js/agent-work-log.js", "static/js/agent-delegation.js"], {
+    const { window: w, document: d } = loadScripts(["static/js/request-deadline.js", "static/js/late-parts.js", "static/js/agent-work-log.js", "static/js/agent-delegation.js"], {
       body: '<div id="agentAnswerActivity"></div>', before(win) {
         win.auth = { currentUser: { uid: "owner", getIdToken: async () => "token" } };
         win.App = { runRegistry: { isAuthCurrent: () => true } };
@@ -139,7 +139,7 @@ describe("Agent work log", () => {
   });
 
   it("says it waits while a running turn has no entries yet", async () => {
-    const { window: w, document: d } = loadScripts(["static/js/request-deadline.js", "static/js/agent-work-log.js", "static/js/agent-delegation.js"], {
+    const { window: w, document: d } = loadScripts(["static/js/request-deadline.js", "static/js/late-parts.js", "static/js/agent-work-log.js", "static/js/agent-delegation.js"], {
       body: '<div id="agentAnswerActivity"></div>', before(win) {
         win.auth = { currentUser: { uid: "owner", getIdToken: async () => "token" } };
         win.App = { runRegistry: { isAuthCurrent: () => true } };

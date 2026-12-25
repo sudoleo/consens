@@ -216,7 +216,9 @@ def app_page(app_server, context, console_errors):
     page.goto(f"{app_server}/app", wait_until="domcontentloaded")
     page.wait_for_function(
         "() => window.App && typeof window.sendQuestion === 'function'"
-        " && window.App.authState.known && window.App.authState.uid === window.auth?.currentUser?.uid",
+        " && window.App.authState.known && window.App.authState.uid === window.auth?.currentUser?.uid"
+        # Compare is the mode here, and its reader lays out the start screen.
+        " && window.App.later.ready('answer-reader')",
         timeout=30000,
     )
     return page

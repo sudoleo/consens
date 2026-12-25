@@ -120,6 +120,7 @@ def _later(files) -> tuple[dict, ...]:
         groups.append({
             "name": group["name"], "scripts": scripts, "styles": styles,
             "opens": group.get("opens", []), "paths": group.get("paths", []), "provides": group.get("provides", {}),
+            **{key: group[key] for key in ("when", "wakes", "rest") if key in group},
         })
     return tuple(groups)
 

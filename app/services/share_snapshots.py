@@ -134,7 +134,7 @@ def generate_share_id():
     return "".join(secrets.choice(_ID_ALPHABET) for _ in range(SHARE_ID_LENGTH))
 
 
-def _stable_id(seed):
+def stable_id(seed):
     """A share-shaped ID derived from ``seed``: same seed, same ID.
 
     Modulo 62^16 retains the same roughly 95-bit space as randomly generated
@@ -158,7 +158,7 @@ def share_id_for_api_run(run_id):
     value = str(run_id or "").strip().lower()
     if len(value) != 32 or any(char not in "0123456789abcdef" for char in value):
         raise ShareError("not_found", "Run not found.")
-    return _stable_id("api-run-share:" + value)
+    return stable_id("api-run-share:" + value)
 
 
 def agent_pending_result_id(uid, chat_id, turn_id):
@@ -169,7 +169,7 @@ def agent_pending_result_id(uid, chat_id, turn_id):
     public link, instead of publishing the answer twice. The chat ID is the
     owner's secret, so nobody else can derive it.
     """
-    return _stable_id(f"agent-turn-share:{uid}:{chat_id}:{turn_id}")
+    return stable_id(f"agent-turn-share:{uid}:{chat_id}:{turn_id}")
 
 
 def is_valid_share_id(share_id):
@@ -693,6 +693,9 @@ def build_pending_result(uid, question, consensus_md, differences_data,
 # Shares of an Agent answer carry this mode; Consensus shares have no
 # `answer_mode` at all.
 AGENT_ANSWER_MODE = "agent"
+# An answer from the person's own computer (connect_share.py): consens did not
+# produce it, and its page says so.
+ORIGIN_PLAN = "plan"
 
 
 # The reviewers' notes a share carries: the kinds of
@@ -714,8 +717,8 @@ _PRIVATE_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home", 
 _SECRET_PARAM = re.compile(r"token|key|sig|secret|passw|auth|session|credential|code", re.IGNORECASE)
 
 
-def _review_source(value):
-    """A public http(s) link of a note, else "": no credentials, no IP
+def public_link(value):
+    """A public http(s) link of a note or of a chat on the user's computer, else "": no credentials, no IP
     address, no local or internal host, no other port, no secret in the
     query."""
     url = str(value or "").strip()
@@ -777,7 +780,7 @@ def sanitize_review_notes(value):
             text = _clip(item.get("note"), MAX_REVIEW_NOTE_CHARS)
             if provider not in PROVIDER_ORDER or kind not in REVIEW_KINDS or not text:
                 continue
-            source = _review_source(item.get("source"))
+            source = public_link(item.get("source"))
             items.append({"provider": provider, "kind": kind, "note": text, **({"source": source} if source else {})})
         sentence = _clip(note.get("sentence"), MAX_REVIEW_SENTENCE_CHARS)
         if sentence and items:
@@ -1204,6 +1207,8 @@ def _build_share_document(
             document["review_notes"] = review_notes
         if made_images(payload):
             document["made_images"] = made_images(payload)
+        if payload.get("answer_origin") == ORIGIN_PLAN:
+            document["answer_origin"] = ORIGIN_PLAN
     if source_result_id:
         document["source_result_id"] = source_result_id
     if source_api_run_id:
@@ -2553,6 +2558,7 @@ def public_share_payload(data):
         "review_notes": (sanitize_review_notes(data.get("review_notes"))
                          if data.get("answer_mode") == AGENT_ANSWER_MODE else None),
         "made_images": made_images(data),
+        "from_plan": data.get("answer_origin") == ORIGIN_PLAN,
         "answered_at": data.get("answered_at") or "",
         "created_at": created_at.isoformat() if isinstance(created_at, datetime) else "",
     }
@@ -2572,7 +2578,7 @@ def build_citation(payload, canonical_url):
     date_iso = payload.get("answered_at") or payload.get("created_at") or ""
     date_str = date_iso[:10] if len(date_iso) >= 10 else _utcnow().strftime("%Y-%m-%d")
 
-    parts = ["consens.io. (%s)." % date_str]
+    parts = [("Shared on consens.io. (%s)." if payload.get("from_plan") else "consens.io. (%s).") % date_str]
     question = (payload.get("question") or "").strip()
     kind = "Answer" if agent else "Consensus answer"
     parts.append('%s to "%s".' % (kind, question) if question else "%s." % kind)

@@ -1,0 +1,334 @@
+// App.connectGit: how the project of a chat on the user's computer stands in Git
+// (docs/connect.md, "Stand des Projekts"): its branch beside the one it goes
+// into, the pull request with its checks, how far the reviewers have read all
+// of it, and every changed file. The computer reads; nothing here writes. What
+// is to be done goes to the chat's own AI as an ordinary message.
+//
+//   follow(view)  connect-panel.js: the chat on the page, whenever its answer
+//                 ended or somebody looks at the panel
+//   rows(view)    its lines in the panel, {waits, work}, or null for none
+//   give(marks)   objections of the reviewers go to the AI of the chat
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const t = (text, vars) => App.t(text, vars);
+  const NS = "http://www.w3.org/2000/svg";
+  const PULL = "M7 8v8M17 16v-5a3 3 0 0 0-3-3h-3M13.5 5.5 11 8l2.5 2.5M9 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM19 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z";
+  // Checks take minutes: looked after while somebody has the chat on the screen.
+  const AGAIN_MS = 40_000;
+  const FRESH_MS = 10_000;
+  const KINDS = { wrong: "Wrong", doubtful: "Doubtful", incomplete: "Incomplete" };
+  // chat id -> { of, repositories, at, asking, timer }
+  const chats = new Map();
+  // Failed checks somebody has looked at: repository, pull request and commit.
+  const seen = new Set();
+  let now = null;
+  // The open level: { chat, repository, body, parts }
+  let level = null;
+
+  const words = (value, most = 300) => (typeof value === "string" ? value.slice(0, most) : "");
+  const number = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
+  const list = value => (Array.isArray(value) ? value.filter(item => item && typeof item === "object") : []);
+  const counted = (count, one, many, vars = {}) => (count === 1 ? t(one, vars) : t(many, { count: App.format?.number?.(count) ?? count, ...vars }));
+  const element = (tag, className, parts = []) => {
+    const node = Object.assign(document.createElement(tag), { className });
+    node.append(...parts);
+    return node;
+  };
+  // Names, titles and notes are never looked up as page text.
+  function given(node) {
+    node.translate = false;
+    node.setAttribute("data-i18n-skip", "");
+    return node;
+  }
+  function glyph() {
+    const svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+    for (const [name, value] of Object.entries({ viewBox: "0 0 24 24", "aria-hidden": "true", class: "connect-panel-glyph" })) svg.setAttribute(name, value);
+    path.setAttribute("d", PULL);
+    svg.append(path);
+    return svg;
+  }
+
+  // --- What the computer says ----------------------------------------------------------
+  // Believed as little as everything else that comes from there.
+
+  function link(value) {
+    try { const url = new URL(words(value, 600)); return url.protocol === "https:" && !url.username ? url.href : ""; } catch (_) { return ""; }
+  }
+  function readPull(raw) {
+    if (!raw || !number(raw.number) || !link(raw.url)) return null;
+    const checks = raw.checks || {};
+    return { number: raw.number, title: words(raw.title), url: link(raw.url), state: ["open", "merged", "closed"].includes(raw.state) ? raw.state : "closed", into: words(raw.into), commit: words(raw.commit, 40),
+      draft: raw.draft === true, conflict: raw.conflict === true, review: words(raw.review, 20),
+      checks: { total: number(checks.total), open: number(checks.open), failed: number(checks.failed), names: list(checks.names).slice(0, 10).map(one => ({ name: words(one.name, 120), url: link(one.url) })) } };
+  }
+  function readRepository(raw) {
+    const review = raw.review || {};
+    return { folder: words(raw.folder), unreadable: raw.unreadable === true, branch: words(raw.branch), into: words(raw.into), main: raw.main === true, ahead: number(raw.ahead), behind: number(raw.behind),
+      pushed: Number.isSafeInteger(raw.unpushed), unpushed: number(raw.unpushed), remote: raw.remote === true, asks: raw.asks === true, open: number(raw.open), total: number(raw.total),
+      commits: list(raw.commits).slice(0, 30).map(one => ({ id: words(one.id, 40), title: words(one.title) })), pull: readPull(raw.pull),
+      files: list(raw.files).slice(0, 300).filter(one => words(one.path, 1000) && ["added", "changed", "deleted"].includes(one.kind)).map(one => ({ path: words(one.path, 1000), from: words(one.from, 1000), kind: one.kind,
+        added: number(one.added), removed: number(one.removed), lines: one.lines === true, seen: words(one.seen, 64), uncommitted: one.open === true, clash: one.clash === true })),
+      review: { answers: number(review.answers), checked: number(review.checked), total: number(review.total), open: list(review.open).slice(0, 40).filter(one => words(one.note)).map(readMark) } };
+  }
+  const readMark = raw => ({ kind: Object.hasOwn(KINDS, raw.kind) ? raw.kind : "doubtful", note: words(raw.note, 1000), model: words(raw.model, 80), file: words(raw.file, 1000), line: number(raw.line),
+    code: words(raw.code, 500), before: raw.before === true, title: words(raw.title, 200) });
+
+  // --- Asking it ---------------------------------------------------------------------
+
+  const partsOf = chat => App.connect.chat(chat);
+  const ask = (chat, step, body) => App.connect.ask(partsOf(chat).device, "POST", `/agent/chats/${partsOf(chat).chat}/git${step}`, body, { sign: true });
+  const folderOf = chat => { const project = App.connect.project(chat); return project && project.access !== "own" ? project.id : ""; };
+  // It names files no answer touched, so only an approved browser hears of it.
+  const able = view => Boolean(App.connect.devices().find(({ id, online, git }) => id === view.device && online && git) && folderOf(view.chat) && App.connectAccess?.of(view.device)?.key.state === "allowed");
+
+  function stateOf(chat) {
+    const own = chats.get(chat);
+    return own && own.of === folderOf(chat) ? own : null;
+  }
+
+  function follow(view, { fresh = false } = {}) {
+    const other = now?.chat !== view.chat;
+    now = view;
+    if (!able(view)) return;
+    let own = stateOf(view.chat);
+    if (!own) chats.set(view.chat, own = { of: folderOf(view.chat), repositories: null, at: 0 });
+    if (own.asking || (!fresh && !other && Date.now() - own.at < FRESH_MS)) { own.again ||= Boolean(own.asking && fresh); return; }
+    own.asking = look(view, own, fresh).finally(() => {
+      own.asking = null;
+      if (own.again && now?.chat === view.chat) { own.again = false; follow(now, { fresh: true }); }
+    });
+  }
+
+  async function look(view, own, soon) {
+    const uid = App.connect.user();
+    const still = () => uid === App.connect.user() && chats.get(view.chat) === own;
+    const found = await ask(view.chat, "", {}).catch(() => null);
+    if (!still()) return;
+    own.at = Date.now();
+    if (!found) return;
+    own.repositories = list(found.repositories).map(readRepository);
+    changed(view.chat);
+    await pulls(view, own, still, soon);
+  }
+
+  // The pull requests come after the rest: they are not on this computer.
+  async function pulls(view, own, still, soon = false) {
+    clearTimeout(own.timer);
+    await Promise.all((own.repositories || []).filter(({ asks }) => asks).map(async one => {
+      const found = await ask(view.chat, "/pull", { repository: one.folder, soon }).catch(() => null);
+      if (still() && found) one.pull = readPull(found.pull);
+    }));
+    if (!still()) return;
+    changed(view.chat);
+    if (!own.repositories?.some(({ pull }) => pull?.state === "open" && pull.checks.open)) return;
+    own.timer = setTimeout(() => {
+      if (now?.chat !== view.chat || !able(view)) return;
+      if (document.hidden) { own.waits = true; return; }
+      pulls(view, own, still);
+    }, AGAIN_MS);
+  }
+  document.addEventListener("visibilitychange", () => {
+    const own = !document.hidden && now && stateOf(now.chat);
+    if (!own) return;
+    if (own.waits || Date.now() - own.at > AGAIN_MS) { own.waits = false; follow(now, { fresh: true }); }
+  });
+
+  function changed(chat) {
+    if (now?.chat !== chat) return;
+    App.connectPanel.refresh();
+    if (level?.chat === chat) render();
+  }
+
+  // --- Its lines in the panel ------------------------------------------------------------
+
+  const checksOf = ({ checks, state }) => (state !== "open" || !checks.total ? "" : checks.failed ? counted(checks.failed, "1 check failed", "{count} checks failed") : checks.open ? t("Checks are running") : t("Checks passed"));
+  const stateWords = pull => (pull.state === "merged" ? t("Merged") : pull.state === "closed" ? t("Closed") : checksOf(pull) || (pull.draft ? t("Draft") : t("Open")));
+  const openWords = one => (one.open ? counted(one.open, "1 file not committed", "{count} files not committed") : one.remote && one.branch && (!one.pushed ? one.ahead : one.unpushed)
+    ? (one.pushed ? counted(one.unpushed, "1 commit not pushed", "{count} commits not pushed") : t("Not pushed yet")) : "");
+  const troubleOf = one => (one.pull?.state !== "open" ? "" : one.pull.checks.failed ? checksOf(one.pull) : one.pull.conflict ? t("Conflicts with {branch}", { branch: one.pull.into }) : "");
+  const troubleKey = one => `${one.folder}#${one.pull.number}@${one.pull.commit}:${one.pull.checks.failed}`;
+  const nameOf = one => [one.folder, one.branch || t("No branch")].filter(Boolean).join(" · ");
+
+  function rows(view) {
+    const own = stateOf(view.chat);
+    if (!own?.repositories?.length || !able(view)) return null;
+    const waits = [], work = [];
+    for (const one of own.repositories) {
+      if (one.unreadable) continue;
+      const run = from => open(view, one.folder, from);
+      work.push({ key: `git:${one.folder}`, glyph: "branch", own: true, words: nameOf(one), tail: openWords(one), arrow: true, run });
+      if (!one.pull) continue;
+      work.push({ key: `pull:${one.folder}`, mark: glyph(), own: true, words: t("Pull request #{number}", { number: one.pull.number }), tail: stateWords(one.pull), run: () => window.open(one.pull.url, "_blank", "noopener") });
+      if (troubleOf(one) && !view.running && !seen.has(troubleKey(one))) waits.push({ key: `trouble:${one.folder}`, mark: glyph(), own: true, words: [one.folder, troubleOf(one)].filter(Boolean).join(" · "), arrow: true, run });
+    }
+    return work.length ? { waits, work } : null;
+  }
+
+  // --- One level down -----------------------------------------------------------------------
+
+  function open(view, folder, from) {
+    const one = stateOf(view.chat)?.repositories?.find(item => item.folder === folder);
+    const body = one && App.connectPanel.enter(from, { kind: "git", chat: view.chat, title: nameOf(one), leave: () => { level = null; } });
+    if (!body) return;
+    if (one.pull) seen.add(troubleKey(one));
+    const parts = Object.fromEntries(["stand", "ways", "pull", "review", "files"].map(name => [name, element("div", `git-${name}`)]));
+    body.append(...Object.values(parts));
+    level = { chat: view.chat, folder, body, parts, said: {} };
+    render();
+    follow(view, { fresh: true });
+  }
+
+  // A part that says the same stays as it is, and the focus in it.
+  function put(name, key, make) {
+    const said = JSON.stringify(key);
+    if (level.said[name] === said) return;
+    level.said[name] = said;
+    const host = level.parts[name];
+    const held = host.contains(document.activeElement) ? document.activeElement.textContent : "";
+    host.replaceChildren(...(make() || []));
+    host.hidden = !host.childElementCount;
+    if (held) [...host.querySelectorAll("button, a, summary")].find(node => node.textContent === held)?.focus({ preventScroll: true });
+  }
+  const line = (text, className = "git-line") => given(element("p", className, [text]));
+  function action(label, run, className = "text-link") {
+    const node = given(element("button", className, [label]));
+    node.type = "button";
+    node.addEventListener("click", run);
+    return node;
+  }
+
+  function render() {
+    const one = stateOf(level.chat)?.repositories?.find(item => item.folder === level.folder);
+    if (!one || !now) return;
+    const { running, latest } = now;
+    if (!level.body.isConnected) { level = null; return; }
+    put("stand", [one.ahead, one.behind, one.into, one.commits, openWords(one), one.total], () => standOf(one));
+    const ways = running ? [] : waysOf(one);
+    put("ways", [ways.map(({ label, say }) => [label, say]), latest?.id], () => [...ways.map(({ label, say }, index) => action(label, () => tell(say), `connect-btn is-small${index ? " is-quiet" : ""}`))]);
+    put("pull", [one.pull, running], () => (one.pull ? pullOf(one, running) : []));
+    put("review", [one.review, running], () => reviewOf(one, running));
+    const notes = new Map();
+    for (const mark of one.review.open) notes.set(mark.file, [...(notes.get(mark.file) || []), mark]);
+    const about = file => (file.clash ? "Conflict" : notes.has(file.path) ? "Objection" : file.uncommitted ? "Not committed" : file.from ? "Moved" : "");
+    App.projectChanges.draw(level.parts.files, { source: `${level.chat}:git:${one.folder}`, total: one.total,
+      title: one.into ? counted(one.total, "1 file changed since {branch}", "{count} files changed since {branch}", { branch: one.into }) : "",
+      files: one.files.map(file => ({ path: file.path, from: file.from, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", seen: file.seen, word: about(file), told: file.clash || notes.has(file.path), notes: notes.get(file.path)?.map(({ line: at, note }) => [at, note]), running })),
+      note: one.total > one.files.length ? "The other files are not listed here." : "",
+      marks: file => (notes.get(file.path) || []).filter(mark => mark.line && !mark.before).map(mark => ({ line: mark.line, node: markOf(mark, running) })),
+      look: file => ask(level.chat, "/lines", { repository: one.folder, path: file.path, from: file.from || "" }) });
+  }
+
+  function standOf(one) {
+    const said = [one.into && one.ahead ? counted(one.ahead, "1 commit ahead of {branch}", "{count} commits ahead of {branch}", { branch: one.into }) : "",
+      one.into && one.behind ? counted(one.behind, "1 commit behind {branch}", "{count} commits behind {branch}", { branch: one.into }) : "", openWords(one)].filter(Boolean);
+    if (!said.length) return [line(one.total ? "" : t("Everything is committed."))];
+    if (!one.commits.length) return [line(said.join(" · "))];
+    const shown = given(element("ul", "git-commits", one.commits.map(commit => element("li", "", [element("span", "", [commit.title]), element("code", "", [commit.id])]))));
+    const fold = element("details", "git-fold", [given(element("summary", "git-line", [element("span", "", [said.join(" · ")]), element("span", "chevron")])), shown]);
+    fold.querySelector(".chevron").setAttribute("aria-hidden", "true");
+    return [fold];
+  }
+
+  // Files somebody else left open in the same folder stay out of a commit from here.
+  function mixed(one) {
+    if (App.chatPages?.turns(now.chat)[0]?.earlier) return false;
+    const inside = one.folder ? `${one.folder}/` : "";
+    const mine = new Set(now.turns.flatMap(turn => turn.changes?.files || []).map(file => file.path));
+    const files = one.files.filter(file => file.uncommitted), here = files.filter(file => mine.has(inside + file.path));
+    return one.open > here.length && here.length > 0;
+  }
+
+  // At most two, the likelier one first. What is said to the AI stands in the chat like any other message.
+  function waysOf(one) {
+    if (one.unreadable || !one.branch) return [];
+    const pull = one.pull?.state === "open" ? one.pull : null, into = pull?.into || one.into, at = one.folder ? t("In {folder}:", { folder: one.folder }) + " " : "";
+    const what = mixed(one) ? "mine" : "all";
+    const say = (mine, all, vars) => at + t(what === "mine" ? mine : all, vars);
+    const found = [];
+    if (one.open) {
+      const commit = { label: t("Commit"), say: say("Commit what you changed in this chat and leave the other open files as they are.", "Commit the open changes.") };
+      if (pull) found.push({ label: t("Commit and push"), say: say("Commit what you changed in this chat, leave the other open files as they are, and push the branch.", "Commit the open changes and push the branch.") }, commit);
+      else if (one.asks && one.main) found.push(commit, { label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat to a new branch, leave the other open files as they are, push it and open a pull request into {branch}.", "Commit the open changes to a new branch, push it and open a pull request into {branch}.", { branch: into }) });
+      else if (one.asks && into) found.push({ label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat, leave the other open files as they are, push the branch and open a pull request into {branch}.", "Commit the open changes, push the branch and open a pull request into {branch}.", { branch: into }) }, commit);
+      else found.push(commit, ...(one.remote ? [{ label: t("Commit and push"), say: say("Commit what you changed in this chat, leave the other open files as they are, and push the branch.", "Commit the open changes and push the branch.") }] : []));
+    } else {
+      const push = one.remote && (one.pushed ? one.unpushed : one.ahead);
+      if (!pull && one.asks && into && !one.main && one.ahead && one.pull?.state !== "merged") found.push({ label: t("Open a pull request"), say: at + t("Push the branch and open a pull request into {branch}.", { branch: into }) });
+      else if (push) found.push({ label: t("Push"), say: at + t("Push the branch.") });
+    }
+    if (one.behind && !one.open && !one.main && found.length < 2) found.push({ label: t("Bring in {branch}", { branch: into }), say: at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: into }) });
+    return found;
+  }
+
+  function pullOf(one, running) {
+    const { pull } = one;
+    const title = given(element("a", "git-pull-title", [element("span", "", [pull.title || t("Pull request #{number}", { number: pull.number })]), element("span", "git-pull-number", [`#${pull.number}`])]));
+    Object.assign(title, { href: pull.url, target: "_blank", rel: "noopener noreferrer" });
+    const said = [pull.state === "open" && pull.draft ? t("Draft") : "", pull.state === "open" ? checksOf(pull) : stateWords(pull), pull.state === "open" && pull.conflict ? t("Conflicts with {branch}", { branch: pull.into }) : "",
+      pull.state === "open" ? { approved: t("Approved"), changes: t("Changes requested") }[pull.review] || "" : ""].filter(Boolean);
+    const parts = [title, line(said.join(" · ") || t("Open"))];
+    if (pull.state !== "open") return parts;
+    const names = pull.checks.names.filter(({ name }) => name);
+    if (names.length) parts.push(element("ul", "git-checks", names.map(({ name, url }) => {
+      const node = given(element(url ? "a" : "span", url ? "text-link" : "", [name]));
+      if (url) Object.assign(node, { href: url, target: "_blank", rel: "noopener noreferrer" });
+      return element("li", "", [node]);
+    })));
+    const at = one.folder ? t("In {folder}:", { folder: one.folder }) + " " : "";
+    if (!running && pull.checks.failed) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed: {names}. Find out why, fix it and push.", { number: pull.number, names: names.map(({ name }) => name).join(", ") }))));
+    else if (!running && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: pull.into }) + " " + t("Then push."))));
+    return parts;
+  }
+
+  // --- The reviewers -------------------------------------------------------------------------
+
+  const placeOf = mark => (mark.line ? App.lineNotes.place({ path: mark.file, first: mark.line, last: mark.line, before: mark.before }) : mark.file.slice(mark.file.lastIndexOf("/") + 1));
+  function markOf(mark, running, where = false) {
+    const head = element("div", "agent-audit-note-head", [given(element("span", "agent-audit-kind", [t(KINDS[mark.kind])]))]);
+    if (where) {
+      const place = given(element("code", "git-place", [placeOf(mark)]));
+      place.title = mark.file;
+      head.append(place);
+    }
+    const node = element("div", "agent-audit-note git-mark", [head, given(element("p", "agent-audit-text", [mark.note]))]);
+    node.dataset.kind = mark.kind;
+    if (where && mark.title) node.append(line(t("From the chat “{title}”", { title: mark.title }), "git-from"));
+    if (!running) node.append(action(t("Have the AI fix it"), () => give([mark])));
+    return node;
+  }
+  function reviewOf({ review }, running) {
+    const { answers, checked, open: marks, total } = review;
+    if (!answers) return [];
+    const unread = answers - checked;
+    const said = [total ? counted(total, "1 open objection", "{count} open objections") : checked ? t("No open objections") : "",
+      unread ? (checked ? counted(unread, "1 answer not checked", "{count} answers not checked") : t("Not checked by a reviewer")) : ""].filter(Boolean).join(" · ");
+    const head = element("div", "git-review-head", [line(said)]);
+    if (!running && marks.length > 1) head.append(action(t("Have the AI fix all"), () => give(marks)));
+    return [head, ...marks.map(mark => markOf(mark, running, true))];
+  }
+
+  // The reviewer can be wrong as well: whether it is right is part of the question.
+  function give(marks) {
+    const placed = marks.filter(({ line: at, file }) => at && file), loose = marks.filter(mark => !placed.includes(mark));
+    const first = marks.length === 1 ? t("A reviewer objects to this. Check it and fix it if it is right.") : t("Reviewers object to these places. Check each one and fix those that are right.");
+    return tell([first, ...loose.map(mark => (mark.file ? `${mark.file}: ${mark.note}` : mark.note)),
+      App.lineNotes.compose(placed.map(mark => ({ path: mark.file, first: mark.line, last: mark.line, before: mark.before, lines: mark.code ? [[mark.before ? "-" : " ", mark.code]] : [], text: mark.note })))].filter(Boolean).join("\n\n"));
+  }
+
+  // On a phone the panel covers the chat the message goes into.
+  function tell(text) {
+    const turn = now?.latest?.id;
+    if (App.connectPanel.isOpen()) App.connectPanel.rest();
+    return App.agentChat.bringOver(text, turn);
+  }
+
+  window.addEventListener("consensio:auth-state", event => {
+    if ((event.detail?.uid || "") === (now?.uid || "")) return;
+    for (const { timer } of chats.values()) clearTimeout(timer);
+    chats.clear();
+    seen.clear();
+    now = level = null;
+  });
+  App.connectGit = Object.freeze({ follow, rows, give });
+})();

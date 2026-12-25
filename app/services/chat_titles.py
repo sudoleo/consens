@@ -56,7 +56,14 @@ Return JSON: {{"title": "..."}}
 </CHAT_TITLE_QUESTION>"""
 
 _SPACE_RE = re.compile(r"\s+")
-_EDGE_RE = re.compile(r"^[\s\"'`“”„‘’«»*#_\-–—:]+|[\s\"'`“”„‘’«»*#_\-–—:.!?;,]+$")
+_EDGES = " \"'`“”„‘’«»*#_-–—:"
+
+
+def without_edges(text: str) -> str:
+    """Without the quotes, list marks and closing punctuation around a phrase."""
+    # str.strip, not a pattern: a search for "these characters up to the end"
+    # starts again at each of them, and a model may answer with thousands.
+    return text.lstrip(_EDGES).rstrip(_EDGES + ".!?;,")
 
 
 def clean_title(value) -> str:
@@ -64,10 +71,10 @@ def clean_title(value) -> str:
     text = unicodedata.normalize("NFC", str(value or ""))
     text = "".join(ch for ch in text if unicodedata.category(ch)[0] != "C" or ch in "\t\n ")
     text = _SPACE_RE.sub(" ", text).strip()
-    text = _EDGE_RE.sub("", text).strip()
+    text = without_edges(text)
     if len(text) > TITLE_MAX_LENGTH:
         cut = text[:TITLE_MAX_LENGTH + 1].rsplit(" ", 1)[0].strip()
-        text = _EDGE_RE.sub("", cut or text[:TITLE_MAX_LENGTH]).strip()
+        text = without_edges(cut or text[:TITLE_MAX_LENGTH])
     return text
 
 

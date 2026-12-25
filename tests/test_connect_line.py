@@ -297,7 +297,7 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.close()
 
 
-@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "installs"])
+@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "installs", "git"])
 def test_the_list_says_what_a_program_can_do_by_its_number(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={name: 1})
@@ -583,6 +583,8 @@ def test_one_closed_provider_is_told_to_the_computer_and_gets_no_message(server,
     # Nor does it review. Whose answer the open one reads only the computer knows (tests/connect/review.test.mjs).
     review = f"agent/chats/{CHAT}/turns/{FILE}/review"
     refused = server.ask(computer, "POST", review, json=message(model_id="plan:claude:opus")).result(5)
+    assert (refused.status_code, refused.json()["code"]) == (403, "disabled")
+    refused = server.ask(computer, "POST", f"agent/chats/{CHAT}/shorten", json={"client_request_id": "s1", "model_id": "plan:claude:opus"}).result(5)
     assert (refused.status_code, refused.json()["code"]) == (403, "disabled")
     assert server.client.get("/agent/connect", headers=headers()).json()["devices"][0]["providers"].keys() == {"chatgpt"}
     # None of them reached it: the next request is this one.
@@ -894,6 +896,7 @@ def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(serve
     monkeypatch.setattr(push, "enabled", lambda: True)
     told = []
     monkeypatch.setattr(push, "tell", lambda *news: told.append(news))
+    monkeypatch.setattr(push, "over", lambda *news: told.append((*news, "over")))
     computer = server.connected()
     assert computer.welcome["news"] is True
     # What this server cannot read ends no line: a newer program may say more.
@@ -902,6 +905,10 @@ def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(serve
     computer.send(t="news", chat=CHAT, kind="waiting", title=MARKER)
     until(lambda: told)
     assert told == [(UID, f"pc_{computer.id}_{CHAT}", "waiting")]
+    # The question is answered there.
+    computer.send(t="news", chat=CHAT, kind="over")
+    until(lambda: len(told) == 2)
+    assert told.pop() == (UID, f"pc_{computer.id}_{CHAT}", "over")
     assert CHAT not in caplog.text and MARKER not in caplog.text
     kept = repr(server.db.documents)
     assert computer.id in kept and CHAT not in kept and MARKER not in kept
@@ -979,12 +986,17 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", f"chats/{CHAT}/seen", {}),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/review", {"model_id": "plan:claude:opus", "client_request_id": "r1"}),
     ("PATCH", f"agent/chats/{CHAT}/turns/{FILE}/review", {"request_id": "r1"}),
+    ("POST", f"agent/chats/{CHAT}/shorten", {"client_request_id": "s1", "model_id": "plan:claude:opus"}),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/pick", {"answer": FILE}),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/undo", {"back": True, "paths": ["a.txt"]}),
     ("POST", f"agent/chats/{CHAT}/copy/take", {"paths": ["a.txt"]}), ("POST", f"agent/chats/{CHAT}/copy/back", {"take": FILE}),
     ("POST", f"agent/chats/{CHAT}/copy/drop", {"sure": True}),
+    ("POST", f"agent/chats/{CHAT}/git", {"proof": {}}), ("POST", f"agent/chats/{CHAT}/git/lines", {"repository": "", "path": "a.js"}),
+    ("POST", f"agent/chats/{CHAT}/git/pull", {"repository": ""}), ("POST", f"agent/chats/{CHAT}/file", {"path": "src/a.js:12"}),
     ("POST", f"agent/chats/{CHAT}/find", {"words": "app"}), ("POST", "access/folders/0123456789ab/find", {"words": "", "proof": {}}),
     ("POST", "access/folders/0123456789ab/icon", {"proof": {}}),
+    ("GET", "planned", None), ("POST", "planned", {"id": CHAT, "text": "x", "proof": {}}), ("PATCH", f"planned/{CHAT}", {"enabled": False}),
+    ("POST", f"planned/{CHAT}/run", {"request": FILE, "proof": {}}), ("DELETE", f"planned/{CHAT}", None),
     ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
@@ -1015,7 +1027,9 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
     ("GET", f"bookmarks/{CHAT.upper()}/conversation"), ("GET", f"bookmarks/{CHAT}/conversation%00"),
     ("GET", "bookmarks?limit=1&limit=2"), ("GET", "bookmarks?limit=-1"), ("GET", f"agent/chats/{CHAT}/live?request_id=../x"),
     ("GET", f"agent/chats/{CHAT}/turns/{FILE}/review"), ("POST", f"agent/chats/{CHAT}/turns/r1/review"),
+    ("GET", f"planned/{CHAT}"), ("POST", "planned/x/run"), ("PUT", "planned"),
     ("PUT", "access"), ("POST", "access"), ("GET", "access?key=x"), ("POST", "access/grant"), ("POST", "access/folders"),
+    ("GET", f"agent/chats/{CHAT}/git"), ("POST", f"agent/chats/{CHAT}/git/push"), ("GET", f"agent/chats/{CHAT}/file"),
     ("GET", f"agent/chats/{CHAT}/find"), ("GET", "access/folders/0123456789ab/find"), ("POST", "access/folders/x/find"), ("GET", "access/folders/0123456789ab/icon"), ("POST", "access/folders/x/icon"),
     ("GET", "access/folders/0123456789ab"), ("POST", f"access/devices/{CHAT}"), ("DELETE", "access/folders/..%2f"),
     ("GET", "access/tools"), ("POST", "access/tools/0123456789ab"), ("PUT", "access/tools/0123456789ab"), ("DELETE", "access/tools"), ("DELETE", "access/tools/docs"),

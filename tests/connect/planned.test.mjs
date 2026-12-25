@@ -1,0 +1,496 @@
+/** Tasks at set times on the person's own plan (connect/planned.mjs): what runs when, with which rights, and what is said when it does not. */
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { markOf } from "../../connect/guide.mjs";
+import { nextTime, readWhen } from "../../connect/planned.mjs";
+import { Browser } from "./browser.mjs";
+import { callTool } from "./fake_driver.mjs";
+import { FakeServer, computer, granted, newChat, question, sleep, until } from "./helpers.mjs";
+
+process.env.TZ = "Europe/Berlin";
+const HOUR = 3600_000;
+const MORNING = Date.parse("2026-03-02T08:00:00+01:00");
+const local = (text) => new Date(text).getTime();
+const OPUS = { model_id: "plan:claude:opus", reasoning_effort: "default" };
+const daily = { every: "daily", time: "08:00" };
+
+/** A computer whose clock the test moves. The signatures go by the real one. */
+async function planner(t, options = {}) {
+  const time = { now: MORNING - HOUR };
+  const setup = await granted(t, { hosts: { planned: { now: () => time.now, again: 0 } }, ...options });
+  const { app, server, browser } = setup;
+  const { clock } = app;
+  clock.now = () => time.now;
+  clock.seen.at = time.now;
+  const plan = (body = {}, how = {}) => {
+    const { by = browser, id = randomBytes(16).toString("hex") } = how;
+    return by.send(server, "POST /planned", { id, text: "hi there", when: daily, project: { id: "", access: "own" }, ...OPUS, ...body });
+  };
+  const list = async () => (await server.ask("GET", "/planned")).json.tasks;
+  const only = async () => (await list())[0];
+  const go = (at) => { time.now = typeof at === "number" ? at : local(at); clock.check(); };
+  const change = (id, body, by = browser) => by.send(server, `PATCH /planned/${id}`, body);
+  const settled = (state) => until(async () => { const task = await only(); return task.runs[0]?.state === state && task; });
+  return { ...setup, time, plan, list, only, go, change, settled };
+}
+
+const turnsOf = async (server, chat) => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
+
+// Times -----------------------------------------------------------------------
+
+test("each rhythm finds its next time by this computer's clock, over the change of the clocks as well", () => {
+  const next = (when, after) => new Date(nextTime(readWhen(when), local(after))).toString().slice(0, 21);
+  assert.equal(next({ every: "daily", time: "08:00" }, "2026-03-02T08:00"), "Tue Mar 03 2026 08:00");
+  assert.equal(next({ every: "weekdays", time: "08:00" }, "2026-03-06T09:00"), "Mon Mar 09 2026 08:00");
+  assert.equal(next({ every: "weekly", time: "17:30", day: 5 }, "2026-03-02T09:00"), "Fri Mar 06 2026 17:30");
+  assert.equal(next({ every: "hourly" }, "2026-03-02T09:10"), "Mon Mar 02 2026 10:00");
+  assert.equal(next({ every: "every_6_hours" }, "2026-03-02T18:00"), "Tue Mar 03 2026 00:00");
+  assert.equal(next({ every: "daily", time: "02:30" }, "2026-03-28T12:00"), "Sun Mar 29 2026 03:30", "02:30 does not exist that night");
+  assert.equal(next({ every: "daily", time: "02:30" }, "2026-10-25T02:30:00+02:00"), "Mon Oct 26 2026 02:30", "02:30 comes twice that night");
+});
+
+test("a month too short for its day has it on its last one", () => {
+  const next = (after) => new Date(nextTime(readWhen({ every: "monthly", time: "08:00", day: 31 }), local(after))).toString().slice(4, 21);
+  assert.equal(next("2026-01-31T09:00"), "Feb 28 2026 08:00");
+  assert.equal(next("2026-02-28T09:00"), "Mar 31 2026 08:00");
+  assert.equal(next("2026-12-31T09:00"), "Jan 31 2027 08:00");
+});
+
+test("times nobody can keep are refused", () => {
+  for (const when of [{}, { every: "daily" }, { every: "daily", time: "24:00" }, { every: "weekly", time: "08:00" }, { every: "weekly", time: "08:00", day: 8 }, { every: "monthly", time: "08:00", day: "3" }, { every: "once", at: "soon" }, { every: "yearly", time: "08:00" }]) {
+    assert.equal(readWhen(when), null, JSON.stringify(when));
+  }
+});
+
+// Runs ------------------------------------------------------------------------
+
+test("a task runs at its time in a chat of its own, and the next time in the same one", async (t) => {
+  const { server, plan, go, settled, only, drivers } = await planner(t);
+  const made = await plan({ name: "Morning news" });
+  assert.equal(made.status, 201, made.text);
+  assert.equal(made.json.task.next, new Date(MORNING).toISOString());
+  assert.equal(made.json.task.chat, "");
+  go(MORNING - 60_000);
+  assert.deepEqual((await only()).runs, []);
+  go(MORNING + 1000);
+  const task = await settled("done");
+  assert.equal(task.runs[0].due, new Date(MORNING).toISOString());
+  assert.equal(task.next, new Date(MORNING + 24 * HOUR).toISOString());
+  const [turn] = await turnsOf(server, task.chat);
+  assert.equal(turn.question, "hi there");
+  assert.deepEqual(turn.agent_settings.planned, { task: task.id, due: task.runs[0].due });
+  assert.match(drivers.claude.log.at(-1).text, /sent by a schedule the person set up/);
+  const { bookmarks } = (await server.ask("GET", "/bookmarks")).json;
+  assert.equal(bookmarks[0].title, "Morning news");
+  assert.equal(task.unread, true);
+  await server.ask("POST", `/chats/${task.chat}/seen`, { turn: task.runs[0].turn });
+  assert.equal((await only()).unread, false);
+
+  go(MORNING + 24 * HOUR);
+  await until(async () => (await only()).runs.length === 2);
+  const again = await settled("done");
+  assert.equal(again.chat, task.chat);
+  assert.equal((await turnsOf(server, task.chat)).length, 2);
+  const asked = drivers.claude.log.at(-1);
+  assert.equal(asked.session, "", "it begins anew and does not carry every step of the runs before");
+  assert.match(asked.text, /earlier_in_this_chat/);
+});
+
+test("of many runs only the last answers go along", async (t) => {
+  const { plan, go, only, drivers } = await planner(t);
+  await plan({ when: { every: "hourly" } });
+  for (let i = 0; i < 8; i += 1) {
+    go(MORNING + i * HOUR);
+    await until(async () => { const { runs } = await only(); return runs.length === i + 1 && runs[0].state === "done"; });
+  }
+  assert.equal(drivers.claude.log.at(-1).text.match(/Person: hi there/g).length, 5);
+});
+
+test("what the person wrote in the chat of a task is not forgotten by the next run", async (t) => {
+  const { server, plan, go, settled, only, drivers, browser } = await planner(t);
+  await plan();
+  go(MORNING);
+  const { chat } = await settled("done");
+  await browser.send(server, "POST /agent", { ...question(chat, "leave out sport"), project: { id: "", access: "own" } });
+  const known = drivers.claude.log.at(-1).id;
+  go(MORNING + 24 * HOUR);
+  await until(async () => (await only()).runs.length === 2);
+  await settled("done");
+  assert.equal(drivers.claude.log.at(-1).id, known, "the same session goes on");
+});
+
+test("a time the computer slept through is missed, and one less than two hours ago still runs", async (t) => {
+  const { plan, go, settled, only } = await planner(t);
+  await plan();
+  go(MORNING + 3 * HOUR);
+  const missed = await settled("missed");
+  assert.equal(missed.chat, "");
+  assert.equal(missed.runs[0].code, "asleep");
+  assert.equal(missed.next, new Date(MORNING + 24 * HOUR).toISOString());
+  // Off for days, and on again an hour after the last time.
+  go(MORNING + 4 * 24 * HOUR + HOUR);
+  const task = await settled("done");
+  assert.deepEqual(task.runs.map(({ state }) => state), ["done", "missed", "missed"]);
+  assert.equal(task.runs[0].due, new Date(MORNING + 4 * 24 * HOUR).toISOString());
+  assert.equal((await only()).runs.length, 3, "one line for all the times in between");
+});
+
+test("without a line it waits for one, and is missed when none comes in two hours", async (t) => {
+  const { app, plan, go, settled, only, time } = await planner(t);
+  await plan();
+  let line = false;
+  app.planned.online = () => line;
+  go(MORNING);
+  await sleep(20);
+  assert.deepEqual((await only()).runs, []);
+  line = true;
+  time.now += 10 * 60_000;
+  app.planned.linked();
+  app.clock.check();
+  const task = await settled("done");
+  assert.equal(task.runs[0].due, new Date(MORNING).toISOString());
+  assert.equal(task.runs[0].at, new Date(MORNING + 10 * 60_000).toISOString());
+
+  line = false;
+  go(MORNING + 24 * HOUR);
+  await sleep(20);
+  go(MORNING + 27 * HOUR);
+  assert.equal((await settled("missed")).runs[0].code, "offline");
+});
+
+test("a run waits until the answer before in its chat is over", async (t) => {
+  const { app, server, plan, go, settled, only, time, browser } = await planner(t);
+  await plan();
+  go(MORNING);
+  const { chat } = await settled("done");
+  const body = { ...question(chat, "hush"), project: { id: "", access: "own" } };
+  server.request("POST", "/agent", await browser.sign("POST /agent", body));
+  await until(() => app.runs.running.has(chat));
+  go(MORNING + 24 * HOUR);
+  await sleep(20);
+  assert.equal((await only()).runs.length, 1);
+  app.runs.stop(chat, body.client_request_id);
+  await until(() => !app.runs.running.has(chat));
+  time.now += 60_000;
+  app.clock.check();
+  await until(async () => (await only()).runs.length === 2);
+  await settled("done");
+});
+
+test("one time only: it runs, is over and cannot be set to a time that has passed", async (t) => {
+  const { plan, go, settled, change } = await planner(t);
+  const past = await plan({ when: { every: "once", at: new Date(MORNING - 2 * HOUR).toISOString() } });
+  assert.deepEqual([past.status, past.json.code], [422, "time_over"]);
+  const at = new Date(MORNING + 5 * 60_000).toISOString();
+  const { json: { task } } = await plan({ when: { every: "once", at } });
+  assert.equal(task.next, at);
+  go(at);
+  const over = await settled("done");
+  assert.deepEqual([over.over, over.enabled, over.next], [true, false, null]);
+  assert.equal((await change(task.id, { enabled: true })).json.code, "time_over");
+  const later = await change(task.id, { enabled: true, when: { every: "once", at: new Date(MORNING + HOUR).toISOString() } });
+  assert.deepEqual([later.status, later.json.task.over, later.json.task.enabled], [200, false, true]);
+});
+
+test("the same time does not come twice when the clock is set back a little, and a new time zone counts from then on", async (t) => {
+  const { app, plan, go, settled, only, time } = await planner(t);
+  await plan();
+  go(MORNING);
+  await settled("done");
+  time.now = MORNING - 10 * 60_000;
+  app.clock.check();
+  assert.equal((await only()).next, new Date(MORNING + 24 * HOUR).toISOString());
+  assert.equal((await only()).runs.length, 1);
+  process.env.TZ = "America/New_York";
+  t.after(() => { process.env.TZ = "Europe/Berlin"; });
+  time.now = MORNING + HOUR;
+  app.clock.check();
+  assert.equal((await only()).next, new Date(MORNING + 6 * HOUR).toISOString());
+});
+
+// What goes wrong -------------------------------------------------------------
+
+test("a used-up plan and a lost sign-in stand in the chat with their reason, once and without another try", async (t) => {
+  const { app, server, plan, go, settled, only } = await planner(t);
+  await plan({ text: "limit" });
+  go(MORNING);
+  const task = await settled("failed");
+  assert.equal(task.runs[0].code, "limit_reached");
+  assert.ok(task.runs[0].resets_at);
+  go(MORNING + HOUR);
+  await sleep(20);
+  assert.equal((await only()).runs.length, 1);
+  assert.equal(task.enabled, true);
+  app.providers.states.claude.state = "signed_out";
+  app.providers.seen = async () => {};
+  go(MORNING + 24 * HOUR);
+  await until(async () => (await only()).runs.length === 2);
+  assert.equal((await settled("failed")).runs[0].code, "signed_out");
+  const turns = await turnsOf(server, task.chat);
+  assert.deepEqual(turns.map(({ error_code: code }) => code), ["limit_reached", "signed_out"]);
+});
+
+test("a question nobody answers stands as waiting, and the person hears of it and of the end", async (t) => {
+  const server = await FakeServer.open(t, { greeting: { news: true } });
+  const { app, plan, go, settled, folder } = await planner(t, { server });
+  await plan({ text: "allow", project: { id: folder, access: "folder" } });
+  go(MORNING);
+  const waiting = await settled("needs");
+  const news = () => server.said.filter(({ t: kind }) => kind === "news").map(({ kind }) => kind);
+  await until(() => news().length === 1);
+  const run = app.runs.running.get(waiting.chat);
+  const decide = (action) => server.ask("POST", `/agent/chats/${waiting.chat}/requests/${run.request}/hold`, { id: run.holds.hold.id, action });
+  assert.equal((await decide("continue")).status, 403, "a yes needs an approved browser as in any chat");
+  assert.equal((await decide("deny")).status, 200);
+  await settled("done");
+  await until(() => news().length === 3);
+  assert.deepEqual(news(), ["waiting", "over", "done"]);
+});
+
+test("after a restart a run that was cut off is told, and its time is not made up for", async (t) => {
+  const server = await FakeServer.open(t);
+  const { app, plan, go, settled, home, user, time } = await planner(t, { server });
+  const { json: { task } } = await plan({ text: "hush" });
+  go(MORNING);
+  await settled("running");
+  await app.stop();
+  const next = await computer(t, { server, home, userHome: user, start: false, hosts: { planned: { now: () => time.now, again: 0 } } });
+  next.app.clock.now = () => time.now;
+  await next.app.start();
+  const [found] = next.app.planned.list().tasks;
+  assert.equal(found.id, task.id);
+  assert.deepEqual([found.runs.length, found.runs[0].state, found.runs[0].code], [1, "failed", "interrupted"]);
+  assert.equal(found.next, new Date(MORNING + 24 * HOUR).toISOString());
+});
+
+test("a program that died right at the time says so and does not run it a second time", async (t) => {
+  const { app, plan, time, only } = await planner(t);
+  const { json: { task } } = await plan();
+  // As the clock leaves it: the alarm is gone before anybody hears of it.
+  app.clock.alarms.delete(`plan:${task.id}`);
+  time.now = MORNING + 60_000;
+  app.planned.recover();
+  const found = await only();
+  assert.deepEqual([found.runs[0].state, found.runs[0].code], ["missed", "interrupted"]);
+  assert.equal(found.next, new Date(MORNING + 24 * HOUR).toISOString());
+});
+
+// Rights ----------------------------------------------------------------------
+
+test("making, changing and starting one needs an approved browser on every level, pausing and deleting does not", async (t) => {
+  const { server, plan, change, only, list, app } = await planner(t);
+  const stranger = await Browser.make("Somebody");
+  assert.equal((await plan({}, { by: stranger })).status, 403);
+  assert.equal((await server.ask("POST", "/planned", { id: "a".repeat(32), text: "hi", when: daily, ...OPUS })).status, 403);
+  const { json: { task } } = await plan();
+  assert.equal((await change(task.id, { text: "something else" }, stranger)).status, 403);
+  assert.equal((await stranger.send(server, `POST /planned/${task.id}/run`, { request: "r1" })).status, 403);
+  assert.equal((await server.ask("PATCH", `/planned/${task.id}`, { enabled: false, text: "something else" })).status, 403);
+  assert.equal((await only()).prompt, "hi there");
+  assert.equal((await server.ask("PATCH", `/planned/${task.id}`, { enabled: false })).json.task.enabled, false);
+  assert.equal(app.clock.of("plan").length, 0);
+  assert.equal((await server.ask("PATCH", `/planned/${task.id}`, { enabled: true })).status, 403);
+  assert.equal((await server.ask("DELETE", `/planned/${task.id}`)).status, 200);
+  assert.deepEqual(await list(), []);
+});
+
+test("a run works in the folder it was signed for, and not beyond what the computer granted", async (t) => {
+  const { plan, go, settled, folder, project, drivers } = await planner(t, { most: "folder" });
+  assert.equal((await plan({ project: { id: folder, access: "all" } })).json.code, "access_denied");
+  assert.equal((await plan({ project: { id: "0".repeat(12), access: "folder" } })).json.code, "folder_unknown");
+  await plan({ project: { id: folder, access: "folder" } });
+  go(MORNING);
+  const task = await settled("done");
+  assert.equal(task.folder, "shop");
+  assert.deepEqual([drivers.claude.log.at(-1).workspace, drivers.claude.log.at(-1).access], [project, "folder"]);
+});
+
+for (const [what, code, lose] of [
+  ["the access of the computer", "access_denied", ({ app }) => app.access.grant("own")],
+  ["the folder", "folder_unknown", ({ app, folder }) => app.access.removeFolder(folder)],
+  ["the browser that signed", "device_unknown", ({ app, browser }) => app.access.removeDevice(browser.id)],
+  ["the connection of the computer", "device_unknown", ({ app }) => { app.planned.tasks.values().next().value.connection = "another"; app.enforce(); }],
+]) {
+  test(`without ${what} a task is off at once, says why and stays off when that comes back`, async (t) => {
+    const setup = await planner(t);
+    const { plan, go, only, folder, app, browser } = setup;
+    await plan({ project: { id: folder, access: "folder" } });
+    await lose(setup);
+    const task = await only();
+    assert.deepEqual([task.enabled, task.off, task.next], [false, code, null]);
+    app.access.grant("all");
+    await app.access.addFolder(setup.given);
+    await browser.approved(app);
+    go(MORNING);
+    await sleep(20);
+    assert.deepEqual((await only()).runs, []);
+    const on = await setup.change(task.id, { enabled: true });
+    assert.deepEqual([on.status, on.json.task.enabled, on.json.task.off], [200, true, ""]);
+  });
+}
+
+test("a folder that is not there right now is no lost right: the run says so and the next one tries again", async (t) => {
+  const { plan, go, settled, only, folder, project } = await planner(t);
+  await plan({ project: { id: folder, access: "folder" } });
+  fs.renameSync(project, `${project}-away`);
+  go(MORNING);
+  const task = await settled("failed");
+  assert.deepEqual([task.runs[0].code, task.enabled], ["folder_gone", true]);
+  fs.renameSync(`${project}-away`, project);
+  go(MORNING + 24 * HOUR);
+  await until(async () => (await only()).runs.length === 2);
+  await settled("done");
+});
+
+test("a chat that was given less access takes its task along, and a deleted one ends it until the person says otherwise", async (t) => {
+  const { app, server, plan, go, settled, only, folder, change } = await planner(t);
+  const { json: { task } } = await plan({ project: { id: folder, access: "folder" } });
+  go(MORNING);
+  const { chat } = await settled("done");
+  app.runs.lower(chat, "own");
+  assert.equal((await only()).off, "access_changed");
+  // With the rights of the chat it may go on there.
+  assert.equal((await change(task.id, { enabled: true, project: { id: folder, access: "own" } })).json.task.chat, chat);
+  await server.ask("DELETE", `/chats/${chat}`);
+  const gone = await only();
+  assert.deepEqual([gone.off, gone.chat, gone.runs[0].chat], ["chat_gone", "", ""]);
+  assert.equal((await change(task.id, { enabled: true })).json.task.enabled, true);
+  go(MORNING + 24 * HOUR);
+  await until(async () => (await only()).runs.length === 2);
+  assert.notEqual((await settled("done")).chat, chat);
+});
+
+// What the person does --------------------------------------------------------
+
+test("run now begins once per click, also on a paused task, and leaves its times alone", async (t) => {
+  const { server, plan, settled, only, browser } = await planner(t);
+  const { json: { task } } = await plan({ text: "slow" });
+  const run = (request) => browser.send(server, `POST /planned/${task.id}/run`, { request });
+  assert.equal((await run("click-1")).status, 202);
+  assert.equal((await run("click-1")).status, 202, "the same click once more");
+  assert.equal((await run("click-2")).json.code, "busy");
+  const running = await settled("running");
+  assert.deepEqual([running.runs.length, running.runs[0].due, running.next], [1, null, new Date(MORNING).toISOString()]);
+  await server.ask("POST", `/agent/chats/${running.chat}/requests/click-1/stop`, {});
+  await settled("stopped");
+  await server.ask("PATCH", `/planned/${task.id}`, { enabled: false });
+  assert.equal((await run("click-3")).status, 202);
+  assert.equal((await only()).enabled, false);
+});
+
+test("a task sent twice is one, a changed one keeps its chat, and another folder begins a new one", async (t) => {
+  const { plan, list, go, settled, change, folder } = await planner(t);
+  const id = "b".repeat(32);
+  await plan({}, { id });
+  await plan({}, { id });
+  assert.equal((await list()).length, 1);
+  go(MORNING);
+  const { chat } = await settled("done");
+  const changed = await change(id, { text: "hi again", when: { every: "weekly", time: "09:30", day: 5 }, model_id: "plan:chatgpt:gpt-test" });
+  assert.deepEqual([changed.json.task.prompt, changed.json.task.provider, changed.json.task.chat], ["hi again", "chatgpt", chat]);
+  assert.deepEqual([changed.json.task.rhythm.every, changed.json.task.rhythm.days], ["week", [5]]);
+  assert.equal((await change(id, { project: { id: folder, access: "folder" } })).json.task.chat, "");
+  for (const body of [{ text: "" }, { when: { every: "daily" } }, { model_id: "openai/gpt" }]) assert.equal((await change(id, body)).status, 422);
+  assert.equal((await list())[0].prompt, "hi again");
+});
+
+test("the next run follows the instructions of the project its chat was moved into, and an approved browser has to say so", async (t) => {
+  const { server, plan, only, change, go, settled, drivers } = await planner(t);
+  const { json: { task } } = await plan();
+  assert.equal("guide" in task, false);
+  assert.equal((await change(task.id, { project_instructions: "Prices in euros." })).json.code, "chat_gone");
+  go(MORNING);
+  const { chat, guide } = await settled("done");
+  assert.equal(guide, "");
+  assert.equal((await server.ask("PATCH", `/planned/${task.id}`, { project_instructions: "Prices in euros." })).json.code, "proof_required");
+  assert.equal((await change(task.id, { project_instructions: "x".repeat(8001) })).status, 422);
+  assert.equal((await change(task.id, { project_instructions: "Prices in euros." })).json.task.guide, markOf("Prices in euros."));
+  go(MORNING + 24 * HOUR);
+  await until(async () => (await only()).runs.length === 2 && (await only()).runs[0].state === "done");
+  assert.match(drivers.claude.log.at(-1).instructions, /<project_instructions>\nPrices in euros\.\n/);
+  assert.equal((await only()).chat, chat);
+  assert.equal((await change(task.id, { project_instructions: "" })).json.task.guide, "");
+});
+
+test("a deleted task runs no more and its chat stays", async (t) => {
+  const { server, app, plan, go, settled } = await planner(t);
+  const { json: { task } } = await plan();
+  go(MORNING);
+  const { chat } = await settled("done");
+  await server.ask("DELETE", `/planned/${task.id}`);
+  go(MORNING + 24 * HOUR);
+  await sleep(20);
+  assert.equal(app.store.get(chat).turn_count, 1);
+});
+
+test("a task that cannot be written down is not there", async (t) => {
+  const { app, plan, list } = await planner(t);
+  const save = app.planned.save.bind(app.planned);
+  app.planned.save = () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); };
+  const refused = await plan();
+  assert.deepEqual([refused.status, refused.json.code], [500, "disk_full"]);
+  app.planned.save = save;
+  assert.deepEqual(await list(), []);
+  assert.equal(app.clock.of("plan").length, 0);
+});
+
+test("a damaged list is an empty one, and the program starts", async (t) => {
+  const server = await FakeServer.open(t);
+  const { app, home, user } = await planner(t, { server });
+  await app.stop();
+  fs.writeFileSync(path.join(app.device.dir, "planned.json"), "{\"tasks\": [{\"id\": 7}, null");
+  const next = await computer(t, { server, home, userHome: user });
+  assert.deepEqual(next.app.planned.list().tasks, []);
+});
+
+// The tool ----------------------------------------------------------------------
+
+test("the AI of a chat prepares a card and creates nothing; what the person confirms runs in that chat", async (t) => {
+  const { server, list, plan, go, only, app } = await planner(t);
+  const chat = await newChat(server);
+  const said = { task: "Sum up the open issues", repeat: "weekly", time: "08:00", day: "monday" };
+  await server.ask("POST", "/agent", question(chat, `use ${JSON.stringify([["prepare_schedule", said]])}`, { schedules: true }));
+  const [turn] = await turnsOf(server, chat);
+  assert.deepEqual(turn.agent_schedule.when, { every: "weekly", time: "08:00", day: 1 });
+  assert.deepEqual([turn.agent_schedule.text, turn.agent_schedule.model_id], [said.task, "plan:claude:opus"]);
+  assert.deepEqual(await list(), []);
+  const { text, when } = turn.agent_schedule;
+  assert.equal((await plan({ chat, text, when })).status, 201);
+  go(MORNING);
+  await until(async () => (await only()).runs[0]?.state === "done");
+  assert.equal(app.store.get(chat).turn_count, 2);
+});
+
+test("the tool says no where nobody could see its card or its times make no sense", async (t) => {
+  const { app, server } = await planner(t);
+  const chat = await newChat(server);
+  const call = async (args, more = {}) => {
+    const body = question(chat, "hush", more);
+    server.request("POST", "/agent", body);
+    const run = await until(() => { const found = app.runs.running.get(chat); return found?.entry?.door && found.begun !== undefined && found; });
+    const { message } = await callTool(run.entry.door, "tools/call", { name: "prepare_schedule", arguments: args });
+    const { agent_schedule: made } = run.turn;
+    app.runs.stop(chat, body.client_request_id);
+    await until(() => !app.runs.running.has(chat));
+    return { text: message.result.content[0].text, made };
+  };
+  const fine = { task: "hi", repeat: "daily", time: "08:00" };
+  assert.match((await call(fine)).text, /cannot show this/);
+  for (const [more, reason] of [[{ time: "8" }, /cannot be read/], [{ task: "" }, /has to have/], [{ repeat: "once", day: "2020-01-01" }, /is over/], [{ repeat: "once", day: "2026-02-31" }, /cannot be read/]]) {
+    const { text, made } = await call({ ...fine, ...more }, { schedules: true });
+    assert.match(text, reason);
+    assert.equal(made, undefined);
+  }
+});
+
+test("a temporary chat does not have the tool", async (t) => {
+  const { app, server } = await planner(t);
+  const chat = await newChat(server, { temporary: true });
+  const names = (entry) => app.runs.toolbox.parts.at(-1).tools(entry).map(({ name }) => name);
+  assert.deepEqual(names({ chat }), []);
+  assert.deepEqual(names({ chat: await newChat(server) }), ["prepare_schedule"]);
+});

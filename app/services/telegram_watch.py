@@ -527,8 +527,15 @@ def _agent_watch_text(payload: dict, language: str) -> str:
 
     outcome = payload.get("outcome") or "finding"
     summary = payload.get("summary") or ""
-    if outcome == "needs_you":
-        head = say("Your Watch needs you")
+    once, note = bool(payload.get("once")), ""
+    if once and outcome == "failed":
+        from app.services.mailer import ONCE_UNRUN
+        head, summary = say("Your planned task did not run"), payload.get("task") or ""
+        note = say(ONCE_UNRUN.get(payload.get("reason"), ONCE_UNRUN["missed"]))
+    elif once and outcome != "needs_you":
+        head = say("You planned this for now")
+    elif outcome == "needs_you":
+        head = say("Your planned task needs you" if once else "Your Watch needs you")
         summary = summary or i18n.t("A reviewer stopped the run before a step. Open the chat to decide.", language)
     elif outcome == "done" and not summary:
         head = say("What you were waiting for happened")
@@ -544,7 +551,9 @@ def _agent_watch_text(payload: dict, language: str) -> str:
         lines.append(say("The goal is met, so the Watch has ended."))
     elif payload.get("paused"):
         lines.append(say("The Watch is paused until you resume it."))
-    if payload.get("task"):
+    if note:
+        lines.append(note)
+    elif payload.get("task"):
         lines.append(f"<i>{_escape(payload['task'], limit=300)}</i>")
     return "\n\n".join(lines)
 
@@ -557,7 +566,8 @@ def agent_watch_message(payload: dict, *, chat_url: str, language: str = "") -> 
     evidence = str(payload.get("evidence_url") or "")
     if evidence.startswith(("https://", "http://")):
         rows.append([{"text": i18n.t("Open the page", language), "url": evidence}])
-    rows.append([{"text": i18n.t("Open the chat in consens.io", language), "url": chat_url}])
+    rows.append([{"text": i18n.t("Open in consens.io" if payload.get("once") else "Open the chat in consens.io", language),
+                  "url": chat_url}])
     text = _agent_watch_text(payload, language)
     return Message(text=text, plain=_strip_markup(text), keyboard={"inline_keyboard": rows})
 

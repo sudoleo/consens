@@ -55,15 +55,18 @@ from app.core.rate_limit import (
     RATE_LIMITED_CODE, limiter, rate_limit_message, retry_after_seconds,
 )
 from app.services import agent_warmup, connect_handover
+from app.services.account_changes import changes
 from app.services.agent_background import agent_background
 
 from app.api.routers import (
+    account_changes,
     agent,
     agent_files,
     agent_google,
     agent_mcp,
     agent_github,
     agent_watches,
+    agent_changes,
     agent_workspace,
     admin,
     api_v1,
@@ -78,6 +81,7 @@ from app.api.routers import (
     connect_images,
     connect_memory,
     connect_reviews,
+    connect_share,
     mcp,
     memory_connections,
     memory_import,
@@ -199,6 +203,7 @@ def _drain_agent_runs_on_sigterm():
             # then connect to the next process at once.
             loop.call_soon_threadsafe(connect.hub.begin_shutdown)
             loop.call_soon_threadsafe(connect.connect_views.lines.close_all)
+            loop.call_soon_threadsafe(changes.begin_shutdown)
         except RuntimeError:
             pass  # Loop already closed: nothing left to drain.
         finally:
@@ -534,6 +539,7 @@ def allow_head_on_get_routes(routes) -> None:
 # Admin-Endpunkte: sie sind zwar einzeln autorisiert, muessen einem Angreifer
 # aber nicht als fertige Landkarte samt Parametern serviert werden.
 for internal_router in (
+    account_changes.router,
     agent.router,
     agent_files.router,
     agent_google.router,
@@ -541,12 +547,14 @@ for internal_router in (
     agent_github.router,
     agent_watches.router,
     agent_workspace.router,
+    agent_changes.router,
     auth.router,
     users.router,
     connect.router,
     connect_images.router,
     connect_memory.router,
     connect_reviews.router,
+    connect_share.router,
     memory_connections.router,
     memory_import.router,
     mcp.router,

@@ -1,7 +1,7 @@
 // The ways into the Share dialog (share-dialog.js, which loads when it is
 // first wanted): the Share pill under an Agent answer, a chat's menu and the
 // list of the account's links.
-// Exports window.App.answerShare {open, button} and window.openShareDialog.
+// Exports window.App.answerShare {open, button, newest} and window.openShareDialog.
 (function () {
   "use strict";
   window.App = window.App || {};
@@ -20,11 +20,18 @@
   // (watch.js), else after its Copy (answer-copy.js), in the evidence row
   // (Notes · Answers · Sources) or, without one, in the row Copy and Watch
   // stand in under the answer. Call it after App.watch.answerButton.
-  // `question`: the title the system share sheet gives the link.
-  function syncAnswerShareButton(answerBody, { chatId = "", turnId = "", eligible = false, question = "" } = {}) {
+  // `question`: the title the system share sheet gives the link. `turn`: an
+  // answer from the user's own computer, with its words (plan-share.js).
+  function ofPlan(turn) {
+    const { connect, connectSeveral } = window.App, chat = turn.plan_chat;
+    // Of several models' answers only the one that was taken, and none from a
+    // chat that leaves nothing behind.
+    return Boolean(connect?.chat?.(chat)) && !connect.isTemporary(chat) && !connect.isAside(chat) && !connectSeveral?.undecided(turn);
+  }
+  function syncAnswerShareButton(answerBody, { chatId = "", turnId = "", eligible = false, question = "", turn = null } = {}) {
     if (!answerBody) return;
     let button = answerBody._sharePill;
-    if (!eligible || !turnId) {
+    if (!eligible || !turnId || (turn && !ofPlan(turn))) {
       const row = button?.closest(".agent-watch-pill-row");
       button?.remove();
       if (row && !row.children.length) row.remove();
@@ -40,13 +47,14 @@
       button.setAttribute("aria-label", "Share this answer publicly");
       button.addEventListener("click", () => open({
         chatId: button._chatId || visibleChatId(), turnId: button._turnId,
-        trigger: window.App.answerCopy?.opener?.(button) || button, question: button._question
+        trigger: window.App.answerCopy?.opener?.(button) || button, question: button._question, turn: button._turn
       }));
       answerBody._sharePill = button;
     }
     button._chatId = chatId;
     button._turnId = turnId;
     button._question = String(question || "");
+    button._turn = turn;
     const review = answerBody._agentReview?.parentNode && answerBody._agentReview.parentNode === answerBody.parentNode
       ? answerBody._agentReview : null;
     const nav = review ? review.querySelector(".agent-evidence-links") : null;
@@ -73,6 +81,13 @@
     if (!row.parentNode || (!sharedRow && after.nextElementSibling !== row)) after.after(row);
   }
 
-  window.App.answerShare = { open, button: syncAnswerShareButton };
+  // Share from the menu of a chat on the user's computer: its last answer.
+  function newest() {
+    const pill = document.getElementById("agentAnswerBody")?._sharePill;
+    if (pill) pill.click();
+    else window.App.toast?.({ message: window.App.t("This answer isn’t finished yet. Share it once it is.") });
+  }
+
+  window.App.answerShare = { open, button: syncAnswerShareButton, newest };
   window.openShareDialog = (...given) => window.App.sharedModal?.open(...given);
 })();

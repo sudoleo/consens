@@ -54,6 +54,7 @@ function worker({ agent = CHROME, language = "en-US", kept = {}, windows = [], i
     self, listeners, shown, open, opened, windows, idb,
     push: message => fire("push", { data: message === undefined ? null : { json: () => (typeof message === "string" ? JSON.parse(message) : message) } }),
     tell: (chat, kind) => fire("message", { data: { type: "tell", chat, kind } }),
+    over: chat => fire("message", { data: { type: "over", chat } }),
     click: note => fire("notificationclick", { notification: note }),
   };
 }
@@ -138,6 +139,27 @@ describe("the page and the server saw the same", () => {
     await it.push({ kind: "waiting", chat: "c1" });
     await it.push({ kind: "waiting", chat: "c1" });
     expect(it.shown.map(({ silent }) => silent)).toEqual([false, false]);
+  });
+
+  it("goes again when it was read on another device, without a sound", async () => {
+    const it = worker();
+    await it.push({ kind: "done", chat: "c1" });
+    await it.push({ kind: "done", chat: "c2" });
+    await it.push({ kind: "over", chat: "c1" });
+    expect(it.open.map(({ tag }) => tag)).toEqual(["consens-chat-c2"]);
+    expect(it.shown.at(-1)).toMatchObject({ tag: "consens-chat-c1", silent: true });
+  });
+
+  it("is not said by a hidden page after another device showed it", async () => {
+    const it = worker();
+    const telling = it.tell("c1", "done");
+    await vi.advanceTimersByTimeAsync(1000);
+    await it.over("c1");
+    await telling;
+    expect(it.shown).toEqual([]);
+    // The next one is news again.
+    await it.tell("c1", "waiting");
+    expect(it.open).toMatchObject([{ body: WORDS.en.waiting }]);
   });
 
   it("keeps quiet when somebody came back meanwhile", async () => {

@@ -83,9 +83,33 @@ def schedules_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
+def later_of(value: object) -> int:
+    """Which form of "a chat goes on once its plan is free again" the program
+    knows (connect/later.mjs), 0 for none."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
+def shorten_of(value: object) -> int:
+    """Which form of "a long chat is summarized on a click" the program knows
+    (connect/shorten.mjs), 0 for none."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
+def guides_of(value: object) -> int:
+    """Which form of "a message brings the instructions of its project at
+    consens" the program knows (connect/guide.mjs), 0 for none."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
 def installs_of(value: object) -> int:
     """Which form of "put Claude Code on this computer" the program knows
     (connect/vendor.mjs), 0 for none."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
+def git_of(value: object) -> int:
+    """Which form of "how the project stands in Git" the program can tell
+    (connect/repository.mjs), 0 for none."""
     return value if type(value) is int and 0 < value < 100 else 0
 
 

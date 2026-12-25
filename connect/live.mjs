@@ -25,17 +25,28 @@ export class LiveRun {
     this.baseText = [];
     this.sticky = new Map();
     this.waiting = new Set();
+    this.newest = new Map();
     this.followers = 0;
   }
 
-  record(type, data) {
+  /** `instead`: a name for what only its newest record counts of. The ones before keep their number, but not what they said. */
+  record(type, data, instead = "") {
     const text = JSON.stringify(data);
     this.seq += 1;
     const size = Buffer.byteLength(text) + type.length + FRAME_OVERHEAD;
     // What drop() needs later. The data itself would hold the whole turn in memory once more.
     const said = type === "delta" ? data.text : undefined;
     const clears = type === "activity" && data.kind === "status" && data.clear_response === true;
-    this.frames.push({ seq: this.seq, type, text, size, said, clears });
+    const frame = { seq: this.seq, type, text, size, said, clears };
+    if (instead) {
+      const before = this.newest.get(instead);
+      if (before) {
+        this.bytes -= before.size - FRAME_OVERHEAD;
+        Object.assign(before, { text: "{}", size: FRAME_OVERHEAD });
+      }
+      this.newest.set(instead, frame);
+    }
+    this.frames.push(frame);
     this.bytes += size;
     while (this.frames.length > 1 && (this.frames.length > this.maxEvents || this.bytes > this.maxBytes)) this.drop();
     this.wake();
@@ -44,6 +55,7 @@ export class LiveRun {
   drop() {
     const frame = this.frames.shift();
     this.bytes -= frame.size;
+    for (const [name, one] of this.newest) if (one === frame) this.newest.delete(name);
     this.baseSeq = frame.seq;
     if (frame.said !== undefined) this.baseText.push(frame.said);
     if (frame.clears) this.baseText = [];

@@ -61,7 +61,9 @@ def _commands(monkeypatch, build, i18n):
     [
         ("static/js/app.js", {"build", "i18n"}),
         ("static/css/shell.css", {"build", "i18n"}),
-        ("package-lock.json", {"build"}),
+        ("package-lock.json", {"build", "workspace"}),
+        ("connect/undo.mjs", {"workspace"}),
+        ("app/services/workspace_vm/changes/main.mjs", {"i18n", "workspace"}),
         ("scripts/vendor_frontend.mjs", {"build"}),
         ("app/api/routers/chat.py", {"i18n"}),
         ("app/i18n/de/app.json", {"i18n"}),

@@ -26,7 +26,7 @@
 // App.fileViewer: open(item), close(), isOpen(), thumbnail(host, item, onInfo)
 // (the first page of a card, loaded when it comes near the screen). What a
 // file is comes from App.fileKinds (file-kinds.js). An item:
-// { key, name, title?, mime, family?, load() -> Promise<{ blob, mime }>,
+// { key, name, title?, mime, family?, line? (a text shows it as code, at this line), load() -> Promise<{ blob, mime }>,
 //   downloads: [{ label, run }], remove?, removeLabel? }.
 (() => {
   'use strict';
@@ -612,7 +612,7 @@
     teardown();
     App.motion?.cancelLeave?.(ui.panel);
     freeCanvases(ui.panel);
-    const described = describe(item);
+    const described = { ...describe(item), ...(item.line ? { view: 'code', family: 'code' } : {}) };
     view = { item, described, trigger, kind: '', count: 0, active: 1, zoom: 'fit', entries: [], width: view?.width || 0,
       expanded: wasOpen ? Boolean(ui.panel.classList.contains('is-expanded')) : false, token: Symbol('view') };
     const shown = item.title || item.name;
@@ -1155,6 +1155,19 @@
     if (content._cut) notes.push(node('p', 'file-viewer-sheet-note', `Showing the first ${MAX_LINES} lines. Download the file for the rest.`));
     if (content._rowsCut) notes.push(node('p', 'file-viewer-sheet-note', `Showing the first ${MAX_ROWS} rows. Download the file for the rest.`));
     ui.pages.replaceChildren(...notes, content);
+    if (how === 'code' && current.item.line > 0 && current.item.line <= content._lines) {
+      const mark = node('div', 'file-viewer-line');
+      content.prepend(mark);
+      // Measured, not counted: the browser rounds the height of a line, which adds up over thousands of them.
+      const numbers = content.querySelector('.file-viewer-gutter').firstChild, place = document.createRange();
+      const at = `\n${numbers.data}`.indexOf(`\n${current.item.line}`);
+      place.setStart(numbers, at);
+      place.setEnd(numbers, at + String(current.item.line).length);
+      const { top, height } = place.getBoundingClientRect?.() || {};
+      const box = mark.getBoundingClientRect();
+      mark.style.top = `${mark.offsetTop + top + height / 2 - box.top - box.height / 2}px`;
+      ui.stage.scrollTop += mark.getBoundingClientRect().top - ui.stage.getBoundingClientRect().top - ui.stage.clientHeight / 3;
+    }
     if (how === 'markdown') {
       // The fragment holds the answer's places for formulas, diagrams and
       // code tones; only these draw them (diagram.css hides a diagram's code

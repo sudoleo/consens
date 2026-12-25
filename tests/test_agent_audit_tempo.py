@@ -713,7 +713,7 @@ def test_a_long_workbench_run_takes_each_reviewer_through_new_conversations_a_pa
     wall = time.monotonic() - started
     alive = alive_after(before)
 
-    entries = loop.work_log._entries
+    entries = loop.work_log.entries_after(0)
     chars = sum(len(text) for _, text in entries)
     memory = sum(sys.getsizeof(text) + sys.getsizeof(entry) + sum(map(sys.getsizeof, entry.values()))
                  for entry, text in entries)

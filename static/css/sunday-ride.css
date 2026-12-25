@@ -78,6 +78,7 @@
   background: #36443d;
   color: #fffef9;
 }
+.ct-banner > picture { display: contents; }
 .ct-scenery,
 .ct-banner:before {
   display: block;

@@ -153,8 +153,8 @@ class BrowserArgs(BaseModel):
         "read lists theirs). click, type "
         "(text, enter to submit), select (option), upload (file of your workspace, on a file field or the button "
         "that opens the file picker): on the element ref; click and upload "
-        "also at x,y of your last screenshot (a canvas, a map, an app read lists nothing of). drag: strokes, each "
-        "a list of x,y points of the screenshot, pressed along each (drawing, a slider, drag and drop). A click "
+        "also at x,y of your last screenshot (a canvas, a map, an app read lists nothing of). drag: pressed "
+        "along each of strokes (drawing, a slider, drag and drop). A click "
         "or drag at x,y says what lay at its points, each element's box in the screenshot's pixels, and what "
         "changed after it. key: "
         f"press key ({', '.join(KEYS)}, Shift, a letter or a digit), or up to {KEYS_AT_ONCE} at once with a space "
@@ -189,7 +189,7 @@ class BrowserArgs(BaseModel):
     y: Optional[int] = Field(default=None, ge=0, le=MAX_COORDINATE, description=(
         "click, upload, scroll: y of the screenshot, without ref."))
     strokes: list[list[list[int]]] = Field(default_factory=list, max_length=MAX_STROKES, description=(
-        "drag: strokes, each a list of [x, y] points of the screenshot (2 to 500 per stroke, 2000 in all)."))
+        "drag: each a list of [x, y] points of the screenshot (2 to 500 per stroke, 2000 in all)."))
     screenshot_after: bool = Field(default=False, description=(
         "With an action that changes the page, or wait: also a picture of the page afterwards, in the same call."))
     accept_dialog: bool = Field(default=False, description=(
@@ -333,10 +333,8 @@ APP_IN_OWN_BROWSER = ("What your own server serves does not open for the user in
                       "opens it in their own browser. Without for_user it opens here for your own look at it.")
 # for_user with a host for apps: what a server of the agent's own serves goes another way.
 FOR_USER_WITH_APPS = (
-    "open: true when the user is to look at or use this page themselves in the browser, such as a website: the "
-    "chat then shows it on a card, where they open it live. What your own server serves does not open this way: "
-    "one HTML file that needs nothing from outside itself runs in the chat once you share it with vm_share_file, "
-    "and an app that needs its server goes to the user with vm_show_app.")
+    "open: true when the user is to look at or use this page themselves, such as a website: it goes on a card in the "
+    "chat. What your own server serves does not go this way, but with vm_share_file or vm_show_app.")
 
 
 class BrowserArgsWithApps(BrowserArgs):
@@ -502,8 +500,7 @@ class BrowserTools:
                        "an action on the same page comes what it did, the Page and URL lines and only the lines that "
                        "changed since you last looked (+ new, ~ changed, - gone); read lists the whole page, as do "
                        "open, back, forward, tab, another address and a large change. scroll says where the view is "
-                       "now. download returns the file's name, bytes and Content-Type; an empty file comes back "
-                       "refused and nothing is saved. A file the page downloads, also one the user downloads there, "
+                       "now. A file the page downloads, also one the user downloads there, "
                        "comes into your chat folder's downloads folder. A page you open with for_user stands on a "
                        "card in the chat, its picture renewed as you work, and the user opens it live from there; "
                        "the pages you read or work on yourself show only as steps of your work.",

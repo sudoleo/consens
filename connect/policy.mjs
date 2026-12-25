@@ -18,6 +18,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { TASK_TOOLS } from "./plan.mjs";
+
 const MODEL = /^[a-z0-9][a-z0-9._-]{0,63}(\[1m\])?$/i;
 const EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
@@ -83,8 +85,10 @@ const PAGE_TOOLS = ["look_at_page", "act_on_page"];
 const PICTURE_TOOLS = ["create_image"];
 /** And with the person's memory at consens (memory.mjs). */
 const MEMORY_TOOLS = ["update_memory"];
+/** And for tasks at set times (planned_tool.mjs). */
+const SCHEDULE_TOOLS = ["prepare_schedule"];
 /** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
-export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...PICTURE_TOOLS, ...MEMORY_TOOLS];
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...PICTURE_TOOLS, ...MEMORY_TOOLS, ...SCHEDULE_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by
@@ -177,7 +181,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
-      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
+      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), ...TASK_TOOLS, "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
       ...(asks ? { ask: ["Bash"] } : {}),
       deny: [
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
@@ -223,14 +227,15 @@ export const claudeTools = ({ url, token }) => ({
   mcpServers: { consens: { type: "http", url, headers: { Authorization: `Bearer ${token}` }, timeout: TOOL_WAIT * 1000, alwaysLoad: true, discoveryCache: false } },
 });
 
-export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads = [], pages = true }) {
-  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion"];
+/** `shorten`: this one only gets the word "/compact" (shorten.mjs), which Claude Code takes for itself where its commands are on. Nothing the model gets to see is another. */
+export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads = [], pages = true, shorten = false }) {
+  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion", ...TASK_TOOLS];
   const all = access === "all";
   return [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     // Without asking for them, thoughts stay unsaid (`display`: "updates") and the page has nothing to show for minutes.
     "--include-partial-messages", "--replay-user-messages", "--thinking-display", "summarized",
-    ...(all ? [] : ["--restricted"]), "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome",
+    ...(all ? [] : ["--restricted"]), "--setting-sources", "", "--strict-mcp-config", ...(shorten ? [] : ["--disable-slash-commands"]), "--no-chrome",
     "--permission-mode", all ? "bypassPermissions" : "manual", "--permission-prompt-tool", "stdio",
     "--tools", tools.join(","),
     "--settings", settingsFile,
@@ -284,7 +289,7 @@ export function claudeMendSettings(options) {
   const { permissions, sandbox } = claudeSettings({ ...options, access: "own" });
   const helpers = options.delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [];
   return {
-    permissions: { ...permissions, allow: [], ask: ["Read", "Write", "Edit", "Bash", "WebSearch", "WebFetch", ...helpers] },
+    permissions: { ...permissions, allow: [], ask: ["Read", "Write", "Edit", "Bash", "WebSearch", "WebFetch", ...TASK_TOOLS, ...helpers] },
     sandbox: { ...sandbox, autoAllowBashIfSandboxed: false },
     ...privateFor(false),
   };
@@ -314,6 +319,8 @@ const CODEX_OFF = [
   "browser_use", "browser_use_external", "browser_use_full_cdp_access", "in_app_browser", "computer_use",
   "image_generation", "shell_snapshot", "skill_mcp_dependency_install", "tool_suggest", "daemon_auto_start",
   "daemon_updates", "external_agent_memory_import", "workspace_dependencies",
+  // It would wait up to twelve hours without a word. A command that waits is seen as one.
+  "sleep_tool",
 ];
 
 /**
@@ -344,6 +351,9 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  *
  * `review`: for reading over an answer. Nothing can be written and no picture
  * opened. `mend`: for mending one, the same.
+ *
+ * Codex' own tool for a question goes on without waiting for the answer, and
+ * what it asks comes as one more message. Here it has `ask_user` for that.
  *
  * `web_search`: Codex itself never searches. It leaves the built-in search out
  * for the current models, and OpenAI refuses this sign-in at the address of the
@@ -395,6 +405,12 @@ default_tools_approval_mode = "approve"
 ${OWN_TOOLS.map((name) => `[mcp_servers.consens.tools.${name}]\noutput_token_limit = ${TOOL_TOKENS}\n`).join("\n")}
 ` : ""}[skills]
 include_instructions = false
+
+[tools.update_plan]
+enabled = true
+
+[tools.experimental_request_user_input]
+enabled = false
 
 [skills.bundled]
 enabled = false

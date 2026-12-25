@@ -74,20 +74,21 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) { padding-right: 34px; color: var(--ink); }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > p { font-weight: var(--font-weight-medium); }
-.sidebar .bookmark > .task-dot {
+.sidebar :is(.bookmark, .chat-project) > .task-dot {
   display: block; position: absolute; top: 50%; right: 14px;
   width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%;
   background: var(--partial-dot);
 }
-.sidebar .bookmark[data-task="done"] > .task-dot { background: var(--agree); }
+.sidebar :is(.bookmark[data-task="done"], .chat-project) > .task-dot { background: var(--agree); }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > .plan-chat-mark { display: none; }
 .sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-menu-button:focus-visible)) > .task-dot { opacity: 0; }
 @media (hover: hover) and (pointer: fine) {
-  .sidebar .bookmark:not(.run-entry):hover > .task-dot { opacity: 0; }
+  .sidebar :is(.bookmark:not(.run-entry), .chat-project):hover > .task-dot { opacity: 0; }
 }
 @media (hover: none) {
   .sidebar .bookmark:is([data-task], [data-own-plan]) { --row-end: 40px; padding-right: var(--row-end); }
-  .sidebar .bookmark > .task-dot { right: 18px; }
+  .sidebar :is(.bookmark, .chat-project) > .task-dot { right: 18px; }
+  .sidebar .connect-folder > .task-dot { right: 52px; }
 }
 
 /* --- The page ----------------------------------------------------------------- */
@@ -153,6 +154,11 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
   .tasks-open { grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 11px; padding-inline: 10px; }
   .tasks-mark { display: none; }
   .tasks-time { min-width: 0; }
+  /* What a task waits for is longer than a phone is wide. */
+  .tasks-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  /* With a time in it the button leaves too little for the name beside it. */
+  .tasks-row.has-time { grid-template-columns: minmax(0, 1fr); padding-bottom: 11px; }
+  .tasks-row.has-time > .tasks-go { justify-self: start; margin: 0 0 0 35px; }
 }
 /* Without a pointer that hovers a finger stops a task in its chat. */
 @media (hover: none) { .tasks-stop:not(:focus-visible) { display: none; } }

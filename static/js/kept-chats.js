@@ -13,7 +13,7 @@
 // In the auth group: before firebase.js, which draws from it as it loads.
 //
 // Exports: window.App.keptChats
-//   list()            {projects, chats} as last seen, or null
+//   list()            {projects, placed, chats} as last seen, or null
 //   saveList(chats)   the account's list as it stands on the page
 //   forgetList()
 //   view(id)          the kept chat as openBookmark shows it, or null: also
@@ -51,9 +51,9 @@
     const uid = account();
     try {
       const saved = JSON.parse(window.localStorage.getItem(LIST_KEY) || "null");
-      if (!uid || saved?.uid !== uid || !Array.isArray(saved.chats) || !saved.chats.length
+      if (!uid || saved?.uid !== uid || !Array.isArray(saved.chats) || !(saved.chats.length || saved.projects?.length)
         || !(saved.at > Date.now() - LIST_DAYS * 864e5)) return null;
-      return { projects: Array.isArray(saved.projects) ? saved.projects : [],
+      return { projects: Array.isArray(saved.projects) ? saved.projects : [], placed: saved.placed,
         chats: saved.chats.filter(chat => typeof chat?.id === "string" && chat.id && !onComputer(chat.id)) };
     } catch (_) {
       return null;
@@ -78,7 +78,8 @@
       .slice(0, MOST_ROWS)
       .map(chat => ({ ...chat, title: words(chat.title), query: words(chat.query) }));
     try {
-      if (kept.length) window.localStorage.setItem(LIST_KEY, JSON.stringify({ uid, at: Date.now(), projects, chats: kept }));
+      if (kept.length || projects.length) window.localStorage.setItem(LIST_KEY,
+        JSON.stringify({ uid, at: Date.now(), projects, placed: App.chatProjects?.placed?.(), chats: kept }));
       else window.localStorage.removeItem(LIST_KEY);
     } catch (_) { /* no storage */ }
   }

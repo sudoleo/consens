@@ -16,7 +16,7 @@
 // deleting to firebase.js (App.bookmarkUi), moving to chat-projects.js. All
 // of them send through send() here, one request for up to CHUNK chats.
 // Chats on the user's own computer go to that computer instead
-// (connect-archive.js); they cannot be moved, projects are kept at consens.
+// (connect-archive.js); only their project is kept at consens (chat-projects.js).
 //
 // Exports: window.App.chatSelect
 //   start(id), stop(), active()   start() without an id picks none yet
@@ -47,7 +47,7 @@
   async function send(action, ids, projectId = null) {
     const outcome = { done: new Set(), missing: new Set(), failed: new Set() };
     const { here, there } = App.connectArchive?.split(ids) || { here: ids, there: [] };
-    const others = there.length ? App.connectArchive.send(action, there) : null;
+    const others = !there.length ? null : action === "move" ? App.chatProjects.file(there, projectId) : App.connectArchive.send(action, there);
     // Awaited below, also when consens refuses first.
     others?.catch(() => {});
     for (let start = 0; start < here.length; start += CHUNK) {
@@ -62,7 +62,9 @@
         chunk.forEach(id => outcome.failed.add(id));
       }
     }
-    if (others) for (const [key, found] of Object.entries(await others)) found.forEach(id => outcome[key].add(id));
+    const { why = "", ...found } = await others || {};
+    for (const [key, chats] of Object.entries(found)) chats.forEach(id => outcome[key].add(id));
+    if (why) outcome.why = why;
     return outcome;
   }
 
@@ -156,10 +158,6 @@
     const count = picked.size;
     bar.querySelector(".chat-select-count").textContent = count ? App.t("{n} selected", { n: count }) : App.t("Select");
     bar.querySelectorAll('.chat-select-action:not([data-action="close"])').forEach(node => { node.disabled = !count; });
-    const move = bar.querySelector('[data-action="move"]');
-    const stays = [...picked].some(id => App.connect?.chat?.(id));
-    move.disabled ||= stays;
-    move.title = App.t(stays ? "Chats on your computer can’t be moved to a project" : "Move to project");
     // Settled where the chat lives: a program that does not know how says so by its missing button.
     bar.querySelector('[data-action="settle"]').disabled ||= [...picked].every(id => App.connectArchive?.can(id) === false);
   }
