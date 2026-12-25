@@ -102,7 +102,7 @@ def test_a_side_question_leaves_the_chat_as_it_is(browser, phase4_server, width,
         panel = page.locator('#sideChat')
         field = panel.locator('.side-chat-input')
         expect(field).to_be_focused()
-        expect(panel.locator('.side-chat-empty').first).to_contain_text('never sees your questions')
+        expect(panel.locator('.side-chat-empty').first).to_contain_text('Your questions stay out of it')
         page.wait_for_timeout(500)
         _shot(page, f'{name}-1-empty')
         box, room = panel.bounding_box(), _place(page)
