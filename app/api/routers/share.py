@@ -1007,6 +1007,7 @@ def share_page(request: Request, slug_id: str):
         "citation_text": snapshots.build_citation(
             payload,
             page_url + (f"?version={selected_run_id}" if requested_version else ""),
+            request_language(request),
         ),
     })
     response.headers["X-Robots-Tag"] = robots_meta

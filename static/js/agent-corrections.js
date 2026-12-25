@@ -111,6 +111,10 @@
     bar.className = 'agent-corrections';
     const label = document.createElement('span');
     label.setAttribute('role', 'status');
+    // The notes the corrections leave open (agent-review.js), beside what is
+    // done: "Corrected" alone would read as if nothing were left.
+    const open = document.createElement('span');
+    open.className = 'agent-corrections-open';
     const update = document.createElement('button');
     update.type = 'button';
     update.className = 'agent-corrections-apply';
@@ -127,7 +131,7 @@
     const undoLabel = document.createElement('span');
     undoLabel.textContent = App.t('Undo');
     undo.append(undoLabel);
-    bar.append(label, update, undo);
+    bar.append(label, open, update, undo);
     const activity = document.createElement('span');
     activity.className = 'agent-corrections-activity';
     activity.textContent = App.t('Details');
@@ -164,7 +168,11 @@
     update.addEventListener('click', event => change(event, 'all'));
     undo.addEventListener('click', event => change(event, 'undo'));
 
-    function show() {
+    let words = '';
+    function show(stillOpen = words) {
+      words = stillOpen;
+      open.textContent = words && App.t(words);
+      bar.classList.toggle('has-open', Boolean(words));
       const left = total - applied.size;
       const text = !left ? App.t('Corrected') : left === 1 ? App.t('1 correction') : App.t('{count} corrections', { count: left });
       if (label.textContent !== text) {

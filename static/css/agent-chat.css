@@ -928,6 +928,10 @@ body.single-agent-active:not(.is-hero) .consensus-section { margin-top: 0; }
   color: var(--ink-3); font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .agent-corrections-compact { display: none; }
+/* "Corrected · 1 note open": one phrase, closer than the bar's own gap. */
+.agent-corrections-open { margin-inline-start: -8px; }
+.agent-corrections-open:empty { display: none; }
+.agent-corrections-open::before { content: "· "; }
 .agent-corrections > button {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   gap: 5px; border: 0; border-radius: 999px; padding: 0; min-height: 32px;
@@ -993,6 +997,12 @@ body:is([data-consensus-highlight-mode="all"], [data-consensus-highlight-mode="c
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
 }
+/* Beside what is still open Undo keeps its arrow alone, and corrections
+   still to apply come first: the row under the answer counts every note. */
+@container agent-head (max-width: 480px) {
+  .agent-corrections.has-open .agent-corrections-undo > span,
+  .agent-corrections.has-open.has-update > .agent-corrections-open { display: none; }
+}
 /* Leave room for Undo even before the first change. The web sidebar and
    workspace can each have a separate target beside the activity. */
 @container agent-head (max-width: 380px) {
@@ -1002,6 +1012,7 @@ body:is([data-consensus-highlight-mode="all"], [data-consensus-highlight-mode="c
   .agent-corrections-apply > :first-child { display: none; }
   .agent-corrections-compact { display: inline; }
   .agent-corrections { gap: 8px; font-size: .8125rem; }
+  .agent-corrections-open { margin-inline-start: -4px; }
   .agent-corrections > .agent-corrections-apply { padding-inline: 10px; font-size: .8125rem; }
   .agent-corrections > .has-word { margin-inline-start: -2px; }
   .agent-corrections + .agent-activity > summary { column-gap: 4px; }
@@ -1009,6 +1020,15 @@ body:is([data-consensus-highlight-mode="all"], [data-consensus-highlight-mode="c
 @container agent-head (max-width: 315px) {
   .agent-corrections-undo > span { display: none; }
   .agent-corrections > .has-word { padding: 0; margin: 0; }
+}
+/* "Korrigiert · 12 Anmerkungen offen" needs some 320px of column: below it what
+   is open stands alone. */
+@container agent-head (max-width: 330px) {
+  .agent-corrections.has-open:not(.has-update) > [role="status"] {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .agent-corrections.has-open > .agent-corrections-open { margin-inline-start: 0; }
+  .agent-corrections-open::before { content: none; }
 }
 /* A mask keeps ink present in every frame, including inside emphasis.
    Never add padding, weight or inline boxes that could rewrap the line. */
@@ -1400,8 +1420,9 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
    number in the composer's words ("Checked by 2 AIs · no objections");
    narrowest, "Checked · no objections". A check in part says so in every
    form; on the narrowest head, where its outcome would not fit after it,
-   "Checked in part" stands alone (Notes counts the outcome under the
-   answer), never "Checked". The names stay one tap away,
+   "Checked in part" stands alone, never "Checked". What is still open never
+   gives way: there it stands alone ("1 note open"), and the row under the
+   answer says how far the check got. The names stay one tap away,
    in the opened activity. Each step sits where the longest words of its
    form still fit whole, measured in the app (the words have the column less
    68px): "Geprüft von 2 KIs · 12 Anmerkungen offen" and "Checked by 2 AIs
@@ -1422,13 +1443,15 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 }
 /* "Teilweise geprüft · 12 Anmerkungen offen" needs 329px of column. */
 @container agent-head (max-width: 328px) {
-  .agent-activity.has-check-partial .agent-activity-after > .agent-activity-by ~ span { display: none; }
+  .agent-activity.has-check-partial:not(.has-check-open) .agent-activity-after > .agent-activity-by ~ span,
+  .agent-activity.has-check-partial.has-check-open .agent-activity-after > :not(.is-open) { display: none; }
 }
 @container agent-head (max-width: 344px) {
   .agent-activity.has-check-note:not(.has-check-names) .agent-activity-title > :not(.agent-activity-after),
   .agent-activity.has-check-note:not(.has-check-names) .agent-activity-after > .agent-activity-sep:first-child { display: none; }
   .agent-activity.has-check-note:not(.has-check-names) .agent-activity-after > .is-first { display: inline-block; }
   .agent-activity.has-check-note:not(.has-check-names) .agent-activity-after > .is-first::first-letter { text-transform: uppercase; }
+  .agent-activity.has-check-open:not(.has-check-names) .agent-activity-after > :not(.is-open) { display: none; }
 }
 @container agent-head (max-width: 335px) {
   .agent-activity.has-check-names .agent-activity-after > .agent-activity-by:not(.is-partial)::before { content: attr(data-least); }
@@ -2716,22 +2739,25 @@ p.agent-activity-update { color: var(--ink); }
     .agent-activity.has-check-names .agent-activity-after > .agent-activity-by.is-partial::before { content: attr(data-brief); }
   }
   @container agent-head (max-width: 384px) {
-    .agent-activity.has-check-partial .agent-activity-after > .agent-activity-by ~ span { display: none; }
+    .agent-activity.has-check-partial:not(.has-check-open) .agent-activity-after > .agent-activity-by ~ span,
+    .agent-activity.has-check-partial.has-check-open .agent-activity-after > :not(.is-open) { display: none; }
   }
   @container agent-head (max-width: 403px) {
     .agent-activity.has-check-note:not(.has-check-names) .agent-activity-title > :not(.agent-activity-after),
     .agent-activity.has-check-note:not(.has-check-names) .agent-activity-after > .agent-activity-sep:first-child { display: none; }
     .agent-activity.has-check-note:not(.has-check-names) .agent-activity-after > .is-first { display: inline-block; }
     .agent-activity.has-check-note:not(.has-check-names) .agent-activity-after > .is-first::first-letter { text-transform: uppercase; }
+    .agent-activity.has-check-open:not(.has-check-names) .agent-activity-after > :not(.is-open) { display: none; }
   }
   @container agent-head (max-width: 392px) {
     .agent-activity.has-check-names .agent-activity-after > .agent-activity-by:not(.is-partial)::before { content: attr(data-least); }
   }
   /* "Checked · 12 sentences improved" needs 241px of words: on a narrower
-     head "Checked" stands alone, as "Checked in part" does (Notes counts
-     the outcome under the answer). */
+     head "Checked" stands alone, as "Checked in part" does, or what is
+     still open. */
   @container agent-head (max-width: 319px) {
-    .agent-activity.has-check-names .agent-activity-after > .agent-activity-by ~ span { display: none; }
+    .agent-activity.has-check-names:not(.has-check-open) .agent-activity-after > .agent-activity-by ~ span,
+    .agent-activity.has-check-names.has-check-open .agent-activity-after > :not(.is-open) { display: none; }
   }
   /* The faces give way before the clock does: two of them beside "Arbeitet
      seit 1 Min. 47 Sek." in a 280px column. */

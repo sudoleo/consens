@@ -295,14 +295,20 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     expect(phrases(host)).toEqual(["refining…"]);
     // No live line here: this view was not told that it follows the check.
     expect(host.querySelector(".agent-current-status")).toBeNull();
-    // Settled: the one thing that came of it; the rest stands under the answer.
+    // Settled: what is still open stands in the head, whatever the agent made of the other notes.
     const improved = review({ feedback: { status: "done", findings: [
       { ...findings("corrected", { delivered: "final" })[0], before: "First.", after: "First, fixed." },
       { ...findings("disputed", { delivered: "final" })[1], reason: "It stands." }] } });
     improved.audit.claims = improved.audit.claims.slice(1);
     render(improved, true);
+    expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 1 note open");
+    expect(phrases(host)).toEqual(["checked by Claude and DeepSeek", "1 note open"]);
+    expect(host.querySelector(".agent-activity").classList.contains("has-check-open")).toBe(true);
+    improved.audit.claims = [];
+    improved.audit.feedback.findings.pop();
+    render(improved, true);
     expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 1 sentence improved");
-    expect(phrases(host)).toEqual(["checked by Claude and DeepSeek", "1 sentence improved"]);
+    expect(host.querySelector(".agent-activity").classList.contains("has-check-open")).toBe(false);
     // The names come translated as a whole (agent-review.js checkedBy); a
     // narrow head shortens them, never the outcome (agent-chat.css).
     const names = host.querySelector(".agent-activity-by");
@@ -311,21 +317,20 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     // Its shorter forms for a narrower head, each whole (agent-chat.css).
     expect([names.dataset.count, names.dataset.brief, names.dataset.least]).toEqual(["checked by 2 AIs", "checked", "checked"]);
     expect(host.querySelector(".agent-activity").classList.contains("has-check-names")).toBe(true);
-    // The agent kept its sentences, with a reason on each mark.
+    // The agent kept its sentences, with a reason on each mark: the notes are open.
     render(review({ feedback: { status: "done", findings: findings("disputed", { delivered: "final", reason: "So." }) } }), true);
-    expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 2 sentences kept");
+    expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 2 notes open");
     const quiet = review({ feedback: { status: "done", findings: [] } });
     quiet.audit.claims = [];
     render(quiet, true);
     expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · no objections");
-    // A pass that came to nothing says so: the reader saw the answer being refined.
+    // A pass that came to nothing leaves its notes open, as one that never took a note.
     render(review({ feedback: { status: "done", skipped: "failed", findings: findings("open", { delivered: "final" }) } }), true);
-    expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · not refined");
-    // One that never took a note leaves them open, as without it.
+    expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 2 notes open");
     render(review({ feedback: { status: "done", skipped: "no_time", findings: findings("open") } }), true);
     expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 2 notes open");
     render(review({ feedback: { status: "done", skipped: "stopped", findings: findings("open", { delivered: "final" }) } }), true);
-    expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · correction stopped");
+    expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 2 notes open");
     // A run that ended in the middle of the pass: what the review has.
     render(review({ feedback: { status: "checking", findings: findings("checking", { delivered: "final" }) } }), true);
     expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 2 notes open");
@@ -348,14 +353,18 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     };
     // The reviewers did not finish ("Not reviewed because the reviewers did not finish").
     expect(end("failed", { status: "live", findings: [] }, { issues: [{ code: "reviewers_unavailable" }, { code: "no_time" }] }))
-      .toBe("Answer in 17s · not checked");
-    expect(end("missing")).toBe("Answer in 17s · not checked");
+      .toBe("Answer in 17s · not checked · 2 notes open");
+    expect(end("missing")).toBe("Answer in 17s · not checked · 2 notes open");
+    expect(end("failed", undefined, { claims: [] })).toBe("Answer in 17s · not checked");
+    // Nobody finished, nobody objected: never "no objections".
+    const absent = { claims: [], reviewers: [{ provider: "anthropic", provider_label: "Anthropic", status: "failed" }] };
+    expect(end("partial", undefined, absent)).toBe("Answer in 17s · not checked");
     // Some of them did ("1 of 2 reviewed"): those who did, by name.
     const one = { reviewers: [{ provider: "anthropic", provider_label: "Anthropic", status: "failed" },
       { provider: "deepseek", provider_label: "DeepSeek", status: "completed" }] };
     expect(end("partial", undefined, one)).toBe("Answer in 17s · checked in part by DeepSeek · 2 notes open");
     expect(end("partial", { status: "done", skipped: "no_time", findings: findings("open", { delivered: "final" }) }, one))
-      .toBe("Answer in 17s · checked in part by DeepSeek · not refined");
+      .toBe("Answer in 17s · checked in part by DeepSeek · 2 notes open");
     // Every shorter form of it still says "in part" (agent-chat.css picks one by width).
     const part = host.querySelector(".agent-activity-by");
     expect([part.dataset.count, part.dataset.brief, part.dataset.least])
@@ -368,7 +377,7 @@ describe("activity head of an answer whose check goes on after it stood", () => 
       { provider: "muse", provider_label: "Meta", status: "completed" }] };
     expect(end("succeeded", undefined, three)).toBe("Answer in 17s · checked by Claude, DeepSeek and Meta · 2 notes open");
     // The user stopped it ("Review stopped").
-    expect(end("cancelled")).toBe("Answer in 17s · check stopped");
+    expect(end("cancelled")).toBe("Answer in 17s · check stopped · 2 notes open");
     // A saved turn whose review this view saw no end of.
     expect(end("running", { status: "live", findings: [] })).toBe("Answer in 17s");
     app.dom.window.close();
@@ -384,13 +393,13 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     activity.render(host, { ...after, review: review({ feedback: { status: "checking",
       findings: findings("checking", { delivered: "final" }) } }) });
     expect(host.querySelector(".agent-progress").hidden).toBe(true);
-    expect(host.querySelector(".agent-activity-current").textContent).toBe("Checking 3 notes…");
-    expect(head(host)).toBe("Answer in 14s · Checking 3 notes…");
+    expect(host.querySelector(".agent-activity-current").textContent).toBe("Checking 2 notes…");
+    expect(head(host)).toBe("Answer in 14s · Checking 2 notes…");
     expect(host.querySelector(".agent-activity").classList.contains("is-refining")).toBe(true);
     activity.render(host, { ...after, reviewLive: false, reviewEnded: true, review: review({ feedback: { status: "done",
       findings: findings("disputed", { delivered: "final", reason: "So." }) } }) });
     expect(host.querySelector(".agent-progress").hidden).toBe(true);
-    expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 2 sentences kept");
+    expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 2 notes open");
     expect(host.querySelector(".agent-activity").classList.contains("is-refining")).toBe(false);
     app.dom.window.close();
   });
@@ -412,7 +421,7 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     expect(render({ elapsedMs: 14000, review: live })).toBe("Answer in 14s");
     expect(render({ elapsedMs: 16000, review: live })).toBe("Answer in 14s");
     expect(render({ elapsedMs: 16500, review: review({ feedback: { status: "checking", findings: findings("checking", { delivered: "final" }) } }) }))
-      .toBe("Answer in 14s · Checking 3 notes…");
+      .toBe("Answer in 14s · Checking 2 notes…");
     expect(render({ elapsedMs: 14300, review: live, running: false, status: "succeeded", reviewEnded: false })).toBe("Answer in 14s");
     live.audit.reviewers[0].status = "completed";
     expect(render({ elapsedMs: 14300, review: live, running: false, status: "succeeded", reviewEnded: false })).toBe("Answer in 14s");
@@ -460,7 +469,7 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     render({ running: false, elapsedMs: 17000, review: review({ feedback: { status: "done",
       findings: findings("disputed", { delivered: "final", reason: "So." }) } }), reviewEnded: true });
     expect(states).toEqual(["Reviewing · 16s", "Answer in 17s", "Answer in 17s",
-      "Answer in 17s · refining…", "Answer in 17s · checked by Claude and DeepSeek · 2 sentences kept"]);
+      "Answer in 17s · refining…", "Answer in 17s · checked by Claude and DeepSeek · 2 notes open"]);
     // A head that never knew its time says what it is, never "Answer in" alone.
     const fresh = boot();
     fresh.activity.render(fresh.host, { running: false, status: "succeeded", elapsedMs: null, events: [], review: live, reviewEnded: false });

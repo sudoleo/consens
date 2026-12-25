@@ -84,6 +84,10 @@ def test_the_notes_open_from_the_answer_and_name_who_noted_what(browser, phase4_
         expect(reviewers.locator(".share-models-stack-mark")).to_have_count(2)
         teaser = page.locator("#diffTeaser")
         expect(teaser).to_contain_text("The reviewers noted 2 passages of this answer.")
+        # A quiet line: the page's own grey, no frame, no sign. Colour stands at the passages.
+        red, green, blue, edge = teaser.evaluate("""el => { const style = getComputedStyle(el);
+            return [...style.backgroundColor.match(/[\\d.]+/g).slice(0, 3).map(Number), style.borderLeftWidth]; }""")
+        assert red == green == blue and edge == "0px", (red, green, blue, edge)
         teaser.click()
         notes = page.locator("#differencesView")
         expect(notes).to_be_visible()

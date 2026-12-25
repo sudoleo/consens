@@ -452,35 +452,29 @@ canvas {
 .share-scoreboard-facts li.is-contradiction b { color: #c0392b; }
 .dark-mode .share-scoreboard-facts li.is-contradiction b { color: #ff8a7a; }
 
-/* Inline-Teaser unter der Konsens-Antwort: führt in die Differences-Ansicht. */
+/* Inline-Teaser unter der Antwort: führt zu den Anmerkungen oder Unterschieden.
+   Ein ruhiger Ton ohne Warnfarbe: Die Farbe tragen erst die Stellen selbst. */
 .share-diff-teaser {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
+  display: block;
   width: 100%;
   margin: 14px 0 0;
   padding: 13px 18px;
-  border: 1px solid rgba(220, 60, 60, 0.32);
+  border: 0;
   border-radius: var(--radius-sm);
-  background: rgba(220, 60, 60, 0.08);
-  color: var(--text);
+  background: var(--surface);
+  color: var(--ink-2);
   font: inherit;
   font-size: var(--font-size-sm);
   text-align: left;
   cursor: pointer;
-  transition: background var(--dur-press) var(--ease-standard), border-color var(--dur-press) var(--ease-standard);
+  transition: background var(--dur-press) var(--ease-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .share-diff-teaser:hover {
-    background: rgba(220, 60, 60, 0.14);
-    border-color: rgba(220, 60, 60, 0.5);
-  }
+  .share-diff-teaser:hover { background: color-mix(in srgb, var(--surface), var(--ink) var(--hover-mix)); }
 }
 
-.share-diff-teaser b { font-weight: var(--font-weight-bold); }
-.share-diff-teaser-icon { color: #c0392b; font-size: var(--font-size-base); }
-.dark-mode .share-diff-teaser-icon { color: #ff8a7a; }
+.share-diff-teaser b { color: var(--ink); font-weight: var(--font-weight-semibold); }
 
 .share-follow-form {
   display: flex;

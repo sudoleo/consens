@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { countPlaces } from "../../connect/counted.mjs";
 import { FakeServer, sleep, until } from "./helpers.mjs";
 import { HOUR, MORNING, planner } from "./planner.mjs";
 
@@ -29,7 +30,8 @@ test("a task has no reviewer until the person chose one, and then each run is ch
   assert.equal(setup.drivers.chatgpt.log.length, 1);
   const { agent_review: review } = await until(async () => { const turn = await turnOf(setup, done); return turn.agent_review.status !== "running" && turn; });
   assert.equal(review.audit.reviewers[0].provider, "openai");
-  assert.equal(done.runs[0].objections, review.audit.claims.length + review.audit.unplaced.length);
+  assert.equal(done.runs[0].objections, countPlaces(review.audit).total);
+  assert.ok(done.runs[0].objections > 0);
   assert.equal((await setup.change(bare.id, { check: null })).json.task.check, null);
 });
 

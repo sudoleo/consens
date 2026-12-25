@@ -3,7 +3,7 @@
   "use strict";
   const App = window.App = window.App || {};
   // The glossary's words for a run (App.words).
-  const statuses = { failed: "Failed", limited: "Limit reached", ended: "Ended", cancelled: "Stopped", canceled: "Stopped" };
+  const statuses = { failed: "Failed", broken: "Broke off", limited: "Limit reached", ended: "Ended", cancelled: "Stopped", canceled: "Stopped" };
   // One table per tool: noun (history/failure rows), running and completed copy.
   // Unknown future tools fall back to a neutral label instead of a raw name.
   const tools = {
@@ -292,7 +292,7 @@
   // (the page translates it on its own; tests/test_i18n.py reads this list):
   // a word without German of its own stands in English before "0 Sek.".
   const HEAD_VERBS = Object.freeze({ working: 'Working for', reviewing: 'Reviewing',
-    paused: 'Paused', asking: 'Waiting for you', succeeded: 'Thought for', failed: 'Failed after', limited: 'Limit reached after', ended: 'Ended after',
+    paused: 'Paused', asking: 'Waiting for you', succeeded: 'Thought for', failed: 'Failed after', broken: 'Broke off after', limited: 'Limit reached after', ended: 'Ended after',
     cancelled: 'Stopped after', ready: 'Answer in', readyUntimed: 'Answer ready', queued: 'In line' });
   const nativeChat = () => document.documentElement.classList.contains('native-chat');
   const wide = window.matchMedia?.('(min-width: 641px)');
@@ -322,7 +322,7 @@
     if (!Number.isFinite(ms)) return { verb: now ? PHASE_WORDS[now] : statuses[status] || 'Activity', gap: '', time: '' };
     const time = durationText(ms, !now);
     if (now) return { verb: HEAD_VERBS[now], gap: now === 'working' ? ' ' : ' · ', time };
-    const settled = ['failed', 'limited', 'ended'].includes(status) ? status : statuses[status] === statuses.cancelled ? 'cancelled'
+    const settled = ['failed', 'broken', 'limited', 'ended'].includes(status) ? status : statuses[status] === statuses.cancelled ? 'cancelled'
       : ready ? 'ready' : 'succeeded';
     return { verb: HEAD_VERBS[settled], gap: ' ', time };
   }
@@ -339,12 +339,12 @@
   // headNote), set together with the time, so the head changes once and
   // glides once.
   function setTitle(view, ms, now, status, note = null) {
-    const { verb, gap, time } = titleParts(ms, now, status, Boolean(note), view.liveVerb);
+    const { verb, gap, time } = titleParts(ms, now, status, Boolean(note) && !note.whole, view.liveVerb);
     const label = `${verb}${gap}${time}`;
     const parts = note?.parts || [];
     const by = Number.isInteger(note?.by) ? note.by : -1;
     const forms = by >= 0 ? note.forms || null : null;
-    const said = [...parts, forms ? `${forms.count}|${forms.brief}|${forms.least}` : ''].join('\n');
+    const said = [...parts, note?.open ?? '', forms ? `${forms.count}|${forms.brief}|${forms.least}` : ''].join('\n');
     const noted = (view.checkNoteKey || '') !== said;
     if (view.title.dataset.label === window.App.t(label) && !noted) return;
     view.title.dataset.label = label;
@@ -376,7 +376,7 @@
     if (gapEl.textContent !== gap) gapEl.textContent = gap;
     if (timeEl.textContent !== window.App.t(time)) timeEl.textContent = time;
     timeEl.dataset.unit = slot;
-    if (noted) writeNote(view, parts, by, forms, said);
+    if (noted) writeNote(view, parts, by, forms, said, note?.open);
     if (!resize) return;
     // The chevron glides to its new place while the new words open up (none
     // with reduced motion, motion()); the words keep to one line meanwhile.
@@ -436,11 +436,13 @@
   // translated already, so the page leaves it as it is, with its shorter
   // forms ("checked by 2 AIs", "checked") in attributes: the head's width
   // picks the form that fits whole (agent-chat.css, container agent-head),
-  // never a cut name. No note without a check.
-  function writeNote(view, parts, by = -1, forms = null, key = parts.join('\n')) {
+  // never a cut name. `open`: the phrase that names the notes still open,
+  // which every width keeps. No note without a check.
+  function writeNote(view, parts, by = -1, forms = null, key = parts.join('\n'), open = -1) {
     view.checkNoteKey = key;
     view.details.classList.toggle('has-check-note', parts.length > 0);
     view.details.classList.toggle('has-check-names', by >= 0 && by < parts.length);
+    view.details.classList.toggle('has-check-open', open >= 0 && open < parts.length);
     view.details.classList.toggle('has-check-partial', by >= 0 && by < parts.length && forms?.partial === true);
     if (!parts.length) {
       view.checkNote?.remove();
@@ -472,6 +474,7 @@
         } else phrase.textContent = part;
         // The first phrase opens the line where the time gives way.
         if (!index) phrase.classList.add('is-first');
+        if (index === open) phrase.classList.add('is-open');
         view.checkNote.append(gap, phrase);
       });
     }
@@ -2818,7 +2821,7 @@
     const note = progressLabel ? { parts: [progressLabel] } : other ? { ...checkNote, parts: [...checkNote?.parts || [], other] } : checkNote;
     const counted = stands ? view.stoodMs : elapsedMs;
     updateClock(view, running && Number.isFinite(counted) ? Math.max(0, counted - waited) : counted, stands ? null : now,
-      settled ? 'succeeded' : status, note);
+      settled ? 'succeeded' : status === 'failed' && !running && String(answerText || '').trim() ? 'broken' : status, note);
     renderRunDetails(view, shownSettings);
     view.details.classList.toggle("is-running", running);
     // A provider can leave its first sentence on screen while it writes a

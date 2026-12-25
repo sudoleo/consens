@@ -876,7 +876,11 @@
         inline.replaceChildren(inline._stack, controls);
       }
       const models = new Map();
-      for (const agent of view.agents.values()) {
+      // A reviewer's sessions are one voice with one state, that of its row.
+      const reviewers = reviewerRows(view);
+      for (const call of view.agents.values()) {
+        const agent = reviewers.has(call.id) ? reviewers.get(call.id) : call;
+        if (!agent) continue;
         // Judges, the helper that opens a source (read_source) and the
         // agent's own correction of its answer are not voices of the answer:
         // no icon in the stack, a row in the panel.
@@ -911,9 +915,8 @@
           button.addEventListener("click", () => show(button.dataset.agentId, button));
           inline._buttons.set(key, button); inline._stack.append(button);
         }
-        // Translated part by part: the model name, the count and the state.
-        button.title = [agent.model?.label || App.t("Model"), calls.length === 1 ? App.t("1 call") : App.t("{n} calls", { n: calls.length }),
-          App.t(labels[agent.status] || "Waiting")].join(" · ");
+        // Translated part by part: the model name and the state, in its row's words.
+        button.title = [agent.model?.label || App.t("Model"), App.t(stateLabel(agent))].join(" · ");
         button.dataset.status = agent.status;
         button.dataset.agentId = agent.id;
         button.setAttribute("aria-label", button.title);

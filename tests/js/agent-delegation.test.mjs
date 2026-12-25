@@ -162,7 +162,7 @@ describe("Agent sidebar", () => {
     receive(w, next);
     expect(d.querySelector('.agent-inline-model')).toBe(icon);
     expect(d.activeElement).toBe(icon);
-    expect(icon.title).toContain('2 calls');
+    expect(icon.title).toBe('Haiku · Working');
     expect(icon.dataset.agentId).toBe(next.id);
     d.querySelector('.agent-sidebar-close').click();
     expect(d.querySelector('.agent-inline-model')).toBe(icon);
@@ -456,7 +456,7 @@ describe("Agent sidebar", () => {
     w.App.agentDelegation.project({ chatId, turnId });
     expect(d.querySelectorAll(".agent-inline-model")).toHaveLength(1);
     expect(d.querySelectorAll(".agent-session")).toHaveLength(2);
-    expect(d.querySelector(".agent-inline-model").title).toContain("2 calls");
+    expect(d.querySelector(".agent-inline-model").title).not.toContain("call");
     expect(d.querySelector('.agent-session-list').textContent).toContain("Check France");
     expect(w.fetch.mock.calls.every(([url]) => url.includes("/agents"))).toBe(true);
     dom.window.close();
@@ -702,8 +702,12 @@ describe("Agent sidebar", () => {
     await vi.waitFor(() => expect(rows[0].querySelector(".agent-review-round.is-failed")).not.toBeNull());
     const detail = rows[0].querySelector(".agent-session-detail").textContent;
     expect(detail.indexOf("This round failed.")).toBeLessThan(detail.indexOf("Unchecked."));
-    // The icon of the later session opens the reviewer's one row.
-    const icon = [...d.querySelectorAll(".agent-inline-model")].find(button => button.dataset.agentId === second);
+    // Its icon says what the row says and opens it. Done, it is done: the
+    // session that failed before is history here too.
+    const icon = [...d.querySelectorAll(".agent-inline-model")].find(button => button.title.startsWith("Qwen"));
+    expect([icon.title, icon.dataset.status]).toEqual(["Qwen3.8 27B · Waiting", "waiting"]);
+    receive(w, { ...back, status: "completed", seq: back.seq + 1 });
+    expect([icon.title, icon.dataset.status]).toEqual(["Qwen3.8 27B · Completed", "completed"]);
     icon.click();
     expect(d.activeElement).toBe(rows[0].querySelector("summary"));
     dom.window.close();
@@ -895,9 +899,9 @@ describe("Agent sidebar", () => {
       created_at: at(4) };
     w.App.agentDelegation.demo({ turnId: "demo-2", running: true,
       agents: [reviewer("working", [{ kind: "round", text: "No objections.", created_at: at(3) }]), answer] });
-    // The reviewer and its answer are one voice: one icon, two calls.
+    // The reviewer and its answer are one voice: one icon.
     expect(d.querySelectorAll(".agent-inline-model")).toHaveLength(1);
-    expect(d.querySelector(".agent-inline-model").title).toBe("GPT · 2 calls · Working");
+    expect(d.querySelector(".agent-inline-model").title).toBe("GPT · Working");
     d.querySelector(".agent-sidebar-toggle").click();
     const row = () => d.querySelector('.agent-session[data-agent-id="demo-review-OpenAI"]')
       || [...d.querySelectorAll(".agent-session")].find(item => item.textContent.includes("Reviewer"));

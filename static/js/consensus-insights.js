@@ -3343,11 +3343,11 @@
             });
             const markedByBlock = new Map();
             const spots = [];
-            // With findings for the agent, the sentences of one finding (a
-            // mark over several sentences or table cells) are one passage: one
-            // card, one hover, one tab stop, in the colour of its most
-            // serious note. Without them each sentence stands alone.
-            const passages = [], byFinding = new Map();
+            // The sentences of one place (a mark over several sentences or
+            // table cells; `options.places`, agent-review.js placesOf) are one
+            // passage: one card, one hover, one tab stop, in the colour of its
+            // most serious note.
+            const passages = [], byPlace = new Map();
             claims.forEach(function (claim) {
               const shown = { anchor: claim.anchor, kind: AUDIT_CLASSES[claim.kind] ? claim.kind : "doubtful",
                 dissent: claim.dissent.filter(valid) };
@@ -3357,8 +3357,8 @@
                 markedByBlock.get(probe.block), claim.anchor_occurrence);
               if (!result) return;
               result.spans.forEach(function (span) { span.classList.add("is-audit"); });
-              const key = audit.feedback ? shown.dissent.find(function (item) { return item.finding; })?.finding : null;
-              const joined = key ? byFinding.get(key) : null;
+              const key = options.places?.find(function (place) { return place.claims.includes(claim); });
+              const joined = key ? byPlace.get(key) : null;
               if (joined) {
                 result.spans.forEach(function (span) { if (!joined.spans.includes(span)) joined.spans.push(span); });
                 joined.shown.anchor += " " + claim.anchor;
@@ -3372,7 +3372,7 @@
               } else {
                 const passage = { spans: result.spans.slice(), shown: shown };
                 passages.push(passage);
-                if (key) byFinding.set(key, passage);
+                if (key) byPlace.set(key, passage);
               }
               const targets = shown.dissent.map(function (item) { return auditTarget(claim, item); }).filter(Boolean);
               if (targets.length) spots.push({ spans: result.spans, targets: targets });

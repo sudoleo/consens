@@ -239,10 +239,9 @@ it("draws the marks of findings the agent left open as before, and says on the c
   expect(plain.document.querySelector("#claimPopover .cx-card-note")).toBeNull();
 });
 
-// One finding of the reviewers (one mark over three table cells, or a
-// sentence two reviewers mark) is one passage with findings for the agent:
-// one hover, one card, one tab stop, in its most serious colour. Without them
-// each sentence keeps its own mark, as place_marks puts them.
+// One place of the review (a mark over three table cells) is one passage:
+// one hover, one card, one tab stop, in its most serious colour. Where the
+// caller names no places, each sentence keeps its own mark.
 const CELLS = "<table><thead><tr><th>Plan</th><th>Price</th><th>Seats</th></tr></thead>"
   + "<tbody><tr><td>Basic plan.</td><td>12 euros a month.</td><td>Two seats.</td></tr></tbody></table>";
 function cellsAudit(feedback) {
@@ -254,7 +253,7 @@ function cellsAudit(feedback) {
     { id: "s7", on: "answer", kind: "doubtful", voices: 1, hard: false, state: "open", delivered: "cut" }] };
   return audit;
 }
-it("shows a finding over several table cells as one passage, and leaves the marks without findings as they were", () => {
+it("shows a place over several table cells as one passage, and each sentence alone where no place joins them", () => {
   const off = boot(CELLS);
   off.window.renderStoredAuditMarks(off.document.getElementById("consensusAnswerBody"), cellsAudit(false));
   const separate = marks(off.document);
@@ -263,7 +262,9 @@ it("shows a finding over several table cells as one passage, and leaves the mark
   expect(separate.filter(mark => mark.getAttribute("role") === "button")).toHaveLength(3);
 
   const { window, document } = boot(CELLS);
-  window.renderStoredAuditMarks(document.getElementById("consensusAnswerBody"), cellsAudit(true));
+  const audit = cellsAudit(true);
+  // The places come from the one count (agent-review.js placesOf).
+  window.renderStoredAuditMarks(document.getElementById("consensusAnswerBody"), audit, { places: [{ claims: audit.claims }] });
   const cells = marks(document);
   expect(cells).toHaveLength(3);
   expect(new Set(cells.map(mark => mark.cxGroup)).size).toBe(1);

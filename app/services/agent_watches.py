@@ -63,6 +63,7 @@ from app.core.observability import record_metric, safe_exception
 from app.core.security import db_firestore
 from app.services import notification_outbox as outbox
 from app.services import persistence_guard, watch_service
+from app.services.review_places import places_of
 
 COLLECTION = "agent_watches"
 STATE_COLLECTION = "agent_watch_state"
@@ -1962,11 +1963,14 @@ def _tier_of(uid: str):
 # --- a run's end -----------------------------------------------------------
 
 def _review_line(turn: dict) -> dict:
-    """How the reviewers saw the run's answer, as counts (the mail says it)."""
-    audit = ((turn.get("agent_review") or {}).get("audit") or {})
+    """How the reviewers saw the run's answer, as counts (the mail says it):
+    those who gave their review, and the notes still open, as the chat counts
+    them. A reviewer that dropped out has neither agreed nor objected."""
+    review = turn.get("agent_review") if isinstance(turn.get("agent_review"), dict) else {}
+    audit = review.get("audit") if isinstance(review.get("audit"), dict) else {}
     reviewers = audit.get("reviewers") if isinstance(audit.get("reviewers"), list) else []
-    issues = audit.get("issues") if isinstance(audit.get("issues"), list) else []
-    return {"reviewers": len(reviewers), "issues": len(issues)}
+    return {"reviewers": sum(isinstance(row, dict) and row.get("status") == "completed" for row in reviewers),
+            "issues": len(places_of(audit))}
 
 
 # agent_quota.TokenBudgetExceeded.code

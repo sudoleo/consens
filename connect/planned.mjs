@@ -36,6 +36,7 @@ import { HOLD_SECONDS } from "./holds.mjs";
 import { SOURCES, ownWords } from "./checks.mjs";
 import { forgetIn, noSpace, readJson, writeJson } from "./paths.mjs";
 import { plainText } from "./proof.mjs";
+import { countPlaces } from "./counted.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { OTHER, describe, nextOf, once } from "./rhythm.mjs";
 import { gistOf, waits } from "./tasks.mjs";
@@ -458,7 +459,7 @@ export class Planned {
     if (status === "failed") mine.unchecked = true;
     else {
       delete mine.unchecked;
-      mine.objections = [audit.claims, audit.unplaced, audit.process].reduce((sum, marks) => sum + (marks?.length || 0), 0);
+      mine.objections = countPlaces(audit).total;
     }
     const chat = this.store.known(task.chat);
     if (mine.quiet && mine.objections && chat && !this.runs.running.has(chat.id) && chat.turn_count === turn.position) {

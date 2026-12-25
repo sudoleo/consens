@@ -541,8 +541,9 @@ describe('a message on the own plan', () => {
     const title = d.querySelector('#agentAnswerActivity .agent-activity-title').textContent;
     const later = d.createElement('div');
     w.App.agentActivity.renderTurn(later, w.App.runRegistry.list()[0].consensus.completedTurn);
-    expect(title).toMatch(/^Failed after/);
-    expect(later.querySelector('.agent-activity-title').textContent).toMatch(/^Failed/);
+    // Words of the answer stand: it broke off, it did not fail as a whole.
+    expect(title).toMatch(/^Broke off after/);
+    expect(later.querySelector('.agent-activity-title').textContent).toMatch(/^Broke off/);
   });
 
   it.each([['nothing', [], ''], ['work', [{ id: 'a', kind: 'tool', name: 'run_command', status: 'cancelled', command: 'npm test' }], 'Limit reached after 3s']])(
@@ -877,4 +878,26 @@ describe('a message on the own plan', () => {
       expect(field.value).toBe('');
       expect(streams).toEqual([]);
     });
+});
+
+// The check of a plan's answer goes on in a chat that was only opened again:
+// no run of this page holds that turn (plan-review.js redraw).
+describe('a check in a reopened chat of a plan', () => {
+  it('says in the head over the newest answer how it ended', async () => {
+    const { w, d } = await boot({ access: ['agent-review'] });
+    const id = 'b'.repeat(32);
+    const turn = { id, question: 'Q', consensus: 'Answer', status: 'completed', execution_mode: 'agent', plan_chat: `pc_${DEVICE}_${CHAT}`,
+      created_at: '2026-01-01T10:00:00Z', completed_at: '2026-01-01T10:01:00Z', agent_activity: [], agent_settings: { model_id: 'plan:claude:m1' } };
+    w.App.runRegistry.selectConversationBasis({ key: 'k', chatId: `pc_${DEVICE}_${CHAT}`, turnId: id, question: 'Q', consensus: 'Answer', executionMode: 'agent', currentTurn: turn });
+    w.App.agentChat.renderShell(true);
+    const title = () => d.querySelector('#agentAnswerActivity .agent-activity-title').textContent;
+    expect(title()).not.toContain('no objections');
+    const review = { version: 1, mode: 'audit', status: 'succeeded', answer_version: 1, comparisons: [], versions: [{ id: 1, text: 'Answer' }], audit: { claims: [], unplaced: [], process: [],
+      reviewers: [{ provider: 'openai', provider_label: 'OpenAI', model: { model: 'm', label: 'M' }, status: 'completed' }] } };
+    w.App.agentChat.checkMoved({ ...turn, agent_review: review });
+    expect(title()).toContain(' · no objections');
+    // Nor does the check of an answer that is not on screen speak here.
+    w.App.agentChat.checkMoved({ ...turn, id: 'd'.repeat(32), agent_review: null });
+    expect(title()).toContain(' · no objections');
+  });
 });

@@ -185,7 +185,7 @@ def test_saved_interruption_keeps_reason_and_partial_answer_visible(browser, pha
         expect(page.locator("#agentAnswerError")).to_have_text(INCOMPLETE_NOTE)
         expect(page.locator("#agentAnswerError")).to_be_visible()
         expect(page.locator("#agentAnswerBody h2")).to_have_text("Available result")
-        expect(page.locator("#agentAnswerActivity summary")).to_contain_text("Failed")
+        expect(page.locator("#agentAnswerActivity summary")).to_contain_text("Broke off")
         expect(page.locator("#agentRecover")).not_to_be_visible()
         page.locator("#agentAnswerError").scroll_into_view_if_needed()
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")

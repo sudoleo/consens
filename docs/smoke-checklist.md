@@ -210,7 +210,7 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       unterpunktet, jeweils nur die zitierten Worte; unter dem Zeiger zeigt
       sich die gelbe bzw. graue Fläche), kein Grün, kein
       Score; die Karte zeigt je Prüfer Art, Anmerkung und Quelle. Notes öffnet
-      die Anmerkungen je Modell samt „No objections.“ und Ausfällen. Reload und
+      die Anmerkungen je Stelle samt Prüfern ohne Einwand und Ausfällen. Reload und
       archivierter Chat sehen gleich aus. Ein Stop gilt nur, solange der Agent
       noch arbeitet; steht die Antwort, prüfen die Prüfer zu Ende.
       Arbeitsprotokoll (jeder Lauf schreibt eins; die Seitenleiste zeigt es
@@ -411,7 +411,7 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       mir danach eine Tabelle der Kosten in der Werkbank.“ → in der Aktivität
       „Vergleich 1 · 3 Modellantworten“ ohne Prüfstatus, danach arbeitet der
       Agent weiter (Werkbank-Schritt) statt sofort zu antworten. Unter der
-      Antwort „Anmerkungen“ (oder „Keine Einwände“) und „Antworten 3“;
+      Antwort „Anmerkungen“ (ohne Einwand steht nur im Kopf „keine Einwände“) und „Antworten 3“;
       „Antworten“ öffnet die drei Antworten, kein Score, keine
       Widerspruchs-Marken der Judges. Einmal nach den Antworten stoppen → die
       Audit-Zeile mit „Antworten“ bleibt, keine „Antwortprüfung gestoppt“-Zeile. Seitenpanel:
@@ -2317,7 +2317,7 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
   mehr); mit dem Ergebnis kommen die Farben in einem Zug.
 - [ ] Handy, Antwortleser „Answers“: Modellauswahl schließt das Dropdown.
 - [ ] Folgefragen direkt im Composer; kein zusätzlicher „Follow up“-Button.
-  Notes (bzw. „No objections“), Answers (nach `compare_models`) und Sources
+  Notes (nur mit Anmerkungen), Answers (nach `compare_models`) und Sources
   haben dezente Icons, lesbare Anzahlen und öffnen weiterhin den passenden
   Antwortleser; gespeicherte Vergleichs-Turns zeigen dort Review. Bei
   320/390 px stehen sie in gleichen Spalten ohne abgeschnittene Beschriftungen.

@@ -1819,9 +1819,9 @@ data: ${JSON.stringify(data)}
         follower.quick = false;
         const hosts = [...follower.projects];
         follower.projects.clear();
-        const rows = [...follower.rows].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
+        const rows2 = [...follower.rows].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
         follower.rows.clear();
-        const change = { tasks: [], gone: [], ...hosts.length ? { projects: this.projectsOf(hosts) } : {}, ...rows.length ? { rows } : {} };
+        const change = { tasks: [], gone: [], ...hosts.length ? { projects: this.projectsOf(hosts) } : {}, ...rows2.length ? { rows: rows2 } : {} };
         for (const id of ids) {
           const task = this.describe(id);
           if (!task) {
@@ -2180,13 +2180,13 @@ var ChatStore = class {
     const by = archived ? "archived_at" : "updated_at";
     const order = latest(by);
     const listed = [...this.chats.values()].filter((chat) => own(chat) && Boolean(chat.archived_at) === archived).concat(archived ? [] : [...this.damaged.values()].filter(own)).sort(order);
-    let rows = listed;
+    let rows2 = listed;
     if (cursor) {
       const [at2, id] = decode(cursor);
-      rows = listed.filter((chat) => order({ [by]: at2, id }, chat) < 0);
+      rows2 = listed.filter((chat) => order({ [by]: at2, id }, chat) < 0);
     }
-    const page3 = fitting(rows.slice(0, limit), LIST_BYTES);
-    const more = rows.length > page3.length;
+    const page3 = fitting(rows2.slice(0, limit), LIST_BYTES);
+    const more = rows2.length > page3.length;
     const unread = [...this.unread].filter((id) => !this.damaged.has(id));
     return {
       ...unread.length ? { unread } : {},
@@ -4916,7 +4916,7 @@ function cellTexts(row, offset) {
 function locateCells(answer, quote) {
   const wanted2 = quote.split(/(?<!\\)\|/).map(anchorForm).filter(Boolean);
   if (wanted2.length < 2) return [];
-  const rows = [];
+  const rows2 = [];
   let offset = 0;
   for (const row of answer.split("\n")) {
     if (row.trimStart().startsWith("|") && !TABLE_RULE.test(row)) {
@@ -4928,11 +4928,11 @@ function locateCells(answer, quote) {
         if (index < 0) break;
         picked.push(index);
       }
-      if (picked.length === wanted2.length) rows.push((picked[0] === 0 ? picked.slice(1) : picked).map((index) => cells[index]));
+      if (picked.length === wanted2.length) rows2.push((picked[0] === 0 ? picked.slice(1) : picked).map((index) => cells[index]));
     }
     offset += row.length + 1;
   }
-  return rows.length === 1 ? rows[0] : [];
+  return rows2.length === 1 ? rows2[0] : [];
 }
 var LINE_PREFIX = /^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/;
 var SENTENCE_SPLIT = /(?<=[.!?…])(["'”’»)\]]*)(?:\[S?\d+(?:\s*,\s*S?\d+)*\])*[ \t]+/gi;
@@ -12394,6 +12394,25 @@ ${this.cut(texts[index], rooms[index])}` : "done, and its result was returned"}`
 import { randomBytes as randomBytes12 } from "node:crypto";
 import path26 from "node:path";
 
+// connect/counted.mjs
+var rows = (value) => Array.isArray(value) ? value.filter((row) => row && typeof row === "object") : [];
+var flat = (text5) => String(text5 || "").replace(/[*_~`|\\#>]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+function countPlaces(audit) {
+  const corrected = new Set(rows(audit?.feedback?.findings).filter(({ state }) => state === "corrected").map(({ id }) => id));
+  let places2 = [];
+  const put2 = (items, own2 = "", work3 = "") => {
+    const open4 = items.filter(({ finding }) => !finding || !corrected.has(finding));
+    if (!open4.length) return;
+    const keys = new Set([own2, ...open4.flatMap(({ mark: mark2, finding }) => [mark2 == null ? "" : `mark ${mark2}`, finding && !own2 ? `finding ${finding}` : ""])].filter(Boolean).map((key) => work3 + key));
+    const met = places2.filter((place3) => [...keys].some((key) => place3.has(key)));
+    places2 = [...places2.filter((place3) => !met.includes(place3)), /* @__PURE__ */ new Set([...keys, ...met.flatMap((place3) => [...place3])])];
+  };
+  for (const claim of rows(audit?.claims)) put2(rows(claim.dissent));
+  for (const item of rows(audit?.unplaced)) put2([item], item.quote ? `quote ${flat(item.quote)}` : "");
+  for (const item of rows(audit?.process)) put2([item], item.file ? `file ${item.file}:${item.line || ""}` : item.entry ? `entry ${item.entry}` : "", "work ");
+  return { open: places2.length, total: places2.length + corrected.size };
+}
+
 // connect/rhythm.mjs
 var MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 var DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -12913,7 +12932,7 @@ var Planned = class {
     if (status === "failed") mine.unchecked = true;
     else {
       delete mine.unchecked;
-      mine.objections = [audit.claims, audit.unplaced, audit.process].reduce((sum, marks) => sum + (marks?.length || 0), 0);
+      mine.objections = countPlaces(audit).total;
     }
     const chat = this.store.known(task.chat);
     if (mine.quiet && mine.objections && chat && !this.runs.running.has(chat.id) && chat.turn_count === turn.position) {
@@ -18485,8 +18504,8 @@ var Api = class {
     }
   }
   list({ query }) {
-    const { page: rows, pinned, ...more } = this.store.list(page(query, 35, 100));
-    return success({ bookmarks: rows.map(bookmarkMeta), ...more, pinned: pinned.map(bookmarkMeta) });
+    const { page: rows2, pinned, ...more } = this.store.list(page(query, 35, 100));
+    return success({ bookmarks: rows2.map(bookmarkMeta), ...more, pinned: pinned.map(bookmarkMeta) });
   }
   /**
    * Only one place of each chat, as consens' own search answers it, and beside
@@ -18499,8 +18518,8 @@ var Api = class {
     return success({ ...found, bookmarks: chats.map((chat) => ({ ...bookmarkMeta(chat), query: String(chat.query || "").slice(0, 120) })) });
   }
   archived({ query }) {
-    const { page: rows, has_more: more, next_cursor: next } = this.store.list({ ...page(query, 100, 100), archived: true });
-    return success({ bookmarks: rows.map(bookmarkMeta), has_more: more, next_cursor: next });
+    const { page: rows2, has_more: more, next_cursor: next } = this.store.list({ ...page(query, 100, 100), archived: true });
+    return success({ bookmarks: rows2.map(bookmarkMeta), has_more: more, next_cursor: next });
   }
   /** Out of the list, and back with the next message or answer (runs.mjs). */
   archive({ json: body }, id) {
@@ -19515,8 +19534,8 @@ var browserArgs = (profile2) => [
 async function memoryOf(pids, { platform = process.platform, execute = run } = {}) {
   if (platform === "win32") {
     const { stdout: stdout2 } = await execute(system("tasklist"), ["/FO", "CSV", "/NH"], { timeout: 5e3 });
-    const rows = stdout2.split(/\r?\n/).map((line5) => line5.split('","')).filter((row) => pids.includes(Number(row[1])));
-    return rows.map((row) => Number(row[4].replace(/\D/g, "")) * 1024);
+    const rows2 = stdout2.split(/\r?\n/).map((line5) => line5.split('","')).filter((row) => pids.includes(Number(row[1])));
+    return rows2.map((row) => Number(row[4].replace(/\D/g, "")) * 1024);
   }
   const { stdout } = await execute("/bin/ps", ["-o", "rss=", "-p", pids.join(",")], { timeout: 5e3 });
   return stdout.split("\n").map((line5) => Number(line5) * 1024).filter(Boolean);
@@ -22076,8 +22095,8 @@ var USED = /* @__PURE__ */ new Set(["button", "link", "textbox", "searchbox", "c
 var WORDS4 = { ComboBoxSelect: "select", MenuListOption: "option", DisclosureTriangle: "button", PopUpButton: "button", Canvas: "canvas", Video: "video", Audio: "audio", Iframe: "frame", Date: "date field", DateTime: "date and time field", InputTime: "time field", ColorWell: "color field", SvgRoot: "image", DescriptionList: "list", ImageMap: "image" };
 var STATES2 = ["disabled", "checked", "expanded", "selected", "pressed", "required", "invalid", "focused", "readonly"];
 var line4 = (text5, limit = NAME9) => {
-  const flat = String(text5 ?? "").replace(/\s+/g, " ").trim();
-  return flat.length > limit ? `${flat.slice(0, limit - 1).toWellFormed()}…` : flat;
+  const flat2 = String(text5 ?? "").replace(/\s+/g, " ").trim();
+  return flat2.length > limit ? `${flat2.slice(0, limit - 1).toWellFormed()}…` : flat2;
 };
 var quoted3 = (text5) => JSON.stringify(line4(text5));
 function shortUrl(url, base) {
@@ -22286,8 +22305,8 @@ var sleep = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms).unref?.();
 });
 var cut4 = (text5, limit = NOTE2) => {
-  const flat = String(text5 ?? "").replace(/\s+/g, " ").trim();
-  return flat.length > limit ? `${flat.slice(0, limit - 1).toWellFormed()}…` : flat;
+  const flat2 = String(text5 ?? "").replace(/\s+/g, " ").trim();
+  return flat2.length > limit ? `${flat2.slice(0, limit - 1).toWellFormed()}…` : flat2;
 };
 var told4 = (message, code = "") => Object.assign(new Error(message), { told: true, code });
 var MODIFIERS = { alt: 1, option: 1, control: 2, ctrl: 2, meta: 4, cmd: 4, command: 4, shift: 8 };
@@ -23892,14 +23911,14 @@ async function processes({ platform = process.platform, execute = run } = {}) {
   const { stdout } = platform === "win32" ? await execute(POWERSHELL, [...SHELL, CIM], { timeout: 4 * LOOK4 }) : await execute("/bin/ps", ["-axo", "pid=,ppid=,pgid=,rss="], { timeout: LOOK4 });
   return stdout.split("\n").map((line5) => line5.trim().split(/\s+/).map(Number)).filter((row) => row.length === 4 && row.every(Number.isFinite)).map(([pid, parent, group, kb]) => ({ pid, parent, group, kb }));
 }
-function treeOf(rows, root) {
-  if (!rows.some(({ pid }) => pid === root)) return [];
-  const found = /* @__PURE__ */ new Set([root, ...rows.filter(({ group }) => group === root).map(({ pid }) => pid)]);
+function treeOf(rows2, root) {
+  if (!rows2.some(({ pid }) => pid === root)) return [];
+  const found = /* @__PURE__ */ new Set([root, ...rows2.filter(({ group }) => group === root).map(({ pid }) => pid)]);
   for (let before = 0; before !== found.size; ) {
     before = found.size;
-    for (const { pid, parent } of rows) if (found.has(parent)) found.add(pid);
+    for (const { pid, parent } of rows2) if (found.has(parent)) found.add(pid);
   }
-  return rows.filter(({ pid }) => found.has(pid));
+  return rows2.filter(({ pid }) => found.has(pid));
 }
 async function birthOf(pid, { platform = process.platform, execute = run } = {}) {
   if (!Number.isInteger(pid) || pid <= 0) return "";
@@ -23964,9 +23983,9 @@ function readProc(pids, root = "/proc") {
     }).filter(Boolean);
   });
 }
-async function listeners({ platform = process.platform, execute = run, root = "/proc", rows = [] } = {}) {
+async function listeners({ platform = process.platform, execute = run, root = "/proc", rows: rows2 = [] } = {}) {
   if (platform === "win32") return readNetstat((await execute(system("netstat"), ["-ano"], { timeout: LOOK4 })).stdout);
-  if (platform === "linux") return readProc(rows.map(({ pid }) => pid), root);
+  if (platform === "linux") return readProc(rows2.map(({ pid }) => pid), root);
   return readLsof((await execute("/usr/sbin/lsof", ["-nPw", "-iTCP", "-sTCP:LISTEN", "-Fptn"], { timeout: LOOK4 })).stdout);
 }
 var outward = ({ host }) => !LOOPBACK.test(host);
@@ -24220,19 +24239,19 @@ var Running2 = class extends EventEmitter {
   /** What runs and listens right now, shared by all who ask in the same moment. */
   look() {
     if (!this.seen || this.clock() - this.seen.at > this.times.fresh || this.clock() < this.seen.at) {
-      this.seen = { at: this.clock(), what: processes(this).then(async (rows) => ({ rows, open: await listeners({ ...this, rows }) })) };
+      this.seen = { at: this.clock(), what: processes(this).then(async (rows2) => ({ rows: rows2, open: await listeners({ ...this, rows: rows2 }) })) };
     }
     return this.seen.what;
   }
   async tick() {
     const at2 = this.clock();
-    const { rows, open: open4 } = await this.look();
+    const { rows: rows2, open: open4 } = await this.look();
     const passed = Math.min(at2 - (this.ticked || at2), 2 * this.times.tick);
     this.ticked = at2;
     let changed = false;
     for (const entry2 of this.active) {
       if (!entry2.pid || entry2.left) continue;
-      const tree = treeOf(rows, entry2.pid);
+      const tree = treeOf(rows2, entry2.pid);
       const pids = new Set(tree.map(({ pid }) => pid));
       entry2.kb = tree.reduce((sum, { kb }) => sum + kb, 0);
       const mine = open4.filter(({ pid }) => pids.has(pid));
@@ -24280,8 +24299,8 @@ var Running2 = class extends EventEmitter {
   async address(id) {
     const entry2 = this.entries.get(id);
     if (!entry2 || entry2.state !== "up" || entry2.left) return null;
-    const { rows, open: open4 } = await this.look();
-    const host = reach(open4, new Set(treeOf(rows, entry2.pid).map(({ pid }) => pid)), entry2.port);
+    const { rows: rows2, open: open4 } = await this.look();
+    const host = reach(open4, new Set(treeOf(rows2, entry2.pid).map(({ pid }) => pid)), entry2.port);
     return host && entry2.state === "up" ? { host, port: entry2.port } : null;
   }
   /** Somebody looks at it. Returns the function that says they no longer do. */
@@ -24326,8 +24345,8 @@ var Running2 = class extends EventEmitter {
   async finish(entry2) {
     const { child, pid } = entry2;
     if (child && pid) {
-      const rows = await processes(this).catch(() => []);
-      const tree = (entry2.left ? rows.filter(({ group }) => group === pid) : treeOf(rows, pid)).map((one) => one.pid);
+      const rows2 = await processes(this).catch(() => []);
+      const tree = (entry2.left ? rows2.filter(({ group }) => group === pid) : treeOf(rows2, pid)).map((one) => one.pid);
       if (entry2.left) for (const one of tree) this.kill(one, "SIGTERM");
       else killTree(pid);
       await ended(tree, this.times.grace);
@@ -26970,10 +26989,10 @@ var Terminal = class {
     if (now2.waiting.length) this.say("devices.waiting");
     return 0;
   }
-  list(key, rows) {
-    if (!rows.length) this.say(`${key}.none`);
-    rows.forEach((row, index) => this.print(`  ${index + 1}  ${row}`));
-    if (rows.length) this.say(`${key}.remove`);
+  list(key, rows2) {
+    if (!rows2.length) this.say(`${key}.none`);
+    rows2.forEach((row, index) => this.print(`  ${index + 1}  ${row}`));
+    if (rows2.length) this.say(`${key}.remove`);
   }
   async remove(list5, what, number) {
     const now2 = await this.tell({ do: "show" });

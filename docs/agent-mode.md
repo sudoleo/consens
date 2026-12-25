@@ -475,7 +475,7 @@ Modus `audit_compare_allowed`, `AGENT_AUDIT_COMPARE=all`).
 - **Zeit:** Läuft die Zeit bis zur Antwort ab (`answer_time_left`), hört ein
   Vergleich sofort auf zu warten, auch ohne Antwort. Ein Modell, das noch
   schreibt, stoppt mit der fixierten Antwort (`late_cutoff`).
-- **Anzeige:** Unter der Antwort neben „Notes“ (bzw. „No objections“) die Zelle
+- **Anzeige:** Unter der Antwort neben „Notes“ die Zelle
   „Answers“ (ein Leser-Kontext je Vergleich, Antworten und Quellen, keine
   Prüfung; es öffnet der erste Vergleich mit Antworten); in der Aktivität die
   Karten der Vergleiche vor der Prüferkarte, nur mit „Read model answers“. Ein
@@ -726,10 +726,11 @@ nach den Stellen der Antwort wie jede andere Stelle, ihr Zitat als lesbarer
 Text (Tabellenzeile als Zellen mit „·“, ohne `**`, `|` und Links), darunter
 Prüfer, Art und Anmerkung. Die Leiste bietet
 **Notes** mit eigener Glyphe (Notiz am Rand statt der Gabel des Widerspruchs,
-auch auf der Karte, B10) und der Zahl aller Anmerkungen (Marken, nicht platzierte und zur
-Arbeit; dieselbe Zahl in der Aktivität, B5), „No objections“ mit Haken,
-wenn kein Prüfer etwas fand (B4), „Notes“ ohne Zahl bei einer gescheiterten
-Prüfung, und Sources. Der Leser zeigt die Anmerkungen nach Stelle in der
+auch auf der Karte, B10) und der Zahl der Stellen mit Anmerkungen (in der Antwort, nicht
+platzierte und zur Arbeit; überall dieselbe Zahl, codebase-map „Gezählt werden
+Stellen“), „Notes“ ohne Zahl, wenn ein Prüfer ausfiel und niemand etwas
+anmerkte (dort steht, warum), sonst ohne Anmerkung nichts: „no objections“ sagt
+allein der Kopf über der Antwort; dazu Sources. Der Leser zeigt die Anmerkungen nach Stelle in der
 Reihenfolge der Antwort, je Stelle das Zitat einmal und darunter jede
 Anmerkung mit Prüfer und Art, die schwerste zuerst; oben eine Zeile
 „1 wrong · 4 doubtful · 3 incomplete“, danach „On the work“

@@ -1105,8 +1105,8 @@ it('shows the review in the duration disclosure and opens its notes', () => {
   expect(details.textContent).toContain('Reviewed by GPT, Claude, Gemini');
   expect(details.textContent).not.toContain('Review · ');
   expect(details.textContent).toContain('No review: Gemini');
-  // The row's number, and "marked" only for what is coloured in the text.
-  expect(details.querySelector('.agent-activity-check').textContent).toBe('2 notes · 1 passage marked in the text');
+  // The row's number, and no second count beside it.
+  expect(details.querySelector('.agent-activity-check').textContent).toBe('2 notes');
   expect(details.querySelector('button .agent-evidence-icon')).not.toBeNull();
   // The account's own instructions were in the reviewers' prompt: the
   // details say so, and only then.
@@ -1272,7 +1272,7 @@ it('counts and lists a mark over several sentences once', () => {
   expect(panel.querySelectorAll('.agent-audit-note')).toHaveLength(1);
   const details = d.createElement('div');
   w.App.agentReview.renderActivity(details, review, 'Exact answer.');
-  expect(details.querySelector('.agent-activity-check').textContent).toBe('1 note · 2 passages marked in the text');
+  expect(details.querySelector('.agent-activity-check').textContent).toBe('1 note');
   dom.window.close();
 });
 it('lists the notes on the work with their log entry, also those of a failed final round', () => {
@@ -1314,7 +1314,7 @@ it('lists the notes on the work with their log entry, also those of a failed fin
   expect(work[0].textContent).toContain('The step skipped the file.');
   const details = d.createElement('div');
   w.App.agentReview.renderActivity(details, review, 'Exact answer.');
-  expect(details.querySelector('.agent-activity-check').textContent).toBe('4 notes · 1 passage marked in the text');
+  expect(details.querySelector('.agent-activity-check').textContent).toBe('4 notes');
   dom.window.close();
 });
 it('ends the review in the disclosure when it was stopped or never started, and keeps the answer complete', () => {
@@ -1467,18 +1467,27 @@ it('keeps the notes of two turns stopped before their answers apart', () => {
   expect(refreshed.every(context => context.key !== fromActivity.key)).toBe(true);
   dom.window.close();
 });
-// A review without a single note says so in the row itself;
-// a failed one offers its reasons under Notes, without a number.
-it('says "No objections" in the row when the reviewers found nothing, and no number for a failed review', () => {
+// A review without a single note says so once, in the head; a reviewer that
+// gave no review offers its reason under Notes, without a number.
+it('says "no objections" only in the head, and never for a reviewer that gave no review', () => {
   const {window: w, document: d, dom} = setup();
   const body = d.getElementById('answer'); body.dataset.markdown = 'Exact answer.';
   const clean = auditReview('succeeded');
   clean.audit.claims = []; clean.audit.unplaced = [];
   w.App.agentReview.render(body, clean);
-  const cell = d.querySelector('.agent-evidence-link');
-  expect([cell.textContent, cell.dataset.section]).toEqual(['No objections', 'differences']);
-  expect(cell.querySelector('path').getAttribute('d')).toBe('M5 12.5l4.5 4.5L19 7');
+  expect(d.querySelector('.agent-evidence-link')).toBeNull();
+  expect(w.App.agentReview.headNote(clean, true).parts[1]).toBe('no objections');
+  const history = d.createElement('div');
+  w.App.agentReview.renderActivity(history, clean, 'Exact answer.', { ended: true });
+  expect(history.textContent).not.toMatch(/no objections/i);
   expect(d.querySelector('.agent-review-status').textContent).toBe('Review finished: no objections');
+  // One of them dropped out: who checked says so in the head, and why stands under Notes.
+  const part = auditReview('partial');
+  part.audit.claims = []; part.audit.unplaced = [];
+  w.App.agentReview.render(body, part);
+  expect(d.querySelector('.agent-evidence-link').textContent).toBe('Notes');
+  expect(d.querySelector('.agent-review-status').textContent).not.toMatch(/no objections/i);
+  expect(w.App.agentReview.headNote(part, true).forms.partial).toBe(true);
   const failed = auditReview('failed');
   failed.audit.reviewers = failed.audit.reviewers.map(r => ({ ...r, status: 'failed', failure: { code: 'no_time' } }));
   failed.audit.claims = []; failed.audit.unplaced = [];
@@ -1818,7 +1827,12 @@ it('ends a sweep with the newest review of it, marks that came in meanwhile incl
 it('ends a pass it sees no end of also when no sentence on screen carries a note', () => {
   vi.useFakeTimers();
   const { window: w, document: d, body } = feedbackSetup();
-  const quiet = () => { const review = feedbackReview('checking'); review.audit.claims = []; return review; };
+  const quiet = () => {
+    const review = feedbackReview('checking');
+    review.audit.process = review.audit.claims.map((claim, index) => ({ ...claim.dissent[0], entry: index + 1 }));
+    review.audit.claims = [];
+    return review;
+  };
   w.App.agentReview.render(body, quiet(), { key: 't1', ended: false });
   const status = d.querySelector('.agent-review-status');
   expect([status.textContent, notesCell(d).disabled]).toEqual(['The agent is refining the answer with 2 notes…', true]);
@@ -1848,6 +1862,9 @@ it('holds a painted draft across final snapshots, applies on demand and scopes u
   review.render(body, feedbackReview('checking'), { key: 't1', ended: false });
   expect(review.shownText(body, CORRECTED, 'turn', done)).toBe(ORIGINAL);
   review.render(body, done, { key: 't1', ended: true });
+  // The other note is still open: the line of the corrections says so, before and after.
+  const open = () => [d.querySelector('.agent-corrections-open').textContent, d.querySelector('.agent-corrections').classList.contains('has-open')];
+  expect(open()).toEqual(['1 note open', true]);
   const button = d.querySelector('.agent-corrections-apply');
   expect(body.textContent).toBe(ORIGINAL);
   expect(w.App.streamReveal.rewrite).not.toHaveBeenCalled();
@@ -1859,6 +1876,8 @@ it('holds a painted draft across final snapshots, applies on demand and scopes u
   expect(w.App.streamReveal.rewrite).toHaveBeenCalledTimes(1);
   review.render(body, done, { key: 't1', ended: true });
   expect(d.querySelectorAll('.agent-corrections')).toHaveLength(1);
+  expect(d.querySelector('.agent-corrections > [role="status"]').textContent).toBe('Corrected');
+  expect(open()).toEqual(['1 note open', true]);
   d.querySelector('.agent-corrections-undo').click();
   expect(body.textContent).toBe(ORIGINAL);
   expect(review.shownText(body, CORRECTED, 'other', done)).toBe(CORRECTED);
@@ -1998,14 +2017,14 @@ it('rewrites a corrected sentence in place in the light, with no mark on it and 
   const details = d.createElement('div');
   w.App.agentReview.renderActivity(details, done, CORRECTED, { ended: true });
   expect(details.querySelector('.agent-activity-check').textContent)
-    .toBe('2 notes · 1 passage marked in the text · 1 sentence improved');
+    .toBe('2 notes · 1 sentence improved');
   // No line under the row says it again: the head over the answer does.
   expect(d.querySelector('.agent-review-findings')).toBeNull();
   // The reviewers who gave their review by name (without the page's model
   // families, by their providers' labels); the one that failed is not named.
   // A narrower head picks one of the shorter forms, each whole.
-  expect(w.App.agentReview.headNote(done, true)).toEqual({ live: false, by: 0,
-    parts: ['checked by OpenAI and Anthropic', '1 sentence improved'],
+  expect(w.App.agentReview.headNote(done, true)).toEqual({ live: false, by: 0, open: 1,
+    parts: ['checked by OpenAI and Anthropic', '1 note open'],
     forms: { full: 'checked by OpenAI and Anthropic', count: 'checked by 2 AIs', brief: 'checked', least: 'checked',
       partial: false } });
   const part = structuredClone(done);
@@ -2173,7 +2192,7 @@ it('lists a note without a place under Notes like the others, its quoted Markdow
   const head = d.createElement('div');
   w.App.agentReview.renderActivity(head, done, CORRECTED, { ended: true });
   expect(head.querySelector('.agent-activity-check').textContent)
-    .toBe('3 notes · 1 passage marked in the text · 1 sentence improved');
+    .toBe('3 notes · 1 sentence improved');
 });
 
 // Quotes in the reader read as words, never as Markdown.
@@ -2231,10 +2250,9 @@ it('says that a correction came to nothing, and shows the review as it is', () =
   expect(w.renderStoredAuditMarks.mock.calls[0][1].claims).toHaveLength(2);
   expect(body.textContent).toBe(ORIGINAL);
   expect(w.App.streamReveal.rewrite).not.toHaveBeenCalled();
-  // The head says that the answer the reader saw being refined was not;
-  // nothing under the row.
+  // The head says what is open; nothing under the row.
   expect(d.querySelector('.agent-review-findings')).toBeNull();
-  expect(w.App.agentReview.headNote(skipped, true).parts).toEqual(['checked by OpenAI and Anthropic', 'not refined']);
+  expect(w.App.agentReview.headNote(skipped, true).parts).toEqual(['checked by OpenAI and Anthropic', '2 notes open']);
   // Its reason stays in the record; no error word.
   expect(d.querySelector('.agent-review').textContent).not.toMatch(/time|skipped|fail|error|possible/i);
   // The activity still names the step for what it was.
@@ -2246,11 +2264,11 @@ it('says that a correction came to nothing, and shows the review as it is', () =
   expect(panel.querySelectorAll('.agent-audit-unchecked')).toHaveLength(1);
   expect(panel.querySelector(':scope > .agent-audit-unchecked').textContent)
     .toBe('Not checked by the agent: the correction did not finish.');
-  // The user's own Stop is said as such.
+  // The user's own Stop is said as such, where the notes stand.
   const stopped = feedbackReview('skipped');
   stopped.audit.feedback.skipped = 'stopped';
   w.App.agentReview.render(body, stopped, { key: 't1', ended: true });
-  expect(w.App.agentReview.headNote(stopped, true).parts).toEqual(['checked by OpenAI and Anthropic', 'correction stopped']);
+  expect(w.App.agentReview.headNote(stopped, true).parts).toEqual(['checked by OpenAI and Anthropic', '2 notes open']);
   notesCell(d).click();
   expect(w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences')
     .querySelector('.agent-evidence-status').textContent).toBe('Correction stopped · 2 notes open');

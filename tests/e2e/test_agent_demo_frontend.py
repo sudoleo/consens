@@ -98,7 +98,7 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         assert kinds == ["is-split", "is-minor"], kinds
         links = page.locator(".agent-review .agent-evidence-link")
         assert links.evaluate_all("links => links.map(link => link.getAttribute('aria-label'))") == ["3 notes", "2 answers"]
-        expect(page.locator("#agentAnswerActivity .agent-activity-title")).to_contain_text("1 sentence improved")
+        expect(page.locator("#agentAnswerActivity .agent-activity-title")).to_contain_text("2 notes open")
         sheet = page.locator(".agent-answer-documents .agent-file-open")
         expect(sheet).to_contain_text("buy-vs-rent.xlsx")
         # Its first page loads once the row comes near the screen.

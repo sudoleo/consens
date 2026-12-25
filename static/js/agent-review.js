@@ -464,7 +464,6 @@
     answers: 'M4 4h12v10H8l-4 4V4ZM16 8h4v12l-4-4h-4',
     sources: 'M14 3H5v18h14V8ZM14 3v5h5M8 12h8M8 16h6',
     notes: 'M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-8l-5 4v-4.2A3 3 0 0 1 3 14V7a3 3 0 0 1 3-3ZM8 9h8M8 12.5h5',
-    clear: 'M5 12.5l4.5 4.5L19 7',
   };
   // A cell's count is read with its word, "4 notes": on a phone the row
   // shows the glyph and the number only, so this is all a screen reader
@@ -722,25 +721,20 @@
       improved: answered('corrected'), disputed: answered('disputed'),
       attempted: findings.some(finding => finding.delivered === 'final') };
   }
-  // What came of a finished pass that took notes, for the head (lower case)
-  // or the first line of Notes: the sentences it improved, else those it
-  // kept, else, unless the user stopped it, that the answer was not refined.
-  // The reader saw it being refined: the end says what came of that, also
-  // where nothing did. '' without such a pass.
-  function passResult(pass, start = false) {
+  // What a finished pass that took notes changed: the sentences it improved,
+  // else, unless the user stopped it or it kept them with a reason, that the
+  // answer was not refined: the reader saw it being refined. '' without such
+  // a pass. A sentence it kept is a note still open, never a result.
+  function passResult(pass) {
     if (pass?.status !== 'done') return '';
     if (pass.improved) return pass.improved === 1 ? '1 sentence improved' : `${pass.improved} sentences improved`;
-    if (!pass.attempted || pass.skipped === 'stopped') return '';
-    if (pass.disputed) return pass.disputed === 1 ? '1 sentence kept' : `${pass.disputed} sentences kept`;
-    return start ? 'Not refined' : 'not refined';
+    return !pass.attempted || pass.skipped === 'stopped' || pass.disputed ? '' : 'Not refined';
   }
   // Whether a sentence of the answer has a reviewer's note.
   const notedSentences = audit => (audit?.claims || []).some(claim => claim?.anchor
     && (claim.dissent || []).some(item => typeof item?.note === 'string' && item.note.trim()));
-  // The notes of the findings the agent checks now: one word for them
-  // everywhere the page speaks of this pass ("notes", as under Notes).
-  const checkingNotes = pass => pass.checking.reduce((sum, finding) =>
-    sum + Math.max(1, Array.isArray(finding.notes) ? finding.notes.length : 0), 0);
+  // How many notes the agent checks now: a finding is one place (placesOf).
+  const checkingNotes = pass => pass.checking.length;
   const checkingWords = count => (count === 1 ? 'The agent is refining the answer with 1 note…'
     : `The agent is refining the answer with ${count} notes…`);
   const REVIEW_FOCUS_MIN = 240; // agent_audit.round_message
@@ -762,6 +756,8 @@
     const done = reviewers.filter(r => r.status === 'completed').length;
     return done && done < reviewers.length ? App.t('{done} of {total} reviews in', { done, total: reviewers.length }) : '';
   }
+  // The notes still open, in the one wording of the page; '' without any.
+  const openWords = count => (count === 1 ? '1 note open' : count ? `${count} notes open` : '');
   // What came of a finished pass: its head (passResult, or that the user
   // stopped the correction) and the notes still open, each a phrase of its
   // own for the translation. A pass that never took a note (`skipped`
@@ -770,13 +766,13 @@
   function passSummary(audit) {
     const pass = passOf(audit);
     if (!pass || pass.status !== 'done') return null;
-    const count = auditMarks(audit).length + auditWork(audit).length;
-    const open = count === 1 ? '1 note open' : count ? `${count} notes open` : '';
-    if (pass.skipped === 'stopped' && !pass.improved) return count ? { head: 'Correction stopped', open } : null;
-    if (!pass.attempted) return pass.skipped && count ? { head: '', open } : null;
-    const head = passResult(pass, true);
+    const open = openWords(noteCounts(audit).open);
+    if (pass.skipped === 'stopped' && !pass.improved) return open ? { head: 'Correction stopped', open } : null;
+    if (!pass.attempted) return pass.skipped && open ? { head: '', open } : null;
+    const head = passResult(pass);
     return head || open ? { head, open } : null;
   }
+  const reviewedBy = review => (review.audit.reviewers || []).filter(r => r.status === 'completed');
   // The reviewers who gave their review, by the short names of their
   // families ("Claude", "DeepSeek": the page's model families,
   // window.MODEL_FAMILIES, config.PROVIDERS title), each once. The full
@@ -809,7 +805,7 @@
   // that ("checked"). A check in part says so in every form, "checked in
   // part" at the least. Null without a name to give.
   function checkedBy(review) {
-    const done = (review.audit.reviewers || []).filter(r => r.status === 'completed');
+    const done = reviewedBy(review);
     const names = familyNames(done);
     if (!names.length) return null;
     const list = nameList(names), count = done.length;
@@ -822,33 +818,38 @@
       count: count === 1 ? App.t('checked by 1 AI') : App.t('checked by {count} AIs', { count }),
       brief: App.t('checked'), least: App.t('checked'), partial: false };
   }
-  // The head of a turn's activity (agent-activity.js), with notes passed to
-  // the agent: while the reviewers are at work, nothing (no parts), since the
+  // The head of a turn's activity (agent-activity.js). With notes passed to
+  // the agent, while the reviewers are at work, nothing (no parts), since the
   // line under the answer says so and nobody refines yet; once the agent has
   // their notes, that the answer is being refined, `live` (where the page
-  // follows it, with how many notes: refiningProgress); then how the check
-  // ended, in the sense of the line under the answer: checked (by every
-  // reviewer or in part, named by their families: `by` is the index of that
-  // phrase, `forms` its shorter forms for a narrower head) and the one thing that came
-  // of it (passResult), stopped by the user, or not checked (the reviewers
-  // did not finish). Null without such a check: the head says what it
-  // always said.
+  // follows it, with how many notes: refiningProgress). Then how the check
+  // ended: checked (by every reviewer or in part, named by their families:
+  // `by` is the index of that phrase, `forms` its shorter forms for a
+  // narrower head), stopped by the user, or not checked (no reviewer
+  // finished). What is still open always stands with it (`open`, the index
+  // of that phrase), before anything the agent made of the other notes; only
+  // here does the page say that there were no objections. `whole`: a check
+  // whose notes did not go to the agent is part of the run, and the head's
+  // time is the run's. Null without a check.
   function headNote(review, ended) {
-    if (!isAudit(review) || !review.audit.feedback) return null;
-    const audit = review.audit, pass = passOf(audit);
-    const checking = () => (refining(review) ? ['refining…'] : []);
-    if (endedOf(review, ended) === false && (!AUDIT_ENDED.has(review.status) || pass.status !== 'done')) return { live: true, parts: checking() };
-    // A review this view saw no end of (a saved turn still under way).
-    if (!AUDIT_ENDED.has(review.status)) return { live: false, parts: checking() };
-    if (review.status === 'cancelled') return { live: false, parts: ['check stopped'] };
-    if (!AUDIT_DONE.has(review.status) || review.status === 'failed') return { live: false, parts: ['not checked'] };
-    const count = auditMarks(audit).length + auditWork(audit).length;
-    const stopped = pass.status === 'done' && pass.skipped === 'stopped' && !pass.improved && count;
-    const result = passResult(pass) || (stopped ? 'correction stopped'
-      : count === 1 ? '1 note open' : count ? `${count} notes open` : 'no objections');
+    if (!isAudit(review)) return null;
+    const audit = review.audit, pass = passOf(audit), over = AUDIT_ENDED.has(review.status);
+    const open = openWords(noteCounts(audit).open);
+    if (!pass) {
+      if (!over || endedOf(review, ended) === false || review.status === 'off' || !review.versions?.length) return null;
+    } else {
+      const checking = () => (refining(review) ? ['refining…'] : []);
+      if (endedOf(review, ended) === false && (!over || pass.status !== 'done')) return { live: true, parts: checking() };
+      // A review this view saw no end of (a saved turn still under way).
+      if (!over) return { live: false, parts: checking() };
+    }
+    const note = (state, { result, ...more } = {}) => ({ live: false, ...(pass ? {} : { whole: true }), ...more,
+      parts: [state, open || result].filter(Boolean), ...(open ? { open: 1 } : {}) });
+    if (review.status === 'cancelled') return note('check stopped');
+    if (!AUDIT_DONE.has(review.status) || review.status === 'failed' || !reviewedBy(review).length) return note('not checked');
+    const came = { result: pass?.improved ? passResult(pass) : 'no objections' };
     const by = checkedBy(review);
-    if (by) return { live: false, parts: [by.full, result], by: 0, forms: by };
-    return { live: false, parts: [review.status === 'partial' ? 'checked in part' : 'checked', result] };
+    return by ? note(by.full, { by: 0, forms: by, ...came }) : note(review.status === 'partial' ? 'checked in part' : 'checked', came);
   }
   // The pass ended without checking what it got (agent-activity.js names
   // its step so).
@@ -989,28 +990,60 @@
       }
     });
   }
-  // Every mark once, in the order of the answer, then those whose passage
-  // the answer does not hold. A mark over several sentences sits on each
-  // (same ``mark`` number): its quote is their quoted words together. The
-  // marks of a sentence the agent corrected are no longer the answer's.
-  function auditMarks(audit) {
-    const marks = new Map();
+  // The places a review's open notes stand on, in the order of the answer,
+  // then those whose words it does not hold, then those on the work (`work`).
+  // One place is one note for the reader, however many reviewers made it:
+  // whoever marks a sentence somebody else marked joins that place, and a
+  // mark over several sentences (the same ``mark`` number on each, or their
+  // shared finding) joins them. On the work a place is the line of a file,
+  // else the log entry. The one count of the page (noteCounts), and that of
+  // a shared page (app/services/review_places.py, the same cases in
+  // tests/fixtures/review_places.json). The marks of a sentence the agent
+  // corrected are no longer the answer's.
+  // {work, claims, marks: [{…mark, quote}], quote, kind (the most serious)}
+  function placesOf(audit) {
     const findings = findingsOf(audit);
-    for (const claim of audit?.claims || []) {
-      for (const item of claim.dissent || []) {
-        if (!item || corrected(item, findings)) continue;
-        const key = item.mark ?? `${item.model}|${item.kind}|${item.note}`;
-        const words = (window.auditTarget?.(claim, item) ?? item.target) || claim.anchor;
-        const known = marks.get(key);
-        if (known) known.quote = `${known.quote} ${words}`;
-        else marks.set(key, { ...item, quote: words });
+    const places = [];
+    const put = (items, own, work, claim) => {
+      const open = items.filter(item => item && !corrected(item, findings));
+      if (!open.length) return;
+      const keys = [...own, ...open.flatMap(item => [item.mark != null ? `mark ${item.mark}` : '',
+        item.finding && !own.length ? `finding ${item.finding}` : '']).filter(Boolean)];
+      const met = places.filter(place => place.work === work && keys.some(key => place.keys.has(key)));
+      const place = met[0] || { work, keys: new Set(), claims: [], marks: new Map() };
+      if (!met.length) places.push(place);
+      for (const other of met.slice(1)) {
+        for (const key of other.keys) place.keys.add(key);
+        for (const [key, mark] of other.marks) place.marks.set(key, mark);
+        place.claims.push(...other.claims);
+        places.splice(places.indexOf(other), 1);
       }
+      for (const key of keys) place.keys.add(key);
+      if (claim) place.claims.push(claim);
+      for (const item of open) {
+        const key = item.mark ?? `${item.model}|${item.kind}|${item.note}|${claim ? '' : item.quote || ''}`;
+        const words = claim ? (window.auditTarget?.(claim, item) ?? item.target) || claim.anchor : item.quote;
+        const known = place.marks.get(key);
+        // Over several sentences a mark's quote is its words on each, together.
+        if (known && claim) known.quote = `${known.quote} ${words}`;
+        else if (!known) place.marks.set(key, claim ? { ...item, quote: words } : item);
+      }
+    };
+    for (const claim of audit?.claims || []) put(claim?.dissent || [], [], false, claim);
+    const flat = text => plainWords(text).toLowerCase();
+    for (const item of audit?.unplaced || []) if (item) put([item], item.quote ? [`quote ${flat(item.quote)}`] : [], false);
+    for (const item of audit?.process || []) {
+      if (item) put([item], item.file ? [`file ${item.file}:${item.line || ''}`] : item.entry ? [`entry ${item.entry}`] : [], true);
     }
-    for (const item of audit?.unplaced || []) {
-      if (item && !corrected(item, findings)) marks.set(item.mark ?? `${item.model}|${item.kind}|${item.note}|${item.quote}`, item);
-    }
-    return [...marks.values()];
+    return places.map(({ work, claims, marks }) => {
+      const all = [...marks.values()], quotes = [...new Set(all.map(mark => mark.quote || ''))];
+      // Two reviewers can quote different words of one sentence: then the sentence stands for the place.
+      const quote = quotes.find(words => quotes.every(other => flat(words).includes(flat(other))))
+        ?? (claims.map(claim => claim.anchor).join(' ') || quotes[0]);
+      return { work, claims, marks: all, quote, kind: mostSerious(all) };
+    });
   }
+  const mostSerious = items => items.map(kindOf).sort((a, b) => KIND_RANK[a] - KIND_RANK[b])[0];
   // The notes can be read: every reviewer ended, or the review was stopped
   // (or never reached its final round) and kept what the reviewers found
   // while the agent worked (``live``).
@@ -1019,32 +1052,16 @@
     // Also while the review runs: the notes of the reviewers that are done.
     return (AUDIT_ENDED.has(review.status) || review.status === 'running') && auditCount(review.audit) > 0;
   }
-  // The notes on the agent's work (``process``): the log entry each concerns;
-  // ``live``: from a round while the agent worked (its final round failed).
-  function auditWork(audit, reviewer) {
-    const label = reviewer?.provider_label || reviewer?.provider;
-    return (audit?.process || []).filter(item => item && (!reviewer || item.model === label));
-  }
-  // Every note of a review, once: the row under the answer, the activity
-  // and the reader count the same number, also those on a sentence the
-  // agent corrected (the reader lists them with the change).
+  // Every place of a review, once: the head, the row under the answer, the
+  // activity and the reader say the same number. `total` also counts those on
+  // a sentence the agent corrected (the reader lists them with the change),
+  // `open` those that still stand, `work` those of them on the agent's work.
   function noteCounts(audit) {
-    const fixed = correctedFindings(audit);
-    const work = auditWork(audit).length;
-    const corrected = fixed.reduce((count, finding) => count + finding.notes.length, 0);
-    return { total: auditMarks(audit).length + work + corrected, work, fixed, corrected };
+    const places = placesOf(audit), fixed = correctedFindings(audit);
+    return { places, open: places.length, work: places.filter(place => place.work).length,
+      fixed, corrected: fixed.length, total: places.length + fixed.length };
   }
   const auditCount = audit => noteCounts(audit).total;
-  // The passages of the answer that carry a colour; only these are "marked".
-  function auditPassages(audit) {
-    const findings = findingsOf(audit);
-    const marked = (audit?.claims || []).filter(claim => claim?.anchor
-      && (claim.dissent || []).some(item => item && !corrected(item, findings)));
-    if (!audit?.feedback) return marked.length;
-    // With findings for the agent, one finding is one passage, however many
-    // sentences (or table cells) it spans (consensus-insights.js).
-    return new Set(marked.map((claim, index) => (claim.dissent || []).find(item => item?.finding)?.finding || `#${index}`)).size;
-  }
   const reviewerLabel = reviewer => reviewer?.provider_label || reviewer?.provider;
   function reviewerName(reviewer, fallback = '') {
     return reviewer?.model?.label || reviewer?.provider_label || reviewer?.provider || fallback;
@@ -1318,22 +1335,13 @@
     if (list.childElementCount) passage.append(list);
     return passage;
   }
-  function byPassage(items) {
-    const groups = new Map();
-    for (const item of items) {
-      const key = String(item.quote || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (!groups.has(key)) groups.set(key, { quote: item.quote, items: [] });
-      groups.get(key).items.push(item);
-    }
-    return [...groups.values()];
-  }
   // "1 wrong · 4 doubtful · 3 incomplete": each part its own phrase for the
   // translation, in the colour of its marks.
-  function auditTally(items) {
+  function auditTally(places) {
     const line = node('p', 'agent-audit-tally');
     const words = { wrong: n => `${n} wrong`, doubtful: n => `${n} doubtful`, incomplete: n => `${n} incomplete` };
     for (const kind of Object.keys(KIND_RANK)) {
-      const count = items.filter(item => kindOf(item) === kind).length;
+      const count = places.filter(place => place.kind === kind).length;
       if (!count) continue;
       if (line.childNodes.length) line.append(document.createTextNode(' · '));
       const part = node('span', 'agent-audit-kind', words[kind](count));
@@ -1357,27 +1365,27 @@
     const panel = node('div', 'agent-evidence-panel agent-audit-panel');
     const audit = review.audit;
     const reviewers = audit.reviewers || [];
-    const marks = auditMarks(audit), work = auditWork(audit);
-    const fixed = correctedFindings(audit), fixedNotes = fixed.flatMap(finding => finding.notes);
+    const { places, fixed } = noteCounts(audit);
+    const groups = places.filter(place => !place.work);
+    const work = places.filter(place => place.work).flatMap(place => place.marks);
+    const fixedNotes = fixed.flatMap(finding => finding.notes);
     const status = auditStatus(review);
     const pass = !status && passSummary(audit);
-    const openNotes = [...marks, ...work];
     // Corrected notes still belong to the answer's history and total count,
     // but no longer describe an issue in the text the reader sees.
-    const onlyCorrections = fixed.length > 0 && !openNotes.length && !status;
+    const onlyCorrections = fixed.length > 0 && !places.length && !status;
     if (status) panel.append(node('p', 'agent-evidence-status', status));
     else if (pass && !onlyCorrections) panel.append(phrases(node('p', 'agent-evidence-status'), [pass.head, pass.open]));
-    if (openNotes.length) panel.append(auditTally(openNotes));
+    if (places.length) panel.append(auditTally(places));
     // A note whose words the answer does not hold (`unplaced`) stands among
     // the others, after those of the answer's passages: its quote as words.
-    const groups = byPassage(marks);
-    const verdicts = groups.map(group => window.auditFindingVerdict?.(group.items, audit));
+    const verdicts = groups.map(group => window.auditFindingVerdict?.(group.marks, audit));
     // One reason for every passage belongs to the group. When even one
     // passage differs, each keeps its own reason next to the words.
     const shared = groups.length > 1 && verdicts[0]?.unchecked &&
       verdicts.every(verdict => verdict?.unchecked === verdicts[0].unchecked);
     if (shared) panel.append(node('p', 'agent-review-note agent-audit-unchecked', verdicts[0].unchecked));
-    groups.forEach((group, index) => panel.append(auditPassage(group.quote, group.items, audit, shared ? null : verdicts[index])));
+    groups.forEach((group, index) => panel.append(auditPassage(group.quote, group.marks, audit, shared ? null : verdicts[index])));
     if (fixed.length) {
       const section = node('section', 'agent-audit-group');
       const heading = !onlyCorrections ? 'Corrected by the agent' : correctionTitle(fixed.length);
@@ -1392,7 +1400,7 @@
     }
     // Who found nothing, and who gave no (final) review: once each, the same
     // reason for several reviewers in one line. A stopped review said it above.
-    const noted = new Set([...marks, ...work, ...fixedNotes].map(item => item.model));
+    const noted = new Set([...groups.flatMap(group => group.marks), ...work, ...fixedNotes].map(item => item.model));
     const lines = [];
     const quiet = reviewers.filter(r => r.status === 'completed' && !noted.has(reviewerLabel(r))).map(r => reviewerName(r));
     if (quiet.length) lines.push(`No objections from ${quiet.join(', ')}.`);
@@ -1448,7 +1456,7 @@
     const off = review.status === 'off' || (!AUDIT_ENDED.has(review.status) && unreviewedBySetting(review));
     host.hidden = !reviewers.length && !comparisons.length && !off;
     host._activityReview = review;
-    const total = auditCount(audit), passages = auditPassages(audit);
+    const total = auditCount(audit);
     // Until the agent's pass over the findings is through, as under the
     // answer: the review goes on.
     const hold = withheld(review, options.ended);
@@ -1458,7 +1466,7 @@
     // The comparisons by what their cards show: an answer's text only through being there.
     const shown = JSON.stringify(comparisons, (key, value) => UNSHOWN_TEXT.has(key) && typeof value === 'string'
       ? value !== '' : key === 'sources' ? undefined : value);
-    const signature = JSON.stringify(['audit', review.status, review.answer_hash, reviewers, total, passages, shown,
+    const signature = JSON.stringify(['audit', review.status, review.answer_hash, reviewers, total, shown,
       audit.instructed === true, off && audit.setting, ...(audit.feedback ? [hold, fixed, checking, summary] : [])]);
     if (host._activitySignature === signature) return;
     host._activitySignature = signature;
@@ -1490,13 +1498,13 @@
     // reader asks why they marked what they marked.
     if (audit.instructed === true) card.append(node('p', 'agent-activity-instructed', 'The reviewers had your instructions.'));
     const found = [total === 1 ? '1 note' : total ? `${total} notes` : '',
-      passages === 1 ? '1 passage marked in the text' : passages ? `${passages} passages marked in the text` : '',
       summary?.head || ''].filter(Boolean);
     const outcome = review.status !== 'succeeded' && review.status !== 'partial'
       ? { cancelled: 'Review stopped', failed: 'Not reviewed because the reviewers did not finish' }[review.status] || 'Not reviewed'
-      : found.length ? '' : 'No objections.';
+      : '';
     // While the reviewers work the line above says so; no second line waits.
-    if (ended) {
+    // Without a note the head above says it.
+    if (ended && (outcome || found.length)) {
       const check = node('p', 'agent-activity-check', outcome);
       // Each count its own element: one phrase per element for the translation.
       if (!outcome) for (const [index, text] of found.entries()) {
@@ -1572,7 +1580,7 @@
   // it to the eye.
   function rowAnnouncement(review) {
     const count = auditCount(review.audit);
-    return !count ? 'Review finished: no objections' : count === 1 ? 'Review finished: 1 note' : `Review finished: ${count} notes`;
+    return !count ? (review.status === 'partial' || !reviewedBy(review).length ? '' : 'Review finished: no objections') : count === 1 ? 'Review finished: 1 note' : `Review finished: ${count} notes`;
   }
   // A phone draws the marks as one overlapping stack that takes no taps of
   // its own (agent-chat.css); the stack's tap is its first mark's.
@@ -1755,7 +1763,7 @@
       if (!view) body._corrected = { from: correction.from.text, to: raw };
     }
     rememberDraft(body, lineage, raw, exact && hold, review.audit?.claims);
-    view?.show();
+    view?.show(openWords(noteCounts(review.audit).open));
     const done = AUDIT_DONE.has(review.status) && !hold;
     // Stopped or not reviewed, with notes from the run (auditReadable): the
     // row offers them, also under an answer that was never fixed.
@@ -1844,7 +1852,8 @@
       .map(span => span.dataset.claim).filter(Boolean));
     const place = () => overText(body, raw, () => {
       if (exact && !hold && (done || early || notesOnly)) window.renderStoredAuditMarks?.(body, review.audit, {
-        openNotes: (trigger = document.activeElement) => open('differences', { trigger }) });
+        openNotes: (trigger = document.activeElement) => open('differences', { trigger }),
+        places: placesOf(review.audit) });
       const markSources = view && !exact ? view.mark(still, describeEdit) : null;
       if (noted) {
         const beat = App.motion?.ms?.('beat') ?? 1800;
@@ -1865,7 +1874,8 @@
     const corrections = App.native && done && (exact || view) && corrected ? {
       label: correctionTitle(fixed.length),
       only: corrected === count,
-      passages: () => fixed.map(finding => correctedPassage(finding, review.audit, corrected <= 2)),
+      passages: () => fixed.map(finding => correctedPassage(finding, review.audit,
+        fixed.flatMap(one => one.notes).length <= 2)),
     } : null;
     body._cxNotes = { total: count, work, corrected, corrections };
     // The answers the agent asked for (compare_models), read in their own
@@ -1875,12 +1885,12 @@
     host._advice = advice;
     const answered = (review.comparisons || []).reduce((n, c) => n + (c.answers || []).length, 0);
     const firstAnswered = advice.find(c => c.answers.some(a => a.status === 'complete')) || advice[0];
-    // Notes waiting; "No objections" when the reviewers found nothing;
-    // Notes without a number when there was no review to count.
+    // Notes waiting, then with their number. Without any the head says that
+    // there were no objections; only where a reviewer gave no review Notes
+    // stays, without a number: it says why.
     const cells = [];
     if (pending && !early) cells.push(['differences', 'Notes', null, 'notes']);
-    else if (done && !count && review.status !== 'failed') cells.push(['differences', 'No objections', null, 'clear']);
-    else if (done || notesOnly) cells.push(['differences', 'Notes', count || null, 'notes']);
+    else if ((done && (count || review.status === 'partial' || !reviewedBy(review).length)) || notesOnly) cells.push(['differences', 'Notes', count || null, 'notes']);
     if (advice.length && answered) cells.push(['answers', 'Answers', answered, 'answers']);
     if (turnSources.length) cells.push(['sources', 'Sources', turnSources.length, 'sources']);
     for (const [section, label, number, glyph] of cells) {
