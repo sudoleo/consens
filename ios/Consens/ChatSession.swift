@@ -11,7 +11,7 @@ import WebKit
 final class ChatSession {
     enum Action: String {
         case edit, height, paste, send, stop, demo, options, dictate, model, history, new, top, latest, temporary,
-            login, signup, choice, reviewers, voiceCancel, voiceDraft, voiceSend, voiceRetry
+            login, signup, choice, reviewers, suggestion, voiceCancel, voiceDraft, voiceSend, voiceRetry
 
         fileprivate var feedback: HapticKind? {
             switch self {
@@ -221,7 +221,7 @@ final class ChatSession {
             }
         }
         deliver(action)
-        if action != .top && action != .latest { endEditing() }
+        if ![.top, .latest, .suggestion].contains(action) { endEditing() }
     }
 
     /// Only a physical press of the native mic can authorize the next

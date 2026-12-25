@@ -1,5 +1,5 @@
 {
-  "capabilities": ["appearance", "appearance-system", "chat-controls", "chat-header", "chat-menus", "chat-voice", "find", "haptics", "keyboard", "launch-dictation", "live-activity", "microphone", "navigation", "open-external", "pick-files", "push", "ready", "save-file", "share", "shared-items", "sign-in.google", "web-sign-in", "widget-access"],
+  "capabilities": ["appearance", "appearance-system", "chat-controls", "chat-header", "chat-menus", "chat-suggestion", "chat-voice", "find", "haptics", "keyboard", "launch-dictation", "live-activity", "microphone", "navigation", "open-external", "pick-files", "push", "ready", "save-file", "share", "shared-items", "sign-in.google", "web-sign-in", "widget-access"],
   "tabBarHeight": 60,
   "version": 1
 }
