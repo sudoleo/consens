@@ -265,7 +265,7 @@
     // The chats on the user's own computers (connect-chats.js) load in
     // pages of their own. One older than what consens has loaded waits, so
     // that "Load more" never puts a newer chat below it.
-    let planMore = null;
+    let planEnd = [];
     if (App.connectChats) {
       const loaded = document.getElementById("bookmarksLoadMore")
         ? others.filter(row => !App.connectChats.dress(row)).map(row => Number(row.dataset.listTime)) : [];
@@ -276,7 +276,7 @@
         setHidden(row, !row.dataset.place && (loading || (!term && !pin && !inFolder.has(row) && Number(row.dataset.listTime) < oldest)));
       }
       free.forEach(row => App.connectTasks?.dress(row));
-      planMore = App.connectChats.moreButton(loading);
+      planEnd = [App.connectChats.moreButton(loading), App.connectChats.awayNote(loading || Boolean(term))].filter(Boolean);
       App.connectChats.keep();
     }
 
@@ -324,7 +324,7 @@
         if (headings.has(node.dataset.group)) node.remove();
         else headings.set(node.dataset.group, node);
       } else if (node.id === "bookmarksLoadMore" || node.id === "bookmarksSearchNote") trailing.push(node);
-      else if (node.id === "planChatsLoadMore") { if (node !== planMore) node.remove(); }
+      else if (node.id === "planChatsLoadMore" || node.id === "planChatsAway") { if (!planEnd.includes(node)) node.remove(); }
       else leading.push(node);
     }
 
@@ -346,7 +346,7 @@
       if (heading.hidden !== hidden) heading.hidden = hidden;
       desired.push(heading, ...members);
     }
-    desired.push(...trailing, ...(planMore ? [planMore] : []));
+    desired.push(...trailing, ...planEnd);
     headings.forEach(node => node.remove());
 
     // Only what is out of place moves. Moving a node takes focus from it,

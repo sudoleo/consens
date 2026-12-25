@@ -1184,6 +1184,9 @@ body.is-watch-view .temporary-chat-button,
   overflow-wrap: anywhere;
 }
 .bookmarks-search-empty[hidden] { display: none; }
+/* Under the names of the chats and apart from the last group. */
+#planChatsAway { margin: 14px 10px 4px; }
+@media (max-width: 640px) { #planChatsAway { margin-inline: 12px; } }
 
 /* Ein Run reserviert seinen Sidebar-Platz sofort: gleiche schlichte Zeile wie
    ein fertiges Bookmark, nur gedaempft und mit kleinem Spinner rechts. Sie

@@ -13364,7 +13364,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `TURN` und `readData` genannt ist; ein neues Feld im Vertrag muss dort hinein (`connect.test.mjs` misst es an
   `tests/fixtures/connect_shapes.json`).
 - `connect-chats.js` (`App.connectChats`): die Zeilen in der Seitenleiste und der
-  Zwischenspeicher der letzten 50 (`consensio.planChats.v1`).
+  Zwischenspeicher der letzten 50 (`consensio.planChats.v1`), dazu in `seen` die Rechner,
+  deren Liste dieser Browser schon einmal hatte.
 - `connect-kept.js` (`App.connectKept`): der Inhalt der zuletzt geöffneten Abo-Chats in diesem
   Browser. `openBookmark` legt ihn als bekannte Ansicht hin und prüft danach im Hintergrund;
   jede frische Ansicht (`rememberBookmarkView`), jede hier beendete Antwort und das Ende ihrer
