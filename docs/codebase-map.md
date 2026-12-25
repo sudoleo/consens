@@ -13870,7 +13870,8 @@ Leerlauf und ohne Abfrage im Takt.**
   `connect-tasks.js` übernimmt darüber fremde Fragen, Stops und Antworten im offenen Chat (`bring`) und die
   Listeneinträge (`rows`).
 - **Kosten.** Offen und still: 0 Reads. Eine Frage anderswo: das Mitlaufen des offenen Chats liest dessen
-  neueste Turns, die Liste nichts. Gemessen in `tests/e2e/test_two_devices_real.py` (Zähler in
+  neueste Turns und wie jede Seite mit laufendem Agenten seine Hilfseinträge (`…/agents`, der größte
+  Teil), die Liste nichts. Gemessen in `tests/e2e/test_two_devices_real.py` (Zähler in
   `two_devices_server.py`).
 - **Ende der Sitzung.** Endet sie ohne Abmelden in diesem Browser (`endedSession` in `firebase.js`),
   legt `composerDrafts.setAside` Texte und offenen Chat unter dem Konto in den Speicher der Seite, nie in den des Browsers. Dasselbe

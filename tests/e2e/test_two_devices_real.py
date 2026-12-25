@@ -31,12 +31,13 @@ class World:
         return self.do("reads")
 
     def rest(self, page):
-        """Until the server has nothing left to do for an answer of before."""
+        """Until nothing is left to do for an answer of before: its review, and
+        the copy the asking browser keeps of it (kept-chats.js, once after 4 s)."""
         for _ in range(120):
             if not self.do("running"):
                 break
             page.wait_for_timeout(500)
-        page.wait_for_timeout(1500)
+        page.wait_for_timeout(5500)
         self.reads()
 
 
