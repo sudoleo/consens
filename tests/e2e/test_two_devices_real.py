@@ -244,7 +244,9 @@ def test_after_a_restart_the_list_is_compared_once(desk, phone, world):
     assert world.rest(phone)
     assert world.do("restart")["lines"] == 2
     phone.wait_for_timeout(5000)
-    print("READS after a restart, two pages", world.reads())
+    compared = world.reads()
+    print("READS after a restart, two pages", compared)
+    assert compared.get("bookmarks"), "neither page can know what it missed"
     phone.wait_for_timeout(3000)
     assert world.reads() == {}
     ask(desk, "After the deploy")

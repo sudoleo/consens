@@ -3,6 +3,7 @@ handles for the test: how many documents were read, a question of the agent's, a
 a restart as an open page sees it. Never imported by production; the E2E profile
 rejects live projects.
 """
+import secrets
 from collections import Counter
 
 from google.cloud.firestore_v1.client import Client
@@ -78,7 +79,7 @@ def restart():
     """What a deploy leaves of the open lines: a process that knows nothing."""
     old = account_changes.changes
     with old._lock:
-        old.epoch = "0" * 12
+        old.epoch = secrets.token_hex(6)
         lines = [line for account in old._accounts.values() for line in account.lines]
         for account in old._accounts.values():
             account.changes.clear()
