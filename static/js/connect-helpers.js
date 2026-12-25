@@ -1,10 +1,11 @@
 // App.connectHelpers: the helpers a chat on the user's computer brought in
 // (docs/connect.md, "Helpers"). The computer names them in the step
-// `delegate`; agent-activity.js draws them as rows here, in the live lines and
-// in the history. A row opens a small window: what the helper was asked, what
-// it does now, what it found, a field to write to it, and Stop. The helper is a chat of its own on
-// that computer and is read the way every other chat there is. Written to after
-// its end it goes on, as long as the answer it helps is not over (`wakes`), and
+// `delegate`. Their rows are drawn here: over the message field while the run
+// goes on (helper-bar.js), then in the history (agent-activity.js). A row opens
+// a small window: what the helper was asked, what it does now, what it found, a
+// field to write to it, and Stop. The helper is a chat of its own on that
+// computer and is read the way every other chat there is. Written to after its
+// end it goes on, as long as the answer it helps is not over (`wakes`), and
 // what it found before stands above that.
 (function () {
   "use strict";
@@ -51,6 +52,7 @@
 
   function doing(helper, device) {
     if (helper.code === "cancelled") return App.t("Stopped");
+    if (helper.away) return App.t("No connection right now");
     if (helper.waiting) return App.t("Waiting for you");
     return App.connectTasks?.line?.({ ...helper, device }) || "";
   }
@@ -137,8 +139,10 @@
       if (made.plan !== helper.plan) { made.plan = helper.plan; made.logo.replaceChildren(...mark(helper.plan, helper.family)); }
       say(made.name, helper.title || helper.label);
       say(made.line, doing(helper, device));
-      keepTime(made.time, helper, device);
-      sign(made.sign, helper.waiting ? "asking" : helper.state);
+      // Nobody knows how it stands with one whose computer is away.
+      const state = helper.away ? "queued" : helper.state;
+      keepTime(made.time, { ...helper, state }, device);
+      sign(made.sign, helper.waiting && !helper.away ? "asking" : state);
       if (list.children[index] !== made.row) list.insertBefore(made.row, list.children[index] || null);
       made.row.hidden = !list._all && helpers.length > ROWS + 1 && index >= ROWS;
       if (view?.helper.id === helper.id && view.device === device) view.told(helper);

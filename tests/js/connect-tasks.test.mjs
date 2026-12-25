@@ -258,6 +258,24 @@ describe("App.connectTasks", () => {
     expect(tasks.get(chat(2)).state).toBe("done");
   });
 
+  it("says how an answer begins in words, and never in the source of a picture or of data", async () => {
+    const { tasks } = boot();
+    const line = (gist) => tasks.line({ state: "done", gist });
+    for (const words of ["Forty-two", "42", "a < b and b > c", "Closed the <div> in the header.", "Array<string> it is", "Let me explain (briefly).", "From Rome: 90 €", "https://a.example/a/very/long/address/that/goes/on/and/on/and/on/for/long", "[Draft] Three ideas", "Class starts at 9 (Monday)", "Two reasons:"]) {
+      expect(line(words)).toBe(words);
+    }
+    expect(line('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img"><title>A cat</title><pa…')).toBe("Picture");
+    expect(line('Here is the logo: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20…')).toBe("Here is the logo");
+    expect(line('<svg width="9"><path d="M0 0"/></svg> The logo has three parts.')).toBe("The logo has three parts.");
+    expect(line("![](data:image/png;base64,iVBORw0KGgo")).toBe("Picture");
+    expect(line("<p>The offer is <b>good</b>.</p>")).toBe("The offer is good.");
+    for (const source of ['{"city": "Rome", "price": 90}', '[{"a": 1}]', "<!DOCTYPE html> <html lang=\"en\"> <head> <title>Rome</title>", "<div>", "const a = 1; export default a;", "def main(args): return 1", "from os import path", "{", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA"]) {
+      expect(line(source)).toBe("Code");
+    }
+    expect(line("")).toBe("");
+    expect(tasks.line({ state: "running", said: "", step: { kind: "progress", text: "x" } })).toBeTruthy();
+  });
+
   it("knows a stopped answer from a finished one, and lets a deleted chat go", async () => {
     const { tasks, streams, state } = boot();
     await settle();

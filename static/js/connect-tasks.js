@@ -416,11 +416,32 @@
 
   // --- Words ---------------------------------------------------------------------
 
+  // A tag that is only named in a sentence ("closed the <div>") stays there:
+  // source has attributes, or one tag right behind the other.
+  const DRAWN = /<(svg|style|script|head|html)(?=\s+[\w:-]+\s*=|\s*>\s*<)[\s\S]*?(?:<\/\1\s*>|$)/gi;
+  const TAG = /<[a-z][\w:-]*\s+[\w:-]+\s*=[^<>]*(?:>|$)|!?\[[^\]]*\]\(data:[^)]*(?:\)|$)/gi;
+  const INLINE = /<\/?(?:a|b|br|em|i|kbd|mark|p|small|span|strong|sub|sup|u)\s*\/?>/gi;
+  const SOURCE = [/^<[a-z!?/]/i, /^[{[]\s*(?:["'{[\]}]|$)/, /^(?:import|export|const|let|var|function|def|class|return|public)\b.*(?:[;{}]|=>|\w\(|\s=\s)/,
+    /^from\s+[\w.]+\s+import\b/, /^(?:#!|\/\/|\/\*|#include\b|SELECT\s.+\sFROM\s)/, /^(?!https?:)\S{60,}$/];
+  // How an answer begins, as something to read. One that is a drawing, a page
+  // or data is named for what it is: its source says nothing in a list.
+  function inWords(gist) {
+    const from = String(gist || "").trim();
+    if (!from) return "";
+    let left = from.replace(DRAWN, " ").replace(TAG, " ");
+    if (left !== from) left = left.replace(/<\/[a-z][\w:-]*\s*>/gi, " ");
+    left = left.replace(INLINE, " ");
+    if (left !== from) left = left.replace(/\s+/g, " ").replace(/\s+([.,;:!?])/g, "$1").replace(/[\s:–—-]+…?$/, "").trim();
+    if (/[\p{L}\d]/u.test(left) && !SOURCE.some(shape => shape.test(left))) return left;
+    if (/[<{[]|data:/.test(from) || left !== from || SOURCE.some(shape => shape.test(from))) return App.t(/<svg\b|data:image\//i.test(from) ? "Picture" : "Code");
+    return from;
+  }
+
   function line(task) {
     const say = words => App.t(words).replace(/\s*(?:…|\.\.\.)$/, "");
     if (task.state === "queued") return App.t("Starts as soon as there is room");
     if (task.state === "asking") return App.t("Waiting for you");
-    if (task.state === "done") return task.gist;
+    if (task.state === "done") return inWords(task.gist);
     if (["failed", "later"].includes(task.state)) {
       const words = App.planLater?.line(task);
       if (words) return words;
@@ -430,7 +451,9 @@
       // Which plan is used up and until when stand apart on the card.
       return task.code === "limit_reached" ? `${App.t(card.title)}. ${App.t(card.body)}` : App.t(card.title);
     }
-    return task.said || say(App.agentActivity?.stepWords?.(task.step) || "Thinking…");
+    if (task.said) return task.said;
+    const step = App.agentActivity?.stepWords?.(task.step);
+    return say((task.step?.kind === "progress" ? inWords(step) : step) || "Thinking…");
   }
 
   // Whole minutes gone by; none in the first, where the chat itself counts seconds.
@@ -555,7 +578,7 @@
     dress, hides, line, age, look, stop, resume, canResume, freeAt, connected,
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
-    gist: id => gists.get(id) ?? App.connect.gist(id),
+    gist: id => inWords(gists.get(id) ?? App.connect.gist(id)),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } });
   App.connect?.subscribe?.(refresh);
   if (App.connect?.status?.() === "ready") refresh();

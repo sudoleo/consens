@@ -650,12 +650,16 @@ immer zu sehen:
   (`connect/together.mjs`). Jede Nachricht steht in der Aktivität der Antwort als Eintrag
   `helper_messages` mit `messages: [{from, from_title, to, to_title, text, at}]`, höchstens 20 je Eintrag,
   und beim Empfänger zwischen seinen Schritten.
-- Die Seite zeigt alle Helfer einer laufenden Antwort als einen Block Zeilen über dem,
-  was die Antwort gerade tut („Wartet auf 2 Helfer…“), ob ein Aufruf sie brachte oder
-  mehrere. Danach stehen sie im Verlauf der Antwort. Ein Klick öffnet den Helfer in einem
-  kleinen Fenster: Auftrag, laufende Arbeit, Antwort, ein Feld „Dem Helfer schreiben“, dessen
+- Die Helfer einer laufenden Antwort stehen an einem festen Platz: in einer Zeile oben im
+  Eingabefeld („1 von 2 fertig“, Zeichen der Anbieter, Zeit), ob ein Aufruf sie brachte oder
+  mehrere. Zwischen den Zeilen im Chat rückten sie mit jeder Nachricht hoch und wieder herunter;
+  dort steht nur noch, worauf die Antwort wartet („Wartet auf 2 Helfer…“). Ein Klick klappt die
+  Zeilen je Helfer nach oben auf, viele scrollen darin. Von selbst öffnet sich nichts, und auf
+  oder zu gilt, solange der Tab lebt. Der Text im Chat bewegt sich dabei nicht. Ist der Rechner nicht erreichbar,
+  steht das da, ohne Uhr. Die Zeile geht mit dem Ende des Laufs; danach stehen die Helfer
+  im Verlauf der Antwort. Ein Klick auf einen Helfer öffnet ein kleines Fenster: Auftrag, laufende Arbeit, Antwort, ein Feld „Dem Helfer schreiben“, dessen
   Knopf ohne Text den Helfer stoppt. Es öffnet sich nie von selbst, ändert seine Größe nicht, wenn Text
-  dazukommt, und schließt sich leer, sobald das Konto wechselt. Sind es mehr als sechs, stehen fünf
+  dazukommt, und schließt sich leer, sobald das Konto wechselt. Sind es im Verlauf mehr als sechs, stehen fünf
   Zeilen da und der Rest hinter „5 weitere Helfer“; wartet dort einer auf den Nutzer, sagt es die
   Zeile. Frühere Antworten eines Helfers, der weiterging, stehen in seinem Fenster über
   der neuen, die Nachrichten der Helfer untereinander zugeklappt im Verlauf.
@@ -972,7 +976,9 @@ label}`, dazu solange es läuft oder ansteht `{request, since, step, said}`, dan
 request, gist, code, resets_at, resumable, later, auto, lapsed, planned, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
 ihre Worte macht, `said` ist der Anfang dessen, was das Modell zuletzt zwischen zwei Schritten gesagt hat
 (höchstens 600 Zeichen). Daraus nimmt die Seite denselben Satz wie im Chat (`sentenceOf`), er steht in der
-Zeile vor dem Schritt; ohne ihn, auch bei älteren Programmen, steht dort der Schritt. `gist` ist die erste einfache Zeile der Antwort. Eine Frage an
+Zeile vor dem Schritt; ohne ihn, auch bei älteren Programmen, steht dort der Schritt. `gist` ist die erste einfache Zeile der Antwort,
+ohne Codeblöcke, Zeichnungen (`<svg>`) und Daten davor. Besteht die Antwort nur daraus, nennt die Seite sie „Bild“ oder
+„Code“ (`connect-tasks.js inWords`). Eine Frage an
 mehrere Modelle ist `queued`, solange alle auf Platz warten. Beginn und Ende gehen
 sofort hinaus, Schritte höchstens alle 400 ms. Der Text einer Antwort steht nie darin,
 temporäre Chats auch nicht. Wer neu verbindet, bekommt wieder alles.

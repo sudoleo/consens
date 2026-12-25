@@ -70,7 +70,7 @@
   // Keep a couple of live lines from pulling the page down when they fold
   // at the bottom. A closed tool output must never leave a screen of space.
   const MAX_RESERVE = 64;
-  // More of it for this turn: a picture's place that was given up (letGo).
+  // More of it for this turn: the place of something that went (letGo).
   let given = 0;
   let floor = "", peak = 0, tallest = 0;
   // Only a peak holding space under the reader can shrink on scroll.
@@ -333,11 +333,17 @@
   // `change` takes something large out of the running answer: a picture that is
   // not made after all. What the reader sees below stays where it is, over room
   // that the answer's next words fill. Out of view, it goes like any live line.
+  // The helpers over the field (helper-bar.js) go the same way, and take that
+  // room back when they come again: once they have glided to their height, or
+  // the page would be too short in between and the text slip down.
+  const TAKEN_BACK_MS = 500;
   function letGo(element, change) {
     const height = () => (element?.isConnected && element.getClientRects().length ? element.getBoundingClientRect().height : 0);
     const restore = preserveAbove(element, element?.nextElementSibling), before = height();
     change();
-    if (valid()) given += Math.max(0, before - height());
+    const left = before - height(), owner = context;
+    if (valid() && left > 0) given += left;
+    else if (given && left < 0) window.setTimeout(() => { if (context === owner) given = Math.max(0, given + left); }, TAKEN_BACK_MS);
     restore?.();
   }
   function finish() {

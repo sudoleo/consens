@@ -5013,7 +5013,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
   Änderungen über dem Leser aus. `letGo(element, change)` hält bis zur nächsten Frage
   auch mehr als 64 px frei: Es nimmt den Platz eines Bildes weg, das doch nicht
-  entsteht (`agent-workspace.js fillMade`). Bei einem anderen Chat, Lauf oder einer
+  entsteht (`agent-workspace.js fillMade`), oder den der Helfer über dem Feld
+  (`helper-bar.js`), die ihn beim Wiederkommen zurücknehmen. Bei einem anderen Chat, Lauf oder einer
   anderen Fensterbreite wird die gemerkte Höhe verworfen.
   `openBookmark()` ruft nach der Projektion `App.chatScroll.opened()` auf,
   auch bei noch lokal vorhandenen Runs. Unter Watches oder Aufgaben und in einer
@@ -9773,7 +9774,7 @@ und für Modellschritte `step_calls` von `halt_step` in Worten (`callWords`,
 Elementnamen aus dem letzten `read`, `element_names`; Zitat des Prüfers
 `halt.quote`, nur wenn der Eintrag es enthält), Protokollnummer
 `.admin-only`; `composer-collapse.js` lässt Tipps auf `.agent-hold`/
-`.agent-queue` durch),
+`.agent-queue`/`.helper-bar` durch),
 `agent-activity.js` (`holdView`; eine wartende Pause steht einmal als Eintrag
 und faltet nie, ohne eigene Statuszeile darunter, seit 2026-10-29, UX-Audit C9),
 `tab-status.js` („Paused“).
@@ -13922,8 +13923,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `connect-helpers.js` (`App.connectHelpers`: `read`, `create`, `update`, `open`, dazu `line`,
   `keepTime`, `sign`, `mark` für die Spalten; einem Helfer von consens gibt das Fenster nur
   Stopp) zeichnet
-  die Helfer eines `delegate`-Schritts. `agent-activity.js` setzt sie als eine Zeile
-  `helpers` in die Live-Zeilen und an den Schritt im Verlauf; ein `delegate` von consens
+  die Helfer eines `delegate`-Schritts: während des Laufs in `helper-bar.js`, danach setzt
+  `agent-activity.js` sie an den Schritt im Verlauf. Ein `delegate` von consens
   selbst nennt keine `helpers` und behält seine Worte. Das Fenster `#helperDialog` folgt
   einem laufenden Helfer über `App.agentLive`, schreibt ihm (`…/notes`, dieselben Blasen
   wie im Chat) und gehört dem Konto, das es öffnete: Bei `consensio:auth-state` mit
@@ -13940,6 +13941,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Antworten und die Nachrichten der Helfer untereinander. Aussehen in `helpers.css`. Der Inhalt
   (`.helper-window`) ist ein einziger Knoten: Steht die Leiste offen, zieht er mit
   `connectPanel.take` dorthin um, sonst liegt er im Dialog.
+- `helper-bar.js` (`App.helperBar.follow({key, device, events, running, away})`, `null` ohne Lauf):
+  die Helfer des sichtbaren Laufs in `#helperBar`, der obersten Zeile von `.chat-input-container`
+  (darüber stehen Rückfrage und wartende Nachricht). `agent-chat.js` meldet den Lauf neben
+  `connectPanel.follow`. Erst die Liste, dann die Zeile im DOM: Sie klappt nach oben auf, die Zeile
+  bleibt stehen. Jede Änderung der Höhe geht durch `chatScroll.letGo`; gleiten lässt sie nur eine
+  Animation darüber, und nur im selben Lauf. Auf oder zu: `sessionStorage` `consensio.helperBar`.
+  „Detailed progress“ ergänzt, was einer gerade tut. Mit Rückfrage oder Tastatur ist die Liste niedriger.
 - `connect-projects.js` (`App.connectProjects`): laufende Projekte auf dem Rechner des Nutzers
   ([Vertrag](connect.md#laufende-projekte)). `heard` bekommt ihren Stand aus `connect-tasks.js`
   (`/tasks`), `under(body, turn)` setzt die Zeile unter die Antwort (`body._projects`, von
@@ -14001,7 +14009,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/js/connect-tasks.test.mjs`, `tests/e2e/test_connect_tasks_frontend.py`; Helfer:
   `tests/connect/{delegate,teamwork,consens_helpers}.test.mjs`,
   `tests/js/connect-helpers.test.mjs`, `tests/js/connect-mention.test.mjs`,
-  `tests/js/agent-helpers-activity.test.mjs`, `tests/e2e/test_connect_helpers_frontend.py`;
+  `tests/js/agent-helpers-activity.test.mjs`, `tests/js/helper-bar.test.mjs`,
+  `tests/e2e/test_connect_helpers_frontend.py`, `tests/e2e/test_connect_helper_bar.py`;
   mehrere Modelle: `tests/connect/several.test.mjs`, `tests/e2e/test_connect_several_frontend.py`;
   Kopien eines Projekts: `tests/connect/{project,projects,difference}.test.mjs`,
   `tests/js/{project-changes,connect-several,connect-copy}.test.mjs`,

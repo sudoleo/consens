@@ -40,7 +40,7 @@
      .input-actions-container  Dictation, Demo (onboarding only), Send
    Every setting has one place: what the row shows, the (+) menu leaves out
    (see "Each setting in one place").
-   Everything above the field (files, quote, run notice, Google chips) is a
+   Everything above the field (helpers, files, quote, run notice, Google chips) is a
    full-width row of its own.
    ========================================================================= */
 
@@ -52,7 +52,7 @@
   row-gap: var(--space-1);
 }
 
-.chat-input-container > :is(.attachment-bar, .composer-quote, .composer-lines, .agent-google-chips) {
+.chat-input-container > :is(.helper-bar, .attachment-bar, .composer-quote, .composer-lines, .agent-google-chips) {
   order: 0;
   flex: 1 1 100%;
   min-width: 0;

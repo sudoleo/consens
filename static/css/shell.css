@@ -2465,8 +2465,8 @@ body.chat-opening:not(.is-hero) .container > :not(.thread-opening, .input-sectio
   display: none !important;
 }
 
-/* The waiting messages and the open question of the chat before go with it. */
-body.chat-opening:not(.is-hero) :is(.agent-queue, .agent-hold) {
+/* The waiting messages, the open question and the helpers of the chat before go with it. */
+body.chat-opening:not(.is-hero) :is(.agent-queue, .agent-hold, .helper-bar) {
   display: none;
 }
 

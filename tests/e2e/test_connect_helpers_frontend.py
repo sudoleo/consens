@@ -39,7 +39,7 @@ class Team(Computer):
 
     def reach(self, route):
         parts = urlsplit(route.request.url).path.split("/")
-        id = next((item for item in parts if item in self.live), None)
+        id = next((item for item in parts if item in self.live), None) if self.devices[0]["online"] else None
         if id and parts[-1] == "conversation":
             self.calls.append((route.request.method, "/".join(parts)))
             return _json(route, {"status": "success", "turns": self.turns.get(id, []), "has_more": False, "next_cursor": None, "running": self.goes_on.get(id) or {
@@ -48,7 +48,7 @@ class Team(Computer):
             frames = [{"type": kind, "seq": number, "data": data} for number, (kind, data) in enumerate(self.live[id], 1)]
             after = int(re.search(r"after=(\d+)", route.request.url)[1])
             return _json(route, {"known": True, "done": id in self.stopped, "more": False, "last_seq": len(frames), "events": frames[after:]})
-        if parts[-1] == "notes":
+        if parts[-1] == "notes" and self.devices[0]["online"]:
             self.told.append(("/".join(parts[:-1]), route.request.post_data_json))
             self.notes.append((id, route.request.post_data_json))
             return _json(route, {"status": "added", "id": route.request.post_data_json["note_id"], "now": False})
@@ -63,6 +63,15 @@ def told(page, helpers, status="running"):
     frame(page, "activity", version=1, id="call-1/tool", kind="tool", name="delegate", status=status, helpers=helpers)
 
 
+def opened(page, count):
+    """The helpers' rows over the field, on the click that shows them."""
+    page.locator("#helperBar .helper-bar-line").click()
+    rows = page.locator("#helperBar .helper-row")
+    expect(rows).to_have_count(count)
+    page.locator("#helperBar:not(.is-moving)").wait_for()
+    return rows
+
+
 def begin(browser, server, view, computer, helpers=None):
     helpers = team() if helpers is None else helpers
     context, page = open_app(browser, server, computer, view)
@@ -72,9 +81,7 @@ def begin(browser, server, view, computer, helpers=None):
     frame(page, "activity", version=1, id="m1/note", kind="progress",
           text="Das lässt sich gut aufteilen. Die Auszüge lesen und die App bauen läuft gleichzeitig.")
     told(page, helpers)
-    rows = page.locator(".agent-progress .helper-row")
-    expect(rows).to_have_count(len(helpers))
-    return context, page, rows
+    return context, page, opened(page, len(helpers))
 
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
@@ -97,7 +104,7 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
         page.evaluate("() => Promise.all(document.querySelector('.agent-progress').getAnimations({ subtree: true }).filter(motion => motion.effect.getTiming().iterations === 1).map(motion => motion.finished))")
         shot(page, f"helfer-{suffix(view)}")
         # What one of them does changes its row and nothing around it.
-        places = "() => [...document.querySelectorAll('.agent-progress > *')].map(node => node.getBoundingClientRect().top)"
+        places = "() => [...document.querySelectorAll('.agent-progress > *, #helperBar .helper-row')].map(node => node.getBoundingClientRect().top)"
         before = page.evaluate(places)
         told(page, [*helpers[:2], {**helpers[2], "step": {"kind": "tool", "name": "vm_exec", "status": "running", "command": "npm test"}},
                     helper(FOUR, "Abos und Fixkosten finden", "chatgpt", "done", gist="11 Abos, 214 € im Monat")])
@@ -192,17 +199,18 @@ def test_many_helpers_and_one_that_goes_on(browser, phase4_server, view):
                         for index, title in enumerate(MANY) if index)]
     context, page, rows = begin(browser, phase4_server, view, computer, helpers)
     try:
-        # The first ones stand there, and the line behind them says that one waits.
-        seen, more = page.locator(".agent-progress .helper-row:visible"), page.locator(".agent-progress .helper-more")
-        expect(seen).to_have_count(5)
-        expect(more).to_have_text("4 weitere Helfer · Wartet auf dich")
+        # All of them are there to scroll, and the line under them says that one waits.
+        listed = page.locator("#helperBarList")
+        expect(page.locator("#helperBar .helper-bar-words")).to_have_text("Ein Helfer wartet auf dich")
+        assert listed.evaluate("node => node.scrollHeight > node.clientHeight + 40")
+        expect(listed).to_have_class(re.compile("is-cut-bottom"))
         assert page.evaluate(fits)
         shot(page, f"viele-{name}")
-        more.click()
-        expect(seen).to_have_count(9)
-        expect(more).to_have_count(0)
-        assert page.evaluate(fits)
-        shot(page, f"viele-offen-{name}")
+        page_at = page.evaluate("() => scrollY")
+        rows.nth(8).scroll_into_view_if_needed()
+        expect(listed).to_have_class(re.compile("is-cut-top"))
+        assert page.evaluate("() => scrollY") == page_at
+        shot(page, f"viele-unten-{name}")
         # One that is done goes on with a message.
         rows.nth(0).click()
         window = page.get_by_role("dialog", name=MANY[0])
@@ -264,11 +272,12 @@ def test_the_rows_stay_in_the_history_of_the_answer(browser, phase4_server):
     try:
         told(page, done, "succeeded")
         frame(page, "delta", text="Fertig.")
-        expect(rows).to_have_count(0)
+        expect(page.locator("#helperBar .helper-bar-words")).to_have_text("1 Helfer ist fertig")
         saved = turn(0xd9, "Bau mir eine App", "Fertig.", "claude", agent_activity=[
             {"version": 1, "id": "call-1/tool", "kind": "tool", "name": "delegate", "status": "succeeded", "helpers": done}])
         frame(page, "final", status="success", response="Fertig.", turn=saved)
         page.evaluate("() => window.__end()")
+        expect(page.locator("#helperBar")).to_be_hidden()
         page.locator("#agentAnswerActivity summary").first.click()
         kept = page.locator(".agent-activity-content .helper-row")
         expect(kept).to_have_count(1)
@@ -292,7 +301,7 @@ def test_a_helper_on_a_computer_that_sleeps_says_so(browser, phase4_server):
 # Where everything stands, frame by frame: [the first row, the message, the answer, the line above the field].
 FRAMES = """() => { const seen = window.__frames = []; let last = '';
   const top = selector => { const box = document.querySelector(selector)?.getBoundingClientRect(); return box?.height ? Math.round(box.top) : null; };
-  const look = () => { const now = ['.agent-progress .helper-row', '.agent-user-message', '#agentAnswerBody', '#agentQueue .agent-queue-item'].map(top);
+  const look = () => { const now = ['#helperBar .helper-row', '.agent-user-message', '#agentAnswerBody', '#agentQueue .agent-queue-item'].map(top);
     if (String(now) !== last) { last = String(now); seen.push(now); } requestAnimationFrame(look); }; look(); }"""
 
 
@@ -330,7 +339,6 @@ def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view
         told(page, [{**item, "state": "done"} if item["state"] == "running" else item for item in team()], "succeeded")
         page.evaluate("() => { window.__frames.length = 0; }")
         frame(page, "delta", text="Das Sparkonto bringt am meisten. Hier steht der Vergleich der drei Angebote.")
-        expect(rows).to_have_count(0)
         expect(page.locator("#agentAnswerBody")).to_contain_text("drei Angebote.")
         page.wait_for_timeout(400)
         both = [(message, answer) for _, message, answer, _ in page.evaluate("() => window.__frames") if answer is not None]
