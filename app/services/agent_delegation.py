@@ -485,8 +485,12 @@ class DelegationLoop(AgentLoop):
                  agent_preferences=None, memory=None, google_data=None, chat_sources=None, workspace_closed=False,
                  reviewers="always", temporary=False, watch_run=None, history_summary=None,
                  findings_to_agent=False, reviewer_instructions=None, side=False, project_instructions="",
-                 mcp_servers=None, **kwargs):
+                 mcp_servers=None, asked_again=False, **kwargs):
         super().__init__(**kwargs)
+        # Whether its first step waits for a busy provider like every later
+        # one (_answer_attempt): the user asked the same model again, or
+        # nobody is there to take another (a Watch's run).
+        self.waits_from_start = asked_again or watch_run is not None
         # What the user wrote for every chat of this chat's project
         # (chat_projects.py), as the agent, its helpers and the reviewers
         # read it; "" outside such a project.
@@ -1750,8 +1754,12 @@ class DelegationLoop(AgentLoop):
                         "reason": "No time was left before the answer: the helper stopped before its report."}
             ended = ("The helper was stopped before its report." if worker.state == "stopped"
                      else "The helper failed before its report.")
+            # The cause alone: the failure's own text tells the user to choose
+            # another model, which the agent cannot do for its helper.
+            from app.services.agent_comparison import COMPARISON_FAILURES
+            failure = worker.failure or {}
             return {"helper_id": worker.id, "status": worker.state,
-                    "reason": str((worker.failure or {}).get("error") or ended)[:500]}
+                    "reason": COMPARISON_FAILURES.get(failure.get("code")) or str(failure.get("error") or ended)[:500]}
 
     def _helper_hold(self, worker):
         """A reviewer's halt holds the helpers too: none starts a step or a
@@ -2688,10 +2696,10 @@ class DelegationLoop(AgentLoop):
     def _helper_step(self, worker, messages, registry, *, allow_tools):
         """One step of ``worker`` while it holds one of the run's slots. A 429
         before any output (free), or the cooldown another call's 429 left on
-        the model, waits once and tries again, as the agent's own step does
+        the model, waits and asks again, as long as the agent's own step does
         (_answer_attempt): a helper on the agent's model shares its limits,
         and four of them at once meet them first."""
-        retried = False
+        waited = 0
         while True:
             while not self.slots.acquire(timeout=.2):
                 self._check(worker.cancellation)
@@ -2700,7 +2708,7 @@ class DelegationLoop(AgentLoop):
                 generator = self._step(worker.model, messages, f"agent:{worker.id}:{worker.calls}", registry,
                                        worker.cancellation, worker=worker, completion=self.worker_completion(worker),
                                        searches_enabled=self.web_search is None, allow_tools=allow_tools,
-                                       retry_rate_limit=not retried, check_cooldown=not retried)
+                                       retry_rate_limit=True, check_cooldown=not waited)
                 try:
                     while True:
                         next(generator)
@@ -2715,10 +2723,10 @@ class DelegationLoop(AgentLoop):
                 self.slots.release()
             if cause is None:
                 return value
-            delay = None if retried else self._rate_limit_delay(getattr(cause, "retry_after", None))
+            delay = self._rate_limit_delay(getattr(cause, "retry_after", None), waited)
             if delay is None:
                 raise cause
-            retried = True
+            waited += max(delay, 1)
             logging.warning("Agent helper rate limited model=%s retry_in=%s", worker.model.model, delay)
             self._state(worker, "waiting")
             end = time.monotonic() + delay
@@ -3585,8 +3593,8 @@ class DelegationLoop(AgentLoop):
     def _answer_attempt(self, model, messages, index, steps, registry, *, rate_limit=True, **step_args):
         """One step of the chat model, tried again where that may help.
 
-        ``rate_limit`` (a step of a turn that holds work of its own): that
-        work is paid or under way, a 429 before any output is free
+        ``rate_limit`` (a step of a turn that holds work of its own, and the
+        first one of ``waits_from_start``): that work is paid or under way, a 429 before any output is free
         (_free_rate_limit), and providers do rate-limit. The step waits and
         asks again until the provider answers or RATE_LIMIT_WAIT_MAX_SECONDS
         of waiting are used up (_rate_limit_delay); it ends the turn at once
@@ -3695,7 +3703,8 @@ class DelegationLoop(AgentLoop):
         no further attempt. ``waited``: how long this step waited already.
         Without Retry-After each pause doubles what was waited so far, and the
         last one takes the rest of the turn's wait."""
-        longest = (RATE_LIMIT_WAIT_MAX_SECONDS if self.claimed else RATE_LIMIT_RETRY_MAX_SECONDS) - waited
+        longest = (RATE_LIMIT_WAIT_MAX_SECONDS if self.claimed or self.waits_from_start
+                   else RATE_LIMIT_RETRY_MAX_SECONDS) - waited
         if longest <= 0:
             return None
         if type(retry_after) in (int, float) and retry_after >= 0:
@@ -3806,13 +3815,15 @@ class DelegationLoop(AgentLoop):
         # the turn holds work of its own (a step it claimed) a free 429 does
         # too, and the turn waits out a provider's cooldown (_answer_attempt).
         # A message's first step fails at once instead: nothing is lost, and
-        # the user may rather take another model than wait.
+        # the user may rather take another model than wait (waits_from_start:
+        # unless they chose to, or are not there).
+        rate_limit = bool(self.claimed) or self.waits_from_start
         if not self.merged:
             return (yield from self._answer_attempt(model, self.messages, index, steps, registry=self.registry,
-                                                    rate_limit=False, **search))
+                                                    rate_limit=self.waits_from_start, **search))
         args = {**search, "answer_candidate": True, "answer_output": self._answer_output()}
         return (yield from self._answer_attempt(model, self.messages, index, steps, registry=self.registry,
-                                                rate_limit=bool(self.claimed), **args))
+                                                rate_limit=rate_limit, **args))
 
     def _closing_thoughts(self, step, thinking):
         """The step's thinking line once its stream is over, with what it

@@ -2542,8 +2542,9 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
   der Lease kann derselbe gespeicherte Zwischenstand ohne Modellaufruf geöffnet werden.
 - [ ] Nach einem Agent-Abbruch (z. B. „model is busy“) steht „Retry“ unter dem
   Fehler: Klick schickt dieselbe Frage im selben Chat erneut, ohne das
-  Eingabefeld anzufassen; die Sidebar zeigt weiter genau eine Zeile.
-  Bei „busy“ öffnet „Choose another model“ die Modellwahl.
+  Eingabefeld anzufassen; die Sidebar zeigt weiter genau eine Zeile, der Chat
+  auch nach dem Neuladen genau eine Frage. Bei „busy“ schickt „Send with
+  <Modell>“ sie mit dem genannten Modell, das danach im Modell-Chip steht.
 - [ ] Überlappende Modell-Icons oberhalb der Antwort zeigen die richtigen Anbieter,
   auch Kimi, GLM und Muse. Mehrere Aufrufe desselben Modells bleiben in Activity
   einzeln sichtbar. Denkfortschritt bleibt kurz und als Zusammenfassung/Auszug

@@ -951,40 +951,36 @@
     // under a checked answer, which failureNote treats as settled: the
     // reader must know to free space and recover it.
     if (BOOKMARK_FAILURES.has(code)) return { text: failure.error || failure.message || '' };
-    const note = App.agentReview?.failureNote?.(failure, review, text);
-    const unreachable = code === 'provider_unavailable' && retry ? unreachableNotice(model, note) : null;
-    if (unreachable) return unreachable;
+    const answered = Boolean(String(text || '').trim());
+    const note = (answered || code !== 'provider_rate_limited' && code !== 'provider_unavailable'
+      ? App.agentReview?.failureNote?.(failure, review, text) : null) ?? providerNotice(code, model);
     // Any other stop (provider busy, timeout, lost connection) can be sent
     // again as it was; a busy model can also be swapped first. A refusal of
     // the request itself (agent_provider_limits) would fail again unchanged.
     const repeats = ['conversation_too_long', 'file_unavailable', 'provider_rejected', 'model_declined'].includes(code);
     const actions = retry && !repeats ? [['retry', 'Retry']] : [];
-    // A refused request names the way out itself: another chat model.
-    if (['provider_rate_limited', 'provider_unavailable', 'provider_rejected', 'model_declined'].includes(code)) actions.push(['choose-model', 'Choose another model']);
+    // It failed at the model's provider: the other way is another model. The
+    // click on its name is the user's pick as in the picker: the chip shows it
+    // and later messages keep it. Nothing switches without that click.
+    if (['provider_rate_limited', 'provider_unavailable', 'provider_error', 'provider_timeout', 'provider_rejected', 'model_declined'].includes(code)) {
+      const other = retry ? replacementModel(model) : null;
+      actions.push(other ? [`send-with:${other.id}`, `Send with ${other.label}`] : ['choose-model', 'Choose another model']);
+    }
     return { text: note ?? (failure?.error || failure?.message || ''), actions };
   }
-  // The chat model is not reachable at its provider (provider_unavailable:
-  // no endpoint left, after the server's own retry on another one where the
-  // model has it). Sent again unchanged, it fails at once; another model is
-  // the way out. The notice names both models, and the click is the user's
-  // pick as in the picker: the chip shows it and later messages keep it.
-  // The app never switches the model without that click.
+  // Also read days later in the reopened chat: what happened, no "now".
+  function providerNotice(code, failedId) {
+    if (code !== 'provider_rate_limited' && code !== 'provider_unavailable') return null;
+    const label = modelLabel(failedId) || modelLabel(catalog?.models[0]?.id) || App.t('The model');
+    return App.t(code === 'provider_rate_limited' ? '{label} couldn’t answer because its provider was busy.'
+      : '{label} couldn’t answer because its provider wasn’t reachable.', { label });
+  }
   function replacementModel(failedId) {
     if (!catalog || catalogStatus !== 'ready' || !canUse()) return null;
     const failed = canonicalId(failedId) || catalog.models[0]?.id;
     return [catalog.default_model_id, catalog.fallback_model_id]
       .map(id => catalog.models.find(item => item.id === id))
       .find(item => selectable(item) && item.id !== failed) || null;
-  }
-  function unreachableNotice(failedId, note) {
-    const other = replacementModel(failedId);
-    if (!other) return null;
-    const failedLabel = modelLabel(failedId) || modelLabel(catalog.models[0]?.id);
-    const text = failedLabel
-      ? `${failedLabel} isn’t reachable at its provider right now. You can send your message with ${other.label} instead.`
-      : `This model isn’t reachable at its provider right now. You can send your message with ${other.label} instead.`;
-    return { text: note ?? text,
-      actions: [[`send-with:${other.id}`, `Send with ${other.label}`], ['choose-model', 'Choose another model']] };
   }
   function sendWith(id) {
     const model = modelOf(id);
@@ -1798,6 +1794,7 @@
         fileIds: context.metadata.fileIds || [], attachmentMeta: context.attachmentMeta || [],
         googleSelection: context.config.googleSelection || null, googleDataConsent: context.config.googleDataConsent === true,
         projectId: context.config.projectId || null, mcpServers: context.config.mcpServers,
+        replaces: context.metadata.requestSent && context.metadata.agentTurnId || context.metadata.replaces || "",
       } });
     }
     // A saved failed turn (reopened chat, or a run that ended with a saved
@@ -1810,7 +1807,8 @@
     return send(null, { retry: {
       question: basis.question, basis, chatId: basis.chatId, bookmarkId: basis.bookmarkId,
       fileIds: turn.agent_settings?.file_ids || [], attachmentMeta: turn.attachments || [],
-      googleSelection: null, googleDataConsent: App.agentGoogle?.consent?.() === true,
+      googleSelection: turn.agent_settings?.google_selection || null, googleDataConsent: App.agentGoogle?.consent?.() === true,
+      replaces: basis.turnId,
     } });
   }
   // The chat's next message, in the reader's words: what the answer they took
@@ -4539,6 +4537,18 @@
       syncComposer();
       return;
     }
+    // The failed message this one asks again has nothing to keep
+    // (chat_store.replaceable): the new one stands in its place, here and in
+    // the saved chat, whether it comes from the button or was typed again.
+    const failed = basis?.currentTurn;
+    const inPlace = !own && failed?.replaceable === true && question === String(basis.question || "").trim()
+      && (retry || !(failed.attachments || []).length);
+    const replaces = own ? "" : inPlace ? basis.turnId : retry?.replaces || "";
+    if (inPlace) {
+      const history = basis.historyTurns || [], last = history.at(-1) || null;
+      basis = { ...basis, currentTurn: last, turnId: last?.turn_id || last?.id || "", question: last?.question || "",
+        consensus: last?.consensus || "", historyTurns: history.slice(0, -1) };
+    }
     if (fits) {
       replaceTurn(basis.chatId, App.connectSeveral.taken(basis.currentTurn, fits));
       basis = { ...basis, currentTurn: App.connectSeveral.taken(basis.currentTurn, fits) };
@@ -4591,7 +4601,7 @@
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
           metadata: { unsent: true, draftQuestion: draft, quotedContext: retry ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
-            ...(retry ? { fileIds: retry.fileIds } : {}), ...(undecided ? { undecided } : {}), ...(waited ? { sends: waited.notes } : {}),
+            ...(retry ? { fileIds: retry.fileIds } : {}), ...(replaces ? { replaces } : {}), ...(undecided ? { undecided } : {}), ...(waited ? { sends: waited.notes } : {}),
             ...(temporaryToken ? { temporaryToken } : {}),
             agentActivity: [], agentSettings: { ...settings, label: own?.label || modelLabel(settings.model_id) } },
           usage: { status: "simulation", key: null },
@@ -4696,6 +4706,7 @@
         timezone: deviceTimezone(),
         // Which answer goes on: a second page may have clicked before.
         ...(retry?.resume && planRun(context) ? { resume: true, turn: retry.basis?.turnId } : {}),
+        ...(replaces ? { replaces } : {}),
         ...(context.config.projectId ? { project_id: context.config.projectId } : {}),
         ...(context.config.planProject ? { project: context.config.planProject } : {}),
         ...(context.config.ownCopy ? { own_copy: true } : {}),

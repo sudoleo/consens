@@ -5523,6 +5523,13 @@ Watch noch auf genau diesen Lauf wartet. Gab es noch keinen Turn, kommt der
 Lauf wie bei einem belegten Chat bald noch einmal (`_retry_soon`). Ein Prozess,
 der herunterfährt, nimmt keine fälligen Läufe mehr an.
 
+Ist der Anbieter des Modells ausgelastet oder nicht erreichbar, wartet ein Lauf
+schon im ersten Schritt bis zu 60 s. Kommt er trotzdem ohne Text und ohne Arbeit
+zu nichts, ist das kein gescheiterter Lauf: Er kommt alle zehn Minuten wieder,
+bis zwei Stunden nach seiner Zeit (`_again`, `LATE_AFTER`), und nimmt im Chat
+den Platz des vorigen Versuchs ein (`retry_turn` → `replaces`). Nur diese beiden
+Gründe (`_PASSING`) zählen dafür, denn sie haben nichts gekostet.
+
 ### Watch-Seite, Pille, Nachrichten (seit dem Abend von 2026-11-03)
 
 Die Consensus-Watches von vorher sind archiviert (`LIMITS
@@ -5854,15 +5861,19 @@ Enthält das Fehlerereignis bereits einen gespeicherten Turn samt Bookmark,
 Unter jedem Abbruch nach dem Absenden (Provider busy, Timeout, verlorene
 Verbindung, gespeicherter Fehl-Turn) steht „Retry“: Es schickt dieselbe Frage
 mit denselben Dateien als neuen Turn in denselben Chat und denselben Bookmark,
-mit neuer Request-Identität und dem *jetzt* gewählten Modell. Bei
-`provider_rate_limited`/`provider_unavailable` steht daneben „Choose another
-model“. Bei `provider_unavailable` hat das Modell beim Anbieter keinen Endpunkt
-mehr (der Server hat einen anderen schon versucht, wo es einen gibt): Dieselbe
-Nachricht scheitert sofort wieder. Statt „Retry“ nennt der Hinweis dann das
-Modell und bietet „Send with <Modell>“ an, das Startmodell oder, wenn das
-selbst ausgefallen ist, Gemini 3.5 Flash-Lite (`fallback_model_id`). Der Klick
-wählt das Modell wie der Picker und schickt die Nachricht neu; still gewechselt
-wird nie. Budget-Absagen behalten ihre eigenen Aktionen; ein vor dem Start
+mit neuer Request-Identität und dem *jetzt* gewählten Modell. Liegt es am
+Anbieter, steht daneben „Send with <Modell>“: das Startmodell oder, wenn das
+selbst ausgefallen ist, Gemini 3.5 Flash-Lite (`fallback_model_id`), sonst
+„Choose another model“. Der Klick wählt das Modell wie der Picker und schickt
+die Nachricht neu; still gewechselt wird nie. Wo dieselbe Nachricht beim selben
+Modell wieder scheitern muss (`provider_rejected`, `model_declined`), fehlt
+„Retry“. Ein ausgelasteter oder nicht erreichbarer Anbieter lehnt eine Nachricht
+nie vor dem Start ab: Sie steht im Chat, mit genau diesen Knöpfen.
+
+Hat der gescheiterte Turn nichts, was bleiben müsste (kein Text, keine Arbeit,
+kein Bild), tritt der neue an seine Stelle (`replaces`, `chat_store.
+create_turn`): Im Chat und im Verlauf des Modells steht die Frage einmal, auch
+wenn der Nutzer sie selbst noch einmal abschickt. Budget-Absagen behalten ihre eigenen Aktionen; ein vor dem Start
 abgelehnter Text kommt wie bisher ins Eingabefeld zurück (kein Retry).
 
 **Ein Lauf hängt nicht an der Verbindung (seit 2026-10-08).** Der Server
@@ -7378,8 +7389,11 @@ nahm nur 0–3 an. Seitdem:
   zum harten Stopp genug Zeit bleibt. Ohne Retry-After fragt er in wachsenden
   Abständen erneut (3, 6, 18, 33 s, `_rate_limit_delay`): In Prod traf ein
   einziger Versuch nach 3 s dreimal von drei Malen dieselbe Grenze, einer nach
-  60 s nicht. Der Verlauf zeigt dafür eine Zeile. Der erste Schritt einer Nachricht scheitert weiter sofort: Es ist
-  nichts verloren, und der Nutzer nimmt vielleicht lieber ein anderes Modell.
+  60 s nicht. Der Verlauf zeigt dafür eine Zeile. Helfer warten genauso. Der
+  erste Schritt einer Nachricht scheitert sofort: Es ist nichts verloren, und
+  der Nutzer nimmt vielleicht lieber ein anderes Modell. Wer danach „Retry“
+  wählt, hat sich für das Modell entschieden; dieser Lauf wartet dann auch im
+  ersten Schritt, ebenso ein Watch-Lauf (`waits_from_start`).
 - *Der Abschluss des Laufs wird wiederholt* (seit 2026-11-10,
   `_finish_run`, `RUN_END_ATTEMPTS`): `finish_run` hatte einen Versuch. Fiel
   er in einen kurzen Firestore-Ausfall, blieb der Turn bis zum Ablauf des

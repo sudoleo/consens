@@ -301,7 +301,8 @@ def side_view(store, uid, chat_id):
         return None
     # The panel loads one page. It must include the current run to resume it.
     newest = ref.collection("turns").order_by("position", direction=firestore.Query.DESCENDING)
-    turns = [turn_detail(row.id, row.to_dict(), {}) for row in newest.limit(TURN_PAGE_SIZE_MAX).stream()]
+    turns = [turn_detail(row.id, row.to_dict(), {}) for row in newest.limit(TURN_PAGE_SIZE_MAX).stream()
+             if not (row.to_dict() or {}).get("replaced_by")]
     return {"chat_id": side, "turns": turns[::-1]}
 
 
