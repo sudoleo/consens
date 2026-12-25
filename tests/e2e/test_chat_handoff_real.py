@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
-from test_chat_seam_real import PICK, READY, SLOW, attach, off, on, page, pick, saved, settled, shown_id, world  # noqa: F401
+from test_chat_seam_real import PICK, READY, SLOW, attach, off, on, page, pick, saved, settled as at_rest, shown_id, world  # noqa: F401
 from test_connect_checks_real import ask
 
 SHOTS = os.environ.get("HANDOFF_SHOTS", "")
@@ -24,6 +24,14 @@ QUESTIONS = "#threadHistory .thread-history-question"
 def snap(page, name):
     if SHOTS:
         page.screenshot(path=str(Path(SHOTS) / f"{name}.png"))
+
+
+def settled(page):
+    """A message that changes sides begins a moment after its click, with the last answer still on the page; and
+    the same words sent again right after a failure count as the second click of a double click (claimStartAction)."""
+    at_rest(page)
+    page.wait_for_timeout(500)
+    at_rest(page)
 
 
 def begin(page, own, *questions):

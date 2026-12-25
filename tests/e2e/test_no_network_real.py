@@ -122,7 +122,9 @@ def test_it_outlives_a_reload_and_goes_out_from_one_of_two_tabs(page, own):
     for tab in (page, other):
         tab.evaluate("id => window.openBookmark(id)", chat)
         expect(tab.locator("#threadAsk")).to_contain_text("Two", timeout=20000)
-        settled(tab)
+        # The other tab may show the answer as the saved chat, without a run of its own.
+        tab.wait_for_function("() => { const run = App.runRegistry.visible(); return !(run && App.runRegistry.isExecuting(run.runId)); }", timeout=30000)
+        expect(tab.locator("#agentAnswerBody")).to_contain_text("Hello from")
         assert asked(tab) == ["One", "Two"]
         expect(tab.locator(ROW)).to_have_count(0)
     names = {body["client_request_id"] for body in sent if body.get("client_request_id")}

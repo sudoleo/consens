@@ -85,7 +85,7 @@ test("a failed check becomes an ordinary message with what it said, and a green 
 });
 
 test("after three tries it stops and says so", { skip }, async (t) => {
-  const one = await setup(t, { fixer: { settle: 700 } });
+  const one = await setup(t, { fixer: { settle: 60_000 } });
   await one.turn();
   for (let count = 1; count <= 3; count += 1) {
     one.push(`Try ${count}`);
@@ -103,7 +103,7 @@ test("after three tries it stops and says so", { skip }, async (t) => {
 });
 
 test("the same checks on the same commit are not tried again, others are", { skip }, async (t) => {
-  const one = await setup(t, { fixer: { settle: 700 } });
+  const one = await setup(t, { fixer: { settle: 3000 } });
   await one.turn();
   one.says({ test: "red" });
   await until(async () => (await one.shown()).tries === 1 && !(await one.shown()).running);
