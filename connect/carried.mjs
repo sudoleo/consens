@@ -70,7 +70,8 @@ export function readCarried(body) {
   const read = turns.map((turn) => readTurn(turn, now));
   if (read.includes(null) || new Set(read.map(({ id }) => id)).size !== read.length) return null;
   // Where the conversation went on: the page says so there, with the way back.
-  Object.assign(read.at(-1), { carried: { chat: from.chat, entry: from.entry } });
+  // `more`: not all of it fitted, the beginning stands only there.
+  Object.assign(read.at(-1), { carried: { chat: from.chat, entry: from.entry, ...(from.more === true ? { more: true } : {}) } });
   return { request, chat, after, turns: read, title: deriveTitle(typeof body.title === "string" ? body.title : ""), temporary: body.temporary === true };
 }
 

@@ -613,6 +613,9 @@ def turn_detail(turn_id: object, data: object, model_answers: dict[str, dict]) -
             result["agent_wait_seconds"] = round(waited, 1)
         if source.get("made_images"):
             result["made_images"] = source["made_images"]
+        # Up to here the conversation took place somewhere else (carried_chats.py).
+        if isinstance(source.get("carried"), dict):
+            result["carried"] = source["carried"]
     if "consensus" in source:
         if source.get("execution_mode") != "agent":
             result["consensus"] = _bounded_text(
@@ -669,8 +672,10 @@ class ChatStore:
 
     def create_chat(self, uid: str, *, title: str = "", execution_mode: str = "consensus",
                     temporary: bool = False, side_of: str | None = None,
-                    mcp_servers: Sequence[str] | None = ()) -> dict:
-        """``side_of``: the chat a temporary one is asked beside (chat_branches.py)."""
+                    mcp_servers: Sequence[str] | None = (), chat_id: str | None = None) -> dict:
+        """``side_of``: the chat a temporary one is asked beside
+        (chat_branches.py). ``chat_id``: made from the request
+        (carried_chats.py), otherwise a random one."""
         if execution_mode not in {"consensus", "agent"}:
             raise ValueError("Invalid execution mode")
         if temporary and execution_mode != "agent":
@@ -678,7 +683,7 @@ class ChatStore:
         title = normalize_title(title)
         if not _counted(self.db, uid):
             self._ensure_chat_counter(uid, fence_writes=True)
-        chat_id = secrets.token_hex(16)
+        chat_id = chat_id or secrets.token_hex(16)
         ref = self._chats_ref(uid).document(chat_id)
         counter_ref = self._chat_counter_ref(uid)
         document = {

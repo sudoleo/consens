@@ -14,7 +14,8 @@ const turns = async (server, chat) => (await server.ask("GET", `/bookmarks/${cha
 test("the new chat shows what was said and its first question brings it along", async (t) => {
   const { server, app, drivers } = await computer(t);
   const file = id("c"), made = id("d");
-  const given = body([said("a", { attachments: [{ id: file, name: "plan.txt", mime: "text/plain", size: 8 }], sources: [{ url: "https://example.org/a", title: "A" }, { url: "javascript:alert(1)" }] }), said("b", { status: "failed" })]);
+  const { from } = body([]);
+  const given = body([said("a", { attachments: [{ id: file, name: "plan.txt", mime: "text/plain", size: 8 }], sources: [{ url: "https://example.org/a", title: "A" }, { url: "javascript:alert(1)" }] }), said("b", { status: "failed" })], { from: { ...from, more: true } });
   const { status, json } = await carry(server, given);
   assert.deepEqual([status, json.bookmark_meta.title, json.bookmark_meta.query, json.temporary], [201, "Trip", "question b", false]);
   assert.equal((await carry(server, given)).json.chat_id, json.chat_id, "asked twice it is one chat");
@@ -25,7 +26,7 @@ test("the new chat shows what was said and its first question brings it along", 
 
   const [first, last] = await turns(server, chat);
   assert.deepEqual([first.id, first.consensus, first.agent_settings.label, first.sources, first.carried], [id("a"), "answer a", "Haiku", [{ url: "https://example.org/a", title: "A" }], undefined]);
-  assert.deepEqual([last.status, last.carried], ["failed", { chat: id("9"), entry: "b_agent_1" }]);
+  assert.deepEqual([last.status, last.carried], ["failed", { chat: id("9"), entry: "b_agent_1", more: true }]);
 
   await server.ask("POST", "/agent", question(chat, "go on"));
   const { text, session } = drivers.claude.log.at(-1);
