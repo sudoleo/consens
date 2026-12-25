@@ -8,6 +8,7 @@ import path from "node:path";
 
 import { plainText } from "./proof.mjs";
 import { textOf } from "./difference.mjs";
+import { REMOVED, withoutSecrets } from "./secrets.mjs";
 import { readPlain } from "./workspace.mjs";
 
 /** The chats last used there, and of each the last answers: what is older was committed long ago. */
@@ -84,7 +85,7 @@ export class Objections {
     const lines = (name) => {
       if (!texts.has(name)) {
         const plain = readPlain(folder, name.split("/").join(path.sep), FILE_BYTES);
-        texts.set(name, plain?.bytes ? (textOf(plain.bytes) || "").split("\n").map(same) : []);
+        texts.set(name, plain?.bytes ? (textOf(plain.bytes) || "").split("\n") : []);
       }
       return texts.get(name);
     };
@@ -97,7 +98,8 @@ export class Objections {
           if (file && !names.has(inside(within, file))) continue;
           let now = line;
           if (code) {
-            const wanted = same(code), all = lines(file);
+            // A reviewer reads a line without the key in it, and copies it so.
+            const wanted = same(code), all = lines(file).map((one) => same(code.includes(REMOVED) ? withoutSecrets(one) : one));
             const near = all.flatMap((text, number) => (text === wanted ? [number + 1] : [])).sort((a, b) => Math.abs(a - (line || 0)) - Math.abs(b - (line || 0)))[0];
             // The line is not there any more, or the one that was missing is back.
             if (Boolean(near) === Boolean(before)) continue;

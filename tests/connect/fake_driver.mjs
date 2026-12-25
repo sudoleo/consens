@@ -170,7 +170,7 @@ export class FakeSession {
       if (this.stopping) return failed("cancelled");
       await sleep(this.options.pace ?? 200);
       if (given?.changes) return { k: "done", session: this.id, model: this.options.model, text: JSON.stringify({ marks: this.options.whole(given) }) };
-      return { k: "done", session: this.id, model: this.options.model, text: wants("garbled") ? "I like it." : JSON.stringify({ marks: wants("clean") ? [] : [...FAKE_MARKS, ...(wants("misstep") ? [{ entry: 1, kind: "wrong", note: "Nobody asked for that." }, { entry: 99, kind: "doubtful", note: "There is no such step." }] : [])] }) };
+      return { k: "done", session: this.id, model: this.options.model, text: wants("garbled") ? "I like it." : JSON.stringify({ marks: wants("clean") ? [] : [...this.options.found(), ...(wants("misstep") ? [{ entry: 1, kind: "wrong", note: "Nobody asked for that." }, { entry: 99, kind: "doubtful", note: "There is no such step." }] : [])] }) };
     }
     this.asks = (this.asks || 0) + 1;
     if (wants("overfull") && (this.options.session || this.asks > 1 || wants("always"))) {
@@ -381,7 +381,7 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name), whole: (read) => this.whole(read) }, this.log); }
+  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name), whole: (read) => this.whole(read), found: () => this.finds }, this.log); }
 
   async login(progress) {
     progress("signing_in");
@@ -390,6 +390,9 @@ export class FakeDriver {
   }
 
   async logout() { this.signedIn = false; }
+
+  /** What it finds in an answer. */
+  finds = FAKE_MARKS;
 
   /** What it finds in a whole branch (connect/whole.mjs). */
   whole() { return []; }

@@ -34,7 +34,7 @@ const MOST_REPOSITORIES = 12;
 /** New files are counted by reading them, which nobody waits minutes for. */
 const MOST_COUNTED = 200;
 const FILE_BYTES = 1024 * 1024;
-const TITLE_CHARS = 160;
+export const COMMIT_CHARS = 160;
 /** What `diff` compares with where nothing was ever committed. */
 const NOTHING = { sha1: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", sha256: "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321" };
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -319,7 +319,7 @@ export class Repository {
       return {
         branch: plainText(branch, 200), commit: commit.slice(0, 12), into: main?.name && (main.name !== branch || main.remote) ? main.name : "", main: Boolean(main && main.name === branch),
         ahead, behind, unpushed: pushed && commit ? (await between(pushed, commit))[1] : null, remote: Boolean(remote),
-        commits: commits.map((line) => ({ id: line.slice(0, line.indexOf(" ")), title: plainText(line.slice(line.indexOf(" ") + 1), TITLE_CHARS) })),
+        commits: commits.map((line) => ({ id: line.slice(0, line.indexOf(" ")), title: plainText(line.slice(line.indexOf(" ") + 1), COMMIT_CHARS) })),
         open: open.size, names: new Set(files.keys()), total: order.length, sum: order.reduce(([a, b], [, { added, removed }]) => [a + added, b + removed], [0, 0]),
         files: order.slice(0, MOST_FILES).map(([name, { lines = false, ...file }]) => ({ path: name, ...file, lines: lines && ![name, file.from || ""].some(keptBack) && Boolean(file.added || file.removed), seen: seen(folder, name, from), ...(open.has(name) ? { open: true } : {}), ...(open.get(name) === "u" ? { clash: true } : {}) })),
       };

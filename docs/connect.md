@@ -1216,7 +1216,8 @@ Programm ohne Rechte, denselben Marken und derselben [Stelle vor jeder Anfrage](
   Antworten, die sie änderten, dazu was diese gefragt wurden und sagten, und die Titel der Commits.
   Höchstens 200.000 Zeichen Änderungen, je Datei 40.000. Zuerst kommt, was mehrere Antworten
   anfassten, zuletzt, was ein Programm schrieb (`package-lock.json`, `dist/`). Schlüssel nimmt
-  `secrets.mjs` heraus.
+  `secrets.mjs` heraus, unmittelbar vor dem Absenden aus jedem Text darin, auch aus Titeln, Namen von
+  Branches und Dateien. Eine Marke nennt die Datei über ihre Nummer und steht deshalb am echten Namen.
 - **Was er nicht las, steht da:** `left` nennt jede Datei mit dem Grund (`room`, `large`, `no_text`,
   `keys`), `part` die gekürzten. Der Prüfer erfährt es auch.
 - **Das Ergebnis** liegt beim Chat des Klicks (`whole.json`) und geht mit ihm. Es gilt für den Branch
@@ -1904,11 +1905,18 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
   - In freiem Text (Titel, Befehle, Ausgaben, Gedanken) endet eine Adresse an Leerzeichen,
     `"`, `<`, `>` und Backtick; `?name=wert` dahinter zählt trotzdem.
   - Nicht erkannt wird ein Geheimnis, das allein im Pfad steht (`/teilen/<Kennung>`) oder
-    unauffällig heißt. Frage, Antwort und früheres Gespräch gehen wörtlich hinaus.
+    unauffällig heißt.
   - Dasselbe gilt für das, was ein Prüfer schreibt, bevor es zur KI, ins Protokoll oder auf die
     Seite kommt: Quelle, Anmerkung, Grund eines Halts und ein Zitat, das nicht in der Antwort
     steht (`marks.mjs readMarks`, `placeMarks`, `rounds.mjs`; für das Ergebnis von consens
     `foreign_review.mjs`). Gesucht wird ein Zitat vorher so, wie der Prüfer es schrieb.
+- **Schlüssel und Passwörter** nimmt der Rechner aus allem heraus, was ein Prüfer liest, auch aus
+  Frage, Antwort, früherem Gespräch und Dateinamen, beim eigenen Abo wie bei consens
+  (`review.mjs reviewMaterial`, `secrets.mjs cleaned`). Der Prüfer liest dort `[removed]`.
+  - Seine Zitate sucht das Programm auch in der Antwort, wie er sie las, und setzt die Marke an die
+    Stelle der echten (`marks.mjs asRead`, für consens `sentencesNamed`). `answer_hash` ist immer
+    der des echten Textes; von consens kommt der des gelesenen zurück.
+  - Nur wer die Antwort schrieb, bekommt sie beim Verbessern wörtlich: Seine Sätze ersetzen die alten.
 - Eine Prüfung nimmt keiner Antwort den Platz und wartet auf keinen. Endet eine Antwort,
   beginnt zuerst, wer ansteht, dann ihre Prüfung. Laufen schon so viele Prüfungen, wie der
   Rechner Antworten fasst, bleibt sie ungeprüft. Ab der dritten Antwort zählt freier

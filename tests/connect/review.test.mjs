@@ -7,7 +7,8 @@ import test from "node:test";
 import { claudeReviewArgs, claudeReviewSettings, codexConfig } from "../../connect/policy.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
-import { alongInstructions, reviewInstructions, reviewRequest } from "../../connect/review.mjs";
+import { hashOf } from "../../connect/frames.mjs";
+import { alongInstructions, reviewInstructions, reviewMaterial, reviewRequest } from "../../connect/review.mjs";
 import { FakeServer, computer, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const CLAUDE = "plan:claude:opus";
@@ -86,6 +87,44 @@ test("the reviewer gets the conversation as data and an empty folder that is gon
   // The next question to that plan knows nothing of the review.
   await server.ask("POST", "/agent", question(chat, "go on", { model_id: CHATGPT }));
   assert.ok(!drivers.chatgpt.log.at(-1).text.includes("no such plan"));
+});
+
+const KEY = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz012345";
+/** An answer of the chat that says something else than the fake plan wrote. */
+function reworded(app, chat, turn, text) {
+  app.store.saveTurn({ ...app.store.findTurn(chat, turn.id), assistant_response: text });
+  return text;
+}
+
+test("a reviewer gets no key, wherever in the chat it stands, and its quotes are found all the same", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const { chat, address, turn } = await answered(server, `hi ${KEY}`);
+  const text = reworded(app, chat, turn, `The first part is fine as it is.\n\nPut ${KEY} into the settings and start again.\n\nThe last part is fine as well.`);
+  drivers.chatgpt.finds = [{ quote: "Put [removed] into the settings and start again.", kind: "doubtful", note: "Not there." }];
+  const { review } = last(await server.ask("POST", address, click())).data;
+  const { question: asked, answer } = JSON.parse(drivers.chatgpt.log[0].text);
+  assert.deepEqual([asked, answer], ["hi [removed]", text.replace(KEY, "[removed]")]);
+  assert.match(drivers.chatgpt.log[0].instructions, /\[removed\] stands for a key or a password/);
+  assert.deepEqual([review.audit.claims.map(({ sentence_id: id }) => id), review.audit.unplaced], [[2], []]);
+  assert.equal(app.store.findTurn(chat, turn.id).assistant_response, text, "the answer itself keeps what it says");
+  const material = reviewMaterial({ question: "q", assistant_response: "a", agent_activity: [], attachments: [{ name: `${KEY}.txt` }] }, [{ question: `old ${KEY}`, assistant_response: `said ${KEY}` }]);
+  assert.deepEqual([material.earlier, material.files], [[{ question: "old [removed]", answer: "said [removed]" }], ["[removed].txt"]]);
+});
+
+test("the models of consens get no key either, and what they found stands at the sentences of the answer itself", async (t) => {
+  const { server, app } = await computer(t);
+  const { chat, address, turn } = await answered(server);
+  reworded(app, chat, turn, `-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n\nPut ${KEY} into the settings and start again.\n\nThe last part is fine as well.`);
+  const { request, review: begun } = (await server.ask("PATCH", address, { request_id: "c1" })).json;
+  const sent = "[removed]\n\nPut [removed] into the settings and start again.\n\nThe last part is fine as well.";
+  assert.equal(request.answer, sent);
+  const claim = (anchor, id) => ({ anchor, kind: "doubtful", sentence_id: id, anchor_occurrence: 0, dissent: [{ model: "Gemini", kind: "doubtful", note: "Hm.", mark: id, target: anchor }] });
+  const given = found(hashOf(sent));
+  given.audit.claims = [claim("Put [removed] into the settings and start again.", 1), claim("The last part is fine as well.", 2), claim("Of another answer altogether.", 3)];
+  const { review } = (await server.ask("PATCH", address, { request_id: "c1", review: given })).json;
+  assert.deepEqual([review.status, review.answer_hash], ["partial", begun.answer_hash]);
+  assert.deepEqual(review.audit.claims.map((one) => [one.anchor, one.sentence_id]), [[`Put ${KEY} into the settings and start again.`, 3], ["The last part is fine as well.", 4]]);
+  assert.deepEqual(review.audit.unplaced.map(({ note, quote }) => [note, quote]), [["Hm.", "Of another answer altogether."]]);
 });
 
 test("a long conversation is cut, never the question or the answer", () => {
