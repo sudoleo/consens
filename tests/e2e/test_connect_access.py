@@ -1220,6 +1220,10 @@ def test_claude_code_can_be_put_there_from_here(browser, phase4_server, view):
         assert not [call for call in station.calls if call[1].endswith("/install")], "nothing before the click"
         press.click()
         expect(page.locator("#approveDialog .approve-code")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
+        # On a phone the notice never lies across the sheet's upper edge, on its way in or out either.
+        page.evaluate("""() => { window.__across = []; (function look() { requestAnimationFrame(look);
+          const toast = document.querySelector('#connectDialog .toast')?.getBoundingClientRect(), top = document.getElementById('connectDialog').firstElementChild.getBoundingClientRect().top;
+          if (toast && innerWidth < 700 && top - toast.height >= 68 && toast.top < top && toast.bottom > top) window.__across.push([toast.bottom, top]); })(); }""")
         station.known = "allowed"
         expect(dialog).to_contain_text("Wird eingerichtet", timeout=8000)
         assert "POST /providers/claude/install" in station.signed
@@ -1232,6 +1236,7 @@ def test_claude_code_can_be_put_there_from_here(browser, phase4_server, view):
         expect(dialog).to_contain_text("Anthropic ist gerade nicht erreichbar", timeout=8000)
         expect(dialog.get_by_role("link", name="So geht’s")).to_have_attribute("href", re.compile("^https://code\\.claude\\.com/docs/"))
         picture(page, "32-claude-klappt-nicht", view)
+        assert page.evaluate("() => window.__across") == []
         press.click()
         expect(dialog).to_contain_text("Wird eingerichtet")
         claude(state="signed_out", detail="signed_out")

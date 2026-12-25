@@ -98,10 +98,104 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
     leave() { window.dispatchEvent(new window.Event("pagehide")); return window.sessionStorage.getItem(STORE); },
     drafts: () => Object.fromEntries(JSON.parse(window.sessionStorage.getItem(STORE) || "null")?.drafts || []),
     settle: () => new Promise(resolve => setTimeout(resolve, 20)),
-    // Two sends this close together are one gesture (run-registry.js claimStartAction).
-    apart: () => new Promise(resolve => setTimeout(resolve, 460)),
   };
 }
+
+describe("two sends in the same moment", () => {
+  // The clock stands: everything here falls into the window of a double click.
+  async function still(options) {
+    const app = await boot(options);
+    const now = app.window.Date.now();
+    app.window.Date.now = () => now;
+    const asked = () => app.runs.map(run => [run.body.chat_id, run.body.question]);
+    const send = async () => { app.window.sendQuestion(); await app.settle(); };
+    return { ...app, asked, send };
+  }
+
+  it("send two different messages, in two chats or one after the other in the same", async () => {
+    const app = await still();
+    app.show("alpha");
+    app.type("For alpha");
+    await app.send();
+    app.show("beta");
+    app.type("For beta");
+    await app.send();
+    expect(app.asked()).toEqual([[CHAT.alpha, "For alpha"], [CHAT.beta, "For beta"]]);
+
+    app.runs[1].resolve({ ok: false, status: 400, data: { detail: "No." } });
+    await app.settle();
+    app.type("Second");
+    await app.send();
+    expect(app.asked().slice(2)).toEqual([[CHAT.beta, "Second"]]);
+    expect(app.input.value).toBe("");
+  });
+
+  it("send files without words when they are not the same files", async () => {
+    const app = await still();
+    app.show("alpha");
+    app.attach();
+    await app.send();
+    app.show("beta");
+    app.attach({ ...FILE, name: "other.txt" });
+    await app.send();
+    expect(app.registry.list().map(run => run.attachmentMeta.map(file => file.name))).toEqual([["plan.txt"], ["other.txt"]]);
+  });
+
+  it("never stop the answer the words just went to", async () => {
+    const app = await still();
+    app.show("alpha");
+    app.type("First");
+    await app.send();
+    const { Date: clock } = app.window;
+    const later = clock.now() + 60_000;
+    clock.now = () => later;
+    app.type("And the other table?");
+    app.window.sendQuestion();
+    app.window.sendQuestion();
+    await app.settle();
+    expect(app.input.value).toBe("");
+    expect(app.registry.visible().status).toBe("running");
+    // A click of its own does.
+    clock.now = () => later + 1000;
+    await app.send();
+    expect(app.registry.list()[0].status).toBe("canceled");
+  });
+
+  it.each(["agent", "compare"])("send the same message once (%s)", async mode => {
+    const app = await still({ mode });
+    if (mode === "agent") app.show("alpha");
+    app.type("Once");
+    app.window.sendQuestion();
+    app.window.sendQuestion();
+    await app.settle();
+    expect(app.registry.list()).toHaveLength(1);
+
+    // Refused at once, its words are back in the field under the second click.
+    const sent = app.runs.length;
+    app.runs.forEach(run => run.resolve({ ok: false, status: 400, data: { detail: "No." } }));
+    await app.settle();
+    expect(app.window.isRunActive()).toBe(false);
+    app.type("Once");
+    await app.send();
+    app.type("");
+    await app.send();
+    expect(app.runs).toHaveLength(sent);
+    expect(app.registry.list()).toHaveLength(1);
+  });
+
+  it("let a waiting message go out by itself, also with the same words", async () => {
+    const app = await still();
+    app.show("alpha");
+    app.type("Go on");
+    await app.send();
+    app.runs[0].resolve({ ok: false, status: 400, data: { detail: "No." } });
+    await app.settle();
+    app.type("Go on");
+    app.window.sendQuestion({ unasked: true });
+    await app.settle();
+    expect(app.asked()).toEqual([[CHAT.alpha, "Go on"], [CHAT.alpha, "Go on"]]);
+  });
+});
 
 describe("a message sent while the chosen chat still loads", () => {
   it.each(["agent", "compare"])("waits for that chat and goes out once it is there (%s)", async mode => {
@@ -133,7 +227,6 @@ describe("a message sent while the chosen chat still loads", () => {
     await vi.waitFor(() => expect(app.runs).toHaveLength(1));
     expect(app.window.isRunActive()).toBe(true);
 
-    await app.apart();
     app.registry.beginOpening("beta");
     app.type("For beta");
     // Enter (app-init.js) and the button both read these.
@@ -266,7 +359,6 @@ describe("the draft of a chat", () => {
     app.attach({ ...FILE, name: "next.txt" });
     app.show("beta");
     app.type("Something else");
-    await app.apart();
     app.window.sendQuestion();
     await vi.waitFor(() => expect(app.runs).toHaveLength(1));
     app.uploads[0].store();
@@ -439,7 +531,6 @@ describe("a message that fails while another chat is open", () => {
     expect(app.drafts()).toEqual({ new: "First message\nin full" });
 
     app.window.App.attachments.exchange(null);
-    await app.apart();
     app.window.sendQuestion();
     await vi.waitFor(() => expect(app.runs).toHaveLength(1));
     expect(app.runs[0].body.question).toBe("First message\nin full");
@@ -479,7 +570,6 @@ describe("a message that fails while another chat is open", () => {
     app.leave();
     expect(app.drafts()).toEqual({ new: "First message\n\nAlready the next one" });
     app.window.App.attachments.exchange(null);
-    await app.apart();
     app.window.sendQuestion();
     await vi.waitFor(() => expect(app.runs).toHaveLength(1));
     expect(app.runs[0].body.question).toBe("Already the next one");
@@ -512,7 +602,6 @@ describe("a message that fails while another chat is open", () => {
       expect(app.input.value).toBe("First message\n\nAlready the next one");
       return;
     }
-    await app.apart();
     app.window.sendQuestion();
     await vi.waitFor(() => expect(app.runs).toHaveLength(1));
     expect(app.runs[0].body.question).toBe("Already the next one");

@@ -125,7 +125,6 @@ def test_directly_in_the_project_is_the_answer_for_the_whole_chat(browser, phase
         frame(page, "final", response="Fertig.", chat_id=body["chat_id"], turn_id=answer["id"], turn=answer, bookmark_meta=chat_row(1, "Kontakt", provider="claude", id=body["chat_id"], project=PROJECT))
         page.evaluate("() => { window.__end(); window.__frame = null; }")
         expect(page.locator("#agentAnswerBody")).to_contain_text("Fertig.")
-        page.wait_for_timeout(500)
         write(page, "Und die Farben?")
         page.wait_for_function("() => window.__asked.length === 2")
         assert "own_copy" not in page.evaluate("() => window.__asked[1].body")
@@ -139,6 +138,8 @@ def test_the_answer_holds_for_that_chat_alone(browser, phase4_server, answer, co
     context, page, station = begun(browser, phase4_server, (1440, 900, "light"), working=[works()])
     try:
         notice = page.locator("#agentComposerNotice")
+        # The clock stands: another message is no double click, however soon it comes.
+        page.evaluate("() => { const now = Date.now(); Date.now = () => now; }")
         write(page)
         notice.get_by_role("button", name=answer).click()
         page.wait_for_function("() => Boolean(window.__frame)")

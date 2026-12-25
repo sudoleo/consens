@@ -510,6 +510,35 @@ describe('the chats this browser remembers', () => {
     expect(w.bookmarksData).toEqual([]);
   });
 
+  it('where they are missing because the computer is away, one line says so', async () => {
+    const away = [computer({ online: false })];
+    const { w, connect } = await boot(away, { chats: true });
+    const note = (waiting = false) => w.App.connectChats.awayNote(waiting)?.textContent;
+    const name = connect.devices()[0].name;
+    expect(note()).toBe(`Chats on ${name} appear once the computer is reachable.`);
+    expect(note(true)).toBeUndefined();
+    // Remembered ones stand there greyed and say it themselves.
+    w.bookmarksData = [{ id: id(1), title: 'One' }];
+    expect(note()).toBeUndefined();
+  });
+
+  it('a computer that said it has none has none missing, also after a reload', async () => {
+    const devices = [computer()];
+    const { w, connect } = await withChats(0, {});
+    await vi.waitFor(() => expect(saved(w)).toEqual({ uid: 'u1', chats: [], seen: [DEVICE] }));
+    w.fetch.mockImplementation(async () => new Response(JSON.stringify({ enabled: true, devices: devices.map(device => ({ ...device, online: false })) })));
+    await connect.load({ force: true });
+    expect(connect.devices()[0].online).toBe(false);
+    expect(w.App.connectChats.awayNote(false)).toBe(null);
+    expect(saved(w).seen).toEqual([DEVICE]);
+  });
+
+  it('several computers this browser has not heard from are one line', async () => {
+    const other = 'e'.repeat(16);
+    const { w } = await boot([computer({ online: false }), computer({ id: other, name: 'Old PC', online: false })], { chats: true });
+    expect(w.App.connectChats.awayNote(false).textContent).toBe('Chats on 2 of your computers appear once they’re reachable.');
+  });
+
   it('of another account are never shown', async () => {
     const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-chats.js'], { body: '<div id="bookmarksContainer"></div>', before(w) {
       w.localStorage.setItem(KEY, JSON.stringify({ uid: 'someone', chats: [{ id: id(1), title: 'Theirs', time: iso(0), plan: 'claude' }] }));

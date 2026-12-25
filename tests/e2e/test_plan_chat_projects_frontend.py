@@ -216,3 +216,45 @@ def test_long_instructions_leave_the_answer_in_sight(browser, phase4_server, vie
         assert page.locator("#appConfirmBody").evaluate("node => node.scrollHeight > node.clientHeight")
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("filled", [True, False], ids=["projekte", "leer"])
+@pytest.mark.parametrize("view", [(1440, 900, "light"), PHONE_DARK, (320, 640, "light")], ids=lambda view: str(view[0]))
+def test_the_chats_of_computers_never_reached_are_named_once(browser, phase4_server, view, filled):  # noqa: F811
+    shelf = Shelf(filed={LEASE: MOVE} if filled else {}, online=False)
+    shelf.devices.append({**shelf.devices[0], "id": "b" * 16, "name": "Mac mini"})
+    if not filled:
+        shelf.saved.clear()
+    context, page = opened(browser, phase4_server, view, shelf)
+    try:
+        page.route("**/bookmarks/search", lambda route: _json(route, {"results": []}))
+        note = page.locator("#planChatsAway")
+        name = f"{'projekte' if filled else 'leer'}-{view[0]}"
+        search = page.locator("#chatSearch")
+        both = "Chats auf 2 deiner Computer erscheinen, sobald sie erreichbar sind."
+
+        def look(words):
+            search.evaluate("(field, words) => { field.value = words; field.dispatchEvent(new Event('input', { bubbles: true })); }", words)
+
+        expect(note).to_have_text(both)
+        assert page.evaluate("() => document.getElementById('bookmarksContainer').lastElementChild.id") == "planChatsAway"
+        shot(page, f"rechner-aus-{name}")
+        # A search did not look there either.
+        look("zzz")
+        expect(page.locator("#bookmarksSearchEmpty")).to_be_visible()
+        expect(note).to_have_text(both)
+        expect(page.locator("#bookmarksSearchNote")).to_have_count(0)
+        shot(page, f"rechner-aus-suche-{name}")
+        look("")
+        expect(note).to_have_text(both)
+        # Folding the project or its chats changes nothing about it.
+        folder(page, MOVE).locator("button").first.click()
+        expect(note).to_have_count(1)
+        # One came: its chats stand in the list, the line names the other.
+        shelf.devices[0]["online"] = True
+        page.evaluate("() => App.connect.load({ force: true })")
+        expect(row(page, COSTS)).to_have_count(1)
+        expect(note).to_have_text("Chats auf Mac mini erscheinen, sobald der Computer erreichbar ist.")
+        shot(page, f"rechner-aus-eins-da-{name}")
+    finally:
+        context.close()

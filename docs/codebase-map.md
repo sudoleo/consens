@@ -1842,7 +1842,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     über Begrüßung und Prüferzeile, wenn die direkt darüber stehen, Tastatur, Safe
     Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
     Bild für Bild nach `resize`, `consens-native:keyboard` und
-    `consensio:field-room` und wenn sich die Größe des Felds ändert), immer nur eine, weitere warten (eine mit Aktion
+    `consensio:field-room` und wenn sich die Größe des Felds ändert, am Handy
+    ebenso mit einem Blatt, das unter ihr aufgeht oder höher wird), immer nur eine, weitere warten (eine mit Aktion
     verdrängt sofort, die vorige wird „expired“; Ersetzen — Aktion oder
     gleicher `key` — schaltet die Warteschlange nicht weiter), `role=status`,
     Dauer nach Wortzahl (3–10 s, mit Aktion ≥ 5 s), Fehler (`tone: "error"`,
@@ -13427,7 +13428,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `TURN` und `readData` genannt ist; ein neues Feld im Vertrag muss dort hinein (`connect.test.mjs` misst es an
   `tests/fixtures/connect_shapes.json`).
 - `connect-chats.js` (`App.connectChats`): die Zeilen in der Seitenleiste und der
-  Zwischenspeicher der letzten 50 (`consensio.planChats.v1`).
+  Zwischenspeicher der letzten 50 (`consensio.planChats.v1`), dazu in `seen` die Rechner,
+  deren Liste dieser Browser schon einmal hatte.
 - `connect-kept.js` (`App.connectKept`): der Inhalt der zuletzt geöffneten Abo-Chats in diesem
   Browser. `openBookmark` legt ihn als bekannte Ansicht hin und prüft danach im Hintergrund;
   jede frische Ansicht (`rememberBookmarkView`), jede hier beendete Antwort und das Ende ihrer

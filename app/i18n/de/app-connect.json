@@ -637,6 +637,8 @@
   "This can’t be undone. Files that chats on your computer made stay in their folders there.": "Das lässt sich nicht rückgängig machen. Dateien aus Chats auf deinem Computer bleiben dort in ihren Ordnern.",
   "{computer} isn’t reachable, so its chats stayed as they were.": "{computer} ist nicht erreichbar. Die Chats dort sind unverändert.",
   "The consens app on {computer} needs an update for that. Its chats stayed as they were.": "Dafür braucht das consens-Programm auf {computer} ein Update. Die Chats dort sind unverändert.",
+  "Chats on {computer} appear once the computer is reachable.": "Chats auf {computer} erscheinen, sobald der Computer erreichbar ist.",
+  "Chats on {n} of your computers appear once they’re reachable.": "Chats auf {n} deiner Computer erscheinen, sobald sie erreichbar sind.",
   "Chats on {n} of your computers are only found by their name right now.": "Chats auf {n} deiner Computer findest du gerade nur über ihren Namen.",
   "Chats on {computer} are only found by their name until the consens app there is updated.": "Chats auf {computer} findest du nur über ihren Namen, bis das consens-Programm dort ein Update hat.",
   "{computer} isn’t reachable. Its chats are only found by their name.": "{computer} ist nicht erreichbar. Die Chats dort findest du nur über ihren Namen.",

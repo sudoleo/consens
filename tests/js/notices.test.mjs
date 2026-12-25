@@ -201,6 +201,45 @@ describe("App.toast", () => {
     await Promise.resolve();
     expect(region.parentElement).toBe(document.body);
   });
+
+  it("stands over a phone's sheet that opens under it, also when the sheet grows", async () => {
+    vi.useFakeTimers();
+    let grown = null;
+    const watched = new Set();
+    const { window, document } = boot('<dialog id="help" class="modal"><div id="sheet"></div></dialog>', target => {
+      target.ResizeObserver = class {
+        constructor(changed) { grown = changed; }
+        // As a browser does: what is observed reports its size once.
+        observe(node) { watched.add(node.id); setTimeout(() => grown([]), 0); }
+        unobserve(node) { watched.delete(node.id); }
+        disconnect() {}
+      };
+    });
+    window.App.popover = { phone: () => true };
+    window.requestAnimationFrame = fn => setTimeout(fn, 16);
+    const sheet = document.getElementById("sheet");
+    let top = 700;
+    sheet.getBoundingClientRect = () => ({ top, height: window.innerHeight - top });
+    window.App.toast({ message: "Link copied.", duration: Infinity });
+    const lift = () => document.getElementById("appToasts").style.getPropertyValue("--toast-lift");
+    expect(lift()).toBe("0px");
+    document.getElementById("help").setAttribute("open", "");
+    await vi.advanceTimersByTimeAsync(20);
+    expect(lift()).toBe(`${window.innerHeight - 700 + 4}px`);
+    // Still on its way up.
+    top = 500;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(lift()).toBe(`${window.innerHeight - 500 + 4}px`);
+    expect(watched).toContain("sheet");
+    top = 420;
+    grown([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(lift()).toBe(`${window.innerHeight - 420 + 4}px`);
+    document.getElementById("help").removeAttribute("open");
+    await vi.advanceTimersByTimeAsync(20);
+    expect(lift()).toBe("0px");
+    expect(watched).not.toContain("sheet");
+  });
 });
 
 describe("App.undoNotice (forwards to App.toast)", () => {

@@ -1184,6 +1184,9 @@ body.is-watch-view .temporary-chat-button,
   overflow-wrap: anywhere;
 }
 .bookmarks-search-empty[hidden] { display: none; }
+/* Under the names of the chats and apart from the last group. */
+#planChatsAway { margin: 14px 10px 4px; }
+@media (max-width: 640px) { #planChatsAway { margin-inline: 12px; } }
 
 /* A run holds its place in the list from the start, as a quieter row of the
    same height as a saved one (shell.css .sidebar .bookmark): 2 px more moved

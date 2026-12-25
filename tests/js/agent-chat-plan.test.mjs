@@ -359,6 +359,31 @@ describe('a message on the own plan', () => {
     expect([body.question, body.resume]).toEqual([question, resume]);
   });
 
+  // The second click of a double click comes in the same moment, or while the first still waits for something.
+  const LATE = [['at once', 0], ['while the first still waits', 5]];
+  const CARDS = [['continue', { code: 'provider_error', resumable: true }], ['retry', { code: 'provider_error' }],
+    [`send-with:plan:claude:m1#${DEVICE}`, { code: 'limit_reached', resumable: true }]];
+  it.each(CARDS.flatMap(([action, failure]) => LATE.map(([when, gap]) => [action, when, failure, gap])))(
+    'sends once for a double click on %s, the second click %s', async (action, _, failure, gap) => {
+      const { w, send } = await boot({ turn: { status: 'failed', agent_failure: failure } });
+      const { App } = w;
+      await send('One');
+      App.connect.selectChat?.(CHAT);
+      const wait = () => new Promise(resolve => setTimeout(resolve, 20));
+      App.connectAccess = { ...App.connectAccess, forMessage: wait, known: () => null, next: () => null, ownCopy: () => false, holdsBack: () => false, chip: () => null };
+      App.chatProjects = { ...App.chatProjects, guiding: () => 'p_abcdefghijkl', armed: () => null, standsIn: () => null };
+      App.connect.inFiles = () => true;
+      App.planProject = { ask: wait };
+      const popup = App.showPopup.mock.calls.length;
+      App.agentChat.act(action);
+      if (gap) await new Promise(resolve => setTimeout(resolve, gap));
+      App.agentChat.act(action);
+      await new Promise(resolve => setTimeout(resolve, 120));
+      expect(w.streamSSERequest).toHaveBeenCalledTimes(2);
+      // Nor does it say that something is already running.
+      expect(App.showPopup.mock.calls.length).toBe(popup);
+    });
+
   it('sends a retry only where it was pressed, also when the word of the computer takes a while', async () => {
     const { w, d, send } = await boot({ turn: { status: 'failed', agent_failure: { code: 'provider_error' } } });
     const { App } = w, registry = App.runRegistry;
