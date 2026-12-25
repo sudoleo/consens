@@ -54,6 +54,13 @@ def settled(page):
     page.wait_for_function("() => App.runRegistry.visible() && !App.runRegistry.isExecuting(App.runRegistry.visible().runId)", timeout=30000)
 
 
+def stop(page):
+    page.locator("#sendButton").click()
+    settled(page)
+    # The page has stopped at once; the server closes the turn once the model's next word is there.
+    page.wait_for_timeout(500)
+
+
 def attach(page, name):
     page.locator("#attachFileInput").set_input_files({"name": name, "mimeType": "text/plain", "buffer": b"One\nTwo\n"})
     page.wait_for_function("() => window.pendingAttachments.length === 1 && !App.attachments.isImporting()")
@@ -112,8 +119,7 @@ def test_a_stopped_and_a_failed_answer_read_the_same_after_a_reload(page):
         pick(page, own)
         ask(page, "slow one")
         expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
-        page.locator("#sendButton").click()
-        settled(page)
+        stop(page)
         ask(page, "crash busy")
         settled(page)
         lines = "() => [...document.querySelectorAll('#agentAnswer .agent-activity-title, #threadHistory .agent-activity-title, #threadHistory .agent-review-note')].map(line => line.innerText.replace(/\\d+/g, 'N'))"
@@ -139,7 +145,7 @@ def test_a_stopped_and_a_failed_message_stand_in_the_chat_opened_again(page):
             ask(page, question)
             if question == "slow one":
                 expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
-                page.locator("#sendButton").click()
+                stop(page)
             settled(page)
             saved(page, other)
             saved(page, both)
