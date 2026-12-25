@@ -31,14 +31,21 @@ class World:
         return self.do("reads")
 
     def rest(self, page):
-        """Until nothing is left to do for an answer of before: its review, and
-        the copy the asking browser keeps of it (kept-chats.js, once after 4 s)."""
+        """Until nothing is left to do for an answer of before: its review, the
+        copy the asking browser keeps (kept-chats.js, once after 4 s) and the
+        look whether its helpers are done (agent-delegation.js, 10 s apart until
+        they are). Whether a window longer than each of these stayed empty: a
+        page that asks at an interval never gets there."""
         for _ in range(120):
             if not self.do("running"):
                 break
             page.wait_for_timeout(500)
-        page.wait_for_timeout(5500)
         self.reads()
+        for _ in range(4):
+            page.wait_for_timeout(14000)
+            if not self.reads():
+                return True
+        return False
 
 
 @pytest.fixture(scope="module")
@@ -195,15 +202,13 @@ def test_a_device_that_was_away_catches_up_and_an_idle_one_reads_nothing(desk, p
     phone.context.set_offline(False)
     answered(phone, "In the tunnel", 1)
     print("READS caught up after offline", world.reads())
-    world.rest(phone)
-    phone.wait_for_timeout(8000)
-    assert world.reads() == {}, "two open pages, nothing to say, nothing read"
+    assert world.rest(phone), "two open pages, nothing to say, nothing read"
 
 
 def test_after_a_restart_the_list_is_compared_once(desk, phone, world):
     chat = begin(desk, "Before the deploy")
     show(phone, chat)
-    world.rest(phone)
+    assert world.rest(phone)
     assert world.do("restart")["lines"] == 2
     phone.wait_for_timeout(5000)
     print("READS after a restart, two pages", world.reads())
