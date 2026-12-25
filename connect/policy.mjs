@@ -177,7 +177,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
-      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
+      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "TodoWrite", "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
       ...(asks ? { ask: ["Bash"] } : {}),
       deny: [
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
@@ -224,7 +224,7 @@ export const claudeTools = ({ url, token }) => ({
 });
 
 export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads = [], pages = true }) {
-  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion"];
+  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion", "TodoWrite"];
   const all = access === "all";
   return [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -284,7 +284,7 @@ export function claudeMendSettings(options) {
   const { permissions, sandbox } = claudeSettings({ ...options, access: "own" });
   const helpers = options.delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [];
   return {
-    permissions: { ...permissions, allow: [], ask: ["Read", "Write", "Edit", "Bash", "WebSearch", "WebFetch", ...helpers] },
+    permissions: { ...permissions, allow: [], ask: ["Read", "Write", "Edit", "Bash", "WebSearch", "WebFetch", "TodoWrite", ...helpers] },
     sandbox: { ...sandbox, autoAllowBashIfSandboxed: false },
     ...privateFor(false),
   };

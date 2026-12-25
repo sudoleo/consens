@@ -12,6 +12,7 @@ import { Drafts } from "../drafting.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { realFolder } from "../places.mjs";
+import { Plan } from "../plan.mjs";
 import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { OwnServers, START_WAIT } from "../servers.mjs";
@@ -100,6 +101,8 @@ export function claudeModels(entries) {
 const OWN_TOOL = /^mcp__consens__/;
 /** What stands beside a call that only saves a memory is the answer already. */
 const BESIDE = "mcp__consens__update_memory";
+/** Its plan. Text beside it is decided on once the call is whole (`assistant`). */
+const PLAN = "TodoWrite";
 const TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
 
 function toolInput(name, input, workspace) {
@@ -166,6 +169,7 @@ export class ClaudeTurn {
       finish(event);
     };
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
+    this.plan = new Plan(emit);
     this.waiting = new Map();
     this.model = "";
     this.session = "";
@@ -237,8 +241,9 @@ export class ClaudeTurn {
     if (event.type === "content_block_start") {
       if (event.content_block?.type === "text") this.answer.paragraph();
       if (event.content_block?.type === "tool_use") {
-        if (event.content_block.name !== BESIDE) this.answer.setAside();
-        if (!OWN_TOOL.test(event.content_block.name)) this.drafts.begin(event.index, "json", TOOL_NAMES[event.content_block.name] || "");
+        const { name } = event.content_block;
+        if (name !== BESIDE && name !== PLAN) this.answer.setAside();
+        if (!OWN_TOOL.test(name) && name !== PLAN) this.drafts.begin(event.index, "json", TOOL_NAMES[name] || "");
       }
       if (event.content_block?.type === "thinking") {
         this.thinking += 1;
@@ -261,6 +266,11 @@ export class ClaudeTurn {
       if (block.type !== "tool_use") continue;
       this.behind.called(block.id, block.name, block.input, event.message.id);
       if (OWN_TOOL.test(block.name)) continue;
+      if (block.name === PLAN) {
+        // With every step done, what it wrote beside it is the answer.
+        if (!this.plan.says(block.input?.todos)) this.answer.setAside();
+        continue;
+      }
       const own = this.servers.split(block.name);
       this.answer.tool(block.id, own ? { name: "own", ...own, input: JSON.stringify(block.input || {}) } : { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
     }
@@ -389,7 +399,7 @@ export class ClaudeSession {
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {
-        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", ...(review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {}), ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? proxyEnv(proxy) : tools ? besideProxy(env) : {}), ...overrides,
+        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_ENABLE_TASKS: "0", ...(review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {}), ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? proxyEnv(proxy) : tools ? besideProxy(env) : {}), ...overrides,
       }),
       tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (event) => this.receive(event),
