@@ -120,7 +120,7 @@ it("says which tool wants a login, opens the page at the computer and looks unti
     return [202, { state: "opening" }];
   } });
   const enter = () => [...line("docs").querySelectorAll("button")].find(one => /^login-/.test(one.className));
-  expect([note("docs"), enter().textContent, enter().getAttribute("aria-label")]).toEqual(["Needs a login for Claude", "Log in", "Log in: docs"]);
+  expect([note("docs"), enter().textContent, enter().getAttribute("aria-label")]).toEqual(["Needs a sign-in for Claude", "Sign in", "Sign in: docs"]);
   expect(line("letters").querySelectorAll("button")).toHaveLength(1);
   enter().click();
   await vi.waitFor(() => expect(note("docs")).toBe("Continue in the browser on Mac."));
@@ -128,13 +128,13 @@ it("says which tool wants a login, opens the page at the computer and looks unti
   expect(calls).toEqual([["POST", `/access/tools/${DOCS.id}/login`, { provider: "claude" }]]);
   expect(App.showPopup).not.toHaveBeenCalled();
   shown.tools = [wanting({ claude: "failed", chatgpt: "in" })];
-  await vi.waitFor(() => expect(note("docs")).toBe("The login didn’t work. Try again."), { timeout: 4000 });
+  await vi.waitFor(() => expect(note("docs")).toBe("The sign-in didn’t work."), { timeout: 4000 });
   shown.tools = [wanting({ claude: "in", chatgpt: "in" })];
   await App.connectAccess.refresh(DEVICE, { force: true });
-  expect([note("docs"), enter()]).toEqual(["Tools · Codex · Logged in", undefined]);
+  expect([note("docs"), enter()]).toEqual(["Tools · Codex · Signed in", undefined]);
   shown.tools = [wanting({ chatgpt: "needed" }, { only: "chatgpt" })];
   await App.connectAccess.refresh(DEVICE, { force: true });
-  expect(note("docs")).toBe("Needs a login");
+  expect(note("docs")).toBe("Needs a sign-in");
 });
 
 it("a computer that cannot open it says so, and one that knows no logins offers none", async () => {
@@ -157,14 +157,14 @@ it("under the last answer that went without a tool stands the way to log in, and
   const [one, two] = ["one", "two"].map(id => document.getElementById(id));
   const said = () => [...document.querySelectorAll(".tool-logins:not([hidden]) .tool-login")].map(row => row.textContent);
   App.connectLogin.under(one, turn);
-  await vi.waitFor(() => expect(said()).toEqual(["docs needs a login.Log in"]));
+  await vi.waitFor(() => expect(said()).toEqual(["docs needs a sign-in.Sign in"]));
   App.connectLogin.under(two, { ...turn, id: "t2" });
   expect(said()).toHaveLength(1);
   expect(one.nextElementSibling.hidden).toBe(true);
   two.nextElementSibling.querySelector("button").click();
   await vi.waitFor(() => expect(said()).toEqual(["Continue in the browser on Mac.Open again"]));
   shown.tools = [wanting({ claude: "in" })];
-  await vi.waitFor(() => expect(said()).toEqual(["You’re logged in to docs. Your next message can use it."]), { timeout: 4000 });
+  await vi.waitFor(() => expect(said()).toEqual(["You’re signed in to docs. Your next message can use it."]), { timeout: 4000 });
   // While the next answer is written, and in a chat that never waited for it, nothing of it stands there.
   App.connectLogin.under(two, null);
   expect(two.nextElementSibling).toBe(null);
@@ -191,6 +191,6 @@ it("an answer says which tool ran, and which server did not start", () => {
   App.agentActivity.render(host, { running: false, elapsedMs: 9000, status: "succeeded", events: [
     step({ tool: "", status: "failed" }, 1), step({ server: "tickets", tool: "", status: "failed", login: DOCS.id }, 4), step({ server: "web", tool: "search", status: "succeeded" }, 2), step({ server: "web", tool: "open", status: "failed" }, 3)] });
   const words = host.textContent;
-  for (const said of ["docs didn’t start", "tickets needs a login", "Used web · search", "Couldn’t use web · open"]) expect(words).toContain(said);
+  for (const said of ["docs didn’t start", "tickets needs a sign-in", "Used web · search", "Couldn’t use web · open"]) expect(words).toContain(said);
   expect(App.agentActivity.stepWords(step({ tool: "search" }, 4))).toBe("Using docs · search…");
 });

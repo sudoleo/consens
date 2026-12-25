@@ -84,7 +84,7 @@ def test_a_memory_is_saved_under_the_answer_and_undone_on_another_device(browser
     ask(page, PLAN)
     expect(note.locator("li")).to_have_text(f"Gemerkt: {FACT}", timeout=20000)
     expect(body).to_contain_text("noch besser.", timeout=20000)
-    page.wait_for_function("() => !document.querySelector('#agentAnswer .agent-activity[data-running=true]')")
+    page.wait_for_function("() => !App.agentChat.answering()")
     page.wait_for_timeout(1500)
     expect(body).to_contain_text("Heute passt ein Linsencurry")
     expect(note).to_have_count(1)

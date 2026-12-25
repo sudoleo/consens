@@ -27,17 +27,17 @@
     access.refresh(device, { force: true });
   }
 
-  const press = state => (state === "open" ? "Open again" : state === "opening" ? "" : "Log in");
+  const press = state => (state === "open" ? "Open again" : state === "opening" ? "" : "Sign in");
   const going = (device, state) => t(state === "open" ? "Continue in the browser on {computer}." : "Opening the browser on {computer}…", { computer: connect.deviceName(device) });
 
   // For the row of one in Settings (connect-tools.js): what it says, and the button if there is something to do.
   function of(device, item) {
     const known = Object.keys(PLANS).filter(plan => item.logins[plan]);
     const plan = FIRST.map(state => known.find(one => item.logins[one] === state)).find(Boolean);
-    if (!plan) return known.length ? { also: t("Logged in") } : null;
+    if (!plan) return known.length ? { also: t("Signed in") } : null;
     const state = item.logins[plan], label = press(state);
-    const words = UNDER_WAY.includes(state) ? going(device, state) : state === "failed" ? t("The login didn’t work. Try again.")
-      : item.only ? t("Needs a login") : t("Needs a login for {provider}", { provider: PLANS[plan] });
+    const words = UNDER_WAY.includes(state) ? going(device, state) : state === "failed" ? t("The sign-in didn’t work.")
+      : item.only ? t("Needs a sign-in") : t("Needs a sign-in for {provider}", { provider: PLANS[plan] });
     return { words, label, run: () => begin(device, item, plan) };
   }
 
@@ -55,7 +55,7 @@
     if (!state || (state === "in" && !seen.has(id))) return null;
     const row = element("div", "tool-login");
     const words = element("span", "", UNDER_WAY.includes(state) ? going(device, state)
-      : t({ in: "You’re logged in to {tool}. Your next message can use it.", failed: "The login to {tool} didn’t work." }[state] || "{tool} needs a login.", { tool: item.name }));
+      : t({ in: "You’re signed in to {tool}. Your next message can use it.", failed: "The sign-in to {tool} didn’t work." }[state] || "{tool} needs a sign-in.", { tool: item.name }));
     words.translate = false;
     words.setAttribute("role", "status");
     row.append(words);

@@ -74,6 +74,8 @@ SIGN_IN_ELSEWHERE = {
     "A tool needs more access. Sign in again to allow it.",
     "Update the app to sign in here, or do it in your browser.",
     "You sign in at {at}, and {to} gets the access. Continue only if the two belong together.",
+    "Needs a sign-in", "Needs a sign-in for {provider}", "{tool} needs a sign-in", "{tool} needs a sign-in.",
+    "The sign-in didn’t work.", "The sign-in to {tool} didn’t work.", "You’re signed in to {tool}. Your next message can use it.",
     "If another service’s sign-in page opens, close it: {to} would get the access there.",
 }
 

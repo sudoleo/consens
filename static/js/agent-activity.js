@@ -198,7 +198,7 @@
   // "Used docs · search"; without a tool the server itself did not start, or lets nobody in yet.
   function ownToolSummary(item) {
     if (!item.server) return null;
-    if (!item.tool) return item.status === 'failed' ? App.t(item.login ? '{tool} needs a login' : '{tool} didn’t start', { tool: item.server }) : null;
+    if (!item.tool) return item.status === 'failed' ? App.t(item.login ? '{tool} needs a sign-in' : '{tool} didn’t start', { tool: item.server }) : null;
     const tool = `${item.server} · ${item.tool}`;
     return { running: App.t('Using {tool}…', { tool }), succeeded: App.t('Used {tool}', { tool }), failed: App.t('Couldn’t use {tool}', { tool }) }[item.status] || null;
   }

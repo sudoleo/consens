@@ -51,7 +51,7 @@ def test_a_long_chat_is_summarized_and_every_silence_has_words(browser, served, 
     page = open_page(browser, base, view)
     choose_plan(page, "claude:claude-opus-5.6")
     body, menu = page.locator("#agentAnswerBody"), page.locator(MENU)
-    answered = "() => !document.querySelector('#agentAnswer .agent-activity[data-running=true]')"
+    answered = "() => !App.agentChat.answering()"
 
     ask(page, LONG)
     expect(body).to_contain_text("fünf Jahre ein.", timeout=20000)
