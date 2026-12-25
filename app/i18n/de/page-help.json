@@ -63,6 +63,8 @@
   "Shorten the text or leave out files. Each file can have up to 5 MB.": "Kürze den Text oder lass Dateien weg. Eine Datei darf bis zu 5 MB groß sein.",
   "The consens app is out of date": "Das consens-Programm ist veraltet",
   "There is no storage space left on your computer.": "Auf deinem Computer ist kein Speicherplatz mehr frei.",
+  "The consens app on your computer couldn’t do that": "Das consens-Programm auf deinem Computer konnte das nicht erledigen",
+  "Click “Try again”. If that doesn’t help, restart your computer. Your chats stay.": "Klick auf „Noch einmal versuchen“. Hilft das nicht, starte deinen Computer neu. Deine Chats bleiben.",
   "This computer is no longer connected": "Dieser Computer ist nicht mehr verbunden",
   "Connect it again with the same consens account. The chats on it are then back.": "Verbinde ihn noch einmal mit demselben consens-Konto. Dann sind auch seine Chats wieder da.",
   "Your own plans aren’t available right now": "Deine eigenen Abos sind gerade nicht verfügbar",
