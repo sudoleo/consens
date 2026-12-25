@@ -93,6 +93,8 @@
       copies: raw.copies >= 1,
       // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
       schedules: raw.schedules >= 1,
+      // Whether it can tell how a chat's project stands in Git (connect-git.js).
+      git: raw.git >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,

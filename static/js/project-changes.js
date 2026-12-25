@@ -55,23 +55,30 @@
 
   function diff(found, own, path) {
     const lines = (Array.isArray(found.lines) ? found.lines : []).map(line => [words(line?.[0], 1) || " ", words(line?.[1], LINE_CHARS)]);
-    return App.fileDiff.draw({ ...found, lines }, { source: own.source, path });
+    const box = App.fileDiff.draw({ ...found, lines }, { source: own.source, path });
+    // Beside the lines they are about, as far as those are shown.
+    for (const { line, node } of own.marks?.({ path }) || []) {
+      const row = [...box.querySelectorAll(".file-diff-number")].find(one => one.textContent === String(line))?.parentElement;
+      row?.after(element("div", "line-mark", [node]));
+    }
+    return box;
   }
 
   // `spec`: files (as `read` gives them, `word` says what its kind does not, `clash` that somebody else
   // changed it as well, `told` that the word stands on a phone too), title,
   // note (a line under them), action { label, run }, `foot` (what the caller
   // keeps up under them, also when there is no file), and
+  // marks(file) -> [{line, node}], what stands under a line of it, and
   // look(file) for a difference, whose lines take comments where `source` names
   // the chat and the answer it is of (line-notes.js). Drawn again with the same files the page stays
   // as it is, and what was open stays open.
   function draw(host, spec) {
     if (!host) return;
-    const { files = [], total: all = files.length, title = "", note = "", action = null, look = null, source = "", foot = null } = spec || {};
+    const { files = [], total: all = files.length, title = "", note = "", action = null, look = null, marks = null, source = "", foot = null } = spec || {};
     if (!files.length && !foot) { host.replaceChildren(); host._changes = null; return; }
     const key = JSON.stringify([files, all, title, note, action?.label, Boolean(foot)]);
-    const own = host._changes ||= { key: "", open: new Set(), found: new Map() };
-    Object.assign(own, { look, action, source, count: all });
+    const own = host._changes ||= { key: "", open: new Set(), found: new Map(), last: new Map() };
+    Object.assign(own, { look, marks, action, source, count: all });
     if (own.key === key) return;
     own.key = key;
     const held = host.contains(document.activeElement) ? document.activeElement.dataset.focus : "";
@@ -114,7 +121,7 @@
     row.setAttribute("aria-expanded", "false");
 
     // Opened again, or drawn again, it shows at once what was already read.
-    const known = JSON.stringify(file);
+    const known = JSON.stringify([file.path, file.from, file.kind, file.added, file.removed, file.seen]);
     let asking = false;
     async function flip() {
       if (own.open.has(file.path)) {
@@ -123,17 +130,19 @@
         return;
       }
       own.open.add(file.path);
-      if (file.lines && own.look && !own.found.has(known)) {
-        if (asking) return;
-        asking = true;
-        row.setAttribute("aria-busy", "true");
-        const found = await Promise.resolve(own.look(file)).catch(() => null);
-        asking = false;
-        row.removeAttribute("aria-busy");
-        if (found) own.found.set(known, found);
-        if (!node.isConnected || !own.open.has(file.path)) return;
-      }
-      show();
+      if (lacks()) await load();
+      else show();
+    }
+    const lacks = () => file.lines && own.look && !own.found.has(known);
+    async function load() {
+      if (asking) return;
+      asking = true;
+      row.setAttribute("aria-busy", "true");
+      const found = await Promise.resolve(own.look(file)).catch(() => null);
+      asking = false;
+      row.removeAttribute("aria-busy");
+      if (found) own.found.set(known, found);
+      if (node.isConnected && own.open.has(file.path)) show();
     }
     // The row itself stays where it is, and with it the focus.
     function under(parts) {
@@ -147,8 +156,10 @@
       node.classList.remove("is-open");
       under([]);
     }
-    function show() {
-      const found = own.found.get(known);
+    // `before`: the lines it had, until the ones it has now are there.
+    function show(before = null) {
+      const found = own.found.get(known) || before;
+      if (found) own.last.set(file.path, found);
       const parts = found ? [diff(found, own, file.path)] : file.lines && own.look ? [element("p", "agent-changes-why", [App.t("This change can’t be shown right now.")])] : [];
       if (file.open) parts.push(element("p", "agent-changes-why", [App.t(WHY[file.open])]));
       row.setAttribute("aria-expanded", "true");
@@ -156,7 +167,11 @@
       node.classList.add("is-open");
       under(parts);
     }
-    if (own.open.has(file.path)) show();
+    if (own.open.has(file.path)) {
+      if (!lacks() || own.last.has(file.path)) show(own.last.get(file.path));
+      // Once the list is on the page.
+      if (lacks()) queueMicrotask(load);
+    }
     return node;
   }
 

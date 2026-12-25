@@ -5,13 +5,15 @@
  *
  *   {models: {claude: [...], chatgpt: [...]},
  *    says: [{ask, answer, marks, mends: [{holds, now | stands}], quota: "review" | "mend",
- *            steps: [{command, output, exit_code}], work: [{command, kind, note, source}],
+ *            steps: [{command, output, exit_code}], work: [{command | changed, kind, note, source, code}],
+ *            files: {path: text}, runs: [command],
  *            halt: {command, kind, quote, reason}, remembers: [changes], without}]}
  *
  * `ask` is a piece of the question. A mend answers the finding whose sentence
  * holds `holds`: with `now` in its place, or with why it stands. `quota` ends
  * that step on a used-up plan. `steps` are commands before the answer, which
- * run only here, `work` what a reviewer notes on one of them, and `halt` where
+ * run only here, `files` are written into the chat's folder as an agent edits
+ * them, `runs` are commands that really run there, `work` what a reviewer notes on one of all these, and `halt` where
  * one that reads along stops the work. `remembers` are changes of the person's
  * memory, made in one call after the first piece of the answer; `without` is
  * the answer where there is no such tool. A check and a mend wait for the files "review"
@@ -19,6 +21,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 
 import { FakeDriver, FakeSession, callTool } from "./fake_driver.mjs";
 
@@ -66,6 +69,21 @@ class ScriptedSession extends FakeSession {
       emit({ k: "tool", id: `step-${i}`, name: "command", command, ...(this.stopping ? { state: "failed" } : { state: "succeeded", output, exit_code }) });
       if (this.stopping) return { k: "failed", code: "cancelled", session: this.id };
     }
+    const { workspace } = this.options;
+    for (const [name, content] of Object.entries(said.files || {})) {
+      const file = path.join(workspace, name), id = `file-${name}`;
+      emit({ k: "tool", id, name: "edit", state: "running", path: name });
+      const was = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, content);
+      emit({ k: "wrote", steps: [{ path: file, was, text: content }] });
+      emit({ k: "tool", id, name: "edit", state: "succeeded", path: name });
+    }
+    for (const [i, command] of (said.runs || []).entries()) {
+      const { status, stdout, stderr } = spawnSync(command, { cwd: workspace, shell: true, encoding: "utf8" });
+      emit({ k: "tool", id: `run-${i}`, name: "command", state: "running", command });
+      emit({ k: "tool", id: `run-${i}`, name: "command", state: "succeeded", command, output: stdout + stderr, exit_code: status });
+    }
     let { remembers, answer } = said;
     if (remembers && !await this.canRemember()) [remembers, answer] = [null, said.without];
     for (const part of answer.match(/[^]{1,24}/g)) {
@@ -94,7 +112,7 @@ class ScriptedSession extends FakeSession {
   }
 
   noted({ work: notes = [] }, work = []) {
-    return notes.flatMap(({ command, ...mark }) => work.filter((entry) => entry.command === command).map(({ entry }) => ({ ...mark, entry })));
+    return notes.flatMap(({ command, changed, ...mark }) => work.filter((entry) => (changed ? entry.changed?.some((file) => file.path === changed) : entry.command === command)).map(({ entry }) => ({ ...mark, entry })));
   }
 
   async along(text, says) {

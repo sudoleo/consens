@@ -13431,6 +13431,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (`typeOf`, `mark`), Zahlen (`stat`) und der Unterschied (`draw`). `changed-files.js` (unter der
   Antwort) und `project-changes.js` (Leiste, mehrere Versuche, Helfer) zeichnen ihre Zeilen damit.
   Aussehen in `file-diff.css`.
+- `connect-git.js` (`App.connectGit.{follow, rows, give}`, eigene später geladene Gruppe,
+  [Vertrag](connect.md#stand-des-projekts)): der Stand des Projekts in Git. `connect-panel.js` lädt sie
+  nur, wenn ein Rechner mit `git` in `hello` an einem Projekt arbeitet, und nimmt `rows(view)` in
+  seine Zeilen; die Dateien zeichnet `project-changes.js`, dessen `marks(file)` Einwände unter ihre
+  Zeile stellt. Was zu tun ist, geht mit `App.agentChat.bringOver` als Nachricht an die KI.
+  Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend), `pulls.mjs` (`gh`),
+  `objections.mjs` (Marken der Prüfer über alle Chats eines Ordners). Aussehen in `connect-git.css`.
 - `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
   Zeilen, der Unterschied je Datei erst beim Aufklappen. Ohne Ansicht (`lines: false`, oder
   `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Mit `view.undo` hat die

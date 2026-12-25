@@ -864,6 +864,19 @@
       ]
     },
     {
+      "name": "connect-git",
+      "note": "How the project of a chat on the user's computer stands in Git. connect-panel.js loads it quietly for a chat that works in a project, and agent-review.js by a click on an objection.",
+      "provides": {
+        "connectGit": { "waits": ["give"], "until": { "rows": null, "follow": null } }
+      },
+      "files": [
+        {
+          "file": "static/js/connect-git.js",
+          "note": "App.connectGit: the branch, the pull request with its checks, the state of the reviews and every changed file, one level down in the panel. Needs App.connect, App.connectPanel, App.lineNotes and App.agentChat at runtime; project-changes.js draws its files."
+        }
+      ]
+    },
+    {
       "name": "folder-icons",
       "note": "App.folderIcons: local favicons for working folders. connect-folders.js asks quietly when there is a folder. A missing script leaves the folder glyph.",
       "provides": {

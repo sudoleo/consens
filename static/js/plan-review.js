@@ -58,7 +58,8 @@
     ...filled({ source: link(raw.source), mark: count(raw.mark), target: text(raw.target), quote: text(raw.quote), check_question: text(raw.check_question), finding: text(raw.finding) }) });
   // A note on a step of the work, not on the answer (connect/worklog.mjs `place`).
   const ENTRIES = ["context", "tool", "step"];
-  const readWork = raw => ({ ...readMark(raw), ...filled({ entry: count(raw.entry), entry_kind: ENTRIES.includes(raw.entry_kind) ? raw.entry_kind : "", entry_name: text(raw.entry_name) }),
+  const readWork = raw => ({ ...readMark(raw), ...filled({ entry: count(raw.entry), entry_kind: ENTRIES.includes(raw.entry_kind) ? raw.entry_kind : "", entry_name: text(raw.entry_name), file: text(raw.file), line: count(raw.line), code: text(raw.code) }),
+    ...(raw.before === true ? { before: true } : {}),
     ...(raw.live === true ? { live: true } : {}) });
 
   const FINDING_STATES = ["open", "checking", "corrected", "disputed"];

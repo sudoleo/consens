@@ -28,6 +28,8 @@ import { plainText } from "./proof.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
 import { Running } from "./running.mjs";
+import { Pulls } from "./pulls.mjs";
+import { Repository } from "./repository.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { Schedules } from "./schedules.mjs";
 import { ChatStore } from "./store.mjs";
@@ -113,9 +115,11 @@ export class App {
     const schedules = new Schedules({
       home: this.access.home, log, claude: () => (["ready", "limited"].includes(this.providers.states.claude?.state) && drivers.claude?.program?.command) || "",
     });
+    const ours = () => { tmp ||= freshTmp(paths); return tmp; };
+    const repository = new Repository({ home: this.access.home, tmp: ours, log });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, changes: this.changes, lookup: this.lookup, hosting: this.hosting, terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, changes: this.changes, lookup: this.lookup, repository, pulls: new Pulls({ tmp: ours, ...hosts.pulls }), hosting: this.hosting, terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({

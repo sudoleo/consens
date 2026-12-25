@@ -212,6 +212,7 @@ class Line:
         self.copies = 0
         # Whether it reads the scheduled tasks of Claude and ChatGPT there.
         self.schedules = 0
+        self.git = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

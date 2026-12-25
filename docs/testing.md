@@ -856,6 +856,12 @@ eigenen vorübergehenden Ordner und schreibt nur Zahlen (`numbers.json`). Es end
 wenn eine Aufgabe mehr als das Doppelte ihrer Schätzung braucht oder ein bekanntes Limit
 unter 30 % Rest fällt. Mit nachgestellten Abos prüft es `measure_checks.test.mjs`.
 
+### Eigene Abos: von der Änderung zum Pull Request
+
+`tests/e2e/test_connect_git_real.py` lässt einen Chat an einem echten Repository mit eigenem
+Remote arbeiten: ändern, Einwand beheben, committen, Pull Request, rote Checks. Nachgestellt sind
+nur die beiden Abos (`scripted.mjs`, mit `files` und `runs` für das, was die Antwort tut) und `gh`.
+
 ### Eigene Abos: der ganze Weg mit echtem Claude Code
 
 `tests/e2e/test_connect_real.py` geht den Weg eines eigenen Abos einmal ganz: die

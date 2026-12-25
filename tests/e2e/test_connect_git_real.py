@@ -1,0 +1,197 @@
+"""A developer's change from the first question to the merged pull request: the
+built page, the app with its Firestore emulator, the program, and Git itself in
+a small repository with a remote of its own (docs/connect.md, "Stand des
+Projekts"). Only the words of the two plans (tests/connect/scripted.mjs) and
+what GitHub says (a stand-in for `gh`) are written down here.
+"""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import expect
+from test_connect_checks_real import CLAUDE, GPT, Computer, ask, empty_account, open_page, snap
+from test_connect_frontend import DARK, DESKTOP, PHONE, suffix
+from test_connect_real import serving, until
+
+from tests.e2e_worker import port
+
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the stand-in for gh is a script")
+PORT = port(8048)
+GIT = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+PRICE = """export function price(net, country) {
+  const vat = country === "de" ? 0.19 : 0;
+  return net * (1 + vat);
+}
+"""
+VAT = "Rechne die Mehrwertsteuer in den Preis ein."
+COMMIT = "Committe die offenen Änderungen, pushe den Branch und öffne einen Pull Request nach main."
+FIX = "Ein Prüfer hat hier einen Einwand."
+CHECKS = "Im Pull Request #12 sind Checks fehlgeschlagen: test, lint."
+SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
+    {"ask": VAT, "answer": "Der Preis enthält jetzt die Mehrwertsteuer.", "marks": [], "mends": [],
+     "files": {"src/price.js": PRICE, "test/price.test.js": "import { price } from '../src/price.js';\nconsole.assert(price(100, 'de') === 119);\n"},
+     "work": [{"changed": "src/price.js", "code": 'const vat = country === "de" ? 0.19 : 0;', "kind": "doubtful", "note": "Für alle anderen Länder ist die Steuer 0. In Österreich sind es 20 Prozent."}]},
+    {"ask": FIX, "answer": "Der Einwand stimmt. Österreich rechnet jetzt mit 20 Prozent.", "marks": [], "mends": [],
+     "files": {"src/price.js": PRICE.replace('country === "de" ? 0.19 : 0', '{ de: 0.19, at: 0.2 }[country] ?? 0')}},
+    {"ask": COMMIT, "answer": "Committet, gepusht und als Pull Request #12 geöffnet.", "marks": [], "mends": [],
+     "runs": ["git add -A && git commit -qm 'Mehrwertsteuer im Preis' && git push -q -u origin HEAD"]},
+    {"ask": CHECKS, "answer": "Der Test prüfte noch den alten Preis.", "marks": [], "mends": [], "files": {"test/price.test.js": "// neu\n"}},
+]}
+PULL = {"number": 12, "title": "Mehrwertsteuer im Preis", "url": "https://github.com/rosterei/shop/pull/12", "state": "OPEN", "isDraft": False, "baseRefName": "main", "mergeable": "MERGEABLE",
+        "reviewDecision": "", "headRefOid": "a" * 40, "isCrossRepository": False, "updatedAt": "2026-12-25T10:00:00Z"}
+
+
+def check(name, conclusion=""):
+    return {"name": name, "workflowName": "CI", "status": "COMPLETED" if conclusion else "IN_PROGRESS", "conclusion": conclusion, "startedAt": "2026-12-25T10:00:00Z", "detailsUrl": f"https://github.com/rosterei/shop/actions/runs/{name}"}
+
+
+def git(folder, *args):
+    return subprocess.run(["git", *args], cwd=folder, env={**os.environ, **GIT}, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture()
+def shop(tmp_path):
+    folder, far = tmp_path / "shop", tmp_path / "far.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(far))
+    git(tmp_path, "init", "-q", "-b", "main", str(folder))
+    (folder / "src").mkdir()
+    (folder / "src/price.js").write_text("export function price(net) {\n  return net;\n}\n", encoding="utf-8")
+    (folder / "README.md").write_text("# Rösterei\n", encoding="utf-8")
+    git(folder, "add", ".")
+    git(folder, "commit", "-qm", "Anfang")
+    git(folder, "remote", "add", "origin", "https://github.com/rosterei/shop.git")
+    git(folder, "config", "remote.origin.pushurl", str(far))
+    git(folder, "push", "-q", "-u", "origin", "main")
+    git(folder, "switch", "-qc", "feat/mehrwertsteuer")
+    return folder
+
+
+class GitHub:
+    def __init__(self, folder):
+        self.bin, self.answer = folder / "bin", folder / "pulls.json"
+        self.bin.mkdir()
+        self.say()
+        (self.bin / "gh").write_text(f"#!/bin/sh\ncat '{self.answer}'\n", encoding="utf-8")
+        (self.bin / "gh").chmod(0o755)
+
+    def say(self, *checks, **pull):
+        self.answer.write_text(json.dumps([{**PULL, "statusCheckRollup": list(checks), **pull}] if checks or pull else []), encoding="utf-8")
+
+
+@pytest.fixture()
+def served(tmp_path, shop):
+    empty_account()
+    script = tmp_path / "script"
+    script.mkdir()
+    (script / "script.json").write_text(json.dumps(SCRIPT), encoding="utf-8")
+    github = GitHub(tmp_path)
+    with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all") as (base, log):
+        computer = Computer(base, script, CONSENS_TEST_FOLDER=str(shop), PATH=f"{github.bin}{os.pathsep}{os.environ['PATH']}", **GIT)
+        computer.let("review", "mend", "round")
+        try:
+            yield base, computer, github
+        finally:
+            shown = (computer.home / "log.txt").read_text(encoding="utf-8")
+            computer.close()
+            print(shown[-3000:], log.read_text(encoding="utf-8")[-3000:])
+    empty_account()
+
+
+def begin(browser, base, view, depth="work"):
+    page = open_page(browser, base, view)
+    page.evaluate("""depth => { if (depth) { App.userSettings.set("plan_checker", "other"); App.userSettings.set("plan_checker_known", "other"); App.userSettings.set("plan_checker_depth", depth); }
+      App.agentChat.choosePlan(App.connect.entry(`plan:chatgpt:gpt-6.3-astra#${App.connect.devices()[0].id}`)); }""", depth)
+    page.wait_for_function("() => App.connectAccess.of(App.connect.devices()[0].id)?.folders?.length === 1")
+    page.evaluate("() => { App.connectAccess.ready(App.connect.devices()[0].id).then(done => { window.__let = done; }); }")
+    page.wait_for_function("() => window.__let === true")
+    page.evaluate("() => { const id = App.connect.devices()[0].id; App.connectAccess.choose('folder', App.connectAccess.of(id).folders[0], id); }")
+    return page
+
+
+def ended(page, words):
+    expect(page.locator("#agentAnswerBody")).to_contain_text(words, timeout=20_000)
+    page.wait_for_function("() => !App.runRegistry.isExecuting(App.runRegistry.visible()?.runId)")
+
+
+def level(page):
+    """The branch, one level down in the panel. On a phone the panel makes room for the message that was sent."""
+    if not page.locator("#connectPanel").is_visible():
+        page.locator("#connectPanelButton").click()
+    if not page.locator(".connect-panel.is-deeper").count():
+        page.locator(".connect-panel-row", has_text="feat/mehrwertsteuer").click()
+    return page.locator('.connect-panel-scroll[data-kind="git"]')
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_from_the_change_to_the_merged_pull_request(browser, served, shop, view):
+    base, computer, github = served
+    page, tag = begin(browser, base, view), suffix(view)
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    until(lambda: computer.turns()[0].get("agent_review", {}).get("status") == "succeeded")
+    assert computer.turns()[0]["agent_review"]["audit"]["process"][0]["line"] == 2
+    git_level = level(page)
+    expect(git_level.locator(".git-stand")).to_have_text("2 Dateien nicht committet")
+    expect(git_level.locator(".git-review")).to_contain_text("1 offener Einwand")
+    expect(git_level.locator(".git-review")).to_contain_text("price.js · Zeile 2")
+    git_level.locator(".agent-changes-file", has_text="price.js").first.click()
+    expect(git_level.locator(".line-mark")).to_contain_text("In Österreich sind es 20 Prozent.")
+    snap(page, f"git-1-einwand-{tag}")
+
+    git_level.locator(".git-review").get_by_role("button", name="Von der KI beheben lassen").click()
+    ended(page, "Österreich rechnet jetzt mit 20 Prozent")
+    snap(page, f"git-2-behoben-{tag}")
+    git_level = level(page)
+    expect(git_level.locator(".git-review")).to_contain_text("Keine offenen Einwände", timeout=10_000)
+
+    git_level.get_by_role("button", name="Committen und Pull Request öffnen").click()
+    github.say(check("test"), check("lint"))
+    ended(page, "als Pull Request #12 geöffnet")
+    assert git(shop, "log", "-1", "--format=%s", "origin/feat/mehrwertsteuer") == "Mehrwertsteuer im Preis"
+    git_level = level(page)
+    expect(git_level.locator(".git-pull")).to_contain_text("Checks laufen", timeout=10_000)
+    expect(git_level.locator(".git-stand")).to_contain_text("1 Commit vor main")
+    expect(git_level.locator(".git-ways button")).to_have_count(0)
+    # Left open before the answer that changed it.
+    expect(git_level.locator(".agent-changes-item.is-open .file-diff")).to_contain_text("{ de: 0.19, at: 0.2 }")
+    expect(git_level.locator(".line-mark")).to_have_count(0)
+    snap(page, f"git-3-pull-request-{tag}")
+
+    github.say(check("test", "FAILURE"), check("lint", "FAILURE"), check("bauen", "SUCCESS"))
+    page.wait_for_timeout(2_100)
+    page.locator(".connect-panel-back").click()
+    page.locator(".connect-panel-row", has_text="feat/mehrwertsteuer").click()
+    expect(git_level.locator(".git-pull")).to_contain_text("2 Checks fehlgeschlagen", timeout=10_000)
+    snap(page, f"git-4-checks-rot-{tag}")
+    git_level.locator(".git-pull").get_by_role("button", name="Von der KI beheben lassen").click()
+    ended(page, "Der Test prüfte noch den alten Preis")
+    expect(level(page).get_by_role("button", name="Committen und pushen")).to_be_visible(timeout=10_000)
+    assert page.failures == []
+    page.context.close()
+
+
+def test_the_panel_shows_where_the_project_stands_in_the_dark(browser, served, shop):
+    base, _computer, github = served
+    git(shop, "commit", "--allow-empty", "-qm", "Ein erster Schritt")
+    github.say(check("test", "FAILURE"))
+    page = begin(browser, base, DARK, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    expect(page.locator("#connectPanelButton.is-asking")).to_be_visible(timeout=10_000)
+    page.locator("#connectPanelButton").click()
+    panel = page.locator("#connectPanel")
+    expect(panel).to_contain_text("1 Check fehlgeschlagen")
+    expect(panel).to_contain_text("Pull Request #12")
+    snap(page, "git-5-leiste-dunkel")
+    git_level = level(page)
+    expect(git_level.locator(".git-review")).to_have_text("Von keinem Prüfer gelesen")
+    git_level.locator("summary").click()
+    expect(git_level.locator(".git-commits")).to_contain_text("Ein erster Schritt")
+    snap(page, "git-6-stand-dunkel")
+    page.locator(".connect-panel-back").click()
+    expect(page.locator("#connectPanelButton.is-asking")).to_have_count(0)
+    assert page.failures == []
+    page.context.close()

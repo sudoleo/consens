@@ -1079,6 +1079,12 @@
         code.setAttribute('data-i18n-skip', '');
         ref.append(code);
       }
+      if (item.file) {
+        const place = node('code', '', item.line ? App.lineNotes.place({ ...item, path: item.file, first: item.line, last: item.line }) : item.file.split('/').at(-1));
+        place.title = item.file;
+        place.setAttribute('data-i18n-skip', '');
+        ref.append(place);
+      }
       entry.append(ref);
     }
     const text = node('p', 'agent-audit-text', String(item.note || ''));
@@ -1093,6 +1099,13 @@
         entry.append(link);
       }
     } catch (_) { /* No source. */ }
+    // What concerns a file of the user's project (connect/worklog.mjs) can go to the work (connect-git.js).
+    if (item.file) {
+      const fix = node('button', 'agent-audit-fix text-link', 'Have the AI fix it');
+      fix.type = 'button';
+      fix.addEventListener('click', () => App.connectGit.give([item]));
+      entry.append(fix);
+    }
     if (draft) {
       // The body in a box of its own: a details element does not lay out
       // as a grid in every browser.

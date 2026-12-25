@@ -1,0 +1,308 @@
+/**
+ * Where a project stands in Git (docs/connect.md, "Stand des Projekts"): its
+ * branch beside the one it goes into, what is not committed yet, and every line
+ * that would come along with it. Only ever read.
+ *
+ * Git is asked in a folder of our own that borrows the repository's objects and
+ * a copy of its index. A repository can name programs in its settings that Git
+ * then runs, and a project somebody unpacked may bring such settings along. So
+ * of those only a few plain values are taken over; the person's own settings
+ * for all of their Git count as they always do.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { execFile } from "node:child_process";
+
+import { count, difference, textOf } from "./difference.mjs";
+import { BRANCH, gitOf, headOf, start } from "./folder.mjs";
+import { childEnv } from "./policy.mjs";
+import { stepBack } from "./process.mjs";
+import { plainText } from "./proof.mjs";
+import { holdsKeys } from "./secrets.mjs";
+import { readPlain } from "./workspace.mjs";
+
+const PATIENCE = 20_000;
+const MOST_BYTES = 32 * 1024 * 1024;
+const REFS_BYTES = 16 * 1024 * 1024;
+export const MOST_FILES = 300;
+const MOST_COMMITS = 30;
+/** Of a folder with several repositories in it. */
+const MOST_REPOSITORIES = 12;
+/** New files are counted by reading them, which nobody waits minutes for. */
+const MOST_COUNTED = 200;
+const FILE_BYTES = 1024 * 1024;
+const TITLE_CHARS = 160;
+/** What `diff` compares with where nothing was ever committed. */
+const NOTHING = { sha1: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", sha256: "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321" };
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+/** Values that say how files are written, never what to run. */
+const PLAIN = new Set(["core.autocrlf", "core.eol", "core.safecrlf", "core.filemode", "core.ignorecase", "core.precomposeunicode", "core.symlinks", "core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse", "extensions.objectformat"]);
+/** Asked for by none of our questions, but each could start a program or take ages. */
+const QUIET = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.hooksPath=", "-c", "core.checkStat=minimal", "-c", "core.trustctime=false", "-c", "core.quotePath=false", "-c", "submodule.recurse=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"];
+const DIFF = ["--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=dirty"];
+
+/** Whether calling Git opens a window: on a Mac without Apple's tools `/usr/bin/git` offers to install them. */
+function asksForTools(program) {
+  if (process.platform !== "darwin" || fs.realpathSync(program) !== "/usr/bin/git") return false;
+  return !["/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git"].some((file) => fs.existsSync(file)) && !fs.existsSync("/var/db/xcode_select_link");
+}
+
+/** A program of the person's by its full path, or "": Windows would look for a bare name in the current folder first. */
+export function installed(name, env = process.env) {
+  const names = process.platform === "win32" ? [`${name}.exe`] : [name];
+  for (const dir of (env.PATH || env.Path || "").split(path.delimiter)) {
+    for (const file of dir && path.isAbsolute(dir) ? names.map((one) => path.join(dir, one)) : []) {
+      try {
+        fs.accessSync(file, fs.constants.X_OK);
+        if (fs.statSync(file).isFile()) return file;
+      } catch { /* the next place */ }
+    }
+  }
+  return "";
+}
+
+/** Resolves to the program's output, and rejects where it fails, takes too long or says too much. */
+export function output(program, args, { cwd, env, patience = PATIENCE } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(program, args, { cwd, env, encoding: "buffer", timeout: patience, killSignal: "SIGKILL", maxBuffer: MOST_BYTES, windowsHide: true }, (error, stdout, stderr) => {
+      if (error) reject(Object.assign(new Error("git"), { code: "git", exit: error.code, said: String(stderr || "").slice(0, 400) }));
+      else resolve(stdout.toString("utf8"));
+    });
+    child.stdin?.end();
+    stepBack(child);
+  });
+}
+
+const small = (file, most = 64 * 1024) => {
+  try {
+    const stat = fs.statSync(file);
+    return stat.isFile() && stat.size <= most ? fs.readFileSync(file, "utf8") : "";
+  } catch {
+    return "";
+  }
+};
+const parts = (text) => text.split("\0").slice(0, -1);
+
+/** The names a repository has for its commits, read where Git keeps them. */
+class Names {
+  constructor(git) {
+    this.git = git;
+    // A worktree shares all but its own HEAD with the repository it belongs to.
+    const common = small(path.join(git, "commondir")).trim();
+    this.common = common ? path.resolve(git, common) : git;
+  }
+
+  get packed() {
+    this.known ??= new Map(small(path.join(this.common, "packed-refs"), REFS_BYTES).split("\n").filter((line) => /^[0-9a-f]/.test(line)).map((line) => [line.slice(line.indexOf(" ") + 1), line.slice(0, line.indexOf(" "))]));
+    return this.known;
+  }
+
+  /** The commit behind `refs/…`, or "". */
+  commit(ref, deep = 0) {
+    const said = small(path.join(this.common, ...ref.split("/")), 4096).trim();
+    const [, other] = /^ref: (refs\/[^\u0000-\u0020]+)$/.exec(said) || [];
+    if (other) return deep > 4 || other.includes("..") ? "" : this.commit(other, deep + 1);
+    if (COMMIT.test(said)) return said;
+    const packed = this.packed.get(ref) || "";
+    return COMMIT.test(packed) ? packed : "";
+  }
+
+  get head() {
+    const branch = headOf(this.git);
+    if (branch) return { branch, commit: this.commit(`refs/heads/${branch}`) };
+    const said = start(path.join(this.git, "HEAD")).trim();
+    return { branch: "", commit: COMMIT.test(said) ? said : "" };
+  }
+
+  /** The branch everything goes into, as `{ name, ref, remote }`, or null. */
+  main(remote, wish = "") {
+    const there = (name) => (BRANCH.test(`ref: refs/heads/${name}`) && this.commit(`refs/remotes/${remote}/${name}`) ? { name, ref: `refs/remotes/${remote}/${name}`, remote } : null);
+    if (remote) {
+      const [, said] = new RegExp(`^ref: refs/remotes/${remote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(\\S+)$`).exec(small(path.join(this.common, "refs", "remotes", ...remote.split("/"), "HEAD"), 4096).trim()) || [];
+      const found = (wish && there(wish)) || (said && there(said)) || there("main") || there("master") || there("trunk");
+      if (found) return found;
+    }
+    for (const name of [wish, "main", "master", "trunk"]) if (name && this.commit(`refs/heads/${name}`)) return { name, ref: `refs/heads/${name}`, remote: "" };
+    return null;
+  }
+}
+
+/** Changes whenever the lines of a file may have: its counts can stay the same. */
+function seen(folder, name, from) {
+  const at = fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false });
+  return `${from.slice(0, 10)}${at ? `.${Math.round(at.mtimeMs * 1000).toString(36)}.${at.size.toString(36)}` : ""}`;
+}
+
+export class Repository {
+  /** `tmp()`: a folder of ours. `home`: above it no repository is looked for. */
+  constructor({ home = "", tmp, git = null, log = () => {} }) {
+    Object.assign(this, { home, tmp, git, log, asking: new Map() });
+  }
+
+  get program() {
+    if (this.git === null) {
+      const found = installed("git");
+      this.git = found && !asksForTools(found) ? found : "";
+    }
+    return this.git;
+  }
+
+  /** The repositories of a folder: the one it lies in, or those directly in it. */
+  within(folder) {
+    if (gitOf(folder, this.home)) return [""];
+    try {
+      return fs.readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && fs.existsSync(path.join(folder, entry.name, ".git"))).map(({ name }) => name).sort().slice(0, MOST_REPOSITORIES);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * How `folder` stands. `into(remote, branch)` may name another branch than the
+   * main one that this one goes into. Two that ask at once get the same answer.
+   */
+  async state(folder, { into = () => "" } = {}) {
+    if (!this.program) return { repositories: [], missing: "git" };
+    if (this.asking.has(folder)) return this.asking.get(folder);
+    const work = (async () => {
+      const repositories = [];
+      for (const name of this.within(folder)) {
+        const found = await this.one(path.join(folder, name), into).catch((error) => { this.log(`git: ${error.exit ?? error.code ?? error.name}`); return null; });
+        repositories.push({ folder: name, ...(found || { unreadable: true }) });
+      }
+      return { repositories };
+    })();
+    this.asking.set(folder, work);
+    return work.finally(() => this.asking.delete(folder));
+  }
+
+  /** Does `work(ask, repository)` with a repository of our own that looks at the person's. */
+  async inside(folder, work) {
+    const found = gitOf(folder, this.home);
+    if (!found) return null;
+    const names = new Names(found.git);
+    const { root, git } = found;
+    const own = fs.mkdtempSync(path.join(this.tmp(), "git-"));
+    try {
+      const env = { ...childEnv(), GIT_DIR: own, GIT_WORK_TREE: root, GIT_INDEX_FILE: path.join(own, "index"), GIT_OBJECT_DIRECTORY: path.join(names.common, "objects"), GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", LC_ALL: "C" };
+      const settings = await this.settings(names.common, own);
+      const { commit, branch } = names.head;
+      for (const dir of ["refs", "objects", "info"]) fs.mkdirSync(path.join(own, dir));
+      fs.writeFileSync(path.join(own, "HEAD"), commit ? `${commit}\n` : "ref: refs/heads/none\n");
+      const plain = [...settings].filter(([key, value]) => PLAIN.has(key) && /^[\w-]{0,20}$/.test(value)).map(([key, value]) => { const at = key.indexOf("."); return `[${key.slice(0, at)}]\n\t${key.slice(at + 1)} = ${value}\n`; });
+      fs.writeFileSync(path.join(own, "config"), `[core]\n\trepositoryformatversion = ${settings.has("extensions.objectformat") ? 1 : 0}\n\tbare = false\n${plain.join("")}`);
+      for (const [from, name] of [[git, "index"], [names.common, "shallow"], [names.common, "info/exclude"], [names.common, "info/attributes"], [git, "info/sparse-checkout"], ...fs.readdirSync(git).filter((name) => /^sharedindex\.[0-9a-f]+$/.test(name)).map((name) => [git, name])]) {
+        try {
+          fs.copyFileSync(path.join(from, name), path.join(own, name), fs.constants.COPYFILE_FICLONE);
+          // Git only trusts what it noted of a file before the index was written: a newer copy would hide a change of the same second.
+          if (name === "index") fs.utimesSync(path.join(own, name), new Date(), new Date(Math.floor(fs.statSync(path.join(from, name)).mtimeMs / 1000) * 1000));
+        } catch (error) {
+          if (!["ENOENT", "ENOTDIR"].includes(error.code)) throw error;
+        }
+      }
+      const ask = (...args) => output(this.program, ["-C", folder, ...QUIET, ...args], { cwd: own, env });
+      return await work(ask, { root, prefix: path.relative(root, folder).split(path.sep).join("/"), names, settings, branch, commit, nothing: NOTHING[settings.get("extensions.objectformat")] || NOTHING.sha1 });
+    } finally {
+      fs.rmSync(own, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+
+  /** What the repository says of itself, as words: read as a file, nothing in it is put into force. */
+  async settings(common, cwd) {
+    const file = path.join(common, "config");
+    if (!fs.existsSync(file)) return new Map();
+    const said = await output(this.program, ["config", "--file", file, "--no-includes", "--null", "--list"], { cwd, env: { ...childEnv(), GIT_DIR: cwd } });
+    return new Map(parts(said).map((one) => { const at = one.indexOf("\n"); return at < 0 ? [one, "true"] : [one.slice(0, at), one.slice(at + 1)]; }));
+  }
+
+  /** The branch this one goes into and the commit both began with. */
+  async against(ask, { names, settings, branch, commit, nothing }, into) {
+    const remotes = [...settings.keys()].map((key) => /^remote\.(.+)\.url$/.exec(key)?.[1]).filter((name) => name && /^[\w./-]+$/.test(name) && !name.includes(".."));
+    const said = branch && settings.get(`branch.${branch}.remote`);
+    const remote = remotes.includes(said) ? said : remotes.includes("origin") ? "origin" : remotes[0] || "";
+    const main = names.main(remote, into(settings.get("remote.upstream.url") || settings.get(`remote.${remote}.url`) || "", branch));
+    const other = main && names.commit(main.ref);
+    let from = "";
+    if (commit && other) from = (await ask("merge-base", commit, other).catch(() => "")).trim();
+    const [, merged] = /^refs\/heads\/(.+)$/.exec((branch && said === remote && settings.get(`branch.${branch}.merge`)) || "") || [];
+    const pushed = branch && remote && [merged, branch].filter(Boolean).map((name) => names.commit(`refs/remotes/${remote}/${name}`)).find(Boolean);
+    return { remote, main, other: from ? other : "", pushed: pushed || "", from: from || commit || nothing };
+  }
+
+  async one(folder, into) {
+    return this.inside(folder, async (ask, about) => {
+      const { settings, branch, commit, prefix } = about;
+      const { remote, main, other, pushed, from } = await this.against(ask, about, into);
+      const files = new Map();
+      // Refreshes our copy of the index as well, so that the comparison after it reads no file twice.
+      const status = parts(await ask("status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty", "--", "."));
+      const named = (name) => (prefix ? (name.startsWith(`${prefix}/`) ? name.slice(prefix.length + 1) : "") : name);
+      const open = new Map();
+      for (const line of status) {
+        const kind = line[0];
+        const name = named(kind === "?" ? line.slice(2) : line.split(" ").slice(kind === "u" ? 10 : 8).join(" "));
+        if (name && !name.endsWith("/")) open.set(name, kind);
+      }
+      const said = parts(await ask("diff", ...DIFF, "--raw", "--numstat", "--abbrev=4", "-M", "-z", "--relative", from, "--"));
+      for (let at = 0; at < said.length; at += 1) {
+        const raw = /^:\d+ \d+ [0-9a-f.]+ [0-9a-f.]+ ([A-Z])/.exec(said[at]);
+        if (raw) {
+          const moved = "RC".includes(raw[1]);
+          const [first, second] = [said[at + 1], moved ? said[at + 2] : ""];
+          at += moved ? 2 : 1;
+          files.set(second || first, { kind: raw[1] === "A" || raw[1] === "C" ? "added" : raw[1] === "D" ? "deleted" : "changed", added: 0, removed: 0, ...(raw[1] === "R" ? { from: first } : {}) });
+          continue;
+        }
+        const [added, removed, name] = said[at].split("\t");
+        const file = files.get(name || said[at + 2]);
+        if (!name) at += 2;
+        if (file && added !== "-") Object.assign(file, { added: Number(added), removed: Number(removed), lines: true });
+      }
+      let counted = 0;
+      for (const [name, kind] of open) {
+        if (kind !== "?" || files.has(name)) continue;
+        const text = counted < MOST_COUNTED ? textOf(readPlain(folder, name, FILE_BYTES)?.bytes || Buffer.from([0])) : null;
+        counted += 1;
+        files.set(name, { kind: "added", added: text ? count("", text).added : 0, removed: 0, lines: text !== null });
+      }
+      const order = [...files].sort(([a], [b]) => (a < b ? -1 : 1));
+      const between = async (one, two) => (await ask("rev-list", "--left-right", "--count", `${one}...${two}`)).trim().split(/\s+/).map(Number);
+      const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
+      const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, "--")) : [];
+      return {
+        branch: plainText(branch, 200), commit: commit.slice(0, 12), into: main?.name && (main.name !== branch || main.remote) ? main.name : "", main: Boolean(main && main.name === branch),
+        ahead, behind, unpushed: pushed && commit ? (await between(pushed, commit))[1] : null, remote: Boolean(remote),
+        commits: commits.map((line) => ({ id: line.slice(0, line.indexOf(" ")), title: plainText(line.slice(line.indexOf(" ") + 1), TITLE_CHARS) })),
+        open: open.size, names: new Set(files.keys()), total: order.length, sum: order.reduce(([a, b], [, { added, removed }]) => [a + added, b + removed], [0, 0]),
+        files: order.slice(0, MOST_FILES).map(([name, { lines = false, ...file }]) => ({ path: name, ...file, lines: lines && !holdsKeys(name) && Boolean(file.added || file.removed), seen: seen(folder, name, from), ...(open.has(name) ? { open: true } : {}), ...(open.get(name) === "u" ? { clash: true } : {}) })),
+      };
+    });
+  }
+
+  /** Where a repository of `folder` came from and its branch, for whoever asks about its pull request: `{ address, source, branch }` or null. With a fork, that is asked for where the fork is from. */
+  async origin(folder, repository = "") {
+    const found = this.program && this.within(folder).includes(repository) ? gitOf(path.join(folder, repository), this.home) : null;
+    const branch = found && headOf(found.git);
+    if (!branch) return null;
+    const names = new Names(found.git);
+    const settings = await this.settings(names.common, this.tmp()).catch(() => new Map());
+    const remote = settings.has(`remote.${settings.get(`branch.${branch}.remote`)}.url`) ? settings.get(`branch.${branch}.remote`) : "origin";
+    const source = settings.get(`remote.${remote}.url`) || "";
+    const main = names.main(remote);
+    return source && main?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch } : null;
+  }
+
+  /** The lines of one of these files, or null where there are none to show. */
+  async lines(folder, { repository = "", path: name, from = "" }, { into = () => "" } = {}) {
+    if (!this.program || !this.within(folder).includes(repository) || [name, from].some((one) => holdsKeys(one) || one.split("/").some((part) => part === ".." || part.toLowerCase() === ".git"))) return null;
+    const place = path.join(folder, repository);
+    return this.inside(place, async (ask, about) => {
+      const { from: base } = await this.against(ask, about, into);
+      const was = await ask("cat-file", "blob", `${base}:./${from || name}`).catch(() => "");
+      const now = readPlain(place, name.split("/").join(path.sep), FILE_BYTES);
+      const text = now?.bytes ? textOf(now.bytes) : now === null ? "" : null;
+      if (text === null || was.includes("\0") || was.length > FILE_BYTES) return null;
+      return difference(was, text);
+    });
+  }
+}

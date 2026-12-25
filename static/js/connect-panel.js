@@ -110,7 +110,7 @@
     const turns = [...past.filter(turn => !latest.id || turn.id !== latest.id), latest];
     const ended = same && now.running && !spec.running;
     show({ chat: spec.chat, device: own.device, uid: uid(), key: spec.key, past, turns, latest, running: Boolean(spec.running), signature });
-    if (!same || ended) { askPlace(now); showFiles(); }
+    if (!same || ended) { askPlace(now); askGit(ended); showFiles(); }
   }
 
   function show(next) {
@@ -135,6 +135,11 @@
     // A program from before this route: neither the branch nor a way to open the folder.
     places.set(view.chat, { of, here: found?.here === true, branch: typeof found?.branch === "string" ? found.branch.slice(0, 200) : "" });
     if (now?.chat === view.chat) draw();
+  }
+  // Only a project of the person's stands anywhere in Git; its rows are connect-git.js.
+  function askGit(fresh) {
+    if (now && folderOf(now.chat) && App.connect.devices().some(device => device.id === now.device && device.git))
+      App.later.load("connect-git", { quiet: true }).then(there => { if (there && now) App.connectGit.follow(now, { fresh }); });
   }
   function folderOf(chat) {
     const project = projectOf(chat);
@@ -243,6 +248,7 @@
     opened = true;
     returnTo = from || null;
     draw();
+    askGit();
     showFiles();
     (below ? parts.turnBack : parts.top.querySelector(".agent-sidebar-close")).focus({ preventScroll: true });
   }
@@ -436,7 +442,7 @@
       if (helper.waiting) found.push({ key: `ask:${helper.id}`, mark: element("span", "helper-mark", App.connectHelpers.mark(helper.plan, helper.family)),
         words: App.t("{helper} has a question", { helper: helper.title || helper.label }), own: true, arrow: true, run: node => App.connectHelpers.open(helper, view.device, node) });
     }
-    return found.concat(lacking(view, false));
+    return found.concat(lacking(view, false), App.connectGit?.rows(view)?.waits || []);
   }
   // An answer that was taken waits for the person. A chat keeps its own copy for as long as they like.
   function lacking(view, own) {
@@ -477,9 +483,9 @@
   }
 
   function workOf(view) {
-    const list = [];
+    const list = App.connectGit?.rows(view)?.work || [];
     const { branch } = placeOf(view.chat) || {};
-    if (branch) list.push({ key: "branch", glyph: "branch", own: true, words: branch });
+    if (branch && !list.length) list.push({ key: "branch", glyph: "branch", own: true, words: branch });
     const changes = view.turns.map(turn => turn.changes).filter(Boolean);
     if (changes.length) {
       // Of an answer with more files than its list has, nobody here knows the sum,
