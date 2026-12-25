@@ -124,7 +124,9 @@ def _change(db, uid: str, change):
     """Runs ``change(projects, transaction) -> result`` on the account's list
     in one transaction fenced against the account's deletion, and stores the
     list ``change`` leaves. ``change`` may write further documents."""
+    from app.services import account_changes
     doc = ref(db, uid)
+    left = []
 
     def operation(transaction):
         persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=transaction)
@@ -132,9 +134,12 @@ def _change(db, uid: str, change):
         projects = _entries(snapshot.to_dict() if snapshot.exists else {})
         result = change(projects, transaction)
         persistence_guard._set(transaction, doc, {"projects": projects, "updated_at": _now()})
+        left[:] = projects
         return result
 
-    return persistence_guard._run_transaction(db, operation)
+    result = persistence_guard._run_transaction(db, operation)
+    account_changes.changes.projects_changed(uid, left)
+    return result
 
 
 def create(db, uid: str, name: str) -> dict:

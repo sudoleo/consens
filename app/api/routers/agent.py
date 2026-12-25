@@ -20,7 +20,7 @@ from app.core.security import (
     TierStatusUnavailable, db_firestore, get_user_tier, is_user_admin, is_user_pro, require_ai_consent,
 )
 from app.api.routers.chat_history import _chat_uid, _raise_store_error
-from app.api.routers.bookmarks import _bookmark_meta, prepare_agent_share_result
+from app.api.routers.bookmarks import _bookmark_meta, _running_agent_turn, prepare_agent_share_result
 from app.services import chat_projects, chat_text_search, persistence_guard, prompt_config
 from app.services import agent_quota, agent_secrets, agent_vm, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository, MemorySnapshot
@@ -34,6 +34,7 @@ from app.services.agent_provider_limits import AgentProviderCooldown, agent_fail
 from app.services.agent_tools import configured_model
 from app.services.chat_branches import Beside
 from app.services.agent_runtime import AgentCapacityExceeded, AgentStreamingResponse, agent_capacity
+from app.services.account_changes import RunSigns
 from app.services.agent_background import AgentRunDuplicate, AgentRunStopped, AgentShuttingDown, agent_background
 from app.services.chat_store import branch_servers, chat_metadata, normalize_question, ChatNotFound, TurnStatusConflict, _idempotent_turn_id
 from app.services.llm.agent_client import (PRO_REASONING_EFFORTS, REASONING_EFFORT_PATTERN, AgentCompletion, agent_model,
@@ -782,27 +783,28 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                 if found:
                     app_context += "\n" + found
         sweep.result()
+        agent_settings = {**model.settings(), "policy": policy.snapshot(), "config_revision": config["revision"],
+                          "delegation_config": delegation_config,
+                          "file_ids": payload.file_ids,
+                          "google_selection": payload.google_selection.model_dump() if payload.google_selection else None,
+                          "google_data_consent": payload.google_data_consent,
+                          "google_data": google_data,
+                          "comparison_selection": payload.comparison_models,
+                          "agent_preferences": preferences.model_dump(),
+                          "reviewers": reviewers,
+                          **({"findings_to_agent": True} if findings_to_agent else {}),
+                          **({"temporary": True} if temporary else {}),
+                          **({"side": {"chat_id": beside.chat_id, "position": beside.position}} if beside else {}),
+                          **({"watch_run": watch_run} if watch_run else {}),
+                          "comparison_models": {p: m.snapshot() for p, m in comparisons.items()},
+                          "memory": memory.settings(),
+                          "answer_mode": "merged",
+                          "selection": {"model_id": payload.model_id, "reasoning_effort": payload.reasoning_effort}}
         turn = store.create_turn(
             uid, payload.chat_id, question=payload.question, mode="Agent", deep_search=False,
             selected_models=[model.model], consensus_model=model.model,
             client_request_id=payload.client_request_id, execution_mode="agent", attachments=file_meta,
-            agent_settings={**model.settings(), "policy": policy.snapshot(), "config_revision": config["revision"],
-                            "delegation_config": delegation_config,
-                            "file_ids": payload.file_ids,
-                            "google_selection": payload.google_selection.model_dump() if payload.google_selection else None,
-                            "google_data_consent": payload.google_data_consent,
-                            "google_data": google_data,
-                            "comparison_selection": payload.comparison_models,
-                            "agent_preferences": preferences.model_dump(),
-                            "reviewers": reviewers,
-                            **({"findings_to_agent": True} if findings_to_agent else {}),
-                            **({"temporary": True} if temporary else {}),
-                            **({"side": {"chat_id": beside.chat_id, "position": beside.position}} if beside else {}),
-                            **({"watch_run": watch_run} if watch_run else {}),
-                            "comparison_models": {p: m.snapshot() for p, m in comparisons.items()},
-                            "memory": memory.settings(),
-                            "answer_mode": "merged",
-                            "selection": {"model_id": payload.model_id, "reasoning_effort": payload.reasoning_effort}},
+            agent_settings=agent_settings,
             app_context=app_context, sweep=False, read_back=False,
         )
         if turn["status"] == "completed":
@@ -887,12 +889,16 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
 
     # A Watch's run mails and messages by itself; a temporary chat has no address.
     news = push.RunNews(uid, payload.bookmark_id, silent=temporary or watch_run is not None)
+    # The account's other open pages: what they need to follow this run.
+    signs = RunSigns(uid, payload.bookmark_id, {"chat_id": payload.chat_id, "request": payload.client_request_id,
+                     "turn": _running_agent_turn([{**turn, "agent_settings": agent_settings}])}, silent=temporary or watch_run is not None)
 
     def pack(event_type, data):
         # One sequence per run: the SSE id line and the live replay share it,
         # so the browser can drop frames it already applied from a poll.
         seq, text = agent_live.record(live, event_type, data)
         news.frame(event_type, data)
+        signs.frame(event_type, data)
         return f"id: {seq}\nevent: {event_type}\ndata: {text}\n\n"
 
     def events():
@@ -1027,6 +1033,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             lease.release()
             agent_live.finish(live)
             news.close()
+            signs.close()
             if watch_run:
                 from app.services import agent_watches
                 agent_watches.turn_ended(uid, payload.chat_id, turn["id"], watch_run)

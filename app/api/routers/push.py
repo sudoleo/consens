@@ -34,6 +34,8 @@ class Browser(BaseModel):
     transport: Literal["web"]
     endpoint: str = Field(max_length=web_push.MAX_ENDPOINT_CHARS)
     keys: BrowserKeys
+    # Its worker takes a notification away again (push.OVER).
+    over: bool = False
 
 
 class Phone(BaseModel):
@@ -93,7 +95,8 @@ def sign_on(request: Request, payload: Browser | Phone):
             p256dh, auth = web_push.clean_keys(payload.keys.p256dh, payload.keys.auth)
         except web_push.InvalidSubscription:
             raise HTTPException(status_code=422, detail="This browser’s notification service isn’t supported.") from None
-        device = {"transport": WEB, "endpoint": address, "p256dh": p256dh, "auth": auth}
+        device = {"transport": WEB, "endpoint": address, "p256dh": p256dh, "auth": auth,
+                  **({"over": True} if payload.over else {})}
     else:
         address = payload.token.lower()
         device = {"transport": APNS, "token": address, "environment": payload.environment}

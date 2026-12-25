@@ -715,18 +715,22 @@ async def _welcome(line: Line, providers) -> None:
 
 
 def _news(line: Line, message: dict) -> None:
-    """An answer on the computer ended or waits for its user: handed on to
+    """An answer on the computer ended, waits for its user or no longer does: handed on to
     their devices (services/push.py), kept nowhere. What it cannot read it
     leaves out, for programs newer than this server."""
     chat, kind = message.get("chat"), message.get("kind")
-    if not isinstance(chat, str) or not _CHAT.fullmatch(chat) or not isinstance(kind, str) or kind not in push.KINDS:
+    if not isinstance(chat, str) or not _CHAT.fullmatch(chat) or not isinstance(kind, str) or kind not in {*push.KINDS, push.OVER}:
         return
     try:
         api_uid_limiter.check(line.device.uid, "connect_news", NEWS_PER_MINUTE)
     except ApiUidRateLimitExceeded:
         return
     # The chat's id as the page has it (static/js/connect.js chatId).
-    push.tell(line.device.uid, f"pc_{line.device.device_id}_{chat}", kind)
+    name = f"pc_{line.device.device_id}_{chat}"
+    if kind == push.OVER:
+        push.over(line.device.uid, name)
+    else:
+        push.tell(line.device.uid, name, kind)
 
 
 async def _until_over(line: Line, beside: list) -> None:
