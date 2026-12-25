@@ -84,7 +84,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core import html_page, svg
 from app.core.observability import safe_exception
-from app.services import agent_vm
+from app.services import agent_changes, agent_vm
 from app.services.agent_tools import ReadOnlyTool
 from app.services.error_alerts import report_server_exception
 from app.services.llm.provider_runtime import ProviderCancellation, ProviderCancelled
@@ -652,6 +652,8 @@ class VMSession:
         self.browser_seconds = 0.0
         self._jobs = {}
         self._checkpoint_job = None
+        # What this message changes in the files, for the list under its answer.
+        self.changes = agent_changes.MessageChanges(self)
         self._closed = False
         self._stop = threading.Event()
         # Whether the agent's side started in this message (_sweep_deleted).
@@ -888,11 +890,16 @@ class VMSession:
             if getattr(self.loop, "temporary", False) is not True:
                 self._checkpoint_start()
             context = self.loop.file_context
-            if context is not None and context.file_ids:
+            attached = context is not None and context.file_ids
+            if not attached:
+                self.changes.start()
+            else:
                 # The attachments come after the checkpoint: a restore never brings them back.
                 self.checkpoint_wait(cancellation)
                 self._copy_inputs(cancellation)
                 self._took("inputs", since)
+                # They are the user's, no change of the agent's.
+                self.changes.start()
             with self._lock:
                 if self.state == "leased":
                     self.state = "ready"
@@ -994,10 +1001,12 @@ class VMSession:
 
     def checkpoint_wait(self, cancellation):
         """A call that changes the workbench waits for the message's checkpoint
-        (the state before it changed anything); reads go on beside it."""
+        (the state before it changed anything) and for the look at the files
+        beside it (agent_changes.py); reads go on beside them."""
         job = self._checkpoint_job
         if job is not None and not job.done.is_set():
             self._wait(job, cancellation)
+        self.changes.wait(cancellation)
 
     def wait_for_user(self, cancellation):
         """While the user has the workspace's browser, the agent waits: the
@@ -1208,10 +1217,17 @@ class VMSession:
         held = agent_workspace.holds_lease(self.loop.store, self.loop.uid, self.loop.turn_id) if leased else False
         # Only while the lease is surely still this message's: another
         # chat's message would lose its running commands.
+        changed = None
         if self._bench_ran and held is True:
             self._end_leftovers()
+            changed = self.changes.finish()
         if leased and held is not False:
             agent_workspace.release(self.loop.store, self.loop.uid, self.loop.turn_id)
+        if changed:
+            agent_changes.save(self.loop.store, self.loop.uid, self.loop.chat_id, self.loop.turn_id, changed)
+        self.changes.save_left()
+        if held is True:
+            self.changes.drop()
         # After the release: it touches this chat's paths alone, and another
         # chat's message need not wait for it.
         if self._bench_ran and self.loop.cancellation.cancelled:
@@ -1290,7 +1306,7 @@ class VMSession:
             store, uid = self.loop.store, self.loop.uid
             agent_vm_processes.delete_for_chat(self.backend, self.name, self.loop.chat_id,
                                                refund=lambda seconds, day: agent_vm_time.refund(store, uid, seconds, day))
-            folders = {self.dir}
+            folders = {self.dir, agent_changes.versions_dir(self.loop.chat_id)}
             if self.claim is not None:
                 from app.services import agent_workspace
                 folders.add(agent_vm.chat_dir(self.loop.chat_id, agent_workspace.wanted_folder(
@@ -1749,6 +1765,7 @@ class VMTools:
         self._notes_kept(path)
         size = self._provider("write", lambda: self.session.backend.write_file(
             self.session.name, path, args.content.encode("utf-8"), **({"append": True} if args.append else {})))
+        self.session.changes.edit(path)
         report({"bytes": size})
         return self.session.announce({"path": path, "bytes": size, **({"appended": True} if args.append else {})})
 
@@ -1787,6 +1804,7 @@ class VMTools:
         at = raw.index(old)
         edited = raw.replace(old, new) if args.replace_all else raw.replace(old, new, 1)
         size = self._provider("edit", lambda: self.session.backend.write_file(self.session.name, path, edited))
+        self.session.changes.edit(path)
         replaced = found if args.replace_all else 1
         report({"bytes": size, "replacements": replaced})
         return self.session.announce({"path": path, "replacements": replaced, "bytes": size,
