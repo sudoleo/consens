@@ -8135,8 +8135,9 @@ nichts: Auch die mit `@` genannten Modelle sucht `send` davor (`requestSent` ste
 erst direkt vor der Anfrage), und die Worte gehen zurück ins Feld.
 Die nächste Nachricht darf sofort folgen: `POST /agent` wartet vor seinen Reads bis zu
 `CLOSING_SECONDS` = 3 s auf gestoppte Läufe dieses Chats (`agent_background.closed`; das
-Programm in `connect/api.mjs ask`), nie auf einen, der noch antwortet. Dauert es länger,
-kommt 409 `closing` (Programm: `busy`), und `moveToOutbox` legt sie mit `after` in die
+Programm in `connect/api.mjs ask`), nie auf einen, der noch antwortet. Es warten höchstens
+`MAX_WAITING` = 20 Anfragen zugleich und eine je Konto, denn jede hält einen Thread. Dauert es länger
+oder ist kein Platz, kommt 409 `closing` (Programm: `busy`), und `moveToOutbox` legt sie mit `after` in die
 Warteschlange der Seite (`docs/connect.md` „Oberfläche“). Wird der Chat nach einem Wechsel wieder geöffnet, kommt er vom Server oder
 Rechner: Eine frühere Antwort dieser Seite steht nicht mehr für ihn, sobald eine
 spätere Nachricht hinausging und scheiterte oder gestoppt wurde
