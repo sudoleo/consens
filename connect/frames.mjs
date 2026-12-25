@@ -160,6 +160,7 @@ export class Writer {
     else if (event.k === "reasoning") this.reasoning(event);
     else if (event.k === "tool") this.tool(event);
     else if (event.k === "drafting") this.drafting(event);
+    else if (event.k === "printed") this.printed(event);
     else if (event.k === "thinking") this.thinks();
     else if (event.k === "unstarted") event.names.forEach((server) => this.unstarted(server));
     else if (event.k === "note") {
@@ -240,6 +241,14 @@ export class Writer {
     });
   }
 
+  /** The last lines of a command that still runs (printed.mjs). Live only: its end brings them for the turn. */
+  printed({ id, text, cut }) {
+    const place = this.tools.get(id);
+    if (!place) return;
+    place.printed = true;
+    this.record("activity", { type: "activity", version: 1, step_id: place.step, kind: "tool", id: `${place.step}/tool`, name: TOOLS.command, status: "running", output: text, output_truncated: cut }, place.step);
+  }
+
   tool(tool) {
     // The end of a command that went on behind the answer (behind.mjs) is no step of its own.
     const later = tool.behind === false;
@@ -252,6 +261,7 @@ export class Writer {
     if (!later) this.acted = true;
     this.activity(place.step, "tool", "tool", {
       name: TOOLS[tool.name] || "other", status: tool.state, started_at: new Date(place.at).toISOString(), ...toolFields(tool),
+      ...(place.printed && tool.state !== "running" ? { output: tool.output || "", output_truncated: false } : {}),
       ...(tool.behind === undefined ? {} : { behind: tool.behind }),
       ...(tool.state === "running" ? {} : { duration_ms: this.clock() - place.at }),
     });

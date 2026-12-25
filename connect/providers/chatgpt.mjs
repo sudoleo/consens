@@ -9,6 +9,7 @@ import { Answer, clip, webSources } from "../answer.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
+import { Printing } from "../printed.mjs";
 import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
@@ -127,6 +128,7 @@ export class ChatGPTTurn {
     Object.assign(this, { workspace, emit, finish, goOn, thread, model, limits, servers });
     this.answer = new Answer(emit);
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
+    this.printing = new Printing({ emit });
     this.id = "";
     this.usage = null;
     this.open = "";
@@ -146,6 +148,7 @@ export class ChatGPTTurn {
     this.follow(method, params);
     if (method === "turn/started") this.id = params.turn?.id || this.id;
     else if (method === "item/started" || method === "item/completed") this.item(params.item || {}, method === "item/completed");
+    else if (method === "item/commandExecution/outputDelta") this.printing.add(params.itemId, params.delta);
     else if (method === "item/agentMessage/delta") {
       this.open = params.itemId;
       this.answer.add(params.delta);
@@ -205,6 +208,7 @@ export class ChatGPTTurn {
     if (item.type === "reasoning" && !completed) this.emit({ k: "thinking" });
     if (item.type === "contextCompaction") this.emit({ k: "compact", state: completed ? "compacted" : "compacting" });
     if (item.type === "fileChange" && completed) this.emit({ k: "wrote", steps: codexWrote(item) });
+    if (completed) this.printing.end(item.id);
     const tool = describe(item, this.workspace, this.servers);
     if (!tool) return;
     this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
@@ -273,6 +277,7 @@ export class ChatGPTTurn {
   }
 
   completed(turn) {
+    this.printing.close();
     this.endSearches();
     // An error that ended the step is the end: a used-up plan would only be asked again.
     const error = turn.error || this.error;
@@ -313,6 +318,7 @@ export class ChatGPTTurn {
   }
 
   fail(code) {
+    this.printing.close();
     this.endSearches();
     this.answer.settle(code === "cancelled" ? "cancelled" : "failed");
     this.finish({ k: "failed", code, session: this.thread, ...(code === "limit_reached" ? this.free() : {}) });

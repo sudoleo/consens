@@ -262,7 +262,7 @@ export class Runs {
     };
     this.store.save(chat);
     const live = this.live.open(chatId, request);
-    const writer = new Writer({ turn, record: (type, data) => { live.record(type, data); if (type === "activity") this.step(run, data); } });
+    const writer = new Writer({ turn, record: (type, data, instead) => { live.record(type, data, instead); if (type === "activity" && !instead) this.step(run, data); } });
     const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;

@@ -5,14 +5,14 @@
  *
  *   {models: {claude: [...], chatgpt: [...]},
  *    says: [{ask, answer, marks, mends: [{holds, now | stands}], quota: "review" | "mend",
- *            steps: [{command, output, exit_code}], work: [{command | changed, kind, note, source, code}],
+ *            steps: [{command, output, exit_code, prints}], work: [{command | changed, kind, note, source, code}],
  *            files: {path: text}, runs: [command],
  *            halt: {command, kind, quote, reason}, remembers: [changes], without}]}
  *
  * `ask` is a piece of the question. A mend answers the finding whose sentence
  * holds `holds`: with `now` in its place, or with why it stands. `quota` ends
  * that step on a used-up plan. `steps` are commands before the answer, which
- * run only here, `files` are written into the chat's folder as an agent edits
+ * run only here (with `prints` said while one runs, until there is a file "step"), `files` are written into the chat's folder as an agent edits
  * them, `runs` are commands that really run there, `work` what a reviewer notes on one of all these, and `halt` where
  * one that reads along stops the work. `remembers` are changes of the person's
  * memory, made in one call after the first piece of the answer; `without` is
@@ -62,8 +62,12 @@ class ScriptedSession extends FakeSession {
       return { k: "done", session: "a copy", model, text: JSON.stringify({ findings: reply }) };
     }
     this.log.asked = said.ask;
-    for (const [i, { command, output = "", exit_code = 0 }] of (paused ? [] : said.steps || []).entries()) {
+    for (const [i, { command, output = "", exit_code = 0, prints }] of (paused ? [] : said.steps || []).entries()) {
       emit({ k: "tool", id: `step-${i}`, name: "command", state: "running", command });
+      if (prints) {
+        emit({ k: "printed", id: `step-${i}`, text: prints, cut: false });
+        await this.gate("step");
+      }
       // The last one runs until somebody stops it, where that is what the script is about.
       do await sleep(300); while (said.halt && i === said.steps.length - 1 && !this.stopping && this.alive);
       emit({ k: "tool", id: `step-${i}`, name: "command", command, ...(this.stopping ? { state: "failed" } : { state: "succeeded", output, exit_code }) });

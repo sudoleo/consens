@@ -2634,6 +2634,12 @@ zusieht (nicht im gespeicherten Turn):
 - Der Satz vor einem Schritt wird zur Notiz, sobald er zu Ende ist: Codex kennzeichnet ihn
   mit `phase: "commentary"`. Folgt nichts mehr, war er die Antwort.
 
+Läuft ein Befehl länger, stehen in seinem aufgeklappten Schritt die letzten Zeilen, die er
+ausgegeben hat (`connect/printed.mjs`): dieselbe Aktivität noch einmal mit `output` und
+`output_truncated`, höchstens alle 1,5 s und 2.000 Zeichen, ohne Farbcodes und überschriebene
+Zeilen. Auch das ist nur live; wer dazukommt, erhält den neuesten Stand, nicht jeden (`live.mjs`).
+Codex meldet die Ausgabe währenddessen, Claude Code erst am Ende.
+
 ## Laufende Projekte
 
 Ein Programm, das nach der Antwort weiterläuft, meist der Entwicklungsserver eines
