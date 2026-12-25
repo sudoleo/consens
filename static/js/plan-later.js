@@ -1,8 +1,9 @@
 // App.planLater: a chat of the user's own plan that stopped at its limit goes
 // on once the plan is free again (docs/connect.md, "Weitermachen, sobald es
 // wieder geht"). One click is one order, for one time; the program on the
-// computer keeps it and carries it out, also with this page closed. Here are
-// only the words, the button and the click.
+// computer keeps it and carries it out, also with this page closed. It can be
+// ordered ahead for all chats of a computer as well. Here are only the words,
+// the buttons and the clicks.
 (function () {
   "use strict";
   const App = window.App;
@@ -28,26 +29,32 @@
       account: t("It didn’t continue, because {provider} is logged out or logged in with another account now.", vars),
       access: t("It didn’t continue, because this chat’s access on {computer} has changed.", vars),
       limit: t("It didn’t continue, because the plan is still used up."),
+      idle: t("It continued by itself, but the limit was reached again before anything was done."),
+      often: t("It continued by itself several times, and the limit was reached again."),
       failed: t("It didn’t continue.") }[why] || "";
   }
 
   // When the used-up plan is free again, if the computer can wait for that. 0: nothing to offer.
-  function free({ id, code, plan, resets_at: resets }) {
+  // What runs at set times has its next one.
+  function free({ id, code, plan, planned, resets_at: resets }) {
     const own = App.connect.chat(id);
     const device = own && App.connect.devices().find(item => item.id === own.device);
     const time = Date.parse(resets || "") || 0;
-    return code === "limit_reached" && App.connect.PROVIDERS[plan] && device?.online && device.later && !App.connect.isTemporary(id) && time > Date.now() ? time : 0;
+    return code === "limit_reached" && !planned && App.connect.PROVIDERS[plan] && device?.online && device.later && !App.connect.isTemporary(id) && time > Date.now() ? time : 0;
   }
 
   // The card of the chat on the page with what this adds, or null where that is nothing.
   function shown(card, failure, id) {
     if ((failure?.code || failure?.error_code) !== "limit_reached") return null;
     const computer = App.connect.chatComputer(id);
-    const { later = 0 } = App.connectTasks.get(id) || {};
+    const { later = 0, auto = false } = App.connectTasks.get(id) || {};
     if (later) {
+      const vars = { provider: App.connect.PROVIDERS[failure.plan]?.name || "", computer };
+      const { device } = App.connect.chat(id);
       return { ...card, title: comingOf(later),
-        body: t("Your {provider} plan is free again then. The chat continues once, if {computer} is on and connected.", { provider: App.connect.PROVIDERS[failure.plan]?.name || "", computer }),
-        calm: true, actions: [["not-later", "Don’t continue"], ...card.actions.filter(action => action.href)] };
+        body: auto ? t("Your {provider} plan is free again then. The chat continues by itself, as you set it for {computer}, if that is on and connected.", vars)
+          : t("Your {provider} plan is free again then. The chat continues once, if {computer} is on and connected.", vars),
+        calm: true, actions: [["not-later", "Don’t continue"], ...(!auto && setOf(device) === false ? [["always-later", "Always continue by itself"]] : []), ...card.actions.filter(action => action.href)] };
     }
     const time = free({ ...failure, id, code: "limit_reached" });
     const actions = [...card.actions];
@@ -66,6 +73,47 @@
     if (task?.state === "later") return { label: t("Take back"), run: drop };
     const time = task?.state === "failed" && !App.connectTasks.canResume(task) ? free(task) : 0;
     return time ? { label: offerOf(time), run: id => order(id, task.turn) } : null;
+  }
+
+  // --- Ordered ahead for a computer ----------------------------------------------
+
+  // Whether its chats go on by themselves; null where it cannot or nobody knows.
+  function setOf(id) {
+    const device = App.connect.devices().find(item => item.id === id);
+    if (!device?.online || !device.ahead) return null;
+    App.connectAccess?.refresh(id);
+    return App.connectAccess?.of(id)?.goesOn ?? null;
+  }
+  // It begins work while nobody looks, so a computer that knows its browsers wants to hear it from one of them.
+  async function always(id, on) {
+    if (!id || asking.has(id)) return;
+    asking.add(id);
+    const access = App.connectAccess;
+    const computer = App.connect.deviceName(id);
+    try {
+      await App.connect.ask(id, "POST", "/later", { auto: on, lang: App.lang === "de" ? "de" : "en" }, { sign: on && access.of(id)?.key.state === "allowed" });
+      if (on) App.toast?.({ message: t("Chats on {computer} now continue by themselves after a limit. You can turn that off in Settings under Connections.", { computer }) });
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      App.toast?.({ message: access.unproven(id, error?.code) || t("{computer} didn’t answer. Try again.", { computer }), tone: "error" });
+    } finally { asking.delete(id); }
+    await access.refresh(id, { force: true });
+    // The card on the page has the choice no more.
+    App.runRegistry.renderVisible();
+    App.connect.changed();
+  }
+  // Settings › Connections, under a computer (connect-approve.js).
+  function row(device, { openRow, node, action, rerender }) {
+    const on = setOf(device.id);
+    if (on === null) return null;
+    return openRow(device, "later", "Continue after a limit", t(on ? "By itself" : "Only on a click"), () => {
+      const line = node("li", "connect-access-entry");
+      const words = node("span", "connect-access-words");
+      words.append(node("span", "connect-access-name", "Continue by itself"),
+        node("small", "", "Up to three times in a row, if the plan is free again within a day."));
+      line.append(words, action(device, "later-switch", on ? "Turn off" : "Turn on", () => always(device.id, !on).then(rerender)));
+      return [node("li", "connect-access-note", "If your plan’s limit stops an answer, it goes on once the plan is free again, also at night. This uses your plan while nobody is watching."), line];
+    });
   }
 
   async function once(id, run) {
@@ -92,13 +140,13 @@
     return once(id, own => App.connect.request("DELETE", `/connect/d/${encodeURIComponent(own.device)}/agent/chats/${own.chat}/later`));
   }
 
-  App.planLater = Object.freeze({ shown, line, button, order, drop });
+  App.planLater = Object.freeze({ shown, line, button, order, drop, always, row });
   // The card can be on the page already, and whether it goes on is said on the tasks' line.
   let known = "";
   let coming = [];
   App.connectTasks.subscribe(({ tick, steps } = {}) => {
     if (tick || steps) return;
-    const now = App.connectTasks.all().filter(task => task.later || task.lapsed).map(task => `${task.id} ${task.later} ${task.lapsed}`).join("\n");
+    const now = App.connectTasks.all().filter(task => task.later || task.lapsed).map(task => `${task.id} ${task.later} ${task.lapsed} ${task.auto}`).join("\n");
     if (now === known) return;
     known = now;
     // An answer of this page is drawn by its run, a saved one with the rest.

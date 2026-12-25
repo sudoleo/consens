@@ -226,9 +226,12 @@
     window.App.answerReader?.project?.(context);
   }
 
+  const outcomeOf = context => window.App.agentActivity?.outcome?.(context) || context.status;
   function statusLabel(context) {
-    if (context.status === "succeeded") return "Completed";
-    if (context.status === "failed") return context.metadata?.spent ? "" : "Failed";
+    const end = outcomeOf(context);
+    if (end === "limited") return "Limit reached";
+    if (end === "succeeded") return "Completed";
+    if (end === "failed") return "Failed";
     if (context.config?.executionMode === "agent") {
       if (context.status === "canceled") return "Stopped";
       // One word for what the run does, from the same state as the head of
@@ -300,9 +303,8 @@
         window.App.bookmarkUi?.insertSoftly?.(row);
       }
     }
-    // Used-up allowance: the chat stands there without a verdict.
     const word = statusLabel(context);
-    for (const status of RUN_STATUSES) row.classList.toggle(`run-status-${status}`, status === context.status && Boolean(word));
+    for (const status of RUN_STATUSES) row.classList.toggle(`run-status-${status}`, status === outcomeOf(context));
     row.classList.toggle("is-pending", context.status === "starting" || context.status === "running");
     // Waiting for the user: nothing works, so nothing pulses (layout.css).
     row.classList.toggle("is-paused", (context.status === "starting" || context.status === "running")

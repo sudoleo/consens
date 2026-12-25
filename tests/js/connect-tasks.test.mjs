@@ -62,6 +62,20 @@ describe("App.connectTasks", () => {
     expect(now(asked("queued", "done"))).toBe("running");
   });
 
+  it("says beside a chat when it goes on: the hour today, the day after that", async () => {
+    vi.setSystemTime(new Date(2026, 11, 25, 12));
+    const { document, window, streams, tasks } = boot();
+    window.Date = Date;
+    window.App.format = { time: (at) => `${new Date(at).getHours()}:00`, weekday: (at, { style }) => `${style} ${new Date(at).getDay()}` };
+    document.getElementById("bookmarksContainer").innerHTML = [1, 2].map((number) => `<div class="bookmark" data-id="${chat(number)}"></div>`).join("");
+    await settle();
+    const at = (day) => new Date(2026, 11, day, 14).toISOString();
+    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "failed", { later: at(25), auto: true }), said(2, "failed", { later: at(28), planned: true })] });
+    document.querySelectorAll(".bookmark").forEach((row) => tasks.dress(row));
+    expect([...document.querySelectorAll(".task-time")].map((node) => node.textContent)).toEqual(["14:00", "short 1"]);
+    expect([tasks.get(chat(1)).auto, tasks.get(chat(2)).planned]).toEqual([true, true]);
+  });
+
   it("groups what the computer says, and moves the list only for a chat that changes its group", async () => {
     const { tasks, streams, state } = boot();
     await settle();

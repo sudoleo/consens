@@ -21,6 +21,7 @@ describe("activity clock", () => {
     expect(title(4000, "running")).toBe("Working · 4s");
     expect(title(64000, "succeeded")).toBe("Activity · 1m 4s");
     expect(title(65000, "failed")).toBe("Failed · 1m 5s");
+    expect(title(65000, "limited")).toBe("Limit reached · 1m 5s");
     activity.dispose(host);
     app.dom.window.close();
   });
@@ -53,6 +54,10 @@ describe("activity clock", () => {
     expect(verb.dataset.ghost).toBeUndefined();
     activity.render(host, { running: false, elapsedMs: 72000, status: "failed", events: [] });
     expect(title.textContent).toBe("Failed after 1m 12s");
+    activity.render(host, { running: false, elapsedMs: 72000, status: "limited", events: [] });
+    expect(title.textContent).toBe("Limit reached after 1m 12s");
+    activity.render(host, { running: false, elapsedMs: 400, status: "limited", events: [] });
+    expect(title.textContent).toBe("Limit reached");
     expect(verb.dataset.ghost).toBeUndefined();
     activity.dispose(host);
     // A saved turn that never ticked here sizes the slot by its own value.

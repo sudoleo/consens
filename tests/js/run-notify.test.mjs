@@ -222,6 +222,23 @@ describe("the notification", () => {
     ]);
   });
 
+  it("says that a limit was reached, and nothing where the answer goes on by itself", async () => {
+    const task = (id, state, more = {}) => ({ id, state, title: `Task ${id}`, request: `r-${id}`, ...more });
+    const tasks = { list: [task("a", "running"), task("b", "running")] };
+    const app = boot({ permission: "granted", tasks });
+    app.window.App.agentActivity = { outcome: run => (run.consensus?.completedTurn ? "limited" : run.status) };
+    tasks.changed();
+    const met = app.run("r1", "running"), goes = app.run("r2", "running", { visible: false });
+    app.hide();
+    met.consensus = { completedTurn: { agent_failure: { code: "limit_reached" } } };
+    goes.consensus = { completedTurn: { agent_failure: { code: "limit_reached", later: "2026-12-25T14:00:00.000Z" } } };
+    app.run("r1", "succeeded");
+    app.run("r2", "succeeded", { visible: false });
+    tasks.list = [task("a", "failed", { code: "limit_reached" }), task("b", "later")];
+    tasks.changed();
+    expect(app.calls.notes.map(note => [note.tag, note.body])).toEqual([["consens-run-r1", "A limit was reached."], ["consens-run-r-a", "A limit was reached."]]);
+  });
+
   // The same chat open in two tabs: the same request, two runIds.
   it("names the run by its request, so a second tab's notification replaces the first", () => {
     const app = boot({ permission: "granted" });

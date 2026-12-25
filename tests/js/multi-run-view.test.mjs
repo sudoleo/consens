@@ -270,6 +270,19 @@ describe("selected RunContext projection", () => {
     }));
   });
 
+  it("says in the list that a limit was reached, not that the answer is there or failed", () => {
+    const { registry, document, dom, window } = boot();
+    window.App.agentChat = { render: vi.fn(), project: vi.fn() };
+    window.App.agentActivity = { ...window.App.agentActivity, outcome: () => "limited" };
+    const run = registry.create({ question: "First", mode: "Agent", bookmarkId: "chat-1", config: { executionMode: "agent", agentMode: true } });
+    registry.setStatus(run.runId, "running");
+    registry.setStatus(run.runId, "succeeded");
+    const row = document.querySelector('.bookmark[data-id="chat-1"]');
+    expect(row.querySelector(".run-entry-status").textContent).toBe("Limit reached");
+    expect(row.className).not.toMatch(/run-status-(succeeded|failed)/);
+    dom.window.close();
+  });
+
   it("keeps one row per chat when its messages fail one after the other", () => {
     const { registry, document, dom, window } = boot();
     window.App.agentChat = { render: vi.fn(), project: vi.fn() };

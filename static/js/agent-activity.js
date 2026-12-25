@@ -3,7 +3,7 @@
   "use strict";
   const App = window.App = window.App || {};
   // The glossary's words for a run (App.words).
-  const statuses = { failed: "Failed", cancelled: "Stopped", canceled: "Stopped" };
+  const statuses = { failed: "Failed", limited: "Limit reached", cancelled: "Stopped", canceled: "Stopped" };
   // One table per tool: noun (history/failure rows), running and completed copy.
   // Unknown future tools fall back to a neutral label instead of a raw name.
   const tools = {
@@ -291,7 +291,7 @@
   // (the page translates it on its own; tests/test_i18n.py reads this list):
   // a word without German of its own stands in English before "0 Sek.".
   const HEAD_VERBS = Object.freeze({ working: 'Working for', reviewing: 'Reviewing',
-    paused: 'Paused', asking: 'Waiting for you', succeeded: 'Thought for', failed: 'Failed after',
+    paused: 'Paused', asking: 'Waiting for you', succeeded: 'Thought for', failed: 'Failed after', limited: 'Limit reached after',
     cancelled: 'Stopped after', ready: 'Answer in', readyUntimed: 'Answer ready', queued: 'In line' });
   const nativeChat = () => document.documentElement.classList.contains('native-chat');
   const wide = window.matchMedia?.('(min-width: 641px)');
@@ -307,6 +307,7 @@
     if (wide?.matches && !now && !ready && !statuses[status] && ms < 1000) {
       return { verb: 'Activity', gap: '', time: '' };
     }
+    if (status === 'limited' && !now && !ready && ms < 1000) return { verb: statuses.limited, gap: '', time: '' };
     if (nativeChat() || liveVerb) {
       if (ready && !now && ms < 1000) return { verb: HEAD_VERBS.readyUntimed, gap: '', time: '' };
       if (!ready) {
@@ -320,7 +321,7 @@
     if (!Number.isFinite(ms)) return { verb: now ? PHASE_WORDS[now] : statuses[status] || 'Activity', gap: '', time: '' };
     const time = durationText(ms);
     if (now) return { verb: HEAD_VERBS[now], gap: now === 'working' ? ' ' : ' · ', time };
-    const settled = status === 'failed' ? 'failed' : statuses[status] === statuses.cancelled ? 'cancelled'
+    const settled = status === 'failed' || status === 'limited' ? status : statuses[status] === statuses.cancelled ? 'cancelled'
       : ready ? 'ready' : 'succeeded';
     return { verb: HEAD_VERBS[settled], gap: ' ', time };
   }
@@ -3202,17 +3203,26 @@
   }
 
   // options.vmRestore: what the VM's restore action does (agent-chat.js).
-  // Refused because the day's allowance was used up, before any work was
-  // done: nothing broke and nothing ran, so neither the thread nor the chat
-  // list says "Failed" (plan-offer.js has the words).
+  // An allowance or a plan is used up: nothing broke, so nothing says "Failed".
+  function atLimit(failure) {
+    const code = failure?.code || failure?.error_code;
+    return code === "limit_reached" || Boolean(App.planOffer?.spent(code));
+  }
+  // Before any work was done: the card has all there is to say.
   function spent(failure, events) {
-    return Boolean(App.planOffer?.spent(failure?.code || failure?.error_code))
-      && (events || []).every(item => ["usage", "status"].includes(item?.kind));
+    return atLimit(failure) && (events || []).every(item => ["usage", "status"].includes(item?.kind));
   }
   // How a saved turn ended, the same on the page that saw it end and after a reload.
   function endOf(turn) {
     const terminal = (turn?.agent_activity || []).findLast(item => item.kind === "status" && ["succeeded", "failed", "cancelled", "canceled"].includes(item.status));
+    if (turn?.status === "failed" && atLimit({ code: turn.error_code, ...turn.agent_failure })) return "limited";
     return turn?.error_code === "cancelled" ? "cancelled" : terminal?.status || (turn?.status === "failed" ? "failed" : "succeeded");
+  }
+  // The same for a run, whose status only says whether its turn was saved.
+  function outcome(run) {
+    const { completedTurn: turn, error } = run?.consensus || {};
+    const end = turn?.status === "failed" ? endOf(turn) : run?.status === "failed" && atLimit(error) ? "limited" : "";
+    return ["limited", "failed"].includes(end) ? end : run?.status;
   }
   function renderTurn(host, turn, options = {}) {
     const events = turn?.agent_activity || [];
@@ -3223,5 +3233,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, endOf, wrote, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { receive, render, renderTurn, endOf, outcome, wrote, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
 })();
