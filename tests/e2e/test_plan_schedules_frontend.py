@@ -244,7 +244,7 @@ def test_a_watch_runs_from_monday_to_friday_or_once_a_month(browser, phase4_serv
         sheet = page.locator("dialog.watch-sheet[open]")
         expect(sheet.locator(".wc-task")).to_be_focused()
         shot(page, f"neue-watch-{suffix(view)}")
-        sheet.locator(".wc-row").first.click()
+        sheet.locator(".wc-row-when").click()
         picker = sheet.locator(".wc-picker")
         expect(picker.locator(".wc-segment")).to_have_count(6)
         shot(page, f"rhythmus-{suffix(view)}")

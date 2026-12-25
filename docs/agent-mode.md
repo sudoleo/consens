@@ -5583,7 +5583,7 @@ fortgesetzte; ihre öffentlichen Seiten bleiben, wie sie zuletzt waren
   Chips darunter: wie oft (ein Popover mit den Intervallen der Stufe,
   Wochentag oder Tag des Monats und Uhrzeit im 24-Stunden-Takt) und „Done when“ (ein Token zum
   Eintippen); ein Satz darunter sagt, was als Nächstes passiert, Return
-  startet. Von der Seite („New Watch“, `watch-sheet.js`) legt es einen eigenen
+  startet. Von der Seite („New“, `watch-sheet.js`) legt es einen eigenen
   Chat an, dessen erster Lauf sofort kommt; von der Pille unter der neuesten
   Antwort öffnet dasselbe Blatt und startet die Watch in diesem Chat. Eine Watch je Chat, deshalb keine Pille unter älteren Antworten und
   keine in temporären Chats.

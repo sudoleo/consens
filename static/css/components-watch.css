@@ -848,7 +848,9 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
 .wd-settings.is-facts { margin-top: 18px; }
 dialog.wd-detail .wd-settings.is-facts .wd-setting { min-height: 36px; margin: 0; padding: 0; border: 0; background-image: none; }
 .wd-settings.is-facts .wd-setting-copy { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; width: 100%; }
+.wd-settings.is-facts .wd-setting-label { flex: none; }
 .wd-settings.is-facts .wd-setting-value { text-align: right; font-size: var(--font-size-sm); }
+.wd-settings + .wd-plan-note, .wd-prompt + .wd-plan-note { margin-top: 14px; }
 .wd-plan-note { margin: 0; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.5; text-wrap: pretty; }
 .wd-prompt-title { display: flex; align-items: center; min-height: 36px; color: var(--ink); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; list-style: none; }
 .wd-prompt-title::-webkit-details-marker { display: none; }
@@ -920,6 +922,8 @@ dialog.wd-detail .wd-finds.is-runs .wd-find { grid-template-columns: minmax(0, 1
   box-shadow: 0 -1px 0 var(--line-soft);
 }
 .wd-detail-more { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wd-detail-more.is-plan { flex-wrap: wrap; justify-content: flex-start; }
+.wd-detail-more.is-plan > .is-danger { margin-left: auto; }
 
 /* --- The answer's actions under an Agent answer: Copy (answer-copy.js),
    Watch, Share, Continue in a new chat (chat-branch.js); in the side chat
@@ -1288,8 +1292,9 @@ dialog.watch-sheet .modal-content:has(> .wc[data-level]) > :is(.watch-sheet-clos
   cursor: pointer;
   transition: background-color var(--dur-release) var(--ease-standard);
 }
-.wc-row + .wc-row { position: relative; }
-.wc-row + .wc-row::before {
+.wc-row[hidden] { display: none; }
+.wc-row:not([hidden]) ~ .wc-row { position: relative; }
+.wc-row:not([hidden]) ~ .wc-row::before {
   content: "";
   position: absolute;
   inset: 0 12px auto 44px;
@@ -1358,6 +1363,40 @@ dialog.watch-sheet .wc.is-sheet .wc-error { margin: 10px 0 0; font-size: var(--w
 }
 
 .wc.is-sheet[data-level] > :not(.wc-level) { display: none; }
+/* Who does it and in which folder (plan-tasks.js): lines, the chosen one ticked. */
+.wc-choices { margin: 0 -12px; }
+.wc-choice {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--wc-size);
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+.wc-choice.is-more { width: calc(100% + 24px); margin: 0 -12px; color: var(--ink-2); }
+.wc-choice-words { display: grid; gap: 1px; min-width: 0; }
+.wc-choice-name { overflow-wrap: anywhere; }
+.wc-choice-note { color: var(--ink-3); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.wc-choice-mark { display: grid; place-items: center; width: 20px; height: 20px; }
+.wc-choice-mark :is(img, svg, .model-mark) { display: block; width: 20px; height: 20px; object-fit: contain; }
+.wc-choice :is(.wc-choice-mark > svg, .wc-choice-check svg) { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.wc-choice-check svg { display: block; width: 18px; height: 18px; stroke-width: 2; }
+.wc-choice:disabled { cursor: default; }
+.wc-choice:disabled :is(.wc-choice-mark, .wc-choice-name) { opacity: .5; }
+.wc-choice:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.wc-choice:active:not(:disabled) { background: var(--selected); }
+.wc-choice-level .wc-time-row .wc-time { max-width: 70%; text-overflow: ellipsis; }
 .wc-level-back {
   display: flex;
   align-items: center;
@@ -1394,7 +1433,7 @@ dialog.watch-sheet .wc.is-sheet .wc-error { margin: 10px 0 0; font-size: var(--w
 .wc-stop-field .wc-goal-clear svg { width: 16px; height: 16px; }
 dialog.watch-sheet .wc-level-hint { margin: 10px 0 0; color: var(--ink-3); font-size: var(--font-size-sm); line-height: 1.4; }
 @media (hover: hover) and (pointer: fine) {
-  .wc-row:hover:not(:disabled), .wc-level-back:hover { background-color: var(--hover); }
+  .wc-row:hover:not(:disabled), .wc-choice:hover:not(:disabled), .wc-level-back:hover { background-color: var(--hover); }
   .wc.is-sheet :is(.wc-start, .wc-done):hover:not(:disabled) { background: color-mix(in srgb, var(--button-bg) 86%, var(--button-text)); }
   dialog.modal.watch-sheet > .modal-content > .watch-sheet-close:hover { color: var(--ink); }
 }
@@ -1405,6 +1444,8 @@ dialog.watch-sheet .wc-level-hint { margin: 10px 0 0; color: var(--ink-3); font-
   .wc-level-back { margin: 4px 0 12px -10px; }
   .wc-level .wc-segments { background: color-mix(in srgb, var(--ink) 8%, transparent); }
   .wc-level .wc-segment { min-height: 42px; }
+  /* As wide as their words: the longest needs more than a quarter. */
+  .wc-level .wc-segments[data-count="7"] { grid-template-columns: repeat(4, auto); }
   .wc-level .wc-time-row .wc-time { min-height: 44px; }
   .wc-row { min-height: 54px; }
   .wc-row.has-goal .wc-row-value, dialog.watch-sheet .wc-level-hint { font-size: 15px; }

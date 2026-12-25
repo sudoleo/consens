@@ -3656,7 +3656,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   bleiben der Auftrag und der letzte Befund sichtbar. Bei erreichtem Ziel
   ersetzt ein grüner Haken das Auge.
   Vorschläge von vor 2026-11-03
-  (`question`/`goals`) zeigen keine Karte. Die Watch-Pille und „New Watch“
+  (`question`/`goals`) zeigen keine Karte. Die Watch-Pille und „New“
   auf `/app/watches` öffnen `watch-sheet.js`. Ablauf:
   [agent-mode.md](agent-mode.md) „Watch“. `MOCK_LLM`: „Watch: <Auftrag>“
   bereitet einen Vorschlag vor.
@@ -5275,14 +5275,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `GET /api/my/watches` (das Archiv) und `GET /api/my/telegram` (über
   `App.watchUi.api`). Archiv und Telegram-Status (`loadRest`) kommen nach der
   Liste, der Fuß hält ihnen den Platz (`.aw-foot.is-waiting`, `showRest`).
-  - **Kopf**: `#watchDashTitle` und `#watchDashNew` („New Watch“, öffnet
+  - **Kopf**: `#watchDashTitle` und `#watchDashNew` („New“, öffnet
     `App.watchSheet`; versteckt, solange die Liste leer ist).
   - **Gruppen** (`sections`): „New“, „Today“, „Upcoming“, „Paused“, am Handy
     dieselben. **Jede Zeile** (`row`, `.aw-row` > `.aw-open`) ist gleich
     gebaut: Bild, Name, ein Satz zum letzten Lauf, rechts die Zeit. Nur unter
     „New“ trägt sie einen Punkt (`.aw-sign`, `SIGNS`: braucht dich, Fund, Ziel,
     nicht fertig, beendet). Eine neue Watch öffnet ihren Chat und meldet
-    `POST …/seen`, alles andere öffnet das Panel. Ab sieben Zeilen aus mehr als
+    `POST …/seen`, eine neue Aufgabe des eigenen Abos ihren Chat auf dem
+    Computer, alles andere öffnet das Panel. Ab sieben Zeilen aus mehr als
     einer Quelle steht darüber ein Filter (`filterBar`).
   - **Leer** ist das Feld die Seite (`.aw-hero` mit Frage und vier Anfängen
     `.aw-starter`, `.watch-page.is-empty`; am Handy als eine Gruppe am Fuß
@@ -5295,8 +5296,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     „What it found“, „Done when“ und „How often“ zum Ändern (`PATCH`; die
     Zeitzone ist die der Watch, die des Browsers nur für eine ohne),
     Email/Telegram, Open chat, Pause/Resume, End Watch (`App.confirm`). Plan:
-    Zeitplan, Ort, Modell, die letzten Läufe und der Auftrag, alles nur zum
-    Lesen. Der Chat einer Watch, die die Seite mit eigenem Chat anlegte
+    Zeitplan, Ort, Modell, die letzten Läufe und der Auftrag. Aus der App
+    eines Anbieters nur zum Lesen, hier angelegt mit Open chat, Run now,
+    Pause/Resume, Change und Delete (`planActions`). Der Chat einer Watch, die die Seite mit eigenem Chat anlegte
     (`own_chat`), öffnet erst nach ihrem ersten beantworteten Lauf, davor ein
     Hinweis; eine Watch aus der Pille in so einem Chat hat `own_chat: false`.
     Beim Bearbeiten am Handy zeigt die Seite nur die Aufgabe und den Editor,
@@ -5321,7 +5323,18 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   jede Antwort als fremd: benannte Felder, gekürzt, nur als Text gezeichnet.
   `attention(item)` sagt, was neu ist, `look(item)` merkt es als gelesen. Der
   letzte Stand liegt ohne Aufträge in `consensio.planSchedules.v1`;
-  `connect-chats.js` löscht ihn mit den übrigen Kopien.
+  `connect-chats.js` löscht ihn mit den übrigen Kopien. Die hier angelegten
+  Aufgaben (`source: "consens"`, `readOwn`) kommen aus `GET /planned`, ohne
+  Unterschrift und auch in einem nicht erlaubten Browser; `put` und `drop`
+  übernehmen, was der Computer auf einen Klick geantwortet hat.
+- **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
+  resume, remove, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
+  das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
+  (docs/connect.md, „Über das eigene Abo planen“). `control` gibt dem Blatt
+  von `watch-composer.js` die Zeilen „Who does it“ (consens oder ein Abo je
+  Computer, dazu das Modell) und „Folder“; ohne Programm mit `schedules: 2`
+  fehlen beide. `card` zeichnet, was `prepare_schedule` vorbereitet hat
+  (`agent-watch.js` `render` reicht es weiter).
 - **`watch-composer.js`** (seit 2026-11-04) — `App.watchComposer.create({
   mode: 'hero'|'sheet', chatId, task, source, onStarted})`:
   das gemeinsame Feld zum Anlegen einer Watch. Auf der Watch-Seite wächst
@@ -5348,7 +5361,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`watch-sheet.js`** (seit 2026-11-03) — `App.watchSheet.open({chatId,
   task, trigger, source, onStarted})`: das Blatt (`<dialog class="modal
   watch-sheet">`, `App.modalDialog`) mit demselben Feld (`mode: 'sheet'`),
-  für die Pille unter einer Antwort (startet in diesem Chat), „New Watch“
+  für die Pille unter einer Antwort (startet in diesem Chat), „New“
   auf der Seite und Starts außerhalb. Ab 641 px blendet der zentrierte Dialog
   nur über die Deckkraft ein und aus. `components-watch.css` hält die
   Zentrierung auch nach dem Entfernen von `[open]` bis zum letzten Bild.

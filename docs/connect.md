@@ -1024,7 +1024,7 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
   neuen Verbinden stehen die Aufgaben ausgeschaltet da.
 
 Tests: `tests/connect/planned.test.mjs`, `tests/connect/clock.test.mjs`,
-`tests/js/plan-tasks.test.mjs`.
+`tests/js/plan-tasks.test.mjs`, `tests/e2e/test_plan_tasks_frontend.py`.
 
 ## Mehrere Modelle zugleich
 

@@ -461,6 +461,8 @@
 
   function render(body, { key = '', proposal = null, chatId = '', turnId = '' } = {}) {
     if (!body) return;
+    // One for the user's own plan is made on their computer (plan-tasks.js).
+    if (proposal?.device || body._planCard) App.planTasks?.card(body, { proposal: proposal?.device ? proposal : null, chatId, turnId });
     let view = views.get(body);
     const value = normalize(proposal);
     if (view && (!value || view.key !== key)) {

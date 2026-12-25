@@ -1523,6 +1523,8 @@ describe("One-time tasks", () => {
     expect(sheet.querySelector(".wc-row-when").textContent).toContain("Tue, Feb 3, 2099 at 09:20");
     expect(sheet.querySelector(".wc-row-goal").hidden).toBe(true);
     expect(sheet.querySelector(".wc-start").textContent).toBe("Plan it");
+    // It always tells its result: "only when something changes" would be wrong.
+    expect([sheet.querySelector("h2").textContent, sheet.querySelector(".watch-sheet-lead").textContent]).toEqual(["New task", "It runs once and tells you the result."]);
     sheet.querySelector(".wc-start").click();
     await vi.waitFor(() => expect(posted(server)).toMatchObject({ interval: "once", run_date: "2099-02-03", run_time: "09:20", goal: "" }));
   });
