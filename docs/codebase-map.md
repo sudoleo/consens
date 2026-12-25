@@ -166,7 +166,7 @@ GitHub for the Agent VM (26.10.2026): `routers/agent_github.py` exposes
 `/agent/github/{connection,connect,callback,finish}` (connect/finish need Agent
 access, reading and disconnecting only the owner) and the pull request card's
 `POST /agent/chats/{chat}/turns/{turn}/pull-request[/discard]`;
-`agent-github.js` (bundle after `agent-watch.js`) renders the Settings row
+`agent-github.js` (later group `github`, until then `late-parts.js`) renders the Settings row
 `#agentGithubSettings` and the card; `consensio:auth-state` empties the row
 and drops a read still on its way, so the next account never sees the
 previous one's login and repositories. Details in `docs/agent-mode.md`
@@ -189,7 +189,7 @@ on since 2026-10-29, when `pause.py` went),
 the browser VM from before the move onto one computer, `delete_old_browser`), `GET /agent/workspace/sign-ins`
 and `POST /agent/workspace/sign-ins/remove` `{site}` (the sites the browser is
 logged in to as the agent noted them with `note_sign_in`, record field
-`sign_ins`; `agent-sign-ins.js`, bundle after `agent-github.js`, renders them
+`sign_ins`; `agent-sign-ins.js` renders them
 in Settings → Connections as `#agentSignInsSettings`) and the
 WebSocket `/agent/workspace/view` (sign-in by its first message, then carried
 through to `workspace_vm/browser/relay.py` over the provider's exec API on
@@ -1160,7 +1160,7 @@ Skripten mit `await App.openSettings(section)`, nie per Klick auf den Knopf.
 Drei Dateien im Start halten nur den Platz für nachgeladene:
 `answer-reader-gate.js` (`App.readerGate`: Knopf „Compare answers“ unter jeder
 gespeicherten Frage; vertritt `App.answerReader`, bis `model-answer-reader.js` da
-ist), `late-parts.js` (vertritt `App.passageCheck` und `App.agentWorkLog`, die
+ist), `late-parts.js` (vertritt `App.passageCheck`, `App.agentGithub` und `App.agentWorkLog`, die
 fast nie etwas zu zeigen haben) und `diagram-render.js` (Platz und Größe einer
 Zeichnung; `diagram-draw.js` zeichnet). Das Markier-Menü und die Buchstabenwolken
 laufen von selbst, sobald die Seite ruht (`rest`).
@@ -12822,7 +12822,7 @@ die laufende Antwort an. In der Chatliste selbst gehen ↑ und ↓ von Zeile zu 
 ein Kürzel weiter ein: Esc zählt nur aus dem leeren Feld oder von außerhalb eines
 Felds, wenn es sonst nichts schließt (`App.composerKeys.stops`).
 
-**Palette** (`command-palette.js`, `#commandPalette`): Befehle, Chatmodelle, eigene
+**Palette** (`command-palette.js`, nachgeladen, `#commandPalette`): Befehle, Chatmodelle, eigene
 Prompts und Chats nach Namen aus dem, was die Seite schon hat, im selben Frame;
 die Dateien des Projekts, in dem der offene Chat arbeitet (`App.namedFiles.rows`), und
 Treffer im Text der Chats über einen eigenen Sucher (`App.chatSearch.finder`)
@@ -13801,7 +13801,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ([Vertrag](connect.md#weitermachen-sobald-es-wieder-geht)). So ein Chat hat in `connect-tasks.js`
   den Zustand `later`. `row` ist die Zeile „Nach einem Limit weiter“ in Einstellungen ›
   Verbindungen (`connect-approve.js` `rows`), `always` schaltet das um. Geht er weiter, während er offen ist, liest die Seite ihn neu und folgt ihm.
-- `tasks-page.js` zeichnet `#tasksPage` (`/app/tasks`) und den Eintrag `#sidebarTasks`
+- `tasks-page.js` (nachgeladen) zeichnet `#tasksPage` (`/app/tasks`), `tasks-button.js` den Eintrag `#sidebarTasks`
   unter „Neuer Chat“: Zahl der offenen Aufgaben, davor `.spinner`, solange eine arbeitet,
   oder ein Punkt, wenn alle auf den Menschen warten.
   `html.has-tasks` samt `localStorage consensio.planTasks.v1` hält den Eintrag vom ersten

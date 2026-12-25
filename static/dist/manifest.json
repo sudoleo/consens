@@ -1,5 +1,5 @@
 {
-  "sources": "8e13a58c25f1",
+  "sources": "6be70c5c175a",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -280,6 +280,7 @@
     "static/js/stream-reveal.js",
     "static/js/tab-status.js",
     "static/js/task-checks.js",
+    "static/js/tasks-button.js",
     "static/js/tasks-page.js",
     "static/js/temporary-chat.js",
     "static/js/text-bands.js",
@@ -757,7 +758,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.7a0ed4ec1bf7.js",
+      "src": "/static/dist/app.444ce01a933c.js",
       "module": false,
       "defer": true
     }
@@ -800,6 +801,21 @@
     {
       "name": "passage-check",
       "src": "/static/dist/later-passage-check.de03020f91d7.js"
+    },
+    {
+      "name": "tasks",
+      "src": "/static/dist/later-tasks.af552b4aba25.js",
+      "style": "/static/dist/later-tasks.2e92c9d989f4.css"
+    },
+    {
+      "name": "command-palette",
+      "src": "/static/dist/later-command-palette.6e270217f2c4.js",
+      "style": "/static/dist/later-command-palette.1ec7d5ba6048.css"
+    },
+    {
+      "name": "github",
+      "src": "/static/dist/later-github.ff6ad6364a95.js",
+      "style": "/static/dist/later-github.a7156455a07f.css"
     },
     {
       "name": "work-log",
@@ -913,7 +929,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.f3828978509b.css",
+    "app": "/static/dist/app.78bab4a918b6.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"
