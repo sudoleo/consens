@@ -11,13 +11,16 @@ import { FINDINGS_OPEN } from "../corrections.mjs";
 import { Drafts } from "../drafting.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
+import { ClaudeTasks, TASK_TOOLS } from "../plan.mjs";
 import { realFolder } from "../places.mjs";
-import { Plan } from "../plan.mjs";
 import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { OwnServers, START_WAIT } from "../servers.mjs";
 import { accountKey, maskAccount, shownPath } from "../text.mjs";
+import { Unknown } from "../unknown.mjs";
 import { claudeWrote } from "../wrote.mjs";
+import { claudeEnd, claudeFault } from "./faults.mjs";
+import { Retries } from "./retries.mjs";
 
 /** Older ones silently ignore settings that keep file tools and commands inside the chat folder. */
 export const MINIMUM_CLAUDE = "2.1.345";
@@ -26,6 +29,8 @@ const INTERRUPT_GRACE = 5000;
 const ACCOUNT_LIMIT = 30_000;
 const USAGE_LIMIT = 10_000;
 const WITHDRAW_LIMIT = 10_000;
+/** Claude Code knows it without asking anybody. */
+const CONTEXT_LIMIT = 1000;
 
 /** Whether Claude Code itself says that the plan pays. With any kind of key each word would cost money nobody agreed to. */
 const paidByPlan = (account) => Boolean(account?.subscriptionType) && !account.apiKeySource && (account.apiProvider || "firstParty") === "firstParty";
@@ -101,8 +106,6 @@ export function claudeModels(entries) {
 const OWN_TOOL = /^mcp__consens__/;
 /** What stands beside a call that only saves a memory is the answer already. */
 const BESIDE = "mcp__consens__update_memory";
-/** Its plan. Text beside it is decided on once the call is whole (`assistant`). */
-const PLAN = "TodoWrite";
 const TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
 
 function toolInput(name, input, workspace) {
@@ -135,10 +138,20 @@ export function windowsOf(answer) {
   return windows.length ? windows : null;
 }
 
-const ASSISTANT_ERRORS = {
-  authentication_failed: "signed_out", oauth_org_not_allowed: "not_eligible", billing_error: "limit_reached",
-  rate_limit: "limit_reached", overloaded: "provider_busy", server_error: "provider_busy", model_not_found: "model_unavailable",
-};
+/** How full the chat is, in the model's own measure: at `window` Claude Code sums up what was said. No request goes out for it. */
+export function contextOf(answer) {
+  const { totalTokens: used, maxTokens, autoCompactThreshold, isAutoCompactEnabled } = answer || {};
+  const window = (isAutoCompactEnabled !== false && autoCompactThreshold) || maxTokens;
+  return Number.isFinite(used) && used >= 0 && window > 0 ? { used, window } : null;
+}
+
+/** What it says of itself and nobody here has to know. Whatever is neither here nor handled goes into the log by name. */
+const QUIET = new Set([
+  "command_lifecycle", "tool_progress", "tool_use_summary", "prompt_suggestion", "keep_alive", "auth_status", "control_response",
+  "system background_tasks_changed", "system thinking_tokens", "system commands_changed", "system ui_invalidate", "system informational",
+  "system hook_started", "system hook_progress", "system hook_response", "system session_state_changed", "system files_persisted",
+  "system model_refusal_no_fallback", "system task_started", "system task_progress", "system task_updated", "system task_notification",
+]);
 
 /**
  * Claude Code asks this program after each step. What it is told then goes to
@@ -155,21 +168,23 @@ const BEFORE_A_COMMAND = { PreToolUse: [{ matcher: "Bash", hookCallbackIds: ["Pr
 
 /** One question answered by Claude Code. Fed with its messages, it emits ours and resolves at the end. */
 export class ClaudeTurn {
-  constructor({ workspace, emit, finish, servers = new OwnServers(), ask = async () => null, limit }) {
+  constructor({ workspace, emit, finish, servers = new OwnServers(), ask = async () => null, limit, tasks = new ClaudeTasks(), unknown = new Unknown("claude"), giveUp, patience }) {
     this.workspace = workspace;
-    this.servers = servers;
+    Object.assign(this, { servers, tasks, unknown });
+    tasks.fresh();
     this.emit = emit;
     this.answer = new Answer(emit);
     this.behind = new Behind({
       ask, limit, wanted: () => !this.stopping && !this.hurried && [...this.waiting.values()].some(Boolean),
       changed: (id, change) => this.answer.tools.has(id) && this.answer.tool(id, change), free: () => this.release(),
     });
+    this.retries = new Retries({ emit, giveUp, ...patience });
     this.finish = (event) => {
       this.behind.close();
+      this.retries.over();
       finish(event);
     };
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
-    this.plan = new Plan(emit);
     this.waiting = new Map();
     this.model = "";
     this.session = "";
@@ -218,32 +233,54 @@ export class ClaudeTurn {
       this.keep(null);
       this.answer.setAside();
     }
-    if (event.type === "system") this.behind.system(event);
-    if (event.type === "system" && event.subtype === "init") {
+    if (event.type === "system") this.system(event);
+    else if (event.type === "stream_event") this.stream(event.event || {});
+    else if (event.type === "assistant") this.assistant(event);
+    else if (event.type === "user") this.user(event);
+    else if (event.type === "rate_limit_event") this.limits(event.rate_limit_info || {});
+    else if (event.type === "result") this.result(event);
+    else if (!QUIET.has(event.type)) this.unknown.heard("event", event.type);
+  }
+
+  system(event) {
+    this.behind.system(event);
+    if (event.subtype === "init") {
       this.session = event.session_id || this.session;
       if (this.session) this.emit({ k: "session", id: this.session });
       this.model = event.model || this.model;
       const up = new Set((event.mcp_servers || []).filter(({ status }) => status === "connected").map(({ name }) => name));
       this.servers.failed([...this.servers.titles.keys()].filter((name) => !up.has(name)));
       this.servers.tell(this.emit);
-    } else if (event.type === "system" && event.subtype === "status" && event.status === "compacting") this.emit({ k: "compact", state: "compacting" });
-    else if (event.type === "system" && event.subtype === "compact_boundary") this.emit({ k: "compact", state: "compacted" });
-    else if (event.type === "stream_event") this.stream(event.event || {});
-    else if (event.type === "assistant") this.assistant(event);
-    else if (event.type === "user") this.user(event);
-    else if (event.type === "rate_limit_event") this.limits(event.rate_limit_info || {});
-    else if (event.type === "result") this.result(event);
+    } else if (event.subtype === "status") {
+      if (event.status === "requesting") this.retries.asked();
+      else this.retries.over();
+      if (event.status === "compacting") this.emit({ k: "compact", state: "compacting" });
+      // It goes on with the chat as it was.
+      else if (event.compact_result === "failed") this.emit({ k: "compact", state: "working" });
+    } else if (event.subtype === "compact_boundary") this.emit({ k: "compact", state: "compacted" });
+    else if (event.subtype === "api_retry") this.retries.again({ attempt: event.attempt, pause: event.retry_delay_ms });
+    else if (["model_fallback", "model_refusal_fallback"].includes(event.subtype)) {
+      this.model = event.fallback_model || this.model;
+      this.emit({ k: "rerouted", from: String(event.original_model || ""), to: String(event.fallback_model || ""), why: event.subtype === "model_fallback" ? "unavailable" : "declined" });
+    } else if (!QUIET.has(`system ${event.subtype}`)) this.unknown.heard("system", event.subtype);
   }
 
   stream(event) {
-    if (event.type === "message_start") this.behind.writes(event.message?.id || "message");
+    if (event.type === "message_start") {
+      this.retries.over();
+      this.behind.writes(event.message?.id || "message");
+    }
     else if (event.type === "message_stop") this.behind.writes("");
     if (event.type === "content_block_start") {
-      if (event.content_block?.type === "text") this.answer.paragraph();
+      if (event.content_block?.type === "text") {
+        // What it wrote beside its list is the answer only where nothing is left to do.
+        if (this.listed && this.tasks.open()) this.answer.setAside();
+        this.listed = false;
+        this.answer.paragraph();
+      }
       if (event.content_block?.type === "tool_use") {
-        const { name } = event.content_block;
-        if (name !== BESIDE && name !== PLAN) this.answer.setAside();
-        if (!OWN_TOOL.test(name) && name !== PLAN) this.drafts.begin(event.index, "json", TOOL_NAMES[name] || "");
+        if (event.content_block.name !== BESIDE && !TASK_TOOLS.includes(event.content_block.name)) this.answer.setAside();
+        if (!OWN_TOOL.test(event.content_block.name) && !TASK_TOOLS.includes(event.content_block.name)) this.drafts.begin(event.index, "json", TOOL_NAMES[event.content_block.name] || "");
       }
       if (event.content_block?.type === "thinking") {
         this.thinking += 1;
@@ -259,18 +296,15 @@ export class ClaudeTurn {
   }
 
   assistant(event) {
-    // It has already tried to shorten the chat by then, and says why it ended in words only.
-    const full = event.error === "invalid_request" && (event.message?.content || []).some(({ text }) => /prompt is too long/i.test(text || ""));
-    if (event.error) this.error = full ? "too_large" : ASSISTANT_ERRORS[event.error] || "provider_error";
+    this.retries.over();
+    // A plan that Claude Code itself called used up is that, whatever words the end comes in.
+    if (event.error && this.error !== "limit_reached") this.error = claudeFault(event);
     for (const block of event.message?.content || []) {
       if (block.type !== "tool_use") continue;
       this.behind.called(block.id, block.name, block.input, event.message.id);
-      if (OWN_TOOL.test(block.name)) continue;
-      if (block.name === PLAN) {
-        // With every step done, what it wrote beside it is the answer.
-        if (!this.plan.says(block.input?.todos)) this.answer.setAside();
-        continue;
-      }
+      this.tasks.called(block.id, block.name, block.input);
+      if (TASK_TOOLS.includes(block.name)) this.listed = true;
+      if (OWN_TOOL.test(block.name) || TASK_TOOLS.includes(block.name)) continue;
       const own = this.servers.split(block.name);
       this.answer.tool(block.id, own ? { name: "own", ...own, input: JSON.stringify(block.input || {}) } : { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
     }
@@ -287,6 +321,8 @@ export class ClaudeTurn {
     for (const block of Array.isArray(content) ? content : []) {
       // Claude Code answers at once for a command it moved. What became of it comes later.
       if (block.type === "tool_result" && !this.behind.returned(block.tool_use_id)) continue;
+      const plan = block.type === "tool_result" && this.tasks.returned(block.tool_use_id, block.is_error ? null : event.tool_use_result);
+      if (plan) this.emit({ k: "plan", items: plan });
       const tool = block.type === "tool_result" && this.answer.tools.get(block.tool_use_id);
       if (!tool) continue;
       const parts = Array.isArray(block.content) ? block.content : [{ text: block.content }];
@@ -331,8 +367,9 @@ export class ClaudeTurn {
       this.answer.setAside();
       return;
     }
-    if (event.is_error || event.subtype !== "success") {
-      this.fail(this.error || (event.subtype === "error_during_execution" && this.stopping ? "cancelled" : "provider_error"));
+    const end = claudeEnd(event);
+    if (end) {
+      this.fail(this.error || (this.stopping && end === "aborted" ? "cancelled" : end === "aborted" ? "provider_error" : end));
       return;
     }
     if (this.waiting.size) {
@@ -378,10 +415,14 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit }) {
+  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false }) {
     this.turn = null;
-    Object.assign(this, { workspace, access, commands, commandLimit });
+    Object.assign(this, { workspace, access, commands, commandLimit, patience });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
+    /** Whether anybody asks here again. */
+    this.lasts = !review && !mend;
+    this.tasks = new ClaudeTasks(plan);
+    this.unknown = new Unknown("claude", log);
     /** Its questions that are still open, with what takes each one back. */
     this.asked = new Map();
     privateDir(tmp);
@@ -395,11 +436,11 @@ export class ClaudeSession {
     const toolsFile = tools ? path.join(home, "claude-tools.json") : "";
     if (tools) writePrivate(toolsFile, JSON.stringify(claudeTools(tools)));
     const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort, side })
-      : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads, pages: Boolean(proxy) || access === "all" });
+      : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads, shorten, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {
-        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_ENABLE_TASKS: "0", ...(review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {}), ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? proxyEnv(proxy) : tools ? besideProxy(env) : {}), ...overrides,
+        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", ...(review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {}), ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? proxyEnv(proxy) : tools ? besideProxy(env) : {}), ...overrides,
       }),
       tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (event) => this.receive(event),
@@ -432,7 +473,7 @@ export class ClaudeSession {
     else if (event.type === "control_request") this.permit(event);
     else if (event.type === "control_cancel_request") this.asked.get(event.request_id)?.();
     else if (billedToKey(event)) this.refuse();
-    else if (this.turn) this.turn.message(event);
+    else if (this.turn && !this.turn.over) this.turn.message(event);
     // Claude Code went to work on its own, for example because a command of the last answer ended. Nobody asked for that.
     else if (["assistant", "stream_event"].includes(event.type) || (event.type === "system" && event.subtype === "init")) this.lines.kill("SIGKILL");
   }
@@ -500,14 +541,16 @@ export class ClaudeSession {
    * to `emit`. `begin` is asked at the last moment before the provider is; an
    * event it returns or resolves to is the end instead. `there` as in asking.mjs.
    */
-  ask(text, emit, { hold, begin = () => null, there = () => true, hints } = {}) {
+  ask(text, emit, { hold, begin = () => null, there = () => true, hints, command = "" } = {}) {
     return new Promise((resolve) => {
-      const finish = (event) => {
-        if (this.turn !== turn) return;
+      const finish = async (event) => {
+        if (this.turn !== turn || turn.over) return;
+        turn.over = true;
+        const context = event.k === "done" && this.lasts && this.alive ? await this.context() : null;
         this.turn = null;
-        resolve(event);
+        resolve(context ? { ...event, context } : event);
       };
-      const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit });
+      const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
       Object.assign(turn, { hold, there, hints });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
@@ -517,23 +560,40 @@ export class ClaudeSession {
         if (this.turn !== turn) return undefined;
         if (end) return finish(end);
         if (turn.stopping) return turn.fail("cancelled");
-        return this.write(text) || turn.fail("provider_error");
+        return this.write(text, null, command) || turn.fail("provider_error");
       });
       if (this.refused) turn.fail("signed_out");
       else if (!this.alive) turn.fail("provider_error");
     });
   }
 
+  /** Has the chat summarized in Claude Code's record (`shorten` in the constructor). Resolves as `ask` does. */
+  async shorten(emit, { begin } = {}) {
+    let done = false;
+    const end = await this.ask("", (event) => {
+      if (event.k === "compact") done = event.state === "compacted";
+      emit(event);
+    }, { begin, command: "/compact" });
+    return end.k === "done" && !done ? { k: "failed", code: "not_shortened", session: end.session } : end;
+  }
+
+  /** The service has not answered for so long that nobody can tell whether it will. */
+  giveUp(turn) {
+    if (this.turn !== turn) return;
+    turn.error ||= "provider_busy";
+    this.lines.kill();
+  }
+
   /** Claude Code takes "/clear" and its like for itself, and the model never sees them. After a line break it does not. */
-  write(text, note) {
+  write(text, note, command = "") {
     const uuid = randomUUID();
     this.turn?.expect(uuid, note);
-    return this.lines.send({ type: "user", uuid, message: { role: "user", content: text.startsWith("/") ? `\n${text}` : text }, parent_tool_use_id: null, session_id: "" });
+    return this.lines.send({ type: "user", uuid, message: { role: "user", content: command || (text.startsWith("/") ? `\n${text}` : text) }, parent_tool_use_id: null, session_id: "" });
   }
 
   async note(id, text) {
     await this.checked;
-    if (!this.turn || this.turn.stopping || !this.write(text, { id, text })) return false;
+    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(text, { id, text })) return false;
     this.turn.behind.look();
     return true;
   }
@@ -571,6 +631,11 @@ export class ClaudeSession {
   /** The plan's windows, also while an answer is running, or null when Claude Code does not say. */
   async usage(limit = USAGE_LIMIT) {
     return windowsOf(await this.asks(GET_USAGE, limit));
+  }
+
+  /** How full the chat is after its last answer, or null. */
+  async context(limit = CONTEXT_LIMIT) {
+    return contextOf(await this.asks({ subtype: "get_context_usage", detail: "summary" }, limit));
   }
 
   /** What Claude Code answers to a request of this program, or null. */

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { Writer } from "../../connect/frames.mjs";
-import { planOf } from "../../connect/plan.mjs";
+import { TASK_TOOLS, codexPlan, planOf } from "../../connect/plan.mjs";
 import { claudeArgs, claudeMendArgs, claudeMendSettings } from "../../connect/policy.mjs";
 import { ChatGPTTurn } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeTurn } from "../../connect/providers/claude.mjs";
@@ -19,49 +19,52 @@ function page() {
 const claude = (shown, finish = () => {}) => {
   const run = new ClaudeTurn({ workspace: "/chat", emit: shown.emit, finish });
   let call = 0;
+  const task = (name, input, result) => {
+    call += 1;
+    const id = `p${call}`;
+    run.message({ type: "stream_event", event: { type: "content_block_start", index: 1, content_block: { type: "tool_use", id, name } } });
+    run.message({ type: "assistant", message: { id: `m${call}`, content: [{ type: "tool_use", id, name, input }] } });
+    run.message({ type: "user", tool_use_result: result, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "Done." }] } });
+  };
+  let made = 0;
   return {
     run,
     says: (text) => {
       run.message({ type: "stream_event", event: { type: "content_block_start", index: 0, content_block: { type: "text" } } });
       run.message({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } } });
     },
-    plans: (...states) => {
-      call += 1;
-      const id = `p${call}`;
-      run.message({ type: "stream_event", event: { type: "content_block_start", index: 1, content_block: { type: "tool_use", id, name: "TodoWrite" } } });
-      run.message({ type: "assistant", message: { id: `m${call}`, content: [{ type: "tool_use", id, name: "TodoWrite", input: { todos: states.map((status, n) => ({ content: `Step ${n + 1}`, status, activeForm: `Doing ${n + 1}` })) } }] } });
-      run.message({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "Todos have been modified successfully." }] } });
-    },
+    adds: (subject) => { made += 1; task("TaskCreate", { subject }, { task: { id: String(made), subject } }); },
+    marks: (taskId, status) => task("TaskUpdate", { taskId, status }, { success: true, taskId }),
   };
 };
 
-test("a plan of Claude Code is an entry like consens' own, each change with the whole list", () => {
+test("a list of Claude Code is an entry like consens' own, each change with the whole list", () => {
   const shown = page();
-  const { plans } = claude(shown);
-  plans("in_progress", "pending");
-  plans("in_progress", "pending");
-  plans("completed", "in_progress");
-  assert.deepEqual(shown.plans().map(({ kind, status, items }) => [kind, status, items]), [
-    ["tool", "succeeded", [{ content: "Step 1", status: "in_progress" }, { content: "Step 2", status: "pending" }]],
-    ["tool", "succeeded", [{ content: "Step 1", status: "completed" }, { content: "Step 2", status: "in_progress" }]],
+  const { adds, marks } = claude(shown);
+  adds("Step 1");
+  adds("Step 2");
+  marks("1", "in_progress");
+  marks("1", "in_progress");
+  assert.deepEqual(shown.plans().map(({ kind, status, items }) => [kind, status, items.map((item) => item.status)]), [
+    ["tool", "succeeded", ["pending"]], ["tool", "succeeded", ["pending", "pending"]], ["tool", "succeeded", ["in_progress", "pending"]],
   ]);
-  assert.equal(new Set(shown.plans().map(({ id }) => id)).size, 2);
+  assert.equal(new Set(shown.plans().map(({ id }) => id)).size, 3);
   assert.deepEqual(shown.turn.agent_activity.filter(({ name }) => name === "other"), [], "nothing beside it");
 });
 
-test("words beside a plan are the answer once every step of it is done, a remark before that", () => {
+test("words beside a list are the answer once every step of it is done, a remark before that", () => {
   const shown = page();
   let end = null;
-  const { run, says, plans } = claude(shown, (event) => { end = event; });
+  const { run, says, adds, marks } = claude(shown, (event) => { end = event; });
   says("I begin with the first step.");
-  plans("in_progress", "pending");
-  assert.equal(shown.turn.assistant_response, "");
-  assert.equal(shown.turn.agent_activity.find(({ id }) => id.endsWith("/note")).text, "I begin with the first step.");
+  adds("Step 1");
   says("Everything works.");
-  plans("completed", "completed");
+  assert.equal(shown.turn.agent_activity.find(({ id }) => id.endsWith("/note")).text, "I begin with the first step.");
+  marks("1", "completed");
+  says("Shall I go on?");
   run.message({ type: "result", subtype: "success", is_error: false, result: "", usage: {} });
-  assert.equal(end.text, "Everything works.");
-  assert.equal(shown.turn.assistant_response, "Everything works.");
+  assert.equal(end.text, "Everything works.\n\nShall I go on?");
+  assert.equal(shown.turn.assistant_response, end.text);
 });
 
 test("a plan of Codex looks the same", () => {
@@ -74,17 +77,15 @@ test("a plan of Codex looks the same", () => {
 });
 
 test("whatever stands in a plan, the page gets a short list of words", () => {
-  for (const nothing of [undefined, null, "x", {}, [], [null, {}, { content: " " }]]) assert.deepEqual(planOf(nothing), []);
-  const items = planOf(Array.from({ length: 50 }, (_, n) => ({ content: `${n}\n${"x".repeat(500)}`, status: n ? "odd" : "completed" })));
-  assert.equal(items.length, 20);
-  assert.ok(items.every(({ content }) => content.length <= 200 && !content.includes("\n")));
-  assert.deepEqual(items.slice(0, 2).map(({ status }) => status), ["completed", "pending"]);
+  for (const nothing of [undefined, null, "x", {}, [], [null, {}, { step: " " }]]) assert.deepEqual(codexPlan(nothing), []);
+  const items = planOf(Array.from({ length: 20 }, (_, n) => ({ content: `${n}\n${"x".repeat(198 - String(n).length)}😀`, status: "odd" })));
+  assert.ok(items.every(({ content, status }) => content.length <= 200 && !content.includes("\n") && content.isWellFormed() && status === "pending"));
 });
 
 test("the newest plan is kept in an answer of any length, and is no step of its own elsewhere", () => {
   const shown = page();
   for (let n = 0; n < 450; n += 1) shown.emit({ k: "tool", id: `c${n}`, name: "command", state: "succeeded", command: `run ${n}` });
-  shown.emit({ k: "plan", id: "plan-1", items: [{ content: "A", status: "pending" }] });
+  shown.emit({ k: "plan", items: [{ content: "A", status: "pending" }] });
   assert.equal(shown.plans().length, 1);
   assert.equal(stepOf(shown.plans()[0]), null);
   assert.ok(!stepsOf(shown.turn).includes("update_plan"));
@@ -93,7 +94,7 @@ test("the newest plan is kept in an answer of any length, and is no step of its 
 test("a correction names the same tools as the answer, and none of them runs", () => {
   const options = { settingsFile: "s", model: "opus", commands: "contained", pages: true };
   const tools = (args) => args[args.indexOf("--tools") + 1];
-  assert.ok(tools(claudeArgs(options)).split(",").includes("TodoWrite"));
+  assert.ok(TASK_TOOLS.every((name) => tools(claudeArgs(options)).split(",").includes(name)));
   assert.equal(tools(claudeMendArgs(options)), tools(claudeArgs(options)));
   const { allow, ask } = claudeMendSettings({ workspace: "/w", tmp: "/t", home: "/u", commands: "contained" }).permissions;
   assert.deepEqual(allow, []);

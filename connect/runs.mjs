@@ -59,6 +59,8 @@ const TOOLS_OF_CODEX = "search_web";
 export const STOP_LIMIT = 15_000;
 /** How long a program that was told to end may take before its folder is looked at anyway. */
 const LAST_WORDS = 2000;
+/** How far back a list of tasks still counts. */
+const PLAN_TURNS = 5;
 /** The list searches in it and shows its beginning; the turn holds the whole question. */
 const LISTED_QUESTION = 500;
 
@@ -71,6 +73,8 @@ export const NAMED_WORK = new Set([
 export const UNNAMED_WORK = new Set([TOOLS.command, TOOLS.own, "start_project", "other"]);
 /** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
+/** What a provider program says before its model has begun with the question. */
+const BEFORE = ["status", "unstarted", "retry", "rerouted"];
 
 export class Runs {
   /**
@@ -216,7 +220,8 @@ export class Runs {
     if (this.going.has(chat)) return "cancelled";
     if (this.stopped.has(`${chat} ${request}`)) return "cancelled";
     const full = key === chat ? [...this.running.values()].filter((run) => !run.parent && !run.review).length >= MOST_TASKS : this.full;
-    return this.running.has(key) || full ? "busy" : null;
+    // Its record is being summarized (shorten.mjs), and two programs must not write into it.
+    return this.running.has(key) || (key === chat && this.running.has(`shorten ${chat}`)) || full ? "busy" : null;
   }
 
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. `later`: nobody is there who waits for it (later.mjs). */
@@ -926,8 +931,10 @@ export class Runs {
           reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there),
         }),
       };
+      // Summarizing the chat opens it with all of it, or the provider would read everything anew.
+      entry.beside = { servers, tools: door && { url: door.url, token: door.token } };
       const opening = this.drivers[provider].open({
-        ...entry.opened, servers, tmp, session: known?.id || "", tools: door && { url: door.url, token: door.token },
+        ...entry.opened, ...entry.beside, tmp, session: known?.id || "", plan: known ? this.planned(chatId, turn.position) : [],
         memory: provider === "chatgpt" && offered ? { tool: offered.tool, call: (input, gone) => this.memory.call(entry, MEMORY_TOOL, input, gone) } : null,
         // A final usage notice can share the stdout chunk with turn/completed,
         // before the promise continuation keeps the session ready.
@@ -992,7 +999,7 @@ export class Runs {
       this.after?.heard(run, event);
       if (CAME.includes(event.k)) run.came = true;
       if (event.k === "wrote") return;
-      const works = !["status", "unstarted"].includes(event.k);
+      const works = !BEFORE.includes(event.k);
       if (works) this.underWay(run);
       run.writer.handle(note ? { ...event, ...(note.from ? { text: note.from.text, from_helper: note.from.title } : {}), from_agent: note.fromAgent === true } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
@@ -1054,6 +1061,11 @@ export class Runs {
     // Whatever was missing before stood in front of its question.
     const held = known?.begun === last.position;
     return { missed: held ? [] : earlier, cut: cutOff(last, { held, helpers: this.helpers.recall(run, held) }) };
+  }
+
+  /** The list a session was at last, for a program that takes it up again: Claude Code only says what changes in it. */
+  planned(chat, before) {
+    return this.earlier(chat, Math.max(0, before - PLAN_TURNS), before).flatMap(({ agent_activity: steps = [] }) => steps).findLast(({ name, items }) => name === "update_plan" && items)?.items || [];
   }
 
   earlier(chat, after, before) {
@@ -1256,7 +1268,7 @@ export class Runs {
     if (record) chat = { ...chat, sessions: { ...chat.sessions, [run.provider]: { ...record, seen: turn.position } } };
     let failure = result.k === "done" ? null : result;
     if (run.missing) this.kept.after(run.chat, turn);
-    let saved = this.close(chat, turn, failure);
+    let saved = this.close(chat, turn, failure, result.context);
     if (!failure) this.after?.concluding(run, turn);
     const error = this.store.keep(saved, turn);
     if (error) {
@@ -1271,9 +1283,10 @@ export class Runs {
   }
 
   /** Marks the turn as over and returns the chat as it is afterwards. */
-  close(chat, turn, failure) {
+  close(chat, turn, failure, context = null) {
     const now = new Date().toISOString();
     turn.updated_at = now;
+    if (failure === null && context) turn.agent_context = context;
     delete turn.stopped;
     delete turn.named;
     // Those of an answer that broke off can go on with it.

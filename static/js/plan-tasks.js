@@ -114,6 +114,8 @@
       limit_reached: run.resets ? "Your plan was used up until {time}." : "Your plan was used up.", signed_out: "{provider} was signed out on {computer}.", folder_gone: "Its folder was not there.",
       model_unavailable: "This model is no longer part of your plan.", interrupted: "consens on {computer} stopped while it was running.", disk_full: "{computer} has no space left.",
       not_eligible: "This plan can’t be used here.", hold_timeout: "Nobody decided whether the work goes on.",
+      provider_busy: "{provider} wasn’t responding.", declined: "The safeguards of {provider} stopped the answer.", cut_short: "The answer got too long.",
+      program_outdated: "This model needs a newer Claude Code on {computer}.",
     };
     return t(WHY[run.code] || "It did not finish.", { ...where, time: run.resets ? App.format.dateTime(run.resets) : "" });
   }

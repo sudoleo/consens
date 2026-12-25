@@ -915,6 +915,20 @@
       ]
     },
     {
+      "name": "connect-context",
+      "note": "App.connectContext: how full a chat of an own plan is and having it summarized, a level of the model menu (model-picker.js).",
+      "provides": {
+        "connectContext": {
+          "waits": [
+            "draw"
+          ]
+        }
+      },
+      "files": [
+        "static/js/connect-context.js"
+      ]
+    },
+    {
       "name": "connect-place",
       "note": "App.connectPlace: the menu in which the user picks the folder a chat of an own plan works in. connect-access.js has its button.",
       "opens": [

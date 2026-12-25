@@ -36,6 +36,29 @@ const start = ({ config }) => Object.keys(config?.mcp_servers || {}).forEach((na
   else status(name.startsWith("down") ? "failed" : "ready");
 });
 const agreed = ({ approvalPolicy, sandbox }) => ({ approvalPolicy: fs.existsSync(path.join(here, "lenient")) ? "never" : approvalPolicy, sandbox: { type: sandbox === "danger-full-access" ? "dangerFullAccess" : "workspaceWrite" } });
+/** As it came from 0.179.0 with an API on this computer that answers this way. */
+const again = (attempt) => ["error", { error: { message: `Reconnecting... ${attempt}/5`, codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: "We’re currently experiencing high demand." }, willRetry: true }];
+const saying = (words) => [["item/started", { item: { type: "agentMessage", id: "m1", text: "", phase: null, delivery: null, questions: null } }], ["item/agentMessage/delta", { itemId: "m1", delta: words }], ["item/completed", { item: { type: "agentMessage", id: "m1", text: words, phase: null, delivery: null, questions: null } }]];
+const plan = (...states) => ["turn/plan/updated", { explanation: null, plan: ["Inspect the files", "Report"].map((step, index) => ({ step, status: states[index] })) }];
+const question = { type: "agentMessage", id: "q1", text: "Red or blue?\n- Red\n- Blue", phase: "final_answer", delivery: "async", questions: [{ title: "Red or blue?", options: ["Red", "Blue"] }] };
+const used = ["thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 90000, outputTokens: 100 }, last: { inputTokens: 40000, outputTokens: 100 }, modelContextWindow: 258400 } }];
+const RECORDED = {
+  busy: [again(1), again(2)],
+  back: [again(1), again(2), ...saying("hello")],
+  plan: [plan("inProgress", "pending"), plan("completed", "inProgress"), ...saying("hello")],
+  rerouted: [["model/rerouted", { fromModel: "gpt-6-luna", toModel: "gpt-6-astra", reason: "highRiskCyberActivity" }], ...saying("hello")],
+  question: [["item/started", { item: question }], ["item/completed", { item: question }], ...saying("I went on.")],
+  used: [...saying("hello"), used],
+  tomorrow: [["turn/telepathy", { secret: "blue" }], ["turn/telepathy", { secret: "blue" }], ["item/started", { item: { type: "dream", id: "d1", secret: "blue" } }], ["item/completed", { item: { type: "dream", id: "d1" } }], ...saying("hello")],
+  newer: [], declined: [], crowded: [], budget: [], silence: [again(1)],
+};
+const ENDS = {
+  busy: ["failed", { message: "We’re currently experiencing high demand.", codexErrorInfo: "internalServerError" }],
+  newer: ["failed", { message: '{"error":{"message":"The requested model requires a newer version of Codex. Please upgrade."}}', codexErrorInfo: "other" }],
+  declined: ["failed", { message: "flagged", codexErrorInfo: "cyberPolicy" }],
+  crowded: ["failed", { message: "no", codexErrorInfo: "policyCapacityUnavailable" }],
+  budget: ["failed", { message: "no", codexErrorInfo: "organizationSpendLimitExceeded" }],
+};
 const failure = (message, codexErrorInfo) => end("failed", { message, codexErrorInfo });
 
 /** "run <command>", "patch <file>", "look for <words>", "remember <arguments>" and "unknown" in a question, each answered in the text. */
@@ -124,7 +147,12 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     say({ id, result: { turn: { id: open } } });
     tell("turn/started", { turn: { id: open } });
     tell("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: asked.includes("limit") ? 100 : 20, windowDurationMins: 300, resetsAt: 1900000000 } } });
-    if (asked.includes("limit")) failure("subscription_sharing_usage_limit_exceeded", "other");
+    const recorded = /^recorded (\w+)/.exec(asked);
+    if (recorded) {
+      for (const [name, more] of RECORDED[recorded[1]]) if (name) tell(name, more);
+      if (recorded[1] !== "silence") end(...(ENDS[recorded[1]] || ["completed"]));
+    }
+    else if (asked.includes("limit")) failure("subscription_sharing_usage_limit_exceeded", "other");
     else if (asked.includes("signed out")) failure("no", { responseStreamConnectionFailed: { httpStatusCode: 401 } });
     else if (asked.includes("die")) process.exit(1);
     else if (/run `|patch `|look for `|remember `|unknown|choose|compact|own tool/.test(asked)) work(asked);
@@ -133,6 +161,19 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
       if (asked.includes("a step")) tell("item/started", { item: { type: "commandExecution", id: "c9", status: "inProgress", command: "ls", cwd: process.cwd() } });
       if (!asked.includes("hang")) end("completed");
     }
+  } else if (method === "thread/compact/start") {
+    turns += 1;
+    open = `u-${turns}`;
+    say({ id, result: {} });
+    tell("turn/started", { turn: { id: open } });
+    tell("item/started", { item: { type: "contextCompaction", id: "x1" } });
+    if (fs.existsSync(path.join(here, "exhausted"))) {
+      end("failed", { message: "no", codexErrorInfo: "contextWindowExceeded" });
+      continue;
+    }
+    tell("item/completed", { item: { type: "contextCompaction", id: "x1" } });
+    tell("thread/tokenUsage/updated", { tokenUsage: { total: { totalTokens: 90000 }, last: { totalTokens: 5168, inputTokens: 0, outputTokens: 0 }, modelContextWindow: 258400 } });
+    end("completed");
   } else if (method === "turn/steer") {
     say(params.expectedTurnId === open && !params.input[0].text.includes("refuse") ? { id, result: {} } : { id, error: { message: "no turn" } });
     // As while it waits for a tool: taken, but not shown to the model yet.

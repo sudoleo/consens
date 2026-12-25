@@ -262,8 +262,8 @@ describe("a surface that is not there yet", () => {
       .flatMap(([, list]) => list.split(",").map(place => place.trim()));
     expect(places.length).toBeGreaterThan(4);
     const [[, wakes]] = bundles.later.find(group => group.name === "selection").wakes;
-    // The page's own places by another name: the box of an answer, and the column the boxes stand in.
-    const known = { "#agentAnswerBody": ".agent-answer-body", ".response-box .collapsible-content": ".response-section" };
+    // The page's own place by another name: the column the boxes stand in.
+    const known = { ".response-box .collapsible-content": ".response-section" };
     for (const place of places) expect(wakes.split(", "), place).toContain(known[place] || place);
   });
 

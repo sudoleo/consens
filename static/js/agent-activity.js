@@ -1319,8 +1319,18 @@
   // "{0} reasoning" took the whole line ("Nachdenken: Claude Sonnet 5.5 ·
   // High"), and the line was written anew on every render because the page
   // translates data-label, which it was compared with.
+  const notAnswering = settings => {
+    const provider = App.connect?.PROVIDERS?.[/^plan:(\w+):/.exec(settings?.model_id || '')?.[1]]?.name;
+    return provider ? App.t('{provider} isn’t responding. Trying again…', { provider }) : 'The AI isn’t responding. Trying again…';
+  };
+  // The provider took another model than the user chose: said in the head, and why above the steps.
+  const reroutedNote = settings => (settings?.rerouted ? App.t('answered by {model}', { model: settings.rerouted.to }) : '');
+  function reroutedWhy({ from, to, why }) {
+    return why === 'declined' ? App.t('The safeguards of {from} stopped it, so {to} answered.', { from, to })
+      : App.t('{from} isn’t available in your plan right now, so {to} answered.', { from, to });
+  }
   function renderRunDetails(view, settings) {
-    const text = settings?.label ? label(settings) : '';
+    const text = settings?.label ? label(settings) + (settings.rerouted ? ` ${reroutedWhy(settings.rerouted)}` : '') : '';
     hide(view.runDetails, !text);
     if (view.runDetailsText === text) return;
     view.runDetailsText = text;
@@ -1331,6 +1341,13 @@
     name.textContent = settings.label;
     view.runDetails.append(name);
     const effort = settings.reasoning_effort;
+    if (settings.rerouted) {
+      const why = document.createElement('span');
+      why.setAttribute('data-i18n-skip', '');
+      why.textContent = reroutedWhy(settings.rerouted);
+      view.runDetails.append(' · ', why);
+      return;
+    }
     if (!effort || effort === 'default') return;
     const reasoning = document.createElement('span');
     reasoning.textContent = effort === 'none' ? 'Reasoning off' : `${effortName(effort)} reasoning`;
@@ -1504,7 +1521,7 @@
     if (item.status !== 'running' || !timedTools.has(item.name) || vmOutcomes[item.outcome]) return null;
     if (!item.started_at) return { label: 'Starting the workspace…' };
     const started = sinceStart(item, now);
-    if (item.name === 'vm_exec') {
+    if (item.name === 'vm_exec' && !item.unheard) {
       const output = outputSeen.get(item);
       // Silence since its last output, or since it began when none came after.
       const quiet = output === undefined || output < now - started ? started : now - output;
@@ -2721,6 +2738,8 @@
     const queued = running && latest?.status === 'queued';
     // The provider's program shortens a long chat before it goes on.
     const compacting = latest?.status === 'compacting' && !afterLatest.some(item => item.kind === 'tool');
+    // The provider does not answer, and its program asks again by itself.
+    const retrying = running && latest?.status === 'retrying' && !afterLatest.some(item => item.kind === 'tool');
     // The run keeps going on the server while the browser is offline or
     // asleep; say that instead of a step that may be long over.
     // A reviewer's halt: the work waits for the user's decision (the card above the field).
@@ -2757,7 +2776,7 @@
     const takesTime = calm && step && step === activeTool && !answerChecks.has(step.name) && !starting(step) && !helpers.length;
     // `computer`: the user's own plan answers there, and it is the one away.
     const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
-      : asking ? 'Waiting for you' : held ? 'Paused' : queued ? 'Starts as soon as there is room…' : waiting ? 'Waiting for available tokens…' : reviewStage || (compacting && 'Summarizing earlier messages…')
+      : asking ? 'Waiting for you' : held ? 'Paused' : queued ? 'Starts as soon as there is room…' : waiting ? 'Waiting for available tokens…' : reviewStage || (retrying && notAnswering(settings)) || (compacting && 'Summarizing earlier messages…')
       || (step ? (calm || step === written ? timed(calmStep(step, Boolean(device)), takesTime ? stepTime(view, step) : '') : stepLabel(step)) : writing ? 'Writing answer…'
         : opening ? 'Analyzing your message…' : 'Thinking…');
     // A complete, checked answer whose run failed afterwards reads as done:
@@ -2791,11 +2810,13 @@
     const progressLabel = (answering || followingReview) && inlinePhase
       ? App.agentReview?.refiningProgress?.(review) : '';
     view.liveVerb = queued ? HEAD_VERBS.queued : inlinePhase && answering && refines && !stands ? 'Writing' : '';
-    const note = progressLabel ? { parts: [progressLabel] } : checkNote;
+    const shownSettings = settings || events.findLast(item => item.settings)?.settings;
+    const other = running ? '' : reroutedNote(shownSettings);
+    const note = progressLabel ? { parts: [progressLabel] } : other ? { ...checkNote, parts: [...checkNote?.parts || [], other] } : checkNote;
     const counted = stands ? view.stoodMs : elapsedMs;
     updateClock(view, running && Number.isFinite(counted) ? Math.max(0, counted - waited) : counted, stands ? null : now,
       settled ? 'succeeded' : status, note);
-    renderRunDetails(view, settings || events.findLast(item => item.settings)?.settings);
+    renderRunDetails(view, shownSettings);
     view.details.classList.toggle("is-running", running);
     // A provider can leave its first sentence on screen while it writes a
     // file. The progress line has already given way to that sentence.

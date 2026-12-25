@@ -856,6 +856,11 @@ describe("workspace steps after the runtime audit", () => {
       at("2026-10-30T10:01:03Z");
       vi.advanceTimersByTime(1_000);
       expect(meta(live).textContent).toBe("No output for 35s");
+      // Nobody can say so where the program does not pass its output on.
+      activity.receive(events, vm({ status: "running", unheard: true }));
+      activity.render(host, { running: true, status: "running", events });
+      expect(meta(live).textContent).toBe("Running · 43s");
+      activity.receive(events, vm({ status: "running", unheard: false }));
       at("2026-10-30T10:01:04Z");
       activity.receive(events, vm({ status: "running", output: "compiling…\ndone\n" }));
       activity.render(host, { running: true, status: "running", events });

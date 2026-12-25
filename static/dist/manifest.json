@@ -1,5 +1,5 @@
 {
-  "sources": "1131be8d3fc2",
+  "sources": "c7229de59466",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -155,6 +155,7 @@
     "static/js/connect-approve.js",
     "static/js/connect-archive.js",
     "static/js/connect-chats.js",
+    "static/js/connect-context.js",
     "static/js/connect-copy.js",
     "static/js/connect-desktop.js",
     "static/js/connect-export.js",
@@ -747,7 +748,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.ade9db77be84.js",
+      "src": "/static/dist/app.1984e21b0c94.js",
       "module": false,
       "defer": true
     }
@@ -808,7 +809,7 @@
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.8ef79abb204a.js",
+      "src": "/static/dist/later-watches.8c9a0b5d62b7.js",
       "style": "/static/dist/later-watches.26386bddefb3.css"
     },
     {
@@ -825,6 +826,10 @@
       "name": "file-viewer",
       "src": "/static/dist/later-file-viewer.6be400482d2b.js",
       "style": "/static/dist/later-file-viewer.1db431a27c34.css"
+    },
+    {
+      "name": "connect-context",
+      "src": "/static/dist/later-connect-context.81acc7b4a8fd.js"
     },
     {
       "name": "connect-place",

@@ -297,7 +297,7 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.close()
 
 
-@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later"])
+@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten"])
 def test_the_list_says_what_a_program_can_do_by_its_number(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={name: 1})
@@ -583,6 +583,8 @@ def test_one_closed_provider_is_told_to_the_computer_and_gets_no_message(server,
     # Nor does it review. Whose answer the open one reads only the computer knows (tests/connect/review.test.mjs).
     review = f"agent/chats/{CHAT}/turns/{FILE}/review"
     refused = server.ask(computer, "POST", review, json=message(model_id="plan:claude:opus")).result(5)
+    assert (refused.status_code, refused.json()["code"]) == (403, "disabled")
+    refused = server.ask(computer, "POST", f"agent/chats/{CHAT}/shorten", json={"client_request_id": "s1", "model_id": "plan:claude:opus"}).result(5)
     assert (refused.status_code, refused.json()["code"]) == (403, "disabled")
     assert server.client.get("/agent/connect", headers=headers()).json()["devices"][0]["providers"].keys() == {"chatgpt"}
     # None of them reached it: the next request is this one.
@@ -979,6 +981,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", f"chats/{CHAT}/seen", {}),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/review", {"model_id": "plan:claude:opus", "client_request_id": "r1"}),
     ("PATCH", f"agent/chats/{CHAT}/turns/{FILE}/review", {"request_id": "r1"}),
+    ("POST", f"agent/chats/{CHAT}/shorten", {"client_request_id": "s1", "model_id": "plan:claude:opus"}),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/pick", {"answer": FILE}),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/undo", {"back": True, "paths": ["a.txt"]}),
     ("POST", f"agent/chats/{CHAT}/copy/take", {"paths": ["a.txt"]}), ("POST", f"agent/chats/{CHAT}/copy/back", {"take": FILE}),

@@ -12,7 +12,7 @@ const TEXT_SHOWN = 12_000;
 const STEPS_SHOWN = 40;
 const STEP_CHARS = 300;
 /** Nothing there to go on with, or not wanted by the person. */
-const FINAL = ["cancelled", "too_large", "not_eligible"];
+const FINAL = ["cancelled", "too_large", "not_eligible", "declined"];
 
 const line = (text) => String(text).replace(/\s+/g, " ").trim().slice(0, STEP_CHARS);
 const tools = (turn) => turn.agent_activity.filter((item) => item.kind === "tool");
