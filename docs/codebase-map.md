@@ -4378,9 +4378,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gemalt; vorher ein 8,5-px-Buchstabe). **Ein Bauteil für App und öffentliche
   Seiten (seit 2026-10-20, Apple-Audit G9):** `static/css/source-pill.css`,
   importiert von `style.css` und `public-pages.css`, trägt das Site-Icon
-  (abgerundetes Quadrat, Radius = ein Viertel der Seite, Logo auf heller
-  Platte `--site-icon-plate`, dunkel `#e9e9e7`, damit schwarze Marken sichtbar
-  bleiben; `--site-icon-size` 14 px im Text, 20 px am Kopf einer Listenzeile;
+  (abgerundetes Quadrat, Radius = ein Viertel der Seite, das Logo bis an den
+  Rand, ohne Platte, Ring oder Abstand: um ein dunkles Logo stünden sie als
+  Rahmen. Was auf der Seite verschwände, eine rein schwarze oder rein weiße
+  Marke ohne eigenen Grund, nennt `site-icons.js` nach dem Laden
+  (`img[data-mark]`, `/app` und öffentliche Seiten), und es nimmt die Tinte der
+  Seite an. Mehrere Quellen (`.answer-source-sites`) stehen nebeneinander, nicht
+  übereinander. `--site-icon-size` 14 px im Text, 20 px am Kopf einer Listenzeile;
   fehlend der Globus `--globe-mask`) und die Zitat-Pille für `.src-ref`,
   `.source-link` (rohe Modellantworten) und `.share-md a[href^="#src-"]`
   (öffentliche Antwort). Klassen: `.site-icon`, `.src-ref-favicon`,

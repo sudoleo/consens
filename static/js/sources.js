@@ -204,7 +204,7 @@ function createSourceRefIcon(src) {
   return fav;
 }
 
-// A stack identifies sites. The button and its sheet count individual
+// The icons identify sites. The button and its sheet count individual
 // pages, including multiple citations hosted on the same site.
 function sourceSiteStack(sources) {
   const stack = document.createElement("span");

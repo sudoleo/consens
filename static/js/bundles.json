@@ -290,6 +290,10 @@
           "file": "static/js/task-checks.js",
           "note": "App.taskChecks: ticks in an answer's checklists, kept on the saved turn. markdown-stream.js calls it after each write."
         },
+        {
+          "file": "static/js/site-icons.js",
+          "note": "What a source's icon needs to be seen on the page's own surface (img[data-mark], source-pill.css). No global; the public pages load the same file."
+        },
         "static/js/sources.js",
         {
           "file": "static/js/stream-reveal.js",
