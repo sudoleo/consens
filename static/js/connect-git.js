@@ -66,7 +66,7 @@
     const review = raw.review || {};
     return { folder: words(raw.folder), unreadable: raw.unreadable === true, branch: words(raw.branch), into: words(raw.into), main: raw.main === true, ahead: number(raw.ahead), behind: number(raw.behind),
       pushed: Number.isSafeInteger(raw.unpushed), unpushed: number(raw.unpushed), remote: raw.remote === true, asks: raw.asks === true, open: number(raw.open), total: number(raw.total),
-      commits: list(raw.commits).slice(0, 30).map(one => ({ id: words(one.id, 40), title: words(one.title) })), pull: readPull(raw.pull),
+      commits: list(raw.commits).slice(0, 30).map(one => ({ id: words(one.id, 40), title: words(one.title) })), pull: readPull(raw.pull), fixing: App.connectFix.read(raw.fixing),
       files: list(raw.files).slice(0, 300).filter(one => words(one.path, 1000) && ["added", "changed", "deleted"].includes(one.kind)).map(one => ({ path: words(one.path, 1000), from: words(one.from, 1000), kind: one.kind,
         added: number(one.added), removed: number(one.removed), lines: one.lines === true, seen: words(one.seen, 64), uncommitted: one.open === true, clash: one.clash === true })),
       review: { answers: number(review.answers), checked: number(review.checked), total: number(review.total), open: list(review.open).slice(0, 60).filter(one => words(one.note)).map(readMark), whole: App.connectWhole.read(review.whole) } };
@@ -147,8 +147,9 @@
   const stateWords = pull => (pull.state === "merged" ? t("Merged") : pull.state === "closed" ? t("Closed") : checksOf(pull) || (pull.draft ? t("Draft") : t("Open")));
   const openWords = one => (one.open ? counted(one.open, "1 file not committed", "{count} files not committed") : one.remote && one.branch && (!one.pushed ? one.ahead : one.unpushed)
     ? (one.pushed ? counted(one.unpushed, "1 commit not pushed", "{count} commits not pushed") : t("Not pushed yet")) : "");
-  const troubleOf = one => (one.pull?.state !== "open" ? "" : one.pull.checks.failed ? checksOf(one.pull) : one.pull.conflict ? t("Conflicts with {branch}", { branch: one.pull.into }) : "");
-  const troubleKey = one => `${one.folder}#${one.pull.number}@${one.pull.commit}:${one.pull.checks.failed}`;
+  // While failed checks go to the AI by themselves, nobody else has to look at them.
+  const troubleOf = one => (one.pull?.state !== "open" ? "" : App.connectFix.news(one) || (one.pull.checks.failed && !one.fixing?.on ? checksOf(one.pull) : "") || (one.pull.conflict ? t("Conflicts with {branch}", { branch: one.pull.into }) : ""));
+  const troubleKey = one => `${one.folder}#${one.pull.number}@${one.pull.commit}:${one.pull.checks.failed}:${App.connectFix.news(one)}`;
   const nameOf = one => [one.folder, one.branch || t("No branch")].filter(Boolean).join(" · ");
 
   function rows(view) {
@@ -209,7 +210,7 @@
     put("stand", [one.ahead, one.behind, one.into, one.commits, openWords(one), one.total], () => standOf(one));
     const ways = running ? [] : waysOf(one);
     put("ways", [ways.map(({ label, say }) => [label, say]), latest?.id], () => [...ways.map(({ label, say }, index) => action(label, () => tell(say), `connect-btn is-small${index ? " is-quiet" : ""}`))]);
-    put("pull", [one.pull, running], () => (one.pull ? pullOf(one, running) : []));
+    put("pull", [one.pull, running, App.connectFix.key(now, one)], () => (one.pull ? pullOf(one, running) : []));
     put("review", [one.review, running, App.connectWhole.key(now, one)], () => reviewOf(one, running));
     const notes = new Map();
     for (const mark of one.review.open) notes.set(mark.file, [...(notes.get(mark.file) || []), mark]);
@@ -279,8 +280,9 @@
       return element("li", "", [node]);
     })));
     const at = one.folder ? t("In {folder}:", { folder: one.folder }) + " " : "";
-    if (!running && pull.checks.failed) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed: {names}. Find out why, fix it and push.", { number: pull.number, names: names.map(({ name }) => name).join(", ") }))));
+    if (!running && pull.checks.failed && !one.fixing?.on) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed: {names}. Find out why, fix it and push.", { number: pull.number, names: names.map(({ name }) => name).join(", ") }))));
     else if (!running && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: pull.into }) + " " + t("Then push."))));
+    if (pull.checks.total) parts.push(...App.connectFix.part(now, one, { ask: (step, body) => ask(level.chat, step, body), chat: partsOf(level.chat).chat, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
     return parts;
   }
 

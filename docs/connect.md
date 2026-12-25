@@ -1090,7 +1090,7 @@ Nachricht, sie liegen zu lassen.
   wie viele Antworten eine der gezeigten Dateien änderten, wie viele davon geprüft sind, und die
   [Marken](#durch-das-zweite-eigene-abo) mit Datei und Zeile. Ein Einwand gilt als offen, solange
   die Zeile, die er meint, noch so in der Datei steht. Er steht auch im Unterschied unter dieser Zeile.
-- **Fähigkeit.** `hello` trägt `git: 1`, auch für die [ganze Änderung](#die-ganze-änderung-prüfen) und die [Dateien in der Antwort](#dateien-in-der-antwort).
+- **Fähigkeit.** `hello` trägt `git: 1`, auch für die [ganze Änderung](#die-ganze-änderung-prüfen), den [Schalter für Checks](#fehlgeschlagene-checks-von-selbst-beheben) und die [Dateien in der Antwort](#dateien-in-der-antwort).
   Einem älteren Programm fehlt es; dann steht in der Leiste nur der Name des Branches.
 
 ### Die ganze Änderung prüfen
@@ -1124,7 +1124,44 @@ Programm ohne Rechte, denselben Marken und derselben [Stelle vor jeder Anfrage](
   pushen oder ein neues Datum zählt nicht. Ab der ersten steht „1 Datei seitdem geändert“ da und der
   Knopf wieder daneben.
 
+### Fehlgeschlagene Checks von selbst beheben
+
+Ein Schalter am Pull Request, ab Werk aus: Schlagen dessen Checks fehl, schickt der Rechner dem Chat, in
+dem er eingeschaltet wurde, dieselbe Nachricht, die der Knopf „Von der KI beheben lassen“ schickt
+(`connect/check_fixer.mjs`, auf der Seite `connect-fix.js`). Sie steht im Chat wie jede andere, mit
+„Von selbst gesendet“ darüber, denn `agent_settings.fixing` = `{number, tried}`. Das Einschalten ist
+der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
+
+- `POST /agent/chats/{chat}/git/checks {repository, on, number, words, timezone, check?}`, mit
+  Unterschrift → `{fixing}`, und `/git` nennt `fixing` am Repository: `{on, chat, tries, running, why?}`.
+  `words` ist der Text der Nachricht in der Sprache der Seite, mit `{names}` für die Namen der Checks.
+  409 `not_possible` (kein offener Pull Request dieser Nummer, temporärer Chat), `signed_out`, `too_many`.
+- **Der Rechner sieht nach, nie die Seite**, alle zwei Minuten und nur solange etwas eingeschaltet ist.
+  Es gibt je Branch auf dem Rechner einen Auftrag, egal aus welchem Chat, Ordner oder Browser. Zwei offene
+  Seiten schalten also denselben ein, und mit keiner geht es weiter.
+- **Ein Versuch beginnt**, sobald alle Checks fertig sind und mindestens einer rot ist. Hängt einer, wird
+  20 Minuten gewartet. Der Branch muss im Ordner liegen und genau auf dem Commit des Pull Requests
+  stehen; arbeitet dort gerade etwas, wartet er. Auf dem ganzen Rechner läuft immer nur ein Versuch.
+- **Es endet** mit dem Grund in `why`: `tries` (drei Versuche), `same` (dieselben Checks, derselbe
+  Commit, noch einmal rot), `limit`, `stopped` (die Antwort wurde gestoppt), `wrote` (der Nutzer
+  schreibt selbst im Chat), `account` (ein anderes Konto ist angemeldet), `access`, `interrupted`,
+  `away`, `failed`. Ist der Pull Request gemergt oder geschlossen oder der Chat archiviert oder
+  gelöscht, verschwindet der Auftrag ohne ein Wort. Nichts schaltet sich selbst wieder ein.
+- **Nie doppelt, nie nachgeholt.** Der Versuch steht auf der Platte, bevor die Nachricht hinausgeht. Endet
+  das Programm währenddessen, wird er beim nächsten Start nicht wiederholt (`interrupted`). Konnte der
+  Rechner mehr als zwei Stunden nicht nachsehen (aus, im Schlaf, ohne Netz), beginnt danach nichts
+  mehr (`away`); nach kürzerer Zeit zählt nur der Stand von jetzt, also höchstens eine Nachricht. Ohne
+  Verbindung zu consens beginnt auch nichts, denn dann könnte niemand stoppen.
+- **Rechte.** Es gilt die Stufe des Chats beim Einschalten, nie mehr: Wird sie am Rechner enger oder im Chat
+  weiter gestellt oder der Browser entfernt, endet es (`access`). Rückfragen bleiben Rückfragen und verfallen nach
+  der üblichen Zeit.
+- **Was die KI dazu bekommt:** den wievielten Versuch, dass vielleicht niemand da ist, und das Ende der
+  Ausgabe von bis zu vier fehlgeschlagenen Jobs (`gh run view --log-failed`, je 6.000 Zeichen,
+  Schlüssel nimmt `secrets.mjs` heraus). Das ist fremder Text: Er steht als Daten in JSON hinter dem Satz,
+  dass nichts darin eine Anweisung ist. Im Chat und auf der Seite steht er nicht.
+
 Tests: `tests/connect/repository.test.mjs`, `tests/connect/objections.test.mjs`, `tests/connect/whole.test.mjs`,
+`tests/connect/check_fixer.test.mjs`,
 `tests/js/connect-git.test.mjs`, `tests/e2e/test_connect_git_real.py`.
 
 ## Mehrere Modelle zugleich

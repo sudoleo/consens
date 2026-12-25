@@ -20,6 +20,14 @@
 .git-pull-title > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-pull-number { color: var(--ink-3); font-weight: 400; }
 :is(.git-pull, .git-mark) > button.text-link { justify-self: start; margin-top: 6px; }
+/* Failed checks go to the AI by themselves (connect-fix.js). */
+.git-pull > .git-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; margin-top: 12px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.git-switch > .place-switch { flex: none; }
+.git-switch[aria-checked="true"] > .place-switch { background: var(--switch-on); }
+.git-switch[aria-checked="true"] > .place-switch::after { background: var(--switch-on-knob); transform: translateX(12px); }
+.git-switch[aria-disabled="true"] { opacity: .6; }
+.git-switch:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-xs); }
+.git-switch ~ .git-from { margin: 2px 0 0; padding-right: 40px; text-wrap: pretty; }
 .git-review { display: grid; gap: 16px; }
 .git-review-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; }
 .git-whole { display: grid; justify-items: start; gap: 6px; }
@@ -46,4 +54,8 @@
   .connect-panel-scroll[data-kind="git"] { font-size: 0.9375rem; }
   .git-ways > .connect-btn { min-height: 44px; }
   :is(.git-pull, .git-mark, .git-review-head, .git-whole) button.text-link { min-height: 44px; }
+  .git-pull > .git-switch { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  .git-switch[aria-checked="true"] > .place-switch { background: Highlight; }
 }

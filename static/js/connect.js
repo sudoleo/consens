@@ -980,7 +980,8 @@
     if (project) turn.agent_settings.project = project;
     if (changes) turn.changes = changes;
     if (hold) turn.hold = hold;
-    if (record(settings.planned)) turn.agent_settings.watch_run = { once: true, plan: true };
+    // Neither of these was typed: a planned task, or failed checks that go to the AI by themselves (connect-fix.js).
+    if (record(settings.planned) || record(settings.fixing)) turn.agent_settings.watch_run = { once: true, plan: true, ...(record(settings.fixing) ? { checks: true } : {}) };
     if (record(raw.agent_schedule)) turn.agent_watch = { ...only(raw.agent_schedule, ["text", "when", "zone", "model_id", "reasoning_effort"]), device };
     if (record(raw.agent_failure)) {
       turn.agent_failure = readFailure(raw.agent_failure, device, planOfTurn(turn.agent_settings.model_id));

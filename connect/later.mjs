@@ -20,6 +20,26 @@ export const WAITS = 8 * 3600_000;
 /** After waking up, the line and the provider need a moment. */
 const LOOK_AGAIN = 30_000;
 
+/** Nobody may have looked at these plans for hours. */
+export async function askAfresh(providers, plans) {
+  for (const plan of plans) {
+    await providers.seen(plan);
+    await providers.fresh(plan);
+  }
+}
+
+/** Whether an order can go to its plans now, `who` being the accounts it was given for: "", "wait" where that can still come, else why not. */
+export function planState(providers, plans, who) {
+  for (const plan of plans) {
+    const state = providers.unready(plan);
+    if (providers.account(plan) === UNKNOWN || (state && !["signed_out", "not_eligible"].includes(state))) return "wait";
+    if (state === "not_eligible") return "failed";
+    if (state || providers.account(plan) !== who[plan]) return "account";
+  }
+  // Another window is full by now, or all of it has been used since.
+  return plans.some((plan) => providers.usedUp(plan)) ? "limit" : "";
+}
+
 export class Later {
   /** `linked()`: whether consens can be reached, or nobody could press Stop. `go(chat, body, right)` asks the question (api.mjs) and resolves to "" or the code of the refusal. */
   constructor({ clock, runs, providers, access, linked, go, after = AFTER, waits = WAITS, again = LOOK_AGAIN, log = () => {} }) {
@@ -128,21 +148,12 @@ export class Later {
     const first = this.stopped(chat);
     if (first?.id !== order.turn) return "gone";
     const plans = this.plans(first);
-    for (const plan of plans) {
-      await this.providers.seen(plan);
-      await this.providers.fresh(plan);
-    }
+    await askAfresh(this.providers, plans);
     // Everything from here to the question is one moment.
     const turn = this.stopped(chat);
     if (this.at.get(chat) !== order || turn?.id !== order.turn) return "gone";
-    for (const plan of plans) {
-      const state = this.providers.unready(plan);
-      if (this.providers.account(plan) === UNKNOWN || (state && !["signed_out", "not_eligible"].includes(state))) return "wait";
-      if (state === "not_eligible") return "failed";
-      if (state || this.providers.account(plan) !== order.who[plan]) return "account";
-    }
-    // Another window is full by now, or all of it has been used since.
-    if (plans.some((plan) => this.providers.usedUp(plan))) return "limit";
+    const state = planState(this.providers, plans, order.who);
+    if (state) return state;
     if (!this.rightful(chat, order)) return "access";
     const { selection, several, file_ids: files } = turn.agent_settings;
     const goesOn = !several && resumable(turn);

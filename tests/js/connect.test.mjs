@@ -195,6 +195,8 @@ describe('what comes back from a computer', () => {
     const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });
     const { turn } = frame('final', { chat_id: CHAT, turn: { id: 't1', consensus: 'Yes', agent_watch: { task: 'x' }, agent_schedule: { text: 'Look', when: { every: 'hourly' }, other: 1 }, agent_settings: { planned: { task: 'x' } } } });
     expect([turn.agent_watch, turn.agent_settings.watch_run, turn.agent_schedule]).toEqual([{ text: 'Look', when: { every: 'hourly' }, device: DEVICE }, { once: true, plan: true }, undefined]);
+    const own = frame('final', { chat_id: CHAT, turn: { id: 't2', consensus: 'Yes', agent_settings: { fixing: { number: 7, tried: 1 } } } }).turn;
+    expect(own.agent_settings.watch_run).toEqual({ once: true, plan: true, checks: true });
   });
 
   it('keeps what a plan chat has, under this page’s ids, and drops every consens control', async () => {

@@ -6,10 +6,12 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
 import { childEnv } from "./policy.mjs";
 import { plainText } from "./proof.mjs";
 import { installed, output } from "./repository.mjs";
+import { withoutSecrets } from "./secrets.mjs";
 
 const FRESH = 15_000;
 /** Sooner where somebody has a reason to look: an answer may just have opened it. */
@@ -17,6 +19,10 @@ const SOON = 1_000;
 const PATIENCE = 12_000;
 const MOST_KEPT = 100;
 const MOST_FAILED = 10;
+/** Of what failed checks said, the end tells why. */
+const MOST_LOGS = 4;
+const LOG_CHARS = 6000;
+const LOG_PATIENCE = 30_000;
 const FIELDS = "number,title,url,state,isDraft,baseRefName,mergeable,reviewDecision,statusCheckRollup,headRefOid,isCrossRepository,headRepositoryOwner,updatedAt";
 const PASS = ["GH_CONFIG_DIR", "GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"];
 
@@ -51,6 +57,12 @@ export function checksOf(rollup) {
   const open = all.filter((one) => (one.status ? one.status !== "COMPLETED" : ["PENDING", "EXPECTED"].includes(one.state)));
   const failed = all.filter((one) => !open.includes(one) && BAD.has(one.conclusion || one.state));
   return { total: all.length, open: open.length, failed: failed.length, names: failed.slice(0, MOST_FAILED).map((one) => ({ name: plainText(one.name || one.context, 120), url: link(one.detailsUrl || one.targetUrl) })) };
+}
+
+/** `--log-failed` puts the job, the step and the time before every line. */
+function endOf(log) {
+  const lines = stripVTControlCharacters(log.slice(-8 * LOG_CHARS)).toWellFormed().replace(/[^\P{C}\n\t]/gu, "").split("\n").map((line) => line.replace(/^[^\t]*\t[^\t]*\t(?:\S+Z )?/, ""));
+  return withoutSecrets(lines.join("\n")).trim().slice(-LOG_CHARS);
 }
 
 export class Pulls {
@@ -91,23 +103,46 @@ export class Pulls {
     return asking;
   }
 
-  async ask({ host, name }, branch, source) {
+  /** The same, asked now. Rejects where nobody can tell, for whoever begins something on it. */
+  async sure(address, branch, source = address) {
+    const at = hosted(address);
+    if (!this.asks(address) || !branch || branch.startsWith("-")) throw Object.assign(new Error("gh"), { code: "gh" });
+    const pull = await this.ask(at, branch, hosted(source));
+    this.known.set(`${at.host}/${at.name}\n${branch}`, { at: this.now(), pull });
+    return pull;
+  }
+
+  /** What the failed jobs of GitHub Actions among `checks` said last, as `[{ name, text }]`. Of another service there is only the name. */
+  async logs(address, checks) {
+    const at = hosted(address);
+    if (!this.asks(address)) return [];
+    const jobs = checks.map(({ name, url }) => ({ name, job: /\/actions\/runs\/\d+\/job\/(\d+)/.exec(url)?.[1] })).filter(({ job }) => job).slice(0, MOST_LOGS);
+    const said = await Promise.all(jobs.map(({ job }) => this.gh(["run", "view", "-R", `${at.host}/${at.name}`, "--job", job, "--log-failed"], LOG_PATIENCE).catch(() => "")));
+    return jobs.map(({ name }, index) => ({ name, text: endOf(said[index]) })).filter(({ text }) => text);
+  }
+
+  /** Runs `gh` in an empty folder: in a repository it would go by what is set there. */
+  async gh(args, patience = PATIENCE) {
     const cwd = fs.mkdtempSync(path.join(this.tmp(), "gh-"));
     try {
       const env = { ...childEnv(), ...Object.fromEntries(PASS.filter((one) => process.env[one]).map((one) => [one, process.env[one]])), GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", NO_COLOR: "1" };
-      const found = JSON.parse(await output(this.program, ["pr", "list", "-R", `${host}/${name}`, "--head", branch, "--state", "all", "--limit", "10", "--json", FIELDS], { cwd, env, patience: PATIENCE }));
-      // The branch of a stranger's fork can have the same name.
-      const owner = source && source.name !== name ? source.name.split("/")[0].toLowerCase() : "";
-      const own = found.filter((one) => one && (one.isCrossRepository !== true ? !owner : owner === String(one.headRepositoryOwner?.login).toLowerCase()));
-      const pull = own.find((one) => one.state === "OPEN") || own.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
-      if (!pull || !Number.isSafeInteger(pull.number) || !link(pull.url)) return null;
-      const review = { APPROVED: "approved", CHANGES_REQUESTED: "changes" }[pull.reviewDecision];
-      return {
-        number: pull.number, title: plainText(pull.title, 200), url: link(pull.url), state: { OPEN: "open", MERGED: "merged" }[pull.state] || "closed", into: plainText(pull.baseRefName, 200), commit: String(pull.headRefOid || "").slice(0, 12),
-        ...(pull.isDraft === true ? { draft: true } : {}), ...(pull.mergeable === "CONFLICTING" ? { conflict: true } : {}), ...(review ? { review } : {}), checks: checksOf(pull.statusCheckRollup),
-      };
+      return await output(this.program, args, { cwd, env, patience });
     } finally {
       fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3 });
     }
+  }
+
+  async ask({ host, name }, branch, source) {
+    const found = JSON.parse(await this.gh(["pr", "list", "-R", `${host}/${name}`, "--head", branch, "--state", "all", "--limit", "10", "--json", FIELDS]));
+    // The branch of a stranger's fork can have the same name.
+    const owner = source && source.name !== name ? source.name.split("/")[0].toLowerCase() : "";
+    const own = found.filter((one) => one && (one.isCrossRepository !== true ? !owner : owner === String(one.headRepositoryOwner?.login).toLowerCase()));
+    const pull = own.find((one) => one.state === "OPEN") || own.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
+    if (!pull || !Number.isSafeInteger(pull.number) || !link(pull.url)) return null;
+    const review = { APPROVED: "approved", CHANGES_REQUESTED: "changes" }[pull.reviewDecision];
+    return {
+      number: pull.number, title: plainText(pull.title, 200), url: link(pull.url), state: { OPEN: "open", MERGED: "merged" }[pull.state] || "closed", into: plainText(pull.baseRefName, 200), commit: String(pull.headRefOid || "").slice(0, 12),
+      ...(pull.isDraft === true ? { draft: true } : {}), ...(pull.mergeable === "CONFLICTING" ? { conflict: true } : {}), ...(review ? { review } : {}), checks: checksOf(pull.statusCheckRollup),
+    };
   }
 }

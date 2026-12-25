@@ -13510,6 +13510,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `objections.mjs` (Marken der Prüfer über alle Chats eines Ordners). Aussehen in `connect-git.css`.
   `connect-whole.js` (`App.connectWhole`, dieselbe Gruppe) lässt den ganzen Branch prüfen
   ([Vertrag](connect.md#die-ganze-änderung-prüfen), `connect/whole.mjs` auf `review.mjs`).
+  `connect-fix.js` (`App.connectFix`, dieselbe Gruppe) ist der Schalter für fehlgeschlagene Checks
+  ([Vertrag](connect.md#fehlgeschlagene-checks-von-selbst-beheben)); nachsehen und fragen tut
+  `connect/check_fixer.mjs`, auch ohne offene Seite.
 - `named-files.js` (`App.namedFiles.{fileOf, mark, rows}`, dieselbe Gruppe,
   [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer
   Zeile im `fileViewer`; `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem

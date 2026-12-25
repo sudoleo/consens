@@ -47,7 +47,7 @@ PULL = {"number": 12, "title": "Mehrwertsteuer im Preis", "url": "https://github
 
 
 def check(name, conclusion=""):
-    return {"name": name, "workflowName": "CI", "status": "COMPLETED" if conclusion else "IN_PROGRESS", "conclusion": conclusion, "startedAt": "2026-12-25T10:00:00Z", "detailsUrl": f"https://github.com/rosterei/shop/actions/runs/{name}"}
+    return {"name": name, "workflowName": "CI", "status": "COMPLETED" if conclusion else "IN_PROGRESS", "conclusion": conclusion, "startedAt": "2026-12-25T10:00:00Z", "detailsUrl": f"https://github.com/rosterei/shop/actions/runs/1/job/2"}
 
 
 def git(folder, *args):
@@ -76,7 +76,7 @@ class GitHub:
         self.bin, self.answer = folder / "bin", folder / "pulls.json"
         self.bin.mkdir()
         self.say()
-        (self.bin / "gh").write_text(f"#!/bin/sh\ncat '{self.answer}'\n", encoding="utf-8")
+        (self.bin / "gh").write_text(f"#!/bin/sh\n[ \"$1\" = run ] && printf 'test\\tRun tests\\t2026-12-25T10:00:00Z expected 119 but got 120\\n' || cat '{self.answer}'\n", encoding="utf-8")
         (self.bin / "gh").chmod(0o755)
 
     def say(self, *checks, **pull):
@@ -91,7 +91,7 @@ def served(tmp_path, shop):
     (script / "script.json").write_text(json.dumps(SCRIPT), encoding="utf-8")
     github = GitHub(tmp_path)
     with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all") as (base, log):
-        computer = Computer(base, script, CONSENS_TEST_FOLDER=str(shop), PATH=f"{github.bin}{os.pathsep}{os.environ['PATH']}", **GIT)
+        computer = Computer(base, script, CONSENS_TEST_FOLDER=str(shop), CONSENS_TEST_CHECKS="1", PATH=f"{github.bin}{os.pathsep}{os.environ['PATH']}", **GIT)
         computer.let("review", "mend", "round")
         try:
             yield base, computer, github
@@ -212,6 +212,42 @@ def test_a_plan_reads_the_whole_change_on_a_click(browser, served, shop, view):
     git_level.locator(".git-mark").get_by_role("button", name="Von der KI beheben lassen").click()
     ended(page, "Österreich rechnet jetzt mit 20 Prozent")
     expect(level(page).locator(".git-review")).to_contain_text("Keine offenen Einwände", timeout=10_000)
+    assert page.failures == []
+    page.context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE, DARK], ids=["desktop", "phone", "dark"])
+def test_failed_checks_go_to_the_ai_by_themselves_once_switched_on(browser, served, shop, view):
+    base, computer, github = served
+    tag = "dunkel" if view is DARK else suffix(view)
+    git(shop, "commit", "--allow-empty", "-qm", "Mehrwertsteuer im Preis")
+    head = git(shop, "rev-parse", "HEAD")
+    github.say(check("test", "SUCCESS"), check("lint", "SUCCESS"), headRefOid=head)
+    page = begin(browser, base, view, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    git_level = level(page)
+    switch = git_level.get_by_role("switch", name="Rote Checks von selbst beheben")
+    expect(switch).to_have_attribute("aria-checked", "false", timeout=10_000)
+    snap(page, f"checks-1-aus-{tag}")
+    switch.click()
+    expect(switch).to_have_attribute("aria-checked", "true", timeout=10_000)
+    expect(git_level.locator(".git-pull")).to_contain_text("auch bei geschlossener Seite")
+    snap(page, f"checks-2-an-{tag}")
+    if view is PHONE:
+        page.evaluate("() => App.connectPanel.rest()")
+    github.say(check("test", "FAILURE"), check("lint", "FAILURE"), headRefOid=head)
+    ended(page, "Der Test prüfte noch den alten Preis")
+    expect(page.locator("#threadAsk")).to_contain_text("Im Pull Request #12 sind Checks fehlgeschlagen: test, lint.")
+    expect(page.locator("#threadAsk .thread-watch-run")).to_contain_text("Von selbst gesendet")
+    snap(page, f"checks-3-von-selbst-{tag}")
+    until(lambda: json.loads(next(computer.home.glob("h/accounts/*/check_fixer.json")).read_text(encoding="utf-8"))["orders"][0]["why"] == "same")
+    page.reload()
+    git_level = level(page)
+    expect(switch).to_have_attribute("aria-checked", "false", timeout=15_000)
+    expect(git_level.locator(".git-pull")).to_contain_text("ohne neuen Commit noch einmal rot")
+    snap(page, f"checks-4-aufgehoert-{tag}")
+    assert len(computer.turns()) == 2
     assert page.failures == []
     page.context.close()
 

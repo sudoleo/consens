@@ -60,8 +60,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, fixer, install, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
@@ -119,6 +119,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/git/lines`, this.standingLines],
       ["POST", `/agent/chats/${chat}/git/pull`, this.pull],
       ["POST", `/agent/chats/${chat}/git/review`, this.reviewWhole],
+      ["POST", `/agent/chats/${chat}/git/checks`, this.fixChecks],
       ["POST", `/agent/chats/${chat}/find`, this.findFiles],
       ["POST", `/agent/chats/${chat}/file`, this.namedFile],
       ["GET", `/agent/chats/${chat}/projects`, this.shownProjects],
@@ -208,7 +209,10 @@ export class Api {
       this.store.save({ ...chat, archived_at: body.archived ? new Date().toISOString() : null });
       this.runs.tasks.listed(id);
     }
-    if (body.archived) this.later.drop(id);
+    if (body.archived) {
+      this.later.drop(id);
+      this.fixer.drop(id);
+    }
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
 
@@ -278,6 +282,7 @@ export class Api {
 
   async dropChat(id) {
     this.later.drop(id);
+    this.fixer.drop(id);
     await this.runs.release(id);
     await this.runs.projects.settled(id);
     await this.runs.undo.settled(id);
@@ -376,7 +381,7 @@ export class Api {
     const { device, signed } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: Boolean(right),
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: Boolean(right), fixing: right?.fixing,
       apart, guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -720,6 +725,7 @@ export class Api {
     const owner = this.runs.owner(id);
     if (run && !this.access.enter(asked, { access: run.place.access, always: keyed(owner) }).signed) this.runs.unsigned(id);
     if (await this.runs.note(id, request, { id: note, text })) {
+      this.fixer.spoken(owner.id);
       if (body.now !== true) return json(200, { status: "added", id: note });
       const now = await this.runs.hurry(id, note);
       return json(200, { status: now ? "added" : "waiting", id: note, now });
@@ -852,7 +858,7 @@ export class Api {
     const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
       const from = one.unreadable ? null : await this.repository.origin(place, one.folder);
       const pull = from && this.pulls.kept(from.address, from.branch);
-      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull } : {}) };
+      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull } : {}), ...(from && this.fixer.shown(from, pull?.number) ? { fixing: this.fixer.shown(from, pull?.number) } : {}) };
     }));
     return json(200, { ...found, repositories });
   }
@@ -892,6 +898,23 @@ export class Api {
     const place = this.runs.placeOf(id);
     const from = place && await this.repository.origin(place, repository);
     return json(200, { pull: from ? await this.pulls.of(from.address, from.branch, from.source, { soon }) : null });
+  }
+
+  /** Failed checks of this pull request go to the AI of this chat by themselves from now on, or no longer (check_fixer.mjs). It is said now, so it needs now what a message needs. */
+  async fixChecks(asked, id) {
+    const { json: body } = asked;
+    const { repository = "", on, number, words, timezone, check } = body;
+    if (typeof repository !== "string" || typeof on !== "boolean" || !Number.isSafeInteger(number)) return refuse(422, "invalid_request");
+    const { id: folder, access } = publicProject(this.store.get(id));
+    if (on) this.access.place(this.store.get(id), { id: folder, access });
+    const device = this.access.admit(asked, { access, folder, always: true });
+    const place = this.runs.placeOf(id);
+    const from = place && await this.repository.origin(place, repository);
+    if (!from) return refuse(404, "folder_gone", "This folder cannot be used any more.");
+    if (!on) this.fixer.unset(from);
+    const code = on ? await this.fixer.set(id, repository, from, { device, access }, { number, words, check, timezone: typeof timezone === "string" ? timezone : "" }) : "";
+    if (code) return refuse(code === "invalid_request" ? 422 : 409, code, "", { recoverable: false });
+    return json(200, { fixing: this.fixer.shown(from, number) });
   }
 
   /** Names of files and folders where the chat works, for an "@" on the page. The words are in the body, for an address ends up in logs. */

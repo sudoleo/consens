@@ -19,7 +19,7 @@ const WHOLE = { status: "succeeded", request: "r1", chat: "1".repeat(32), by: "A
 
 function boot({ stand = STAND, pull = null, able = true, allowed = true, changes = [FILE.path], checker = "", author = "claude", blocked = {}, depths = ["work"] } = {}) {
   const state = { stand, pull, asked: [], said: [], body: null, git: able, live: { known: true, done: false }, refuse: null };
-  const { window, document } = loadScripts(["static/js/line-notes.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-whole.js", "static/js/connect-git.js"], {
+  const { window, document } = loadScripts(["static/js/line-notes.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-whole.js", "static/js/connect-fix.js", "static/js/connect-git.js"], {
     body: '<div id="panel"></div>',
     before(win) {
       win.open = vi.fn();
@@ -29,13 +29,14 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
           ask: vi.fn(async (device, method, path, body, options) => {
             if (method === "GET") return state.live;
             state.asked.push([method, path.slice(path.search(/\/(git|requests)/)), body, options?.sign]);
-            if (path.endsWith("/review") && state.refuse) throw state.refuse;
+            if (/\/(review|checks)$/.test(path) && state.refuse) throw state.refuse;
+            if (path.endsWith("/checks")) return { fixing: state.fixing };
             return path.endsWith("/pull") ? { pull: state.pull } : path.endsWith("/lines") ? { lines: [["+", "one"], ["+", "const vat = 0;"]], from: 1 } : { repositories: [state.stand].flat() };
           }) },
         // Which plan is there for a check, and which one wrote.
         planChecker: { source: () => checker, modelOf: (_, plan) => `plan:${plan}:one` },
         aiConsent: { ensure: async () => true },
-        connectAccess: { of: () => ({ key: { state: allowed ? "allowed" : "none" } }) },
+        connectAccess: { of: () => ({ key: { state: allowed ? "allowed" : "none" } }), unproven: () => "" },
         connectPanel: { refresh: vi.fn(), isOpen: () => true, rest: vi.fn(), enter: (_, spec) => { state.title = spec.title; state.body = win.document.createElement("div"); win.document.getElementById("panel").replaceChildren(state.body); return state.body; } },
         agentChat: { bringOver: (text, turn) => { state.said.push([text, turn]); } },
       };
@@ -156,10 +157,51 @@ describe("App.connectGit", () => {
     expect(failed.part("review").textContent).toContain("The check was interrupted.Have ChatGPT check the whole change");
   });
 
-  it("offers nothing while the AI works", async () => {
+  it("offers nothing while the AI works but the switch for failed checks", async () => {
     const { open, state } = boot({ pull: { ...PULL, checks: { total: 1, open: 0, failed: 1, names: [] } }, stand: { ...STAND, review: { answers: 1, checked: 1, total: 1, open: [MARK] } } });
     await open({ running: true });
-    expect([...state.body.querySelectorAll("button:not(.agent-changes-file)")]).toEqual([]);
+    expect([...state.body.querySelectorAll("button:not(.agent-changes-file)")].map((node) => node.className)).toEqual(["git-switch"]);
+  });
+
+  it("sends failed checks to the AI by itself once somebody switches it on, and says what came of it", async () => {
+    const pull = { ...PULL, checks: { total: 1, open: 0, failed: 1, names: [{ name: "test", url: "" }] } };
+    const { git, view, state, open, part, document } = boot({ pull, stand: { ...STAND, pull } });
+    await open();
+    const button = () => part("pull").querySelector(".git-switch");
+    expect(button().getAttribute("aria-checked")).toBe("false");
+    expect(part("pull").textContent).toContain("Each try counts towards the limit of your plan.");
+    const order = { on: true, chat: "1".repeat(32), tries: 1, running: false };
+    state.fixing = order;
+    state.stand = { ...state.stand, fixing: order };
+    button().click();
+    button().click();
+    await settle();
+    const sent = state.asked.filter(([, path]) => path === "/git/checks");
+    expect(sent).toEqual([["POST", "/git/checks", { repository: "", on: true, number: 12, timezone: expect.any(String), check: undefined, words: "Checks of pull request #12 failed: {names}. Find out why, fix it and push." }, true]]);
+    expect(button().getAttribute("aria-checked")).toBe("true");
+    expect(part("pull").textContent).toContain("1 of 3 tries used.");
+    expect([...part("pull").querySelectorAll("button")].map((node) => node.textContent)).toEqual(["Fix failed checks automatically"]);
+    expect(git.rows(view).waits).toEqual([]);
+    state.stand = { ...state.stand, fixing: { ...order, on: false, tries: 3, why: "tries" } };
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(git.rows(view).waits.map(({ words }) => words)).toEqual(["Off after 3 tries. The checks still fail."]);
+    expect(button().getAttribute("aria-checked")).toBe("false");
+    state.stand = { ...state.stand, fixing: { ...order, on: false, why: "<b>" } };
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(document.body.textContent).not.toContain("<b>");
+  });
+
+  it("says why it could not be switched on", async () => {
+    const pull = { ...PULL, checks: { total: 1, open: 1, failed: 0, names: [] } };
+    const { state, open, part } = boot({ pull, stand: { ...STAND, pull } });
+    await open();
+    state.refuse = Object.assign(new Error("no"), { code: "signed_out" });
+    part("pull").querySelector(".git-switch").click();
+    await settle();
+    expect(part("pull").textContent).toContain("Log in to your plan on this computer first.");
+    expect(part("pull").querySelector(".git-switch").getAttribute("aria-checked")).toBe("false");
   });
 
   it("believes no address and no number of a computer", async () => {
