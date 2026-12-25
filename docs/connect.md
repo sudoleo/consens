@@ -3401,7 +3401,10 @@ gefragt ist zweimal dieselbe Antwort.
   nur aus dem Verlauf kennt, liest es dort bei ihr (`instructions.mjs`).
 - Eine Antwort, die endete, weil das Programm beendet wurde, hat keine Liste und lässt sich nicht
   zurücknehmen. Was ein Befehl außerhalb des Ordners tat, auch nicht; die Seite sagt das erst
-  nach „Zurücknehmen“ und nur, wenn die Antwort Befehle benutzt hat.
+  nach „Zurücknehmen“ und nur, wenn die Antwort Befehle benutzt hat. Ein Commit bleibt ebenso in Git; war
+  einer dabei, sagt sie auch das.
+- **Ein Prüfer weiß davon:** Wird die Antwort danach geprüft, stehen die zurückgenommenen Dateien bei der
+  Arbeit (`taken_back` in `review.mjs`), sonst würde er Änderungen beurteilen, die es nicht mehr gibt.
 
 Kann ein Programm das nicht, fehlt `undo` in `hello` und an den Dateien, und die Seite zeigt keinen Knopf.
 

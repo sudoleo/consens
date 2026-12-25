@@ -435,6 +435,7 @@
   "The earlier versions aren’t kept anymore.": "Die früheren Versionen sind nicht mehr da.",
   "The folder isn’t there anymore, or another one is in its place.": "Der Ordner ist nicht mehr da, oder an seiner Stelle liegt ein anderer.",
   "Files that aren’t listed here stay as they are.": "Dateien, die hier nicht stehen, bleiben, wie sie sind.",
+  "Only the files went back. Commits stay in Git.": "Nur die Dateien sind zurückgenommen. Commits bleiben in Git.",
   "What commands did outside this folder can’t be taken back.": "Was Befehle außerhalb dieses Ordners getan haben, lässt sich nicht zurücknehmen.",
   "This is a link or a file that can’t be read.": "Das ist eine Verknüpfung oder eine Datei, die sich nicht lesen lässt.",
   "This file decides what an AI or a program may do here, so only you can change it.": "Diese Datei bestimmt, was eine KI oder ein Programm hier darf. Deshalb kannst nur du sie ändern.",

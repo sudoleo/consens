@@ -77,6 +77,15 @@ describe('all files of an answer', () => {
     expect((await w.App.connectUndo.step(turn, { back: true, paths: ['a.js'] })).said).toBe('');
   });
 
+  it('says that a commit stays, where the answer made one', async () => {
+    const said = async command => {
+      const { w, turn } = boot({ activity: [{ name: 'vm_exec', command }], answer: went(true) });
+      return (await w.App.connectUndo.step(turn, { back: true })).said;
+    };
+    expect(await said('npm test && git -C . commit -am "x"')).toMatch(/^Only the files went back\. Commits stay in Git\./);
+    expect(await said('git status')).not.toContain('Commits');
+  });
+
   it('is asked for once, however often somebody clicks', async () => {
     const { head, asked } = boot({ answer: went(true) });
     for (let i = 0; i < 3; i += 1) head().click();

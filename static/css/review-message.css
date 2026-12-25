@@ -41,7 +41,6 @@
 .review-message-text.is-folded { max-height: 15em; overflow: hidden; }
 .review-message-text.is-cut { -webkit-mask-image: linear-gradient(#000 calc(100% - 3em), transparent); mask-image: linear-gradient(#000 calc(100% - 3em), transparent); }
 .review-message-more { min-height: 32px; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit; cursor: pointer; }
-.review-message-more[hidden] { display: none; }
 .review-message-more:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 .review-message-voice + .review-message-voice { margin-top: 14px; }
 .review-message-body > .review-message-since { margin-top: 6px; color: var(--ink-3); }

@@ -118,26 +118,28 @@
   function folded(words) {
     const more = node("button", "review-message-more", t("Show all"));
     more.type = "button";
-    more.hidden = true;
     more.setAttribute("aria-expanded", "false");
     more.addEventListener("click", () => {
       const open = more.getAttribute("aria-expanded") !== "true";
-      App.chatScroll?.letGo?.();
-      more.setAttribute("aria-expanded", String(open));
-      more.textContent = open ? t("Show less") : t("Show all");
-      words.classList.toggle("is-folded", !open);
+      const turn = () => {
+        more.setAttribute("aria-expanded", String(open));
+        more.textContent = open ? t("Show less") : t("Show all");
+        words.classList.toggle("is-folded", !open);
+        words.classList.toggle("is-cut", !open);
+      };
+      if (App.chatScroll?.letGo) App.chatScroll.letGo(words, turn); else turn();
       if (!open) words.closest(".review-message")?.scrollIntoView({ block: "nearest" });
     });
     words.classList.add("is-folded");
     // What is hidden cannot be reached with Tab either, so a field inside opens it.
-    words.addEventListener("focusin", () => { if (words.classList.contains("is-folded") && !more.hidden) more.click(); });
+    words.addEventListener("focusin", () => { if (words.classList.contains("is-cut")) more.click(); });
     new ResizeObserver(() => {
       if (!words.classList.contains("is-folded")) return;
       const long = words.scrollHeight > words.clientHeight + 4;
-      more.hidden = !long;
+      if (long && !more.isConnected) words.after(more);
+      if (!long) more.remove();
       words.classList.toggle("is-cut", long);
     }).observe(words);
-    return more;
   }
 
   function tool(kind, label, press) {
@@ -169,7 +171,8 @@
       const words = given(node("div", "review-message-text"));
       // The answer's own renderer: its sanitizer, and nothing loads by itself.
       words.append(window.renderMarkdownFragment(text));
-      voice.append(head(name, familyOf(plan) || model), words, folded(words));
+      voice.append(head(name, familyOf(plan) || model), words);
+      folded(words);
       return voice;
     });
     // What was said is about the answer as it stood then.

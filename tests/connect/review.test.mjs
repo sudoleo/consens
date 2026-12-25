@@ -136,6 +136,14 @@ test("a long conversation is cut, never the question or the answer", () => {
   assert.match(earlier[1].answer, /left out/);
 });
 
+test("a reviewer of the work hears which files the person took back meanwhile", () => {
+  const turn = { question: "Q", assistant_response: "A", agent_activity: [], changes: { files: [{ path: "a.js", back: true }, { path: "b.js" }] } };
+  const log = { summary: () => [] };
+  assert.deepEqual(JSON.parse(reviewRequest(turn, [], log)).taken_back, ["a.js"]);
+  assert.equal(JSON.parse(reviewRequest(turn, [])).taken_back, undefined);
+  assert.equal(JSON.parse(reviewRequest({ ...turn, changes: { files: [{ path: "b.js" }] } }, [], log)).taken_back, undefined);
+});
+
 test("the other plan is asked in the same words as consens' models (tests/test_connect_marks.py)", () => {
   const { instructions, own_words: own, halting } = JSON.parse(fs.readFileSync("tests/fixtures/connect_marks.json", "utf8"));
   const [head, date, ...rest] = reviewInstructions(new Date("2026-12-22T12:00:00Z")).split("\n\n");

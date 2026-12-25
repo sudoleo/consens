@@ -21,6 +21,7 @@
     failed: "That didn’t work. Try again.",
   };
 
+  const COMMITS = /\bgit\b[^\n;&|]*\s(?:commit|merge|rebase|cherry-pick|push)\b/;
   const FOLDER_GONE = "The folder isn’t there anymore, or another one is in its place.";
   // Where the computer is the workspace.
   const THERE = {
@@ -100,7 +101,9 @@
     if (all && back) {
       if (turn.changes.more) notes.push(t("Files that aren’t listed here stay as they are."));
       // No warning before it: only who asks for everything has to know what is not in it.
-      if ((turn.agent_activity || []).some(item => item.name === "vm_exec")) notes.push(t("What commands did outside this folder can’t be taken back."));
+      const commands = (turn.agent_activity || []).filter(item => item.name === "vm_exec");
+      if (commands.some(({ command }) => COMMITS.test(command || ""))) notes.push(t("Only the files went back. Commits stay in Git."));
+      if (commands.length) notes.push(t("What commands did outside this folder can’t be taken back."));
     }
     return { stays, said: notes.join(" ") };
   }
