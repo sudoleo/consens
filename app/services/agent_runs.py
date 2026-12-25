@@ -10,11 +10,13 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import logging
 import re
 
 from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
+from app.core.observability import safe_exception
 from app.services import persistence_guard, prompt_config
 from app.services import agent_quota
 from app.services.agent_runtime import AgentCapacityExceeded
@@ -58,7 +60,7 @@ REQUEST_TIMES = ("request_started_at", "first_token_at", "stream_ended_at")
 # activity, review or work log, which take up to about a megabyte.
 HISTORY_FIELDS = ("status", "question", "assistant_response", "consensus", "app_context",
                   "agent_work_record", "sources", "agent_answer_fixed_at", "agent_history_summary",
-                  "agent_answer_revision")
+                  "agent_answer_revision", "agent_wrap_up", "agent_user_notes")
 
 
 def early_marks(review):
@@ -285,7 +287,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
         earlier = [(s.to_dict() or {}) for s in page["snapshots"]]
         earlier = [turn for turn in earlier if turn.get("position", 0) < target["position"]]
         return (all(in_history(turn) for turn in earlier)
-                and (page.get("has_more") or len(earlier) == target["position"] - 1))
+                and (page.get("has_more") or len(earlier) + page.get("replaced", 0) == target["position"] - 1))
 
     def messages(self, uid, chat_id, target, model=None, config=None, sources=None, context=None, first_page=None,
                  history_chars=None, summary=None, corrected=None, before=None):
@@ -325,7 +327,8 @@ class AgentRunStore(AgentSessionStore, ChatStore):
         (chat_branches.Beside), in front of the side chat's own. That chat
         grows on its own, so a summary the side chat planned would cover
         other messages the next time: it neither reads nor plans one."""
-        from app.services import agent_compaction
+        from app.services import agent_compaction, agent_resume
+        from app.services.agent_delegation import USER_NOTE_OPEN
         config = config or prompt_config.get_config()
         system_prompt = config["prompts"]["agent"]
         messages = [{"role": "system", "content": system_prompt}]
@@ -335,7 +338,10 @@ class AgentRunStore(AgentSessionStore, ChatStore):
         cursor = ""
         after = max(0, target["position"] - 1 - SHORT_HISTORY_TURNS) if history_chars else 0
 
-        def take(turn, position, summarized=True):
+        # The turns whose work the next message goes on from (agent_resume), by position.
+        unfinished = {}
+
+        def take(turn, position, summarized=True, turn_id=""):
             nonlocal saved_summary, summary_at
             question, answer = turn["question"], turn.get("assistant_response", turn.get("consensus", ""))
             if isinstance(turn.get("app_context"), str) and turn["app_context"]:
@@ -349,8 +355,13 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                 answer = ("[This previous turn did not finish successfully. The saved response below may be incomplete or unreviewed.]\n\n" + answer
                           if answer else FAILED_TURN_RESUME if isinstance(record, str) and record
                           else "[This previous turn did not finish successfully. No assistant answer was saved.]")
+            # What the user wrote into that response while it worked, as the
+            # run itself read it (DelegationLoop._take_notes).
+            notes = [f"{USER_NOTE_OPEN}\n{note}" for note in turn.get("agent_user_notes") or [] if isinstance(note, str)]
             earlier.append((position, question, answer, turn.get("sources") or [],
-                            record if isinstance(record, str) else ""))
+                            record if isinstance(record, str) else "", notes))
+            if before is None and not history_chars:
+                unfinished[position] = turn_id if agent_resume.unfinished(turn) else ""
             found = turn.get("agent_history_summary")
             if (summarized and isinstance(found, dict) and agent_compaction.is_summary(found.get("content"))
                     and type(found.get("through")) is int and position > summary_at):
@@ -370,7 +381,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                 turn = snapshot.to_dict() or {}
                 if turn["position"] >= target["position"] or not in_history(turn):
                     continue
-                take(turn, offset + turn["position"], summarized=before is None)
+                take(turn, offset + turn["position"], summarized=before is None, turn_id=snapshot.id)
             cursor = page.get("next_cursor") or ""
             if not cursor:
                 break
@@ -386,14 +397,17 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                 # Covered by the summary, their sources stay openable (read_source).
                 for item in covered:
                     sources.extend(source for source in item[3] if isinstance(source, dict))
-        sizes = [len(question) + len(answer) + len(record) for _, question, answer, _, record in earlier]
+        sizes = [len(question) + len(answer) + len(record) + sum(map(len, notes))
+                 for _, question, answer, _, record, notes in earlier]
         start = history_start(sizes, min(budget, history_chars) if history_chars else budget)
-        starts = []
-        for _, question, answer, saved, record in earlier[start:]:
+        starts, records = [], []
+        for position, question, answer, saved, record, notes in earlier[start:]:
             starts.append(len(messages))
             messages.extend([{"role": "user", "content": question},
+                             *({"role": "user", "content": note} for note in notes),
                              {"role": "assistant", "content": answer}])
             if record:
+                records.append((position, len(messages)))
                 messages.append({"role": "user", "content": record})
             if sources is not None:
                 sources.extend(source for source in saved if isinstance(source, dict))
@@ -414,9 +428,46 @@ class AgentRunStore(AgentSessionStore, ChatStore):
             context += "\n" + HISTORY_OMITTED_NOTE
         messages.append({"role": "user", "content": with_app_context(target["question"], context)})
         from app.services.agent_tokens import input_estimate, minimum_output
-        if model and input_estimate(messages, request_config=model.request_config) + minimum_output(model) > model.context_length:
+
+        def too_long():
+            return model and input_estimate(messages, request_config=model.request_config) + minimum_output(model) > model.context_length
+        room = max(agent_resume.STATE_MIN_CHARS, min(agent_resume.STATE_CHARS, budget - sum(replayed)))
+        if model:
+            # About a quarter of a small model's window.
+            room = min(room, model.context_length)
+        for position, index in list(reversed(records))[:agent_resume.CHAIN_TURNS]:
+            # From the newest back, as long as none of them finished its work.
+            if any(not turn_id for at, turn_id in unfinished.items() if at >= position) or room < 2_000:
+                break
+            if position not in unfinished:
+                break
+            record = messages[index]["content"]
+            state = self.work_state(uid, chat_id, unfinished[position], record, room)
+            messages[index] = {"role": "user", "content": state}
+            if too_long():
+                messages[index] = {"role": "user", "content": record}
+                break
+            room -= len(state) - len(record)
+        if too_long():
             raise ConversationTooLong("This conversation is too long for the selected model. Choose a model with a larger context or start a new chat.")
         return messages
+
+    def work_state(self, uid, chat_id, turn_id, record, room):
+        """An unfinished turn's record with the newest of its work
+        (agent_resume.work_state), or ``record`` where its log cannot be read."""
+        from app.services import agent_resume
+        try:
+            entries, before = [], None
+            for _ in range(agent_resume.TAIL_PAGES):
+                page, more = self.work_log_tail(uid, chat_id, turn_id, before=before, chunks=agent_resume.TAIL_PAGE_CHUNKS)
+                entries = [*page, *entries]
+                if not more or agent_resume.summarized(page):
+                    break
+                before = page[0]["seq"]
+            return agent_resume.work_state(entries, record, room)
+        except Exception as exc:
+            logging.warning("Agent work state unavailable category=%s", safe_exception(exc))
+            return record
 
     def claim(self, uid, chat_id, turn_id, model: AgentModel, *, step="completion:0", run_token="", policy=None, reservation=None,
               overdraft=False):
@@ -700,6 +751,8 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                      "sources": agent_sources(completion, turn_data.get("agent_review"))}
             if getattr(completion, "work_record", None):
                 patch["agent_work_record"] = completion.work_record
+            if getattr(completion, "user_notes", None):
+                patch["agent_user_notes"] = list(completion.user_notes)
             if getattr(completion, "vm", None):
                 patch["agent_vm"] = completion.vm
             if isinstance(getattr(completion, "wrap_up", None), dict):
@@ -794,6 +847,8 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                 if getattr(completion, "work_record", None):
                     # What the next message is told this one did (messages).
                     patch["agent_work_record"] = completion.work_record
+                if getattr(completion, "user_notes", None):
+                    patch["agent_user_notes"] = list(completion.user_notes)
                 if getattr(completion, "holds", None):
                     # The turn's pauses (DelegationLoop._end_hold): kind, gate,
                     # ask, domain, reviewer, decision and seconds, no reasons.
@@ -820,6 +875,10 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                         patch["agent_failure"] = getattr(completion, "failure", None) or {
                             "code": "cancelled" if status == "cancelled" else "agent_failed",
                             "error": "Response stopped. Available results have been saved." if status == "cancelled" else "The response could not be completed. Available results have been saved."}
+                        from app.services.agent_resume import resumable
+                        if resumable(patch["agent_failure"], getattr(completion, "work_record", None)):
+                            # The page offers "Continue" instead of the same message again.
+                            patch["agent_failure"] = {**patch["agent_failure"], "resumable": True}
                         # The streamed text is all there is: comparisons only
                         # advise, the answer is the agent's own.
                         if completion.text:

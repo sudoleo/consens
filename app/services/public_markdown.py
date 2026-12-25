@@ -201,7 +201,7 @@ def _preserve_math_delimiters(md_text):
     )
 
 
-def render_public_markdown(md_text, sources=None, excluded_sources=None, site_links=None, source_pills=False):
+def render_public_markdown(md_text, sources=None, excluded_sources=None, site_links=None, source_pills=False, allowed_link=None):
     """Markdown → sanitisiertes HTML (sicher für `| safe` im Template).
 
     ``excluded_sources`` are sources removed by source rules: citations to
@@ -210,7 +210,8 @@ def render_public_markdown(md_text, sources=None, excluded_sources=None, site_li
     source's name into a link to it -- navigation, not a citation -- and gives
     every outbound link in the answer the same look: favicon, new tab.
     ``source_pills`` (shared Agent answers) shows links to the answer's
-    sources as the app does: words, then the source's pill.
+    sources as the app does: words, then the source's pill. ``allowed_link``
+    says which other addresses may be links; the rest keeps its words only.
     """
     text = str(md_text or "")
     labels = _source_labels(sources)
@@ -222,6 +223,8 @@ def render_public_markdown(md_text, sources=None, excluded_sources=None, site_li
     if source_pills:
         _pill_source_links(tokens, sources)
     _normalize_citation_links(tokens, sources)
+    if allowed_link is not None:
+        _drop_links(tokens, allowed_link)
     _mark_task_items(tokens)
     _neutralize_remote_images(tokens)
     _mark_code_blocks(tokens, text)
@@ -411,6 +414,19 @@ def _mark_code_blocks(tokens, text):
         if closed and language in {"", "xml"} and is_svg(token.content):
             language = "svg"
         token.info = language if closed and (language == "mermaid" or language in CODE_LANGUAGES) else ""
+
+
+def _drop_links(tokens, allowed):
+    for token in tokens:
+        kept, dropped = [], []
+        for child in token.children or ():
+            if child.type == "link_open":
+                dropped.append(not allowed(child.attrGet("href")))
+            closing = child.type == "link_close" and dropped
+            if not (dropped.pop() if closing else child.type == "link_open" and dropped[-1]):
+                kept.append(child)
+        if token.children:
+            token.children = kept
 
 
 _PICTURE_REF = re.compile(r"^picture:[A-Za-z0-9_-]{1,64}$")

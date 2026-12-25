@@ -91,7 +91,6 @@ describe("loading lifecycle", () => {
       const authState = {generation: 1};
       let bookmarksLoading = false, bookmarksLoadRequestId = 0, bookmarksNextCursor = null, keptBookmarks = null;
       const isCurrentAuthenticatedUser = () => true;
-      const ensurePendingBookmarkDOM = () => {};
       const restoreRegistryRunRows = () => {};
       const renderBookmarksLoadMore = () => {};
       const syncActiveBookmark = () => {};

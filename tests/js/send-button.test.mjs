@@ -35,11 +35,11 @@ it("keeps the glyphs and focus through sending, steering and stopping", () => {
   }
   check("send", "Send question");
   running = true;
-  check("stop", "Cancel this run");
+  check("stop", "Stop answer");
   steering = true;
   check("send", "Send message");
   steering = false;
-  check("stop", "Cancel this run");
+  check("stop", "Stop answer");
   running = false;
   check("send", "Send question");
 });

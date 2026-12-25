@@ -19,6 +19,8 @@ def passage(page):
     surface(page, "thread")
     paragraph = page.locator("#agentAnswerBody p").filter(has_text=PLAIN_ANSWER).first
     expect(paragraph).to_be_visible()
+    # Touching an answer brings the menu; the finger rests longer than this takes.
+    assert page.evaluate("App.later.load('selection')")
     return paragraph
 
 

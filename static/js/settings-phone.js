@@ -982,12 +982,34 @@
       hit.addEventListener("click", () => jumpTo(row));
       results.append(hit);
     }
+    // The rows of the overview itself (Help, Feedback, Shared links) are
+    // covered by the results, so they are found here like a setting.
+    const beside = [...nodes.side.querySelectorAll(".settings-side-group:not([hidden]) > .settings-side-row:not([hidden])")]
+      .filter(row => App.settingsSearch.matches(nodes.search.value,
+        [row.querySelector(".settings-nav-name").textContent, row.dataset.settingsKeywords || ""]) === 2);
+    if (beside.length && rows.size) {
+      const heading = document.createElement("h3");
+      heading.className = "settings-hit-section";
+      heading.textContent = "More";
+      results.append(heading);
+    }
+    for (const row of beside) {
+      const hit = document.createElement("button");
+      hit.type = "button";
+      hit.className = "settings-hit";
+      hit.innerHTML = '<span class="settings-hit-name"></span>' + CHEVRON;
+      hit.firstElementChild.textContent = row.querySelector(".settings-nav-name").textContent;
+      hit.setAttribute("data-i18n-skip", "");
+      hit.addEventListener("click", () => row.click());
+      results.append(hit);
+    }
+    const count = rows.size + beside.length;
     nodes.hits.replaceChildren(results);
-    nodes.hits.hidden = !rows.size;
-    nodes.hitsEmpty.hidden = rows.size > 0;
+    nodes.hits.hidden = !count;
+    nodes.hitsEmpty.hidden = count > 0;
     state.hit = null;
     returning?.focus({ preventScroll: true });
-    return rows.size;
+    return count;
   }
 
   // A hit opens its section at the setting; the words stay in the field for

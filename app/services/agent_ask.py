@@ -101,8 +101,8 @@ class AskUserArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     request: str = Field(min_length=3, max_length=REQUEST_CHARS, description="What you ask of the user, one or two "
                          "sentences in the language of their message; they read it on a card.")
-    browser: bool = Field(default=False, description="True when the user is to act in the browser: they take it "
-                          "over and hand it back. False when they allow or decline the step you describe.")
+    browser: bool = Field(default=False, description="The user is to act in the browser: they take it over "
+                          "and hand it back.")
     secret: str = Field(default="", max_length=64, description="The name of a key or token you need from the user, "
                         "such as OPENAI_API_KEY (capitals, digits, _): they paste it into a field on the card and it "
                         "is saved in your workspace, never in the chat. Not with browser.")

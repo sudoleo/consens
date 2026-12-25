@@ -115,7 +115,7 @@
     update.type = 'button';
     update.className = 'agent-corrections-apply';
     const full = document.createElement('span');
-    full.textContent = App.t('Update now');
+    full.textContent = App.t('Apply now');
     const compact = document.createElement('span');
     compact.className = 'agent-corrections-compact';
     update.append(full, compact);
@@ -166,10 +166,10 @@
 
     function show() {
       const left = total - applied.size;
-      const text = !left ? App.t('Updated') : left === 1 ? App.t('1 correction') : App.t('{count} corrections', { count: left });
+      const text = !left ? App.t('Corrected') : left === 1 ? App.t('1 correction') : App.t('{count} corrections', { count: left });
       if (label.textContent !== text) {
         label.textContent = text;
-        compact.textContent = left ? App.t('Update ({count})', { count: left }) : '';
+        compact.textContent = !left ? '' : left === 1 ? App.t('Apply correction') : App.t('Apply {count} corrections', { count: left });
       }
       update.hidden = !left;
       bar.classList.toggle('has-update', Boolean(left));
@@ -196,7 +196,7 @@
           span.classList.toggle('is-still', still);
           if (!part) {
             span.setAttribute('role', 'button');
-            const action = span.matches('.src-ref') ? App.t('Update this source') : App.t('Update this passage');
+            const action = span.matches('.src-ref') ? App.t('Correct this source') : App.t('Correct this passage');
             span.setAttribute('aria-label', [action, reason, label].filter(Boolean).join(' · '));
             span.tabIndex = 0;
             span.addEventListener('keydown', event => {

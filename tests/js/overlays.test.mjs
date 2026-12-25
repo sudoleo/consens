@@ -348,6 +348,26 @@ describe("one tooltip (E12)", () => {
     target.dispatchEvent(event);
   }
 
+  // The pointer rests on the send button after a message: its line said
+  // "Cancel this run" long after the run had ended.
+  it("follows a button that gets another name under the resting pointer", async () => {
+    const ctx = loadScripts(["static/js/tooltip.js"], { body: '<button id="send" type="button" title="Cancel this run"></button>' });
+    contexts.push(ctx);
+    const { window, document } = ctx, send = document.getElementById("send");
+    window.App.tooltip.init();
+    const tip = document.querySelector(".global-tooltip");
+    pointer(window, "pointerover", send);
+    window.App.tooltip.show(send);
+    expect(tip.textContent).toBe("Cancel this run");
+    send.title = "Send question";
+    await vi.waitFor(() => expect(tip.textContent).toBe("Send question"));
+    // The browser draws no second line of its own.
+    expect(send.hasAttribute("title")).toBe(false);
+    pointer(window, "pointerout", send, "mouse", document.body);
+    expect(send.title).toBe("Send question");
+    expect(send.hasAttribute("data-tooltip-title")).toBe(false);
+  });
+
   // On a phone the open drawer takes the focus (its panel glyph), and the
   // browser counts a focus set by script as :focus-visible: "Collapse
   // sidebar" appeared under the finger and stayed, nothing takes it away

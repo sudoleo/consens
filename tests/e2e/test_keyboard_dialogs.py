@@ -66,6 +66,7 @@ def test_login_settings_and_memory_end_at_the_keyboard(browser, phase4_server):
         page.evaluate("() => { document.activeElement.blur(); window.__keyboard(820, 0); }")
         page.keyboard.press("Escape")
 
+        assert page.evaluate("App.later.load('selection')")
         page.evaluate("() => { document.getElementById('memoryEditBackdrop').hidden = false; }")
         page.locator("#memoryEditCorrection").focus()
         page.evaluate(f"() => window.__keyboard({KEYBOARD})")

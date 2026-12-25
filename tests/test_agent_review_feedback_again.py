@@ -191,15 +191,16 @@ def test_a_reply_that_settles_nothing_gets_one_more_request_with_why(store, page
     assert "skipped" not in feedback and feedback["counts"]["corrected"] == 1
     first, again = feedback["pass"]["requests"]
     assert first["outcome"] == "rejected" and first["rejected"][key] == "links"
+    assert first["links"][key] == "unknown" and "links" not in again
     assert again["outcome"] == "settled" and key not in again.get("rejected", {})
     assert feedback["pass"]["model"] == loop.model.model
     # The run's log and the daily counters say the same, the log line too: codes, never the reply.
     assert log_entries(store, loop, "answer_corrected")[0]["content"]["requests"] == feedback["pass"]["requests"]
     counted = agent_audit_metrics.turn_counters(turn, agent_audit_metrics.capture(loop))["correction"]
     assert counted["passes"] == 1 and counted["first"] == {"rejected": 1} and counted["again"] == {"settled": 1}
-    assert counted["rejected"]["links"] == 1
+    assert counted["rejected"]["links"] == 1 and counted["links"] == {"unknown": 1}
     assert counted["models"] == {agent_audit_metrics.label(loop.model.model): {"settled": 1}}
-    assert "request=1 outcome=rejected rejected=" in caplog.text and f"{key}:links" in caplog.text
+    assert "request=1 outcome=rejected rejected=" in caplog.text and f"{key}:links/unknown" in caplog.text
     assert "elsewhere" not in caplog.text and "36.10" not in caplog.text
 
 
@@ -684,3 +685,77 @@ def test_the_counters_keep_codes_and_model_ids_only():
         {"outcome": "not_json", "again": "newer_message"}]}, {})
     assert held["correction"]["not_again"] == {"newer_message": 1}
     assert agent_audit_metrics.correction_counters(None, {}) == {}
+
+
+# --- Which link broke the rule ----------------------------------------------------
+
+@pytest.mark.parametrize("after, kind", [
+    ("Tickets to the very top of the tower cost 36 euros for adults.", "dropped"),
+    (f"Tickets cost 36 euros <a href='{SOURCE}'>here</a> [rates]({RATES}).", "raw_html"),
+    (f"Tickets cost 36 euros ([rates]({RATES}), [a](https://example.com/other)).", "other_finding"),
+    (f"Tickets cost 36 euros ([rates]({RATES}), [a](https://example.com/answer)).", "answer"),
+    (f"Tickets cost 36 euros ([rates]({RATES}), [a](https://example.com/run)).", "run"),
+    ("Tickets cost 36 euros ([rates](https://www.toureiffel.paris/en/news)).", "same_site"),
+    ("Tickets cost 36 euros ([rates](https://example.net/x)).", "unknown"),
+    # Of several the least known counts.
+    ("Tickets cost 36 euros ([a](https://example.com/run), [b](https://example.net/x)).", "unknown"),
+])
+def test_the_kind_of_link_that_broke_the_rule_is_named_without_the_link(after, kind):
+    before = f"Tickets cost 14 euros ([rates]({RATES}))."
+    places = {"https://example.com/other": "other_finding", "https://example.com/answer": "answer",
+              "https://example.com/run": "run"}
+    assert fb.shape_rule(before, after, {SOURCE}) == "links"
+    assert fb.link_fault(before, after, {SOURCE}, places.get) == kind and kind in fb.LINK_FAULTS
+
+
+def test_a_page_the_run_found_or_the_answer_links_is_told_from_an_invented_one(store, pages_exist):
+    site = "https://www.toureiffel.paris/en"
+    replies = [fix(f"Tickets to the top cost 36.10 euros ([rates]({url}))." ) for url in (site, "https://example.org/found")]
+    loop = feedback_loop(store, Audit(live={"anthropic": corrector(*replies)}))
+    loop.search_sources.append({"url": "https://example.org/found/", "title": "Found"})
+    list(loop.run())
+    requests = raw_turn(store, loop)["agent_review"]["audit"]["feedback"]["pass"]["requests"]
+    assert [list(request["links"].values()) for request in requests] == [["answer"], ["run"]]
+
+
+# --- Other places that say the same ------------------------------------------------
+
+def with_also(sentence, *also):
+    return lambda asked: json.dumps({"findings": [{"id": tickets_id(asked), "sentence": sentence, "also": [
+        {"was": was, "now": now} for was, now in also]}]})
+
+
+def test_a_correction_also_changes_the_other_place_that_says_the_same(store):
+    corrected = "Tickets to the top cost 36.10 euros."
+    loop = feedback_loop(store, Audit(live={"anthropic": corrector(with_also(
+        corrected, ("is 330 metres tall", "is 331 metres tall"),
+        # Another finding stands there: its own correction settles it.
+        ("About seven million people", "About six million people")))}))
+    list(loop.run())
+    turn = raw_turn(store, loop)
+    assert turn["assistant_response"] == ANSWER.replace(TICKETS, corrected).replace("330 metres", "331 metres")
+    feedback = turn["agent_review"]["audit"]["feedback"]
+    found = next(item for item in feedback["findings"] if item["state"] == "corrected")
+    assert (found["before"], found["after"]) == (TICKETS, corrected)
+    assert found["also"] == [{"before": "The Eiffel Tower is 330 metres tall.", "after": "The Eiffel Tower is 331 metres tall."}]
+    assert log_entries(store, loop, "answer_corrected")[0]["content"]["findings"][0]["also"] == [
+        "The Eiffel Tower is 331 metres tall."]
+    assert turn["agent_review"]["versions"][0]["text"] == ANSWER
+
+
+def test_a_correction_stands_without_another_place_that_cannot_change():
+    answer = "Rent is 900 euros. It rose in 2024. It rose in 2025.\n\n# In short 900\n\nIn all: $a_1$ is 5 $."
+    start = answer.index("Rent")
+    items = {"s1": (start, start + 18, "Rent is 900 euros.")}
+
+    def text(*also, taken=()):
+        results = {"s1": ("corrected", "Rent is 950 euros.", fb.also_places(answer, list(also), taken))}
+        return fb.corrected_answer(answer, items, results), results["s1"]
+    alone = answer.replace("Rent is 900", "Rent is 950")
+    for was, now in [("It rose", "It fell"), ("In short 900", "In short 950"), ("It rose in 2024.", "It fell.\nIt rose."),
+                     ("It rose in 2024.", "It rose in 2024 [a](https://example.org)."), ("nowhere", "here"),
+                     ("Rent is 900", "Rent is 950")]:
+        assert text({"was": was, "now": now}, taken=[(start, start + 18)]) == (alone, ("corrected", "Rent is 950 euros."))
+    changed, result = text({"was": "in 2024", "now": "in 2023"})
+    assert "It rose in 2023." in changed and result[2] == [("It rose in 2024.", "It rose in 2023.")]
+    assert len(fb.also_places(answer, [{"was": was, "now": "9" + was} for was in ("2024", "2025", "5 $")], ())) == fb.ALSO_PLACES

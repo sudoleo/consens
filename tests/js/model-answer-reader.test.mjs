@@ -13,7 +13,7 @@ const MARKDOWN_SCRIPTS = [
 function boot({ desktop = true, german = false, markdown = false, composer = "" } = {}) {
   let visible = null;
   const ctx = loadScripts([...(german ? GERMAN_SCRIPTS : []), ...(markdown ? MARKDOWN_SCRIPTS : []),
-    "static/js/model-answer-reader.js"], {
+    "static/js/answer-reader-gate.js", "static/js/model-answer-reader.js"], {
     body: `<button id="agentModeAnswersToggle"><span class="consensus-tab-label">Compare answers</span></button>
       <button type="button" id="compareWidthToggle" aria-pressed="false"></button>
       ${composer}<div id="threadHistory"></div><div class="response-section"><div class="response-box" id="openaiResponse"><div class="collapsible-content"></div></div></div>`,
@@ -246,8 +246,10 @@ describe("model answer reader", () => {
     ctx.document.body.classList.add('is-hero');
     const models = [{ pref: { key: 'OpenAI' }, model: 'Chosen GPT' },
       { pref: { key: 'Gemini' }, model: 'Chosen Gemini' }];
+    const sized = ctx.window.App.sizeQuestionInput = vi.fn();
     ctx.reader.syncPreview(false, models);
     expect(ctx.document.body.classList.contains('is-hero')).toBe(false);
+    expect(sized).toHaveBeenCalledTimes(1); // the field is lower in this layout
     expect(ctx.document.querySelectorAll('.is-preview .answer-reader-answer')).toHaveLength(2);
     expect([...ctx.document.querySelectorAll('.is-preview h3')].map(h => h.textContent)).toEqual(['Chosen GPT', 'Chosen Gemini']);
     expect(ctx.document.querySelector('.is-preview .answer-reader-body')).toBeNull();

@@ -44,6 +44,19 @@
     return (written + prose(whole.slice(end), urls)).trim();
   }
 
+  // A question about a passage carries it in the words the model reads
+  // (composer-quote.js); here they are the reader's.
+  function question(value) {
+    const text = String(value || "").trim(), { quoteOnlyPrefix: only, typedMarker: typed, close } = App.quote.format;
+    const alone = text.startsWith(only), at = alone ? 0 : text.indexOf(typed);
+    if (at < 0) return text;
+    const passage = text.slice(at + (alone ? only : typed).length);
+    const quote = (passage.endsWith(close) ? passage.slice(0, -close.length) : passage).trim()
+      .split("\n").map(row => `> ${row}`.trimEnd()).join("\n");
+    return [text.slice(0, at).trim(),
+      App.t(alone ? "Please comment on this passage from the previous answer:" : "Quoted from the previous answer:"), quote].filter(Boolean).join("\n\n");
+  }
+
   // Several models asked at once and none chosen yet: each answer under its name.
   function answers(turn, sources) {
     const settings = turn.agent_settings || {};
@@ -62,7 +75,7 @@
     for (const turn of turns) {
       const sources = (Array.isArray(turn.sources) ? turn.sources : []).filter(source => source?.url);
       const files = (Array.isArray(turn.attachments) ? turn.attachments : []).map(file => words(file?.name)).filter(Boolean);
-      blocks.push(`## ${App.t("Question")}`, note(time(turn.created_at)), String(turn.question || "").trim(), files.map(name => `- ${name}`).join("\n"),
+      blocks.push(`## ${App.t("Question")}`, note(time(turn.created_at)), question(turn.question), files.map(name => `- ${name}`).join("\n"),
         ...answers(turn, sources), sources.length ? `### ${App.t("Sources")}` : "",
         sources.map(source => `- ${source.id ? `${source.id}: ` : ""}[${words(source.title || source.url)}](${address(source.url)})`).join("\n"));
     }

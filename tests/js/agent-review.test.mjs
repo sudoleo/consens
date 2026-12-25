@@ -938,7 +938,7 @@ it('names a reviewer that called a tool or replied empty, never as a provider fa
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
   expect(panel.textContent).toContain('No review from Claude: its reply was empty.');
   expect(panel.textContent).toContain('No review from Gemini: it called a tool instead of giving its review.');
-  expect(panel.textContent).toContain('No review from Grok: the run was interrupted.');
+  expect(panel.textContent).toContain('No review from Grok: the answer was interrupted.');
   dom.window.close();
 });
 // The live run asks for the reveal while its reviewers work (agent-chat.js
@@ -2034,6 +2034,20 @@ it('keeps both times intact and counts a corrected error only as a correction', 
     .toEqual(['23:25 → 23:33', '8 → 15']);
   expect(panel.querySelectorAll('details[open]')).toHaveLength(2);
   expect(panel.querySelectorAll('.agent-audit-by')).toHaveLength(2);
+});
+
+it('shows another place that changed with the sentence as part of the same correction', () => {
+  const { window: w, document: d, body } = feedbackSetup();
+  const result = feedbackReview('done');
+  result.audit.claims = [];
+  Object.assign(result.audit.feedback.findings[0], { before: 'Tickets cost 18 euros.', after: 'Tickets cost 24 euros.',
+    also: [{ before: 'In all: 18 euros.', after: 'In all: 24 euros.' }] });
+  w.App.agentReview.render(body, result, { key: 't1', ended: true });
+  notesCell(d).click();
+  const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
+  expect([...panel.querySelectorAll('.agent-audit-corrected .agent-audit-swap')].map(el => el.textContent))
+    .toEqual(['18 → 24', '18 → 24']);
+  expect(panel.querySelectorAll('.agent-audit-corrected')).toHaveLength(1);
 });
 
 // A long corrected sentence keeps a few words around each change and elides

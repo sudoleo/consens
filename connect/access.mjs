@@ -51,6 +51,12 @@ const WORDS = {
   tool_unknown: "This is not on the computer any more.",
   busy: "A question is already open at the computer.",
   declined: "This was declined at the computer.",
+  task_unknown: "This task does not exist any more.",
+  too_many: "There are as many tasks as this computer keeps.",
+  time_over: "This time is over.",
+  chat_gone: "The chat of this task was deleted.",
+  offline: "This computer has no connection right now.",
+  signing_in: "Somebody is signing in on this computer right now.",
   invalid_request: "invalid_request",
 };
 

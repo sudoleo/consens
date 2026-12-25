@@ -8,6 +8,11 @@ puts in the title it keeps itself (static/js/push-worker.js, docs/ios-app.md).
 devices and send, and what they cannot keep up with is dropped. Nothing is
 stored and nothing is sent later: a message is news now or not at all. A
 device that somebody looks at stays silent by itself.
+
+Said once also means once for all devices. While one of the account's pages is
+open, a message waits a moment for the word that somebody reads this very chat
+there, and is then not sent (``over``). A question answered or an answer read
+takes away what other devices still show.
 """
 
 from __future__ import annotations
@@ -25,19 +30,24 @@ from cachetools import TTLCache
 
 from app.core.observability import safe_exception
 from app.core.security import db_firestore
-from app.services import apns, live_activity, web_push
+from app.services import account_changes, apns, live_activity, web_push
 from app.services.push_devices import APNS, WEB, FirestorePushDevices
 
 DONE, WAITING, FAILED = "done", "waiting", "failed"
 KINDS = frozenset({DONE, WAITING, FAILED})
+# Nothing left to say of the chat: what stands there goes. Only for devices that
+# said they know it (push-worker.js); others would show it as news.
+OVER = "over"
 CHAT_RE = re.compile(r"^[\w-]{1,200}$", re.ASCII)
 # Whoever sent it is still there: an answer within this time is no news.
 SHORT_RUN_SECONDS = 10
 # How long a push service keeps it for a device that is off. A question
 # (at most 40 minutes open) is over by then.
-TTL_SECONDS = {DONE: 86400, FAILED: 86400, WAITING: 1800}
+TTL_SECONDS = {DONE: 86400, FAILED: 86400, WAITING: 1800, OVER: 86400}
 RETRY_SECONDS = 2
 MAX_WAITING = 200
+# How long a page has to say that its reader sees it.
+SEEN_SECONDS = 2.5
 
 devices = FirestorePushDevices(db_firestore)
 _pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="push")
@@ -45,6 +55,10 @@ _room = threading.BoundedSemaphore(MAX_WAITING)
 # Accounts without a device, which is most of them: not one read per answer.
 _none = TTLCache(maxsize=4096, ttl=600)
 _none_lock = threading.Lock()
+# (uid, chat) -> what waits for a reader's word, and what the devices were told.
+_held: dict = {}
+_told = TTLCache(maxsize=20000, ttl=TTL_SECONDS[DONE])
+_said_lock = threading.Lock()
 
 
 def enabled() -> bool:
@@ -64,9 +78,53 @@ def tell(uid: str, chat: str, kind: str) -> bool:
     with _none_lock:
         if uid in _none:
             return False
+    account_changes.changes.news_changed(uid, chat, kind)
+    if not account_changes.changes.listening(uid):
+        return _begin(uid, chat, kind)
+    timer = threading.Timer(SEEN_SECONDS, _unseen, (uid, chat))
+    timer.daemon = True
+    with _said_lock:
+        if len(_held) >= MAX_WAITING and (uid, chat) not in _held:
+            logging.warning("Push dropped: too many waiting")
+            return False
+        before = _held.pop((uid, chat), None)
+        _held[(uid, chat)] = (timer, kind)
+    if before:
+        before[0].cancel()
+    timer.start()
+    return True
+
+
+def _unseen(uid: str, chat: str) -> None:
+    with _said_lock:
+        held = _held.get((uid, chat))
+        if not held or held[0] is not threading.current_thread():
+            return
+        del _held[(uid, chat)]
+    _begin(uid, chat, held[1])
+
+
+def over(uid: str, chat: str) -> None:
+    """Somebody reads the chat on one of the account's pages, or the question
+    in it is answered."""
+    if not CHAT_RE.fullmatch(str(chat or "")):
+        return
+    with _said_lock:
+        held, told = _held.pop((uid, chat), None), _told.pop((uid, chat), None)
+    if held:
+        held[0].cancel()
+    account_changes.changes.news_changed(uid, chat, "")
+    if told:
+        _begin(uid, chat, OVER)
+
+
+def _begin(uid: str, chat: str, kind: str) -> bool:
     if not _room.acquire(blocking=False):
         logging.warning("Push dropped: too many waiting")
         return False
+    if kind != OVER:
+        with _said_lock:
+            _told[(uid, chat)] = kind
     try:
         _pool.submit(_deliver, uid, chat, kind)
     except RuntimeError:
@@ -82,13 +140,22 @@ def _deliver(uid: str, chat: str, kind: str) -> None:
         if not found:
             with _none_lock:
                 _none[uid] = True
+            with _said_lock:
+                _told.pop((uid, chat), None)
             return
         for key, device in found.items():
-            _one(uid, key, device, chat, kind)
+            if kind != OVER or _takes_back(device):
+                _one(uid, key, device, chat, kind)
     except Exception as exc:  # noqa: BLE001 - news is never worth more than a line
         logging.warning("Push failed category=%s", safe_exception(exc))
     finally:
         _room.release()
+
+
+def _takes_back(device: dict) -> bool:
+    # Safari shows a banner for every message, also for one that takes another
+    # away: there it goes when the app is next in front.
+    return device.get("over") is True and not web_push.shows_every_message(device)
 
 
 def _one(uid: str, key: str, device: dict, chat: str, kind: str) -> None:
@@ -133,6 +200,7 @@ class RunNews:
         self.began = time.monotonic()
         self.over = False
         self._asked: set = set()
+        self.waits = False
         # What a phone's Lock Screen shows of it, from the first frame on: a
         # repeated request makes a RunNews as well, but never a run.
         self.live = None
@@ -146,7 +214,10 @@ class RunNews:
             self.live.say(live_activity.WAITING if isinstance(hold, dict) else live_activity.WORKING)
             if isinstance(hold, dict) and hold.get("id") not in self._asked:
                 self._asked.add(hold.get("id"))
+                self.waits = True
                 tell(self.uid, self.chat, WAITING)
+            elif not isinstance(hold, dict):
+                self._answered()
         elif kind in ("handover", "final"):
             self._ended(DONE)
         elif kind == "error":
@@ -165,3 +236,10 @@ class RunNews:
         self.live.end()
         if news and time.monotonic() - self.began >= SHORT_RUN_SECONDS:
             tell(self.uid, self.chat, news)
+        else:
+            self._answered()
+
+    def _answered(self) -> None:
+        if self.waits:
+            self.waits = False
+            over(self.uid, self.chat)

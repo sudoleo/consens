@@ -226,9 +226,15 @@
     window.App.answerReader?.project?.(context);
   }
 
+  // A run whose answer came to nothing is saved like any other and ends as
+  // "succeeded" in the registry; its row says what became of the answer.
+  const outcomeOf = context => (context.status === "succeeded" && context.consensus?.completedTurn?.status === "failed"
+    ? "failed" : context.status);
+
   function statusLabel(context) {
-    if (context.status === "succeeded") return "Completed";
-    if (context.status === "failed") return context.metadata?.spent ? "" : "Failed";
+    const outcome = outcomeOf(context);
+    if (outcome === "succeeded") return "Completed";
+    if (outcome === "failed") return context.metadata?.spent ? "" : "Failed";
     if (context.config?.executionMode === "agent") {
       if (context.status === "canceled") return "Stopped";
       // One word for what the run does, from the same state as the head of
@@ -302,7 +308,7 @@
     }
     // Used-up allowance: the chat stands there without a verdict.
     const word = statusLabel(context);
-    for (const status of RUN_STATUSES) row.classList.toggle(`run-status-${status}`, status === context.status && Boolean(word));
+    for (const status of RUN_STATUSES) row.classList.toggle(`run-status-${status}`, status === outcomeOf(context) && Boolean(word));
     row.classList.toggle("is-pending", context.status === "starting" || context.status === "running");
     // Waiting for the user: nothing works, so nothing pulses (layout.css).
     row.classList.toggle("is-paused", (context.status === "starting" || context.status === "running")
@@ -313,7 +319,7 @@
     const state = word && window.App.t(word);
     setAttributeIfChanged(row, "aria-label", word ? window.App.t("{name}. {state}. Open run.", { name, state })
       : window.App.t("{name}. Open run.", { name }));
-    setAttributeIfChanged(row, "title", word ? window.App.t("{state} — open this run", { state }) : window.App.t("Open this run"));
+    setAttributeIfChanged(row, "title", word ? window.App.t("{state} — open this answer", { state }) : window.App.t("Open this answer"));
     const label = row.querySelector(":scope > p");
     // The whole name; the row's own ellipsis cuts it where the space ends.
     if (label) setIfChanged(label, "textContent", String(context.bookmark.title || context.question || "New chat").replace(/\s+/g, " ").trim());

@@ -13,9 +13,10 @@
 // change, so a row that arrives any way is grouped the same way. Its own
 // writes are already accounted for when the pass ends.
 //
-// With the user's own computers connected, what waits for the person and what
-// runs stand above the dates under "Waiting for you" and "Running"
-// (connect-tasks.js); a chat glides there and back.
+// With the user's own computers connected, what waits for the person stands
+// first of all under "Waiting for you", what runs below the projects under
+// "Running" (connect-tasks.js), also a chat of a project; a chat glides there
+// and back.
 //
 // A row keeps the time it had when it joined the list (data-list-time): a
 // follow-up saves its chat with a new time, and the chat stays where the
@@ -133,6 +134,10 @@
     if (!container) return;
     const now = Date.now();
     const metas = new Map((window.bookmarksData || []).map(meta => [meta?.id, meta]));
+    // What waits for the person or runs stands above, wherever it belongs: a
+    // closed project would hide it. It goes back there afterwards.
+    const tasks = App.connectTasks?.connected() ? App.connectTasks : null;
+    let regrouped = false;
     const children = [...container.children];
     const rows = children.filter(isRow);
 
@@ -156,27 +161,25 @@
     const byTime = (a, b) => Number(b.dataset.listTime) - Number(a.dataset.listTime);
     const free = [];
     for (const row of rows) {
-      const project = projectOf(row, metas.get(row.dataset.id), known);
+      const place = tasks?.groupOf(row.dataset.id) || "";
+      if ((row.dataset.place || "") !== place) {
+        regrouped = true;
+        // A chat that leaves the tasks is the newest under its date.
+        if (row.dataset.place === "running") row.dataset.listTime = String(now);
+        if (place) row.dataset.place = place;
+        else delete row.dataset.place;
+      }
+      const project = place ? null : projectOf(row, metas.get(row.dataset.id), known);
       if (project) projectChats.get(project).push(row);
       else free.push(row);
     }
 
     const pinnedAt = row => toTime(metas.get(row.dataset.id)?.pinned_at) ?? 0;
-    const pinned = free.filter(row => metas.get(row.dataset.id)?.pinned === true)
+    // In a project a chat has no place among the pinned, and gets none while it runs.
+    const isPinned = row => metas.get(row.dataset.id)?.pinned === true && !(row.dataset.place && projectOf(row, metas.get(row.dataset.id), known));
+    const pinned = free.filter(isPinned)
       .sort((a, b) => pinnedAt(b) - pinnedAt(a));
-    // A chat that leaves the tasks is the newest under its date.
-    const tasks = App.connectTasks?.connected() ? App.connectTasks : null;
-    const placeOf = row => tasks?.groupOf(row.dataset.id) || "";
-    let regrouped = false;
-    for (const row of free) {
-      const place = placeOf(row);
-      if ((row.dataset.place || "") === place) continue;
-      regrouped = true;
-      if (row.dataset.place === "running") row.dataset.listTime = String(now);
-      if (place) row.dataset.place = place;
-      else delete row.dataset.place;
-    }
-    const loose = free.filter(row => metas.get(row.dataset.id)?.pinned !== true);
+    const loose = free.filter(row => !isPinned(row));
     const dated = loose.filter(row => !row.dataset.place).sort(byTime);
     // A chat that runs, waits for the person or is pinned stands there; it
     // comes back to its folder afterwards.
@@ -215,19 +218,24 @@
       order?.sort(scope, chats);
       const open = Boolean(term) || App.chatProjects.isOpen(project.id);
       const node = App.chatProjects.rowFor(project);
-      for (const row of chats) {
+      const count = term ? chats.length : App.chatProjects.shownOf(project.id, chats);
+      chats.forEach((row, index) => {
         setClass(row, "in-project", true);
-        setClass(row, "is-folded", folded || !open);
+        setClass(row, "is-folded", folded || !open || index >= count);
         setClass(row, "folder-chat", false);
         setClass(row, "folder-end", false);
-      }
+        if (App.connectChats?.dress(row)) setHidden(row, false);
+        App.connectTasks?.dress(row);
+      });
+      const more = !folded && open && count < chats.length ? App.chatProjects.moreFor(project.id, chats.length) : null;
+      tasks?.hides?.(node, chats);
       setClass(node, "is-open", open);
       setClass(node, "is-current", armed === project.id || (!open && activeProject === project.id));
       const matches = !term || project.name.toLowerCase().includes(term) || chats.some(isShown);
       setHidden(node, folded || !matches);
       App.chatProjects.syncToggle?.(node, { open, searching: Boolean(term) });
-      projectNodes.push(node, ...chats);
-      projectBlocks.push({ node, ids: [project.id], last: open ? chats.at(-1) : null });
+      projectNodes.push(node, ...chats, ...(more ? [more] : []));
+      projectBlocks.push({ node, ids: [project.id], last: open ? more || chats.at(-1) : null });
       order?.register(scope, chats);
       // An open project without a chat offers one; an Undo still pending
       // counts as a chat, so the row does not flicker for its few seconds.
@@ -251,6 +259,7 @@
         setClass(row, "in-project", true);
         setClass(row, "is-folded", !open || index >= count);
       });
+      tasks?.hides?.(node, folder.rows);
       setClass(node, "is-open", open);
       setClass(node, "is-current", !open && folder.rows.includes(openRow));
       setHidden(node, loading || Boolean(term && !folder.name.toLowerCase().includes(term) && !folder.rows.some(isShown)));
@@ -281,7 +290,6 @@
     }
 
     const sections = [];
-    if (yours.length) sections.push({ group: YOU, rows: yours });
     if (running.length) sections.push({ group: RUNNING, rows: running });
     if (pinned.length) {
       order?.sort("pinned", pinned);
@@ -329,6 +337,17 @@
     }
 
     const desired = [...leading];
+    const draw = ({ group, rows: members }) => {
+      const heading = headings.get(group.key) || createHeading(group);
+      headings.delete(group.key);
+      if (heading.textContent !== window.App.t(group.label)) heading.textContent = group.label;
+      // A group whose chats a search or an Undo hides says nothing.
+      const hidden = !members.some(node => !node.classList.contains("is-folded") && isShown(node));
+      if (heading.hidden !== hidden) heading.hidden = hidden;
+      desired.push(heading, ...members);
+    };
+    // Above the projects: an open one can be longer than the screen.
+    if (yours.length) draw({ group: YOU, rows: yours });
     if (projectNodes.length) {
       const heading = App.chatProjects.heading();
       headings.delete("projects");
@@ -337,15 +356,7 @@
       desired.push(heading, ...projectNodes);
     }
     staleProjects.forEach(node => node.remove());
-    for (const { group, rows: members } of sections) {
-      const heading = headings.get(group.key) || createHeading(group);
-      headings.delete(group.key);
-      if (heading.textContent !== window.App.t(group.label)) heading.textContent = group.label;
-      // A group whose chats a search or an Undo hides says nothing.
-      const hidden = !members.some(node => !node.classList.contains("is-folded") && isShown(node));
-      if (heading.hidden !== hidden) heading.hidden = hidden;
-      desired.push(heading, ...members);
-    }
+    sections.forEach(draw);
     desired.push(...trailing, ...(planMore ? [planMore] : []));
     headings.forEach(node => node.remove());
 
@@ -491,7 +502,7 @@
 
   // --- From chat to chat with the keyboard ------------------------------------------
 
-  const isReachable = row => isShown(row) && !row.classList.contains("is-folded") && !row.matches(".is-pending:not(.run-entry), .is-deleting");
+  const isReachable = row => isShown(row) && !row.classList.contains("is-folded") && !row.matches(".is-deleting");
   const controlOf = row => (row.classList.contains("run-entry") ? row : row.querySelector(":scope > p[role=button]"));
 
   // Arrow keys go through the list, a project's name included.

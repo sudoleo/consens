@@ -153,7 +153,7 @@ html.raw-display .dark-mode {
   }
 
   /* The one sign that something is happening keeps turning (motion.css). */
-  html.raw-display :is(.spinner, .bookmark-pending-spinner),
+  html.raw-display .spinner,
   html.raw-display .memory-edit-submit.is-busy::before {
     border-radius: 50% !important;
     animation-duration: calc(var(--dur-spin) * 2) !important;

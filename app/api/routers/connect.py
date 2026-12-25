@@ -267,6 +267,10 @@ def list_computers(request: Request):
                    **({"undo": line.undo} if line is not None and line.undo else {}),
                    **({"copies": line.copies} if line is not None and line.copies else {}),
                    **({"schedules": line.schedules} if line is not None and line.schedules else {}),
+                   **({"later": line.later} if line is not None and line.later else {}),
+                   **({"shorten": line.shorten} if line is not None and line.shorten else {}),
+                   **({"guides": line.guides} if line is not None and line.guides else {}),
+                   **({"installs": line.installs} if line is not None and line.installs else {}),
                    **({"git": line.git} if line is not None and line.git else {}),
                    # Its projects can be looked at from here: the program knows how, and there is a host for them.
                    **({"projects": True} if line is not None and line.projects and agent_apps.host() else {}))
@@ -664,6 +668,10 @@ async def computer_line(websocket: WebSocket):
     line.undo = connect_state.undo_of(hello.get("undo"))
     line.copies = connect_state.copies_of(hello.get("copies"))
     line.schedules = connect_state.schedules_of(hello.get("schedules"))
+    line.later = connect_state.later_of(hello.get("later"))
+    line.shorten = connect_state.shorten_of(hello.get("shorten"))
+    line.guides = connect_state.guides_of(hello.get("guides"))
+    line.installs = connect_state.installs_of(hello.get("installs"))
     line.git = connect_state.git_of(hello.get("git"))
     refused = hub.register(line, since)
     if refused:
@@ -717,18 +725,22 @@ async def _welcome(line: Line, providers) -> None:
 
 
 def _news(line: Line, message: dict) -> None:
-    """An answer on the computer ended or waits for its user: handed on to
+    """An answer on the computer ended, waits for its user or no longer does: handed on to
     their devices (services/push.py), kept nowhere. What it cannot read it
     leaves out, for programs newer than this server."""
     chat, kind = message.get("chat"), message.get("kind")
-    if not isinstance(chat, str) or not _CHAT.fullmatch(chat) or not isinstance(kind, str) or kind not in push.KINDS:
+    if not isinstance(chat, str) or not _CHAT.fullmatch(chat) or not isinstance(kind, str) or kind not in {*push.KINDS, push.OVER}:
         return
     try:
         api_uid_limiter.check(line.device.uid, "connect_news", NEWS_PER_MINUTE)
     except ApiUidRateLimitExceeded:
         return
     # The chat's id as the page has it (static/js/connect.js chatId).
-    push.tell(line.device.uid, f"pc_{line.device.device_id}_{chat}", kind)
+    name = f"pc_{line.device.device_id}_{chat}"
+    if kind == push.OVER:
+        push.over(line.device.uid, name)
+    else:
+        push.tell(line.device.uid, name, kind)
 
 
 async def _until_over(line: Line, beside: list) -> None:

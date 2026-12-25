@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 from datetime import datetime, timedelta, timezone
 
@@ -101,6 +102,14 @@ def _get(ref, transaction=None):
         # generator in google-cloud-firestore 2.20.x and must not be used as a
         # snapshot.
         return ref.get()
+
+
+def _get_together(refs, transaction):
+    """``refs`` in one round trip inside the transaction, in their order."""
+    from app.services.chat_store import read_together
+    if getattr(transaction, "get_all", None) is None:
+        return [_get(ref, transaction) for ref in refs]
+    return read_together(refs, transaction)
 
 
 def _set(transaction, ref, data, *, merge=False):
@@ -288,8 +297,38 @@ def _merged_bookmark(current: dict, patch: dict) -> tuple[dict, int, int]:
     return {**effective, "_quota_bytes": new_size}, old_size, new_size
 
 
-def write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard=None, transaction_guard=None) -> dict:
-    """Merge one bookmark while enforcing persistent count/byte quotas."""
+class _UsageUnknown(Exception):
+    """The account's bookmarks were never counted."""
+
+
+def _tell_pages(uid: str, bookmark_id: str, data: dict | None) -> None:
+    """The account's other open pages learn of a bookmark as it is stored now
+    (None: deleted). It costs no read, and a save never fails over it."""
+    from app.core.observability import safe_exception
+    from app.services import account_changes
+    try:
+        if data is None:
+            account_changes.changes.chat_gone(uid, bookmark_id)
+        else:
+            account_changes.changes.chat_changed(uid, bookmark_id, data)
+    except Exception as exc:  # noqa: BLE001
+        logging.warning("Open pages not told of a chat category=%s", safe_exception(exc))
+
+
+def write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard=None,
+                   transaction_guard=None, guarded_ref=None) -> dict:
+    """Merge one bookmark while enforcing persistent count/byte quotas.
+
+    ``transaction_guard`` gets the transaction, and with ``guarded_ref`` that
+    document as the transaction read it: named here it costs no round trip of
+    its own."""
+    stored = _write_bookmark(uid=uid, doc_ref=doc_ref, patch=patch, db=db, current_guard=current_guard,
+                             transaction_guard=transaction_guard, guarded_ref=guarded_ref)
+    _tell_pages(uid, doc_ref.id, stored)
+    return stored
+
+
+def _write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard, transaction_guard, guarded_ref) -> dict:
     if not hasattr(db, "transaction") and not hasattr(db, "run_transaction"):
         # Explicit seam for the route-level tiny fakes. Production Firestore
         # always exposes transactions; quota-access failures on a capable
@@ -302,22 +341,24 @@ def write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard=None, tr
         return _get(doc_ref).to_dict() or {}
     bookmarks = db.collection("users").document(uid).collection("bookmarks")
     usage_ref = db.collection(USAGE_COLLECTION).document(_owner_key("bookmarks", uid))
-    usage_exists = _get(usage_ref).exists
-    bootstrap = _bookmark_bootstrap(bookmarks) if not usage_exists else (0, 0)
+    bootstrap = None
 
     def persist(tx):
-        ensure_account_write_allowed(uid=uid, db=db, transaction=tx)
+        deletion, current_snapshot, usage_snapshot, *guarded = _get_together(
+            [deletion_ref(db, uid), doc_ref, usage_ref, *([guarded_ref] if guarded_ref is not None else [])], tx)
+        ensure_account_write_allowed(uid=uid, db=db, transaction=tx, snapshot=deletion)
         if transaction_guard is not None:
-            transaction_guard(tx)
-        current_snapshot = _get(doc_ref, tx)
+            transaction_guard(tx, *guarded)
+        if bootstrap is None and not usage_snapshot.exists:
+            raise _UsageUnknown
+        counted, counted_bytes = bootstrap or (0, 0)
         current = current_snapshot.to_dict() or {} if current_snapshot.exists else {}
         if current_guard is not None and not current_guard(current):
             raise PersistenceConflictError("Bookmark changed during the operation.")
         patch_with_size, old_size, new_size = _merged_bookmark(current, patch)
-        usage_snapshot = _get(usage_ref, tx)
         usage = usage_snapshot.to_dict() or {} if usage_snapshot.exists else {}
-        count = int(usage.get("bookmark_count") or bootstrap[0])
-        total = int(usage.get("bookmark_bytes") or bootstrap[1])
+        count = int(usage.get("bookmark_count") or counted)
+        total = int(usage.get("bookmark_bytes") or counted_bytes)
         new_count = count + (0 if current_snapshot.exists else 1)
         new_total = max(0, total - old_size + new_size)
         if new_count > MAX_BOOKMARKS_PER_USER:
@@ -331,9 +372,12 @@ def write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard=None, tr
             "bookmark_bytes": new_total,
             "updated_at": utcnow(),
         })
-        return _deep_merge(current, patch_with_size)
 
-    _run_transaction(db, persist)
+    try:
+        _run_transaction(db, persist)
+    except _UsageUnknown:
+        bootstrap = _bookmark_bootstrap(bookmarks)
+        _run_transaction(db, persist)
     # Firestore resolves transforms such as SERVER_TIMESTAMP only when the
     # transaction commits.  Returning the in-memory merge from ``persist``
     # would leak the Sentinel object into FastAPI's response encoder.  Read the
@@ -365,13 +409,14 @@ def mark_bookmarks(*, uid: str, doc_refs: list, patch: dict, db, transaction_gua
             transaction_guard(tx)
         usage_snapshot, *snapshots = read_together([usage_ref, *doc_refs], tx)
         usage = usage_snapshot.to_dict() or {} if usage_snapshot.exists else {}
-        found, grown, writes = set(), 0, []
+        found, grown, writes = {}, 0, []
         for ref, snapshot in zip(doc_refs, snapshots):
             if not snapshot.exists:
                 continue
-            stored, old_size, new_size = _merged_bookmark(snapshot.to_dict() or {}, patch)
+            current = snapshot.to_dict() or {}
+            stored, old_size, new_size = _merged_bookmark(current, patch)
             grown += new_size - old_size
-            found.add(ref.id)
+            found[ref.id] = _deep_merge(current, stored)
             writes.append((ref, stored))
         total = max(0, int(usage.get("bookmark_bytes") or bootstrap[1]) + grown)
         if total > MAX_BOOKMARK_BYTES_PER_USER:
@@ -387,10 +432,19 @@ def mark_bookmarks(*, uid: str, doc_refs: list, patch: dict, db, transaction_gua
             })
         return found
 
-    return _run_transaction(db, persist)
+    found = _run_transaction(db, persist)
+    for bookmark_id, stored in found.items():
+        _tell_pages(uid, bookmark_id, stored)
+    return set(found)
 
 
 def delete_bookmark(*, uid: str, doc_ref, db) -> dict | None:
+    deleted = _delete_bookmark(uid=uid, doc_ref=doc_ref, db=db)
+    _tell_pages(uid, doc_ref.id, None)
+    return deleted
+
+
+def _delete_bookmark(*, uid: str, doc_ref, db) -> dict | None:
     if not hasattr(db, "transaction") and not hasattr(db, "run_transaction"):
         snapshot = _get(doc_ref)
         current = snapshot.to_dict() or {} if snapshot.exists else None

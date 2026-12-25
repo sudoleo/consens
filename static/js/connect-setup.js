@@ -24,6 +24,8 @@
   const LINE_LASTS = 10 * 60000;
   const POLL_MS = 2500;
   const REST_POLL_MS = 6000;
+  // So long after the click the state from before it may still stand there.
+  const PLACING_MS = 6000;
   // A program that has just connected needs a moment for its line to consens.
   const ARRIVAL_MS = 30000;
   // How long a closed window still looks for the computer after a download.
@@ -138,7 +140,8 @@
   // computer reports goes over it. `known`: the computers that stood there
   // when another one was asked for. `arrived`: when the computer came.
   // `decide`: takes the answer to "Connect this Mac to consens?".
-  const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, error: "", update: "", welcome: false,
+  // `placing`: {device, at, done}, Claude Code on its way onto a computer.
+  const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, placing: null, error: "", update: "", welcome: false,
     started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
   // `build`: the program that was downloaded last, a key of connect.app().
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
@@ -490,7 +493,7 @@
           end(waiting(say().waiting), connect.guide() && foot(link("connect-link", "More about this", connect.guide("device_offline")))))],
     },
     connected: {
-      key: () => [flow.device, undecided(), flow.asked, flow.error, connect.allowed().map(plan => { const { state, detail, plan: tariff } = planState(plan); return [plan, state, detail, tariff]; })],
+      key: () => [flow.device, undecided(), flow.asked, flow.placing, claudeState(), flow.error, connect.allowed().map(plan => { const { state, detail, plan: tariff } = planState(plan); return [plan, state, detail, tariff]; })],
       draw: drawConnected,
     },
     // OpenAI asks for one message after the first sign-in: whose plan this is
@@ -517,8 +520,11 @@
     return [scene.logo(plan), words, right];
   }
 
-  // Claude signs in on its own: a quiet word and the way to its guide.
-  function claudeRowIn(provider) {
+  // Claude signs in on its own: a quiet word and the way to its guide. The
+  // program can be put there from here, where the computer knows how.
+  function claudeRowIn(provider, way = null) {
+    if (provider.state === "installing") return planRowIn("claude", "Being set up", spinner());
+    if (way && provider.state === "absent") return planRowIn("claude", claudeRow(provider)[0], way);
     const [hint, href] = claudeRow(provider);
     const guide = href ? link("connect-link connect-plan-link", "Show how", href) : node("span");
     if (href) guide.setAttribute("aria-label", [PROVIDERS.claude.name, t("Show how")].join(": "));
@@ -532,13 +538,54 @@
     return ["Not signed in yet", CLAUDE_SIGN_IN];
   }
 
+  const MISSED = { provider_busy: "Anthropic isn’t reachable right now.", disk_full: "There’s no space left on this computer." };
+
+  // Claude Code, put on `device` by its own installer. The computer takes
+  // that only from a browser that was allowed there.
+  async function install(device) {
+    flow.error = "";
+    if (await App.connectAccess?.ready(device) === false) return;
+    flow.placing = { device, at: Date.now() };
+    draw();
+    try {
+      await connect.ask(device, "POST", "/providers/claude/install", {}, { sign: true });
+      await connect.load({ force: true });
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      flow.placing = null;
+      flow.error = App.connectAccess?.unproven(device, error?.code) || refusal(error);
+    }
+    draw();
+    poll(POLL_MS);
+  }
+  // What the computer says about it, and before it does, that it was asked.
+  function claudeState() {
+    const now = planState("claude");
+    const placing = flow.placing?.device === flow.device ? flow.placing : null;
+    if (placing && now.state !== "absent" && now.state !== "installing") placing.done = true;
+    return placing && now.state === "absent" && Date.now() - placing.at < PLACING_MS ? { ...now, state: "installing" } : now;
+  }
+  // Signing in is between the user and Claude Code, in a terminal of theirs. A
+  // new one may not know the name yet, so the line says where the program lies.
+  function claudeSignIn() {
+    const box = node("div", "connect-claude-signin");
+    const windows = system() === "windows";
+    const snippet = node("div", "memory-snippet connect-command");
+    const code = data("code", "", windows ? '& "$HOME\\.local\\bin\\claude.exe"' : "~/.local/bin/claude");
+    snippet.append(code);
+    const copy = button("connect-btn is-light is-small", "Copy the line", () => App.copyText(code.textContent, copy));
+    copy.dataset.focus = "copy-claude";
+    box.append(node("p", "connect-lead", windows ? "Claude Code is there. Sign in with it: open PowerShell on the computer and paste this line." : "Claude Code is there. Sign in with it: open Terminal on the computer and paste this line."), snippet, copy);
+    return box;
+  }
+
   function drawConnected() {
     App.connectAccess?.refresh(flow.device).then(() => { if (undecided() && !timer) poll(); });
     const words = say();
     const plans = connect.allowed();
     const ready = plans.filter(usable);
     const rows = node("ul", "connect-plans");
-    let signIn = null, note = flow.error;
+    let signIn = null, note = flow.error, claude = null, missed = false;
     for (const plan of plans) {
       const { state, detail, plan: tariff } = planState(plan);
       if (usable(plan)) {
@@ -546,7 +593,12 @@
         done.append(scene.icon("ready"), node("span", "", state === "limited" ? "Used up" : "Ready to use"));
         done.classList.toggle("is-limited", state === "limited");
         rows.append(planRowIn(plan, tariff ? t("{plan} plan", { plan: planName(tariff) }) : "Signed in", done));
-      } else if (plan === "claude") rows.append(claudeRowIn(planState(plan)));
+      } else if (plan === "claude") {
+        claude = claudeState();
+        if (claude.state === "absent" && claude.detail) { missed = true; note ||= MISSED[claude.detail] || "That didn’t work. Try again."; }
+        rows.append(claudeRowIn(claude, computer().installs ? button("connect-btn is-light is-small", "Install", () => install(flow.device)) : null));
+        rows.lastChild.querySelector("button")?.setAttribute("data-focus", "install");
+      }
       else if (state === "installing") rows.append(planRowIn(plan, "Being set up", spinner()));
       else if (state === "signing_in" || flow.asked[plan]) rows.append(planRowIn(plan, words.signing, quiet("Open again", () => login(plan, flow.device), "login")));
       else if (detail === "not_eligible") rows.append(planRowIn(plan, "Not with this account", quiet("Other account", () => login(plan, flow.device), "login")));
@@ -555,10 +607,14 @@
         if (state === "error" && !note) note = "That didn’t work. Try again.";
       }
     }
-    const said = note ? foot(node("span", "is-error", note)) : foot(undecided() ? data("span", "", App.connectAccess.undecided(flow.device)) : node("span", "", words.awake));
-    return [scene.stage({ platform: system(), plans: plansOnScreen(), check: true }),
+    const placing = computer().installs && ["absent", "installing"].includes(claude?.state);
+    const said = note ? foot(node("span", "is-error", note), missed && link("connect-link", "Show how", CLAUDE_SETUP)) : placing
+      ? foot(node("span", "", "Claude Code comes straight from Anthropic, for your user account only.")) : foot(undecided() ? data("span", "", App.connectAccess.undecided(flow.device)) : node("span", "", words.awake));
+    const next = claude?.state === "signed_out" && flow.placing?.done ? claudeSignIn() : null;
+    // The line to copy takes the place of the picture, or it would stand below the edge.
+    return [...(next ? [] : [scene.stage({ platform: system(), plans: plansOnScreen(), check: true })]),
       body(headline(ready.length > 1 && ready.length === plans.length ? "Everything is ready" : words.connected),
-        rows.childElementCount ? rows : lead("You sign in directly with OpenAI. consens never sees your password."), ready.length ? signIn : null,
+        rows.childElementCount ? rows : lead("You sign in directly with OpenAI. consens never sees your password."), next, ready.length ? signIn : null,
         end(ready.length ? big("Get started", start) : signIn, said))];
   }
 
@@ -725,7 +781,7 @@
     if (!ui || flow.handing || (settled() && !flow.update && !(ui.dialog.open && undecided()))) return;
     const open = ui.dialog.open;
     const recent = at => !flow.device && Date.now() - at < DOWNLOAD_MS;
-    const started = codeOut() || Object.values(flow.asked).some(Boolean) || recent(flow.loadedAt) || recent(flow.wishedAt);
+    const started = codeOut() || Object.values(flow.asked).some(Boolean) || (flow.placing && !flow.placing.done) || recent(flow.loadedAt) || recent(flow.wishedAt);
     if (!open && !started && !(waitsHere() && !flow.device)) return;
     timer = setTimeout(look, wait ?? (open ? POLL_MS : started ? REST_POLL_MS : WISH_POLL_MS));
   }
@@ -963,7 +1019,10 @@
     const tariff = provider.plan ? t("{plan} plan", { plan: planName(provider.plan) }) : "Signed in";
     if (!device.online || device.updateRequired) return planRowIn(plan, signedIn ? tariff : "Not signed in yet", node("span"));
     if (signedIn) return openRow(device, plan, tariff);
-    if (plan === "claude") return claudeRowIn(provider);
+    if (plan === "claude") {
+      return claudeRowIn(provider, device.installs && action(device, "install-claude", "Set up", event => open({ opener: event.currentTarget, plan, device: device.id }),
+        "connect-btn is-light is-small"));
+    }
     const way = label => action(device, "login-chatgpt", label, event => open({ opener: event.currentTarget, plan, device: device.id }),
       "connect-btn is-light is-small");
     if (state === "installing") return planRowIn(plan, "Being set up", spinner());
@@ -1065,7 +1124,14 @@
     const remove = item("unlink", "Disconnect", () => disconnect(device));
     remove.classList.add("is-destructive");
     menu.append(item("pencil", "Rename", () => { settings.renaming = device.id; renderSettings(); }), remove);
-    if (device.version) menu.append(data("p", "connect-menu-version", t("Version {version}", { version: device.version })));
+    if (device.version) {
+      // A menu holds only its items: the version is what a screen reader hears with its name.
+      const version = data("p", "connect-menu-version", t("Version {version}", { version: device.version }));
+      version.id = "connectMenuVersion";
+      version.setAttribute("aria-hidden", "true");
+      menu.setAttribute("aria-describedby", version.id);
+      menu.append(version);
+    }
     menuOpen = { menu, device: device.id };
     App.popover?.register(menu, { close: closeMenu });
     App.popover?.opened(menu, { trigger });

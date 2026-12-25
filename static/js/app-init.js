@@ -360,7 +360,7 @@
             if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
             const title = !canAsk
               ? unverified
-                ? "Confirm your email address to start this run"
+                ? "Confirm your email address to send your question"
                 : guest
                   ? "Log in to send your question. It’s free."
                   : "Log in to ask questions or use your own API keys"
@@ -872,13 +872,11 @@
           heading.append(question);
           question.querySelector('.faq-toggle-icon')?.setAttribute('aria-hidden', 'true');
           question.addEventListener('click', () => {
-            const icon = question.querySelector('.faq-toggle-icon');
-            if (!answer || !icon) return;
+            if (!answer) return;
             const shouldOpen = question.getAttribute('aria-expanded') !== 'true';
             const show = visible => { answer.style.display = visible ? 'block' : 'none'; };
             if (window.App.disclosure?.panel) window.App.disclosure.panel(answer, shouldOpen, show);
             else show(shouldOpen);
-            icon.textContent = shouldOpen ? '−' : '+';
             question.setAttribute('aria-expanded', String(shouldOpen));
           });
         });

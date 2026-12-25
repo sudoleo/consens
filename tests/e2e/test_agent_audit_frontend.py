@@ -958,13 +958,13 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
         if width < 700:
             mark.tap()
         else:
-            bar.get_by_role("button", name="Jetzt aktualisieren").hover()
+            bar.get_by_role("button", name="Jetzt übernehmen").hover()
             expect(mark).not_to_have_css("background-color", red)
             expect(other).not_to_have_css("background-color", yellow)
             assert mark.evaluate("el => getComputedStyle(el).backgroundColor") != other.evaluate(
                 "el => getComputedStyle(el).backgroundColor")
             page.mouse.move(0, 0)
-            body.get_by_role("button", name=re.compile("Diese Stelle aktualisieren.*20 %")).press("Enter")
+            body.get_by_role("button", name=re.compile("Diese Stelle korrigieren.*20 %")).press("Enter")
         expect(body).to_contain_text("25 %")
         expect(body).to_contain_text("3,20 €")
         assert not activity.evaluate("el => el.open")
@@ -974,7 +974,7 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
         expect(bar.locator("[role=status]")).to_have_text("1 Korrektur")
         assert abs(body.bounding_box()["y"] - top) <= 1
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
-        bar.get_by_role("button", name="Aktualisieren (1)" if width < 700 else "Jetzt aktualisieren").click()
+        bar.get_by_role("button", name="Korrektur übernehmen" if width < 700 else "Jetzt übernehmen").click()
         expect(body).to_have_attribute("data-markdown", final)
         expect(body.locator(".agent-correction")).to_have_count(0)
         assert abs(body.bounding_box()["y"] - top) <= 1
@@ -1060,7 +1060,7 @@ def test_review_targets_only_the_changed_phrase_or_source(browser, phase4_server
         expect(body).to_have_attribute("data-markdown", draft)
         expect(body.locator("strong").first.locator(".agent-correction")).to_have_count(0)
         source = body.locator(".src-ref.agent-correction")
-        expect(source).to_have_accessible_name(re.compile("Diese Quelle aktualisieren.*Jahresbericht"))
+        expect(source).to_have_accessible_name(re.compile("Diese Quelle korrigieren.*Jahresbericht"))
         assert source.get_attribute("href") is None
         radius = source.evaluate("el => getComputedStyle(el).borderRadius")
         expect(source).to_have_css("animation-name", "agent-correction-sweep")

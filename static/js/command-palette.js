@@ -74,8 +74,11 @@
       words: prompt.text, run: () => App.savedPrompts.use(prompt)
     }));
   }
+  // Newest first, over the chats at consens and those on the user's computers:
+  // each comes in its own order, one after the other.
   function chatRows() {
-    return (window.bookmarksData || []).filter(meta => meta?.id).map(meta => {
+    const time = meta => App.chatList?.toTime?.(meta.timestamp) || Date.parse(meta.timestamp) || 0;
+    return (window.bookmarksData || []).filter(meta => meta?.id).sort((a, b) => time(b) - time(a)).map(meta => {
       const project = App.chatProjects?.nameOf?.(meta.project_id) || "";
       return {
         id: `chat:${meta.id}`, chat: meta.id, group: "Chats", own: true,

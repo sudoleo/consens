@@ -1385,7 +1385,7 @@ def review_failure(error, cancellation=None):
         if getattr(cancellation, "deadline", False):
             return {"code": "no_time",
                     "error": "It was still reviewing when the response reached its time limit, so its marks are missing."}
-        return {"code": "stopped", "error": "The run was stopped."}
+        return {"code": "stopped", "error": "The answer was stopped."}
     failure = agent_failure(error)
     reason = COMPARISON_FAILURES.get(failure.get("code"), "No complete review arrived.")
     return {"code": failure.get("code") or "provider_error",
@@ -1954,7 +1954,7 @@ class ReviewerSession:
                     continue
                 seen = log.last
                 if (self.following and time.monotonic() >= self.resume_at
-                        and work_goes_on(log.entries_after(max(self.cursor, self.tried)))):
+                        and work_goes_on(log.each(max(self.cursor, self.tried), "step"))):
                     self._round(log.entries_after(self.cursor))
                     continue
                 log.wait_for(seen, .5)
@@ -1987,7 +1987,7 @@ class ReviewerSession:
             self.loop._terminal(worker, "stopped", "The run ended before the answer was fixed.",
                                 {"code": "run_ended"})
         else:
-            self.loop._terminal(worker, "stopped", "The run was stopped.", {"code": "stopped"})
+            self.loop._terminal(worker, "stopped", "The answer was stopped.", {"code": "stopped"})
 
     # --- Rounds ---------------------------------------------------------------
 
@@ -1999,10 +1999,10 @@ class ReviewerSession:
         rules to the reviewers (the brief is older)."""
         if len(self.messages) > 1 or not self.cursor:
             return {"brief": self.audit.brief()}
-        entries = self.audit.work_log.entries_after(0)
-        opened = [(entry, text) for entry, text in entries if entry.get("kind") == "app"
-                  and entry.get("name") == "workspace_opened" and entry["seq"] <= self.cursor]
-        return {"earlier": list(self.live_marks), "opening": opening_entries(entries) + opened,
+        log = self.audit.work_log
+        opened = [(entry, text) for entry, text in log.each(kind="app")
+                  if entry.get("name") == "workspace_opened" and entry["seq"] <= self.cursor]
+        return {"earlier": list(self.live_marks), "opening": opening_entries(log.each()) + opened,
                 "brief": self.audit.brief()}
 
     def _fresh(self):
@@ -2118,7 +2118,7 @@ class ReviewerSession:
 
     def _final(self, answer):
         log = self.audit.work_log
-        known = {entry["seq"] for entry, _ in log.entries_after(0)}
+        known = {entry["seq"] for entry in log.heads()}
         rest = log.entries_after(self.cursor)
         message = fitted_round(self.live_rounds + 1, rest, self.budget - self.chars, answer=answer, **self._carry())
         if message is None and self.cursor:
@@ -2175,8 +2175,9 @@ class ReviewerSession:
                 or fitted_round(1, rest, room, answer=answer, **self._carry()))
 
     def _start_over(self, error):
-        """Whether a final round the provider refused (provider_rejected: HTTP
-        400, 413 or 422, no reply) goes once more in a new conversation: only
+        """Whether a round the provider refused (provider_rejected: HTTP 400,
+        413 or 422, no reply) goes on in a new conversation, a final round
+        once more and after a live round the next one: only
         one that continued earlier rounds, which a new conversation leaves
         out, and with time left for it. A refused first request would be
         refused the same way again."""
@@ -2254,6 +2255,7 @@ class ReviewerSession:
                         continue
                     self._refused(exc, "gate" if gate is not None else self.live_rounds + 1)
                     self.messages.pop()
+                    refused = self._start_over(exc)
                     worker, self.worker = self.worker, None
                     failure = review_failure(exc, self.cancellation)
                     if not isinstance(exc, ProviderCancelled):
@@ -2262,6 +2264,13 @@ class ReviewerSession:
                     self.conversation_key = None
                     self.loop._terminal(worker, "stopped" if isinstance(exc, ProviderCancelled) else "failed",
                                         failure["error"], failure)
+                    if refused:
+                        # The provider refuses the conversation, not this
+                        # round: sent again it is refused again, in the next
+                        # round and in the final one.
+                        if self.audit.file_ids:
+                            note_files_continuation_refused(self.model.model, self.live_endpoint)
+                        self._fresh()
                     raise
         finally:
             unregister()
@@ -2506,7 +2515,7 @@ class AnswerAudit:
         a brief, or when the instructions are shorter than it."""
         if self._brief is not None or self._brief_parts is None or self.work_log is None:
             return self._brief or None
-        for entry, text in self.work_log.entries_after(0):
+        for entry, text in self.work_log.each():
             if entry.get("actor") == "agent" and entry.get("kind") == "context" and entry.get("name") == "system":
                 parts = self._brief_parts
                 content = {**parts, "instructions": parts["instructions"].format(chars=len(text))}
@@ -2853,7 +2862,7 @@ class AnswerAudit:
     def _place(self, answer, reviews):
         """The reviews' marks on the answer's sentences and on the work (place_marks)."""
         entries = {entry["seq"]: (entry["kind"], entry.get("name", ""))
-                   for entry, _ in (self.work_log.entries_after(0) if self.work_log is not None else [])}
+                   for entry in (self.work_log.heads() if self.work_log is not None else [])}
         claims, unplaced, process = place_marks(answer, reviews, entries)
         with self.tools.lock:
             self.claims, self.unplaced, self.process = claims, unplaced, process
@@ -3139,7 +3148,7 @@ class AnswerAudit:
                 results = self._corrections(
                     model, fb.correction_message(due, items, cells, beside), cancellation,
                     fb.CORRECTION_SECONDS if left is None else min(fb.CORRECTION_SECONDS, left - REVIEW_TIME_MARGIN),
-                    items, self._finding_sources(due), cells, beside, requests)
+                    items, self._finding_sources(due), cells, beside, requests, answer)
                 if not results:
                     skipped = "unreadable"
             except ProviderCancelled:
@@ -3161,7 +3170,7 @@ class AnswerAudit:
                     requests[-1]["outcome"] = "rejected"
             if requests:
                 feedback.traced(getattr(model, "model", None), requests)
-            settled = {key: ("corrected", items[key][2], result[1]) if result[0] == "corrected" else result
+            settled = {key: ("corrected", items[key][2], *result[1:]) if result[0] == "corrected" else result
                        for key, result in results.items()}
             if text != answer:
                 self._place_corrected(text, settled)
@@ -3169,7 +3178,8 @@ class AnswerAudit:
             if self.work_log is not None:
                 self.work_log.app("answer_corrected", {
                     "findings": [{"id": key, "state": result[0],
-                                  **({"sentence": result[2]} if result[0] == "corrected" else {"stands": result[1]})}
+                                  **({"sentence": result[2]} if result[0] == "corrected" else {"stands": result[1]}),
+                                  **({"also": [new for _, new in result[3]]} if result[3:] else {})}
                                  for key, result in settled.items()],
                     **({"skipped": skipped} if skipped else {}), **({"requests": requests} if requests else {})})
             self._save_open(latest=text != answer)
@@ -3213,7 +3223,32 @@ class AnswerAudit:
                 named.update(filter(None, map(source_url, [note.get("source"), *_urls(str(note.get("note") or ""))])))
         return sources
 
-    def _corrections(self, model, message, cancellation, seconds, items, sources, cells, beside, requests):
+    def _known_page(self, finding, sources, answer):
+        """Where an address the correction of ``finding`` may not link stands
+        all the same (agent_review_feedback.link_fault): the reviewers named
+        it for another finding, the answer links it elsewhere, or the run
+        found or opened it."""
+        from app.services import agent_review_feedback as fb
+        loop = self.tools.loop
+
+        def known(url):
+            page = fb._page(url)
+            if any(page == fb._page(fb._address(source)) for key, named in sources.items() if key != finding
+                   for source in named):
+                return "other_finding"
+            if page in map(fb._page, fb._urls(answer)):
+                return "answer"
+            found = (source.get("url") for source in [*(getattr(loop, "search_sources", None) or ()),
+                                                      *(getattr(loop, "chat_sources", None) or ())]
+                     if isinstance(source, dict))
+            if (page in (fb._page(fb._address(address)) for address in found if isinstance(address, str))
+                    or any(url in json.dumps(message.get("content"), ensure_ascii=False)
+                           for message in loop.own_messages() if message.get("role") == "tool")):
+                return "run"
+            return None
+        return known
+
+    def _corrections(self, model, message, cancellation, seconds, items, sources, cells, beside, requests, answer):
         """The pass's requests on one helper session (_correction_request)
         and what they settled ({id: result}, agent_review_feedback.read_reply;
         a new link only where its page was found within the pass's time,
@@ -3228,10 +3263,13 @@ class AnswerAudit:
         user's Stop raises. The session ends on every path, also where
         reading a reply broke. ``requests`` gets per request its outcome, the
         findings it left with why, and where one more request was due but
-        did not go, why (Findings.traced): codes only."""
+        did not go, why (Findings.traced): codes only. ``answer``: the text
+        the pass corrects, for the other places a correction names
+        (also_places)."""
         from app.services import agent_review_feedback as fb
         loop = self.tools.loop
         deadline = time.monotonic() + seconds
+        marked = self.feedback.marked(answer) + [(start, end) for start, end, _ in items.values()]
         worker = self._correction_worker(model)
         first_error, note, logged = None, None, len(requests)
         try:
@@ -3260,7 +3298,18 @@ class AnswerAudit:
                     if first_error is not None:
                         raise first_error
                     return {}
-                results, rejected, fault = fb.read_reply(value.text, items, sources, cells, beside)
+                links = {}
+
+                def turned_down(key, before, after):
+                    links[key] = fb.log_safe(lambda: fb.link_fault(before, after, sources.get(key, ()),
+                                                                   self._known_page(key, sources, answer)),
+                                             "link kind") or "unknown"
+                results, rejected, fault = fb.read_reply(
+                    value.text, items, sources, cells, beside,
+                    also=lambda named: fb.log_safe(lambda: fb.also_places(answer, named, marked), "other places") or [],
+                    links=turned_down)
+                # An entry of the reply after the one turned down may have settled its finding.
+                links = {key: kind for key, kind in links.items() if rejected.get(key) == "links"}
                 new = fb.new_links(results, items)
                 for key, state in (fb.check_links(new, deadline - time.monotonic()) if new else {}).items():
                     # A link the sentence did not have stands only where its page was found in time.
@@ -3268,9 +3317,11 @@ class AnswerAudit:
                         results.pop(key)
                         rejected[key] = state
                 outcome = "settled" if results else fault or "rejected"
-                requests.append({"outcome": outcome, **({"rejected": rejected} if rejected else {})})
+                requests.append({"outcome": outcome, **({"rejected": rejected} if rejected else {}),
+                                 **({"links": links} if links else {})})
                 if outcome != "settled" or rejected:
-                    self._correction_unusable(model, attempt, outcome, rejected, reply_shape(None, value), None)
+                    named = {key: f"{rule}/{links[key]}" if key in links else rule for key, rule in rejected.items()}
+                    self._correction_unusable(model, attempt, outcome, named, reply_shape(None, value), None)
                 if not results and not attempt:
                     note = self._correction_again(outcome, rejected, deadline, requests[-1], fault)
                     if note:

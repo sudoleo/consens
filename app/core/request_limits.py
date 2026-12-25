@@ -63,6 +63,9 @@ BIG_BODIES_PER_CLIENT = 8
 # How long a big body may take to arrive: 14 MB over a weak mobile link, and
 # no longer, or a client that sends nothing would keep its place forever.
 BIG_BODY_SECONDS = 180
+# And a small one: a megabyte at 70 kbit/s. Every request that waits holds
+# its connection and what has arrived of it.
+SMALL_BODY_SECONDS = 120
 # The values a JSON body may hold (every "," "[" and "{" outside its strings).
 # The size limit does not bound the work of parsing: a megabyte of "[],[],"
 # is 700,000 lists, a quarter of a second and 24 MB, on any route and before
@@ -244,14 +247,12 @@ class RequestBodyLimitMiddleware:
 
             buffered = bytearray()
             disconnected = False
-            deadline = None
             loop = asyncio.get_running_loop()
+            started = loop.time()
             while True:
-                if holding and deadline is None:
-                    deadline = loop.time() + BIG_BODY_SECONDS
+                deadline = started + (BIG_BODY_SECONDS if holding else SMALL_BODY_SECONDS)
                 try:
-                    message = await (receive() if deadline is None
-                                     else asyncio.wait_for(receive(), max(0.0, deadline - loop.time())))
+                    message = await asyncio.wait_for(receive(), max(0.0, deadline - loop.time()))
                 except asyncio.TimeoutError:
                     await self._reject(send, "The request took too long to arrive.", status=408)
                     return

@@ -104,6 +104,15 @@
       }
     }
     lift += window.App.nativeChat?.aboveField?.() || 0;
+    // On a phone a window comes from the foot, with its main button there: the
+    // line sits over the window, and where that has no room, over the button.
+    const sheet = App.popover?.phone?.() && region.closest("dialog")?.firstElementChild;
+    if (sheet) {
+      const { top } = sheet.getBoundingClientRect();
+      const main = sheet.querySelector("[data-main]")?.getBoundingClientRect();
+      const over = top - (region.offsetHeight || 48) - 12 >= 56 ? top : main?.height && main.top < bottomEdge ? main.top : 0;
+      if (over) lift = Math.max(lift, window.innerHeight - over + 4);
+    }
     region.style.setProperty("--toast-lift", `${Math.round(lift)}px`);
     // Over the middle of the field, which moves with the sidebar and every panel beside the chat.
     if (rect?.width && !document.body.classList.contains("is-watch-view")) {

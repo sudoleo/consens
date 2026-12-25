@@ -215,6 +215,32 @@ describe('a model of the other side in an open chat', () => {
   });
 });
 
+describe('the way back to the other side', () => {
+  it('starts with its default, and then with what was used last there', async () => {
+    const { w } = await boot();
+    const { agentChat, connect } = w.App;
+    connect.remember({ model_id: 'gone', reasoning_effort: 'default' });
+    expect(agentChat.pickOn('consens').id).toBe('x');
+    w.App.userSettings.set('agent_model', { model_id: 'x', reasoning_effort: 'default' });
+    agentChat.turnTo('consens');
+    expect(agentChat.pick()).toEqual({ model_id: 'x', reasoning_effort: 'default' });
+    expect(connect.lastPick('consens').model_id).toBe('x');
+    expect(agentChat.pickOn('claude').model_id).toBe('plan:claude:m1');
+    agentChat.turnTo('claude');
+    expect(agentChat.pick()).toMatchObject(PICK);
+  });
+
+  it('never offers a model this account may not use, nor a plan that cannot answer', async () => {
+    const { w } = await boot();
+    w.App.connect.remember({ model_id: 'locked', reasoning_effort: 'default' });
+    expect(w.App.agentChat.pickOn('consens').id).toBe('x');
+    DEVICES[0].online = false;
+    await w.App.connect.load({ force: true });
+    DEVICES[0].online = true;
+    expect(w.App.agentChat.pickOn('claude')).toBeNull();
+  });
+});
+
 describe('a message on the own plan', () => {
   it.each([[true, 'continue', 'Continue.', true], [undefined, 'retry', 'One', undefined]])('goes on after a cut-off answer (%s) instead of asking again', async (resumable, action, question, resume) => {
     const failure = { code: 'provider_error', ...(resumable ? { resumable } : {}) };
@@ -249,6 +275,15 @@ describe('a message on the own plan', () => {
     d.querySelector('#agentPlanCard [data-action="retry"]').click();
     known.arrive();
     await vi.waitFor(() => expect(w.streamSSERequest.mock.calls[2]?.[1].question).toBe('One'));
+  });
+
+  it('shows a card also for an end this page does not know yet', async () => {
+    const { w, d, send } = await boot({ turn: { status: 'failed', agent_failure: { code: 'moon_in_the_way' } } });
+    await send('One');
+    w.App.agentChat.project(w.App.runRegistry.list()[0]);
+    const card = d.getElementById('agentPlanCard');
+    expect(card.textContent).toContain('Claude couldn’t finish this answer');
+    expect(card.querySelector('[data-action="retry"]')).not.toBeNull();
   });
 
   it('says over an answer that failed what it says after a reload', async () => {

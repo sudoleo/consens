@@ -20,8 +20,11 @@ const DIALOG = `
       <button type="button" class="settings-nav-item" data-settings-tab="agentPanel" hidden>Agent</button>
     </div>
   </div>
+  <button type="button" id="settingsHelpRow" data-settings-keywords="hilfe faq watch">Help</button>
+  <button type="button" id="helpButton"></button>
   <div class="settings-body">
     <p id="settingsSearchEmpty" hidden>No setting matches your search.</p>
+    <button type="button" id="settingsSearchHelp" hidden>Open help</button>
     <p id="settingsSearchStatus" role="status"></p>
     <section id="displayPanel" class="settings-category" data-settings-keywords="darstellung display">
       <div class="settings-category-heading"><h3>Display</h3><p>How the app looks.</p></div>
@@ -187,6 +190,23 @@ describe("settings search: the dialog", () => {
     expect(app.document.getElementById("settingsSearchEmpty").hidden).toBe(false);
     expect(app.document.getElementById("settingsSearchStatus").textContent).toBe("No setting matches your search.");
     expect(app.document.getElementById("agentPanel").hidden).toBe(true);
+  });
+
+  it("offers Help beside the settings, and on its own where no setting matches", () => {
+    const app = boot();
+    const help = app.document.getElementById("settingsSearchHelp");
+    let opened = 0;
+    app.document.getElementById("helpButton").addEventListener("click", () => { opened += 1; });
+    app.type("faq");
+    expect([app.shown(), help.hidden, app.document.getElementById("settingsSearchEmpty").hidden]).toEqual([[], false, true]);
+    expect(app.document.getElementById("settingsSearchStatus").textContent).toBe("1 setting found.");
+    help.click();
+    expect(opened).toBe(1);
+    app.type("dark");
+    expect(help.hidden).toBe(true);
+    app.type("help");
+    app.type("");
+    expect(help.hidden).toBe(true);
   });
 
   it("tints the words found and drops the tint with the search", () => {

@@ -16,10 +16,10 @@ async function settle() {
   for (let i = 0; i < 40; i += 1) await Promise.resolve();
 }
 
-function boot({ watches = [], intervals = ["daily", "weekdays", "weekly", "monthly"], active_count = 0, active_limit = 2, create = null } = {}) {
+function boot({ watches = [], intervals = ["daily", "weekdays", "weekly", "monthly"], active_count = 0, active_limit = 2, create = null, once = undefined } = {}) {
   const server = { watches, calls: [] };
   const harness = loadScripts(["static/js/watch-fields.js", "static/js/watch-composer.js", "static/js/agent-watch.js"], {
-    body: '<div id="agentAnswer"><div id="agentAnswerBody">The answer.</div></div>',
+    body: '<button id="viewSwitchWatches">Scheduled</button><div id="agentAnswer"><div id="agentAnswerBody">The answer.</div></div>',
     before(window) {
       window.auth = { currentUser: { uid: "watch-user", getIdToken: async () => "token" } };
       window.App = { trackAppEvent: vi.fn(), confirm: vi.fn().mockResolvedValue(true), haptic: vi.fn() };
@@ -30,7 +30,7 @@ function boot({ watches = [], intervals = ["daily", "weekdays", "weekly", "month
         if (url === "/agent/watches" && options.method === "POST") {
           if (create) return reply(create.status, create.data);
           const watch = { id: "w1", chat_id: CHAT, turn_id: body.turn_id, task: TASK, goal: "Registration is open",
-            status: "active", interval: body.interval, run_time: body.run_time, run_weekday: body.run_weekday,
+            status: "active", interval: body.interval, run_time: body.run_time, run_weekday: body.run_weekday, run_date: body.run_date,
             timezone: body.timezone, next_run_at: "2026-11-04T07:00:00+00:00", last_run: null };
           server.watches = [watch, ...server.watches];
           return reply(201, { watch });
@@ -44,8 +44,9 @@ function boot({ watches = [], intervals = ["daily", "weekdays", "weekly", "month
           server.watches = server.watches.map(watch => ({ ...watch, status: "active", next_run_at: "2026-11-04T07:00:00+00:00" }));
           return reply(200, { watch: server.watches[0] });
         }
-        if (url.startsWith("/agent/watches?chat_id=")) {
-          return reply(200, { watches: server.watches, intervals, active_count, active_limit });
+        if (url.endsWith("/seen")) { server.watches.forEach(watch => { watch.unread = false; }); return reply(200, {}); }
+        if (url === "/agent/watches" || url.startsWith("/agent/watches?chat_id=")) {
+          return reply(200, { watches: server.watches, intervals, active_count, active_limit, ...(once ? { once } : {}) });
         }
         return reply(404, {});
       };
@@ -320,6 +321,26 @@ describe("Agent Watch card", () => {
     expect(full.text(".agent-watch-status")).toBe("All your Watches are in use. End one in its chat first.");
   });
 
+  it("says at the way to its page that it found something, until that was looked at", async () => {
+    const run = (outcome, at) => ({ outcome, at, summary: "" });
+    const found = { id: "w1", chat_id: CHAT, status: "active", unread: true, looks: [run("finding", "2026-12-01T08:00:00+00:00")], last_run: run("quiet", "2026-12-02T08:00:00+00:00") };
+    const { window, server } = boot({ watches: [found] });
+    const { agentWatch } = window.App;
+    const entry = window.document.getElementById("viewSwitchWatches");
+    const shows = async () => { await agentWatch.refreshQuota(); return [window.document.documentElement.classList.contains("has-watch-news"), entry.getAttribute("aria-description")]; };
+    expect(await shows()).toEqual([true, "A Watch found something"]);
+    agentWatch.news(server.watches, { looked: true });
+    expect(await shows()).toEqual([false, null]);
+    // A quiet run after it is no news, a newer finding is.
+    found.last_run = run("quiet", "2026-12-03T08:00:00+00:00");
+    expect(await shows()).toEqual([false, null]);
+    found.last_run = run("finding", "2026-12-04T08:00:00+00:00");
+    expect((await shows())[0]).toBe(true);
+    agentWatch.opened(CHAT);
+    await settle();
+    expect((await shows())[0]).toBe(false);
+  });
+
   it("keeps the reason of a refused start", async () => {
     const { render, card, text } = boot({ create: { status: 403, data: { error: "Runs this often need a higher plan.",
       code: "interval_not_allowed" } } });
@@ -340,5 +361,55 @@ describe("Agent Watch card", () => {
     await settle();
     render({ key: "run-2", proposal: null });
     expect(card()).toBeNull();
+  });
+});
+
+describe("A one-time task's card", () => {
+  const ONCE = { task: "Remind me to call the dentist.", goal: "", interval: "once", run_time: "09:20", run_date: "2099-02-03" };
+  const SLOTS = { active_count: 0, active_limit: 5 };
+  const running = { id: "w9", chat_id: CHAT, turn_id: "t0", task: TASK, status: "active", interval: "daily", next_run_at: "2026-11-04T07:00:00+00:00" };
+
+  it("is offered beside the chat's Watch and sends its day", async () => {
+    const { render, card, text, server, window } = boot({ watches: [running], active_count: 2, once: SLOTS });
+    render({ proposal: ONCE });
+    await settle();
+    expect(card().dataset.state).toBe("proposal");
+    expect(text(".agent-watch-title")).toBe("One-time task");
+    expect(text(".agent-watch-settings")).toBe("Tue, Feb 3, 2099 at 09:20");
+    expect(card().querySelector(".agent-watch-goal").hidden).toBe(true);
+    // The chat's Watch leaves no rhythm to choose.
+    card().querySelector(".agent-watch-change").click();
+    expect(card().querySelector(".wc-segments").hidden).toBe(true);
+    expect(text(".agent-watch-start")).toBe("Plan it");
+    card().querySelector(".agent-watch-start").click();
+    await settle();
+    expect(server.calls.find(call => call.method === "POST").body).toMatchObject({ interval: "once", run_date: "2099-02-03", run_time: "09:20" });
+    expect(text(".agent-watch-title")).toBe("Planned");
+    // The pill under the answer still means the chat's Watch.
+    expect(window.App.agentWatch.activeFor(CHAT).id).toBe("w9");
+  });
+
+  it("says its result, or why there is none", async () => {
+    const done = (ended, last) => ({ id: "w1", chat_id: CHAT, turn_id: "t1", task: ONCE.task, status: "done", interval: "once",
+      ended, last_run: { at: "2026-11-04T07:00:00+00:00", ...last } });
+    const first = boot({ watches: [done("ran", { outcome: "finding", summary: "Call them until noon." })], once: SLOTS });
+    first.render({ proposal: ONCE });
+    await settle();
+    expect(first.text(".agent-watch-title")).toBe("Done");
+    expect(first.text(".agent-watch-status")).toBe("Call them until noon.");
+    const second = boot({ watches: [done("missed", { outcome: "missed", summary: "" })], once: SLOTS });
+    second.render({ proposal: ONCE });
+    await settle();
+    expect(second.text(".agent-watch-title")).toBe("Did not run");
+    expect(second.text(".agent-watch-status")).toBe("It could not start at its time.");
+    expect(second.card().querySelector(".agent-watch-last").hidden).toBe(true);
+  });
+
+  it("says when as many are planned as the plan allows", async () => {
+    const { render, card, text } = boot({ once: { active_count: 5, active_limit: 5 } });
+    render({ proposal: ONCE });
+    await settle();
+    expect(card().dataset.state).toBe("full");
+    expect(text(".agent-watch-status")).toContain("one-time tasks");
   });
 });

@@ -14,6 +14,12 @@ sidebar loads the list with every page view and 100 long texts would not fit
 in it. A run reads it by the chat's project (routers/agent.py
 _project_instructions).
 
+A chat on the user's own computer has no bookmark at consens. Which project
+it stands in is kept beside the list, ``plan_chats``: the chat's id on that
+computer -> project id, and nothing else of the chat (no title, no computer).
+The id outlives a computer that is disconnected and connected again. The map
+goes with its project in the same write, and with the account like the list.
+
 A deleted project takes none of its chats along: its removal from the list
 comes first, then its chats lose their ``project_id`` (clear_bookmarks). A
 chat that still names a project the list does not hold is an ordinary chat
@@ -38,6 +44,11 @@ FIELD = "project_id"
 MAX_PROJECTS = 100
 MAX_NAME_CHARS = 80
 MAX_INSTRUCTIONS_CHARS = 8_000
+PLAN_FIELD = "plan_chats"
+# About 55 bytes each: the document stays far below Firestore's 1 MiB and
+# comes with every first page.
+MAX_PLAN_CHATS = 2_000
+PLAN_CHAT_RE = re.compile(r"[0-9a-f]{32}")
 # Bookmarks a project lists and its deletion clears: the bookmark cap, so
 # no chat of a project is ever left out.
 MAX_PROJECT_BOOKMARKS = persistence_guard.MAX_BOOKMARKS_PER_USER
@@ -54,6 +65,10 @@ class ProjectNotFound(LookupError):
 
 class ProjectLimitReached(RuntimeError):
     """The account has MAX_PROJECTS projects already."""
+
+
+class PlanChatLimitReached(RuntimeError):
+    """MAX_PLAN_CHATS chats of the user's computers stand in projects already."""
 
 
 def ref(db, uid: str):
@@ -104,9 +119,24 @@ def _entries(data) -> list[dict]:
     return projects[:MAX_PROJECTS]
 
 
-def list_projects(db, uid: str) -> list[dict]:
+def _plan_chats(data, projects) -> dict[str, str]:
+    raw = (data or {}).get(PLAN_FIELD)
+    known = {entry["id"] for entry in projects}
+    return {chat: project for chat, project in raw.items()
+            if isinstance(chat, str) and PLAN_CHAT_RE.fullmatch(chat) and project in known} if isinstance(raw, dict) else {}
+
+
+def overview(db, uid: str) -> tuple[list[dict], dict[str, str]]:
+    """The projects and where the chats of the user's computers stand in
+    them, in the one read both come from."""
     snapshot = ref(db, uid).get()
-    return _entries(snapshot.to_dict() if snapshot.exists else {})
+    data = snapshot.to_dict() if snapshot.exists else {}
+    projects = _entries(data)
+    return projects, _plan_chats(data, projects)
+
+
+def list_projects(db, uid: str) -> list[dict]:
+    return overview(db, uid)[0]
 
 
 def ids_in(db, uid: str, transaction) -> set[str]:
@@ -123,18 +153,39 @@ def _now() -> str:
 def _change(db, uid: str, change):
     """Runs ``change(projects, transaction) -> result`` on the account's list
     in one transaction fenced against the account's deletion, and stores the
-    list ``change`` leaves. ``change`` may write further documents."""
+    list ``change`` leaves, with the chats of the user's computers that stand
+    in a project of it. ``change`` may write further documents."""
+    return _change_all(db, uid, lambda projects, _, transaction: change(projects, transaction))
+
+
+def _change_all(db, uid: str, change):
+    from app.services import account_changes
     doc = ref(db, uid)
+    told = {}
 
     def operation(transaction):
         persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=transaction)
         snapshot = persistence_guard._get(doc, transaction)
-        projects = _entries(snapshot.to_dict() if snapshot.exists else {})
-        result = change(projects, transaction)
-        persistence_guard._set(transaction, doc, {"projects": projects, "updated_at": _now()})
+        data = snapshot.to_dict() if snapshot.exists else {}
+        projects, before = _entries(data), _entries(data)
+        plan_chats = _plan_chats(data, projects)
+        placed = dict(plan_chats)
+        result = change(projects, plan_chats, transaction)
+        # A project that is gone says it for its chats, too.
+        moved = {chat: plan_chats.get(chat) for chat in {**placed, **plan_chats} if placed.get(chat) != plan_chats.get(chat)}
+        kept = {entry["id"] for entry in projects}
+        plan_chats = {chat: project for chat, project in plan_chats.items() if project in kept}
+        persistence_guard._set(transaction, doc, {"projects": projects, "updated_at": _now(),
+                                                  **({PLAN_FIELD: plan_chats} if plan_chats else {})})
+        told.update(projects=projects if projects != before else None, moved=moved)
         return result
 
-    return persistence_guard._run_transaction(db, operation)
+    result = persistence_guard._run_transaction(db, operation)
+    if told["projects"] is not None:
+        account_changes.changes.projects_changed(uid, told["projects"])
+    for chat, project_id in told["moved"].items():
+        account_changes.changes.place_changed(uid, chat, project_id)
+    return result
 
 
 def create(db, uid: str, name: str) -> dict:
@@ -171,6 +222,26 @@ def _entry(projects, project_id):
         if entry["id"] == project_id:
             return entry
     raise ProjectNotFound("Project not found")
+
+
+def valid_plan_chat(value) -> bool:
+    return isinstance(value, str) and bool(PLAN_CHAT_RE.fullmatch(value))
+
+
+def move_plan_chats(db, uid: str, chats: list[str], project_id: str | None) -> None:
+    """Puts chats of the user's computers into a project, or (``None``) back
+    among the others. Whether a computer still has them is not known here."""
+    def change(projects, plan_chats, _):
+        if project_id is None:
+            for chat in chats:
+                plan_chats.pop(chat, None)
+            return
+        _entry(projects, project_id)
+        plan_chats.update(dict.fromkeys(chats, project_id))
+        if len(plan_chats) > MAX_PLAN_CHATS:
+            raise PlanChatLimitReached("Plan chat limit reached.")
+
+    _change_all(db, uid, change)
 
 
 def load_instructions(db, uid: str, project_id: str) -> str:

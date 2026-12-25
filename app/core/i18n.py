@@ -51,6 +51,7 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Iterable
@@ -1082,6 +1083,26 @@ _CONTENT_WORD = re.compile(r"[^\W\d_]+")
 # Enough of them to tell, and that many times more than of the other language.
 CONTENT_LANGUAGE_MIN_HITS = 5
 CONTENT_LANGUAGE_MARGIN = 3
+
+
+_MONTHS = {
+    "de": ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober",
+           "November", "Dezember"),
+    "en": ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+           "November", "December"),
+}
+
+
+def long_date(iso: str | None, language: str | None) -> str:
+    """The day of an ISO time as a page writes it: "December 23, 2026",
+    "23. Dezember 2026"."""
+    try:
+        day = date.fromisoformat(str(iso or "")[:10])
+    except ValueError:
+        return ""
+    if language == "de":
+        return f"{day.day}. {_MONTHS['de'][day.month - 1]} {day.year}"
+    return f"{_MONTHS['en'][day.month - 1]} {day.day}, {day.year}"
 
 
 def content_language(text: str) -> str | None:

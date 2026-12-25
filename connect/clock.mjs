@@ -1,0 +1,147 @@
+/**
+ * Wake-up times that outlive sleep and a restart. Whoever needs one names a
+ * `kind` and hears of its alarms:
+ *
+ *   clock.on("kind", { ring({ id, at, late, data }), missed({ id, at, late, data }), turned() })
+ *   clock.set({ id, kind, at, grace, data })     at and grace in ms; the same id replaces
+ *   clock.drop(id)    clock.get(id)    clock.of(kind)
+ *
+ * An alarm rings once or is missed once, never both: it leaves the file before
+ * anybody hears of it, so a program that dies meanwhile does not do its work
+ * twice. What is more than `grace` late, because the computer slept or was off,
+ * is missed and not made up for. `turned` says that the clock was set back or
+ * the time zone is another one, so times worked out from them count no more.
+ *
+ * Register with `on` before `start()`. An alarm whose kind nobody knows stays
+ * until it is long over.
+ */
+import { forgetIn, readJson, writeJson } from "./paths.mjs";
+
+/** A timer stands still while the computer sleeps, so the time is looked at this often. */
+const LOOK = 30_000;
+/** As late as anything may be unless it says otherwise. */
+export const GRACE = 2 * 3600_000;
+const BACK = 60_000;
+const UNKNOWN_FOR = 30 * 86_400_000;
+const named = (id) => typeof id === "string" && /^[\w:.-]{1,120}$/.test(id);
+
+/** The computer's time zone as it is now. Node keeps the one it began with until the variable is touched. */
+export function zoneNow(env = process.env) {
+  if (!env.TZ) delete env.TZ;
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+export class Clock {
+  constructor({ file, now = Date.now, zone = zoneNow, look = LOOK, log = () => {} }) {
+    Object.assign(this, { file, now, zone, look, log, kinds: new Map(), alarms: new Map(), running: false });
+    // Whoever set an alarm knows what it was for and sets it again.
+    const known = readJson(file, null, { damaged: null });
+    this.known = typeof known?.zone === "string" ? known.zone : "";
+    for (const alarm of Array.isArray(known?.alarms) ? known.alarms : []) {
+      if (named(alarm?.id) && typeof alarm.kind === "string" && Number.isFinite(alarm.at)) this.alarms.set(alarm.id, alarm);
+    }
+  }
+
+  on(kind, { ring, missed = () => {}, turned = () => {} }) {
+    this.kinds.set(kind, { ring, missed, turned });
+  }
+
+  /** Throws when it cannot be written down: an alarm a restart forgets is none. */
+  set({ id, kind, at, grace = GRACE, data = null }) {
+    if (!named(id) || !kind || !Number.isFinite(at) || !Number.isFinite(grace) || grace < 0) throw Object.assign(new Error("alarm"), { code: "bad_alarm" });
+    const before = this.alarms.get(id);
+    this.alarms.set(id, { id, kind, at, grace, data });
+    try {
+      this.save(writeJson);
+    } catch (error) {
+      if (before) this.alarms.set(id, before);
+      else this.alarms.delete(id);
+      throw error;
+    }
+    this.plan();
+  }
+
+  drop(id) {
+    if (!this.alarms.delete(id)) return;
+    try {
+      this.save(forgetIn);
+    } catch (error) {
+      this.log("clock_failed", { error: error.code || error.name });
+    }
+    this.plan();
+  }
+
+  get(id) {
+    return this.alarms.get(id) || null;
+  }
+
+  of(kind) {
+    return [...this.alarms.values()].filter((alarm) => alarm.kind === kind).sort((a, b) => a.at - b.at);
+  }
+
+  save(write) {
+    write(this.file, { zone: this.seen?.zone || this.known, alarms: [...this.alarms.values()] });
+  }
+
+  start() {
+    this.running = true;
+    // Another time zone than when this was last written down is news as well.
+    this.seen = { at: this.now(), zone: this.known || this.zone() };
+    this.check();
+  }
+
+  stop() {
+    this.running = false;
+    clearTimeout(this.timer);
+  }
+
+  /** `least`: not before that many ms, for what could not be done just now. */
+  plan(least = 0) {
+    clearTimeout(this.timer);
+    if (!this.running) return;
+    const waiting = [...this.alarms.values()].filter(({ kind }) => this.kinds.has(kind)).map(({ at }) => at - this.now());
+    // With nothing to wait for it still has to hear of another time zone.
+    this.timer = setTimeout(() => this.check(), Math.max(least, Math.min(this.look, ...waiting), 0));
+    this.timer.unref?.();
+  }
+
+  check() {
+    if (!this.running) return;
+    const now = this.now();
+    const zone = this.zone();
+    const turned = now < this.seen.at - BACK || zone !== this.seen.zone;
+    this.seen = { at: now, zone };
+    // First, or something would ring at a time that counts no more.
+    if (turned) for (const [kind, heard] of this.kinds) this.tell(kind, () => heard.turned());
+    let stuck = false;
+    for (const alarm of [...this.alarms.values()].filter(({ at }) => at <= now).sort((a, b) => a.at - b.at)) {
+      const { id, kind, at, grace, data } = alarm;
+      const heard = this.kinds.get(kind);
+      const late = now - at;
+      // The one before may have dropped it or moved it.
+      if (this.alarms.get(id) !== alarm || (!heard && late < UNKNOWN_FOR)) continue;
+      this.alarms.delete(id);
+      try {
+        this.save(forgetIn);
+      } catch (error) {
+        // Still in the file, it would ring again after a restart. So it waits, and is missed if this lasts.
+        this.alarms.set(id, alarm);
+        stuck = true;
+        this.log("clock_failed", { error: error.code || error.name });
+        continue;
+      }
+      if (heard) this.tell(kind, () => (late > grace ? heard.missed : heard.ring)({ id, at, late, data }));
+    }
+    this.plan(stuck ? this.look : 0);
+  }
+
+  /** What goes wrong in one of them is no reason for the others not to ring. */
+  tell(kind, call) {
+    const failed = (error) => this.log("alarm_failed", { kind, error: error?.code || error?.name });
+    try {
+      Promise.resolve(call()).catch(failed);
+    } catch (error) {
+      failed(error);
+    }
+  }
+}

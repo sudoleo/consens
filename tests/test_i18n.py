@@ -700,3 +700,10 @@ def test_what_a_failed_model_says_in_the_chat_has_german():
         for text in texts:
             german = i18n.t(f"{text} {end}", "de")
             assert not re.search(r"\b(The|It|No complete|marks|answers)\b", german), german
+
+
+@pytest.mark.parametrize("iso, language, words", [
+    ("2026-12-03T09:30:00+00:00", "en", "December 3, 2026"), ("2026-12-03T09:30:00+00:00", "de", "3. Dezember 2026"),
+    ("2026-03-23", "de", "23. März 2026"), ("", "de", ""), ("soon", "en", "")])
+def test_a_page_writes_a_day_out(iso, language, words):
+    assert i18n.long_date(iso, language) == words

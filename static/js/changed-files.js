@@ -5,6 +5,7 @@
 //   draw(anchor, view)   under `anchor`, the answer's text; null takes it away
 //   view: {key (also where comments on its lines belong, line-notes.js), files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?, ends?,
 //          replaced? (what somebody else had changed there is gone), own? (the whole version before can be had)}], more, partial?,
+//          quiet? (the files are not what was asked for: one line that opens the list),
 //          there(file) -> whether the answer itself shows this file (optional),
 //          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut}, or of null when
 //          there is no such view anymore: the file stays as its name,
@@ -181,9 +182,22 @@
       state.whole ||= state.view.files.some(file => state.stays[file.path]);
       state.signature = signatureOf(state.view);
       fill(state.box, state.view, state);
+      tell(state);
       if (held) (state.box.querySelector(`[data-focus="${key}"]`) || state.box.querySelector("button"))?.focus({ preventScroll: true });
     });
     return button;
+  }
+
+  // The note ends the list, which may go on behind the field or below the
+  // edge. Then it is said above the field as well, and nothing has to move.
+  function tell(state) {
+    const note = state.box.querySelector(".changed-files-said");
+    if (!note) return;
+    const field = document.querySelector(".input-section")?.getBoundingClientRect(), seen = window.visualViewport;
+    const edge = Math.min(seen ? seen.offsetTop + seen.height : window.innerHeight, field?.height ? field.top : Infinity) - (App.nativeChat?.aboveField?.() || 0);
+    if (note.getBoundingClientRect().bottom <= edge) return;
+    note.removeAttribute("role"); // read out once
+    App.toast({ message: state.said, key: "changed-files" });
   }
 
   function words(text, more = "") {
@@ -203,6 +217,19 @@
     title.id = `changed-files-${++ids}`;
     box.setAttribute("aria-labelledby", title.id);
     head.append(title);
+    if (view.quiet) {
+      const toggle = el("button", "changed-files-quiet", title.textContent);
+      toggle.type = "button";
+      toggle.append(App.fileDiff.mark("more", "changed-files-more"));
+      toggle.setAttribute("aria-expanded", String(Boolean(state.shown)));
+      toggle.addEventListener("click", () => {
+        state.shown = !state.shown;
+        fill(box, view, state);
+        box.querySelector(".changed-files-quiet").focus({ preventScroll: true });
+      });
+      title.replaceChildren(toggle);
+      if (!state.shown) { box.replaceChildren(head); return; }
+    }
     const sum = name => files.reduce((all, file) => all + file[name], 0);
     if (!view.more) head.append(App.fileDiff.stat({ added: sum("added"), removed: sum("removed") }));
     const all = turnAll(view, state);
@@ -233,14 +260,14 @@
     if (view.more) rest.push(given(el("p", "changed-files-note", view.more === 1 ? t("One more file was changed.") : t("{count} more files were changed.", { count: view.more }))));
     if (view.partial) rest.push(given(el("p", "changed-files-note", t(PARTIAL))));
     if (state.said) {
-      const said = given(el("p", "changed-files-note", state.said));
+      const said = given(el("p", "changed-files-note changed-files-said", state.said));
       said.setAttribute("role", "status");
       rest.push(said);
     }
     box.replaceChildren(head, list, ...rest);
   }
 
-  const signatureOf = view => JSON.stringify([view.files, view.more, view.partial]);
+  const signatureOf = view => JSON.stringify([view.files, view.more, view.partial, view.quiet]);
 
   function draw(anchor, view) {
     const old = anchor?._changedFiles;

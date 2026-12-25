@@ -8,6 +8,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import anyio
 import pytest
@@ -206,6 +207,44 @@ def test_a_generated_bookmark_title_survives_later_saves_inside_the_transaction(
     assert named["title"] == "Topic"
     assert later["title"] == "Topic"
     assert later["responses"] == {"OpenAI": "A"}
+
+
+def test_a_quote_with_a_long_gap_is_looked_up_at_once():
+    started = time.perf_counter()
+    miss = consensus_engine._quote_miss("a" + " " * 40_000 + "b", ["another answer"])
+    assert miss["reason"] == "reworded" or miss["reason"] == "not_found"
+    assert time.perf_counter() - started < 1
+    assert consensus_engine._normalize_needle("…  Water boils ...") == consensus_engine._normalize_needle("Water boils")
+
+
+def test_saving_a_bookmark_asks_the_database_once_inside_its_transaction():
+    db = Database()
+    asked = []
+
+    class Batched(Transaction):
+        def get_all(self, refs):
+            asked.append([ref.path[0] for ref in refs])
+            return [SimpleNamespace(reference=ref, exists=snapshot.exists, to_dict=snapshot.to_dict)
+                    for ref in refs for snapshot in [ref.get()]]
+
+    db.run_transaction = lambda operation: operation(Batched())
+    ref = db.collection("users").document("u1").collection("bookmarks").document("b1")
+    chat = db.collection("chats").document("c1")
+    chat.set({"status": "active"})
+    seen = []
+    save = lambda: persistence_guard.write_bookmark(  # noqa: E731
+        uid="u1", doc_ref=ref, db=db, patch={"query": "Q"}, guarded_ref=chat,
+        transaction_guard=lambda _tx, snapshot: seen.append(snapshot.to_dict()))
+    save()
+    # The first save of an account counts what it has, then asks again.
+    assert len(asked) == 2
+    asked.clear()
+    save()
+    assert asked == [[persistence_guard.ACCOUNT_DELETION_JOBS_COLLECTION, "users",
+                      persistence_guard.USAGE_COLLECTION, "chats"]]
+    assert seen[-1] == {"status": "active"}
+    usage = next(data for path, data in db.data.items() if path[0] == persistence_guard.USAGE_COLLECTION)
+    assert usage["bookmark_count"] == 1
 
 
 def test_persistence_transactions_have_a_contention_retry_budget(monkeypatch):

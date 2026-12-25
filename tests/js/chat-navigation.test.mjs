@@ -518,12 +518,14 @@ describe("a chat settled from its row", () => {
     let answer;
     const { window, document, registry } = ctx;
     const from = FIREBASE.indexOf("const settlingBookmarks"), to = FIREBASE.indexOf("// The archive's Unarchive", from);
+    const offList = FIREBASE.indexOf("function takeBookmarksOffList(");
     window.bookmarksData = [{ id: "a" }];
     window.matchMedia = () => ({ matches: false });
     let notice;
     ctx.App.toast = said => { notice = said; };
     const settleBookmarks = Function("window", "document", "auth", "bookmarkRunExecuting", "activeBookmarkId", "collapseBookmarkRow", "leaveDeletedChat",
-      "sendArchived", "trackAppEvent", "addListRows", `${FIREBASE.slice(from, to)} return settleBookmarks;`)(
+      "sendArchived", "trackAppEvent", "addListRows", `${FIREBASE.slice(offList, FIREBASE.indexOf("const listTime", offList))}
+      ${FIREBASE.slice(from, to)} return settleBookmarks;`)(
       window, document, window.auth, () => false, () => registry.getSelectedConversationIdentity()?.bookmarkId, () => {}, ctx.leaveDeletedChat,
       () => new Promise(resolve => { answer = failed => resolve({ failed: new Set(failed), missing: new Set() }); }), () => {}, () => {});
     const settling = settleBookmarks(["a"]);

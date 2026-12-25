@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from playwright.sync_api import expect
 from test_touch_targets import HIT_AREA
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    CHATS, DARK, DESKTOP, MAC, MENU, OPUS, PHONE, SOL, VIEWS, Computer, _iso, _json, ask, chat_row, device, frame, open_app, open_models,
+    CHATS, DARK, DESKTOP, MAC, MENU, OPUS, PHONE, SOL, provider, VIEWS, Computer, _iso, _json, ask, chat_row, device, frame, open_app, open_models,
     phase4_server, pick, settled, shot, suffix, turn)
 
 WEBSITE, BUDGET, WEATHER = "a00000000001", "a00000000002", "a00000000003"
@@ -111,7 +111,7 @@ class Station(Computer):
         online = next((item["online"] for item in self.devices if item["id"] == request.url.split("/connect/d/", 1)[1].split("/")[0]), False)
         body = json.loads(request.post_data) if request.post_data and method in ("POST", "PATCH") else {}
         line = f"{method} {path}"
-        if not online or not re.search(r"^/access|/access$|/hold$|/changes/|/notes$|^/chats$", path):
+        if not online or not re.search(r"^/access|/access$|/hold$|/changes/|/notes$|^/chats$|/install$", path):
             return super().reach(route)
         self.calls.append((method, path))
         if line in self.refuse:
@@ -124,6 +124,12 @@ class Station(Computer):
             self.asking = body["what"]
             self.asked += [body["tool"]] if "tool" in body else []
             return _json(route, {"asking": self.asking, **({"command": self.command} if self.command else {})}, 202)
+        if path.endswith("/install"):
+            refused = self.check(line, body)
+            if refused:
+                return _json(route, {"error": "x", **refused}, refused["status"])
+            self.devices[0]["providers"]["claude"] = provider("claude", "installing")
+            return _json(route, {}, 202)
         if path == "/access/devices":
             self.spki, self.name, self.known = body["spki"], body["name"], "waiting"
             refused = self.check(line, body)
@@ -218,7 +224,7 @@ def test_where_a_chat_works_has_its_own_button(browser, phase4_server, view):
         rows = menu.locator(".place-row")
         # A phone cannot show the window for a new folder, so it offers none.
         expect(rows).to_have_count(5 if phone else 6)
-        expect(menu.locator('[aria-checked="true"]')).to_have_text(re.compile("Ganzer Computer"))
+        expect(menu.locator('[aria-current="true"]')).to_have_text(re.compile("Ganzer Computer"))
         picture(page, "1-ort", view)
         menu.locator(f'[data-key="folder:{WEBSITE}"]').click()
         expect(menu).to_have_count(0)
@@ -516,7 +522,7 @@ def test_a_browser_is_asked_early_and_once_so_that_nobody_is_stuck_away_from_hom
     context, page, station = start(browser, phase4_server, view, station)
     try:
         hint = page.locator("#agentComposerNotice")
-        expect(hint).to_contain_text("Auch von unterwegs zustimmen:")
+        expect(hint).to_contain_text("Vom Handy aus Schritte freigeben:" if view[0] < 700 else "Von hier aus Schritte freigeben:")
         assert fits(page)
         words, press = hint.locator("#agentComposerMessage").bounding_box(), hint.get_by_role("button").bounding_box()
         assert press["y"] < words["y"] + words["height"], "one line, also on a phone"
@@ -640,7 +646,7 @@ def test_more_is_given_at_the_computer_alone(browser, phase4_server, view):
         assert fits(page)
         shot(page, f"5-warten-{view[0]}")
         station.most, station.asking = "all", ""
-        expect(menu.locator('[data-key="all"]')).to_have_attribute("aria-checked", "true", timeout=6000)
+        expect(menu.locator('[data-key="all"]')).to_have_attribute("aria-current", "true", timeout=6000)
         station.refuse["POST /access/ask"] = (409, {"code": "declined"})
         if view is DESKTOP:
             menu.locator('[data-key="choose"]').click()
@@ -1195,5 +1201,57 @@ def test_own_skills_and_tools(browser, phase4_server, view):
         expect(page.get_by_role("button", name="Einschalten: briefe")).to_be_visible()
         expect(row).to_contain_text("1 an")
         assert fits(page)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_claude_code_can_be_put_there_from_here(browser, phase4_server, view):
+    """Only after a click, only by an allowed browser. Signing in stays with the person at the computer."""
+    away = {**device(claude=provider("claude", "absent")), "access": 1, "installs": 1}
+    station = Station(away, chats=CHATS, known="")
+    context, page, station = start(browser, phase4_server, view, station, model=SOL)
+    claude = lambda **now: station.devices[0]["providers"].update(claude=provider("claude", **now))  # noqa: E731
+    dialog, press = page.locator("#connectDialog"), page.locator("#connectDialog").get_by_role("button", name="Installieren")
+    try:
+        page.evaluate("id => { App.connectSetup.open({ device: id }); }", MAC)
+        expect(dialog).to_contain_text("Claude Code kommt direkt von Anthropic")
+        picture(page, "30-claude-fehlt", view)
+        assert not [call for call in station.calls if call[1].endswith("/install")], "nothing before the click"
+        press.click()
+        expect(page.locator("#approveDialog .approve-code")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
+        station.known = "allowed"
+        expect(dialog).to_contain_text("Wird eingerichtet", timeout=8000)
+        assert "POST /providers/claude/install" in station.signed
+        if view[0] < 700:
+            notice, main = page.locator(".toast.is-shown").bounding_box(), dialog.locator("[data-main]").last.bounding_box()
+            assert notice["y"] + notice["height"] <= main["y"], "a notice never lies on the main button"
+        picture(page, "31-claude-kommt", view)
+        claude(state="absent", detail="provider_busy")
+        page.evaluate("Date.now = (now => () => now() + 60000)(Date.now)")
+        expect(dialog).to_contain_text("Anthropic ist gerade nicht erreichbar", timeout=8000)
+        expect(dialog.get_by_role("link", name="So geht’s")).to_have_attribute("href", re.compile("^https://code\\.claude\\.com/docs/"))
+        picture(page, "32-claude-klappt-nicht", view)
+        press.click()
+        expect(dialog).to_contain_text("Wird eingerichtet")
+        claude(state="signed_out", detail="signed_out")
+        expect(dialog.locator(".connect-claude-signin code")).to_have_text("~/.local/bin/claude", timeout=8000)
+        picture(page, "33-claude-anmelden", view)
+        claude()
+        expect(dialog).to_contain_text("Alles bereit", timeout=8000)
+        expect(dialog.locator(".connect-claude-signin")).to_have_count(0)
+        assert fits(page)
+    finally:
+        context.close()
+
+
+def test_a_program_that_cannot_install_shows_the_way_instead(browser, phase4_server):
+    station = Station({**device(claude=provider("claude", "absent")), "access": 1}, chats=CHATS)
+    context, page, station = start(browser, phase4_server, station=station, model=SOL)
+    dialog = page.locator("#connectDialog")
+    try:
+        page.evaluate("id => { App.connectSetup.open({ device: id }); }", MAC)
+        expect(dialog.get_by_role("link", name="Claude: So geht’s")).to_be_visible()
+        expect(dialog.get_by_role("button", name="Installieren")).to_have_count(0)
     finally:
         context.close()

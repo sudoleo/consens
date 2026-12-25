@@ -16,6 +16,7 @@ function boot() {
       window.App = {
         userSettings: { set: (name, value) => calls.settings.push([name, value]) },
         userMemory: { enableAgentMemory: source => calls.memory.push(source) },
+        agentMemory: { dismissNudge: () => calls.memory.push("answered") },
         trackAppEvent: (name, fields) => calls.events.push([name, fields]),
       };
     },
@@ -157,7 +158,8 @@ describe("apply", () => {
     const { App, calls } = boot();
     App.firstRun.apply({ view: "doubts", memory: false });
     expect(calls.settings).toEqual([]);
-    expect(calls.memory).toEqual([]);
+    // Off is an answer too: the hint under a later answer does not ask again.
+    expect(calls.memory.splice(0)).toEqual(["answered"]);
     calls.settings.length = 0;
     App.firstRun.apply({ view: "answer", memory: true });
     expect(calls.settings).toEqual([["consensus_highlights", "critical"]]);

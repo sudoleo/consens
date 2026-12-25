@@ -121,9 +121,7 @@ def test_what_runs_and_what_waits_stands_above_the_dates(browser, phase4_server,
         expect(listed.locator('[data-state="failed"] .tasks-words')).to_contain_text("aufgebraucht")
         expect(listed.locator("#tasksPageLeft")).to_have_text(re.compile(r"Claude 39.% übrig · ChatGPT 39.% übrig"))
         assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
-        # The hint of the Watches gives way: one point at the menu button.
         toggle = page.locator("#toggleSidebarButton")
-        page.evaluate("() => document.body.classList.add('has-watch-hint')")
         assert toggle.get_attribute("data-news") == "you"
         assert toggle.evaluate("el => getComputedStyle(el, '::after').content") == "none"
         shot(page, f"aufgaben-{suffix(view)}")
@@ -240,6 +238,17 @@ def test_the_page_opens_by_its_address(browser, phase4_server):
         page.locator("#newRunButton").click()
         expect(page.locator("#questionInput")).to_be_visible()
         assert page.evaluate("() => location.pathname") == "/app"
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("missing, words", [(None, "Was Claude und ChatGPT auf deinem Computer erledigen"), ("chatgpt", "Was Claude auf deinem Computer erledigt"), ("claude", "Was ChatGPT auf deinem Computer erledigt")])
+def test_an_empty_page_names_only_the_plans_that_are_connected(browser, phase4_server, missing, words):
+    computer = device()
+    computer["providers"].pop(missing, None)
+    context, page = tasks_app(browser, phase4_server, tasks=[], computer=Computer(computer, saved=SAVED), path="/app/tasks")
+    try:
+        expect(page.locator("#tasksPageEmpty")).to_contain_text(words)
     finally:
         context.close()
 

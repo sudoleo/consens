@@ -173,7 +173,7 @@ ihrer Dateien (`Info.plist`, `Contents.json`) wählen keine Web-Tests, und
 
 Das Programm für eigene Abos (`connect/`) prüft `npm run test:connect` (`node
 --test`, rund 45 s): `check changed` startet es ganz bei Änderungen an `connect/`,
-`static/connect/`, `tests/connect/` oder `scripts/build_connect.mjs`, die CI im Job
+`static/connect/`, `tests/connect/`, `scripts/build_connect.mjs` oder dem, was daraus für den Arbeitsplatz entsteht, die CI im Job
 `connect` immer. Die Dateien laufen nebeneinander, die längste bestimmt die Dauer: eine, die
 weit über die anderen hinauswächst, wird geteilt (`browser*.test.mjs`).
 `tests/connect/no_fsync.mjs` schaltet `fsync` ab, das nur gegen einen Stromausfall schützt und
@@ -182,7 +182,7 @@ und richtet keinen Dienst ein. Schlägt der erste Test fehl, hilft `npm run
 build:connect`. Unter Windows entfallen die Tests, die eine Shell brauchen.
 
 **Störläufe von Hand.** Zwei Generatoren würfeln aus einem Startwert eine wiederholbare Folge
-aus Nachrichten, zweiten Tabs, Nachträgen, Stopps, gekappten Leitungen, vollen Platten,
+aus Nachrichten, langen Antworten mit Plan und Helfern, zweiten Tabs, Nachträgen, Stopps, gekappten Leitungen, vollen Platten,
 Uhrsprüngen, Datenbankausfällen und harten Enden und prüfen danach feste Aussagen: nichts
 verloren oder doppelt, jeder Lauf endet, Seite und Speicher zeigen dasselbe, nichts bleibt
 übrig. Wenige Startwerte laufen in den Suiten mit. Nach Änderungen an Leitung, Speicher oder
@@ -305,8 +305,8 @@ Der volle Lauf brauchte dort 17 min (Backend 13:12 min, Frontend 3:52 min, `buil
 `.\dev.ps1 update` setzt `git config core.hooksPath .githooks`; die Einstellung
 gilt für den Checkout und alle seine Worktrees. Danach führt git vor jedem
 Commit `scripts/pre_commit.py` aus (über `.githooks/pre-commit` mit der venv).
-Das Skript startet die zwei CI-Prüfungen, die `main` am häufigsten rot machen,
-und zwar nur, wenn gestagte Dateien sie betreffen, beide gleichzeitig (je etwa
+Das Skript startet CI-Prüfungen, die `main` sonst rot machen,
+und zwar nur, wenn gestagte Dateien sie betreffen, alle gleichzeitig (höchstens
 20 s):
 
 - `node scripts/build_frontend.mjs --check` bei `static/`, den Build-Skripten,
@@ -314,8 +314,11 @@ und zwar nur, wenn gestagte Dateien sie betreffen, beide gleichzeitig (je etwa
   `static/dist` mit stagen.
 - `scripts/i18n.py check` bei `templates/`, `static/`, `app/` oder `main.py`.
   Behebung: `scripts/i18n.py missing` zeigt die Lücken.
+- `node scripts/build_workspace.mjs --check` bei `connect/` und
+  `app/services/workspace_vm/changes/`. Behebung: denselben Befehl ohne `--check`,
+  `bundle.mjs` mit stagen.
 
-Beide lesen das Arbeitsverzeichnis, nicht den Commit. Haben Dateien, die eine
+Sie lesen das Arbeitsverzeichnis, nicht den Commit. Haben Dateien, die eine
 Prüfung liest, ungestagte Änderungen (etwa eine andere Session im selben
 Checkout), warnt ein Fehlschlag nur und blockiert nicht. Ohne `node_modules`
 oder venv entfällt die jeweilige Prüfung mit Hinweis; die CI prüft weiterhin.
@@ -340,7 +343,8 @@ Tests mit dem Marker `tempo` messen Zeit und laufen danach allein.
 
 Die Browser-Prozesse teilen sich einen Firestore-Emulator, aber keine Daten:
 `tests/e2e_worker.py` gibt jedem ein eigenes Demo-Projekt
-(`demo-consensio-e2e-w<N>`) und verschiebt jeden festen Port um 100 je Prozess.
+(`demo-consensio-e2e-w<N>`) und verschiebt jeden festen Port in den Bereich ab 9100, um 100 je Prozess;
+81xx bis 89xx bleiben für weitere Läufe daneben frei.
 Neue Fixtures nehmen Projekt und Port von dort. Die ganze Browser-Suite dauert
 so auf dem Mac rund 11 min.
 
@@ -834,6 +838,13 @@ der CI mit.
 wechselt zwischen ihnen. Der Agent von consens läuft ganz, nur sein Anbieter ist ersetzt
 (`tests/e2e/chat_seam_server.py`); auf dem Computer antwortet `tests/connect/fake_driver.mjs`.
 
+### Ein Konto auf zwei Geräten
+
+`tests/e2e/test_two_devices_real.py` öffnet dasselbe Konto in zwei Browsern und prüft,
+dass der eine ohne Neuladen zeigt, was am anderen geschieht, und dass eine Mitteilung
+genau einmal kommt. `tests/e2e/two_devices_server.py` zählt dabei die Lesezugriffe auf
+Firestore; `READS …` in der Ausgabe nennt sie je Schritt.
+
 ### Eigene Abos: Prüfer
 
 `tests/e2e/test_connect_checks_real.py` geht den Weg eines gewählten Prüfers bis zur
@@ -1031,3 +1042,15 @@ des Haupt-Checkouts sogar aus `.claude/worktrees/…` heraus. Nötige Werte, etw
 
 Für manuelle Frontend-QA bleibt [`smoke-checklist.md`](smoke-checklist.md)
 verbindlich.
+
+## Lange Agent-Läufe
+
+`tests/agent_marathon.py` spielt einen Lauf im Arbeitsplatz mit Zufall aus
+einer Startzahl: viele Schritte, große Ausgaben, falsche Aufrufe, abreißende
+Streams, Nachrichten des Nutzers, Zusammenfassungen. `test_agent_marathon.py`
+prüft zwei kurze davon, auch mit einem Server, der mittendrin stirbt. Mehr
+und länger, mit den gemessenen Werten:
+
+```bash
+AGENT_MARATHON=10-20 AGENT_MARATHON_STEPS=190 venv/bin/python -m pytest -q -s tests/test_agent_marathon.py
+```

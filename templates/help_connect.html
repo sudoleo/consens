@@ -149,10 +149,10 @@
           {%- if plans == "both" %}
           <h3>Sign in to your plan</h3>
           <p>For ChatGPT, click the button. You sign in directly with OpenAI. The first time, your computer downloads about 150 MB more for this.</p>
-          <p>For Claude, install <a href="https://code.claude.com/docs/en/setup" rel="noopener">Claude Code</a> on your computer and sign in there with Anthropic. consens notices this by itself.</p>
+          <p>For Claude, click “Install” if Claude Code isn’t on your computer yet, or <a href="https://code.claude.com/docs/en/setup" rel="noopener">install it yourself</a>. Then sign in there with Anthropic. consens notices this by itself.</p>
           {%- elif plans == "claude" %}
           <h3>Sign in to Claude Code</h3>
-          <p>Install <a href="https://code.claude.com/docs/en/setup" rel="noopener">Claude Code</a> on your computer and sign in there with Anthropic. consens notices this by itself.</p>
+          <p>Click “Install” if Claude Code isn’t on your computer yet, or <a href="https://code.claude.com/docs/en/setup" rel="noopener">install it yourself</a>. Then sign in there with Anthropic. consens notices this by itself.</p>
           {%- else %}
           <h3>Sign in to ChatGPT</h3>
           <p>You sign in directly with OpenAI. The first time, your computer downloads about 150 MB more for this.</p>
@@ -219,7 +219,7 @@
         </details>
         <details>
           <summary>Usage limit reached</summary>
-          <p id="limit_reached">{% if plans == "both" %}Your plan is used up for now. The message says when it’s full again. Until then you can go on with your other plan, if it is ready on the same computer, or ask a consens model.{% elif plans == "claude" %}Your Claude plan is used up for now. The message says when it’s full again. Until then you can ask a consens model.{% else %}Your ChatGPT plan is used up for now. The message says when it’s full again. Until then you can ask a consens model.{% endif %}</p>
+          <p id="limit_reached">{% if plans == "both" %}Your plan is used up for now. The message says when it’s full again. With one click the chat continues once at that time, if your computer is on. Until then you can go on with your other plan, if it is ready on the same computer, or ask a consens model.{% elif plans == "claude" %}Your Claude plan is used up for now. The message says when it’s full again. With one click the chat continues once at that time, if your computer is on. Until then you can ask a consens model.{% else %}Your ChatGPT plan is used up for now. The message says when it’s full again. With one click the chat continues once at that time, if your computer is on. Until then you can ask a consens model.{% endif %}</p>
         </details>
         <details>
           <summary>The answer was interrupted</summary>
@@ -260,7 +260,7 @@
             </details>
             <details>
               <summary>This model isn’t available in your plan</summary>
-              <p id="model_unavailable">Pick another one in the model menu.</p>
+              <p id="model_unavailable">{% if plans == "chatgpt" %}<span id="program_outdated"></span>{% endif %}Pick another one in the model menu.</p>
             </details>
             <details>
               {% if plans == "both" %}<summary>This message is too large for Claude or ChatGPT</summary>{% elif plans == "claude" %}<summary>This message is too large for Claude</summary>{% else %}<summary>This message is too large for ChatGPT</summary>{% endif %}
@@ -269,11 +269,11 @@
             {%- if plans != "chatgpt" %}
             <details>
               <summary>Claude Code is missing</summary>
-              <p id="claude_missing">Install <a href="https://code.claude.com/docs/en/setup" rel="noopener">Claude Code</a> on the connected computer and sign in there. consens notices this by itself.</p>
+              <p id="claude_missing">Go to Settings › Connections, click “Set up” next to Claude and then “Install”. Or <a href="https://code.claude.com/docs/en/setup" rel="noopener">install Claude Code yourself</a> on the connected computer. Then sign in there with Anthropic. consens notices this by itself.</p>
             </details>
             <details>
               <summary>Claude Code is out of date</summary>
-              <p id="claude_outdated">Open a terminal on the connected computer and run <code>claude update</code>.</p>
+              <p id="claude_outdated"><span id="program_outdated"></span>Open a terminal on the connected computer and run <code>claude update</code>.</p>
             </details>
             {%- endif %}
             <details>
@@ -299,6 +299,14 @@
             <details>
               <summary>The answer couldn’t start</summary>
               <p id="sandbox_unavailable">consens couldn’t make sure that the AI stays within this chat’s access, so nothing was run. Ask a consens model instead.</p>
+            </details>
+            <details>
+              {% if plans == "both" %}<summary>Claude or ChatGPT declined to go on</summary>{% elif plans == "claude" %}<summary>Claude declined to go on</summary>{% else %}<summary>ChatGPT declined to go on</summary>{% endif %}
+              <p id="declined">The safeguards of the provider stopped the answer. They are sometimes wrong. Put your message differently or choose another model.</p>
+            </details>
+            <details>
+              <summary>The answer got too long</summary>
+              <p id="cut_short">The provider stopped in the middle. Click “Continue” and it goes on from there.</p>
             </details>
             <details>
               <summary>Your own plans aren’t available right now</summary>
@@ -333,7 +341,7 @@
         {%- if plans != "chatgpt" %}
         <details>
           <summary>How does Claude work here?</summary>
-          <p id="claude">Claude answers through Claude Code, which you install on your computer yourself. The consens app gives it your messages and brings the answers back. consens is independent of Anthropic.</p>
+          <p id="claude">Claude answers through Claude Code on your computer. You install it yourself, or the consens app gets it from Anthropic when you click “Install”. The consens app gives it your messages and brings the answers back. consens is independent of Anthropic.</p>
         </details>
         {%- endif %}
         <details>

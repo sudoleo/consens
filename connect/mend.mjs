@@ -9,7 +9,7 @@
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
-import { correctable, correctedAnswer, correctionRequest, movedMarks, publicFinding, readCorrections, register } from "./corrections.mjs";
+import { correctable, correctedAnswer, correctionRequest, marked, movedMarks, publicFinding, readCorrections, register } from "./corrections.mjs";
 import { hashOf } from "./frames.mjs";
 import { groundOf } from "./gate.mjs";
 import { privateDir, sweep } from "./paths.mjs";
@@ -103,11 +103,11 @@ export class Mender {
     cut.forEach((finding) => { finding.delivered = "cut"; });
     const { counts } = review.audit.feedback;
     const feedback = { status: "checking", findings: [...heard, ...findings.map(publicFinding)], counts: { ...counts, delivered: counts.delivered + due.length, cut: counts.cut + cut.length } };
-    return { review: { ...named, audit: { ...named.audit, feedback } }, pass: { due, items } };
+    return { review: { ...named, audit: { ...named.audit, feedback } }, pass: { due, items, taken: marked(turn.assistant_response, findings) } };
   }
 
   /** Resolves to the review after the pass and the answer's text. `run` is the review's; it ends early when that is stopped. */
-  async mend(run, turn, review, { due, items }, material) {
+  async mend(run, turn, review, { due, items, taken }, material) {
     const answer = turn.assistant_response;
     run.mending = true;
     const { input_tokens = 0, context_tokens = input_tokens } = turn.agent_usage || {};
@@ -118,14 +118,14 @@ export class Mender {
     // It took a while, and what was stopped or taken away meanwhile must not change the answer either.
     const refused = this.runs.gate.refused({ run, ground: run, wish: run.wish });
     if (refused) return { text: answer, review: closed(review, whyNot(refused.code)) };
-    const results = readCorrections(said.text, answer, due, items);
+    const results = readCorrections(said.text, answer, due, items, taken);
     const { text, places } = correctedAnswer(answer, items, results);
     if (!results.size) return { text: answer, review: closed(review, "unreadable") };
     const counts = { ...review.audit.feedback.counts };
     const findings = review.audit.feedback.findings.map((finding) => {
-      const { state, sentence, reason } = results.get(finding.id) || {};
+      const { state, sentence, also, reason } = results.get(finding.id) || {};
       if (state) counts[state] += 1;
-      if (state === "corrected") return publicFinding({ ...finding, state, before: items.get(finding.id)[2], after: sentence });
+      if (state === "corrected") return publicFinding({ ...finding, state, before: items.get(finding.id)[2], after: sentence, also });
       return state ? publicFinding({ ...finding, state, reason }) : finding;
     });
     const settled = closed({ ...review, audit: { ...review.audit, feedback: { ...review.audit.feedback, findings, counts } } });

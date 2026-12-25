@@ -358,6 +358,9 @@ async def _load_agent_watch(item: dict, db, now: datetime) -> Subject:
 def _agent_chat_url(payload: dict) -> str:
     """The run's chat: /app opens it (firebase.js openChatFromLink), after a sign-in if needed."""
     bookmark = str(payload.get("bookmark_id") or "")
+    if not bookmark and payload.get("outcome") == "failed":
+        # A one-time task whose own chat nothing was written in yet.
+        return SITE_URL + "/app/watches"
     return SITE_URL + "/app" + (f"?chat={bookmark}" if bookmark.replace("_", "").isalnum() else "")
 
 
@@ -371,7 +374,8 @@ async def _agent_watch_mail(item: dict, subject: Subject, recipient: str, *, db,
         summary=payload.get("summary") or "", evidence_url=payload.get("evidence_url") or "",
         evidence_title=payload.get("evidence_title") or "", halted=bool(payload.get("halted")),
         goal_met=bool(payload.get("goal_met")), goal_reason=payload.get("goal_reason") or "",
-        paused=bool(payload.get("paused")), review=payload.get("review") or {}, app_url=_agent_chat_url(payload),
+        paused=bool(payload.get("paused")), once=bool(payload.get("once")), reason=payload.get("reason") or "",
+        review=payload.get("review") or {}, app_url=_agent_chat_url(payload),
         unsubscribe_url=SITE_URL + "/agent-watch/unsubscribe?token="
         + agent_watches.unsubscribe_token(item["resource_id"]),
     )

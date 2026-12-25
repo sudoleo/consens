@@ -761,58 +761,123 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
-  // The chat model has no endpoint at its provider: the same message again
-  // fails at once. The notice names the model and offers another one by
-  // name; only the click switches, and the chip shows the switch.
-  it('offers to send with a named other model when the chat model is not reachable', async () => {
-    const {window:w,document:d,dom} = boot({ catalog: { ...CATALOG, fallback_model_id: 'gpt-4o' } });
+  // The chat model failed at its provider before a word: one click asks it
+  // again, one asks a named other model. Only that click switches, and the
+  // chip shows the switch.
+  const failsWith = code => async (_u, _p, _s, handlers) => {
+    handlers.accepted.receive({ chat_id: 'a'.repeat(32), turn_id: 'c'.repeat(32) });
+    return { ok: false, status: 200, streamed: true, data: { error: 'The server’s own sentence.', code, recoverable: false } };
+  };
+  const noticeOf = (d, text = '') => [d.getElementById('agentAnswerError').textContent + text,
+    ...[...d.querySelectorAll('#agentAnswerErrorActions button')].map(button => button.textContent)];
+  async function failing(code, catalog = { ...CATALOG, fallback_model_id: 'gpt-4o' }, { pick, question = 'image.jpg' } = {}) {
+    const {window:w,document:d,dom} = boot({ catalog });
     d.body.insertAdjacentHTML('beforeend', '<div id="agentAnswerErrorActions" hidden></div><div id="bookmarksContainer"></div>');
     await selectAgent(w);
-    w.streamSSERequest.mockImplementationOnce(async (_u, _p, _s, handlers) => {
-      handlers.accepted.receive({ chat_id: 'a'.repeat(32), turn_id: 'c'.repeat(32) });
-      return { ok: false, status: 200, streamed: true, data: { error: 'This model is currently unavailable at its provider. Choose another model or try again later.',
-        code: 'provider_unavailable', recoverable: false } };
-    });
-    d.getElementById('questionInput').value = 'image.jpg';
+    if (pick) {
+      const select = d.getElementById('agentModelDropdown');
+      select.value = pick;
+      select.dispatchEvent(new w.Event('change', { bubbles: true }));
+    }
+    w.streamSSERequest.mockImplementationOnce(failsWith(code));
+    d.getElementById('questionInput').value = question;
     await w.App.agentChat.send();
     w.App.agentChat.project(w.App.runRegistry.visible());
-    expect(d.getElementById('agentAnswerError').textContent)
-      .toBe('DeepSeek V4.1 Flash isn’t reachable at its provider right now. You can send your message with GPT-4o instead.');
-    const buttons = [...d.querySelectorAll('#agentAnswerErrorActions button')];
-    expect(buttons.map(b => b.textContent)).toEqual(['Send with GPT-4o', 'Choose another model']);
+    return { w, d, dom };
+  }
+
+  it.each([
+    ['provider_rate_limited', 'DeepSeek V4.1 Flash couldn’t answer because its provider was busy.'],
+    ['provider_unavailable', 'DeepSeek V4.1 Flash couldn’t answer because its provider wasn’t reachable.'],
+  ])('offers to ask again and to send with a named other model after %s', async (code, sentence) => {
+    const { w, d, dom } = await failing(code);
+    expect(noticeOf(d)).toEqual([sentence, 'Retry', 'Send with GPT-4o']);
     // Nothing switched before the click.
     expect(d.getElementById('agentModelDropdown').value).toBe(CATALOG.default_model_id);
-    buttons[0].click();
+    d.querySelector('#agentAnswerErrorActions [data-action^="send-with:"]').click();
     await vi.waitFor(() => expect(w.App.runRegistry.visible().status).toBe('succeeded'));
     const [first, second] = w.streamSSERequest.mock.calls.map(call => call[1]);
     expect(first.model_id).toBe(CATALOG.default_model_id);
-    expect(second).toMatchObject({ chat_id: first.chat_id, question: 'image.jpg', model_id: 'gpt-4o', recover_only: false });
+    expect(first.replaces).toBeUndefined();
+    expect(second).toMatchObject({ chat_id: first.chat_id, question: 'image.jpg', model_id: 'gpt-4o', recover_only: false,
+      replaces: 'c'.repeat(32) });
     expect(d.getElementById('agentModelDropdown').value).toBe('gpt-4o');
     expect(w.App.userSettings.get('agent_model')).toMatchObject({ model_id: 'gpt-4o' });
     dom.window.close();
   });
 
-  it('offers the default model when a picked model is not reachable, and nothing it cannot offer', async () => {
-    const {window:w,document:d,dom} = boot({ catalog: { ...CATALOG, fallback_model_id: 'gpt-4o',
-      models: CATALOG.models.map(model => model.id === 'gpt-4o' ? { ...model, available: false } : model) } });
+  it('offers the default model when a picked model fails, and the picker when it knows no other', async () => {
+    const without = { ...CATALOG, fallback_model_id: 'gpt-4o',
+      models: CATALOG.models.map(model => model.id === 'gpt-4o' ? { ...model, available: false } : model) };
+    const picked = await failing('provider_unavailable', without, { pick: 'gpt-5.6-sol' });
+    expect(noticeOf(picked.d)).toEqual(['GPT-5.6 Sol couldn’t answer because its provider wasn’t reachable.',
+      'Retry', 'Send with DeepSeek V4.1 Flash']);
+    picked.dom.window.close();
+    const alone = await failing('provider_rate_limited', without);
+    expect(noticeOf(alone.d).slice(1)).toEqual(['Retry', 'Choose another model']);
+    alone.dom.window.close();
+  });
+
+  // The failed message is saved in the chat, so asking again would leave it
+  // there as a second, dead copy of the question.
+  function savedFailure(fields = {}) {
+    const chatId = 'a'.repeat(32), turnId = 'c'.repeat(32);
+    const turn = { id: turnId, turn_id: turnId, question: 'Rate this site', status: 'failed', execution_mode: 'agent', consensus: '',
+      agent_failure: { code: 'provider_rate_limited', error: 'Busy.' }, replaceable: true,
+      agent_settings: { model_id: CATALOG.default_model_id, file_ids: ['f'.repeat(32)] }, attachments: [{ name: 'a.pdf' }], ...fields };
+    const before = { id: 'b'.repeat(32), turn_id: 'b'.repeat(32), question: 'Hello', consensus: 'Hi.', status: 'completed', execution_mode: 'agent' };
+    return { key: chatId, chatId, turnId, bookmarkId: 'saved', question: turn.question, consensus: turn.consensus,
+      executionMode: 'agent', currentTurn: turn, historyTurns: [before] };
+  }
+  async function reopened(basis) {
+    const {window:w,document:d,dom} = boot({ catalog: { ...CATALOG, fallback_model_id: 'gpt-4o' } });
     d.body.insertAdjacentHTML('beforeend', '<div id="agentAnswerErrorActions" hidden></div><div id="bookmarksContainer"></div>');
     await selectAgent(w);
-    const unreachable = async (_u, _p, _s, handlers) => {
-      handlers.accepted.receive({ chat_id: 'a'.repeat(32), turn_id: 'c'.repeat(32) });
-      return { ok: false, status: 200, streamed: true, data: { error: 'This model is currently unavailable at its provider. Choose another model or try again later.',
-        code: 'provider_unavailable', recoverable: false } };
-    };
-    const select = d.getElementById('agentModelDropdown');
-    select.value = 'gpt-5.6-sol';
-    select.dispatchEvent(new w.Event('change', { bubbles: true }));
-    w.streamSSERequest.mockImplementationOnce(unreachable);
-    d.getElementById('questionInput').value = 'Question';
-    await w.App.agentChat.send();
+    w.App.runRegistry.showSavedView({ bookmarkId: 'saved' }, basis);
+    w.App.agentChat.render();
+    return { w, d, dom };
+  }
+
+  it('puts the message asked again in the place of the saved one that failed', async () => {
+    const { w, d, dom } = await reopened(savedFailure());
+    expect(noticeOf(d).slice(1)).toEqual(['Retry', 'Send with GPT-4o']);
+    d.querySelector('#agentAnswerErrorActions [data-action="retry"]').click();
+    await vi.waitFor(() => expect(w.App.runRegistry.visible()?.status).toBe('succeeded'));
+    const run = w.App.runRegistry.visible();
+    expect(run.historyTurns.map(turn => turn.question)).toEqual(['Hello']);
+    expect(w.streamSSERequest.mock.calls[0][1]).toMatchObject({ chat_id: 'a'.repeat(32), question: 'Rate this site',
+      bookmark_id: 'saved', file_ids: ['f'.repeat(32)], replaces: 'c'.repeat(32) });
+    dom.window.close();
+  });
+
+  it('does the same for the same words typed again, never for others or for a failed answer with content', async () => {
+    const plain = { attachments: [] };
+    for (const [basis, typed, history, replaces] of [
+      [savedFailure(plain), 'Rate this site', ['Hello'], 'c'.repeat(32)],
+      [savedFailure(plain), 'Something else', ['Hello', 'Rate this site'], undefined],
+      [savedFailure(), 'Rate this site', ['Hello', 'Rate this site'], undefined],
+      [savedFailure({ ...plain, replaceable: undefined, consensus: 'Half of it' }), 'Rate this site', ['Hello', 'Rate this site'], undefined],
+    ]) {
+      const { w, d, dom } = await reopened(basis);
+      d.getElementById('questionInput').value = typed;
+      await w.App.agentChat.send();
+      expect(w.App.runRegistry.visible().historyTurns.map(turn => turn.question)).toEqual(history);
+      expect(w.streamSSERequest.mock.calls[0][1].replaces).toBe(replaces);
+      dom.window.close();
+    }
+  });
+
+  it('keeps the chat when the only message of it is asked again and refused', async () => {
+    const { w, d, dom } = await reopened({ ...savedFailure(), historyTurns: [] });
+    w.streamSSERequest.mockResolvedValueOnce({ ok: false, status: 503, streamed: false, data: { detail: 'Busy' } });
+    d.querySelector('#agentAnswerErrorActions [data-action="retry"]').click();
+    await vi.waitFor(() => expect(w.App.runRegistry.visible()?.status).toBe('failed'));
     w.App.agentChat.project(w.App.runRegistry.visible());
-    expect(d.getElementById('agentAnswerError').textContent)
-      .toBe('GPT-5.6 Sol isn’t reachable at its provider right now. You can send your message with DeepSeek V4.1 Flash instead.');
-    expect([...d.querySelectorAll('#agentAnswerErrorActions button')].map(b => b.textContent))
-      .toEqual(['Send with DeepSeek V4.1 Flash', 'Choose another model']);
+    d.querySelector('#agentAnswerErrorActions [data-action="retry"]').click();
+    await vi.waitFor(() => expect(w.App.runRegistry.visible()?.status).toBe('succeeded'));
+    const bodies = w.streamSSERequest.mock.calls.map(call => call[1]);
+    expect(bodies.map(body => [body.chat_id, body.replaces])).toEqual([['a'.repeat(32), 'c'.repeat(32)], ['a'.repeat(32), 'c'.repeat(32)]]);
+    expect(w.fetch.mock.calls.filter(([url]) => url === '/chats')).toHaveLength(0);
     dom.window.close();
   });
 
@@ -5231,6 +5296,8 @@ describe('one Agent chip for the chat model and its comparison models', () => {
     expect(menu.querySelector('[data-picker-level="models"]').textContent).toContain('DeepSeek V4.1 Flash');
     expect(menu.querySelector('[data-picker-level="companion"]').textContent).toContain('2 models · Daily');
     expect(menu.getAttribute('aria-label')).toBe('Agent and reviewers');
+    // Headings stand between the rows: a dialog with buttons, no menu.
+    expect([menu.getAttribute('role'), menu.querySelectorAll('[role="menuitem"]').length, trigger.getAttribute('aria-haspopup')]).toEqual(['dialog', 0, 'dialog']);
 
     // Right enters a section's level, Left returns to the overview.
     const compare = menu.querySelector('[data-picker-level="companion"]');
@@ -6189,7 +6256,7 @@ describe("agent turns that outlive their connection", () => {
   // it would have; a turn the server no longer knows says what was not sent.
   it("keeps the waiting messages of a turn long over and gives back those of a turn that is gone", async () => {
     const waiting = [{ text: "Danach bitte kürzer", state: "queued" }];
-    const record = { at: Date.now() - 40 * 60 * 1000, title: "Question", followup: false, queue: waiting,
+    const record = { at: Date.now() - 40 * 60 * 1000, title: "Question", followup: false, arrived: true, queue: waiting,
       body: { chat_id: CHAT, question: "Question", client_request_id: "req-late", bookmark_id: "b_late", recover_only: false,
         model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {}, file_ids: [] } };
     let { window: w, dom } = bootFollow({
@@ -6222,6 +6289,49 @@ describe("agent turns that outlive their connection", () => {
     expect(w.document.getElementById("questionInput").value).toBe("Danach bitte kürzer");
     expect(w.App.showPopup).toHaveBeenCalledWith(
       "Your waiting message is back in the field: the response ended before it could take it.");
+    dom.window.close();
+  });
+
+  // What a page knows of a message that never reached the server is all there is of it.
+  const sentRecord = more => ({ at: Date.now(), title: "Question", followup: true, body: { chat_id: CHAT, question: "Bitte kürzer", client_request_id: "req-lost",
+    bookmark_id: "b_lost", recover_only: false, model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {}, file_ids: [] }, ...more });
+  const NEVER = { ok: false, status: 404, data: { error: "x", code: "answer_unavailable" } };
+  it.each([["on screen", "b_lost", "Bitte kürzer\n\nUnd auf Deutsch"], ["that is not open", "", ""]])(
+    "gives the words of a message that never arrived back to its chat %s", async (_, open, inField) => {
+      const { window: w, dom } = bootFollow({
+        before: window => window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([sentRecord({ queue: [{ text: "Und auf Deutsch", state: "queued" }] })])),
+        pages: [{ known: false }] });
+      w.streamSSERequest.mockImplementation(async () => {
+        if (open) w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: open }, { bookmarkId: open, chatId: CHAT, turnId: TURN, question: "One", executionMode: "agent" });
+        return structuredClone(NEVER);
+      });
+      await selectAgent(w);
+      await vi.waitFor(() => expect(w.sessionStorage.getItem("agent_pending_runs_owner")).toBeNull());
+      if (open) expect(w.App.showPopup).toHaveBeenCalledWith("Your message didn’t arrive and is back in the field.");
+      expect(w.document.getElementById("questionInput").value).toBe(inField);
+      expect(w.App.runRegistry.list()).toHaveLength(0);
+      w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_lost" }, { bookmarkId: "b_lost", chatId: CHAT, turnId: TURN, question: "One", executionMode: "agent" });
+      expect(w.document.getElementById("questionInput").value).toBe("Bitte kürzer\n\nUnd auf Deutsch");
+      dom.window.close();
+    });
+
+  it("keeps a message that failed before it was accepted for a reload, until the chat goes on", async () => {
+    const { window: w, dom } = bootFollow({ pages: [{ known: false }] });
+    const records = () => JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner") || "[]").map(item => [item.body.question, item.failed === true]);
+    await selectAgent(w);
+    w.streamSSERequest.mockImplementation(async () => ({ ok: false, status: 409, data: { error: "x", code: "internal" } }));
+    w.document.getElementById("questionInput").value = "One";
+    await w.App.agentChat.send();
+    expect(records()).toEqual([["One", true]]);
+    w.streamSSERequest.mockImplementation(async (_url, _body, _signal, handlers) => {
+      handlers.accepted.receive({ chat_id: CHAT, turn_id: TURN }, "1");
+      return { ok: false, status: 409, data: { error: "x", code: "internal" } };
+    });
+    w.document.getElementById("questionInput").value = "Two";
+    await new Promise(resolve => { setTimeout(resolve, 460); });
+    await w.App.agentChat.send();
+    expect(w.App.runRegistry.list()).toHaveLength(2);
+    expect(records()).toEqual([]);
     dom.window.close();
   });
 

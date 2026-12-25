@@ -383,7 +383,7 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
             shot(page, f"ordner-{suffix(view)}")
             page.locator("#composerAccess").click()
             expect(page.locator(f'[data-key="folder:{WEBSITE}"]')).to_be_visible()
-            page.get_by_role("menuitemcheckbox", name="In eigener Kopie").click()
+            page.get_by_role("switch", name="In eigener Kopie").click()
             expect(page.locator("#composerAccess")).to_have_text("website · Kopie")
             expect(page.locator('#composerAccess [data-level="copy"] img')).to_be_visible()
     finally:

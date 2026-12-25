@@ -255,6 +255,7 @@ def test_compare_stream_keeps_model_loading_nodes(browser, phase4_server):
     still waiting keeps its loading node, nothing is rebuilt per chunk."""
     context, page = _real_firebase_page(browser, phase4_server)
     try:
+        assert page.evaluate("App.later.load('answer-reader')")
         page.evaluate('''() => {
           const registry = window.App.runRegistry;
           const run = registry.create({question:'Streaming question', config:{agentMode:false,
@@ -546,9 +547,12 @@ def test_all_model_failures_end_in_error_without_consensus(browser, phase4_serve
 # /consensus; each finished answer is saved to its run's bookmark.
 RUN_GATE = """() => {
   const included = new Set(["OpenAI", "Mistral"]);
+  // Saved like a choice of the user's own: the account's status may still arrive, and it
+  // puts the saved models back.
+  window.App.markConsensusPresetCustom();
   window.App.modelPrefs.forEach(pref => {
     window.App.setModelSelectionState(pref, included.has(pref.key),
-      {persist: false, syncCheckbox: true, animate: false});
+      {persist: true, syncCheckbox: true, animate: false});
   });
   window.updateQuestionInputAccess?.();
   const nativeFetch = window.fetch.bind(window);
@@ -668,7 +672,7 @@ def test_two_runs_keep_payloads_views_and_cancel_controllers_isolated(
         expect(page.locator("#threadAskText")).to_have_text(question_a)
 
         # Cancelling A stops only A's requests.
-        expect(page.locator("#sendButton")).to_have_attribute("aria-label", "Cancel this run")
+        expect(page.locator("#sendButton")).to_have_attribute("aria-label", "Stop answer")
         page.click("#sendButton")
         page.wait_for_function("id => window.App.runRegistry.get(id).status === 'canceled'", arg=run_a)
         assert page.evaluate("id => App.runRegistry.get(id).status", run_b) == "succeeded"
@@ -940,7 +944,7 @@ def test_watched_navigation_closes_the_shared_modal(browser, phase4_server):
             "() => { window.App.state.set('lastShareResultId', 'phase4-result', 'share'); window.openShareDialog('confirm'); }"
         )
         expect(page.locator("#shareModal")).to_be_visible()
-        page.click("#watchListLink")
+        page.evaluate("() => window.openWatchDashboard()")
 
         expect(page.locator("#shareModal")).to_be_hidden()
         expect(page.locator("#watchDashboard")).to_be_visible()

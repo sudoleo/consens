@@ -214,6 +214,25 @@ describe("VM calls in the activity", () => {
     activity.dispose(host);
   });
 
+  it("a plan whose steps were all taken off again is gone, until there is a new one", () => {
+    const { host, activity } = setup();
+    const events = [];
+    const plan = (n, ...steps) => {
+      activity.receive(events, { version: 1, kind: "tool", id: `p:${n}/tool`, name: "update_plan", status: "succeeded",
+        items: steps.map(content => ({ content, status: "pending" })) });
+      activity.render(host, { running: true, status: "running", events });
+    };
+    const plans = () => [...host.querySelectorAll(".agent-plan")].map(node => node.querySelector("ol").textContent);
+    plan(1, "Fit the model");
+    expect(plans()).toEqual(["Fit the model", "Fit the model"]);
+    plan(2);
+    expect(plans()).toEqual([]);
+    expect(host.querySelector(".agent-activity-content").textContent.trim()).toBe("");
+    plan(3, "Plot the result");
+    expect(plans()).toEqual(["Plot the result", "Plot the result"]);
+    activity.dispose(host);
+  });
+
   // vm_start_process & co.: a dev server or a long test run.
   it("shows a background process with its command, then by its id", () => {
     const { host, activity } = setup();
@@ -856,6 +875,11 @@ describe("workspace steps after the runtime audit", () => {
       at("2026-10-30T10:01:03Z");
       vi.advanceTimersByTime(1_000);
       expect(meta(live).textContent).toBe("No output for 35s");
+      // Nobody can say so where the program does not pass its output on.
+      activity.receive(events, vm({ status: "running", unheard: true }));
+      activity.render(host, { running: true, status: "running", events });
+      expect(meta(live).textContent).toBe("Running · 43s");
+      activity.receive(events, vm({ status: "running", unheard: false }));
       at("2026-10-30T10:01:04Z");
       activity.receive(events, vm({ status: "running", output: "compiling…\ndone\n" }));
       activity.render(host, { running: true, status: "running", events });

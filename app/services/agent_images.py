@@ -27,6 +27,8 @@ from app.services.agent_files import ID_PATTERN, FileUnavailable
 from app.services.agent_tools import ReadOnlyTool
 
 IMAGES_PER_MESSAGE = 4
+# Picture files a refusal names where an id was wrong.
+OTHERS_NAMED = 10
 # Requests that brought none count here: a refused description tried again and again ends as well.
 CALLS_PER_MESSAGE = 8
 # Closer to the answer's deadline than this no picture is begun.
@@ -124,7 +126,11 @@ class ImageMaker:
                     raise image_generation.ImageError("template")
                 yield image_generation.template(files.download(self.loop.uid, self.loop.chat_id, file_id, data)[1])
             except FileUnavailable:
-                raise ValueError(f"pictures: no readable file {file_id} in this chat.") from None
+                others = [file["id"] for file in files.list(self.loop.uid, self.loop.chat_id)
+                          if file.get("mime") in image_generation.TEMPLATE_MIMES and file["id"] != file_id]
+                raise ValueError(f"pictures: no readable file {file_id} in this chat. "
+                                 + (f"Its other picture files, the newest last: {', '.join(others[-OTHERS_NAMED:])}."
+                                    if others else "It has no other picture file.")) from None
 
     def create(self, args, *, cancellation, report):
         # Taken before anything else, so that no two calls share a place.

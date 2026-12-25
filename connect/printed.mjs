@@ -19,18 +19,20 @@ export function printed(text) {
 }
 
 export class Printing {
-  constructor({ emit, pause = PAUSE }) {
-    Object.assign(this, { emit, pause, open: new Map() });
+  /** `runs` says whether a command is one the page has a running step for. */
+  constructor({ emit, runs = () => true, pause = PAUSE }) {
+    Object.assign(this, { emit, runs, pause, open: new Map() });
   }
 
   add(id, piece) {
-    if (typeof piece !== "string" || !piece) return;
+    if (typeof id !== "string" || typeof piece !== "string" || !piece) return;
     let one = this.open.get(id);
     if (!one) this.open.set(id, one = { text: "", cut: false, timer: null });
     one.text += piece;
     if (one.text.length > KEPT) Object.assign(one, { text: one.text.slice(-KEPT), cut: true });
     one.timer ??= setTimeout(() => {
       one.timer = null;
+      if (!this.runs(id)) return;
       const text = printed(one.text);
       const last = text.slice(-SHOWN);
       const cut = one.cut || last.length < text.length;

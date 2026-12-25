@@ -1,7 +1,9 @@
 // App.planSchedules: what Claude and ChatGPT do on a schedule, read from the
-// user's computers (docs/connect.md, "Geplante Aufgaben lesen"), in the words
-// of the page Scheduled (watch-dashboard.js draws them beside the Watches).
-// It only shows them: they are changed in the app they were made in.
+// user's computers, in the words of the page Scheduled (watch-dashboard.js
+// draws them beside the Watches). Two kinds: tasks made here, which the consens
+// program runs (source "consens", changed with plan-tasks.js; docs/connect.md,
+// "Über das eigene Abo planen"), and those of the providers' own apps, which
+// are changed there ("Geplante Aufgaben lesen").
 //
 // This browser keeps the last list per account, without the prompts, so the
 // page stands at once and still says something while a computer is away.
@@ -11,19 +13,24 @@
   // connect-chats.js deletes it with everything else of the computers.
   const KEY = "consensio.planSchedules.v1";
   const FRESH_MS = 45000;
+  // What the program itself keeps costs it nothing to say.
+  const OWN_FRESH_MS = 3000;
   const WAIT_MS = 1500;
   const MOST = 60;
-  const STATES = new Set(["running", "done", "needs", "failed", "stopped"]);
+  const LATE_MS = 120000;
+  const STATES = new Set(["running", "done", "needs", "failed", "stopped", "missed"]);
   const EVERY = new Set(["minute", "hour", "day", "week", "month", "once", "event", "other"]);
   // Which of the sources of schedules.mjs is whose, and what it is called.
   const SOURCES = {
     claude_app: { plan: "claude", place: "Claude app" }, claude_cowork: { plan: "claude", place: "Claude app (Cowork)" },
     claude_cloud: { plan: "claude", place: "Claude’s cloud" }, chatgpt_app: { plan: "chatgpt", place: "ChatGPT app" },
+    consens: { place: "consens" },
   };
   const CHATGPT_PAGE = "https://chatgpt.com/";
   const t = (text, params, context) => App.t(text, params, context);
 
-  // device id -> {at, tasks, sources, status: "kept"|"loading"|"ready"|"failed"|"closed"}
+  // device id -> {at, tasks, sources, status: "kept"|"loading"|"ready"|"failed"|"closed"},
+  // and of the tasks made here {own, ownAt, zone, ownFailed}
   const lists = new Map();
   const listeners = new Set();
   let uid = "";
@@ -38,6 +45,7 @@
   const list = value => (Array.isArray(value) ? value.filter(item => item && typeof item === "object") : []);
   const devices = () => (App.connect?.status?.() === "ready" ? App.connect.devices() : []);
   const deviceOf = id => devices().find(device => device.id === id) || null;
+  const foreign = task => Boolean(task) && task.source !== "consens";
   const allowed = plan => Boolean(App.connect?.allowed?.().includes(plan));
 
   // Believed as little as anything else from a computer: named fields, short, drawn as text.
@@ -57,6 +65,20 @@
     };
   }
 
+  // One made here, from the program itself. Its words are the user's own.
+  function readOwn(raw) {
+    const task = readTask(raw);
+    const [, plan] = /^plan:(claude|chatgpt):/.exec(raw?.model_id) || [];
+    if (task?.source !== "consens" || !plan || !/^[0-9a-f]{32}$/.test(raw.id)) return null;
+    const { id = "", access = "own" } = raw.project || {};
+    const runs = list(raw.runs).filter(run => moment(run.at)).slice(0, 10);
+    return { ...task, plan, prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, 8000) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
+      unread: raw.unread === true, project: { id: text(id, 64), access: ["folder", "all"].includes(access) ? access : "own" }, model_id: text(raw.model_id, 200), reasoning_effort: text(raw.reasoning_effort, 40),
+      // Beside a run that began when it was to, its time says nothing.
+      runs: task.runs.map((run, index) => ({ ...run, due: run.state === "missed" || Date.parse(run.at) - Date.parse(run.due) < LATE_MS ? "" : run.due,
+        code: text(runs[index].code, 40), resets: moment(runs[index].resets_at) })) };
+  }
+
   // --- Kept in this browser ------------------------------------------------------
 
   function restore() {
@@ -74,14 +96,16 @@
     }
     if (saved.seen && typeof saved.seen === "object") seen = saved.seen;
     for (const [id, own] of Object.entries(saved.devices || {})) {
-      lists.set(id, { status: "kept", at: Number(own?.at) || 0, name: text(own?.name), sources: list(own?.sources), tasks: list(own?.tasks).map(readTask).filter(Boolean) });
+      lists.set(id, { status: "kept", at: Number(own?.at) || 0, name: text(own?.name), sources: list(own?.sources), tasks: list(own?.tasks).map(readTask).filter(foreign),
+        own: list(own?.own).map(readOwn).filter(Boolean), ownAt: Number(own?.ownAt) || 0, zone: text(own?.zone, 80) });
     }
   }
 
   function keep() {
     if (!uid) return;
     const saved = {};
-    for (const [id, own] of lists) if (own.at) saved[id] = { at: own.at, name: own.name, sources: own.sources, tasks: own.tasks.map(({ prompt: _, ...task }) => task) };
+    const bare = ({ prompt: _, ...task }) => task;
+    for (const [id, own] of lists) if (own.at || own.ownAt) saved[id] = { at: own.at, name: own.name, sources: own.sources, tasks: own.tasks.map(bare), ownAt: own.ownAt, zone: own.zone, own: own.own.map(bare) };
     try {
       if (Object.keys(saved).length) localStorage.setItem(KEY, JSON.stringify({ uid, devices: saved, seen }));
       else localStorage.removeItem(KEY);
@@ -91,16 +115,67 @@
   // --- Asking the computers --------------------------------------------------------
 
   function changed() {
-    const now = JSON.stringify([...lists].map(([id, own]) => [id, own.status, own.tasks, own.sources, deviceOf(id)?.online]));
+    const now = JSON.stringify([...lists].map(([id, own]) => [id, own.status, own.tasks, own.sources, own.own, own.zone, own.ownFailed, deviceOf(id)?.online])
+      .concat(devices().map(device => [device.id, device.plans])));
     if (now === known) return;
     known = now;
     listeners.forEach(listener => listener());
   }
 
-  async function read(device, force) {
-    const own = lists.get(device.id) || { status: "loading", at: 0, name: device.name, sources: [], tasks: [] };
+  function listOf(device) {
+    const own = lists.get(device.id) || { status: "loading", at: 0, name: device.name, sources: [], tasks: [], own: [], ownAt: 0, zone: "" };
     lists.set(device.id, own);
     own.name = device.name;
+    return own;
+  }
+
+  // Any page of the account may read what was made here, like the chats of the same computer.
+  function readOwnOf(device, force) {
+    const own = listOf(device);
+    if (own.askingOwn) return own.askingOwn;
+    // By what this page read itself: a list from the browser's storage is old however recent.
+    if (!force && Date.now() - (own.readAt || 0) < OWN_FRESH_MS) return undefined;
+    const account = uid;
+    const changes = own.changes || 0;
+    own.askingOwn = (async () => {
+      let raw = null;
+      try { raw = await App.connect.ask(device.id, "GET", "/planned"); } catch (_) { /* says so below */ }
+      if (account !== uid) return;
+      own.askingOwn = null;
+      own.ownFailed = !Array.isArray(raw?.tasks);
+      // A click that was answered meanwhile knows more than this list.
+      if (own.ownFailed || changes !== (own.changes || 0)) return;
+      own.readAt = Date.now();
+      Object.assign(own, { ownAt: own.readAt, zone: text(raw.zone, 80), own: list(raw.tasks).map(readOwn).filter(Boolean) });
+      keep();
+    })();
+    return own.askingOwn;
+  }
+
+  // What the program answered to a click (plan-tasks.js).
+  function put(id, raw) {
+    const task = readOwn(raw);
+    const device = deviceOf(id);
+    if (!task || !device) return;
+    const own = listOf(device);
+    own.changes = (own.changes || 0) + 1;
+    own.own = own.own.some(one => one.id === task.id) ? own.own.map(one => (one.id === task.id ? task : one)) : [...own.own, task];
+    own.ownAt ||= 1;
+    keep();
+    changed();
+  }
+
+  function drop(id, task) {
+    const own = lists.get(id);
+    if (!own) return;
+    own.changes = (own.changes || 0) + 1;
+    own.own = own.own.filter(one => one.id !== task);
+    keep();
+    changed();
+  }
+
+  async function read(device, force) {
+    const own = listOf(device);
     if (own.asking) return own.asking;
     if (!force && own.status === "ready" && Date.now() - own.at < FRESH_MS) return undefined;
     const account = uid;
@@ -112,7 +187,7 @@
         else {
           const raw = await App.connect.ask(device.id, "POST", "/schedules", {}, { sign: true });
           if (account !== uid) return;
-          Object.assign(own, { at: Date.now(), tasks: list(raw?.tasks).slice(0, MOST).map(readTask).filter(Boolean),
+          Object.assign(own, { at: Date.now(), tasks: list(raw?.tasks).slice(0, MOST).map(readTask).filter(foreign),
             sources: list(raw?.sources).map(source => ({ id: text(source.id, 40), state: text(source.state, 20) })) });
           status = "ready";
         }
@@ -138,7 +213,7 @@
     if (early) return;
     if (App.connect.status() !== "ready") await App.connect.load();
     settle();
-    await Promise.all(devices().filter(device => device.online && device.schedules).map(device => read(device, force)));
+    await Promise.all(devices().filter(device => device.online).flatMap(device => [device.schedules && read(device, force), device.plans && readOwnOf(device, force)]));
     changed();
   }
 
@@ -149,6 +224,9 @@
     }
     settle();
     changed();
+    // Something was to begin or runs: the computer says more now than it did.
+    const due = devices().filter(device => device.online && device.plans && lists.get(device.id)?.own.some(task => task.runs[0]?.state === "running" || Date.parse(task.next) <= Date.now()));
+    if (due.length) Promise.all(due.map(device => readOwnOf(device, false))).then(changed);
   }
 
   // The same, for a page that waits before it draws, but not for long.
@@ -169,21 +247,28 @@
 
   function items() {
     restore();
-    return [...lists].flatMap(([device, own]) => own.tasks.filter(task => allowed(SOURCES[task.source].plan)).map(task => ({
-      ...task, key: `plan:${device}:${task.id}`, device, plan: SOURCES[task.source].plan, computer: deviceOf(device)?.name || own.name || t("Computer"),
+    return [...lists].flatMap(([device, own]) => [...own.own, ...own.tasks].map(task => ({ ...task, plan: task.plan || SOURCES[task.source].plan })).filter(({ plan }) => allowed(plan)).map(task => ({
+      ...task, key: `plan:${device}:${task.id}`, device, computer: deviceOf(device)?.name || own.name || t("Computer"), zone: own.zone,
       // Its computer is away: what stands here is from then.
-      away: task.where !== "cloud" && App.connect?.status?.() === "ready" && !deviceOf(device)?.online, asOf: own.at,
+      away: task.where !== "cloud" && App.connect?.status?.() === "ready" && !deviceOf(device)?.online,
     })));
   }
 
   const running = item => item.runs[0]?.state === "running" && !item.away;
+  // What the user has seen of a task: its last run, or that it was turned off.
+  const newest = item => (item.off ? `off:${item.off}:${item.runs[0]?.at || ""}` : item.runs[0]?.at || "");
   const attention = item => {
     const [last] = item.runs;
-    return ["needs", "failed"].includes(last?.state) && seen[item.key] !== last.at ? last.state : "";
+    // A question in a chat waits until it is answered, looked at or not.
+    if (last?.state === "needs" && item.source === "consens") return "needs";
+    if (seen[item.key] === newest(item)) return "";
+    if (item.off || last?.state === "missed") return "unrun";
+    if (["needs", "failed"].includes(last?.state)) return last.state;
+    return item.unread && last?.state === "done" ? "ran" : "";
   };
   function look(item) {
-    if (!item.runs[0] || seen[item.key] === item.runs[0].at) return;
-    seen[item.key] = item.runs[0].at;
+    if (!newest(item) || seen[item.key] === newest(item)) return;
+    seen[item.key] = newest(item);
     keep();
   }
 
@@ -197,7 +282,9 @@
     try { return new Intl.ListFormat(App.format.LOCALE, { type: "conjunction" }).format(words); } catch (_) { return words.join(", "); }
   };
 
-  function rhythmText({ rhythm: { every, n, times, days, dates } }) {
+  function rhythmText(item) {
+    if (item.source === "consens" && App.planTasks) return App.planTasks.scheduleText(App.planTasks.scheduleOf(item.when), item.zone);
+    const { rhythm: { every, n, times, days, dates } } = item;
     const ctx = "watch schedule";
     const time = joined(times);
     const at = Boolean(time);
@@ -237,10 +324,16 @@
     return days.map(day => dayName(day, "short").replace(/\.$/, "")).join(", ");
   }
 
+  // What came of a run made here.
+  const ownRun = (item, run) => (run.state === "done" && run.text ? { words: run.text, own: true } : { words: run.state === "done" ? t("It ran.") : App.planTasks.runText(run, item), own: false });
+
   // {words, own}: `own` are the model's, which stay as written.
   function line(item) {
     const [last] = item.runs;
     if (running(item)) return { words: t("Running now."), own: false };
+    if (item.source === "consens") {
+      return item.off ? { words: App.planTasks.offText(item), own: false } : last ? ownRun(item, last) : { words: t("It has not run yet."), own: false };
+    }
     if (last?.text || last?.needs) return { words: last.text || last.needs, own: true };
     if (last?.state === "failed" || last?.state === "stopped") return { words: t("The last run did not finish."), own: false };
     if (item.about) return { words: item.about, own: true };
@@ -258,6 +351,10 @@
 
   // Where it runs and where it is changed: whole sentences, for the panel.
   function about(item) {
+    if (item.source === "consens") {
+      return item.away ? t("{computer} isn’t reachable. You can change the task once it is on.", { computer: item.computer })
+        : t("It runs with your {plan} plan while {computer} is on. What it does counts towards that plan.", { computer: item.computer, plan: App.connect.PROVIDERS[item.plan].name });
+    }
     if (item.where === "cloud") return t("It runs in Claude’s cloud, also while your computer is off. You change it at Claude.");
     if (item.where === "elsewhere") return t("It runs on another computer. You change it in the Claude app.");
     return item.plan === "chatgpt" ? t("It runs while the ChatGPT app is open and {computer} is awake. You change it in the app.", { computer: item.computer })
@@ -278,12 +375,12 @@
       const own = lists.get(device.id);
       const vars = { computer: device.name };
       if (!device.online) {
-        if (own?.tasks.some(task => task.where !== "cloud")) said.push({ key: `away:${device.id}`, words: t("{computer} isn’t reachable. You see its tasks as they were {when}", { ...vars, when: App.format.relative(own.at) }) });
+        if (own?.own.length || own?.tasks.some(task => task.where !== "cloud")) said.push({ key: `away:${device.id}`, words: t("{computer} isn’t reachable. You see its tasks as they were {when}", { ...vars, when: App.format.relative(Math.max(own.at, own.ownAt)) }) });
       } else if (!device.schedules) said.push({ key: `old:${device.id}`, words: t("The tasks of {computer} appear once the consens program there has updated itself.", vars) });
       else if (own?.status === "closed") {
         said.push({ key: `closed:${device.id}`, words: t("Allow this browser on {computer} to see what Claude and ChatGPT do there on a schedule.", vars),
           action: { label: t("Allow"), run: async () => { if (await App.connectAccess?.ready(device.id)) load({ force: true }); } } });
-      } else if (own?.status === "failed" || own?.sources.some(source => source.state === "failed")) {
+      } else if (own?.status === "failed" || own?.ownFailed || own?.sources.some(source => source.state === "failed")) {
         said.push({ key: `failed:${device.id}`, words: t("Not all tasks of {computer} could be read.", vars), action: { label: t("Try again"), run: () => load({ force: true }) } });
       }
     }
@@ -293,7 +390,9 @@
     return said;
   }
 
-  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, about, placeOf, rhythmText, modelText,
+  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, about, placeOf, rhythmText, modelText, put, drop,
+    // The time zone a computer's clock goes by, once it said so.
+    zoneOf: device => lists.get(device)?.zone || "",
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     reset() { uid = ""; lists.clear(); seen = {}; known = ""; } });
 })();

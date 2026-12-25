@@ -514,6 +514,25 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("comes sooner while what can be done after a failure stands under the field", () => {
+    const app = boot();
+    const button = app.document.querySelector(".chat-scroll-latest"), composer = app.document.querySelector(".input-section");
+    composer.getBoundingClientRect = () => ({ top: 400 });
+    composer.insertAdjacentHTML("beforebegin", '<div id="agentPlanCard"><button>Continue at 14:00</button></div>');
+    const card = app.document.getElementById("agentPlanCard"), step = card.firstChild;
+    step.getClientRects = () => [{}];
+    step.getBoundingClientRect = () => ({ bottom: 2780 - app.window.scrollY });
+    app.scroll(2340); app.tick(40);
+    expect(button.hidden).toBe(false);
+    // In view, or gone with the next message: as everywhere else.
+    app.scroll(2390); app.tick(40);
+    expect(button.hidden).toBe(true);
+    card.hidden = true;
+    app.scroll(2340); app.tick(40);
+    expect(button.hidden).toBe(true);
+    app.dom.window.close();
+  });
+
   // Over the keyboard it stood on "Cancel" of a comment on a changed line.
   it("leaves the place to a field in the conversation while somebody writes there", () => {
     const app = boot();

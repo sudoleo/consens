@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.core.assets import register_asset_globals
 from app.core.history_cache import HistoryCache
+from app.core.i18n_middleware import request_language
 from app.core.rate_limit import limiter
 from app.core.observability import safe_exception
 from app.core.security import (
@@ -749,6 +750,7 @@ def share_page(request: Request, slug_id: str):
         # A shared Agent answer cites like the Agent in the app: words, then
         # the source's pill (Watch pages keep their own links, site_links).
         source_pills=payload["answer_mode"] == snapshots.AGENT_ANSWER_MODE and not watch_page,
+        allowed_link=snapshots.public_link if payload["from_plan"] else None,
     )
 
     # Differences: strukturierte Karten, sonst Freitext-Fallback (markdown-
@@ -933,6 +935,9 @@ def share_page(request: Request, slug_id: str):
     }
     if og_is_card:
         jsonld["image"] = og_image_url
+    if payload["from_plan"]:
+        # consens.io did not write it and does not claim it.
+        del jsonld["author"]
     # "</" escapen, damit Snapshot-Inhalte das <script>-Element nie schließen können.
     jsonld_html = seo_entity.dumps(seo_entity.page_graph(jsonld))
 
@@ -943,6 +948,7 @@ def share_page(request: Request, slug_id: str):
         "question": payload["question"],
         "consensus_html": consensus_html,
         "made_images": payload.get("made_images", 0),
+        "from_plan": payload["from_plan"],
         # The language question and answer are in, for their containers.
         "content_lang": i18n.content_language(f'{payload["question"]}\n{payload["consensus_md"]}'),
         # Old judge texts say "Model C"; the page names the families.
@@ -989,7 +995,7 @@ def share_page(request: Request, slug_id: str):
         # are there only when the agent compared (share_snapshots).
         "is_agent": payload["answer_mode"] == snapshots.AGENT_ANSWER_MODE,
         "has_judge_check": bool(differences_data),
-        "date_display": date_iso[:10] if date_iso else "",
+        "date_display": i18n.long_date(date_iso, request_language(request)),
         "canonical_url": canonical_url,
         "page_url": page_url,
         "robots_meta": robots_meta,

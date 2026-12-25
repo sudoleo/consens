@@ -2,7 +2,7 @@
 // share-dialog.js
 // Oeffentliche Share-Links: Bestaetigen, Erfolg, Liste/Revoke. In eigene
 // IIFE gekapselt.
-// Export: window.App.sharedModal {open, answer, close}. Kommt erst, wenn
+// Export: window.App.sharedModal {open, answer, request, close}. Kommt erst, wenn
 // jemand teilt (later.js); die Wege dorthin stehen in answer-share.js.
 // Abhaengigkeiten: window.auth (firebase), window.lastShareResultId,
 // window.App.showPopup, window.App.trackAppEvent.
@@ -122,6 +122,9 @@
   // entry): a Promise of its pending result ID that rejects with the reason
   // it can't be shared. `options.title`: its question, the title of the
   // link in the system share sheet (else the question on screen).
+  // `options.preview()`: for an answer consens has no copy of
+  // (plan-share.js) what goes out, shown in place of the general words.
+  // Such an answer is prepared with the click and not before it.
   function openShareDialog(view, options = {}) {
     const { modal } = shareDialogEls();
     if (!modal) return;
@@ -135,7 +138,7 @@
     if (view === "list") {
       renderShareListView();
     } else {
-      renderShareConfirmView(options.prepare, options.title);
+      renderShareConfirmView(options.prepare, options.title, options.preview);
     }
   }
 
@@ -232,33 +235,32 @@
     return line;
   }
 
-  function renderShareConfirmView(prepare, linkTitle) {
+  function renderShareConfirmView(prepare, linkTitle, own) {
     const viewEpoch = beginShareView();
     const { body, title } = shareDialogEls();
     if (!body) return;
     title.textContent = "Share this answer publicly";
-    body.innerHTML = `
+    const words = own ? "" : `
       <p>This creates a <strong>public, read-only page</strong> with the question,
-      the answer, what the checking AIs noted and its sources.</p>
+      the answer, what the reviewers noted and its sources.</p>
       <ul class="share-modal-notes">
         <li>Anyone with the link can view it, without an account.</li>
         <li>The page contains no account data and is not linked to you publicly.</li>
-        <li>It is a snapshot: later runs will not change it.</li>
-        <li>You can revoke the link at any time under "My shared links".</li>
-      </ul>
+        <li>It is a snapshot: later answers will not change it.</li>
+        <li>You can revoke the link at any time under "Shared links".</li>
+      </ul>`;
+    body.innerHTML = `${words}
       <div class="share-modal-actions">
         <p id="shareDialogError" class="share-modal-error" role="alert" hidden></p>
         <button type="button" id="shareConfirmBtn" class="share-primary-btn">Create public link</button>
         <button type="button" id="shareCancelBtn" class="share-secondary-btn">Cancel</button>
-        <button type="button" id="shareListLink" class="share-link-btn">My shared links</button>
-        <button type="button" id="watchListLink" class="share-link-btn">Watches</button>
+        <button type="button" id="shareListLink" class="share-link-btn">Shared links</button>
       </div>
     `;
-    const preview = previewLine(sharedQuestion(linkTitle));
+    const preview = own ? own() : previewLine(sharedQuestion(linkTitle));
     if (preview) body.prepend(preview);
     document.getElementById("shareCancelBtn").addEventListener("click", closeShareDialog);
     document.getElementById("shareListLink").addEventListener("click", showShareList);
-    document.getElementById("watchListLink").addEventListener("click", () => window.openWatchDashboard?.());
     const confirmBtn = document.getElementById("shareConfirmBtn");
     const errorLine = document.getElementById("shareDialogError");
     // The server's own sentence, in the dialog it belongs to (never a toast
@@ -300,7 +302,9 @@
         showError(error, "This answer couldn’t be prepared for sharing. Try again.");
       }
     }
-    if (prepare || (!pendingId && window.currentBookmarkShareResultContext)) {
+    if (own) {
+      confirmBtn.disabled = false;
+    } else if (prepare || (!pendingId && window.currentBookmarkShareResultContext)) {
       prepareLink();
     } else if (!pendingId) {
       confirmBtn.disabled = true;
@@ -326,7 +330,7 @@
       }
     }
     confirmBtn.addEventListener("click", async function () {
-      if (!pendingId) {
+      if (!pendingId && !own) {
         prepareLink();
         return;
       }
@@ -334,6 +338,7 @@
       this.textContent = "Creating link…";
       errorLine.hidden = true;
       try {
+        await resolveResultId();
         const data = await publish(true);
         if (!shareViewIsCurrent(viewEpoch)) return;
         window.App.trackAppEvent("app_share_created", { reused: data.created === false });
@@ -374,8 +379,7 @@
       </div>
       <div class="share-modal-actions is-links">
         <a id="shareOpenLink" target="_blank" rel="noopener" class="share-link-btn">Open page</a>
-        <button type="button" id="shareListLink" class="share-link-btn">My shared links</button>
-        <button type="button" id="watchListLink" class="share-link-btn">Watches</button>
+        <button type="button" id="shareListLink" class="share-link-btn">Shared links</button>
       </div>
     ` : `
       <p>Your answer is now public at:</p>
@@ -385,8 +389,7 @@
       </div>
       <div class="share-modal-actions">
         <a id="shareOpenLink" target="_blank" rel="noopener" class="share-secondary-btn">Open page</a>
-        <button type="button" id="shareListLink" class="share-link-btn">My shared links</button>
-        <button type="button" id="watchListLink" class="share-link-btn">Watches</button>
+        <button type="button" id="shareListLink" class="share-link-btn">Shared links</button>
       </div>
     `;
     const preview = previewLine(sharedQuestion(linkTitle));
@@ -417,7 +420,6 @@
       });
     }
     document.getElementById("shareListLink").addEventListener("click", showShareList);
-    document.getElementById("watchListLink").addEventListener("click", () => window.openWatchDashboard?.());
   }
 
   // On a phone the list is a page, not a next step of the Share sheet. The
@@ -573,7 +575,7 @@
     const viewEpoch = beginShareView();
     const { body, title } = shareDialogEls();
     if (!body) return;
-    title.textContent = "My shared links";
+    title.textContent = "Shared links";
     body.innerHTML = `<p class="share-list-loading">Loading…</p>`;
     let data;
     try {
@@ -735,11 +737,13 @@
     return prepare;
   }
 
-  function shareAgentAnswer({ chatId, turnId, trigger, question } = {}) {
+  // `turn`: an answer from the user's own computer, which only this page has.
+  function shareAgentAnswer({ chatId, turnId, trigger, question, turn } = {}) {
+    if (turn) { window.App.planShare.open(turn, { trigger }); return; }
     openShareDialog("confirm", { trigger, prepare: prepareAgentAnswer(chatId, turnId), title: question });
   }
 
-  window.App.sharedModal = { open: openShareDialog, answer: shareAgentAnswer, close: closeShareDialog };
+  window.App.sharedModal = { open: openShareDialog, answer: shareAgentAnswer, request: shareApiRequest, close: closeShareDialog };
 
   (function initShareModal() {
     const modal = document.getElementById("shareModal");

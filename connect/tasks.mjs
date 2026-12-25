@@ -6,8 +6,11 @@
  * A stream begins with everything (`all`) and goes on with what changed; where
  * that is only what a task is doing, `steps` says it without the rest. A page
  * that comes back simply begins again. `projects` has the programs that go on
- * after an answer (hosting.mjs), by chat.
+ * after an answer (hosting.mjs), by chat. `rows` has the chats whose entry in
+ * the list a page changed (name, pin, put away), as the list itself names them.
  */
+import { bookmarkMeta, iso } from "./frames.mjs";
+
 const SETTLE = 40;
 /** What a task is doing changes many times a second; nobody reads that fast. */
 const PACE = 400;
@@ -33,8 +36,8 @@ export function gistOf(answer) {
 export function stepOf(item) {
   if (item?.kind === "progress" && !item.from_user && !item.from_agent) return { kind: "progress", text: short(item.text) };
   // A command behind the answer (behind.mjs) is not what the answer does now, nor is its end.
-  // Neither is what helpers write to each other.
-  if (item?.kind !== "tool" || item.behind !== undefined || item.messages) return null;
+  // Neither is what helpers write to each other, nor the plan.
+  if (item?.kind !== "tool" || item.behind !== undefined || item.messages || item.items) return null;
   const step = { kind: "tool", name: item.name, status: item.status };
   for (const key of ["path", "command", "host", "server", "tool", "action"]) if (item[key]) step[key] = short(item[key]);
   if (item.queries?.[0]) step.queries = [short(item.queries[0])];
@@ -69,6 +72,8 @@ export class Tasks {
     this.followers = new Set();
     this.seq = 0;
     this.hosting = null;
+    /** Which chats go on by themselves once a plan is free again (later.mjs). */
+    this.later = null;
   }
 
   /** `quick` changes (begun, ended) go out at once, the others at a calm pace. Of a temporary chat no page hears, not even that there is one. */
@@ -79,6 +84,14 @@ export class Tasks {
       follower.quick ||= quick;
       follower.wake?.();
     }
+  }
+
+  /** Its entry in the list is another one, by the hand of one page: the others follow. */
+  listed(chat) {
+    const kept = this.store.get(chat);
+    if (!kept || kept.temporary || kept.parent) return;
+    for (const follower of this.followers) follower.rows.add(chat);
+    this.changed(chat);
   }
 
   /** A running project of this chat stands differently now. */
@@ -105,24 +118,28 @@ export class Tasks {
         ...(run.place?.path && !run.several && !run.side && !chat.twin && !chat.apart ? { works_in: run.place.id } : {}),
       };
     }
+    const later = this.later?.of(id);
+    // Also once the person has seen how it ended: this is still to come.
+    if (later) return { ...shared, ...later.shown, state: "failed", label: chat.model_label, turn: later.turn, gist: "", code: "limit_reached", resets_at: iso(later.at / 1000), later: iso(later.at / 1000), ended_at: chat.updated_at };
     if (!chat.unseen) return null;
     const { helpers, plans } = chat.unseen;
-    return { ...shared, ...(helpers ? { helpers, plans } : {}), state: chat.unseen.state, provider: chat.unseen.provider, label: chat.model_label, turn: newsOf(chat), request: chat.unseen.request, gist: chat.gist || "", code: chat.unseen.code || "", resets_at: chat.unseen.resets_at || null, ...(chat.unseen.resumable ? { resumable: true } : {}), ended_at: chat.updated_at };
+    return { ...shared, ...(helpers ? { helpers, plans } : {}), state: chat.unseen.state, provider: chat.unseen.provider, label: chat.model_label, turn: newsOf(chat), request: chat.unseen.request, gist: chat.gist || "", code: chat.unseen.code || "", resets_at: chat.unseen.resets_at || null, ...(chat.unseen.resumable ? { resumable: true } : {}), ...(chat.unseen.lapsed ? { lapsed: chat.unseen.lapsed } : {}), ended_at: chat.updated_at };
   }
 
   all() {
     // What failed waits for the person and must not drop out behind what is merely done.
     const later = (chat) => Number(chat.unseen.state !== "failed");
-    const ended = [...this.store.chats.values()].filter((chat) => chat.unseen && !chat.temporary && !this.running.has(chat.id))
+    const coming = (this.later?.chats || []).filter((id) => !this.running.has(id));
+    const ended = [...this.store.chats.values()].filter((chat) => chat.unseen && !chat.temporary && !this.running.has(chat.id) && !coming.includes(chat.id))
       .sort((a, b) => later(a) - later(b) || (a.updated_at < b.updated_at ? 1 : -1)).slice(0, ENDED_SHOWN);
-    return [...this.running.keys(), ...ended.map((chat) => chat.id)].map((id) => this.describe(id)).filter(Boolean);
+    return [...this.running.keys(), ...coming, ...ended.map((chat) => chat.id)].map((id) => this.describe(id)).filter(Boolean);
   }
 
   projectsOf(chats) { return Object.fromEntries(chats.map((chat) => [chat, this.hosting.standing(chat)])); }
 
   /** `leave` ends the stream for a page that went away while nothing changes. */
   follow() {
-    const follower = { dirty: new Set(), projects: new Set(), quick: false, wake: null, left: false };
+    const follower = { dirty: new Set(), rows: new Set(), projects: new Set(), quick: false, wake: null, left: false };
     const stream = this.stream(follower);
     stream.leave = () => {
       follower.left = true;
@@ -162,7 +179,9 @@ export class Tasks {
         follower.quick = false;
         const hosts = [...follower.projects];
         follower.projects.clear();
-        const change = { tasks: [], gone: [], ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}) };
+        const rows = [...follower.rows].map((id) => this.store.get(id)).filter(Boolean).map(bookmarkMeta);
+        follower.rows.clear();
+        const change = { tasks: [], gone: [], ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(rows.length ? { rows } : {}) };
         for (const id of ids) {
           const task = this.describe(id);
           if (!task) {

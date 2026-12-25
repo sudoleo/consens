@@ -159,14 +159,14 @@ async function performLogout() {
     // This browser is no longer allowed on the user's computers and gets no
     // more of the account's notifications.
     await Promise.race([Promise.allSettled([window.App?.connectAccess?.leave?.(), window.App?.push?.leave?.()]), new Promise(resolve => setTimeout(resolve, 3000))]);
-    endedSession.leaving = true;
+    endedSession.leave();
     await signOut(auth);
     setActiveAuthIdentity(null);
     resetLoadedRunAfterLogout();
     clearAuthenticatedUiState();
     clearLocalProviderKeys();
   } catch (error) {
-    endedSession.leaving = false;
+    endedSession.stay();
     console.error("Logout failed:", error);
     window.App?.toast?.({ message: "You couldn’t be logged out. You’re still logged in. Try again.", tone: "error" });
   } finally {
@@ -177,13 +177,35 @@ async function performLogout() {
 // The session was ended elsewhere (password changed, account blocked, logged
 // out in another tab): the page turned into a guest's without a word.
 // ``leaving``: the reader ended it here, by a logout or a deletion.
+const LEFT_KEY = "consensio.loggedOut";
 const endedSession = {
   leaving: false,
-  note(previousUid) {
+  notice: null,
+  leave() {
+    this.leaving = true;
+    try { localStorage.setItem(LEFT_KEY, "1"); } catch { /* onPurpose() */ }
+  },
+  stay() {
+    this.leaving = false;
+    forgetStored(LEFT_KEY);
+  },
+  // A logout in one tab is meant for every tab of the browser: nothing typed
+  // is kept in them. The same where nobody can say (no storage).
+  onPurpose() {
+    if (this.leaving) return true;
+    try { return localStorage.getItem(LEFT_KEY) !== null; } catch { return true; }
+  },
+  note(previousUid, wordsKept) {
     if (previousUid && !this.leaving) {
-      window.App?.toast?.({ message: "Your session has ended. Log in again.", tone: "error" });
+      this.notice = window.App?.toast?.({ message: wordsKept ? "Your session has ended. Log in again to get your text back."
+        : "Your session has ended. Log in again.", tone: "error" });
     }
     this.leaving = false;
+  },
+  signedIn() {
+    forgetStored(LEFT_KEY);
+    this.notice?.dismiss?.();
+    this.notice = null;
   },
 };
 
@@ -244,6 +266,8 @@ function renderMarkdownSafe(md) {
 // `token_budget`, genau wie jede Lauf-Antwort.
 
 let bookmarksLoaded = false;
+// The position of the account's line at which the first page was read.
+let bookmarksReadAt = "";
 let bookmarksNextCursor = null;
 let bookmarksLoading = false;
 let bookmarksLoadRequestId = 0;
@@ -395,6 +419,8 @@ function clearAuthenticatedUiState() {
   bookmarkViewCache.clear();
   bookmarkAhead = null;
   window.bookmarksData = [];
+  window.App.accountLineFrom = null;
+  window.App.accountLine?.end();
   window.App?.chatProjects?.reset?.();
   window.App?.chatArchive?.reset?.();
   window.App?.composerStarters?.clear?.();
@@ -593,6 +619,7 @@ async function loadFirstBookmarks(user, token, generation) {
   const loaded = await loadBookmarks({ firstPage });
   if (loaded && isCurrentAuthenticatedUser(user.uid, generation)) {
     bookmarksLoaded = true;
+    followAccount(user.uid);
     setTimeout(saveKeptBookmarks, 1000);
   }
 }
@@ -1000,16 +1027,18 @@ onIdTokenChanged(auth, async (user) => {
     };
     document.addEventListener("click", accountMenuDocumentClickHandler);
     initializedAuthSession = sessionKey;
+    endedSession.signedIn();
     publishAuthState(user.uid);
 
     } else {
         // Cleanup bei Logout
         initializedAuthSession = null;
         hideEmailVerificationGate();
+        const wordsKept = !endedSession.onPurpose() && window.App?.composerDrafts?.setAside?.() === true;
         resetLoadedRunAfterLogout({ keepInput });
         clearAuthenticatedUiState();
         if (previousAuthUid) clearLocalProviderKeys();
-        endedSession.note(previousAuthUid);
+        endedSession.note(previousAuthUid, wordsKept);
         window.App.userSettings.stop();
         fetch("/auth/session", {
           method: "DELETE",
@@ -2306,7 +2335,7 @@ document.getElementById("deleteAccountBtn")?.addEventListener("click", async eve
       try { localStorage.removeItem("id_token"); } catch {}
       window.App.userSettings.stop();
       window.App.toast({ message: data.message || "Your account is blocked. Remaining data cleanup is queued and will be retried automatically.", duration: Infinity });
-      endedSession.leaving = true;
+      endedSession.leave();
       await signOut(auth).catch(() => {});
       leave();
     } else if (res.ok && data.status === "deleted" && data.cleanup_pending !== true) {
@@ -2315,7 +2344,7 @@ document.getElementById("deleteAccountBtn")?.addEventListener("click", async eve
       window.App.userSettings.stop();
       window.App.toast({ message: "Your account and data have been deleted.", tone: "success", duration: Infinity });
       // Der Auth-Account existiert nicht mehr; lokale Session beenden und zur Startseite
-      endedSession.leaving = true;
+      endedSession.leave();
       signOut(auth).catch(() => {});
       leave();
     } else {
@@ -2361,14 +2390,6 @@ function bookmarkIdForQuestion(question) {
 window.App = window.App || {};
 window.App.bookmarkSession = {
   activeId: null,
-  pending: null,
-
-  begin(question, { followup = false } = {}) {
-    if (!followup || !this.activeId) {
-      this.activeId = bookmarkIdForQuestion(question) || null;
-    }
-    return this.activeId;
-  },
 
   restore(bookmarkId) {
     const value = String(bookmarkId || "").trim();
@@ -2380,93 +2401,7 @@ window.App.bookmarkSession = {
     return this.activeId;
   },
 
-  // A run gets a local sidebar row immediately. It deliberately stays out of
-  // bookmarksData until the server returns real metadata: the outline is a
-  // promise that a bookmark is being created, not a usable saved result.
-  setRunActive(isActive, question = "") {
-    if (isActive) {
-      if (!auth.currentUser) return;
-      if (!this.activeId) this.begin(question);
-      const bookmarkId = this.activeId;
-      if (!bookmarkId) return;
-
-      if (!this.pending || this.pending.id !== bookmarkId) {
-        const initialMeta = window.bookmarksData?.find(item => item.id === bookmarkId) || null;
-        if (this.pending?.finishTimer) clearTimeout(this.pending.finishTimer);
-        this.pending = {
-          id: bookmarkId,
-          question: bookmarkDisplayTitle(initialMeta) || String(question || "").trim(),
-          initialMeta,
-          latestMeta: null,
-          runActive: true,
-          writes: 0,
-          finishTimer: null
-        };
-      } else {
-        this.pending.runActive = true;
-        if (this.pending.finishTimer) clearTimeout(this.pending.finishTimer);
-        this.pending.finishTimer = null;
-      }
-      ensurePendingBookmarkDOM(this.pending);
-      return;
-    }
-
-    if (!this.pending) return;
-    this.pending.runActive = false;
-    this.schedulePendingFinish();
-  },
-
-  noteWriteStarted(bookmarkId) {
-    if (this.pending?.id !== bookmarkId) return;
-    this.pending.writes += 1;
-    if (this.pending.finishTimer) clearTimeout(this.pending.finishTimer);
-    this.pending.finishTimer = null;
-  },
-
-  noteWriteFinished(bookmarkId) {
-    if (this.pending?.id !== bookmarkId) return;
-    this.pending.writes = Math.max(0, this.pending.writes - 1);
-    this.schedulePendingFinish();
-  },
-
-  noteSavedMeta(meta) {
-    if (!meta?.id || this.pending?.id !== meta.id) return false;
-    this.pending.latestMeta = meta;
-    this.pending.question = bookmarkDisplayTitle(meta) || this.pending.question;
-    ensurePendingBookmarkDOM(this.pending);
-    return true;
-  },
-
-  // Model fan-out hands directly into auto-consensus. The zero-delay fence
-  // lets that synchronous hand-off claim the same pending row before it can
-  // briefly turn into a clickable bookmark between the two phases.
-  schedulePendingFinish() {
-    if (!this.pending || this.pending.runActive || this.pending.writes > 0) return;
-    if (this.pending.finishTimer) clearTimeout(this.pending.finishTimer);
-    const pendingId = this.pending.id;
-    this.pending.finishTimer = setTimeout(() => {
-      if (this.pending?.id === pendingId) this.finishPending();
-    }, 0);
-  },
-
-  finishPending() {
-    const pending = this.pending;
-    if (!pending || pending.runActive || pending.writes > 0) return;
-    if (pending.finishTimer) clearTimeout(pending.finishTimer);
-    this.pending = null;
-    const readyMeta = pending.latestMeta
-      || window.bookmarksData?.find(item => item.id === pending.id)
-      || pending.initialMeta;
-    if (readyMeta) replacePendingBookmarkWithReady(readyMeta);
-    else document.querySelector(`.bookmark.is-pending[data-id="${pending.id}"]`)?.remove();
-  },
-
   reset() {
-    const pending = this.pending;
-    if (pending?.finishTimer) clearTimeout(pending.finishTimer);
-    this.pending = null;
-    if (pending?.initialMeta) replacePendingBookmarkWithReady(pending.initialMeta);
-    else document.querySelector(`.bookmark.is-pending[data-id="${pending?.id || ""}"]`)?.remove();
     this.activeId = null;
   }
 };
@@ -2524,7 +2459,9 @@ function bookmarkMeta(bookmark) {
     pinned_at: bookmark?.pinned === true ? bookmark.pinned_at || null : null,
     // The project the chat sits in (chat-projects.js). A save that does not
     // say leaves it as it was (upsertBookmarkMeta).
-    project_id: typeof bookmark?.project_id === "string" ? bookmark.project_id
+    // For a chat on the user's computer only that module knows it.
+    project_id: window.App?.connect?.chat?.(bookmark?.id) ? window.App.chatProjects?.placeOf(bookmark.id) ?? null
+      : typeof bookmark?.project_id === "string" ? bookmark.project_id
       : bookmark?.project_id === null ? null : undefined,
     has_consensus: bookmark?.responses && typeof bookmark.responses === "object"
       ? Boolean(String(responses.consensus || "").trim())
@@ -2555,8 +2492,6 @@ function upsertBookmarkMeta(bookmark, {
       context.bookmark.title = bookmarkDisplayTitle(meta) || context.bookmark.title;
       if (writeType === "consensus") context.persistence.consensusWrite = true;
     }, { render: false, eventType: "persistence" });
-  } else {
-    window.App.bookmarkSession?.noteSavedMeta?.(meta);
   }
   if (!window.bookmarksData) window.bookmarksData = [];
   const existingIndex = page ? (page.positions.get(meta.id) ?? -1)
@@ -2626,7 +2561,6 @@ function applyBookmarkTitle(named, source = "generated") {
   // basis: a follow-up sent next takes its name from there and would show
   // the old one in the sidebar while it ran.
   window.App.runRegistry?.retitle?.(named.id, title, { source });
-  window.App.bookmarkSession?.noteSavedMeta?.({ ...(entry || bookmarkMeta(named)), title, title_source: source });
   // The name settles in place of the question instead of switching.
   for (const label of document.querySelectorAll(`.bookmark[data-id="${named.id}"] > p`)) {
     if (label.textContent === bookmarkLabelText(title)) continue;
@@ -2672,8 +2606,6 @@ function enqueueBookmarkWrite(
       context.persistence.pendingWrites += 1;
       context.bookmark.writes += 1;
     }, { render: false, eventType: "persistence" });
-  } else {
-    window.App.bookmarkSession?.noteWriteStarted?.(bookmarkId);
   }
   // Generation fences decide whether an operation may start or update UI, but
   // the server resource is owned by uid+bookmarkId across login generations.
@@ -2700,8 +2632,6 @@ function enqueueBookmarkWrite(
         context.bookmark.writes = Math.max(0, context.bookmark.writes - 1);
       }, { render: false, eventType: "persistence" });
       window.App.bookmarkUi?.finalizeRun?.(window.App.runRegistry.get(runId));
-    } else {
-      window.App.bookmarkSession?.noteWriteFinished?.(bookmarkId);
     }
   });
 }
@@ -3492,6 +3422,7 @@ function renderBookmarksLoadError(container) {
   retry.textContent = "Try again";
   retry.addEventListener("click", async () => {
     bookmarksLoaded = await loadBookmarks();
+    if (bookmarksLoaded) followAccount(sessionUid());
   });
   state.append(message, retry);
   container.appendChild(state);
@@ -3505,7 +3436,7 @@ function drawKeptBookmarks() {
   const skeleton = container?.querySelector(".bookmarks-skeleton");
   const kept = !bookmarksLoaded && skeleton && authState.expecting ? window.App.keptChats?.list() : null;
   if (!kept) return;
-  window.App.chatProjects?.adopt?.(kept.projects, { kept: true });
+  window.App.chatProjects?.adopt?.(kept.projects, { kept: true, placed: kept.placed });
   appendBookmarkPage(kept.chats);
   const ids = new Set(kept.chats.map(chat => chat.id));
   keptBookmarks = new Set((window.bookmarksData || []).filter(meta => ids.has(meta.id)));
@@ -3609,8 +3540,6 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       const kept = [...(container?.children || [])].filter(node => window.App?.connect?.chat?.(node.dataset.id));
       if (container && !keptBookmarks) container.replaceChildren(...(skeleton ? [skeleton] : []), ...kept);
       container?.querySelector(".bookmarks-load-error")?.remove();
-      // A metadata refresh must not make an in-flight bookmark disappear.
-      ensurePendingBookmarkDOM(window.App.bookmarkSession?.pending);
       restoreRegistryRunRows();
     }
     let extraPages = 0, more = false;
@@ -3622,7 +3551,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       if (!response.ok) throw new Error(data.detail || `Your chats couldn’t be loaded (${response.status}).`);
       // The first page names the projects; an open project's chats come
       // before the list shows (chat-projects.js, bounded wait).
-      const projectChats = Array.isArray(data.projects) ? window.App.chatProjects?.adopt?.(data.projects) : null;
+      const projectChats = Array.isArray(data.projects) ? window.App.chatProjects?.adopt?.(data.projects, { placed: data.plan_chats }) : null;
       const skeleton = container?.querySelector(".bookmarks-skeleton");
       const shown = append ? null : new Set(container?.children || []);
       // The pinned chats come with the first page whatever their age; one
@@ -3634,6 +3563,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
         if (!isCurrentAuthenticatedUser(requestUid, requestGeneration) || requestId !== bookmarksLoadRequestId) return false;
       }
       if (keptBookmarks) confirmKeptBookmarks(page);
+      if (!append && !loadedPages) bookmarksReadAt = String(data.changes || "");
       // Date headings and pinned rows in place before the page fades in,
       // so the headings arrive with their rows (chat-list.js).
       // A search can still be loading pages. New rows must match the
@@ -3979,18 +3909,23 @@ function dropGoneBookmark(bookmarkId, { quiet = false } = {}) {
   // Blocked means deleted by the person here, and then a message that waits
   // for that computer goes too (connect-outbox.js lost). This one was not.
   if (!onComputer) registry.blockBookmarkMutation(bookmarkId);
+  // What is typed there outlives the chat somebody deleted elsewhere: it goes
+  // on as a new one.
+  const typed = window.App.composerDrafts?.lift?.();
   leaveDeletedChat({ unasked: true });
+  if (typed) window.App.composerDrafts.land(typed);
   if (!quiet) window.App?.showPopup?.(onComputer ? "This chat is no longer on your computer." : "This chat no longer exists.");
   return true;
 }
 // The chat on screen, asked for once more: only a change since ``shown`` draws
 // it again, without moving the reader.
-// ``opened``: its copy was drawn just now, for this opening.
+// ``opened``: its copy was drawn just now, for this opening. Resolves to false
+// when nobody could say how the chat stands.
 const UNREAD_MS = 1500;
 async function checkShownBookmark(bookmarkId, shown, { opened = false } = {}) {
   const openedAt = performance.now();
   // Its computer is away, and what this browser kept of it stays.
-  if (window.App.connectChats?.isAway?.(bookmarkId)) { window.App.connectKept?.unchecked(bookmarkId); return; }
+  if (window.App.connectChats?.isAway?.(bookmarkId)) { window.App.connectKept?.unchecked(bookmarkId); return false; }
   const registry = window.App.runRegistry;
   const uid = sessionUid();
   const generation = authState.generation;
@@ -4009,7 +3944,7 @@ async function checkShownBookmark(bookmarkId, shown, { opened = false } = {}) {
       && sameAccount() && bookmarkWriteAllowed(uid, bookmarkId);
     // A transcript that failed to load says nothing new: the full view on
     // screen stays, and so does its cache entry.
-    if (!stillShown || fresh.conversationLoadFailed || fresh.outdated) return;
+    if (!stillShown || fresh.conversationLoadFailed || fresh.outdated) return !fresh.conversationLoadFailed;
     const both = Math.min(fresh.turns?.length || 0, latest?.turns?.length || 0) || Infinity;
     if (!shown || bookmarkViewSignature(fresh, both) !== bookmarkViewSignature(latest, both)) {
       if (opened && performance.now() - openedAt < UNREAD_MS) window.App.agentReview?.unread(document.getElementById("agentAnswerBody"));
@@ -4017,17 +3952,19 @@ async function checkShownBookmark(bookmarkId, shown, { opened = false } = {}) {
         running: fresh.running, unasked: true });
     }
     rememberBookmarkView(bookmarkId, fresh);
+    return true;
   } catch (error) {
-    if (!sameAccount()) return;
+    if (!sameAccount()) return true;
     if (chatIsGone(bookmarkId, error)) {
       if (!dropGoneBookmark(bookmarkId) && registry.awaited()) {
         await registry.whenDecided();
         if (sameAccount()) dropGoneBookmark(bookmarkId);
       }
-    } else {
-      window.App.connectKept?.unchecked(bookmarkId);
-      console.warn("Could not check the opened chat for changes.", error);
+      return true;
     }
+    window.App.connectKept?.unchecked(bookmarkId);
+    console.warn("Could not check the opened chat for changes.", error);
+    return false;
   }
 }
 
@@ -4308,6 +4245,7 @@ async function deleteBookmark(bookmarkId, { request = null } = {}) {
       bookmarkDetailCache.delete(bookmarkId);
       bookmarkViewCache.delete(bookmarkId);
       window.App.connectKept?.forget(bookmarkId);
+      window.App.chatProjects?.left(bookmarkId);
       window.App.keptChats?.forget(bookmarkId);
       window.App.connectOutbox?.drop(bookmarkId);
       if (openedBookmarkId === bookmarkId) openedBookmarkId = null;
@@ -4419,11 +4357,12 @@ const BOOKMARK_MENU_ITEMS = [
 const BOOKMARK_UNDO_MS = 5000;
 
 // Share only offers a chat with a saved answer to share: a Consensus or
-// an Agent answer (its turn, share-dialog.js). A direct
+// an Agent answer (its turn, share-dialog.js), or a chat on the user's own
+// computer (plan-share.js). A direct
 // comparison has none and leaves Share out instead of opening a dialog that
 // can only say no; so does a row whose chat is not in the list.
 function bookmarkShareable(meta) {
-  return meta?.has_consensus === true;
+  return meta?.has_consensus === true || Boolean(window.App?.connect?.chat?.(meta?.id));
 }
 
 function labelBookmarkMenu(control, title) {
@@ -4527,7 +4466,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   const projects = window.App.chatProjects;
   const inProject = projects?.known?.(meta?.project_id) === true;
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
-    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "download", "select", "delete"].includes(action)
+    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "delete"].includes(action)
         && !(action === "settle" && window.App.connectArchive?.can(row.dataset.id))) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
     if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
@@ -4720,6 +4659,7 @@ async function pinBookmark(bookmarkId, pinned) {
   Object.assign(entry, { pinned, pinned_at: pinned ? new Date().toISOString() : null });
   window.App.chatList?.sync?.();
   const requestUid = user.uid, generation = authState.generation;
+  const settled = changingBookmarks([bookmarkId]);
   try {
     const idToken = await user.getIdToken(false);
     if (!isCurrentAuthenticatedUser(requestUid, generation)) return;
@@ -4739,8 +4679,115 @@ async function pinBookmark(bookmarkId, pinned) {
     if (!isCurrentAuthenticatedUser(requestUid, generation)) return;
     Object.assign(entry, before);
     window.App?.showPopup?.(pinned ? "This chat couldn’t be pinned. Try again." : "This chat couldn’t be unpinned. Try again.");
+  } finally {
+    settled();
   }
   window.App.chatList?.sync?.();
+}
+
+// ---- What another tab or device did (account-line.js) -----------------------
+// A chat this page is changing itself: the word of it waits for the answer, so
+// that an older one never puts the row back for a moment.
+const bookmarksInChange = new Map();
+const heldBookmarkChanges = new Map();
+function changingBookmarks(ids) {
+  ids.forEach(id => bookmarksInChange.set(id, (bookmarksInChange.get(id) || 0) + 1));
+  return () => ids.forEach(id => {
+    const left = bookmarksInChange.get(id) - 1;
+    if (left > 0) { bookmarksInChange.set(id, left); return; }
+    bookmarksInChange.delete(id);
+    const held = heldBookmarkChanges.get(id);
+    heldBookmarkChanges.delete(id);
+    // After whoever asked has taken the answer over.
+    if (held) setTimeout(() => takeBookmarkChange(held));
+  });
+}
+function takeBookmarksOffList(ids) {
+  const rows = [...document.querySelectorAll("#bookmarksContainer .bookmark:not(.run-entry)[data-id]")]
+    .filter(row => ids.includes(row.dataset.id));
+  window.bookmarksData = (window.bookmarksData || []).filter(item => !ids.includes(item.id));
+  rows.forEach(row => {
+    collapseBookmarkRow(row);
+    if (row._collapse) row._collapse.addEventListener("finish", () => row.remove());
+    else row.remove();
+  });
+  return rows;
+}
+const listTime = meta => window.App.chatList?.toTime?.(meta?.timestamp) ?? 0;
+function takeBookmarkChange(bookmark) {
+  const { id } = bookmark;
+  if (!bookmarksLoaded || !bookmarkWriteAllowed(sessionUid(), id) || undoableBookmarkDeletes.has(id) || settlingBookmarks.has(id)) return;
+  if (bookmarksInChange.has(id)) { heldBookmarkChanges.set(id, bookmark); return; }
+  const known = (window.bookmarksData || []).find(item => item.id === id);
+  // A new chat of this page's own: its run brings the row (finalizeRun).
+  if (!known && window.App.runRegistry?.list?.().some(run => run.bookmark?.id === id && !run.bookmark.uiReady)) return;
+  if (bookmark.archived === true) {
+    // Whoever reads it here goes on reading: the archive opens it as well.
+    if (known) takeBookmarksOffList([id]);
+    window.App.chatList?.sync?.();
+    return;
+  }
+  if (!known) {
+    // One that is further down than the list has loaded comes with its page.
+    const loaded = window.bookmarksData || [];
+    if (bookmarksNextCursor && bookmark.pinned !== true && loaded.length
+        && listTime(bookmark) < Math.min(...loaded.filter(meta => meta.pinned !== true).map(listTime))) return;
+  }
+  if (known && bookmark.title_source && bookmarkDisplayTitle(bookmark) !== bookmarkDisplayTitle(known)) {
+    applyBookmarkTitle(bookmark, bookmark.title_source);
+    patchCachedBookmark(id, { title: bookmark.title, title_source: bookmark.title_source });
+  }
+  if (!known || listTime(known) !== listTime(bookmark)) noteBookmarkChange(id);
+  addListRows([bookmark]);
+}
+// Deleted on another page. A run of this page that works in it ends by itself.
+function dropBookmarkElsewhere(bookmarkId) {
+  if (!bookmarkWriteAllowed(sessionUid(), bookmarkId)) return;
+  undoableBookmarkDeletes.get(bookmarkId)?.notice?.settle?.();
+  if (!bookmarkRunExecuting(bookmarkId)) takeBookmarksOffList([bookmarkId]);
+  dropGoneBookmark(bookmarkId);
+  window.App.chatList?.sync?.();
+}
+// The server cannot say what changed while this page was away: its first page
+// is read once more, and only what differs is touched. Resolves to null when it
+// could not be read, else to whether the chat on screen has a new answer.
+async function compareBookmarks(shownId = "") {
+  const user = auth.currentUser;
+  if (!user || !bookmarksLoaded) return { shownChanged: false };
+  const uid = user.uid, generation = authState.generation;
+  const asked = new Map((window.bookmarksData || []).map(meta => [meta.id, meta]));
+  let data;
+  try {
+    const answer = await requestBookmarkPage(await user.getIdToken(false));
+    if (!answer.response.ok) return null;
+    data = answer.data;
+  } catch (_) {
+    return null;
+  }
+  if (!isCurrentAuthenticatedUser(uid, generation)) return { shownChanged: false };
+  if (Array.isArray(data.projects)) window.App.chatProjects?.renew?.(data.projects, { placed: data.plan_chats });
+  const page = data.bookmarks || [];
+  const rows = [...(data.pinned || []), ...page];
+  const named = new Map(rows.map(row => [row.id, row]));
+  // Everything newer than the page's last chat stands on it, or left the list.
+  const oldest = !data.next_cursor ? -Infinity : page.length ? listTime(page.at(-1)) : Infinity;
+  const gone = (window.bookmarksData || []).filter(meta => asked.get(meta.id) === meta && !named.has(meta.id)
+    && !window.App.connect?.chat?.(meta.id) && !bookmarkRunExecuting(meta.id)
+    && (meta.pinned === true || listTime(meta) > oldest)).map(meta => meta.id);
+  const before = asked.get(shownId), now = named.get(shownId);
+  const shownChanged = Boolean(shownId) && !window.App.connect?.chat?.(shownId)
+    && (gone.includes(shownId) || Boolean(before && now && listTime(before) !== listTime(now)));
+  if (gone.length) takeBookmarksOffList(gone);
+  rows.filter(row => JSON.stringify(bookmarkMeta(row)) !== JSON.stringify(asked.get(row.id))).forEach(takeBookmarkChange);
+  window.App.chatList?.sync?.();
+  return { shownChanged };
+}
+// Heard from here on (account-line.js), from the position the first page was
+// read at.
+function followAccount(uid) {
+  window.App.accountLineFrom = { uid, changes: bookmarksReadAt };
+  window.App.accountLine?.begin(uid, bookmarksReadAt);
+  window.App.later?.load?.("account-line", { quiet: true });
 }
 
 // A chat whose run is still going is not done yet, and its answer would
@@ -4799,16 +4846,8 @@ async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
   if (!auth.currentUser || !entries.length) return;
   const ids = entries.map(item => item.id);
   ids.forEach(id => settlingBookmarks.add(id));
-  const rows = [...document.querySelectorAll("#bookmarksContainer .bookmark:not(.run-entry)[data-id]")]
-    .filter(row => ids.includes(row.dataset.id));
-  const openId = rows.find(row => row.classList.contains("is-loading"))?.dataset.id
+  const openId = takeBookmarksOffList(ids).find(row => row.classList.contains("is-loading"))?.dataset.id
     || ids.find(id => id === activeBookmarkId()) || "";
-  window.bookmarksData = window.bookmarksData.filter(item => !ids.includes(item.id));
-  rows.forEach(row => {
-    collapseBookmarkRow(row);
-    if (row._collapse) row._collapse.addEventListener("finish", () => row.remove());
-    else row.remove();
-  });
   if (openId) leaveDeletedChat();
   const left = window.App.runRegistry?.intent?.();
   window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "");
@@ -4896,6 +4935,7 @@ async function shareBookmark(bookmarkId) {
   await window.openBookmark(bookmarkId);
   // Another chat was chosen while this one opened or was checked.
   if (activeBookmarkId() !== bookmarkId || window.App.runRegistry?.awaited?.()) return;
+  if (window.App?.connect?.chat?.(bookmarkId)) { window.App.answerShare?.newest(); return; }
   // A chat whose Agent run is on screen opens no saved view to prepare:
   // Share takes the answer of that run, by its turn (share-dialog.js).
   const run = window.App.runRegistry?.visible?.();
@@ -5016,38 +5056,6 @@ window.addEventListener("consensio:run-registry-change", event => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && undoableBookmarkDeletes.size) settleUndoableBookmarkDeletes();
 });
-
-function ensurePendingBookmarkDOM(pending) {
-  const container = document.getElementById("bookmarksContainer");
-  if (!container || !pending?.id) return;
-  let row = document.querySelector(`.bookmark[data-id="${pending.id}"]`);
-  if (!row) {
-    row = document.createElement("div");
-    row.className = "bookmark";
-    row.dataset.id = pending.id;
-    container.prepend(row);
-  }
-
-  row.className = "bookmark is-pending";
-  row.setAttribute("role", "status");
-  row.setAttribute("aria-live", "polite");
-  row.setAttribute("aria-disabled", "true");
-  row.setAttribute(
-    "aria-label",
-    `Saving the chat ${pending.question || "for this question"}. It opens once the answer is ready.`
-  );
-  row.title = "This chat is being saved and opens once the answer is ready.";
-  row.replaceChildren();
-
-  const label = document.createElement("p");
-  label.textContent = bookmarkLabelText(pending.question || "New chat");
-
-  const spinner = document.createElement("span");
-  spinner.className = "bookmark-pending-spinner";
-  spinner.setAttribute("aria-hidden", "true");
-
-  row.append(label, spinner);
-}
 
 function replacePendingBookmarkWithReady(bookmark, runId = null) {
   if (!bookmark?.id) return;
@@ -5198,6 +5206,11 @@ window.App.bookmarkUi = Object.freeze({
     if (shownAt === registry.intent() && !registry.awaited()) loadSingleBookmarkUI(bookmark, [...(basis.historyTurns || []), basis.currentTurn].filter(Boolean), { unasked: true });
   },
   gone: bookmarkId => dropGoneBookmark(bookmarkId, { quiet: true }),
+  // Another tab or device did it (account-line.js).
+  changed: takeBookmarkChange,
+  goneElsewhere: dropBookmarkElsewhere,
+  compare: compareBookmarks,
+  changing: changingBookmarks,
   invalidate(bookmarkId) {
     noteBookmarkChange(String(bookmarkId || ""));
     bookmarkViewCache.delete(String(bookmarkId || ""));

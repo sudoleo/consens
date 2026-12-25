@@ -22,6 +22,16 @@ SELECT_WORDS = """([selector, first, last]) => {
 }"""
 
 
+def _press_and_select(page, first, last):
+    """In one go: the finished answer is still drawn anew, and a paragraph
+    taken out in between would get a press nobody hears."""
+    return page.evaluate(f"""args => {{
+      document.querySelector("#agentAnswerBody p").dispatchEvent(new PointerEvent("pointerdown",
+        {{ bubbles: true, pointerType: "touch", isPrimary: true }}));
+      return ({SELECT_WORDS})(args);
+    }}""", ["#agentAnswerBody", first, last])
+
+
 def test_a_touch_selection_brings_the_menu_and_asks_about_it(browser, phase4_server):
     context, page = _real_firebase_page(browser, phase4_server, has_touch=True)
     try:
@@ -32,8 +42,7 @@ def test_a_touch_selection_brings_the_menu_and_asks_about_it(browser, phase4_ser
         # The finger lands in the answer and holds: a long press, which sends
         # no mouse events at all (a tap's compatibility mouseup would hide
         # what is being tested here).
-        page.locator("#agentAnswerBody p").first.dispatch_event("pointerdown", {"pointerType": "touch", "isPrimary": True})
-        page.evaluate(SELECT_WORDS, ["#agentAnswerBody", "race", "Monaco"])
+        _press_and_select(page, "race", "Monaco")
         expect(menu).to_be_visible()
         expect(menu.get_by_role("button", name="Ask about this")).to_be_visible()
         page.wait_for_function("() => getComputedStyle(document.getElementById('memorySelectionMenu')).visibility === 'visible'")
@@ -49,8 +58,7 @@ def test_a_touch_selection_brings_the_menu_and_asks_about_it(browser, phase4_ser
         # Near the editor the toolbar needs the same clearance above.
         page.locator("#agentAnswerBody").evaluate(
             "el => el.style.transform = 'translateY(' + (innerHeight - 210 - el.getBoundingClientRect().top) + 'px)'")
-        page.locator("#agentAnswerBody p").first.dispatch_event("pointerdown", {"pointerType": "touch", "isPrimary": True})
-        rect = page.evaluate(SELECT_WORDS, ["#agentAnswerBody", "climbs", "Turbie"])
+        rect = _press_and_select(page, "climbs", "Turbie")
         expect(menu).to_be_visible()
         box = menu.bounding_box()
         assert box["y"] + box["height"] <= rect["top"] - 80, (box, rect)
@@ -68,8 +76,7 @@ def test_german_selection_actions_fit_on_a_phone(browser, phase4_server, width):
         page.set_viewport_size({"width": width, "height": 800})
         _pro_account(page)
         _agent_answer_with_sources(page)
-        page.locator("#agentAnswerBody p").first.dispatch_event("pointerdown", {"pointerType": "touch", "isPrimary": True})
-        page.evaluate(SELECT_WORDS, ["#agentAnswerBody", "race", "Monaco"])
+        _press_and_select(page, "race", "Monaco")
         menu = page.locator("#memorySelectionMenu")
         fits = '''el => el.scrollWidth <= el.clientWidth + 1
             && [...el.querySelectorAll('button:not([hidden])')].every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth + 1)'''

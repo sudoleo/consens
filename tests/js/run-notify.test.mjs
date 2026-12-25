@@ -375,4 +375,21 @@ describe("the switch in Settings", () => {
     app.calls.notes[0].onclick();
     expect(app.calls.opened).toEqual(["a"]);
   });
+
+  it("tells that such a task waits, and takes it back once somebody answered elsewhere", async () => {
+    const tasks = { list: [{ id: "a", state: "running", title: "Task a", request: "r-a" }] };
+    const app = boot({ permission: "granted", tasks });
+    tasks.changed();
+    app.hide();
+    tasks.list = [{ ...tasks.list[0], state: "asking" }];
+    tasks.changed();
+    tasks.changed();
+    await new Promise(resolve => setTimeout(resolve, 200));
+    expect(app.calls.notes.map(({ title, body }) => [title, body])).toEqual([["Task a", "The Agent is waiting for you."]]);
+    const over = chat => app.window.dispatchEvent(new app.window.CustomEvent("consensio:news-over", { detail: { chat } }));
+    over("b");
+    expect(app.calls.notes[0].closed).toBe(false);
+    over("a");
+    expect(app.calls.notes[0].closed).toBe(true);
+  });
 });

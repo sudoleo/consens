@@ -204,3 +204,86 @@ def test_project_answers_are_never_cached():
 
     assert made.headers["cache-control"] == "private, no-store"
     assert listed.headers["cache-control"] == "private, no-store"
+
+
+# ---- Chats on the user's own computers ----------------------------------------
+
+LEASE, TRIP = "a1" * 16, "b2" * 16
+
+
+def _file(database, chats, project_id):
+    return _call(database, "POST", "/projects/plan-chats", {"chats": chats, "project_id": project_id})
+
+
+def _filed(database):
+    return _call(database, "GET", "/bookmarks").json()["plan_chats"]
+
+
+def test_a_chat_of_a_computer_stands_in_a_project_by_its_id_alone():
+    database = FakeChatDatabase()
+    move, tax = _create(database, "Move"), _create(database, "Tax")
+
+    assert _filed(database) == {}
+    assert _file(database, [LEASE, TRIP], move["id"]).status_code == 200
+    assert _filed(database) == {LEASE: move["id"], TRIP: move["id"]}
+    assert _file(database, [TRIP], tax["id"]).status_code == 200
+    # What changes the list leaves them where they are.
+    _call(database, "PATCH", f"/projects/{move['id']}", {"name": "Moving"})
+    _call(database, "PUT", f"/projects/{tax['id']}/instructions", {"instructions": "In euros."})
+    third = _create(database, "Trip")
+    assert _filed(database) == {LEASE: move["id"], TRIP: tax["id"]}
+
+    stored = database.documents[("users", "uid-1", "chat_state", "projects")]
+    assert stored["plan_chats"] == {LEASE: move["id"], TRIP: tax["id"]}
+    assert set(stored) == {"projects", "updated_at", "plan_chats"}
+
+    assert _file(database, [LEASE], None).status_code == 200
+    # One that stands nowhere is taken out just the same.
+    assert _file(database, [LEASE], None).status_code == 200
+    assert _filed(database) == {TRIP: tax["id"]}
+    _call(database, "DELETE", f"/projects/{third['id']}")
+    _call(database, "DELETE", f"/projects/{tax['id']}")
+    assert _filed(database) == {}
+    assert "plan_chats" not in database.documents[("users", "uid-1", "chat_state", "projects")]
+    assert _filed_of(database, "uid-2") == {}
+
+
+def _filed_of(database, uid):
+    return _call(database, "GET", "/bookmarks", uid=uid).json()["plan_chats"]
+
+
+def test_only_ids_of_chats_and_projects_that_are_there_are_kept():
+    database = FakeChatDatabase()
+    project = _create(database, "Move")
+    gone = _file(database, [LEASE], "p_" + "x" * 12)
+    assert gone.status_code == 404 and gone.json()["detail"]["code"] == "project_not_found"
+    assert _file(database, [LEASE], "nonsense").status_code == 404
+    for chats in (["Lease"], ["pc_a1b2c3d4e5f60718_" + LEASE], [LEASE.upper()], [LEASE + "\n"]):
+        assert _file(database, chats, project["id"]).status_code == 400, chats
+    assert _file(database, [], project["id"]).status_code == 422
+    assert _file(database, [LEASE] * 101, project["id"]).status_code == 422
+    assert _call(database, "POST", "/projects/plan-chats",
+                 {"chats": [LEASE], "project_id": project["id"], "title": "Lease"}).status_code == 422
+    assert _filed(database) == {}
+
+
+def test_the_projects_hold_a_bounded_number_of_chats_of_computers():
+    database = FakeChatDatabase()
+    project = _create(database, "Move")
+    document = database.documents[("users", "uid-1", "chat_state", "projects")]
+    document["plan_chats"] = {f"{index:032x}": project["id"] for index in range(chat_projects.MAX_PLAN_CHATS)}
+    full = _file(database, [LEASE], project["id"])
+    assert full.status_code == 409 and f"{chat_projects.MAX_PLAN_CHATS:,}" in full.json()["detail"]
+    # One that is in already may change its project, and one out makes room.
+    assert _file(database, [f"{0:032x}"], project["id"]).status_code == 200
+    assert _file(database, [f"{0:032x}"], None).status_code == 200
+    assert _file(database, [LEASE], project["id"]).status_code == 200
+
+
+def test_an_account_being_deleted_files_no_chat():
+    database = FakeChatDatabase()
+    project = _create(database, "Move")
+    with patch.object(persistence_guard, "ensure_account_write_allowed",
+                      side_effect=persistence_guard.AccountDeletionInProgress("gone")):
+        assert _file(database, [LEASE], project["id"]).status_code == 409
+    assert _filed(database) == {}

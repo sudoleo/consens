@@ -16,6 +16,36 @@ const text = (part) => {
 const done = (more = {}) => say({ type: "result", subtype: "success", is_error: false, result: "", session_id: "s-1", usage: { input_tokens: 3, cache_read_input_tokens: 4, output_tokens: 2 }, ...more });
 const usedUp = () => say({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1900000000, unifiedWindows: { five_hour: { utilization: 1.2, resetsAt: 1900000000 } } } });
 
+const request = { type: "system", subtype: "status", status: "requesting" };
+const synthetic = (words, more, stop = "stop_sequence") => ({ type: "assistant", message: { id: "x", model: "<synthetic>", stop_reason: stop, content: [{ type: "text", text: words }] }, is_api_error_message: true, ...more });
+const broken = (more = {}) => ({ type: "result", subtype: "success", is_error: true, terminal_reason: "api_error", stop_reason: "stop_sequence", api_error_status: null, result: "API Error", usage: { input_tokens: 0, output_tokens: 0 }, ...more });
+const retry = (attempt, pause, status, error) => ({ type: "system", subtype: "api_retry", attempt, max_retries: 10, retry_delay_ms: pause, error_status: status, error });
+const words = (part) => [{ type: "stream_event", event: { type: "message_start", message: { id: "m", model: "claude-opus-5-6" } } }, { type: "stream_event", event: { type: "content_block_start", index: 0, content_block: { type: "text" } } }, { type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: part } } }];
+const good = (more = {}) => ({ type: "result", subtype: "success", is_error: false, terminal_reason: "completed", api_error_status: null, result: "ok", usage: { input_tokens: 3, output_tokens: 2 }, ...more });
+const call = (id, name, input) => [{ type: "stream_event", event: { type: "content_block_start", index: 1, content_block: { type: "tool_use", id, name } } }, { type: "assistant", message: { id: "m", content: [{ type: "tool_use", id, name, input }] } }];
+const result = (id, words, value) => ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: words }] }, tool_use_result: value });
+const RECORDED = {
+  busy: [request, retry(1, 579, 529, "overloaded"), retry(2, 1153, 529, "overloaded"), synthetic("API Error: Repeated 529 Overloaded errors.", { error: "server_error", api_error_status: 529 }), broken({ api_error_status: 529 })],
+  hiccup: [request, retry(1, 579, 529, "overloaded"), ...words("hello"), good()],
+  back: [request, retry(1, 579, null, "unknown"), retry(2, 1153, null, "unknown"), ...words("hello"), good()],
+  newer: [request, synthetic("API Error: 400 Claude Code 2.1.355 does not support this model; version 2.1.400 or newer is required.", { error: "unknown", api_error_status: 400 }), broken({ api_error_status: 400 })],
+  forbidden: [request, synthetic("API Error: 403 Your organization does not have access", { error: "authentication_failed", api_error_status: 403 }), broken({ api_error_status: 403 })],
+  crowded: [request, synthetic("API Error: Request rejected (429) · This request would exceed your account's rate limit.", { error: "rate_limit", api_error_status: 429 }), broken({ api_error_status: 429 })],
+  declined: [request, ...words("I"), { type: "system", subtype: "model_refusal_no_fallback", original_model: "claude-opus-5-6" }, synthetic("API Error: safeguards flagged this message", { error: "invalid_request" }, "refusal"), broken({ stop_reason: "refusal" })],
+  cut: [request, ...words("I"), synthetic("API Error: response exceeded the output token maximum", { error: "max_output_tokens" }), broken()],
+  quiet: [request, ...words("I"), good({ terminal_reason: "api_error" })],
+  full: [request, good({ terminal_reason: "rapid_refill_breaker", result: "" })],
+  overloaded: [request, good({ api_error_status: 529, result: "" })],
+  fallback: [request, { type: "system", subtype: "model_fallback", trigger: "model_not_found", original_model: "claude-opus-5-6", fallback_model: "claude-opus-5-5", content: "Switched" }, ...words("hello"), good()],
+  uncompacted: [{ type: "system", subtype: "status", status: "compacting" }, { type: "system", subtype: "status", status: null, compact_result: "failed", compact_error: "Error during compaction" }, request, ...words("hello"), good()],
+  tasks: [request, ...words("First the tests."), ...call("t1", "TaskCreate", { subject: "Write tests", description: "d" }), ...call("t2", "TaskCreate", { subject: "Docs", description: "d" }),
+    result("t1", "Task #1 created successfully: Write tests", { task: { id: "1", subject: "Write tests" } }), result("t2", "Task #2 created successfully: Docs", { task: { id: "2", subject: "Docs" } }),
+    ...call("t3", "TaskUpdate", { taskId: "1", status: "in_progress" }), result("t3", "Updated task #1 status", { success: true, taskId: "1", updatedFields: ["status"] }), good()],
+  goes_on: [request, ...call("t4", "TaskUpdate", { taskId: "1", status: "completed" }), result("t4", "Updated task #1 status", { success: true, taskId: "1" }), ...words("Done."), good()],
+  tomorrow: [request, { type: "telepathy", secret: "blue" }, { type: "telepathy", secret: "red" }, { type: "system", subtype: "mind_reading", secret: "blue" }, { type: "bad name with blue" }, ...words("hello"), good({ a_new_field: { deep: true } })],
+  silence: [request],
+};
+
 if (args[0] === "--version") console.log(`${fake.version} (Claude Code)`);
 else if (args[0] === "auth") console.log(fake.auth ? JSON.stringify(fake.auth) : "broken");
 else {
@@ -76,6 +106,8 @@ else {
     } else if (message.type === "control_request" && message.request.subtype === "get_usage") {
       fs.appendFileSync(path.join(here, "usage.jsonl"), `${JSON.stringify(message.request)}\n`);
       if (fake.usage) say({ type: "control_response", response: { request_id: message.request_id, ...fake.usage } });
+    } else if (message.request?.subtype === "get_context_usage") {
+      say({ type: "control_response", response: fake.context ? { subtype: "success", request_id: message.request_id, response: fake.context } : { subtype: "error", request_id: message.request_id, error: "Unsupported control request subtype" } });
     } else if (message.request?.subtype === "mcp_set_servers") {
       fs.appendFileSync(path.join(here, "servers.jsonl"), `${JSON.stringify(message.request.servers)}\n`);
       servers = Object.keys(message.request.servers).map((name) => ({ name, status: fake.down?.includes(name) ? "failed" : "connected" }));
@@ -119,6 +151,21 @@ else {
       const asked = message.message.content;
       fs.appendFileSync(path.join(here, "said.jsonl"), `${JSON.stringify(asked)}\n`);
       // Measured with 2.1.355: its own commands never reach the model, wherever in the answer they come.
+      // Without --disable-slash-commands it takes this one, and says so in this order.
+      if (asked === "/compact" && !args.includes("--disable-slash-commands")) {
+        const failed = fake.compact === "failed";
+        const steps = [
+          { type: "system", subtype: "status", status: "compacting" }, { type: "system", subtype: "status", status: null, compact_result: failed ? "failed" : "success" },
+          { type: "system", subtype: "init", model: "claude-opus-5-6", apiKeySource: "none" },
+          ...(failed ? [] : [{ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual", pre_tokens: 300000, post_tokens: 9000 } }]),
+          { type: "user", message: { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" }, isReplay: true },
+          { type: "user", uuid: message.uuid, message: { role: "user", content: "<command-name>/compact</command-name>" }, isReplay: true },
+        ];
+        for (const one of steps) say({ session_id: "s-1", ...one });
+        if (fake.compact !== "hangs") done({ usage: { input_tokens: 0, output_tokens: 0 } });
+        else hanging = true;
+        continue;
+      }
       const own = /^\/(clear|compact|context|cost|help|init|model)\b/.exec(asked);
       if (own) {
         say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
@@ -127,6 +174,12 @@ else {
       }
       if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none", mcp_servers: servers, capabilities: fake.old ? [] : ["interrupt_receipt_v1", "interrupt_send_now_v1"] });
       say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
+      // As it came from 2.1.355 with an API on this computer that answers with these errors.
+      const recorded = /^recorded (\w+)/.exec(asked);
+      if (recorded) {
+        for (const one of RECORDED[recorded[1]]) say({ session_id: "s-1", parent_tool_use_id: null, ...one });
+        continue;
+      }
       const asks = /permit (\{.*\})/.exec(asked);
       if (asks) {
         const request = JSON.parse(asks[1]);

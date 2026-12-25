@@ -25,8 +25,12 @@ test("a long command of Codex shows its last lines while it runs, and the turn k
   say("test 1\n");
   say("test 2\n");
   assert.deepEqual(outputs(), [["running", undefined, undefined]], "a short one is only told at its end");
+  run.notification("item/commandExecution/outputDelta", { itemId: "c9", delta: "nobody was told of this command" });
   mock.timers.tick(1500);
   assert.deepEqual(outputs().at(-1), ["running", "test 1\ntest 2\n", false]);
+  const told = live.seq;
+  mock.timers.tick(60_000);
+  assert.equal(live.seq, told, "nothing new, nothing said");
   say(`${"x".repeat(98)}\n`.repeat(100));
   mock.timers.tick(1500);
   const [status, text, cut] = outputs().at(-1);

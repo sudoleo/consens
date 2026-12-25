@@ -92,6 +92,13 @@
     } catch (_) { return null; }
   }
 
+  // Asked for once: a page that cannot load it still has the ring.
+  var low = null;
+  function tellLow(shown) {
+    low = low || (window.App.later ? window.App.later.load("low-limit", { quiet: true }) : Promise.resolve());
+    low.then(function () { if (window.App.lowLimit) window.App.lowLimit.tell(shown); });
+  }
+
   function renderRing(view) {
     var trigger = el("quotaTrigger");
     var arc = el("quotaRingArc");
@@ -104,7 +111,7 @@
       return;
     }
     var shown = plan ? window.App.limits.ring(plan.plan, plan.device) : {
-      share: view.share, state: view.state,
+      share: view.share, state: view.state, pot: view.stale ? "" : "consens", until: Date.now() + view.reset.ms,
       label: window.App.t("{percent} of today’s allowance left, full again at {time}", { percent: percentOf(view), time: view.reset.clock })
         + (view.stale ? " " + window.App.t("(last confirmed value)") : ""),
     };
@@ -116,6 +123,7 @@
     }
     setAttr(trigger, "title", shown.label);
     setAttr(trigger, "aria-label", shown.label);
+    if (shown.pot && shown.state !== "old" && window.App.limits && window.App.limits.scarce(shown.share)) tellLow(shown);
   }
 
   // --- What the window says ------------------------------------------------
@@ -426,6 +434,11 @@
 
   window.App = window.App || {};
   window.App.sidebarQuota = { sync: sync, setOpen: setOpen,
+    // What is left of today, in the words of a plan's row (connect.js leftOf).
+    left: function () {
+      var view = window.App.tokenBudget && window.App.tokenBudget.view();
+      return view && !view.stale ? { words: window.App.t("{share} left", { share: percentOf(view) }), full: window.App.t("Full again at {time}", { time: view.reset.clock }) } : null;
+    },
     // The page in Settings: fresh numbers while it is on screen.
     showPage: function () {
       sync();

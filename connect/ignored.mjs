@@ -7,6 +7,36 @@ import fs from "node:fs";
 import path from "node:path";
 
 const RULES_BYTES = 256 * 1024;
+/** With more places than this where anything may stand, a pattern tries every way to share a long name out among them. */
+const OPEN_PLACES = 3;
+
+/** The same rule, one letter after the other: `parts` as the pattern, each once ({one}: a letter, {many}: any number, {skip}: may leave out the next ones). */
+function stepwise(parts) {
+  return { test: (name) => {
+    let at = new Set([0]);
+    for (const letter of name) {
+      const next = new Set();
+      for (const i of open(at, parts)) {
+        const { one, many } = parts[i] || {};
+        if (many?.test(letter)) next.add(i);
+        if (one?.test(letter)) next.add(i + 1);
+      }
+      if (!next.size) return false;
+      at = next;
+    }
+    return open(at, parts).has(parts.length);
+  } };
+}
+/** The places reached without a letter as well. */
+function open(at, parts) {
+  const all = new Set(at);
+  for (const i of all) {
+    const { many, skip } = parts[i] || {};
+    if (many || skip) all.add(i + 1);
+    if (skip) all.add(i + 1 + skip);
+  }
+  return all;
+}
 
 /** One line as a rule, or null. Everything git knows except a backslash before a trailing space. */
 function rule(line) {
@@ -18,22 +48,30 @@ function rule(line) {
   if (folder) text = text.slice(0, -1);
   const anchored = text.includes("/");
   if (text.startsWith("/")) text = text.slice(1);
-  let source = "";
-  for (let i = 0; i < text.length; i += 1) {
-    const letter = text[i];
-    if (letter === "*" && text[i + 1] === "*") {
-      const before = !i || text[i - 1] === "/";
-      if (before && text[i + 2] === "/") { source += "(?:.*/)?"; i += 2; } else { source += ".*"; i += 1; }
-    } else if (letter === "*") source += "[^/]*";
-    else if (letter === "?") source += "[^/]";
-    else if (letter === "[" && text.indexOf("]", i + 2) > 0) {
-      const end = text.indexOf("]", i + 2);
-      source += `[${text.slice(i + 1, end).replace(/^!/, "^").replace(/[[\\]/g, "\\$&")}]`;
-      i = end;
-    } else source += (letter === "\\" && i + 1 < text.length ? text[i += 1] : letter).replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-  }
+  const parts = [];
+  const anyFolders = [{ pattern: "(?:.*/)?", skip: 2 }, { many: /./u }, { one: /\//u }];
+  const only = (pattern) => ({ pattern, one: new RegExp(`^${pattern}$`, "u") });
+  if (!anchored) parts.push(...anyFolders);
   try {
-    return { again, folder, test: new RegExp(`^${anchored ? "" : "(?:.*/)?"}${source}$`, "u") };
+    for (let i = 0; i < text.length; i += 1) {
+      const letter = String.fromCodePoint(text.codePointAt(i));
+      if (letter === "*" && text[i + 1] === "*") {
+        const before = !i || text[i - 1] === "/";
+        if (before && text[i + 2] === "/") { parts.push(...anyFolders); i += 2; } else { parts.push({ pattern: ".*", many: /./u }); i += 1; }
+      } else if (letter === "*") parts.push({ pattern: "[^/]*", many: /[^/]/u });
+      else if (letter === "?") parts.push(only("[^/]"));
+      else if (letter === "[" && text.indexOf("]", i + 2) > 0) {
+        const end = text.indexOf("]", i + 2);
+        parts.push(only(`[${text.slice(i + 1, end).replace(/^!/, "^").replace(/[[\\]/g, "\\$&")}]`));
+        i = end;
+      } else {
+        const itself = letter === "\\" && i + 1 < text.length ? String.fromCodePoint(text.codePointAt(i += 1)) : letter;
+        parts.push(only(itself.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")));
+        i += itself.length - 1;
+      }
+    }
+    const hard = parts.filter((part) => part.many).length > OPEN_PLACES;
+    return { again, folder, test: hard ? stepwise(parts) : new RegExp(`^${parts.map((part) => part.pattern || "").join("")}$`, "u") };
   } catch {
     return null;
   }

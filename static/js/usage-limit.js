@@ -338,6 +338,7 @@
     showTemporaryStorageBusy: showTemporaryStorageBusy,
     hide: hide,
     preflight: preflight,
-    blockIfExhausted: blockIfExhausted
+    blockIfExhausted: blockIfExhausted,
+    openLimits: openQuotaPanel
   };
 })();

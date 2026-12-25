@@ -412,7 +412,6 @@ def test_an_ended_session_becomes_the_guest_page_with_a_field_that_types(browser
         assert last["guestButtons"] and last["agent"] == ("hidden" if mobile else f"chip:{default}"), last
         # A guest's model list never loads: no level beside the model.
         assert last["level"] == "" and last["consensus"] == "hidden", last
-        assert not page.evaluate("document.getElementById('viewSwitchWatches').classList.contains('has-watch-pulse')")
         field.type("Still here")
         expect(field).to_have_value("Still here")
     finally:
@@ -453,8 +452,6 @@ def test_a_guest_sees_agent_and_the_demo_offer_from_the_first_frame_and_it_fades
         # Nothing a guest cannot have is asked for (the model list needs an account).
         assert agent_calls == [], agent_calls
         expect(page.locator("#agentComposerNotice")).to_be_hidden()
-        # No Watches dot for a guest, on the phone's menu button neither.
-        assert not page.evaluate("document.getElementById('viewSwitchWatches').classList.contains('has-watch-pulse')")
         # The first keystroke retires the offer for good: it fades where it
         # stood while Send comes in, then it is gone.
         page.evaluate("""() => { window.__leaving = false; const chip = document.querySelector('.demo-chip');

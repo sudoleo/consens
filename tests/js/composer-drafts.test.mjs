@@ -737,6 +737,81 @@ describe("after a reload", () => {
     expect(out.leave()).toBe(null);
   });
 
+  describe("a session that ended elsewhere", () => {
+    const state = (app, uid) => {
+      app.window.auth.currentUser = uid ? { uid, getIdToken: async () => "token" } : null;
+      app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { known: true, uid } }));
+    };
+    // firebase.js, when Firebase names nobody any more.
+    async function ended(app) {
+      const kept = app.window.App.composerDrafts.setAside();
+      app.registry.clearAll("logout");
+      app.type("");
+      state(app, null);
+      return kept;
+    }
+
+    it("gives its writer the words back, and nobody else sees that they are there", async () => {
+      const app = await boot();
+      state(app, "owner");
+      app.show("alpha");
+      app.type("About alpha");
+      app.registry.clearVisible();
+      app.type("A new question");
+      expect(await ended(app)).toBe(true);
+      expect(app.input.value).toBe("");
+      // Whoever sits there now finds nothing in the browser's store.
+      expect(Object.keys(app.window.sessionStorage)).toEqual([]);
+      state(app, "owner");
+      expect(app.input.value).toBe("A new question");
+      expect(app.drafts()).toMatchObject({ alpha: "About alpha", new: "A new question" });
+    });
+
+    it("leads back into the chat, and not over something begun meanwhile", async () => {
+      for (const [typed, opened] of [["", 1], ["Something else", 0]]) {
+        const app = await boot();
+        app.window.openBookmark = vi.fn();
+        state(app, "owner");
+        app.show("alpha");
+        app.type("About alpha");
+        await ended(app);
+        app.type(typed);
+        state(app, "owner");
+        expect(app.window.openBookmark).toHaveBeenCalledTimes(opened);
+        expect(app.input.value).toBe(typed);
+        app.show("alpha");
+        expect(app.input.value).toBe("About alpha");
+      }
+    });
+
+    it("ends with another account, and after a day", async () => {
+      const app = await boot();
+      state(app, "owner");
+      app.type("Mine");
+      await ended(app);
+      state(app, "somebody");
+      expect(app.input.value).toBe("");
+      state(app, null);
+      state(app, "owner");
+      expect(app.input.value).toBe("");
+
+      app.type("Mine");
+      await ended(app);
+      vi.spyOn(app.window.Date, "now").mockReturnValue(Date.now() + 25 * 60 * 60 * 1000);
+      state(app, "owner");
+      expect(app.input.value).toBe("");
+    });
+
+    it("keeps no temporary chat and no key", async () => {
+      const app = await boot();
+      state(app, "owner");
+      app.window.App.temporaryChat = { armed: () => true };
+      app.window.dispatchEvent(new app.window.CustomEvent("consensio:temporary-chat"));
+      app.type("Nobody else's");
+      expect(await ended(app)).toBe(false);
+    });
+  });
+
   it("nothing of a temporary chat was ever stored", async () => {
     const app = await boot({ scripts: ["static/js/temporary-chat.js"] });
     app.type("Written before the switch");

@@ -51,7 +51,13 @@ I18N = Check(
         "lists it; add it to app/i18n/de/*.json (docs/i18n.md)."
     ),
 )
-CHECKS = (BUILD, I18N)
+WORKSPACE = Check(
+    name="workspace",
+    inputs=("connect/", "app/services/workspace_vm/changes/", "scripts/build_workspace.mjs", "package-lock.json"),
+    fix="app/services/workspace_vm/changes/bundle.mjs does not match connect/. Run "
+        "`node scripts/build_workspace.mjs` and stage it.",
+)
+CHECKS = (BUILD, I18N, WORKSPACE)
 
 
 def touches(check: Check, paths: list[str]) -> bool:
@@ -77,13 +83,13 @@ def unstaged_paths(check: Check, root: Path) -> list[str]:
 
 def command(check: Check, root: Path) -> list[str] | str:
     """The command to run, or why the check cannot run here."""
-    if check is BUILD:
+    if check in (BUILD, WORKSPACE):
         node = shutil.which("node")
         if not node:
             return "node is not on PATH"
         if not (root / "node_modules").is_dir():
             return "node_modules is missing (npm ci)"
-        return [node, "scripts/build_frontend.mjs", "--check"]
+        return [node, "scripts/build_frontend.mjs" if check is BUILD else "scripts/build_workspace.mjs", "--check"]
     return [sys.executable, "scripts/i18n.py", "check"]
 
 

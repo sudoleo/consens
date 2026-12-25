@@ -179,6 +179,19 @@ describe("Hint under an Agent answer", () => {
     ctx.dom.window.close();
   });
 
+  it("asks once per page, not again under the next answer of the same chat", async () => {
+    const ctx = boot();
+    const later = ctx.body.parentElement.cloneNode(true);
+    ctx.body.parentElement.after(later);
+    ctx.window.localStorage.setItem("consensio.memoryHint.v1", JSON.stringify({ answers: 3, shown: 0, off: false }));
+    await ctx.nudge({ key: "run-1", finished: true, memory: off });
+    ctx.window.App.agentMemory.nudge(later.firstElementChild, { key: "run-2", finished: true, memory: off });
+    await settle();
+    expect(ctx.document.querySelectorAll(".agent-memory-hint")).toHaveLength(1);
+    expect(JSON.parse(ctx.window.localStorage.getItem("consensio.memoryHint.v1")).shown).toBe(1);
+    ctx.dom.window.close();
+  });
+
   it("shows at most three times and never again after Not now", async () => {
     const ctx = boot();
     const { nudge } = ctx;

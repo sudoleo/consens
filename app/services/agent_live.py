@@ -29,6 +29,7 @@ import asyncio
 import itertools
 import json
 import math
+import sys
 import threading
 import time
 from collections import OrderedDict, deque
@@ -73,9 +74,16 @@ def _text_effect(event_type, data):
     return None
 
 
+def _text_bytes(text):
+    """What a text takes in memory: Python keeps every character as wide as
+    the widest one, so one curly quote doubles it and one emoji makes it four
+    times as long."""
+    return sys.getsizeof(text) - sys.getsizeof("")
+
+
 def _held_bytes(text):
     """What a sticky frame kept for late readers costs."""
-    return len(text.encode("utf-8")) + FRAME_OVERHEAD_BYTES
+    return _text_bytes(text) + FRAME_OVERHEAD_BYTES
 
 
 def _finite(value):
@@ -187,7 +195,7 @@ class AgentLiveBuffers:
     def record(self, run: LiveRun, event_type: str, data) -> tuple[int, str]:
         """Assign the next sequence number and keep the frame; returns (seq, json)."""
         text = _encode(data)
-        size = len(text.encode("utf-8")) + len(event_type) + FRAME_OVERHEAD_BYTES
+        size = _text_bytes(text) + len(event_type) + FRAME_OVERHEAD_BYTES
         effect = _text_effect(event_type, data if isinstance(data, dict) else None)
         with self._lock:
             run.seq += 1
@@ -346,7 +354,7 @@ class AgentLiveBuffers:
         if effect == "append":
             piece = json.loads(text)["text"]
             run.base_parts.append(piece)
-            run.base_text_bytes += len(piece.encode("utf-8", "replace"))
+            run.base_text_bytes += _text_bytes(piece)
         elif effect == "clear":
             run.base_parts, run.base_text_bytes = [], 0
         if event_type in STICKY_TYPES:

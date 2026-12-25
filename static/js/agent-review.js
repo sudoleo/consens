@@ -23,7 +23,7 @@
     provider_rejected: 'the provider rejected the request', model_declined: 'the model declined the request',
     output_limit: 'it used its whole output allowance before finishing',
     empty_answer: 'it stopped twice without writing an answer',
-    late_cutoff: 'it was still writing when the answer was finished', stopped: 'the run was stopped' };
+    late_cutoff: 'it was still writing when the answer was finished', stopped: 'the answer was stopped' };
   function failureReason(failure) {
     return reasons[failure?.code] || 'no complete answer arrived';
   }
@@ -55,7 +55,7 @@
       return message;
     }
     if (stopped || reviewedAnswer(review, raw)) return '';
-    return 'This answer may be incomplete because the run ended early. Everything received has been saved, and you can ask again at any time.';
+    return 'This answer may be incomplete because it ended early. Everything received has been saved, and you can ask again at any time.';
   }
   // A response that ended at one of its per-message limits wrote its answer
   // from what it had (agent_delegation.py WRAP_UP_REASONS). The app says
@@ -656,7 +656,7 @@
     context_limit: 'the work did not fit its context',
     review_tool_calls: 'it called a tool instead of giving its review', review_empty: 'its reply was empty',
     // A crash or the reaper ended the run while it reviewed (agent_runs.finish_run).
-    run_interrupted: 'the run was interrupted' };
+    run_interrupted: 'the answer was interrupted' };
   function auditReason(failure) {
     return auditReasons[failure?.code] || failureReason(failure);
   }
@@ -668,7 +668,8 @@
   // the review carries `audit.feedback`, and every placed mark the id of its
   // finding (`finding`). After the review the agent takes each solid finding
   // once: it corrects the sentence (state "corrected": the answer's next
-  // version, `before` and `after`, no mark any more) or says why it stands
+  // version, `before` and `after`, `also` [{before, after}] for other places
+  // that said the same, no mark any more) or says why it stands
   // ("disputed": the mark stays, with its `reason`). Without the setting
   // there is no `feedback`, and nothing here changes a thing.
   function findingsOf(audit) {
@@ -1292,10 +1293,11 @@
   }
   function correctedPassage(finding, audit, expanded) {
     const passage = node('section', 'agent-audit-passage agent-audit-corrected');
-    const [before, after] = [plainWords(finding.before), plainWords(finding.after)];
-    const line = before && after ? changeLine(before, after) : null;
-    if (line) passage.append(line);
-    else {
+    // `also`: other places that said the same and changed with the sentence.
+    for (const place of [finding, ...(Array.isArray(finding.also) ? finding.also : [])]) {
+      const [before, after] = [plainWords(place?.before), plainWords(place?.after)];
+      const line = before && after ? changeLine(before, after) : null;
+      if (line) { passage.append(line); continue; }
       const change = node('div', 'agent-audit-change');
       for (const [tag, cls, text] of [['del', 'agent-audit-before', before], ['ins', 'agent-audit-after', after]]) {
         if (!text) continue;

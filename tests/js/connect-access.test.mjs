@@ -75,6 +75,33 @@ describe('what a message carries', () => {
     expect(calls[0].body).not.toHaveProperty('proof');
   });
 
+  it('starts a new chat of a project in the folder of its last one, until it leaves the project', async () => {
+    const { App, shown } = await boot();
+    const last = `pc_${DEVICE}_${'e'.repeat(32)}`;
+    App.connect.learn(last, { access: 'folder', id: FOLDER.id, name: 'website' });
+    App.connectAccess.along(last);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('folder'));
+    App.connectAccess.along(null);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
+    // What the person picks themselves holds.
+    App.connectAccess.along(last);
+    await App.connectAccess.choose('own');
+    App.connectAccess.along(null);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
+    // A folder that is gone by now is no place to begin.
+    await App.connectAccess.choose('all');
+    App.connectAccess.along(last);
+    shown.folders = [];
+    await App.connectAccess.refresh(DEVICE, { force: true });
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
+    // One that worked on the whole computer changes nothing.
+    App.connect.learn(last, { access: 'all', id: '', name: '' });
+    App.connectAccess.along(null);
+    await App.connectAccess.choose('own');
+    App.connectAccess.along(last);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
+  });
+
   it.each([
     ['the whole computer at first', {}, 'all'],
     ['a folder of its own until something is allowed', { most: '' }, 'own'],
@@ -163,6 +190,16 @@ describe('a copy of its own', () => {
       also: { action: 'work-direct', label: 'Directly in the project' } });
     // Another level is another question.
     await App.connectAccess.choose('all');
+    expect(App.connectAccess.offer()).toBe(null);
+  });
+
+  it('is not asked in the next new chat for the message of the one before', async () => {
+    const { App, asks } = await inFolder();
+    let stands = 1;
+    App.runRegistry = { intent: () => stands };
+    expect(asks()).toBe(null);
+    expect(App.connectAccess.offer()).not.toBe(null);
+    stands++;
     expect(App.connectAccess.offer()).toBe(null);
   });
 
@@ -491,6 +528,71 @@ describe('what an answer changed', () => {
     const there = async (...paths) => { const { view } = await drawn({ files: paths.map(path => file(path)), activity: [handed('bericht.pdf')] }); return view.files.map(view.there); };
     expect(await there('out/bericht.pdf', 'a.js')).toEqual([true, false]);
     expect(await there('a/bericht.pdf', 'b/bericht.pdf')).toEqual([false, false]);
+  });
+
+  it('stands the same way under an answer from the workspace', async () => {
+    const { App } = await boot();
+    let view = 'nothing';
+    App.changedFiles = { draw: (_, next) => { view = next; } };
+    App.connectUndo = { step: vi.fn(async () => null), lines: vi.fn(async () => { throw Object.assign(new Error(), { code: 'changes_gone' }); }) };
+    const turn = { id: 't'.repeat(32), status: 'pending', agent_activity: [handed('/home/agent/chats/a/bericht.pdf')], changes: { files: [file('bericht.pdf', { undo: true }), file('a.js', { undo: true })], more: 0 } };
+    App.connectAccess.changes({}, turn);
+    expect(view).toBe(null);
+    App.connectAccess.changes({}, { ...turn, status: 'failed' });
+    expect(view.files.map(view.there)).toEqual([true, false]);
+    expect(await view.lines(1)).toBe(null);
+    await view.undo({ back: true, paths: null });
+    expect(App.connectUndo.step).toHaveBeenCalledOnce();
+    expect(view.trouble(new Error())).toBe('That didn’t work. Try again.');
+  });
+
+  describe('for a file somebody asked for', () => {
+    const made = [file('make.py', { undo: true }), file('bericht.pdf', { undo: true }), file('data.csv', { undo: true })];
+    async function under(turn) {
+      const { App } = await boot();
+      const seen = {};
+      App.changedFiles = { draw: (_, next) => { seen.view = next; } };
+      App.connectUndo = { step: vi.fn(async () => null), lines: vi.fn(async () => null) };
+      App.connectAccess.changes({}, { id: 't'.repeat(32), status: 'completed', agent_activity: [handed('bericht.pdf')], changes: { files: made, more: 0, project: false }, ...turn });
+      return { App, view: seen.view };
+    }
+
+    it('is quiet about the rest, without the file itself', async () => {
+      const { App, view } = await under({});
+      expect([view.quiet, view.files]).toEqual([true, [made[0], made[2]]]);
+      await view.lines(1);
+      expect(App.connectUndo.lines).toHaveBeenCalledWith(expect.anything(), 2);
+      await view.undo({ back: true, paths: null });
+      await view.undo({ back: false, paths: ['make.py'] });
+      expect(App.connectUndo.step.mock.calls.map(([, request]) => request)).toEqual([{ back: true, paths: ['make.py', 'data.csv'], all: true }, { back: false, paths: ['make.py'] }]);
+    });
+
+    it('has nothing left when the answer shows them all, changed ones too', async () => {
+      const { view } = await under({ changes: { files: [file('bericht.pdf', { kind: 'changed', undo: true })], more: 0, project: false } });
+      expect(view.files).toEqual([]);
+    });
+
+    it('is the same with a document of consens', async () => {
+      const { view } = await under({ agent_activity: [{ name: 'create_document', status: 'succeeded' }] });
+      expect([view.quiet, view.files.length]).toEqual([true, 3]);
+    });
+
+    it('works the same in a chat on the own computer, but not in the user’s folder', async () => {
+      expect((await under({ plan_chat: OWN, agent_settings: { project: { access: 'own' } } })).view.quiet).toBe(true);
+      expect((await under({ plan_chat: OWN, agent_settings: { project: { access: 'folder' } } })).view).toMatchObject({ quiet: false, files: made });
+    });
+
+    it.each([
+      ['in a project', { changes: { files: made, more: 0, project: true } }],
+      ['from an older program', { changes: { files: made, more: 0 } }],
+      ['without a file in the answer', { agent_activity: [{ name: 'vm_exec', status: 'succeeded' }] }],
+      ['with a file that never came', { agent_activity: [{ ...handed('bericht.pdf'), status: 'failed' }] }],
+      ['when something of the user’s is gone', { changes: { files: [...made, file('mine.txt', { replaced: true })], more: 0, project: false } }],
+    ])('is the open list %s', async (_, turn) => {
+      const { view } = await under(turn);
+      expect(view.quiet).toBe(false);
+      expect(view.files.length).toBeGreaterThanOrEqual(3);
+    });
   });
 
   it('is a name without a view once the computer has none, and trouble stays trouble', async () => {

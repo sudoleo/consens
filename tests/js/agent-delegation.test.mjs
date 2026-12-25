@@ -293,10 +293,10 @@ describe("Agent sidebar", () => {
     w.App.agentDelegation.project({chatId,turnId,running:false});
     await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledTimes(3));
     await new Promise(r => setTimeout(r,5));
-    // Local stop precedes server settlement. Keep repairing until the server
-    // confirms completion, without reviving the run or its timer.
+    // Local stop precedes server settlement: a few looks soon, then the usual
+    // ones, until the server confirms it, without reviving the run or its timer.
     w.fetch.mockImplementationOnce(async () => ({ok:true,json:async () => ({agents:[agent(3,'stopped')],status:'cancelled'})}));
-    now += 10000; tick();
+    now += 2500; tick();
     await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledTimes(4));
     await new Promise(r => setTimeout(r,5));
     now += 10000; tick(); expect(w.fetch).toHaveBeenCalledTimes(4);

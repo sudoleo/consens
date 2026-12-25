@@ -373,7 +373,7 @@
     window.App.aiConsent?.refused?.(unwrapApiError(data || {}));
     const failedBeforeFanout = context.phase === "prepare";
     context.phase = "failed";
-    context.error = { code: "run_failed", message: String(message || "The run failed.") };
+    context.error = { code: "run_failed", message: String(message || "The answer failed.") };
     context.bookmark.status = "failed";
     if (isUsageLimit(data || {}, message)) {
       updateUsage(context, data || {});
@@ -796,7 +796,7 @@
     }
     if (button.disabled) button.disabled = false;
     if (button.getAttribute("aria-disabled") !== "false") button.setAttribute("aria-disabled", "false");
-    const title = window.App.t(steer ? steer.title : running ? "Cancel this run" : "Send question");
+    const title = window.App.t(steer ? steer.title : running ? "Stop answer" : "Send question");
     if (button.title !== title) button.title = title;
     if (button.getAttribute("aria-label") !== title) button.setAttribute("aria-label", title);
   }

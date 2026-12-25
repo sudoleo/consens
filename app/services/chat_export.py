@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from app.core import i18n
 from app.services import share_snapshots
+from app.services.agent_memory import QUOTE_ONLY_PREFIX, QUOTE_TYPED_MARKER
 from app.services.chat_store import TURN_PAGE_SIZE_MAX, turn_detail
 
 # What a document needs of a turn: an Agent turn keeps its activity beside
@@ -135,7 +136,7 @@ def document(title, turns, *, language=None, zone=None) -> str:
     for turn in turns:
         sources = turn.get("sources") or []
         blocks += [f"## {words('Question')}", _note(_time(turn.get("created_at"), zone)),
-                   str(turn.get("question") or "").strip()]
+                   _question(turn.get("question"), words)]
         files = [_words(item.get("name")) for item in turn.get("attachments") or [] if isinstance(item, dict)]
         blocks += ["\n".join(f"- {name}" for name in files if name)]
         # The time beside the question is all an entry without saved
@@ -159,6 +160,23 @@ def document(title, turns, *, language=None, zone=None) -> str:
             f"- {source['id'] + ': ' if source.get('id') else ''}[{_words(source['title'])}]({_url(source['url'])})"
             for source in sources)]
     return "\n\n".join(block for block in blocks if block) + "\n"
+
+
+def _question(value, words) -> str:
+    """A question about a passage carries it in the words the model reads
+    (agent_memory.QUOTE_TYPED_MARKER); here they are the reader's."""
+    text = str(value or "").strip()
+    if text.startswith(QUOTE_ONLY_PREFIX):
+        own, passage = "", text[len(QUOTE_ONLY_PREFIX):]
+        said = words("Please comment on this passage from the previous answer:")
+    elif QUOTE_TYPED_MARKER in text:
+        own, passage = text.split(QUOTE_TYPED_MARKER, 1)
+        said = words("Quoted from the previous answer:")
+    else:
+        return text
+    passage = passage.removesuffix("\u201d").strip()
+    quote = "\n".join(f"> {line}".rstrip() for line in passage.split("\n"))
+    return "\n\n".join(part for part in (own.strip(), said, quote) if part)
 
 
 def _model_name(provider, answer) -> str:

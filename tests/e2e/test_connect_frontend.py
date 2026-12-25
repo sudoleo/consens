@@ -337,7 +337,7 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         box = settled(menu)
         side(page, "Claude, über dein Abo").click()
         expect(menu.locator(".model-picker-status")).to_have_text("Läuft auf MacBook Pro")
-        expect(menu.get_by_role("option")).to_have_text(["Opus 5.6", "Sonnet 5.2"])
+        expect(menu.locator('[data-picker-level="models"]')).to_contain_text("Opus 5.6")
         left = menu.locator('[data-picker-level="limits"]')
         expect(left).to_contain_text("39 % übrig")
         expect(left).to_contain_text(re.compile("Wieder voll "))
@@ -347,7 +347,7 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
             assert menu.locator(".model-picker-panel").evaluate("el => el.scrollHeight <= el.clientHeight"), "all of it shows"
             assert abs(now["x"] + now["width"] - field["x"] - field["width"]) < 1.5, "it ends where the field ends"
         assert abs(now["height"] - box["height"]) < (2 if view[0] > 700 else 60) and abs(now["y"] - box["y"]) < (2 if view[0] > 700 else 60)
-        menu.get_by_role("option", name="Opus 5.6").click()
+        menu.get_by_role("button", name="Zu Claude wechseln").click()
         expect(menu).to_have_count(0)
         # The field names the mark, the model and its level, beside them the way to a reviewer.
         # A phone's start page has the field without a model: the line under the greeting names the plan.
@@ -365,9 +365,17 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         expect(menu).to_contain_text("Nachdenken")
         shot(page, f"menue-claude-{suffix(view)}")
         side(page, "ChatGPT, über dein Abo").click()
-        expect(menu.get_by_role("option").first).to_have_text("GPT-5.6 Sol")
+        expect(menu.locator('[data-picker-level="models"]')).to_contain_text("GPT-5.6 Sol")
+        expect(menu.get_by_role("button", name="Zu ChatGPT wechseln")).to_be_visible()
         expect(menu.locator(".model-picker-plan-title")).to_have_text("Nutzt dein ChatGPT-Abo")
         shot(page, f"menue-chatgpt-{suffix(view)}")
+        side(page, "Modelle von consens").click()
+        expect(menu.locator(".model-picker-plan-title")).to_have_text("Nutzt dein Kontingent bei consens")
+        # The same rows as on a plan's side: who answers, and who checks.
+        rows = menu.locator(".model-picker-plan-rows")
+        expect(rows).to_contain_text("Modell")
+        expect(rows).to_contain_text("Prüfer")
+        shot(page, f"menue-consens-{suffix(view)}")
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:
         context.close()
@@ -406,8 +414,10 @@ def test_model_menu_fits_with_chatgpt_alone(browser, phase4_server, view, langua
         open_models(page)
         side(page, tab).click()
         expect(menu.get_by_role("tab")).to_have_count(2)
-        expect(menu.get_by_role("option")).to_have_count(2)
         fits("offen")
+        menu.locator('[data-picker-level="models"]').click()
+        expect(menu.get_by_role("option")).to_have_count(2)
+        fits("modelle")
         menu.get_by_role("option").first.click()
         open_models(page)
         fits("gewaehlt")
@@ -428,10 +438,10 @@ def test_model_menu_by_keyboard(browser, phase4_server):
         chip.focus()
         page.keyboard.press("Enter")
         expect(page.locator(MENU)).to_have_attribute("role", "dialog")
-        # The plan that answers shows its settings; the other one its models.
+        # The plan that answers shows its settings; the other one the way to it.
         page.wait_for_function(f"() => ({focused})() === 'level:models'")
         for key, wanted in (("ArrowDown", "level:secondary"), ("ArrowDown", "level:checker"), ("ArrowLeft", "side:claude"), ("ArrowDown", "side:chatgpt"),
-                            ("ArrowRight", "GPT-5.6 Sol"), ("ArrowLeft", "side:chatgpt"), ("ArrowDown", "side:consens"),
+                            ("ArrowRight", "side-switch"), ("ArrowDown", "level:models"), ("ArrowLeft", "side:chatgpt"), ("ArrowDown", "side:consens"),
                             ("ArrowUp", "side:chatgpt"), ("ArrowUp", "side:claude"), ("Tab", "level:models"), ("End", "level:limits")):
             page.keyboard.press(key)
             assert page.evaluate(focused) == wanted, key
@@ -450,7 +460,7 @@ def test_without_a_plan_the_menu_is_the_known_one(browser, phase4_server):
     menu = page.locator(MENU)
     try:
         open_models(page)
-        expect(menu).to_have_attribute("role", "menu")
+        expect(menu).to_have_attribute("role", "dialog")
         assert menu.evaluate("el => [...el.classList].sort().join()") == "is-open,model-picker-menu"
         assert menu.evaluate("el => [...el.children].map(row => row.className.split(' ').pop())") == [
             "model-picker-section-label", "model-picker-level-option", "model-picker-level-option",
@@ -470,6 +480,35 @@ def _plain(browser, server):
     return context, page
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_the_way_back_to_a_side_is_its_last_model(browser, phase4_server, view):
+    """Each side names what would answer there, and one tap turns to it."""
+    context, page = open_app(browser, phase4_server, Computer(device()), view)
+    menu, model = page.locator(MENU), page.locator(MENU).locator('[data-picker-level="models"]')
+    chip = page.locator(".agent-model-picker .model-picker-display")
+    try:
+        own = page.evaluate("() => { App.agentChat.applyPick({ model_id: 'deepseek-v4.1-flash' }); return App.agentChat.modelLabel('deepseek-v4.1-flash'); }")
+        open_models(page)
+        side(page, "Claude, über dein Abo").click()
+        model.click()
+        menu.get_by_role("option", name="Sonnet 5.2").click()
+        open_models(page)
+        side(page, "Modelle von consens").click()
+        expect(model).to_contain_text(own)
+        shot(page, f"menue-zurueck-{suffix(view)}")
+        menu.get_by_role("button", name="Zu consens wechseln").click()
+        expect(menu).to_have_count(0)
+        assert page.evaluate("App.agentChat.pick().model_id") == "deepseek-v4.1-flash"
+        open_models(page)
+        expect(menu.get_by_role("button", name="Zu consens wechseln")).to_have_count(0)
+        side(page, "Claude, über dein Abo").click()
+        expect(model).to_contain_text("Sonnet 5.2")
+        menu.get_by_role("button", name="Zu Claude wechseln").click()
+        expect(chip).to_contain_text("Sonnet 5.2")
+    finally:
+        context.close()
+
+
 def test_model_menu_says_why_a_plan_cannot_answer(browser, phase4_server):
     away = device(claude=provider("claude", "limited", used=(1, 0.7)), chatgpt=provider("chatgpt", "signed_out", "signed_out"))
     context, page = open_app(browser, phase4_server, Computer(away))
@@ -486,6 +525,41 @@ def test_model_menu_says_why_a_plan_cannot_answer(browser, phase4_server):
         menu.get_by_role("button", name="ChatGPT verbinden").click()
         expect(page.locator("#connectDialog")).to_be_visible()
         expect(page.locator("#connectDialog").get_by_role("button", name="Weiter mit ChatGPT")).to_be_visible()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE, PHONE_DARK], ids=suffix)
+def test_the_way_out_stands_below_the_empty_field(browser, phase4_server, view):
+    """A program that is too old: the sentence in full with its button, before a word is typed."""
+    stale = device()
+    stale["update_required"] = True
+    row = CHATS[0]["id"]
+    context, page = open_app(browser, phase4_server, Computer(stale, chats=CHATS, apps=APPS, turns={row: [turn(1, "Frage", "Antwort", "claude")]}), view, handheld=view[0] < 700)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
+        field, notice = page.locator("#questionInput"), page.locator("#agentComposerNotice")
+        expect(notice).to_contain_text("Das consens-Programm auf MacBook Pro ist veraltet.")
+        expect(field).to_have_attribute("placeholder", "Stell eine Nachfrage")
+        shot(page, f"eingabefeld-programm-alt-{suffix(view)}")
+        notice.get_by_role("button", name="So geht’s").click()
+        expect(page.locator("#connectDialog").get_by_role("heading")).to_have_text("Aktualisiere consens auf deinem Mac")
+    finally:
+        context.close()
+
+
+def test_the_options_of_a_plan_chat_name_its_own_reviewer(browser, phase4_server):
+    """On a phone the reviewers stand in the (+) menu: those of the plan, not the lineup of consens' own models."""
+    row = CHATS[0]["id"]
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS, turns={row: [turn(1, "Frage", "Antwort", "claude")]}), PHONE, handheld=True)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
+        expect(page.locator("body")).to_have_class(re.compile("asks-own-plan"))
+        page.locator("#attachTrigger").click()
+        entry = page.locator("#agentComparisonMenuOption")
+        expect(entry).to_have_text(re.compile(r"Prüfer\s*Aus"))
+        entry.click()
+        expect(page.locator(MENU)).to_contain_text("Am besten prüft eine andere KI als die, die antwortet.")
     finally:
         context.close()
 
@@ -1384,7 +1458,7 @@ def test_the_first_message_asks_for_the_same_consent_as_every_other(browser, pha
 
 
 CARDS = {
-    "limit_reached": ("Nutzungslimit erreicht", ["Nutzung verwalten", "Mit Claude weitermachen", "Mit einem consens-Modell fragen"]),
+    "limit_reached": ("Limit erreicht", ["Nutzung verwalten", "Mit Claude weitermachen", "Mit einem consens-Modell fragen"]),
     "device_offline": ("Dein Computer ist nicht erreichbar", ["Noch einmal versuchen", "Anderes Modell wählen"]),
     "signed_out": ("ChatGPT ist abgemeldet", ["So geht’s", "Noch einmal versuchen", "Anderes Modell wählen"]),
     "not_eligible": ("Dieses ChatGPT-Abo lässt sich hier nicht nutzen", ["Anderes Modell wählen"]),
@@ -1501,6 +1575,7 @@ def test_settings_show_the_computers_and_their_plans(browser, phase4_server, vie
         options = page.get_by_role("menu")
         expect(options.get_by_role("menuitem")).to_have_text(["Umbenennen", "Trennen"])
         expect(options).to_contain_text("Version 1.0.0")
+        expect(options).to_have_accessible_description("Version 1.0.0")
         page.wait_for_timeout(500)
         shot(page, f"einstellungen-menue-{suffix(view)}")
         options.get_by_role("menuitem", name="Umbenennen").click()

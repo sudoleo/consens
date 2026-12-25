@@ -467,6 +467,33 @@ def test_entries_within_the_flush_window_are_saved_together():
     assert [len(batch) for batch in store.batches] == [4, 1]
 
 
+def test_saved_entries_a_run_has_left_behind_are_kept_small_and_read_back_whole():
+    store = LogStore()
+    log = work_log(store, flush_seconds=0.01, monotonic=time.monotonic)
+    count = agent_work_log.RAW_ENTRIES + 30
+    contents = [f"{index} \U0001f642 \ud83d " + "A page of the web. " * 1000 for index in range(count)]
+    for index, text in enumerate(contents):
+        log.add("tool", actor="agent", name=f"read-{index}", data="web", content=text)
+    log.close(timeout=10)
+    held = [text for _entry, text in log._entries]
+    assert all(isinstance(text, str) for text in held[30:]), "what a round usually reads stands ready"
+    assert sum(len(text.data) for text in held[:30]) < sum(map(len, contents[:30])) / 20
+    assert [text for _entry, text in log.entries_after(0)] == contents
+    assert [text for _entry, text in log.entries_after(28)] == contents[28:]
+    assert next(log.each(3))[1] == contents[3]
+    assert list(log.each(kind="step")) == []
+    assert [entry["seq"] for entry in log.heads()] == list(range(1, count + 1))
+
+
+def test_an_entry_not_saved_yet_is_not_packed():
+    log = work_log(LogStore(), ready=lambda: False)
+    for index in range(agent_work_log.RAW_ENTRIES + 5):
+        log.app(f"note-{index}", "x" * 5000)
+    log._pack()
+    assert all(isinstance(text, str) for _entry, text in log._entries)
+    log.close(timeout=5)
+
+
 def test_a_chunk_stays_within_a_documents_size():
     from app.services.agent_sessions import WORK_LOG_CHUNK_BYTES, work_log_chunks
     entries = [{"seq": seq, "content": "x" * INLINE_CHARS} for seq in range(1, 51)]

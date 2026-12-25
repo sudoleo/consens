@@ -63,6 +63,8 @@ class FakeVM:
         self.requests, self.warmed, self.rested = [], [], []
         # The VMs whose message's end ended what its commands left running.
         self.leftovers = []
+        # What the program for the changed files was asked, and what it says.
+        self.looks, self.changes, self.undone = [], None, {"files": []}
         # The agent's step of each request, apart: requests compare as they were.
         self.steps = []
         self.browser = lambda request: {"status": "ok", "text": 'Page: "Example"\nURL: https://example.com/\n'
@@ -159,6 +161,10 @@ class _FakeBackend(VMBackend):
             self.vm.leftovers.append(name)
             on_output("stdout", b"0\n")
             return ExecOutcome(exit_code=0, timed_out=False, seconds=.1)
+        if input is not None and input.startswith(b"globalThis.request="):
+            # The look at the files before and after a message (agent_changes.py),
+            # apart from ``calls`` as well.
+            return self._changes(json.loads(input[len(b"globalThis.request="):input.index(b";\n")]), on_output)
         self._call("run", name, argv[-1])
         from app.services import workspace_guard
         if argv == workspace_guard.NET_ARGV:
@@ -188,6 +194,14 @@ class _FakeBackend(VMBackend):
         self.vm.clock.now += .5
         on_output("stdout", json.dumps(answer).encode())
         return ExecOutcome(exit_code=0, timed_out=False, seconds=.5)
+
+    def _changes(self, request, on_output):
+        self.vm.looks.append(request)
+        said = {"begin": [{"ready": True}], "end": [] if request.get("drop") else [{"changes": self.vm.changes}],
+                "undo": [self.vm.undone]}[request["do"]]
+        for line in said:
+            on_output("stdout", json.dumps(line).encode() + b"\n")
+        return ExecOutcome(exit_code=0, timed_out=False, seconds=.1)
 
     def _chat(self, name, argv, marker, on_output):
         script =argv.index(agent_workspace.CHAT_SCRIPT)

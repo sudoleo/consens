@@ -38,7 +38,7 @@
     return {
       you: by(["asking", "failed"]).sort((a, b) => (b.ended || Infinity) - (a.ended || Infinity) || 0),
       running: by(["running"]).sort((a, b) => b.since - a.since),
-      queued: by(["queued"]).sort((a, b) => a.since - b.since),
+      queued: [...by(["queued"]).sort((a, b) => a.since - b.since), ...by(["later"]).sort((a, b) => a.later - b.later)],
       done: App.connectTasks.connected() ? [...by(["done"]), ...earlier(known)].sort((a, b) => b.ended - a.ended).slice(0, SHOWN_DONE) : [],
     };
   }
@@ -71,7 +71,7 @@
     go.type = "button";
     go.textContent = "Continue";
     row.append(open, stop, go);
-    go.addEventListener("click", () => App.connectTasks.resume(id));
+    go.addEventListener("click", () => (App.planLater?.button(App.connectTasks.get(id))?.run || App.connectTasks.resume)(id));
     open.addEventListener("click", () => window.openBookmark?.(id));
     stop.addEventListener("click", () => App.connectTasks.stop(id));
     const made = { row, sign, name, words, mark, time, stop, go, state: "", plan: "" };
@@ -88,16 +88,19 @@
       made.sign.className = task.state === "running" ? "tasks-sign spinner" : "tasks-sign";
       made.stop.hidden = !works;
     }
-    made.go.hidden = !App.connectTasks.canResume(task);
+    const later = App.planLater?.button(task);
+    made.go.hidden = !later && !App.connectTasks.canResume(task);
+    say(made.go, later?.label || App.t("Continue"));
+    made.row.classList.toggle("has-time", Boolean(later));
     say(made.name, task.title || App.t("New chat"));
     say(made.words, task.state === "seen" ? task.gist : App.connectTasks.line(task));
-    say(made.time, task.state === "running" ? App.connectTasks.age(task) : task.ended ? App.format.time(task.ended) : "");
+    say(made.time, task.state === "running" ? App.connectTasks.age(task) : task.ended && !task.later ? App.format.time(task.ended) : "");
     if (made.plan !== task.plan) {
       made.plan = task.plan;
       made.mark.replaceChildren(...(App.connect.PROVIDERS[task.plan] ? [App.createModelMark(App.connect.PROVIDERS[task.plan].family)] : []));
     }
     if (!made.go.hidden) {
-      const label = App.t("Continue “{chat}”", { chat: made.name.textContent });
+      const label = later ? `${later.label}: ${made.name.textContent}` : App.t("Continue “{chat}”", { chat: made.name.textContent });
       if (made.go.getAttribute("aria-label") !== label) made.go.setAttribute("aria-label", label);
     }
     if (works) {
@@ -183,7 +186,11 @@
   }
 
   function emptyWords() {
-    if (App.connectTasks.connected()) return "Nothing is running. What Claude and ChatGPT do on your computer shows up here.";
+    if (App.connectTasks.connected()) {
+      const [plan, more] = App.connect.allowed().filter(id => App.connect.devices().some(device => device.providers?.[id] && device.providers[id].state !== "absent"));
+      return !plan || more ? "Nothing is running. What Claude and ChatGPT do on your computer shows up here."
+        : plan === "claude" ? "Nothing is running. What Claude does on your computer shows up here." : "Nothing is running. What ChatGPT does on your computer shows up here.";
+    }
     // Until the account and its computers are known, the page says nothing.
     if (window.__consensioAuthState?.known !== true || ["idle", "loading"].includes(App.connect?.status?.()) && App.connect?.allowed?.().length) return "";
     return "Connect your computer in the settings to give it several tasks at once.";

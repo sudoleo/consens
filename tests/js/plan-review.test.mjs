@@ -85,6 +85,17 @@ it.each([
   expect(calls).toEqual([]);
 });
 
+it.each([
+  ['the chosen plan', 'other', { providers: { claude: usedUp, chatgpt: plan() } }, /^Not checked\. Claude can check again from /],
+  ['consens', 'consens', { budget: 'out' }, /^Not checked\. From 01:00 you can have other AIs check this answer\.$/],
+])('says that nobody checked where %s had nothing left for it', async (_, source, options, words) => {
+  const { w, draw, words: said } = await boot(options);
+  Object.assign(w.App, { planChecker: { source: () => source, nobody: () => false, modelOf: () => '', wish: () => null } });
+  draw();
+  w.App.connect.changed();
+  await vi.waitFor(() => expect(said()).toMatch(words));
+});
+
 it('reads what was said about the work, and takes nothing else from it', async () => {
   const { w } = await boot();
   const mark = { model: 'Claude', kind: 'wrong', note: 'This deletes the original.', source: 'https://example.org/a', entry: 3, entry_kind: 'tool', entry_name: 'vm_exec', live: true };

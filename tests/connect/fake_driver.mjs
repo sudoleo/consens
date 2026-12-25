@@ -11,13 +11,16 @@
  *   write {…}, run {…}  the same, once as an agent edits files, once with a command
  *   bring own words  puts "both" into a.txt, the way an agent edits
  *   use [["tool", {…}]…]  uses the helper tools one after the other and reads notes in between
- *           (Codex has `update_memory` from its thread, connect/memory.mjs)
+ *           (Codex has `update_memory` from its thread, connect/memory.mjs); its own steps between them:
+ *           ["todo", {steps, done}] its plan, ["work", {steps, files}] so many commands, which write these files
  *   After a pause it waits for the helpers it is told of.
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   delegate [{…}]  hands these tasks to helpers and says what came back
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up (with hush: ends once stopped)
  *   signedout / crash / lost                those failures
  *   edit    changes notes.txt, writes new/neu.txt and removes alt.txt in its folder; silent: with a command
+ *   full    says how full the chat is afterwards; summarized (connect/shorten.mjs) it does what `FakeDriver.shortens` says:
+ *           "" makes room, or: pause (nothing until stopped), fails, quota
  *   steps   ten commands, the third of them "rm -rf build"; says which hints it got
  *   allow   asks for a command, host for an address, page for one to read, choose asks the person;
  *           the answer then says what came back
@@ -69,6 +72,22 @@ export class FakeSession {
     Object.assign(this, { options, log, alive: true, notes: [], stopping: false });
     sessions += 1;
     this.id = options.session || `fake-${sessions}`;
+  }
+
+  async shorten(emit, { begin }) {
+    const end = await begin();
+    if (end) return end;
+    this.stopping = false;
+    this.log.push({ ...this.options, shortened: true, id: this.id });
+    const how = this.options.shortens();
+    while (how === "pause" && !this.stopping && this.alive) await sleep(5);
+    if (this.stopping) return { k: "failed", code: "cancelled", session: this.id };
+    if (how === "fails") return { k: "failed", code: "not_shortened", session: this.id };
+    if (how === "quota") {
+      emit({ k: "spent", resets_at: 1_900_000_000 });
+      return { k: "failed", code: "limit_reached", resets_at: 1_900_000_000, session: this.id };
+    }
+    return { k: "done", text: "", session: this.id, context: { used: 9000, window: 200_000 } };
   }
 
   async ask(text, emit, { attachments = [], hold, begin = () => null, there, hints } = {}) {
@@ -148,6 +167,13 @@ export class FakeSession {
     if (wants("lost") && this.options.session) return { k: "failed", code: "session_lost" };
     if (wants("signedout")) return failed("signed_out");
     if (wants("limit")) return usedUp(wants("hush"));
+    const [, refill] = /\brefill (\d+)\b/.exec(about) || [];
+    if (refill && !hands) {
+      const resets_at = Math.ceil(Date.now() / 1000) + Number(refill);
+      emit({ k: "text", text: "Half of it." });
+      emit({ k: "limits", windows: [{ window: "five_hour", used: 1, resets_at }] });
+      return failed("limit_reached", { resets_at });
+    }
     let answer = "";
     const say = (part) => { answer += part; emit({ k: "text", text: part }); };
     const tool = (change) => emit({ k: "tool", id: `call-${change.name}`, ...change });
@@ -219,6 +245,23 @@ export class FakeSession {
             say(`${no ? "REFUSED " : ""}${parts.join("\n--\n")}\n`);
             continue;
           }
+          this.own = (this.own || 0) + 1;
+          if (name === "todo") {
+            emit({ k: "plan", id: `plan-${this.own}`, items: input.steps.map((content, i) => ({ content, status: i < input.done ? "completed" : i === input.done ? "in_progress" : "pending" })) });
+            continue;
+          }
+          if (name === "work") {
+            for (let i = 0; i < input.steps && !this.stopping && this.alive; i += 1) {
+              const step = { k: "tool", id: `work-${this.own}-${i}`, name: "command", command: `make part-${i}` };
+              emit({ ...step, state: "running" });
+              if (!(i % 10)) await sleep(this.options.pace ?? 20);
+              emit({ ...step, state: "succeeded", output: "ok", exit_code: 0 });
+              read();
+            }
+            if (this.stopping) return failed("cancelled");
+            for (const [file, content] of Object.entries(input.files || {})) fs.writeFileSync(path.join(this.options.workspace, file), content);
+            continue;
+          }
           const { message } = await callTool(this.options.tools, "tools/call", { name, arguments: input }, { signal: this.leaving.signal });
           if (message.error) say(`NO TOOL ${message.error.message}\n`);
           else say(`${message.result.isError ? "REFUSED " : ""}${message.result.content.map((part) => part.text).join("\n--\n")}\n`);
@@ -262,7 +305,7 @@ export class FakeSession {
     say(" from the fake plan.");
     limits(0.25);
     emit({ k: "usage", input_tokens: wants("vast") ? 40_000 : 10, output_tokens: 5 });
-    return { k: "done", text: answer, model: this.options.model, session: this.id };
+    return { k: "done", text: answer, model: this.options.model, session: this.id, ...(wants("full") ? { context: { used: 160_000, window: 200_000 } } : {}) };
   }
 
   async note(id, text) {
@@ -296,7 +339,7 @@ export class FakeSession {
 
 export class FakeDriver {
   constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [], mends: "" });
+    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [], mends: "", shortens: "" });
   }
 
   async look() {
@@ -316,7 +359,7 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, whole: (read) => this.whole(read) }, this.log); }
+  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, whole: (read) => this.whole(read) }, this.log); }
 
   async login(progress) {
     progress("signing_in");

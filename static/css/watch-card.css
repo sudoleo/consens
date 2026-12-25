@@ -44,14 +44,16 @@
   stroke-linejoin: round;
 }
 .agent-watch-pupil { fill: none; transition: fill var(--dur-state) var(--ease-standard); }
-.agent-watch-tick { display: none; }
+.agent-watch-tick, .agent-watch-clock { display: none; }
+.agent-watch-card.is-once :is(.agent-watch-eye, .agent-watch-pupil) { display: none; }
+.agent-watch-card.is-once:not([data-ended="ran"]) .agent-watch-clock { display: inline; }
 .agent-watch-card[data-state="watching"] .agent-watch-glyph { color: var(--agree); }
 .agent-watch-card[data-state="watching"] .agent-watch-pupil { fill: currentColor; }
 .agent-watch-card[data-state="paused"] .agent-watch-glyph { color: var(--partial); }
 .agent-watch-card[data-state="ended"] .agent-watch-glyph { color: var(--ink-3); }
-.agent-watch-card[data-ended="goal"] .agent-watch-glyph { color: var(--agree); }
+.agent-watch-card:is([data-ended="goal"], [data-ended="ran"]) .agent-watch-glyph { color: var(--agree); }
 .agent-watch-card[data-ended="goal"] :is(.agent-watch-eye, .agent-watch-pupil) { display: none; }
-.agent-watch-card[data-ended="goal"] .agent-watch-tick { display: inline; stroke-width: 1.9; }
+.agent-watch-card:is([data-ended="goal"], [data-ended="ran"]) .agent-watch-tick { display: inline; stroke-width: 1.9; }
 
 /* The task, goal and any finding all use the full text column. */
 .agent-watch-card .agent-watch-question {

@@ -70,6 +70,8 @@ SIGN_IN_ELSEWHERE = {
     "Sign in", "Signed in", "Not signed in yet", "Waiting for your sign-in",
     "Sign in again", "The sign-in has expired.", "The sign-in didn’t work. Try again.",
     "You didn’t finish signing in.", "Finish signing in in the window that opened.",
+    "Claude Code is there. Sign in with it: open Terminal on the computer and paste this line.",
+    "Claude Code is there. Sign in with it: open PowerShell on the computer and paste this line.",
     "Opening the sign-in page…", "This server wants you to sign in.",
     "A tool needs more access. Sign in again to allow it.",
     "Update the app to sign in here, or do it in your browser.",
@@ -106,6 +108,7 @@ PROPER = {
     "Google", "Gmail", "Calendar", "Drive", "Telegram", "OpenRouter", "API", "Agent", "Watch", "Watches",
     "Pro", "Plus", "Free", "Compare", "Consensus", "Reasoning", "Memory", "PDF", "PDFs", "Word", "Docs",
     "Sheets", "Slides", "GitHub", "Morning", "Brief", "Beta", "UTC", "AI", "I", "Settings", "Display",
+    "Claude", "ChatGPT",
 }
 # Names of documents, kept as their pages title them, and of products.
 TITLED = {"Privacy Policy", "Terms of Use", "Privacy Notice", "Claude Code"}

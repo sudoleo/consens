@@ -290,18 +290,25 @@ describe("The key test (Apple-Audit H12)", () => {
 });
 
 describe("The help (Apple-Audit H7)", () => {
-  it("describes the product of today: one answer the models check, Watches, the allowance, memory, data", async () => {
+  it("describes the product of today: answers, reviewers, files, chats, Watches, memory, the allowance, own plans, data", async () => {
     const { document, window } = await boot();
     const help = document.getElementById("helpModal");
-    const questions = [...help.querySelectorAll(".faq-item h3")].map(heading => heading.textContent.replace(/[＋+−]/g, "").replace(/\s+/g, " ").trim());
+    const questions = [...help.querySelectorAll(".faq-item h3")].map(heading => heading.textContent.trim());
     expect(questions).toEqual([
-      "1. What happens when I send a message?",
-      "2. What do the marks in an answer mean?",
-      "3. What is a Watch?",
-      "4. How much can I use it?",
-      "5. What does consens.io remember?",
-      "6. What happens to my data?",
+      "What happens when I send a message?",
+      "What do the marks in an answer mean?",
+      "Can I use photos, files and pictures?",
+      "Where do I find my chats again?",
+      "What is a Watch?",
+      "What does consens.io remember?",
+      "How much can I use it?",
+      "Can I use my Claude or ChatGPT plan?",
+      "What happens to my data?",
     ]);
+    // Only accounts that can connect a plan are told about it, as in Settings.
+    expect([...help.querySelectorAll(".faq-item.plans-only h3")].map(heading => heading.textContent.trim())).toEqual(["Can I use my Claude or ChatGPT plan?"]);
+    expect(help.textContent).toContain("under Scheduled in the sidebar");
+    expect(help.textContent).not.toMatch(/ring at the bottom|Watches at the top/);
     expect(help.textContent).not.toMatch(/Auto Consensus|Consensus Button|Consensus Model|login/);
     window.close();
   });

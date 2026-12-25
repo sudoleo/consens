@@ -42,6 +42,7 @@ class StartWatch(Strict):
     run_time: str | None = Field(default=None, max_length=5)
     run_weekday: str | None = Field(default=None, max_length=10)
     run_day: int | None = Field(default=None, ge=0, le=31)
+    run_date: str | None = Field(default=None, max_length=10)
     timezone: str = Field(default="", max_length=64)
 
 
@@ -53,6 +54,7 @@ class WatchChanges(Strict):
     run_time: str | None = Field(default=None, max_length=5)
     run_weekday: str | None = Field(default=None, max_length=10)
     run_day: int | None = Field(default=None, ge=0, le=31)
+    run_date: str | None = Field(default=None, max_length=10)
     timezone: str | None = Field(default=None, max_length=64)
 
 
@@ -89,7 +91,8 @@ def start_watch(request: Request, payload: StartWatch):
         watch = agent_watches.create(
             uid, chat_id=payload.chat_id, turn_id=payload.turn_id, task=payload.task, goal=payload.goal,
             tier=get_user_tier(uid), timezone_name=payload.timezone, interval=payload.interval,
-            run_time=payload.run_time, weekday=payload.run_weekday, day=payload.run_day, db=db_firestore)
+            run_time=payload.run_time, weekday=payload.run_weekday, day=payload.run_day,
+            date=payload.run_date, db=db_firestore)
     except agent_watches.AgentWatchError as exc:
         return _refusal(exc)
     except Exception as exc:
@@ -109,11 +112,13 @@ def list_watches(request: Request, chat_id: str = Query("", pattern=r"^(?:[0-9a-
     except Exception as exc:
         logging.warning("Agent watch list failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=503, detail=_UNAVAILABLE) from None
-    active = sum(1 for watch in watches if watch["status"] == "active")
+    running = [watch["interval"] == agent_watches.ONCE for watch in watches if watch["status"] == "active"]
     if chat_id:
         watches = [watch for watch in watches if watch["chat_id"] == chat_id]
-    return JSONResponse({"watches": watches, "active_count": active,
+    return JSONResponse({"watches": watches, "active_count": running.count(False),
                          "active_limit": agent_watches.active_limit(tier),
+                         # Apart from ``intervals``, which an open older page draws its choices from.
+                         "once": {"active_count": running.count(True), "active_limit": agent_watches.once_limit(tier)},
                          "intervals": agent_watches.allowed_intervals(tier)}, headers=_NO_STORE)
 
 
@@ -160,12 +165,12 @@ def change_watch(request: Request, watch_id: str, payload: WatchChanges):
     require_agent_access(uid)
     watch_id = _watch_id(watch_id)
     reschedules = any(value is not None for value in (payload.interval, payload.run_time, payload.run_weekday,
-                                                       payload.run_day, payload.timezone))
+                                                       payload.run_day, payload.run_date, payload.timezone))
     return _act(lambda: agent_watches.update(
         uid, watch_id, tier=get_user_tier(uid) if reschedules else None, email=payload.email_enabled,
         telegram=payload.telegram_enabled, goal=payload.goal, interval=payload.interval,
-        run_time=payload.run_time, weekday=payload.run_weekday, day=payload.run_day, timezone_name=payload.timezone,
-        db=db_firestore))
+        run_time=payload.run_time, weekday=payload.run_weekday, day=payload.run_day, date=payload.run_date,
+        timezone_name=payload.timezone, db=db_firestore))
 
 
 # --- the mail's "Stop emails" link -------------------------------------------

@@ -188,7 +188,9 @@
   function level(id, chat = "") {
     if (chat) return picks.get(chat) || connect.project(chat) || OWN;
     const own = lane(id);
-    const saved = once?.device === id ? once.level : remembered()[id];
+    // The folder of a project's last chat may be gone by now.
+    const lost = once?.along && own.status === "ready" && !own.folders.some(item => item.id === once.level.id && !item.gone);
+    const saved = once?.device === id && !lost ? once.level : remembered()[id];
     const wanted = saved && ORDER.includes(saved.access) ? { access: saved.access, id: text(saved.id), name: text(saved.name) } : { access: "all", id: "", name: "" };
     if (own.status !== "ready") return saved ? wanted : OWN;
     if (rank(wanted.access) > rank(own.most)) return OWN;
@@ -238,7 +240,8 @@
     if (!ask || chosen(staying(), id, chat)) return false;
     const other = atWork(id, chat, project);
     if (!other) return false;
-    offered = { key, title: other.title };
+    // A new chat has no name yet: the next new one is not the one that asked.
+    offered = { key, title: other.title, at: chat ? undefined : App.runRegistry?.intent() };
     // Done meanwhile, the other one is no reason to ask anymore.
     watched ||= App.connectTasks.subscribe?.(({ steps } = {}) => { if (offered && !steps) App.agentChat?.syncComposer?.(); });
     return null;
@@ -246,7 +249,7 @@
   // The words at the field (agent-chat.js syncComposer), as long as that chat stands there.
   function offer() {
     const here = offered && place();
-    if (!here || offered.key !== (here.chat || here.device) || !inFolder(placed(here)) || !atWork(here.device, here.chat, placed(here))) return null;
+    if (!here || offered.key !== (here.chat || here.device) || (!here.chat && offered.at !== App.runRegistry?.intent()) || !inFolder(placed(here)) || !atWork(here.device, here.chat, placed(here))) return null;
     return { message: offered.title ? t("“{title}” is working in this folder.", offered) : t("Another chat is working in this folder."),
       action: "own-copy", label: "In a copy of its own", also: { action: "work-direct", label: "Directly in the project" } };
   }
@@ -307,6 +310,13 @@
     connect.changed();
   }
 
+  // A new chat of a project begins in the folder where its last one on a
+  // computer works; null: it is in no project any more (chat-projects.js).
+  function along(chat) {
+    if (chat && connect.project(chat)?.access === "folder") { like(chat); once.along = true; }
+    else if (once?.along && !once.chat) { once = null; connect.changed(); }
+  }
+
   // Asks at the computer. What comes of it arrives with the next look (take).
   async function askThere(id, what, wanted = "") {
     const own = lane(id);
@@ -354,7 +364,7 @@
     const here = place();
     const now = level(id, here?.device === id ? here.chat : "");
     if (now.access === "own" && !keyed(id)) return null;
-    const say = (words, action, label) => ({ field: words, message: words, action, label });
+    const say = (message, action, label) => ({ message, action, label });
     if (rank(now.access) > rank(own.most)) return say(t("This chat may no longer work there. Choose its access again."), "access", "Choose access");
     if (now.access !== "own" && now.id && own.folders.some(item => item.id === now.id && item.gone)) {
       return say(t("The folder “{folder}” is no longer there.", { folder: now.name }), "access", "Choose access");
@@ -460,7 +470,7 @@
         localStorage.setItem(key, [...days, today].join(" "));
       }
     } catch (_) { return null; }
-    return { message: "Say yes when you’re away, too:", action: "approve-ahead", label: "Allow this device" };
+    return { message: connect.handheld() ? "Approve steps from your phone:" : "Approve steps from here:", action: "approve-ahead", label: "Allow this device" };
   }
   function approveAhead() {
     const here = place();
@@ -617,7 +627,7 @@
     if (!button) {
       button = given(el("button", "composer-access"));
       Object.assign(button, { type: "button", id: "composerAccess" });
-      button.setAttribute("aria-haspopup", "menu");
+      button.setAttribute("aria-haspopup", "dialog");
       button.setAttribute("aria-expanded", "false");
       const arrow = el("span", "chevron");
       arrow.setAttribute("aria-hidden", "true");
@@ -734,34 +744,46 @@
   // --- What an answer changed (changed-files.js) ------------------------------------------
 
   // Which files the AI handed over: those stand in the answer already
-  // (agent-workspace.js). It names them without their folder, so of two with
-  // one name nobody knows which one it was.
+  // (agent-workspace.js). A computer names them without their folder, so of two
+  // with one name nobody knows which one it was.
   function handedOver(turn) {
-    const nameIn = file => file.path.split("/").at(-1);
-    const handed = new Set((turn.agent_activity || []).filter(item => item.name === "vm_share_file" && item.status === "succeeded").map(item => item.path));
+    const nameIn = file => String(file.path || "").split("/").at(-1);
+    const handed = new Set((turn.agent_activity || []).filter(item => item.name === "vm_share_file" && item.status === "succeeded").map(nameIn));
     const names = turn.changes.files.map(nameIn);
     return file => handed.has(nameIn(file)) && names.indexOf(nameIn(file)) === names.lastIndexOf(nameIn(file));
   }
 
+  const GIVING = ["vm_share_file", "create_document", "revise_document"];
+  const gives = turn => (turn.agent_activity || []).some(item => GIVING.includes(item.name) && item.status === "succeeded");
+
   const unreached = (device, error) => (error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(device) }) : t("That didn’t work. Try again."));
 
-  // `turn`: a saved answer of a chat on the user's computer, else nothing is drawn.
+  // `turn`: a saved answer, of a chat on the user's computer or one that worked in the workspace.
   function changes(body, turn) {
     App.connectProjects?.under(body, turn);
     // From here on the computer alone says it: a copy can be discarded in another window, too.
     if (turn?.status === "completed" && connect.project(turn.plan_chat)?.copy) copies.delete(turn.plan_chat);
     if (!body || !App.changedFiles) return;
-    const own = turn?.changes && turn.status !== "pending" ? connect.chat(turn.plan_chat) : null;
-    if (!own) { App.changedFiles.draw(body, null); return; }
-    const id = turn.id || turn.turn_id, base = `/chats/${own.chat}/turns/${id}`;
-    const undo = turn.changes.files.some(file => file.undo) ? request => App.connectUndo.step(turn, request) : null;
+    if (!turn?.changes || turn.status === "pending") { App.changedFiles.draw(body, null); return; }
+    const own = turn.plan_chat ? connect.chat(turn.plan_chat) : null;
+    const id = turn.id || turn.turn_id;
+    const listed = turn.changes.files, handed = handedOver(turn);
+    const mine = [undefined, "own"].includes(turn.agent_settings?.project?.access);
+    // Who asked for a file has it in the answer: what else was written for it
+    // is a line to open. In a project the changed files are the result, and
+    // an older program does not say whether there is one.
+    const quiet = mine && turn.changes.project === false && gives(turn) && !listed.some(file => file.replaced);
+    const files = quiet ? listed.filter(file => !handed(file)) : listed;
+    // "All" is what the list shows; the files in the answer stay.
+    const asked = request => (quiet && !request.paths ? { ...request, paths: files.filter(file => file.undo).map(file => file.path), all: true } : request);
+    const undo = files.some(file => file.undo) ? request => App.connectUndo.step(turn, asked(request)) : null;
     // A new file in a project stands in the answer and lies in the folder: from there it can be taken back.
-    const there = undo && ![undefined, "own"].includes(turn.agent_settings?.project?.access) ? null : handedOver(turn);
-    App.changedFiles.draw(body, { key: `${turn.plan_chat}:${id}`, ...turn.changes, there, undo,
-      lines: index => connect.ask(own.device, "GET", `${base}/changes/${index}`)
-        .catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
+    const there = undo && !mine ? null : handed;
+    const read = own ? index => connect.ask(own.device, "GET", `/chats/${own.chat}/turns/${id}/changes/${index}`) : index => App.connectUndo.lines(turn, index);
+    App.changedFiles.draw(body, { key: `${turn.plan_chat || "workspace"}:${id}`, ...turn.changes, files, quiet, there, undo,
+      lines: index => read(listed.indexOf(files[index])).catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
       own: file => App.agentWorkspace.download(turn.plan_chat, { id: file.own, name: file.path.split("/").at(-1) }),
-      trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.") : unreached(own.device, error)) });
+      trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.") : unreached(own?.device, error)) });
   }
 
   // --- Wiring -----------------------------------------------------------------------------
@@ -772,7 +794,7 @@
     const uid = connect.user();
     const mine = [...lanes].filter(([id, own]) => own.key.id && own.key.state !== "unknown" && deviceOf(id)?.online);
     await Promise.allSettled(mine.map(([id, own]) => connect.ask(id, "DELETE", `/access/devices/${own.key.id}`)));
-    try { localStorage.removeItem(PICK_KEY); localStorage.removeItem(DIRECT_KEY); } catch (_) { /* no storage */ }
+    try { localStorage.removeItem(PICK_KEY); localStorage.removeItem(DIRECT_KEY); localStorage.removeItem("consensio.planProject.v1"); } catch (_) { /* no storage */ }
     if (uid) await App.connectKey.forget(uid);
   }
 
@@ -804,7 +826,7 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, going, sent, back, settle,
-    here, shown, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, without, keyed, holdsBack,
+    here, shown, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },
     ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, dropped: chat => { copies.delete(chat); },

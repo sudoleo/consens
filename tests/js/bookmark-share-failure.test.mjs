@@ -20,8 +20,8 @@ function slice(start, end) {
 }
 
 describe("Share in the chat menu", () => {
-  const shareable = Function(`${slice("function bookmarkShareable(", "function labelBookmarkMenu(")}
-    return bookmarkShareable;`)();
+  const shareable = Function("window", `${slice("function bookmarkShareable(", "function labelBookmarkMenu(")}
+    return bookmarkShareable;`)({ App: { connect: { chat: id => (id === "own" ? {} : null) } } });
 
   it("is offered for a saved answer only", () => {
     expect(shareable({ id: "c", mode: "Standard", has_consensus: true })).toBe(true);
@@ -30,6 +30,8 @@ describe("Share in the chat menu", () => {
     // A direct comparison has no answer to share.
     expect(shareable({ id: "d", mode: "Standard", has_consensus: false })).toBe(false);
     expect(shareable(undefined)).toBe(false);
+    // consens knows no answers of a chat on the user's computer (plan-share.js).
+    expect(shareable({ id: "own" })).toBe(true);
   });
 });
 
@@ -109,7 +111,7 @@ function dialogs({ phone = false } = {}) {
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
-describe("My shared links on a phone", () => {
+describe("Shared links on a phone", () => {
   it("takes the Share sheet's place with the tap, from where the sheet stands", async () => {
     const { window, document } = dialogs({ phone: true });
     const modal = document.getElementById("shareModal");
@@ -128,7 +130,7 @@ describe("My shared links on a phone", () => {
     document.getElementById("shareListLink").click();
     expect(modal.open).toBe(true);
     expect(modal.dataset.presentation).toBe("page");
-    expect(document.getElementById("shareModalTitle").textContent).toBe("My shared links");
+    expect(document.getElementById("shareModalTitle").textContent).toBe("Shared links");
     expect(starts).toEqual([["page", "0 420px", "none"]]);
     expect(surface.style.cssText).toBe("");
     await settle();

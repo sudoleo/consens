@@ -321,6 +321,7 @@
     // What the dialog promises in every view, the agent correcting its
     // answer with the reviewers' findings, is the default (findings_to_agent).
     if (choice.memory) App.userMemory?.enableAgentMemory?.("first_run");
+    else App.agentMemory?.dismissNudge?.();
     App.trackAppEvent?.("app_first_run", { view: choice.view, memory: choice.memory === true });
   }
 

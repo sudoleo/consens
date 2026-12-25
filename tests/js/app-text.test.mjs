@@ -40,6 +40,9 @@ describe("App.format", () => {
     expect(App.format.duration(23_400)).toBe("23s");
     expect(App.format.duration(187_000)).toBe("3m 7s");
     expect(App.format.duration(3_725_000)).toBe("1h 2m 5s");
+    // What is over needs no zeros; a clock that runs keeps its seconds.
+    expect([60_400, 187_000, 7_200_000, 7_201_000].map(ms => App.format.duration(ms, { ended: true }))).toEqual(["1m", "3m 7s", "2h", "2h 0m 1s"]);
+    expect(App.format.duration(60_400)).toBe("1m 0s");
     expect(App.format.duration(5 * 3_600_000 + 12 * 60_000, { minutes: true })).toBe("5h 12m");
     expect(App.format.duration(20_000, { minutes: true })).toBe("1m");
     expect(App.format.duration(2 * 3_600_000, { minutes: true })).toBe("2h");
