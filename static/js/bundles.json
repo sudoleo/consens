@@ -682,7 +682,7 @@
     },
     {
       "name": "native-passages",
-      "note": "The iPhone quote stack, numbered ranges and per-passage comment sheet. native-quote.js asks for it, only in the iPhone app.",
+      "note": "Several quoted passages in one message, a comment to each. In a browser memory-edit.js and composer-quote.js ask for it with the first quote, in the iPhone app native-quote.js at the start.",
       "provides": {
         "passages": {
           "until": {
@@ -691,10 +691,25 @@
             "edit": null,
             "schedule": null
           }
+        },
+        "passageNotes": {
+          "until": {
+            "render": null,
+            "edit": null,
+            "write": null,
+            "find": null
+          }
         }
       },
       "files": [
-        "static/js/native-passages.js"
+        {
+          "file": "static/js/passage-notes.js",
+          "note": "App.passageNotes: the passages with a mouse, a small field at the passage and the list over the message field. Before native-passages.js, which asks it first and draws the draft that waits."
+        },
+        {
+          "file": "static/js/native-passages.js",
+          "note": "App.passages: numbered ranges, the compact card and the sheet with every comment, for a finger."
+        }
       ]
     },
     {

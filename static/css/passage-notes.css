@@ -1,0 +1,163 @@
+/* Quoted passages in a browser. Tone instead of rims: a bare number lies on a quiet grey, one with a comment
+   on ink. */
+html:not(.native-app) {
+  & ::highlight(draft-passages), & ::highlight(draft-notes) { background-color: color-mix(in srgb, currentColor 11%, transparent); }
+  & ::highlight(draft-note) { background-color: color-mix(in srgb, currentColor 22%, transparent); }
+  & :is(.passage-number, .passage-pin) {
+    width: 18px;
+    height: 18px;
+    border: 0;
+    border-radius: 50%;
+    box-shadow: none;
+    font-size: 12px;
+    color: var(--ink-2);
+    background: color-mix(in srgb, var(--ink) 14%, var(--ground));
+    transition: color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard);
+  }
+  & :is(.passage-number, .passage-pin).has-comment,
+  & .passage-row:has(textarea:not(:placeholder-shown)) .passage-number { color: var(--ground); background: var(--ink); }
+  & .passage-pin { cursor: pointer; }
+  /* At the edge of a phone it ends where the message field hides the page. */
+  & .passage-pin.at-edge { width: 16px; height: 16px; translate: calc(-50% - 3px) -50%; }
+  & .passage-pin:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+  /* The first quote is on the page before its list is (passage-notes.js): the same
+     line, so nothing moves when it takes over. */
+  & .composer-quote { padding: 0; margin-bottom: 0; background: none; }
+  & .chat-input-container > .composer-quote.has-passages:not([hidden], .has-rows) {
+    margin-bottom: 4px;
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+    box-shadow: none;
+    &.has-stack { box-shadow: 0 -8px 0 -4px color-mix(in srgb, var(--ink) 9%, var(--raise)); }
+  }
+  & .composer-quote:not(.has-passages, .has-rows) {
+    grid-template-columns: 18px minmax(0, 1fr) 24px;
+    align-items: center;
+    min-height: 34px;
+    padding: 0 6px 0 10px;
+    & .composer-quote-icon { grid-area: 1 / 1; align-self: center; width: 18px; height: 18px; border-radius: 50%; svg { display: none; } }
+    & .composer-quote-label { position: absolute; clip-path: inset(50%); }
+    & .composer-quote-text { grid-area: 1 / 2; display: block; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
+    & .composer-quote-remove { grid-area: 1 / 3; align-self: center; margin: 0; }
+  }
+}
+
+.composer-quote:not(.has-rows) > .passage-rows, .composer-quote.has-rows > :not(.passage-rows) { display: none; }
+.passage-rows { grid-column: 1 / -1; min-width: 0; max-height: 153px; overflow-y: auto; scrollbar-width: thin; }
+.passage-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding: 0 6px 0 10px;
+  font-size: var(--font-size-xs);
+  & > .passage-number { flex: none; }
+}
+.passage-line-words, .passage-line-writing {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  min-height: 34px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  line-height: 34px;
+  text-align: left;
+}
+.passage-line-words { cursor: pointer; }
+.passage-line-source, .passage-line-note { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.passage-line-source { flex: 0 1 auto; color: var(--ink-3); }
+.passage-line-note { flex: 1 0 0; }
+.passage-line-note:empty { display: none; }
+.passage-line-words.has-note > .passage-line-source, .passage-line-writing > .passage-line-source { max-width: 40%; }
+.passage-line-remove {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  & .close-icon { width: 14px; height: 14px; }
+}
+:is(.passage-line-words, .passage-line-remove, .passage-bubble-done):focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
+
+/* The words being written, at the passage or in its line. */
+textarea.passage-field, textarea.passage-field:focus {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: 132px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  line-height: 20px;
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  &::placeholder { color: var(--ink-3); opacity: 1; }
+}
+.passage-line-writing > .passage-field { align-self: center; min-height: 20px; }
+.passage-bubble {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 32px));
+  padding: 5px 5px 5px 12px;
+  border-radius: 12px;
+  background: var(--ground);
+  box-shadow: 0 3px 14px rgb(0 0 0 / .16);
+  font-size: var(--font-size-sm);
+  pointer-events: auto;
+  & .passage-field { align-self: center; }
+}
+body.dark-mode .passage-bubble { background: #2e2e2e; box-shadow: 0 3px 14px rgb(0 0 0 / .4); }
+.passage-bubble-done {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+  & svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .passage-line:hover { border-radius: var(--radius-sm); background: var(--hover); }
+  :is(.passage-line-remove, .passage-bubble-done):hover { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .passage-bubble { animation: passage-bubble var(--dur-press) var(--ease-out); }
+}
+@keyframes passage-bubble { from { opacity: 0; translate: 0 -3px; } }
+@media (prefers-contrast: more), (forced-colors: active) {
+  .passage-bubble { border: 1px solid var(--menu-edge); }
+  html:not(.native-app) :is(.passage-number, .passage-pin) { border: 1px solid currentColor; }
+}

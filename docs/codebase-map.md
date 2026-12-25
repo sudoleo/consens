@@ -1356,8 +1356,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die ältesten verlieren sie zuerst; `cleared` (Abmeldung, Kontowechsel)
   vergisst alles. Der Entwurf eines temporären Chats endet, sobald ein
   anderer wirklich steht.
-  **Neuladen:** Die Texte (nie Zitate oder temporäre Chats) stehen im
-  sessionStorage `consensio.composerDrafts.v1` = `{uid, drafts: [[chat, text], …]}`,
+  **Neuladen:** Die Texte und was sie zitieren oder kommentieren (`App.quote.snapshot()`;
+  nie temporäre Chats) stehen im sessionStorage
+  `consensio.composerDrafts.v1` = `{uid, drafts: [[chat, text, quote?], …]}`,
   zusammen bis 200.000 Zeichen, die neuesten zuerst und nie gekürzt.
   Geschrieben wird beim Chatwechsel und beim Verlassen sofort, beim Tippen
   400 ms später. Ein anderes oder kein Konto verwirft den Eintrag, auch den
@@ -6351,9 +6352,25 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `native-quote.js` bei einer Linksgeste über einem Absatz oder Listenpunkt
   über `add` den Text mit einem lokalen DOM-Range ab. Es prüft die sichtbare
   Unterhaltung über `App.nativeChat.quoteTarget()` beim Start und Loslassen.
-  `native-passages.js` (nachgeladen, nur in der App) und `native-passages.css` teilen sich `#composerQuote`
-  mit dem Web-Feld. Nummern in `.passage-pins` folgen der Textposition
-  unabhängig vom Textfluss. `App.modalDialog` hält die Kommentarübersicht.
+  **Mehrere Stellen** (Gruppe `native-passages`, nachgeladen): im Browser holt sie
+  `memory-edit.js`, sobald eine Auswahl ihr Menü zeigt, und `composer-quote.js` mit einem
+  Entwurf, der schon Zitate hat; in der App `native-quote.js` beim Start. Ein Klick vor ihrer
+  Ankunft wartet auf sie (`collecting`).
+  - Finger, in der App wie im Browser: `native-passages.js` (`App.passages`), eine Karte in
+    `#composerQuote` und alle Kommentare in einem Blatt (`App.modalDialog`). Nummern in
+    `.passage-pins` folgen der Textposition unabhängig vom Textfluss.
+  - Maus: `passage-notes.js` (`App.passageNotes`, in der App nicht vorhanden).
+    `native-passages.js` fragt sie in `render` und `edit` zuerst. Nach „Ask about this“ öffnet
+    `write()` ein Feld an der Stelle (`.passage-bubble`: Enter übernimmt, Escape verwirft die
+    Änderung, ein Klick anderswo behält die Worte), ist die Stelle nicht zu sehen, in ihrer
+    Zeile der Liste (`.passage-rows` in `#composerQuote`). Die Worte stehen ab dem ersten
+    Buchstaben im Entwurf. Nummern stehen rechts neben dem Text, Töne sind
+    `::highlight(draft-notes)` und für die gemeinte Stelle `draft-note`. Nichts davon scrollt.
+  - `find(items)` gibt Stellen ohne lebenden DOM-Bezug (Neuladen, neu gezeichnete Antwort)
+    im Browser ihren Platz über ihre Worte wieder, die neueste Antwort zuerst.
+  - In eine laufende Antwort gehen sie im Browser mit (`agent-chat.js` `steer`, `compose`
+    statt `withLines`); ein Kommentar genügt dort als Nachricht. Über `NOTE_CHARS` (4000)
+    wartet die Nachricht auf das Ende. In der App bleiben sie für die nächste Frage liegen.
   Die eigenen Kommentare stehen mit `↳ [n]` vor dem ersten Zitatmarker,
   die zugehörigen Auszüge als `[n]` dahinter. Fortsetzungen beginnen mit
   `›`. So bleiben fremde Worte außerhalb von `agent_memory.user_words`.
@@ -6381,7 +6398,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   in `metadata.{draftQuestion,quotedContext}`. `snapshot()` enthält für die
   Wiederherstellung nur Text und Kommentare ohne DOM-Bezüge.
   Tests in `tests/js/composer-quote.test.mjs`, `tests/js/memory-edit-sources.test.mjs`
-  und `tests/e2e/test_ios_quotes.py`. Das Menü zeigt „Ask about this"
+  `tests/js/passage-notes.test.mjs`, `tests/e2e/test_passages_frontend.py` und
+  `tests/e2e/test_ios_quotes.py`. Das Menü zeigt „Ask about this"
   nur über Consensus-/Modellantworten (die eigene Frage zu zitieren wäre ein
   Kreis) — anders als Remember/Correct memory **ohne Konto**.
 - **`app-init.js`** — das gesamte `initApp()`: Theme, Usage/Limits + User-Status,
@@ -13697,8 +13715,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   wartenden (`#composerLines`, über `#questionInput` eingesetzt) gehören zum Entwurf:
   `composer-quote.js` trägt sie in `snapshot`/`set` als `{quote, lines}`, hängt sie in `compose`
   vor das Zitat und trennt sie in `split` wieder ab (`lines`), damit Entwürfe je Chat,
-  Zurückgeben nach einem Fehler und Abmelden ohne eigenen Weg gelten. `withLines` ist die
-  Nachricht in eine laufende Antwort, `unpack` mehrere wartende als ein Entwurf,
+  Zurückgeben nach einem Fehler, Neuladen und Abmelden ohne eigenen Weg gelten. `withLines` ist die
+  Nachricht ohne die Stellen einer Antwort, `unpack` mehrere wartende als ein Entwurf,
   `draft` eine Nachricht als der Entwurf, der sie war, `join` mehrere als eine Nachricht mit einem Block.
   `normalizeQuestionText` lässt den Block, wie er ist (Einrückung). Aussehen in `line-notes.css`.
   Tests: `tests/js/line-notes.test.mjs`, `tests/e2e/test_connect_comments_frontend.py`.

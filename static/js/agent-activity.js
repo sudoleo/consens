@@ -2318,8 +2318,8 @@
       // The user's own words: never translated.
       words.dataset.i18nSkip = '';
       words.translate = false;
-      const noted = App.lineNotes?.read(message.text);
-      if (noted) App.fillQuestionText(words, App.normalizeQuestionText(message.text));
+      const parts = App.quote?.split?.(message.text);
+      if (parts?.lines || parts?.quote) App.fillQuestionText(words, App.normalizeQuestionText(message.text));
       else words.textContent = String(message.text).slice(0, 4000);
       if (message.agent) {
         const by = document.createElement('span');
