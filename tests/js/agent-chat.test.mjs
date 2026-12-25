@@ -6151,8 +6151,8 @@ describe("agent turns that outlive their connection", () => {
       turn: { id: TURN, question: "First", client_request_id: "req-elsewhere", agent_settings: {} } })).toBe(true);
     const run = w.App.runRegistry.visible();
     expect(run.requestIdentity).toBe("req-elsewhere");
-    expect(run.historyTurns).toEqual([]);
-    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0].followup).toBe(false);
+    expect([run.historyTurns, run.basis]).toEqual([[], null]);
+    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0]).toMatchObject({ followup: false, title: "Chat" });
     dom.window.close();
   });
 
