@@ -48,6 +48,27 @@ const plain = (text) => String(text).replace(/\s+/g, " ").trim().toLowerCase();
 /** Whether `words` stand in `text`, however they are broken into lines. */
 export const says = (text, words) => Boolean(text) && Boolean(plain(words)) && plain(text).includes(plain(words));
 
+/** Where a copied line stands among changed ones, a new one before one that was there or is gone: `{ code, line?, before? }`, empty when it stands nowhere. Behind a part that was left out nobody knows the numbers. */
+export function lineOf(lines, code) {
+  const wanted = plain(code).replace(/^[+-] ?/, "");
+  if (wanted.length < 3) return {};
+  let at = lines.startsWith("@@") ? 0 : 1;
+  const found = new Map();
+  for (const text of lines.split("\n")) {
+    const [, start] = /^@@ line (\d+)$/.exec(text) || [];
+    if (start || text.startsWith("[… ")) {
+      at = Number(start || 0);
+      continue;
+    }
+    const [sign, words] = [text[0], text.slice(1)];
+    const exact = plain(words) === wanted;
+    const rank = (exact ? 0 : 3) + "+ -".indexOf(sign);
+    if ((exact || plain(words).includes(wanted)) && !found.has(rank)) found.set(rank, { code: words.trim(), ...(at ? { line: at } : {}), ...(sign === "-" ? { before: true } : {}) });
+    if (at && sign !== "-") at += 1;
+  }
+  return found.get(Math.min(...found.keys())) || {};
+}
+
 /**
  * Finds a folder in any text. Windows does not care for the case, and the same
  * place is written with either slash, doubled in JSON and as `/c/…` in the
@@ -239,10 +260,16 @@ export class WorkLog {
     return texts.some((text) => says(text, words));
   }
 
-  /** `[kind, name]` of an entry, as the page shows it at a note on the work, or null. */
-  place(number) {
+  /** What an entry is, as the page shows it at a note on the work, or null. With `code`, a line the reviewer copied, also the changed file it is about and where it stands there. */
+  place(number, code = "") {
     const entry = Number.isInteger(number) && this.entries[number - 1];
-    return entry ? { entry_kind: ["user", "app"].includes(entry.kind) ? "context" : entry.kind, entry_name: entry.tool || "" } : null;
+    if (!entry) return null;
+    const files = (entry.files || []).filter(({ path: file, deleted }) => !deleted && !file.startsWith("…"));
+    const found = code ? files.map((file) => ({ file: file.path, ...lineOf(file.lines || "", code) })).find(({ code: at }) => at) : null;
+    return {
+      entry_kind: ["user", "app"].includes(entry.kind) ? "context" : entry.kind, entry_name: entry.tool || "",
+      ...(found || (files.length === 1 ? { file: files[0].path } : {})),
+    };
   }
 }
 
