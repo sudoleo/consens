@@ -40,7 +40,6 @@ export const FAILURES = {
   program_outdated: "This model needs a newer version of the provider's program.",
   declined: "The provider's safeguards stopped this answer.",
   cut_short: "The answer became too long and was cut off.",
-  not_shortened: "This chat could not be summarized. It goes on as it was.",
   not_allowed: "The person did not name this model with @ in this message.",
 };
 
@@ -175,6 +174,7 @@ export class Writer {
     else if (event.k === "aside") this.aside(event.text);
     else if (event.k === "reasoning") this.reasoning(event);
     else if (event.k === "tool") this.tool(event);
+    else if (event.k === "output") this.printed(event);
     else if (event.k === "drafting") this.drafting(event);
     else if (event.k === "thinking") this.thinks();
     else if (event.k === "unstarted") event.names.forEach((server) => this.unstarted(server));
@@ -257,6 +257,13 @@ export class Writer {
       type: "activity", version: 1, step_id: step, kind: "status", id: `${step}/drafting-${id}`, status: "working", tool: TOOLS[name] || "other",
       ...(path ? { path } : {}), ...(lines ? { lines } : {}), clear_response: false,
     });
+  }
+
+  /** What a running command has written so far. Only for whoever watches: its end brings the output that is kept. */
+  printed({ id, command, output }) {
+    const place = this.tools.get(id);
+    if (!place) return;
+    this.record("activity", { type: "activity", version: 1, step_id: place.step, kind: "tool", id: `${place.step}/tool`, name: TOOLS.command, status: "running", started_at: new Date(place.at).toISOString(), command, output });
   }
 
   tool(tool) {

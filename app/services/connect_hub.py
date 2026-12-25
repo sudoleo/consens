@@ -55,7 +55,7 @@ MOST_LINES = 300
 ERROR_CODES = frozenset({
     "device_offline", "signed_out", "limit_reached", "not_eligible", "model_unavailable", "provider_busy",
     "provider_error", "sandbox_unavailable", "busy", "cancelled", "interrupted", "update_required", "too_large",
-    "disk_full", "folder_gone",
+    "disk_full", "folder_gone", "program_outdated", "declined", "cut_short",
 })
 
 

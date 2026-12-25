@@ -473,7 +473,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `GET /tasks` → SSE mit `tasks`, `POST /chats/{chat}/seen {turn}` → 200: siehe
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
-- `POST /agent/chats/{chat}/shorten {client_request_id}` → SSE: siehe [Lange Chats](#lange-chats)
+- `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
+  `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
@@ -2586,6 +2587,10 @@ steht, bleibt Wort für Wort. Der Strom hat `accepted` und `final {turn_id, cont
   Die Unterhaltung trägt so lange `shortening: <client_request_id>`; ein zweiter Klick folgt dem
   ersten Lauf. Stop, Löschen, weniger Zugriff und das Ende des Programms brechen ihn ab,
   die Sitzung ist dann wie vorher.
+- Auf der Seite steht der Füllstand als Zeile „Dieser Chat“ im Modell-Menü, in Prozent, dahinter der
+  Knopf (`static/js/connect-context.js`, erst mit dem Menü geladen). Den Knopf gibt es nur, wenn
+  der Computer `shorten` meldet, online ist und im Chat gerade nichts läuft. Reißt der Strom, fragt die
+  Seite die Unterhaltung, bis `shortening` weg ist.
 - 409 `nothing_to_shorten`, wenn keine Sitzung die letzte Antwort enthält (neuer, abgezweigter
   oder gerade gewechselter Chat). `not_shortened`: Das Programm konnte es nicht, der Chat
   geht weiter wie er war.
@@ -2606,6 +2611,12 @@ zusieht (nicht im gespeicherten Turn):
   Dateiname und Zeilenzahl.
 - Der Satz vor einem Schritt wird zur Notiz, sobald er zu Ende ist: Codex kennzeichnet ihn
   mit `phase: "commentary"`. Folgt nichts mehr, war er die Antwort.
+
+**Die laufende Ausgabe eines Befehls** (`connect/printing.mjs`): Codex schickt sie Stück für Stück
+(`item/commandExecution/outputDelta`). Davon geht das Ende, bis 1.500 Zeichen, als `output` am laufenden
+Schritt hinaus, erst nach 1 s, bei langen Befehlen immer seltener, höchstens alle 10 s. Auch das ist nur für den,
+der zusieht. Claude Code sagt von einem laufenden Befehl nichts; die Seite nennt dort die Laufzeit
+und behauptet nicht, es komme keine Ausgabe.
 
 **Der Anbieter antwortet nicht** (`connect/providers/retries.mjs`). Beide Programme fragen von selbst
 noch einmal, minutenlang und zum Teil ohne ein Wort. Dauert es länger als einen Moment (ab dem

@@ -1198,6 +1198,8 @@
       if (canChooseDepth(checker)) foot.append(depthRow(select, state, checker));
     }
     const part = currentPart(select, side);
+    const room = answers && window.App.connect.room();
+    if (room) foot.append(valueRow('This chat', window.App.t('{share} full', { share: room.words }), 'context', () => enterOwnLevel(select, state, 'context')));
     if (part) {
       const left = window.App.connect.leftOf(part.device, side.plan);
       foot.append(left ? valueRow(left.words, '', 'limits', openLimits, left.full) : usageLink(side.usage));
@@ -2020,7 +2022,13 @@
     if (String(state.view).startsWith('checker') && owner.side !== 'consens' && drawCheckerLevel(select, state)) { /* drawn */ }
     else if (owner.side === 'consens' || state.view === 'secondary' || primary !== select) drawOwnLevel(select, state);
     else if (state.view === 'models' && planOf(select) === owner.side) drawPlanModelLevel(select, state);
-    else { state.view = 'overview'; drawPlanSide(select, state); }
+    else if (state.view === 'context' && planOf(select) === owner.side && window.App.connect.room()) {
+      renderBackRow(select, state, 'This chat', 'overview', select, 'level:context');
+      const place = el('div', 'model-picker-plan-head');
+      state.menu.append(place);
+      window.App.connectContext.draw(place);
+      syncCustomModelPicker(select);
+    } else { state.view = 'overview'; drawPlanSide(select, state); }
     setInRail(primary, owner);
   }
 

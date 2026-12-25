@@ -14,7 +14,11 @@
  * run only here, `work` what a reviewer notes on one of them, and `halt` where
  * one that reads along stops the work. `remembers` are changes of the person's
  * memory, made in one call after the first piece of the answer; `without` is
- * the answer where there is no such tool. A check and a mend wait for the files "review"
+ * the answer where there is no such tool. `full` is how much of 200,000 tokens
+ * the chat fills afterwards, `rerouted` the event that names another model,
+ * `silent`: the provider does not answer until the file "answers" is there, and
+ * `fails` the code the answer ends with after its words. Summarizing waits for
+ * the file "shorten". A check and a mend wait for the files "review"
  * and "mend" in the folder, so that a test can look at the page meanwhile.
  */
 import fs from "node:fs";
@@ -68,14 +72,29 @@ class ScriptedSession extends FakeSession {
     }
     let { remembers, answer } = said;
     if (remembers && !await this.canRemember()) [remembers, answer] = [null, said.without];
+    if (said.rerouted) emit({ k: "rerouted", ...said.rerouted });
+    if (said.silent) {
+      emit({ k: "retry", state: "waiting" });
+      if (await this.gate("answers")) return { k: "failed", code: "cancelled", session: this.id };
+      emit({ k: "retry", state: "over" });
+    }
     for (const part of answer.match(/[^]{1,24}/g)) {
       emit({ k: "text", text: part });
       if (remembers) await this.remember(remembers.map((change) => (change.id ? { ...change, id: this.remembered } : change)));
       remembers = null;
       await sleep(170);
     }
+    if (said.fails) return { k: "failed", code: said.fails, session: this.id };
     emit({ k: "usage", input_tokens: 10, output_tokens: 5 });
-    return { k: "done", text: answer, model, session: this.id };
+    return { k: "done", text: answer, model, session: this.id, ...(said.full ? { context: { used: said.full, window: 200_000 } } : {}) };
+  }
+
+  async shorten(_emit, { begin }) {
+    const end = await begin();
+    if (end) return end;
+    this.stopping = false;
+    if (await this.gate("shorten")) return { k: "failed", code: "cancelled", session: this.id };
+    return { k: "done", text: "", session: this.id, context: { used: 9000, window: 200_000 } };
   }
 
   async canRemember() {

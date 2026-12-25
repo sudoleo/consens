@@ -4753,6 +4753,9 @@
     // Agent's composer is on screen (also while its access is still loading).
     looksAgent,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
+    // connect.js room(): the newest finished answer on the page, and whether one is being written.
+    shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,
+    answering: () => Boolean(registry.visible() && registry.isExecuting(registry.visible().runId)),
     pick: () => selection(), modelLabel, effortLabel, applyPick,
     // connect-mention.js: the models of consens this account can use.
     consensModels: () => (catalog?.models || []).filter(selectable),

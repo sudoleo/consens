@@ -13606,7 +13606,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.
   `faults.mjs` übersetzt, warum Claude Code nicht weiterkommt, `retries.mjs` sagt, dass der Anbieter
   nicht antwortet. Über beiden liegen `plan.mjs` (die Aufgabenlisten als `update_plan`) und
-  `unknown.mjs` (Unbekanntes einmal ins Protokoll, ohne Inhalt).
+  `unknown.mjs` (Unbekanntes einmal ins Protokoll, ohne Inhalt), `printing.mjs` gibt die laufende
+  Ausgabe eines Codex-Befehls gebündelt weiter.
 - `shorten.mjs`: fasst einen langen Chat auf Klick zusammen, als eigener Lauf neben den Antworten wie
   eine Prüfung (`Runs.running`, Schlüssel `shorten <chat>`), damit Stop, Rechte und das Ende des
   Programms auch für ihn gelten. Tests: `tests/connect/shorten.test.mjs`, `faults.test.mjs`.
@@ -13715,6 +13716,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Zuständen und dem Zeigen (`lineNotes.pointed`). `project-point.js` läuft nur im Rahmen, der
   Server setzt es in dessen Seiten ein; es gehört zu keinem Bündel. Aussehen in `connect-projects.css`.
   Die Breite der Seitenleisten neben dem Chat ist `--agent-panel-width` (sonst 346 px).
+- `connect-context.js` (`App.connectContext.draw(host)`; `later`: `connect-context`): wie voll ein
+  Abo-Chat ist und „Chat zusammenfassen“, eine Ebene `context` im Modell-Menü
+  (`model-picker.js drawPlanSide`). Ob und was es zeigt, sagt `App.connect.room()`: der Füllstand des
+  neuesten Turns (`App.agentChat.shownTurn()`) und `can`. Ein Lauf bleibt je Chat bekannt, auch
+  wenn das Menü zu ist; sein Ende meldet dann ein Hinweis. Tests:
+  `tests/js/connect-context.test.mjs`, `tests/e2e/test_connect_long_real.py`.
 - `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `enter`, `rest`, `wake`, `stepBack`, `refresh`, `isOpen`): die
   Leiste am Chat (`#connectPanel`, Knopf `#connectPanelButton`,
   [Vertrag](connect.md#die-leiste-am-chat)). `agent-chat.js` meldet mit `follow`, welcher Chat

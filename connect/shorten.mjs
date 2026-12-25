@@ -14,6 +14,9 @@ import { STOP_LIMIT } from "./runs.mjs";
 
 const LONGEST = 10 * 60_000;
 
+/** Beside what an answer can end with (`FAILURES`). */
+const NOT_SHORTENED = "This chat could not be summarized. It goes on as it was.";
+
 const keyOf = (chat) => `shorten ${chat}`;
 
 export class Shortening {
@@ -143,8 +146,8 @@ export class Shortening {
       if (error) runs.log("save_failed", { chat, error: error.code || error.name });
       run.live.record("final", { chat_id: chat, turn_id: turn.id, context: turn.agent_context || null });
     } else {
-      const code = FAILURES[result.code] ? result.code : "provider_error";
-      run.live.record("error", { chat_id: chat, code, error: FAILURES[code], recoverable: false, ...(result.resets_at ? { resets_at: iso(result.resets_at) } : {}) });
+      const code = FAILURES[result.code] || result.code === "not_shortened" ? result.code : "provider_error";
+      run.live.record("error", { chat_id: chat, code, error: FAILURES[code] || NOT_SHORTENED, recoverable: false, ...(result.resets_at ? { resets_at: iso(result.resets_at) } : {}) });
     }
     runs.running.delete(keyOf(chat));
     runs.live.finish(chat, run.request);
