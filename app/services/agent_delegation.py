@@ -27,6 +27,7 @@ from app.services.agent_budget_config import micro_eur, nano_usd
 from app.services.agent_costs import aggregate_usage, worst_case_nanos
 from app.services.agent_quota import AgentTokenBudgetExceeded
 from app.services.agent_loop import AgentLoop
+from app.services.agent_run_memory import agent_run_memory
 from app.services.agent_progress import ReasoningProgress, StreamProgress
 from app.services.agent_provider_limits import (
     TURN_OUTPUT_LIMIT, AgentProviderCooldown, AgentRunInterrupted, ModelDeclined, ModelEmptyAnswer, ModelOutputLimit,
@@ -1576,10 +1577,18 @@ class DelegationLoop(AgentLoop):
         only a closed run refuses every update at once."""
         # A line of a call that has ended since: its end record carries what counts.
         live = [job for job in jobs if not (job.progress and job.worker.state in {"completed", "failed", "stopped"})]
-        if not live:
-            return [None] * len(jobs)
+        shown = {}
+        for job in live:
+            # A line is shown, not stored (show_line): a write per line and
+            # second and a half was most of what a thinking run cost.
+            if job.progress and job.message is None:
+                event = self.store.show_line(self.uid, self.chat_id, self.turn_id, run_token=self.run_token,
+                                             agent_id=job.worker.id, patch=job.patch)
+                if event is not None:
+                    shown[id(job)] = event
+        lines, live = [job for job in live if id(job) in shown], [job for job in live if id(job) not in shown]
         try:
-            saved = self._journal_publish(live)
+            saved = self._journal_publish(live) if live else []
         except Exception as exc:
             if len(live) == 1 or _run_closed_error(exc):
                 raise
@@ -1589,9 +1598,9 @@ class DelegationLoop(AgentLoop):
                     saved.extend(self._journal_publish([job]))
                 except Exception as error:
                     saved.append(error)
-        results = dict(zip(map(id, live), saved))
+        results = {**shown, **dict(zip(map(id, live), saved))}
         with self.live_lock:
-            for job, event in zip(live, saved):
+            for job, event in [*((job, shown[id(job)]) for job in lines), *zip(live, saved)]:
                 if isinstance(event, Exception):
                     continue
                 try:
@@ -2995,7 +3004,8 @@ class DelegationLoop(AgentLoop):
             try:
                 self._check()
                 if self.claimed:
-                    root = self.store.check_delegation(self.uid, self.chat_id, self.turn_id, self.run_token)
+                    root = self.store.check_delegation(self.uid, self.chat_id, self.turn_id, self.run_token,
+                                                       within=WATCH_SECONDS)
                     self._receive_notes(root)
                     self._receive_hold(root)
                 last_verified = time.monotonic()
@@ -4257,6 +4267,15 @@ class DelegationLoop(AgentLoop):
         raise AnalysisBudgetExceeded(reason)
 
     def run(self):
+        """The turn, with what this process knows of it (agent_run_memory)
+        for as long as it works and a little longer."""
+        memory = agent_run_memory.open(self.uid, self.chat_id, self.turn_id, self.run_token)
+        try:
+            yield from self._run()
+        finally:
+            agent_run_memory.close(memory)
+
+    def _run(self):
         status = "failed"
         watcher = threading.Thread(target=self._watch, name="agent-run-watch", daemon=True)
         watcher.start()

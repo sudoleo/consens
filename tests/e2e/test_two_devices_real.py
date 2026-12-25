@@ -113,6 +113,24 @@ def answered(page, question, turns):
                            " && document.querySelectorAll('#threadHistory .thread-history-turn').length === turns; }", arg=[question, turns], timeout=30000)
 
 
+def test_the_helper_entries_of_a_message_cost_the_page_no_reads(desk, world):
+    """The page asks for them every few seconds, until the reviewers are done.
+    What the run itself reads of them is each entry's first save."""
+    begin(desk, "How long do eggs take?")
+    world.rest(desk)
+    asked = []
+    desk.on("response", lambda answer: asked.append(answer.status) if answer.url.endswith("/agents") else None)
+    ask(desk, "slow one")
+    answered(desk, "slow one", 1)
+    reads = world.reads()
+    helpers = reads.pop("agents", 0)
+    desk.wait_for_timeout(12000)
+    after = world.reads()
+    print("READS one device", {**reads, "agents": helpers}, "then", after, "looks", asked)
+    assert asked and set(asked) == {200}
+    assert helpers + after.get("agents", 0) <= 12
+
+
 @pytest.mark.parametrize("own", [False, True], ids=["consens", "computer"])
 def test_the_open_chat_goes_along_with_the_other_device(desk, phone, world, own):
     chat = begin(desk, "How long do eggs take?", own)

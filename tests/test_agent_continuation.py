@@ -234,7 +234,7 @@ def test_brief_database_outage_does_not_cancel_a_healthy_producer(store, monkeyp
     loop = chat_loop(store, AgentCompletion)
     loop.claimed = True
     checks = []
-    def check(*args):
+    def check(*args, **kwargs):
         checks.append(args)
         if len(checks) == 1:
             raise ServiceUnavailable("temporary")

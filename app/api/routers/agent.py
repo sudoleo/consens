@@ -962,7 +962,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                     elif event:
                         yield pack(event["type"], event)
                         if event["type"] == "started" or (event["type"] == "activity" and event.get("kind") == "usage"):
-                            allowances.append(_ALLOWANCE_READS.submit(agent_quota.snapshot, store.db, uid))
+                            allowances.append(_ALLOWANCE_READS.submit(agent_quota.live_snapshot, store.db, uid))
                     for frame in quota_frames(allowances):
                         yield pack("quota", frame)
                 for frame in quota_frames(allowances, wait=True):
@@ -1156,6 +1156,12 @@ def _agent_details(request, chat_id, turn_id, **kwargs):
     require_agent_access(uid)
     try:
         store = AgentRunStore(db_firestore)
+        # A run of this process answers for itself; a page asks every few seconds.
+        live = None if kwargs else store.live_view(uid, chat_id, turn_id)
+        if live is not None:
+            if live["status"] in {"running", "pending"}:
+                live["token_budget"] = agent_quota.live_snapshot(db_firestore, uid)
+            return JSONResponse(live, headers={"Cache-Control": "private, no-store"})
         try:
             data = store.delegation_view(uid, chat_id, turn_id, **kwargs)
             home = None if kwargs or data["agents"] else _details_home(store, uid, chat_id, turn_id)
@@ -1165,7 +1171,8 @@ def _agent_details(request, chat_id, turn_id, **kwargs):
                 raise
         if home:
             data = store.delegation_view(uid, home, turn_id, **kwargs)
-        if not kwargs:
+        if not kwargs and data["status"] in {"running", "pending"}:
+            # Only a run changes it: a finished message's page has it already.
             data["token_budget"] = agent_quota.snapshot(db_firestore, uid)
         return JSONResponse(data, headers={"Cache-Control": "private, no-store"})
     except Exception as exc:
