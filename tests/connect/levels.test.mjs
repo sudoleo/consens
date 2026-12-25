@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { instructions, projectRules } from "../../connect/instructions.mjs";
-import { accessEnv, claudeArgs, claudeSettings, codexAgreed, codexConfig, codexThread, commandMode, gitIdentity } from "../../connect/policy.mjs";
+import { GIT_FILES, STEERING_FILES, accessEnv, claudeArgs, claudeSettings, codexAgreed, codexConfig, codexThread, commandMode, gitIdentity } from "../../connect/policy.mjs";
 import { TASK_TOOLS } from "../../connect/plan.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { RealClaude } from "../../connect/providers/index.mjs";
@@ -51,7 +51,9 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
   assert.deepEqual(claude("own", "contained").settings.permissions.allow.slice(-2), ["WebSearch", "WebFetch"]);
   assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/.git/**)`));
   assert.ok(folder.sandbox.filesystem.denyWrite.includes(path.join(workspace, ".git")));
-  for (const name of ["HEAD", ".husky"]) assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/${name})`), name);
+  // These hold for commands in the sandbox as well, so a folder deep in the project is as closed as its first one.
+  for (const name of [...STEERING_FILES, ...GIT_FILES]) for (const rule of [name, `${name}/**`]) assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/${rule})`), rule);
+  assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/HEAD)`));
   const all = claude("all", "free");
   assert.equal(all.settings.permissions.defaultMode, "bypassPermissions");
   assert.ok(!all.args.includes("--restricted"));

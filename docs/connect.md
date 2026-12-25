@@ -1179,7 +1179,8 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
   des Repositorys verlässt den Rechner nicht.
 - **Git läuft, das Repository nicht.** Das Programm fragt das Git des Rechners in einem eigenen
   vorübergehenden Repository, das nur auf die Objekte des echten zeigt, mit einer Kopie des
-  Index. Einstellungen des Repositorys, die etwas ausführen könnten, gelten dabei nicht. Nichts
+  Index. Einstellungen des Repositorys, die etwas ausführen könnten, gelten dabei nicht. In ein Repository
+  innerhalb des Projekts (Submodul oder eigenes `.git`) geht Git dabei nie, es nennt nur dessen Namen. Nichts
   wird geschrieben, auch keine Sperre und kein Index; ein laufender Commit wird nie gestört.
   Gelesen wird nur, was zum Ordner gehört (`folder.mjs gitOf`): Liegt der Stand woanders, wie bei einem
   Worktree oder Submodul, muss er diesen Ordner selbst nennen, und die Objekte liegen im Repository
@@ -1503,6 +1504,8 @@ Repository des Nutzers.
 geschieht ohne `sure: true`. Es zählt, was das Projekt in diesem Moment hat, nicht, was einmal
 übernommen wurde: Im Projekt kann es seitdem wieder verschwunden sein. Nicht verloren ist, was in der Kopie
 committet und gepusht wurde (`connect/repository.mjs alone`): Ist dort nichts offen, geht sie ohne Rückfrage.
+In ein Repository, das in einem anderen liegt, sieht das Programm dabei nicht hinein: Hat sich in der Kopie an
+einem Stand etwas geändert, fragt es dann in jedem Fall.
 Was Git auslässt, zählt weiter mit. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
 den Dateien, die weg sind. Von selbst löscht das Programm eine solche Kopie nie.
 
@@ -2283,7 +2286,9 @@ endet (`folder_gone`), und es gibt keine Dateiliste.
 `GIT_FILES` in `connect/policy.mjs`), eine Datei namens `HEAD` und alles in einem Ordner, den Git
 für ein Repository hält, auch ohne den Namen `.git`. Das gilt in jedem Unterordner und zählt
 für den genannten wie für den echten Pfad. Jede Datei, die Claude dort schreiben will, sieht
-das Programm einzeln an (`mayWrite` in `connect/asking.mjs`). Eine Datei mit einem zweiten Namen
+das Programm einzeln an (`mayWrite` in `connect/asking.mjs`); für Befehle in der Sandbox von Claude
+Code gelten dieselben Namen in jeder Tiefe (die `Edit`-Regeln in `claudeSettings`), für gestartete Projekte
+`contained.mjs`. Ein Befehl außerhalb der Sandbox fragt jedes Mal. Eine Datei mit einem zweiten Namen
 (Hardlink) kann zugleich anderswo liegen: Die Dateiwerkzeuge schreiben sie nicht, und ein Befehl,
 der sie nur liest, fragt trotzdem, wo Befehle fragen.
 

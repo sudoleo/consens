@@ -199,6 +199,70 @@ test("what was committed in the copy and pushed is not lost: it goes without a q
   assert.match(last().text, /copy_discarded_.*\n.*\nWhat was committed in the copy was pushed; its branch was feat\/two\. .*\n<\//);
 });
 
+/** A repository in `root` whose own settings name a filter that would leave `mark` behind. */
+function filtered(root, mark) {
+  const program = path.join(path.dirname(mark), "filter.sh");
+  fs.writeFileSync(program, `#!/bin/sh\ntouch "${mark}"\ncat\n`, { mode: 0o755 });
+  fs.mkdirSync(root, { recursive: true });
+  git(root, "init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(root, "part.txt"), "part\n");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "part");
+  fs.writeFileSync(path.join(root, ".git", "info", "attributes"), "* filter=own\n");
+  git(root, "config", "filter.own.clean", program);
+}
+const committed = (root) => { git(root, "init", "-q", "-b", "main"); git(root, "add", "."); git(root, "commit", "-qm", "one"); };
+const marker = (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mark-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return path.join(dir, "ran");
+};
+
+test("a repository within the project is never asked how it stands, and its copy goes only after a question", posix, async (t) => {
+  const mark = marker(t);
+  const { post, copy, copies } = await twin(t, {}, save({ "b.txt": "b\n" }), { prepare: (at) => { filtered(at("inner"), mark); committed(at(".")); } });
+  assert.match(git(copy(), "ls-files", "-s", "inner"), /^160000 /);
+  fs.writeFileSync(path.join(copy(), "inner", "part.txt"), "PART\n");
+  git(copy(), "add", "b.txt");
+  git(copy(), "commit", "-qm", "two");
+  fs.rmSync(mark, { force: true });
+  const { status, json } = await post("drop", {});
+  assert.deepEqual([status, json.git, fs.existsSync(mark)], [409, true, false]);
+  git(path.join(copy(), "inner"), "status");
+  assert.ok(fs.existsSync(mark), "Git itself would have run it");
+  fs.rmSync(mark);
+  assert.equal((await post("drop", { sure: true })).status, 200);
+  assert.deepEqual([copies(), fs.existsSync(mark)], [[], false]);
+});
+
+test("the same for a submodule whose state is another one in the copy", posix, async (t) => {
+  const mark = marker(t), from = path.join(path.dirname(mark), "from");
+  const { post, copy } = await twin(t, {}, save({ "b.txt": "b\n" }), {
+    prepare: (at) => {
+      fs.mkdirSync(from);
+      fs.writeFileSync(path.join(from, "part.txt"), "part\n");
+      committed(from);
+      git(at("."), "init", "-q", "-b", "main");
+      git(at("."), "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", from, "inner");
+      git(at("."), "add", ".");
+      git(at("."), "commit", "-qm", "one");
+    },
+  });
+  fs.rmSync(path.join(copy(), "inner"), { recursive: true });
+  filtered(path.join(copy(), "inner"), mark);
+  fs.writeFileSync(path.join(copy(), "inner", "part.txt"), "PART\n");
+  fs.rmSync(mark, { force: true });
+  const { status, json } = await post("drop", {});
+  assert.deepEqual([status, json.git, fs.existsSync(mark)], [409, true, false]);
+});
+
+test("what was committed in a repository that the project's own leaves out is not lost without a question", async (t) => {
+  const { post, copy, copies } = await twin(t, { ".gitignore": "inner/\n", "inner/part.txt": "part\n" }, "hello", { prepare: (at) => { committed(at("inner")); committed(at(".")); } });
+  git(path.join(copy(), "inner"), "commit", "-q", "--allow-empty", "-m", "only here");
+  const { status, json } = await post("drop", {});
+  assert.deepEqual([status, json.git, copies().length], [409, true, 1]);
+});
+
 test("a copy with nothing of its own goes without a question", async (t) => {
   const { post, copies, take, chat, app } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }) }));
   await take();
