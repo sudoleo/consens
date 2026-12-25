@@ -38,6 +38,12 @@ def asked(page):
       .map(node => (node.querySelector('[data-question]')?.dataset.question || node.querySelector('.thread-ask-bubble')?.innerText || '').trim()).filter(Boolean)""")
 
 
+def over(page):
+    """Answered, whether this page followed the answer or found it saved already."""
+    page.wait_for_function("() => { const run = App.runRegistry.visible(); return !(run && App.runRegistry.isExecuting(run.runId)); }", timeout=30000)
+    expect(page.locator("#agentAnswerBody")).to_contain_text("Hello")
+
+
 def tag(own, view):
     return f"{'computer' if own else 'consens'}-{suffix(view)}"
 
@@ -72,7 +78,7 @@ def test_it_waits_for_the_network_and_goes_out_by_itself(page, own, view):
     expect(row).to_contain_text("And hard ones?")
     page.context.set_offline(False)
     expect(page.locator("#threadAsk")).to_contain_text("And hard ones?", timeout=20000)
-    settled(page)
+    over(page)
     page.wait_for_timeout(1500)
     assert asked(page) == ["How long do eggs take?", "And hard ones?"]
     snap(page, f"netz-3-angekommen-{tag(own, view)}")
@@ -122,9 +128,7 @@ def test_it_outlives_a_reload_and_goes_out_from_one_of_two_tabs(page, own):
     for tab in (page, other):
         tab.evaluate("id => window.openBookmark(id)", chat)
         expect(tab.locator("#threadAsk")).to_contain_text("Two", timeout=20000)
-        # The other tab may show the answer as the saved chat, without a run of its own.
-        tab.wait_for_function("() => { const run = App.runRegistry.visible(); return !(run && App.runRegistry.isExecuting(run.runId)); }", timeout=30000)
-        expect(tab.locator("#agentAnswerBody")).to_contain_text("Hello from")
+        over(tab)
         assert asked(tab) == ["One", "Two"]
         expect(tab.locator(ROW)).to_have_count(0)
     names = {body["client_request_id"] for body in sent if body.get("client_request_id")}
