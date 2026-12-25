@@ -63,7 +63,7 @@ describe("App.planLater", () => {
     expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
     expect(card().past).toEqual({ title: CARD.title, body: CARD.body });
     expect(later.line(state.task)).toBe("Continues at 14:00");
-    expect(later.button(state.task).label).toBe("Take back");
+    expect(later.button(state.task).label).toBe("Don’t continue");
     await later.button(state.task).run(CHAT);
     expect(request).toHaveBeenCalledWith("DELETE", "/connect/d/mac/agent/chats/1/later");
     // The card is on the page already.
