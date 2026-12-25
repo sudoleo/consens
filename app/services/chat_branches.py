@@ -107,11 +107,16 @@ def _copied(turn, position, source_chat, through):
     settings = turn.get("agent_settings")
     if isinstance(settings, dict):
         copy["agent_settings"] = {key: value for key, value in settings.items() if key not in UNCOPIED_SETTINGS}
+    changes = turn.get("agent_changes")
+    if isinstance(changes, dict) and isinstance(changes.get("files"), list):
+        # Shown, but only the original takes them back: the earlier versions belong to its chat.
+        copy["agent_changes"] = {**changes, "files": [{key: value for key, value in file.items() if key != "undo"}
+                                                      for file in changes["files"]]}
     summary = copy.get("agent_history_summary")
     if isinstance(summary, dict):
         copy["agent_history_summary"] = {**summary, "through": through(summary.get("through"))}
-    # Its work log and its helpers' messages stay in one place
-    # (routers/agent.py _details_home reads them there while they exist).
+    # Its work log, its helpers' messages and the changed lines stay in one
+    # place (routers/agent.py _details_home reads them there while they exist).
     return {**copy, "position": position, "copied_from": turn.get("copied_from") or source_chat}
 
 

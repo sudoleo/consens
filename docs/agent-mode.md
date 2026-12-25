@@ -4649,6 +4649,9 @@ Hier steht nur, was anders ist. Code: `agent_changes.py`,
   Keys maskiert. Das Dokument `changes/{turn}` des Chats nennt sie, damit sie
   mit dem Chat gehen. Die Versionen für das Zurücknehmen bleiben im
   Arbeitsplatz (`~/.local/share/consens/changes`, 100 MB je Chat und Ordner).
+- **Verzweigt.** Der neue Chat zeigt die Liste, zurücknehmen lässt sie sich nur
+  im alten: Dort liegen die Versionen. Die Zeilen liest die Seite aus dem Chat,
+  in dem die Antwort entstand (`_details_home`), solange es ihn gibt.
 - `GET /agent/chats/{chat}/turns/{turn}/changes/{n}` → Zeilen, 404
   `changes_gone`. `POST /agent/chats/{chat}/turns/{turn}/undo` `{back, paths?}`
   → `{files: [{path, back, why?}]}`; 404 `undo_gone`, 409 `folder_busy`

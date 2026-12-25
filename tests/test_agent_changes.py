@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from app.services import agent_changes, agent_vm, agent_vm_tools, agent_workspace
+from app.services import agent_changes, agent_vm, agent_vm_tools, agent_workspace, chat_branches
 from app.services.agent_files import AgentFiles, FileContext
 from app.services.agent_vm import ExecOutcome, VMFileMissing
 from app.services.llm.provider_runtime import ProviderCancelled
@@ -161,6 +161,19 @@ def test_an_answer_lists_what_its_tools_and_commands_changed_and_its_lines_need_
                             "lines": [[" ", "one"], ["-", "2"], ["+", "two"]]}
     assert client.get(f"{base}/changes/1", headers=AUTH).json()["code"] == "changes_gone"
     assert len(disk.calls) == calls, "the VM may sleep"
+
+
+def test_a_branch_shows_what_an_answer_changed_and_leaves_taking_back_to_the_original(store, disk, client):
+    loop, turn = answer(store, [WRITE])
+    made, _ = chat_branches.branch(store, UID, loop.chat_id)
+    base = f"/agent/chats/{made['id']}/turns/{turn['id']}"
+    copied = store.get_turn(UID, made["id"], turn["id"])
+    assert brief(copied) == brief(turn) == [("added", "a.txt", 2, 0)]
+    assert not any("undo" in file for file in copied["changes"]["files"])
+    assert client.get(f"{base}/changes/0", headers=AUTH).json()["lines"] == [["+", "one"], ["+", "two"]]
+    assert client.post(f"{base}/undo", headers=AUTH, json={"back": True}).json()["code"] == "undo_gone"
+    store.delete_chat(UID, loop.chat_id)
+    assert client.get(f"{base}/changes/0", headers=AUTH).json()["code"] == "changes_gone"
 
 
 def test_a_message_that_only_reads_compares_nothing(store, disk):
