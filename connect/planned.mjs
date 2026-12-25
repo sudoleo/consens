@@ -340,6 +340,7 @@ export class Planned {
     const strayed = this.strayed(task);
     if (strayed) refuse(strayed);
     if (!this.online()) refuse("offline");
+    if (task.chat && this.store.stopped(task.chat).includes(request)) refuse("cancelled");
     const busy = task.chat && this.runs.refusal(task.chat, request);
     if (busy) refuse(busy === "device_offline" ? "offline" : "busy");
     const run = this.claim(task, { due, request });

@@ -21,6 +21,8 @@ import { say } from "./text.mjs";
 
 const KIND = "limit";
 const PREFIX = `${KIND}:`;
+/** What the question of an order is sent as. One turn has one, so nothing goes out twice for it. */
+const requestOf = (turn) => `later-${turn}`;
 /** The providers' clocks and this one are not the same. */
 const AFTER = 60_000;
 /** A night: whoever asks for it in the evening has it in the morning, also with the lid closed. */
@@ -177,6 +179,13 @@ export class Later {
     return kept;
   }
 
+  /** The person's Stop, before the question of an order begins: that takes the order back, and a new click counts again. Returns whether `request` is one of its own. */
+  halted(chat, request) {
+    if (!request.startsWith(requestOf(""))) return false;
+    if (requestOf(this.turnOf(chat)) === request) this.drop(chat);
+    return true;
+  }
+
   dropAll() {
     this.asking.clear();
     for (const chat of this.chats) this.drop(chat);
@@ -260,7 +269,7 @@ export class Later {
     if (departs(this.providers, order, { path: access === "own" ? "" : this.access.path(id) })) return "folder";
     const reader = /^plan:(claude|chatgpt):/.exec(order.check?.model_id || "")?.[1];
     const code = await this.go(chat, {
-      chat_id: chat, client_request_id: `later-${turn.id}`, question: goesOn ? order.question : turn.question, timezone: order.timezone,
+      chat_id: chat, client_request_id: requestOf(turn.id), question: goesOn ? order.question : turn.question, timezone: order.timezone,
       ...(goesOn ? { resume: true, turn: turn.id } : { file_ids: files }), ...selection, ...(several ? { models: several } : {}), project: { id, access },
       // Whoever is signed in there now was not asked for a check.
       check: reader && departs(this.providers, order, { plans: [reader] }) ? undefined : order.check,

@@ -6456,6 +6456,20 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  it("knows a message stopped here from one that runs elsewhere, also after a reload", async () => {
+    const record = (id, more = {}) => ({ at: Date.now(), title: "Chat", followup: true, ...more,
+      body: { chat_id: CHAT, question: "Second", client_request_id: id, bookmark_id: "b_1", recover_only: false } });
+    const { window: w, dom } = bootFollow({ before: window => {
+      window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([record("req-stopped", { stop: true }), record("req-runs")]));
+    }, pages: [] });
+    const turn = id => ({ id: "d".repeat(32), question: "Second", client_request_id: id, created_at: "2026-12-01T10:00:00.000Z", attachments: [{ id: "f1", name: "plan.txt" }] });
+    const { stoppedHere } = w.App.agentChat;
+    expect(stoppedHere(turn("req-stopped"))).toMatchObject({ id: "d".repeat(32), turn_id: "d".repeat(32), question: "Second", consensus: "", status: "failed",
+      error_code: "cancelled", execution_mode: "agent", created_at: "2026-12-01T10:00:00.000Z", attachments: [{ name: "plan.txt" }] });
+    expect([stoppedHere(turn("req-runs")), stoppedHere(turn("req-other")), stoppedHere(null)]).toEqual([null, null, null]);
+    dom.window.close();
+  });
+
   const pendingOf = (id, bookmark, followup = true) => ({ at: Date.now(), title: "Chat", followup,
     body: { chat_id: CHAT, question: "Second", client_request_id: id, bookmark_id: bookmark, recover_only: false,
       model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {}, file_ids: [] } });

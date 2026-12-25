@@ -1812,6 +1812,7 @@ function decode(cursor) {
   }
   throw Object.assign(new Error("cursor"), { code: "invalid_cursor" });
 }
+var STOPPED_KEPT = 50;
 var ChatStore = class {
   constructor(dir, { log: log2 = () => {
   } } = {}) {
@@ -1930,6 +1931,16 @@ var ChatStore = class {
       }
     }
     return first;
+  }
+  /** The messages of a chat that were stopped before they came. In a file of their own: the chat's belongs to the answer that runs. */
+  stopped(id) {
+    const file = this.path(id, "stopped.json");
+    return this.late.get(file) || this.shown(() => readJson(file)) || [];
+  }
+  stopEarly(id, request) {
+    if (this.gone(id)) return;
+    this.late.set(this.path(id, "stopped.json"), [.../* @__PURE__ */ new Set([...this.stopped(id), request])].slice(-STOPPED_KEPT));
+    this.flush(id);
   }
   delete(id) {
     const family = this.families.get(this.chats.get(id)?.parent?.chat);
@@ -2453,7 +2464,7 @@ var Several = class {
     const over = () => Boolean(run2.stopping || run2.over);
     const copying = Promise.all(ours.map((one) => {
       const { id, request } = one.helper;
-      const dropped = () => over() || runs4.stopped.has(`${id} ${request}`);
+      const dropped = () => over() || store.stopped(id).includes(request);
       if (dropped()) return "cancelled";
       return project ? runs4.projects.copy(id, project, `${from.title} ${one.label}`, dropped) : this.copy(one, source);
     }));
@@ -2469,7 +2480,7 @@ var Several = class {
     }
     for (const [index, one] of ours.entries()) {
       const { id, request } = one.helper;
-      const dropped = runs4.stopped.has(`${id} ${request}`);
+      const dropped = store.stopped(id).includes(request);
       const code = run2.stopping || run2.over && "interrupted" || copied3[index] || dropped && "cancelled";
       if (dropped && !run2.stopping) this.empty(one);
       const spent = run2.spentPlans?.[one.provider];
@@ -11196,6 +11207,7 @@ var Planned = class {
     const strayed = this.strayed(task);
     if (strayed) refuse(strayed);
     if (!this.online()) refuse("offline");
+    if (task.chat && this.store.stopped(task.chat).includes(request)) refuse("cancelled");
     const busy = task.chat && this.runs.refusal(task.chat, request);
     if (busy) refuse(busy === "device_offline" ? "offline" : "busy");
     const run2 = this.claim(task, { due, request });
@@ -13524,7 +13536,6 @@ var Runs = class {
     this.ready = /* @__PURE__ */ new Map();
     this.leaving = /* @__PURE__ */ new Set();
     this.going = /* @__PURE__ */ new Set();
-    this.stopped = /* @__PURE__ */ new Map();
     this.known = { at: 0, value: {} };
     this.after = null;
     this.plans = null;
@@ -13616,7 +13627,7 @@ var Runs = class {
   refusal(chat, request, key = chat) {
     if (this.shut) return "device_offline";
     if (this.going.has(chat)) return "cancelled";
-    if (this.stopped.has(`${chat} ${request}`)) return "cancelled";
+    if (this.store.stopped(chat).includes(request)) return "cancelled";
     const full2 = key === chat ? [...this.running.values()].filter((run2) => !run2.parent && !run2.review).length >= MOST_TASKS : this.full;
     return this.running.has(key) || key === chat && this.running.has(`shorten ${chat}`) || full2 ? "busy" : null;
   }
@@ -14817,12 +14828,6 @@ ${keptFiles(kept, path28.basename(folder), this.known.value.language)}`);
     }
     this.closeWarm(chatId);
     this.live.forget(chatId);
-  }
-  /** A Stop that overtakes its own question keeps it from starting. */
-  stopEarly(chatId, request) {
-    const key = `${chatId} ${request}`;
-    this.stopped.set(key, true);
-    setTimeout(() => this.stopped.delete(key), 6e4).unref();
   }
   /** Those in line first, or each stopped one would let the next begin. */
   stopAll(reason = "cancelled") {
@@ -17385,7 +17390,7 @@ var Api = class {
   stop(_request, id, request) {
     if (!REQUEST2.test(request)) return refuse3(404, "not_running", "Request not found");
     if (this.runs.stop(id, request)) return json(200, { status: "stopping" });
-    if (!this.reviews.halted(id, request) && !this.store.findTurn(id, turnId(id, request))) this.runs.stopEarly(id, request);
+    if (!this.later.halted(id, request) && !this.reviews.halted(id, request) && !this.store.findTurn(id, turnId(id, request))) this.store.stopEarly(id, request);
     return json(200, { status: "not_running" });
   }
   async note(asked, id, request) {
@@ -20360,6 +20365,7 @@ var LiveRuns = class {
 // connect/later.mjs
 var KIND = "limit";
 var PREFIX = `${KIND}:`;
+var requestOf = (turn) => `later-${turn}`;
 var AFTER2 = 6e4;
 var WAITS = 8 * 36e5;
 var DAY4 = 24 * 36e5;
@@ -20494,6 +20500,12 @@ var Later = class {
     if (there2) this.runs.tasks.changed(chat);
     return kept;
   }
+  /** The person's Stop, before the question of an order begins: that takes the order back, and a new click counts again. Returns whether `request` is one of its own. */
+  halted(chat, request) {
+    if (!request.startsWith(requestOf(""))) return false;
+    if (requestOf(this.turnOf(chat)) === request) this.drop(chat);
+    return true;
+  }
   dropAll() {
     this.asking.clear();
     for (const chat of this.chats) this.drop(chat);
@@ -20571,7 +20583,7 @@ var Later = class {
     const reader = /^plan:(claude|chatgpt):/.exec(order.check?.model_id || "")?.[1];
     const code = await this.go(chat, {
       chat_id: chat,
-      client_request_id: `later-${turn.id}`,
+      client_request_id: requestOf(turn.id),
       question: goesOn4 ? order.question : turn.question,
       timezone: order.timezone,
       ...goesOn4 ? { resume: true, turn: turn.id } : { file_ids: files },

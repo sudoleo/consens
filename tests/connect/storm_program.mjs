@@ -96,7 +96,7 @@ app.runs.known = { at: now(), value: {} };
 
 const state = () => ({
   running: app.runs.running.size, ready: app.runs.ready.size, leaving: app.runs.leaving.size, late: app.store.late.size, exchanges: app.link.exchanges.size,
-  live: app.live.runs.size, tasks: app.runs.tasks.followers?.size, stopped: app.runs.stopped.size, doors: app.runs.toolbox.server.doors.size,
+  live: app.live.runs.size, tasks: app.runs.tasks.followers?.size, doors: app.runs.toolbox.server.doors.size,
   memory: process.memoryUsage(), handles: real.readdirSync("/dev/fd").length, cpu: process.cpuUsage(), up: app.link.up, folder: app.access.shown("", {}).folders[0]?.id,
 });
 process.on("message", async (message) => {

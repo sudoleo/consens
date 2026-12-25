@@ -144,7 +144,7 @@
     const unproven = App.connectAccess.unproven(device, error?.code);
     if (unproven) return unproven;
     const WHY = {
-      device_offline: "{computer} isn’t reachable. Try again when it is on.", offline: "{computer} has no connection right now.", busy: "It is still running.", time_over: "This time is over. Choose another one.",
+      device_offline: "{computer} isn’t reachable. Try again when it is on.", offline: "{computer} has no connection right now.", busy: "It is still running.", cancelled: "The answer was stopped.", time_over: "This time is over. Choose another one.",
       too_many: "{computer} keeps up to 40 tasks. Delete one first.", access_denied: "{computer} doesn’t allow this access.", folder_unknown: "This folder is no longer allowed on {computer}.",
       folder_gone: "This folder is no longer there.", access_changed: "Its chat has less access now. Choose the folder again.", chat_unsigned: "This chat can’t get more access. Plan the task on the page Scheduled.",
       chat_gone: "Its chat was deleted.", task_unknown: "This task no longer exists.", disk_full: "{computer} has no space left.",

@@ -3721,6 +3721,22 @@
     restoreUnsentDraft(context);
     flushQueue(context, reason);
   }
+  const stoppedTurn = (id, question, attachments, begun) => ({
+    id, turn_id: id, question, consensus: "", status: "failed", error_code: "cancelled", mode: "Agent", execution_mode: "agent",
+    agent_activity: [], attachments: attachments || [],
+    created_at: new Date(begun || Date.now()).toISOString(), failed_at: new Date().toISOString(),
+  });
+  // The turn a chat's transcript names as running, as it will be saved, where
+  // it was stopped on this page or before its reload: the server closes it
+  // only with the model's next word, and the chat may be opened before
+  // (firebase.js loadBookmarkView). Null for any other.
+  function stoppedHere(running) {
+    const request = running?.client_request_id, uid = window.auth?.currentUser?.uid;
+    if (!request || !uid) return null;
+    const run = registry.list().find(item => item.requestIdentity === request);
+    if (run ? run.status !== "canceled" : !readPending(uid).some(item => item.stop && item.body.client_request_id === request)) return null;
+    return run?.metadata.stoppedTurn || stoppedTurn(String(running.id), running.question, running.attachments, running.created_at);
+  }
   // A stopped message that reached the server is a turn of its chat there,
   // saved with the chat's sidebar entry (routers/agent.py _save_interrupted).
   // So the chat stays the one on screen, as a reload shows it: the next
@@ -3734,16 +3750,13 @@
     if (!chatId || context.config.temporary) return;
     const turnId = String(context.metadata.agentTurnId || "");
     const turn = turnId ? {
-      id: turnId, turn_id: turnId, question: context.question, consensus: context.consensus.streamText || "",
-      status: "failed", error_code: "cancelled", mode: "Agent", execution_mode: "agent",
-      agent_activity: structuredCopy(context.metadata.agentActivity || []), attachments: context.attachmentMeta || [],
+      ...stoppedTurn(turnId, context.question, context.attachmentMeta, context.startedAt || context.createdAt),
+      consensus: context.consensus.streamText || "", agent_activity: structuredCopy(context.metadata.agentActivity || []),
       ...(context.metadata.agentReview ? { agent_review: structuredCopy(context.metadata.agentReview) } : {}),
       // Nothing to keep, as the server sees it too (chat_store.replaceable):
       // asked again, the new message takes its place.
       ...(!context.consensus.streamText && !planRun(context) && (context.metadata.agentActivity || [])
         .every(item => ["thinking", "progress", "usage"].includes(item?.kind) && !item.from_user) ? { replaceable: true } : {}),
-      created_at: new Date(context.startedAt || context.createdAt || Date.now()).toISOString(),
-      failed_at: new Date().toISOString(),
     } : null;
     // The live surface moves up into the history as it is (markLiveTurn).
     context.metadata.stoppedTurn = turn;
@@ -4071,6 +4084,8 @@
   // not know was lost on the way (sent without network): `undelivered`, at
   // the first such word with `resend`, otherwise after the usual wait.
   async function follow(context, body, signal, { headers = null, post = true, resend = false } = {}) {
+    // Its own controller below hears only of a later abort.
+    if (signal.aborted) throw new DOMException("Request cancelled", "AbortError");
     let arrived = false;
     const lost = error => (arrived ? error : Object.assign(error, { undelivered: true }));
     let timer = null, resumeTracked = false, lastByte = Date.now(), tail = false;
@@ -4871,6 +4886,13 @@
       context.metadata.chatId = chatId;
       if (context.attachments.length && !App.agentWorkspace) throw new Error("File uploads are unavailable. Reload and retry.");
       if (!retry) await App.agentWorkspace?.upload(context, headers, signal);
+      // What a quote says names nobody.
+      const typed = App.quote?.split?.(question).typed ?? question;
+      const mentions = own && !context.config.several && !retry?.resume && typed.includes("@") && App.connectMention;
+      const named = mentions && await mentions.named(typed, own.device_id) || [];
+      const images = mentions && await mentions.images(typed, own.device_id);
+      // Nothing is awaited between here and the request: a Stop before it
+      // gives the words back to the field, a later one ends the turn.
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       context.metadata.requestSent = true;
       context.metadata.unsent = false;
@@ -4878,11 +4900,6 @@
       context.phase = "answers";
       context.consensus.status = "streaming";
       registry.update(context.runId, () => {});
-      // What a quote says names nobody.
-      const typed = App.quote?.split?.(question).typed ?? question;
-      const mentions = own && !context.config.several && !retry?.resume && typed.includes("@") && App.connectMention;
-      const named = mentions && await mentions.named(typed, own.device_id) || [];
-      const images = mentions && await mentions.images(typed, own.device_id);
       const body = {
         chat_id: chatId, question, client_request_id: context.requestIdentity,
         bookmark_id: context.bookmark.id,
@@ -4967,7 +4984,7 @@
     choosePlan, anotherChat, act: runNoticeAction, openChat, nextChat, atConsens: () => chatSide() === "",
     render: () => renderShell(), renderShell, project, checkMoved, send, bringOver, steer, steering, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
-    followRunning,
+    followRunning, stoppedHere,
     tokenBudget: () => App.tokenBudget?.current?.() || null, receiveBudget,
     refreshBudget: () => refreshBudget(catalogOwner),
     // demo.js: show (true) or release (false) the answer surface for the demo.

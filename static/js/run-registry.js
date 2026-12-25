@@ -720,7 +720,9 @@
   // The run that shows this chat as it is now, or null where only its saved
   // copy does. A follow-up that failed or was stopped knows just itself and
   // never stands for the chat. Did it reach the server, it is a turn there,
-  // and the answer before it is no longer the chat's last either.
+  // and the answer before it is no longer the chat's last either. A stopped
+  // first message is the whole chat, and there is no saved copy of it until
+  // the server has closed its turn.
   function findByBookmarkId(bookmarkId) {
     const id = cleanId(bookmarkId);
     if (!id) return null;
@@ -732,7 +734,8 @@
     const last = matches.find(context => context.status === "succeeded" || context.metadata?.requestSent);
     // Nor does a follow-up resumed after a reload (agent-chat.js resume) once
     // saved: it knows none of its chat's earlier turns.
-    return last?.status === "succeeded" && !last.metadata?.historyMissing ? last : null;
+    const whole = last?.status === "succeeded" || (last?.status === "canceled" && !last.basis && last === matches[matches.length - 1]);
+    return whole && !last.metadata?.historyMissing ? last : null;
   }
 
   function list() {

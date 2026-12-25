@@ -558,6 +558,62 @@ describe("a chat settled from its row", () => {
   });
 });
 
+describe("a chat whose last message was stopped here a moment ago", () => {
+  const RUNNING = { id: "t2", question: "Next", client_request_id: "r2", position: 2 };
+  const stopped = (consensus = "") => ({ id: "t2", question: "Next", status: "failed", error_code: "cancelled", consensus });
+  const running = () => ({ ...chat("a"), running: RUNNING });
+  const closed = consensus => chat("a", [...chat("a").turns, stopped(consensus)]);
+  async function opened(server) {
+    const ctx = load("/app", { ...all(), a: server });
+    ctx.App.agentChat = { stoppedHere: turn => (turn?.client_request_id === "r2" ? stopped("Hello") : null) };
+    await ctx.settled();
+    await ctx.open("a");
+    return ctx;
+  }
+
+  it("has it while the server still counts it as running, and once more as the server saved it", async () => {
+    const ctx = await opened(running());
+    expect(ctx.drawn).toEqual([["a", 2]]);
+    // Unchanged, it is not drawn again, and it is not kept.
+    await later(400);
+    expect(ctx.asked.filter(id => id === "a").length).toBeGreaterThan(1);
+    expect([ctx.drawn.length, ctx.seen("a")]).toEqual([1, undefined]);
+    ctx.server.a = closed("Hello and more");
+    await later(20_000);
+    expect(ctx.drawn).toEqual([["a", 2], ["a", 2]]);
+    expect(ctx.seen("a").turns.at(-1).consensus).toBe("Hello and more");
+    const asked = ctx.asked.length;
+    await later(60_000);
+    expect(ctx.asked).toHaveLength(asked);
+  });
+
+  it("is asked for a few times only, and no longer once it is left", async () => {
+    const ctx = await opened(running());
+    await later(60_000);
+    const asked = ctx.asked.length;
+    expect(asked).toBeLessThan(8);
+    await later(60_000);
+    expect(ctx.asked).toHaveLength(asked);
+    // Opened again it starts over.
+    await ctx.open("b");
+    await ctx.open("a");
+    await ctx.open("b");
+    const left = ctx.asked.length;
+    await later(60_000);
+    expect(ctx.asked).toHaveLength(left);
+    expect(ctx.at()[0]).toBe("b");
+  });
+
+  it("follows a message that runs elsewhere as before", async () => {
+    const ctx = load("/app", { ...all(), a: running() });
+    ctx.App.agentChat = { stoppedHere: () => null };
+    await ctx.settled();
+    await ctx.open("a");
+    expect(ctx.drawn).toEqual([["a", 1]]);
+    expect(ctx.seen("a").running.id).toBe("t2");
+  });
+});
+
 describe("a chat whose answer ends while it is asked for", () => {
   const longer = chat("a", [...chat("a").turns, { id: "t2", question: "Next", status: "completed", consensus: "the new answer" }]);
   it.each([["the mouse button goes down", "press"], ["its row is clicked", "open"]])("is asked for once more after %s", async (_, how) => {

@@ -740,7 +740,8 @@ export class Api {
   stop(_request, id, request) {
     if (!REQUEST.test(request)) return refuse(404, "not_running", "Request not found");
     if (this.runs.stop(id, request)) return json(200, { status: "stopping" });
-    if (!this.reviews.halted(id, request) && !this.store.findTurn(id, turnId(id, request))) this.runs.stopEarly(id, request);
+    // A Stop that overtakes its own question keeps it from starting.
+    if (!this.later.halted(id, request) && !this.reviews.halted(id, request) && !this.store.findTurn(id, turnId(id, request))) this.store.stopEarly(id, request);
     return json(200, { status: "not_running" });
   }
 

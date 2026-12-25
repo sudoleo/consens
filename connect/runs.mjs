@@ -111,7 +111,6 @@ export class Runs {
     this.leaving = new Set();
     /** Chats that are being deleted: nothing begins in them any more. */
     this.going = new Set();
-    this.stopped = new Map();
     this.known = { at: 0, value: {} };
     /** What happens with an answer once it stands (checks.mjs). */
     this.after = null;
@@ -224,7 +223,7 @@ export class Runs {
     // Whoever still waited for something while this program began to close.
     if (this.shut) return "device_offline";
     if (this.going.has(chat)) return "cancelled";
-    if (this.stopped.has(`${chat} ${request}`)) return "cancelled";
+    if (this.store.stopped(chat).includes(request)) return "cancelled";
     const full = key === chat ? [...this.running.values()].filter((run) => !run.parent && !run.review).length >= MOST_TASKS : this.full;
     // Its record is being summarized (shorten.mjs), and two programs must not write into it.
     return this.running.has(key) || (key === chat && this.running.has(`shorten ${chat}`)) || full ? "busy" : null;
@@ -1451,13 +1450,6 @@ export class Runs {
     }
     this.closeWarm(chatId);
     this.live.forget(chatId);
-  }
-
-  /** A Stop that overtakes its own question keeps it from starting. */
-  stopEarly(chatId, request) {
-    const key = `${chatId} ${request}`;
-    this.stopped.set(key, true);
-    setTimeout(() => this.stopped.delete(key), 60_000).unref();
   }
 
   /** Those in line first, or each stopped one would let the next begin. */

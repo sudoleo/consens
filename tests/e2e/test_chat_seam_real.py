@@ -55,10 +55,9 @@ def settled(page):
 
 
 def stop(page):
+    expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
     page.locator("#sendButton").click()
     settled(page)
-    # The page has stopped at once; the server closes the turn once the model's next word is there.
-    page.wait_for_timeout(500)
 
 
 def attach(page, name):
@@ -120,8 +119,9 @@ def test_a_stopped_and_a_failed_answer_read_the_same_after_a_reload(page):
         page.locator("#newRunButton").click()
         pick(page, own)
         ask(page, "slow one")
-        expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
         stop(page)
+        # The page has stopped at once; the server closes the turn once the model's next word is there.
+        page.wait_for_timeout(500)
         ask(page, "crash busy")
         settled(page)
         lines = "() => [...document.querySelectorAll('#agentAnswer .agent-activity-title, #threadHistory .agent-activity-title, #threadHistory .agent-review-note')].map(line => line.innerText.replace(/\\d+/g, 'N'))"
@@ -146,7 +146,6 @@ def test_a_stopped_and_a_failed_message_stand_in_the_chat_opened_again(page):
         for question in ("slow one", "crash busy"):
             ask(page, question)
             if question == "slow one":
-                expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
                 stop(page)
             settled(page)
             saved(page, other)
@@ -154,6 +153,39 @@ def test_a_stopped_and_a_failed_message_stand_in_the_chat_opened_again(page):
             expect(page.locator("#threadAsk")).to_contain_text(question)
         expect(page.locator("#threadHistory .thread-history-question")).to_have_count(2)
         expect(page.locator("#threadHistory")).to_contain_text("slow one")
+
+
+def test_a_message_stopped_a_moment_ago_stands_in_its_chat(page):
+    """The server still counts it as running then: it hears the Stop with the model's next word."""
+    for own in (False, True):
+        page.locator("#newRunButton").click()
+        pick(page, own)
+        ask(page, "The other chat")
+        settled(page)
+        other = shown_id(page)
+        page.locator("#newRunButton").click()
+        pick(page, own)
+        for question in ("slow first", "slow second"):
+            ask(page, question)
+            stop(page)
+            chat = shown_id(page)
+            saved(page, other)
+            saved(page, chat)
+            expect(page.locator("#threadAsk")).to_contain_text(question)
+            assert not page.evaluate("() => App.runRegistry.visible() && App.runRegistry.isExecuting(App.runRegistry.visible().runId)")
+            # And once the server has closed it, with every word it had by then.
+            page.wait_for_timeout(1500)
+            expect(page.locator("#threadAsk")).to_contain_text(question)
+            expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
+        ask(page, "slow third")
+        stop(page)
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function(READY, timeout=30000)
+        expect(page.locator("#threadAsk")).to_contain_text("slow third")
+        expect(page.locator("#threadHistory .thread-history-question")).to_have_count(2)
+        settled_view = "() => { const run = App.runRegistry.visible(); return !run || !App.runRegistry.isExecuting(run.runId); }"
+        page.wait_for_function(settled_view)
+        expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
 
 
 def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):
@@ -197,21 +229,28 @@ def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):
     page.locator("#questionInput").fill("")
 
 
-def test_a_second_tab_hears_that_this_chat_is_still_answering(page, world):
-    for own in (False, True):
-        page.locator("#newRunButton").click()
-        pick(page, own)
-        ask(page, "Two tabs")
-        settled(page)
-        both = shown_id(page)
-        other = page.context.new_page()
-        other.goto(f"{world[0]}/app", wait_until="domcontentloaded")
-        other.wait_for_function(READY, timeout=30000)
-        saved(other, both)
-        ask(page, "slow one")
-        expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
-        ask(other, "And this?")
-        expect(other.locator("#agentAnswer")).to_contain_text("In diesem Chat läuft schon eine Antwort", timeout=15000)
-        expect(other.locator("#questionInput")).to_have_value("And this?")
-        settled(page)
-        other.close()
+# Each in a window of its own: over the test server's HTTP/1.1 a browser opens six
+# connections at once, and two tabs with their open lines take nearly all of them.
+@pytest.mark.parametrize("own", (False, True))
+def test_a_second_tab_goes_along_with_the_answer_of_the_first(page, world, own):
+    page.locator("#newRunButton").click()
+    pick(page, own)
+    ask(page, "Two tabs")
+    settled(page)
+    both = shown_id(page)
+    other = page.context.new_page()
+    other.goto(f"{world[0]}/app", wait_until="domcontentloaded")
+    other.wait_for_function(READY, timeout=30000)
+    saved(other, both)
+    ask(page, "slow one")
+    expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    expect(other.locator("#threadAsk")).to_contain_text("slow one")
+    expect(other.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    # What is sent there belongs to this answer, or follows it: it is not refused.
+    ask(other, "And this?")
+    expect(other.locator("#questionInput")).to_have_value("")
+    settled(page)
+    settled(other)
+    expect(other.locator("#appMain")).to_contain_text("And this?")
+    expect(other.locator("#appMain")).not_to_contain_text("läuft schon eine Antwort")
+    other.close()

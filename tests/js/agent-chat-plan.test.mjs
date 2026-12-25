@@ -347,6 +347,46 @@ describe('the way back to the other side', () => {
   });
 });
 
+describe('a message whose named models are still being looked up', () => {
+  // connect-mention.js asks the server for them only now.
+  async function asking() {
+    const page = await boot();
+    let found;
+    page.w.App.connectMention = { ...page.w.App.connectMention, named: () => new Promise(resolve => { found = resolve; }), images: () => false };
+    const sent = page.send('hi @helper');
+    await vi.waitFor(() => expect(found).toBeTypeOf('function'));
+    page.calls.length = 0;
+    return { ...page, sent, found: () => { found([]); return sent; } };
+  }
+  const pending = w => w.sessionStorage.getItem('agent_pending_runs_owner') || '';
+
+  it('is not sent after a Stop: its words return to the field', async () => {
+    const { w, calls, streams, field, found } = await asking();
+    const { runRegistry } = w.App;
+    runRegistry.cancel(runRegistry.visible().runId, 'user');
+    expect(field.value).toBe('hi @helper');
+    await found();
+    // How the plan stands is asked again after every message; nothing of this one goes out.
+    expect([streams, calls.filter(([method]) => method !== 'GET')]).toEqual([[], []]);
+    expect(pending(w)).not.toContain('hi @helper');
+  });
+
+  it('is not sent after a logout', async () => {
+    const { w, streams, found } = await asking();
+    w.auth.currentUser = null;
+    w.App.runRegistry.clearAll('logout');
+    await found();
+    expect(streams).toEqual([]);
+    expect(pending(w)).not.toContain('hi @helper');
+  });
+
+  it('goes with them once they are known', async () => {
+    const { streams, found } = await asking();
+    await found();
+    expect(streams).toHaveLength(1);
+  });
+});
+
 describe('a message on the own plan', () => {
   it.each([[true, 'continue', 'Continue.', true], [undefined, 'retry', 'One', undefined]])('goes on after a cut-off answer (%s) instead of asking again', async (resumable, action, question, resume) => {
     const failure = { code: 'provider_error', ...(resumable ? { resumable } : {}) };

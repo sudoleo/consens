@@ -574,6 +574,7 @@ test("archived, deleted or taken back at any moment before the question goes out
     archive: (server, chat) => server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true }),
     remove: (server, chat) => server.ask("DELETE", `/chats/${chat}`),
     later: (server, chat) => server.ask("DELETE", `/agent/chats/${chat}/later`),
+    stop: async (server, chat) => server.ask("POST", `/agent/chats/${chat}/requests/later-${(await turnsOf(server, chat))[0].id}/stop`, {}),
     // The conversation goes on elsewhere (plan-later.js leave).
     leave: async (server, chat) => server.ask("DELETE", `/agent/chats/${chat}/later?turn=${(await turnsOf(server, chat))[0].id}`),
   };
@@ -613,6 +614,20 @@ test("archived, deleted or taken back at any moment before the question goes out
       if (what !== "remove") assert.deepEqual((await one.turns()).map((turn) => turn.agent_failure.lapsed), [undefined]);
     }
   }
+});
+
+test("a Stop that overtakes its question takes the order back without a word, and a new click counts again", async (t) => {
+  const one = await stopped(t, 700);
+  const stop = () => one.server.ask("POST", `/agent/chats/${one.chat}/requests/later-${one.turn.id}/stop`, {});
+  await one.click();
+  const said = news(one.server).length;
+  assert.deepEqual([(await stop()).json.status, one.app.later.of(one.chat)], ["not_running", null]);
+  assert.equal((await stop()).status, 200, "also with nothing left to take back");
+  assert.equal((await one.click()).status, 200);
+  const turns = await ended(one);
+  assert.deepEqual([turns[1].status, turns[0].agent_failure.lapsed], ["completed", undefined]);
+  assert.equal(news(one.server).slice(0, said).length, said);
+  assert.ok(!news(one.server).slice(said).includes("failed"));
 });
 
 test("archived while its question waits in line it is not asked", async (t) => {

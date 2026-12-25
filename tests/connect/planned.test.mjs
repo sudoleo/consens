@@ -88,6 +88,8 @@ test("its chat has no last message: after 600 of them the next run is there as e
     const turn = { ...first, id: randomBytes(16).toString("hex"), position };
     store.saveTurn(turn);
     chat.turns.push(turn.id);
+    // A slow disk takes seconds for all of them, and the line would be taken for dead meanwhile.
+    if (position % 20 === 0) await sleep(0);
   }
   chat.turn_count = 600;
   store.save(chat);
@@ -397,6 +399,17 @@ test("run now begins once per click, also on a paused task, and leaves its times
   await server.ask("PATCH", `/planned/${task.id}`, { enabled: false });
   assert.equal((await run("click-3")).status, 202);
   assert.equal((await only()).enabled, false);
+});
+
+test("a Stop that overtakes its own Run now keeps it from starting, and says so", async (t) => {
+  const { server, plan, settled, only, browser } = await planner(t);
+  const { json: { task } } = await plan({ text: "hi" });
+  const run = (request) => browser.send(server, `POST /planned/${task.id}/run`, { request });
+  await run("click-1");
+  const { chat } = await settled("done");
+  await server.ask("POST", `/agent/chats/${chat}/requests/click-2/stop`, {});
+  assert.deepEqual([(await run("click-2")).json.code, (await only()).runs.length], ["cancelled", 1]);
+  assert.equal((await run("click-3")).status, 202);
 });
 
 test("a task sent twice is one, a changed one keeps its chat, and another folder begins a new one", async (t) => {
