@@ -171,7 +171,7 @@ describe('private Agent workspace', () => {
     const img = figures[0].querySelector('img');
     await vi.waitFor(() => expect(img.getAttribute('src')).toMatch(/^data:image\/png;base64,/));
     expect(img.alt).toBe('chart.png');
-    expect(figures[0].querySelector('.agent-files-icon-btn').getAttribute('aria-label')).toBe('Download chart.png');
+    expect([...figures[0].querySelectorAll('.agent-files-icon-btn')].map(tool => tool.getAttribute('aria-label'))).toEqual(['Add to chat', 'Download chart.png']);
     figures[0].querySelector('.agent-vm-picture-open').click();
     const opened = { fileId: PICTURE.id, name: 'chart.png', mime: 'image/png', size: 17000, title: 'chart.png', page: '', host: '' };
     expect(window.App.attachments.openStored).toHaveBeenCalledWith({ ...opened, gallery: [opened], index: 0 });
@@ -802,7 +802,13 @@ describe('private Agent workspace', () => {
     const [first] = body.querySelectorAll('.agent-vm-picture');
     expect(first.querySelector('figcaption').textContent).toBe('Shot a');
     expect(first.querySelector('img').alt).toBe('Shot a');
-    expect(first.querySelector('.agent-vm-picture-tools .agent-files-icon-btn').getAttribute('aria-label')).toBe('Download a.png');
+    const tools = [...first.querySelectorAll('.agent-vm-picture-tools .agent-files-icon-btn')];
+    expect(tools.map(tool => tool.getAttribute('aria-label'))).toEqual(['Add to chat', 'Download a.png']);
+    window.App.attachments = { addPicture: vi.fn() };
+    tools[0].click();
+    const [item, load] = window.App.attachments.addPicture.mock.calls[0];
+    expect(item).toEqual({ name: 'a.png', mime: 'image/png', size: 900, from: 'a'.repeat(32) });
+    expect((await load()).name).toBe('a.png');
     // However many there are, each is there.
     body.innerHTML = line(['a', 'b', 'c', 'd', 'e']);
     await Promise.resolve();

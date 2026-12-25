@@ -374,6 +374,37 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("shows a thought with its first words, also right after a message written in between", () => {
+    const { activity, events, render, status, preview, wait, host } = setup();
+    const thinks = (step, fields) => activity.receive(events, { version: 1, kind: "progress", step_id: `completion:${step}`,
+      id: `completion:${step}/thinking`, summary_source: "provider_summary", ...fields });
+    render();
+    wait(400);
+    thinks(0, { text: "", growing: "The person wants" });
+    render();
+    expect(status()).toBe("The person wants");
+    const line = preview().querySelector(".agent-current-status");
+    wait(200);
+    thinks(0, { text: "", growing: "The person wants the header to be warmer" });
+    render();
+    expect([status(), preview().querySelector(".agent-current-status") === line]).toEqual(["The person wants the header to be warmer", true]);
+    // A long sentence is one too: it is what the model is at.
+    const whole = "The person wants the header to be warmer, so I look at which colors the page already has and where the gray comes from before I change anything.";
+    wait(200);
+    thinks(0, { text: whole });
+    render();
+    expect(status()).toBe(whole);
+    // It would stand its seconds; a message of the person ends that at once.
+    activity.receive(events, { version: 1, kind: "progress", step_id: "completion:0", id: "completion:0/note-abc", text: "And the footer?", from_user: true });
+    render();
+    expect(status()).toBe("Analyzing your message…");
+    wait(300);
+    thinks(1, { text: "", growing: "Now the footer too" });
+    render();
+    expect(status()).toBe("Now the footer too");
+    activity.dispose(host);
+  });
+
   it("names the step from the moment the model names it, while it still writes the call", () => {
     const { activity, events, render, status, wait, host } = setup();
     const calling = fields => ({ version: 1, kind: "status", step_id: "completion:0", id: "completion:0/tool_call",
@@ -542,15 +573,20 @@ describe("the calm live view", () => {
     const { activity, events, render, status, wait, host } = setup();
     render();
     expect(status()).toBe("Analyzing your message…");
+    wait(300);
+    activity.receive(events, tool({ id: "completion:0:call/tool", name: "vm_exec", status: "running", command: "npm install" }));
+    render();
+    expect(status()).toBe("Installing packages…");
     // A quick read starts and ends before the line stood its time.
     wait(300);
+    activity.receive(events, tool({ id: "completion:0:call/tool", name: "vm_exec", status: "succeeded", command: "npm install" }));
     activity.receive(events, tool({ name: "vm_read_file", status: "running", path: "/home/sprite/notes.md" }));
     render();
-    expect(status()).toBe("Analyzing your message…");
+    expect(status()).toBe("Installing packages…");
     activity.receive(events, tool({ name: "vm_read_file", status: "succeeded", path: "/home/sprite/notes.md" }));
     activity.receive(events, tool({ id: "completion:2:call/tool", name: "web_search", status: "running" }));
     render();
-    expect(status()).toBe("Analyzing your message…");
+    expect(status()).toBe("Installing packages…");
     // When its time is up, the newest takes the line, without a new report.
     wait(1000);
     expect(status()).toBe("Searching the web…");

@@ -515,7 +515,7 @@
       if (fromDrive) chip.classList.add("is-drive");
       if (att.loading) {
         chip.classList.add("is-loading");
-        sizeEl.textContent = "Loading from Google Drive…";
+        sizeEl.textContent = fromDrive ? "Loading from Google Drive…" : "Loading…";
       } else if (att.error) {
         // Agent uploads keep a rejected file in the composer with the server's
         // reason, so the user can remove or replace it and send again.
@@ -722,6 +722,8 @@
       // download and removal ({ fileId, name, mime, size }); or a picture
       // made in the page ({ name, mime, data, drawing, actions }).
       openStored: openAttachmentViewer,
+      addPicture: addPicture,
+      takesPictures: takesPictures,
       // For attachment-viewer.js: which file a chip stands for, and its type's short name.
       keyOf: imageKey,
       kindLabel: chipIconLabel,
@@ -947,6 +949,7 @@
               data: base64Data
             };
             if (options && options.origin) attachment.origin = options.origin;
+            if (options && options.from) attachment.from = options.from;
             list.push(attachment);
             if (own === tray) renderAttachmentChips();
             // Read for a draft that is set aside by now: it is kept with it
@@ -973,6 +976,26 @@
       if (problems.length) sayAttachmentProblem(problems.join(" "));
     }
 
+    // A picture of the chat goes into the message being written, so that the
+    // answer can be about it. `source`: its bytes, or what fetches them.
+    // `from` names the picture: one that lies in the field already stays the one.
+    function addPicture(item, source) {
+      if (!window.pendingAttachments.some(function (att) { return att.from && att.from === item.from; })) {
+        if (source instanceof Blob) {
+          addFiles([new File([source], item.name, { type: source.type })], { source: "chat_picture", from: item.from, origin: item.origin });
+        } else {
+          addRemote({ name: item.name, mime: item.mime, size: item.size, from: item.from, origin: item.origin, source: "chat_picture" }, source);
+        }
+      }
+      window.App.quote?.focusComposer?.();
+    }
+    // Whether there is a message field on this page to put something into.
+    function takesPictures() {
+      const input = document.getElementById("questionInput");
+      return canAttach() && Boolean(input) && !input.disabled
+        && (document.documentElement.classList.contains("native-chat") || input.getClientRects().length > 0);
+    }
+
     // A file that first has to be fetched (Google Drive). It holds its slot as
     // a loading chip, so Send waits and the file limit counts it; the fetched
     // bytes then pass the same checks as a picked file. Removing the chip
@@ -990,7 +1013,7 @@
         return false;
       }
       const placeholder = { name: String(item.name || "File"), mime: item.mime || "", size: item.size || 0,
-        origin: item.origin || null, loading: true };
+        origin: item.origin || null, from: item.from, loading: true };
       window.pendingAttachments.push(placeholder);
       renderAttachmentChips();
       function release() {
@@ -1003,7 +1026,7 @@
       }
       Promise.resolve().then(load).then(function (file) {
         if (owner !== window.auth?.currentUser?.uid) return;
-        if (release()) addFiles([file], { source: source, origin: item.origin, tray: own });
+        if (release()) addFiles([file], { source: source, origin: item.origin, from: item.from, tray: own });
       }).catch(function (failure) {
         if (release()) window.App?.showPopup?.(window.App.userError(failure, { fallback: "This file couldn’t be loaded. Try again." }));
       });

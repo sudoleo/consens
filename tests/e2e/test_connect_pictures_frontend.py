@@ -155,6 +155,25 @@ def test_pictures_stand_where_the_words_put_them(browser, phase4_server, view):
         page.keyboard.press("Escape")
         expect(large).to_be_hidden()
 
+        # Answering a picture: it lies in the message, and the field waits for the words.
+        places.first.locator(".agent-vm-picture-open").click()
+        expect(large).to_be_visible()
+        page.get_by_role("button", name="Zum Chat hinzufügen").last.click()
+        expect(large).to_be_hidden()
+        chips = page.locator("#attachmentBar .attachment-chip")
+        expect(chips).to_have_count(1)
+        expect(chips).to_be_in_viewport()
+        expect(page.locator("#questionInput")).to_be_focused()
+        if view[0] > 700:
+            places.nth(1).scroll_into_view_if_needed()
+            places.nth(1).hover()
+            places.nth(1).get_by_role("button", name="Zum Chat hinzufügen").click()
+            expect(chips).to_have_count(2)
+        page.locator("#questionInput").fill("So, aber die Überschrift größer.")
+        page.wait_for_timeout(300)
+        shot(page, f"bilder-5-antworten-{suffix(view)}")
+        assert [file["mime"] for file in page.evaluate("window.getAttachmentsPayload()")] == ["image/jpeg"] * chips.count()
+
         page.reload()
         page.wait_for_function("() => App.connect?.fresh() === true")
         page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{body['chat_id']}")

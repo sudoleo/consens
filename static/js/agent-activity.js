@@ -786,6 +786,8 @@
   const COUNT_MARK = '\u00a0\u00b7 ';
   const stepOf = text => text.split(COUNT_MARK, 1)[0].replace(/…$/, '');
   const sameStep = (before, after) => (before.includes(COUNT_MARK) || after.includes(COUNT_MARK)) && stepOf(before) === stepOf(after);
+  // A sentence the model is still thinking gets its next words where it stands.
+  const growsFrom = (before, after) => before.length > 11 && after.length > before.length && !after.includes('\n') && after.startsWith(before.replace(/…$/, ''));
   // The light that runs through the words says that work goes on
   // (.agent-current-status), so there the dots at their end are not drawn. The
   // words are looked up whole: without the dots no translation is found.
@@ -818,6 +820,10 @@
     // Still fading to these words: they come in with the newest count.
     if (previous && sameStep(said, text)) {
       if (sameStep(previous, text)) write(p, text);
+      return;
+    }
+    if (previous && growsFrom(said, text)) {
+      if (growsFrom(previous, text)) write(p, text);
       return;
     }
     cancelMotion(p._fadeMotion);
@@ -942,7 +948,7 @@
   // thinking needs THOUGHT_WORDS words and a capital at its start: a scrap
   // of the model's deliberation like "Also maybe share nothing." tells the
   // user nothing.
-  const CALM_CHARS = 120;
+  const CALM_CHARS = 220;
   const THOUGHT_WORDS = 6;
   const substantial = sentence => /^[\p{Lu}\d]/u.test(sentence) && sentence.split(/\s+/).length >= THOUGHT_WORDS;
   const HEADING = /^\s*(?:\*\*([^*]+)\*\*|__([^_]+)__|#{1,6}\s+(.+?))\s*$/;
@@ -1141,6 +1147,8 @@
   }
   const thoughts = new WeakMap();
   function thoughtOf(item) {
+    // Its first sentence, as far as it is thought (connect/frames.mjs).
+    if (item.growing && !item.text) return item.growing;
     const kept = thoughts.get(item);
     if (kept && kept.text === item.text) return kept.value;
     const value = calmThought(item);
@@ -1150,7 +1158,10 @@
   // The calm view's lines hold their words a while, so no state flashes by:
   // a change waits until the words on the line stood their time, then the
   // newest change takes the line and the ones in between never show.
-  const STATUS_DWELL_MS = 1200, THOUGHT_DWELL_MS = 4000;
+  // Words that only say that it goes on are nobody's to read: what the model
+  // thinks or does takes the line from them at once.
+  const STATUS_DWELL_MS = 1200, THOUGHT_DWELL_MS = 4000, WAIT_DWELL_MS = 300;
+  const WAITS = new Set(['Analyzing your message…', 'Thinking…']);
   function pace(view, id, text, dwell) {
     const lines = view.paced ||= new Map();
     const now = performance.now();
@@ -1163,6 +1174,11 @@
     // Each text stands its own time (one line for status and thought): a
     // thought its seconds also when a step follows it.
     if (line && !line.next && sameStep(line.text, text)) return line.text = text;
+    if (line && growsFrom(line.next || line.text, text)) {
+      if (line.next) line.next = text;
+      else { line.text = text; line.at = now; }
+      return line.text;
+    }
     if (!line || now - line.at >= line.hold) {
       clearTimeout(line?.timer);
       lines.set(id, { text, at: now, hold: dwell, timer: null, next: null });
@@ -2777,7 +2793,15 @@
     // the run, when the model has already shown its work. On a slow
     // connection too: the next line is the model's, a word about the
     // transport after "Analyzing" would read as a step back.
-    const opening = running && !events.some(item => ['reasoning', 'progress', 'tool', 'hold'].includes(item.kind) || item.thinking);
+    // A message written in between begins this anew: the line lets go of what
+    // stood there and says at once that it was read.
+    const read = events.findLastIndex(item => item.from_user);
+    if (view.readMessage !== events[read]?.id) {
+      const line = view.paced?.get('calm-status');
+      if (line) line.hold = 0;
+      view.readMessage = events[read]?.id;
+    }
+    const opening = running && !events.slice(read + 1).some(item => ['reasoning', 'progress', 'tool', 'hold'].includes(item.kind) || item.thinking);
     // The step the model has named and still writes: the line says it from
     // the call's first words, not once its last one is written: else a
     // search shows a second late, and a file's text reads as thinking until
@@ -2913,16 +2937,17 @@
       if (pictures) lines.unshift(...picturesOf(pictures));
       if (update) lines.unshift({ id: 'live-update', kind: 'progress', text: update });
       if (running && !saving && !held) {
-        let thought = '';
+        let thought = '', grows = false;
         if (!step && !aside && !reconnecting) {
           for (let index = events.length - 1; index >= 0 && !thought; index -= 1) {
             const item = events[index];
             if (item.kind === 'tool' || isMessage(item) || item.kind === 'hold' || item.id?.endsWith('/note')) break;
-            if ((isProgress.has(item) && !isMessage(item)) || isReasoning.has(item)) thought = thoughtOf(item);
+            if ((isProgress.has(item) && !isMessage(item)) || isReasoning.has(item) || item.growing) thought = thoughtOf(item);
+            grows = Boolean(item.growing && !item.text);
           }
         }
-        lines.push({ id: 'calm-status', kind: 'step', current: true, fade: true,
-          text: pace(view, 'calm-status', thought || heading, thought ? THOUGHT_DWELL_MS : STATUS_DWELL_MS) });
+        lines.push({ id: 'calm-status', kind: 'step', current: true, fade: true, grows,
+          text: pace(view, 'calm-status', thought || heading, thought ? THOUGHT_DWELL_MS : WAITS.has(heading) ? WAIT_DWELL_MS : STATUS_DWELL_MS) });
         if (aside && !update) lines.push(aside);
       }
     }
@@ -3044,6 +3069,8 @@
         p.classList.toggle('agent-progress-note', note);
         p.classList.toggle('agent-progress-step', item.kind === 'step');
         p.classList.toggle('agent-current-status', Boolean(item.current));
+        // Read out once the sentence is whole, not with every word.
+        if (item.current && p.hasAttribute('aria-busy') !== Boolean(item.grows)) { if (item.grows) p.setAttribute('aria-busy', 'true'); else p.removeAttribute('aria-busy'); }
         if (item.current) { if (p.getAttribute('role') !== 'status') p.setAttribute('role', 'status'); }
         else if (p.hasAttribute('role')) p.removeAttribute('role');
         if (item.status && p.dataset.status !== item.status) p.dataset.status = item.status;

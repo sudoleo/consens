@@ -2935,6 +2935,8 @@ Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTUR
   Unter der Antwort erscheint es nur, wenn sie selbst keines im Text hat.
 - **Nebeneinander.** Mehrere auf einer Zeile haben eine Höhe und sind ganz zu sehen, nie beschnitten
   (`agent-workspace.js markRow`); wo sie zu klein würden, bricht die Zeile um. Für Fotos aus dem Web bleibt die Collage.
+- **Darauf antworten.** „Zum Chat hinzufügen“ in der großen Ansicht und unter dem Zeiger legt das Bild in die nächste
+  Nachricht (`attachments.js addPicture`), wo es als gewöhnlicher Anhang mitgeht.
 - **Aufnahmen des Browsers** macht `page.mjs sharp` für den Menschen doppelt so fein wie für die KI.
 - **In einem anderen Chat** ([mitgenommen](#ein-gespräch-wechselt-die-seite)) behält die Datei ihre ID, also findet der
   Name im Text sie auch dort. Teilen und Exportieren lassen Bilder weg.
@@ -3159,12 +3161,15 @@ steht, bleibt Wort für Wort. Der Strom hat `accepted` und `final {turn_id, cont
 ### Was gerade geschieht
 
 Bis eine Datei von einigen hundert Zeilen geschrieben ist, vergeht eine Minute, und die
-Anbieterprogramme melden den Schritt erst danach. Bis dahin kommen drei Zeichen, nur für den, der
+Anbieterprogramme melden den Schritt erst danach. Bis dahin kommen vier Zeichen, nur für den, der
 zusieht (nicht im gespeicherten Turn):
 
 - `{kind: "status", id: "…/thinks", status: "working", thinking: true}`: Das Modell denkt. Claude Code
   schreibt seine Gedanken nur mit `--thinking-display summarized` mit; Codex fasst sie nicht
   bei jeder Antwort zusammen.
+- `{kind: "progress", id: "…/thinking", text: "", growing}`: Der erste Satz eines Gedankens, so weit
+  er steht, in ganzen Wörtern. Die Zeile zeigt ihn sofort und lässt ihn an Ort und Stelle wachsen;
+  steht ein ganzer Satz (`text`), gilt nur noch der. Eine Nachricht mittendrin räumt die Zeile gleich.
 - `{kind: "status", id: "…/drafting-<n>", status: "working", tool, path?, lines?}`: Es schreibt an
   diesem Schritt (`connect/drafting.mjs`), höchstens alle 0,9 s, nie mit dem Text. Claude Code
   schickt die Stücke eines Aufrufs mit, Codex 0.179.0 schreibt sie nur in sein Protokoll

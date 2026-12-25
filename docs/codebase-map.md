@@ -4489,7 +4489,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `tests/e2e/test_agent_inline_pictures_frontend.py` (Strg+Rad, CDP-Pinch,
   Doppeltipp, Wischen).
 - **`attachment-viewer.js`** (`App.attachmentViewer.open/close`) — die Vorschau
-  einer Datei; nachgeladen, geöffnet über `attachments.js`.
+  einer Datei; nachgeladen, geöffnet über `attachments.js`. „Add to chat“
+  (`addToChat`) legt das gezeigte Bild in die nächste Nachricht
+  (`App.attachments.addPicture`, dasselbe am Bild in der Antwort); was die Modelle
+  nicht lesen (SVG, GIF), geht als PNG der Ansicht. Nur, wo ein Eingabefeld
+  steht (`takesPictures`), und nie für ein Bild, das schon darin liegt.
 - **`attachments.js`** — Attachment-UI/Payload (ab Plus), inklusive Bild-Paste im
   Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und

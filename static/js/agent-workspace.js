@@ -48,6 +48,7 @@
   const ICONS = {
     document: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6',
     download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+    chat: 'M18.5 4h-13A2.5 2.5 0 0 0 3 6.5v8A2.5 2.5 0 0 0 5.5 17H7v3.5l4.5-3.5h7a2.5 2.5 0 0 0 2.5-2.5v-8A2.5 2.5 0 0 0 18.5 4zM12 7.5v6M9 10.5h6',
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     warning: 'M12 4 2.5 20h19zM12 10v4M12 17h.01',
     mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
@@ -807,6 +808,16 @@
     await App.connectMention?.picture(chatId);
     App.quote?.focusComposer?.();
   }
+  // Any picture of the chat as part of the next message: "this one, but …".
+  function toChat(chatId, file) {
+    const control = node('button', 'agent-files-icon-btn'); control.type = 'button';
+    control.title = 'Add to chat';
+    control.setAttribute('aria-label', 'Add to chat');
+    control.append(icon('chat'));
+    control.addEventListener('click', () => App.attachments?.addPicture?.({ name: file.name, mime: file.mime, size: file.size, from: file.id },
+      () => madeFile(chatId, file)));
+    return control;
+  }
   async function madeFile(chatId, file) {
     const blob = await (await request(`/agent/chats/${chatId}/files/${file.id}`)).blob();
     return new File([blob], file.name, { type: file.mime });
@@ -987,6 +998,7 @@
       change.addEventListener('click', act(changeMade));
       caption.append(change);
     }
+    if (!made && /^image\/(png|jpeg|webp)$/.test(file.mime)) tools.append(toChat(chatId, file));
     tools.append(downloadChip(chatId, file, '', false));
     const more = [...(made && sharesFiles(file) ? [{ label: 'Share…', run: act(shareMade) }] : []),
       ...(own ? [{ label: 'Remove…', danger: true, run: () => askToRemove(key) }] : [])];
