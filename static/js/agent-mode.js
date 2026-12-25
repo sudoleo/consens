@@ -351,8 +351,6 @@
     bar.hidden = !summary;
     document.getElementById("composerModeDescription").textContent = window.App.runMode.copy(mode).description;
     const chosen = window.App.modelPrefs.filter(pref => document.getElementById(pref.checkId)?.checked);
-    const comparisonCount = document.querySelector("#agentComparisonMenuOption .attach-menu-value");
-    if (comparisonCount) comparisonCount.textContent = String(chosen.length);
     const icons = document.getElementById("composerModelIcons");
     // On the user's own plan nobody checks by themselves: the marks beside the
     // greeting are then the plan's own (renderReviewers).
@@ -441,6 +439,12 @@
     // Several plans asked at once: who checks depends on the answer that is taken.
     const plans = new Set((window.App.connectSeveral?.chosen?.() || []).map(one => one.plan));
     const checker = alone && plans.size < 2 ? window.App.planChecker?.view?.() : null;
+    const entry = document.getElementById("agentComparisonMenuOption");
+    if (entry) {
+      entry.hidden = !reviewing || (alone && !checker);
+      const value = entry.querySelector(".attach-menu-value"), said = checker ? checker.value : String(count);
+      if (value && value.textContent !== said) value.textContent = said;
+    }
     // Where the words do not fit, their short form ("3 AIs"), the same in the
     // chat and on the start screen: the marks never stand without a word on a
     // phone. An attribute is not translated by i18n.js.
@@ -767,8 +771,10 @@
   });
   document.getElementById("agentComparisonMenuOption")?.addEventListener("click", function (event) {
     event.stopPropagation();
-    if (isBeta()) window.App.openModelPicker?.(document.getElementById("consensusModelDropdown"),
-      { trigger: document.getElementById("attachTrigger") });
+    if (!isBeta()) return;
+    const trigger = document.getElementById("attachTrigger");
+    if (window.App.planChecker?.view?.()) window.App.openModelPicker?.(document.getElementById("agentModelDropdown"), { level: "checker", trigger });
+    else window.App.openModelPicker?.(document.getElementById("consensusModelDropdown"), { trigger });
   });
   let composerIsHero = document.body.classList.contains("is-hero");
   new MutationObserver(function () {

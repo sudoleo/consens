@@ -83,6 +83,17 @@ it("finds chats and commands by the starts of their words, without accents", () 
   expect(names(ctx)).toEqual([]);
 });
 
+it("lists the newest chats first, wherever they are kept", () => {
+  const ctx = boot();
+  const at = day => `2026-12-${day}T10:00:00Z`;
+  ctx.window.bookmarksData = [{ id: "b1", title: "Trip to Rome", timestamp: at(20) }, { id: "b2", title: "Trip to Oslo", timestamp: at(10) },
+    { id: "pc_mac_1", title: "Trip on the Mac", timestamp: at(15) }];
+  ctx.press("k", { metaKey: true });
+  expect(names(ctx).slice(0, 3)).toEqual(["Trip to Rome", "Trip on the Mac", "Trip to Oslo"]);
+  ctx.type("trip");
+  expect(names(ctx).slice(0, 3)).toEqual(["Trip to Rome", "Trip on the Mac", "Trip to Oslo"]);
+});
+
 it("keeps the marked row when the words of the chats arrive under it", async () => {
   const hit = { bookmark_id: "b3", turn_id: "t", place: "answer", before: "a ", match: "bicycle", after: " ride" };
   const ctx = boot({ answer: path => path === "/bookmarks/search" ? { results: [hit] } : {} });

@@ -548,6 +548,22 @@ def test_the_way_out_stands_below_the_empty_field(browser, phase4_server, view):
         context.close()
 
 
+def test_the_options_of_a_plan_chat_name_its_own_reviewer(browser, phase4_server):
+    """On a phone the reviewers stand in the (+) menu: those of the plan, not the lineup of consens' own models."""
+    row = CHATS[0]["id"]
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS, turns={row: [turn(1, "Frage", "Antwort", "claude")]}), PHONE, handheld=True)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
+        expect(page.locator("body")).to_have_class(re.compile("asks-own-plan"))
+        page.locator("#attachTrigger").click()
+        entry = page.locator("#agentComparisonMenuOption")
+        expect(entry).to_have_text(re.compile(r"Prüfer\s*Aus"))
+        entry.click()
+        expect(page.locator(MENU)).to_contain_text("Am besten prüft eine andere KI als die, die antwortet.")
+    finally:
+        context.close()
+
+
 def test_the_pick_stays_while_the_computer_is_away(browser, phase4_server):
     computer = Computer(device())
     context, page = open_app(browser, phase4_server, computer)
