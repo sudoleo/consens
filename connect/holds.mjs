@@ -16,6 +16,11 @@ const REMEMBERED = 200;
 /** Below what both provider programs were measured to hold a question open (docs/connect.md). */
 export const HOLD_SECONDS = 2400;
 
+/** Stands in `refused` for everything a project loads: whoever says no is not asked for its next address. */
+const LOADS = "loads";
+/** A site with and without "www." is one to the person who allowed it. */
+const sameSite = (one, other) => one.replace(/^www\./, "") === other.replace(/^www\./, "");
+
 const cut = (value, limit) => {
   const text = typeof value === "string" ? value : "";
   return text.length > limit ? `${text.slice(0, limit - 1).toWellFormed()}…` : text;
@@ -25,10 +30,12 @@ export class Holds {
   /**
    * `show(hold, event)` puts it before the person, `remembered` is what this
    * chat was allowed for good and `remember` writes that down. `signed`: an
-   * answer to the AI's own question needs a signature as well.
+   * answer to the AI's own question needs a signature as well. `free` says
+   * whether the person switched on Full auto for this chat, `offers` whether
+   * they could do so from here.
    */
-  constructor({ show, remembered = () => ({}), remember = () => {}, signed = false, seconds = HOLD_SECONDS, onChange = () => {} }) {
-    Object.assign(this, { show, remembered, remember, signed, seconds, onChange });
+  constructor({ show, remembered = () => ({}), remember = () => {}, free = () => false, offers = () => false, signed = false, seconds = HOLD_SECONDS, onChange = () => {} }) {
+    Object.assign(this, { show, remembered, remember, free, offers, signed, seconds, onChange });
     this.queue = [];
     this.open = null;
     this.refused = new Set();
@@ -37,7 +44,7 @@ export class Holds {
 
   /**
    * `{command, why, folder, outside, stays}`, `{host}` that a command wants to reach,
-   * `{host, page: true}` the AI wants to read from, with `loads` one its own page loads from,
+   * `{host, page: true}` the AI wants to read from, with `loads` one a project of the chat loads from,
    * `{question, options, multiple}`, or `{halt, seconds}` of a reviewer. `stays`: the command
    * goes on after the answer, so each start of it needs a yes of its own.
    * Resolves to `{action, text?, picked?}`, where only "continue" is a yes.
@@ -55,13 +62,25 @@ export class Holds {
     });
   }
 
-  /** What was decided for this chat or this answer already. A command is known only letter by letter. */
-  known({ command, folder = "", host, page, stays }) {
+  /**
+   * What was decided for this chat or this answer already. A command is known
+   * only letter by letter. Asked anew each time, so that Full auto ends with the
+   * switch. A question of the AI and a reviewer's halt are never decided by it.
+   */
+  known({ command, folder = "", host, page, loads, stays }) {
+    if ((command !== undefined || host !== undefined) && this.free()) return "continue";
     if (stays) return "";
-    const { commands = [], hosts = [], pages = [] } = this.remembered();
+    const { commands = [], hosts = [], pages = [], loads: all = false } = this.remembered();
     if (command !== undefined) return commands.some((entry) => entry.command === command && entry.folder === folder) ? "continue" : "";
-    if (host !== undefined) return (page ? pages : hosts).includes(host) ? "continue" : this.refused.has(host) ? "deny" : "";
-    return "";
+    if (host === undefined) return "";
+    if (loads && all) return "continue";
+    if (page ? pages.some((other) => sameSite(other, host)) : hosts.includes(host)) return "continue";
+    return this.refused.has(loads ? LOADS : host) ? "deny" : "";
+  }
+
+  /** Full auto was switched on: what waits for a yes has it. */
+  settle() {
+    if (this.open && this.known(this.open.request) === "continue") this.drop(this.open, "continue");
   }
 
   next() {
@@ -82,7 +101,7 @@ export class Holds {
       entry.hold = {
         id: randomBytes(6).toString("hex"), at: new Date().toISOString(), timeout_seconds: seconds, kind: asks ? "ask" : "access", proof: asks || halt ? this.signed : true,
         ...(halt || (asks ? { ask: "choice", request: cut(question, TEXT), choices: options.map(({ label }) => cut(label, 200)), options: options.map(({ label, description }) => ({ label: cut(label, 200), description: cut(description, 1000) })), multiple: multiple === true }
-          : { access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}), ...(stays ? { stays } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}), ...(loads ? { loads } : {}) } })),
+          : { ...(this.offers() ? { auto: true } : {}), access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}), ...(stays ? { stays } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}), ...(loads ? { loads, whole: true } : {}) } })),
       };
       entry.timer = setTimeout(() => this.drop(entry, "timeout"), seconds * 1000);
       entry.timer.unref();
@@ -115,16 +134,18 @@ export class Holds {
     } else if (action === "steer") {
       if (!words) return "invalid";
     } else if (action !== "deny" && !(entry.request.halt && action === "continue") && !(kind === "access" && (action === "continue" || (action === "always" && (access.kind === "command" || access.page))))) return "invalid";
-    const { command, folder = "", host, page, stays } = entry.request;
+    const { command, folder = "", host, page, loads, stays } = entry.request;
     // A window from before still offers it. This one time is what it can mean here.
     if (action === "always" && stays) action = "continue";
     if (action === "always" && command !== undefined) this.remember({ commands: [...this.remembered().commands || [], { command, folder }].slice(-REMEMBERED) });
-    if (["continue", "always"].includes(action) && host !== undefined) {
+    // "always" is for whatever the project loads (`whole`); a page that does not know that yet sends "continue" and means this address.
+    if (loads && action === "always") this.remember({ loads: true });
+    else if (["continue", "always"].includes(action) && host !== undefined) {
       const list = page ? "pages" : "hosts";
       this.remember({ [list]: [...this.remembered()[list] || [], host].slice(-REMEMBERED) });
     }
     // The programs try an address again and again. One no is enough for this answer.
-    if (["deny", "steer"].includes(action) && host !== undefined) this.refused.add(host);
+    if (["deny", "steer"].includes(action) && host !== undefined) this.refused.add(loads ? LOADS : host);
     this.drop(entry, action, { ...(words ? { text: words } : {}), ...(picked ? { picked } : {}) });
     return "";
   }

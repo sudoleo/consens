@@ -146,11 +146,12 @@ export class Api {
       ["DELETE", "/access/tools/(?<tool>[0-9a-f]{12})", this.removeTool],
       ["POST", "/access/tools/(?<tool>[0-9a-f]{12})/login", this.logInTool],
       ["PATCH", `/chats/${chat}/access`, this.lower],
+      ["PATCH", `/chats/${chat}/auto`, this.auto],
       ["POST", `/agent/chats/${chat}/requests/${part}/hold`, this.decide],
       ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines],
     ].map(([method, path, handler]) => ({ method, path: new RegExp(`^${path}$`), pattern: path, handler }));
     /** A helper's chat is read and stopped like any other, and the person can write to it while it works. The rest is up to the chat it belongs to. */
-    this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.branch, this.shownSide, this.openSide, this.shorten]);
+    this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.auto, this.branch, this.shownSide, this.openSide, this.shorten]);
     /** What is left to do with a chat whose own file is damaged. */
     this.kept = new Set([this.conversation, this.remove, this.files, this.download]);
     /** A chat on the side (beside.mjs) can do this and nothing else. */
@@ -441,14 +442,18 @@ export class Api {
     if (apart && !place.path) return refuse(422, "invalid_request");
     const crowded = apart && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
+    // A page that was open for long says what was so back then. In a chat that has begun it switches nothing on, only keeps it over another folder or level.
+    const { turn_count: begun, fresh } = this.store.get(id);
+    const auto = !right && !side && body.project?.auto === true && (!begun || Boolean(fresh) || this.runs.auto(id));
+    if (auto) this.allSigned(id);
     // Taken back while this one asked.
     if (right && !right.still()) return refuse(409, "cancelled", "", { recoverable: false });
-    const { device, signed, key = device } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
+    const { device, signed, key = device } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: auto || keyed(this.store.get(id)) });
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
       request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, agreed: right?.agreed,
-      apart, guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
+      apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
@@ -897,13 +902,38 @@ export class Api {
     return json(200, { project: publicProject(this.store.get(id)) });
   }
 
+  /**
+   * Full auto of a chat (runs.mjs `auto`). On, it is a yes to all that is still
+   * to come, so an approved browser says it, as with more access. Off, it takes
+   * something away and needs no proof.
+   */
+  auto(asked, id) {
+    const { on } = asked.json;
+    if (typeof on !== "boolean") return refuse(422, "invalid_request");
+    let device = "";
+    if (on) {
+      const { id: folder, access } = publicProject(this.store.get(id));
+      this.access.place(this.store.get(id), { id: folder, access });
+      this.allSigned(id);
+      device = this.access.admit(asked, { access, folder, always: true });
+    }
+    this.runs.setAuto(id, on, device);
+    return json(200, { project: publicProject(this.store.get(id)) });
+  }
+
+  /** The AI reads all that was said before, and somebody without a key may have said it. */
+  allSigned(id) {
+    const chat = this.store.get(id);
+    if (chat.turn_count && !chat.signed) throw new Refusal(409, "chat_unsigned", { project: publicProject(chat) });
+  }
+
   decide(asked, id, request) {
     const { json: body } = asked;
     if (!REQUEST.test(request) || typeof body.id !== "string" || !ACTIONS.includes(body.action)) return refuse(422, "invalid_request");
     const hold = this.runs.running.get(id)?.holds?.hold;
     // A yes is for what stood on the card, letter by letter. `shown` is missing only from pages that do not know it yet: it is signed with the rest.
     if (hold?.id === body.id && body.action !== "deny" && body.shown !== undefined && body.shown !== sumOf(JSON.stringify(hold))) return refuse(409, "hold_changed", "This is not the question that was shown.");
-    if (hold?.id === body.id && body.action !== "deny" && !this.access.enter(asked, { always: hold.proof }).signed) this.runs.unsigned(id);
+    if (hold?.id === body.id && body.action !== "deny" && !this.access.enter(asked, { always: hold.proof || keyed(this.runs.owner(id)) }).signed) this.runs.unsigned(id);
     const wrong = this.runs.decide(id, request, body.id, body);
     if (wrong === "gone") return refuse(409, "not_running", "This response is no longer running.");
     if (wrong === "over") return refuse(409, "hold_over", "This question is over.");

@@ -136,6 +136,7 @@ ROUTES = (
     Route("DELETE", "access/tools/{tool}"),
     Route("POST", "access/tools/{tool}/login", body="json"),
     Route("PATCH", "chats/{chat}/access", body="json"),
+    Route("PATCH", "chats/{chat}/auto", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/hold", body="json"),
     Route("GET", "chats/{chat}/turns/{turn}/changes/{index}"),
     Route("GET", "files/{chat}"),
