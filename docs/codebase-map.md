@@ -13609,6 +13609,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `engines.mjs` (`made(names)`): welche Ordner neben einem Projekt eine Spiel-Engine oder Bauwerkzeuge selbst füllen
   (`Library`, `Intermediate`, `DerivedData` …). Danach richten sich `changes.mjs`, `lookup.mjs`, `project.mjs` und
   `workspace.mjs`; eine neue Engine ist dort eine Zeile. Tests: `tests/connect/engines.test.mjs`.
+- `planned.mjs` (Aufgaben des eigenen Abos, [Vertrag](connect.md#über-das-eigene-abo-planen)): Eine Aufgabe ist eine
+  unveränderliche Fassung (`order`), ihr Termin steht in derselben Datei. Ob ein Lauf noch gilt, sagt allein
+  `overtaken`; `runs.mjs` `strayed` fragt es direkt vor dem Absenden, neben Konto und Ordner. `clock.mjs` hält die
+  Weckzeiten. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
 - `lookup.mjs` (`Lookup.find(folder, words)`): Namen für `@`
   ([Vertrag](connect.md#dateien-mit-)). `names` liest den Ordner in einem Thread ohne
   Ignoriertes, Schlüssel und Verknüpfungen, `best` ordnet. Es wirft nie: zu langsam oder

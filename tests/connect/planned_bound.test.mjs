@@ -99,7 +99,7 @@ test("while nobody can say who is signed in it waits, and then asks for a new ye
   const { json: { task } } = await plan();
   person.id = null;
   go(MORNING);
-  await until(() => app.clock.get(`plan-wait:${task.id}`));
+  await until(() => app.planned.tasks.get(task.id).waits?.code === "account_unsure");
   assert.equal((await only()).enabled, true);
   go(MORNING + 2 * HOUR + 60_000);
   const off = await until(async () => { const found = await only(); return !found.enabled && found; });

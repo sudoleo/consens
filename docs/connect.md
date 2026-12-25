@@ -858,9 +858,11 @@ Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached 
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
 too_large | disk_full | folder_gone | review_unreadable | hold_timeout |
-account_changed`, bei einem Helfer von consens auch
+account_changed | task_changed | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed`. `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
-anderes Konto angemeldet, gesendet wurde nichts. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
+anderes Konto angemeldet, gesendet wurde nichts. Ebenso nur bei einer
+[geplanten Aufgabe](#über-das-eigene-abo-planen) `task_changed` (geändert, bevor der Lauf begann) und `too_late`
+(seine Zeit ist vorbei). `folder_gone`: Der Ordner war bei der Frage noch gut, beim
 Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
@@ -1002,6 +1004,21 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
   mehr, als der Computer erlaubt. Fällt ein Recht weg (Zugriff, Ordner, Browser, Verbindung) oder
   wird ihr Chat gelöscht, schaltet sie sich sofort ab und nennt den Grund (`off`). Erst ein neuer
   unterschriebener Klick schaltet sie wieder ein.
+- **Eine Aufgabe ist eine Fassung.** Auftrag, Zeiten, Modell, Ordner und Konto stehen als `order` mit
+  einer Nummer zusammen und werden nie geändert, nur durch die nächste Fassung ersetzt, auch beim
+  Anhalten. Fassung und nächster Termin stehen in einer Datei und ändern sich gemeinsam; die Weckzeit
+  wird daraus abgeleitet und nirgends sonst gespeichert. Wo auch immer das Programm endet, hat eine
+  Aufgabe danach ihre Zeiten oder nicht, nie etwas dazwischen.
+- **Ob ein Lauf noch gilt,** sagt eine Stelle (`overtaken`): seine Fassung ist die jetzige, seine Zeit
+  höchstens zwei Stunden her und kein jüngerer Termin fällig. Gefragt wird, bevor er seinen Platz im
+  Chat bekommt, und direkt bevor der Auftrag hinausgeht, dort neben Konto und Ordner (`runs.mjs`
+  `strayed`). Sonst endet er mit `task_changed` oder als verpasst (`too_late`), und es geht nichts hinaus.
+- **Je Termin höchstens ein Lauf.** Er steht auf der Platte, bevor der Anbieter gefragt wird. Endet das
+  Programm danach, gilt er als begonnen und wird nicht wiederholt.
+- **Volle Platte.** Anlegen, Ändern und Beginnen gibt es nur, wenn es gespeichert ist. Anhalten und
+  Löschen gelten im laufenden Programm sofort. Lässt sich das nicht speichern, sagt die Antwort 500
+  `not_saved`, die Aufgabe steht mit `off: "not_saved"` in der Liste, und das Programm holt es nach.
+  Startet es vorher neu, ist die Aufgabe wieder da wie zuvor. Das steht dort auch.
 - **Konto und Ordner.** Mit dem Klick hält die Aufgabe fest, mit welchem Konto sie läuft und welcher
   Ordner gemeint ist (`connect/agreed.mjs`), auf dem Computer und nie in einer Antwort. Verglichen
   wird vor jedem Lauf, nach dem Warten in der Schlange und direkt bevor der Auftrag hinausgeht.
@@ -1011,6 +1028,9 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
   | Konto unklar | wartet bis zu zwei Stunden, dann aus mit `account_unsure` | „Fortsetzen“ |
   | Niemand angemeldet | der Lauf scheitert mit `signed_out`, die Aufgabe bleibt an | nach dem Anmelden von selbst, mit demselben Konto |
   | Anderer Ordner unter demselben Pfad | `folder_changed`, sofort aus | den Ordner neu wählen; auch für denselben schickt die Seite `project.again: true` |
+
+  Fällt es erst auf, wenn der Lauf schon im Chat steht, endet er dort mit `account_changed`,
+  `signed_out` oder `folder_gone`.
 
   Ist beim Prüfer ein anderes Konto angemeldet, läuft die Aufgabe ohne ihn (`unchecked`). Eine
   andere Änderung an einer laufenden Aufgabe ändert Konto und Ordner nicht mit.
@@ -1025,9 +1045,10 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
   die Antwort davor ein Lauf derselben Aufgabe, beginnt die Sitzung beim Anbieter frisch, und nur
   die letzten fünf Antworten gehen mit. So kostet eine tägliche Aufgabe nach Wochen nicht mehr
   als am ersten Tag.
-- **Zu spät.** Fehlt nur kurz die Verbindung, die Anmeldung oder ein freier Chat, versucht es das
+- **Zu spät.** Fehlt nur kurz die Verbindung, die Anmeldung, ein freier Chat oder Platz auf der Platte, versucht es das
   Programm alle 20 Sekunden wieder. Nach zwei Stunden gilt der Lauf als `missed` und wird nicht
-  nachgeholt. Schlief der Computer über mehrere Termine, läuft höchstens der letzte. Ein Lauf, der
+  nachgeholt; das gilt auch für einen, der in der Schlange steht. Wird der nächste Termin fällig, ist
+  der wartende verpasst. Schlief der Computer über mehrere Termine, läuft höchstens der letzte. Ein Lauf, der
   begonnen hat, wird nie von selbst wiederholt.
 - **Prüfer.** `check` ist derselbe Wunsch wie an einer Nachricht ([Prüfer](#prüfer)) und gehört der
   Aufgabe: Was der Nutzer später für seine Chats wählt, ändert ihn nicht. Aus einem Chat vorbereitet
@@ -1056,7 +1077,8 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
 - **Trennen und Konto löschen:** Mit der Verbindung endet das Recht, etwas zu beginnen. Nach einem
   neuen Verbinden stehen die Aufgaben ausgeschaltet da.
 
-Tests: `tests/connect/planned.test.mjs`, `tests/connect/planned_bound.test.mjs`, `tests/connect/planned_told.test.mjs`, `tests/connect/clock.test.mjs`,
+Tests: `tests/connect/planned.test.mjs`, `tests/connect/planned_bound.test.mjs`, `tests/connect/planned_races.test.mjs` (Ende
+an jeder Schreibstelle, Schlaf, volle Platte und Änderung gemischt), `tests/connect/planned_told.test.mjs`, `tests/connect/clock.test.mjs`,
 `tests/js/plan-tasks.test.mjs`, `tests/e2e/test_plan_tasks_frontend.py`.
 
 ## Mehrere Modelle zugleich
@@ -3014,7 +3036,8 @@ braucht, meldet eine Art mit `clock.on(kind, { ring, missed, turned })` und stel
 einmal: Vor dem Klingeln verschwindet sie aus der Datei, damit ein Absturz nichts doppelt
 startet. Was mehr als `grace` (sonst 2 Stunden) zu spät käme, wird als verpasst gemeldet, nicht
 nachgeholt. Was `clock.drop` zurücknimmt, klingelt ab da nicht mehr. Es gibt `false` zurück, solange die
-Platte das nicht annimmt, und schreibt es beim nächsten Blick auf die Uhr nach. `turned` sagt, dass die Uhr zurückgestellt wurde oder der Computer in einer anderen
+Platte das nicht annimmt, und schreibt es beim nächsten Blick auf die Uhr nach. Mit `kept: false` steht
+eine Weckzeit in keiner Datei: Wer sie stellt, leitet sie nach einem Neustart selbst wieder ab. `turned` sagt, dass die Uhr zurückgestellt wurde oder der Computer in einer anderen
 Zeitzone steht. Danach rechnet jeder seine Zeiten neu.
 
 **Ein Programm je Installation.** Der Socket ist die Sperre. Wer dort eine Verbindung

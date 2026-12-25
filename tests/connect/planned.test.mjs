@@ -265,16 +265,23 @@ test("after a restart a run that was cut off is told, and its time is not made u
   assert.equal(found.next, new Date(MORNING + 24 * HOUR).toISOString());
 });
 
-test("a program that died right at the time says so and does not run it a second time", async (t) => {
-  const { app, plan, time, only } = await planner(t);
-  const { json: { task } } = await plan();
-  // As the clock leaves it: the alarm is gone before anybody hears of it.
-  app.clock.alarms.delete(`plan:${task.id}`);
-  time.now = MORNING + 60_000;
-  app.planned.recover();
-  const found = await only();
-  assert.deepEqual([found.runs[0].state, found.runs[0].code], ["missed", "interrupted"]);
-  assert.equal(found.next, new Date(MORNING + 24 * HOUR).toISOString());
+test("a program that ended before anything was asked begins the run after its restart, one that ended after that does not", async (t) => {
+  for (const asked of [false, true]) {
+    const server = await FakeServer.open(t);
+    const { app, plan, go, only, home, user, time } = await planner(t, { server });
+    await plan();
+    if (asked) app.runs.start = () => {};
+    else app.planned.online = () => false;
+    go(MORNING);
+    await until(async () => (asked ? (await only()).runs.length : app.planned.tasks.values().next().value.waits?.code));
+    await app.stop();
+    const next = await computer(t, { server, home, userHome: user, start: false, hosts: { planned: { now: () => time.now, again: 0 } } });
+    next.app.clock.now = () => time.now;
+    await next.app.start();
+    const [run] = await until(() => { const [{ runs }] = next.app.planned.list().tasks; return runs[0] && runs[0].state !== "running" && runs; });
+    assert.deepEqual([run.state, run.code, next.drivers.claude.log.length], asked ? ["missed", "interrupted", 0] : ["done", undefined, 1]);
+    assert.equal(next.app.planned.list().tasks[0].next, new Date(MORNING + 24 * HOUR).toISOString());
+  }
 });
 
 // Rights ----------------------------------------------------------------------

@@ -1446,6 +1446,9 @@ Server.
 - [ ] Aufgabe für das eigene Abo, danach am Computer bei Claude oder ChatGPT mit einem anderen
       Konto anmelden: Sie läuft nicht, „Geplant“ nennt den Grund, „Fortsetzen“ gilt für das neue.
       Ihren Ordner durch einen gleichnamigen ersetzen: Sie läuft erst nach neuer Auswahl.
+- [ ] Aufgabe für das eigene Abo, deren Zeit gerade da ist, während im Chat noch eine Antwort läuft:
+      Auftrag ändern, dann die Antwort enden lassen. Es läuft nur der neue Auftrag. Dasselbe mit „Anhalten“:
+      Es läuft nichts.
 - [ ] Watch in einem Chat mit 500 Nachrichten: Ihr nächster Lauf steht in einem
       neuen Chat „Titel (2)“ mit dem letzten Ergebnis darüber. Am Ende des alten
       Chats führt ein Link zum neuen, am Anfang des neuen einer zurück.

@@ -6,6 +6,9 @@
  *   clock.set({ id, kind, at, grace, data })     at and grace in ms; the same id replaces
  *   clock.drop(id)    clock.get(id)    clock.of(kind)
  *
+ * With `kept: false` it is in no file: for whoever keeps the time itself and
+ * sets the alarm anew after a restart (planned.mjs).
+ *
  * An alarm rings once or is missed once, never both: it leaves the file before
  * anybody hears of it, so a program that dies meanwhile does not do its work
  * twice. What is more than `grace` late, because the computer slept or was off,
@@ -48,12 +51,13 @@ export class Clock {
   }
 
   /** Throws when it cannot be written down: an alarm a restart forgets is none. */
-  set({ id, kind, at, grace = GRACE, data = null }) {
+  set({ id, kind, at, grace = GRACE, data = null, kept = true }) {
     if (!named(id) || !kind || !Number.isFinite(at) || !Number.isFinite(grace) || grace < 0) throw Object.assign(new Error("alarm"), { code: "bad_alarm" });
     const before = this.alarms.get(id);
-    this.alarms.set(id, { id, kind, at, grace, data });
+    this.alarms.set(id, { id, kind, at, grace, data, ...(kept ? {} : { kept }) });
     try {
-      this.save(writeJson);
+      // The one before may be in the file.
+      if (kept || (before && before.kept !== false)) this.save(writeJson);
     } catch (error) {
       if (before) this.alarms.set(id, before);
       else this.alarms.delete(id);
@@ -64,7 +68,8 @@ export class Clock {
 
   /** Returns whether everything dropped so far is written down. What is not would be back after a restart. */
   drop(id) {
-    if (this.alarms.delete(id)) this.owed = true;
+    const alarm = this.alarms.get(id);
+    if (this.alarms.delete(id) && alarm.kept !== false) this.owed = true;
     this.settle();
     this.plan();
     return !this.owed;
@@ -88,7 +93,7 @@ export class Clock {
   }
 
   save(write) {
-    write(this.file, { zone: this.seen?.zone || this.known, alarms: [...this.alarms.values()] });
+    write(this.file, { zone: this.seen?.zone || this.known, alarms: [...this.alarms.values()].filter(({ kept }) => kept !== false) });
     this.owed = false;
   }
 
@@ -132,7 +137,7 @@ export class Clock {
       if (this.alarms.get(id) !== alarm || (!heard && late < UNKNOWN_FOR)) continue;
       this.alarms.delete(id);
       try {
-        this.save(forgetIn);
+        if (alarm.kept !== false) this.save(forgetIn);
       } catch (error) {
         // Still in the file, it would ring again after a restart. So it waits, and is missed if this lasts.
         this.alarms.set(id, alarm);
