@@ -297,7 +297,7 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.close()
 
 
-@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "installs"])
+@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "installs", "git"])
 def test_the_list_says_what_a_program_can_do_by_its_number(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={name: 1})
@@ -991,6 +991,8 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/undo", {"back": True, "paths": ["a.txt"]}),
     ("POST", f"agent/chats/{CHAT}/copy/take", {"paths": ["a.txt"]}), ("POST", f"agent/chats/{CHAT}/copy/back", {"take": FILE}),
     ("POST", f"agent/chats/{CHAT}/copy/drop", {"sure": True}),
+    ("POST", f"agent/chats/{CHAT}/git", {"proof": {}}), ("POST", f"agent/chats/{CHAT}/git/lines", {"repository": "", "path": "a.js"}),
+    ("POST", f"agent/chats/{CHAT}/git/pull", {"repository": ""}), ("POST", f"agent/chats/{CHAT}/file", {"path": "src/a.js:12"}),
     ("POST", f"agent/chats/{CHAT}/find", {"words": "app"}), ("POST", "access/folders/0123456789ab/find", {"words": "", "proof": {}}),
     ("POST", "access/folders/0123456789ab/icon", {"proof": {}}),
     ("GET", "planned", None), ("POST", "planned", {"id": CHAT, "text": "x", "proof": {}}), ("PATCH", f"planned/{CHAT}", {"enabled": False}),
@@ -1027,6 +1029,7 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
     ("GET", f"agent/chats/{CHAT}/turns/{FILE}/review"), ("POST", f"agent/chats/{CHAT}/turns/r1/review"),
     ("GET", f"planned/{CHAT}"), ("POST", "planned/x/run"), ("PUT", "planned"),
     ("PUT", "access"), ("POST", "access"), ("GET", "access?key=x"), ("POST", "access/grant"), ("POST", "access/folders"),
+    ("GET", f"agent/chats/{CHAT}/git"), ("POST", f"agent/chats/{CHAT}/git/push"), ("GET", f"agent/chats/{CHAT}/file"),
     ("GET", f"agent/chats/{CHAT}/find"), ("GET", "access/folders/0123456789ab/find"), ("POST", "access/folders/x/find"), ("GET", "access/folders/0123456789ab/icon"), ("POST", "access/folders/x/icon"),
     ("GET", "access/folders/0123456789ab"), ("POST", f"access/devices/{CHAT}"), ("DELETE", "access/folders/..%2f"),
     ("GET", "access/tools"), ("POST", "access/tools/0123456789ab"), ("PUT", "access/tools/0123456789ab"), ("DELETE", "access/tools"), ("DELETE", "access/tools/docs"),

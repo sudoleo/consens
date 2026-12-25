@@ -220,6 +220,8 @@ class Line:
         self.guides = 0
         # Whether it can put Claude Code there when somebody asks for it.
         self.installs = 0
+        # Whether it can tell how a project stands in Git.
+        self.git = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

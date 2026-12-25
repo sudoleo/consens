@@ -7,9 +7,9 @@ import { system } from "./process.mjs";
 
 const HEAD_BYTES = 4096;
 /** Only what Git itself takes for a name: anything else in that file could be a path of the person's. */
-const BRANCH = /^ref: refs\/heads\/((?!\/)(?:(?!\/\/|\.\.|@\{)[^\u0000-\u0020\u007f~^:?*[\\]){1,200})(?<!\/)\s*$/;
+export const BRANCH = /^ref: refs\/heads\/((?!\/)(?:(?!\/\/|\.\.|@\{)[^\u0000-\u0020\u007f~^:?*[\\]){1,200})(?<!\/)\s*$/;
 
-function start(file) {
+export function start(file) {
   const handle = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
   try {
     if (!fs.fstatSync(handle).isFile()) return "";
@@ -21,23 +21,36 @@ function start(file) {
 }
 
 /**
- * The branch `folder` or one above it is on, up to the person's home, "" for
- * none. Read, not asked of Git: a repository can name programs that Git would
- * run for it.
+ * Where Git keeps the state of `folder` or of one above it, up to the person's
+ * home: `{ root, git }`, or null for none. Read, not asked of Git: a repository
+ * can name programs that Git would run for it.
  */
-export function branchOf(folder, home = "") {
+export function gitOf(folder, home = "") {
   for (let place = folder; place !== home && path.dirname(place) !== place; place = path.dirname(place)) {
     const git = path.join(place, ".git");
     try {
       const kind = fs.statSync(git);
       // A worktree or a submodule keeps its state elsewhere and says where.
-      const state = kind.isDirectory() ? git : path.resolve(place, /^gitdir: ([^\u0000-\u001f]+)\s*$/.exec(start(git))?.[1] || "?");
-      return BRANCH.exec(start(path.join(state, "HEAD")))?.[1] || "";
+      return { root: place, git: kind.isDirectory() ? git : path.resolve(place, /^gitdir: ([^\u0000-\u001f]+)\s*$/.exec(start(git))?.[1] || "?") };
     } catch (error) {
-      if (!["ENOENT", "ENOTDIR"].includes(error.code)) return "";
+      if (!["ENOENT", "ENOTDIR"].includes(error.code)) return null;
     }
   }
-  return "";
+  return null;
+}
+
+/** The branch named in a repository's HEAD, "" for a commit without one. */
+export function headOf(git) {
+  try {
+    return BRANCH.exec(start(path.join(git, "HEAD")))?.[1] || "";
+  } catch {
+    return "";
+  }
+}
+
+export function branchOf(folder, home = "") {
+  const found = gitOf(folder, home);
+  return found ? headOf(found.git) : "";
 }
 
 /** Shows a folder in Finder, Explorer or what the desktop has. Named as the program to open it with, Finder never starts a folder that is an app. */

@@ -168,11 +168,12 @@ export function readMarks(text, known = () => false) {
     const entry = known(item.entry) ? item.entry : 0;
     if (!(quote || entry) || !note || !kind) continue;
     const source = keptSource(item.source);
+    const code = entry && typeof item.code === "string" ? line(item.code.split("\n").find((one) => one.trim()), QUOTE_CHARS) : "";
     if (kind === "wrong" && !source) kind = "doubtful";
     const key = JSON.stringify([quote, entry, kind, note, source]);
     if (seen.has(key)) continue;
     seen.add(key);
-    marks.push({ ...(quote ? { quote } : {}), ...(entry ? { entry } : {}), kind, note, ...(source ? { source } : {}) });
+    marks.push({ ...(quote ? { quote } : {}), ...(entry ? { entry } : {}), ...(code ? { code } : {}), kind, note, ...(source ? { source } : {}) });
     if (marks.length === MAX_MARKS) break;
   }
   return marks;
@@ -512,7 +513,7 @@ export function placeMarks(answer, model, marks, work = null) {
     const hits = spans.flatMap(([from, to], index) => places.filter((place) => from < place[1] && place[0] < to).map((place) => ({ index, from, to, place })));
     const item = { model, kind: mark.kind, note: mark.note, ...(mark.source ? { source: mark.source } : {}), ...(mark.entry ? { entry: mark.entry } : {}), mark: at + 1 };
     if (!hits.length || hits.length > MAX_MARK_SENTENCES) {
-      if (mark.entry) process.push({ ...item, ...(mark.quote ? { quote: withoutSecrets(mark.quote) } : {}), ...work(mark.entry) });
+      if (mark.entry) process.push({ ...item, ...(mark.quote ? { quote: withoutSecrets(mark.quote) } : {}), ...work(mark.entry, mark.code) });
       else unplaced.push({ ...item, quote: withoutSecrets(mark.quote) });
       return;
     }

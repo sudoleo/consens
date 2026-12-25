@@ -1,0 +1,126 @@
+/**
+ * How the project of a chat stands in Git (static/js/connect-git.js,
+ * docs/connect.md "Stand des Projekts"): what the computer says is only shown,
+ * and everything to be done goes to the chat's AI as a message.
+ */
+
+import { describe, expect, it, vi } from "vitest";
+
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const MAC = "a".repeat(16), CHAT = `pc_${MAC}_${"1".repeat(32)}`;
+const FILE = { path: "src/price.js", kind: "changed", added: 3, removed: 2, lines: true, open: true };
+const MARK = { kind: "wrong", note: "Austria pays 20 percent.", model: "Claude", file: "src/price.js", line: 2, code: "const vat = 0;" };
+const STAND = { folder: "", branch: "feat/vat", into: "main", main: false, ahead: 0, behind: 0, unpushed: null, remote: true, asks: true, commits: [], open: 1, total: 1, files: [FILE], review: { answers: 1, checked: 1, open: [], total: 0 } };
+const PULL = { number: 12, title: "VAT", url: "https://github.com/a/b/pull/12", state: "open", into: "main", commit: "abc", checks: { total: 2, open: 0, failed: 0, names: [] } };
+const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setTimeout(resolve)); };
+
+function boot({ stand = STAND, pull = null, able = true, allowed = true, changes = [FILE.path] } = {}) {
+  const state = { stand, pull, asked: [], said: [], body: null, git: able };
+  const { window, document } = loadScripts(["static/js/line-notes.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-git.js"], {
+    body: '<div id="panel"></div>',
+    before(win) {
+      win.open = vi.fn();
+      win.App = {
+        t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]),
+        connect: { user: () => "one", chat: (id) => { const [, device, chat] = id.split("_"); return { device, chat }; }, project: () => ({ access: "folder", id: "1".repeat(12) }), devices: () => [{ id: MAC, online: true, git: state.git }],
+          ask: vi.fn(async (device, method, path, body, options) => {
+            state.asked.push([method, path.slice(path.indexOf("/git")), body, options.sign]);
+            return path.endsWith("/pull") ? { pull: state.pull } : path.endsWith("/lines") ? { lines: [["+", "one"], ["+", "const vat = 0;"]], from: 1 } : { repositories: [state.stand].flat() };
+          }) },
+        connectAccess: { of: () => ({ key: { state: allowed ? "allowed" : "none" } }) },
+        connectPanel: { refresh: vi.fn(), isOpen: () => true, rest: vi.fn(), enter: (_, spec) => { state.title = spec.title; state.body = win.document.createElement("div"); win.document.getElementById("panel").replaceChildren(state.body); return state.body; } },
+        agentChat: { bringOver: (text, turn) => { state.said.push([text, turn]); } },
+      };
+    },
+  });
+  const git = window.App.connectGit;
+  const view = { chat: CHAT, device: MAC, uid: "one", running: false, latest: { id: "t9" }, turns: [{ id: "t9", changes: { files: changes.map((path) => ({ path })) } }] };
+  const open = async (more = {}) => { git.follow({ ...view, ...more }); await settle(); git.rows({ ...view, ...more }).work[0].run(null); await settle(); };
+  const part = (name) => state.body.querySelector(`.git-${name}`);
+  const press = (words) => [...state.body.querySelectorAll("button")].find((node) => node.textContent === words).click();
+  return { window, document, state, git, view, open, part, press, ways: () => [...part("ways").querySelectorAll("button")].map((node) => node.textContent) };
+}
+
+describe("App.connectGit", () => {
+  it("asks nobody whose program cannot say it, and nothing without an approved browser", async () => {
+    for (const how of [{ able: false }, { allowed: false }]) {
+      const { git, view, state } = boot(how);
+      git.follow(view);
+      await settle();
+      expect(state.asked).toEqual([]);
+      expect(git.rows(view)).toBeNull();
+    }
+  });
+
+  it("says in the panel what is open, and what of a pull request waits until somebody looked at it", async () => {
+    const { git, view, state, open, window } = boot({ pull: { ...PULL, checks: { total: 2, open: 0, failed: 1, names: [{ name: "test", url: "https://github.com/x" }] } } });
+    git.follow(view);
+    await settle();
+    expect(state.asked).toEqual([["POST", "/git", {}, true], ["POST", "/git/pull", { repository: "", soon: false }, true]]);
+    const { waits, work } = git.rows(view);
+    expect(work.map(({ words, tail }) => [words, tail])).toEqual([["feat/vat", "1 file not committed"], ["Pull request #12", "1 check failed"]]);
+    expect(waits.map(({ words }) => words)).toEqual(["1 check failed"]);
+    expect(git.rows({ ...view, running: true }).waits).toEqual([]);
+    work[1].run();
+    expect(window.open).toHaveBeenCalledWith(PULL.url, "_blank", "noopener");
+    await open();
+    expect(git.rows(view).waits).toEqual([]);
+  });
+
+  it("commits, pushes and opens a pull request by asking the AI for it", async () => {
+    const { open, state, ways, press, window } = boot();
+    await open();
+    expect(ways()).toEqual(["Commit and open a pull request", "Commit"]);
+    press("Commit and open a pull request");
+    expect(state.said).toEqual([["Commit the open changes, push the branch and open a pull request into main.", "t9"]]);
+    expect(window.App.connectPanel.rest).toHaveBeenCalled();
+  });
+
+  it("leaves out what somebody else has open in the same folder", async () => {
+    const { open, state, press } = boot({ stand: { ...STAND, open: 2, total: 2, files: [FILE, { ...FILE, path: "notes.md" }] } });
+    await open();
+    press("Commit");
+    expect(state.said[0][0]).toBe("Commit what you changed in this chat and leave the other open files as they are.");
+  });
+
+  it("offers what comes next, and nothing where nothing is left to do", async () => {
+    const done = { ...STAND, open: 0, ahead: 2, unpushed: 0, files: [{ ...FILE, open: undefined }], commits: [{ id: "abc", title: "One" }, { id: "abd", title: "Two" }] };
+    const offered = async (stand, pull = null) => { const env = boot({ stand: { ...done, ...stand }, pull }); await env.open(); return env.ways(); };
+    expect(await offered({})).toEqual(["Open a pull request"]);
+    expect(await offered({ unpushed: 1 }, PULL)).toEqual(["Push"]);
+    expect(await offered({}, PULL)).toEqual([]);
+    expect(await offered({}, { ...PULL, state: "merged" })).toEqual([]);
+    expect(await offered({ behind: 3 }, PULL)).toEqual(["Bring in main"]);
+    expect(await offered({ asks: false, unpushed: null })).toEqual(["Push"]);
+    expect(await offered({ main: true, branch: "main", open: 1 })).toEqual(["Commit", "Commit and open a pull request"]);
+    expect(await offered({ branch: "", open: 1 })).toEqual([]);
+  });
+
+  it("hands an objection over with its place and its line, and shows it under that line", async () => {
+    const { open, state, part, press } = boot({ stand: { ...STAND, review: { answers: 2, checked: 1, total: 2, open: [MARK, { ...MARK, line: 0, note: "No test.", file: "" }] } } });
+    await open();
+    expect(part("review").querySelector(".git-line").textContent).toBe("2 open objections · 1 answer not checked");
+    part("files").querySelector(".agent-changes-file").click();
+    await settle();
+    expect(state.asked.at(-1)).toEqual(["POST", "/git/lines", { repository: "", path: FILE.path, from: "" }, true]);
+    expect(part("files").querySelector(".line-mark").textContent).toContain(MARK.note);
+    press("Have the AI fix all");
+    const [said] = state.said[0];
+    expect(said).toMatch(/^Reviewers object to these places\./);
+    for (const words of ["No test.", "src/price.js", "const vat = 0;", MARK.note]) expect(said).toContain(words);
+  });
+
+  it("offers nothing while the AI works", async () => {
+    const { open, state } = boot({ pull: { ...PULL, checks: { total: 1, open: 0, failed: 1, names: [] } }, stand: { ...STAND, review: { answers: 1, checked: 1, total: 1, open: [MARK] } } });
+    await open({ running: true });
+    expect([...state.body.querySelectorAll("button:not(.agent-changes-file)")]).toEqual([]);
+  });
+
+  it("believes no address and no number of a computer", async () => {
+    const { git, view } = boot({ pull: { ...PULL, url: "javascript:alert(1)" }, stand: { ...STAND, open: "9", files: [{ path: 4 }, FILE] } });
+    git.follow(view);
+    await settle();
+    expect(git.rows(view).work.map(({ words, tail }) => [words, tail])).toEqual([["feat/vat", ""]]);
+  });
+});

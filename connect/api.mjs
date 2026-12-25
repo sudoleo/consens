@@ -13,6 +13,8 @@ import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn,
 import { said } from "./guide.mjs";
 import { isKept } from "./kept.mjs";
 import { noSpace } from "./paths.mjs";
+import { namedFile } from "./named.mjs";
+import { Objections } from "./objections.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { plainText, sumOf } from "./proof.mjs";
 import { namedModels } from "./consens_helpers.mjs";
@@ -57,10 +59,11 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, hosting, later, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, hosting, later, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, install, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
+    this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
     this.takenBack = new Map();
@@ -110,7 +113,11 @@ export class Api {
       ["POST", `/agent/chats/${chat}/copy/drop`, this.rejoin],
       ["GET", `/agent/chats/${chat}/folder`, this.folder],
       ["POST", `/agent/chats/${chat}/folder/open`, this.openFolder],
+      ["POST", `/agent/chats/${chat}/git`, this.standing],
+      ["POST", `/agent/chats/${chat}/git/lines`, this.standingLines],
+      ["POST", `/agent/chats/${chat}/git/pull`, this.pull],
       ["POST", `/agent/chats/${chat}/find`, this.findFiles],
+      ["POST", `/agent/chats/${chat}/file`, this.namedFile],
       ["GET", `/agent/chats/${chat}/projects`, this.shownProjects],
       ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/open`, this.openProject],
       ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/close`, this.closeProject],
@@ -826,11 +833,64 @@ export class Api {
     return json(200, { status: "open" });
   }
 
+  /**
+   * How the project of a chat stands in Git (repository.mjs), with whatever is
+   * in it, also what no answer ever touched: so an approved browser has to ask.
+   * The pull request is a question of its own, for that one leaves the computer
+   * and takes longer.
+   */
+  async standing(asked, id) {
+    this.access.admit(asked, { always: true });
+    const place = this.runs.placeOf(id);
+    if (!place) return json(200, { repositories: [] });
+    const found = await this.repository.state(place, { into: (...of) => this.pulls.into(...of) });
+    const reviews = this.objections.of(place, found.repositories.map(({ folder, names = new Set() }) => ({ folder, names })), id);
+    const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
+      const from = one.unreadable ? null : await this.repository.origin(place, one.folder);
+      const pull = from && this.pulls.kept(from.address, from.branch);
+      return { ...one, review: reviews[index], ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull } : {}) };
+    }));
+    return json(200, { ...found, repositories });
+  }
+
+  async standingLines(asked, id) {
+    const { json: { repository = "", path: name, from = "" } } = asked;
+    if ([repository, name, from].some((one) => typeof one !== "string") || !name) return refuse(422, "invalid_request");
+    this.access.admit(asked, { always: true });
+    const place = this.runs.placeOf(id);
+    const lines = place && await this.repository.lines(place, { repository, path: name, from }, { into: (...of) => this.pulls.into(...of) }).catch(() => null);
+    return lines ? json(200, lines) : refuse(404, "changes_gone", "These changes are not available any more.");
+  }
+
+  async pull(asked, id) {
+    const { json: { repository = "", soon = false } } = asked;
+    if (typeof repository !== "string" || typeof soon !== "boolean") return refuse(422, "invalid_request");
+    this.access.admit(asked, { always: true });
+    const place = this.runs.placeOf(id);
+    const from = place && await this.repository.origin(place, repository);
+    return json(200, { pull: from ? await this.pulls.of(from.address, from.branch, from.source, { soon }) : null });
+  }
+
   /** Names of files and folders where the chat works, for an "@" on the page. The words are in the body, for an address ends up in logs. */
   async findFiles({ json: { words } }, id) {
     if (typeof words !== "string") return refuse(422, "invalid_request");
     const place = this.runs.placeOf(id);
     return json(200, place ? await this.lookup.find(place, words) : { files: [], more: false });
+  }
+
+  /** The text of a file an answer names. It may be one no answer ever read, so an approved browser has to ask. */
+  async namedFile(asked, id) {
+    const { json: { path: said } } = asked;
+    if (typeof said !== "string" || !said || said.length > 2000) return refuse(422, "invalid_request");
+    this.access.admit(asked, { always: true });
+    const place = this.runs.placeOf(id);
+    if (!place) return refuse(404, "folder_gone", "This folder cannot be used any more.");
+    try {
+      return json(200, await namedFile(place, said, (words) => this.lookup.find(place, words)));
+    } catch (error) {
+      if (!["file_gone", "file_unclear", "file_unreadable"].includes(error.code)) throw error;
+      return refuse(error.code === "file_gone" ? 404 : 409, error.code, "This file cannot be shown.");
+    }
   }
 
   /** The same before a chat has its first message. Nobody was ever let into this folder for it yet, so an approved browser has to ask. */

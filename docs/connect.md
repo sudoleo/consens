@@ -496,6 +496,9 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   `GET /agent/chats/{chat}/files`: Anhänge und Ergebnisse, älteste zuerst
 - `GET /agent/chats/{chat}/folder`, `POST /agent/chats/{chat}/folder/open`:
   [Die Leiste am Chat](#die-leiste-am-chat)
+- `POST /agent/chats/{chat}/git`, `…/git/lines`, `…/git/pull`:
+  [Stand des Projekts](#stand-des-projekts)
+- `POST /agent/chats/{chat}/file {path}`: [Dateien in der Antwort](#dateien-in-der-antwort)
 - `GET /agent/chats/{chat}/projects`, `POST …/projects/{id}/open|close|again|stop`:
   [Laufende Projekte](#laufende-projekte)
 - `POST /agent/chats/{chat}/find`, `POST /access/folders/{folder}/find`:
@@ -1044,6 +1047,55 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
 Tests: `tests/connect/planned.test.mjs`, `tests/connect/clock.test.mjs`,
 `tests/js/plan-tasks.test.mjs`, `tests/e2e/test_plan_tasks_frontend.py`.
 
+## Stand des Projekts
+
+Eine Ebene tiefer in der [Leiste am Chat](#die-leiste-am-chat), auf der Zeile mit dem Branch:
+wie der Branch zum Hauptbranch steht, der Pull Request mit seinen Checks, was die Prüfer an der
+ganzen Änderung einwenden, und jede geänderte Datei seit dem Hauptbranch mit Unterschied, egal
+wer sie änderte. Das Programm liest (`connect/repository.mjs`, `pulls.mjs`, `objections.mjs`),
+die Seite zeigt es (`static/js/connect-git.js`).
+
+**Hier schreibt nichts.** Committen, pushen, einen Pull Request öffnen, einen roten Check oder
+einen Einwand beheben: Jeder Knopf schickt der KI des Chats eine gewöhnliche, sichtbare
+Nachricht. Sie kennt den Anlass, die Regeln des Projekts und seine Hooks, und es gelten dieselbe
+[Zugriffsstufe](#was-auf-dem-rechner-erlaubt-ist) und dieselben Rückfragen wie sonst. Hat jemand
+im selben Ordner Dateien offen, die keine Antwort dieses Chats geändert hat, bittet die
+Nachricht, sie liegen zu lassen.
+
+- `POST /agent/chats/{chat}/git {}` → `{repositories: [{folder, branch, commit, into, main,
+  ahead, behind, unpushed, remote, asks, commits, open, total, sum, files, review, pull?}],
+  missing?}`. `folder` ist leer, wenn der Ordner des Chats selbst im Repository liegt; sonst
+  stehen da bis zu zwölf Repositories eine Ebene darunter. `into` ist der Branch, in den dieser
+  gehört: das Ziel des offenen Pull Requests, sonst der Hauptbranch. `unpushed` ist `null`, wenn der
+  Branch noch nie gepusht wurde. Höchstens 300 Dateien stehen in `files`, `total` zählt alle.
+  `seen` an einer Datei ändert sich mit ihrem Inhalt: Aufgeklappte Zeilen liest die Seite dann neu.
+- `POST …/git/lines {repository, path, from?}` → derselbe Unterschied wie bei
+  [Geänderte Dateien](#geänderte-dateien), 404 `changes_gone` ohne Ansicht. Dateien mit
+  Schlüsseln haben nie eine.
+- `POST …/git/pull {repository, soon?}` → `{pull}`, `null` ohne. Gefragt wird das Programm `gh` des
+  Nutzers mit dessen Anmeldung, je Branch höchstens alle 15 s, mit `soon` (eine Antwort endete,
+  jemand öffnet die Ebene) jede Sekunde. Fehlt `gh` oder ist niemand angemeldet, gibt es einfach keinen Pull Request
+  (`asks` fehlt); nach einem Zugang fragt consens nicht. Solange Checks laufen und der Chat zu
+  sehen ist, fragt die Seite alle 40 s nach. Ein roter Check macht am Knopf der Leiste einen Punkt, bis jemand
+  hineingesehen hat.
+- **Wer darf.** Alle drei verlangen einen erlaubten Browser und dessen
+  [Unterschrift](#unterschrift): Hier stehen Dateien, die keine Antwort genannt hat. Die Adresse
+  des Repositorys verlässt den Rechner nicht.
+- **Git läuft, das Repository nicht.** Das Programm fragt das Git des Rechners in einem eigenen
+  vorübergehenden Repository, das nur auf die Objekte des echten zeigt, mit einer Kopie des
+  Index. Einstellungen des Repositorys, die etwas ausführen könnten, gelten dabei nicht. Nichts
+  wird geschrieben, auch keine Sperre und kein Index; ein laufender Commit wird nie gestört. Ein
+  Repository mit 50.000 Dateien braucht so rund 0,2 s.
+- **Einwände.** `review` = `{answers, checked, open, total}` gilt für alle Chats im selben Ordner:
+  wie viele Antworten eine der gezeigten Dateien änderten, wie viele davon geprüft sind, und die
+  [Marken](#durch-das-zweite-eigene-abo) mit Datei und Zeile. Ein Einwand gilt als offen, solange
+  die Zeile, die er meint, noch so in der Datei steht. Er steht auch im Unterschied unter dieser Zeile.
+- **Fähigkeit.** `hello` trägt `git: 1`, auch für die [Dateien in der Antwort](#dateien-in-der-antwort).
+  Einem älteren Programm fehlt es; dann steht in der Leiste nur der Name des Branches.
+
+Tests: `tests/connect/repository.test.mjs`, `tests/connect/objections.test.mjs`,
+`tests/js/connect-git.test.mjs`, `tests/e2e/test_connect_git_real.py`.
+
 ## Mehrere Modelle zugleich
 
 Eine Frage geht an zwei bis vier Modelle der eigenen Abos auf demselben Rechner, und die
@@ -1278,7 +1330,9 @@ Repository des Nutzers.
 **Verwerfen.** `POST …/copy/drop {sure?}` → `{project}`. Geht mit der Kopie etwas verloren, erst 409
 `copy_unsaved` mit `{files, git}` (Zahl der Dateien, neuer Stand in einem Repository), und nichts
 geschieht ohne `sure: true`. Es zählt, was das Projekt in diesem Moment hat, nicht, was einmal
-übernommen wurde: Im Projekt kann es seitdem wieder verschwunden sein. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
+übernommen wurde: Im Projekt kann es seitdem wieder verschwunden sein. Nicht verloren ist, was in der Kopie
+committet und gepusht wurde (`connect/repository.mjs alone`): Ist dort nichts offen, geht sie ohne Rückfrage.
+Was Git auslässt, zählt weiter mit. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
 den Dateien, die weg sind. Von selbst löscht das Programm eine solche Kopie nie.
 
 **Auf der Seite.** Gefragt wird nur, wenn beim Senden ein anderer Chat im selben Projekt arbeitet
@@ -1683,6 +1737,11 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
 - Geänderte Zeilen stehen mit bis zu drei Zeilen darum herum. Ist eine Datei zu groß oder zu
   verschieden für einen Zeilenvergleich oder ihr alter Stand unbekannt, steht nur da, dass
   sie geändert wurde, nie ihr Inhalt als neu.
+- Eine Marke zur Arbeit nennt ihren Schritt (`entry`) und, wo es um eine geänderte Zeile geht, diese
+  Zeile (`code`). Das Programm sucht sie im Protokoll und legt Datei und Zeilennummer dazu ab
+  (`file`, `line`, `before` für eine, die es nicht mehr gibt); geraten wird nichts. Die Seite zeigt
+  den Ort an der Marke, dazu „Von der KI beheben lassen“, und im [Stand des Projekts](#stand-des-projekts)
+  steht sie unter der Zeile.
 - Am Ende sind es höchstens 60.000 Zeichen: Anfang und Ende je Schritt, die letzten
   Schritte und Änderungen zuerst. Was fehlt, steht als Lücke darin.
 - Hat die KI am Computer nichts getan, ist die Prüfung in jeder Tiefe dieselbe und kostet
@@ -2617,6 +2676,25 @@ turn.changes = await changes.finish(job, edited)    // `edited`: Dateien, die di
 changes.drop(job)                           // stattdessen, wenn niemand mehr warten kann
 ```
 
+### Dateien in der Antwort
+
+Nennt eine Antwort eine Datei des Projekts, öffnet ein Klick sie neben dem Chat an der genannten
+Zeile (`static/js/named-files.js`, `file-viewer.js` mit `line`). Gemeint sind Links auf einen Pfad
+(so schreiben es die Anbieterprogramme für ein Fenster am selben Rechner) und Code wie
+`src/preis.js:12`: mit Ordner davor oder Zeile dahinter, sonst bleibt es Code.
+
+Auch ⌘K findet die Dateien des Projekts beim Namen (Gruppe „Dateien“, dieselbe Suche wie
+[`@`](#dateien-mit-)) und öffnet sie neben dem Chat.
+
+`POST /agent/chats/{chat}/file {path}` → `{path, line, text}` (`connect/named.mjs`), immer mit
+[Unterschrift](#unterschrift). Nur gewöhnliche Dateien im Ordner des Chats bis 512 KB, keine
+Verknüpfungen, nichts aus `.git`, keine Dateien mit Schlüsseln. Steht unter dem Pfad nichts, sucht
+das Programm die eine Datei, die so endet. 404 `file_gone`, 409 `file_unclear` (mehrere),
+409 `file_unreadable`.
+
+Tests: `tests/connect/named.test.mjs`, `tests/js/named-files.test.mjs`,
+`tests/e2e/test_connect_git_real.py`.
+
 ### Zurücknehmen
 
 Der Nutzer kann zurücknehmen, was eine Antwort an Dateien im Ordner ihres Chats geändert hat, alles
@@ -2738,11 +2816,12 @@ zusieht (nicht im gespeicherten Turn):
 - Der Satz vor einem Schritt wird zur Notiz, sobald er zu Ende ist: Codex kennzeichnet ihn
   mit `phase: "commentary"`. Folgt nichts mehr, war er die Antwort.
 
-**Die laufende Ausgabe eines Befehls** (`connect/printing.mjs`): Codex schickt sie Stück für Stück
-(`item/commandExecution/outputDelta`). Davon geht das Ende, bis 1.500 Zeichen, als `output` am laufenden
-Schritt hinaus, erst nach 1 s, bei langen Befehlen immer seltener, höchstens alle 10 s. Auch das ist nur für den,
-der zusieht. Claude Code sagt von einem laufenden Befehl nichts; die Seite nennt dort die Laufzeit
-und behauptet nicht, es komme keine Ausgabe.
+**Die laufende Ausgabe eines Befehls** (`connect/printed.mjs`): Läuft ein Befehl länger, stehen in
+seinem aufgeklappten Schritt die letzten Zeilen, die er ausgegeben hat: dieselbe Aktivität noch
+einmal mit `output` und `output_truncated`, höchstens alle 1,5 s und 2.000 Zeichen, ohne Farbcodes
+und überschriebene Zeilen. Auch das ist nur live; wer dazukommt, erhält den neuesten Stand, nicht
+jeden (`live.mjs`). Codex meldet die Ausgabe Stück für Stück (`item/commandExecution/outputDelta`),
+Claude Code erst am Ende; die Seite nennt dort die Laufzeit und behauptet nicht, es komme keine.
 
 **Der Anbieter antwortet nicht** (`connect/providers/retries.mjs`). Beide Programme fragen von selbst
 noch einmal, minutenlang und zum Teil ohne ein Wort. Dauert es länger als einen Moment (ab dem
@@ -3478,7 +3557,7 @@ darunter liegt sie darüber, am Handy über die ganze Seite.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
 Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
-und was dem Projekt aus ihr fehlt, Branch und Änderungen, die
+und was dem Projekt aus ihr fehlt, den [Stand des Projekts](#stand-des-projekts) und die Änderungen, die
 Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste), die Helfer
 der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer

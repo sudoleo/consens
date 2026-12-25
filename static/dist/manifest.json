@@ -1,5 +1,5 @@
 {
-  "sources": "ef4705e283a1",
+  "sources": "ec4c947779bf",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -38,6 +38,7 @@
     "static/css/composer-attachments.css",
     "static/css/composer.css",
     "static/css/connect-access.css",
+    "static/css/connect-git.css",
     "static/css/connect-guide.css",
     "static/css/connect-panel.css",
     "static/css/connect-projects.css",
@@ -162,6 +163,7 @@
     "static/js/connect-export.js",
     "static/js/connect-files.js",
     "static/js/connect-folders.js",
+    "static/js/connect-git.js",
     "static/js/connect-helpers.js",
     "static/js/connect-hold.js",
     "static/js/connect-kept.js",
@@ -225,6 +227,7 @@
     "static/js/model-answer-reader.js",
     "static/js/model-picker.js",
     "static/js/motion.js",
+    "static/js/named-files.js",
     "static/js/native-bridge.js",
     "static/js/native-chat.js",
     "static/js/native-entry.js",
@@ -751,7 +754,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.69c0a693c258.js",
+      "src": "/static/dist/app.4e9617d67e18.js",
       "module": false,
       "defer": true
     }
@@ -831,8 +834,8 @@
     },
     {
       "name": "file-viewer",
-      "src": "/static/dist/later-file-viewer.6be400482d2b.js",
-      "style": "/static/dist/later-file-viewer.1db431a27c34.css"
+      "src": "/static/dist/later-file-viewer.5c1aa7136852.js",
+      "style": "/static/dist/later-file-viewer.850d51f85998.css"
     },
     {
       "name": "connect-context",
@@ -861,14 +864,19 @@
       "style": "/static/dist/later-project-view.c65c01ef7323.css"
     },
     {
+      "name": "connect-git",
+      "src": "/static/dist/later-connect-git.39c7faaa8ec8.js",
+      "style": "/static/dist/later-connect-git.430a0bd5ccfa.css"
+    },
+    {
       "name": "folder-icons",
       "src": "/static/dist/later-folder-icons.7daff2559152.js",
       "style": "/static/dist/later-folder-icons.803c0f93f24f.css"
     },
     {
       "name": "project-files",
-      "src": "/static/dist/later-project-files.f879ae27b0e0.js",
-      "style": "/static/dist/later-project-files.70687d71f903.css"
+      "src": "/static/dist/later-project-files.02d75282b18b.js",
+      "style": "/static/dist/later-project-files.bb9342e2cc37.css"
     },
     {
       "name": "chat-export",
@@ -894,7 +902,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.868c5550e8cb.css",
+    "app": "/static/dist/app.6f2314dc1fa1.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"
@@ -902,7 +910,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "543e41ce889d",
+      "hash": "0b3b99b07cb0",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -930,6 +938,7 @@
         "static/css/composer-attachments.css",
         "static/css/composer.css",
         "static/css/connect-access.css",
+        "static/css/connect-git.css",
         "static/css/connect-panel.css",
         "static/css/connect-projects.css",
         "static/css/connect.css",
@@ -1039,10 +1048,13 @@
     "later-connect-setup.c455498db65e.css",
     "later-connect-setup.2f8d33d42bd2.js",
     "later-connect-setup.8f5a37bc8477.js",
+    "later-file-viewer.1db431a27c34.css",
+    "later-file-viewer.6be400482d2b.js",
     "later-folder-icons.5f87f30b0f2e.css",
     "later-folder-icons.3417be6536e0.js",
     "later-google.70442cb2dbee.js",
     "later-memory-notes.cb21f7bbb9e1.js",
+    "later-project-files.70687d71f903.css",
     "later-project-files.32435ea54868.js",
     "later-project-files.707ea6ddc0ab.js",
     "later-project-view.ed431f77fab9.js",

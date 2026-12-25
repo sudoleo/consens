@@ -10,8 +10,8 @@ import { FINDINGS_OPEN } from "../corrections.mjs";
 import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { codexPlan } from "../plan.mjs";
+import { Printing } from "../printed.mjs";
 import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
-import { Printing } from "../printing.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
@@ -148,14 +148,15 @@ export class ChatGPTTurn {
     this.retries = new Retries({ emit, giveUp, ...patience });
     this.finish = (event) => {
       this.retries.over();
-      this.printing.end();
+      this.printing.close();
       finish(event);
     };
     this.answer = new Answer(emit);
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
-    this.printing = new Printing((id, output) => {
-      const { name, state, command } = this.answer.tools.get(id) || {};
-      if (name === "command" && state === "running") emit({ k: "output", id, command, output });
+    this.printing = new Printing({
+      emit,
+      // Of a command nobody was told about, or one that is over, the page has no step to write into.
+      runs: (id) => { const { name, state } = this.answer.tools.get(id) || {}; return name === "command" && state === "running"; },
     });
     this.id = "";
     this.usage = null;
@@ -329,6 +330,7 @@ export class ChatGPTTurn {
   }
 
   completed(turn) {
+    this.printing.close();
     this.endSearches();
     // An error that ended the step is the end: a used-up plan would only be asked again.
     const error = turn.error || this.error;

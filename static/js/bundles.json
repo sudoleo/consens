@@ -608,11 +608,11 @@
       "note": "\"@\" in the message field of a chat on the user's computer.",
       "rest": true,
       "wakes": [["input", "#questionInput"]],
-      "provides": {"connectMention": {"waits": ["named", "images", "picture"]}},
+      "provides": {"connectMention": {"waits": ["named", "images", "picture"]}, "connectFiles": {"until": {"find": null}}},
       "files": [
         {
           "file": "static/js/connect-files.js",
-          "note": "App.connectFiles: finds files of the folder a chat on the user's computer works in, for the \"@\" of connect-mention.js, and marks their paths in the message field. Asks agent-chat.js, connect.js and connect-access.js at runtime."
+          "note": "App.connectFiles: finds files of the folder a chat on the user's computer works in, for the \"@\" of connect-mention.js, for the files in the palette (named-files.js), and marks their paths in the message field. Asks agent-chat.js, connect.js and connect-access.js at runtime."
         },
         {
           "file": "static/js/connect-mention.js",
@@ -1025,6 +1025,24 @@
         {
           "file": "static/js/project-view.js",
           "note": "App.projectView: one running project in its frame, one level down in the panel, and pointing at a part of it (static/js/project-point.js runs in that page and is no part of a bundle). Needs App.connect, App.connectProjects and App.connectPanel at load; connect-access.js and line-notes.js at runtime."
+        }
+      ]
+    },
+    {
+      "name": "connect-git",
+      "note": "How the project of a chat on the user's computer stands in Git, and the files its answers name. connect-panel.js loads it quietly for a chat on a computer that can say it, and agent-review.js by a click on an objection.",
+      "provides": {
+        "connectGit": { "waits": ["give"], "until": { "rows": null, "follow": null } },
+        "namedFiles": { "until": { "rows": null } }
+      },
+      "files": [
+        {
+          "file": "static/js/connect-git.js",
+          "note": "App.connectGit: the branch, the pull request with its checks, the state of the reviews and every changed file, one level down in the panel. Needs App.connect, App.connectPanel, App.lineNotes and App.agentChat at runtime; project-changes.js draws its files."
+        },
+        {
+          "file": "static/js/named-files.js",
+          "note": "App.namedFiles: files an answer names open beside the chat (App.fileViewer). It marks them by itself in every answer on the page and needs App.connect, App.connectPanel and App.connectAccess at runtime."
         }
       ]
     },

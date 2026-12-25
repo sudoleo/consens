@@ -335,6 +335,10 @@ html:not([data-by-pointer]) .file-viewer-stage:focus-visible { outline: none; bo
   font-size: 13px;
   line-height: 1.6;
 }
+/* The line it was opened at (file-viewer.js puts it there). */
+.file-viewer-code { position: relative; }
+.file-viewer-line { position: absolute; inset-inline: 0; top: 0; height: 1.6em; background: var(--selected); pointer-events: none; }
+.file-viewer-gutter, .file-viewer-source { position: relative; border: 0; border-radius: 0; background: none; }
 .file-viewer-gutter, .file-viewer-source { margin: 0; padding: 16px 0; font: inherit; tab-size: 4; }
 .file-viewer-gutter { padding-left: 16px; padding-right: 14px; color: var(--ink-3); text-align: right; user-select: none; opacity: .7; }
 .file-viewer-source { padding-right: 20px; overflow-x: auto; color: var(--ink); white-space: pre; scrollbar-width: thin; }

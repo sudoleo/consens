@@ -29,7 +29,7 @@ test("commands, changes and words of the work in their order, with numbers", () 
     { entry: 4, user_added: "Also round it." },
   ]);
   assert.deepEqual(work.place(2), { entry_kind: "tool", entry_name: "vm_exec" });
-  assert.deepEqual(work.place(3), { entry_kind: "tool", entry_name: "vm_edit_file" });
+  assert.deepEqual(work.place(3), { entry_kind: "tool", entry_name: "vm_edit_file", file: "src/price.js" });
   assert.equal(work.place(9), null);
 });
 

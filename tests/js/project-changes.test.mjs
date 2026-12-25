@@ -160,4 +160,30 @@ describe("App.projectChanges", () => {
     expect(host.childElementCount).toBe(0);
   });
 
+  it("reads the lines of an open file again when it changed, and keeps the old ones until they are there", async () => {
+    const { changes, host, rows } = boot();
+    const look = vi.fn(async (file) => ({ lines: [["+", `of ${file.seen}`]] })), file = { ...FILES[0], open: "", seen: "1" };
+    const lines = () => host.querySelector(".file-diff")?.textContent || "";
+    changes.draw(host, { files: [file], look });
+    rows()[0].click();
+    await settled();
+    expect(lines()).toContain("of 1");
+    changes.draw(host, { files: [{ ...file, word: "Objection" }], look });
+    expect(look).toHaveBeenCalledTimes(1);
+    changes.draw(host, { files: [{ ...file, seen: "2" }], look });
+    expect(lines()).toContain("of 1");
+    await settled();
+    expect(lines()).toContain("of 2");
+    expect(host.querySelector(".agent-changes-why")).toBeNull();
+  });
+
+  it("puts what somebody says of a line under it", async () => {
+    const { changes, host, rows, document } = boot();
+    const node = Object.assign(document.createElement("p"), { textContent: "Not in Austria." });
+    changes.draw(host, { files: [{ ...FILES[0], open: "" }], look: async () => DIFF, marks: () => [{ line: 5, node }, { line: 900, node: document.createElement("p") }] });
+    rows()[0].click();
+    await settled();
+    expect(host.querySelectorAll(".line-mark")).toHaveLength(1);
+    expect(host.querySelector(".line-mark").previousElementSibling.textContent).toContain("B");
+  });
 });

@@ -87,7 +87,7 @@ SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
 class Computer:
     """The program of this repository, connected as a person's computer."""
 
-    def __init__(self, base, folder):
+    def __init__(self, base, folder, **env):
         # Short, because the program's socket lies in it.
         self.home, self.folder = Path(tempfile.mkdtemp(prefix="cc-")).resolve(), folder
         code = httpx.post(f"{base}/agent/connect/pairings", headers={"Authorization": f"Bearer token-{UID}"}, json={}).json()["code"]
@@ -96,7 +96,7 @@ class Computer:
         assert paired.status_code in (200, 201), paired.text
         self.log = (self.home / "log.txt").open("w", encoding="utf-8")
         self.env = {**os.environ, "CONSENS_TEST_BASE": base, "CONSENS_TEST_TOKEN": paired.json()["token"], "CONSENS_TEST_DEVICE": paired.json()["device_id"], "CONSENS_TEST_SCRIPT": str(self.folder),
-                    "CONSENS_HOME": str(self.home / "h")}
+                    "CONSENS_HOME": str(self.home / "h"), **env}
         self.process = subprocess.Popen([shutil.which("node"), "tests/connect/computer.mjs"], cwd=ROOT, stdout=self.log, stderr=self.log, env=self.env)
 
     def let(self, *steps):

@@ -181,6 +181,14 @@ test("whether somebody's lines still stand after another one was at the file", (
   assert.equal(replaced("", "mine\n", "other\n"), true, "a new file of both");
 });
 
+test("a difference that ends right at the last line it may have still says there is more", () => {
+  const before = Array.from({ length: 4000 }, (_, index) => `line ${index}`);
+  const after = before.map((line, index) => (index % 4 ? line : `LINE ${index}`));
+  const shown = difference(before.join("\n"), after.join("\n"));
+  assert.deepEqual([shown.lines.length, shown.cut], [3000, true]);
+  assert.equal(difference(before.slice(0, 40).join("\n"), after.slice(0, 40).join("\n")).cut, false);
+});
+
 test("lines of two people that could be joined all still stand in the joined file", () => {
   const roll = dice(11);
   let joined = 0;
