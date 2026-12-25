@@ -249,6 +249,14 @@ describe("a surface that is not there yet", () => {
     expect(asked).toEqual(["/surface.js"]);
   });
 
+  it("tells the group which pointer woke it", async () => {
+    const { App, document, window } = boot({ body: '<p id="answer"></p>', groups: [alone({ wakes: [["pointerdown", "#answer"]] })] });
+    expect(App.later.pointer("surface")).toBe("");
+    document.getElementById("answer").dispatchEvent(Object.assign(new window.Event("pointerdown", { bubbles: true }), { pointerType: "touch" }));
+    expect(App.later.pointer("surface")).toBe("touch");
+    await vi.waitFor(() => expect(App.later.ready("surface")).toBe(true));
+  });
+
   it("brings the menu of a passage from wherever a passage can be marked", () => {
     const places = [...code("static/js/memory-edit.js").match(/function sourceForNode[\s\S]*?\n  \}/)[0].matchAll(/closest\("([^"]+)"\)/g)]
       .flatMap(([, list]) => list.split(",").map(place => place.trim()));

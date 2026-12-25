@@ -40,6 +40,8 @@
 //                it waits for. A script that clicks and goes on asks first,
 //                or the click arrives after what the script did next.
 //   ready(name)  whether it is there (also when the page has no such group)
+//   pointer(name)  "touch", "pen" or "mouse" that woke it, else "": the group
+//                came too late to hear it.
 // =====================================================================
 (function () {
   "use strict";
@@ -197,6 +199,7 @@
         const element = event.target instanceof Element ? event.target : event.target?.parentElement;
         if (!element?.closest(selector)) return;
         document.removeEventListener(type, wake, true);
+        group.pointer = event.pointerType || "";
         start(group);
       };
       document.addEventListener(type, wake, { capture: true, passive: true });
@@ -231,5 +234,6 @@
     else window.addEventListener("load", rest, { once: true });
   }
 
-  App.later = Object.freeze({ load, before, ready: name => !groups.has(name) || groups.get(name).ready });
+  App.later = Object.freeze({ load, before, ready: name => !groups.has(name) || groups.get(name).ready,
+    pointer: name => groups.get(name)?.pointer || "" });
 })();

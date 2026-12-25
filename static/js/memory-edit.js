@@ -407,7 +407,7 @@
   // selection that is gone takes the menu with it (unless the finger is on
   // the menu, whose tap ends the selection).
   const SELECTION_SETTLE_MS = 350;
-  let lastPointer = window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "";
+  let lastPointer = window.App.later?.pointer?.("selection") || (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "");
   let selectionTimer = 0;
 
   function onSelectionChange() {
