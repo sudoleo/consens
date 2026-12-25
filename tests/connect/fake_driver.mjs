@@ -15,6 +15,7 @@
  *           ["todo", {steps, done}] its plan, ["work", {steps, files}] so many commands, which write these files
  *   After a pause it waits for the helpers it is told of.
  *   recall  says which messages it was told of and which files lie in its folder
+ *   linger  takes a second and a half to end once stopped, stuck ten
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   delegate [{…}]  hands these tasks to helpers and says what came back
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up (with hush: ends once stopped)
@@ -303,7 +304,10 @@ export class FakeSession {
     }
     while (wants("hush") && !this.stopping && this.alive && !this.hurried) await sleep(5);
     if (this.hurried) read();
-    if (this.stopping) return failed("cancelled");
+    if (this.stopping) {
+      await sleep(wants("stuck") ? 10_000 : wants("linger") ? 1500 : 0);
+      return failed("cancelled");
+    }
     say(" from the fake plan.");
     limits(0.25);
     emit({ k: "usage", input_tokens: wants("vast") ? 40_000 : 10, output_tokens: 5 });

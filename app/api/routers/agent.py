@@ -591,6 +591,12 @@ def quota_frames(allowances, *, wait=False):
             logging.warning("Agent allowance unavailable category=%s", safe_exception(exc))
 
 
+# How long a message waits here for the answer stopped before it to be saved.
+# Below what a browser gives a request without a word (agent-live.js
+# UNANSWERED_MS); after it the message waits there (connect-outbox.js).
+CLOSING_SECONDS = 3.0
+
+
 @router.post("/agent")
 @limiter.limit("30/minute")
 def run_agent(request: Request, payload: AgentRequest):
@@ -608,6 +614,11 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
     turn = None
     lease = None
     try:
+        # Before the reads: they are to find the stopped answer as it was saved.
+        if not (payload.recover_only or watch_run or agent_background.closed(
+                uid, payload.chat_id, payload.client_request_id, CLOSING_SECONDS)):
+            return JSONResponse({"error": "The stopped answer is still being saved. Try again in a moment.",
+                                 "code": "closing", "recoverable": False}, status_code=409)
         # A new message starts all its reads at once; a request that only
         # recovers a saved answer reads its turn alone.
         reads = None if payload.recover_only else _turn_reads(uid, payload, store, history=watch_run is None)

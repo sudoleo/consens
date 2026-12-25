@@ -152,6 +152,47 @@ test("Stop, also twice, also before the question", async (t) => {
   assert.deepEqual([(await server.ask("POST", "/agent", late)).json.code], ["cancelled"]);
 });
 
+test("a message right after a Stop waits for the stopped answer and is answered once", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const stopped = question(chat, "slow linger");
+  const first = server.request("POST", "/agent", stopped);
+  await until(() => first.text().includes("event: delta"));
+  const next = question(chat, "hi");
+  // One that is answered is never waited for: nobody stopped it.
+  assert.equal((await server.ask("POST", "/agent", next)).json.code, "busy");
+  await server.ask("POST", `/agent/chats/${chat}/requests/${stopped.client_request_id}/stop`, {});
+  // The same one twice, as a page that heard nothing sends it.
+  const [one, two] = await Promise.all([server.ask("POST", "/agent", next), server.ask("POST", "/agent", next)]);
+  assert.deepEqual([one, two].map((answer) => answer.json?.code || last(answer).type).sort(), ["final", "request_running"]);
+  const { turns } = await conversation(server, chat);
+  assert.deepEqual(turns.map((turn) => [turn.question, turn.status]).sort(), [["hi", "completed"], ["slow linger", "failed"]]);
+  assert.equal(drivers.claude.log.length, 2);
+
+  // Longer than that nothing waits here, and nothing has begun.
+  app.api.closing = 50;
+  const again = question(chat, "slow linger");
+  const second = server.request("POST", "/agent", again);
+  await until(() => second.text().includes("event: delta"));
+  await server.ask("POST", `/agent/chats/${chat}/requests/${again.client_request_id}/stop`, {});
+  assert.equal((await server.ask("POST", "/agent", question(chat, "too soon"))).json.code, "busy");
+  await second.finish();
+  assert.equal((await conversation(server, chat)).turns.length, 3);
+});
+
+test("a chat deleted while a message waits in it for a stopped answer takes no message", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const stopped = question(chat, "slow linger");
+  const first = server.request("POST", "/agent", stopped);
+  await until(() => first.text().includes("event: delta"));
+  await server.ask("POST", `/agent/chats/${chat}/requests/${stopped.client_request_id}/stop`, {});
+  const waiting = server.ask("POST", "/agent", question(chat, "hi"));
+  assert.equal((await server.ask("DELETE", `/chats/${chat}`)).status, 200);
+  assert.ok(["cancelled", "chat_not_found"].includes((await waiting).json.code));
+  assert.equal(fs.existsSync(app.store.path(chat)), false);
+});
+
 test("a Stop before its question also holds after the program was started again, and with a full disk", async (t) => {
   const first = await computer(t);
   const { server, home } = first;

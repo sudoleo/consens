@@ -71,6 +71,8 @@ export class Api {
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
     this.takenBack = new Map();
+    /** How long a message waits here for the end of the answer stopped before it. Longer, it waits in its page (connect-outbox.js). */
+    this.closing = 3000;
     const chat = "([0-9a-f]{32})";
     const part = "([^/]{1,200})";
     this.routes = [
@@ -376,6 +378,14 @@ export class Api {
     if (!this.asSent(id, files, body.attached)) return refuse(409, "file_changed", "An attachment is not the one that was sent.", { recoverable: false });
     const guide = said(body);
     if (!guide.ok) return refuse(422, "invalid_request", "Project instructions are too long");
+    // A stopped answer holds its chat until its provider has ended it. The next message waits for that here.
+    const stopped = this.runs.of(id).filter((run) => run.stopping && run.request !== request);
+    if (stopped.length) {
+      let timer;
+      await Promise.race([Promise.all(stopped.map((run) => run.finished)), new Promise((resolve) => { timer = setTimeout(resolve, this.closing); })]);
+      clearTimeout(timer);
+      if (!this.store.get(id)) return missing();
+    }
     const signedIn = this.providers.now();
     // Signed in a moment ago, perhaps in a terminal: nobody has looked since.
     for (const { provider, model } of models) {
