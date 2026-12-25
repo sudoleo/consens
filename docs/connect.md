@@ -859,7 +859,8 @@ too_large | disk_full | folder_gone | review_unreadable | hold_timeout`, bei ein
 `allowance_reached | not_allowed`. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
 Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
-Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
+Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der
+Anbieter es nennt oder seine vollen Fenster es sagen; sind mehrere voll, das Ende des letzten. Es gilt für
 das Abo auch dann, wenn die Antwort selbst durch Stop endet (`run.said`); eine zweite, deren
 Anbieterprogramm noch öffnet, endet ohne Frage mit demselben Code (`run.spent`). Texte
 schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.

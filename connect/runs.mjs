@@ -80,8 +80,8 @@ export class Runs {
    * of a project (projects.mjs).
    * `send` reaches the server (consens_helpers.mjs, news.mjs).
    */
-  constructor({ store, live, drivers, files, tmp, access, extras, changes, profile = async () => ({}), commands = () => "", awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused = () => null, offers, limited, label, copies, send }) {
-    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence, slots, refused });
+  constructor({ store, live, drivers, files, tmp, access, extras, changes, profile = async () => ({}), commands = () => "", awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused = () => null, freeAgain = (_id, said) => said, offers, limited, label, copies, send }) {
+    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence, slots, refused, freeAgain });
     /** Chat to run, those in line (`queued`) included, in the order they came. */
     this.running = new Map();
     this.tasks = new Tasks({ store, running: this.running });
@@ -1139,7 +1139,8 @@ export class Runs {
     if (run.changing) this.changes.drop(run.changing);
     // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
     try {
-      this.conclude(run, result);
+      const dated = result.code === "limit_reached" && !run.apart && this.current(run);
+      this.conclude(run, dated ? { ...result, resets_at: this.freeAgain(run.provider, result.resets_at) } : result);
     } catch (error) {
       this.log("end_failed", { chat: run.chat, error: error?.code || error?.name });
       run.live.record("error", { error: FAILURES.provider_error, code: "provider_error", recoverable: false });
@@ -1223,7 +1224,8 @@ export class Runs {
   }
 
   /** The plan is used up: whoever is about to ask the provider, for the first time or once more, hears so instead of asking in vain. */
-  giveUp(provider, { code, resets_at }) {
+  giveUp(provider, { code, resets_at: said }) {
+    const resets_at = this.freeAgain(provider, said);
     const result = { k: "failed", code, resets_at };
     for (const run of [...this.running.values()]) {
       // One that is still preparing the folders asks this plan a moment later.

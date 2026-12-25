@@ -91,7 +91,7 @@ export class App {
     this.providers = new Providers({ drivers, paths, log, session: (id, owner) => this.runs.session(id, owner), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
-      access: this.access, extras: this.extras, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access), refused: (id, model) => this.providers.refusal(id, model),
+      access: this.access, extras: this.extras, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access), refused: (id, model) => this.providers.refusal(id, model), freeAgain: (id, said) => this.providers.freeAgain(id, said),
       offers: () => this.providers.offers(), limited: (id) => this.providers.states[id].state === "limited", label: (id, model) => this.providers.label(id, model),
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
       copies: () => new Copies({ dir: this.copies, files: paths.files, log }),
