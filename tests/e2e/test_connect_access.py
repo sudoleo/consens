@@ -111,7 +111,7 @@ class Station(Computer):
         online = next((item["online"] for item in self.devices if item["id"] == request.url.split("/connect/d/", 1)[1].split("/")[0]), False)
         body = json.loads(request.post_data) if request.post_data and method in ("POST", "PATCH") else {}
         line = f"{method} {path}"
-        if not online or not re.search(r"^/access|/access$|/hold$|/changes/|/notes$|^/chats$", path):
+        if not online or not re.search(r"^/access|/access$|/hold$|/changes/|/notes$|/shorten$|^/chats$", path):
             return super().reach(route)
         self.calls.append((method, path))
         if line in self.refuse:
@@ -159,7 +159,7 @@ class Station(Computer):
         if path.endswith("/access"):
             self.patches.append(body["access"])
             return _json(route, {"project": {"id": "", "name": "", "access": body["access"], "keyed": True}})
-        if path.endswith("/hold") or path.endswith("/notes"):
+        if path.endswith(("/hold", "/notes", "/shorten")):
             if "proof" in body:
                 refused = self.check(line, body)
                 if refused:
@@ -172,6 +172,9 @@ class Station(Computer):
         if path.endswith("/notes"):
             self.notes.append(body)
             return _json(route, {"status": "added", "id": body["note_id"]})
+        if path.endswith("/shorten"):
+            context = {"used": 9000, "window": 200_000, "shortened": True}
+            return route.fulfill(status=200, content_type="text/event-stream", body=f"event: final\ndata: {json.dumps({'context': context})}\n\n")
         if int(path.rsplit("/", 1)[1]) in self.gone:
             return _json(route, {"error": "x", "code": "changes_gone"}, 404)
         return _json(route, DIFF)
@@ -1159,6 +1162,8 @@ def test_a_tool_that_wants_a_login(browser, phase4_server, view):
         expect(entry).to_contain_text("Die Anmeldung hat nicht geklappt.", timeout=6000)
         page.evaluate("() => document.querySelectorAll('.connect-access-entry')[1].scrollIntoView({ block: 'nearest' })")
         picture(page, "11c-anmeldung-einstellungen", view)
+        words, enter, off = (item.bounding_box() for item in (entry.locator(".connect-access-words"), *entry.get_by_role("button").all()))
+        assert enter["y"] == off["y"] and (enter["y"] >= words["y"] + words["height"]) == (view[0] < 700)
         entry.get_by_role("button", name="Anmelden: tickets").click()
         expect(entry).to_contain_text("Mach im Browser auf")
         station.tools[1]["logins"]["claude"] = "in"
@@ -1166,6 +1171,46 @@ def test_a_tool_that_wants_a_login(browser, phase4_server, view):
         expect(entry.get_by_role("button")).to_have_count(1)
         assert fits(page)
         expect(page.locator(".tool-login")).to_contain_text("Du bist bei tickets angemeldet.")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_summary_needs_what_a_message_there_needs(browser, phase4_server, view):
+    """A chat in a folder: a browser that is not allowed is told so where the button would be, and nothing begins before the click."""
+    station = Station({**device(), "access": 1, "shorten": 1}, chats=CHATS, known="")
+    context, page, station = start(browser, phase4_server, view, station)
+    asked = lambda: [line for _, line in station.calls if line.endswith("/shorten")]
+    try:
+        project = {"id": WEBSITE, "name": "website", "access": "folder", "keyed": True}
+        page.evaluate("() => App.connectAccess.choose('own')")
+        begin(page, "Was steht in der Datei?")
+        chat = page.evaluate("() => window.__asked.at(-1).body.chat_id")
+        turn = {"id": "t1", "question": "Was steht in der Datei?", "status": "completed", "execution_mode": "agent", "consensus": "Die Preise vom Mai.",
+                "created_at": "2026-12-25T10:00:00Z", "completed_at": "2026-12-25T10:00:04Z", "agent_activity": [], "agent_context": {"used": 142_000, "window": 200_000},
+                "agent_settings": {"model_id": "plan:claude:opus", "label": "Claude Opus", "project": project}}
+        frame(page, "delta", text=turn["consensus"])
+        frame(page, "final", response=turn["consensus"], chat_id=chat, turn_id="t1", turn=turn, bookmark_meta=chat_row(1, "Preise", provider="claude", id=chat, project=project))
+        page.wait_for_function("() => !App.agentChat.answering()")
+        menu = page.locator(MENU)
+        open_models(page)
+        menu.locator('[data-picker-level="context"]').click()
+        expect(menu.get_by_role("status")).to_contain_text("Erlaube dieses Gerät einmal auf")
+        expect(menu.get_by_role("button", name="Chat zusammenfassen")).to_have_count(0)
+        picture(page, "12-zusammenfassen-erlauben", view)
+        menu.get_by_role("button", name="Erlauben", exact=True).click()
+        dialog = page.locator("#approveDialog")
+        expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"\d{4} \d{4}"))
+        station.known = "allowed"
+        expect(dialog).to_be_hidden(timeout=6000)
+        assert asked() == []
+        if not menu.is_visible():
+            open_models(page)
+            menu.locator('[data-picker-level="context"]').click()
+        menu.get_by_role("button", name="Chat zusammenfassen").click()
+        expect(menu).to_contain_text("Frühere Nachrichten sind zusammengefasst.")
+        assert len(asked()) == 1 and [line for line in station.signed if line.endswith("/shorten")]
+        assert fits(page)
     finally:
         context.close()
 

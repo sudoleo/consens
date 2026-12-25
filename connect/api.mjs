@@ -624,8 +624,9 @@ export class Api {
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
 
-  /** Whoever clicks while it is at work already sees that one through. */
-  async shorten({ json: body }, id) {
+  /** Whoever clicks while it is at work already sees that one through. It uses the plan and is what the next answer reads, so it needs what a message in this chat needs. */
+  async shorten(asked, id) {
+    const { json: body } = asked;
     const request = body.client_request_id;
     if (!REQUEST.test(request || "")) return refuse(422, "invalid_request");
     const running = this.shortening.at(id);
@@ -639,7 +640,7 @@ export class Api {
     // Looked at anew: an answer may have begun and ended meanwhile.
     const now = this.shortening.found(id);
     if (!now) return refuse(409, "nothing_to_shorten", "There is nothing to summarize in this chat right now.");
-    return { status: 200, type: "text/event-stream", stream: this.shortening.start(id, request, now).follow() };
+    return { status: 200, type: "text/event-stream", stream: this.shortening.start(id, request, now, this.permit(asked, id)).follow() };
   }
 
   follow({ query }, id) {

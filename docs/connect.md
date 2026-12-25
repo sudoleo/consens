@@ -2152,8 +2152,9 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
 - Mehrere Chats dürfen zugleich im selben Ordner arbeiten, auch in einem Ordner darin.
 
 Auf `folder` und `all` brauchen auch Notizen (`…/notes`) eine Unterschrift. **Regel für jede neue Route, die Arbeit beginnt oder ihr etwas sagt**
-(Weitermachen, Nachricht an einen Helfer): `Access.admit()` in `connect/access.mjs`
-aufrufen. Helfer erben die Stufe ihres Chats und bekommen nie mehr. Zwei Routen kommen
+(Weitermachen, Nachricht an einen Helfer, [Zusammenfassen](#lange-chats)): `Access.admit()` in `connect/access.mjs`
+aufrufen, für einen Chat mit den Rechten, die er hat, `permit()` in `connect/api.mjs`, und `place` und `device` daraus dem
+Lauf mitgeben: Dann endet er auch, wenn das Gerät entfernt wird. Helfer erben die Stufe ihres Chats und bekommen nie mehr. Zwei Routen kommen
 auf jeder Stufe ohne aus:
 - `…/review`: Der Prüfer bekommt nur den Text des Chats, in einem leeren Ordner ohne
   Dateien und Befehle, und aus dieser Anfrage nur Modell, Nachdenken und die Worte des Nutzers an seine
@@ -2605,6 +2606,9 @@ steht, bleibt Wort für Wort. Der Strom hat `accepted` und `final {turn_id, cont
 {code}`; `context` steht danach mit `shortened: true` als `agent_context` am letzten Turn.
 
 - Es kostet vom Kontingent und beginnt nur auf einen Klick, nie von selbst.
+- Es braucht dieselbe [Unterschrift](#unterschrift) wie eine Nachricht in diesem Chat, und bis das
+  Anbieterprogramm gefragt wird, muss das Gerät freigegeben bleiben. Ist es das nicht, steht im Menü statt
+  „Chat zusammenfassen“ derselbe Hinweis mit „Erlauben“ wie über dem Feld.
 - Das wartende Programm geht vorher zu, denn zwei dürfen nicht in dieselbe Sitzung schreiben. Das
   neue bekommt dieselben Werkzeuge und Anweisungen: Dann liest der Anbieter den Chat aus seinem
   Zwischenspeicher (gemessen: die Anfrage beginnt gleich). Wartet keines, genügen die

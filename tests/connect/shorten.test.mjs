@@ -7,7 +7,8 @@ import test from "node:test";
 import { claudeArgs } from "../../connect/policy.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
-import { computer, newChat, question, tempDir, until } from "./helpers.mjs";
+import { Browser } from "./browser.mjs";
+import { computer, granted, newChat, question, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 let clicks = 0;
@@ -114,6 +115,57 @@ test("it goes with its chat, with its right and with this program", async (t) =>
   assert.equal((await again.server.ask("DELETE", `/chats/${again.chat}`)).status, 200);
   assert.equal((await gone).frames.at(-1).data.code, "cancelled");
   assert.equal(again.app.store.get(again.chat), null);
+});
+
+test("it needs the signature that a message there needs, and holds to the browser that asked", async (t) => {
+  const { server, app, browser, folder, drivers } = await granted(t);
+  const chat = await newChat(server);
+  const route = `POST /agent/chats/${chat}/shorten`;
+  const codeOf = ({ status, json }) => [status, json?.code];
+  await browser.send(server, "POST /agent", question(chat, "full", { project: { id: folder, access: "folder" } }));
+  const asked = () => drivers.claude.log.filter(({ shortened }) => shortened).length;
+  const stranger = await Browser.make("Other");
+  const refused = async (count) => {
+    assert.deepEqual(codeOf(await shorten(server, chat)), [403, "proof_required"]);
+    assert.deepEqual(codeOf(await stranger.send(server, route, click())), [403, "device_unknown"]);
+    assert.deepEqual([asked(), app.store.get(chat).signed], [count, true], "what was refused changes nothing");
+  };
+  await refused(0);
+  drivers.claude.shortens = "pause";
+  const begun = browser.send(server, route, click());
+  await until(() => asked() === 1);
+  app.access.removeDevice(browser.id);
+  assert.equal((await begun).frames.at(-1).data.code, "cancelled");
+  // A chat that has worked in a folder stays with it on every level.
+  assert.equal((await server.ask("PATCH", `/chats/${chat}/access`, { access: "own" })).status, 200);
+  await refused(1);
+});
+
+test("a browser that is taken away before the program is asked has nothing summarized", async (t) => {
+  const { server, app, browser, folder, drivers } = await granted(t);
+  const chat = await newChat(server);
+  await browser.send(server, "POST /agent", question(chat, "full", { project: { id: folder, access: "folder" } }));
+  let look;
+  const { settled } = app.runs.gate;
+  app.runs.gate.settled = (provider) => new Promise((resolve) => { look = () => resolve(settled.call(app.runs.gate, provider)); });
+  const begun = browser.send(server, `POST /agent/chats/${chat}/shorten`, click());
+  await until(() => look);
+  app.access.removeDevice(browser.id);
+  look();
+  assert.equal((await begun).frames.at(-1).data.code, "cancelled");
+  assert.equal(drivers.claude.log.some(({ shortened }) => shortened), false);
+});
+
+test("a chat in its own folder takes it unsigned, and then stays on its access as after a message", async (t) => {
+  const { server, app, browser } = await granted(t);
+  const chat = await newChat(server);
+  await browser.send(server, "POST /agent", question(chat, "full"));
+  assert.equal(app.store.get(chat).signed, true);
+  assert.equal((await browser.send(server, `POST /agent/chats/${chat}/shorten`, click())).frames.at(-1).type, "final");
+  assert.equal(app.store.get(chat).signed, true);
+  await browser.send(server, "POST /agent", question(chat, "full"));
+  assert.equal((await shorten(server, chat)).frames.at(-1).type, "final");
+  assert.equal(app.store.get(chat).signed, false);
 });
 
 function program(t, name, behaviour = {}) {

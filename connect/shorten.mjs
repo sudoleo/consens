@@ -8,6 +8,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { FAILURES, iso } from "./frames.mjs";
+import { groundNow } from "./gate.mjs";
 import { noSpace, privateDir } from "./paths.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { STOP_LIMIT } from "./runs.mjs";
@@ -43,11 +44,12 @@ export class Shortening {
     return this.runs.of(id).length ? "busy" : this.runs.refusal(id, request, keyOf(id));
   }
 
-  start(id, request, { turn, record }) {
+  /** `place` and `device`: where the chat may work and which browser asked for it (`Api.permit`). It ends once one of the two no longer holds. */
+  start(id, request, { turn, record }, { place, device }) {
     const { runs } = this;
     const { provider, agent_settings: settings } = turn;
     const run = {
-      ...runs.groundOf(id), request, provider, model: settings.model, effort: settings.reasoning_effort === "default" ? "" : settings.reasoning_effort,
+      ...groundNow({ chat: id, place, device }), request, provider, model: settings.model, effort: settings.reasoning_effort === "default" ? "" : settings.reasoning_effort,
       // Counted with the checks, which stand beside the answers as well (runs.mjs).
       review: true, live: runs.live.open(id, request), session: null, stopping: "", startedAt: Date.now(),
     };

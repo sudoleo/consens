@@ -104,3 +104,32 @@ it('offers nothing where the program does not know it, or where it was just done
   expect(boot(() => {}, { can: false }).host.querySelector('button')).toBe(null);
   expect(boot(() => {}, { shortened: true }).host.querySelector('button')).toBe(null);
 });
+
+it('says that this device is not allowed yet as over the field of a message, and offers to allow it there', async () => {
+  const { App, host, press, calls } = boot(() => new Response(JSON.stringify({ code: 'device_unknown' }), { status: 403 }));
+  const known = { blocker: null };
+  App.connectAccess = { blocker: () => known.blocker, ready: vi.fn(async () => true), unproven: () => '' };
+  press('Summarize chat').click();
+  await settle();
+  expect(host.querySelector('[role=status]').textContent).toBe('Allow this device on Mac once.');
+  expect(press('Summarize chat')).toBeUndefined();
+  press('Allow').click();
+  await settle();
+  expect(App.connectAccess.ready).toHaveBeenCalledWith('dev_1');
+  expect(press('Summarize chat')).toBeTruthy();
+  expect(calls).toHaveLength(1);
+  // Known before the click: nothing goes out only to be refused.
+  known.blocker = { message: 'Allow this device on Mac once.', action: 'approve', label: 'Show number' };
+  App.connectContext.draw(host);
+  expect(host.textContent).toContain('Allow this device on Mac once.');
+  expect(press('Show number')).toBeTruthy();
+  expect(press('Summarize chat')).toBeUndefined();
+});
+
+it('says what to do where the clocks differ', async () => {
+  const { App, host, press } = boot(() => new Response(JSON.stringify({ code: 'proof_expired' }), { status: 403 }));
+  App.connectAccess = { blocker: () => null, unproven: () => 'Set the time.' };
+  press('Summarize chat').click();
+  await settle();
+  expect(host.querySelector('[role=status]').textContent).toBe('Set the time.');
+});
