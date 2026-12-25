@@ -830,7 +830,7 @@ def test_oversized_tool_result_never_reaches_next_model(store, monkeypatch):
     requests, _, _ = transport(monkeypatch, [[packet({"tool_calls": [call()]}, finish="tool_calls", usage=usage())]])
     registry = ToolRegistry([ReadOnlyTool("double", "Test", Arguments, lambda args, **kwargs: "x" * 8001)])
     loop = loop_for(store, registry=registry)
-    with pytest.raises(ValueError, match="result exceeds"):
+    with pytest.raises(ValueError, match="more than the 8,000 one result may have"):
         list(loop.run())
     assert len(requests) == 1
     assert all(len(event.get("text", "")) < 8000 for event in loop.completion.activity)
