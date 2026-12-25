@@ -934,7 +934,7 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
 @media (max-width: 640px) and (forced-colors: none) {
   html.native-chat.native-answer-icons :is(.agent-review, .agent-watch-pill-row, .answer-more-menu) {
     & [data-glyph="copy"], & [data-section="copy"] { --symbol: var(--answer-icon-copy); }
-    & .agent-copy-pill.is-copied, & [data-glyph="clear"] { --symbol: var(--answer-icon-clear); }
+    & .agent-copy-pill.is-copied { --symbol: var(--answer-icon-clear); }
     & [data-glyph="share"] { --symbol: var(--answer-icon-share); }
     & [data-glyph="notes"] { --symbol: var(--answer-icon-notes); }
     & [data-glyph="differences"] { --symbol: var(--answer-icon-differences); }

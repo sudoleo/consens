@@ -517,6 +517,10 @@ def test_a_reviewed_agent_answer_shows_who_reviewed_and_their_notes(share_app):
     assert "<img src=x" not in body and "javascript:" not in body
     assert "2 more AI models followed the work, reviewed the answer" in text
     assert "Answer model: Claude Sonnet 5.5. Reviewed by: GPT-6 Luna, Gemini 3.5 Flash." in text
+    # Colour stands at the passages; the line that leads there warns of nothing.
+    assert "\u26a0" not in text and "teaser-icon" not in body
+    # The server wrote the citation in the page's language: nothing translates it again.
+    assert re.search(r'id="shareCitationText"[^>]*data-i18n-skip', body)
     # The consensus engine did not build it: "how it works" is the product's.
     assert 'class="share-about-link" href="/#product">How consens.io works' in body
     assert 'class="share-about-link" href="/consensus-engine"' not in body
@@ -524,6 +528,51 @@ def test_a_reviewed_agent_answer_shows_who_reviewed_and_their_notes(share_app):
         assert absent not in text, absent
     share = database.documents[(share_snapshots.SHARES_COLLECTION, shared["share_id"])]
     assert [note["sentence"] for note in share["review_notes"]["notes"]] == [SENTENCE]
+
+
+def test_a_mark_over_two_sentences_is_one_note_on_the_shared_page(share_app):
+    client, database, store = share_app
+    note = {"model": "OpenAI", "kind": "wrong", "note": "Neither holds.", "mark": 1}
+    first = ANSWER.split(". ")[0] + "."
+    review = _audit_review(claims=[
+        {"anchor": first, "kind": "wrong", "dissent": [note]},
+        {"anchor": SENTENCE, "kind": "wrong", "dissent": [note, {**note, "model": "Gemini", "note": "Nor daily.", "mark": 2}]}])
+    chat_id, turn_id = _saved_turn(database, store, assistant_response=ANSWER, agent_review=review)
+
+    _, shared = _share(client, chat_id, turn_id)
+    text = html.unescape(client.get(shared["path"]).text)
+
+    assert "The reviewers noted 1 passage of this answer." in text
+    assert text.count('<details class="diff-card') == 1 and text.count("Neither holds.") == 1
+    stored = database.documents[(share_snapshots.SHARES_COLLECTION, shared["share_id"])]["review_notes"]["notes"]
+    assert [entry["sentence"] for entry in stored] == [f"{first} {SENTENCE}"]
+
+
+def test_a_page_shared_earlier_keeps_its_notes_as_they_were_stored():
+    stored = {"reviewers": [{"provider": "OpenAI"}], "notes": [
+        {"sentence": sentence, "kind": "wrong", "items": [{"provider": "OpenAI", "kind": "wrong", "note": "Neither holds."}]}
+        for sentence in ("First.", "Second.")]}
+    assert share_snapshots.sanitize_review_notes(stored) == stored
+
+
+def test_the_citation_speaks_the_language_of_the_page():
+    payload = {"answer_mode": "agent", "question": 'Price of "gold" from {date}?', "answered_at": "2026-12-25",
+               "consensus_model": "Anthropic", "answer_model_label": "Claude Sonnet 5.5", "sources": [{"id": "S1"}],
+               "review_notes": {"reviewers": [{"provider": "OpenAI", "model": "GPT-6 Luna"}, {"provider": "Gemini"}]}}
+    url = "https://www.consens.io/s/x"
+    assert share_snapshots.build_citation(payload, url, "de") == (
+        'consens.io. (2026-12-25). Antwort auf „Price of "gold" from {date}?“. Antwortmodell: Claude Sonnet 5.5. '
+        "Geprüft von: GPT-6 Luna, Gemini. Quellen: https://www.consens.io/s/x#shareSources. "
+        "Abgerufen von https://www.consens.io/s/x")
+    english = ('consens.io. (2026-12-25). Answer to "Price of "gold" from {date}?". Answer model: Claude Sonnet 5.5. '
+               "Reviewed by: GPT-6 Luna, Gemini. Sources: https://www.consens.io/s/x#shareSources. "
+               "Retrieved from https://www.consens.io/s/x")
+    assert share_snapshots.build_citation(payload, url) == share_snapshots.build_citation(payload, url, "en") == english
+    compared = {"question": "", "included_models": ["OpenAI", "Gemini"], "consensus_model": "Anthropic",
+                "from_plan": True, "created_at": "2026-12-25T10:00:00"}
+    assert share_snapshots.build_citation(compared, url, "de") == (
+        "Geteilt auf consens.io. (2026-12-25). Konsensantwort. Befragte Modelle: OpenAI, Gemini. "
+        "Konsensmodell: Anthropic. Abgerufen von https://www.consens.io/s/x")
 
 
 def test_an_answer_nobody_objected_to_says_so_quietly(share_app):

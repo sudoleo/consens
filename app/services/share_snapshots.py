@@ -31,9 +31,11 @@ from google.api_core.exceptions import FailedPrecondition
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 import app.core.config as cfg
+from app.core import i18n
 from app.core.observability import safe_exception
 from app.core.security import db_firestore
 from app.services import drift_signal, link_credentials, opinion_map, persistence_guard
+from app.services.review_places import places_of
 
 PENDING_COLLECTION = "pending_results"
 SHARES_COLLECTION = "shares"
@@ -832,13 +834,17 @@ def _agent_review_notes(review, text):
             or review.get("answer_hash") != hashlib.sha256(text.encode("utf-8")).hexdigest()
             or not isinstance(audit.get("claims"), list)):
         return None
+    # One note per place, as the chat counts them (review_places.py): a mark
+    # over several sentences is one note under all of its words.
+    on_answer = {**audit, "claims": [
+        {**claim, "dissent": [item for item in claim.get("dissent") or [] if isinstance(item, dict) and not item.get("entry")]}
+        for claim in audit["claims"] if isinstance(claim, dict)]}
     notes = [{
-        "sentence": claim.get("anchor"),
+        "sentence": " ".join(str(claim.get("anchor") or "") for claim in place["claims"]),
         # Each reviewer's mark names its family (agent_audit.place_marks).
         "items": [{"provider": item.get("model"), "kind": item.get("kind"), "note": item.get("note"),
-                   "source": item.get("source")}
-                  for item in claim.get("dissent") or [] if isinstance(item, dict) and not item.get("entry")],
-    } for claim in audit["claims"] if isinstance(claim, dict)]
+                   "source": item.get("source")} for item in place["items"]],
+    } for place in places_of(on_answer) if place["claims"]]
     withheld = sum(isinstance(item, dict) and bool(item.get("entry"))
                    for claim in audit["claims"] if isinstance(claim, dict) for item in claim.get("dissent") or [])
     withheld += sum(isinstance(item, dict) for key in ("unplaced", "process")
@@ -2593,11 +2599,12 @@ def public_share_payload(data):
     })
 
 
-def build_citation(payload, canonical_url):
+def build_citation(payload, canonical_url, language=None):
     """Server-Pendant zu buildConsensusCitation() – mit kanonischer Share-URL.
 
     An Agent answer is cited by its own model; the compared models follow
-    only when it compared, its reviewers when they reviewed it.
+    only when it compared, its reviewers when they reviewed it. Whole
+    sentences in ``language``; the question and the names stay as they are.
     """
     included_models = payload.get("included_models") or []
     agent = payload.get("answer_mode") == AGENT_ANSWER_MODE
@@ -2605,32 +2612,41 @@ def build_citation(payload, canonical_url):
         return ""
 
     date_iso = payload.get("answered_at") or payload.get("created_at") or ""
-    date_str = date_iso[:10] if len(date_iso) >= 10 else _utcnow().strftime("%Y-%m-%d")
+    date = date_iso[:10] if len(date_iso) >= 10 else _utcnow().strftime("%Y-%m-%d")
+    parts = []
 
-    parts = [("Shared on consens.io. (%s)." if payload.get("from_plan") else "consens.io. (%s).") % date_str]
+    def say(text, **params):
+        parts.append(i18n.t(text, language, params, context="citation"))
+
+    if payload.get("from_plan"):
+        say("Shared on consens.io. ({date}).", date=date)
+    else:
+        parts.append(f"consens.io. ({date}).")
     question = (payload.get("question") or "").strip()
-    kind = "Answer" if agent else "Consensus answer"
-    parts.append('%s to "%s".' % (kind, question) if question else "%s." % kind)
+    if question:
+        say('Answer to "{question}".' if agent else 'Consensus answer to "{question}".', question=question)
+    else:
+        say("Answer." if agent else "Consensus answer.")
     if agent:
         view = consensus_model_view(payload.get("consensus_model"), payload.get("answer_model_label"))
         model = (view or {}).get("model") or (view or {}).get("label") or ""
         if model:
-            parts.append("Answer model: %s." % model)
+            say("Answer model: {model}.", model=model)
         if included_models:
-            parts.append("Models compared: %s." % ", ".join(included_models))
+            say("Models compared: {models}.", models=", ".join(included_models))
         reviewers = (payload.get("review_notes") or {}).get("reviewers") or []
         if reviewers:
-            parts.append("Reviewed by: %s." % ", ".join(row.get("model") or row["provider"] for row in reviewers))
+            say("Reviewed by: {reviewers}.", reviewers=", ".join(row.get("model") or row["provider"] for row in reviewers))
     else:
-        parts.append("Models consulted: %s." % ", ".join(included_models))
+        say("Models consulted: {models}.", models=", ".join(included_models))
     consensus_model = (payload.get("consensus_model") or "").strip()
     if consensus_model and not agent:
-        parts.append("Consensus model: %s." % consensus_model)
+        say("Consensus model: {model}.", model=consensus_model)
     if payload.get("sources"):
         # Cite the answer's versioned bibliography, not a wall of expiring
         # provider redirect tokens. Original source links remain on the page.
-        parts.append("Sources: %s#shareSources." % canonical_url)
-    parts.append("Retrieved from %s" % canonical_url)
+        say("Sources: {url}.", url=f"{canonical_url}#shareSources")
+    say("Retrieved from {url}", url=canonical_url)
     return " ".join(parts)
 
 

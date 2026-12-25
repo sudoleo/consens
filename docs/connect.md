@@ -1665,7 +1665,8 @@ Für beide gilt:
 - **Kein Wechsel von selbst.** Ist das zweite Abo am Limit, sagt der Knopf, wann es
   wieder geht. Der Weg über consens steht dann als eigener, benannter Klick daneben.
 - Die geprüfte Antwort ist für den Prüfer Daten, nie Anweisung.
-- Ohne Befund steht dort „Keine Einwände“, auch am Handy in Worten.
+- Ohne Befund steht im Kopf über der Antwort „keine Einwände“, auch am Handy in
+  Worten, und nirgends ein zweites Mal; mit Befund dort „1 Anmerkung offen“.
 - **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da,
   daneben höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
   (Rechner aus), gibt es keinen Knopf.

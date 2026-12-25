@@ -1751,6 +1751,9 @@ describe("single-model agent chat", () => {
     w.App.agentActivity.render(host, {running:false, status:'failed', elapsedMs:103000, answerText:'Answer.', review:{status:'succeeded'}});
     expect(host.querySelector('.agent-activity-title').textContent).toBe('Thought for 1m 43s');
     w.App.agentActivity.render(host, {running:false, status:'failed', elapsedMs:103000, answerText:'Answer.', review:null});
+    // Words the reader keeps are no failure as a whole: the answer broke off.
+    expect(host.querySelector('.agent-activity-title').textContent).toBe('Broke off after 1m 43s');
+    w.App.agentActivity.render(host, {running:false, status:'failed', elapsedMs:103000, answerText:' \n', review:null});
     expect(host.querySelector('.agent-activity-title').textContent).toBe('Failed after 1m 43s');
     dom.window.close();
   });

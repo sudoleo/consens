@@ -319,7 +319,7 @@ def test_desktop_sources_stay_put_while_actions_appear_by_mouse_or_keyboard(brow
         expect(page.locator("#agentAnswer .agent-progress .agent-current-status")).to_have_count(0)
         page.mouse.move(2, 2)
         answer = page.locator("#agentAnswer")
-        expect(answer.locator(".agent-activity-title")).to_have_text("Aktivität")
+        expect(answer.locator(".agent-activity-title")).to_have_text("Aktivität · geprüft von ChatGPT und MiMo · 4 Anmerkungen offen")
         sources = answer.get_by_role("button", name="3 Quellen")
         expect(sources.locator(".answer-source-sites .src-ref-glyph")).to_have_count(2)
         expect(sources.locator(".answer-source-sites")).to_be_visible()
@@ -1124,11 +1124,11 @@ def test_the_agent_corrects_a_sentence_and_keeps_another_with_its_reason(browser
         expect(marked.filter(has_text="It held about 50,000 spectators")).not_to_have_count(0)
         expect(marked.filter(has_text="24 euros")).to_have_count(0)
         expect(body.locator(".is-agent-checking")).to_have_count(0)
-        # The head above the answer says what came of it, at the time the
+        # The head above the answer says what is still open, at the time the
         # answer stood; no second paragraph under the row says it again.
         expect(page.locator("#agentAnswer .agent-review-findings")).to_have_count(0)
         head = page.locator("#agentAnswer .agent-activity-title")
-        expect(head).to_have_text(re.compile(r"^Answer in \d+s · checked by ChatGPT and MiMo · 1 sentence improved$"))
+        expect(head).to_have_text(re.compile(r"^Answer in \d+s · checked by ChatGPT and MiMo · 3 notes open$"))
         page.wait_for_timeout(400)
         if width >= 1200:
             # Room enough: the whole line, nothing cut off.
@@ -1297,7 +1297,7 @@ def test_the_live_line_closes_once_the_answer_is_refined(browser, phase4_server)
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         expect(page.locator("#agentAnswer .agent-progress .agent-current-status")).to_have_count(0)
         expect(page.locator("#agentAnswer .agent-activity-title")).to_have_text(
-            re.compile(r"^Answer in \d+s · checked by ChatGPT and MiMo · 1 sentence improved$"))
+            re.compile(r"^Answer in \d+s · checked by ChatGPT and MiMo · 3 notes open$"))
         page.wait_for_timeout(400)
         tops = page.evaluate("() => window.__tops")
         expect(page.locator("#agentAnswer .agent-corrections")).to_have_count(0)
@@ -1340,7 +1340,7 @@ def test_the_head_turns_to_the_check_without_a_half_state(browser, phase4_server
     try:
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         head = page.locator("#agentAnswer .agent-activity-title")
-        expect(head).to_have_text(re.compile(r"^Answer in \d+s · checked by ChatGPT and MiMo · 1 sentence improved$"))
+        expect(head).to_have_text(re.compile(r"^Answer in \d+s · checked by ChatGPT and MiMo · 3 notes open$"))
         page.wait_for_timeout(600)
         heads = page.evaluate("() => window.__heads")
         checking = [entry for entry in heads if entry["text"].startswith("Answer in")]
@@ -1385,8 +1385,7 @@ def test_the_head_ends_on_not_checked_when_the_reviewers_did_not_finish(browser,
 
 def test_a_correction_that_was_not_possible_ends_quietly_with_the_marks(browser, phase4_server):
     """The pass failed: the sweep ends, every mark stands as reviewed, the
-    head says calmly that the answer was not refined (the reader saw it
-    being refined), the card of a mark that the agent did not check says
+    head says calmly that they are open, the card of a mark that the agent did not check says
     so, and the activity names the step."""
     events = feedback_events("checking", "failed", final=True, end="failed")
     context, page, errors = open_audit_page(browser, phase4_server, 1280, False, events)
@@ -1401,7 +1400,7 @@ def test_a_correction_that_was_not_possible_ends_quietly_with_the_marks(browser,
             expect(marked.filter(has_text=text)).not_to_have_count(0)
         expect(page.locator("#agentAnswer .agent-review-findings")).to_have_count(0)
         head = page.locator("#agentAnswer .agent-activity-title")
-        expect(head).to_have_text(re.compile(r"^Answer in \d+s · checked by ChatGPT and MiMo · not refined$"))
+        expect(head).to_have_text(re.compile(r"^Answer in \d+s · checked by ChatGPT and MiMo · 4 notes open$"))
         # In the head's quiet ink, never an error colour.
         colors = head.locator(".agent-activity-after").evaluate("""el => [getComputedStyle(el).color,
             getComputedStyle(document.documentElement).getPropertyValue('--dispute').trim()]""")
@@ -1877,7 +1876,7 @@ def test_a_narrow_german_head_and_row_keep_their_words_whole(browser, phase4_ser
         head = page.locator("#agentAnswer .agent-activity-title")
         expect(head.locator(".agent-activity-by")).to_have_text("geprüft von ChatGPT und MiMo")
         outcome = head.locator(".agent-activity-after > span:not(.agent-activity-sep)").last
-        expect(outcome).to_have_text("1 Satz verbessert")
+        expect(outcome).to_have_text("3 Anmerkungen offen")
         assert outcome.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         # The head stays one line, inside the column.
         summary = page.locator("#agentAnswer .agent-activity > summary").bounding_box()
@@ -1987,38 +1986,35 @@ def test_reviewers_off_follows_the_answer_actions(browser, phase4_server, width)
 HEAD_REVIEWERS = [("anthropic", "Anthropic", {"model": "anthropic/claude-haiku-4.5", "label": "Claude Haiku 4.5"}),
                   ("deepseek", "DeepSeek", {"model": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash"}),
                   ("openai", "OpenAI", LUNA)]
-HEAD_OUTCOMES = ["no objections", "1 sentence improved", "12 sentences improved", "12 sentences kept", "not refined",
-                 "3 notes open", "12 notes open", "check stopped", "not checked", "checked in part",
-                 "checked in part, no objections"]
+HEAD_OUTCOMES = ["no objections", "1 sentence improved", "12 sentences improved", "12 sentences kept",
+                 "3 notes open", "12 notes open", "check stopped", "not checked", "check stopped, 12 notes open",
+                 "not checked, 12 notes open", "checked in part, 12 notes open", "checked in part, no objections"]
 
 
 def head_review(outcome, count):
     """A finished review with notes passed to the agent, ending in ``outcome``
     (headNote's words), by ``count`` reviewers."""
-    status = {"check stopped": "cancelled", "not checked": "failed"}.get(outcome, "succeeded")
+    status = {"check stopped": "cancelled", "not checked": "failed"}.get(outcome.split(",")[0], "succeeded")
     if outcome.startswith("checked in part"):
         status = "partial"
     reviewers = [{"provider": provider, "provider_label": label, "model": model,
                   "status": "failed" if status == "failed" or (status == "partial" and index == count - 1) else "completed"}
                  for index, (provider, label, model) in enumerate(HEAD_REVIEWERS[:count])]
-    notes = {"3 notes open": 3, "12 notes open": 12, "checked in part": 12, "12 sentences kept": 12,
-             "not refined": 3}.get(outcome, 0)
+    notes = 3 if outcome == "3 notes open" else 12 if outcome.endswith(("12 notes open", "12 sentences kept")) else 0
     claims = [{"anchor": f"Sentence {n}.", "kind": "doubtful", "audit": True, "agree": [],
                "dissent": [{"model": "Anthropic", "kind": "doubtful", "note": f"Note {n}.", "mark": n}]}
               for n in range(1, notes + 1)]
     improved = {"1 sentence improved": 1, "12 sentences improved": 12}.get(outcome, 0)
     findings = [{"id": f"s{n}", "on": "answer", "kind": "wrong", "state": "corrected", "delivered": "final"}
                 for n in range(1, improved + 1)]
-    # The agent kept its sentences (with a reason each), or its pass came to nothing.
-    passed = {"12 sentences kept": "disputed", "not refined": "open"}.get(outcome)
-    if passed:
-        findings = [{"id": f"s{n}", "on": "answer", "kind": "doubtful", "state": passed, "delivered": "final"}
+    # The agent kept its sentences, with a reason each: their notes are open.
+    if outcome == "12 sentences kept":
+        findings = [{"id": f"s{n}", "on": "answer", "kind": "doubtful", "state": "disputed", "delivered": "final"}
                     for n in range(1, notes + 1)]
     return {"mode": "audit", "status": status, "answer_version": 1, "answer_hash": "h", "comparisons": [], "checks": [],
             "versions": [{"id": 1, "text": ANSWER, "hash": "h", "status": status}],
             "audit": {"reviewers": reviewers, "claims": claims, "unplaced": [], "process": [],
-                      "feedback": {"status": "done", "findings": findings, "counts": dict(NO_COUNTS),
-                                   **({"skipped": "failed"} if outcome == "not refined" else {})}}}
+                      "feedback": {"status": "done", "findings": findings, "counts": dict(NO_COUNTS)}}}
 
 
 # The head drawn as a finished turn's, after a run of twelve minutes (the
@@ -2053,7 +2049,8 @@ def test_a_narrow_head_says_who_checked_in_a_form_that_fits_whole(browser, phase
     """A phone's head never cuts its words: its width picks how it says who
     checked (agent-chat.css, container agent-head), "Checked by 2 AIs · no
     objections", where that does not fit "Checked · no objections", on the
-    narrowest "Checked", never a name ending in "…"; with two and three
+    narrowest "Checked", or what is still open alone, never a name ending in
+    "…"; with two and three
     reviewers, after every outcome,
     in English and German, after a run of twelve minutes."""
     context, page, errors = open_audit_page(browser, phase4_server, width, dark,
@@ -2083,16 +2080,17 @@ def test_a_narrow_head_says_who_checked_in_a_form_that_fits_whole(browser, phase
         said = {(entry["count"], entry["outcome"]): entry["said"][0].lower() for entry in seen}
         checked = "checked" if lang == "en" else "geprüft"
         in_part = "checked in part" if lang == "en" else "teilweise geprüft"
-        assert said[(2, "no objections")] == said[(3, "12 notes open")] == checked, said
-        # A check in part never reads as a whole one: "in part" in every
-        # form. Its outcome stands whole after it (no cut, above) where the
-        # longest fits, on a phone's head not at all (Notes counts it); so
-        # does any outcome on a head too narrow for the longest (320px).
+        assert said[(2, "no objections")] == checked, said
+        assert width < 390 or said[(3, "12 notes open")] == checked, said
+        # What is open stands in every head, whole: where it does not fit
+        # beside who checked, it stands alone. A check in part without open
+        # notes says "in part" in every form, never "no objections" alone.
         for entry in seen:
-            if entry["outcome"].startswith("checked in part"):
-                assert entry["said"][0].lower().startswith(in_part), entry
-                assert len(entry["said"]) == 1, entry
-            elif width == 320:
+            if entry["outcome"].endswith(("open", "kept")):
+                assert re.fullmatch(r"(3|12) (notes open|Anmerkungen offen)", entry["said"][-1]), entry
+            elif entry["outcome"].startswith("checked in part"):
+                assert entry["said"][0].lower().startswith(in_part) and len(entry["said"]) == 1, entry
+            if width == 320:
                 assert len(entry["said"]) == 1, entry
         if os.environ.get("AGENT_SCREENSHOTS"):
             Path(os.environ["AGENT_SCREENSHOTS"], "head-forms", f"{width}-{lang}.json").write_text(

@@ -1,0 +1,347 @@
+[
+  {
+    "name": "no notes",
+    "audit": {
+      "claims": [],
+      "unplaced": [],
+      "process": []
+    },
+    "open": 0,
+    "answer": 0,
+    "work": 0
+  },
+  {
+    "name": "two reviewers on one sentence are one place",
+    "audit": {
+      "claims": [
+        {
+          "anchor": "The tower is 90 m high.",
+          "dissent": [
+            {
+              "model": "OpenAI",
+              "kind": "doubtful",
+              "note": "OpenAI 1",
+              "mark": 1,
+              "target": "90 m"
+            },
+            {
+              "model": "Anthropic",
+              "kind": "wrong",
+              "note": "Anthropic 2",
+              "mark": 2,
+              "target": "The tower is 90 m high."
+            }
+          ]
+        }
+      ]
+    },
+    "open": 1,
+    "answer": 1,
+    "work": 0
+  },
+  {
+    "name": "one mark over two sentences is one place",
+    "audit": {
+      "claims": [
+        {
+          "anchor": "First one.",
+          "dissent": [
+            {
+              "model": "OpenAI",
+              "kind": "doubtful",
+              "note": "OpenAI 1",
+              "mark": 1
+            }
+          ]
+        },
+        {
+          "anchor": "Second one.",
+          "dissent": [
+            {
+              "model": "OpenAI",
+              "kind": "doubtful",
+              "note": "OpenAI 1",
+              "mark": 1
+            }
+          ]
+        }
+      ]
+    },
+    "open": 1,
+    "answer": 1,
+    "work": 0
+  },
+  {
+    "name": "a mark over two sentences joins what others marked there",
+    "audit": {
+      "claims": [
+        {
+          "anchor": "First one.",
+          "dissent": [
+            {
+              "model": "OpenAI",
+              "kind": "doubtful",
+              "note": "OpenAI 1",
+              "mark": 1
+            }
+          ]
+        },
+        {
+          "anchor": "Between.",
+          "dissent": [
+            {
+              "model": "Google",
+              "kind": "incomplete",
+              "note": "Google 4",
+              "mark": 4
+            }
+          ]
+        },
+        {
+          "anchor": "Second one.",
+          "dissent": [
+            {
+              "model": "Anthropic",
+              "kind": "wrong",
+              "note": "Anthropic 2",
+              "mark": 2
+            }
+          ]
+        },
+        {
+          "anchor": "Third one.",
+          "dissent": [
+            {
+              "model": "OpenAI",
+              "kind": "doubtful",
+              "note": "OpenAI 1",
+              "mark": 1
+            },
+            {
+              "model": "Anthropic",
+              "kind": "wrong",
+              "note": "Anthropic 2",
+              "mark": 2
+            }
+          ]
+        }
+      ]
+    },
+    "open": 2,
+    "answer": 2,
+    "work": 0
+  },
+  {
+    "name": "sentences of one finding are one place",
+    "audit": {
+      "claims": [
+        {
+          "anchor": "A cell.",
+          "dissent": [
+            {
+              "model": "OpenAI",
+              "kind": "doubtful",
+              "note": "OpenAI 1",
+              "mark": 1,
+              "finding": "s1"
+            }
+          ]
+        },
+        {
+          "anchor": "Another cell.",
+          "dissent": [
+            {
+              "model": "Anthropic",
+              "kind": "wrong",
+              "note": "Anthropic 2",
+              "mark": 2,
+              "finding": "s1"
+            }
+          ]
+        }
+      ],
+      "feedback": {
+        "status": "done",
+        "findings": [
+          {
+            "id": "s1",
+            "state": "open"
+          }
+        ]
+      }
+    },
+    "open": 1,
+    "answer": 1,
+    "work": 0
+  },
+  {
+    "name": "a corrected finding is no open place, a disputed one is",
+    "audit": {
+      "claims": [
+        {
+          "anchor": "Old sentence.",
+          "dissent": [
+            {
+              "model": "OpenAI",
+              "kind": "wrong",
+              "note": "OpenAI 1",
+              "mark": 1,
+              "finding": "s1"
+            }
+          ]
+        },
+        {
+          "anchor": "Kept sentence.",
+          "dissent": [
+            {
+              "model": "Anthropic",
+              "kind": "doubtful",
+              "note": "Anthropic 2",
+              "mark": 2,
+              "finding": "s2"
+            }
+          ]
+        }
+      ],
+      "feedback": {
+        "status": "done",
+        "findings": [
+          {
+            "id": "s1",
+            "state": "corrected"
+          },
+          {
+            "id": "s2",
+            "state": "disputed"
+          }
+        ]
+      }
+    },
+    "open": 1,
+    "answer": 1,
+    "work": 0
+  },
+  {
+    "name": "notes without a place in the answer count by their quote",
+    "audit": {
+      "claims": [],
+      "unplaced": [
+        {
+          "model": "OpenAI",
+          "kind": "doubtful",
+          "note": "OpenAI 1",
+          "mark": 1,
+          "quote": "**Support** only by e-mail"
+        },
+        {
+          "model": "Anthropic",
+          "kind": "wrong",
+          "note": "Anthropic 2",
+          "mark": 2,
+          "quote": "Support  only by E-Mail"
+        },
+        {
+          "model": "Google",
+          "kind": "incomplete",
+          "note": "Google 3",
+          "mark": 3,
+          "quote": "Another row"
+        }
+      ]
+    },
+    "open": 2,
+    "answer": 2,
+    "work": 0
+  },
+  {
+    "name": "on the work a line of a file or a log entry is one place",
+    "audit": {
+      "claims": [
+        {
+          "anchor": "The tests pass.",
+          "dissent": [
+            {
+              "model": "OpenAI",
+              "kind": "doubtful",
+              "note": "OpenAI 1",
+              "mark": 1
+            }
+          ]
+        }
+      ],
+      "process": [
+        {
+          "model": "OpenAI",
+          "kind": "wrong",
+          "note": "OpenAI 2",
+          "mark": 2,
+          "file": "app.py",
+          "line": 12
+        },
+        {
+          "model": "Anthropic",
+          "kind": "doubtful",
+          "note": "Anthropic 3",
+          "mark": 3,
+          "file": "app.py",
+          "line": 12
+        },
+        {
+          "model": "OpenAI",
+          "kind": "doubtful",
+          "note": "OpenAI 4",
+          "mark": 4,
+          "file": "app.py",
+          "line": 40
+        },
+        {
+          "model": "OpenAI",
+          "kind": "doubtful",
+          "note": "OpenAI 5",
+          "mark": 5,
+          "entry": 9
+        },
+        {
+          "model": "Google",
+          "kind": "wrong",
+          "note": "Google 6",
+          "mark": 6,
+          "entry": 9
+        }
+      ]
+    },
+    "open": 4,
+    "answer": 1,
+    "work": 3
+  },
+  {
+    "name": "notes without a number stay apart by their sentence",
+    "audit": {
+      "claims": [
+        {
+          "anchor": "First one.",
+          "dissent": [
+            {
+              "model": "OpenAI",
+              "kind": "doubtful",
+              "note": "OpenAI 0"
+            }
+          ]
+        },
+        {
+          "anchor": "Second one.",
+          "dissent": [
+            {
+              "model": "OpenAI",
+              "kind": "doubtful",
+              "note": "OpenAI 0"
+            }
+          ]
+        }
+      ]
+    },
+    "open": 2,
+    "answer": 2,
+    "work": 0
+  }
+]

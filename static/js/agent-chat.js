@@ -4533,13 +4533,18 @@
   // The check of an own plan's answer moved on (plan-review.js), which changed
   // ``turn`` in place: its run draws again, and the next message continues it.
   function checkMoved(turn) {
+    let held = false;
     for (const run of registry.list()) {
       const saved = run.consensus.completedTurn;
       if (!saved || (saved !== turn && saved.id !== turn.id)) continue;
       if (saved !== turn) Object.assign(saved, { agent_review: turn.agent_review, consensus: turn.consensus });
       if (run.completedBasis) registry.setCompletedBasis(run.runId, { ...run.completedBasis, currentTurn: saved });
       else registry.update(run.runId, () => {});
+      held = true;
     }
+    // A chat that was only opened again has no run here: its head says it too.
+    const host = document.getElementById("agentAnswerActivity");
+    if (!held && host?._agentActivity && host.dataset.turn?.endsWith(`:${turn.id || turn.turn_id}`)) App.agentActivity.renderTurn(host, turn);
   }
   // A 5xx without a turn: the server did not take the message. 502 and above
   // come from in front of it or from one that is just starting (a deploy), for

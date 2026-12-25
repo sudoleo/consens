@@ -179,7 +179,6 @@
         {% if has_notes_view %}
         {%- set noted = review_view.cards | length -%}
         <button type="button" id="diffTeaser" class="share-diff-teaser" data-umami-event="share_notes_teaser_click">
-          <span class="share-diff-teaser-icon" aria-hidden="true">&#9888;</span>
           <span>{% if noted == 1 %}The reviewers noted 1 passage of this answer. <b>See their notes &rarr;</b>{% else %}The reviewers noted {{ noted }} passages of this answer. <b>See their notes &rarr;</b>{% endif %}</span>
         </button>
         {% elif review_view and not review_view.withheld %}
@@ -190,7 +189,6 @@
         {% if review_view.instructed %}<p class="share-review-clean">The reviewers had custom instructions from the person who asked.</p>{% endif %}
         {% elif has_differences_view and contradiction_count %}
         <button type="button" id="diffTeaser" class="share-diff-teaser" data-umami-event="share_diff_teaser_click">
-          <span class="share-diff-teaser-icon" aria-hidden="true">&#9888;</span>
           <span>{% if contradiction_count == 1 %}The models don't fully agree here &mdash; 1 contradiction found. <b>See where they disagree &rarr;</b>{% else %}The models don't fully agree here &mdash; {{ contradiction_count }} contradictions found. <b>See where they disagree &rarr;</b>{% endif %}</span>
         </button>
         {% endif %}
@@ -294,7 +292,7 @@
       {% if citation_text %}
       <section class="legal-panel">
         <h2>Cite this answer</h2>
-        <p class="share-citation-text" id="shareCitationText">{{ citation_text }}</p>
+        <p class="share-citation-text" id="shareCitationText" data-i18n-skip>{{ citation_text }}</p>
         <button type="button" id="citationToggle" class="share-sources-toggle share-citation-toggle"
                 aria-controls="shareCitationText" aria-expanded="true" hidden>Show full citation</button>
         <div class="links">

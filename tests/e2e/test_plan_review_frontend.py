@@ -295,7 +295,9 @@ def test_the_other_plan_checks_and_finds_nothing(browser, phase4_server, view): 
             press(page, CLAUDE).click()
         expect(page.locator(".plan-check-run")).to_have_text("Antwort wird geprüft…")
         computer.end(found=False, who=(OPUS,))
-        words = page.locator("#agentAnswer").get_by_text("Keine Einwände", exact=True)
+        # Said once, in the head over the answer.
+        words = page.locator("#agentAnswer").get_by_text(re.compile("^keine Einwände$", re.I))
+        expect(words).to_have_count(1)
         expect(words).to_be_visible()
         page.wait_for_timeout(300)
         shot(page, f"6-keine-einwaende-{suffix(view)}")

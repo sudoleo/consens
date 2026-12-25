@@ -691,12 +691,12 @@ def _review_sentence(review: dict) -> str:
     """How the reviewers saw the run, one whole sentence per count (docs/i18n.md)."""
     reviewers = int((review or {}).get("reviewers") or 0)
     issues = int((review or {}).get("issues") or 0)
-    if not reviewers:
-        return ""
     if issues == 1:
         return _t("The reviewers marked one point. It is marked in the chat.")
     if issues:
         return _t("The reviewers marked {count} points. They are marked in the chat.", count=issues)
+    if not reviewers:
+        return ""
     if reviewers == 1:
         return _t("One reviewer checked this run and found nothing to object to.")
     return _t("{count} reviewers checked this run and found nothing to object to.", count=reviewers)

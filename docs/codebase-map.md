@@ -8312,8 +8312,7 @@ und ARIA-Namen, die die Anzahl mit dem Wort als ganzen Satz lesen
 (`COUNTED`: „4 notes“, „1 source“ über `App.t`, auf Deutsch „4 Anmerkungen“;
 am Handy ist das alles, was ein Screenreader von der Zelle hat); der
 Antwortleser-Vertrag bleibt unverändert.
-Am Handy öffnen „Notes“ (`notesSheet`: solange die Antwort ihre Marken zeigt,
-auch „No objections“) und „Sources“ (`sourcesSheet`) Blätter über der Antwort
+Am Handy öffnen „Notes“ (`notesSheet`: solange die Antwort ihre Marken zeigt) und „Sources“ (`sourcesSheet`) Blätter über der Antwort
 (`App.claimPopover.list`, `App.sourceSheet.openList`) statt des Lesers; der
 Leser bleibt über „All details“ erreichbar.
 **Die Leiste unter einer Agent-Antwort ist ein Bauteil** (UX-Audit
@@ -8749,8 +8748,8 @@ erschien alles erst mit dem langsamsten Prüfer. Die Marken setzen die Sätze mi
 Art, Anmerkung und Quelle. Nicht platzierte Anmerkungen (`audit.unplaced`
 oder ein Satz, den die Seite nicht findet) bekommen keine Marke und nichts
 unter der Antwort: Sie stehen nur im Leser unter Notes, nach den Stellen der
-Antwort, mit ihrem Zitat als lesbarem Text ohne Markdown (`auditMarks`,
-`byPassage` in agent-review.js).
+Antwort, mit ihrem Zitat als lesbarem Text ohne Markdown (`placesOf` in
+agent-review.js).
 Die Leiste bietet Notes, Answers (nur mit
 `compare_models`, öffnet den ersten Vergleich mit Antworten, `adviceContexts`:
 ein Leser-Kontext je Vergleich unter `agent-evidence:{id}`) und Sources; der
@@ -8760,10 +8759,22 @@ die Aktivitätskarte findet ihn über `auditContexts` am Review-Objekt) hat `sec
 ['differences', 'sources']` und `labels: {differences: 'Notes'}`:
 `model-answer-reader.js` benennt Abschnittsknopf und Titel nach `labels` (sonst
 Answers/Differences/Sources). Kein Score, keine Unterschiedskarten.
-`auditMarks` zählt und listet eine Markierung über mehrere Sätze einmal
-(`dissent[].mark`). `renderAuditActivity` zeigt eine Karte „Reviewed by …“
+**Gezählt werden Stellen, nicht Prüfer** (`placesOf`/`noteCounts`): Wer einen
+Satz markiert, den schon ein anderer markiert hat, kommt an dieselbe Stelle;
+eine Markierung über mehrere Sätze (`dissent[].mark`) oder ein gemeinsamer
+Befund (`finding`) verbindet sie; auf der Arbeit zählt die Zeile einer Datei,
+sonst der Eintrag im Protokoll. Diese eine Zählung speist den Kopf, „Notes“
+unter der Antwort, die Aktivität, den Leser samt seiner Zeile nach Art, das
+Blatt am Handy, die Live-Zeile, die Zeile der Korrekturen und die Marken im
+Text (`renderStoredAuditMarks` `options.places`: eine Stelle, eine Karte). Der
+Server zählt mit `app/services/review_places.py` (`places_of`) nach derselben
+Regel für geteilte Seiten und die Watch-Mail; `tests/fixtures/review_places.json`
+hält beide Fassungen gleich. `renderAuditActivity` zeigt eine Karte „Reviewed by …“
 (eine Zeile, UX-Audit A6), die auch bei `cancelled`/`missing` endet, die
 Seitenleiste Prüfer (`kind: "audit"`) als „Reviewer“ ohne ihren Auftrag.
+Das Modell-Icon an der Antwort nennt Modell und Stand seiner zusammengefassten
+Zeile in der Leiste („GPT-6 Luna · Completed“, `reviewerRows`), auch wenn eine
+frühere Sitzung dieses Prüfers scheiterte.
 `failureNote` sieht eine fixierte Antwort mit Prüfern als vollständig an,
 gleich was aus ihrer Prüfung wurde (`reviewedAnswer`). Fehlerwörter der Prüfung:
 `auditReasons`.
@@ -9489,14 +9500,11 @@ wurde, steht nicht unter der Leiste (dort steht für den Durchgang nie eine
 eigene Zeile, weder während er läuft noch danach), sondern im Kopf über der
 Antwort (siehe unten) und als erste Zeile in Notes (`passSummary`):
 „1 sentence improved · 3 notes open“ (verbessert = Befunde `corrected`, offen =
-die stehenden Anmerkungen wie in Notes; `passResult`). Ohne verbesserten Satz
-sagt es trotzdem, was aus der Verfeinerung wurde, die der Leser laufen sah:
-„2 sentences kept“, wo der Agent Sätze mit Begründung stehen ließ
-(`disputed`), sonst „Not refined“ (ein Durchgang, der Anmerkungen nahm und aus
-einem anderen Grund ohne Ergebnis blieb, `skipped`); der Stopp des Nutzers
-bleibt „Correction stopped“. Ein Durchgang, der nie eine Anmerkung nahm
-(`skipped` vor dem Start), lässt nur „8 notes open“ stehen, ohne Durchgang
-nichts. Die Aktivität nennt den
+die Stellen mit stehenden Anmerkungen, `noteCounts().open`; `passResult`). Ohne
+verbesserten Satz steht „Not refined“ davor, wo ein Durchgang Anmerkungen nahm
+und ohne Ergebnis blieb (`skipped`), beim Stopp des Nutzers „Correction
+stopped“; ein Satz, den der Agent mit Begründung stehen ließ (`disputed`), ist
+eine offene Anmerkung und kein eigenes Ergebnis. Die Aktivität nennt den
 Kopf („1 sentence improved“) und den Schritt eines gescheiterten Durchgangs
 sachlich „Couldn’t check the reviewers’ notes“ (`correctionUnchecked`). Der Kopf über
 der Antwort (`agent-activity.js` `setNote`/`writeNote`, `agent-review.js` `headNote`, nur
@@ -9504,8 +9512,15 @@ nach der Übergabe, nicht während der Lauf läuft) sagt es dort, wo der Leser
 liest: „Answer in 14s“, solange die Prüfer arbeiten (dass sie es tun, sagt allein
 die Zeile unter der Antwort), „Answer in 14s · refining…“ oder „· Checking 3
 notes…“, sobald der Agent die Anmerkungen hat (`feedback.status` „checking“), am Ende
-„… · checked by Claude and DeepSeek · 1 sentence improved“ (sonst „2 sentences
-kept“, „not refined“, „2 notes open“, „no objections“, „correction stopped“). Die Namen sind die kurzen
+„… · checked by Claude and DeepSeek · 2 notes open“. **Ist etwas offen, steht es
+immer im Kopf** (`open` = Index dieser Wendung), auch nach Verbesserungen, nach
+einem Stopp („check stopped · 2 notes open“) und ohne Schlussprüfung („not
+checked · 2 notes open“). Nur ohne offene Anmerkung steht dort „1 sentence
+improved“ oder „no objections“, und „no objections“ steht auf der ganzen Seite
+nur hier; hat kein Prüfer seine Prüfung abgegeben, heißt es „not checked“.
+Auch Prüfungen ohne `audit.feedback` (eigene Abos, Einstellung aus) tragen
+diesen Nachsatz; ihr Kopf behält sein Verb („Thought for 14s · checked by …“,
+`whole`), denn die Prüfung ist dort kein Teil der gestoppten Uhr. Die Namen sind die kurzen
 Familiennamen der Prüfer, die ihre Prüfung abgaben (`familyNames`: der `title`
 ihrer Familie aus `window.MODEL_FAMILIES`, also `config.PROVIDERS`: ChatGPT,
 Claude, Gemini, DeepSeek …; sonst `provider_label`), die vollen Modellnamen
@@ -9528,10 +9543,9 @@ ohne Gleiten); darunter ohne Zeit und Logos die Zählform („Checked by 2 AIs �
 no objections“, per `::before` mit `content: attr(data-count)`, erster
 Buchstabe groß); unter 336 px nur „Checked · …“. Eine Prüfung in Teilen sagt
 es auf jeder Stufe, nie „Checked“ allein (`least` ist dort „checked in
-part“; unter 390 px „Checked in part · …“); unter 329 px, wo „Teilweise
-geprüft · 12 Anmerkungen offen“ nicht mehr ganz passt, steht „Checked in
-part“ ohne Ergebnis (`.has-check-partial`), Notes zählt es unter der
-Antwort. Ein Kopf ohne Namen
+part“). Passt die offene Zahl nicht ganz daneben (320 px, eine Prüfung in
+Teilen am Handy), weicht die Angabe, wer geprüft hat, und „12 notes open“ steht
+allein (`.has-check-open`). Ein Kopf ohne Namen
 („check stopped“, „not checked“, „refining…“) verliert unter 480 px die Logos
 und unter 345 px die Zeit. Die Schwellen sind in der App gemessen (die Worte
 haben die Spalte weniger 68 px; die längsten: „Geprüft von 2 KIs · 12
@@ -9543,7 +9557,7 @@ Ergebnis, dass nichts abgeschnitten ist und kein Name steht. Bei 390 px heißt
 es so „Geprüft von 2 KIs · keine Einwände“, bei 360 und 320 px „Geprüft ·
 keine Einwände“; die Namen stehen in der aufgeklappten Aktivität.
 Ohne Namen „checked“/„checked in part“, „check stopped“ bei `cancelled`,
-„not checked“ bei `failed`/`missing`/`off`, ein
+„not checked“ bei `failed`/`missing`/`off` und ohne abgegebene Prüfung, ein
 gespeicherter, noch laufender bleibt ohne Nachsatz; nie fällt er
 auf „Thought for“ zurück. Verfolgt die Seite die Prüfung und
 hat die Anfrage selbst die Anmerkungen an den Agenten verlangt
@@ -9634,6 +9648,9 @@ in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
   ergeben, sind einzeln verfügbar. Sonst bleibt der Sammelknopf.
   Rückgängig nimmt jeweils den letzten Schritt zurück. Die endgültigen
   Prüfmarken erscheinen erst auf der exakt passenden Fassung.
+  Bleibt neben den Korrekturen etwas offen, sagt es dieselbe Zeile
+  („Corrected · 1 note open“, `.agent-corrections-open`); am Handy weicht es
+  dem Knopf, solange noch Korrekturen zu übernehmen sind.
 - Bei eingeschalteter Automatik tauscht `renderAudit` den Text selbst aus
   (`body._corrected`). `agent-chat.js` liest in beiden Fällen die aktuelle
   Lesefassung über `App.agentReview.shownText`, auch bei einem wiederholten
@@ -14331,9 +14348,10 @@ Leerlauf und ohne Abfrage im Takt.**
   Snapshot einer geprüften Agent-Antwort `review_notes`
   (`share_snapshots._agent_review_notes` → `sanitize_review_notes`): wer
   geprüft hat (`reviewers`: Familie + Modellname; Prüfer, die ihre
-  Schlussrunde schafften oder eine Marke setzten) und je angemerktem Satz der
-  Antwort, in ihrer Reihenfolge, was jeder Prüfer anmerkte (`notes`:
-  `sentence` = Satzanker aus `audit.claims`, `kind` = schwerste Anmerkung,
+  Schlussrunde schafften oder eine Marke setzten) und je angemerkter Stelle der
+  Antwort (`review_places.places_of`: eine Marke über zwei Sätze ist eine
+  Anmerkung unter beiden), in ihrer Reihenfolge, was jeder Prüfer anmerkte (`notes`:
+  `sentence` = Satzanker der Stelle aus `audit.claims`, `kind` = schwerste Anmerkung,
   `items` mit Familie, `kind` wrong/doubtful/incomplete, Worten und
   öffentlicher Quelle: `_review_source` lässt nur http(s) auf einem
   Domainnamen durch, ohne IP-Adresse, `localhost`, interne Endungen
@@ -14351,16 +14369,17 @@ Leerlauf und ohne Abfrage im Takt.**
   bereinigt erneut. Die Seite (`share.html`, `check_page.review_cards`) zeigt
   „Reviewed by“ (zugeklappt wie „Models compared“, Klasse `share-reviewers`),
   unter der Antwort den Hinweis „The reviewers noted N passages …“
-  (`#diffTeaser`) oder, ohne Anmerkung, eine ruhige Zeile „… noted nothing.
+  (`#diffTeaser`, ein neutraler Ton ohne Rahmen und Zeichen) oder, ohne Anmerkung, eine ruhige Zeile „… noted nothing.
   That means no objection, not that it is confirmed.“, und statt
   „Differences“ die Ansicht „Notes“ (dieselben Knöpfe
   `#toggleConsensusView`/`#toggleDifferencesView`, `#differencesView`): je
-  Satz eine Karte in der Farbe seiner schwersten Anmerkung wie in der App
+  Stelle eine Karte in der Farbe seiner schwersten Anmerkung wie in der App
   (falsch rot `is-major`, zweifelhaft gelb `is-split`, unvollständig grau),
   darunter Prüfer · Art, Worte, Quelle (`.share-note`); bis drei Karten
   offen. Satz und Notizen sind Inhalt (`data-i18n-skip`, `lang`). „About
   this answer“ nennt die Prüfer, die Zitierzeile „Reviewed by: …“
-  (`build_citation`), die Meta-Beschreibung „Reviewed by N AI models · M
+  (`build_citation`, ganze Sätze in der Sprache der Seite, Einträge
+  „citation|…“ in `public.json`), die Meta-Beschreibung „Reviewed by N AI models · M
   passages noted“. Der Teilen-Dialog sagt seitdem „… the answer, what the
   reviewers noted and its sources“. Seit 2026-11-01 nennt eine Agent-Share
   ihre Prüfer immer (auch neben verglichenen Modellen) und verlinkt „How
@@ -14983,6 +15002,7 @@ app/services/
   notification_channels.py   Die Kanäle (EmailChannel, TelegramChannel): Empfänger erreichen, Stummschaltung, ein Sendeversuch → Outbox-Ergebnis; Stop beendet einen Versuch
   notification_delivery.py   Die Arten (KINDS: load + render je Kanal) und ein Zustellversuch je Outbox-Item in fester Schrittfolge + Retry-Pass run_outbox_tick
   link_credentials.py        Anmeldedaten in Adressen: aus allem heraus, was öffentlich wird (Gegenstück: link-credentials.js)
+  review_places.py           places_of: die Stellen, an denen Anmerkungen der Prüfer offen sind, dieselbe Zählung wie placesOf in agent-review.js (tests/fixtures/review_places.json); für geteilte Seiten und die Watch-Mail
   share_snapshots.py         Snapshot-Lifecycle (pending→share), Quoten, Cleanups, Sitemap-Quellen
   favicons.py                Begrenzter Favicon-Fetch (sz=128, < 64 px = kein Icon), Singleflight, LRU-/Negativcache, cached_favicon ohne Abruf
   retention_maintenance.py   Periodischer Pending-/Revoked-Share-Cleanup + Outbox-Retention (30 Tage, nur Terminalstatus), Arbeitsplatz-Spuren (workspace_guard.cleanup_expired_trails), abgelaufene Anmeldelinks (sign_in_links.cleanup_expired)
@@ -18750,7 +18770,8 @@ fokussiert deren erste Bedienung). Alle Integrations-Tools haben Lauf-/Fertig-
 Texte in `agent-activity.js`; unbekannte Tools zeigen neutrale Texte. Die
 Websuche nennt Anzahl und Domains ihrer Quellen (`Searched the web · 3 sources:
 skat.dk, virk.dk, borger.dk`). Die Kopfzeile lautet `Working for 12s` während des
-Laufs und `Thought for 3m 7s` danach (`Stopped after`/`Failed after`); seit
+Laufs und `Thought for 3m 7s` danach (`Stopped after`, `Failed after`, mit Text
+der Antwort `Broke off after`); seit
 2026-10-29 (UX-Audit E1) `Reviewing · 2m 19s` während die Prüfer prüfen und
 `Paused · …`/`Waiting for you · …` mit stehender Uhr, solange der Lauf auf
 den Nutzer wartet (`titleParts`, `HEAD_VERBS`, `waitedMs`). Wann eine Pause

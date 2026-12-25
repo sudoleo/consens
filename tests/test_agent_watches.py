@@ -654,7 +654,7 @@ def test_a_finding_is_mailed_with_its_page_and_the_reviewers_counts(store, monke
     monkeypatch.setattr("app.services.watch_scheduler.wake_watch_scheduler", lambda: woken.append(1))
     finding = {"summary": "Registration is open.", "evidence_url": "https://www.ironman.com/im-hamburg",
                "evidence_title": "IRONMAN Hamburg", "needs_user": False}
-    review = {"audit": {"reviewers": [{"provider": "a"}, {"provider": "b"}], "issues": []}}
+    review = {"audit": {"reviewers": [{"provider": "a", "status": "completed"}, {"provider": "b", "status": "completed"}]}}
     outcome, watch_id, turn_id = ended_run(store, {"finding": finding}, agent_review=review)
     assert outcome == "finding" and woken
     # Mail and Telegram; Telegram goes only where the account linked it (notification_delivery).
@@ -669,6 +669,24 @@ def test_a_finding_is_mailed_with_its_page_and_the_reviewers_counts(store, monke
     assert payload["summary"] == "Registration is open." and payload["evidence_url"].endswith("/im-hamburg")
     assert payload["task"] == TASK and payload["review"] == {"reviewers": 2, "issues": 0} and payload["goal_met"] is False
     assert record(store, watch_id)["last_run"]["summary"] == "Registration is open."
+
+
+def test_the_mail_counts_open_notes_and_only_reviewers_that_finished():
+    """A reviewer that dropped out neither objects nor agrees, and notes on
+    one sentence are one point, as in the chat."""
+    note = {"model": "OpenAI", "kind": "wrong", "note": "It opened in May."}
+    audit = {"reviewers": [{"status": "completed"}, {"status": "failed"}],
+             "issues": [{"code": "reviewers_unavailable"}],
+             "claims": [{"anchor": "It opens in June.", "dissent": [{**note, "mark": 1}, {**note, "model": "Gemini", "mark": 2}]}]}
+    line = agent_watches._review_line({"agent_review": {"status": "partial", "audit": audit}})
+    assert line == {"reviewers": 1, "issues": 1}
+    assert mailer._review_sentence(line) == "The reviewers marked one point. It is marked in the chat."
+    # Nobody finished and nothing was found: the mail says nothing of a review.
+    absent = {"reviewers": [{"status": "failed"}], "issues": [{"code": "reviewers_unavailable"}], "claims": []}
+    line = agent_watches._review_line({"agent_review": {"status": "failed", "audit": absent}})
+    assert line == {"reviewers": 0, "issues": 0} and mailer._review_sentence(line) == ""
+    # A stopped review keeps the notes it has.
+    assert mailer._review_sentence({"reviewers": 0, "issues": 2}).startswith("The reviewers marked 2 points.")
 
 
 def test_the_goal_ends_the_watch_and_a_halt_nobody_decided_needs_the_user(store, monkeypatch):
