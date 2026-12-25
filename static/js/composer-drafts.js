@@ -14,8 +14,8 @@
 // question has its own place (app-bootstrap.js).
 //
 // A session that ended without a logout in this browser (a login that ran out,
-// a password changed elsewhere) takes the words off the screen, but not from
-// their writer: they wait in this page's memory until the same account is back
+// a password changed elsewhere) takes the drafts off the screen, but not from
+// their writer: words, quotes and files wait in this page's memory until the same account is back
 // (setAside), never in the browser's store, which the next person at a shared
 // computer could read. Another account, a day, or a reload ends that.
 
@@ -276,12 +276,22 @@
   let aside = null;
   function setAside() {
     if (!account) return false;
+    App.deviceStore?.setAside?.(account);
     const { list } = words();
     const chat = isNew(owner) || owner.temporary ? "" : owner.key;
-    if (!list.length && !chat) return false;
-    const kept = aside = { uid: account, at: Date.now(), chat, drafts: list };
-    setTimeout(() => { if (aside === kept) aside = null; }, ASIDE_MS);
-    return list.length > 0;
+    const kept = new Map(list.map(([key, text]) => [key, { text, quote: "", files: [] }]));
+    const at = key => kept.get(key) || kept.set(key, { text: "", quote: "", files: [] }).get(key);
+    for (const [key, some] of files()) {
+      const own = some.filter(App.draftFiles?.keepable || (() => false));
+      if (own.length) at(key).files = own.map(({ name, mime, size, data }) => ({ name, mime, size, data }));
+    }
+    const lost = lostKeys(App.runRegistry?.list?.() || []);
+    const quotes = [[owner, App.quote?.snapshot?.()], ...[...drafts].map(([key, draft]) => [{ key, temporary: draft.temporary }, draft.quote])];
+    for (const [{ key, temporary }, quote] of quotes) if (quote && !temporary) at(lost.has(key) ? NEW : key).quote ||= quote;
+    if (!kept.size && !chat) return false;
+    const mine = aside = { uid: account, at: Date.now(), chat, drafts: [...kept] };
+    setTimeout(() => { if (aside === mine) aside = null; }, ASIDE_MS);
+    return kept.size > 0;
   }
 
   // The same account is back: its words are drafts again, and it stands in the
@@ -291,7 +301,7 @@
     if (uid || !(Date.now() - kept?.at < ASIDE_MS)) aside = null;
     if (!uid || kept?.uid !== uid || !(Date.now() - kept.at < ASIDE_MS)) return;
     follow();
-    for (const [key, text] of kept.drafts) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, { text }));
+    for (const [key, draft] of kept.drafts) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, draft));
     if (typed().trim() || !isNew(owner)) return;
     const waiting = drafts.get(owner.key);
     drafts.delete(owner.key);
@@ -397,7 +407,7 @@
     // A deleted chat's draft goes with it.
     drop: key => { forgetDraft(key); save(); },
     // Something waits that a reload would lose (app-update.js).
-    waiting: () => Boolean(mcp || aside) || [...drafts.values()].some(draft =>
+    waiting: () => Boolean(mcp || aside || App.deviceStore?.holding?.()) || [...drafts.values()].some(draft =>
       !stored || draft.quote || draft.tray || draft.mcp || draft.temporary || draft.secret),
   });
 })();

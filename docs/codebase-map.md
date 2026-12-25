@@ -13944,8 +13944,10 @@ Leerlauf und ohne Abfrage im Takt.**
   neueste Turns, die Liste und die Hilfseinträge (`…/agents`, aus dem Gedächtnis des Laufs) nichts. Gemessen in `tests/e2e/test_two_devices_real.py` (Zähler in
   `two_devices_server.py`).
 - **Ende der Sitzung.** Endet sie ohne Abmelden in diesem Browser (`endedSession` in `firebase.js`),
-  legt `composerDrafts.setAside` Texte und offenen Chat unter dem Konto in den Speicher der Seite, nie in den des Browsers. Dasselbe
-  Konto bekommt sie binnen eines Tages zurück, solange die Seite nicht neu lädt. Ein Abmelden gilt für alle
+  legt `composerDrafts.setAside` Texte, Zitate, Dateien (ohne die aus Google Drive) und den offenen Chat unter dem
+  Konto in den Speicher der Seite, nie in den des Browsers; `deviceStore.setAside` tut dasselbe mit den Bereichen, die `aside`
+  tragen (Nachrichten, die auf einen Rechner warten). Dasselbe Konto bekommt alles binnen eines Tages zurück, solange die Seite
+  nicht neu lädt; halten mehrere Tabs dasselbe, bringt es der erste zurück. Ein Abmelden gilt für alle
   Tabs des Browsers (`consensio.loggedOut`) und behält nichts.
 - Tests: `tests/test_account_changes.py`, `tests/js/account-line.test.mjs`, `tests/js/composer-drafts.test.mjs`,
   `tests/connect/tasks.test.mjs`, `tests/e2e/test_two_devices_real.py`.

@@ -321,7 +321,7 @@ def test_typed_words_survive_a_session_that_ended_elsewhere(phone, desk):
     phone.locator("#questionInput").fill("nearly done with this thought")
     phone.evaluate("() => window.__switchE2EUser(null)")
     expect(phone.locator("#questionInput")).to_have_value("")
-    expect(phone.locator(".toast-text").first).to_contain_text("dein Text")
+    expect(phone.locator(".toast-text").first).to_contain_text("dein Entwurf")
     phone.evaluate("uid => window.__switchE2EUser(uid)", desk.evaluate("() => auth.currentUser.uid"))
     phone.wait_for_function("id => App.runRegistry.getSelectedConversationIdentity()?.bookmarkId === id", arg=chat)
     expect(phone.locator("#questionInput")).to_have_value("nearly done with this thought")

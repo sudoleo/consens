@@ -108,7 +108,7 @@ describe("a session that ended", () => {
     endedSession.note("uid-1");
     expect(toast).toHaveBeenCalledWith({ message: "Your session has ended. Log in again.", tone: "error" });
     endedSession.note("uid-1", true);
-    expect(toast).toHaveBeenLastCalledWith({ message: "Your session has ended. Log in again to get your text back.", tone: "error" });
+    expect(toast).toHaveBeenLastCalledWith({ message: "Your session has ended. Log in again to get your draft back.", tone: "error" });
     // The logout of this browser holds in its other tabs too, until somebody logs in.
     expect(endedSession.onPurpose()).toBe(true);
     endedSession.stay();

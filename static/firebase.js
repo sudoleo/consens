@@ -197,7 +197,7 @@ const endedSession = {
   },
   note(previousUid, wordsKept) {
     if (previousUid && !this.leaving) {
-      this.notice = window.App?.toast?.({ message: wordsKept ? "Your session has ended. Log in again to get your text back."
+      this.notice = window.App?.toast?.({ message: wordsKept ? "Your session has ended. Log in again to get your draft back."
         : "Your session has ended. Log in again.", tone: "error" });
     }
     this.leaving = false;

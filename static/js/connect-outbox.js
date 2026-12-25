@@ -12,6 +12,8 @@
 //   twice (docs/connect.md). `tried` marks a message that may have arrived:
 //   the computer is asked for it first, and it cannot be changed any more.
 //
+// It also outlives a session that ended without a logout (device-store.js).
+//
 // A message older than a day stays as a draft: nothing old starts by itself.
 // It goes out with the same rules as any other: the user's consent, this
 // browser's signature, and never more access than the chat has by then.
@@ -32,7 +34,7 @@
   const App = window.App = window.App || {};
   const { connect } = App;
   if (!connect || !App.deviceStore) return;
-  const store = App.deviceStore.area("outbox", { most: 10, days: 7, chars: 30000000, strict: true });
+  const store = App.deviceStore.area("outbox", { most: 10, days: 7, chars: 30000000, strict: true, aside: true });
   const FRESH_MS = 24 * 60 * 60 * 1000;
   const LEASE_MS = 30000;
   const RETRY_MS = 5000;
