@@ -2537,12 +2537,23 @@
     // Written for a model of the other side: it waits, and the conversation goes along.
     return !context?.metadata?.agentReview?.versions?.length && !(registry.isVisible(context?.runId) && moving());
   }
+  // Passages of an answer with the user's comments are a message without any
+  // other words. In the iPhone app they wait for the next question instead.
+  const passages = () => {
+    const draft = App.native ? "" : App.quote?.snapshot?.() || "";
+    return Array.isArray(draft) || typeof draft === "string" ? draft : draft.quote;
+  };
+  const passagesSay = () => Array.isArray(passages()) && passages().some(({ comment }) => comment.trim());
+  // The server cuts a message into a running response there (USER_NOTE_CHARS),
+  // the user's computer refuses it (connect/api.mjs NOTE_CHARS).
+  const NOTE_CHARS = 4000;
   // What Send does now: null when it stops the response (an empty field).
   function steering(text = document.getElementById("questionInput")?.value) {
     // While another chat loads, the field is already that chat's.
     const context = registry.opening() ? null : registry.visible();
-    if (selectedMode() !== "agent" || !context || !registry.isExecuting(context.runId) || !text?.trim()) return null;
+    if (selectedMode() !== "agent" || !context || !registry.isExecuting(context.runId)) return null;
     const hold = openHold(context);
+    if (!text?.trim() && (hold || !passagesSay())) return null;
     return { title: hold?.ask === "secret" ? "Into the key field"
       : hold ? "Send to the agent and let it go on"
       : readsMessages(context) ? "Send into the running response" : "Send after this response" };
@@ -2552,7 +2563,7 @@
   async function steer({ now = false } = {}) {
     const context = registry.opening() ? null : registry.visible();
     const input = document.getElementById("questionInput");
-    if (now && input && !input.value.trim()) return hurryWaiting(context);
+    if (now && input && !input.value.trim() && !passagesSay()) return hurryWaiting(context);
     if (!steering() || !input) return false;
     let text = String(input.value).trim();
     // The agent asked for a key and its card is open: the field never
@@ -2598,11 +2609,17 @@
     // Those of an earlier message that waits still lie at the field.
     const files = attachedNow();
     if (!without(files, queuedFiles(queueOf(context))).length) files.length = 0;
-    if (App.lineNotes?.has()) {
+    const quoted = passages().length > 0;
+    if (quoted) {
+      text = App.quote.compose(text);
+      App.quote.clear();
+    } else if (App.lineNotes?.has()) {
       text = App.quote.withLines(text);
       App.lineNotes.clear();
     }
-    const item = { key: ++queueSerial, text, state: "queued", noteId: newNote(), sent: Date.now(), ...(now ? { now: true } : {}), ...(files.length ? { files, tried: true } : {}) };
+    const item = { key: ++queueSerial, text, state: "queued", noteId: newNote(), sent: Date.now(), ...(now ? { now: true } : {}), ...(files.length ? { files, tried: true } : {}),
+      // Too long for the running response: a question of its own after it.
+      ...(quoted && text.length > NOTE_CHARS ? { tried: true } : {}) };
     queueOf(context).push(item);
     persistQueue(context);
     showQueue(context);
@@ -2906,7 +2923,7 @@
           : "Your waiting message is back in the field: the response ended before it could take it.");
     };
     // Comments written meanwhile are a new draft as well: they never go out by themselves.
-    const drafted = () => Boolean(input.value.trim()) || App.lineNotes?.has() === true;
+    const drafted = () => Boolean(input.value.trim()) || App.lineNotes?.has() === true || passages().length > 0;
     if (answered && !bare && !changed && !drafted()) {
       setTimeout(() => {
         if (!registry.isAuthCurrent(context)) return;

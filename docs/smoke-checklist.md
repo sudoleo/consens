@@ -1040,6 +1040,11 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Entwurf durch Tippen und Ziehen vergrößern und verkleinern. Auswahl,
       Tastatur und Rückgängig bleiben verfügbar. Auch mit „Bewegung
       reduzieren“ und großer Schrift testen.
+- [ ] Am Rechner drei Stellen in zwei Antworten markieren, je „Fragen“: Das Feld steht an der
+      Stelle, Enter übernimmt, Escape schließt. Die Liste über dem Eingabefeld zeigt alle, jede
+      lässt sich ändern und entfernen; die Nummer im Text öffnet ihren Kommentar. Nichts springt
+      oder scrollt. Neu laden, senden: Jeder Kommentar steht unter seiner Stelle. Im Browser am
+      Handy dasselbe mit der Karte und dem Blatt.
 - [ ] In der iPhone-App ein Wort markieren. In der Kopieren-Leiste stehen
       „Dazu fragen“ und angemeldet die Gedächtnisaktionen, ggf. unter Mehr.
       Kein zweiter Balken. Mehrere Absätze und einen Listenpunkt nach links

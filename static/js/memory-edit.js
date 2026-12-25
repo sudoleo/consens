@@ -89,7 +89,16 @@
     window.App?.trackAppEvent?.("app_quote_asked", { source: state.selection.kind, side: true });
   }
 
-  function askAboutSelection() {
+  // In a browser the part that holds several passages comes with the first one.
+  // False: another chat stands there by now, or it did not load and a single
+  // quote would replace what is collected.
+  async function collecting() {
+    const { selection } = state, chat = window.location.href;
+    const there = await window.App.later.load("native-passages");
+    return state.selection === selection && window.location.href === chat && (there || !window.App.quote.has());
+  }
+
+  async function askAboutSelection() {
     if (!state.selection || !canAskAbout(state.selection)) return;
     if (state.binding ? !bindingIsCurrent(state.binding) : user()) return resetForAuthChange();
     // Selected in the side chat: the question stays there.
@@ -99,9 +108,11 @@
     const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
     window.getSelection?.()?.removeAllRanges?.();
     if (state.selection.reader) window.App?.answerReader?.close({ focus: false });
+    if (!window.App.native && window.App.later?.ready?.("native-passages") === false && !(await collecting())) return;
     if (window.App.passages?.enabled()) window.App.quote.add(state.selection.text, range);
     else window.App.quote.set(state.selection.text);
-    if (!document.querySelector("dialog[open]")) window.App.quote.focusComposer();
+    // With a mouse the comment is written at the passage itself.
+    if (!document.querySelector("dialog[open]") && !window.App.passageNotes?.write()) window.App.quote.focusComposer();
     window.App?.trackAppEvent?.("app_quote_asked", { source: state.selection.kind });
   }
 
@@ -260,6 +271,7 @@
     const actions = selectionActions(text, kind, sourceNode);
     if (!actions || !rect) return hideMenu();
     const { selection, askable, beside, rememberable, readerDialog } = actions;
+    if (askable && !window.App.native) window.App.later?.load?.("native-passages", { quiet: true });
     state.selection = selection;
     state.binding = currentBinding();
     const menu = document.getElementById("memorySelectionMenu");

@@ -3992,7 +3992,7 @@ führen die Pfeile durch die Nummern, mit Umschalt über einen Bereich, Enter ö
 Die Anmerkungen sammeln sich über dem Eingabefeld, dort einzeln änderbar und entfernbar.
 **Gesendet werden sie nur mit der nächsten Nachricht**, auch mit einer in eine laufende Antwort.
 Sie gehören zum Entwurf des Chats wie ein Zitat: Sie kommen beim Wechsel zurück und nach
-einer Nachricht, die nicht hinausging, enden mit der Abmeldung und überstehen kein Neuladen.
+einer Nachricht, die nicht hinausging, überstehen ein Neuladen des Tabs und enden mit der Abmeldung.
 Wer schreibt, während eine frühere Nachricht auf das Ende einer Antwort wartet, hält diese
 zurück; sie kommt dann ins Feld, statt die Anmerkungen mitzunehmen.
 

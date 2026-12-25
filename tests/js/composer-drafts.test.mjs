@@ -742,19 +742,19 @@ describe("a message to an agent that waits for the user", () => {
 });
 
 describe("after a reload", () => {
-  it("each chat and the new one have their words, not their quotes or files", async () => {
+  it("each chat and the new one have their words and quotes, not their files", async () => {
     const before = await boot();
     before.type("A new question");
     before.show("alpha");
     before.type("About alpha");
-    before.window.App.quote.set("A passage");
+    before.window.App.quote.set([{ text: "A passage", comment: "Why?" }, { text: "Another", comment: "" }]);
     before.attach();
     before.show("beta");
     before.type("About beta");
-    // Quote and file would be lost: no reload by itself (app-update.js).
+    before.window.App.quote.set("Beta's passage");
+    // The file would be lost: no reload by itself (app-update.js).
     expect(before.window.App.composerDrafts.waiting()).toBe(true);
     const stored = before.leave();
-    expect(stored).not.toContain("A passage");
     expect(stored).not.toContain(FILE.data);
 
     const app = await boot({ stored });
@@ -762,9 +762,10 @@ describe("after a reload", () => {
     app.input.value = "A new question";
     expect(app.window.App.composerDrafts.waiting()).toBe(false);
     app.show("alpha");
-    expect([app.input.value, app.window.App.quote.text(), app.files()]).toEqual(["About alpha", "", []]);
+    expect([app.input.value, app.window.App.quote.snapshot(), app.files()])
+      .toEqual(["About alpha", [{ text: "A passage", comment: "Why?" }, { text: "Another", comment: "" }], []]);
     app.show("beta");
-    expect(app.input.value).toBe("About beta");
+    expect([app.input.value, app.window.App.quote.snapshot()]).toEqual(["About beta", "Beta's passage"]);
     app.registry.clearVisible();
     expect(app.input.value).toBe("A new question");
   });

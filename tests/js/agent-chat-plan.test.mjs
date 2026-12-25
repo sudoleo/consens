@@ -712,6 +712,39 @@ describe('a message on the own plan', () => {
       expect(streams).toHaveLength(1);
     });
 
+    it('go into the running answer as passages of an answer do, whose comments are words enough', async () => {
+      const all = await boot();
+      const { w, field, streams } = all;
+      const { notes, finish } = await running(all);
+      const items = [{ text: 'three months', comment: 'From when?' }, { text: 'the deposit', comment: '' }];
+      field.value = '';
+      w.App.quote.set('three months');
+      expect(w.App.agentChat.steering(), 'a passage alone says nothing').toBe(null);
+      w.App.quote.set(items);
+      expect(w.App.agentChat.steering()).toEqual({ title: 'Send into the running response' });
+      const message = w.App.quote.compose('');
+      await w.App.agentChat.steer();
+      expect(notes.map(({ text }) => text)).toEqual([message]);
+      expect(w.App.quote.has()).toBe(false);
+      await finish();
+      expect([field.value, w.App.quote.snapshot()]).toEqual(['', items]);
+      expect(streams).toHaveLength(1);
+    });
+
+    it('wait for the end where the running answer would get only a part of them', async () => {
+      const all = await boot();
+      const { w, field, streams } = all;
+      const { notes, finish } = await running(all);
+      w.App.quote.set(Array.from({ length: 4 }, (_, index) => ({ text: `${index} ${'a long passage '.repeat(75)}`, comment: 'Shorter?' })));
+      const message = w.App.quote.compose('All of these.');
+      field.value = 'All of these.';
+      await w.App.agentChat.steer();
+      expect(notes).toEqual([]);
+      await finish();
+      await vi.waitFor(() => expect(streams).toHaveLength(2));
+      expect(w.streamSSERequest.mock.calls.at(-1)[1].question).toBe(message);
+    });
+
     it('hold back a waiting message rather than go out with it by themselves', async () => {
       const all = await boot();
       const { w, field, streams } = all;

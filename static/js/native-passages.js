@@ -1,17 +1,19 @@
+// The passages collected for one message, for a finger: in the iPhone app and
+// in a browser. With a mouse passage-notes.js shows them.
 // An iPhone keeps one compact card above the normal editor. Its numbered
 // passages live only in this draft. No copy of the answer enters the DOM
 // at its original location, so text selection and review marks still work.
 (function () {
   "use strict";
   const App = window.App;
-  if (!App.native?.can("chat-controls")) return;
+  if (App.native && !App.native.can("chat-controls")) return;
   const box = document.getElementById("composerQuote");
   const source = document.getElementById("composerQuoteText");
   const page = document.getElementById("appMain");
   if (!box || !source || !page) return;
 
   // An existing collection stays editable with the web field in landscape.
-  const enabled = () => document.documentElement.classList.contains("native-chat") || box.classList.contains("has-passages");
+  const enabled = () => !App.native || document.documentElement.classList.contains("native-chat") || box.classList.contains("has-passages");
   const label = (key, n) => App.t(key, { number: n });
   const button = (name, action) => {
     const node = document.createElement("button");
@@ -47,10 +49,12 @@
   function position() {
     frame = 0;
     if (!items.length || sheet?.open) return;
+    if (!App.native && pins.length) App.passageNotes?.find(items);
     // The keyboard may pan WebKit's visual viewport independently of
     // scrollY. Use one coordinate space for the document and its pins.
     const origin = layer.getBoundingClientRect();
     const occupied = [];
+    const width = document.body.clientWidth;
     const marks = [];
     const points = pins.map(({ item }) => {
       const range = item.range;
@@ -60,7 +64,7 @@
       marks.push(range);
       const end = range.endContainer;
       const block = (end.nodeType === 1 ? end : end.parentElement)?.closest("p, li");
-      let right = innerWidth;
+      let right = width;
       if (block) {
         const rest = document.createRange();
         rest.selectNodeContents(block);
@@ -70,8 +74,8 @@
         // where the text lands, even part way through its return spring.
         if (!rest.toString().trim()) right = rect.right - (parseFloat(getComputedStyle(block).translate) || 0);
       }
-      const margin = right + 21 > innerWidth - 12;
-      const x = (margin ? innerWidth - 10 : right + 21) - origin.left;
+      const margin = right + 21 > width - 12;
+      const x = (margin ? width - 10 : right + 21) - origin.left;
       const y = rect.top + rect.height / 2 - origin.top;
       if (occupied.some(p => Math.abs(p.x - x) < 22 && Math.abs(p.y - y) < 22)) return null;
       const point = { x, y, margin };
@@ -104,7 +108,8 @@
     pins = [];
     layout.disconnect();
     window.CSS?.highlights?.delete("draft-passages");
-    const on = next.length > 0 && enabled();
+    const noted = App.passageNotes?.render(next);
+    const on = next.length > 0 && enabled() && !noted;
     box.classList.toggle("has-passages", on);
     if (!on) {
       title.textContent = "";
@@ -200,6 +205,7 @@
   }
 
   function edit(chosen) {
+    if (App.passageNotes?.edit(chosen)) return;
     if (!items.length || sheet?.open || (chosen && !items.includes(chosen))) return;
     sheet ??= editor();
     reading = App.composerKeyboard?.room() ? null : { width: innerWidth, top: scrollY };

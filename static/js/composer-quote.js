@@ -47,6 +47,8 @@
   function render() {
     const { box, text } = els();
     if (!box || !text) return;
+    // The page can hold several passages from the first one on.
+    if (state.text && !window.App.native) window.App.later?.load?.("native-passages", { quiet: true });
     text.textContent = state.items.at(-1)?.text || "";
     box.hidden = !state.text;
     window.App.passages?.render(state.items);
@@ -64,11 +66,13 @@
     return setPassages(own.quote ?? "");
   }
 
-  // Two drafts of one chat: the passages of the first, the comments of both.
+  // Two drafts of one chat: what both hold, a passage they share once.
   function both(first, second) {
     const parts = [first, second].map(raw => raw && !Array.isArray(raw) && typeof raw === "object" ? raw : { quote: raw });
     const lines = parts.flatMap(part => part.lines || []);
-    const quote = parts[0].quote || parts[1].quote || "";
+    const [own, more] = parts.map(({ quote }) => Array.isArray(quote) ? quote : quote ? [{ text: quote, comment: "" }] : []);
+    const added = more.filter(item => !own.some(({ text, comment }) => text === item.text && (comment || "") === (item.comment || "")));
+    const quote = own.length && added.length ? [...own, ...added] : parts[0].quote || parts[1].quote || "";
     return lines.length ? { quote, lines } : quote;
   }
 
@@ -78,7 +82,7 @@
     let quote = "";
     const text = messages.map(message => {
       const back = draft(message);
-      if (!back.quote?.lines) return message;
+      if (!back.quote?.lines && (window.App.native || !back.quote)) return message;
       quote = quote ? both(quote, back.quote) : back.quote;
       return back.text;
     }).filter(words => words?.trim()).join("\n\n");

@@ -8,10 +8,10 @@
 // chosen chat), and this module only exchanges the content when that changes.
 // The files lie in the trays of attachments.js.
 //
-// The words survive a reload in this tab (sessionStorage), under the account
-// they belong to, and the files with them (draft-files.js). Quotes and tool
-// choices stay in memory, all of a temporary chat's draft too, and a guest's
-// question has its own place (app-bootstrap.js).
+// The words and what they quote or comment on survive a reload in this tab
+// (sessionStorage), under the account they belong to, and the files with them
+// (draft-files.js). Tool choices stay in memory, all of a temporary chat's
+// draft too, and a guest's question has its own place (app-bootstrap.js).
 //
 // A session that ended without a logout in this browser (a login that ran out,
 // a password changed elsewhere) takes the drafts off the screen, but not from
@@ -234,14 +234,17 @@
     window.renderAttachmentChips();
   }
 
-  // The words of every draft, [chat, text] each, the oldest first.
+  // The words of every draft and what they quote, [chat, text, quote] each,
+  // the oldest first.
   function words() {
     const runs = App.runRegistry?.list?.() || [];
     const lost = lostKeys(runs);
     const texts = new Map();
-    const add = (key, text) => {
+    const add = (key, text, quote) => {
       const place = lost.has(key) ? NEW : key;
-      if (text?.trim()) texts.set(place, join(texts.get(place), text));
+      const [before = "", quoted = ""] = texts.get(place) || [];
+      if (text?.trim() || quote) texts.set(place, [text?.trim() ? join(before, text) : before,
+        quoted && quote ? App.quote?.both(quoted, quote) || quoted : quoted || quote || ""]);
     };
     // A message no server has: on its way, or failed beside a newer draft and
     // only in the thread since (agent-chat.js restoreUnsentDraft).
@@ -249,15 +252,16 @@
       const { key, temporary } = placeOf(run);
       const waits = App.runRegistry.isExecuting(run.runId) || run.metadata?.threadOnly;
       if (run.metadata?.unsent && !temporary && !returned.has(run) && waits) {
-        add(key, join(run.metadata.draftQuestion, ...(run.metadata.queue || []).map(item => item.text)));
+        add(key, join(run.metadata.draftQuestion, ...(run.metadata.queue || []).map(item => item.text)), run.metadata.quotedContext);
       }
     }
-    if (!owner.temporary && !secretAsked() && typed() !== prefill && typed() !== withheld) add(owner.key, typed());
-    for (const [key, draft] of [...drafts].reverse()) if (!draft.temporary && !draft.secret) add(key, draft.text);
+    if (!owner.temporary) add(owner.key, !secretAsked() && typed() !== prefill && typed() !== withheld ? typed() : "", App.quote?.snapshot?.());
+    for (const [key, draft] of [...drafts].reverse()) if (!draft.temporary) add(key, draft.secret ? "" : draft.text, draft.quote);
     let left = MAX_STORED_CHARS;
-    const list = [...texts].filter(([, text]) => {
-      if (text.length > left) return false;
-      left -= text.length;
+    const list = [...texts].map(([key, [text, quote]]) => quote ? [key, text, quote] : [key, text]).filter(([, text, quote]) => {
+      const size = text.length + (quote ? JSON.stringify(quote).length : 0);
+      if (size > left) return false;
+      left -= size;
       return true;
     }).slice(0, MAX_DRAFTS);
     return { list: list.reverse(), whole: list.length === texts.size };
@@ -315,15 +319,20 @@
     account = uidNow();
     if (!account || record?.uid !== account || !Array.isArray(record.drafts)) return;
     for (const entry of record.drafts.slice(-MAX_DRAFTS)) {
-      if (typeof entry?.[0] === "string" && typeof entry[1] === "string") keep(entry[0], { text: entry[1], quote: "", tray: null });
+      if (typeof entry?.[0] === "string" && typeof entry[1] === "string") keep(entry[0], { text: entry[1], quote: entry[2] || "", tray: null });
     }
   }
   read();
 
   // app-bootstrap.js, before the first paint: the draft of the chat that opens.
   function first() {
-    seeded = drafts.get(owner.key)?.text || "";
+    const { text = "", quote } = drafts.get(owner.key) || {};
+    seeded = text;
     drafts.delete(owner.key);
+    // composer-quote.js is not there yet.
+    if (quote) document.addEventListener("DOMContentLoaded", () => {
+      if (App.quote && !App.quote.has()) App.quote.set(quote);
+    }, { once: true });
     return seeded;
   }
 
@@ -408,6 +417,6 @@
     drop: key => { forgetDraft(key); save(); },
     // Something waits that a reload would lose (app-update.js).
     waiting: () => Boolean(mcp || aside || App.deviceStore?.holding?.()) || [...drafts.values()].some(draft =>
-      !stored || draft.quote || draft.tray || draft.mcp || draft.temporary || draft.secret),
+      !stored || draft.tray || draft.mcp || draft.temporary || draft.secret),
   });
 })();

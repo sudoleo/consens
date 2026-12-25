@@ -43,7 +43,7 @@ html.native-chat {
    not reflow as a passage is collected or a note changes. */
 .composer-quote:not(.has-passages) > :is(.passage-edit, .passage-count, .passage-number, .passage-note),
 .passage-count[hidden], .passage-pin[hidden],
-html:not(.native-chat) .passage-pin,
+html.native-app:not(.native-chat) .passage-pin,
 body:is(.is-watch-view, .is-hero, .answer-reader-modal, .agent-sidebar-sheet) .passage-pin,
 body:is(.is-sidebar-over, .has-dialog) .passage-pin { display: none; }
 
@@ -113,7 +113,7 @@ body:is(.is-sidebar-over, .has-dialog) .passage-pin { display: none; }
   }
 }
 
-html.native-app .chat-input-container > .composer-quote.has-passages:not([hidden]) {
+html:root .chat-input-container > .composer-quote.has-passages:not([hidden]) {
   align-items: center;
   background: var(--raise);
   box-shadow: inset 0 0 0 1px var(--line-soft);
@@ -189,7 +189,7 @@ html.native-app .chat-input-container > .composer-quote.has-passages:not([hidden
   & :is(.passage-edit, .passage-count):active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 }
 
-html.native-app dialog.passage-sheet.modal[data-presentation="sheet"] > .modal-content {
+html:root dialog.passage-sheet.modal[data-presentation="sheet"] > .modal-content {
   display: flex;
   flex-direction: column;
   overflow: hidden;
