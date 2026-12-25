@@ -5025,14 +5025,14 @@ function placeMarks(answer, model, marks, work3 = null) {
   const claims = /* @__PURE__ */ new Map();
   const unplaced = [];
   const process2 = [];
+  const read2 = asRead(answer);
   const placesIn = (text5, quote) => {
     const found = locateQuote(text5, quote);
     return found ? [found] : quote.includes("|") ? locateCells(text5, quote) : [];
   };
-  const read2 = asRead(answer);
   marks.forEach((mark2, at2) => {
-    let places2 = mark2.quote ? placesIn(answer, mark2.quote) : [];
-    if (!places2.length && mark2.quote && read2) places2 = placesIn(read2.text, mark2.quote).map(read2.back);
+    let places2 = read2 && mark2.quote ? placesIn(read2.text, mark2.quote).map(read2.back) : [];
+    if (!places2.length && mark2.quote) places2 = placesIn(answer, mark2.quote);
     const hits = spans.flatMap(([from, to], index) => places2.filter((place3) => from < place3[1] && place3[0] < to).map((place3) => ({ index, from, to, place: place3 })));
     const item = { model, kind: mark2.kind, note: mark2.note, ...mark2.source ? { source: mark2.source } : {}, ...mark2.entry ? { entry: mark2.entry } : {}, mark: at2 + 1 };
     if (!hits.length || hits.length > MAX_MARK_SENTENCES) {

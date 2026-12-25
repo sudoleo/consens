@@ -548,14 +548,14 @@ export function placeMarks(answer, model, marks, work = null) {
   const claims = new Map();
   const unplaced = [];
   const process = [];
+  const read = asRead(answer);
   const placesIn = (text, quote) => {
     const found = locateQuote(text, quote);
     return found ? [found] : quote.includes("|") ? locateCells(text, quote) : [];
   };
-  const read = asRead(answer);
   marks.forEach((mark, at) => {
-    let places = mark.quote ? placesIn(answer, mark.quote) : [];
-    if (!places.length && mark.quote && read) places = placesIn(read.text, mark.quote).map(read.back);
+    let places = read && mark.quote ? placesIn(read.text, mark.quote).map(read.back) : [];
+    if (!places.length && mark.quote) places = placesIn(answer, mark.quote);
     const hits = spans.flatMap(([from, to], index) => places.filter((place) => from < place[1] && place[0] < to).map((place) => ({ index, from, to, place })));
     const item = { model, kind: mark.kind, note: mark.note, ...(mark.source ? { source: mark.source } : {}), ...(mark.entry ? { entry: mark.entry } : {}), mark: at + 1 };
     if (!hits.length || hits.length > MAX_MARK_SENTENCES) {
