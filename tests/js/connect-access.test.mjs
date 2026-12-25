@@ -385,7 +385,8 @@ describe('the signature', () => {
 
   it.each([
     ['pick', id => [`/agent/chats/${id}/turns/${'c'.repeat(32)}/pick`, { answer: 'e'.repeat(32) }]],
-  ])('goes under a choice that writes into real folders: %s', async (_, action) => {
+    ['shorten', id => [`/agent/chats/${id}/shorten`, { client_request_id: 's1', model_id: 'plan:claude:opus' }]],
+  ])('goes under what works on a chat in real folders: %s', async (_, action) => {
     const { App, calls } = await boot({ key: 'unknown' });
     const send = async () => { const [path, body] = action(OWN); await App.connect.fetch(path, { method: 'POST', body: JSON.stringify(body) }); };
     await send();

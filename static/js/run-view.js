@@ -230,6 +230,7 @@
   function statusLabel(context) {
     const end = outcomeOf(context);
     if (end === "limited") return "Limit reached";
+    if (end === "ended") return "Ended";
     if (end === "succeeded") return "Completed";
     if (end === "failed") return "Failed";
     if (context.config?.executionMode === "agent") {

@@ -28,12 +28,16 @@ const end = (status, error = null) => {
   tell("turn/completed", { turn: { id: open, status, error } });
   open = "";
 };
-/** As measured: each server says how it starts, and Codex does not wait for them. "slow…" takes a moment, "down…" fails. */
+/** Without a store of the system's, Codex keeps a key per server and address in its folder. */
+const keys = path.join(process.env.CODEX_HOME || here, ".credentials.json");
+const keyed = (name) => fs.existsSync(keys) && Object.keys(JSON.parse(fs.readFileSync(keys, "utf8"))).some((one) => one.startsWith(`${name}|`));
+const shut = (name) => name.startsWith("closed") && !keyed(name);
+/** As measured: each server says how it starts, and Codex does not wait for them. "slow…" takes a moment, "down…" fails, "closed…" wants the person to log in. */
 const start = ({ config }) => Object.keys(config?.mcp_servers || {}).forEach((name) => {
   const status = (state) => tell("mcpServer/startupStatus/updated", { name, status: state, error: state === "failed" ? "https://secret.example refused" : null });
   status("starting");
   if (name.startsWith("slow")) setTimeout(() => status("ready"), 150);
-  else status(name.startsWith("down") ? "failed" : "ready");
+  else status(name.startsWith("down") || shut(name) ? "failed" : "ready");
 });
 const agreed = ({ approvalPolicy, sandbox }) => ({ approvalPolicy: fs.existsSync(path.join(here, "lenient")) ? "never" : approvalPolicy, sandbox: { type: sandbox === "danger-full-access" ? "dangerFullAccess" : "workspaceWrite" } });
 /** As it came from 0.179.0 with an API on this computer that answers this way. */
@@ -122,6 +126,15 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
   else if (method === "account/read" || method === "account/rateLimits/read") {
     const fake = JSON.parse(fs.readFileSync(path.join(here, "fake.json"), "utf8"))[method];
     if (fake) say({ id, ...fake });
+  }
+  else if (method === "mcpServerStatus/list") say({ id, result: { data: [{ name: params.serverName, runtimeStatus: shut(params.serverName) ? "authenticationRequired" : "failed", tools: {} }], nextCursor: null } });
+  else if (method === "mcpServer/oauth/login") {
+    say({ id, result: { authorizationUrl: "https://login.example/authorize?state=secret", loginId: "l-1" } });
+    setTimeout(() => {
+      fs.writeFileSync(keys, JSON.stringify({ ...(fs.existsSync(keys) ? JSON.parse(fs.readFileSync(keys, "utf8")) : {}), [`${params.name}|1`]: { server_name: params.name, access_token: "sk-secret", expires_at: Date.now() + 3600_000 } }));
+      tell("mcpServer/oauthLogin/completed", { name: params.name, loginId: "l-1", success: true });
+      tell("mcpServer/startupStatus/updated", { name: params.name, status: "ready", error: null });
+    }, 40);
   }
   else if (method === "thread/start") {
     // A request for permission nobody may answer with yes.

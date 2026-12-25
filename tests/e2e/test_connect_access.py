@@ -111,7 +111,7 @@ class Station(Computer):
         online = next((item["online"] for item in self.devices if item["id"] == request.url.split("/connect/d/", 1)[1].split("/")[0]), False)
         body = json.loads(request.post_data) if request.post_data and method in ("POST", "PATCH") else {}
         line = f"{method} {path}"
-        if not online or not re.search(r"^/access|/access$|/hold$|/changes/|/notes$|^/chats$|/install$", path):
+        if not online or not re.search(r"^/access|/access$|/hold$|/changes/|/notes$|/shorten$|^/chats$|/install$", path):
             return super().reach(route)
         self.calls.append((method, path))
         if line in self.refuse:
@@ -142,6 +142,14 @@ class Station(Computer):
         if path.startswith("/access/folders/"):
             self.folders = [item for item in self.folders if item["id"] != path.rsplit("/", 1)[1]]
             return _json(route, {"status": "ok"})
+        if path.startswith("/access/tools/") and method == "POST":
+            refused = self.check(line, body)
+            if refused:
+                return _json(route, {"error": "x", **refused}, refused["status"])
+            for item in self.tools:
+                if item["id"] == path.split("/")[3]:
+                    item["logins"][body["provider"]] = "open"
+            return _json(route, {"state": "opening"}, 202)
         if path.startswith("/access/tools/"):
             for item in self.tools:
                 item["on"] = item["on"] and item["id"] != path.rsplit("/", 1)[1]
@@ -157,7 +165,7 @@ class Station(Computer):
         if path.endswith("/access"):
             self.patches.append(body["access"])
             return _json(route, {"project": {"id": "", "name": "", "access": body["access"], "keyed": True}})
-        if path.endswith("/hold") or path.endswith("/notes"):
+        if path.endswith(("/hold", "/notes", "/shorten")):
             if "proof" in body:
                 refused = self.check(line, body)
                 if refused:
@@ -170,6 +178,9 @@ class Station(Computer):
         if path.endswith("/notes"):
             self.notes.append(body)
             return _json(route, {"status": "added", "id": body["note_id"]})
+        if path.endswith("/shorten"):
+            context = {"used": 9000, "window": 200_000, "shortened": True}
+            return route.fulfill(status=200, content_type="text/event-stream", body=f"event: final\ndata: {json.dumps({'context': context})}\n\n")
         if int(path.rsplit("/", 1)[1]) in self.gone:
             return _json(route, {"error": "x", "code": "changes_gone"}, 404)
         return _json(route, DIFF)
@@ -1112,6 +1123,100 @@ def test_a_browser_without_storage_keeps_its_key_for_the_page(browser, phase4_se
         page.locator("#sendButton").click()
         page.wait_for_function("() => Boolean(window.__asked)")
         assert asked(page)[0]["project"]["access"] == "own"
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_tool_that_wants_a_login(browser, phase4_server, view):
+    """The answer that went without it says so, one click opens the page at the computer, and Settings know how it stands."""
+    station = Station(chats=CHATS)
+    station.tools = [{**TOOLS[0]}, {**TOOLS[1], "name": "tickets", "on": True, "logins": {"claude": "needed"}}]
+    context, page, station = start(browser, phase4_server, view, station)
+    try:
+        page.locator("#questionInput").fill("Welche Tickets sind offen?")
+        page.locator("#sendButton").click()
+        chat = page.evaluate("() => window.__asked.at(-1).body.chat_id")
+        frame(page, "accepted", chat_id=chat, turn_id="t1", status="accepted")
+        step = {"version": 1, "kind": "tool", "name": "own_tool", "id": "s0/unstarted", "server": "tickets", "tool": "", "status": "failed", "login": TOOLS[1]["id"]}
+        frame(page, "activity", **step)
+        frame(page, "delta", text="Ohne das Ticketsystem kann ich das nicht sehen.")
+        turn = {"id": "t1", "question": "Welche Tickets sind offen?", "status": "completed", "execution_mode": "agent", "consensus": "Ohne das Ticketsystem kann ich das nicht sehen.",
+                "created_at": "2026-12-25T10:00:00Z", "completed_at": "2026-12-25T10:00:04Z", "agent_activity": [step], "agent_settings": {"model_id": "plan:claude:opus", "label": "Claude Opus", "project": {"id": "", "name": "", "access": "all", "keyed": True}}}
+        frame(page, "final", response=turn["consensus"], chat_id=chat, turn_id="t1", turn=turn, bookmark_meta=chat_row(1, "Tickets", provider="claude", id=chat, project=turn["agent_settings"]["project"]))
+        line = page.locator(".tool-login")
+        expect(line).to_contain_text("tickets braucht eine Anmeldung.")
+        picture(page, "11-anmeldung-noetig", view)
+        line.get_by_role("button", name="Anmelden: tickets").click()
+        expect(line).to_contain_text("Mach im Browser auf")
+        expect(line.get_by_role("button", name="Erneut öffnen: tickets")).to_be_visible()
+        assert [name for name in station.signed if name.endswith("/login")] == [f"POST /access/tools/{TOOLS[1]['id']}/login"]
+        picture(page, "11b-anmeldung-offen", view)
+
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        if view[0] < 700:
+            page.locator('[data-settings-open-page="ownPlansSettings"]').click()
+        row = page.locator(".connect-settings .connect-access-row").filter(has_text="Skills und Tools")
+        expect(row).to_have_count(1)
+        row.click()
+        entry = page.locator(".connect-access-entry").nth(1)
+        expect(entry).to_contain_text("Mach im Browser auf")
+        station.tools[1]["logins"]["claude"] = "failed"
+        expect(entry).to_contain_text("Die Anmeldung hat nicht geklappt.", timeout=6000)
+        page.evaluate("() => document.querySelectorAll('.connect-access-entry')[1].scrollIntoView({ block: 'nearest' })")
+        picture(page, "11c-anmeldung-einstellungen", view)
+        words, enter, off = (item.bounding_box() for item in (entry.locator(".connect-access-words"), *entry.get_by_role("button").all()))
+        assert enter["y"] == off["y"] and (enter["y"] >= words["y"] + words["height"]) == (view[0] < 700)
+        entry.get_by_role("button", name="Anmelden: tickets").click()
+        expect(entry).to_contain_text("Mach im Browser auf")
+        station.tools[1]["logins"]["claude"] = "in"
+        expect(entry).to_contain_text("Angemeldet", timeout=6000)
+        expect(entry.get_by_role("button")).to_have_count(1)
+        assert fits(page)
+        expect(page.locator(".tool-login")).to_contain_text("Du bist bei tickets angemeldet.")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_summary_needs_what_a_message_there_needs(browser, phase4_server, view):
+    """A chat in a folder: a browser that is not allowed is told so where the button would be, and nothing begins before the click."""
+    station = Station({**device(), "access": 1, "shorten": 1}, chats=CHATS, known="")
+    context, page, station = start(browser, phase4_server, view, station)
+    asked = lambda: [line for _, line in station.calls if line.endswith("/shorten")]
+    try:
+        project = {"id": WEBSITE, "name": "website", "access": "folder", "keyed": True}
+        page.evaluate("() => App.connectAccess.choose('own')")
+        begin(page, "Was steht in der Datei?")
+        chat = page.evaluate("() => window.__asked.at(-1).body.chat_id")
+        turn = {"id": "t1", "question": "Was steht in der Datei?", "status": "completed", "execution_mode": "agent", "consensus": "Die Preise vom Mai.",
+                "created_at": "2026-12-25T10:00:00Z", "completed_at": "2026-12-25T10:00:04Z", "agent_activity": [], "agent_context": {"used": 142_000, "window": 200_000},
+                "agent_settings": {"model_id": "plan:claude:opus", "label": "Claude Opus", "project": project}}
+        frame(page, "delta", text=turn["consensus"])
+        frame(page, "final", response=turn["consensus"], chat_id=chat, turn_id="t1", turn=turn, bookmark_meta=chat_row(1, "Preise", provider="claude", id=chat, project=project))
+        page.wait_for_function("() => !App.agentChat.answering()")
+        menu = page.locator(MENU)
+        open_models(page)
+        menu.locator('[data-picker-level="context"]').click()
+        expect(menu.get_by_role("status")).to_contain_text("Erlaube dieses Gerät einmal auf")
+        expect(menu.get_by_role("button", name="Chat zusammenfassen")).to_have_count(0)
+        picture(page, "12-zusammenfassen-erlauben", view)
+        menu.get_by_role("button", name="Erlauben", exact=True).click()
+        dialog = page.locator("#approveDialog")
+        expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"\d{4} \d{4}"))
+        station.known = "allowed"
+        expect(dialog).to_be_hidden(timeout=6000)
+        assert asked() == []
+        if not menu.is_visible():
+            open_models(page)
+            menu.locator('[data-picker-level="context"]').click()
+        menu.get_by_role("button", name="Chat zusammenfassen").click()
+        expect(menu).to_contain_text("Frühere Nachrichten sind zusammengefasst.")
+        assert len(asked()) == 1 and [line for line in station.signed if line.endswith("/shorten")]
+        assert fits(page)
     finally:
         context.close()
 

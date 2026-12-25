@@ -949,6 +949,23 @@
       ]
     },
     {
+      "name": "connect-login",
+      "note": "App.connectLogin: tools (MCP) of the user's own that want a login: the button in Settings > Connections (connect-tools.js) and the line under an answer (connect-access.js). connect-tools.js loads it quietly where a computer names one.",
+      "provides": {
+        "connectLogin": {
+          "waits": [
+            "under"
+          ],
+          "until": {
+            "of": null
+          }
+        }
+      },
+      "files": [
+        "static/js/connect-login.js"
+      ]
+    },
+    {
       "name": "connect-place",
       "note": "App.connectPlace: the menu in which the user picks the folder a chat of an own plan works in. connect-access.js has its button.",
       "opens": [

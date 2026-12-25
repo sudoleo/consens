@@ -46,7 +46,8 @@
     const all = [...prompts, ...skills, ...commands];
     if (!term) return all.slice(0, MAX_ROWS);
     // The start of a word counts, not its middle: "/new" is no "renew".
-    const starts = value => (" " + fold(value).replace(/[^\p{L}\p{N}]+/gu, " ")).includes(" " + term);
+    const plain = value => fold(value).replace(/[^\p{L}\p{N}]+/gu, " ");
+    const starts = value => (" " + plain(value)).includes(" " + plain(term));
     const byName = all.filter(row => starts(row.title));
     return [...byName, ...all.filter(row => !byName.includes(row) && !row.own && starts(`${row.note} ${row.words}`))].slice(0, MAX_ROWS);
   }

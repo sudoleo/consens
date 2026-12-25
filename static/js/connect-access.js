@@ -159,8 +159,9 @@
 
   function watch() {
     clearTimeout(timer);
-    const open = [...lanes].filter(([id, own]) => (own.asking || own.key?.state === "waiting") && deviceOf(id)?.online);
-    if (open.length) timer = setTimeout(() => { if (document.visibilityState !== "hidden") open.forEach(([id]) => refresh(id, { force: true })); else watch(); }, open.some(([, own]) => own.asking) ? ASKING_MS : WAITING_MS);
+    const entering = own => own.tools?.some(item => /open/.test(Object.values(item.logins)));
+    const open = [...lanes].filter(([id, own]) => (own.asking || entering(own) || own.key?.state === "waiting") && deviceOf(id)?.online);
+    if (open.length) timer = setTimeout(() => { if (document.visibilityState !== "hidden") open.forEach(([id]) => refresh(id, { force: true })); else watch(); }, open.some(([, own]) => own.asking || entering(own)) ? ASKING_MS : WAITING_MS);
   }
 
   // --- The level of the next message --------------------------------------------
@@ -763,6 +764,7 @@
   // `turn`: a saved answer, of a chat on the user's computer or one that worked in the workspace.
   function changes(body, turn) {
     App.connectProjects?.under(body, turn);
+    if (body?._logins || turn?.agent_activity?.some(step => step.login)) App.connectLogin?.under(body, turn);
     // From here on the computer alone says it: a copy can be discarded in another window, too.
     if (turn?.status === "completed" && connect.project(turn.plan_chat)?.copy) copies.delete(turn.plan_chat);
     if (!body || !App.changedFiles) return;

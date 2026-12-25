@@ -22,6 +22,10 @@
  * `fails` the code the answer ends with after its words. Summarizing waits for
  * the file "shorten". A check and a mend wait for the files "review"
  * and "mend" in the folder, so that a test can look at the page meanwhile.
+ * `beat` is the pause between two pieces of the answer. Where the folder holds
+ * a file "times", it gets the moment of the question, of each piece (with how
+ * many characters are out by then) and of the end, so that a test can tell the
+ * provider's own time from ours.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -29,6 +33,10 @@ import { spawnSync } from "node:child_process";
 
 import { FakeDriver, FakeSession, callTool } from "./fake_driver.mjs";
 
+const timed = (folder, event, more = {}) => {
+  const file = path.join(folder, "times");
+  if (fs.existsSync(file)) fs.appendFileSync(file, `${JSON.stringify({ at: Date.now(), event, ...more })}\n`);
+};
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /** What was asked last: a new session gets the chat so far with the question. */
@@ -66,6 +74,7 @@ class ScriptedSession extends FakeSession {
       return { k: "done", session: "a copy", model, text: JSON.stringify({ findings: reply }) };
     }
     this.log.asked = said.ask;
+    timed(folder, "asked");
     for (const [i, { command, output = "", exit_code = 0, prints }] of (paused ? [] : said.steps || []).entries()) {
       emit({ k: "tool", id: `step-${i}`, name: "command", state: "running", command });
       if (prints) {
@@ -100,12 +109,16 @@ class ScriptedSession extends FakeSession {
       if (await this.gate("answers")) return { k: "failed", code: "cancelled", session: this.id };
       emit({ k: "retry", state: "over" });
     }
+    let out = 0;
     for (const part of answer.match(/[^]{1,24}/g)) {
+      out += part.length;
+      timed(folder, "text", { out });
       emit({ k: "text", text: part });
       if (remembers) await this.remember(remembers.map((change) => (change.id ? { ...change, id: this.remembered } : change)));
       remembers = null;
-      await sleep(170);
+      await sleep(said.beat ?? 170);
     }
+    timed(folder, "over");
     if (said.fails) return { k: "failed", code: said.fails, session: this.id };
     emit({ k: "usage", input_tokens: 10, output_tokens: 5 });
     return { k: "done", text: answer, model, session: this.id, ...(said.full ? { context: { used: said.full, window: 200_000 } } : {}) };
@@ -162,5 +175,5 @@ export class ScriptedDriver extends FakeDriver {
     return { ...await super.look(), models: models[this.id] };
   }
 
-  async open(options) { return new ScriptedSession({ ...options, folder: this.folder, mends: () => "" }, this.log); }
+  async open(options) { return new ScriptedSession({ ...options, folder: this.folder, mends: () => "", closed: this.closed, logs: (name) => this.logs(name) }, this.log); }
 }

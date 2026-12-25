@@ -18,12 +18,12 @@ const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
 function boot({ permission = "default", answer = "granted", notification = true, agent = null, storage = {},
-  touch = 0, secure = true, tasks = null, refuse = false, channel = null } = {}) {
+  touch = 0, secure = true, tasks = null, activity = false, refuse = false, channel = null } = {}) {
   const runs = new Map();
   let visibleId = null;
   let hidden = false;
   const calls = { notes: [], opened: [], shown: [], updates: [], events: [], focus: 0 };
-  const ctx = loadScripts(["static/js/tab-status.js", "static/js/run-notify.js"], {
+  const ctx = loadScripts([...(activity ? ["static/js/agent-activity.js"] : []), "static/js/tab-status.js", "static/js/run-notify.js"], {
     body: SETTINGS,
     before(window) {
       Object.entries(storage).forEach(([key, value]) => window.localStorage.setItem(key, value));
@@ -222,21 +222,23 @@ describe("the notification", () => {
     ]);
   });
 
-  it("says that a limit was reached, and nothing where the answer goes on by itself", async () => {
+  it("says that a limit was reached or that it ended early, and nothing where the answer goes on by itself", async () => {
     const task = (id, state, more = {}) => ({ id, state, title: `Task ${id}`, request: `r-${id}`, ...more });
-    const tasks = { list: [task("a", "running"), task("b", "running")] };
-    const app = boot({ permission: "granted", tasks });
-    app.window.App.agentActivity = { outcome: run => (run.consensus?.completedTurn ? "limited" : run.status) };
+    const tasks = { list: ["a", "b", "c", "d"].map(id => task(id, "running")) };
+    const app = boot({ permission: "granted", tasks, activity: true });
     tasks.changed();
-    const met = app.run("r1", "running"), goes = app.run("r2", "running", { visible: false });
+    const met = app.run("r1", "running"), goes = app.run("r2", "running", { visible: false }), long = app.run("r3", "running", { visible: false });
     app.hide();
-    met.consensus = { completedTurn: { agent_failure: { code: "limit_reached" } } };
-    goes.consensus = { completedTurn: { agent_failure: { code: "limit_reached", later: "2026-12-25T14:00:00.000Z" } } };
+    const turn = (code, more = {}) => ({ completedTurn: { status: "failed", agent_failure: { code, ...more } } });
+    met.consensus = turn("limit_reached");
+    goes.consensus = turn("limit_reached", { later: "2026-12-25T14:00:00.000Z" });
+    long.consensus = turn("cut_short");
     app.run("r1", "succeeded");
-    app.run("r2", "succeeded", { visible: false });
-    tasks.list = [task("a", "failed", { code: "limit_reached" }), task("b", "later")];
+    ["r2", "r3"].forEach(id => app.run(id, "succeeded", { visible: false }));
+    tasks.list = [task("a", "failed", { code: "limit_reached" }), task("b", "later"), task("c", "failed", { code: "declined" }), task("d", "failed", { code: "cancelled" })];
     tasks.changed();
-    expect(app.calls.notes.map(note => [note.tag, note.body])).toEqual([["consens-run-r1", "A limit was reached."], ["consens-run-r-a", "A limit was reached."]]);
+    expect(app.calls.notes.map(note => [note.tag, note.body])).toEqual([["consens-run-r1", "A limit was reached."], ["consens-run-r3", "The answer ended early."],
+      ["consens-run-r-a", "A limit was reached."], ["consens-run-r-c", "The answer ended early."], ["consens-run-r-d", "The answer couldn’t be completed."]]);
   });
 
   // The same chat open in two tabs: the same request, two runIds.

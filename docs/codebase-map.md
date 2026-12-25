@@ -5956,13 +5956,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`role="status"`, in `main#appMain`), sobald der sichtbare Lauf von
   `starting`/`running` auf `succeeded` wechselt; der Start leert sie.
   `App.tabStatus.state(run)` (seit 2026-11-16) ist die eine Zustandsregel
-  (`working`, `reviewing`, `paused`, `asking`, `ready`, `failed`, `limited`, sonst `null`),
+  (`working`, `reviewing`, `paused`, `asking`, `ready`, `failed`, `limited`, `ended`, sonst `null`),
   die Titel und `run-notify.js` teilen.
 - **`run-notify.js`** (seit 2026-11-16, nach `tab-status.js`, `App.runNotify`) —
   Systemmeldung, wenn ein Lauf endet oder auf den Leser wartet, während die
   Seite verborgen ist. Hört auf `consensio:run-registry-change` und liest jeden
   Lauf der Registry über `App.tabStatus.state`; gemeldet wird nur ein Wechsel
-  nach `ready`/`failed`/`limited` (Schlüssel `end`; nicht, wenn die Antwort von selbst weitergeht) oder in eine Pause (`hold:<id>`),
+  nach `ready`/`failed`/`limited`/`ended` (Schlüssel `end`; nicht, wenn die Antwort von selbst weitergeht) oder in eine Pause (`hold:<id>`),
   je Lauf und Schlüssel einmal, `tag` `consens-run-<requestIdentity>` (Rückfall
   `runId`; dieselbe Anfrage hat in zwei Tabs dieselbe Identität, das System
   ersetzt die Meldung statt sie doppelt zu zeigen). Ein verborgener Tab fragt
@@ -13498,7 +13498,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Die Freigabe erfolgt am Rechner. Das Modul zeichnet auch die Zeilen Ordner und Erlaubte Geräte in
   Settings › Connections, dahinter die von `connect-tools.js` (`App.connectTools`): eigene Skills
   und Werkzeuge an diesem Computer (`row`) und die Skills für `/` im Eingabefeld (`skills`,
-  gelesen von `composer-slash.js`). `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
+  gelesen von `composer-slash.js`). Meldet ein eingeschaltetes Werkzeug unter `logins`, dass sein
+  Server eine Anmeldung braucht, lädt es `connect-login.js` nach (`App.connectLogin`, `later`:
+  `connect-login`): `of` ist der Knopf in der Zeile des Werkzeugs, `under(body, turn)` der unter der
+  Antwort, in der es fehlte. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
   mit und lässt ihn bei 422 weg. Schließt jemand das Fenster, ohne die Zeile kopiert zu
   haben, verwirft `callOff` den Code am Server; eine kopierte kann noch unterwegs sein.
   Neben der Zeile steht die Zahl aus Code und Schlüssel (`connectKey.number`), die auch
@@ -13596,7 +13599,8 @@ nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in
   `#agentPlanCard`), `spent(code)` (meint der Code das leere Tageskontingent?), `wish/want/settle/opened` für den Wunsch vom Handy.
 - **Am Limit ist nichts fehlgeschlagen**, beim Abo wie beim Tageskontingent:
   `App.agentActivity.outcome(run)` und `endOf(turn)` nennen das Ende `limited`, und Kopf,
-  Chat-Liste, Tab-Titel und Mitteilung sagen „Limit reached“. Lief noch nichts, entfällt der
+  Chat-Liste, Tab-Titel und Mitteilung sagen „Limit reached“. Zu lang oder abgelehnt
+  (`cut_short`, `declined`) heißt ebenso `ended`, „Ended“. Lief noch nichts, entfällt der
   Kopf (`agentActivity.spent`), die Karte sagt alles. `outcome` nennt auch einen gespeicherten
   Fehlschlag `failed`, den die Registry als `succeeded` führt.
 - Sind Abos offen, steht auch ein Anbieter, der nicht geantwortet hat, in dieser Karte
@@ -13726,12 +13730,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:
   `tests/connect/{access,changes,holds,levels,terminal}.test.mjs`.
-- `extras.mjs`: Skills und MCP-Server, die der Nutzer für Claude Code oder Codex eingerichtet
+- `extras.mjs`: Skills, `/`-Befehle und MCP-Server, die der Nutzer für Claude Code oder Codex eingerichtet
   hat, einzeln eingeschaltet und nur auf `all` ([Vertrag](connect.md#eigene-skills-und-werkzeuge)).
-  `skills.mjs` liest und kopiert Skills, `servers.mjs` liest beide Konfigurationen, übersetzt sie
-  für das andere Programm und hält je Sitzung fest, welcher Server nicht startete (`OwnServers`), `toml.mjs`
-  liest TOML. `runs.mjs` fragt mit `chosen` und `ready`; `access.mjs` hält die Ja (`tools`: id und
-  `print`) und beendet mit `still`, was sein Ja verloren hat. Tests: `tests/connect/extras.test.mjs`.
+  `skills.mjs` liest und kopiert Skills und Befehle, `servers.mjs` liest beide Konfigurationen, übersetzt sie
+  für das andere Programm und hält je Sitzung fest, welcher Server nicht startete oder eine Anmeldung
+  will (`OwnServers`), `toml.mjs` liest TOML. `logins.mjs` führt eine Anmeldung: Das Programm des
+  Anbieters nennt die Seite, `openPage` (`app.mjs`, `desktop.mjs`) öffnet sie an diesem Computer;
+  `providers/server_keys.mjs` reicht die Schlüssel, die Codex je Ordner ablegt, von Chat zu Chat. `runs.mjs` fragt mit `chosen` und `ready`; `access.mjs` hält die Ja (`tools`: id und
+  `print`) und beendet mit `still`, was sein Ja verloren hat. Tests:
+  `tests/connect/{extras,logins}.test.mjs`.
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,

@@ -7,7 +7,8 @@
   const App = window.App = window.App || {};
   const t = (text, vars) => App.t(text, vars);
   const AGAIN_MS = 3000;
-  /** Chat id -> {request, stopping, said, host}. */
+  const UNALLOWED = ["device_unknown", "proof_required"];
+  /** Chat id -> {request, stopping, said, barred, host}. `barred`: the computer did not take it from this browser. */
   const jobs = new Map();
 
   const element = (tag, className, text = "") => Object.assign(document.createElement(tag), { className, textContent: text });
@@ -26,9 +27,13 @@
   function words(failure, room) {
     const { code } = failure;
     if (["", "cancelled"].includes(code)) return "";
+    // Over the button instead (`barred`), where it can be allowed right away.
+    if (UNALLOWED.includes(code)) return "";
     if (code === "busy") return t("An answer is already running in this chat");
     const card = ["not_shortened", "nothing_to_shorten", "interrupted"].includes(code) ? null
       : App.connect.card({ ...failure, plan: room.plan, device_name: App.connect.deviceName(room.device) }, { retry: false, device: room.device });
+    const unproven = App.connectAccess?.unproven(room.device, code);
+    if (unproven) return unproven;
     return card ? [card.title, card.tone === "partial" && code === "limit_reached" ? card.body : ""].filter(Boolean).join(". ")
       : t("This chat can’t be summarized right now. It goes on as it was.");
   }
@@ -70,7 +75,7 @@
     const user = window.auth?.currentUser;
     const id = room.id;
     if (!user || jobs.get(id)?.request) return;
-    const job = { ...jobs.get(id), request: crypto.randomUUID(), stopping: false, said: "" };
+    const job = { ...jobs.get(id), request: crypto.randomUUID(), stopping: false, said: "", barred: false };
     jobs.set(id, job);
     draw(job.host);
     const end = await run(room, user, job.request);
@@ -82,8 +87,20 @@
       if (!job.host?.isConnected) App.toast?.({ message: t("Earlier messages summarized") });
     } else {
       job.said = words(end, room);
-      if (job.said && !job.host?.isConnected) App.toast?.({ message: job.said });
+      job.barred = UNALLOWED.includes(end.code);
+      const why = job.said || (job.barred && unallowed(room));
+      if (why && !job.host?.isConnected) App.toast?.({ message: why });
     }
+    draw(job.host);
+  }
+
+  const unallowed = room => t("Allow this device on {computer} once.", { computer: App.connect.deviceName(room.device) });
+
+  // Nothing begins with the yes: that still takes the click on the button, which is back then.
+  async function allow(room) {
+    const job = jobs.get(room.id);
+    if (!await App.connectAccess.ready(room.device)) return;
+    job.barred = false;
     draw(job.host);
   }
 
@@ -117,8 +134,10 @@
     } else if (room.turn.agent_context.shortened) parts.push(note(t("Earlier messages are summarized. Everything stays readable here.")));
     else if (room.can) {
       parts.push(note(t("A summary makes room and uses some of your plan. Everything stays readable here.")));
-      if (job.said) parts.push(Object.assign(note(job.said), { role: "status" }));
-      parts.push(button(t("Summarize chat"), () => begin(room), "context-start"));
+      const ahead = App.connectAccess?.blocker(room.device);
+      const barred = ahead?.action === "approve" ? ahead : job.barred ? { message: unallowed(room), label: "Allow" } : null;
+      if (barred || job.said) parts.push(Object.assign(note(barred?.message || job.said), { role: "status" }));
+      parts.push(barred ? button(t(barred.label), () => allow(room), "context-allow") : button(t("Summarize chat"), () => begin(room), "context-start"));
     }
     host.replaceChildren(...parts);
     if (focused) host.querySelector("button")?.focus({ preventScroll: true });

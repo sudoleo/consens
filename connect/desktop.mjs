@@ -117,7 +117,7 @@ export class Desktop {
     this.outdated = false;
     if (this.device && !this.is("paused") && !this.app) {
       this.app = new App({
-        paths: this.paths, device: this.device, drivers: this.drivers, log: this.log,
+        paths: this.paths, device: this.device, drivers: this.drivers, log: this.log, openPage: (url) => this.open(url),
         // The app holds the computer awake itself, which costs no further program.
         awake: { hold: () => () => {} },
         terminal: false,

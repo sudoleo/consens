@@ -15,6 +15,7 @@ import { accountKey, maskAccount } from "../text.mjs";
 import { ClaudeInstaller } from "../vendor.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
 import { ClaudeSession, claudeStatus, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
+import { lendKeys } from "./server_keys.mjs";
 import { ChatGPTAccount } from "./siwc.mjs";
 
 export const PROVIDERS = ["claude", "chatgpt"];
@@ -218,12 +219,14 @@ export class RealChatGPT {
     if (mend && session) copyThread(path.join(home, "codex"), codexHome, session);
     const shared = path.join(this.paths.chatgpt, "models_cache.json");
     passOn(shared, path.join(codexHome, "models_cache.json"));
+    const takeBack = lendKeys(path.join(this.paths.chatgpt, "servers.json"), codexHome, Boolean(!mend && servers?.length));
     const opened = new ChatGPTSession({
       command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort, session, instructions, onIdleLimits, tokenCommand: this.tokenCommand,
       token: () => this.account.accessToken(), log: this.log,
       ...(mend ? { commands: "", mend } : { commands, access, reads, tools, servers, memory, review }),
     });
-    opened.ready.then(() => passOn(path.join(codexHome, "models_cache.json"), shared), () => {});
+    opened.ready.then(() => { passOn(path.join(codexHome, "models_cache.json"), shared); takeBack(); }).catch(() => {});
+    opened.gone.then(takeBack).catch(() => {});
     return opened;
   }
 

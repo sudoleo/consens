@@ -47,6 +47,8 @@ const MAX_RESULTS = 20;
 /** Of the files of earlier questions and this one. */
 const MOST_FILES = 10;
 const WARM = 10 * 60_000;
+/** That much longer with servers of the person's own (extras.mjs): the next question would wait until all of them have started once more. */
+const WITH_SERVERS = 3;
 const WARM_AT_ONCE = 3;
 /** Somebody may have opened something large or pulled the plug meanwhile. */
 const WARM_CHECK = 2 * 60_000;
@@ -1370,7 +1372,7 @@ export class Runs {
     this.closeWarm(run.chat);
     this.ready.set(run.chat, entry);
     while (this.ready.size > WARM_AT_ONCE) this.closeWarm(this.ready.keys().next().value);
-    this.watchWarm(entry, Date.now() + this.warmFor);
+    this.watchWarm(entry, Date.now() + this.warmFor * (entry.beside.servers.length ? WITH_SERVERS : 1));
   }
 
   async watchWarm(entry, until) {

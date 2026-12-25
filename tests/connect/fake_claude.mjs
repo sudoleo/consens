@@ -92,6 +92,8 @@ else {
   let hooks = {};
   /** As measured: the answer comes once each server has started or failed, and every `init` names them with how they are. */
   let servers = [];
+  /** As recorded: whoever is not logged in at one is told so there, and once the browser came back it connects by itself. */
+  const inside = path.join(here, "logged-in");
   for await (const line of readline.createInterface({ input: process.stdin })) {
     const message = JSON.parse(line);
     if (message.type === "control_response") {
@@ -110,9 +112,15 @@ else {
       say({ type: "control_response", response: fake.context ? { subtype: "success", request_id: message.request_id, response: fake.context } : { subtype: "error", request_id: message.request_id, error: "Unsupported control request subtype" } });
     } else if (message.request?.subtype === "mcp_set_servers") {
       fs.appendFileSync(path.join(here, "servers.jsonl"), `${JSON.stringify(message.request.servers)}\n`);
-      servers = Object.keys(message.request.servers).map((name) => ({ name, status: fake.down?.includes(name) ? "failed" : "connected" }));
+      servers = Object.keys(message.request.servers).map((name) => ({ name, status: fake.down?.includes(name) ? "failed" : fake.closed?.includes(name) && !fs.existsSync(inside) ? "needs-auth" : "connected" }));
       if (fake.silent) continue;
       setTimeout(() => say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { added: servers.map(({ name }) => name), removed: [], errors: {} } } }), 30);
+    } else if (message.request?.subtype === "mcp_authenticate") {
+      const there = fake.closed?.includes(message.request.serverName);
+      say({ type: "control_response", response: there ? { subtype: "success", request_id: message.request_id, response: { authUrl: fake.page || "https://login.example/authorize?state=secret", requiresUserAction: true, callbackExpected: true, redirectScheme: "localhost" } } : { subtype: "error", request_id: message.request_id, error: "no" } });
+      if (there && !fake.away) setTimeout(() => { fs.writeFileSync(inside, ""); servers.forEach((one) => { if (one.name === message.request.serverName) one.status = "connected"; }); }, 40);
+    } else if (message.request?.subtype === "mcp_status") {
+      say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { mcpServers: servers } } });
     } else if (message.request?.subtype === "background_tasks") {
       fs.appendFileSync(path.join(here, "moves.jsonl"), `${JSON.stringify(message.request)}\n`);
       if (fake.old) {

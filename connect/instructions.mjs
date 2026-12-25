@@ -158,7 +158,7 @@ function skillsText(skills) {
     room -= words.length;
     return line;
   });
-  return `\nSkills the person switched on for this app. Each is a file with instructions for one kind of task, and other files it names lie beside it. Read the file before a task it fits. A message that begins with "/" and the name of a skill calls it; what follows belongs to the task:\n<skills>\n${lines.join("\n")}\n</skills>`;
+  return `\nSkills the person switched on for this app. Each is a file with instructions for one kind of task, and other files it names lie beside it. Read the file before a task it fits. A message that begins with "/" and the name of a skill calls it; what follows belongs to the task${skills.some(({ called }) => called) ? ", and stands for $ARGUMENTS, word by word for $1, $2 and so on, where the file has those" : ""}:\n<skills>\n${lines.join("\n")}\n</skills>`;
 }
 
 function memoryText(memory) {

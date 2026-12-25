@@ -248,8 +248,8 @@ export class ClaudeTurn {
       this.session = event.session_id || this.session;
       if (this.session) this.emit({ k: "session", id: this.session });
       this.model = event.model || this.model;
-      const up = new Set((event.mcp_servers || []).filter(({ status }) => status === "connected").map(({ name }) => name));
-      this.servers.failed([...this.servers.titles.keys()].filter((name) => !up.has(name)));
+      const states = new Map((event.mcp_servers || []).map(({ name, status }) => [name, status]));
+      for (const name of this.servers.titles.keys()) this.servers.became(name, { connected: "up", "needs-auth": "login" }[states.get(name)] || "down");
       this.servers.tell(this.emit);
     } else if (event.subtype === "status") {
       if (event.status === "requesting") this.retries.asked();
@@ -405,6 +405,10 @@ export function startFailure(stderr) {
   if (/model/i.test(stderr) && /not (found|available|exist)/i.test(stderr)) return "model_unavailable";
   return "provider_error";
 }
+
+/** Until Claude Code knows the page to log in at a server, and how often it is asked whether that worked. */
+const LOGIN_START = 60_000;
+const LOGIN_LOOK = 700;
 
 /**
  * On a plan Claude Code has its whole question kept for an hour, which counts
@@ -650,6 +654,24 @@ export class ClaudeSession {
       });
       if (!this.lines.send({ type: "control_request", request_id: id, request })) this.replies.get(id)(null);
     });
+  }
+
+  /**
+   * Has the person log in at one of their servers the way Claude Code does it:
+   * it says which page, waits for the browser to come back from there and keeps
+   * the key. Resolves to whether the server lets it in then. No model is asked.
+   */
+  async logIn(name, open) {
+    await this.checked;
+    const said = await this.asks({ subtype: "mcp_authenticate", serverName: name }, LOGIN_START);
+    if (!said) return false;
+    if (said.authUrl) await open(said.authUrl);
+    while (this.alive) {
+      const { mcpServers = [] } = await this.asks({ subtype: "mcp_status" }, LOGIN_START) || {};
+      if (mcpServers.some((one) => one.name === name && one.status === "connected")) return true;
+      await new Promise((resolve) => { setTimeout(resolve, LOGIN_LOOK); });
+    }
+    return false;
   }
 
   stop() {

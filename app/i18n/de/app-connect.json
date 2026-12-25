@@ -870,5 +870,14 @@
   "The earlier chat still continues on {computer} at {time}.": "Der vorige Chat macht auf {computer} trotzdem um {time} weiter.",
   "The earlier chat still continues on {computer} tomorrow at {time}.": "Der vorige Chat macht auf {computer} trotzdem morgen um {time} weiter.",
   "The earlier chat still continues on {computer} on {day} at {time}.": "Der vorige Chat macht auf {computer} trotzdem am {day} um {time} weiter.",
-  "The earlier chat still continues once {computer} is on.": "Der vorige Chat macht trotzdem weiter, sobald {computer} an ist."
+  "The earlier chat still continues once {computer} is on.": "Der vorige Chat macht trotzdem weiter, sobald {computer} an ist.",
+  "Needs a sign-in": "Braucht eine Anmeldung",
+  "Needs a sign-in for {provider}": "Braucht eine Anmeldung für {provider}",
+  "{tool} needs a sign-in": "{tool} braucht eine Anmeldung",
+  "{tool} needs a sign-in.": "{tool} braucht eine Anmeldung.",
+  "Opening the browser on {computer}…": "Browser auf {computer} wird geöffnet…",
+  "Continue in the browser on {computer}.": "Mach im Browser auf {computer} weiter.",
+  "The sign-in didn’t work.": "Die Anmeldung hat nicht geklappt.",
+  "The sign-in to {tool} didn’t work.": "Die Anmeldung bei {tool} hat nicht geklappt.",
+  "You’re signed in to {tool}. Your next message can use it.": "Du bist bei {tool} angemeldet. Ab deiner nächsten Nachricht lässt es sich nutzen."
 }

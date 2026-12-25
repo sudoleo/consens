@@ -178,7 +178,7 @@ export class Writer {
     else if (event.k === "drafting") this.drafting(event);
     else if (event.k === "printed") this.printed(event);
     else if (event.k === "thinking") this.thinks();
-    else if (event.k === "unstarted") event.names.forEach((server) => this.unstarted(server));
+    else if (event.k === "unstarted") [...event.names.map((name) => ({ name })), ...(event.logins || [])].forEach((one) => this.unstarted(one));
     else if (event.k === "note") {
       this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true, ...(event.from_helper ? { from_helper: event.from_helper } : {}) } : { from_user: true }) });
       this.acted = true;
@@ -306,9 +306,9 @@ export class Writer {
     this.status("rerouted", { status: "working", settings: this.turn.agent_settings, clear_response: false });
   }
 
-  /** One of the person's servers did not start: the answer goes on without its tools. */
-  unstarted(server) {
-    this.activity(this.id, `unstarted-${hashOf(server).slice(0, 12)}`, "tool", { name: TOOLS.own, status: "failed", server, tool: "", started_at: new Date(this.clock()).toISOString(), duration_ms: 0 });
+  /** One of the person's servers did not start: the answer goes on without its tools. `login`: until the person has logged in there. */
+  unstarted({ name: server, id: login }) {
+    this.activity(this.id, `unstarted-${hashOf(server).slice(0, 12)}`, "tool", { name: TOOLS.own, status: "failed", server, tool: "", ...(login ? { login } : {}), started_at: new Date(this.clock()).toISOString(), duration_ms: 0 });
   }
 
   /** Tasks given to helpers, or a question to several models (`name`): one entry from the beginning of the call to its end, with each helper as it is now. */
