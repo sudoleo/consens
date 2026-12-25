@@ -278,6 +278,21 @@ test("what is switched off or changed is gone: at once from what runs, else with
   await other.finish();
 });
 
+test("with servers that would have to start once more, a program stays ready for longer", async (t) => {
+  const { app, server, says } = await ready(t);
+  on(app, "docs");
+  const [served, plain] = [await newChat(server), await newChat(server)];
+  await says(served, "hi");
+  await says(plain, "hi", { access: "own" });
+  app.runs.warmFor = 200;
+  await says(served, "hi again");
+  await says(plain, "hi again", { access: "own" });
+  assert.deepEqual([app.runs.ready.has(served), app.runs.ready.has(plain)], [true, true]);
+  await until(() => !app.runs.ready.has(plain));
+  assert.ok(app.runs.ready.has(served));
+  await until(() => !app.runs.ready.has(served));
+});
+
 test("a question on the side has none of them, whatever its chat may do", async (t) => {
   const { app, drivers, server, says, browser } = await ready(t);
   on(app, "docs", "letters", "charts");

@@ -1797,7 +1797,9 @@ anderen lesen.
 **Tempo.** Der Prozess für den letzten Chat bleibt nach einer Antwort 10 Minuten
 wach, aber nur auf einem Computer mit mindestens 12 GB Speicher, davon 3 GB frei, und
 am Strom (`connect/resources.mjs`, geprüft alle 2 Minuten); sonst endet er mit der
-Antwort. Alles läuft mit niedrigerer Priorität, was auf einem freien Rechner nichts
+Antwort. Mit eigenen MCP-Servern sind es 30 Minuten (`WITH_SERVERS`), denn jeder neue Start
+wartet, bis alle bereit sind: Mit einem Server, der 2 s braucht, geht die Frage kalt nach 2,1 s
+hinaus, wach nach unter 0,02 s (beide Anbieter, 2026-12-25). Alles läuft mit niedrigerer Priorität, was auf einem freien Rechner nichts
 kostet: Claude kalt 1,0 s bis zum ersten Wort. Vor dieser Regel gemessen am 2026-12-22 auf dem Mac des Betreibers, von der Frage bis zum
 ersten Wort:
 - Claude (Sonnet, niedrige Denkstufe): kalt 1,1 s, wach 0,9 s, kalt mit
