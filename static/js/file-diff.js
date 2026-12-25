@@ -75,11 +75,16 @@
     let now = at(data.from) || 1, was = Number.parseInt(data.from, 10) || now;
     const takesNotes = Boolean(source && App.lineNotes), rows = [];
     const lines = Array.isArray(data.lines) ? data.lines : [];
+    // Both sides of each passage for the tones: as it is now, and as it was, where only what went is still to be toned.
+    const sides = [];
+    let after = [], before = [];
     for (const [index, line] of lines.slice(0, MOST_LINES).entries()) {
       const kind = String(line?.[0] ?? " "), text = String(line?.[1] ?? "");
       if (kind === "@") {
         now = at(text) || now;
         was = Number.parseInt(text, 10) || was;
+        after = [];
+        before = [];
         if (table.childElementCount) table.append(el("div", "file-diff-gap"));
         continue;
       }
@@ -87,12 +92,17 @@
       const sign = el("span", "file-diff-sign", kind === "-" ? "\u2212" : kind === "+" ? "+" : "");
       const number = el(takesNotes ? "button" : "span", "file-diff-number", kind === "-" ? "" : String(now));
       rows.push({ node: row, button: number, at: index, kind: kind === "+" || kind === "-" ? kind : " ", text, was, is: now });
-      row.append(number, sign, el("code", "file-diff-text", text || " "));
+      const words = el("code", "file-diff-text", text || " ");
+      row.append(number, sign, words);
+      if (!after.length && !before.length) sides.push(after, before);
+      if (kind !== "-") after.push(words);
+      if (kind !== "+") before.push(kind === "-" ? words : text);
       if (kind !== "-") now += 1;
       if (kind !== "+") was += 1;
       table.append(row);
     }
     box.append(table);
+    window.ConsensusCode?.file(sides.filter(side => side.some(line => typeof line !== "string")), path);
     if (takesNotes) App.lineNotes.on(box, table, { source, path, rows });
     if (data.cut || lines.length > MOST_LINES) box.append(el("p", "file-diff-cut", t("The rest is not shown here.")));
     return box;

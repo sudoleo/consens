@@ -3031,7 +3031,7 @@ changes.drop(job)                           // stattdessen, wenn niemand mehr wa
 ### Dateien in der Antwort
 
 Nennt eine Antwort eine Datei des Projekts, öffnet ein Klick sie neben dem Chat an der genannten
-Zeile (`static/js/named-files.js`, `file-viewer.js` mit `line`). Gemeint sind Links auf einen Pfad
+Zeile, mit Syntax-Tönen nach ihrer Endung (`static/js/named-files.js`, `file-viewer.js` mit `line`). Gemeint sind Links auf einen Pfad
 (so schreiben es die Anbieterprogramme für ein Fenster am selben Rechner) und Code wie
 `src/preis.js:12`: mit Ordner davor oder Zeile dahinter, sonst bleibt es Code.
 

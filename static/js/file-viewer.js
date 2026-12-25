@@ -47,6 +47,7 @@
   const RAIL_KEY = 'consens.fileViewerRail';
   const TEXT_BYTES = 2 * 1024 * 1024;
   const MAX_LINES = 20000;
+  const PART_LINES = 200;
   const MAX_ROWS = 1000;
   const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
   // 100 % is a page at its printed size: 72 points an inch, 96 CSS pixels.
@@ -1168,6 +1169,11 @@
       mark.style.top = `${mark.offsetTop + top + height / 2 - box.top - box.height / 2}px`;
       ui.stage.scrollTop += mark.getBoundingClientRect().top - ui.stage.getBoundingClientRect().top - ui.stage.clientHeight / 3;
     }
+    if (how === 'code') {
+      const parts = [...content.querySelectorAll('.file-viewer-source > code')];
+      const line = current.item.line > 0 && current.item.line <= content._lines ? current.item.line : 1;
+      window.ConsensusCode?.file([parts], current.item.name, { first: parts[Math.floor((line - 1) / PART_LINES)] });
+    }
     if (how === 'markdown') {
       // The fragment holds the answer's places for formulas, diagrams and
       // code tones; only these draw them (diagram.css hides a diagram's code
@@ -1193,7 +1199,11 @@
     gutter.textContent = lines.map((_, index) => index + 1).join('\n');
     const source = node('pre', 'file-viewer-source');
     source.tabIndex = 0;
-    source.textContent = lines.join('\n');
+    // Parts of whole lines: the tones of one (ConsensusCode.file) leave the layout of the others alone.
+    for (let at = 0; at < lines.length; at += PART_LINES) {
+      const part = lines.slice(at, at + PART_LINES).join('\n');
+      source.append(node('code', '', at + PART_LINES < lines.length ? `${part}\n` : part));
+    }
     wrap.append(gutter, source);
     wrap._cut = cut;
     wrap._lines = total;
