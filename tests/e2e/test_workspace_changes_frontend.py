@@ -118,6 +118,8 @@ def test_the_list_opens_and_goes_back(browser, phase4_server, view):  # noqa: F8
 def test_an_earlier_answer_keeps_its_list_and_says_why_nothing_goes_back(browser, phase4_server, view):  # noqa: F811
     context, page, workspace, box = opened(browser, phase4_server, view)
     try:
+        # Two sends within 450 ms count as one gesture (run-registry.js claimStartAction).
+        page.wait_for_timeout(500)
         ask(page, "And the footer?")
         expect(box).to_have_count(1)
         assert page.evaluate("() => Boolean(document.querySelector('#threadHistory .changed-files'))")
