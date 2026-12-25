@@ -760,7 +760,8 @@ describe("after a reload", () => {
       app.type("A new question");
       expect(await ended(app)).toBe(true);
       expect(app.input.value).toBe("");
-      expect(app.window.sessionStorage.getItem(STORE)).toBe(null);
+      // Whoever sits there now finds nothing in the browser's store.
+      expect(Object.keys(app.window.sessionStorage)).toEqual([]);
       state(app, "owner");
       expect(app.input.value).toBe("A new question");
       expect(app.drafts()).toMatchObject({ alpha: "About alpha", new: "A new question" });
@@ -797,8 +798,8 @@ describe("after a reload", () => {
       app.type("Mine");
       await ended(app);
       vi.spyOn(app.window.Date, "now").mockReturnValue(Date.now() + 25 * 60 * 60 * 1000);
-      state(app, null);
-      expect(Object.keys(app.window.sessionStorage)).toEqual([]);
+      state(app, "owner");
+      expect(app.input.value).toBe("");
     });
 
     it("keeps no temporary chat and no key", async () => {

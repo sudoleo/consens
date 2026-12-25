@@ -13873,8 +13873,8 @@ Leerlauf und ohne Abfrage im Takt.**
   neueste Turns, die Liste nichts. Gemessen in `tests/e2e/test_two_devices_real.py` (Zähler in
   `two_devices_server.py`).
 - **Ende der Sitzung.** Endet sie ohne Abmelden in diesem Browser (`endedSession` in `firebase.js`),
-  legt `composerDrafts.setAside` Texte und offenen Chat unter dem Konto in den sessionStorage. Dasselbe
-  Konto bekommt sie binnen eines Tages zurück, niemand sonst erfährt davon. Ein Abmelden gilt für alle
+  legt `composerDrafts.setAside` Texte und offenen Chat unter dem Konto in den Speicher der Seite, nie in den des Browsers. Dasselbe
+  Konto bekommt sie binnen eines Tages zurück, solange die Seite nicht neu lädt. Ein Abmelden gilt für alle
   Tabs des Browsers (`consensio.loggedOut`) und behält nichts.
 - Tests: `tests/test_account_changes.py`, `tests/js/account-line.test.mjs`, `tests/js/composer-drafts.test.mjs`,
   `tests/connect/tasks.test.mjs`, `tests/e2e/test_two_devices_real.py`.
