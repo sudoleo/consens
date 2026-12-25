@@ -173,7 +173,7 @@ ihrer Dateien (`Info.plist`, `Contents.json`) wählen keine Web-Tests, und
 
 Das Programm für eigene Abos (`connect/`) prüft `npm run test:connect` (`node
 --test`, rund 45 s): `check changed` startet es ganz bei Änderungen an `connect/`,
-`static/connect/`, `tests/connect/` oder `scripts/build_connect.mjs`, die CI im Job
+`static/connect/`, `tests/connect/`, `scripts/build_connect.mjs` oder dem, was daraus für den Arbeitsplatz entsteht, die CI im Job
 `connect` immer. Die Dateien laufen nebeneinander, die längste bestimmt die Dauer: eine, die
 weit über die anderen hinauswächst, wird geteilt (`browser*.test.mjs`).
 `tests/connect/no_fsync.mjs` schaltet `fsync` ab, das nur gegen einen Stromausfall schützt und
@@ -182,7 +182,7 @@ und richtet keinen Dienst ein. Schlägt der erste Test fehl, hilft `npm run
 build:connect`. Unter Windows entfallen die Tests, die eine Shell brauchen.
 
 **Störläufe von Hand.** Zwei Generatoren würfeln aus einem Startwert eine wiederholbare Folge
-aus Nachrichten, zweiten Tabs, Nachträgen, Stopps, gekappten Leitungen, vollen Platten,
+aus Nachrichten, langen Antworten mit Plan und Helfern, zweiten Tabs, Nachträgen, Stopps, gekappten Leitungen, vollen Platten,
 Uhrsprüngen, Datenbankausfällen und harten Enden und prüfen danach feste Aussagen: nichts
 verloren oder doppelt, jeder Lauf endet, Seite und Speicher zeigen dasselbe, nichts bleibt
 übrig. Wenige Startwerte laufen in den Suiten mit. Nach Änderungen an Leitung, Speicher oder
@@ -305,8 +305,8 @@ Der volle Lauf brauchte dort 17 min (Backend 13:12 min, Frontend 3:52 min, `buil
 `.\dev.ps1 update` setzt `git config core.hooksPath .githooks`; die Einstellung
 gilt für den Checkout und alle seine Worktrees. Danach führt git vor jedem
 Commit `scripts/pre_commit.py` aus (über `.githooks/pre-commit` mit der venv).
-Das Skript startet die zwei CI-Prüfungen, die `main` am häufigsten rot machen,
-und zwar nur, wenn gestagte Dateien sie betreffen, beide gleichzeitig (je etwa
+Das Skript startet CI-Prüfungen, die `main` sonst rot machen,
+und zwar nur, wenn gestagte Dateien sie betreffen, alle gleichzeitig (höchstens
 20 s):
 
 - `node scripts/build_frontend.mjs --check` bei `static/`, den Build-Skripten,
@@ -314,8 +314,11 @@ und zwar nur, wenn gestagte Dateien sie betreffen, beide gleichzeitig (je etwa
   `static/dist` mit stagen.
 - `scripts/i18n.py check` bei `templates/`, `static/`, `app/` oder `main.py`.
   Behebung: `scripts/i18n.py missing` zeigt die Lücken.
+- `node scripts/build_workspace.mjs --check` bei `connect/` und
+  `app/services/workspace_vm/changes/`. Behebung: denselben Befehl ohne `--check`,
+  `bundle.mjs` mit stagen.
 
-Beide lesen das Arbeitsverzeichnis, nicht den Commit. Haben Dateien, die eine
+Sie lesen das Arbeitsverzeichnis, nicht den Commit. Haben Dateien, die eine
 Prüfung liest, ungestagte Änderungen (etwa eine andere Session im selben
 Checkout), warnt ein Fehlschlag nur und blockiert nicht. Ohne `node_modules`
 oder venv entfällt die jeweilige Prüfung mit Hinweis; die CI prüft weiterhin.
