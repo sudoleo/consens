@@ -63,6 +63,17 @@ it('shows one quiet ring for the shared account, the value only in label and pan
   dom.window.close();
 });
 
+it('writes every share as the reader’s language does', () => {
+  const { d, w, dom } = boot();
+  w.App.t = (text, vars = {}) => text.replace('{share}%', '{share} %').replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? '');
+  w.App.tokenBudget.apply({ limit: 1000000, used: 500000, estimated: 120000, reserved: 20000, remaining: 360000, unit: 'micro_eur', revision: 1, day: '2026-10-31', run_estimates: euroEstimates });
+  expect(w.App.tokenBudget.view().percent).toBe('38 %');
+  const words = d.getElementById('quotaSources').textContent;
+  expect(words).toContain('12 % is an estimate');
+  expect(words).not.toMatch(/\d%/);
+  dom.window.close();
+});
+
 it('turns only the arc and the bar amber or red, and explains holds and estimates', () => {
   const { d, w, dom } = boot();
   w.App.tokenBudget.apply({ limit: 660000, used: 500000, estimated: 10000, reserved: 55000, remaining: 95000,

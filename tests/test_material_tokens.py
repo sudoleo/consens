@@ -357,8 +357,6 @@ def test_the_chosen_option_reads_in_full_ink():
     shell = strip_comments(read("shell.css"))
     chosen = rule_body(shell, "body .model-picker-option.is-selected, body.dark-mode .model-picker-option.is-selected")
     assert "color: var(--ink)" in chosen
-    toggle = rule_body(shell, "body .theme-toggle, body .theme-toggle.is-dark")
-    assert "is-selected" not in toggle
 
 
 def test_app_composer_uses_the_shared_field_material():

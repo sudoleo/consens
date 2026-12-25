@@ -1601,7 +1601,7 @@
               <div class="settings-section" data-settings-keywords="api eigene own schlüssel key keys byok openrouter abrechnung billing bezahlen pay kosten cost kontingent allowance">
                 <label for="useOwnKeysSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
-                    <strong>Use your own API keys</strong>
+                    <strong>Use OpenRouter</strong>
                     <small>Compare then runs on your OpenRouter account. The Agent never uses this key.</small>
                   </span>
                   <input type="checkbox" id="useOwnKeysSwitch">
@@ -1640,25 +1640,21 @@
               <h3 id="settingsDisplayTitle">Display</h3>
             </div>
             <div class="settings-group">
-              <div class="settings-section settings-theme-section" data-label="Appearance" data-settings-keywords="theme thema design dunkel dark hell light nachtmodus night mode farbe color farben colors schwarz weiß black white erscheinungsbild">
-                <div class="settings-theme-row">
-                  <div>
-                    <h4>Appearance</h4>
-                    <p>Switch between light and dark mode.</p>
-                  </div>
-                  <div class="mode-switch settings-mode-switch">
-                    <button type="button" id="mobileModeToggle" class="theme-toggle" aria-label="Switch to dark mode"
-                      title="Switch to dark mode">
-                      <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M21 14.4A7.6 7.6 0 0 1 9.6 3a8.5 8.5 0 1 0 11.4 11.4Z" />
-                      </svg>
-                      <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="12" cy="12" r="4.2" />
-                        <path d="M12 2.8v2.1M12 19.1v2.1M4.2 4.2l1.5 1.5M18.3 18.3l1.5 1.5M2.8 12h2.1M19.1 12h2.1M4.2 19.8l1.5-1.5M18.3 5.7l1.5-1.5" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
+              {#- This device's own choice (App.theme, app-init.js). -#}
+              <div class="settings-section" data-settings-keywords="theme thema design dunkel dark hell light nachtmodus night mode farbe color farben colors schwarz weiß black white erscheinungsbild automatisch system">
+                <label for="themeSelect" class="settings-switch-row settings-choice-row">
+                  <span>
+                    <strong>Appearance</strong>
+                    <small id="themeHelp">Automatic follows your device.</small>
+                  </span>
+                  <span class="settings-select">
+                    <select id="themeSelect" aria-describedby="themeHelp">
+                      <option value="" selected>Automatic</option>
+                      <option value="light">Light</option>
+                      <option value="dark">Dark</option>
+                    </select>
+                  </span>
+                </label>
               </div>
 
               {#- The language of this device (cookie consens_lang, docs/i18n.md).
@@ -1717,9 +1713,9 @@
                   <span class="settings-select">
                     <select id="consensusHighlightsSelect" aria-describedby="consensusHighlightsHelp">
                       <option value="all" data-description="Highlight all model checks. Agreement is not proof of correctness.">All checks</option>
-                      <option value="contradictions" data-short="Contradictions" data-description="Highlight model contradictions, including minor details.">Contradictions only</option>
-                      <option value="concerns" selected data-short="Disagreements" data-description="Highlight model contradictions, including minor details, and split model views.">Disagreements &amp; issues</option>
-                      <option value="critical" data-short="Critical only" data-description="Highlight critical model contradictions (red).">Critical contradictions</option>
+                      <option value="contradictions" data-description="Highlight model contradictions, including minor details.">Contradictions</option>
+                      <option value="concerns" selected data-description="Highlight model contradictions, including minor details, and split model views.">Disagreements</option>
+                      <option value="critical" data-description="Highlight critical model contradictions (red).">Critical only</option>
                       <option value="none" data-description="Answers show no highlights.">No highlights</option>
                     </select>
                   </span>

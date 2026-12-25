@@ -336,7 +336,7 @@ def test_read_settings_says_what_is_set_the_defaults_and_the_choices_of_the_acco
                                  "auto": "Without Pro, Auto runs as Medium, so Medium is the default here."}
     assert read["comparison_lineup"]["now"] == "Open Models" and read["comparison_lineup"]["on_pro"] == ["High Quality"]
     assert "thorough" not in read["comparison_lineup"]["choices"]
-    assert read["claim_counts"]["now"] == "On" and read["answer_highlights"]["now"] == "Disagreements & issues"
+    assert read["claim_counts"]["now"] == "On" and read["answer_highlights"]["now"] == "Disagreements"
     assert read["defaults"] == {
         "chat_model": "Claude Sonnet 5.5",
         "reasoning": "medium", "comparison_lineup": "fast",

@@ -33,7 +33,6 @@ const APP_MARKUP = `
     </div>
   </aside>
   <div class="container"></div>
-  <button class="theme-toggle" type="button"></button>
   <button id="reasoningToggle" type="button"></button>
   <button id="feedbackButton" type="button"></button>
   <div id="feedbackModal"><button id="closeFeedbackModal" type="button"></button></div>

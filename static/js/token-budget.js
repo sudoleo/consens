@@ -131,10 +131,16 @@
     };
   }
 
+  // "61%", as the reader's language writes it.
+  function percentWords(share) {
+    var t = window.App && window.App.t;
+    return t ? t("{share}%", { share: share }) : share + "%";
+  }
+
   function percentLabel(left, limit) {
     var percent = Math.max(0, Math.min(100, Math.floor(left / limit * 100)));
     // 2,300 of 1,000,000 is not "0 %": anything left reads "<1 %".
-    return percent === 0 && left > 0 ? "<1%" : percent + "%";
+    return percentWords(percent === 0 && left > 0 ? "<1" : percent);
   }
 
   /* Everything a surface needs, computed once. null = unknown. */
@@ -190,7 +196,7 @@
     var need = estimate(mode);
     if (!b || need === null) return null;
     var percent = need / b.limit * 100;
-    return percent < 1 ? "<1%" : Math.round(percent) + "%";
+    return percentWords(percent < 1 ? "<1" : Math.round(percent));
   }
 
   function formatTokens(value) {
@@ -221,6 +227,7 @@
     canStart: canStart,
     runShare: runShare,
     resetInfo: resetInfo,
+    percentWords: percentWords,
     formatTokens: formatTokens,
     formatAmount: formatAmount
   };

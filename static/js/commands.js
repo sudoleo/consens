@@ -87,7 +87,7 @@
     { id: "watches", title: "Scheduled", group: "App", words: "watches monitor schedule tasks", target: "#viewSwitchWatches" },
     { id: "select-chats", title: "Select chats", group: "App", words: "multiple bulk delete move mehrere löschen", when: () => Boolean(App.chatSelect?.possible()), run: () => App.chatSelect.start() },
     { id: "archive", title: "Archived chats", group: "App", words: "settled archiv", when: signedIn, run: () => App.chatArchive.open({ opener: byId("accountIdentity") }) },
-    { id: "theme", title: "Switch between light and dark", group: "App", words: "theme mode design hell dunkel", target: ".theme-toggle" },
+    { id: "theme", title: "Switch between light and dark", group: "App", words: "theme mode design hell dunkel", when: () => Boolean(App.theme), run: () => App.theme.flip() },
     { id: "settings", title: "Settings", group: "App", words: "preferences options einstellungen", keys: { key: "," }, target: "#editSystemPromptBtn" },
     { id: "settings-agent", title: "Settings: Agent", group: "App", words: "instructions reviewers anweisungen", when: signedIn, run: () => settings("agentSettingsSection") },
     { id: "settings-memory", title: "Settings: Memory", group: "App", words: "remember gedächtnis", when: signedIn, run: () => settings("memorySettingsSection") },

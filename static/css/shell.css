@@ -3745,24 +3745,6 @@ body.dark-mode .model-picker-option.is-selected:focus-visible {
   }
 }
 
-/* Match controls nested inside the opaque panels. */
-body .theme-toggle,
-body .theme-toggle.is-dark {
-  background: var(--app-surface) !important;
-  border-color: var(--line) !important;
-  color: var(--ink-2) !important;
-  box-shadow: none !important;
-}
-
-body .theme-toggle:focus-visible {
-  background: var(--app-surface-hover) !important;
-}
-@media (hover: hover) and (pointer: fine) {
-  body .theme-toggle:hover {
-    background: var(--app-surface-hover) !important;
-  }
-}
-
 /* The mode belongs to the composer, including its compact mobile state. */
 .chat-input-container {
   /* Keep the entire rounded edge above the animated toolbar. Open menus

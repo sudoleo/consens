@@ -1838,7 +1838,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Hinweise (`notices.js`):** `App.toast({message, tone, action, undo,
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
     focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
-    auf dem angedockten Start am Handy das Feld selbst, bei offener Tastatur
+    auf dem angedockten Start am Handy über den Beispielfragen, sonst das Feld selbst, bei offener Tastatur
     über Begrüßung und Prüferzeile, wenn die direkt darüber stehen, Tastatur, Safe
     Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
     Bild für Bild nach `resize`, `consens-native:keyboard` und
@@ -2772,7 +2772,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Abschnitten weiter greifen, und zählen nicht als Suchtext. Eine Auswahl
   öffnet ein Blatt (`App.popover`, `menuitemradio`) mit der Hilfe der
   Einstellung als Satz über den Optionen, das den `<select>` setzt und
-  `change` feuert. Eine Seite trägt oben höchstens einen Satz, wozu sie da ist
+  `change` feuert. So auch „Appearance“ (`#themeSelect`, Automatic/Light/Dark
+  auf jedem Gerät, gebunden an `App.theme` in `app-init.js`; `App.theme.flip()`
+  ist der Befehl aus der Palette). Eine Seite trägt oben höchstens einen Satz, wozu sie da ist
   (`[data-settings-lead]`). Textseiten haben „Save“ (Kontext `settings bar`, dt.
   „Sichern“) in der Leiste: Prüfer-Anweisungen speichern ohnehin selbst,
   Vergleichs-Anweisungen über `saveSystemPrompt` (auf Ebene 2 geht es danach

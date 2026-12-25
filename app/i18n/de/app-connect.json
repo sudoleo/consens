@@ -127,7 +127,7 @@
   "Your computer isn’t reachable. Wake it up, then try again.": "Dein Computer ist nicht erreichbar. Weck ihn auf und versuch es dann noch einmal.",
   "You’re using your ChatGPT plan": "Du nutzt dein ChatGPT-Abo",
   "{computer} is connected": "{computer} ist verbunden",
-  "<0>Use your own API keys</0> <1>Compare then runs on your OpenRouter account. The Agent never uses this key.</1>": "<0>Eigene API-Schlüssel nutzen</0> <1>Vergleich läuft dann über dein OpenRouter-Konto. Der Agent nutzt diesen Schlüssel nie.</1>",
+  "<0>Use OpenRouter</0> <1>Compare then runs on your OpenRouter account. The Agent never uses this key.</1>": "<0>OpenRouter nutzen</0> <1>Vergleich läuft dann über dein OpenRouter-Konto. Der Agent nutzt diesen Schlüssel nie.</1>",
   "Connect another computer": "Weiteren Computer verbinden",
   "Out of date": "Veraltet",
   "Reachable": "Erreichbar",
