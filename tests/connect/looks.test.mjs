@@ -57,7 +57,7 @@ test("a look gives the picture as such and the page as text, and stands in the c
   assert.equal(failed, false);
   assert.deepEqual(parts[1], { type: "image", data: PICTURE, mimeType: "image/jpeg" });
   assert.equal(parts[0], [
-    'Page: http://localhost:5173/cart "Cart", 1280×800, scrolled to 0 of 2000', "Console:\n- error: broken (2 times)", 'On the page:\nheading 1 "Cart"\nbutton "Buy" [e7]',
+    'Page: http://localhost:5173/cart "Cart", 1280×800, scrolled to 0 of 2000', "Console:\n- error: broken (2 times)", 'On the page:\nheading 1 "Cart"\nbutton "Buy" [e7]', `This picture in your answer: ![what it shows](picture:${files[0].id.slice(0, 12)})`,
   ].join("\n\n"));
   assert.deepEqual(events.map(({ name, state, action }) => [name, state, action]), [["browse", "running", "look"], ["browse", "succeeded", "look"]]);
   assert.deepEqual([files[0].kind, files[0].turn_id, String(files[0].bytes)], ["page_view", "t1", "a picture"]);

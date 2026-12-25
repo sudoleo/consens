@@ -1,0 +1,250 @@
+/** Pictures an answer names: read from where the chat may look, kept as they were, and put where the words have them. */
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import zlib from "node:zlib";
+
+import { Writer } from "../../connect/frames.mjs";
+import { converted, pictureOf, svgSize } from "../../connect/picture_file.mjs";
+import { Shown } from "../../connect/shown.mjs";
+import { reviewMaterial } from "../../connect/review.mjs";
+import { MAX_FILE } from "../../connect/workspace.mjs";
+import { computer, granted, newChat, question, tempDir } from "./helpers.mjs";
+
+function crc(bytes) {
+  let sum = ~0;
+  for (const byte of bytes) {
+    sum ^= byte;
+    for (let i = 0; i < 8; i += 1) sum = (sum >>> 1) ^ (sum & 1 ? 0xedb88320 : 0);
+  }
+  return ~sum >>> 0;
+}
+export function png(width, height, fill = () => 128) {
+  const chunk = (name, data) => {
+    const body = Buffer.concat([Buffer.from(name), data]);
+    const frame = Buffer.alloc(8);
+    frame.writeUInt32BE(data.length);
+    frame.writeUInt32BE(crc(body), 4);
+    return Buffer.concat([frame.subarray(0, 4), body, frame.subarray(4)]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 0, 0, 0, 0], 8);
+  const rows = Buffer.alloc((width + 1) * height);
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) rows[y * (width + 1) + x + 1] = fill(x, y);
+  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", head), chunk("IDAT", zlib.deflateSync(rows, { level: 1 })), chunk("IEND", Buffer.alloc(0))]);
+}
+
+test("a picture is told by its bytes, with the size it is drawn at", () => {
+  assert.deepEqual(pictureOf(png(30, 20)), { mime: "image/png", ending: "png", width: 30, height: 20 });
+  const gif = Buffer.concat([Buffer.from("GIF89a"), Buffer.from([10, 0, 5, 0]), Buffer.alloc(30)]);
+  assert.deepEqual(pictureOf(gif), { mime: "image/gif", ending: "gif", width: 10, height: 5 });
+  const frame = Buffer.from([0xff, 0xc0, 0, 17, 8, 0, 100, 0, 200, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const jpeg = (...parts) => Buffer.concat([Buffer.from([0xff, 0xd8]), ...parts, frame]);
+  assert.deepEqual(pictureOf(jpeg(Buffer.from([0xff, 0xe0, 0, 8, 1, 2, 3, 4, 5, 6]))), { mime: "image/jpeg", ending: "jpg", width: 200, height: 100 });
+  const exif = Buffer.concat([Buffer.from([0xff, 0xe1, 0, 34]), Buffer.from("Exif\0\0MM\0*\0\0\0\x08", "latin1"), Buffer.from([0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0])]);
+  assert.deepEqual(pictureOf(jpeg(exif)), { mime: "image/jpeg", ending: "jpg", width: 100, height: 200 }, "a phone's photo stands upright");
+  const webp = Buffer.concat([Buffer.from("RIFF\0\0\0\0WEBPVP8X", "latin1"), Buffer.from([10, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 49, 0, 0])]);
+  assert.deepEqual(pictureOf(webp), { mime: "image/webp", ending: "webp", width: 100, height: 50 });
+  for (const none of ["hello, this is a text of some length", "<html><svg></svg></html>", `<!DOCTYPE svg [<!ENTITY a "b">]><svg></svg>`, ""]) assert.equal(pictureOf(Buffer.from(none)), null, none);
+});
+
+test("an SVG has the size the page draws it at", () => {
+  const { cases } = JSON.parse(fs.readFileSync(new URL("../fixtures/svg_sizes.json", import.meta.url)));
+  for (const [source, size] of cases) {
+    const found = svgSize(source);
+    assert.deepEqual(found && [found.width, found.height], size, source.slice(0, 100));
+  }
+});
+
+function shelf(t, { all = false } = {}) {
+  const folder = fs.realpathSync(tempDir(t));
+  const files = [];
+  const bytes = new Map();
+  const store = {
+    get: () => ({}), files: () => files.map(({ file }) => file), bytes: (_chat, id) => bytes.get(id),
+    saveFile: (_chat, file, data) => { files.push({ file }); bytes.set(file.id, data); }, dropFile() {},
+  };
+  const about = { folder, all, roots: [folder], tmp: folder };
+  const make = (id = "t1") => {
+    const turn = { id, chat_id: "c", assistant_response: "", agent_activity: [], agent_settings: {} };
+    const sent = [];
+    const writer = new Writer({ turn, record: (type, data) => sent.push({ type, data }) });
+    writer.pictures = new Shown({ store, chat: "c", turn, about: () => about, arrived: (file) => writer.arrived(file) });
+    return { turn, writer, sent };
+  };
+  const put = (name, data = png(40, 30)) => { fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true }); fs.writeFileSync(path.join(folder, name), data); return path.join(folder, name); };
+  return { folder, files, bytes, about, store, make, put, last: () => files.at(-1)?.file };
+}
+
+test("the words come in pieces, and the picture is there before them", (t) => {
+  const { make, put, files, last } = shelf(t);
+  put("shots/a b.png");
+  const { turn, writer, sent } = make();
+  for (const piece of ["Wow", "!", " Look:\n\n!", "[The new", " page](sho", "ts/a b.p", "ng", ")", "\n\nDone!"]) writer.text(piece);
+  assert.equal(files.length, 1);
+  const { origin, id, kind, turn_id: of, width, height, name } = last();
+  assert.deepEqual([kind, of, width, height, name, origin], ["vm_file", "t1", 40, 30, "a b.png", { source: "vm", path: "shots/a b.png", caption: "The new page", ref: id.slice(0, 12) }]);
+  assert.equal(turn.assistant_response, `Wow! Look:\n\n![The new page](picture:${origin.ref})\n\nDone`, "a last sign may still begin one");
+  writer.end();
+  assert.ok(turn.assistant_response.endsWith("Done!"));
+  assert.equal(sent.filter(({ type }) => type === "delta").map(({ data }) => data.text).join(""), turn.assistant_response);
+  const there = sent.findIndex(({ type }) => type === "resources");
+  assert.deepEqual(sent[there].data.files, [last()]);
+  assert.ok(there < sent.findIndex(({ data }) => data.text?.includes("picture:")));
+});
+
+test("every way a model writes it", (t) => {
+  const { folder, make, put, files } = shelf(t);
+  const at = put("out/Plan (1).png");
+  put("b.svg", "<svg viewBox=\"0 0 200 100\"></svg>");
+  const encoded = at.split("/").map(encodeURIComponent).join("/");
+  for (const [said, caption] of [
+    [`![x](${at})`, "x"], [`![x](<${at}>)`, "x"], [`![x](file://${encoded})`, "x"], [`![x](${encoded})`, "x"], ["![x](./out/Plan%20\\(1\\).png)", null], ["![x](out/Plan (1).png \"Der Plan\")", "x"],
+    ["![](out/Plan (1).png 'Der Plan')", "Der Plan"], [`<img src="${at}" alt="Vor &amp; nach" width="300">`, "Vor & nach"], ["![a [b\\] c](b.svg?raw=true)", null], ["![A [new] one](b.svg)", "A [new] one"],
+  ]) {
+    const before = files.length;
+    const { turn, writer } = make(`t${before}`);
+    writer.text(`${said} end`);
+    if (caption === null) continue;
+    assert.equal(files.length, before + 1, said);
+    assert.equal(files.at(-1).file.origin.caption, caption);
+    assert.equal(turn.assistant_response, `![${caption.replace(/([[\]])/g, "\\$1")}](picture:${files.at(-1).file.origin.ref}) end`);
+  }
+  assert.ok(folder);
+});
+
+test("what is no picture of this chat stays a word of the text", (t) => {
+  const { folder, make, put, files } = shelf(t);
+  put("a.png");
+  put("no.png", "not a picture, only called like one");
+  put(".git/x.png");
+  const outside = path.join(tempDir(t), "out.png");
+  fs.writeFileSync(outside, png(3, 3));
+  if (process.platform !== "win32") fs.symlinkSync(outside, path.join(folder, "link.png"));
+  const said = [
+    "![x](https://example.com/a.png)", "![x](//example.com/a.png)", "![x](data:image/png;base64,AAAA)", "![x](javascript:1)", "![x](gone.png)", "![x](no.png)", "![x](.git/x.png)", `![x](${outside})`, "![x](../out.png)", "![x](link.png)", "![x](.)",
+    "`![x](a.png)`", "```md\n![x](a.png)\n```", "- ~~~\n  ![x](a.png)\n  ~~~", "\\![x](a.png)", "![x] (a.png)", "![x", "[a](a.png)", "![x](picture:abcdefab)",
+  ];
+  for (const text of said) {
+    const { turn, writer } = make();
+    for (const letter of `${text}\n`) writer.text(letter);
+    writer.end();
+    assert.equal(turn.assistant_response, `${text}\n`, text);
+  }
+  assert.equal(files.length, 0);
+});
+
+test("with the whole computer a picture from anywhere is shown", (t) => {
+  const { make, files } = shelf(t, { all: true });
+  const outside = path.join(tempDir(t), ".claude", "out.png");
+  fs.mkdirSync(path.dirname(outside));
+  fs.writeFileSync(outside, png(3, 3));
+  make().writer.text(`![x](${outside})`);
+  assert.equal(files.length, 1);
+});
+
+test("a picture stays as it was when its file becomes another one", (t) => {
+  const { make, put, files, bytes } = shelf(t);
+  const [old, now] = [png(10, 10, () => 1), png(12, 10, () => 9)];
+  put("shot.png", old);
+  const { writer, turn } = make();
+  writer.text("![Before](shot.png) ");
+  put("shot.png", now);
+  writer.text("![After](shot.png)");
+  assert.deepEqual(files.map(({ file }) => bytes.get(file.id)), [old, now]);
+  assert.equal(turn.assistant_response, files.map(({ file }) => `![${file.origin.caption}](picture:${file.origin.ref})`).join(" "));
+});
+
+test("what was shown between two steps stays there, and is no second file in the answer", (t) => {
+  const { make, put, files, last } = shelf(t);
+  put("a.png");
+  const { writer, turn, sent } = make();
+  const words = "First look:\n\n![The page](a.png)\n\nI go on.";
+  writer.text(words);
+  writer.aside(words);
+  const note = sent.findLast(({ data }) => data.kind === "progress").data;
+  assert.equal(note.text, "First look:\n\nI go on.");
+  assert.deepEqual(note.pictures, [{ id: last().id, width: 40, height: 30, title: "The page" }]);
+  assert.equal(turn.assistant_response, "");
+  writer.text("Here: ![The page](a.png)");
+  assert.equal(files.length, 1);
+  assert.equal(turn.assistant_response, `Here: ![The page](picture:${last().origin.ref})`);
+  writer.text(" and again ![x](a.png)");
+  assert.equal(files.length, 2, "two places need two files");
+});
+
+test("one the chat has already is shown again by its reference, also in a later answer", (t) => {
+  const { make, files, store, last } = shelf(t);
+  const seen = { id: "ab".repeat(16), name: "page.jpg", kind: "page_view", turn_id: "t1", origin: { source: "page", path: "https://www.consens.io/app" } };
+  store.saveFile("c", seen, png(100, 50));
+  const first = make();
+  first.writer.text(`![The start](picture:${seen.id.slice(0, 12)})`);
+  assert.deepEqual([last().kind, last().name, last().turn_id, last().origin.source, last().width], ["vm_file", "www.consens.io.jpg", "t1", "page", 100]);
+  const { ref } = last().origin;
+  const second = make("t2");
+  second.writer.text(`![Again](picture:${ref})`);
+  assert.equal(files.length, 3);
+  assert.equal(last().turn_id, "t2");
+  assert.notEqual(last().origin.ref, ref);
+  // One an image model made has its place above the text.
+  store.saveFile("c", { id: "cd".repeat(16), name: "Boot.jpg", kind: "made_image", turn_id: "t2", origin: { source: "made", ref: "i1xx", caption: "Boot" } }, png(5, 5));
+  const third = make("t2");
+  third.writer.text("Da: ![Boot](picture:cdcdcdcdcdcd)!");
+  third.writer.end();
+  assert.equal(third.turn.assistant_response, "Da: !");
+  assert.equal(files.length, 4);
+});
+
+test("an answer that is cut off keeps no half of a picture", (t) => {
+  const { make, put } = shelf(t);
+  put("a.png");
+  const { writer, turn } = make();
+  writer.text("Look: ![The page](a.p");
+  writer.end();
+  assert.equal(turn.assistant_response, "Look: ");
+});
+
+test("one too large for the line, or of a kind only Apple shows, is made fit on a Mac", { skip: process.platform !== "darwin" }, (t) => {
+  const folder = tempDir(t);
+  const grain = randomBytes(3400 * 1700);
+  const noise = png(3400, 1700, (x, y) => grain[y * 3400 + x]);
+  assert.ok(noise.length > MAX_FILE);
+  const { make, put, bytes, last } = shelf(t);
+  put("big.png", noise);
+  make().writer.text("![Big](big.png)");
+  assert.ok(last() && last().size <= MAX_FILE && last().width === 3200, "smaller, and still sharp");
+  assert.deepEqual(pictureOf(bytes.get(last().id)).width, 3200);
+  const from = path.join(folder, "a.png");
+  fs.writeFileSync(from, png(64, 32));
+  spawnSync("/usr/bin/sips", ["-s", "format", "tiff", from, "--out", path.join(folder, "a.tiff")]);
+  assert.equal(pictureOf(converted(fs.readFileSync(path.join(folder, "a.tiff")), MAX_FILE, folder)).width, 64);
+  assert.deepEqual(fs.readdirSync(folder).sort(), ["a.png", "a.tiff"]);
+});
+
+test("a picture that stands in the answer is not handed over below it once more", async (t) => {
+  const { server } = await computer(t);
+  const chat = await newChat(server);
+  const drawing = "<svg viewBox=\"0 0 200 100\"></svg>";
+  await server.ask("POST", "/agent", question(chat, `save ${JSON.stringify({ "a.svg": drawing })}`));
+  assert.equal((await server.ask("GET", `/files/${chat}`)).json.files.length, 1);
+  await server.ask("POST", "/agent", question(chat, "pictured ![Plan](a.svg) "));
+  const { json: { files } } = await server.ask("GET", `/files/${chat}`);
+  assert.deepEqual(files.map(({ kind, mime, width, origin }) => [kind, mime, width, origin.caption]), [["vm_file", "image/svg+xml", undefined, undefined], ["vm_file", "image/svg+xml", 200, "Plan"]]);
+});
+
+test("in a project the answer shows a picture of it", async (t) => {
+  const { server, app, browser, project, folder } = await granted(t);
+  const chat = await newChat(server);
+  fs.writeFileSync(path.join(project, "shot.png"), png(80, 60));
+  await browser.send(server, "POST /agent", question(chat, "pictured Done:\n\n![Home](shot.png) ", { project: { id: folder, access: "folder" } }));
+  const { json: { files } } = await server.ask("GET", `/files/${chat}`);
+  assert.equal(files.length, 1);
+  const words = `Done:\n\n![Home](picture:${files[0].origin.ref})Hello from the fake plan.`;
+  assert.equal(app.runs.store.turn(chat, 1).assistant_response, words);
+  assert.deepEqual(reviewMaterial(app.runs.store.turn(chat, 1), []).files, [`picture ${files[0].origin.ref}, shown in the answer where it is named`]);
+});

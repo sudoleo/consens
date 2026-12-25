@@ -308,6 +308,8 @@ export class FakeSession {
     ].filter(([word]) => wants(word));
     for (const [word, request] of asked) say(`${word}=${JSON.stringify(await hold(request))} `);
     if (wants("recall")) say(`Told: ${[...text.matchAll(/^Person: (.*)$/gm)].map(([, said]) => said).join(" / ") || "nothing"}. Files: ${fs.readdirSync(this.options.workspace).sort().join(" / ") || "none"}. `);
+    // What it writes there word by word, as a model does with a picture.
+    if (wants("pictured ")) for (const piece of about.slice(about.indexOf("pictured ") + 9).match(/[^]{1,7}/g)) say(piece);
     say("Hello");
     if (wants("crash")) {
       this.alive = false;

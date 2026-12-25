@@ -12,6 +12,7 @@ import test from "node:test";
 
 import { Browser, findBrowser } from "../../connect/browser.mjs";
 import { Page, keyOf, keysOf } from "../../connect/page.mjs";
+import { pictureOf } from "../../connect/picture_file.mjs";
 import { html, open, real } from "./browser_open.mjs";
 import { tempDir, until } from "./helpers.mjs";
 
@@ -51,6 +52,8 @@ test("a page is read, filled in and used, and the way back works", real, async (
   const first = await look();
   assert.deepEqual([first.title, first.url], ["Shop", `${place.origin}/`]);
   assert.ok(Buffer.from(first.picture, "base64").subarray(0, 2).equals(Buffer.from([0xff, 0xd8])), "a JPEG");
+  const { width, height } = pictureOf(Buffer.from(first.sharp, "base64"));
+  assert.deepEqual([width, height], [first.size.width * 2, first.size.height * 2], "for the person it is twice as fine");
   assert.match(first.lines.join("\n"), /heading 1 "Shop"\n"Two things to buy"\nnavigation\n {2}link "Cart" \[e\d+\] → \/cart\ntextbox "Name" \[e\d+\]/);
   assert.match(first.lines.join("\n"), /button "Sold out" \[e\d+\] disabled/);
   const name = await ref('textbox "Name"');

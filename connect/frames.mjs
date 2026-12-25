@@ -120,8 +120,9 @@ function toolFields(tool) {
 
 /** Feeds a live buffer and a turn record from a provider's events. */
 export class Writer {
-  constructor({ turn, record, clock = Date.now }) {
-    Object.assign(this, { turn, record, clock });
+  /** `pictures` puts the ones the text names into it (shown.mjs). */
+  constructor({ turn, record, clock = Date.now, pictures = null }) {
+    Object.assign(this, { turn, record, clock, pictures });
     this.step = 0;
     this.acted = false;
     this.writing = false;
@@ -193,9 +194,11 @@ export class Writer {
     else if (event.k === "usage") this.usage(event);
   }
 
-  text(text) {
+  text(given) {
     this.advance();
     this.closeThought();
+    const text = this.pictures ? this.pictures.take(given) : given;
+    if (!text) return;
     if (!this.writing) {
       this.writing = true;
       this.status("responding", { status: "responding" });
@@ -217,11 +220,17 @@ export class Writer {
     if (text) this.text(text);
   }
 
-  aside(text) {
+  aside(given) {
+    const { text, pictures = [] } = this.pictures ? this.pictures.aside(given) : { text: given };
     this.turn.assistant_response = "";
     this.writing = false;
     this.status("retract", { status: "working", clear_response: true });
-    this.activity(this.id, "note", "progress", { text: text.length > NOTE_CHARS ? `${text.slice(0, NOTE_CHARS - 1).trimEnd()}…` : text });
+    this.activity(this.id, "note", "progress", { text: text.length > NOTE_CHARS ? `${text.slice(0, NOTE_CHARS - 1).trimEnd()}…` : text, ...(pictures.length ? { pictures } : {}) });
+  }
+
+  /** A file of this answer is there: the page learns its size before the words that name it. */
+  arrived(file) {
+    this.record("resources", { files: [file] });
   }
 
   reasoning({ id, text }) {
@@ -393,6 +402,10 @@ export class Writer {
 
   end() {
     this.closeThought();
+    const rest = this.pictures?.rest();
+    if (!rest) return;
+    this.turn.assistant_response += rest;
+    this.record("delta", { type: "delta", text: rest });
   }
 }
 

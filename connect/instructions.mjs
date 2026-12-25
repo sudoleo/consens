@@ -14,13 +14,16 @@ const SKILLS_CHARS = 24_000;
 const RULES_BYTES = 32 * 1024;
 
 const WHERE = {
-  own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths or repeat the file contents. Files over 5 MB stay on the person's computer.",
+  own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths (pictures in your text aside) or repeat the file contents. Files over 5 MB stay on the person's computer.",
   folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed and can take changes to these files back there; what else a command did stays.",
   all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder and can take changes to these files back there; what else a command did stays.",
 };
 
 /** What it reaches and what not is said by the tools (looks.mjs). A program may keep their descriptions from its model until it looks for one. */
 const BROWSER = "You have a browser on the person's computer: `act_on_page` opens public web pages, also those that show nothing without a real browser, and projects running in this chat; `look_at_page` shows how they look.";
+
+/** What stands between two backticks or behind a link is only a name, and what the model saw with a tool only it saw. */
+const PICTURES = "The person sees a picture where you write `![what it shows](path)`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. The app keeps it as it is at that moment. An address on the web does not load there, and a picture that only a tool showed you is not in the answer.";
 
 /** Both come over the line, so only what is one gets into the instructions. */
 const LANGUAGE = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/i;
@@ -154,6 +157,7 @@ export function instructions({ profile = {}, commands, model, label, access = "o
     ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy }), runs(access, commands), access === "folder" ? WEB[provider] : ""]),
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
+    helper || side ? "" : PICTURES,
     browser ? BROWSER : "",
     "Cite the web pages you used as Markdown links.",
     skillsText(skills),

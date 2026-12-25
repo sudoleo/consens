@@ -120,7 +120,8 @@ function theAnswer(turn, before) {
   }));
   const files = [...turn.attachments || [], ...turn.agent_activity.filter((item) => item.name === "vm_share_file").map(({ path: name }) => ({ name })),
     // Without it a reviewer finds an answer that speaks of a picture nobody sees.
-    ...turn.agent_activity.filter((item) => item.name === "create_image" && item.status === "succeeded").map(({ picture }) => ({ name: `picture ${picture}, made for this answer and shown above it` }))];
+    ...turn.agent_activity.filter((item) => item.name === "create_image" && item.status === "succeeded").map(({ picture }) => ({ name: `picture ${picture}, made for this answer and shown above it` })),
+    ...[...turn.assistant_response.matchAll(/\]\(picture:([\w-]+)\)/g)].map(([, ref]) => ({ name: `picture ${ref}, shown in the answer where it is named` }))];
   return { earlier, question: turn.question, answer: turn.assistant_response, web_pages: [...pages.values()].slice(0, 60), files: files.map(({ name }) => name) };
 }
 

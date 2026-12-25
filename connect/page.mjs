@@ -28,6 +28,7 @@ const REPEAT = { first: 400, then: 50 };
 const DRAG_PACE = 60;
 /** One picture for the AI. Both providers make a larger one smaller. */
 const QUALITY = 72;
+const SHARP_QUALITY = 82;
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); });
 const cut = (text, limit = NOTE) => {
@@ -387,6 +388,17 @@ class Window {
   async picture() {
     const { data } = await this.send("Page.captureScreenshot", { format: "jpeg", quality: QUALITY });
     return data;
+  }
+
+  /** The same for the person's eyes, with twice the points: small letters are blurred on their screen else. "" where the page is no longer as it was. */
+  async sharp({ width, height }) {
+    try {
+      const { cssVisualViewport: { pageX: x, pageY: y } } = await this.send("Page.getLayoutMetrics");
+      const { data } = await this.send("Page.captureScreenshot", { format: "jpeg", quality: SHARP_QUALITY, clip: { x, y, width, height, scale: 2 } });
+      return data;
+    } catch {
+      return "";
+    }
   }
 }
 
@@ -803,8 +815,9 @@ export class Page {
       now.title = cut(title, 200);
       const lines = await now.read((node) => this.mark(now, node));
       const picture = await now.picture();
+      const sharp = picture && !now.over ? await now.sharp(this.dimensions) : "";
       this.address = now.url;
-      return { url: now.url, title: now.title, scrolled, lines, picture, windows, size: { ...this.dimensions }, loading: now.open.size, web: now.area.web, status: now.status };
+      return { url: now.url, title: now.title, scrolled, lines, picture, sharp: sharp || picture, windows, size: { ...this.dimensions }, loading: now.open.size, web: now.area.web, status: now.status };
     } catch (error) {
       if (this.ended) throw told("The browser ended.", this.ended);
       if (now.dialog) return this.look();

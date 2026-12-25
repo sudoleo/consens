@@ -37,6 +37,7 @@ import { Several, undecided } from "./several.mjs";
 import { askedAt, deriveTitle, sessionsOf } from "./store.mjs";
 import { News } from "./news.mjs";
 import { Tasks, gistOf, helping, saidIn, stepOf } from "./tasks.mjs";
+import { Shown } from "./shown.mjs";
 import { Toolbox } from "./toolbox.mjs";
 import { keptFiles } from "./text.mjs";
 import { Undo, overlap } from "./undo.mjs";
@@ -315,6 +316,12 @@ export class Runs {
     const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, unprompted, schedules, agreed };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
+    // The words of a helper go to the model that asked it, which can name the same files itself.
+    if (!run.apart && !run.side && (!parent || parent.one.own)) {
+      writer.pictures = new Shown({
+        store: this.store, chat: chatId, turn, about: () => this.looksIn(run), arrived: (file) => { if (!run.over) writer.arrived(file); }, log: this.log,
+      });
+    }
     run.holds = new Holds({
       signed: proofs, show: (hold, event) => this.showHold(run, hold, event), onChange: () => this.held(run),
       // Of this chat alone: the button says so, and a helper's command runs in another folder.
@@ -1063,6 +1070,11 @@ export class Runs {
     return result;
   }
 
+  /** Where a picture that an answer names may lie (shown.mjs). What it ran wrote into its `tmp` as well. */
+  looksIn({ folder, place, reading = [], entry }) {
+    return { folder, all: place.access === "all", roots: [folder, ...reading, entry?.tmp].filter(Boolean), tmp: this.tmp() };
+  }
+
   /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. `words`: it goes on after a pause. */
   hindered(run, words = "") {
     // The plan was used up meanwhile, so asking would be in vain. While the person decided over a pause it may be free again.
@@ -1171,6 +1183,8 @@ export class Runs {
     const kept = [];
     let shared = 0;
     for (const name of changedFiles(folder, before)) {
+      // It stands in the answer already.
+      if (run.writer.pictures?.names.has(path.join(folder, name))) continue;
       const bytes = shared === MAX_RESULTS ? "large" : takeResult(folder, name);
       if (bytes === "large") kept.push(name);
       if (!Buffer.isBuffer(bytes)) continue;
