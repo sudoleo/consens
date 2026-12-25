@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
-from test_chat_handoff_real import NOTICE, QUESTIONS, SEAM, answer, begin
-from test_chat_seam_real import READY, off, on, page, pick, saved, settled, shown_id  # noqa: F401
+from test_chat_handoff_real import NOTICE, QUESTIONS, SEAM, answer, begin, settled
+from test_chat_seam_real import READY, off, on, page, pick, saved, shown_id  # noqa: F401
 from test_connect_checks_real import DESKTOP, Computer, ask, empty_account, open_page
 from test_connect_frontend import DARK, PHONE_DARK
 from test_connect_real import serving
@@ -87,6 +87,8 @@ def test_the_new_chat_stands_in_the_same_project_with_its_instructions(page, bro
     page.on("request", lambda request: sent.append(json.loads(request.post_data)) if request.method == "POST" and re.search(r"/connect/d/[^/]+/agent$", request.url) else None)
     pick(page, True)
     ask(page, "And with children?")
+    # The first message in a project loads what looks after its instructions; until then the answer before is on the page.
+    page.wait_for_function("() => App.runRegistry.visible()?.question === 'And with children?'")
     settled(page)
     second = shown_id(page)
     assert second.startswith("pc_") and place(page, second) == italy

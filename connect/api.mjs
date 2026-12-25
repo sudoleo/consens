@@ -353,7 +353,7 @@ export class Api {
     });
   }
 
-  /** `body` is what is asked for, `asked` the request the person signed for it (`resume`). `right` in its place: an order from before, with what its click was allowed (later.mjs). */
+  /** `body` is what is asked for, `asked` the request the person signed for it (`resume`). `right` in its place: an order from before, with what its click was allowed and agreed to, and `still`, whether it stands (later.mjs). */
   async ask(asked, body = asked.json, right = null) {
     const id = ID.test(body.chat_id) ? body.chat_id : "";
     const chat = this.store.get(id);
@@ -412,10 +412,12 @@ export class Api {
     if (apart && !place.path) return refuse(422, "invalid_request");
     const crowded = apart && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
-    const { device, signed } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
+    // Taken back while this one asked.
+    if (right && !right.still()) return refuse(409, "cancelled", "", { recoverable: false });
+    const { device, signed, key = device } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0 }, fixing: right?.fixing,
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, agreed: right?.agreed,
       apart, guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -467,8 +469,9 @@ export class Api {
   /** `turn`: only what was to go on with this answer. The page may say it days later (plan-later.js leave). */
   notLater({ query }, id) {
     const turn = query.get("turn");
-    if (!turn || this.later.of(id)?.turn === turn) this.later.drop(id);
-    return success({});
+    if (turn && (this.later.turnOf(id) || turn) !== turn) return success({});
+    // It does not go on in any case. Only a restart would bring back what the disk still has.
+    return this.later.drop(id) ? success({}) : refuse(500, "disk_full");
   }
 
   /** For every chat of this computer from now on. On, it begins work while nobody looks: where browsers are approved, one of them has to say so. */
@@ -486,14 +489,14 @@ export class Api {
     return answer.stream ? "" : JSON.parse(answer.body).code || "provider_error";
   }
 
-  /** The chat goes on with the rights it has, or a refusal as in access.mjs. Returns where and for whom. */
+  /** The chat goes on with the rights it has, or a refusal as in access.mjs. Returns where, for whom and signed with which `key`. */
   permit(asked, id) {
     const chat = this.runs.owner(id);
     const { id: folder, access } = publicProject(chat);
     const place = this.access.place(chat, { id: folder, access });
-    const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(chat) });
+    const { device, signed, key } = this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(chat) });
     if (!signed) this.runs.unsigned(id);
-    return { place, device, signed };
+    return { place, device, signed, key };
   }
 
   /**

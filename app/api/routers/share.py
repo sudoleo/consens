@@ -750,7 +750,7 @@ def share_page(request: Request, slug_id: str):
         # A shared Agent answer cites like the Agent in the app: words, then
         # the source's pill (Watch pages keep their own links, site_links).
         source_pills=payload["answer_mode"] == snapshots.AGENT_ANSWER_MODE and not watch_page,
-        allowed_link=snapshots.public_link if payload["from_plan"] else None,
+        allowed_link=snapshots.public_link if payload["from_plan"] else snapshots.reachable_link,
     )
 
     # Differences: strukturierte Karten, sonst Freitext-Fallback (markdown-
@@ -774,7 +774,7 @@ def share_page(request: Request, slug_id: str):
             fallback_text = _BEST_MODEL_RE.sub("", fallback_text).strip()
         if not has_structured_differences:
             differences_fallback_html = render_public_markdown(
-                fallback_text, payload["sources"]
+                fallback_text, payload["sources"], allowed_link=snapshots.reachable_link,
             )
     model_count = (
         len(differences_data.get("models_compared") or [])

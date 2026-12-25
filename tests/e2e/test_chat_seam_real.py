@@ -16,7 +16,8 @@ from tests.e2e_worker import port
 PORT = port(8048)
 # The second word of an answer to "slow", on either side: no answer before it has it.
 SLOW = re.compile(r"Hello (0 1|consens-000)")
-READY = "() => window.App?.connect?.devices?.()[0]?.providers.claude?.state === 'ready'"
+# What the page knows of its plans stays while the computer is away, so both are asked.
+READY = "() => { const one = window.App?.connect?.devices?.()[0]; return one?.online === true && one.providers.claude?.state === 'ready'; }"
 PICK = """own => {
   const select = document.querySelector('#agentModelDropdown');
   select.value = [...select.options].find(option => !option.disabled && (own ? option.value.startsWith('plan:claude') : !option.value.startsWith('plan:'))).value;

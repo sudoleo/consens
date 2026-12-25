@@ -19,7 +19,9 @@ Ich habe `/Users/anna/Umzug 2025/mietvertrag.pdf` und src/notizen/liste.md im Or
 
 ```sh
 cd /Users/anna/Umzug\\ 2025 && open mietvertrag.pdf
-```"""
+```
+
+Zum Portal: [Anmelden](https://portal.example.com/cb#access_token=marker1zugang)"""
 SOURCES = [{"id": "S1", "title": "Mieterbund: Kündigungsfristen", "url": "https://www.mieterbund.de/fristen.html"},
            {"id": "S2", "title": "Router", "url": "http://192.168.178.1/"}]
 
@@ -83,7 +85,9 @@ def test_the_dialog_shows_what_goes_out_and_only_that_goes(browser, phase4_serve
         assert page_view.locator(".md-table-tools:visible, .code-copy:visible").count() == 0, "a preview, no place to work"
         expect(page_view.locator(".plan-share-sources a")).to_have_text(["Mieterbund: Kündigungsfristen"])
         expect(dialog).to_contain_text("Die Frage und diese Antwort gehen an consens.io und werden zu einer öffentlichen Seite.")
-        expect(dialog.locator(".plan-share-notes")).to_have_text("„…“ steht, wo die Antwort einen Pfad, einen Ordner oder deinen Computer nennt. Bilder bleiben im Chat.")
+        expect(dialog.locator(".plan-share-notes")).to_have_text("„…“ steht, wo die Antwort einen Pfad, einen Ordner oder deinen Computer nennt. Passwörter und Zugangsschlüssel in Links sind weggelassen. Bilder bleiben im Chat.")
+        expect(page_view).to_contain_text("Zum Portal: Anmelden …")
+        assert page_view.locator('a[href*="portal"]').count() == 0
         shown = page_view.inner_text()
         assert not re.search(r"anna|leipzig|2025|localhost|192\.168|Router", shown, re.I)
         assert not page.evaluate("() => /[\\uE000-\\uF8FF]/.test(document.getElementById('shareModal').textContent)")

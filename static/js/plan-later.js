@@ -28,6 +28,7 @@
     return { late: t("It was due to continue, but {computer} was off or not connected.", vars),
       account: t("It didn’t continue, because {provider} is logged out or logged in with another account now.", vars),
       access: t("It didn’t continue, because this chat’s access on {computer} has changed.", vars),
+      folder: t("It didn’t continue, because this chat’s folder on {computer} was moved, deleted or replaced.", vars),
       limit: t("It didn’t continue, because the plan is still used up."),
       idle: t("It continued by itself, but the limit was reached again before anything was done."),
       often: t("It continued by itself several times, and the limit was reached again."),
@@ -96,7 +97,7 @@
       if (on) App.toast?.({ message: t("Chats on {computer} now continue by themselves after a limit. You can turn that off in Settings under Connections.", { computer }) });
     } catch (error) {
       if (error?.name === "AbortError") return;
-      App.toast?.({ message: access.unproven(id, error?.code) || t("{computer} didn’t answer. Try again.", { computer }), tone: "error" });
+      App.toast?.({ message: access.unproven(id, error?.code) || (error?.code === "disk_full" ? t("{computer} couldn’t save this, because it has no storage space left.", { computer }) : "") || t("{computer} didn’t answer. Try again.", { computer }), tone: "error" });
     } finally { asking.delete(id); }
     await access.refresh(id, { force: true });
     // The card on the page has the choice no more.
@@ -117,7 +118,8 @@
     });
   }
 
-  async function once(id, run) {
+  // `full`: what it means where the computer has no room to write it down.
+  async function once(id, run, full = "") {
     if (asking.has(id)) return;
     asking.add(id);
     try { await run(App.connect.chat(id)); } catch (error) {
@@ -125,6 +127,7 @@
       // The page had an older time, or the chat went on somewhere else.
       if (["free_again", "reset_unknown", "not_resumable"].includes(error?.code)) App.connect.load({ force: true });
       App.showPopup?.(App.connectAccess?.unproven(App.connect.chat(id).device, error?.code)
+        || (error?.code === "disk_full" && full)
         || (error?.code === "free_again" ? "The plan is free again. You can continue right away." : "Your computer couldn’t do that. Try again."));
     } finally { asking.delete(id); }
   }
@@ -138,7 +141,8 @@
     });
   }
   function drop(id) {
-    return once(id, own => App.connect.request("DELETE", `/connect/d/${encodeURIComponent(own.device)}/agent/chats/${own.chat}/later`));
+    return once(id, own => App.connect.request("DELETE", `/connect/d/${encodeURIComponent(own.device)}/agent/chats/${own.chat}/later`),
+      "It won’t continue for now. Your computer couldn’t save that, because it has no storage space left. Free some up, or it may continue after a restart.");
   }
 
   // --- The conversation went on elsewhere -----------------------------------------
@@ -169,8 +173,14 @@
     const known = App.connectTasks.get(id)?.later || Date.parse(failure?.later || "") || 0;
     const own = App.connect.chat(id), meant = String(turn?.turn_id || turn?.id || "");
     if (!own || !(known || failure?.code === "limit_reached")) return;
-    try { await takeBack(own, meant); return; } catch (error) { if (error?.status === 404) return; }
+    let full = false;
+    try { await takeBack(own, meant); return; } catch (error) {
+      if (error?.status === 404) return;
+      full = error?.code === "disk_full";
+    }
     if (meant) left(chats => { chats[id] = { turn: meant, at: Date.now() }; });
+    // It does not go on. Only a restart before there is room again would forget that, and `catchUp` says it anew.
+    if (full) return;
     const time = known || (App.connectAccess?.of(own.device)?.goesOn && Date.parse(failure?.resets_at || "")) || 0;
     if (!time) return;
     const computer = App.connect.chatComputer(id);

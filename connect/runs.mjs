@@ -11,6 +11,7 @@ import { noSpace, privateDir, sweep } from "./paths.mjs";
 import { mayStayWarm } from "./resources.mjs";
 import { FAILURES, TOOLS, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { OWN, above, keyed, publicProject } from "./access.mjs";
+import { departs } from "./agreed.mjs";
 import { Beside } from "./beside.mjs";
 import { fixingNote } from "./check_fixer.mjs";
 import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
@@ -229,8 +230,8 @@ export class Runs {
     return this.running.has(key) || (key === chat && this.running.has(`shorten ${chat}`)) || full ? "busy" : null;
   }
 
-  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", later = null, planned = null, fixing = null, schedules = false, guide }) {
+  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). */
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", later = null, planned = null, fixing = null, schedules = false, guide, agreed = parent?.run.agreed || null }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
@@ -281,7 +282,7 @@ export class Runs {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data, instead) => { live.record(type, data, instead); if (type === "activity" && !instead) this.step(run, data); } });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, schedules };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, schedules, agreed };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run.holds = new Holds({
@@ -864,6 +865,8 @@ export class Runs {
     const { access } = place;
     const [who] = await Promise.race([Promise.all([this.gate.settled(provider), access === "own" ? this.readProfile() : null]), run.halted.then(() => [])]);
     if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+    const strayed = this.strayed(run);
+    if (strayed) return strayed;
     const commands = run.side ? "" : this.commands(provider, access);
     // Looked at anew for each question: what is not as it was when the person switched it on is off. One on the side works with nothing.
     const extras = this.extras.chosen({ access: run.side ? "own" : access, provider, folder: place.path, id: place.id });
@@ -1013,7 +1016,7 @@ export class Runs {
       run.writer.handle(note ? { ...event, ...(note.from ? { text: note.from.text, from_helper: note.from.title } : {}), from_agent: note.fromAgent === true } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works) this.passOnEarly(run);
-    }, { attachments: attached, begin: async () => { await this.gate.settled(provider); return this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null });
+    }, { attachments: attached, begin: async () => { await this.gate.settled(provider); return this.strayed(run) || this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
@@ -1043,6 +1046,22 @@ export class Runs {
     if (!run.begun && who && run.entry.who !== who) return { k: "failed", code: "session_lost" };
     run.who = who;
     return null;
+  }
+
+  /**
+   * What was ordered before holds only as it was agreed to (agreed.mjs), and only
+   * as long as nobody takes it back: how it ends otherwise, or null. Asked right
+   * before the question goes out as well. The folder is looked after by `intact`.
+   */
+  strayed(run) {
+    const { agreed, provider, parent } = run;
+    if (!agreed || run.stopping || run.over) return null;
+    const asked = parent?.one.own ? parent.run : run;
+    if ((asked.later || asked.fixing) && !run.begun && this.store.get(asked.chat)?.archived_at) return { k: "failed", code: "cancelled" };
+    // A helper may be on a plan that the order itself does not use.
+    if (parent && !(provider in agreed.who)) return null;
+    if (!departs(this.gate.providers, agreed, { plans: [provider] })) return null;
+    return { k: "failed", code: this.gate.account(provider) ? "account_changed" : "signed_out" };
   }
 
   /** Where the record of this answer lies, if not with its chat, whose account it is (a hash, no address), and what it knows of the memory (memory.mjs). */

@@ -85,7 +85,7 @@ test("a failed check becomes an ordinary message with what it said, and a green 
 });
 
 test("after three tries it stops and says so", { skip }, async (t) => {
-  const one = await setup(t, { fixer: { settle: 700 } });
+  const one = await setup(t, { fixer: { settle: 60_000 } });
   await one.turn();
   for (let count = 1; count <= 3; count += 1) {
     one.push(`Try ${count}`);
@@ -103,7 +103,7 @@ test("after three tries it stops and says so", { skip }, async (t) => {
 });
 
 test("the same checks on the same commit are not tried again, others are", { skip }, async (t) => {
-  const one = await setup(t, { fixer: { settle: 700 } });
+  const one = await setup(t, { fixer: { settle: 3000 } });
   await one.turn();
   one.says({ test: "red" });
   await until(async () => (await one.shown()).tries === 1 && !(await one.shown()).running);
@@ -214,6 +214,26 @@ test("less access for the chat or this computer ends it", { skip }, async (t) =>
   one.says({ test: "red" });
   await until(() => { const [now] = one.app.fixer.orders.values(); return now && now.why === "access"; });
   assert.equal((await one.tries()).length, 0);
+});
+
+test("it goes out with the plan it was switched on with, also where it waits in line", { skip }, async (t) => {
+  const one = await setup(t);
+  const { app: { providers, runs }, drivers: { claude } } = one;
+  let who = "a";
+  const look = claude.look.bind(claude);
+  claude.marks = () => who;
+  claude.look = claude.whose = async () => ({ ...await look(), owner: who });
+  await providers.look("claude");
+  assert.equal((await one.turn()).status, 200);
+  const { slots } = runs, { takes } = slots, before = one.asked().length;
+  slots.takes = () => false;
+  one.says({ test: "red" });
+  await until(async () => (await one.shown()).running);
+  who = "b";
+  slots.takes = takes;
+  runs.next();
+  await over(one, "account");
+  assert.equal(one.asked().length, before);
 });
 
 test("another folder under the same name ends it", { skip }, async (t) => {

@@ -5119,6 +5119,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Alle betroffenen JS-Stellen waren bereits null-gesichert.
 - **`answer-share.js`** — der Teilen-Knopf unter Antworten (`App.answerShare`)
   und `window.openShareDialog`; beide rufen den Dialog über `App.sharedModal`.
+- **`link-credentials.js`** (`later`: `share`) — `App.linkCredentials {strip, address, fragment}`: ein Text ohne
+  die Anmeldedaten in seinen Adressen, nach derselben Regel wie `services/link_credentials.py`.
 - **`plan-share.js`** (`later`: `share`) — was von einer Antwort des eigenen Rechners
   hinausgeht, mit Vorschau (`App.planShare {draft, open}`, [connect.md](connect.md#teilen)).
 - **`share-dialog.js`** (`later`: `share`) — Dialog, Share-Liste und
@@ -13736,7 +13738,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`accounts/<Konto>/access.json`) und lässt mit `place`, `admit` und `still` Arbeit
   beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,
   ruft `admit`. `places.mjs` (echte Pfade, Sperrliste, `plainName` für jeden Vergleich von
-  Namen), `identity.mjs` (ob ein Ordner noch derselbe ist), `proof.mjs` (Unterschriften,
+  Namen), `identity.mjs` (ob ein Ordner noch derselbe ist), `agreed.mjs` (Konto und Ordner eines Auftrags für später), `proof.mjs` (Unterschriften,
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte
@@ -14911,6 +14913,7 @@ app/services/
   notification_outbox.py     Dauerhafte Benachrichtigungs-Outbox (notification_outbox): stabile Delivery-IDs, Lease, Versuche, Terminalstatus; Kanalschalter CHANNEL_SWITCHES/channel_on/watch_channels
   notification_channels.py   Die Kanäle (EmailChannel, TelegramChannel): Empfänger erreichen, Stummschaltung, ein Sendeversuch → Outbox-Ergebnis; Stop beendet einen Versuch
   notification_delivery.py   Die Arten (KINDS: load + render je Kanal) und ein Zustellversuch je Outbox-Item in fester Schrittfolge + Retry-Pass run_outbox_tick
+  link_credentials.py        Anmeldedaten in Adressen: aus allem heraus, was öffentlich wird (Gegenstück: link-credentials.js)
   share_snapshots.py         Snapshot-Lifecycle (pending→share), Quoten, Cleanups, Sitemap-Quellen
   favicons.py                Begrenzter Favicon-Fetch (sz=128, < 64 px = kein Icon), Singleflight, LRU-/Negativcache, cached_favicon ohne Abruf
   retention_maintenance.py   Periodischer Pending-/Revoked-Share-Cleanup + Outbox-Retention (30 Tage, nur Terminalstatus), Arbeitsplatz-Spuren (workspace_guard.cleanup_expired_trails), abgelaufene Anmeldelinks (sign_in_links.cleanup_expired)
