@@ -222,6 +222,8 @@ class Line:
         self.installs = 0
         # Whether it can tell how a project stands in Git.
         self.git = 0
+        # Whether a conversation from somewhere else can go on there.
+        self.carried = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

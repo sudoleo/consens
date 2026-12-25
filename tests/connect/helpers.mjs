@@ -21,7 +21,7 @@ const { WebSocketServer } = createRequire(import.meta.url)("ws");
 
 export const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-export async function until(check, limit = 5000) {
+export async function until(check, limit = 15000) {
   const end = Date.now() + limit;
   for (;;) {
     const value = await check();

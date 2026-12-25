@@ -22,7 +22,7 @@ async function boot({ tools = [LETTERS, CHARTS, DOCS], most = "all", answer, mod
     w.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
     w.App = { withRequestDeadline: run => run(new AbortController().signal), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
       connectKey: { of: async () => null }, connectScene: { icon: () => "" }, toast: vi.fn(),
-      agentChat: { pick: () => ({ model_id: model, device_id: DEVICE }), openChat: () => "" }, readJson: response => response.json(),
+      agentChat: { pick: () => ({ model_id: model, device_id: DEVICE }), nextChat: () => "" }, readJson: response => response.json(),
       httpError: (response, data) => Object.assign(new Error("no"), { status: response.status, code: data?.code, data }) };
     w.fetch = vi.fn(async (url, options = {}) => {
       const path = String(url).replace(`/connect/d/${DEVICE}`, ""), method = options.method || "GET";

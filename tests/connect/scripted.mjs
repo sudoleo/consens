@@ -7,7 +7,8 @@
  *    says: [{ask, answer, marks, mends: [{holds, now | stands}], quota: "review" | "mend",
  *            steps: [{command, output, exit_code, prints}], work: [{command | changed, kind, note, source, code}],
  *            files: {path: text}, runs: [command],
- *            halt: {command, kind, quote, reason}, remembers: [changes], without}]}
+ *            halt: {command, kind, quote, reason}, remembers: [changes], without}],
+ *    whole: [{changed, code, kind, note}]}
  *
  * `ask` is a piece of the question. A mend answers the finding whose sentence
  * holds `holds`: with `now` in its place, or with why it stands. `quota` ends
@@ -21,7 +22,7 @@
  * `silent`: the provider does not answer until the file "answers" is there, and
  * `fails` the code the answer ends with after its words. Summarizing waits for
  * the file "shorten". A check and a mend wait for the files "review"
- * and "mend" in the folder, so that a test can look at the page meanwhile.
+ * and "mend" in the folder, one of a whole branch, which finds `whole`, for "whole", so that a test can look at the page meanwhile.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -42,8 +43,12 @@ class ScriptedSession extends FakeSession {
 
   async ask(text, emit, given) {
     const { folder, review, mend, model } = this.options;
-    const { says } = JSON.parse(fs.readFileSync(path.join(folder, "script.json"), "utf8"));
+    const { says, whole = [] } = JSON.parse(fs.readFileSync(path.join(folder, "script.json"), "utf8"));
     if (review && /follow its work as it grows/.test(this.options.instructions)) return this.along(text, says);
+    if (review && text.startsWith('{"branch"')) {
+      if (await this.gate("whole")) return { k: "failed", code: "cancelled", session: this.id };
+      return { k: "done", session: this.id, model, text: JSON.stringify({ marks: this.noted({ work: whole }, JSON.parse(text).changes.map((one) => ({ entry: one.entry, changed: [one] }))) }) };
+    }
     // Going on after a pause, nobody asks again.
     const paused = text.startsWith("[consens.io, written by the app: the work was paused");
     const said = paused ? says.find(({ ask }) => ask === this.log.asked) : mend ? says.find(({ mends }) => mends.some(({ holds }) => text.includes(holds))) : review ? says.find(({ ask }) => JSON.parse(text).question.includes(ask)) : latest(says, text);

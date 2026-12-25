@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { textOf } from "./difference.mjs";
-import { holdsKeys } from "./secrets.mjs";
+import { keptBack } from "./places.mjs";
 import { readPlain } from "./workspace.mjs";
 
 export const MOST_TEXT = 512 * 1024;
@@ -42,8 +42,8 @@ export async function namedFile(folder, said, find) {
     if (same.length !== 1) throw refuse(same.length ? "file_unclear" : "file_gone");
     name = same[0].path.split("/").join(path.sep);
   }
-  const file = holdsKeys(name) ? null : readPlain(folder, name, MOST_TEXT);
+  const file = keptBack(name) ? null : readPlain(folder, name, MOST_TEXT);
   const text = file?.bytes ? textOf(file.bytes) : null;
-  if (text === null) throw refuse(file === null && !holdsKeys(name) ? "file_gone" : "file_unreadable");
+  if (text === null) throw refuse(file === null && !keptBack(name) ? "file_gone" : "file_unreadable");
   return { path: name.split(path.sep).join("/"), line, text };
 }

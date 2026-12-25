@@ -198,7 +198,10 @@ def test_a_browser_that_never_met_the_computer_says_where_its_chats_are(browser,
         page.wait_for_timeout(300)
         shot(page, f"liste-computer-aus-{suffix(view)}")
         page.locator("#chatSearch").evaluate("(field) => { field.value = 'Kaution'; field.dispatchEvent(new Event('input', { bubbles: true })); }")
-        expect(note).to_have_count(0)
+        # Nobody looked there, so the search says it as well.
+        expect(row(page, SAVED[0]["id"])).to_contain_text("Kaution")
+        expect(note).to_be_visible()
+        expect(page.locator("#bookmarksSearchNote")).to_have_count(0)
         page.locator("#chatSearch").evaluate("(field) => { field.value = ''; field.dispatchEvent(new Event('input', { bubbles: true })); }")
         expect(note).to_be_visible()
         computer.devices[0]["online"] = True

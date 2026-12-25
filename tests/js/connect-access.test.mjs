@@ -28,7 +28,7 @@ async function boot({ knows = 1, copies, tasks = [], access = {}, key = 'allowed
       Object.defineProperty(w, 'crypto', { value: webcrypto });
       Object.assign(w, { TextEncoder, Uint8Array });
       w.App = { withRequestDeadline: run => run(new AbortController().signal), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
-        connectTasks: { all: () => tasks.map(task => ({ device: DEVICE, ...task })) }, agentChat: { pick: () => pick, openChat: () => chat, anotherChat: vi.fn() }, readJson: response => response.json(),
+        connectTasks: { all: () => tasks.map(task => ({ device: DEVICE, ...task })) }, agentChat: { pick: () => pick, nextChat: () => chat, anotherChat: vi.fn() }, readJson: response => response.json(),
         httpError: (response, data) => Object.assign(new Error('no'), { status: response.status, code: data?.code, data }) };
       w.fetch = vi.fn(async (url, options = {}) => {
         const body = typeof options.body === 'string' ? JSON.parse(options.body) : options.body;

@@ -40,7 +40,7 @@ COPIED_FIELDS = frozenset({
     "agent_settings", "agent_activity", "agent_usage", "agent_finish_reason", "agent_reasoning_truncated",
     "agent_review", "agent_failure", "agent_wrap_up", "agent_holds", "made_images", "agent_work_record", "agent_history_summary",
     "agent_user_notes",
-    "agent_answer_fixed_at", "agent_answer_revision",
+    "agent_answer_fixed_at", "agent_answer_revision", "carried",
 })
 # Of the message's settings: what tied it to the chat it was sent in.
 UNCOPIED_SETTINGS = frozenset({"temporary", "side", "watch_run"})

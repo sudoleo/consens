@@ -46,7 +46,7 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 
         const own = w.App.connect.stream(url, payload);
         streams.push(own?.url || url);
         if (!ok) return { ok: false, status: 200, streamed: true, data: own.frame('error', { code, error: 'busy' }) };
-        return { ok: true, data: own.frame('final', { response: 'Answer', chat_id: CHAT, turn_id: 'b'.repeat(32), bookmark_meta: { id: CHAT, title: 'T', provider: 'claude' },
+        return { ok: true, data: own.frame('final', { response: turn.consensus ?? 'Answer', chat_id: CHAT, turn_id: 'b'.repeat(32), bookmark_meta: { id: CHAT, title: 'T', provider: 'claude' },
           turn: { id: 'b'.repeat(32), question: 'Question', consensus: 'Answer', ...turn } }) };
       });
     },
@@ -103,6 +103,111 @@ describe('a message the computer does not take now', () => {
     await send('One');
     w.App.agentChat.project(w.App.runRegistry.list()[0]);
     expect(d.getElementById('agentPlanCard').textContent).toContain(title);
+  });
+});
+
+// The conversation itself is taken along by chat-handoff.js.
+describe('a conversation that goes on with a model of the other side', () => {
+  afterEach(() => { delete DEVICES[0].carried; });
+  const PLAN = `pc_${DEVICE}_${CHAT}`;
+  const pick = (d, w, value) => { const select = d.getElementById('agentModelDropdown'); select.value = value; select.dispatchEvent(new w.Event('change', { bubbles: true })); };
+  const notice = w => w.App.agentChat.syncComposer() ?? w.document.getElementById('agentComposerMessage').textContent;
+  const withNotice = w => { w.document.body.insertAdjacentHTML('beforeend', '<button id="newRunButton"></button><div id="agentComposerNotice" hidden><span id="agentComposerMessage"></span><button id="agentComposerAction"></button></div>'); };
+  const opened = async (more = {}, turn = {}, carried = 1) => {
+    DEVICES[0].carried = carried;
+    const page = await boot({ before: w => { withNotice(w); w.App.chatHandoff = { carry: vi.fn(async () => null) }; }, ...more });
+    const chatId = more.chatId || PLAN;
+    page.w.App.runRegistry.showSavedView({ type: 'bookmark', bookmarkId: chatId }, { bookmarkId: chatId, chatId, turnId: 'b'.repeat(32), question: 'One', executionMode: 'agent', title: 'Chat', historyTurns: [],
+      currentTurn: { id: 'b'.repeat(32), question: 'One', consensus: 'Answer', status: 'completed', ...turn } });
+    return page;
+  };
+
+  it('stays on screen, says what Send does, and takes it back with the pick', async () => {
+    const { w, d, field } = await opened();
+    field.value = 'Two';
+    pick(d, w, 'x');
+    expect(w.App.runRegistry.getSelectedConversationIdentity().chatId).toBe(PLAN);
+    expect(field.value).toBe('Two');
+    expect(notice(w)).toBe('When you send, this conversation goes along and is saved at consens.io.');
+    w.App.agentChat.choosePlan(PICK);
+    expect(notice(w)).toBe('');
+    expect(w.App.chatHandoff.carry).not.toHaveBeenCalled();
+  });
+
+  it('goes with the message, and the message goes to where it is then', async () => {
+    const { w, streams, send } = await opened({ chatId: 'c1' }, { carried: { chat: PLAN, entry: PLAN } });
+    w.App.agentChat.choosePlan(PICK);
+    expect(notice(w)).toBe('When you send, this conversation goes along to MacBook Pro and Claude.');
+    w.App.chatHandoff.carry.mockImplementation(async context => {
+      expect(context.historyTurns.at(-1).carried).toEqual({ chat: 'c1', entry: 'c1' });
+      w.App.runRegistry.move(context.runId, { ...context.basis, key: '', chatId: PLAN, bookmarkId: PLAN });
+      return PLAN;
+    });
+    await send('Two');
+    expect(w.App.chatHandoff.carry).toHaveBeenCalledTimes(1);
+    expect(w.App.chatHandoff.carry.mock.calls[0][1]).toMatchObject({ from: '', to: DEVICE, back: PLAN, title: 'Chat' });
+    expect(streams).toHaveLength(1);
+    expect(streams[0]).toContain(`/connect/d/${DEVICE}/`);
+    expect(w.App.runRegistry.visible()).toMatchObject({ metadata: { chatId: PLAN }, consensus: { text: 'Answer' } });
+  });
+
+  it('gives the words back where it could not be taken along, and nothing was sent', async () => {
+    const { w, d, streams, send, field } = await opened();
+    w.App.chatHandoff.carry.mockRejectedValue(new Error('Not now'));
+    pick(d, w, 'x');
+    await send('Two');
+    expect(streams).toEqual([]);
+    expect(field.value).toBe('Two');
+    expect(w.App.runRegistry.visible().basis.chatId).toBe(PLAN);
+    // It does not say any more that it goes on elsewhere.
+    expect(w.App.followup.renderStoredTurns.mock.lastCall[0].at(-1).carried).toBeUndefined();
+  });
+
+  it('does not show or take along the same question that got no answer', async () => {
+    const { w, d, send } = await opened({}, { consensus: '', status: 'failed', question: 'Two' });
+    w.App.runRegistry.selectConversationBasis({ ...w.App.runRegistry.getSelectedConversationBasis(), historyTurns: [{ turn_id: 'a'.repeat(32), question: 'One', consensus: 'Answer' }] });
+    pick(d, w, 'x');
+    let taken;
+    w.App.chatHandoff.carry.mockImplementation(async ({ historyTurns }) => { taken = historyTurns.map(turn => [turn.question, turn.carried?.chat]); return null; });
+    await send('Two');
+    expect(taken).toEqual([['One', PLAN]]);
+    // Nothing came of it here: all of it stands there again.
+    expect(w.App.runRegistry.visible().historyTurns.map(turn => [turn.question, turn.carried])).toEqual([['One', undefined], ['Two', undefined]]);
+  });
+
+  it('takes "Continue" over as a message like any other, and nothing goes on by itself where it was', async () => {
+    const { w, d } = await opened({}, { status: 'failed', consensus: 'Half', agent_failure: { code: 'limit_reached', resumable: true } });
+    Object.assign(w.App, { planLater: { leave: vi.fn(), shown: () => null }, connectOutbox: { ...w.App.connectOutbox, moved: vi.fn(), waiting: () => null, takes: () => false }, chatProjects: { ...w.App.chatProjects, standsIn: () => 'p_abcdefghijkl', guiding: () => null, armed: () => null } });
+    pick(d, w, 'x');
+    let going = null;
+    w.App.chatHandoff.carry.mockImplementation(async context => { going = context; w.App.runRegistry.move(context.runId, { ...context.basis, key: '', chatId: 'c9', bookmarkId: 'b_new' }); return 'c9'; });
+    w.App.agentChat.act('continue');
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalled());
+    const [, asked] = w.streamSSERequest.mock.calls[0];
+    expect(going).toMatchObject({ question: 'Continue.', config: { projectId: 'p_abcdefghijkl' } });
+    expect(w.App.planLater.leave).toHaveBeenCalledWith(PLAN, expect.objectContaining({ status: 'failed' }));
+    expect(w.App.connectOutbox.moved).toHaveBeenCalledWith(PLAN, 'b_new');
+    expect(asked).toMatchObject({ chat_id: 'c9', question: 'Continue.' });
+    for (const field of ['resume', 'resume_turn_id', 'replaces']) expect(asked).not.toHaveProperty(field);
+  });
+
+  it('keeps what only its own computer can do on its own side', async () => {
+    const { w, d, streams } = await opened();
+    pick(d, w, 'x');
+    await w.App.agentChat.bringOver('Bring the changes over.', 'b'.repeat(32));
+    expect(w.App.chatHandoff.carry).not.toHaveBeenCalled();
+    expect(streams).toHaveLength(1);
+    expect(streams[0]).toContain(`/connect/d/${DEVICE}/`);
+  });
+
+  it.each([['a program that cannot', 0, {}], ['Google data', 1, { agent_settings: { google_data: true } }],
+    ['nothing answered yet', 1, { consensus: '', status: 'failed' }]])('begins a new chat with %s', async (_, carried, turn) => {
+    const { w, d } = await opened({ chatId: 'c1' }, turn, carried);
+    const fresh = vi.fn(() => w.App.runRegistry.clearVisible());
+    d.getElementById('newRunButton').addEventListener('click', fresh);
+    w.App.agentChat.choosePlan(PICK);
+    expect(fresh).toHaveBeenCalledTimes(1);
+    expect(notice(w)).toBe('');
   });
 });
 
@@ -183,8 +288,9 @@ describe('a model of the other side in an open chat', () => {
     d.body.append(button);
   };
 
-  it('begins a new chat with the words and the passage of the field', async () => {
+  it('begins a new chat with the words and the passage of the field where the conversation cannot go along', async () => {
     const { w, d, send, field } = await boot();
+    w.App.googleGate = { chatHolds: () => true };
     newChat(w, d);
     await send('Question');
     field.value = 'And in general?';
@@ -293,6 +399,31 @@ describe('a message on the own plan', () => {
     expect([body.question, body.resume]).toEqual([question, resume]);
   });
 
+  // The second click of a double click comes in the same moment, or while the first still waits for something.
+  const LATE = [['at once', 0], ['while the first still waits', 5]];
+  const CARDS = [['continue', { code: 'provider_error', resumable: true }], ['retry', { code: 'provider_error' }],
+    [`send-with:plan:claude:m1#${DEVICE}`, { code: 'limit_reached', resumable: true }]];
+  it.each(CARDS.flatMap(([action, failure]) => LATE.map(([when, gap]) => [action, when, failure, gap])))(
+    'sends once for a double click on %s, the second click %s', async (action, _, failure, gap) => {
+      const { w, send } = await boot({ turn: { status: 'failed', agent_failure: failure } });
+      const { App } = w;
+      await send('One');
+      App.connect.selectChat?.(CHAT);
+      const wait = () => new Promise(resolve => setTimeout(resolve, 20));
+      App.connectAccess = { ...App.connectAccess, forMessage: wait, known: () => null, next: () => null, ownCopy: () => false, holdsBack: () => false, chip: () => null };
+      App.chatProjects = { ...App.chatProjects, guiding: () => 'p_abcdefghijkl', armed: () => null, standsIn: () => null };
+      App.connect.inFiles = () => true;
+      App.planProject = { ask: wait };
+      const popup = App.showPopup.mock.calls.length;
+      App.agentChat.act(action);
+      if (gap) await new Promise(resolve => setTimeout(resolve, gap));
+      App.agentChat.act(action);
+      await new Promise(resolve => setTimeout(resolve, 120));
+      expect(w.streamSSERequest).toHaveBeenCalledTimes(2);
+      // Nor does it say that something is already running.
+      expect(App.showPopup.mock.calls.length).toBe(popup);
+    });
+
   it('sends a retry only where it was pressed, also when the word of the computer takes a while', async () => {
     const { w, d, send } = await boot({ turn: { status: 'failed', agent_failure: { code: 'provider_error' } } });
     const { App } = w, registry = App.runRegistry;
@@ -336,6 +467,35 @@ describe('a message on the own plan', () => {
     w.App.agentActivity.renderTurn(later, w.App.runRegistry.list()[0].consensus.completedTurn);
     expect(title).toMatch(/^Failed after/);
     expect(later.querySelector('.agent-activity-title').textContent).toMatch(/^Failed/);
+  });
+
+  it.each([['nothing', [], ''], ['work', [{ id: 'a', kind: 'tool', name: 'run_command', status: 'cancelled', command: 'npm test' }], 'Limit reached after 3s']])(
+    'does not call it a failure when the plan is used up after %s', async (_, agent_activity, words) => {
+      const turn = { status: 'failed', error_code: 'limit_reached', agent_failure: { code: 'limit_reached' }, agent_activity, consensus: '',
+        created_at: '2026-12-25T10:00:00.000Z', failed_at: '2026-12-25T10:00:03.000Z' };
+      const { w, d, send } = await boot({ turn });
+      await send('One');
+      const [run] = w.App.runRegistry.list();
+      w.App.agentChat.project(run);
+      const later = d.createElement('div');
+      w.App.agentActivity.renderTurn(later, run.consensus.completedTurn);
+      for (const place of [d.getElementById('agentAnswerActivity'), later]) expect(place.querySelector('.agent-activity-title')?.textContent || '').toBe(words);
+      expect(d.getElementById('agentPlanCard').hidden).toBe(false);
+    });
+
+  it('shows a provider that did not answer in the card of a used-up plan, and nowhere else', async () => {
+    const { w, d, send } = await boot({ turn: { status: 'failed', agent_failure: { code: 'provider_error' } } });
+    d.body.insertAdjacentHTML('beforeend', '<p id="agentAnswerError"></p><div id="agentAnswerErrorActions"></div>');
+    await send('One');
+    const [run] = w.App.runRegistry.list();
+    Object.assign(run.consensus, { completedTurn: null, text: '', streamText: '', error: { code: 'provider_unavailable' } });
+    run.config = { ...run.config, planDevice: '', agentSettings: { model_id: 'gone' } };
+    w.App.agentChat.project(run);
+    const card = d.getElementById('agentPlanCard');
+    expect(card.querySelector('.plan-card-title').textContent).toMatch(/couldn’t answer because its provider wasn’t reachable$/);
+    expect([...card.querySelectorAll('button')].map(button => button.textContent)).toContain('Send with X 3 Pro');
+    expect(d.getElementById('agentAnswerError').hidden).toBe(true);
+    expect(d.getElementById('agentAnswerErrorActions').hidden).toBe(true);
   });
 
   it('takes along who the person named at consens, again with a retry, and nobody from a quote or into an answer that goes on', async () => {

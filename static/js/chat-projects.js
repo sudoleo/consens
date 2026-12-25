@@ -558,9 +558,11 @@
     return known(entry.project_id) ? entry.project_id : null;
   }
 
+  // A chat of either side by its row's id, also one too old for this page's list.
+  const standsIn = id => placeFor(id) || placeOf(metaOf(id) || {});
   // Resolves with the ids the server did not move, and why if it said so.
   function guiding(chatId) {
-    const id = chatId ? placeFor(chatId) : armedId;
+    const id = chatId ? standsIn(chatId) : armedId;
     return id && hasInstructions(id) ? id : null;
   }
 
@@ -1136,7 +1138,7 @@
 
   App.chatProjects = Object.freeze({
     syncHeading, collapsed: () => folded, adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
-    placeOf: placeFor, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard, shownOf, moreFor,
+    placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard, shownOf, moreFor,
     showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, glyph, motion: Object.freeze({ fold, softly }), arm, disarm, settle: settleDeletes, reset, icons: ICONS,
   });
 })();

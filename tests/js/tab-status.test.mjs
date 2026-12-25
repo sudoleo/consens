@@ -106,6 +106,19 @@ describe("tab status", () => {
     expect(app.title()).toBe("Price of gold | consens.io");
   });
 
+  it("says of an answer that met a limit neither that it is ready nor that it failed", () => {
+    const { window } = boot(["static/js/agent-activity.js"]);
+    window.App.planOffer = { spent: code => code === "agent_tokens_exhausted" };
+    const { state } = window.App.tabStatus;
+    const saved = (code, words = "") => ({ status: "succeeded", consensus: { completedTurn: { status: "failed", error_code: code, consensus: words, agent_failure: { code } } } });
+    expect(state(saved("limit_reached"))).toBe("limited");
+    expect(state(saved("limit_reached", "Half of it."))).toBe("limited");
+    expect(state(saved("provider_error"))).toBe("failed");
+    expect(state(saved("cancelled", "Half of it."))).toBe("ready");
+    expect(state({ status: "failed", consensus: { error: { code: "agent_tokens_exhausted" } } })).toBe("limited");
+    expect(state({ status: "failed", consensus: { error: { code: "provider_busy" } } })).toBe("failed");
+  });
+
   // run-notify.js tells the same states in a system notification.
   it("names a run's state once for every place that tells it", () => {
     const { state } = boot().window.App.tabStatus;

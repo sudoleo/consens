@@ -16,6 +16,7 @@ const MOST_TURNS = 60;
 const MOST = 40;
 const FILE_BYTES = 1024 * 1024;
 const KEPT = 2000;
+const inside = (within, name) => (within ? (name.startsWith(`${within}/`) ? name.slice(within.length + 1) : "") : name);
 const same = (text) => text.replace(/\s+/g, " ").trim().toLowerCase();
 
 export class Objections {
@@ -47,17 +48,38 @@ export class Objections {
     return found;
   }
 
-  /** `repositories` as repository.mjs tells them, each with `names`, all its files. Gives every one of them its `review`. */
-  of(folder, repositories, chat = "") {
-    const answers = this.store.searched().filter(({ id }) => this.place(id) === folder).slice(0, MOST_CHATS).flatMap(({ id, title, temporary, turn_count: count }) => {
-      if (temporary && id !== chat) return [];
+  /** The chats that work in a folder, the last used first. A temporary one counts only for itself (`chat`). */
+  chats(folder, chat = "") {
+    const all = this.store.searched().filter(({ id }) => this.place(id) === folder).slice(0, MOST_CHATS).map(({ id }) => id);
+    return !chat || all.includes(chat) || this.place(chat) !== folder ? all : [chat, ...all];
+  }
+
+  /** Their answers that changed a file, the newest first. */
+  answers(folder, chat) {
+    return this.chats(folder, chat).flatMap((id) => {
+      const { title, temporary, turn_count: count } = this.store.get(id);
       const found = [];
       for (let position = count; position > Math.max(0, count - MOST_TURNS); position -= 1) {
         const one = this.answer(id, position);
-        if (one) found.push({ ...one, chat: id, title });
+        if (one) found.push({ ...one, chat: id, title: temporary ? "" : title });
       }
       return found;
     }).sort((a, b) => (a.at < b.at ? 1 : -1));
+  }
+
+  /** Those that changed one of `names`, the oldest first, each with its number, what it said and which of the files it changed. */
+  wrote(folder, within, names, chat) {
+    return this.answers(folder, chat).map((one) => ({ ...one, files: one.files.map((name) => inside(within, name)).filter((name) => names.has(name)) })).filter(({ files }) => files.length).reverse()
+      .map(({ chat: id, turn, title, files }, index) => ({ number: index + 1, title: plainText(title, 120), files, turn: this.store.shown(() => this.store.findTurn(id, turn)) || { question: "", assistant_response: "" } }));
+  }
+
+  /**
+   * `repositories` as repository.mjs tells them, each with `names`, all its
+   * files, and `whole`, the marks of a check of the whole branch (whole.mjs).
+   * Gives every one of them its `review`.
+   */
+  of(folder, repositories, chat = "") {
+    const answers = this.answers(folder, chat);
     const texts = new Map();
     const lines = (name) => {
       if (!texts.has(name)) {
@@ -66,13 +88,13 @@ export class Objections {
       }
       return texts.get(name);
     };
-    return repositories.map(({ folder: within = "", names }) => {
-      const inside = (name) => (within ? (name.startsWith(`${within}/`) ? name.slice(within.length + 1) : "") : name);
-      const here = answers.filter(({ files }) => files.some((name) => names.has(inside(name))));
+    return repositories.map(({ folder: within = "", names, whole = null }) => {
+      const here = answers.filter(({ files }) => files.some((name) => names.has(inside(within, name))));
       const open = [];
-      here.forEach(({ marks, chat: from, title, turn, files: _, at }, index) => {
+      // The whole branch first: it is about what stands now. What of it a later change may have settled is left out already.
+      for (const { marks, chat: from, title, turn, at } of [...(whole ? [{ marks: whole.marks, at: "9" }] : []), ...here]) {
         for (const { file, code, before, line, ...mark } of marks) {
-          if (!names.has(inside(file))) continue;
+          if (file && !names.has(inside(within, file))) continue;
           let now = line;
           if (code) {
             const wanted = same(code), all = lines(file);
@@ -81,10 +103,10 @@ export class Objections {
             if (Boolean(near) === Boolean(before)) continue;
             now = near || line;
           // Whoever changed the file since may have settled it.
-          } else if (here.slice(0, index).some((later) => later.files.includes(file) && later.at > at)) continue;
-          open.push({ ...mark, file: inside(file), ...(now ? { line: now } : {}), ...(code ? { code } : {}), ...(before ? { before: true } : {}), chat: from, turn, ...(from === chat ? {} : { title: plainText(title, 120) }) });
+          } else if (here.some((later) => later.files.includes(file) && later.at > at)) continue;
+          open.push({ ...mark, file: inside(within, file), ...(now ? { line: now } : {}), ...(code ? { code } : {}), ...(before ? { before: true } : {}), ...(from ? { chat: from, turn, ...(from === chat ? {} : { title: plainText(title, 120) }) } : {}) });
         }
-      });
+      }
       return { answers: here.length, checked: here.filter(({ checked }) => checked).length, open: open.slice(0, MOST), total: open.length };
     });
   }

@@ -664,6 +664,8 @@
     return words || quote || files.length ? JSON.stringify([words, quote, files]) : "";
   }
 
+  // When words last went into a running response.
+  let steeredAt = 0;
   // `unasked`: a waiting message goes out by itself (agent-chat.js flushQueue).
   window.sendQuestion = async function ({ unasked = false } = {}) {
     if (window.App.dictation?.busy()) return;
@@ -681,11 +683,12 @@
       // Words in the field: Send hands them to the running response or its
       // queue (agent-chat.js steer); an empty field means Stop.
       if (window.App.agentChat?.steering?.()) {
+        steeredAt = Date.now();
         await window.App.agentChat.steer();
         return;
       }
-      // The first rapid repeat is a duplicate gesture, not an intentional stop.
-      if (Date.now() - visible.startedAt < 450) return;
+      // The second click of a double click on Send is no Stop.
+      if (Date.now() - Math.max(visible.startedAt, steeredAt) < 450) return;
       registry.cancel(visible.runId, "user");
       trackAppEvent("app_query_canceled");
       return;

@@ -969,6 +969,30 @@ def test_a_used_up_allowance_offers_the_own_plan(browser, phase4_server, view):
 
 
 @VIEWS
+def test_a_provider_that_did_not_answer_has_the_same_card(browser, phase4_server, view):
+    """One look for both, and never both at once."""
+    # The server's own sentence (agent_provider_limits.py).
+    out = SPENT.replace("agent_tokens_exhausted", "provider_unavailable").replace(
+        "error: 'x'", "error: 'This model is currently unavailable at its provider. Choose another model or try again later.'")
+    context, page = open_app(browser, phase4_server, Computer(access=("claude", "chatgpt"), apps=APPS), view, before=out,
+                             extra=lambda page: page.route("**/chats", lambda route: _json(route, {"chat": {"id": "a" * 32}})))
+    card = page.locator("#agentPlanCard")
+    try:
+        # One it can offer another model for.
+        page.evaluate("() => { const select = document.querySelector('#agentModelDropdown'); const other = [...select.options].filter(one => !one.disabled && !one.value.startsWith('plan:')).at(-1); select.value = other.value; select.dispatchEvent(new Event('change', { bubbles: true })); }")
+        page.locator("#questionInput").fill("Welche Wärmepumpe passt zu einem Altbau?")
+        page.locator("#sendButton").click()
+        expect(card).to_be_visible()
+        expect(card.locator(".plan-card-title")).to_have_text("Dieses Modell ist bei seinem Anbieter gerade nicht verfügbar")
+        expect(card.get_by_role("button").first).to_have_text(re.compile("^(Mit .* senden|Noch einmal versuchen)$"))
+        expect(page.locator("#agentAnswerError")).to_be_hidden()
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+        shot(page, f"ausfall-karte-{suffix(view)}")
+    finally:
+        context.close()
+
+
+@VIEWS
 def test_a_used_up_allowance_offers_both_plans(browser, phase4_server, view):
     context, page, _ = _spent(browser, phase4_server, Computer(access=("claude", "chatgpt"), apps=APPS), view)
     card = page.locator("#agentPlanCard")
@@ -1711,6 +1735,7 @@ def test_search_and_the_side_chat_know_what_lives_on_the_computer(browser, phase
         expect(page.locator("#sideChatButton")).to_be_hidden()
         page.evaluate("""() => { const range = document.createRange(), words = document.querySelector('#agentAnswerBody p');
           range.selectNodeContents(words); getSelection().removeAllRanges(); getSelection().addRange(range);
+          words.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
           words.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }""")
         page.wait_for_timeout(400)
         expect(page.locator(".agent-branch-pill, .agent-side-pill, [data-selection-action='side']:visible")).to_have_count(0)

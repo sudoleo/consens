@@ -285,7 +285,7 @@
         setHidden(row, !row.dataset.place && (loading || (!term && !pin && !inFolder.has(row) && Number(row.dataset.listTime) < oldest)));
       }
       free.forEach(row => App.connectTasks?.dress(row));
-      planEnd = [App.connectChats.moreButton(loading), App.connectChats.awayNote(loading || Boolean(term))].filter(Boolean);
+      planEnd = [App.connectChats.moreButton(loading), App.connectChats.awayNote(loading)].filter(Boolean);
       App.connectChats.keep();
     }
 

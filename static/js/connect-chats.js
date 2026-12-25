@@ -194,7 +194,8 @@
   }
 
   // A browser that has never heard from a computer cannot show the chats there
-  // greyed: one line at the end of the list says where they are.
+  // greyed: one line at the end of the list says where they are. A search keeps
+  // it, which did not look there either (its own line names computers with rows).
   let missing = null;
   function awayNote(waiting) {
     if (waiting || App.connect.status() !== "ready") return null;

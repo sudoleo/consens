@@ -95,6 +95,15 @@ describe("thread history", () => {
     dom.window.close();
   });
 
+  it("says in the reader's language that an earlier answer ended at a plan's limit", () => {
+    const { followup, history, window, dom } = historyApp();
+    window.App.t = words => (words === "Usage limit reached" ? "Nutzungslimit erreicht" : words);
+    window.App.connect = { card: () => ({ title: "Usage limit reached", body: "Dein Claude-Abo ist aufgebraucht." }) };
+    followup.renderStoredTurns([{ ...turn("a", "First"), status: "failed", execution_mode: "agent", agent_failure: { code: "limit_reached", plan: "claude" } }]);
+    expect(history.querySelector(".agent-review-note").textContent).toBe("Nutzungslimit erreicht. Dein Claude-Abo ist aufgebraucht.");
+    dom.window.close();
+  });
+
   it("builds an Agent turn with the live turn's boxes", () => {
     const { followup, history, dom } = historyApp();
     followup.renderStoredTurns([{ ...turn("a", "Agent question"), execution_mode: "agent", mode: "Agent" }]);

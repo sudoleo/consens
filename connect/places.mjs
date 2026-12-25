@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { run } from "./process.mjs";
+import { holdsKeys } from "./secrets.mjs";
 
 const SYSTEM = {
   darwin: ["/System", "/Library", "/Applications", "/usr", "/bin", "/sbin", "/opt", "/dev", "/cores", "/private/etc", "/private/var"],
@@ -27,6 +28,8 @@ const PROGRAMS = new Set(["library", "appdata", "application data", "application
 const GO = ["go", "bin"];
 /** Whoever may write there decides what the user's own programs do, or reads their keys. */
 export const KEYS = new Set([".ssh", ".aws", ".gnupg", ".consens", ".claude", ".codex", ".kube", ".docker", ".git"]);
+/** A file of a project that is not shown: it holds keys, or lies in a folder that does. */
+export const keptBack = (name) => holdsKeys(name) || String(name).split(/[/\\]/).some((part) => KEYS.has(plainName(part)));
 const MARKS_OF_A_HOME = [".ssh", ".aws", ".gnupg", ".consens"];
 const CLOUD = /^(dropbox|onedrive|google ?drive|icloud ?drive)\b[^/\\]*$/i;
 const CLOUD_ROOTS = new Set(["my drive", "meine ablage", "shared drives", "geteilte ablagen"]);

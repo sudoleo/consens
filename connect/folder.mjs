@@ -20,18 +20,52 @@ export function start(file) {
   }
 }
 
+const real = (place) => {
+  try {
+    return fs.realpathSync.native(place);
+  } catch {
+    return "";
+  }
+};
+const beginning = (file) => {
+  try {
+    return start(file);
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * The state behind `<root>/.git` as `{ git, common }`, or null. A worktree or a
+ * submodule keeps it elsewhere and says where. That counts only when the other
+ * place names this folder as well: a file alone could name any repository.
+ */
+function stateOf(root) {
+  const file = path.join(root, ".git"), kind = fs.lstatSync(file);
+  if (kind.isDirectory()) return fs.existsSync(path.join(file, "commondir")) ? null : { git: file, common: file };
+  const said = kind.isFile() && /^gitdir: ([^\u0000-\u001f]+)\s*$/.exec(start(file))?.[1];
+  const git = said ? real(path.resolve(root, said)) : "";
+  if (!git) return null;
+  const shared = beginning(path.join(git, "commondir")).trim();
+  if (shared) {
+    const common = real(path.resolve(git, shared)), back = beginning(path.join(git, "gitdir")).trim();
+    return common && back && path.dirname(git) === path.join(common, "worktrees") && real(path.resolve(git, back)) === real(file) ? { git, common } : null;
+  }
+  const [, tree] = /^[ \t]*worktree[ \t]*=[ \t]*"?(.+?)"?[ \t\r]*$/im.exec(beginning(path.join(git, "config"))) || [];
+  return tree && real(path.resolve(git, tree)) === real(root) ? { git, common: git } : null;
+}
+
 /**
  * Where Git keeps the state of `folder` or of one above it, up to the person's
- * home: `{ root, git }`, or null for none. Read, not asked of Git: a repository
- * can name programs that Git would run for it.
+ * home: `{ root, git, common }`, or null for none. `common`: what a worktree
+ * shares with its repository. Read, not asked of Git: a repository can name
+ * programs that Git would run for it.
  */
 export function gitOf(folder, home = "") {
   for (let place = folder; place !== home && path.dirname(place) !== place; place = path.dirname(place)) {
-    const git = path.join(place, ".git");
     try {
-      const kind = fs.statSync(git);
-      // A worktree or a submodule keeps its state elsewhere and says where.
-      return { root: place, git: kind.isDirectory() ? git : path.resolve(place, /^gitdir: ([^\u0000-\u001f]+)\s*$/.exec(start(git))?.[1] || "?") };
+      const state = stateOf(place);
+      return state && { root: place, ...state };
     } catch (error) {
       if (!["ENOENT", "ENOTDIR"].includes(error.code)) return null;
     }

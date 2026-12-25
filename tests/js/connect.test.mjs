@@ -195,6 +195,8 @@ describe('what comes back from a computer', () => {
     const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });
     const { turn } = frame('final', { chat_id: CHAT, turn: { id: 't1', consensus: 'Yes', agent_watch: { task: 'x' }, agent_schedule: { text: 'Look', when: { every: 'hourly' }, other: 1 }, agent_settings: { planned: { task: 'x' } } } });
     expect([turn.agent_watch, turn.agent_settings.watch_run, turn.agent_schedule]).toEqual([{ text: 'Look', when: { every: 'hourly' }, device: DEVICE }, { once: true, plan: true }, undefined]);
+    const own = frame('final', { chat_id: CHAT, turn: { id: 't2', consensus: 'Yes', agent_settings: { fixing: { number: 7, tried: 1 } } } }).turn;
+    expect(own.agent_settings.watch_run).toEqual({ once: true, plan: true, checks: true });
   });
 
   it('keeps what a plan chat has, under this page’s ids, and drops every consens control', async () => {
@@ -597,5 +599,37 @@ describe('what the provider did beside the answer', () => {
     expect(card('program_outdated').body).toContain('claude update');
     expect(ways(card('declined'))).toEqual(['choose-model']);
     expect(ways(card('cut_short', { resumable: true }))).toEqual(['continue', 'choose-model']);
+  });
+});
+
+describe('a page that was loaded without network', () => {
+  const list = ({ calls }) => calls.filter(({ url }) => url === '/agent/connect').length;
+  // Its first look at the computers fails; `held` keeps that one under way.
+  async function without({ held = false } = {}) {
+    let down = false, fail = () => {};
+    const it = await boot([computer()], { answer: () => {
+      if (!down) return null;
+      return held ? new Promise((_, reject) => { fail = () => reject(new TypeError('Failed to fetch')); }) : Promise.reject(new TypeError('Failed to fetch'));
+    } });
+    down = true;
+    it.w.auth.currentUser.uid = 'u2';
+    it.connect.setAccess('u2', { claude: true });
+    if (held) await vi.waitFor(() => expect(list(it)).toBe(1));
+    else await vi.waitFor(() => expect(it.connect.status()).toBe('failed'));
+    return { ...it, back() { down = false; it.w.dispatchEvent(new it.w.Event('online')); }, fail: () => fail() };
+  }
+
+  it('looks for the computers as soon as the network is back', async () => {
+    const { connect, back } = await without();
+    back();
+    await vi.waitFor(() => expect(connect.status()).toBe('ready'));
+    expect(connect.devices()).toHaveLength(1);
+  });
+
+  it('looks again where the look under way was still without network', async () => {
+    const { connect, back, fail } = await without({ held: true });
+    back();
+    fail();
+    await vi.waitFor(() => expect(connect.status()).toBe('ready'));
   });
 });

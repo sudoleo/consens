@@ -11,7 +11,8 @@
  * CONSENS_TEST_FOLDER is a folder its person has shared; every device that asks
  * is let in there at once. Their signatures name the computer as the server
  * does, so it needs CONSENS_TEST_DEVICE as well. CONSENS_TEST_LATER: a chat goes on
- * the moment its plan is free again, and not a minute later.
+ * the moment its plan is free again, and not a minute later. CONSENS_TEST_CHECKS: it
+ * looks after failed checks every moment, not every two minutes.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -39,7 +40,8 @@ const app = new App({
   drivers: Object.fromEntries(["claude", "chatgpt"].map((id) => [id, script ? new ScriptedDriver(id, script) : new FakeDriver(id, { signedIn: !out.split(",").includes(id) })])),
   log: (event, data) => console.log(event, JSON.stringify(data)),
   awake: { hold: () => () => {} },
-  ...(later ? { later: { after: 0, again: 200 } } : {}),
+  ...(process.env.CONSENS_TEST_CHECKS ? { fixer: { look: 300, settle: 3000 } } : {}),
+  ...(later ? { later: { after: 0, again: 200, settles: 2000 } } : {}),
   // The lock of a running project opens the folder of the runtime, which lies in the real home.
   ...(folder ? { hosts: { home: os.homedir() } } : {}),
 });

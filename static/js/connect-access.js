@@ -95,6 +95,8 @@
   function read(raw) {
     return { icons: raw?.folder_icons === true, ahead: Number.isFinite(raw?.now) ? raw.now - Date.now() : 0, most: one(raw?.most, ["", ...ORDER]), asking: one(raw?.asking, ["", "access", "folder", "device", "tool"]),
       tools: App.connectTools?.read(raw?.tools) ?? null,
+      // Whether its chats go on by themselves after a limit (plan-later.js); null where nobody knows.
+      goesOn: typeof raw?.later?.auto === "boolean" ? raw.later.auto : null,
       // The folder last chosen at the computer, also when it is the same again.
       chosen: { id: text(raw?.chosen?.id), at: raw?.chosen?.at ?? "" },
       folders: list(raw?.folders).slice(0, 50).filter(item => text(item.id)).map(item => ({ id: text(item.id), name: text(item.name) || t("Folder"), place: text(item.place), gone: item.gone === true })),
@@ -125,7 +127,7 @@
       }
       own.loading = null;
       own.at = Date.now();
-      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools]);
+      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn]);
       if (own.seen !== seen) { own.seen = seen; connect.changed(); }
       watch();
       return ok;
@@ -179,7 +181,7 @@
   function place() {
     const pick = connect.entry(App.agentChat?.pick?.());
     if (!pick?.device_id || !able(pick.device_id)) return null;
-    const chat = App.agentChat?.openChat?.() || "";
+    const chat = App.agentChat?.nextChat?.() || "";
     return { device: pick.device_id, chat: connect.chat(chat)?.device === pick.device_id ? chat : "" };
   }
 
@@ -794,7 +796,7 @@
     const uid = connect.user();
     const mine = [...lanes].filter(([id, own]) => own.key.id && own.key.state !== "unknown" && deviceOf(id)?.online);
     await Promise.allSettled(mine.map(([id, own]) => connect.ask(id, "DELETE", `/access/devices/${own.key.id}`)));
-    try { localStorage.removeItem(PICK_KEY); localStorage.removeItem(DIRECT_KEY); localStorage.removeItem("consensio.planProject.v1"); } catch (_) { /* no storage */ }
+    try { localStorage.removeItem(PICK_KEY); localStorage.removeItem(DIRECT_KEY); localStorage.removeItem("consensio.planProject.v1"); localStorage.removeItem("consensio.planLeft.v1"); } catch (_) { /* no storage */ }
     if (uid) await App.connectKey.forget(uid);
   }
 

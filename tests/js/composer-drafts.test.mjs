@@ -141,6 +141,26 @@ describe("two sends in the same moment", () => {
     expect(app.registry.list().map(run => run.attachmentMeta.map(file => file.name))).toEqual([["plan.txt"], ["other.txt"]]);
   });
 
+  it("never stop the answer the words just went to", async () => {
+    const app = await still();
+    app.show("alpha");
+    app.type("First");
+    await app.send();
+    const { Date: clock } = app.window;
+    const later = clock.now() + 60_000;
+    clock.now = () => later;
+    app.type("And the other table?");
+    app.window.sendQuestion();
+    app.window.sendQuestion();
+    await app.settle();
+    expect(app.input.value).toBe("");
+    expect(app.registry.visible().status).toBe("running");
+    // A click of its own does.
+    clock.now = () => later + 1000;
+    await app.send();
+    expect(app.registry.list()[0].status).toBe("canceled");
+  });
+
   it.each(["agent", "compare"])("send the same message once (%s)", async mode => {
     const app = await still({ mode });
     if (mode === "agent") app.show("alpha");
