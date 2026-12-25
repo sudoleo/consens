@@ -152,6 +152,26 @@ test("Stop, also twice, also before the question", async (t) => {
   assert.deepEqual([(await server.ask("POST", "/agent", late)).json.code], ["cancelled"]);
 });
 
+test("a Stop before its question also holds after the program was started again, and with a full disk", async (t) => {
+  const first = await computer(t);
+  const { server, home } = first;
+  const [early, full] = [question(await newChat(server), "hi"), question(await newChat(server), "hi")];
+  const stop = (body) => server.ask("POST", `/agent/chats/${body.chat_id}/requests/${body.client_request_id}/stop`, {});
+  await stop(early);
+  const { write } = first.app.store;
+  first.app.store.write = () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); };
+  assert.equal((await stop(full)).json.status, "not_running");
+  assert.equal((await server.ask("POST", "/agent", full)).json.code, "cancelled");
+  first.app.store.write = write;
+  await first.app.stop();
+  const again = await computer(t, { server, home });
+  assert.equal((await server.ask("POST", "/agent", early)).json.code, "cancelled");
+  assert.deepEqual((await conversation(server, early.chat_id)).turns, []);
+  // It holds for this one message: the next one in the chat is answered.
+  assert.equal(last(await server.ask("POST", "/agent", question(early.chat_id, "hello"))).type, "final");
+  assert.equal(again.app.store.get(early.chat_id).turn_count, 1);
+});
+
 test("a note reaches the running answer once", async (t) => {
   const { server } = await computer(t);
   const chat = await newChat(server);

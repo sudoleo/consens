@@ -56,7 +56,7 @@ export class Several {
     const over = () => Boolean(run.stopping || run.over);
     const copying = Promise.all(ours.map((one) => {
       const { id, request } = one.helper;
-      const dropped = () => over() || runs.stopped.has(`${id} ${request}`);
+      const dropped = () => over() || store.stopped(id).includes(request);
       if (dropped()) return "cancelled";
       return project ? runs.projects.copy(id, project, `${from.title} ${one.label}`, dropped) : this.copy(one, source);
     }));
@@ -72,7 +72,7 @@ export class Several {
     for (const [index, one] of ours.entries()) {
       // The copy took its time. What was said of the plan or by the person meanwhile holds for a question that was not asked yet.
       const { id, request } = one.helper;
-      const dropped = runs.stopped.has(`${id} ${request}`);
+      const dropped = store.stopped(id).includes(request);
       const code = run.stopping || (run.over && "interrupted") || copied[index] || (dropped && "cancelled");
       if (dropped && !run.stopping) this.empty(one);
       const spent = run.spentPlans?.[one.provider];

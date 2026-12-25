@@ -508,7 +508,9 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 
 `accepted` kommt erst, wenn die Nachricht auf der Platte liegt. Dieselbe
 `client_request_id` startet nie ein zweites Mal, eine wiederholte Notiz mit
-derselben `note_id` wirkt einmal (mit anderem Text: 409), Stop wirkt mehrfach wie einmal. Stirbt das
+derselben `note_id` wirkt einmal (mit anderem Text: 409), Stop wirkt mehrfach wie einmal. Kommt er vor
+seiner Nachricht an, steht ihre Kennung in `stopped.json` beim Chat, und sie beginnt auch nach einem
+Neustart des Programms nicht mehr (`cancelled`). Stirbt das
 Programm mitten in einem Lauf, endet dieser mit `interrupted` und wird nicht
 wiederholt: Was er schon getan hat, ist unbekannt. Temporäre Chats stehen in
 keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.

@@ -76,6 +76,9 @@ export function decode(cursor) {
   throw Object.assign(new Error("cursor"), { code: "invalid_cursor" });
 }
 
+/** Far more than can still be on their way to one chat. */
+const STOPPED_KEPT = 50;
+
 export class ChatStore {
   constructor(dir, { log = () => {} } = {}) {
     this.log = log;
@@ -196,6 +199,18 @@ export class ChatStore {
       }
     }
     return first;
+  }
+
+  /** The messages of a chat that were stopped before they came. In a file of their own: the chat's belongs to the answer that runs. */
+  stopped(id) {
+    const file = this.path(id, "stopped.json");
+    return this.late.get(file) || this.shown(() => readJson(file)) || [];
+  }
+
+  stopEarly(id, request) {
+    if (this.gone(id)) return;
+    this.late.set(this.path(id, "stopped.json"), [...new Set([...this.stopped(id), request])].slice(-STOPPED_KEPT));
+    this.flush(id);
   }
 
   delete(id) {
