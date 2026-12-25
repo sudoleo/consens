@@ -368,6 +368,9 @@ describe("App.connectTasks", () => {
     const soon = new Date(Date.now() + 60000).toISOString();
     streams[0].say({ all: true, tasks: [said(1, "failed", { code: "interrupted", resumable: true, turn: "t1" }), said(2, "failed", { code: "signed_out" }), said(3, "failed", { code: "limit_reached", resumable: true, resets_at: soon })] });
     expect([1, 2, 3].map((number) => tasks.canResume(tasks.get(chat(number))))).toEqual([true, false, false]);
+    // The reason stands with the time: a row has no title of a card above it.
+    window.App.connect.card = () => ({ title: "Your Claude plan is used up", body: "It is free again today at 14:00." });
+    expect(tasks.line(tasks.get(chat(3)))).toBe("Your Claude plan is used up. It is free again today at 14:00.");
     tasks.resume(chat(2));
     tasks.resume(chat(3));
     tasks.resume(chat(1));

@@ -426,7 +426,9 @@
       if (words) return words;
       const card = App.connect.card({ code: task.code, plan: task.plan, device_name: App.connect.deviceName(task.device), resets_at: task.resets_at },
         { retry: false, device: task.device });
-      return card ? App.t(task.code === "limit_reached" ? card.body : card.title) : App.t("The answer couldn’t be completed.");
+      if (!card) return App.t("The answer couldn’t be completed.");
+      // Which plan is used up and until when stand apart on the card.
+      return task.code === "limit_reached" ? `${App.t(card.title)}. ${App.t(card.body)}` : App.t(card.title);
     }
     return task.said || say(App.agentActivity?.stepWords?.(task.step) || "Thinking…");
   }
