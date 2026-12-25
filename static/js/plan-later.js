@@ -25,7 +25,7 @@
   function whyNot(why, plan, computer) {
     const vars = { provider: App.connect.PROVIDERS[plan]?.name || "", computer };
     return { late: t("It was due to continue, but {computer} was off or not connected.", vars),
-      account: t("It didn’t continue, because {provider} is signed out or signed in with another account now.", vars),
+      account: t("It didn’t continue, because {provider} is logged out or logged in with another account now.", vars),
       access: t("It didn’t continue, because this chat’s access on {computer} has changed.", vars),
       limit: t("It didn’t continue, because the plan is still used up."),
       failed: t("It didn’t continue.") }[why] || "";

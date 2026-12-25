@@ -46,7 +46,7 @@
   "Don’t continue": "Nicht weitermachen",
   "Your {provider} plan is free again then. The chat continues once, if {computer} is on and connected.": "Dann ist dein {provider}-Abo wieder frei. Der Chat macht einmal weiter, wenn {computer} an und verbunden ist.",
   "It was due to continue, but {computer} was off or not connected.": "Es sollte weitergehen, aber {computer} war aus oder nicht verbunden.",
-  "It didn’t continue, because {provider} is signed out or signed in with another account now.": "Es ging nicht weiter, weil {provider} jetzt abgemeldet oder mit einem anderen Konto angemeldet ist.",
+  "It didn’t continue, because {provider} is logged out or logged in with another account now.": "Es ging nicht weiter, weil {provider} jetzt abgemeldet oder mit einem anderen Konto angemeldet ist.",
   "It didn’t continue, because this chat’s access on {computer} has changed.": "Es ging nicht weiter, weil sich der Zugriff dieses Chats auf {computer} geändert hat.",
   "It didn’t continue, because the plan is still used up.": "Es ging nicht weiter, weil das Abo noch aufgebraucht ist.",
   "It didn’t continue.": "Es ging nicht weiter.",
