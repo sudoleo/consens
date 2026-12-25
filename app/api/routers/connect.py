@@ -210,7 +210,7 @@ def _open_providers(uid: str) -> tuple[str, ...]:
     try:
         return connect_access.open_providers(uid)
     except TierStatusUnavailable:
-        raise HTTPException(status_code=503, detail="Account tier is temporarily unavailable. Please retry.",
+        raise HTTPException(status_code=503, detail="Our database isn’t responding right now. Try again in a moment.",
                             headers={"Retry-After": "5"}) from None
 
 

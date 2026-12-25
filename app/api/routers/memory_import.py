@@ -153,7 +153,7 @@ def save_memory_import(request: Request, payload: ImportRequest):
     try:
         tier = get_user_tier(uid)
     except TierStatusUnavailable:
-        raise HTTPException(status_code=503, detail="Account tier is temporarily unavailable. Please retry.") from None
+        raise HTTPException(status_code=503, detail="Our database isn’t responding right now. Try again in a moment.") from None
     try:
         result = service.commit(uid, [item.model_dump() for item in payload.items],
                                 expected_revision=payload.expected_revision, clear_note=payload.clear_note,

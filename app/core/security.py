@@ -554,7 +554,7 @@ def require_ai_consent(uid: str) -> None:
         consented = has_ai_consent(uid)
     except TierStatusUnavailable:
         raise HTTPException(
-            status_code=503, detail="Account tier is temporarily unavailable. Please retry.",
+            status_code=503, detail="Our database isn’t responding right now. Try again in a moment.",
         ) from None
     if not consented:
         raise HTTPException(status_code=403, detail={

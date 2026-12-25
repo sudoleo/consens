@@ -71,7 +71,7 @@ def require_agent_access(uid):
         get_user_tier(uid)
     except TierStatusUnavailable:
         raise HTTPException(
-            status_code=503, detail="Account tier is temporarily unavailable. Please retry."
+            status_code=503, detail="Our database isn’t responding right now. Try again in a moment."
         ) from None
 
 
@@ -80,7 +80,7 @@ def _premium_allowed(uid):
         return is_user_pro(uid) or is_user_admin(uid)
     except TierStatusUnavailable:
         raise HTTPException(
-            status_code=503, detail="Account tier is temporarily unavailable. Please retry."
+            status_code=503, detail="Our database isn’t responding right now. Try again in a moment."
         ) from None
 
 
@@ -118,7 +118,7 @@ def vm_allowed(uid):
         return is_user_admin(uid)
     except TierStatusUnavailable:
         raise HTTPException(
-            status_code=503, detail="Account tier is temporarily unavailable. Please retry."
+            status_code=503, detail="Our database isn’t responding right now. Try again in a moment."
         ) from None
 
 

@@ -8113,6 +8113,9 @@ Direkte Teilantworten bleiben bei Providerfehlern erhalten. `agent_failure`
 enthält den sicheren Fehlercode und Grund auch im gespeicherten Turn; die UI
 zeigt ihn live und nach Reload. Provider-Timeouts sind von Kontingent-Stopp und
 Nutzerabbruch getrennt, rohe Provider-Fehler werden nicht gespeichert.
+Ein Ausfall unserer Datenbank mitten im Lauf heißt `storage_unavailable` und nie
+wie ein Fehler des Modells (`agent_provider_limits._storage_broke`); dasselbe sagen
+503-Antworten, wenn Tarif oder Tageskonto nicht zu lesen sind.
 Seit 2026-10-15 (Audit A15) haben Ablehnungen, die sich unverändert wiederholen
 würden, eigene Codes statt `provider_error` („Trying again … usually works“):
 `provider_rejected` (HTTP 400/413/422), `conversation_too_long`

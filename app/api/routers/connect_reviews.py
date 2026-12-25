@@ -98,7 +98,7 @@ def _start(request: Request, body: bytes) -> dict:
     try:
         tier = get_user_tier(uid)
     except TierStatusUnavailable:
-        raise HTTPException(status_code=503, detail="Account tier is temporarily unavailable. Please retry.") from None
+        raise HTTPException(status_code=503, detail="Our database isn’t responding right now. Try again in a moment.") from None
     ids = reviewer_ids(payload.written_by, payload.comparison_models)
     require_model_access(uid, ids.values())
     models = review_models(ids)

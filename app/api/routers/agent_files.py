@@ -71,7 +71,7 @@ def require_uploads(uid):
         tier = normalize_tier(get_user_tier(uid))
         admin = is_user_admin(uid)
     except TierStatusUnavailable:
-        raise HTTPException(503, "Account tier is temporarily unavailable. Please retry.") from None
+        raise HTTPException(503, "Our database isn’t responding right now. Try again in a moment.") from None
     if not (entitlements_for(tier).attachments or admin):
         raise HTTPException(403, "Attachments are not available for this account.")
     try:

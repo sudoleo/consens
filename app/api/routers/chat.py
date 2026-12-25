@@ -76,7 +76,7 @@ def ledger_tier(uid: str, tier) -> str:
     except TierStatusUnavailable:
         raise HTTPException(
             status_code=503,
-            detail="Account tier is temporarily unavailable. Please retry.",
+            detail="Our database isn’t responding right now. Try again in a moment.",
         ) from None
 
 
@@ -88,7 +88,7 @@ def token_admission_for(uid: str, tier, *, deep_think: bool, mode=None) -> Token
     except Exception as exc:
         logging.error("Token budget configuration unavailable category=%s", safe_exception(exc))
         raise HTTPException(status_code=503, detail={
-            "error": "Usage accounting is temporarily unavailable. Please retry this run.",
+            "error": "Our database isn’t responding right now. Try again in a moment.",
             "error_code": "usage_storage_busy",
         }) from None
 
@@ -156,7 +156,7 @@ def _token_limit_detail(exc: UsageLimitExceeded, tier) -> dict:
     return detail
 
 
-def _usage_storage_busy(message="Usage accounting is temporarily busy. Please retry this run."):
+def _usage_storage_busy(message="Our database isn’t responding right now. Try again in a moment."):
     return HTTPException(status_code=503, detail={
         "error": message, "error_code": "usage_storage_busy",
     })
@@ -530,7 +530,7 @@ def handle_ask(provider: AskProvider, request: Request, data: dict):
         except TierStatusUnavailable:
             raise HTTPException(
                 status_code=503,
-                detail="Account tier is temporarily unavailable. Please retry.",
+                detail="Our database isn’t responding right now. Try again in a moment.",
             ) from None
         entitlements = entitlements_for(tier)
         # Here too, not only at /prepare: a run may skip it (own key, or a
@@ -734,7 +734,7 @@ def prepare(request: Request, data: dict = Body(...)):
         except TierStatusUnavailable:
             raise HTTPException(
                 status_code=503,
-                detail="Account tier is temporarily unavailable. Please retry.",
+                detail="Our database isn’t responding right now. Try again in a moment.",
             ) from None
     except AuthenticationUnavailable:
         raise auth_unavailable_error() from None
