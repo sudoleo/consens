@@ -211,6 +211,15 @@ export class ChatStore {
     this.hold(chat);
   }
 
+  /** Something else of a chat that goes to the disk with its next `keep`, before the chat itself. */
+  later(file, value) {
+    this.late.delete(file);
+    this.late.set(file, value);
+  }
+
+  /** What is still to be written into this file, or undefined. */
+  waiting(file) { return this.late.get(file); }
+
   /**
    * For what must not fail: the end of an answer. What the disk does not take
    * stays here, is what everybody reads, and is written once there is room.

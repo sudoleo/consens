@@ -13735,6 +13735,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
   `Runs.shared` sagt, was sicher nicht nur diese Antwort war, `Runs.placeOf`, wo der Chat arbeiten darf.
   Jedes Schreiben in einen Ordner des Nutzers geht durch `exchange.mjs` (`look`, `exchange`, `mend`).
+  Wechselt der Chat mit einer von mehreren Antworten den Ordner (`Several.settle`), ziehen die Einträge
+  mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.
   Tests: `tests/connect/{exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.
 - `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, eine Seite je Antwort: `run.seat`, welche Adressen: `outside`), `page.mjs`
   (Projekte und Webseiten in getrennten Bereichen, Fenster, Schritte, Dialoge, Hänger), `outline.mjs` (Seite als Text mit Marken), `browser.mjs` (Prozess, Leitung,

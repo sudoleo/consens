@@ -137,9 +137,9 @@ export class Runs {
     return [...this.ready.values()].at(-1) || null;
   }
 
-  get active() {
-    return [...this.running.values()].filter((run) => !run.queued && !run.apart && !run.review && !run.side);
-  }
+  get active() { return [...this.running.values()].filter((run) => this.works(run)); }
+
+  works(run) { return !run.queued && !run.apart && !run.review && !run.side; }
 
   /** Those of them that take a place. One that waits for its helpers has given its own to them, and one that waits for the person, itself or with the answer it helps, does nothing. */
   get busy() {
@@ -178,9 +178,9 @@ export class Runs {
     return folder === this.placeOf(id) || ((chat.twin || chat.copy) && this.projects.reached(id) && folder === this.projects.project(id)) || (Boolean(chat.twin) && folder === this.projectOf(chat));
   }
 
-  /** The chat whose answer works in this folder, above or below it right now, or null. */
+  /** The chat whose answer works in this folder, above or below it right now, or null. A question to several models does so while it copies the folder. */
   atWork(folder) {
-    const run = this.active.find((one) => overlap(one.folder, folder));
+    const run = [...this.running.values()].find((one) => (one.several ? !one.queued : this.works(one)) && overlap(one.folder, folder));
     const { id, title = "", temporary } = (run && this.owner(run.chat)) || {};
     return run ? { chat: id, title: temporary ? "" : title } : null;
   }

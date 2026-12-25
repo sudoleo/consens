@@ -235,6 +235,8 @@ class Taking extends Undo {
     const state = { id: chat, turn_count: 0, turns: [], ...read(path.join(dir, "state.json")) };
     super({
       store: { chats: new Map([[chat, state]]), get: () => state, path: (_, name) => path.join(dir, name), findTurn: () => null,
+        // Nothing waits here for a disk that is full: this process ends with its answer.
+        late: new Map(), waiting: () => undefined, write,
         save: (next) => { for (const name of Object.keys(state)) delete state[name]; Object.assign(state, next); write(path.join(dir, "state.json"), state); } },
       place: () => true, busy: () => null, log: (_, { error }) => log({ code: error }),
     });

@@ -10,7 +10,7 @@ import { identityOf } from "../../connect/identity.mjs";
 import { ChatStore } from "../../connect/store.mjs";
 import { NAMED_WORK, UNNAMED_WORK } from "../../connect/runs.mjs";
 import { Undo, begin, entry, overlap, trim } from "../../connect/undo.mjs";
-import { FakeServer, Painter, fullDisk, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+import { FakeServer, Painter, computer, fullDisk, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const PICTURE = Buffer.from([0x89, 0x50, 0, 1, 2, 3]);
@@ -436,4 +436,118 @@ test("a folder overlaps itself and its children, not a sibling with the same pre
   assert.equal(overlap(child, parent), true);
   assert.equal(overlap(parent, path.resolve("ab")), false);
   assert.equal(overlap("", parent), false);
+});
+
+/** A chat in a folder of its own: an answer changed files there, and then several models were asked, each with a copy of the folder. */
+async function askedSeveral(t, words = "think", options = {}) {
+  const setup = await granted(t, options);
+  const { app, server, browser } = setup;
+  patient(app);
+  const chat = await newChat(server);
+  const ask = async (text, more) => (await server.ask("POST", "/agent", question(chat, text, more))).frames.at(-1).data.turn;
+  const first = await ask(`run ${JSON.stringify({ "d/a.txt": "one", "b.txt": "two" })}`);
+  const several = await ask(words, { models: ["plan:claude:opus", "plan:chatgpt:gpt-test"].map((model_id) => ({ model_id, reasoning_effort: "default" })) });
+  const signed = browser.at(server);
+  const step = (back, paths) => signed.ask("POST", `/agent/chats/${chat}/turns/${first.id}/undo`, { back, ...(paths ? { paths } : {}) });
+  const answer = several.agent_activity.find((item) => item.name === "ask_several").helpers[1].id;
+  return {
+    ...setup, chat, ask, first, several, answer, step,
+    pick: () => server.ask("POST", `/agent/chats/${chat}/turns/${several.id}/pick`, { answer }),
+    shown: async () => Object.fromEntries((await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns[0].changes.files.map((file) => [file.path, file.back ? "back" : "there"])),
+    there: (name) => fs.existsSync(path.join(app.store.get(chat).folder, name)),
+  };
+}
+
+test("what was taken back while several models had copies is taken back in the one the chat goes on with", async (t) => {
+  const { step, ask, shown, there, app, chat, drivers } = await askedSeveral(t);
+  const before = app.store.get(chat).folder;
+  assert.deepEqual(how((await step(true)).json), { "b.txt": "back", "d/a.txt": "back" });
+  await ask("hi", { model_id: "plan:chatgpt:gpt-test" });
+  assert.notEqual(app.store.get(chat).folder, before);
+  assert.deepEqual([await shown(), there("b.txt"), there("d")], [{ "b.txt": "back", "d/a.txt": "back" }, false, false]);
+  assert.match(drivers.chatgpt.log.at(-1).text, /were taken back\. The files no longer have them:\n- b\.txt\n- d\/a\.txt/);
+  assert.deepEqual(how((await step(false)).json), { "b.txt": "there", "d/a.txt": "there" });
+  assert.deepEqual([await shown(), there("b.txt"), there("d/a.txt")], [{ "b.txt": "there", "d/a.txt": "there" }, true, true]);
+});
+
+test("in the folder of the answer that was taken a file it changed itself stays, and counts as not taken back", async (t) => {
+  const { app, step, pick, answer, shown, chat } = await askedSeveral(t);
+  const at = (name) => path.join(app.store.get(answer).folder, name);
+  fs.writeFileSync(at("b.txt"), "the answer's own");
+  assert.deepEqual(how((await step(true)).json), { "b.txt": "back", "d/a.txt": "back" });
+  const kept = at("b.txt");
+  assert.equal((await pick()).status, 200);
+  await app.runs.undo.settled(chat);
+  assert.equal(fs.readFileSync(kept, "utf8"), "the answer's own");
+  assert.deepEqual(await shown(), { "b.txt": "there", "d/a.txt": "back" });
+  assert.deepEqual(how((await step(true)).json), { "b.txt": "changed", "d/a.txt": "back" });
+});
+
+test("until the folder is copied for several models nothing in it goes back", async (t) => {
+  const { app, server, browser } = await granted(t);
+  patient(app);
+  const chat = await newChat(server);
+  const { turn } = (await server.ask("POST", "/agent", question(chat, `run ${JSON.stringify({ "a.txt": "one" })}`))).frames.at(-1).data;
+  const { several } = app.runs;
+  const { copy } = several;
+  let go;
+  const wait = new Promise((resolve) => { go = resolve; });
+  several.copy = async (...given) => { await wait; return copy.apply(several, given); };
+  const asked = server.request("POST", "/agent", question(chat, "think", { models: ["plan:claude:opus", "plan:chatgpt:gpt-test"].map((model_id) => ({ model_id, reasoning_effort: "default" })) }));
+  await until(() => app.runs.running.get(chat)?.folder);
+  const step = () => browser.at(server).ask("POST", `/agent/chats/${chat}/turns/${turn.id}/undo`, { back: true });
+  assert.equal((await step()).json.code, "folder_busy");
+  app.runs.enforce();
+  go();
+  assert.equal((await asked.finish()).frames.at(-1).data.turn.status, "completed");
+  assert.deepEqual(how((await step()).json), { "a.txt": "back" });
+});
+
+test("cut off or refused by the disk while an answer is taken: nothing counts as taken back that is there", async (t) => {
+  for (const wrong of ["dead", "ENOSPC"]) {
+    const { app, step, pick, shown, there, chat, server, home } = await askedSeveral(t);
+    await step(true);
+    const { store } = app;
+    const write = store.write.bind(store);
+    const taken = (value) => Boolean(value.agent_settings?.picked);
+    let off = false;
+    store.write = (file, value) => {
+      if (off) throw Object.assign(new Error(wrong), { code: wrong });
+      write(file, value);
+      off = taken(value);
+    };
+    await pick();
+    await app.runs.undo.settled(chat);
+    let now = there;
+    let one = app;
+    if (wrong === "dead") {
+      await app.stop();
+      ({ app: one } = await computer(t, { server, home }));
+      now = (name) => fs.existsSync(path.join(one.store.get(chat).folder, name));
+    } else {
+      assert.deepEqual([await shown(), now("b.txt"), now("d/a.txt")], [{ "b.txt": "there", "d/a.txt": "there" }, true, true], wrong);
+      off = false;
+      store.write = write;
+      app.runs.recover();
+    }
+    one.runs.recover();
+    await one.runs.undo.settled(chat);
+    assert.equal(one.store.flush(), null);
+    const said = await shown();
+    for (const [name, how_] of Object.entries(said)) assert.equal(now(name), how_ === "there", `${wrong}: ${name}`);
+    assert.deepEqual([one.store.get(chat).picking, one.store.get(chat).undoing], [undefined, undefined]);
+  }
+});
+
+test("a step the disk refused is finished before the next one of another answer", posix, async () => {
+  const { id, turn, open, read } = alone({ "a.txt": ["1", "2"] });
+  const { undo, store } = open();
+  const { saveTurn } = store;
+  store.saveTurn = () => { throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };
+  await assert.rejects(undo.step(id, turn, { back: true }), { code: "ENOSPC" });
+  store.saveTurn = saveTurn;
+  assert.equal(read("a.txt"), "1");
+  await assert.rejects(undo.step(id, "e".repeat(32), { back: true }), { code: "undo_gone" });
+  assert.equal(store.get(id).undoing, undefined);
+  assert.equal(store.findTurn(id, turn).changes.files[0].back, true);
 });

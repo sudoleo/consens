@@ -2947,8 +2947,14 @@ gefragt ist zweimal dieselbe Antwort.
   eines freigegebenen Geräts, und der Chat muss in dem Ordner noch arbeiten dürfen. Sonst 409
   `access_denied`, oder `folder_gone`, wenn dort ein anderer Ordner liegt oder keiner.
 - **Nicht, während im Ordner, darüber oder darunter eine Antwort arbeitet:** 409 `folder_busy`
-  mit `{chat, title}` von ihr. Umgekehrt wartet eine Antwort, die dort beginnt, bis die Dateien
-  geschrieben sind.
+  mit `{chat, title}` von ihr. Das gilt auch, solange der Ordner für mehrere Modelle kopiert wird.
+  Umgekehrt wartet eine Antwort, die dort beginnt, bis die Dateien geschrieben sind.
+- **Geht der Chat mit einer von mehreren Antworten weiter, zieht das mit um** (`Undo.moved`): Er
+  arbeitet dann in deren Kopie, und dort steht noch, was erst nach dem Kopieren zurückgenommen oder
+  wiederhergestellt wurde. Es gilt deshalb zunächst als nicht geschehen und wird in der Kopie nach
+  denselben Regeln noch einmal getan (`Undo.again`), bevor dort eine Antwort beginnt. Hat die Antwort
+  die Datei selbst geändert, bleibt sie, und `back` sagt das. Endet das Programm dazwischen, bleibt
+  es beim Stand der Kopie, und ein neuer Klick macht es.
 - **Geschrieben wird nur, was nachweislich noch so dasteht, wie die Antwort es hinterließ**
   (Inhalt und Rechte). Hat seitdem jemand die Datei geändert, geht nur der Teil der Antwort heraus,
   wo er sich sauber trennen lässt (`difference.mjs join`). Sonst bleibt sie (`changed`).
@@ -2975,7 +2981,8 @@ gefragt ist zweimal dieselbe Antwort.
   mit ihm. Je Chat höchstens 100 MB, die zuletzt nicht mehr gebrauchten Antworten gehen zuerst;
   dann ist es 404 `undo_gone` oder `kept`. Ein abgezweigter Chat hat keine.
 - **Nach einem harten Ende mittendrin** steht im Chat, welche Antwort offen ist (`undoing`), und in
-  ihrem Eintrag, welche Datei (`doing`). Der nächste Start räumt die beiden Hilfsdateien
+  ihrem Eintrag, welche Datei (`doing`). Ein Klick auf eine andere Antwort bringt das vorher zu Ende.
+  Der nächste Start räumt die beiden Hilfsdateien
   (`.consens-….new`, `.old`) weg und trägt ein, was gilt. Was noch nicht dran war, bleibt, wie es
   ist; ein neuer Klick macht weiter.
 - **Das Modell erfährt es als Tatsache:** Vor der nächsten Nachricht stehen die Dateien, die
