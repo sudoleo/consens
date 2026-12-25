@@ -284,11 +284,18 @@ def test_an_older_program_gets_a_new_chat_as_before(page):
     expect(page.locator(QUESTIONS)).to_have_count(0)
 
 
+def ask_consens(page):
+    card = page.locator("#agentPlanCard")
+    # Two ways stand open; with both plans connected this one is behind the word.
+    card.get_by_role("button", name="Mehr dazu").click()
+    card.get_by_role("button", name=re.compile("consens-Modell")).click()
+
+
 def test_the_card_of_a_used_up_plan_takes_the_conversation_along(page):
     begin(page, True, "Compare two phones")
     ask(page, "limit reached now")
     settled(page)
-    page.locator("#agentPlanCard").get_by_role("button", name=re.compile("consens-Modell")).click()
+    ask_consens(page)
     expect(page.locator("#questionInput")).to_have_value("limit reached now")
     expect(page.locator(NOTICE)).to_contain_text("gespeichert")
     snap(page, "limit-karte")
@@ -303,7 +310,7 @@ def test_the_card_of_a_used_up_plan_takes_the_conversation_along(page):
     ask(page, "limit reached now")
     settled(page)
     assert shown_id(page).startswith("pc_")
-    page.locator("#agentPlanCard").get_by_role("button", name=re.compile("consens-Modell")).click()
+    ask_consens(page)
     page.wait_for_timeout(SAME_GESTURE)
     page.locator("#sendButton").click()
     settled(page)
