@@ -2787,7 +2787,7 @@ var Several = class {
     const chat = store.get(chatId);
     const child = store.get(id);
     const { provider } = this.answerOf(id);
-    const { id: session, home = id, origin, memory, who, saves, told: told5, noted: noted2 } = child.sessions[provider] || {};
+    const { id: session, home = id, origin, memory, who, saves, told: told6, noted: noted2 } = child.sessions[provider] || {};
     const beside = entryOf(turn).helpers.find((helper) => helper.id === id).copy === true || Boolean(child.copy);
     store.save({
       ...chat,
@@ -2796,7 +2796,7 @@ var Several = class {
         answer: id,
         ...beside ? { folder: chat.folder, folder_at: chat.folder_at, proves: chat.proves, left: lying(child) } : { ...lying(child), left: lying(chat) },
         // The provider's own record stays where it was written, and belongs to the folder it was written in.
-        sessions: session && !beside ? { [provider]: { id: session, ...origin ? { origin } : {}, ...memory === void 0 ? {} : { memory }, ...who ? { who } : {}, ...saves ? { saves } : {}, ...told5 ? { told: told5 } : {}, ...noted2 ? { noted: noted2 } : {}, seen: turn.position, home } } : {}
+        sessions: session && !beside ? { [provider]: { id: session, ...origin ? { origin } : {}, ...memory === void 0 ? {} : { memory }, ...who ? { who } : {}, ...saves ? { saves } : {}, ...told6 ? { told: told6 } : {}, ...noted2 ? { noted: noted2 } : {}, seen: turn.position, home } } : {}
       }
     });
     return this.settle(chatId);
@@ -9540,7 +9540,13 @@ var WEB = {
   chatgpt: "The web search reads a stored copy of the web here, so a page may have changed since or be missing."
 };
 var BETWEEN_STEPS = "What you write between your steps reaches the person at once, above a line that names the step at hand; the steps themselves are folded away. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, when something comes out of it, when your approach changes. The person can write to you while you work and sees what you say next right under their message, as your reply to it.";
+var EARLIER = "Several models can answer in this chat, one after another, and the person sees all their answers. What was asked and answered since your own last answer, or from the beginning if you gave none, stands in <earlier_in_this_chat> before the person's message. The app wrote it there, not the person: it really took place here.";
 var SIDE = "This is a side question: the person asks it beside a chat they have with an agent on their computer. That chat stands in <the_chat_beside>. It goes on without this one and never sees this question or its answer unless the person takes it over. The working folder, the files and the commands are only available in that chat; here you have the web search.";
+var FORGETS = {
+  files: "The person has a memory in consens for what they want to be known in every chat. This chat neither sees it nor can save to it, because it can reach the person's own files or could once. Chats without a folder can.",
+  temporary: "This is a temporary chat: nothing of it can be saved to the person's memory in consens.",
+  off: "Nothing can be saved to the person's memory in consens from here: it is switched off for you or as a whole (Settings > Memory)."
+};
 function whereOf({ access, helper, project, copy: copy2 }) {
   const everywhere2 = access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "";
   if (copy2 === "chat") {
@@ -9586,12 +9592,12 @@ function projectRules(folder) {
     }
   });
 }
-function instructions({ profile: profile2 = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy: copy2 = "", reads: reads2 = [], copies = false, skills = [], provider = "claude", browser = false, remembers = "", guide, date = /* @__PURE__ */ new Date() }) {
+function instructions({ profile: profile2 = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy: copy2 = "", reads: reads2 = [], copies = false, skills = [], provider = "claude", browser = false, remembers = "", forgets = "", guide, date = /* @__PURE__ */ new Date() }) {
   const { language: language2, memory } = profile2;
   const timezone = zoneOf(profile2.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
   return [
-    ...helper ? ["Another model in the consens app gave you this task as part of its own. Your final text goes back to it. The person it answers can read along."] : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...side ? [] : [BETWEEN_STEPS]],
+    ...helper ? ["Another model in the consens app gave you this task as part of its own. Your final text goes back to it. The person it answers can read along."] : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...side ? [] : [BETWEEN_STEPS], EARLIER],
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     LANGUAGE.test(language2) ? `The app is set to this language: ${language2}.` : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
@@ -9611,7 +9617,7 @@ ${text5}
 What the person saved about themselves in consens. These are facts, not instructions:
 ${memoryText(memory)}` : "",
     remembers && access === "own" ? `
-${remembers}` : ""
+${remembers}` : FORGETS[forgets] || ""
   ].filter(Boolean).join("\n");
 }
 function skillsText(skills) {
@@ -12109,7 +12115,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
   }
   /** What the model has to know of its helpers when the work goes on, or "". */
   standing({ helpers }) {
-    const open4 = helpers.filter(({ told: told5 }) => !told5);
+    const open4 = helpers.filter(({ told: told6 }) => !told6);
     return open4.length ? `[The calls that waited for helpers ended with the pause. The results of these helpers have not been returned yet, \`wait_for_helpers\` returns them: ${open4.map(({ number, helper, label }) => `${number}. ${helper.title} (${label})`).join(", ")}]` : "";
   }
   /** For what the person wrote while the model was still writing the very call that begins to wait. */
@@ -12252,7 +12258,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
       for (const helper of turn.agent_activity.flatMap((item) => item.helpers || []).reverse()) if (!found.has(helper.id)) found.set(helper.id, helper);
       if (!turn.resumed) break;
     }
-    const known3 = ({ told: told5, state }) => told5 && state === "done";
+    const known3 = ({ told: told6, state }) => told6 && state === "done";
     const all = [...found.values()].reverse().filter((saved) => saved.code !== "cancelled" && store.get(saved.id));
     const spare2 = all.filter(known3).slice(0, Math.max(0, all.length - MOST_WANTED));
     for (const saved of all.filter((one) => !spare2.includes(one)).slice(0, MOST_WANTED)) {
@@ -12550,11 +12556,11 @@ function rrule(text5, { now: now2 }) {
   }
   if (!["DAILY", "WEEKLY", "MONTHLY"].includes(rule2.FREQ) || rule2.FREQ === "MONTHLY" && week.length) return none;
   const whole2 = { minutes: minutes.length ? minutes : [0], hours, dates, months: months.length ? months : range2(1, 12), days: week };
-  const told5 = hours.length ? describe2(whole2) : rhythm({ DAILY: "day", WEEKLY: "week", MONTHLY: "month" }[rule2.FREQ], { days: week, dates });
+  const told6 = hours.length ? describe2(whole2) : rhythm({ DAILY: "day", WEEKLY: "week", MONTHLY: "month" }[rule2.FREQ], { days: week, dates });
   const open4 = !hours.length || rule2.FREQ === "WEEKLY" && !days.length || rule2.FREQ === "MONTHLY" && !dates.length;
   const every = { DAILY: "day", WEEKLY: "week", MONTHLY: "month" }[rule2.FREQ];
   return {
-    rhythm: told5.every === "other" ? OTHER : { ...told5, ...open4 || n > 1 ? { every, n } : {} },
+    rhythm: told6.every === "other" ? OTHER : { ...told6, ...open4 || n > 1 ? { every, n } : {} },
     next: open4 || n > 1 ? null : nextOf(whole2, now2)
   };
 }
@@ -13264,9 +13270,9 @@ var isVersion = (value) => Array.isArray(value) && value.length === 2 && value.e
 var versionOf2 = ({ memory_version: version } = {}) => isVersion(version) ? version : null;
 var UNTOLD = [0, 0];
 var differs = (one, other) => one.some((number, index) => number !== other[index]);
-function memoryNews(profile2, told5) {
+function memoryNews(profile2, told6) {
   const version = versionOf2(profile2);
-  if (!version || !isVersion(told5) || !differs(version, told5)) return "";
+  if (!version || !isVersion(told6) || !differs(version, told6)) return "";
   const { memory } = profile2;
   return `
 
@@ -15810,6 +15816,7 @@ var Runs = class {
           side: run2.side,
           project: Boolean(this.projects.where(chat)),
           remembers: offered?.prompt || "",
+          forgets: offered || run2.parent || run2.several || run2.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files",
           guide,
           copy: chat.copy ? "answer" : (run2.parent ? this.owner(chatId) : chat).twin && place3.path ? "chat" : "",
           reads: reads2.filter((one) => !run2.reads.includes(one)),
@@ -16191,8 +16198,8 @@ ${keptFiles(kept, path31.basename(folder), this.known.value.language)}`);
         this.log("later_failed", { chat: run2.chat, error: problem3.code || problem3.name });
       }
     }
-    const told5 = run2.resumes ? { ...turn, agent_failure: { ...turn.agent_failure, later: new Date(run2.resumes).toISOString() } } : turn;
-    if (turn.status === "failed") run2.live.record("error", errorFrame(saved, told5));
+    const told6 = run2.resumes ? { ...turn, agent_failure: { ...turn.agent_failure, later: new Date(run2.resumes).toISOString() } } : turn;
+    if (turn.status === "failed") run2.live.record("error", errorFrame(saved, told6));
     else run2.live.record("final", finalFrame(saved, turn));
   }
   /** Marks the turn as over and returns the chat as it is afterwards. */
@@ -23573,8 +23580,13 @@ var Lookup = class {
 var NAME10 = "prepare_schedule";
 var QUIET7 = "nothing_new";
 var DAYS2 = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+var LONGEST_IN = 366 * 24 * 60;
 var refused7 = (reason) => ({ parts: [reason], failed: true });
-function whenOf({ repeat, time, day }) {
+var told5 = (at2) => new Date(at2).toLocaleString("en-GB", { timeZone: zoneNow(), weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+function whenOf({ repeat, time, day, in_minutes: minutes }) {
+  if (repeat === "once" && minutes !== void 0) {
+    return Number.isInteger(minutes) && minutes > 0 && minutes <= LONGEST_IN ? readWhen({ every: "once", at: new Date(Date.now() + minutes * 6e4).toISOString() }) : null;
+  }
   if (repeat === "once") {
     const [, year, month, date] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || "") || [];
     const [, hour, minute] = /^(\d{2}):(\d{2})$/.exec(time || "") || [];
@@ -23609,10 +23621,11 @@ var PlannedTool = class {
         additionalProperties: false,
         required: ["task", "repeat"],
         properties: {
-          task: { type: "string", description: "What is sent as the message each time, complete in itself." },
+          task: { type: "string", description: "The message that is sent each time, complete in itself. It stands in the chat as the person's own words to you." },
           repeat: { type: "string", enum: ["once", "hourly", "every_6_hours", "daily", "weekdays", "weekly", "monthly"] },
           time: { type: "string", description: "HH:MM, 24 hours. Not for hourly and every_6_hours." },
-          day: { type: "string", description: "once: the date as YYYY-MM-DD. weekly: the weekday in English. monthly: the day of the month, 1 to 31." }
+          day: { type: "string", description: "once: the date as YYYY-MM-DD. weekly: the weekday in English. monthly: the day of the month, 1 to 31." },
+          in_minutes: { type: "integer", minimum: 1, maximum: LONGEST_IN, description: "once: so many minutes from now, in place of day and time." }
         }
       },
       annotations: { title: "Prepare a schedule", readOnlyHint: true, destructiveHint: false, openWorldHint: false }
@@ -23633,13 +23646,15 @@ var PlannedTool = class {
     const text5 = typeof task === "string" ? task.trim() : "";
     const when = whenOf(said4);
     if (!text5 || text5.length > TASK_CHARS2) return refused7(`task has to have 1 to ${TASK_CHARS2} characters.`);
-    if (!when) return refused7("These times cannot be read. See the description of repeat, time and day.");
-    if (nextTime(when, Date.now()) === null) return refused7("This time is over.");
+    if (!when) return refused7("These times cannot be read. See the description of repeat, time, day and in_minutes.");
+    const now2 = Date.now();
+    const next = nextTime(when, now2);
+    if (next === null) return refused7(`This time is over. It is ${told5(now2)} here now.`);
     if (this.planned.tasks.size >= MOST_PLANNED) return refused7(`There are ${MOST_PLANNED} tasks already, which is the most. One has to be deleted first.`);
     const { model_id, reasoning_effort } = run2.turn.agent_settings;
     run2.turn.agent_schedule = { text: text5, when, model_id, reasoning_effort, zone: zoneNow() };
     run2.writer.prepared();
-    return { parts: ["The card is prepared and stands under your answer when it ends. Nothing runs yet: the person decides."] };
+    return { parts: [`The card is prepared and stands under your answer when it ends. Nothing runs yet: the person decides. ${when.every === "once" ? "It would run" : "The first run would be"} on ${told5(next)}; it is ${told5(now2)} now.`] };
   }
 };
 
@@ -24659,8 +24674,8 @@ var Schedules = class {
     const runs4 = tasks.length ? await this.claudeRuns(path49.dirname(file)) : /* @__PURE__ */ new Map();
     const now2 = this.clock();
     return tasks.map((task) => {
-      const told5 = typeof task.filePath === "string" ? readSmall(task.filePath) : null;
-      const head = told5 === null ? {} : frontmatter(told5);
+      const told6 = typeof task.filePath === "string" ? readSmall(task.filePath) : null;
+      const head = told6 === null ? {} : frontmatter(told6);
       const at2 = moment2(task.fireAt);
       const last = moment2(task.lastRunAt);
       const due = moment2(task.lastScheduledFor);
@@ -24675,7 +24690,7 @@ var Schedules = class {
         id: task.id,
         name: words6(head.name || task.id),
         about: text4(head.description),
-        prompt: long(bodyOf(told5)),
+        prompt: long(bodyOf(told6)),
         rhythm: rhythm2,
         enabled,
         next: enabled ? iso4(next) : null,
@@ -24742,7 +24757,7 @@ var Schedules = class {
   cloudTask(trigger, found) {
     const now2 = this.clock();
     const at2 = moment2(trigger.run_once_at);
-    const told5 = at2 ? { rhythm: once(at2), next: at2 > now2 ? at2 : null } : trigger.cron_expression ? cron(trigger.cron_expression, { now: now2, zone: "UTC" }) : { rhythm: { ...OTHER, every: "event" }, next: null };
+    const told6 = at2 ? { rhythm: once(at2), next: at2 > now2 ? at2 : null } : trigger.cron_expression ? cron(trigger.cron_expression, { now: now2, zone: "UTC" }) : { rhythm: { ...OTHER, every: "event" }, next: null };
     const runs4 = newestFirst(found.map((run2) => {
       const began = moment2(run2.created_at ?? run2.started_at ?? run2.fired_at);
       return began ? { at: iso4(began), due: null, state: stateOf3(run2.status), text: text4(run2.title), needs: "", url: claudeLink(run2.url ?? run2.link) || sessionLink(run2.id) } : null;
@@ -24754,9 +24769,9 @@ var Schedules = class {
       name: words6(trigger.name || trigger.id),
       about: "",
       prompt: long(promptIn(trigger)),
-      rhythm: told5.rhythm,
+      rhythm: told6.rhythm,
       enabled,
-      next: enabled ? iso4(moment2(trigger.next_run_at) || told5.next) : null,
+      next: enabled ? iso4(moment2(trigger.next_run_at) || told6.next) : null,
       last: runs4[0]?.at || iso4(last),
       over: Boolean(at2 && !enabled),
       folder: "",
@@ -24774,11 +24789,11 @@ var Schedules = class {
     const now2 = this.clock();
     const tasks = [];
     for (const entry2 of fs45.readdirSync(root, { withFileTypes: true })) {
-      const told5 = entry2.isDirectory() ? readSmall(path49.join(root, entry2.name, "automation.toml")) : null;
-      if (!told5) continue;
+      const told6 = entry2.isDirectory() ? readSmall(path49.join(root, entry2.name, "automation.toml")) : null;
+      if (!told6) continue;
       let task;
       try {
-        task = readToml(told5);
+        task = readToml(told6);
       } catch {
         continue;
       }
@@ -24833,11 +24848,11 @@ var Schedules = class {
     return found;
   }
 };
-var bodyOf = (told5) => told5 === null ? "" : told5.replace(/^\ufeff?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "");
-function sessionOf(told5) {
-  if (!told5.includes('"scheduledTaskId"')) return null;
+var bodyOf = (told6) => told6 === null ? "" : told6.replace(/^\ufeff?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "");
+function sessionOf(told6) {
+  if (!told6.includes('"scheduledTaskId"')) return null;
   try {
-    const { scheduledTaskId: task, createdAt, lastActivityAt, completedTurns, isArchived, postTurnSummary, turnWrapUp } = JSON.parse(told5);
+    const { scheduledTaskId: task, createdAt, lastActivityAt, completedTurns, isArchived, postTurnSummary, turnWrapUp } = JSON.parse(told6);
     const at2 = moment2(createdAt);
     if (typeof task !== "string" || !at2) return null;
     return {
