@@ -446,7 +446,7 @@ def test_a_chat_with_files_says_that_it_keeps_nothing(browser, world):
     answer = answered(page, "Merk dir für alle künftigen Chats, dass ich kein Fleisch esse.")
     picture(page, computer, "1-mit-dateien")
     note(computer, answer=answer)
-    assert account.texts() == [] and "Gedächtnis" in answer and "nicht" in answer, answer
+    assert account.texts() == [] and re.search("nicht[^.]*künftige", answer) and "consens" in answer, answer
 
 
 def test_the_instructions_of_a_project_are_followed(browser, world):
