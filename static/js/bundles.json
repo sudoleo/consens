@@ -195,12 +195,16 @@
           "note": "App.sidebarOrder: local order of chat rows and blocks, applied by chat-list.js."
         },
         {
+          "file": "static/js/sidebar-glide.js",
+          "note": "App.sidebarGlide: the one motion of the list, for a project that opens or closes (chat-projects.js) and a chat that comes to the top (chat-list.js). Called at runtime."
+        },
+        {
           "file": "static/js/chat-list.js",
           "note": "App.chatList: projects first, then pinned chats, the rest under date headings. Watches #bookmarksContainer itself; before firebase.js, which fills the list and calls sync() before the first page fades in."
         },
         {
           "file": "static/js/chat-projects.js",
-          "note": "App.chatProjects: the account's projects (rows, menu, Move to project, New chat in a project). chat-list.js places its rows; before firebase.js, which hands it the first page's projects and opens its picker from the chat menu."
+          "note": "App.chatProjects: the projects of the sidebar, the account's own and the folders of connect-folders.js (rows, order, menu, Move to project, New chat in a project). chat-list.js places its rows; before firebase.js, which hands it the first page's projects and opens its picker from the chat menu."
         },
         {
           "file": "static/js/project-instructions.js",
@@ -209,6 +213,10 @@
         {
           "file": "static/js/chat-select.js",
           "note": "App.chatSelect: several chats at once (Select, Cmd/Ctrl- and Shift-click, the bar over the sidebar's foot). After chat-projects.js, whose requests and picker it uses; App.bookmarkUi from firebase.js only when called."
+        },
+        {
+          "file": "static/js/chat-settle.js",
+          "note": "App.chatSettle: the check beside a chat's \"…\" under a mouse or the keyboard's focus. After chat-list.js and chat-select.js; App.bookmarkUi from firebase.js only when called."
         },
         {
           "file": "static/js/chat-download.js",
@@ -417,7 +425,7 @@
         },
         {
           "file": "static/js/connect-folders.js",
-          "note": "App.connectFolders: the folders on the user's computers in the sidebar, each with its chats. chat-list.js places the rows, connect-chats.js keeps the folders for the next visit; asks connect.js, chat-projects.js and connect-access.js at runtime."
+          "note": "App.connectFolders: which folder on the user's computers a chat works in, and those folders as projects of the sidebar. chat-list.js asks it, chat-projects.js draws them, connect-chats.js keeps them for the next visit; asks connect.js and connect-access.js at runtime."
         },
         {
           "file": "static/js/connect-search.js",

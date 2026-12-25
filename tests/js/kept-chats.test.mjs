@@ -25,7 +25,7 @@ function boot(base, { uid = "u1", storage = {}, expected = "", hurry = 1 } = {})
     window.auth = { currentUser: { uid } };
     window.App = { authState: { known: true, get uid() { return state.uid; } }, runRegistry: { list: () => state.runs },
       chatAddress: { expected: () => expected }, bookmarkUi: { latest: state.latest, remember: state.remember },
-      chatProjects: { ordered: () => state.projects, isOpen: id => state.open.has(id), placed: () => state.placed } };
+      chatProjects: { ordered: () => state.projects, isOpen: id => state.open.has(id), usedAt: id => (id === "p1" ? 7 : 0), placed: () => state.placed } };
   } });
   contexts.push(app);
   const run = context => { state.runs = [context]; app.window.dispatchEvent(new app.window.CustomEvent("consensio:run-registry-change", { detail: { context } })); };
@@ -115,7 +115,7 @@ describe("the kept list", () => {
     chats[42].project_id = "p2";
     page.kept.saveList([...chats].reverse().concat({ id: `pc_mac_${"a".repeat(32)}`, timestamp: LATER }));
     const { projects, chats: kept } = boot(database(), { storage: page.saved() }).kept.list();
-    expect(projects.map(project => project.id)).toEqual(["p1", "p2"]);
+    expect(projects.map(project => [project.id, project.used])).toEqual([["p1", 7], ["p2", 0]]);
     expect(kept.map(item => item.id)).toEqual([...Array.from({ length: 35 }, (_, n) => `b${n}`), "b40", "b41"]);
   });
 

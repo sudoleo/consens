@@ -578,11 +578,24 @@ body.is-guest .sidebar-search-box {
 @media (hover: none) {
   .sidebar .bookmark { padding-right: 44px; }
 }
-/* Match the menu button's visibility in layout.css. Selection and focus on
-   the title itself leave its full width available. Touch reserves padding. */
+/* Match the visibility of Settle and the menu button in layout.css: the name
+   fades under them and never wraps anew. Touch reserves padding. */
+@media (hover: hover) and (pointer: fine) {
+  .sidebar .bookmark[data-settles]:is(:hover, .has-menu, [data-keys], [data-near]) {
+    --row-fade: linear-gradient(to right, #000 calc(100% - var(--row-tools) - 20px), transparent calc(100% - var(--row-tools)));
+  }
+  /* From the end of the name to the far edge of Settle. */
+  .sidebar .bookmark { --row-tools: 50px; }
+  .sidebar .bookmark[data-task]:not([data-task="queued"]) { --row-tools: 26px; }
+  @media (max-width: 1099px) {
+    .sidebar .bookmark[data-settles] > .bookmark-settle-button { right: 42px; }
+    .sidebar .bookmark[data-id] { --row-tools: 24px; }
+    .sidebar .bookmark > p { -webkit-mask-image: var(--row-fade, none); mask-image: var(--row-fade, none); }
+  }
+}
 @media (min-width: 1100px) {
   @media (hover: hover) and (pointer: fine) {
-    .sidebar .bookmark:not(.run-entry, .is-pending):is(:hover, .has-menu, :has(> .bookmark-menu-button:focus-visible)) {
+    .sidebar .bookmark:not(.run-entry, .is-pending):not([data-settles]):is(:hover, .has-menu, [data-keys], [data-near]) {
       --row-fade: linear-gradient(to right, #000 calc(100% - 46px), transparent calc(100% - 24px));
     }
     .sidebar .bookmark > p { -webkit-mask-image: var(--row-fade, none); mask-image: var(--row-fade, none); }
@@ -606,7 +619,7 @@ body.is-guest .sidebar-search-box {
 .bookmark.is-renaming > .bookmark-hit { display: none; }
 /* The words take the row's full width, so its "…" stands beside the name. */
 .sidebar .bookmark.has-hit { display: block; }
-.sidebar .bookmark.has-hit > .bookmark-menu-button { top: 17px !important; }
+.sidebar .bookmark.has-hit > .bookmark-menu-button, .sidebar .bookmark.has-hit[data-settles] > .bookmark-settle-button { top: 17px !important; }
 /* The same words in the opened chat, until the reader's next step. */
 ::highlight(chat-search) { background-color: var(--selected); color: var(--ink); }
 
@@ -4438,7 +4451,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   /* Pending and running entries keep the same row height (layout.css gives
      them block layout and their own padding). */
   .sidebar .bookmark.is-pending { display: flex; padding-top: 0; padding-bottom: 0; padding-left: 10px; }
-  .sidebar .bookmark p { flex: 1; min-width: 0; line-height: var(--line-height-tight); }
+  .sidebar .bookmark p { flex: 1; min-width: 0; line-height: var(--line-height-ui); }
   .sidebar .bookmark.has-hit { padding-block: 10px; }
   @media (hover: hover) and (pointer: fine) {
     .sidebar .bookmark:hover { background: var(--drawer-tint); }
@@ -4550,8 +4563,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
   .sidebar-new-run svg,
   .sidebar-model-entry > svg { width: 20px; height: 20px; }
-  .sidebar-new-run,
-  .sidebar .chat-project { grid-template-columns: 20px minmax(0, 1fr); }
+  .sidebar-new-run { grid-template-columns: 20px minmax(0, 1fr); }
   .sidebar-model-entry { grid-template-columns: 20px minmax(0, 1fr) auto; }
   .sidebar-new-run svg { color: var(--sidebar-label); }
   .sidebar-search-trigger svg { width: 20px; height: 20px; }
@@ -4570,18 +4582,13 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   /* Match the title and its inline rename field, including pending runs. */
-  .sidebar .bookmark,
-  .sidebar .chat-project,
-  .sidebar .chat-project-empty {
+  .sidebar :is(.bookmark, .chat-project, .chat-project-empty, .chat-projects-more) {
     font-size: var(--font-size-sm);
     padding-block: 8px;
     border-radius: var(--radius-xs);
   }
-  .sidebar .chat-project-glyph { width: 20px; height: 20px; }
   .sidebar .sidebar-group-add svg { width: 16px; height: 16px; }
-  .sidebar :is(.bookmark, .chat-project):not(.is-active, .is-current, :focus-within, .has-menu) {
-    color: var(--sidebar-label);
-  }
+  .sidebar .bookmark:not(.is-active, :focus-within, .has-menu) { color: var(--sidebar-label); }
   .sidebar :is(.bookmark.is-active, .chat-project.is-current) { background: var(--sidebar-active); }
   body.is-watch-view .sidebar .bookmark.is-active { background: transparent; color: var(--sidebar-label); }
   @media (hover: hover) and (pointer: fine) {
@@ -4636,12 +4643,27 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 }
 
 /* ---- Projects (chat-projects.js) --------------------------------------------
-   The first group of the list: a quiet word with its "+", then one row per
-   project on the head's grid (glyph column, word column), its chats below
-   it at the word column. The folder is the state, open or closed; no
-   chevron, no count, no colour. */
+   The first group of the list: a quiet word with its "+", then the projects,
+   the person's own and the folders on their computers alike. A project is a row
+   of the list like every other: its sign in the glyph column of New chat, its
+   name in ink, and its chats below in the list's grey, beginning where the name
+   does. That edge alone says what belongs together: no surface, no line, no
+   count. */
+.sidebar {
+  --row-pad: 10px; --row-glyph: 20px; --row-gap: 10px;
+  --name-edge: calc(var(--row-pad) + var(--row-glyph) + var(--row-gap));
+}
+@media (max-width: 1099px) { .sidebar { --row-gap: 12px; } }
+@media (max-width: 640px) { .sidebar { --row-pad: 12px; --row-glyph: 22px; --row-gap: 14px; } }
+
 .chat-projects-heading { display: flex; align-items: center; justify-content: space-between; padding-right: 6px; }
-.chat-projects-heading > h3 { margin: 0; font: inherit; color: inherit; }
+.chat-projects-heading > h3 { flex: 1; margin: 0; font: inherit; color: inherit; }
+.projects-toggle {
+  display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 0; border: 0;
+  background: none; color: inherit; font: inherit; line-height: inherit; text-align: left; cursor: pointer;
+}
+.projects-toggle:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-xs); }
+.projects-toggle:disabled { opacity: 1; cursor: default; }
 .sidebar-group-add {
   width: 24px; height: 24px; margin-block: -4px; padding: 0; display: grid; place-items: center;
   border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); cursor: pointer;
@@ -4650,95 +4672,137 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 .sidebar-group-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .sidebar-group-add:focus-visible { outline: var(--focus-ring); background: var(--hover); color: var(--ink); }
 
-.chat-project {
-  position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; align-items: center;
-  margin-bottom: 1px; padding: 6px 34px 6px 10px; border-radius: var(--radius-xs);
-  color: var(--ink); font-size: var(--font-size-xs); line-height: var(--line-height-ui); cursor: pointer;
+.chat-project, .chat-projects-more {
+  position: relative; display: grid; grid-template-columns: var(--row-glyph) minmax(0, 1fr); column-gap: var(--row-gap); align-items: center;
+  box-sizing: border-box; width: 100%; margin: 0 0 1px; padding: 6px 8px 6px var(--row-pad); border: 0; border-radius: var(--radius-xs);
+  background: transparent; color: var(--ink); font: inherit; font-size: var(--font-size-xs); line-height: var(--line-height-ui); text-align: left; cursor: pointer;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   transition: background-color var(--dur-press) var(--ease-standard);
 }
-.chat-project-glyph {
-  width: 16px; height: 16px; justify-self: center; fill: none; stroke: currentColor;
-  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-3); pointer-events: none;
+.chat-project.is-away { color: var(--ink-3); }
+.chat-project.is-away > .folder-art img { opacity: .5; }
+/* A line that only says there is more, or that a project is empty. */
+.sidebar :is(.chat-projects-more, .chat-project-empty) { color: var(--ink-3); }
+.chat-project[data-sign], .chat-projects-more[data-sign] { padding-right: 34px; }
+
+/* A folder and the logo of a project take the same place; a logo is as large as the folder is drawn. */
+.chat-project > .folder-art { width: var(--row-glyph); height: var(--row-glyph); transition: opacity var(--dur-press) var(--ease-standard); }
+.chat-project > .folder-art img { width: 16px; height: 16px; border-radius: 4px; }
+.chat-project-glyph, .chat-projects-more > svg {
+  width: 100%; height: 100%; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-3); pointer-events: none;
 }
+.chat-projects-more > svg { width: var(--row-glyph); height: var(--row-glyph); stroke-width: 2.4; }
 .chat-project[hidden] { display: none; }
+/* The whole list takes over from its placeholder at once; only a chat that was just begun stands beside it. */
+#bookmarksContainer > .bookmarks-skeleton:not([aria-hidden]) ~ :not([data-sent-at]) { display: none; }
 .chat-project:not(.is-open) .when-open,
 .chat-project.is-open .when-closed { display: none; }
+
 .chat-project-toggle {
-  min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit;
-  font: inherit; text-align: left; cursor: pointer;
+  display: flex; align-items: baseline; gap: 7px; min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; line-height: inherit; text-align: left; cursor: pointer;
 }
-/* The whole row is the target; its "…" lies above it. */
+/* The whole row is the target; its "+" and "…" lie above it. */
 .chat-project-toggle::after { content: ""; position: absolute; inset: 0; }
 .chat-project-toggle:focus-visible { outline: none; }
 .chat-project:has(> .chat-project-toggle:focus-visible) { outline: var(--focus-ring); outline-offset: -2px; }
 .chat-project-toggle[aria-disabled="true"] { cursor: default; }
-.chat-project-name { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-project-name, .chat-project-hint { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* What tells two of the same name apart gives way last. */
+.chat-project-name { flex: 0 1 auto; }
+.chat-project-hint { flex: 0 1 auto; max-width: 60%; color: var(--ink-3); }
+.chat-project-hint + .chevron { margin-left: 0; }
+
+/* The arrow turns for as long as the rows glide (sidebar-glide.js). */
+.chat-project > .chevron, .projects-toggle > .chevron {
+  --chevron-size: 12px; flex: none; color: var(--ink-3); pointer-events: none;
+  transition: transform var(--dur-layer) var(--ease-glide), opacity var(--dur-press) var(--ease-standard);
+}
+.chat-project:not(.is-open) > .chevron, .projects-toggle[aria-expanded="false"] > .chevron { --chevron-turn: -90deg; }
+
 .chat-project.is-renaming { cursor: text; }
-.chat-project.is-renaming .chat-project-toggle { display: none; }
+.chat-project.is-renaming :is(.chat-project-toggle, .chat-project-new, .chevron) { display: none; }
 .chat-project.is-loading { opacity: .58; pointer-events: none; }
-.chat-project:focus-within .bookmark-menu-button,
-.chat-project.has-menu .bookmark-menu-button { opacity: 1; }
-/* A press only under a mouse, as a chat's row (layout.css says why). */
 .chat-project.is-current { background: var(--selected); }
-@media (hover: hover) and (pointer: fine) {
-  .chat-project:not(.is-renaming):active { background: var(--selected); }
-}
 .chat-project.has-menu { background: var(--raise); }
-/* A folder on the user's computer (connect-folders.js): in place of the "…"
-   a new chat in it; its name is the folder's and changed there. */
-.connect-folder-new {
-  position: absolute; top: 50%; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; margin: -14px 0 0; padding: 0;
-  border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink-3); cursor: pointer; opacity: 0;
-  transition: opacity var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard);
+/* A new chat in the project, where a chat has its check (layout.css). */
+.chat-project-new {
+  position: absolute; top: 50%; right: 34px; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px 0 0; padding: 0;
+  border: 0; border-radius: var(--radius-xs); background: none; color: var(--sidebar-text-muted); cursor: pointer; opacity: 0;
+  transition: opacity var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
 }
-.connect-folder-new svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.connect-folder:focus-within > .connect-folder-new { opacity: 1; }
-.connect-folder-new:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-@media (hover: none) { .connect-folder-new { opacity: 1; } }
+.chat-project-new svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.chat-project-new:focus-visible { outline: var(--focus-ring); }
 
-.sidebar .bookmark.in-project { padding-left: 40px; }
-/* A closed project's chats; a search shows them by itself (chat-list.js). */
-.sidebar .bookmark.is-folded { display: none !important; }
-.chat-project-empty {
-  display: block; width: 100%; margin: 0 0 1px; padding: 6px 8px 6px 40px; border: 0; border-radius: var(--radius-xs);
-  background: transparent; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs);
-  line-height: var(--line-height-ui); text-align: left; cursor: pointer;
-}
-.chat-project-empty:focus-visible { outline: var(--focus-ring); outline-offset: -2px; color: var(--ink); }
-
+/* Under a mouse and with the keys the arrow takes the sign's place: the name
+   keeps its full width at rest and nothing beside it moves. */
 @media (hover: hover) and (pointer: fine) {
+  .chat-project > .chevron { grid-area: 1 / 1; justify-self: center; opacity: 0; }
+  .chat-project > .folder-art { grid-area: 1 / 1; }
+  .chat-project > :is(.chat-project-toggle, .bookmark-rename-input) { grid-area: 1 / 2; }
+  .projects-toggle[aria-expanded="true"] > .chevron { opacity: 0; }
+  .chat-project:not(.is-renaming):is(:hover, [data-keys], .has-menu) > :is(.chevron, .chat-project-new, .bookmark-menu-button) { opacity: 1; }
+  .chat-project:not(.is-renaming):is(:hover, [data-keys], .has-menu) > .folder-art { opacity: 0; }
+  .chat-project:is(:hover, [data-keys], .has-menu) > .chat-project-toggle {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--row-tools, 50px) - 20px), transparent calc(100% - var(--row-tools, 50px)));
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--row-tools, 50px) - 20px), transparent calc(100% - var(--row-tools, 50px)));
+  }
+  .chat-project[data-sign] { --row-tools: 24px; }
+  :is(.chat-projects-heading:hover, .projects-toggle:focus-visible) .chevron { opacity: 1; }
+  .chat-project-new:hover { color: var(--ink); }
   .sidebar-group-add:hover { background: var(--hover); color: var(--ink); }
-  .chat-project:hover { background: var(--hover); }
-  .chat-project:hover :is(.bookmark-menu-button, .connect-folder-new) { opacity: 1; }
-  .connect-folder-new:hover { background: var(--hover); color: var(--ink); }
-  .chat-project-empty:hover { background: var(--hover); color: var(--ink); }
+  .chat-project:hover:not(.is-current) { background: var(--hover); }
+  /* A press only under a mouse, as a chat's row (layout.css says why). */
+  .chat-project:not(.is-renaming):active { background: var(--selected); }
+  .sidebar :is(.chat-project-empty, .chat-projects-more):hover { background: var(--hover); color: var(--ink); }
 }
+/* A finger has nothing to point with: the arrow stands behind the name, and an
+   open project has its "+". The menu comes with a long press (chat-list.js). */
+@media (hover: none) {
+  .chat-project { grid-template-columns: var(--row-glyph) minmax(0, max-content) minmax(0, 1fr); padding-right: 14px; }
+  .chat-project > .chevron { margin-left: calc(7px - var(--row-gap)); opacity: .8; }
+  .chat-project.is-open { padding-right: 48px; }
+  .chat-project[data-sign] { padding-right: 40px; }
+  .chat-project.is-open[data-sign] { padding-right: 74px; }
+  .chat-project-new { right: 0; width: 44px; height: 44px; margin-top: -22px; }
+  .chat-project.is-open > .chat-project-new { opacity: 1; color: var(--ink-3); }
+  .chat-project:not(.is-open) > .chat-project-new { display: none; }
+  .chat-project .bookmark-menu-button:not(:focus-visible) { opacity: 0; pointer-events: none; }
+}
+
+.sidebar .bookmark.in-project { padding-left: var(--name-edge); }
+/* A closed project's chats; a search shows them by itself (chat-list.js). */
+.sidebar .bookmark.is-folded:not(.is-folding) { display: none !important; }
+/* Those just closed, until the rows below have covered them (sidebar-glide.js). */
+.sidebar .is-folding { position: absolute !important; min-height: 0 !important; margin: 0 !important; pointer-events: none; }
+.sidebar .chat-project.is-folding[hidden] { display: grid; }
+.chat-project-empty {
+  display: block; box-sizing: border-box; width: 100%; margin: 0 0 1px; padding: 6px 8px 6px var(--name-edge); border: 0; border-radius: var(--radius-xs);
+  background: transparent; font: inherit; font-size: var(--font-size-xs); line-height: var(--line-height-ui); text-align: left; cursor: pointer;
+}
+:is(.chat-project-empty, .chat-projects-more):focus-visible { outline: var(--focus-ring); outline-offset: -2px; color: var(--ink); }
+
 @media (max-width: 1099px) {
   /* Inside a project only its row carries the drawer's selection tint. */
   body.is-hero.project-armed:not(.is-watch-view) .sidebar-new-run { background: transparent; }
   .chat-projects-heading { padding-right: 2px; }
   .chat-projects-add { width: 40px; height: 36px; margin-block: -10px; border-radius: var(--radius-xs); }
   .chat-projects-add svg { width: 16px; height: 16px; }
-  .chat-project {
-    grid-template-columns: 20px minmax(0, 1fr); column-gap: 12px; min-height: 40px; margin: 0;
-    padding: 0 44px 0 10px; border-radius: var(--radius-sm); font-size: var(--font-size-sm);
+  .sidebar :is(.chat-project, .chat-projects-more, .chat-project-empty) {
+    min-height: 40px; margin: 0; padding-block: 0; border-radius: var(--radius-sm); font-size: var(--font-size-sm);
   }
-  .chat-project-glyph { width: 18px; height: 18px; }
-  .connect-folder-new { right: 0; width: 44px; height: 44px; margin-top: -22px; opacity: 1; }
-  .connect-folder-new svg { width: 17px; height: 17px; }
-  .sidebar .bookmark.in-project { padding-left: 42px; }
-  .chat-project-empty {
-    min-height: 40px; margin: 0; padding: 0 10px 0 42px; border-radius: var(--radius-sm); font-size: var(--font-size-sm);
-  }
+  /* The step of grey that tells a project's chats from its name; the desktop's list has it on every chat. */
+  .sidebar .bookmark.in-project:not(.is-active, [data-task="done"], [data-task="failed"], [data-task="asking"]) { color: color-mix(in srgb, var(--ink) 36%, var(--ink-3)); }
   .chat-project.is-current { background: var(--drawer-tint-strong); }
-  @media (hover: hover) and (pointer: fine) {
-    .chat-project:not(.is-renaming):active { background: var(--drawer-tint-strong); }
-  }
   .chat-project.has-menu { background: var(--drawer-tint); }
   @media (hover: hover) and (pointer: fine) {
-    .chat-project:hover,
-    .chat-project-empty:hover { background: var(--drawer-tint); }
+    /* The "…" is wider here and always there. */
+    .chat-project { padding-right: 44px; --row-tools: 24px; }
+    .chat-project-new { right: 42px; }
+    .chat-project:not(.is-renaming):active { background: var(--drawer-tint-strong); }
+    .chat-project:hover:not(.is-current),
+    .sidebar :is(.chat-project-empty, .chat-projects-more):hover { background: var(--drawer-tint); }
   }
 }
 
@@ -5027,16 +5091,12 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   .sidebar .bookmark.has-hit { padding-block: 0 12px; }
   .sidebar .bookmark.has-hit > p { padding-block: 12px 2px; }
   .sidebar .bookmark.has-hit > .bookmark-menu-button { top: 22px !important; }
-  .sidebar .bookmark.in-project { padding-left: 48px; }
+  .sidebar .bookmark.in-project { padding-left: var(--name-edge); }
   .sidebar :is(.bookmark, .chat-project) .bookmark-menu-button {
     right: 0 !important; width: 44px; min-width: 44px; height: 44px; border-radius: var(--radius-sm);
   }
-  .chat-project { grid-template-columns: 22px minmax(0, 1fr); column-gap: 14px; min-height: 48px; padding: 0 44px 0 12px; font-size: var(--font-size-base); }
-  .sidebar .chat-project:not(:has(.bookmark-menu-button:focus-visible)) { padding-right: 12px; }
-  .sidebar .chat-project .bookmark-menu-button:not(:focus-visible) { opacity: 0; pointer-events: none; }
-  .sidebar .chat-project .bookmark-menu-button:focus-visible { opacity: 1; }
-  .chat-project-glyph { width: 20px; height: 20px; }
-  .chat-project-empty { min-height: 44px; padding-left: 48px; font-size: var(--font-size-sm); }
+  .sidebar :is(.chat-project, .chat-projects-more, .chat-project-empty) { min-height: 48px; font-size: var(--font-size-base); }
+  .chat-project > .folder-art img { width: 18px; height: 18px; border-radius: 4.5px; }
 
   /* Keep a touch target even if automatic pagination is unavailable. */
   .sidebar #bookmarksLoadMore {
@@ -5151,19 +5211,6 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     user-select: none;
   }
 }
-
-/* Collections belong with Watches. A computer's working folder only
-   appears with the corresponding chats in the dated history. */
-.chat-projects-heading > h3 { flex: 1; }
-.projects-toggle {
-  border: 0; margin: 0; padding: 0; width: 100%; min-height: 30px;
-  background: transparent; color: var(--ink); font: inherit; cursor: pointer;
-}
-.projects-toggle .chat-project-glyph { margin-right: 3px; }
-.projects-toggle .when-open { display: none; }
-.projects-toggle:disabled { cursor: default; }
-.sidebar .chat-project[data-project-id] { grid-template-columns: 18px minmax(0, 1fr); column-gap: 12px; }
-.sidebar .chat-project[data-project-id] > .chat-project-glyph { width: 14px; height: 14px; }
 
 .sidebar [data-moving] { opacity: .35; }
 .sidebar-drag-ghost, .sidebar-drop-line {

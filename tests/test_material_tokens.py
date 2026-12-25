@@ -519,7 +519,7 @@ def test_sidebar_head_stands_on_one_grid():
     assert "--ground: inherit" in rule_body(desktop, ".sidebar")
     assert "--sidebar-bg: var(--ground)" in rule_body(desktop, ".sidebar")
     assert "background" not in rule_body(desktop, ".sidebar-new-run")
-    titles = rule_body(desktop, ".sidebar .bookmark, .sidebar .chat-project, .sidebar .chat-project-empty")
+    titles = rule_body(desktop, ".sidebar :is(.bookmark, .chat-project, .chat-project-empty, .chat-projects-more)")
     assert "font-size: var(--font-size-sm)" in titles
     assert "font-weight: var(--font-weight-medium)" in rule_body(desktop, ".chat-list-heading")
     glyphs = ".sidebar-new-run svg, .sidebar-model-entry > svg"

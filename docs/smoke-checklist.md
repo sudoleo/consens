@@ -117,6 +117,11 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Namen, ein Klick öffnet ihn dort, das Wort ist getönt. Ein Chat von vor
       der Textsuche wird erst gefunden, nachdem er einmal geöffnet war. Ein
       gelöschter Chat ist auch über seinen Text nicht mehr zu finden.
+- [ ] Mehrere Chats nacheinander am Rechner erledigen (echtes Firestore): auf
+      einen Chat zeigen, den Haken links neben „…“ klicken, die Maus liegen
+      lassen und weiterklicken → jeder Klick nach dem Zufahren erledigt den
+      nächsten, eine einzige Meldung zählt mit, ihr Undo bringt alle zurück;
+      nach Reload stimmt die Liste.
 - [ ] Erledigt/Archiv (2026-12-10, echtes Firestore): einen angehefteten
       Chat über ··· → Settle ablegen → er verschwindet sofort, die Meldung sagt,
       dass er unter „Archived chats“ im Kontomenü liegt, mit Undo; nach Reload
@@ -243,9 +248,11 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Automatisiert: `test_agent_github.py`, `agent-github.test.mjs`.
 - [ ] Nachsteuern wie in Claude Code (2026-11-15, jedes Konto, echter
       Lauf): Während der Agent sucht, Text tippen und Enter: das Feld leert
-      sich, über dem Feld „Read before the next step · Send now“; vor dem
-      nächsten Schritt verschwindet die Zeile, die Nachricht steht als Blase
-      rechts unter der Laufzeile, der Agent geht darauf ein, und es kommt
+      sich, die Nachricht steigt in einer ruhigen Bewegung an ihren Platz
+      rechts über der Laufzeile, darunter „Read before the next step · Send
+      now“; mit der Maus darauf stehen dort „Edit · Remove“, am Handy öffnet
+      ein Tipp ihr Menü. Vor dem nächsten Schritt gehen die Worte weich weg,
+      ohne dass etwas springt, der Agent geht darauf ein, und es kommt
       eine Antwort, kein zweiter Turn. Während er die Antwort schreibt:
       Nachricht, dann „Send now“ (oder Strg/⌘+Enter): der Text verschwindet,
       der Agent macht mit der Nachricht weiter. Mit Arbeitsplatz: „Send now“
@@ -2134,6 +2141,11 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Nach einer fertigen Antwort öffnet „Models“ den Picker normal — es gibt
       keine Entscheidung mehr, die ihn sperren könnte.
 - [ ] Bookmarks laden/aufklappen, Chat-Suche filtert.
+- [ ] Unter „Projekte“ stehen eigene Projekte und die Ordner des verbundenen Rechners als eine Liste:
+      alle Zeilen gleich hoch und einzeilig, Chattitel genau unter dem Projektnamen, kein Kasten. Beim
+      Drüberfahren tauscht das Logo mit dem Pfeil, „+“ und „…“ stehen an der Kante der Chatzeilen, nichts
+      rückt. „Projekt ausblenden“ an einem Ordner legt seine Chats unter ihr Datum, Rückgängig holt ihn
+      zurück, ein neuer Chat dort auch. Am Handy: Pfeil hinter dem Namen, „+“ nur am offenen Projekt.
 - [ ] Ein abgewiesener Bookmark-Save (Count-/Speicher-/Rate-Limit) zeigt genau
       eine verständliche Meldung, auch wenn sechs Modell-Merges parallel
       denselben Fehler erhalten; es entsteht keine Popup-Kaskade.

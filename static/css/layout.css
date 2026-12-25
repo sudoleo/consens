@@ -1162,6 +1162,7 @@ body.is-watch-view .temporary-chat-button,
 #usageDisplay br { display: none; }
 
 #bookmarksContainer {
+  position: relative;
   margin-top: 2px;
 }
 .bookmarks-load-error {
@@ -1367,6 +1368,24 @@ body.is-watch-view .temporary-chat-button,
   }
 }
 .bookmark-menu-button:focus-visible { outline: var(--focus-ring); }
+/* Settle, beside the "…" and drawn like it (chat-settle.js). Where nothing
+   can point at a row it is not there at all. */
+.bookmark-settle-button { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .sidebar .bookmark[data-settles] > .bookmark-settle-button {
+    position: absolute; top: 50%; right: 34px; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px 0 0; padding: 0;
+    border: 0; border-radius: var(--radius-xs); background: none; color: var(--sidebar-text-muted); cursor: pointer; opacity: 0; pointer-events: none;
+    transition: opacity var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
+  }
+  .bookmark-settle-button > svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .sidebar .bookmark[data-settles]:is(:hover, .has-menu, [data-keys], [data-near]) > .bookmark-settle-button { opacity: 1; pointer-events: auto; }
+  .sidebar .bookmark:is([data-keys], [data-near]) > .bookmark-menu-button:not(:focus-visible) { opacity: 1; pointer-events: auto; }
+  .sidebar .bookmark[data-settles] > .bookmark-settle-button:is(:hover, :focus-visible) { color: var(--ink); }
+  .bookmark-settle-button:focus-visible { outline: var(--focus-ring); }
+  .sidebar .is-selecting .bookmark-settle-button { visibility: hidden; }
+  /* What began under the resting pointer is not done. */
+  .sidebar .bookmark:is(.run-entry, .is-pending, .is-renaming, [data-task="running"], [data-task="queued"], [data-task="asking"]) > .bookmark-settle-button { display: none; }
+}
 /* The row whose menu is open keeps its tint. */
 .sidebar .bookmark.has-menu { background: var(--raise); }
 /* Renaming: the title becomes a field of the same size. */

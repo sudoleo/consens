@@ -1,6 +1,7 @@
-// The order is local to this account and browser. A block moves as a unit;
-// a chat can move inside its block, never into another workspace or day. Let go
-// on a project, a chat moves into it (chat-projects.js, with Undo).
+// The order is local to this account and browser. A project moves with its
+// chats; a chat can move inside its project or day, never into another folder of
+// a computer. Let go on a project of the person's own, it moves into that
+// (chat-projects.js, with Undo).
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -34,9 +35,23 @@
     lists.set(key, items.map(idOf));
   }
 
-  function blocks(scope, units) {
-    // As it is shown: a folder's chats stand together, whatever was written between them.
-    lists.set(scope, units.flatMap(unit => unit.ids));
+  // A chat with a new message is a new arrival; the others keep their order.
+  function release(id) {
+    let changed = false;
+    for (const [key, ids] of saved) {
+      if (key === "pinned" || !ids.includes(id)) continue;
+      saved.set(key, ids.filter(known => known !== id));
+      changed = true;
+    }
+    if (changed) keep();
+  }
+  function keep() {
+    try { localStorage.setItem(storage(), JSON.stringify([...saved].slice(-100))); } catch { /* tab only */ }
+  }
+
+  // `all`: also what the list keeps out of sight (chat-projects.js shown).
+  function blocks(scope, units, all = units.flatMap(unit => unit.ids)) {
+    lists.set(scope, all);
     if (units.length < 2) return;
     units.forEach((unit, index) => targets.set(unit.node, { scope, units, index }));
   }
@@ -53,7 +68,7 @@
     next.splice(at + (to > index ? units[to].ids.length : 0), 0, ...taken);
     saved.delete(scope);
     saved.set(scope, next);
-    try { localStorage.setItem(storage(), JSON.stringify([...saved].slice(-100))); } catch { /* tab only */ }
+    keep();
     const before = App.motion?.reduced?.() ? [] : units.map(item => [item.node, item.node.getBoundingClientRect().top]);
     App.chatList.sync();
     for (const [element, top] of before) {
@@ -85,7 +100,7 @@
   function handle(event) {
     const item = event.target.closest?.("#bookmarksContainer > :is(.bookmark, .chat-project)");
     if (!item || !(targets?.has(item) || (event.type === "pointerdown" && chatOf(item) && document.querySelector(ROOM))) || item.closest(".is-selecting, .is-renaming, .is-pending, .is-deleting, .is-draft, .is-loading")
-        || event.target.closest(".bookmark-menu-button, .connect-folder-new, input, a") || document.getElementById("chatSearch")?.value.trim()) return null;
+        || event.target.closest(".bookmark-menu-button, .bookmark-settle-button, .chat-project-new, input, a") || document.getElementById("chatSearch")?.value.trim()) return null;
     return item;
   }
 
@@ -224,5 +239,5 @@
   }, true);
   document.addEventListener("pointercancel", stop, true);
   window.addEventListener("blur", stop);
-  App.sidebarOrder = Object.freeze({ begin, sort, blocks, register });
+  App.sidebarOrder = Object.freeze({ begin, sort, release, blocks, register });
 })();

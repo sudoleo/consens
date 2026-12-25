@@ -495,7 +495,6 @@
   "Changes in {file}": "Änderungen in {file}",
   "1 file changed": "1 Datei geändert",
   "{count} files changed": "{count} Dateien geändert",
-  "Show all {count} chats": "Alle {count} Chats anzeigen",
   "This works once the running answer is finished.": "Das geht, sobald die laufende Antwort fertig ist.",
   "Show all {count} files": "Alle {count} Dateien anzeigen",
   "One more file was changed.": "Eine weitere Datei wurde geändert.",
