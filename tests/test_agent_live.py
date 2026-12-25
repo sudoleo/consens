@@ -277,7 +277,7 @@ def test_byte_totals_stay_exact_through_drops_and_evictions():
         assert buffers._total == sum(r.bytes + r.base_bytes for r in indexed) >= 0
         # Counted as they change, the kept text and sticky frames are what they hold.
         for kept in indexed:
-            assert kept.base_bytes == len("".join(kept.base_parts).encode("utf-8", "replace")) + sum(
+            assert kept.base_bytes == sum(live_module._piece_bytes(part) for part in kept.base_parts) + sum(
                 len(item.encode("utf-8")) + live_module.FRAME_OVERHEAD_BYTES for _, item in kept.sticky.values())
         assert buffers._total <= 20000 or len(indexed) == 1
 
@@ -300,3 +300,20 @@ def test_acquire_reports_ownership_and_discard_removes_a_buffer():
     buffers.discard(fresh)
     assert buffers.read("u", "c", "other")["known"] is False and fresh.evicted
     assert buffers.stats()["runs"] == 1
+
+
+def test_dropped_text_in_tiny_pieces_counts_with_its_real_size():
+    """A stream of single letters: what is behind the window fills memory
+    with string headers, not with text, until a reader has it joined."""
+    import sys
+    buffers = AgentLiveBuffers(max_events=10)
+    run = buffers.open("u", "c", "r")
+    for index in range(5000):
+        # A letter outside Latin-1, as Python shares the 256 inside it.
+        buffers.record(run, "delta", {"text": chr(0x400 + index % 60) + " "})
+    held = sum(sys.getsizeof(part) for part in run.base_parts) + sys.getsizeof(run.base_parts)
+    assert held <= run.base_bytes + 8 * len(run.base_parts) and run.base_bytes >= 0.8 * held
+    assert buffers.stats()["bytes"] == run.bytes + run.base_bytes
+    text = buffers.read("u", "c", "r")["reset"]["text"]
+    assert len(text) == 2 * 4990 and run.base_bytes < 3 * len(text)
+    assert buffers.stats()["bytes"] == run.bytes + run.base_bytes
