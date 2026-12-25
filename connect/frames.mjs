@@ -83,7 +83,7 @@ export function modelName(id) {
   const [family, ...parts] = String(id || "").replace(/\[1m\]$/i, "").slice(0, 60).split("-");
   const words = parts.filter((part) => !/^\d{6,}$/.test(part));
   if (!family) return "";
-  if (family !== "claude") return [`${family.toUpperCase()}${/^\d/.test(words[0] || "") ? `-${words.shift()}` : ""}`, ...words.map(capital)].join(" ");
+  if (family !== "claude") return [`${family.length > 3 ? capital(family) : family.toUpperCase()}${/^\d/.test(words[0] || "") ? `-${words.shift()}` : ""}`, ...words.map(capital)].join(" ");
   const version = words.filter((part) => /^\d+$/.test(part)).join(".");
   return ["Claude", ...words.filter((part) => !/^\d+$/.test(part)).map(capital), ...(version ? [version] : [])].join(" ");
 }

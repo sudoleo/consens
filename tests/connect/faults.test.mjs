@@ -91,7 +91,7 @@ test("another model than the chosen one never answers unsaid", posix, async (t) 
   const codex = await open(t, "codex").ask("recorded rerouted");
   assert.deepEqual(codex.of("rerouted").map(({ from, to }) => [from, to]), [["gpt-6-luna", "gpt-6-astra"]]);
   assert.equal(codex.end.model, "gpt-6-astra");
-  assert.deepEqual(["claude-opus-5-5", "claude-haiku-5-5-20260101", "gpt-6-astra", "gpt-5.5", "opus[1m]", ""].map(modelName), ["Claude Opus 5.5", "Claude Haiku 5.5", "GPT-6 Astra", "GPT-5.5", "OPUS", ""]);
+  assert.deepEqual(["claude-opus-5-5", "claude-haiku-5-5-20260101", "gpt-6-astra", "gpt-5.5", "opus[1m]", ""].map(modelName), ["Claude Opus 5.5", "Claude Haiku 5.5", "GPT-6 Astra", "GPT-5.5", "Opus", ""]);
 });
 
 test("a chat that could not be shortened does not look as if it still was", posix, async (t) => {
