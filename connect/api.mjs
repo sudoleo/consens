@@ -12,6 +12,7 @@ import { branchOf, folderIcon, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { isKept } from "./kept.mjs";
 import { noSpace } from "./paths.mjs";
+import { namedFile } from "./named.mjs";
 import { Objections } from "./objections.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { plainText, sumOf } from "./proof.mjs";
@@ -104,6 +105,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/git/lines`, this.standingLines],
       ["POST", `/agent/chats/${chat}/git/pull`, this.pull],
       ["POST", `/agent/chats/${chat}/find`, this.findFiles],
+      ["POST", `/agent/chats/${chat}/file`, this.namedFile],
       ["GET", `/agent/chats/${chat}/projects`, this.shownProjects],
       ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/open`, this.openProject],
       ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/close`, this.closeProject],
@@ -813,6 +815,21 @@ export class Api {
     if (typeof words !== "string") return refuse(422, "invalid_request");
     const place = this.runs.placeOf(id);
     return json(200, place ? await this.lookup.find(place, words) : { files: [], more: false });
+  }
+
+  /** The text of a file an answer names. It may be one no answer ever read, so an approved browser has to ask. */
+  async namedFile(asked, id) {
+    const { json: { path: said } } = asked;
+    if (typeof said !== "string" || !said || said.length > 2000) return refuse(422, "invalid_request");
+    this.access.admit(asked, { always: true });
+    const place = this.runs.placeOf(id);
+    if (!place) return refuse(404, "folder_gone", "This folder cannot be used any more.");
+    try {
+      return json(200, await namedFile(place, said, (words) => this.lookup.find(place, words)));
+    } catch (error) {
+      if (!["file_gone", "file_unclear", "file_unreadable"].includes(error.code)) throw error;
+      return refuse(error.code === "file_gone" ? 404 : 409, error.code, "This file cannot be shown.");
+    }
   }
 
   /** The same before a chat has its first message. Nobody was ever let into this folder for it yet, so an approved browser has to ask. */

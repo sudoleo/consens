@@ -482,6 +482,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   [Die Leiste am Chat](#die-leiste-am-chat)
 - `POST /agent/chats/{chat}/git`, `…/git/lines`, `…/git/pull`:
   [Stand des Projekts](#stand-des-projekts)
+- `POST /agent/chats/{chat}/file {path}`: [Dateien in der Antwort](#dateien-in-der-antwort)
 - `GET /agent/chats/{chat}/projects`, `POST …/projects/{id}/open|close|again|stop`:
   [Laufende Projekte](#laufende-projekte)
 - `POST /agent/chats/{chat}/find`, `POST /access/folders/{folder}/find`:
@@ -1006,8 +1007,8 @@ Nachricht, sie liegen zu lassen.
   wie viele Antworten eine der gezeigten Dateien änderten, wie viele davon geprüft sind, und die
   [Marken](#durch-das-zweite-eigene-abo) mit Datei und Zeile. Ein Einwand gilt als offen, solange
   die Zeile, die er meint, noch so in der Datei steht. Er steht auch im Unterschied unter dieser Zeile.
-- **Fähigkeit.** `hello` trägt `git: 1`. Einem älteren Programm fehlt es; dann steht in der
-  Leiste nur der Name des Branches.
+- **Fähigkeit.** `hello` trägt `git: 1`, auch für die [Dateien in der Antwort](#dateien-in-der-antwort).
+  Einem älteren Programm fehlt es; dann steht in der Leiste nur der Name des Branches.
 
 Tests: `tests/connect/repository.test.mjs`, `tests/connect/objections.test.mjs`,
 `tests/js/connect-git.test.mjs`, `tests/e2e/test_connect_git_real.py`.
@@ -2544,6 +2545,25 @@ await job.ready                             // bevor jemand dort schreiben darf
 turn.changes = await changes.finish(job, edited)    // `edited`: Dateien, die die KI bearbeitet hat; null, wenn alles beim Alten blieb oder es zu lange dauert
 changes.drop(job)                           // stattdessen, wenn niemand mehr warten kann
 ```
+
+### Dateien in der Antwort
+
+Nennt eine Antwort eine Datei des Projekts, öffnet ein Klick sie neben dem Chat an der genannten
+Zeile (`static/js/named-files.js`, `file-viewer.js` mit `line`). Gemeint sind Links auf einen Pfad
+(so schreiben es die Anbieterprogramme für ein Fenster am selben Rechner) und Code wie
+`src/preis.js:12`: mit Ordner davor oder Zeile dahinter, sonst bleibt es Code.
+
+Auch ⌘K findet die Dateien des Projekts beim Namen (Gruppe „Dateien“, dieselbe Suche wie
+[`@`](#dateien-mit-)) und öffnet sie neben dem Chat.
+
+`POST /agent/chats/{chat}/file {path}` → `{path, line, text}` (`connect/named.mjs`), immer mit
+[Unterschrift](#unterschrift). Nur gewöhnliche Dateien im Ordner des Chats bis 512 KB, keine
+Verknüpfungen, nichts aus `.git`, keine Dateien mit Schlüsseln. Steht unter dem Pfad nichts, sucht
+das Programm die eine Datei, die so endet. 404 `file_gone`, 409 `file_unclear` (mehrere),
+409 `file_unreadable`.
+
+Tests: `tests/connect/named.test.mjs`, `tests/js/named-files.test.mjs`,
+`tests/e2e/test_connect_git_real.py`.
 
 ### Zurücknehmen
 

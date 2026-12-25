@@ -731,5 +731,9 @@
   "Not checked by a reviewer": "Von keinem Prüfer gelesen",
   "A reviewer objects to this. Check it and fix it if it is right.": "Ein Prüfer hat hier einen Einwand. Prüfe ihn und behebe das Problem, wenn er stimmt.",
   "Reviewers object to these places. Check each one and fix those that are right.": "Prüfer haben an diesen Stellen Einwände. Prüfe jeden und behebe die, die stimmen.",
-  "In {folder}:": "In {folder}:"
+  "In {folder}:": "In {folder}:",
+  "This file is not in the project.": "Diese Datei gibt es im Projekt nicht.",
+  "There are several files with this name in the project.": "Im Projekt gibt es mehrere Dateien mit diesem Namen.",
+  "This file can’t be shown here.": "Diese Datei lässt sich hier nicht anzeigen.",
+  "Files open here once this browser is allowed on the computer.": "Dateien öffnen sich hier, sobald dieser Browser am Computer erlaubt ist."
 }

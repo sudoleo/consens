@@ -136,9 +136,9 @@
     places.set(view.chat, { of, here: found?.here === true, branch: typeof found?.branch === "string" ? found.branch.slice(0, 200) : "" });
     if (now?.chat === view.chat) draw();
   }
-  // Only a project of the person's stands anywhere in Git; its rows are connect-git.js.
+  // Only a project of the person's stands anywhere in Git; its rows are connect-git.js. The files an answer names (named-files.js) come with it.
   function askGit(fresh) {
-    if (now && folderOf(now.chat) && App.connect.devices().some(device => device.id === now.device && device.git))
+    if (now && App.connect.devices().some(device => device.id === now.device && device.git))
       App.later.load("connect-git", { quiet: true }).then(there => { if (there && now) App.connectGit.follow(now, { fresh }); });
   }
   function folderOf(chat) {
@@ -608,5 +608,5 @@
     for (const name of ["pointerup", "pointercancel"]) lower.addEventListener(name, over);
   }
 
-  App.connectPanel = Object.freeze({ follow, take, back, enter, rest, wake, stepBack, refresh: () => { if (now) draw(); }, isOpen: () => opened && Boolean(now) });
+  App.connectPanel = Object.freeze({ follow, take, back, enter, rest, wake, stepBack, refresh: () => { if (now) draw(); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now) });
 })();

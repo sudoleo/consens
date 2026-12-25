@@ -29,11 +29,13 @@ PRICE = """export function price(net, country) {
 VAT = "Rechne die Mehrwertsteuer in den Preis ein."
 COMMIT = "Committe die offenen Änderungen, pushe den Branch und öffne einen Pull Request nach main."
 FIX = "Ein Prüfer hat hier einen Einwand."
+TESTS = "Lass die Tests laufen."
 CHECKS = "Im Pull Request #12 sind Checks fehlgeschlagen: test, lint."
 SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
     {"ask": VAT, "answer": "Der Preis enthält jetzt die Mehrwertsteuer.", "marks": [], "mends": [],
      "files": {"src/price.js": PRICE, "test/price.test.js": "import { price } from '../src/price.js';\nconsole.assert(price(100, 'de') === 119);\n"},
      "work": [{"changed": "src/price.js", "code": 'const vat = country === "de" ? 0.19 : 0;', "kind": "doubtful", "note": "Für alle anderen Länder ist die Steuer 0. In Österreich sind es 20 Prozent."}]},
+    {"ask": TESTS, "answer": "Alle Tests sind grün, auch `src/price.js:2` und [der Test](test/price.test.js:1). Mit `npm test` startest du sie selbst.", "marks": [], "mends": [], "steps": [{"command": "npm test", "prints": "✔ price.test.js (38 ms)\n✔ cart.test.js (112 ms)\n", "output": "✔ 214 Tests\n"}]},
     {"ask": FIX, "answer": "Der Einwand stimmt. Österreich rechnet jetzt mit 20 Prozent.", "marks": [], "mends": [],
      "files": {"src/price.js": PRICE.replace('country === "de" ? 0.19 : 0', '{ de: 0.19, at: 0.2 }[country] ?? 0')}},
     {"ask": COMMIT, "answer": "Committet, gepusht und als Pull Request #12 geöffnet.", "marks": [], "mends": [],
@@ -121,7 +123,8 @@ def level(page):
     if not page.locator("#connectPanel").is_visible():
         page.locator("#connectPanelButton").click()
     if not page.locator(".connect-panel.is-deeper").count():
-        page.locator(".connect-panel-row", has_text="feat/mehrwertsteuer").click()
+        # Until Git has answered, the row only says the name of the branch.
+        page.locator("button.connect-panel-row", has_text="feat/mehrwertsteuer").click()
     return page.locator('.connect-panel-scroll[data-kind="git"]')
 
 
@@ -193,5 +196,44 @@ def test_the_panel_shows_where_the_project_stands_in_the_dark(browser, served, s
     snap(page, "git-6-stand-dunkel")
     page.locator(".connect-panel-back").click()
     expect(page.locator("#connectPanelButton.is-asking")).to_have_count(0)
+    assert page.failures == []
+    page.context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_a_long_command_shows_what_it_prints_while_it_runs(browser, served, view):
+    base, computer, _github = served
+    page, tag = begin(browser, base, view, depth=""), suffix(view)
+    ask(page, TESTS)
+    activity = page.locator("#agentAnswer .agent-activity").first
+    expect(activity).to_contain_text("npm test", timeout=10_000)
+    snap(page, f"ausgabe-1-zu-{tag}")
+    activity.locator("summary").first.click()
+    activity.locator(".agent-activity-steps > summary").click()
+    expect(activity.locator("pre", has_text="cart.test.js")).to_be_visible()
+    snap(page, f"ausgabe-2-offen-{tag}")
+    computer.let("step")
+    ended(page, "Alle Tests sind grün")
+    named = page.locator("#agentAnswerBody .names-file")
+    expect(named).to_have_text(["src/price.js:2", "der Test"])
+    expect(named.last).to_have_css("text-decoration-line", "underline")
+    named.first.click()
+    viewer = page.locator(".file-viewer-code")
+    expect(viewer).to_contain_text("return net;", timeout=10_000)
+    beside = viewer.evaluate("""node => { const line = node.querySelector('.file-viewer-line').getBoundingClientRect(), numbers = node.querySelector('.file-viewer-gutter').firstChild;
+      const place = document.createRange(); place.setStart(numbers, 2); place.setEnd(numbers, 3); const second = place.getBoundingClientRect();
+      return [Math.abs(line.top + line.height / 2 - second.top - second.height / 2), line.width / node.getBoundingClientRect().width]; }""")
+    assert beside[0] < 1 and beside[1] > .98, "the whole line it was opened at is marked"
+    snap(page, f"datei-1-zeile-{tag}")
+    page.keyboard.press("Escape")
+    named.last.click()
+    expect(page.locator("body")).to_contain_text("Diese Datei gibt es im Projekt nicht.")
+    page.keyboard.press("ControlOrMeta+k")
+    page.locator(".palette-input").fill("price")
+    found = page.locator(".palette-row", has_text="price.js").first
+    expect(found).to_contain_text("src", timeout=10_000)
+    snap(page, f"datei-2-suche-{tag}")
+    found.click()
+    expect(viewer).to_contain_text("return net;", timeout=10_000)
     assert page.failures == []
     page.context.close()

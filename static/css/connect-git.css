@@ -28,7 +28,13 @@
 /* Under the line of a file it is about. The lines may be wider than the panel; the note stays in sight. */
 .line-mark { position: sticky; left: 0; box-sizing: border-box; width: min(100cqi, 100%); padding: 8px 14px 12px; background: var(--agent-panel-bg); font-family: var(--font-sans, inherit); white-space: normal; }
 
+/* A file an answer names (named-files.js). */
+.names-file { cursor: pointer; text-decoration: underline; text-decoration-color: var(--ink-3); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.names-file:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.names-file[aria-busy] { opacity: .6; }
+
 @media (hover: hover) and (pointer: fine) {
+  .names-file:hover { text-decoration-color: currentColor; }
   .git-ways > .connect-btn:not(.is-quiet):hover { background: var(--button-bg-hover); color: var(--button-text); }
   .git-pull-title:hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
 }

@@ -49,6 +49,18 @@
   }
 
   const LAST_ANSWER = ":is(.thread-history, #agentAnswer)";
+  // The next task on the user's computers that waits for the person (connect-tasks.js): a question first, then what
+  // failed, then an answer nobody has read, each the longest wait first. From one of them on to the one after it, so
+  // that two open questions don't hide the rest.
+  const WAITS = ["asking", "failed", "done"];
+  function waiting() {
+    const here = App.agentChat?.openChat?.() || "";
+    const rank = task => WAITS.indexOf(task.state);
+    const all = (App.connectTasks?.all() || []).filter(task => rank(task) >= 0)
+      .sort((a, b) => rank(a) - rank(b) || (a.ended || a.since) - (b.ended || b.since)).map(({ id }) => id);
+    const next = all[(all.indexOf(here) + 1) % all.length];
+    return next && next !== here ? next : "";
+  }
   const neighbour = step => !App.chatSelect?.active?.() && Boolean(App.chatList?.neighbour?.(step));
   const list = [
     { id: "palette", title: "Search and commands", group: "App", keys: { key: "k" }, listed: false, run: () => App.commandPalette.open() },
@@ -69,6 +81,7 @@
     // Not Shift+Cmd+[ and ]: in a browser those go from tab to tab.
     { id: "previous-chat", title: "Previous chat", group: "Chat", words: "up above switch voriger vorheriger", keys: { key: "ArrowUp", alt: true }, only: event => App.composerKeys.steps(event), when: () => neighbour(-1), run: () => App.chatList.openNeighbour(-1) },
     { id: "next-chat", title: "Next chat", group: "Chat", words: "down below switch nächster", keys: { key: "ArrowDown", alt: true }, only: event => App.composerKeys.steps(event), when: () => neighbour(1), run: () => App.chatList.openNeighbour(1) },
+    { id: "waiting-chat", title: "Next chat waiting for you", group: "Chat", words: "task done question unread aufgabe fertig frage ungelesen", keys: { key: "ArrowDown", alt: true, shift: true }, only: event => App.composerKeys.steps(event), when: () => !App.chatSelect?.active?.() && Boolean(waiting()), run: () => window.openBookmark(waiting()) },
 
     { id: "sidebar", title: "Show or hide the sidebar", group: "App", words: "toggle menu leiste", keys: { key: "s", shift: true }, target: ".sidebar-toggle" },
     { id: "watches", title: "Scheduled", group: "App", words: "watches monitor schedule tasks", target: "#viewSwitchWatches" },
@@ -115,7 +128,7 @@
   function keysOf({ keys } = {}) {
     if (!keys) return "";
     const key = { Escape: "Esc", ArrowUp: "↑", ArrowDown: "↓" }[keys.key] || keys.key.toUpperCase();
-    if (keys.alt) return onApple ? `⌥${key}` : `Alt+${key}`;
+    if (keys.alt) return onApple ? `⌥${keys.shift ? "⇧" : ""}${key}` : ["Alt", keys.shift ? t("Shift") : "", key].filter(Boolean).join("+");
     if (onApple) return `${keys.shift ? "⇧" : ""}${keys.plain ? "" : "⌘"}${key}`;
     return [keys.plain ? "" : t("Ctrl"), keys.shift ? t("Shift") : "", key].filter(Boolean).join("+");
   }
@@ -123,7 +136,7 @@
   // On a Mac only Cmd counts: Ctrl+K deletes to the end of the line there.
   function pressed(event, keys) {
     if (String(event.key).toLowerCase() !== keys.key.toLowerCase()) return false;
-    if (event.altKey || keys.alt) return Boolean(event.altKey && keys.alt && !event.metaKey && !event.ctrlKey && !event.shiftKey);
+    if (event.altKey || keys.alt) return Boolean(event.altKey && keys.alt && !event.metaKey && !event.ctrlKey && event.shiftKey === Boolean(keys.shift));
     const modifier = onApple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (keys.plain ? event.metaKey || event.ctrlKey : !modifier) return false;
     // "/" stands on Shift+7 on a German keyboard.

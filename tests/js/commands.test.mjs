@@ -116,6 +116,26 @@ it("runs a shortcut through its button, and only while the button is there", () 
   expect(ctx.press("O", { metaKey: true, shiftKey: true })).toBe(false);
 });
 
+it("goes to the chat that waits for the person: a question, then a failure, then an unread answer", () => {
+  const ctx = boot();
+  const next = () => ctx.press("ArrowDown", { altKey: true, shiftKey: true });
+  const task = (id, state, ended = 0, since = 1) => ({ id, state, ended, since });
+  let tasks = [task("busy", "running"), task("late", "done", 9), task("early", "done", 5), task("broken", "failed", 7), task("asks", "asking"), task("asks too", "asking", 0, 2)];
+  let open = "";
+  ctx.App.agentChat = { openChat: () => open };
+  expect(next()).toBe(false);
+  ctx.App.connectTasks = { all: () => tasks };
+  const visited = [];
+  ctx.window.openBookmark = id => { visited.push(id); open = id; tasks = tasks.filter(one => one.id !== id || one.state === "asking"); };
+  for (let i = 0; i < 6; i += 1) expect(next()).toBe(true);
+  // Both questions are still open, and what is behind them has its turn.
+  expect(visited).toEqual(["asks", "asks too", "broken", "asks", "asks too", "early"]);
+  expect(ctx.press("ArrowDown", { altKey: true })).toBe(false);
+  ctx.type("Words move the caret");
+  expect(next()).toBe(false);
+  expect(ctx.App.commands.keysOf({ keys: { key: "ArrowDown", alt: true, shift: true } })).toBe("⌥⇧↓");
+});
+
 it("offers the skills of a chat on the user's computer and writes their name into the field", () => {
   const ctx = boot();
   ctx.type("/lett");

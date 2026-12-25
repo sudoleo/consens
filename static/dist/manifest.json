@@ -1,5 +1,5 @@
 {
-  "sources": "9fe7f6842b5d",
+  "sources": "2e3a5e752029",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -220,6 +220,7 @@
     "static/js/model-answer-reader.js",
     "static/js/model-picker.js",
     "static/js/motion.js",
+    "static/js/named-files.js",
     "static/js/native-bridge.js",
     "static/js/native-chat.js",
     "static/js/native-entry.js",
@@ -742,7 +743,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.dc6298add384.js",
+      "src": "/static/dist/app.c20e26e3f713.js",
       "module": false,
       "defer": true
     }
@@ -775,8 +776,8 @@
     },
     {
       "name": "file-viewer",
-      "src": "/static/dist/later-file-viewer.6be400482d2b.js",
-      "style": "/static/dist/later-file-viewer.1db431a27c34.css"
+      "src": "/static/dist/later-file-viewer.5c1aa7136852.js",
+      "style": "/static/dist/later-file-viewer.850d51f85998.css"
     },
     {
       "name": "connect-place",
@@ -790,8 +791,8 @@
     },
     {
       "name": "connect-git",
-      "src": "/static/dist/later-connect-git.34b73b7ca913.js",
-      "style": "/static/dist/later-connect-git.0d9414c2cf27.css"
+      "src": "/static/dist/later-connect-git.39c7faaa8ec8.js",
+      "style": "/static/dist/later-connect-git.430a0bd5ccfa.css"
     },
     {
       "name": "folder-icons",
@@ -835,7 +836,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "11ba4f2774a7",
+      "hash": "b047a1abde39",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -952,8 +953,8 @@
     }
   },
   "previous_assets": [
-    "app.74c14c6336a3.css",
-    "app.32feebd05217.css",
+    "app.508b52b3570c.css",
+    "app.6741e2c73430.css",
     "app.bd91aa8c18ac.js",
     "app.a481a815ce93.js",
     "auth.cf048080de90.js",
@@ -968,15 +969,15 @@
     "home.057fa3bf1bd0.css",
     "landing.d848933c76c3.css",
     "landing.bbd7c1e046e1.css",
-    "later-connect-git.da45e7b631d8.js",
-    "later-connect-git.45bd5acda99f.js",
     "later-connect-setup.8f5a37bc8477.js",
+    "later-file-viewer.1db431a27c34.css",
+    "later-file-viewer.6be400482d2b.js",
     "later-folder-icons.5f87f30b0f2e.css",
     "later-folder-icons.3417be6536e0.js",
     "later-google.70442cb2dbee.js",
     "later-project-files.70687d71f903.css",
-    "later-project-files.792d48fafe4d.js",
     "later-project-files.32435ea54868.js",
+    "later-project-files.707ea6ddc0ab.js",
     "later-project-view.ed431f77fab9.js",
     "later-project-view.6edd33580376.js",
     "later-settings.90dd1541e7e0.css",

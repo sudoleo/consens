@@ -12724,13 +12724,15 @@ mit `App.commands.add({...})` ein und steht damit in Palette, `/`-Menü und
 Kürzelübersicht. Tasten: ⌘/Strg+K Palette, ⇧⌘O neuer Chat, ⇧⌘S Seitenleiste,
 ⌘, Einstellungen, ⌘/ Übersicht (`#shortcutsDialog`), ⇧Esc Nachrichtenfeld, ⌥/Alt+↑ und ↓
 voriger und nächster Chat (`App.chatList.openNeighbour`; ⇧⌘[ und ] wechseln im Browser
-den Tab, in einer Nachricht mit Text bewegt ⌥+Pfeil den Cursor), Esc hält
+den Tab, in einer Nachricht mit Text bewegt ⌥+Pfeil den Cursor), ⌥⇧/Alt+Umschalt+↓ der nächste Chat auf
+einem eigenen Rechner, der wartet (Frage, dann gescheitert, dann ungelesene Antwort; `App.connectTasks.all()`), Esc hält
 die laufende Antwort an. In der Chatliste selbst gehen ↑ und ↓ von Zeile zu Zeile. Bei offenem Dialog gelten sie nicht; `only(event)` schränkt
 ein Kürzel weiter ein: Esc zählt nur aus dem leeren Feld oder von außerhalb eines
 Felds, wenn es sonst nichts schließt (`App.composerKeys.stops`).
 
 **Palette** (`command-palette.js`, `#commandPalette`): Befehle, Chatmodelle, eigene
 Prompts und Chats nach Namen aus dem, was die Seite schon hat, im selben Frame;
+die Dateien des Projekts, in dem der offene Chat arbeitet (`App.namedFiles.rows`), und
 Treffer im Text der Chats über einen eigenen Sucher (`App.chatSearch.finder`)
 kommen darunter nach, die markierte Zeile bleibt. Ein Treffer öffnet per
 `App.chatSearch.openAt(id, hit)` an der Stelle.
@@ -13438,6 +13440,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Zeile stellt. Was zu tun ist, geht mit `App.agentChat.bringOver` als Nachricht an die KI.
   Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend), `pulls.mjs` (`gh`),
   `objections.mjs` (Marken der Prüfer über alle Chats eines Ordners). Aussehen in `connect-git.css`.
+- `named-files.js` (`App.namedFiles.{fileOf, mark, rows}`, dieselbe Gruppe,
+  [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer
+  Zeile im `fileViewer`; `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem
+  Rechner (`connect/named.mjs`). `connect-files.js` ist dagegen das `@` im Eingabefeld.
 - `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
   Zeilen, der Unterschied je Datei erst beim Aufklappen. Ohne Ansicht (`lines: false`, oder
   `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Mit `view.undo` hat die
