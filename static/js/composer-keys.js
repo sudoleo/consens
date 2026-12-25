@@ -183,7 +183,7 @@
   document.addEventListener("click", event => {
     const row = event.target.closest?.("#bookmarksContainer .bookmark[data-id]");
     if (!row || event.detail === 0 || event.pointerType === "touch" || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    if (event.target.closest(".bookmark-menu-button, input") || row.closest(".is-renaming")) return;
+    if (event.target.closest(".bookmark-menu-button, .bookmark-settle-button, input") || row.closest(".is-renaming")) return;
     // After the row's own handler, which closes the drawer and may be told
     // that several chats are being picked.
     setTimeout(() => { if (!App.chatSelect?.active?.()) arrive(); }, 0);

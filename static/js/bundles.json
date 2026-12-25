@@ -215,6 +215,10 @@
           "note": "App.chatSelect: several chats at once (Select, Cmd/Ctrl- and Shift-click, the bar over the sidebar's foot). After chat-projects.js, whose requests and picker it uses; App.bookmarkUi from firebase.js only when called."
         },
         {
+          "file": "static/js/chat-settle.js",
+          "note": "App.chatSettle: the check beside a chat's \"…\" under a mouse or the keyboard's focus. After chat-list.js and chat-select.js; App.bookmarkUi from firebase.js only when called."
+        },
+        {
           "file": "static/js/chat-download.js",
           "note": "App.chatDownload: a chat as a Markdown file, written by the server. Called from the chat menu in firebase.js; saves through App.saveFile (head group)."
         },

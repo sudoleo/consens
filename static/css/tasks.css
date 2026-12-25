@@ -87,7 +87,7 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > p { font-weight: var(--font-weight-medium); }
 .sidebar :is(.bookmark, .chat-project) > .task-dot {
   display: block; position: absolute; top: 50%; right: 14px;
-  width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%;
+  width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; pointer-events: none;
   background: var(--partial-dot);
 }
 .sidebar .task-dot[data-state="done"] { background: var(--agree); }
@@ -96,7 +96,7 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 .sidebar .bookmark:is([data-task="running"], [data-task="done"], [data-task="failed"], [data-task="asking"]) > .plan-chat-mark { display: none; }
 .sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-menu-button:focus-visible)) > .task-dot { opacity: 0; }
 @media (hover: hover) and (pointer: fine) {
-  .sidebar :is(.bookmark:not(.run-entry), .chat-project):hover > .task-dot,
+  .sidebar :is(.bookmark:not(.run-entry), .chat-project):hover > .task-dot, .sidebar .bookmark:is([data-keys], [data-near]) > .task-dot,
   .sidebar .chat-project:is(:focus-within, .has-menu) > .task-dot { opacity: 0; }
 }
 @media (hover: none) {

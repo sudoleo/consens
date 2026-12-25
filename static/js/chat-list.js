@@ -154,7 +154,8 @@
     const now = Date.now();
     const metas = new Map((window.bookmarksData || []).map(meta => [meta?.id, meta]));
     let regrouped = waits && !over, held = false;
-    const children = [...container.children];
+    // Not the pictures of chats that just left (sidebar-glide.js).
+    const children = [...container.children].filter(node => !node.classList.contains("is-ghost"));
     const rows = children.filter(isRow);
 
     // The time a row joined the list, kept on the row.
@@ -472,7 +473,7 @@
     const row = event.target.closest?.("#bookmarksContainer .bookmark, #bookmarksContainer .chat-project");
     if (!row || row.matches(".is-renaming, .is-pending, .is-deleting, .is-draft")) return;
     if (!phone?.matches && !row.matches(".bookmark[data-id]")) return;
-    if (event.target.closest(".bookmark-menu-button, input")) return;
+    if (event.target.closest(".bookmark-menu-button, .bookmark-settle-button, input")) return;
     const button = row.querySelector(":scope > .bookmark-menu-button");
     if (!button) return;
     const started = { id: event.pointerId, x: event.clientX, y: event.clientY, fired: false };
@@ -507,7 +508,7 @@
 
   // --- From chat to chat with the keyboard ------------------------------------------
 
-  const isReachable = row => isShown(row) && !row.classList.contains("is-folded") && !row.matches(".is-deleting");
+  const isReachable = row => isShown(row) && !row.classList.contains("is-ghost") && !row.classList.contains("is-folded") && !row.matches(".is-deleting");
   const controlOf = row => (row.classList.contains("run-entry") ? row : row.querySelector(":scope > p[role=button]"));
 
   // Arrow keys go through the list, a project's name included.

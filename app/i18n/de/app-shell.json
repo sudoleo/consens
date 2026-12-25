@@ -701,6 +701,8 @@
   "Create token": "Token erstellen",
   "<0>Write a memory yourself</0> <1>Start with a sentence about you or your work.</1>": "<0>Erinnerung selbst schreiben</0> <1>Beginne mit einem Satz über dich oder deine Arbeit.</1>",
   "Settle": "Erledigt",
+  "Settle {name}": "„{name}“ als erledigt markieren",
+  "Settle this chat": "Diesen Chat als erledigt markieren",
   "Chat settled. You’ll find it under Archived chats in the account menu.": "Chat erledigt. Du findest ihn im Kontomenü unter „Archivierte Chats“.",
   "Chat settled. You’ll find it in Settings under Account › Archived chats.": "Chat erledigt. Du findest ihn in den Einstellungen unter Konto › Archivierte Chats.",
   "This chat couldn’t be settled. Try again.": "Dieser Chat konnte nicht als erledigt markiert werden. Versuch es noch einmal.",

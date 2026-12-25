@@ -101,7 +101,7 @@
   function handle(event) {
     const item = event.target.closest?.("#bookmarksContainer > :is(.bookmark, .chat-project)");
     if (!item || !(targets?.has(item) || (event.type === "pointerdown" && chatOf(item) && document.querySelector(ROOM))) || item.closest(".is-selecting, .is-renaming, .is-pending, .is-deleting, .is-draft, .is-loading")
-        || event.target.closest(".bookmark-menu-button, .connect-folder-new, input, a") || document.getElementById("chatSearch")?.value.trim()) return null;
+        || event.target.closest(".bookmark-menu-button, .bookmark-settle-button, .connect-folder-new, input, a") || document.getElementById("chatSearch")?.value.trim()) return null;
     return item;
   }
 

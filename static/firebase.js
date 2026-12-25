@@ -4504,7 +4504,7 @@ function createBookmarkMenuButton(title) {
 
 // The chat's row a pointer is on, if a click there opens the chat.
 function openableRow(target) {
-  if (target.closest(".bookmark-menu-button, .bookmark-rename-input")) return null;
+  if (target.closest(".bookmark-menu-button, .bookmark-settle-button, .bookmark-rename-input")) return null;
   const row = target.closest("#bookmarksContainer .bookmark");
   return row?.dataset.id && !row.matches(".run-entry, .is-pending, .is-deleting, .is-renaming") ? row : null;
 }
@@ -4560,10 +4560,9 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   const projects = window.App.chatProjects;
   const inProject = projects?.known?.(meta?.project_id) === true;
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
-    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "delete"].includes(action)
-        && !(action === "settle" && window.App.connectArchive?.can(row.dataset.id))) continue;
+    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "settle", "delete"].includes(action)) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
-    if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
+    if (action === "settle" && !canSettle(row.dataset.id)) continue;
     if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
     if (action === "download" && !meta) continue;
     if ((action === "pin" && inProject) || (action === "unproject" && !inProject)) continue;
@@ -4796,15 +4795,17 @@ function changingBookmarks(ids) {
     if (held) setTimeout(() => takeBookmarkChange(held));
   });
 }
+// Chats that leave the list or come back to it (sidebar-glide.js).
+function glideRows(change) {
+  const changed = () => { change(); window.App.chatList?.sync?.(); };
+  if (window.App.sidebarGlide) window.App.sidebarGlide.run(changed, { rows: true });
+  else changed();
+}
 function takeBookmarksOffList(ids) {
   const rows = [...document.querySelectorAll("#bookmarksContainer .bookmark:not(.run-entry)[data-id]")]
     .filter(row => ids.includes(row.dataset.id));
   window.bookmarksData = (window.bookmarksData || []).filter(item => !ids.includes(item.id));
-  rows.forEach(row => {
-    collapseBookmarkRow(row);
-    if (row._collapse) row._collapse.addEventListener("finish", () => row.remove());
-    else row.remove();
-  });
+  glideRows(() => rows.forEach(row => row.remove()));
   return rows;
 }
 const listTime = meta => window.App.chatList?.toTime?.(meta?.timestamp) ?? 0;
@@ -4892,6 +4893,15 @@ function bookmarkRunExecuting(bookmarkId) {
     && registry.isExecuting?.(context.runId));
 }
 
+// The same answer for the menu, the check beside it (chat-settle.js) and the
+// command: a chat of this list, at rest here and on its computer.
+function canSettle(bookmarkId) {
+  return (window.bookmarksData || []).some(item => item.id === bookmarkId) && !settlingBookmarks.has(bookmarkId)
+    && !bookmarkRunExecuting(bookmarkId)
+    && !["running", "queued", "asking"].includes(window.App.connectTasks?.get?.(bookmarkId)?.state)
+    && (!window.App.connect?.chat?.(bookmarkId) || window.App.connectArchive?.can(bookmarkId) === true);
+}
+
 async function sendBookmarkArchived(bookmarkId, archived) {
   const user = auth.currentUser;
   if (!user) throw Object.assign(new Error("Authentication required"), { stale: true });
@@ -4934,7 +4944,11 @@ async function sendArchived(ids, archived) {
 // once. Unlike Delete nothing waits for the Undo: the archive keeps
 // everything. A chat on screen is left, as after Delete.
 const settlingBookmarks = new Set();
-async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
+// One chat after the other is still one line with one Undo: what the line on
+// screen takes back.
+let settledLately = null;
+// ``stay``: the focus goes on through the list instead of to the Undo.
+async function settleBookmarks(bookmarkIds, { keyboard = false, stay = false } = {}) {
   const entries = (window.bookmarksData || []).filter(item => bookmarkIds.includes(item.id)
     && !settlingBookmarks.has(item.id) && !bookmarkRunExecuting(item.id));
   if (!auth.currentUser || !entries.length) return;
@@ -4968,17 +4982,22 @@ async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
   // Says where the chat went: nothing on screen points at the archive. A
   // phone keeps it in Settings, under Account (settings-phone.js).
   const phone = window.matchMedia?.("(max-width: 640px)").matches;
+  const lately = settledLately = { entries: [...(settledLately?.entries || []), ...settled], reopen: openId || settledLately?.reopen || "" };
+  const n = lately.entries.length;
+  const over = () => { if (settledLately === lately) settledLately = null; };
   const notice = window.App.toast?.({
-    message: settled.length > 1
+    key: "settled",
+    onExpire: over,
+    message: n > 1
       ? (phone
-        ? window.App.t("{n} chats settled. You’ll find them in Settings under Account › Archived chats.", { n: settled.length })
-        : window.App.t("{n} chats settled. You’ll find them under Archived chats in the account menu.", { n: settled.length }))
+        ? window.App.t("{n} chats settled. You’ll find them in Settings under Account › Archived chats.", { n })
+        : window.App.t("{n} chats settled. You’ll find them under Archived chats in the account menu.", { n }))
       : phone
         ? "Chat settled. You’ll find it in Settings under Account › Archived chats."
         : "Chat settled. You’ll find it under Archived chats in the account menu.",
-    action: { label: "Undo", onAction: () => undoSettle(settled, { reopen: openId, keyboard }) },
+    action: { label: "Undo", onAction: () => { over(); return undoSettle(lately.entries, { reopen: lately.reopen, keyboard }); } },
   });
-  if (keyboard) notice?.focusAction?.();
+  if (keyboard && !stay) notice?.focusAction?.();
 }
 
 async function undoSettle(entries, options) {
@@ -5001,7 +5020,7 @@ async function undoSettle(entries, options) {
 // (chat-list.js), and the one Settle had left (``reopen``) on screen again,
 // unless something else was chosen since then.
 function returnSettledBookmarks(metas, { reopen = "", keyboard = false, since, unasked = false } = {}) {
-  addListRows(metas);
+  glideRows(() => addListRows(metas));
   if (metas.some(meta => meta.id === reopen) && since === window.App.runRegistry?.intent?.()
       && !window.App.runRegistry?.visible?.() && document.body.classList.contains("is-hero")) {
     window.openBookmark(reopen, { unasked });
@@ -5053,8 +5072,8 @@ function collapseBookmarkRow(row) {
   const style = getComputedStyle(row);
   row.style.overflow = "hidden";
   const animation = row.animate([
-    { height: `${height}px`, opacity: 1, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, marginBottom: style.marginBottom },
-    { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginBottom: "0px" }
+    { height: `${height}px`, minHeight: "0px", opacity: 1, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, marginBottom: style.marginBottom },
+    { height: "0px", minHeight: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginBottom: "0px" }
   ], { duration: window.App?.motion?.ms?.("state") ?? 200, easing: window.App?.motion?.ease?.("out") ?? "ease-out" });
   animation.onfinish = done;
   row._collapse = animation;
@@ -5275,6 +5294,7 @@ window.App.bookmarkUi = Object.freeze({
   unarchive: bookmarkId => unarchiveBookmark(bookmarkId),
   deleteChat: bookmarkId => deleteBookmark(bookmarkId),
   // Several at once (chat-select.js).
+  canSettle,
   settleChats: (bookmarkIds, options) => settleBookmarks(bookmarkIds, options),
   deleteChats: bookmarkIds => deleteBookmarks(bookmarkIds),
   replacePendingBookmarkWithReady,
