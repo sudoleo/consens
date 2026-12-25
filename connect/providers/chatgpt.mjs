@@ -10,8 +10,8 @@ import { FINDINGS_OPEN } from "../corrections.mjs";
 import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { codexPlan } from "../plan.mjs";
+import { Printing } from "../printed.mjs";
 import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
-import { Printing } from "../printing.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
@@ -148,14 +148,15 @@ export class ChatGPTTurn {
     this.retries = new Retries({ emit, giveUp, ...patience });
     this.finish = (event) => {
       this.retries.over();
-      this.printing.end();
+      this.printing.close();
       finish(event);
     };
     this.answer = new Answer(emit);
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
-    this.printing = new Printing((id, output) => {
-      const { name, state, command } = this.answer.tools.get(id) || {};
-      if (name === "command" && state === "running") emit({ k: "output", id, command, output });
+    this.printing = new Printing({
+      emit,
+      // Of a command nobody was told about, or one that is over, the page has no step to write into.
+      runs: (id) => { const { name, state } = this.answer.tools.get(id) || {}; return name === "command" && state === "running"; },
     });
     this.id = "";
     this.usage = null;
@@ -189,8 +190,7 @@ export class ChatGPTTurn {
       this.usage = params.tokenUsage?.last || this.usage;
       this.window = params.tokenUsage?.modelContextWindow || this.window;
     } else if (method === "turn/plan/updated") {
-      const items = codexPlan(params.plan);
-      if (items.length) this.emit({ k: "plan", items });
+      this.emit({ k: "plan", items: codexPlan(params.plan) });
     } else if (method === "model/rerouted") {
       this.model = params.toModel || this.model;
       this.emit({ k: "rerouted", from: String(params.fromModel || ""), to: String(params.toModel || ""), why: "declined" });
@@ -330,6 +330,7 @@ export class ChatGPTTurn {
   }
 
   completed(turn) {
+    this.printing.close();
     this.endSearches();
     // An error that ended the step is the end: a used-up plan would only be asked again.
     const error = turn.error || this.error;
@@ -475,6 +476,7 @@ export class ChatGPTSession {
     this.heard = Date.now();
     if (message.method === "item/started" && message.params?.item?.type === "fileChange") this.patches.set(message.params.item.id, message.params.item.changes || []);
     if (message.method === "mcpServer/startupStatus/updated") this.server(message.params || {});
+    if (message.method === "mcpServer/oauthLogin/completed") this.loggedIn?.(message.params?.success === true);
     if (message.id !== undefined && message.method) this.serve(message);
     else if (message.method === "serverRequest/resolved") this.asked.get(message.params?.requestId)?.();
     else if (message.id !== undefined) {
@@ -494,12 +496,27 @@ export class ChatGPTSession {
   }
 
   /** One that is slow may be known to have failed only while the answer is written. */
-  server({ name, status }) {
-    if (!["ready", "failed", "cancelled"].includes(status)) return;
+  async server({ name, status, threadId }) {
+    if (!["ready", "failed", "cancelled"].includes(status) || !this.servers.titles.has(name)) return;
+    // Why it failed is a sentence for people. Codex says it as a word when asked.
+    const state = status === "ready" ? "up" : status === "failed" && await this.closed(name, threadId) ? "login" : "down";
+    this.servers.became(name, state);
     this.servers.heard(name);
-    if (status === "ready") return;
-    this.servers.failed([name]);
-    if (this.turn) this.servers.tell(this.turn.emit);
+    if (state !== "up" && this.turn) this.servers.tell(this.turn.emit);
+  }
+
+  async closed(name, threadId = this.thread) {
+    const { data } = await this.request("mcpServerStatus/list", { serverName: name, threadId, detail: "toolsAndAuthOnly" }).catch(() => ({}));
+    return Array.isArray(data) && data.some((one) => one?.name === name && one.runtimeStatus === "authenticationRequired");
+  }
+
+  /** As ClaudeSession.logIn: Codex says which page, waits for the browser and keeps the key. */
+  async logIn(name, open) {
+    await this.ready;
+    const done = new Promise((resolve) => { this.loggedIn = resolve; });
+    const { authorizationUrl } = await this.request("mcpServer/oauth/login", { name, threadId: this.thread });
+    await open(authorizationUrl);
+    return done;
   }
 
   /** Codex asks and waits, without a limit of its own. */

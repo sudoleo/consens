@@ -93,7 +93,7 @@ test("both programs' skills and servers are found, and nothing else of what lies
   const { app } = await ready(t);
   const found = app.extras.local();
   assert.deepEqual(found.map(({ kind, name, source, place, only }) => [kind, name, source, Boolean(place), only].join(" ").trim()), [
-    "skill letters claude false", "skill charts codex false", "server docs claude false", "server web claude false", "server events claude false claude",
+    "skill letters claude false", "skill charts codex false", "skill deploy claude false", "server docs claude false", "server web claude false", "server events claude false claude",
     "server notes codex false", "server few codex false chatgpt", "skill release claude true", "server shop claude true",
   ]);
   assert.ok(found.every((one) => !one.on && !one.changed), "all of it is off");
@@ -278,6 +278,26 @@ test("what is switched off or changed is gone: at once from what runs, else with
   await other.finish();
 });
 
+test("with servers that would have to start once more, a program stays ready for longer", async (t) => {
+  const { app, server, says } = await ready(t);
+  on(app, "docs");
+  const [served, plain] = [await newChat(server), await newChat(server)];
+  await says(served, "hi");
+  await says(plain, "hi", { access: "own" });
+  app.runs.warmFor = 200;
+  // How long each is to stay, not which goes first: a busy computer takes longer than that between the two.
+  const stays = new Map();
+  const { watchWarm } = app.runs;
+  app.runs.watchWarm = function watch(entry, end) {
+    if (!stays.has(entry.chat)) stays.set(entry.chat, end - Date.now());
+    return watchWarm.call(this, entry, end);
+  };
+  await says(served, "hi again");
+  await says(plain, "hi again", { access: "own" });
+  assert.ok(stays.get(plain) <= 200 && stays.get(served) > 400, JSON.stringify([...stays.values()]));
+  await until(() => !app.runs.ready.size);
+});
+
 test("a question on the side has none of them, whatever its chat may do", async (t) => {
   const { app, drivers, server, says, browser } = await ready(t);
   on(app, "docs", "letters", "charts");
@@ -381,6 +401,42 @@ test("a skill's copy has the content somebody said yes to, whatever happens to i
   // One that leads into itself or is far too large is none, and costs nothing.
   fs.symlinkSync(".", path.join(project, "skills/good/again"));
   assert.deepEqual(readSkills(path.join(project, "skills"), project).map(({ name }) => name), ["linked"]);
+});
+
+test("commands are skills only the person calls, each for its own content", async (t) => {
+  const { app, user, project, drivers, says, server, folder } = await ready(t);
+  write(user, {
+    ".claude/commands/deploy.md": "---\ndescription: Deploys the shop\nargument-hint: [where]\n---\nDeploy to $ARGUMENTS.\n!`git status`\n",
+    ".claude/commands/git/tidy.md": "\n# Tidy the branches\n\nRemove what is merged.\n", ".claude/commands/notes.txt": "none", ".claude/commands/letters.md": "a skill has this name",
+    ".codex/prompts/changes.md": "Write the changelog.\n",
+  });
+  write(project, { ".claude/commands/test.md": "Run the tests.", ".codex/prompts/no.md": "Codex knows none of a project" });
+  fs.symlinkSync(path.join(user, ".claude/commands/deploy.md"), path.join(project, ".claude/commands/away.md"));
+  const found = app.extras.local();
+  const commands = found.filter(({ kind, name }) => kind === "skill" && !["letters", "charts", "release"].includes(name));
+  assert.deepEqual(commands.map(({ name, source, text, place }) => [name, source, text, Boolean(place)]), [
+    ["deploy", "claude", "Deploys the shop", false], ["git:tidy", "claude", "Tidy the branches", false], ["changes", "codex", "Write the changelog.", false], ["test", "claude", "Run the tests.", true],
+  ]);
+  assert.equal(found.filter(({ name }) => name === "letters").length, 1);
+  assert.equal(named(found, "letters").text, "Writes letters.");
+  assert.ok(commands.every((one) => !one.on));
+
+  on(app, "deploy", "git:tidy", "test");
+  await says(await newChat(server), "/deploy the shop", { folder });
+  const { instructions } = drivers.claude.log.at(-1);
+  const files = Object.fromEntries([...instructions.matchAll(/^- (\S+): .* Only when the person calls it\. File: (.*)$/gm)].map(([, name, file]) => [name, file]));
+  assert.deepEqual(Object.keys(files), ["deploy", "git:tidy", "test"]);
+  assert.match(fs.readFileSync(files.deploy, "utf8"), /Deploy to \$ARGUMENTS/);
+  assert.ok(Object.values(files).every((file) => file.startsWith(app.paths.skills) && !path.relative(app.paths.skills, file).includes(":")));
+  assert.match(instructions, /\$ARGUMENTS/);
+
+  // Another text is another command.
+  write(user, { ".claude/commands/deploy.md": "Something else." });
+  assert.ok(named(app.extras.local(), "deploy").changed);
+  await says(await newChat(server), "/deploy", { folder });
+  assert.ok(!drivers.claude.log.at(-1).instructions.includes("- deploy:"));
+  write(user, { ".claude/commands/deploy.md": "x".repeat(300 * 1024) });
+  assert.equal(named(app.extras.local(), "deploy"), undefined, "far too large is none");
 });
 
 test("the head of a skill is read as people write it", () => {

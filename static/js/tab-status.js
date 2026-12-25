@@ -13,6 +13,8 @@
   // and the chat list (agent-activity.js phase).
   const REVIEWING = "Reviewing…";
   const FAILED = "Failed";
+  const LIMITED = "Limit reached";
+  const ENDED = "Ended";
   // A reviewer paused the work and the user decides (agent-chat.js renderHold).
   const PAUSED = window.App?.words?.paused || "Paused";
   // The agent handed a step to the user (ask_user, agent-chat.js askCard).
@@ -67,11 +69,11 @@
     if (status === "starting" || status === "running") {
       return run?.metadata?.agentReview?.status === "running" ? "reviewing" : "working";
     }
-    if (status === "succeeded") return "ready";
-    if (status === "failed") return run.metadata?.spent ? null : "failed";
-    return null;
+    // Saved is not answered: the plan may have been used up (agent-activity.js).
+    const end = window.App?.agentActivity?.outcome?.(run) || status;
+    return { succeeded: "ready", failed: "failed", limited: "limited", ended: "ended" }[end] || null;
   }
-  const LABELS = { working: WORKING, reviewing: REVIEWING, paused: PAUSED, asking: YOUR_TURN, ready: READY, failed: FAILED };
+  const LABELS = { working: WORKING, reviewing: REVIEWING, paused: PAUSED, asking: YOUR_TURN, ready: READY, failed: FAILED, limited: LIMITED, ended: ENDED };
   function label(run) {
     return LABELS[state(run)] || null;
   }

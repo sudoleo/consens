@@ -360,6 +360,27 @@ def test_a_shared_agent_answer_cites_its_sources_as_the_app_does(share_app):
     assert ">mission status</a>" not in body and "</a>)" not in body
 
 
+def test_a_shared_agent_answer_links_what_every_reader_may_open(share_app):
+    client, database, store = share_app
+    address = "https://app.example.com/cb#access_token=abc123"
+    chat_id, turn_id = _saved_turn(database, store, question=f"Is {address} right?", assistant_response="\n\n".join([
+        f"[Sign in]({address}) or {address} [S1]", "[the preview](http://localhost:3000/a)", "[the notes](file:///home/a/notes.md)",
+        "[the app](https://a1.sprites.app/)", "[part 2](https://example.com/a#part-2)", "[write](mailto:a@example.com)"]),
+        sources=[{"id": "S1", "title": f"At {address}", "url": address}])
+
+    result_id, shared = _share(client, chat_id, turn_id)
+    page = client.get(shared["path"]).text
+    stored = [data for path, data in database.documents.items() if path[0] in {"shares", "pending_results"}]
+
+    assert len(stored) == 2 and "abc123" not in page + str(stored) + shared["path"]
+    answer = re.search(r'<div class="share-md"[^>]*>(.*?)</div>\s*</section>', page, re.S)[1]
+    links = re.findall(r'href="([^"]+)"', answer)
+    assert "https://example.com/a#part-2" in links and "mailto:a@example.com" in links
+    assert not [link for link in links if "localhost" in link or "sprites" in link or link.startswith("file")]
+    for words in ("Sign in …", "the preview", "the notes", "the app"):
+        assert words in answer
+
+
 def test_a_german_page_keeps_the_shared_question_in_its_titles(share_app):
     """The server translated the question like interface text: "Price of
     gold" became "Price von gold" in the tab title and the link previews."""

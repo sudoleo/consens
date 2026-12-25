@@ -297,7 +297,7 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.close()
 
 
-@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten"])
+@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "installs", "git", "carried"])
 def test_the_list_says_what_a_program_can_do_by_its_number(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={name: 1})
@@ -921,6 +921,25 @@ def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(serve
     assert len(told) <= 3
 
 
+def test_a_task_brings_its_channels_along_and_may_speak_without_a_chat(server, monkeypatch):
+    told, written = [], []
+    monkeypatch.setattr(push, "tell", lambda *news: told.append(news))
+    monkeypatch.setattr(router_module.planned_news, "write", lambda *news: written.append(news))
+    computer = server.connected()
+    assert computer.welcome["planned_news"] is True
+    task = {"run": "b" * 32, "mail": True, "telegram": False}
+    # An answer without its task, and a task's own words without one, say nothing.
+    computer.send(t="news", chat="", kind="off")
+    computer.send(t="news", chat="", kind="done", task=task)
+    computer.send(t="news", chat=CHAT, kind="off", task=task)
+    computer.send(t="news", chat=CHAT, kind="done", task=task)
+    computer.send(t="news", chat="", kind="off", task=task)
+    until(lambda: len(written) == 2)
+    name = f"pc_{computer.id}_{CHAT}"
+    assert told == [(UID, name, "done"), (UID, "", "off")]
+    assert [news[2:] for news in written] == [(name, "done", {"run": "b" * 32, "channels": ["email"]}), ("", "off", {"run": "b" * 32, "channels": ["email"]})]
+
+
 def test_without_keys_the_computer_is_not_asked_for_news(server, monkeypatch):
     monkeypatch.setattr(push, "enabled", lambda: False)
     assert "news" not in server.connected().welcome
@@ -991,6 +1010,8 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/undo", {"back": True, "paths": ["a.txt"]}),
     ("POST", f"agent/chats/{CHAT}/copy/take", {"paths": ["a.txt"]}), ("POST", f"agent/chats/{CHAT}/copy/back", {"take": FILE}),
     ("POST", f"agent/chats/{CHAT}/copy/drop", {"sure": True}),
+    ("POST", f"agent/chats/{CHAT}/git", {"proof": {}}), ("POST", f"agent/chats/{CHAT}/git/lines", {"repository": "", "path": "a.js"}),
+    ("POST", f"agent/chats/{CHAT}/git/pull", {"repository": ""}), ("POST", f"agent/chats/{CHAT}/file", {"path": "src/a.js:12"}),
     ("POST", f"agent/chats/{CHAT}/find", {"words": "app"}), ("POST", "access/folders/0123456789ab/find", {"words": "", "proof": {}}),
     ("POST", "access/folders/0123456789ab/icon", {"proof": {}}),
     ("GET", "planned", None), ("POST", "planned", {"id": CHAT, "text": "x", "proof": {}}), ("PATCH", f"planned/{CHAT}", {"enabled": False}),
@@ -999,6 +1020,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
     ("POST", "access/ask", {"what": "tool", "tool": "0123456789ab"}), ("DELETE", "access/tools/0123456789ab", None),
+    ("POST", "access/tools/0123456789ab/login", {"provider": "claude"}),
     ("PATCH", f"chats/{CHAT}/access", {"access": "own"}),
     ("POST", f"agent/chats/{CHAT}/requests/r%3A1/hold", {"id": "0123456789ab", "action": "continue", "proof": {"nonce": "x"}}),
     ("GET", f"chats/{CHAT}/turns/{FILE}/changes/199", None),
@@ -1027,9 +1049,10 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
     ("GET", f"agent/chats/{CHAT}/turns/{FILE}/review"), ("POST", f"agent/chats/{CHAT}/turns/r1/review"),
     ("GET", f"planned/{CHAT}"), ("POST", "planned/x/run"), ("PUT", "planned"),
     ("PUT", "access"), ("POST", "access"), ("GET", "access?key=x"), ("POST", "access/grant"), ("POST", "access/folders"),
+    ("GET", f"agent/chats/{CHAT}/git"), ("POST", f"agent/chats/{CHAT}/git/push"), ("GET", f"agent/chats/{CHAT}/file"),
     ("GET", f"agent/chats/{CHAT}/find"), ("GET", "access/folders/0123456789ab/find"), ("POST", "access/folders/x/find"), ("GET", "access/folders/0123456789ab/icon"), ("POST", "access/folders/x/icon"),
     ("GET", "access/folders/0123456789ab"), ("POST", f"access/devices/{CHAT}"), ("DELETE", "access/folders/..%2f"),
-    ("GET", "access/tools"), ("POST", "access/tools/0123456789ab"), ("PUT", "access/tools/0123456789ab"), ("DELETE", "access/tools"), ("DELETE", "access/tools/docs"),
+    ("GET", "access/tools"), ("POST", "access/tools/0123456789ab"), ("PUT", "access/tools/0123456789ab"), ("GET", "access/tools/0123456789ab/login"), ("POST", "access/tools/docs/login"), ("DELETE", "access/tools"), ("DELETE", "access/tools/docs"),
     ("POST", f"chats/{CHAT}/access"), ("GET", f"chats/{CHAT}/turns/{FILE}/changes/1000"), ("POST", f"chats/{CHAT}/turns/{FILE}/changes/1"),
 ])
 def test_everything_else_is_404_and_never_reaches_the_computer(server, method, path):
@@ -1148,6 +1171,13 @@ def test_files_go_up_as_bytes_and_come_down_as_downloads(server, monkeypatch):
     assert request["query"] == {"name": "B%C3%BCcher.pdf"} and request["type"] == "application/octet-stream"
     computer.answer(request, {"id": FILE}, status=201)
     assert asked.result(5).status_code == 201
+    # The answer it came out of, in a conversation from somewhere else.
+    for turn, query in ((CHAT, {"name": "a.txt", "turn": CHAT}), ("../x", {"name": "a.txt"})):
+        asked = server.ask(computer, "PUT", path, content=b"a", headers={"X-File-Name": "a.txt", "X-File-Turn": turn})
+        request, _ = computer.request()
+        assert request["query"] == query
+        computer.answer(request, {"id": FILE}, status=201)
+        asked.result(5)
     too_large = server.ask(computer, "PUT", path, content=b"x" * (connect_paths.FILE_BYTES + 1)).result(5)
     assert too_large.status_code == 413
     for said, told in (("image/png", "image/png"), ("text/html", "application/octet-stream"),

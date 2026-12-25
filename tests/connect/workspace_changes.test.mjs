@@ -49,6 +49,7 @@ test("a message's changes are listed with their lines, whoever wrote them, and g
   at.put("pic.bin", Buffer.from([0, 1, 2]));
   const changes = at.end("t1");
   assert.deepEqual(brief(changes), ["changed a.txt +1 -1", "deleted name.txt +0 -1", "added named.txt +1 -0", "deleted old.txt +0 -1", "added pic.bin +0 -0", "added sub/new.txt +1 -0"]);
+  assert.equal(changes.project, false);
   assert.ok(changes.files.every((file) => file.undo));
   assert.deepEqual(changes.lines[0].lines, [[" ", "one"], ["-", "two"], ["+", "2"]]);
   assert.equal(changes.lines[4], null);
@@ -125,7 +126,18 @@ test("a clone in the chat's own folder shows only what was changed in it", (t) =
   assert.equal(at.end("t1"), null, "a clone alone is no change");
   at.begin("t2");
   at.put("shop/a/b.js", "2\n");
-  assert.deepEqual(brief(at.end("t2")), ["changed shop/a/b.js +1 -1"]);
+  const changes = at.end("t2");
+  assert.deepEqual([brief(changes), changes.project], [["changed shop/a/b.js +1 -1"], true]);
+  at.begin("t3");
+  at.put("make.py", "1\n");
+  assert.equal(at.end("t3").project, false, "a script beside it");
+  at.begin("t4");
+  fs.rmSync(path.join(at.roots.chat, "shop"), { recursive: true });
+  assert.equal(at.end("t4").project, true, "a project that is gone was one");
+  at.put("a.txt", "1\n", path.join(at.roots.repos, "plain"));
+  at.begin("t5");
+  at.put("a.txt", "2\n", path.join(at.roots.repos, "plain"));
+  assert.equal(at.end("t5").project, true, "what lies in ~/repos is one, with git or not");
 });
 
 test("a message that broke off is told with the next one, unless another chat worked in between", (t) => {

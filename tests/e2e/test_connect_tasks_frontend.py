@@ -242,6 +242,17 @@ def test_the_page_opens_by_its_address(browser, phase4_server):
         context.close()
 
 
+@pytest.mark.parametrize("missing, words", [(None, "Was Claude und ChatGPT auf deinem Computer erledigen"), ("chatgpt", "Was Claude auf deinem Computer erledigt"), ("claude", "Was ChatGPT auf deinem Computer erledigt")])
+def test_an_empty_page_names_only_the_plans_that_are_connected(browser, phase4_server, missing, words):
+    computer = device()
+    computer["providers"].pop(missing, None)
+    context, page = tasks_app(browser, phase4_server, tasks=[], computer=Computer(computer, saved=SAVED), path="/app/tasks")
+    try:
+        expect(page.locator("#tasksPageEmpty")).to_contain_text(words)
+    finally:
+        context.close()
+
+
 def test_an_account_without_a_computer_sees_none_of_it(browser, phase4_server):
     context, page = open_app(browser, phase4_server, Computer(chats=CHATS, saved=SAVED))
     try:

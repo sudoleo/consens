@@ -104,6 +104,15 @@
       }
     }
     lift += window.App.nativeChat?.aboveField?.() || 0;
+    // On a phone a window comes from the foot, with its main button there: the
+    // line sits over the window, and where that has no room, over the button.
+    const sheet = App.popover?.phone?.() && region.closest("dialog")?.firstElementChild;
+    if (sheet) {
+      const { top } = sheet.getBoundingClientRect();
+      const main = sheet.querySelector("[data-main]")?.getBoundingClientRect();
+      const over = top - (region.offsetHeight || 48) - 12 >= 56 ? top : main?.height && main.top < bottomEdge ? main.top : 0;
+      if (over) lift = Math.max(lift, window.innerHeight - over + 4);
+    }
     region.style.setProperty("--toast-lift", `${Math.round(lift)}px`);
     // Over the middle of the field, which moves with the sidebar and every panel beside the chat.
     if (rect?.width && !document.body.classList.contains("is-watch-view")) {
@@ -137,7 +146,8 @@
     App.popover?.pull?.(node, {
       enabled: () => Boolean(App.popover.phone?.()) && !record.ended,
       dismiss: () => {
-        node.style.removeProperty("translate");
+        // Over a sheet it goes where the finger left it, not back up first.
+        if (!node.closest("dialog")) node.style.removeProperty("translate");
         end(record, "dismissed");
         return true;
       },
@@ -541,10 +551,20 @@
     });
     return modal[modal.length - 1] || null;
   }
+  let sheet = null;
   function adoptRegion() {
     const region = ensureHost();
-    const target = topModalDialog() || document.body;
-    if (region.parentElement !== target) target.append(region);
+    const dialog = topModalDialog();
+    const target = dialog || document.body;
+    if (region.parentElement === target) return;
+    target.append(region);
+    // A phone's sheet still rises then, and grows with what it says later:
+    // the line keeps standing over it (placeHost). To observe it reports its
+    // size once, which starts following it.
+    if (sheet) fieldSize?.unobserve(sheet);
+    sheet = dialog?.firstElementChild || null;
+    if (sheet) fieldSize?.observe(sheet);
+    if (current) placeHost();
   }
   // A dialog that opens or closes while a line is on screen takes it along:
   // it never stays under the open dialog, and never inside a closed one

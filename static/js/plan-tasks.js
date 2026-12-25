@@ -21,6 +21,7 @@
   const PLUS = "M12 5v14M5 12h14";
   const CLOCK = "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17ZM12 7.5V12l3 2";
   const EYE = "M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6ZM12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z";
+  const OFF = "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM8.5 12h7";
   let serial = 0;
 
   function el(tag, className, text) {
@@ -81,6 +82,13 @@
       models: group.models, off: group.kind === "limited" ? "" : group.reason,
     }));
   }
+  // Who could check what a plan on a computer writes, and a wish of the user among them (plan-checker.js).
+  function readers(plan, id, chosen) {
+    const device = App.connect.devices().find(item => item.id === id);
+    return device && App.planChecker?.sources({ plan, device }, chosen) || [];
+  }
+  const readerName = one => one.id === "consens" ? "consens" : one.model?.label || one.name;
+
   const firstModel = target => target.models.find(({ model_id: id }) => {
     const device = App.connect.devices().find(item => item.id === target.device);
     return device?.providers[target.plan]?.models.find(model => `plan:${target.plan}:${model.id}` === id)?.first;
@@ -90,14 +98,18 @@
 
   // Why a task no longer runs, and what helps.
   function offText(item) {
-    const where = { computer: item.computer };
+    const where = { computer: item.computer, provider: App.connect?.PROVIDERS[item.plan]?.name || "" };
     const WHY = {
       access_denied: "{computer} no longer allows this access. Allow it there again, then resume the task.",
       folder_unknown: "This folder is no longer allowed on {computer}. Choose one under “Change”.",
       access_changed: "Its chat has less access now. Choose the folder again under “Change”.",
       device_unknown: "The browser it was planned with is no longer allowed on {computer}. Resume it here if it is to go on.",
       chat_gone: "Its chat was deleted. If you resume it, it starts a new one.",
+      account_changed: "{provider} on {computer} may be signed in with another account now. Resume the task if it is to run with that one.",
+      account_unsure: "It was unclear which account is signed in to {provider} on {computer}. Resume the task if it is to go on.",
+      folder_changed: "Another folder is in its place now. Choose the folder again under “Change”.",
       disk_full: "{computer} has no space left.",
+      not_saved: "{computer} couldn’t save the change yet and keeps trying. The task doesn’t run for now. If consens restarts there before it is saved, the task goes on as before.",
     };
     return t(WHY[item.off] || "It cannot run like this any more. Look at it under “Change”.", where);
   }
@@ -106,7 +118,11 @@
   function runText(run, item) {
     const where = { computer: item.computer, provider: App.connect?.PROVIDERS[item.plan]?.name || "" };
     if (run.state === "missed") {
-      return t({ offline: "Missed: {computer} had no connection.", busy: "Missed: its chat was still busy.", interrupted: "Missed: consens on {computer} was restarting." }[run.code] || "Missed: {computer} was off or asleep.", where);
+      const MISSED = {
+        offline: "Missed: {computer} had no connection.", busy: "Missed: its chat was still busy.", interrupted: "Missed: consens on {computer} was restarting.", too_late: "Missed: it couldn’t begin in time.",
+        signing_in: "Missed: {provider} on {computer} wasn’t ready in time.", disk_full: "Missed: {computer} had no space left.", not_saved: "Missed: {computer} couldn’t save anything.",
+      };
+      return t(MISSED[run.code] || "Missed: {computer} was off or asleep.", where);
     }
     if (run.state === "stopped") return t("You stopped it.");
     if (run.state === "needs") return t("It waits for your decision.");
@@ -116,6 +132,8 @@
       not_eligible: "This plan can’t be used here.", hold_timeout: "Nobody decided whether the work goes on.",
       provider_busy: "{provider} wasn’t responding.", declined: "The safeguards of {provider} stopped the answer.", cut_short: "The answer got too long.",
       program_outdated: "This model needs a newer Claude Code on {computer}.",
+      account_changed: "Another account may have been signed in to {provider}.", account_unsure: "It was unclear which account is signed in to {provider}.", folder_changed: "Another folder was in its place.",
+      task_changed: "The task was changed before this run could begin.",
     };
     return t(WHY[run.code] || "It did not finish.", { ...where, time: run.resets ? App.format.dateTime(run.resets) : "" });
   }
@@ -126,10 +144,13 @@
     const unproven = App.connectAccess.unproven(device, error?.code);
     if (unproven) return unproven;
     const WHY = {
-      device_offline: "{computer} isn’t reachable. Try again when it is on.", offline: "{computer} has no connection right now.", busy: "It is still running.", time_over: "This time is over. Choose another one.",
+      device_offline: "{computer} isn’t reachable. Try again when it is on.", offline: "{computer} has no connection right now.", busy: "It is still running.", cancelled: "The answer was stopped.", time_over: "This time is over. Choose another one.",
       too_many: "{computer} keeps up to 40 tasks. Delete one first.", access_denied: "{computer} doesn’t allow this access.", folder_unknown: "This folder is no longer allowed on {computer}.",
       folder_gone: "This folder is no longer there.", access_changed: "Its chat has less access now. Choose the folder again.", chat_unsigned: "This chat can’t get more access. Plan the task on the page Scheduled.",
       chat_gone: "Its chat was deleted.", task_unknown: "This task no longer exists.", disk_full: "{computer} has no space left.",
+      account_changed: "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.", account_unsure: "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
+      signed_out: "Your plan is signed out on {computer}. Sign in there first.", folder_changed: "Another folder is in its place now. Choose the folder again.",
+      not_saved: "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.", task_changed: "The task was changed just now. Try again.",
     };
     return t(WHY[error?.code] || "{computer} didn’t answer. Try again.", where);
   }
@@ -154,12 +175,15 @@
       return await work();
     } catch (error) {
       if (error?.name !== "AbortError") App.toast?.({ message: errorText(error, item.device) });
+      // What it may no longer do can have turned it off.
+      App.planSchedules.again(item.device);
       return null;
     }
   }
   const at = item => `/planned/${item.id}`;
   const runNow = item => tried(item, () => signed(item.device, "POST", `${at(item)}/run`, { request: newId() }));
   const resume = item => tried(item, () => signed(item.device, "PATCH", at(item), { enabled: true }));
+  const set = (item, values) => tried(item, () => signed(item.device, "PATCH", at(item), values));
   // Neither needs a signature: they only end something.
   const pause = item => tried(item, async () => {
     const { task } = await App.connect.ask(item.device, "PATCH", at(item), { enabled: false });
@@ -211,9 +235,13 @@
   // `item`: the task to change; it stays on its computer. `chat`: the card's
   // proposal, whose runs stay in that chat, so there is nothing to choose.
   function control({ item = null, proposal = null, onChange, row }) {
-    const state = { target: "", model: "", effort: "default", project: { ...OWN, name: "" }, last: null };
+    // `reader`: who checks the answers, as in the chat a task comes from, else nobody.
+    const reader = item ? item.check?.source || "" : proposal ? App.planChecker?.source() || "" : "";
+    const state = { target: "", model: "", effort: "default", project: { ...OWN, name: "" }, reader, picked: false, chosen: false, news: item?.only_news === true, last: null };
     const who = row("wc-row-who", "person", "Who does it");
     const folder = row("wc-row-folder", "folder", "Folder");
+    const check = row("wc-row-reader", "reader", "Reviewer");
+    const news = newsRow();
     let drawn = null;
     const fixed = item || proposal;
     const all = () => targets().filter(target => !fixed || target.device === fixed.device);
@@ -278,7 +306,7 @@
       const { device, name } = target() || {};
       if (!own) return;
       const list = group(t("Folder"));
-      const pick = (access, id = "", label = "") => () => { state.project = { id, access, name: label }; App.haptic?.("selection"); changed(); };
+      const pick = (access, id = "", label = "") => () => { state.project = { id, access, name: label }; state.chosen = access === "folder"; App.haptic?.("selection"); changed(); };
       const is = (access, id = "") => state.project.access === access && state.project.id === id;
       list.append(choice({ key: "own", mark: icon(NONE, "wc-choice-mark"), name: t("No folder"), chosen: state.project.access === "own", run: pick("own") }));
       const reaches = ["folder", "all"].includes(own.most);
@@ -299,7 +327,48 @@
       box.append(list, ...(App.connect.handheld() ? [] : [more]), hint);
     }
 
-    const LEVELS = { who: { title: "Who does it", draw: whoLevel, back: who }, folder: { title: "Folder", draw: folderLevel, back: folder } };
+    function readerLevel(box) {
+      const { plan, device } = target() || {};
+      if (!plan) return;
+      const all = readers(plan, device, state.reader);
+      const list = group(t("Reviewer"));
+      const pick = id => () => { Object.assign(state, { reader: id, picked: true }); App.haptic?.("selection"); changed(); };
+      list.append(choice({ key: "off", mark: icon(OFF, "wc-choice-mark"), name: t("Off"), chosen: !state.reader, run: pick("") }));
+      for (const one of all) {
+        const mark = one.plan ? el("span", "wc-choice-mark") : icon(EYE, "wc-choice-mark");
+        const drawing = one.plan && App.createModelMark?.(one.family);
+        mark.setAttribute("aria-hidden", "true");
+        if (drawing) mark.append(drawing);
+        list.append(choice({ key: one.id, mark, name: readerName(one), raw: true, note: one.state === "gone" ? one.title : one.hint, chosen: state.reader === one.id,
+          disabled: ["away", "gone"].includes(one.state) && state.reader !== one.id, run: pick(one.id) }));
+      }
+      const now = all.find(one => one.id === state.reader);
+      const provider = now?.name;
+      const words = !now ? "" : now.id === "consens" ? t("consens reads the chat, not your files, once you open it.")
+        : now.id === "same" ? t("{provider} reads the chat once more and checks the answer.", { provider }) : t("{provider} reads the chat and checks the answer.", { provider });
+      const hint = given(el("p", "wc-level-hint", words ? `${words} ${t("The task also runs without the check.")}` : ""));
+      hint.setAttribute("role", "status");
+      box.append(list, hint);
+    }
+
+    // Part of how often it is heard of, so it stands under the times.
+    function newsRow() {
+      const box = el("div", "wc-switch-row");
+      const words = el("span", "wc-choice-words");
+      const name = el("span", "wc-choice-name", t("Only notify me about news"));
+      const note = el("span", "wc-choice-note", t("Every answer stays in the chat."));
+      const flip = button("wd-switch", "", () => { state.news = !state.news; flip.setAttribute("aria-checked", String(state.news)); });
+      name.id = `wcNews${serial += 1}`;
+      flip.setAttribute("role", "switch");
+      flip.setAttribute("aria-checked", String(state.news));
+      flip.setAttribute("aria-labelledby", name.id);
+      flip.append(el("span", "wd-switch-knob"));
+      words.append(name, note);
+      box.append(words, flip);
+      return box;
+    }
+
+    const LEVELS = { who: { title: "Who does it", draw: whoLevel, back: who }, folder: { title: "Folder", draw: folderLevel, back: folder }, reader: { title: "Reviewer", draw: readerLevel, back: check } };
 
     // The same choice stays under the finger when the computer answers meanwhile.
     function redraw() {
@@ -311,8 +380,14 @@
       if (key) [...drawn.box.querySelectorAll("[data-key], select")].find(node => key === (node.dataset.key || node.tagName))?.focus({ preventScroll: true });
     }
 
-    function sync() {
+    function sync({ once = false } = {}) {
       const now = target();
+      news.hidden = once;
+      news.lastChild.setAttribute("aria-checked", String(state.news));
+      check.button.hidden = !now;
+      const chosen = now && state.reader && readers(now.plan, now.device, state.reader).find(one => one.id === state.reader);
+      // The one it has stands there until another is chosen, whatever the account's model is by now.
+      check.value.textContent = !state.reader ? t("Off") : !state.picked && item?.check?.model || (chosen ? readerName(chosen) : t("Not right now"));
       who.button.hidden = Boolean(proposal) || (!item && !all().length);
       // Its computer stands in the words above.
       who.value.textContent = now ? model()?.label || now.label : "consens";
@@ -331,10 +406,10 @@
     }
 
     return {
-      rows: [who.button, folder.button], sync,
+      rows: { who: who.button, folder: folder.button, reader: check.button }, news, sync,
       on: () => Boolean(state.target),
       prefer: () => { const [first] = all().filter(({ off }) => !off); if (first && !fixed) choose(first); },
-      reset: () => { if (!fixed) Object.assign(state, { target: "", model: "", project: { ...OWN, name: "" } }); state.last = null; },
+      reset: () => { if (!fixed) Object.assign(state, { target: "", model: "", project: { ...OWN, name: "" }, reader: "", picked: false, news: false }); state.last = null; },
       destroy: () => stop?.(),
       level(kind) {
         const box = el("div", "wc-choice-level");
@@ -349,7 +424,8 @@
         const now = target();
         if (!now) throw Object.assign(new Error("gone"), { code: "device_offline" }); // i18n-ignore
         const { id, access } = state.project;
-        const body = { text, when: whenOf(schedule), model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}) };
+        const body = { text, when: whenOf(schedule), model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}),
+          only_news: state.news, ...(!item || state.picked || now.plan !== item.plan ? { check: state.reader && App.planChecker.wish(now.plan, now.device, state.reader) || null } : {}) };
         // Sent once more after a lost answer it is the same task, and a changed one is another.
         const same = JSON.stringify(body);
         if (state.last?.same !== same) state.last = { same, id: item?.id || proposal?.id || newId() };
@@ -401,7 +477,11 @@
     const words = item ? t(item.over ? "Done" : item.enabled ? "Planned" : "Paused") : t("New task");
     if (view.title.textContent !== words) view.title.textContent = words;
     view.text.textContent = item?.prompt || proposal.text;
-    view.where.textContent = t("Runs in this chat with your {plan} plan while {computer} is on.", vars);
+    const reader = !item && App.planChecker?.source();
+    const checks = reader && readers(plan, proposal.device, reader).find(one => one.id === reader && ["on", "limited"].includes(one.state));
+    view.where.textContent = [t("Runs in this chat with your {plan} plan while {computer} is on.", vars),
+      checks ? checks.plan ? t("{model} checks each answer with your {plan} plan.", { model: checks.model.label, plan: checks.name })
+        : t("consens checks an answer once you open the chat, with your daily allowance.") : ""].filter(Boolean).join(" ");
     view.where.hidden = Boolean(item?.over);
     const schedule = item ? App.planSchedules.rhythmText(item) : scheduleText(scheduleOf(proposal.when), proposal.zone);
     view.settings.textContent = schedule;
@@ -427,7 +507,8 @@
     Object.assign(view, { busy: true, message: "" });
     syncCard(view);
     try {
-      if (await save({ device, plan: MODEL.exec(model_id)[1], id, body: { text, when, model_id, reasoning_effort, project, chat } })) App.haptic?.("success");
+      if (await save({ device, plan: MODEL.exec(model_id)[1], id, body: { text, when, model_id, reasoning_effort, project, chat,
+        check: App.planChecker?.wish(MODEL.exec(model_id)[1], device) || null } })) App.haptic?.("success");
     } catch (error) {
       if (error?.name !== "AbortError") view.message = errorText(error, device);
     }
@@ -459,5 +540,5 @@
   }
   App.planSchedules.subscribe(() => shown.forEach(view => (view.card.isConnected ? syncCard(view) : shown.delete(view))));
 
-  App.planTasks = Object.freeze({ card, control, targets, offText, runText, scheduleOf, scheduleText, runNow, pause, resume, remove });
+  App.planTasks = Object.freeze({ card, control, targets, offText, runText, scheduleOf, scheduleText, runNow, pause, resume, remove, set });
 })();

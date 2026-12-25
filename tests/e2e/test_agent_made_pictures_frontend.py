@@ -182,8 +182,7 @@ def test_a_picture_that_is_not_made_after_all_moves_nothing_below_the_question(c
     page = chat(view)
     push(page, "delta", text=SPOKEN)
     page.evaluate("([text, activity]) => window.__finish(text, activity)", [SPOKEN, []])
-    # Two sends right after each other count as one (run-registry.js claimStartAction).
-    page.wait_for_function("() => !window.isRunActive() && Date.now() - App.runRegistry.visible().startedAt > 450")
+    page.wait_for_function("() => !window.isRunActive()")
     page.locator("#questionInput").fill("Und jetzt eines bei Nacht")
     page.locator("#sendButton").click()
     page.wait_for_function("() => document.querySelector('#threadAsk')?.textContent.includes('bei Nacht') || document.querySelector('#threadPendingAsk')?.textContent.includes('bei Nacht')")

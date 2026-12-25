@@ -38,6 +38,12 @@ its answer, and else that it did not run, with the task in the user's own
 words. Then it is over; ONCE_KEPT later its record goes (purge_once), its
 chat stays. It takes a slot of its own kind, and its chat may have a
 recurring Watch or more one-time tasks beside it.
+
+A chat holds chat_store.MAX_TURNS_PER_CHAT messages, which an hourly Watch
+reaches after three weeks. The run that finds it full takes its Watch to a new
+chat (go_on) and runs there, at its time: the same Watch, so its task, its
+schedule, its slot and its channels stay as they are. ``earlier_chats`` names
+where it was before, for the links between the chats (agent-watch.js).
 """
 from __future__ import annotations
 
@@ -133,6 +139,13 @@ MAX_PARALLEL_RUNS = 3
 # many characters (AgentRunStore.messages ``history_chars``), so the
 # hundredth run costs what the first did (messages SHORT_HISTORY_TURNS).
 HISTORY_CHARS = 40_000
+# What the first run in a new chat finds of the full one (go_on): of its newest
+# messages this many, the last result, the last finding and at most this many
+# of the user's own, which may have changed what the runs do.
+CARRY_FROM = 50
+CARRY_OWN = 5
+# The chats before that a Watch still names.
+EARLIER_CHATS = 20
 # The runs a Watch keeps for its page (``looks``): the pulse of its row
 # shows the newest 14, its detail 30 with what they found, each finding
 # cut to a line (the whole one is in the chat).
@@ -330,6 +343,8 @@ def serialize(watch_id: str, data: dict) -> dict:
     return {
         "id": watch_id, "chat_id": data.get("chat_id") or "", "turn_id": data.get("turn_id") or "",
         "bookmark_id": data.get("bookmark_id") or "",
+        # The full chats it came from, oldest first (go_on).
+        "earlier_chats": [{key: chat.get(key) or "" for key in ("chat_id", "bookmark_id")} for chat in _earlier(data)],
         # None for a Watch from before the field (watch-dashboard.js, chatPending).
         "own_chat": data["own_chat"] if isinstance(data.get("own_chat"), bool) else None,
         "task": data.get("task") or "",
@@ -356,6 +371,16 @@ def serialize(watch_id: str, data: dict) -> dict:
            for channel, switch in outbox.CHANNEL_SWITCHES.items()},
         "image": watch_images.image_view(watch_id, data),
     }
+
+
+def _earlier(data: dict) -> list[dict]:
+    return [chat for chat in data.get("earlier_chats") or [] if isinstance(chat, dict) and chat.get("chat_id")]
+
+
+def belongs_to(watch: dict, chat_id: str) -> bool:
+    """Whether the chat's page shows the (serialized) Watch: it runs there, or
+    did until that chat was full."""
+    return chat_id in {watch["chat_id"], *(chat["chat_id"] for chat in watch["earlier_chats"])}
 
 
 def _look(outcome: str, at: datetime, summary="") -> dict:
@@ -452,6 +477,14 @@ def chat_title(task: str) -> str:
     return title.rstrip(" .,:;") or _line(task, 60)
 
 
+def _own_task(value) -> str:
+    """The user's own words for what a run does, or the refusal."""
+    task = _line(value, TASK_MAX_CHARS + 1)
+    if not TASK_MIN_CHARS <= len(task) <= TASK_MAX_CHARS:
+        raise AgentWatchError("invalid_task", "Say in a sentence what the Agent should do.")
+    return task
+
+
 def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | None = None,
            goal: str | None = None, timezone_name: str = "", interval: str | None = None,
            run_time: str | None = None, weekday: str | None = None, day: int | None = None,
@@ -472,9 +505,7 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
     store = AgentRunStore(db)
     own = task is not None
     if own:
-        task = _line(task, TASK_MAX_CHARS + 1)
-        if not TASK_MIN_CHARS <= len(task) <= TASK_MAX_CHARS:
-            raise AgentWatchError("invalid_task", "Say in a sentence what the Agent should do.")
+        task = _own_task(task)
         goal = _line(goal, GOAL_MAX_CHARS + 1)
         if len(goal) > GOAL_MAX_CHARS:
             raise AgentWatchError("invalid_goal", "Keep the goal to one short sentence.")
@@ -577,7 +608,8 @@ def _pause(tx, db, watch_id: str, data: dict, *, now: datetime) -> dict:
     _free_slot(slots, watch_id)
     tx.set(slots_ref, {**slots, "updated_at": now})
     # A busy run's retry (retry_of) ends here: after the resume, late counts from the new time.
-    return {"status": STATUS_PAUSED, "next_run_at": None, "retry_of": None, "updated_at": now}
+    return {"status": STATUS_PAUSED, "next_run_at": None, "retry_of": None, "regular_run_at": None,
+            "updated_at": now}
 
 
 def pause(uid: str, watch_id: str, *, db=None, now: datetime | None = None) -> dict:
@@ -617,12 +649,40 @@ def resume(uid: str, watch_id: str, *, tier, db=None, now: datetime | None = Non
                     "run_day": int(data.get("run_day") or 1) if interval == "monthly" else 0,
                     "timezone": data.get("timezone") or "UTC"}
         patch = {"status": STATUS_ACTIVE, **schedule, "next_run_at": next_run(schedule, now=now), "retry_of": None,
-                 "updated_at": now}
+                 "regular_run_at": None, "updated_at": now}
         tx.update(_ref(db, watch_id), patch)
         tx.set(slots_ref, {**slots, "updated_at": now})
         return {**data, **patch}
 
     return serialize(watch_id, watch_service._run_transaction(db, operation))
+
+
+def run_now(uid: str, watch_id: str, *, db=None, now: datetime | None = None) -> dict:
+    """The user wants a run now: the Watch is due at once and takes the way of
+    any other run, with its caps and retries. Its schedule stays
+    (``regular_run_at``, claim)."""
+    db = _db(db)
+    now = now or utcnow()
+
+    def operation(tx):
+        data = _owned(tx, db, uid, watch_id)
+        if data.get("status") != STATUS_ACTIVE:
+            raise AgentWatchError("not_active", "Resume this Watch first.", status=409)
+        attempt = data.get("next_run_at")
+        # Clicked twice, or due anyway: that run is the one that was asked for.
+        if _looking(data, now) or (isinstance(attempt, datetime) and attempt <= now):
+            return data
+        regular = data.get("regular_run_at") if isinstance(data.get("regular_run_at"), datetime) else attempt
+        # Something that runs once has run then.
+        patch = {"next_run_at": now, "retry_of": None, "regular_run_at": None if data.get("interval") == ONCE else regular,
+                 "updated_at": now}
+        tx.update(_ref(db, watch_id), patch)
+        return {**data, **patch}
+
+    data = watch_service._run_transaction(db, operation)
+    from app.services import watch_scheduler
+    watch_scheduler.wake_watch_scheduler()
+    return serialize(watch_id, data)
 
 
 def seen(uid: str, watch_id: str, *, db=None, now: datetime | None = None) -> dict:
@@ -649,9 +709,9 @@ def set_channels(uid: str, watch_id: str, *, email: bool | None = None, telegram
 def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, telegram: bool | None = None,
            goal: str | None = None, interval: str | None = None, run_time: str | None = None,
            weekday: str | None = None, day: int | None = None, date: str | None = None,
-           timezone_name: str | None = None, db=None, now: datetime | None = None) -> dict:
+           timezone_name: str | None = None, task: str | None = None, db=None, now: datetime | None = None) -> dict:
     """What the user changes on a Watch's page (PATCH): its channels, its
-    goal ("" runs it until they end it) and how often it runs. A new
+    task (what the next run asks), its goal ("" runs it until they end it) and how often it runs. A new
     schedule counts from now; one saved as it stands keeps its next run and
     a pending retry. A paused Watch keeps a new one for
     its resume; an ended Watch keeps what it had. A one-time task gets
@@ -666,16 +726,20 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
         goal = _line(goal, GOAL_MAX_CHARS + 1)
         if len(goal) > GOAL_MAX_CHARS:
             raise AgentWatchError("invalid_goal", "Keep the goal to one short sentence.")
+    if task is not None:
+        task = _own_task(task)
     reschedules = any(value is not None for value in (interval, run_time, weekday, day, date, timezone_name))
 
     def operation(tx):
         data = _owned(tx, db, uid, watch_id)
         patch = dict(channels)
-        if (goal is not None or reschedules) and data.get("status") not in {STATUS_ACTIVE, STATUS_PAUSED}:
+        if (task is not None or goal is not None or reschedules) and data.get("status") not in {STATUS_ACTIVE, STATUS_PAUSED}:
             raise AgentWatchError("ended", "This Watch has ended.", status=409)
         once = data.get("interval") == ONCE
         if once and _looking(data, now):
             raise AgentWatchError("running", "It is running right now.", status=409)
+        if task is not None:
+            patch["task"] = task
         if goal is not None and not once:
             patch["goal"] = goal
         if reschedules:
@@ -697,7 +761,7 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
                     raise AgentWatchError("interval_not_allowed", "Runs this often need a higher plan.", status=403)
                 patch.update(schedule)
                 if data.get("status") == STATUS_ACTIVE:
-                    patch.update({"next_run_at": next_run(schedule, now=now), "retry_of": None})
+                    patch.update({"next_run_at": next_run(schedule, now=now), "retry_of": None, "regular_run_at": None})
         if patch:
             tx.update(_ref(db, watch_id), {**patch, "updated_at": now})
         return {**data, **patch}
@@ -749,7 +813,7 @@ def list_for(uid: str, *, chat_id: str = "", db=None) -> list[dict]:
     query = db.collection(COLLECTION).where(filter=FieldFilter("uid", "==", uid))
     items = [serialize(snapshot.id, snapshot.to_dict() or {}) for snapshot in query.stream()]
     if chat_id:
-        items = [item for item in items if item["chat_id"] == chat_id]
+        items = [item for item in items if belongs_to(item, chat_id)]
     return sorted(items, key=lambda item: (item["status"] != STATUS_ACTIVE, item["next_run_at"] or ""))
 
 
@@ -841,10 +905,17 @@ def _drop_unused_chat(db, uid: str, chat_id: str) -> None:
 
 
 def delete_for_chat(db, uid: str, chat_id: str) -> int:
-    """With its chat: the chat's Watches and their slots."""
+    """With its chat: the chat's Watches and their slots. One that went on in
+    another chat stays and no longer names this one."""
     db = _db(db)
     query = db.collection(COLLECTION).where(filter=FieldFilter("uid", "==", uid))
-    ids = [snapshot.id for snapshot in query.stream() if (snapshot.to_dict() or {}).get("chat_id") == chat_id]
+    ids = []
+    for snapshot in query.stream():
+        data = snapshot.to_dict() or {}
+        if data.get("chat_id") == chat_id:
+            ids.append(snapshot.id)
+        elif any(chat["chat_id"] == chat_id for chat in _earlier(data)):
+            _forget_earlier(db, snapshot.id, chat_id)
     if not ids:
         return 0
 
@@ -861,6 +932,17 @@ def delete_for_chat(db, uid: str, chat_id: str) -> int:
     watch_service._run_transaction(db, operation)
     _drop_images(db, ids)
     return len(ids)
+
+
+def _forget_earlier(db, watch_id: str, chat_id: str) -> None:
+    ref = _ref(db, watch_id)
+
+    def operation(tx):
+        snapshot = ref.get(transaction=tx)
+        if snapshot.exists:
+            tx.update(ref, {"earlier_chats": [chat for chat in _earlier(snapshot.to_dict() or {})
+                                              if chat["chat_id"] != chat_id]})
+    watch_service._run_transaction(db, operation)
 
 
 def delete_for_account(db, uid: str) -> int:
@@ -1033,10 +1115,17 @@ def claim(watch_id: str, *, now: datetime | None = None, db=None, tier=None) -> 
         if tier is not None and schedule["interval"] not in {*allowed_intervals(tier), ONCE}:
             schedule = validate_schedule(fit_interval(schedule["interval"], tier), schedule["run_time"],
                                          schedule["run_weekday"], schedule["timezone"], schedule["run_day"], now=now)
-        following = next_run(schedule, now=now, previous=scheduled)
+        # A run in between (run_now) moves the regular times no more than its retries do.
+        regular = data.get("regular_run_at")
+        if data.get("interval") == ONCE:
+            following = None
+        elif isinstance(regular, datetime) and schedule["interval"] == data.get("interval"):
+            following = regular if regular > now else next_run(schedule, now=now, previous=regular)
+        else:
+            following = next_run(schedule, now=now, previous=scheduled)
         if now - scheduled > LATE_AFTER:
-            tx.update(ref, {**schedule, "next_run_at": following, "retry_of": None, "last_skipped_at": now,
-                            "updated_at": now})
+            tx.update(ref, {**schedule, "next_run_at": following, "retry_of": None, "regular_run_at": None,
+                            "last_skipped_at": now, "updated_at": now})
             return None, "late"
         uid = str(data.get("uid") or "")
         day_data = (day.to_dict() or {}) if day.exists else {}
@@ -1048,7 +1137,7 @@ def claim(watch_id: str, *, now: datetime | None = None, db=None, tier=None) -> 
             return None, "account_budget"
         # Each attempt its own request: a refused one may have left its turn.
         request_id = f"watch.{watch_id[:16]}.{int(attempt.timestamp())}"
-        tx.update(ref, {**schedule, "next_run_at": following, "retry_of": None,
+        tx.update(ref, {**schedule, "next_run_at": following, "retry_of": None, "regular_run_at": None,
                         "running": {"request_id": request_id, "started_at": now, "scheduled_at": scheduled},
                         "runs": int(data.get("runs") or 0) + 1, "updated_at": now})
         tx.set(day_ref, {"runs": runs_today + 1, "accounts": {**accounts, uid: account_runs + 1}, "updated_at": now})
@@ -1065,11 +1154,13 @@ def run_question(watch: dict) -> str:
 def run_context(watch: dict) -> str:
     """The run's app context (after the date): what this message is."""
     from app.services.agent_watch import RUN_NOTE, RUN_ONCE_NOTE, run_goal
+    # Its new chat has a folder of its own (go_on).
+    folder = f" The files of its earlier runs are in {watch['folder']} in the workspace." if watch.get("folder") else ""
     if watch.get("once"):
-        return RUN_ONCE_NOTE
+        return RUN_ONCE_NOTE + folder
     goal = run_goal(watch)
     return RUN_NOTE.format(goal=f" It ends once this goal is met: {goal}." if goal
-                           else " It has no goal and keeps running at its interval.")
+                           else " It has no goal and keeps running at its interval.") + folder
 
 
 def _review_settings(uid: str, db) -> tuple[str, bool, str | None]:
@@ -1195,6 +1286,7 @@ def _retry_soon(watch_id: str, run: dict, *, db, now: datetime, request_id: str 
         patch = {"running": None, "runs": max(0, int(data.get("runs") or 0) - 1), "updated_at": now}
         if again:
             patch["next_run_at"], patch["retry_of"] = retry, scheduled
+            patch["regular_run_at"] = following
             if failed_turn:
                 patch["retry_turn"] = failed_turn
         tx.update(ref, patch)
@@ -1264,18 +1356,112 @@ def _chat_has_google_data(run: dict, db) -> bool:
         return False
 
 
+def _chat_full(exc) -> bool:
+    detail = getattr(exc, "detail", None)
+    return isinstance(detail, dict) and detail.get("error_code") == "turn_limit_reached"
+
+
+def _to_carry(store, uid: str, run: dict) -> list[str]:
+    """The messages of the full chat its next run builds on, oldest first: the
+    last result, what was last reported and the user's own messages
+    (CARRY_FROM, CARRY_OWN)."""
+    page = store._list_turn_snapshots(uid, run["chat_id"], limit=CARRY_FROM, cursor="", newest=True)
+    turns = sorted(((snapshot.id, snapshot.to_dict() or {}) for snapshot in page["snapshots"]),
+                   key=lambda item: -int(item[1].get("position") or 0))
+    answered = [(turn_id, turn) for turn_id, turn in turns if turn.get("status") == "completed"]
+
+    def run_of(turn):
+        return ((turn.get("agent_settings") or {}).get("watch_run") or {}).get("watch_id")
+    own = [turn_id for turn_id, turn in answered if not run_of(turn)]
+    runs = [(turn_id, turn) for turn_id, turn in answered if run_of(turn) == run["id"]]
+    told = [turn_id for turn_id, turn in runs if (turn.get("agent_watch_run") or {}).get("finding")]
+    # A Watch that never answered here goes on from the chat's newest message.
+    last = [turn_id for turn_id, _ in runs or answered or turns]
+    carried = {*last[:1], *told[:1], *own[:CARRY_OWN]}
+    return [turn_id for turn_id, _ in reversed(turns) if turn_id in carried]
+
+
+def go_on(run: dict, *, db, now: datetime) -> dict | None:
+    """Takes the Watch of the claimed ``run`` out of its full chat into a new
+    one that starts with what the run builds on (_to_carry), in the same
+    project and with the same models. One transaction moves it, and only while
+    this run is the one it waits for: a run started twice, or a Watch the user
+    paused or ended meanwhile, moves nothing. Returns the run in its new chat,
+    or None when there is none to start."""
+    from types import SimpleNamespace
+    from app.api.routers import agent as agent_router
+    from app.services import agent_vm, chat_branches, chat_projects, chat_text_search
+    from app.services.agent_runs import AgentRunStore
+    store = AgentRunStore(db)
+    watch_id, uid, full = run["id"], run["uid"], run["chat_id"]
+    chat = store._chat_ref(uid, full).get().to_dict() or {}
+    entry = (db.collection("users").document(uid).collection("bookmarks").document(run["bookmark_id"]).get().to_dict()
+             or {}) if run.get("bookmark_id") else {}
+    created, newest = chat_branches.go_on(
+        store, uid, full, _to_carry(store, uid, run), title=entry.get("title") or chat.get("title") or "",
+        selection=_chosen_models(uid, run, db) or None)
+    new_id, bookmark_id = created["id"], "agent_watch_" + secrets.token_hex(8)
+    record = chat.get("agent_vm") if isinstance(chat.get("agent_vm"), dict) else {}
+    folder = agent_vm.chat_dir(full, record["folder"]) if record.get("folder") else ""
+    before = {"chat_id": full, "bookmark_id": run.get("bookmark_id") or "", **({"folder": folder} if folder else {})}
+    ref, slots_ref = _ref(db, watch_id), _slots_ref(db, uid)
+
+    def operation(tx):
+        persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=tx)
+        snapshot, slots = ref.get(transaction=tx), _slots(slots_ref.get(transaction=tx))
+        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        if (data.get("running") or {}).get("request_id") != run["request_id"]:
+            return None
+        if data.get("status") != STATUS_ACTIVE or data.get("chat_id") != full:
+            tx.update(ref, {"running": None, "updated_at": now})
+            return None
+        moved = {"chat_id": new_id, "bookmark_id": bookmark_id,
+                 "earlier_chats": [*_earlier(data), before][-EARLIER_CHATS:]}
+        tx.update(ref, {**moved, "updated_at": now})
+        kind = slots[_slot_kind(data)]
+        if watch_id in kind:
+            kind[watch_id] = new_id
+            tx.set(slots_ref, {**slots, "updated_at": now})
+        return moved
+
+    try:
+        moved = watch_service._run_transaction(db, operation)
+    except Exception:
+        store.delete_chat(uid, new_id)
+        raise
+    if moved is None:
+        store.delete_chat(uid, new_id)
+        return None
+    logging.info("Agent watch goes on in a new chat")
+    try:
+        # Listed at once, so the full chat's link leads somewhere.
+        project = entry.get(chat_projects.FIELD)
+        agent_router._save_bookmark(
+            uid, SimpleNamespace(chat_id=new_id, bookmark_id=bookmark_id,
+                                 project_id=project if chat_projects.valid_id(project) else None),
+            store, store.get_turn(uid, new_id, newest),
+            extra={chat_text_search.INDEXED_FIELD: 0, **({"title_source": "generated"} if created["title"] else {})})
+    except Exception as exc:
+        # The run's answer makes the entry then.
+        logging.warning("Agent watch chat not listed category=%s", safe_exception(exc))
+    return {**run, **moved}
+
+
 def start_run(run: dict, *, db=None, now: datetime | None = None) -> bool:
-    """Starts the claimed ``run`` as an Agent turn in its chat. True when it
-    runs; otherwise the Watch notes why, or comes again soon (a busy chat)."""
+    """Starts the claimed ``run`` as an Agent turn in its chat, or in a new one
+    when that is full (go_on). True when it runs; otherwise the Watch notes
+    why, or comes again soon (a busy chat)."""
     from fastapi import HTTPException
     from starlette.responses import StreamingResponse
     from app.api.routers import agent as agent_router
     db = _db(db)
     now = now or utcnow()
     watch_id, uid = run["id"], run["uid"]
+    earlier = _earlier(run)
     watch_run = {"watch_id": watch_id, "scheduled_at": run["scheduled_at"].isoformat(),
                  "request_id": run["request_id"], "goal": run.get("goal") or "",
-                 **({"once": True} if run.get("interval") == ONCE else {})}
+                 **({"once": True} if run.get("interval") == ONCE else {}),
+                 **({"folder": earlier[-1]["folder"]} if earlier and earlier[-1].get("folder") else {})}
     # Before the start: a run can end (turn_ended forgets it) before the call returns.
     with _running_lock:
         _running[watch_id] = uid
@@ -1289,6 +1475,8 @@ def start_run(run: dict, *, db=None, now: datetime | None = None) -> bool:
             findings_to_agent=findings, reviewer_instructions=instructions, **run_models(uid, run, db))
         response = agent_router.start_agent_turn(uid, payload, watch_run=watch_run)
     except HTTPException as exc:
+        if _chat_full(exc):
+            return _start_in_new_chat(run, db=db, now=now)
         _forget(watch_id)
         _refused(watch_id, run, int(exc.status_code or 0), db=db, now=now)
         return False
@@ -1308,6 +1496,25 @@ def start_run(run: dict, *, db=None, now: datetime | None = None) -> bool:
         return False
     record_metric("scheduler", "agent-watch-run", processed=1)
     return True
+
+
+def _start_in_new_chat(run: dict, *, db, now: datetime) -> bool:
+    from app.services.chat_store import ChatNotFound
+    outcome = "not_started"
+    try:
+        moved = go_on(run, db=db, now=now)
+        if moved is not None:
+            return start_run(moved, db=db, now=now)
+        outcome = ""
+    except ChatNotFound:
+        outcome = "chat_gone"
+    except Exception as exc:
+        # The next run tries again.
+        logging.warning("Agent watch not moved to a new chat category=%s", safe_exception(exc))
+    _forget(run["id"])
+    if outcome:
+        _not_started(run["id"], outcome, db=db, now=now)
+    return False
 
 
 def _forget(watch_id: str) -> None:

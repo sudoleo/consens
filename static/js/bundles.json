@@ -608,11 +608,11 @@
       "note": "\"@\" in the message field of a chat on the user's computer.",
       "rest": true,
       "wakes": [["input", "#questionInput"]],
-      "provides": {"connectMention": {"waits": ["named", "images", "picture"]}},
+      "provides": {"connectMention": {"waits": ["named", "images", "picture"]}, "connectFiles": {"until": {"find": null}}},
       "files": [
         {
           "file": "static/js/connect-files.js",
-          "note": "App.connectFiles: finds files of the folder a chat on the user's computer works in, for the \"@\" of connect-mention.js, and marks their paths in the message field. Asks agent-chat.js, connect.js and connect-access.js at runtime."
+          "note": "App.connectFiles: finds files of the folder a chat on the user's computer works in, for the \"@\" of connect-mention.js, for the files in the palette (named-files.js), and marks their paths in the message field. Asks agent-chat.js, connect.js and connect-access.js at runtime."
         },
         {
           "file": "static/js/connect-mention.js",
@@ -799,6 +799,11 @@
             "open"
           ]
         },
+        "planSchedules": {
+          "until": {
+            "forget": null
+          }
+        },
         "planTasks": {
           "waits": [
             "card"
@@ -949,6 +954,23 @@
       ]
     },
     {
+      "name": "connect-login",
+      "note": "App.connectLogin: tools (MCP) of the user's own that want a login: the button in Settings > Connections (connect-tools.js) and the line under an answer (connect-access.js). connect-tools.js loads it quietly where a computer names one.",
+      "provides": {
+        "connectLogin": {
+          "waits": [
+            "under"
+          ],
+          "until": {
+            "of": null
+          }
+        }
+      },
+      "files": [
+        "static/js/connect-login.js"
+      ]
+    },
+    {
       "name": "connect-place",
       "note": "App.connectPlace: the menu in which the user picks the folder a chat of an own plan works in. connect-access.js has its button.",
       "opens": [
@@ -976,12 +998,12 @@
       "name": "plan-later",
       "note": "What a chat says and offers that stopped at a plan's limit: go on once it is free again. connect.js loads it quietly where a computer can do that.",
       "provides": {
-        "planLater": { "waits": ["order", "drop"], "until": { "shown": null, "line": "", "button": null } }
+        "planLater": { "waits": ["order", "drop", "always", "leave"], "until": { "shown": null, "line": "", "button": null, "row": null } }
       },
       "files": [
         {
           "file": "static/js/plan-later.js",
-          "note": "App.planLater: the words, the button on the card (agent-chat.js) and in Tasks (tasks-page.js), and the order itself. Asks connect.js, connect-tasks.js and agent-chat.js at runtime."
+          "note": "App.planLater: the words, the button on the card (agent-chat.js) and in Tasks (tasks-page.js), the order itself, and the row that orders it ahead (connect-approve.js). Asks connect.js, connect-access.js, connect-tasks.js and agent-chat.js at runtime."
         }
       ]
     },
@@ -999,6 +1021,19 @@
       ]
     },
     {
+      "name": "plan-project",
+      "note": "A project's instructions on the way to a chat on the user's computer. connect.js and agent-chat.js ask for it when such a chat stands in a project with instructions, chat-projects.js quietly for planned tasks.",
+      "provides": {
+        "planProject": { "waits": ["ask", "words", "saw", "follow"] }
+      },
+      "files": [
+        {
+          "file": "static/js/plan-project.js",
+          "note": "App.planProject: shows the words once before they reach an AI that works in the person's files, hands them to connect.js and brings them to planned tasks. Uses App.connect, connect-key.js, connect-access.js, project-instructions.js and App.confirm at runtime."
+        }
+      ]
+    },
+    {
       "name": "project-view",
       "note": "A running project of the user's computer as it looks, beside its chat. connect-projects.js and connect-panel.js have the buttons that open it.",
       "provides": {
@@ -1012,6 +1047,24 @@
         {
           "file": "static/js/project-view.js",
           "note": "App.projectView: one running project in its frame, one level down in the panel, and pointing at a part of it (static/js/project-point.js runs in that page and is no part of a bundle). Needs App.connect, App.connectProjects and App.connectPanel at load; connect-access.js and line-notes.js at runtime."
+        }
+      ]
+    },
+    {
+      "name": "connect-git",
+      "note": "How the project of a chat on the user's computer stands in Git, and the files its answers name. connect-panel.js loads it quietly for a chat on a computer that can say it, and agent-review.js by a click on an objection.",
+      "provides": {
+        "connectGit": { "waits": ["give"], "until": { "rows": null, "follow": null } },
+        "namedFiles": { "until": { "rows": null } }
+      },
+      "files": [
+        {
+          "file": "static/js/connect-git.js",
+          "note": "App.connectGit: the branch, the pull request with its checks, the state of the reviews and every changed file, one level down in the panel. Needs App.connect, App.connectPanel, App.lineNotes and App.agentChat at runtime; project-changes.js draws its files."
+        },
+        {
+          "file": "static/js/named-files.js",
+          "note": "App.namedFiles: files an answer names open beside the chat (App.fileViewer). It marks them by itself in every answer on the page and needs App.connect, App.connectPanel and App.connectAccess at runtime."
         }
       ]
     },
@@ -1101,7 +1154,12 @@
         }
       },
       "files": [
-        "static/js/share-dialog.js"
+        "static/js/share-dialog.js",
+        "static/js/link-credentials.js",
+        {
+          "file": "static/js/plan-share.js",
+          "note": "App.planShare: what of an answer from the user's computer goes out, shown before the click. Asked for by share-dialog.js."
+        }
       ]
     },
     {
@@ -1128,6 +1186,23 @@
         {
           "file": "static/js/side-chat.js",
           "note": "App.sideChat: the small chat beside a chat (its own runs, not App.runRegistry's). After agent-chat.js and temporary-chat.js; memory-edit.js and chat-branch.js open it at runtime."
+        }
+      ]
+    },
+    {
+      "name": "handoff",
+      "note": "A conversation that goes on with a model of the other side. The Send that needs it waits for it (agent-chat.js).",
+      "provides": {
+        "chatHandoff": {
+          "waits": [
+            "carry"
+          ]
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/chat-handoff.js",
+          "note": "App.chatHandoff: takes a chat's messages and files to the user's computer or to consens, and the run with them. Uses connect.js, chat-pages.js, run-registry.js and App.bookmarkUi at runtime."
         }
       ]
     }

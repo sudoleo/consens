@@ -73,8 +73,6 @@ def test_an_answer_at_its_step_limit_says_so_and_continues(browser, phase4_serve
         note.scroll_into_view_if_needed()
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         _snapshot(page, f"agent-limit-notice-{width}")
-        # Two sends within 450 ms count as one gesture (run-registry.js claimStartAction).
-        page.wait_for_timeout(500)
         resume.click()
         page.wait_for_function("() => App.runRegistry.visible()?.question === 'Continue.'")
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")

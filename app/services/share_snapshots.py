@@ -33,7 +33,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 import app.core.config as cfg
 from app.core.observability import safe_exception
 from app.core.security import db_firestore
-from app.services import drift_signal, opinion_map, persistence_guard
+from app.services import drift_signal, link_credentials, opinion_map, persistence_guard
 
 PENDING_COLLECTION = "pending_results"
 SHARES_COLLECTION = "shares"
@@ -134,7 +134,7 @@ def generate_share_id():
     return "".join(secrets.choice(_ID_ALPHABET) for _ in range(SHARE_ID_LENGTH))
 
 
-def _stable_id(seed):
+def stable_id(seed):
     """A share-shaped ID derived from ``seed``: same seed, same ID.
 
     Modulo 62^16 retains the same roughly 95-bit space as randomly generated
@@ -158,7 +158,7 @@ def share_id_for_api_run(run_id):
     value = str(run_id or "").strip().lower()
     if len(value) != 32 or any(char not in "0123456789abcdef" for char in value):
         raise ShareError("not_found", "Run not found.")
-    return _stable_id("api-run-share:" + value)
+    return stable_id("api-run-share:" + value)
 
 
 def agent_pending_result_id(uid, chat_id, turn_id):
@@ -169,7 +169,7 @@ def agent_pending_result_id(uid, chat_id, turn_id):
     public link, instead of publishing the answer twice. The chat ID is the
     owner's secret, so nobody else can derive it.
     """
-    return _stable_id(f"agent-turn-share:{uid}:{chat_id}:{turn_id}")
+    return stable_id(f"agent-turn-share:{uid}:{chat_id}:{turn_id}")
 
 
 def is_valid_share_id(share_id):
@@ -350,6 +350,10 @@ _CONSENSUS_ENGINE_MODELS = {
     "Xiaomi": cfg.MIMO_BASE_MODEL,
     "Xiaomi-Pro": cfg.MIMO_PRO_MODEL,
 }
+
+
+# Whose sign stands beside a model of the user's own plan.
+PLANS = {"claude": "Anthropic", "chatgpt": "OpenAI"}
 
 
 def consensus_model_view(consensus_model, model_label=""):
@@ -661,8 +665,8 @@ def build_pending_result(uid, question, consensus_md, differences_data,
                          differences_text, model_sources, included_providers,
                          model_labels, consensus_model, model_responses=None, answer_provenance=None):
     """Baut das pending_results-Dokument; None, wenn Pflichtfelder fehlen."""
-    question = _clip(question, MAX_QUESTION_CHARS)
-    consensus_md = str(consensus_md or "").strip()
+    question = _clip(link_credentials.strip(str(question or "")), MAX_QUESTION_CHARS)
+    consensus_md = link_credentials.strip(str(consensus_md or "")).strip()
     if not uid or not question or not consensus_md:
         return None
     if len(consensus_md) > MAX_CONSENSUS_CHARS:
@@ -673,9 +677,9 @@ def build_pending_result(uid, question, consensus_md, differences_data,
         "owner_uid": uid,
         "question": question,
         "consensus_md": consensus_md,
-        "differences_data": sanitize_differences_data(differences_data),
-        "differences_text": _clip(differences_text, MAX_DIFFERENCES_TEXT_CHARS),
-        "sources": sanitize_sources(model_sources),
+        "differences_data": link_credentials.strip_all(sanitize_differences_data(differences_data)),
+        "differences_text": link_credentials.strip(_clip(differences_text, MAX_DIFFERENCES_TEXT_CHARS)),
+        "sources": link_credentials.strip_all(sanitize_sources(model_sources)),
         "included_models": build_included_models(included_providers, model_labels),
         "consensus_model": _clip(consensus_model, 80),
         "answered_at": _utcnow().isoformat(),
@@ -693,6 +697,9 @@ def build_pending_result(uid, question, consensus_md, differences_data,
 # Shares of an Agent answer carry this mode; Consensus shares have no
 # `answer_mode` at all.
 AGENT_ANSWER_MODE = "agent"
+# An answer from the person's own computer (connect_share.py): consens did not
+# produce it, and its page says so.
+ORIGIN_PLAN = "plan"
 
 
 # The reviewers' notes a share carries: the kinds of
@@ -714,11 +721,33 @@ _PRIVATE_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home", 
 _SECRET_PARAM = re.compile(r"token|key|sig|secret|passw|auth|session|credential|code", re.IGNORECASE)
 
 
-def _review_source(value):
-    """A public http(s) link of a note, else "": no credentials, no IP
+def _public_host(host):
+    host = (host or "").rstrip(".")
+    if "." not in host or host.endswith(_PRIVATE_HOST_SUFFIXES):
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        return True
+
+
+def reachable_link(value):
+    """A link of an answer from consens, else "" where only the author's own
+    machine or network answers."""
+    url = str(value or "")
+    try:
+        parts = urlsplit(url)
+        return "" if parts.scheme in {"http", "https"} and not _public_host(parts.hostname) else url
+    except ValueError:
+        return ""
+
+
+def public_link(value):
+    """A public http(s) link of a note or of a chat on the user's computer, else "": no credentials, no IP
     address, no local or internal host, no other port, no secret in the
-    query."""
-    url = str(value or "").strip()
+    query. Sign-in details behind its "#" are cut off."""
+    url = link_credentials.strip_fragment(str(value or "").strip())
     if not url or len(url) > MAX_REVIEW_SOURCE_CHARS:
         return ""
     try:
@@ -726,15 +755,9 @@ def _review_source(value):
         port = parts.port
     except ValueError:
         return ""
-    host = (parts.hostname or "").rstrip(".")
-    if (parts.scheme not in {"http", "https"} or "." not in host or parts.username or parts.password
-            or port not in {None, 80, 443} or host.endswith(_PRIVATE_HOST_SUFFIXES)):
+    if (parts.scheme not in {"http", "https"} or parts.username or parts.password
+            or port not in {None, 80, 443} or not _public_host(parts.hostname)):
         return ""
-    try:
-        ipaddress.ip_address(host)
-        return ""
-    except ValueError:
-        pass
     if any(_SECRET_PARAM.search(name) for name, _ in parse_qsl(parts.query, keep_blank_values=True)):
         return ""
     return url
@@ -774,12 +797,12 @@ def sanitize_review_notes(value):
             if not isinstance(item, dict) or len(items) >= MAX_REVIEW_ITEMS:
                 continue
             provider, kind = str(item.get("provider") or ""), item.get("kind")
-            text = _clip(item.get("note"), MAX_REVIEW_NOTE_CHARS)
+            text = link_credentials.strip(_clip(item.get("note"), MAX_REVIEW_NOTE_CHARS))
             if provider not in PROVIDER_ORDER or kind not in REVIEW_KINDS or not text:
                 continue
-            source = _review_source(item.get("source"))
+            source = public_link(item.get("source"))
             items.append({"provider": provider, "kind": kind, "note": text, **({"source": source} if source else {})})
-        sentence = _clip(note.get("sentence"), MAX_REVIEW_SENTENCE_CHARS)
+        sentence = link_credentials.strip(_clip(note.get("sentence"), MAX_REVIEW_SENTENCE_CHARS))
         if sentence and items:
             kind = min((item["kind"] for item in items), key=REVIEW_KINDS.index)
             notes.append({"sentence": sentence, "kind": kind, "items": items})
@@ -880,6 +903,13 @@ def made_images(data) -> int:
     return count if type(count) is int and 0 < count < 100 else 0
 
 
+def _answered_by(model):
+    """The family beside the model's name. An answer that came along from a
+    chat on the user's own plan (carried_chats.py) names its model as that does."""
+    plan, _, rest = str(model or "").partition(":")
+    return PLANS.get(rest.partition(":")[0], "") if plan == "plan" else model
+
+
 def build_agent_pending_result(uid, turn):
     """The pending result of one completed Agent turn; None without an answer.
 
@@ -915,7 +945,7 @@ def build_agent_pending_result(uid, turn):
     payload = build_pending_result(
         uid, turn.get("question"), text, differences_data, "",
         turn.get("sources") or [], providers, labels,
-        turn.get("consensus_model"), model_responses=responses,
+        _answered_by(turn.get("consensus_model")), model_responses=responses,
     )
     if payload is None:
         return None
@@ -1169,6 +1199,7 @@ def _build_share_document(
     source_api_run_id="",
     publication_source="",
 ):
+    payload = link_credentials.strip_all(payload)
     question = payload.get("question") or ""
     consensus_md = payload.get("consensus_md") or ""
     sources = payload.get("sources") or []
@@ -1204,6 +1235,8 @@ def _build_share_document(
             document["review_notes"] = review_notes
         if made_images(payload):
             document["made_images"] = made_images(payload)
+        if payload.get("answer_origin") == ORIGIN_PLAN:
+            document["answer_origin"] = ORIGIN_PLAN
     if source_result_id:
         document["source_result_id"] = source_result_id
     if source_api_run_id:
@@ -2446,7 +2479,7 @@ def list_watch_history(share_id, db=None, max_items=100):
     points.sort(key=lambda item: item["ts"])
     # Movement is decided here, over the whole series, rather than trusted from
     # the stored trigger: older checks were written under a looser rule.
-    points = drift_signal.annotate_points(points)
+    points = drift_signal.annotate_points(link_credentials.strip_all(points))
     previous_map = None
     for point in points:
         current_map = opinion_map.recalculate_opinion_map(
@@ -2477,7 +2510,7 @@ def _watch_version_payload(run_id, data):
     if not isinstance(data, dict) or not data.get("consensus_md"):
         return None
     ts = data.get("ts")
-    return {
+    return link_credentials.strip_all({
         "run_id": str(run_id or ""),
         "ts": ts,
         "consensus_md": _clip(data.get("consensus_md"), MAX_CONSENSUS_CHARS),
@@ -2499,7 +2532,7 @@ def _watch_version_payload(run_id, data):
         "baseline_severity": _clip(data.get("baseline_severity"), 10),
         "baseline_summary": _clip(data.get("baseline_summary"), 400),
         "opinion_map": opinion_map.sanitize_opinion_map(data.get("opinion_map")),
-    }
+    })
 
 
 def get_watch_version(share_id, run_id, db=None):
@@ -2534,9 +2567,10 @@ def public_share_payload(data):
 
     Bewusst KEIN doc.to_dict()-Durchreichen: owner_uid, reports_count,
     indexed/index_eligible, source_result_id usw. bleiben serverintern.
+    ``strip_all`` auch hier: Gespeicherte Seiten können älter als die Regel sein.
     """
     created_at = data.get("created_at")
-    return {
+    return link_credentials.strip_all({
         "slug": data.get("slug") or "",
         "question": data.get("question") or "",
         "consensus_md": data.get("consensus_md") or "",
@@ -2553,9 +2587,10 @@ def public_share_payload(data):
         "review_notes": (sanitize_review_notes(data.get("review_notes"))
                          if data.get("answer_mode") == AGENT_ANSWER_MODE else None),
         "made_images": made_images(data),
+        "from_plan": data.get("answer_origin") == ORIGIN_PLAN,
         "answered_at": data.get("answered_at") or "",
         "created_at": created_at.isoformat() if isinstance(created_at, datetime) else "",
-    }
+    })
 
 
 def build_citation(payload, canonical_url):
@@ -2572,7 +2607,7 @@ def build_citation(payload, canonical_url):
     date_iso = payload.get("answered_at") or payload.get("created_at") or ""
     date_str = date_iso[:10] if len(date_iso) >= 10 else _utcnow().strftime("%Y-%m-%d")
 
-    parts = ["consens.io. (%s)." % date_str]
+    parts = [("Shared on consens.io. (%s)." if payload.get("from_plan") else "consens.io. (%s).") % date_str]
     question = (payload.get("question") or "").strip()
     kind = "Answer" if agent else "Consensus answer"
     parts.append('%s to "%s".' % (kind, question) if question else "%s." % kind)

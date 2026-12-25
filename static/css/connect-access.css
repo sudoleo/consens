@@ -196,6 +196,16 @@ dialog.modal.connect-dialog.approve-dialog.is-terminal > .modal-content.connect-
 .connect-access-words small { display: block; color: var(--ink-3); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
 .connect-access-note { margin: 0; padding: 2px 0 6px; color: var(--ink-3); font-size: 13px; line-height: 18px; }
 .connect-access-entry > .connect-link { flex: none; color: var(--ink-3); }
+/* Two buttons beside it would leave a sentence a few words a line. */
+@media (max-width: 640px) {
+  .connect-access-entry:has(> .connect-link + .connect-link) { flex-wrap: wrap; gap: 0 24px; }
+  .connect-access-entry:has(> .connect-link + .connect-link) > .connect-access-words { flex-basis: 100%; }
+}
+
+/* A tool of the user's own that wants a login, under the answer that went without (connect-login.js). */
+.tool-logins { display: grid; gap: 8px; margin: 14px 0 10px; }
+.tool-logins:is([hidden], :empty) { display: none; }
+.tool-login { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 32px; color: var(--ink-2); font-size: var(--font-size-ui); line-height: 1.45; }
 
 .is-plain .agent-hold-where { margin: 8px 0 0; color: var(--ink-3); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 

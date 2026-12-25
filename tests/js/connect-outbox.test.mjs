@@ -93,6 +93,43 @@ describe("App.connectOutbox", () => {
     expect(page.outbox.takes(pick, CHAT)).toBe(false);
   });
 
+  it("stands in the field of the chat the conversation went on in, and goes out nowhere by itself", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message());
+    await page.outbox.moved(CHAT, "b_agent_new");
+    expect(page.row()).toBeNull();
+    expect(page.seen.back).toEqual([expect.objectContaining({ id: "b_agent_new", text: "And in winter?" })]);
+    mac.online = true;
+    page.tell();
+    await settle(120);
+    expect(mac.asked).toEqual([]);
+    await page.outbox.moved(CHAT, "b_agent_new");
+    expect(page.seen.back).toHaveLength(1);
+  });
+
+  it("asks for one that may have arrived before it follows its conversation", async () => {
+    for (const there of [false, true]) {
+      const base = database(), mac = computer(), page = boot(base, mac);
+      await page.outbox.put(CHAT, message("And in winter?", { id: "r1", tried: true }));
+      await page.outbox.moved(CHAT, "b_agent_new");
+      expect(page.row()).toMatchObject({ editable: false });
+      expect(page.seen.back).toEqual([]);
+      if (there) mac.begun.push({ client_request_id: "r1" });
+      // The page may have been opened again in between.
+      const later = boot(base, mac);
+      later.tell({ account: true });
+      await settle();
+      mac.online = true;
+      later.tell();
+      await settle(120);
+      later.tell();
+      await settle();
+      expect(mac.asked.map(body => body.recover_only)).toEqual([true]);
+      expect(later.row()).toBeNull();
+      expect(later.seen.back).toEqual(there ? [] : [expect.objectContaining({ id: "b_agent_new", text: "And in winter?" })]);
+    }
+  });
+
   it("waits through a reload and goes out once when the computer is back", async () => {
     const base = database(), mac = computer();
     expect(await boot(base, mac).outbox.put(CHAT, message())).toBe(true);

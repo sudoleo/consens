@@ -1154,25 +1154,43 @@
     return button;
   }
 
+  // An option of the picker, or a model as agent-chat.js knows it.
+  const nameOf = model => (model?.tagName ? window.App.getModelOptionLabel(model) : model?.label) || '';
+
   function usageLink(href) {
     const link = el('a', 'model-picker-option model-picker-usage-link', 'Manage usage');
     Object.assign(link, { href, target: '_blank', rel: 'noopener' });
     return link;
   }
 
+  // A side that does not answer the next message says which model would, and
+  // one tap turns to it. Returns that model, null where there is none.
+  function switchSide(select, state, head) {
+    const { agentChat, connect } = window.App;
+    const model = !select.disabled && agentChat.pickOn(state.side);
+    if (!model) return null;
+    if (select.dataset.elsewhere === (state.side === 'consens' ? 'consens' : 'plans')) head.append(el('p', 'model-picker-plan-note', 'Starts a new chat'));
+    head.append(sideAction(select, state, connect.PROVIDERS[state.side]?.turn || 'Switch to consens', () => agentChat.turnTo(state.side), 'switch'));
+    return model;
+  }
+
   // One choice, one row, as with consens' own models: the long list of models
-  // stands behind "Model". A side that does not answer yet has nothing to sum
-  // up, so its models stand there at once: changing sides stays two clicks.
+  // stands behind "Model". While several are being ticked, they stand there at once.
   function drawPlanSide(select, state) {
     const side = window.App.connect.side(state.side);
-    const answers = planOf(select) === state.side && side.parts.length > 0;
+    const several = window.App.connectSeveral?.chosen() || [];
+    const active = planOf(select) === state.side;
+    let chosen = active && select.options[select.selectedIndex];
+    const next = active ? select.value : window.App.agentChat.pickOn(state.side)?.id;
+    const answers = side.parts.length > 0 && (active || (Boolean(next) && !window.App.connectSeveral?.on()));
+    const part = side.parts.find(one => one.models.some(model => model.id === next)) || side.parts[0];
     const head = el('div', 'model-picker-plan-head');
     head.append(el('p', 'model-picker-plan-title', side.title));
     state.menu.append(head);
     if (answers) {
-      const part = currentPart(select, side);
       head.append(statusLine(part.tone, part.words));
       if (part.help) head.append(sideAction(select, state, 'Show how', part.help, part.key));
+      if (!active) chosen = switchSide(select, state, head);
     } else drawPlanModels(select, state, side, head);
     if (!side.parts.length) {
       if (side.connect) {
@@ -1186,19 +1204,16 @@
     const foot = el('div', answers ? 'model-picker-plan-rows' : 'model-picker-plan-foot');
     if (answers) {
       const enter = view => () => enterOwnLevel(select, state, view);
-      const chosen = select.options[select.selectedIndex];
-      const several = window.App.connectSeveral?.chosen() || [];
-      foot.append(valueRow('Model', several.length ? window.App.t('{count} models', { count: several.length }) : window.App.getModelOptionLabel(chosen), 'models', enter('models')));
-      const effort = state.secondarySelect;
+      foot.append(valueRow('Model', several.length ? window.App.t('{count} models', { count: several.length }) : nameOf(chosen), 'models', enter('models')));
+      const effort = active ? state.secondarySelect : null;
       if (effort?.dataset.available === 'true' && !effort.disabled) {
         foot.append(valueRow(state.secondaryLabel, window.App.t(effort.selectedOptions[0]?.textContent || 'Auto'), 'secondary', enter('secondary')));
       }
-      const checker = window.App.planChecker?.view?.();
+      const checker = active && window.App.planChecker?.view?.();
       if (checker) foot.append(valueRow('Reviewer', checker.value, 'checker', enter('checker')));
-      if (canChooseDepth(checker)) foot.append(depthRow(select, state, checker));
+      if (checker && canChooseDepth(checker)) foot.append(depthRow(select, state, checker));
     }
-    const part = currentPart(select, side);
-    const room = answers && window.App.connect.room();
+    const room = active && answers && window.App.connect.room();
     if (room) foot.append(valueRow('This chat', window.App.t('{share} full', { share: room.words }), 'context', () => enterOwnLevel(select, state, 'context')));
     if (part) {
       const left = window.App.connect.leftOf(part.device, side.plan);
@@ -1210,7 +1225,7 @@
 
   // The models of a plan, under the computer they run on.
   function drawPlanModels(select, state, side, head = null) {
-    // Said before one of them is picked: the open chat stays where it began.
+    // Said before one of them is picked, where the conversation cannot go along (agent-chat.js goes).
     const elsewhere = side.parts.length && select.dataset.elsewhere === 'plans' && el('p', 'model-picker-plan-note', 'Starts a new chat');
     if (head && elsewhere) head.append(elsewhere);
     const several = window.App.connectSeveral?.on() ? window.App.connectSeveral : null;
@@ -1628,7 +1643,8 @@
     if (select.dataset.running === 'true') head.append(el('p', 'model-picker-plan-note', 'The running response keeps its settings. Changes apply to your next message.'));
     const rows = el('div', 'model-picker-plan-rows');
     const groups = state.grouped ? consensGroups(select) : [];
-    const model = valueRow('Model', planned ? t('Choose a model') : window.App.getModelOptionLabel(select.options[select.selectedIndex]), 'models', enter(groups.length ? 'groups' : 'models'));
+    const chosen = planned ? switchSide(select, state, head) : select.options[select.selectedIndex];
+    const model = valueRow('Model', nameOf(chosen) || t('Choose a model'), 'models', enter(groups.length ? 'groups' : 'models'));
     model.disabled = select.disabled;
     rows.append(model);
     const effort = state.secondarySelect;
@@ -1797,7 +1813,9 @@
             ...(part.help ? [{ title: t("Show how"), run: () => part.help(state.displayButton) }] : []),
             ...(group(part) ? options(select, group(part)) : [])] }))] };
       }) : [];
-      const models = plans.length ? [...plans, { title: "consens", children: [...note("consens"), ...others] }]
+      const back = planOf(select) && window.App.agentChat.pickOn("consens");
+      const turn = back ? [{ section: true, children: [{ title: back.label, run: () => window.App.agentChat.turnTo("consens") }] }] : [];
+      const models = plans.length ? [...plans, { title: "consens", children: [...note("consens"), ...turn, ...others] }]
         : others.length ? others : options(select);
       result.models = {
         title: t("Model"), symbol: "cube", detail: currentOptionLabel(select) || t("Choose a model"),
@@ -2052,7 +2070,7 @@
     if ((primary !== select && !owner.visited) || !owner.side) owner.side = 'consens';
     if (String(state.view).startsWith('checker') && owner.side !== 'consens' && drawCheckerLevel(select, state)) { /* drawn */ }
     else if (owner.side === 'consens' || state.view === 'secondary' || primary !== select) drawOwnLevel(select, state);
-    else if (state.view === 'models' && planOf(select) === owner.side) drawPlanModelLevel(select, state);
+    else if (state.view === 'models' && window.App.connect.side(owner.side).parts.length) drawPlanModelLevel(select, state);
     else if (state.view === 'context' && planOf(select) === owner.side && window.App.connect.room()) {
       renderBackRow(select, state, 'This chat', 'overview', select, 'level:context');
       const place = el('div', 'model-picker-plan-head');

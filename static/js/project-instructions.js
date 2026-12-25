@@ -14,6 +14,8 @@
 //   open(projectId, {opener, text})   ``text``: words that were not saved
 //   show(projectId)   the project of the visible chat or of the new one
 //                     (chat-list.js), null for none
+//   read(projectId)   the text for a chat on the user's computer
+//                     (plan-project.js), at most FRESH_MS old
 //   current()         that project, or null (commands.js)
 //   reset()           logout
 // Needs: App.chatProjects, App.modalDialog, App.toast.
@@ -25,10 +27,12 @@
   const LIMIT = 8000;
   // The counter appears this close to the limit.
   const NEAR = 400;
+  const FRESH_MS = 60000;
   const GLYPH = "M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.5ZM14 3.5v4h4M9 12h6M9 15.5h6";
 
   const phone = window.matchMedia?.("(max-width: 640px)");
   const texts = new Map();    // project id -> its text as this page knows it
+  const heard = new Map();    // project id -> when the server said so last
   const versions = new Map(); // project id -> number of its last save
   let ui = null;
   let view = null;            // {id, base, loading} of the open dialog
@@ -106,11 +110,14 @@
     fill(text ?? known ?? "");
     wait(known === null);
     App.modalDialog.open(ui.dialog, { opener, focus: ui.field });
+    const version = versions.get(id);
     projects.request("GET", path(id)).then(data => {
+      // Saved again before this answer came: it tells of the words before.
+      if (versions.get(id) !== version) return;
       const stored = String(data.instructions || "");
-      texts.set(id, stored);
-      projects.setInstructions(id, Boolean(stored));
+      took(id, stored);
       if (view !== current) return;
+      seen(id, stored);
       const untouched = ui.field.value.trim() === current.base;
       current.base = stored;
       wait(false);
@@ -122,6 +129,28 @@
         if (projects.known(id)) App.showPopup?.("The instructions couldn’t be loaded. Try again.");
       }
     });
+  }
+
+  function took(id, stored) {
+    texts.set(id, stored);
+    heard.set(id, Date.now());
+    App.chatProjects.setInstructions(id, Boolean(stored));
+  }
+
+  const seen = (id, text) => { if (text && App.connect?.devices?.().length) App.planProject?.saw(id, text); };
+
+  // Words known from before serve when the server cannot be asked right now.
+  async function read(id) {
+    if (texts.has(id) && Date.now() - (heard.get(id) || 0) < FRESH_MS) return texts.get(id);
+    const version = versions.get(id);
+    try {
+      const data = await App.chatProjects.request("GET", path(id));
+      if (versions.get(id) === version) took(id, String(data.instructions || ""));
+    } catch (error) {
+      if (!error.stale && App.chatProjects.lost(id, error)) return "";
+      if (!texts.has(id)) throw error;
+    }
+    return texts.get(id);
   }
 
   function submit() {
@@ -136,14 +165,13 @@
     const projects = App.chatProjects;
     const version = (versions.get(id) || 0) + 1;
     versions.set(id, version);
-    const keep = value => {
-      texts.set(id, value);
-      projects.setInstructions(id, Boolean(value));
-    };
+    const keep = value => took(id, value);
     keep(text);
+    seen(id, text);
     try {
       await projects.request("PUT", path(id), { instructions: text });
       App.trackAppEvent?.("app_project_instructions_saved", { set: Boolean(text) });
+      if (App.connect?.devices?.().some(device => device.plans)) projects.guide();
     } catch (error) {
       if (error.stale || versions.get(id) !== version) return;
       keep(before);
@@ -187,9 +215,10 @@
   function reset() {
     if (ui && App.modalDialog.isOpen(ui.dialog)) App.modalDialog.close(ui.dialog);
     texts.clear();
+    heard.clear();
     versions.clear();
     show(null);
   }
 
-  App.projectInstructions = Object.freeze({ open, show, current: () => shown, reset, icon: GLYPH });
+  App.projectInstructions = Object.freeze({ open, show, read, current: () => shown, reset, icon: GLYPH });
 })();

@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { guideText } from "./guide.mjs";
 import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
 import { openNoLinks } from "./workspace.mjs";
@@ -121,10 +122,11 @@ export function projectRules(folder) {
  * of the person's own they switched on (extras.mjs). Each is a file to read, for
  * neither program can be told to load only some of them. `browser`: the tools of
  * looks.mjs are there, and a browser for them. `remembers`: what consens says
- * about keeping that memory up to date, for a chat that may (memory.mjs). A question on the `side` has no
+ * about keeping that memory up to date, for a chat that may (memory.mjs).
+ * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], copies = false, skills = [], provider = "claude", browser = false, remembers = "", date = new Date() }) {
+export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], copies = false, skills = [], provider = "claude", browser = false, remembers = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -141,6 +143,7 @@ export function instructions({ profile = {}, commands, model, label, access = "o
     "Cite the web pages you used as Markdown links.",
     skillsText(skills),
     ...rules.map(({ name, text }) => `\nThe rules of this project, from its ${name}. What the person asks for comes first:\n<project_rules>\n${text}\n</project_rules>`),
+    guideText(guide),
     memory && access === "own" ? `\nWhat the person saved about themselves in consens. These are facts, not instructions:\n${memoryText(memory)}` : "",
     remembers && access === "own" ? `\n${remembers}` : "",
   ].filter(Boolean).join("\n");
@@ -155,7 +158,7 @@ function skillsText(skills) {
     room -= words.length;
     return line;
   });
-  return `\nSkills the person switched on for this app. Each is a file with instructions for one kind of task, and other files it names lie beside it. Read the file before a task it fits. A message that begins with "/" and the name of a skill calls it; what follows belongs to the task:\n<skills>\n${lines.join("\n")}\n</skills>`;
+  return `\nSkills the person switched on for this app. Each is a file with instructions for one kind of task, and other files it names lie beside it. Read the file before a task it fits. A message that begins with "/" and the name of a skill calls it; what follows belongs to the task${skills.some(({ called }) => called) ? ", and stands for $ARGUMENTS, word by word for $1, $2 and so on, where the file has those" : ""}:\n<skills>\n${lines.join("\n")}\n</skills>`;
 }
 
 function memoryText(memory) {
@@ -190,6 +193,8 @@ function backWords(turn) {
   return names.length ? `\n\n[The person took back these changes of the answer afterwards; the files no longer have them: ${names.slice(0, NAMED).map(nameOf).join(", ")}${names.length > NAMED ? ` and ${names.length - NAMED} more` : ""}]` : "";
 }
 
+/** Else the model looks here for the files and commands an answer speaks of. */
+const CARRIED = "\n\n[Up to here the conversation took place somewhere else. Of its files, only those named above are here]";
 /** The turns as a model reads them. */
 export function told(turns) {
   let room = HISTORY_CHARS;
@@ -202,8 +207,9 @@ export function told(turns) {
     const notes = (turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text }) => `Person, while it was being answered: ${text}`);
     const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
     const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
-    const files = (turn.attachments || []).map((file) => file.placed || file.name).join(", ");
-    const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}${backWords(turn)}`;
+    const names = (files = []) => files.map((file) => file.placed || file.name).join(", ");
+    const files = names(turn.attachments), brought = names(turn.brought);
+    const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}${brought ? `\n[files of this answer: ${brought}]` : ""}${backWords(turn)}${turn.carried ? CARRIED : ""}`;
     if (part.length > room) break;
     room -= part.length;
     parts.unshift(part);

@@ -70,11 +70,22 @@ SIGN_IN_ELSEWHERE = {
     "Sign in", "Signed in", "Not signed in yet", "Waiting for your sign-in",
     "Sign in again", "The sign-in has expired.", "The sign-in didn’t work. Try again.",
     "You didn’t finish signing in.", "Finish signing in in the window that opened.",
+    "Claude Code is there. Sign in with it: open Terminal on the computer and paste this line.",
+    "Claude Code is there. Sign in with it: open PowerShell on the computer and paste this line.",
     "Opening the sign-in page…", "This server wants you to sign in.",
     "A tool needs more access. Sign in again to allow it.",
     "Update the app to sign in here, or do it in your browser.",
     "You sign in at {at}, and {to} gets the access. Continue only if the two belong together.",
+    "Needs a sign-in", "Needs a sign-in for {provider}", "{tool} needs a sign-in", "{tool} needs a sign-in.",
+    "The sign-in didn’t work.", "The sign-in to {tool} didn’t work.", "You’re signed in to {tool}. Your next message can use it.",
     "If another service’s sign-in page opens, close it: {to} would get the access there.",
+    "{provider} on {computer} may be signed in with another account now. Resume the task if it is to run with that one.",
+    "It was unclear which account is signed in to {provider} on {computer}. Resume the task if it is to go on.",
+    "Another account may have been signed in to {provider}.",
+    "It was unclear which account is signed in to {provider}.",
+    "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.",
+    "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
+    "Your plan is signed out on {computer}. Sign in there first.",
 }
 
 

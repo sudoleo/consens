@@ -83,6 +83,17 @@ it("finds chats and commands by the starts of their words, without accents", () 
   expect(names(ctx)).toEqual([]);
 });
 
+it("lists the newest chats first, wherever they are kept", () => {
+  const ctx = boot();
+  const at = day => `2026-12-${day}T10:00:00Z`;
+  ctx.window.bookmarksData = [{ id: "b1", title: "Trip to Rome", timestamp: at(20) }, { id: "b2", title: "Trip to Oslo", timestamp: at(10) },
+    { id: "pc_mac_1", title: "Trip on the Mac", timestamp: at(15) }];
+  ctx.press("k", { metaKey: true });
+  expect(names(ctx).slice(0, 3)).toEqual(["Trip to Rome", "Trip on the Mac", "Trip to Oslo"]);
+  ctx.type("trip");
+  expect(names(ctx).slice(0, 3)).toEqual(["Trip to Rome", "Trip on the Mac", "Trip to Oslo"]);
+});
+
 it("keeps the marked row when the words of the chats arrive under it", async () => {
   const hit = { bookmark_id: "b3", turn_id: "t", place: "answer", before: "a ", match: "bicycle", after: " ride" };
   const ctx = boot({ answer: path => path === "/bookmarks/search" ? { results: [hit] } : {} });
@@ -114,6 +125,26 @@ it("runs a shortcut through its button, and only while the button is there", () 
   // What a command would change lies behind the dialog.
   ctx.document.getElementById("newRunButton").disabled = false;
   expect(ctx.press("O", { metaKey: true, shiftKey: true })).toBe(false);
+});
+
+it("goes to the chat that waits for the person: a question, then a failure, then an unread answer", () => {
+  const ctx = boot();
+  const next = () => ctx.press("ArrowDown", { altKey: true, shiftKey: true });
+  const task = (id, state, ended = 0, since = 1) => ({ id, state, ended, since });
+  let tasks = [task("busy", "running"), task("late", "done", 9), task("early", "done", 5), task("broken", "failed", 7), task("asks", "asking"), task("asks too", "asking", 0, 2)];
+  let open = "";
+  ctx.App.agentChat = { openChat: () => open };
+  expect(next()).toBe(false);
+  ctx.App.connectTasks = { all: () => tasks };
+  const visited = [];
+  ctx.window.openBookmark = id => { visited.push(id); open = id; tasks = tasks.filter(one => one.id !== id || one.state === "asking"); };
+  for (let i = 0; i < 6; i += 1) expect(next()).toBe(true);
+  // Both questions are still open, and what is behind them has its turn.
+  expect(visited).toEqual(["asks", "asks too", "broken", "asks", "asks too", "early"]);
+  expect(ctx.press("ArrowDown", { altKey: true })).toBe(false);
+  ctx.type("Words move the caret");
+  expect(next()).toBe(false);
+  expect(ctx.App.commands.keysOf({ keys: { key: "ArrowDown", alt: true, shift: true } })).toBe("⌥⇧↓");
 });
 
 it("offers the skills of a chat on the user's computer and writes their name into the field", () => {
@@ -174,6 +205,32 @@ it("brings earlier questions back with the arrow and never over typed words", ()
   expect(ctx.press("ArrowUp")).toBe(false);
   expect(ctx.field.value).toBe("Second? Really");
   ctx.type("Third?");
+});
+
+it("goes on with the arrow into messages the page has not loaded yet", async () => {
+  const ctx = boot();
+  const asks = [];
+  ctx.App.followup = { waitingQuestions: () => asks, further: vi.fn(async () => (asks.length ? false : Boolean(asks.push("Zeroth?")))) };
+  for (let i = 0; i < 4; i += 1) ctx.press("ArrowUp");
+  await vi.waitFor(() => expect(ctx.field.value).toBe("Zeroth?"));
+  expect(ctx.press("ArrowUp")).toBe(true);
+  await Promise.resolve();
+  expect(ctx.field.value).toBe("Zeroth?");
+  // Typed on while the page was on its way: the words stay.
+  ctx.App.followup.further = async () => { ctx.type("Zeroth? More"); return true; };
+  ctx.press("ArrowUp");
+  await Promise.resolve();
+  expect(ctx.field.value).toBe("Zeroth? More");
+});
+
+it("has the messages written into a running answer too, but not an agent's", () => {
+  const ctx = boot();
+  ctx.document.getElementById("threadAskText").insertAdjacentHTML("afterend", `<p class="agent-user-note" data-own><span>You</span><span class="agent-user-note-text">Only the deposit</span></p>
+    <p class="agent-user-note"><span>Agent</span><span class="agent-user-note-text">On it</span></p>`);
+  ctx.press("ArrowUp");
+  expect(ctx.field.value).toBe("Only the deposit");
+  ctx.press("ArrowUp");
+  expect(ctx.field.value).toBe("Third?");
 });
 
 it("saves a prompt, keeps it for the next visit and forgets it at logout", async () => {

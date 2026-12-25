@@ -396,7 +396,7 @@
       enabled.checked = wanted;
     }
     const next = { ...(state.saved || emptyProfile()), enabled: wanted };
-    const ok = await persist(next, wanted ? "Memory is on again." : "Memory paused. Runs go out without it.");
+    const ok = await persist(next, wanted ? "Memory is on again." : "Memory paused. Answers don’t use it.");
     if (!ok) enabled.checked = state.saved?.enabled !== false;
     else if (!wanted) App.agentMemory?.dismissNudge?.();
   }

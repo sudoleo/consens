@@ -4,12 +4,13 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 function boot(scripts = []) {
   let status = null;
   let metadata = {};
+  let consensus = null;
   let hidden = false;
   const result = loadScripts([...scripts, "static/js/tab-status.js"], {
     before(window) {
       window.document.title = "consens.io";
       Object.defineProperty(window.document, "hidden", { configurable: true, get: () => hidden });
-      window.App = { runRegistry: { visible: () => (status ? { status, metadata } : null) } };
+      window.App = { runRegistry: { visible: () => (status ? { status, metadata, consensus } : null) } };
     },
   });
   const { window } = result;
@@ -17,6 +18,7 @@ function boot(scripts = []) {
     window,
     title: () => window.document.title,
     run(next, data = {}) { status = next; metadata = data; window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change")); },
+    end(saved) { consensus = saved; this.run("succeeded"); },
     hide() { hidden = true; window.document.dispatchEvent(new window.Event("visibilitychange")); },
     show() { hidden = false; window.document.dispatchEvent(new window.Event("visibilitychange")); },
   };
@@ -33,6 +35,14 @@ describe("tab status", () => {
     expect(app.title()).toBe("Answer ready · consens.io");
     app.show();
     expect(app.title()).toBe("consens.io");
+  });
+
+  it.each([["limit_reached", "Limit reached"], ["cut_short", "Ended"], ["declined", "Ended"], ["crashed", "Failed"]])("says how an answer without its end is over (%s)", (code, words) => {
+    const app = boot(["static/js/agent-activity.js"]);
+    app.hide();
+    app.run("running");
+    app.end({ completedTurn: { status: "failed", agent_failure: { code } } });
+    expect(app.title()).toBe(`${words} · consens.io`);
   });
 
   it("says that a run paused by a reviewer waits for the user, also when it paused before", () => {
@@ -104,6 +114,19 @@ describe("tab status", () => {
     expect(app.title()).toBe("Answer ready · Price of gold | consens.io");
     app.show();
     expect(app.title()).toBe("Price of gold | consens.io");
+  });
+
+  it("says of an answer that met a limit neither that it is ready nor that it failed", () => {
+    const { window } = boot(["static/js/agent-activity.js"]);
+    window.App.planOffer = { spent: code => code === "agent_tokens_exhausted" };
+    const { state } = window.App.tabStatus;
+    const saved = (code, words = "") => ({ status: "succeeded", consensus: { completedTurn: { status: "failed", error_code: code, consensus: words, agent_failure: { code } } } });
+    expect(state(saved("limit_reached"))).toBe("limited");
+    expect(state(saved("limit_reached", "Half of it."))).toBe("limited");
+    expect(state(saved("provider_error"))).toBe("failed");
+    expect(state(saved("cancelled", "Half of it."))).toBe("ready");
+    expect(state({ status: "failed", consensus: { error: { code: "agent_tokens_exhausted" } } })).toBe("limited");
+    expect(state({ status: "failed", consensus: { error: { code: "provider_busy" } } })).toBe("failed");
   });
 
   // run-notify.js tells the same states in a system notification.

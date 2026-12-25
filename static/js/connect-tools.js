@@ -18,9 +18,12 @@
   // `tools` of GET /access; null from a program that knows none.
   function read(raw) {
     if (!Array.isArray(raw)) return null;
+    // Some want the user to log in there (connect-login.js).
+    if (raw.some(item => Object.keys(item?.logins || {}).length)) App.later?.load("connect-login", { quiet: true });
     return raw.slice(0, 300).filter(item => item && typeof item === "object" && /^[0-9a-f]{12}$/.test(item.id) && text(item.name, 80))
       .map(item => ({ id: item.id, name: text(item.name, 80), kind: item.kind === "skill" ? "skill" : "server", source: SOURCES[item.source] ? item.source : "claude",
-        folder: text(item.folder, 40), on: item.on === true, only: PLANS[item.only] ? item.only : "" }))
+        folder: text(item.folder, 40), on: item.on === true, only: PLANS[item.only] ? item.only : "",
+        logins: item.logins && typeof item.logins === "object" ? { ...item.logins } : {} }))
       .sort((one, other) => one.name.localeCompare(other.name) || one.id.localeCompare(other.id));
   }
 
@@ -77,13 +80,20 @@
       ...own.tools.map(item => {
         const line = node("li", "connect-access-entry");
         const words = node("span", "connect-access-words");
-        const note = data("small", "", waiting(device.id, own, item) || from(own, item));
+        const login = item.on && App.connectLogin?.of(device.id, item);
+        const note = data("small", "", waiting(device.id, own, item) || (login && login.words) || [from(own, item), login?.also].filter(Boolean).join(" · "));
         note.setAttribute("role", "status");
         words.append(data("span", "connect-access-name", item.name), note);
         const label = item.on ? "Turn off" : "Turn on";
         const press = action(device, `tool-${item.id}`, label, () => (item.on ? turnOff : turnOn)(device.id, item.id));
         press.setAttribute("aria-label", `${t(label)}: ${item.name}`);
-        line.append(words, press);
+        line.append(words);
+        if (login?.label) {
+          const enter = action(device, `login-${item.id}`, login.label, login.run);
+          enter.setAttribute("aria-label", `${t(login.label)}: ${item.name}`);
+          line.append(enter);
+        }
+        line.append(press);
         return line;
       }),
     ]);

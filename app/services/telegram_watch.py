@@ -572,6 +572,17 @@ def agent_watch_message(payload: dict, *, chat_url: str, language: str = "") -> 
     return Message(text=text, plain=_strip_markup(text), keyboard={"inline_keyboard": rows})
 
 
+def planned_message(*, said: str, computer: str, url: str, language: str = "") -> Message:
+    """What a task on the user's own computer has to tell: the mail's words."""
+    from app.core import i18n
+    from app.services.mailer import PLANNED
+    heading, about = PLANNED.get(said, PLANNED["done"])
+    text = "\n\n".join((f"<b>{html.escape(i18n.t(heading, language), quote=False)}</b>",
+                        _escape(i18n.t(about, language, {"computer": str(computer or "")[:80]}))))
+    button = {"text": i18n.t("Open in consens.io", language), "url": url}
+    return Message(text=text, plain=_strip_markup(text), keyboard={"inline_keyboard": [[button]]})
+
+
 def send_test(uid: str, db=None) -> dict:
     db = db if db is not None else db_firestore
     snap = db.collection(CONNECTIONS_COLLECTION).document(uid).get()

@@ -4,7 +4,9 @@
 //
 // The server says which chat and what happened (`done`, `waiting`, `failed`, or
 // `over`: read or answered on another device, so what stands here goes),
-// nothing else (app/services/push.py). The chat's title comes from this
+// nothing else (app/services/push.py). A planned task that was switched off or
+// did not run (`task`) has no chat to open: the click leads to the page
+// Scheduled. The chat's title comes from this
 // device: the page keeps the titles of its list in IndexedDB. Without one
 // the notification only says what happened.
 //
@@ -15,9 +17,10 @@
   // Filled in by the server from the dictionaries (app/core/web_app.py).
   const WORDS = /*WORDS*/{ en: {}, de: {} }/*WORDS*/;
   const DB = "consens-push", STORE = "kept";
-  const PATH = "/app";
+  const PATH = "/app", SCHEDULED = "/app/watches";
   const ICON = "/static/brand/icon-192.png";
   const CHAT = /^[\w-]{1,200}$/;
+  const KINDS = ["done", "waiting", "failed"], TASKS = ["off", "missed"];
   // How long the page's word waits for the server's, and for how long the
   // two are the same news.
   const WAIT_MS = 6000;
@@ -67,9 +70,12 @@
   const ofApp = client => new URL(client.url).pathname.startsWith(PATH);
   const watched = async () => (await windows()).some(client => ofApp(client) && client.visibilityState === "visible");
 
+  async function language() {
+    const stored = await read("lang");
+    return stored === "de" || stored === "en" ? stored : /^de\b/i.test(self.navigator.language || "") ? "de" : "en";
+  }
   async function show(chat, kind, { quiet = false } = {}) {
-    const [titles, stored] = await Promise.all([read("titles"), read("lang")]);
-    const lang = stored === "de" || stored === "en" ? stored : /^de\b/i.test(self.navigator.language || "") ? "de" : "en";
+    const [titles, lang] = await Promise.all([read("titles"), language()]);
     const title = chat && titles && Object.hasOwn(titles, chat) ? titles[chat] : "";
     // One per chat (`tag`): the next replaces it instead of piling up.
     await self.registration.showNotification(title || "consens.io", { body: WORDS[lang][kind] || "", lang, icon: ICON,
@@ -88,10 +94,17 @@
     await close(chat);
   }
 
+  // Said by the server alone, and also while a page is open: none of them shows it by itself.
+  async function ofTask(what) {
+    const lang = await language();
+    await self.registration.showNotification("consens.io", { body: WORDS[lang][what], lang, icon: ICON, tag: "consens-task", renotify: true, data: { scheduled: true } });
+  }
+
   async function arrived(message) {
     const chat = CHAT.test(message?.chat || "") ? message.chat : "";
     if (chat && message.kind === "over") return isOver(chat, true);
-    const kind = Object.hasOwn(WORDS.en, message?.kind || "") ? message.kind : "done";
+    if (TASKS.includes(message?.task)) return ofTask(message.task);
+    const kind = KINDS.includes(message?.kind) ? message.kind : "done";
     const before = await saidBefore(chat, kind, "server");
     await remember(chat, kind, "server");
     if (before) {
@@ -107,7 +120,7 @@
   }
 
   async function tell({ chat, kind }) {
-    if (!CHAT.test(chat || "") || !Object.hasOwn(WORDS.en, kind || "")) return;
+    if (!CHAT.test(chat || "") || !KINDS.includes(kind)) return;
     // Two hidden pages see the same end.
     const news = `${kind} ${chat}`;
     if (waiting.has(news)) return;
@@ -122,14 +135,15 @@
   }
 
   // --- The click ----------------------------------------------------------------
-  async function open(chat) {
-    const address = PATH + (chat ? `#chat=${chat}` : "");
+  async function open({ chat = "", scheduled = false }) {
+    const address = scheduled ? SCHEDULED : PATH + (chat ? `#chat=${chat}` : "");
     const there = (await windows()).filter(ofApp);
     const client = there.find(one => one.visibilityState === "visible") || there[0];
     if (client) {
       try {
         await client.focus();
-        if (chat) client.postMessage({ type: "consens-open-chat", chat });
+        if (scheduled) client.postMessage({ type: "consens-open-scheduled" });
+        else if (chat) client.postMessage({ type: "consens-open-chat", chat });
         return;
       } catch (_) { /* gone meanwhile, or the browser refuses the focus */ }
     }
@@ -148,6 +162,6 @@
   });
   self.addEventListener("notificationclick", event => {
     event.notification.close();
-    event.waitUntil(open(event.notification.data?.chat || ""));
+    event.waitUntil(open(event.notification.data || {}));
   });
 })();

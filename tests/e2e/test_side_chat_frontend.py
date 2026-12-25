@@ -172,7 +172,8 @@ def test_selected_text_can_be_asked_about_on_the_side(browser, phase4_server):
     try:
         page.evaluate("""() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('#agentAnswerBody p'));
           getSelection().removeAllRanges(); getSelection().addRange(range);
-          document.querySelector('#agentAnswerBody p').dispatchEvent(new MouseEvent('mouseup', {bubbles: true})); }""")
+          // The hand on the text brings the menu's own code (bundles.json selection).
+          for (const event of [new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }), new MouseEvent('mouseup', {bubbles: true})]) document.querySelector('#agentAnswerBody p').dispatchEvent(event); }""")
         menu = page.locator('#memorySelectionMenu')
         expect(menu).to_be_visible()
         page.wait_for_timeout(200)
@@ -202,6 +203,7 @@ def test_selected_text_can_be_asked_about_on_the_side(browser, phase4_server):
         # Text of the side chat stays there.
         page.evaluate("""() => { const p = document.querySelector('#sideChat .consensus-answer-body p'); const range = document.createRange();
           range.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(range);
+          p.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
           p.dispatchEvent(new MouseEvent('mouseup', {bubbles: true})); }""")
         expect(menu.get_by_role('button', name='Ask on the side')).to_be_hidden()
         menu.get_by_role('button', name='Ask about this').click()

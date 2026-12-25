@@ -28,6 +28,7 @@
 //   draw(waiting)         the row (agent-chat.js renderQueue)
 //   drop(chatId)          its chat was deleted here
 //   gone(chatId)          its chat is no longer on the computer
+//   moved(chatId, entry)  the conversation goes on in the chat `entry`
 // =====================================================================
 (function () {
   "use strict";
@@ -181,8 +182,14 @@
     const item = await change(id, hold({}));
     if (!item) return "";
     const release = more => change(id, old => (old.id === row.id && old.by === tab ? { ...old, ...more, lease: 0 } : undefined));
+    const follow = async () => {
+      const last = await change(id, old => (old.id === row.id && old.by === tab ? null : undefined));
+      if (last) giveBack(last.moved, last);
+      return "";
+    };
     const mine = async more => Boolean(uid && uid === who() && await store.change(id, there(hold(more))));
     try {
+      if (item.moved && !item.tried) return await follow();
       const user = window.auth?.currentUser;
       if (!user || user.uid !== uid) return "";
       const headers = { Authorization: `Bearer ${await user.getIdToken()}` };
@@ -194,7 +201,9 @@
         if (code === "chat_not_found") return vanished(id);
         if (status !== 404 && code !== "answer_unavailable") { await release({}); return "again"; }
         // It never got there, so it is an ordinary waiting one again.
-        if (!(await mine({ tried: false }))) return "";
+        const now = await change(id, hold({ tried: false }));
+        if (!now) return "";
+        if (now.moved) return await follow();
         if (late(item)) { await release({}); return ""; }
       }
       // The list says what the AI may touch in a chat. One it does not name is
@@ -275,6 +284,14 @@
     giveBack(id, item, { lost: true });
     App.showPopup?.(disconnected ? "This computer is no longer connected. Your waiting message is in a new chat."
       : "This chat is no longer on your computer. Your waiting message is in a new chat.");
+  }
+  // The conversation went on in another chat (chat-handoff.js): sent now, it
+  // would be answered beside it. It stands in that chat's field.
+  // What may have arrived is asked for first, and starts nothing either (deliver).
+  async function moved(id, entry) {
+    const open = old => old.tried || leased(old);
+    const item = rows.has(id) && await change(id, old => (open(old) ? { ...old, moved: entry } : null));
+    if (item && !open(item)) giveBack(entry, item);
   }
   // The computer says so: the chat leaves the page, and with it comes gone().
   const vanished = id => { App.bookmarkUi?.gone?.(id); return ""; };
@@ -361,5 +378,5 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") load().then(run); });
 
-  App.connectOutbox = Object.freeze({ takes, put, waiting, draw, gone: id => lost(id), drop: id => { if (connect.chat(id)) change(id, () => null); } });
+  App.connectOutbox = Object.freeze({ takes, put, waiting, draw, moved, gone: id => lost(id), drop: id => { if (connect.chat(id)) change(id, () => null); } });
 })();

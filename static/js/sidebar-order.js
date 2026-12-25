@@ -1,5 +1,6 @@
 // The order is local to this account and browser. A block moves as a unit;
-// a chat can move inside its block, never into another workspace or day.
+// a chat can move inside its block, never into another workspace or day. Let go
+// on a project, a chat moves into it (chat-projects.js, with Undo).
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -61,9 +62,27 @@
     }
   }
 
+  const ROOM = "#bookmarksContainer > .chat-project[data-project-id]:not(.is-draft)";
+  const chatOf = node => (node.classList.contains("bookmark") && !node.classList.contains("is-pending") && node.dataset.id) || "";
+  const metaOf = id => (window.bookmarksData || []).find(item => item?.id === id);
+  // The project under the pointer that the dragged chat is not in yet.
+  function roomAt(d, x, y) {
+    const id = chatOf(d.node);
+    const row = id && document.elementFromPoint?.(x, y)?.closest?.("#bookmarksContainer > *");
+    const project = row && (row.dataset.projectId || (row.classList.contains("in-project") && metaOf(row.dataset.id)?.project_id));
+    return project && App.chatProjects.known(project) && metaOf(id) && metaOf(id).project_id !== project
+      ? { project, node: document.querySelector(`${ROOM}[data-project-id="${project}"]`) } : null;
+  }
+  function light(d, room) {
+    if (d.room?.node === room?.node) return;
+    d.room?.node?.removeAttribute("data-drop");
+    d.room = room;
+    room?.node?.setAttribute("data-drop", "");
+  }
+
   function handle(event) {
     const item = event.target.closest?.("#bookmarksContainer > :is(.bookmark, .chat-project)");
-    if (!item || !targets?.has(item) || item.closest(".is-selecting, .is-renaming, .is-pending, .is-deleting, .is-draft, .is-loading")
+    if (!item || !(targets?.has(item) || (event.type === "pointerdown" && chatOf(item) && document.querySelector(ROOM))) || item.closest(".is-selecting, .is-renaming, .is-pending, .is-deleting, .is-draft, .is-loading")
         || event.target.closest(".bookmark-menu-button, .connect-folder-new, input, a") || document.getElementById("chatSearch")?.value.trim()) return null;
     return item;
   }
@@ -86,6 +105,7 @@
     frame = 0;
     if (drag.touch) drag.port.removeEventListener("touchmove", hold, true);
     if (drag.ghost) {
+      light(drag, null);
       drag.ghost.remove();
       drag.line.remove();
       drag.node.removeAttribute("data-moving");
@@ -120,19 +140,20 @@
     frame = 0;
     const d = drag;
     const group = d && targets.get(d.node);
-    if (!group || !d.node.isConnected || group.scope !== d.scope || account !== d.owner) { stop(); return; }
+    if (!d || !d.node.isConnected || group?.scope !== d.scope || account !== d.owner) { stop(); return; }
     const box = d.port.getBoundingClientRect();
     const speed = Math.max(-14, Math.min(14, (d.cy < box.top + 32 ? d.cy - box.top - 32 : Math.max(0, d.cy - box.bottom + 32)) / 2));
     const y = d.cy;
     const before = d.port.scrollTop;
     if (speed) d.port.scrollTop += speed;
     if (before !== d.port.scrollTop) frame = requestAnimationFrame(draw);
-    d.to = group.index;
+    d.to = group?.index ?? 0;
     let edge = 0;
     // A sync replaces the group. Between syncs all row offsets stay fixed
     // in the scrollable content, even during edge scrolling.
     const origin = box.top - d.port.scrollTop;
-    if (d.group !== group || d.width !== box.width) {
+    if (!group) d.slots = [];
+    else if (d.group !== group || d.width !== box.width) {
       d.group = group;
       d.width = box.width;
       d.slots = [];
@@ -149,9 +170,12 @@
       if (i < group.index && y <= origin + (top + bottom) / 2 + 1) { d.to = i; edge = origin + top; break; }
       if (i > group.index && y >= origin + middle - 1) { d.to = i; edge = origin + bottom; }
     }
-    if (d.cx < box.left - 10 || d.cx > box.right + 10 || y < box.top - 12 || y > box.bottom + 12) d.to = group.index;
-    d.ghost.style.transform = `translateY(${y - d.offset}px)`;
-    d.line.hidden = d.to === group.index;
+    const outside = d.cx < box.left - 10 || d.cx > box.right + 10 || y < box.top - 12 || y > box.bottom + 12;
+    light(d, outside ? null : roomAt(d, d.cx, y));
+    if (outside || d.room || !group) d.to = group?.index ?? 0;
+    // Beside the project it would move into, not over its name.
+    d.ghost.style.transform = `translateY(${d.room ? y + 14 : y - d.offset}px)`;
+    d.line.hidden = d.to === (group?.index ?? 0);
     d.line.style.transform = `translateY(${edge}px)`;
   }
 
@@ -162,7 +186,7 @@
     const port = node?.closest(".sidebar-content");
     if (!port) return;
     if (event.pointerType === "touch") port.addEventListener("touchmove", hold, { capture: true, passive: false });
-    drag = { node, port, scope: targets.get(node).scope, owner: account, id: event.pointerId,
+    drag = { node, port, scope: targets.get(node)?.scope, owner: account, id: event.pointerId,
       touch: event.pointerType === "touch", time: event.timeStamp, x: event.clientX, y: event.clientY };
   }, true);
 
@@ -191,8 +215,10 @@
       draw();
     }
     if (!drag) return;
+    const room = d.ghost && d.room?.project;
     stop();
-    if (d.ghost) move(d.node, d.to);
+    if (room) App.chatProjects.move(chatOf(d.node), room);
+    else if (d.ghost) move(d.node, d.to);
   }, true);
   document.addEventListener("pointercancel", stop, true);
   window.addEventListener("blur", stop);

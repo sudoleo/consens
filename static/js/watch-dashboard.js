@@ -156,8 +156,14 @@
     return !runs.some(run => ANSWERED.includes(run?.outcome));
   }
 
+  // Asked for a moment ago ("Run now"): the scheduler takes it any second.
+  function dueNow(watch) {
+    const at = Date.parse(watch.next_run_at || ''), late = Date.now() - at;
+    return late >= -2000 && late < 5 * 60000 && !(Date.parse(watch.last_run?.at) >= at);
+  }
+
   function looking(watch) {
-    return watch.status === 'active' && (watch.looking === true || firstRunPending(watch));
+    return watch.status === 'active' && (watch.looking === true || firstRunPending(watch) || dueNow(watch));
   }
 
   // Something that runs once (agent_watches.ONCE).
@@ -901,7 +907,7 @@
     const rowBox = el('div', 'wd-setting');
     rowBox.dataset.key = key;
     const copy = el('div', 'wd-setting-copy');
-    copy.append(el('span', 'wd-setting-label', label), (valueData ? data : el)('span', 'wd-setting-value', value));
+    copy.append(el('span', 'wd-setting-label', label), ...(value ? [(valueData ? data : el)('span', 'wd-setting-value', value)] : []));
     rowBox.append(copy);
     if (action) {
       if (nativeTabs()) {
@@ -937,44 +943,45 @@
     return rowBox;
   }
 
-  function goalEditor(watch) {
+  // `key` 'goal' | 'task'.
+  function wordsEditor(watch, key) {
+    const goal = key === 'goal';
     const rowBox = el('div', 'wd-setting is-editing');
-    rowBox.dataset.key = 'goal';
+    rowBox.dataset.key = key;
     const form = el('form', 'wd-edit');
     form.noValidate = true;
     const native = nativeTabs();
-    const label = el('label', 'wd-setting-label', App.t(native ? 'End condition' : 'Done when'));
-    label.htmlFor = 'wdGoalInput';
-    const input = el(native ? 'textarea' : 'input', 'wd-edit-input');
-    input.id = 'wdGoalInput';
-    if (native) {
-      input.rows = 3;
+    const label = el('label', 'wd-setting-label', App.t(!goal ? 'Task' : native ? 'End condition' : 'Done when'));
+    const input = el(native || !goal ? 'textarea' : 'input', 'wd-edit-input');
+    label.htmlFor = input.id = goal ? 'wdGoalInput' : 'wdTaskInput';
+    if (native || !goal) {
+      input.rows = goal ? 3 : 4;
       input.setAttribute('enterkeyhint', 'done');
     } else input.type = 'text';
-    input.maxLength = 200;
+    input.maxLength = goal ? 200 : 1000;
     // What is typed survives a redraw of the panel (a poll, back on the tab).
-    input.value = page.detail.draft?.goal ?? (watch.goal || '');
-    input.placeholder = App.t(native ? 'When should the Watch end?' : 'registration is open');
+    input.value = page.detail.draft?.[key] ?? (watch[key] || '');
+    input.placeholder = App.t(!goal ? 'What should I watch for?' : native ? 'When should the Watch end?' : 'registration is open');
     input.setAttribute('data-i18n-skip', '');
     input.setAttribute('autocomplete', 'off');
-    input.addEventListener('input', () => { page.detail.draft = { ...page.detail.draft, goal: input.value }; });
+    input.addEventListener('input', () => { page.detail.draft = { ...page.detail.draft, [key]: input.value }; });
     const actions = el('div', 'wd-edit-actions');
     const cancel = button('text-link', App.t('Cancel'), () => {
       page.detail.editing = '';
       page.detail.draft = null;
-      renderDetail({ focus: 'goal' });
+      renderDetail({ focus: key });
     });
     const save = el('button', 'wd-button is-primary', App.t('Save'));
     save.type = 'submit';
     actions.append(cancel, save);
-    form.append(label, input, el('p', 'wd-edit-hint', App.t('Leave it empty and it runs until you end it.')), actions);
+    form.append(label, input, ...(goal ? [el('p', 'wd-edit-hint', App.t('Leave it empty and it runs until you end it.'))] : []), actions);
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (save.disabled) return;
       save.disabled = true;
       cancel.disabled = true;
       input.readOnly = true;
-      const changed = await act(watch, '', { method: 'PATCH', body: { goal: input.value.replace(/\s+/g, ' ').trim() } });
+      const changed = await act(watch, '', { method: 'PATCH', body: { [key]: input.value.replace(/\s+/g, ' ').trim() } });
       save.disabled = false;
       cancel.disabled = false;
       input.readOnly = false;
@@ -982,13 +989,14 @@
       if (changed) {
         page.detail.editing = '';
         page.detail.draft = null;
-        renderDetail({ focus: 'goal' });
+        renderDetail({ focus: key });
       }
     });
     input.addEventListener('keydown', event => {
-      if (native && event.key === 'Enter' && !event.isComposing) {
+      if ((native || !goal) && event.key === 'Enter' && !event.isComposing) {
         event.preventDefault();
-        input.blur();
+        if (native) input.blur();
+        else form.requestSubmit();
       }
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -1075,7 +1083,9 @@
       control.dataset.focusKey = key;
       return control;
     };
-    if (!isOnce(watch)) box.append(page.detail.editing === 'goal' ? goalEditor(watch)
+    // The words themselves are the panel's title.
+    box.append(page.detail.editing === 'task' ? wordsEditor(watch, 'task') : setting('task', App.t('Task'), '', { action: change('task', App.t('Change')) }));
+    if (!isOnce(watch)) box.append(page.detail.editing === 'goal' ? wordsEditor(watch, 'goal')
       : setting('goal', App.t(nativeTabs() ? 'End condition' : 'Done when'), watch.goal || App.t('Runs until you end it'),
         { valueData: Boolean(watch.goal), action: change('goal', App.t(watch.goal ? 'Change' : 'Add')) }));
     const schedule = scheduleOf(watch);
@@ -1090,11 +1100,12 @@
     return box;
   }
 
+  const telegramOf = one => (one.source ? telegramSetting({ telegram_enabled: one.telegram }, flipPlan(one, 'telegram')) : telegramSetting(one));
+
   // The last setting: it may come after the panel has opened (showRest).
-  function telegramSetting(watch) {
+  function telegramSetting(watch, flip = value => act(watch, '', { method: 'PATCH', body: { telegram_enabled: value } }).then(() => renderDetail({ focus: 'telegram' }))) {
     if (page.telegram?.connected) {
-      return toggle('telegram', 'Telegram', App.t('Connected'), watch.telegram_enabled,
-        value => act(watch, '', { method: 'PATCH', body: { telegram_enabled: value } }).then(() => renderDetail({ focus: 'telegram' })));
+      return toggle('telegram', 'Telegram', App.t('Connected'), watch.telegram_enabled, flip);
     }
     if (!page.telegram?.configured) return null;
     const setUp = button('wd-pill', App.t('Set up'), event => openNotifications(event.currentTarget));
@@ -1120,6 +1131,12 @@
       const copy = el('span', 'wd-find-copy');
       copy.append(words ? data('span', 'wd-find-text', words)
         : el('span', 'wd-find-text is-quiet', said ? said.words : App.t(run.state === 'running' ? 'Running now.' : kind === 'missed' ? 'It did not finish.' : 'It ran.')));
+      const checked = said && App.planSchedules.checkText(run);
+      if (checked) {
+        const note = el('span', 'wd-find-late', checked);
+        note.setAttribute('data-i18n-skip', '');
+        copy.append(note);
+      }
       if (run.needs && run.needs !== words) copy.append(data('span', 'wd-find-needs', App.t('Needs you: {what}', { what: run.needs })));
       if (run.due) {
         const late = el('span', 'wd-find-late', App.t('Due {due}, ran {ran}', { due: App.format.time(run.due), ran: App.format.time(run.at) }));
@@ -1141,11 +1158,34 @@
     return box;
   }
 
+  const flipPlan = (item, key) => value => App.planTasks.set(item, { [key]: value }).then(() => renderDetail({ focus: key }));
+
+  // Whom a task made here tells, and of what. Its computer keeps the answer.
+  function planTelling(item) {
+    const box = el('section', 'wd-settings');
+    box.setAttribute('aria-label', App.t('Notifications'));
+    const add = (key, label, note) => box.append(toggle(key, App.t(label), App.t(note), item[key], flipPlan(item, key)));
+    if (item.when?.every !== 'once') add('only_news', 'Only notify me about news', 'Every answer stays in the chat.');
+    add('mail', 'Email', 'Says that it ran, without the answer');
+    const telegram = telegramOf(item);
+    if (telegram) box.append(telegram);
+    box.querySelectorAll('.wd-switch').forEach(control => { control.disabled = item.away; });
+    return box;
+  }
+
   function openPlanChat(item) {
     App.planSchedules.look(item);
     draw();
     closeDetail();
     window.openBookmark?.(App.connect.chatId(item.device, item.chat));
+  }
+
+  // A narrow phone lays more than two buttons out in pairs; of an odd number the first has its own line.
+  function pairUp(foot) {
+    const all = foot.querySelectorAll('.wd-button');
+    foot.classList.toggle('is-pairs', all.length > 2);
+    all[0]?.classList.toggle('is-single', all.length % 2 === 1);
+    return foot;
   }
 
   // What can be done with a task made here. One click at a time, and none while its computer is away.
@@ -1158,7 +1198,7 @@
       chat.dataset.focusKey = 'chat';
       box.append(chat);
     }
-    const more = el('div', 'wd-detail-more is-plan');
+    const more = el('div', 'wd-detail-more');
     const add = (key, label, run, className = '') => {
       const control = button('wd-button' + className, App.t(label), async () => {
         more.querySelectorAll('button').forEach(one => { one.disabled = true; });
@@ -1171,7 +1211,8 @@
       more.append(control);
     };
     add('run', 'Run now', tasks.runNow);
-    if (!item.over) add('pause', item.enabled ? 'Pause' : 'Resume', item.enabled ? tasks.pause : tasks.resume);
+    // A single time is changed or deleted, never paused.
+    if (!item.over && !(item.enabled && item.when?.every === 'once')) add('pause', item.enabled ? 'Pause' : 'Resume', item.enabled ? tasks.pause : tasks.resume);
     add('delete', 'Delete', tasks.remove, ' is-danger');
     box.append(more);
     return box;
@@ -1212,11 +1253,12 @@
       change.disabled = item.away;
       facts.append(setting('schedule', App.t(item.when?.every === 'once' ? 'When' : 'How often'), schedules.rhythmText(item), { valueData: true, action: change }));
     } else fact('schedule', 'How often', schedules.rhythmText(item));
-    if (own) fact('place', 'Runs on', item.computer);
-    else fact('place', 'Runs in', item.where === 'computer' ? App.t('{place} on {computer}', { place: schedules.placeOf(item), computer: item.computer }, 'watch schedule') : schedules.placeOf(item));
+    if (!own) fact('place', 'Runs in', item.where === 'computer' ? App.t('{place} on {computer}', { place: schedules.placeOf(item), computer: item.computer }, 'watch schedule') : schedules.placeOf(item));
     fact('folder', 'Folder', item.folder || (item.project?.access === 'all' ? App.t('Whole computer') : ''));
     fact('model', 'Model', schedules.modelText(item.model));
+    if (own) fact('reader', 'Reviewer', item.check ? item.check.model || 'consens' : App.t('Off'));
     sections.push(facts);
+    if (own && !item.over) sections.push(planTelling(item));
     if (item.prompt) {
       const prompt = el('details', 'wd-prompt');
       prompt.open = opened;
@@ -1235,7 +1277,7 @@
       foot.append(open);
     }
     if (own) foot.append(planActions(item));
-    parts.main.replaceChildren(...sections, foot);
+    parts.main.replaceChildren(...sections, pairUp(foot));
     if (keep) parts.main.querySelector(`[data-focus-key="${keep}"]`)?.focus({ preventScroll: true });
   }
 
@@ -1267,10 +1309,18 @@
       pause.dataset.focusKey = 'pause';
       const stop = button('wd-button is-danger', App.t(once ? 'Delete task' : 'End Watch'), () => end(watch));
       stop.dataset.focusKey = 'end';
-      more.append(...(once ? [stop] : [pause, stop]));
+      const now = button('wd-button', App.t('Run now'), async () => {
+        if (App.aiConsent && !(await App.aiConsent.ensure())) return;
+        now.disabled = true;
+        await act(watch, '/run');
+        renderDetail({ focus: 'run' });
+      });
+      now.dataset.focusKey = 'run';
+      now.disabled = looking(watch);
+      more.append(...(watch.status === 'active' ? [now] : []), ...(once ? [] : [pause]), stop);
       actions.append(more);
     }
-    parts.main.replaceChildren(...sections, actions);
+    parts.main.replaceChildren(...sections, pairUp(actions));
     if (nativePage() && detail.editing) parts.content.scrollTop = 0;
     if (keep) {
       const target = parts.main.querySelector(`[data-focus-key="${keep}"]`);
@@ -1406,6 +1456,7 @@
     if (!page.data && idle(agent)) await others;
     if (token !== page.token) return false;
     page.data = { ...agent, watches: (agent.watches || []).filter(watch => !deleted(watch)) };
+    App.agentWatch?.news?.(page.data.watches, { looked: true });
     return true;
   }
 
@@ -1442,9 +1493,9 @@
       if (!host.contains(document.activeElement)) restoreFocus(place);
     }
     const panel = page.detail?.sheet;
-    const watch = panel?.dialog.open && watchById(page.detail.id);
-    const telegram = watch && telegramSetting(watch);
-    if (telegram) panel.main.querySelector('.wd-settings')?.append(telegram);
+    const one = panel?.dialog.open && (watchById(page.detail.id) || planById(page.detail.id));
+    const telegram = one && telegramOf(one);
+    if (telegram) panel.main.querySelector('.wd-settings:not(.is-facts)')?.append(telegram);
   }
 
   // `focus`: the Watch to show as soon as the list is there. Resolves once the

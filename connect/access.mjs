@@ -49,11 +49,14 @@ const WORDS = {
   folder_needed: "This chat began without a folder. Start a new one for it.",
   chat_unsigned: "This chat has messages without a confirmation. Start a new one for more access.",
   tool_unknown: "This is not on the computer any more.",
+  login_unavailable: "Nobody can log in there from here.",
   busy: "A question is already open at the computer.",
   declined: "This was declined at the computer.",
   task_unknown: "This task does not exist any more.",
   too_many: "There are as many tasks as this computer keeps.",
   time_over: "This time is over.",
+  task_changed: "This task was changed meanwhile.",
+  not_saved: "This could not be written down on the computer yet.",
   chat_gone: "The chat of this task was deleted.",
   offline: "This computer has no connection right now.",
   signing_in: "Somebody is signing in on this computer right now.",
@@ -352,13 +355,15 @@ export class Access {
     }
     const { id, access } = wanted && typeof wanted === "object" ? wanted : {};
     if (typeof id !== "string" || !(id === "" || FOLDER_ID.test(id)) || !LEVELS.includes(access)) no(422, "invalid_request");
-    if (chat.turn_count && id !== before.id) no(409, "project_fixed", { project: publicProject(chat) });
-    if (chat.turn_count && !id && access === "folder") no(409, "folder_needed", { project: publicProject(chat) });
+    // One that was carried here (carried.mjs) has a past and no folder yet.
+    const begun = chat.turn_count && !chat.fresh;
+    if (begun && id !== before.id) no(409, "project_fixed", { project: publicProject(chat) });
+    if (begun && !id && access === "folder") no(409, "folder_needed", { project: publicProject(chat) });
     if (above(access, "own") && !this.grants(access)) no(409, "access_denied");
     // The next answer reads all that was said before, and somebody without a key may have said it.
     if (chat.turn_count && above(access, before.access) && !chat.signed) no(409, "chat_unsigned", { project: publicProject(chat) });
     const folder = id ? this.state.folders.find((entry) => entry.id === id && !entry.removed) : null;
-    if (!folder && (access === "folder" || (id && access === "all") || (id && !chat.turn_count))) no(409, "folder_unknown");
+    if (!folder && (access === "folder" || (id && access === "all") || (id && !begun))) no(409, "folder_unknown");
     if (folder && access !== "own" && !this.usable(folder)) no(409, "folder_gone");
     return { id, access, name: folder ? plainText(path.basename(folder.path), 200) : before.name || "", path: folder && access !== "own" ? folder.path : "" };
   }
@@ -397,16 +402,17 @@ export class Access {
 
   /**
    * `admit` for what somebody says in a chat: `device` is the key it needed,
-   * `signed` whether it had one, also where none is needed. One that is wrong
-   * there is no reason to refuse the message, it just counts for nothing.
+   * `signed` whether it had one, also where none is needed, and `key` which one
+   * that was. One that is wrong there is no reason to refuse the message, it
+   * just counts for nothing.
    */
   enter(request, needs) {
     const device = this.admit(request, needs);
-    if (device) return { device, signed: true };
+    if (device) return { device, signed: true, key: device };
     try {
-      return { device, signed: Boolean(this.admit(request, { always: true })) };
+      return { device, signed: true, key: this.admit(request, { always: true }) };
     } catch (error) {
-      if (error instanceof Refusal) return { device, signed: false };
+      if (error instanceof Refusal) return { device, signed: false, key: "" };
       throw error;
     }
   }

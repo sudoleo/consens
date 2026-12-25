@@ -350,8 +350,8 @@ so auf dem Mac rund 11 min.
 
 Neben anderen Prozessen ist ein Browser langsamer als allein. Ein Test wartet
 deshalb auf den Zustand, den er braucht, nicht auf eine Zeit: auf den offenen
-Dialog, auf das Ende einer Bewegung, auf die 450 ms, in denen ein zweites
-Senden als Doppelklick gilt.
+Dialog, auf das Ende einer Bewegung. Dieselbe Nachricht zweimal innerhalb von
+450 ms gilt als Doppelklick und geht einmal hinaus; andere Worte gehen immer.
 
 ### Warteschlange für Browser- und Rules-Läufe
 
@@ -868,6 +868,12 @@ Es braucht ein bei Claude Code und in consens-connect angemeldetes Konto, arbeit
 eigenen vorübergehenden Ordner und schreibt nur Zahlen (`numbers.json`). Es endet von selbst,
 wenn eine Aufgabe mehr als das Doppelte ihrer Schätzung braucht oder ein bekanntes Limit
 unter 30 % Rest fällt. Mit nachgestellten Abos prüft es `measure_checks.test.mjs`.
+
+### Eigene Abos: von der Änderung zum Pull Request
+
+`tests/e2e/test_connect_git_real.py` lässt einen Chat an einem echten Repository mit eigenem
+Remote arbeiten: ändern, Einwand beheben, committen, Pull Request, rote Checks. Nachgestellt sind
+nur die beiden Abos (`scripted.mjs`, mit `files` und `runs` für das, was die Antwort tut) und `gh`.
 
 ### Eigene Abos: der ganze Weg mit echtem Claude Code
 

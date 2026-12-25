@@ -1,4 +1,5 @@
 /** Turns what a provider program reports into our own events, the same for both providers. */
+import { printed } from "./printed.mjs";
 
 export const TEXT_LIMIT = 200_000;
 const TOOL_TEXT = 4000;
@@ -9,9 +10,9 @@ export const clip = (value, limit = TOOL_TEXT) => {
 };
 
 /** The end of a command's output says how it went, so that is the part kept. */
-export const tail = (value, limit = TOOL_TEXT) => {
-  const text = typeof value === "string" ? value : "";
-  return text.length > limit ? `…${text.slice(-limit)}` : text;
+const tail = (value) => {
+  const text = typeof value === "string" ? printed(value) : "";
+  return text.length > TOOL_TEXT ? `…${text.slice(-TOOL_TEXT)}` : text;
 };
 
 export function webSources(entries) {

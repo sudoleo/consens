@@ -2459,7 +2459,9 @@ function bookmarkMeta(bookmark) {
     pinned_at: bookmark?.pinned === true ? bookmark.pinned_at || null : null,
     // The project the chat sits in (chat-projects.js). A save that does not
     // say leaves it as it was (upsertBookmarkMeta).
-    project_id: typeof bookmark?.project_id === "string" ? bookmark.project_id
+    // For a chat on the user's computer only that module knows it.
+    project_id: window.App?.connect?.chat?.(bookmark?.id) ? window.App.chatProjects?.placeOf(bookmark.id) ?? null
+      : typeof bookmark?.project_id === "string" ? bookmark.project_id
       : bookmark?.project_id === null ? null : undefined,
     has_consensus: bookmark?.responses && typeof bookmark.responses === "object"
       ? Boolean(String(responses.consensus || "").trim())
@@ -3434,7 +3436,7 @@ function drawKeptBookmarks() {
   const skeleton = container?.querySelector(".bookmarks-skeleton");
   const kept = !bookmarksLoaded && skeleton && authState.expecting ? window.App.keptChats?.list() : null;
   if (!kept) return;
-  window.App.chatProjects?.adopt?.(kept.projects, { kept: true });
+  window.App.chatProjects?.adopt?.(kept.projects, { kept: true, placed: kept.placed });
   appendBookmarkPage(kept.chats);
   const ids = new Set(kept.chats.map(chat => chat.id));
   keptBookmarks = new Set((window.bookmarksData || []).filter(meta => ids.has(meta.id)));
@@ -3549,7 +3551,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       if (!response.ok) throw new Error(data.detail || `Your chats couldn’t be loaded (${response.status}).`);
       // The first page names the projects; an open project's chats come
       // before the list shows (chat-projects.js, bounded wait).
-      const projectChats = Array.isArray(data.projects) ? window.App.chatProjects?.adopt?.(data.projects) : null;
+      const projectChats = Array.isArray(data.projects) ? window.App.chatProjects?.adopt?.(data.projects, { placed: data.plan_chats }) : null;
       const skeleton = container?.querySelector(".bookmarks-skeleton");
       const shown = append ? null : new Set(container?.children || []);
       // The pinned chats come with the first page whatever their age; one
@@ -3768,6 +3770,7 @@ async function loadBookmarkView(bookmarkId) {
   let running = null;
   let conversationLoadFailed = false;
   let google = false;
+  let settling = false;
   if (bookmark?.chat_id) {
     // consens keeps nothing of a plan's chat to show in its place.
     if (result.error && window.App?.connect?.chat?.(bookmarkId)) throw result.error;
@@ -3779,9 +3782,15 @@ async function loadBookmarkView(bookmarkId) {
       turns = result.turns;
       running = result.running || null;
       google = result.google === true;
+      const stopped = running && window.App?.agentChat?.stoppedHere?.(running);
+      if (stopped) {
+        turns = [...turns, stopped];
+        running = null;
+        settling = true;
+      }
     }
   }
-  return { bookmark, turns, conversationLoadFailed, running, asked, google };
+  return { bookmark, turns, conversationLoadFailed, running, asked, google, settling };
 }
 function bookmarkChangesOf(bookmarkId) { return bookmarkChanges.get(bookmarkId) || 0; }
 // {bookmarkId, turnId}: the message a chat is being opened at (chat-search.js).
@@ -3814,10 +3823,26 @@ async function loadCurrentBookmarkView(bookmarkId, { ahead = null, changes = boo
   }
   return view;
 }
+// The chat on screen ends with a message stopped here that the server has not
+// closed yet: it is asked for again until it has, and then drawn as it was saved.
+const SETTLE_MS = [300, 700, 1500, 3000, 6000];
+let settle = null;
+function checkOnceSettled(bookmarkId, view) {
+  if (activeBookmarkId() !== bookmarkId) return;
+  clearTimeout(settle?.timer);
+  const tried = settle?.bookmarkId === bookmarkId ? settle.tried : 0;
+  settle = null;
+  if (!view.settling || tried >= SETTLE_MS.length) return;
+  const mine = settle = { bookmarkId, tried: tried + 1, timer: setTimeout(async () => {
+    if (activeBookmarkId() === bookmarkId) await checkShownBookmark(bookmarkId, view);
+    if (settle === mine) settle = null;
+  }, SETTLE_MS[tried]) };
+}
 // ``opened``: somebody has opened the chat here (connect-kept.js).
 function rememberBookmarkView(bookmarkId, view, { opened = true } = {}) {
   bookmarkViewCache.delete(bookmarkId);
-  if (view.conversationLoadFailed || view.outdated) return;
+  checkOnceSettled(bookmarkId, view);
+  if (view.conversationLoadFailed || view.outdated || view.settling) return;
   window.App.connectKept?.[opened ? "keep" : "update"](bookmarkId, view.turns);
   window.App.keptChats?.keep(bookmarkId, view);
   bookmarkViewCache.set(bookmarkId, view);
@@ -4243,6 +4268,7 @@ async function deleteBookmark(bookmarkId, { request = null } = {}) {
       bookmarkDetailCache.delete(bookmarkId);
       bookmarkViewCache.delete(bookmarkId);
       window.App.connectKept?.forget(bookmarkId);
+      window.App.chatProjects?.left(bookmarkId);
       window.App.keptChats?.forget(bookmarkId);
       window.App.connectOutbox?.drop(bookmarkId);
       if (openedBookmarkId === bookmarkId) openedBookmarkId = null;
@@ -4354,11 +4380,12 @@ const BOOKMARK_MENU_ITEMS = [
 const BOOKMARK_UNDO_MS = 5000;
 
 // Share only offers a chat with a saved answer to share: a Consensus or
-// an Agent answer (its turn, share-dialog.js). A direct
+// an Agent answer (its turn, share-dialog.js), or a chat on the user's own
+// computer (plan-share.js). A direct
 // comparison has none and leaves Share out instead of opening a dialog that
 // can only say no; so does a row whose chat is not in the list.
 function bookmarkShareable(meta) {
-  return meta?.has_consensus === true;
+  return meta?.has_consensus === true || Boolean(window.App?.connect?.chat?.(meta?.id));
 }
 
 function labelBookmarkMenu(control, title) {
@@ -4462,7 +4489,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   const projects = window.App.chatProjects;
   const inProject = projects?.known?.(meta?.project_id) === true;
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
-    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "download", "select", "delete"].includes(action)
+    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "delete"].includes(action)
         && !(action === "settle" && window.App.connectArchive?.can(row.dataset.id))) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
     if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
@@ -4761,7 +4788,7 @@ async function compareBookmarks(shownId = "") {
     return null;
   }
   if (!isCurrentAuthenticatedUser(uid, generation)) return { shownChanged: false };
-  if (Array.isArray(data.projects)) window.App.chatProjects?.renew?.(data.projects);
+  if (Array.isArray(data.projects)) window.App.chatProjects?.renew?.(data.projects, { placed: data.plan_chats });
   const page = data.bookmarks || [];
   const rows = [...(data.pinned || []), ...page];
   const named = new Map(rows.map(row => [row.id, row]));
@@ -4931,6 +4958,7 @@ async function shareBookmark(bookmarkId) {
   await window.openBookmark(bookmarkId);
   // Another chat was chosen while this one opened or was checked.
   if (activeBookmarkId() !== bookmarkId || window.App.runRegistry?.awaited?.()) return;
+  if (window.App?.connect?.chat?.(bookmarkId)) { window.App.answerShare?.newest(); return; }
   // A chat whose Agent run is on screen opens no saved view to prepare:
   // Share takes the answer of that run, by its turn (share-dialog.js).
   const run = window.App.runRegistry?.visible?.();

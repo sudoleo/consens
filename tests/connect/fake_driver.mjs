@@ -14,6 +14,7 @@
  *           (Codex has `update_memory` from its thread, connect/memory.mjs); its own steps between them:
  *           ["todo", {steps, done}] its plan, ["work", {steps, files}] so many commands, which write these files
  *   After a pause it waits for the helpers it is told of.
+ *   recall  says which messages it was told of and which files lie in its folder
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   delegate [{…}]  hands these tasks to helpers and says what came back
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up (with hush: ends once stopped)
@@ -35,9 +36,15 @@
  * Mending its answer (connect/mend.mjs), it does what `FakeDriver.mends` says:
  * "" corrects the first finding and says why the others stand, or: stands,
  * garbled, quota, pause, crash.
+ *
+ * `FakeDriver.closed` holds the names of the person's servers that want them to
+ * log in. `logs(name)` is what happens in the browser: it resolves to whether
+ * they did.
  */
 import fs from "node:fs";
 import path from "node:path";
+
+import { OwnServers } from "../../connect/servers.mjs";
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -70,6 +77,14 @@ export class FakeSession {
     Object.assign(this, { options, log, alive: true, notes: [], stopping: false });
     sessions += 1;
     this.id = options.session || `fake-${sessions}`;
+    this.servers = new OwnServers(options.servers, options.access);
+  }
+
+  async logIn(name, open) {
+    await open(`https://login.example/${name}`);
+    const done = await this.options.logs(name);
+    if (done) this.options.closed.delete(name);
+    return done;
   }
 
   async shorten(emit, { begin }) {
@@ -101,6 +116,8 @@ export class FakeSession {
     }
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
+    for (const name of this.servers.titles.keys()) this.servers.became(name, this.options.closed?.has(name) ? "login" : "up");
+    if (this.servers.closed.size) this.servers.tell(emit);
     const [question, missing = ""] = text.replace(/\n\n<((?:taken_back|copy_discarded|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, "").split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
     const [, saves] = /^(save|write|run) \{/.exec(question) || [];
     const hands = saves || /^(?:delegate|use) /.test(question);
@@ -157,7 +174,7 @@ export class FakeSession {
       if (wants("half said")) for (const k of ["text", "aside"]) emit({ k, text: "I will look." });
       while (wants("listening") && !this.notes.length && !this.stopping && this.alive) await sleep(5);
       for (const { id, text: said } of this.notes.splice(0)) emit({ k: "note", id, text: said });
-      if (wants("server down")) emit({ k: "unstarted", name: "docs" });
+      if (wants("server down")) emit({ k: "unstarted", names: ["docs"] });
       return failed("too_large");
     }
     if (wants("lost") && this.options.session) return { k: "failed", code: "session_lost" };
@@ -167,7 +184,7 @@ export class FakeSession {
     if (refill && !hands) {
       const resets_at = Math.ceil(Date.now() / 1000) + Number(refill);
       emit({ k: "text", text: "Half of it." });
-      emit({ k: "limits", windows: [{ window: "five_hour", used: 1, resets_at }] });
+      emit({ k: "limits", windows: [{ window: refill > 86400 ? "seven_day" : "five_hour", used: 1, resets_at }] });
       return failed("limit_reached", { resets_at });
     }
     let answer = "";
@@ -233,7 +250,7 @@ export class FakeSession {
     }
     if (hands && !saves) {
       this.leaving = new AbortController();
-      const list = JSON.parse(question.slice(question.indexOf(" ")).split(/\n\n\[(?:Named with @|Attached files in |You are helper |What the person asked for)/)[0]);
+      const list = JSON.parse(question.slice(question.indexOf(" ")).split(/\n\n\[(?:The app: |Named with @|Attached files in |You are helper |What the person asked for)/)[0]);
       try {
         for (const [name, input] of question.startsWith("use ") ? list : [["delegate", { tasks: list }]]) {
           if (this.options.memory?.tool.name === name) {
@@ -285,6 +302,7 @@ export class FakeSession {
       ["choose", { question: "Which colour?", options: [{ label: "Blue", description: "" }, { label: "Red", description: "" }], multiple: wants("several") }],
     ].filter(([word]) => wants(word));
     for (const [word, request] of asked) say(`${word}=${JSON.stringify(await hold(request))} `);
+    if (wants("recall")) say(`Told: ${[...text.matchAll(/^Person: (.*)$/gm)].map(([, said]) => said).join(" / ") || "nothing"}. Files: ${fs.readdirSync(this.options.workspace).sort().join(" / ") || "none"}. `);
     say("Hello");
     if (wants("crash")) {
       this.alive = false;
@@ -335,7 +353,7 @@ export class FakeSession {
 
 export class FakeDriver {
   constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [], mends: "", shortens: "" });
+    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
   }
 
   async look() {
@@ -355,7 +373,7 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens }, this.log); }
+  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name) }, this.log); }
 
   async login(progress) {
     progress("signing_in");

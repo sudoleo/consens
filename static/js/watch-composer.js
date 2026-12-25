@@ -44,6 +44,7 @@
     lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
     person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.7"/><path d="M4.8 19.6c.9-3.6 3.7-5.4 7.2-5.4s6.3 1.8 7.2 5.4"/></svg>',
     folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.4a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.5.7l1 1.2h6.9a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
+    reader: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.5 2.5 4.9-5.3"/></svg>',
     clear: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>',
   };
   let serial = 0;
@@ -434,7 +435,8 @@
     const rows = node('div', 'wc-rows');
     const plan = sheet && !options.chatId && App.planTasks ? App.planTasks.control({ item: options.item, proposal: options.proposal, row, onChange: planChanged }) : null;
     const byPlan = () => Boolean(plan?.on());
-    rows.append(...(plan ? [plan.rows[0], whenRow.button, plan.rows[1]] : [whenRow.button]), goalRow.button);
+    const planRows = plan?.rows || {};
+    rows.append(...(plan ? [planRows.who, whenRow.button, planRows.folder, planRows.reader] : [whenRow.button]), goalRow.button);
     const start = node('button', 'wc-start');
     start.type = 'submit';
     const level = node('div', 'wc-level');
@@ -539,7 +541,7 @@
       goalChip.hidden = !showGoal || once();
       goalRow.button.hidden = once() || byPlan();
       if (plan) {
-        plan.sync();
+        plan.sync({ once: once() });
         task.maxLength = byPlan() ? PLAN_TASK_MAX : TASK_MAX;
         task.placeholder = App.t(byPlan() ? 'What should it do?' : 'What should I watch for?');
       }
@@ -561,7 +563,7 @@
       form.classList.toggle('is-ready', ready);
       task.readOnly = state.busy;
       goal.readOnly = state.busy;
-      [when, goalAdd, goalClear, whenRow.button, goalRow.button, ...(plan?.rows || [])].forEach(button => { button.disabled = state.busy; });
+      [when, goalAdd, goalClear, whenRow.button, goalRow.button, ...Object.values(planRows)].forEach(button => { button.disabled = state.busy; });
       form.classList.toggle('is-resting', resting());
     }
 
@@ -707,10 +709,10 @@
 
     // --- the dialog's levels -----------------------------------------
 
-    // `kind` 'schedule' | 'goal' | 'who' | 'folder'; none: back to the field and its rows.
+    // `kind` 'schedule' | 'goal' | one of the plan's rows; none: back to the field and its rows.
     let planLevel = null;
     function drawLevel(kind) {
-      planLevel = ['who', 'folder'].includes(kind) ? plan.level(kind) : null;
+      planLevel = planRows[kind] ? plan.level(kind) : null;
       if (planLevel) {
         form.dataset.level = kind;
         backTitle.textContent = planLevel.title;
@@ -719,7 +721,7 @@
       } else if (kind) {
         form.dataset.level = kind;
         backTitle.textContent = kind === 'schedule' ? App.t('Schedule') : App.t('When should the Watch end?');
-        levelBody.replaceChildren(...(kind === 'schedule' ? [picker.element] : [goalField, goalHint]));
+        levelBody.replaceChildren(...(kind === 'schedule' ? [picker.element, ...(byPlan() ? [plan.news] : [])] : [goalField, goalHint]));
         level.hidden = false;
       } else {
         delete form.dataset.level;
@@ -731,7 +733,7 @@
     }
 
     function turnLevel(kind) {
-      const was = { schedule: whenRow.button, goal: goalRow.button, who: plan?.rows[0], folder: plan?.rows[1] }[form.dataset.level];
+      const was = { schedule: whenRow.button, goal: goalRow.button, ...planRows }[form.dataset.level];
       const surface = form.closest('.modal-content');
       if (surface && App.popover?.turn) App.popover.turn(surface, () => drawLevel(kind), { back: !kind });
       else drawLevel(kind);
@@ -745,7 +747,7 @@
 
     whenRow.button.addEventListener('click', () => { if (!state.busy) { loadOptions(); turnLevel('schedule'); } });
     goalRow.button.addEventListener('click', () => { if (!state.busy) turnLevel('goal'); });
-    plan?.rows.forEach((button, index) => button.addEventListener('click', () => { if (!state.busy) turnLevel(index ? 'folder' : 'who'); }));
+    for (const [kind, button] of Object.entries(planRows)) button.addEventListener('click', () => { if (!state.busy) turnLevel(kind); });
     back.addEventListener('click', () => turnLevel(null));
     done.addEventListener('click', () => turnLevel(null));
     // Escape and Return lead back to the field, not out of the sheet.

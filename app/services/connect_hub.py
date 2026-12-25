@@ -216,6 +216,14 @@ class Line:
         self.later = 0
         # Whether it has a long chat summarized on a click.
         self.shorten = 0
+        # Whether it reads the instructions of a project that come with a message.
+        self.guides = 0
+        # Whether it can put Claude Code there when somebody asks for it.
+        self.installs = 0
+        # Whether it can tell how a project stands in Git.
+        self.git = 0
+        # Whether a conversation from somewhere else can go on there.
+        self.carried = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

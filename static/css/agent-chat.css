@@ -2116,6 +2116,37 @@ p.agent-activity-update { color: var(--ink); }
   line-height: 1.4;
 }
 
+/* Where a conversation went on in another chat (thread-history.js seam),
+   under the last answer from there. */
+.thread-seam {
+  /* After an answer that moved up from the live turn (.agent-answer). */
+  order: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 var(--space-2);
+  margin: var(--space-5) 0 0;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+}
+.thread-seam > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) { .thread-seam > button:hover { color: var(--ink); } }
+@media (pointer: coarse) { .thread-seam > button { min-height: 44px; } }
+/* Between a Watch's full chat and the new one it goes on in (agent-watch.js). */
+.agent-watch-way { margin: var(--space-5) 0; text-align: center; font-size: var(--font-size-xs); }
+
 /* ---- A pull request the Agent prepared (agent-github.js) ------------------
    The Watch card's family (watch-card.css): the glyph in a tinted round,
    coloured by state, the state as a quiet line, the pull request's title as

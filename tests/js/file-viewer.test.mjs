@@ -41,6 +41,18 @@ describe('file preview (file-viewer.js)', () => {
     dom.window.close();
   });
 
+  it('marks the line it is opened at, and none without one', async () => {
+    const { window, document } = boot();
+    const marked = [];
+    for (const line of [2, 0, undefined, 9]) {
+      window.App.fileViewer.open({ key: `line-${line}`, name: 'src/a.js', mime: 'text/plain', line, load: text('one\ntwo\nthree\n') });
+      await settle(); await settle();
+      expect(document.querySelector('#fileViewer .file-viewer-source, #fileViewer .file-viewer-plain').textContent, line).toContain('two');
+      marked.push(document.querySelectorAll('#fileViewer .file-viewer-line').length);
+    }
+    expect(marked).toEqual([1, 0, 0, 0]);
+  });
+
   it('shows code with its line numbers and gives the focus back when it closes', async () => {
     const { window, document, dom } = boot();
     const card = document.getElementById('card');

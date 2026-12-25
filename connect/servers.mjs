@@ -51,8 +51,10 @@ export class OwnServers {
     const mine = access === "all" ? list : [];
     this.titles = new Map(mine.map(({ name, title }) => [name, title]));
     this.configs = Object.fromEntries(mine.filter(({ config }) => config).map(({ name, config }) => [name, config]));
-    /** Those the person has not heard of yet that they did not start. */
+    this.entries = new Map(mine.map((entry) => [entry.name, entry]));
+    /** Those the person has not heard of yet that they did not start, and of these the ones that want them to log in. */
     this.down = new Set(mine.filter(({ config }) => !config).map(({ name }) => name));
+    this.closed = new Set();
     this.told = new Set();
     this.open = new Set(Object.keys(this.configs));
     this.settled = new Promise((resolve) => { this.settle = resolve; });
@@ -74,11 +76,20 @@ export class OwnServers {
 
   get any() { return Object.keys(this.configs).length > 0; }
 
-  failed(names) { for (const name of names) if (this.titles.has(name) && !this.told.has(name)) this.down.add(name); }
+  /** What became of one: "up", "down" or "login". */
+  became(name, state) {
+    if (!this.titles.has(name)) return;
+    this.entries.get(name).became?.(state);
+    if (state === "up" || this.told.has(name)) return;
+    this.down.add(name);
+    if (state === "login") this.closed.add(name);
+  }
 
   /** Each of them once in a session. */
   tell(emit) {
-    if (this.down.size) emit({ k: "unstarted", names: [...this.down].map((name) => this.titles.get(name)) });
+    const names = [...this.down].filter((name) => !this.closed.has(name)).map((name) => this.titles.get(name));
+    const logins = [...this.down].filter((name) => this.closed.has(name)).map((name) => ({ id: this.entries.get(name).id || "", name: this.titles.get(name) }));
+    if (this.down.size) emit({ k: "unstarted", names, ...(logins.length ? { logins } : {}) });
     for (const name of this.down) this.told.add(name);
     this.down.clear();
   }

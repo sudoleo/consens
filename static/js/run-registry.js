@@ -40,7 +40,7 @@
   let openingAt = 0;
   let projector = null;
   let sequence = 0;
-  let lastStartClaimAt = 0;
+  let lastStart = { at: 0, message: "" };
 
   class RunRegistryError extends Error {
     constructor(code, message) {
@@ -549,8 +549,11 @@
     if (!selectedConversationBasis) return null;
     // Only scalars. The input gate and scroll handlers run while reading
     // large answers and must never copy the transcript or its work log.
-    const { bookmarkId, executionMode, chatId, turnId, continuationUnavailable, temporary, currentTurn } = selectedConversationBasis;
+    const { bookmarkId, executionMode, chatId, turnId, continuationUnavailable, temporary, currentTurn, historyTurns } = selectedConversationBasis;
     return { bookmarkId, executionMode, chatId, turnId, continuationUnavailable, temporary,
+      // Whether anything was answered, and the chat its messages were carried from last (chat-handoff.js).
+      said: Boolean(currentTurn?.consensus || historyTurns.length),
+      origin: (currentTurn?.carried || historyTurns.findLast(turn => turn?.carried)?.carried)?.chat || "",
       googleData: Boolean(currentTurn?.agent_settings?.google_data) };
   }
 
@@ -571,6 +574,23 @@
       bookmarks.add(context.bookmark.id);
       kept++;
     }
+  }
+
+  // The conversation goes on in another chat (chat-handoff.js): the run is
+  // that chat's from here on, and the one it came from is free again. Without
+  // a chat id it is the first message of a new one.
+  function move(runId, value) {
+    return update(runId, context => {
+      const basis = normalizeBasis(value);
+      releaseConversationLock(context);
+      context.basis = basis.chatId ? basis : null;
+      context.conversationLockKey = basis.chatId ? basis.key : "";
+      if (basis.chatId) {
+        context.metadata.chatId = basis.chatId;
+        conversationLocks.set(basis.key, context.runId);
+      } else context.historyTurns = [];
+      Object.assign(context.bookmark, { id: basis.bookmarkId, title: basis.title, latestMeta: cloneValue(basis.bookmarkMeta), uiReady: false });
+    });
   }
 
   function setCompletedBasis(runId, basis) {
@@ -700,7 +720,9 @@
   // The run that shows this chat as it is now, or null where only its saved
   // copy does. A follow-up that failed or was stopped knows just itself and
   // never stands for the chat. Did it reach the server, it is a turn there,
-  // and the answer before it is no longer the chat's last either.
+  // and the answer before it is no longer the chat's last either. A stopped
+  // first message is the whole chat, and there is no saved copy of it until
+  // the server has closed its turn.
   function findByBookmarkId(bookmarkId) {
     const id = cleanId(bookmarkId);
     if (!id) return null;
@@ -712,7 +734,8 @@
     const last = matches.find(context => context.status === "succeeded" || context.metadata?.requestSent);
     // Nor does a follow-up resumed after a reload (agent-chat.js resume) once
     // saved: it knows none of its chat's earlier turns.
-    return last?.status === "succeeded" && !last.metadata?.historyMissing ? last : null;
+    const whole = last?.status === "succeeded" || (last?.status === "canceled" && !last.basis && last === matches[matches.length - 1]);
+    return whole && !last.metadata?.historyMissing ? last : null;
   }
 
   function list() {
@@ -726,12 +749,13 @@
     }, { render: false, eventType: "persistence" });
   }
 
-  // Prevent a second physical click in the same gesture window from turning
-  // the freshly changed send button into an accidental cancel action.
-  function claimStartAction() {
+  // The second click of a double click finds the field emptied, or filled
+  // again by a send that failed at once: neither is a message of its own.
+  // Other words within that time are, as an answer can be there that fast.
+  function claimStartAction(message = "") {
     const now = Date.now();
-    if (now - lastStartClaimAt < 450) return false;
-    lastStartClaimAt = now;
+    if (now - lastStart.at < 450 && (!message || message === lastStart.message)) return false;
+    lastStart = { at: now, message };
     return true;
   }
 
@@ -796,6 +820,7 @@
     getSelectedConversationIdentity,
     retitle,
     setCompletedBasis,
+    move,
     cancel,
     beginAction,
     finishAction,

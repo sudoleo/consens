@@ -16,11 +16,11 @@
   // model registry (marks); names of products are not translated.
   const PROVIDERS = Object.freeze({
     claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", usage: "https://claude.ai/settings/usage",
-      title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", join: "Connect a Claude plan" }),
+      title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", turn: "Switch to Claude", join: "Connect a Claude plan" }),
     chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", usage: "https://chatgpt.com/settings/usage",
       // `using`: the words OpenAI asks for wherever its models answer on a
       // plan. Claude's say the same in the same shape.
-      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", join: "Connect a ChatGPT plan" }),
+      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", turn: "Switch to ChatGPT", join: "Connect a ChatGPT plan" }),
   });
   const ORDER = Object.keys(PROVIDERS);
   // Stands where a plan does for a helper that runs at consens.
@@ -95,10 +95,20 @@
       schedules: raw.schedules >= 1,
       // Whether a chat that stopped at a limit goes on there once the plan is free again (plan-later.js).
       later: raw.later >= 1,
+      // Whether that can be ordered ahead for all of its chats.
+      ahead: raw.later >= 2,
       // Whether it keeps and runs tasks of the user's own (plan-tasks.js).
       plans: raw.schedules >= 2,
       // Whether it has a long chat summarized on a click (connect-context.js).
       shorten: raw.shorten >= 1,
+      // Whether a message can bring the instructions of the chat's project (plan-project.js).
+      guides: raw.guides >= 1,
+      // Whether it can put Claude Code there when somebody asks for it (connect-setup.js).
+      installs: raw.installs >= 1,
+      // Whether it can tell how a chat's project stands in Git (connect-git.js).
+      git: raw.git >= 1,
+      // Whether a conversation from somewhere else can go on there (chat-handoff.js).
+      carried: raw.carried >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -240,23 +250,27 @@
   // --- The pick -------------------------------------------------------------
 
   // {uid, device: {provider: id}, label: {model_id: words}, efforts: {model_id:
-  // [level]}}: which computer a plan was last used on in this browser, and what
-  // its model is called and can do while the list has not come yet. The account setting holds the model alone.
+  // [level]}, last: {provider or "consens": pick}}: which computer a plan was last used on in this browser, and what
+  // its model is called and can do while the list has not come yet. The account setting holds the model alone,
+  // of one side; `last` is what the way back to another one offers.
   function remembered() {
     try {
       const saved = JSON.parse(localStorage.getItem(PICK_KEY) || "null");
-      if (saved && saved.uid === state.uid) return { uid: saved.uid, device: { ...saved.device }, label: { ...saved.label }, efforts: { ...saved.efforts } };
+      if (saved && saved.uid === state.uid) return { uid: saved.uid, device: { ...saved.device }, label: { ...saved.label }, efforts: { ...saved.efforts }, last: { ...saved.last } };
     } catch (_) { /* no storage, or not ours */ }
-    return { uid: state.uid, device: {}, label: {}, efforts: {} };
+    return { uid: state.uid, device: {}, label: {}, efforts: {}, last: {} };
   }
 
   function remember(value) {
     const found = entry(value);
-    if (!found?.device) return;
+    if (!state.allowed.length || (!found?.device && parse(value?.model_id))) return;
     const saved = remembered();
-    saved.device[found.plan] = found.device.id;
-    saved.label = { [found.model_id]: found.label };
-    saved.efforts = { [found.model_id]: found.reasoning_efforts };
+    saved.last[found?.plan || "consens"] = { model_id: value.model_id, reasoning_effort: value.reasoning_effort };
+    if (found) {
+      saved.device[found.plan] = found.device.id;
+      saved.label = { [found.model_id]: found.label };
+      saved.efforts = { [found.model_id]: found.reasoning_efforts };
+    }
     try { localStorage.setItem(PICK_KEY, JSON.stringify(saved)); } catch (_) { /* no storage */ }
   }
 
@@ -613,6 +627,7 @@
     }
     const simple = {
       model_unavailable: ["This model isn’t available in your plan", [other]],
+      account_changed: [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
       provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
       provider_error: [t("{provider} couldn’t finish this answer", vars), [...again, other]],
       not_resumable: ["This answer has gone on already", []],
@@ -625,6 +640,8 @@
       copies_full: ["There are too many project copies", [["work-direct", "Work in the project directly"], ...again], t("Discard one that a chat no longer needs.")],
       copy_large: ["This project is too large for a copy of its own", [["work-direct", "Work in the project directly"]]],
       too_large: [t("This message is too large for {provider}", vars), [other]],
+      task_changed: ["The task was changed before this run could begin", []],
+      too_late: ["This run couldn’t begin in time", []],
     }[code];
     if (!simple) return App.connectAccess?.problem(code, { device, computer, retry }) || null;
     return { title: simple[0], tone: "partial", body: simple[2] || "", actions: simple[1] };
@@ -683,8 +700,9 @@
     if (pick.reason === "loading") return { message: "Loading your plans…", loading: true };
     const field = pick.unavailable_reason;
     const message = pick.reason === "offline" ? `${field} ${t("It may be asleep or switched off.")}` : field;
-    if (SETUP.has(pick.reason) && pick.reason !== "not_eligible") return { field, message, action: `connect:${pick.plan}`, label: "Show how" };
-    if (pick.reason === "update") return { field, message, action: "connect-update", label: "Show how" };
+    // What the user can settle stands with its button below the field from the start: said in the field only, a phone cut it off and the way showed once something was typed.
+    if (SETUP.has(pick.reason) && pick.reason !== "not_eligible") return { message, action: `connect:${pick.plan}`, label: "Show how" };
+    if (pick.reason === "update") return { message, action: "connect-update", label: "Show how" };
     if (pick.reason === "unknown") return { field, message, action: "plans-reload", label: "Try again" };
     return { field, message, action: "choose-model", label: "Choose another model" };
   }
@@ -769,7 +787,8 @@
   // browser's signature. Once it is allowed there it signs whatever it says:
   // the computer alone knows for sure which chat needs it.
   const reaches = project => ["folder", "all"].includes(project?.access);
-  const signs = (device, project) => reaches(project) || project?.keyed === true || App.connectAccess?.of(device)?.key.state === "allowed";
+  const inFiles = project => reaches(project) || project?.keyed === true;
+  const signs = (device, project) => inFiles(project) || App.connectAccess?.of(device)?.key.state === "allowed";
 
   // {url, options, device, chat} of a plan chat's request, with `line`, `body`
   // and `sign` where it may need a signature; a ready answer ({answer}), or
@@ -809,7 +828,7 @@
       parts[0] = own.chat;
       const body = entry.body && only(bodyOf(options), entry.body);
       return { device: own.device, chat: segment, files: entry.files === true, url: base(own.device) + entry.to(...parts) + (entry.query && query ? `?${query}` : ""),
-        ...(method === "POST" && /\/(?:notes|hold|pick)$/.test(path) ? { line: `${method} ${entry.to(...parts)}`, body, sign: options.sign ?? signs(own.device, projects.get(segment)) } : {}),
+        ...(method === "POST" && /\/(?:notes|hold|pick|shorten)$/.test(path) ? { line: `${method} ${entry.to(...parts)}`, body, sign: options.sign ?? signs(own.device, projects.get(segment)) } : {}),
         options: { ...options, ...(body ? { body: JSON.stringify(body) } : {}) } };
     }
     return { answer: refusal(404, "not_available") };
@@ -845,9 +864,10 @@
   // addresses end up in the logs of proxies.
   function upload(own, options, base) {
     const file = bodyOf(options);
-    const id = crypto.randomUUID().replaceAll("-", "");
+    const id = file.carried?.id || crypto.randomUUID().replaceAll("-", "");
     const bytes = attached(id, file);
     const headers = { ...options.headers, "Content-Type": "application/octet-stream",
+      ...(file.carried?.answer ? { "X-File-Turn": file.carried.turn_id } : {}),
       "X-File-Name": encodeURIComponent(headerName(file.name || "")) };
     return { device: own.device, file: id, url: `${base}/files/${own.chat}/${id}`,
       options: { ...options, method: "PUT", headers, body: bytes } };
@@ -861,7 +881,8 @@
   const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
     "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images", "asked_by", "agent_memory"];
-  const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable", "lapsed"];
+  const PLACE = /^[A-Za-z0-9_]{1,100}$/;
+  const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable", "lapsed", "later", "planned"];
   const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold", "memory"]);
 
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -889,7 +910,7 @@
       lines: file?.lines === true, ...(Array.isArray(file?.rights) && file.rights.length === 2 ? { rights: file.rights.map(value => text(value, 4)) } : {}), ...(file?.ends === true ? { ends: true } : {}),
       ...(file?.undo === true ? { undo: true, ...(file.back === true ? { back: true } : {}) } : {}),
       ...(file?.replaced === true ? { replaced: true, ...(/^[0-9a-f]{32}$/.test(file.own) ? { own: file.own } : {}) } : {}) }));
-    return files.length ? { files, more: amount(raw.more), ...(raw.partial === true ? { partial: true } : {}) } : null;
+    return files.length ? { files, more: amount(raw.more), ...(raw.partial === true ? { partial: true } : {}), ...(typeof raw.project === "boolean" ? { project: raw.project } : {}) } : null;
   }
 
   // Why a reviewer stops the work (connect/along.mjs), as with consens' own agent.
@@ -960,6 +981,8 @@
     turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids"]), ...App.connectSeveral?.read(settings), device_id: device,
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
+    const { chat, entry, more } = record(raw.carried) ? raw.carried : {};
+    if ([chat, entry].every(id => typeof id === "string" && PLACE.test(id))) turn.carried = { chat, entry, more: more === true };
     if (settings.check === "consens") turn.agent_settings.check = "consens";
     const rerouted = readRerouted(settings.rerouted), context = readContext(raw.agent_context);
     if (rerouted) turn.agent_settings.rerouted = rerouted;
@@ -1117,10 +1140,21 @@
     return body.file_ids?.length && window.crypto?.subtle ? { ...body, attached: await sums(body.file_ids) } : body;
   }
 
+  // A message brings the instructions of its chat's project as they are now:
+  // none as well, or the chat would keep those of before. Nothing is said while
+  // this page does not know the projects.
+  async function guided({ device, chat: id, line, body }) {
+    if (line !== "POST /agent" || body.recover_only || temporaryChats.has(id) || !App.chatProjects?.heard()
+      || !state.devices.find(item => item.id === device)?.guides) return body;
+    const project = App.chatProjects.guiding(id);
+    const words = project ? await App.planProject.words(project, { files: inFiles({ ...projects.get(id), ...body.project }) }) : "";
+    return { ...body, project_instructions: words ?? null };
+  }
+
   // Every request that may carry a signature leaves here.
   async function send(own, init) {
     if (own.body.project) App.connectAccess?.going(own.device, own.chat, own.body.project);
-    const response = await App.connectKey.sent({ uid: state.uid, device: own.device, line: own.line, body: await vouched(own.body), sign: own.sign },
+    const response = await App.connectKey.sent({ uid: state.uid, device: own.device, line: own.line, body: await vouched(await guided(own)), sign: own.sign },
       body => fetch(own.url, { ...init, body }));
     // The level of the message is the chat's from now on.
     if (response.ok && own.body.project) App.connectAccess?.sent(own.device, own.chat, own.body.project);
@@ -1205,6 +1239,22 @@
     return { ...answer, json: async () => data };
   }
 
+  // A conversation goes on in a chat there (chat-handoff.js). This browser vouches for it where it may.
+  async function carry(device, body, signal) {
+    const token = await user()?.getIdToken();
+    const back = body.chat && chatId(device, body.chat);
+    const raw = await App.withRequestDeadline(stop => App.connectKey.sent({ uid: state.uid, device, line: "POST /chats/carried", body, sign: signs(device, projects.get(back)) },
+      text => fetch(`/connect/d/${encodeURIComponent(device)}/chats/carried`, { method: "POST", signal: stop,
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: text })), { signal, timeoutMs: 60000 });
+    const response = readResponse(raw, device);
+    const data = await response.json();
+    if (response.ok && !back) {
+      if (body.temporary) temporaryChats.add(data.chat_id);
+      App.connectAccess?.began(data.chat_id);
+    }
+    return { response, data };
+  }
+
   // /user_status can answer before this file has run (firebase.js).
   if (App.planAccess) setTimeout(() => setAccess(App.planAccess.uid, App.planAccess.plans), 0);
   document.addEventListener("visibilitychange", comeBack);
@@ -1231,6 +1281,8 @@
     project: id => projects.get(id) || null, learn,
     // Whether what is said in this chat goes out with this browser's signature.
     signs: id => Boolean(chat(id)) && signs(chat(id).device, projects.get(id)),
+    // Whether the AI of a chat works in the person's files, with the level of its next message.
+    inFiles: (id, level) => inFiles({ ...projects.get(id), ...level }),
     // Whether the server can send the way to the computer by email.
     mail: () => state.mail,
     // Chats on a computer: `chat(id)` tells one from its id.
@@ -1240,7 +1292,8 @@
     deviceName, version: () => version,
     // Whether the state is recent enough to act on without asking again.
     fresh: () => state.status === "ready" && Date.now() - state.loadedAt < 5000,
-    findIn, archivePage, knows, aside,
+    findIn, archivePage, knows, aside, carry,
+    carries: id => !id || state.devices.some(device => device.id === id && device.carried),
     // Any model of a computer, whether it can answer now or not: what a chat
     // that lives there goes on with.
     firstKnown(id) {
@@ -1250,7 +1303,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", owns, entry, remember, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
+    planOf: id => parse(id)?.plan || "", owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
     // The first model of a plan that can answer now, its own default first.
     firstReady(plans = state.allowed, wanted = "") {
       for (const plan of plans) {

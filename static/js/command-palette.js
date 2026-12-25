@@ -3,7 +3,8 @@
 // App.commandPalette: Cmd+K (Ctrl+K). One field over everything: the
 // commands (commands.js), the chat models, the saved prompts and the chats,
 // by their name at once and by their words when the server answers
-// (chat-search.js). Empty, it shows the newest chats and the commands.
+// (chat-search.js), and the files of the project the open chat works in
+// (named-files.js). Empty, it shows the newest chats and the commands.
 //
 // Everything but the words of the chats is drawn from what the page already
 // holds, in the same frame as the letter. What the server adds later goes
@@ -73,8 +74,11 @@
       words: prompt.text, run: () => App.savedPrompts.use(prompt)
     }));
   }
+  // Newest first, over the chats at consens and those on the user's computers:
+  // each comes in its own order, one after the other.
   function chatRows() {
-    return (window.bookmarksData || []).filter(meta => meta?.id).map(meta => {
+    const time = meta => App.chatList?.toTime?.(meta.timestamp) || Date.parse(meta.timestamp) || 0;
+    return (window.bookmarksData || []).filter(meta => meta?.id).sort((a, b) => time(b) - time(a)).map(meta => {
       const project = App.chatProjects?.nameOf?.(meta.project_id) || "";
       return {
         id: `chat:${meta.id}`, chat: meta.id, group: "Chats", own: true,
@@ -102,7 +106,8 @@
     // What the words name best comes first: "settings" is a command, a trip is a chat.
     const first = commands.length && (!named.length || rank(commands[0].title, words) >= 0
       && rank(commands[0].title, words) <= Math.max(0, rank(named[0].title, words)));
-    return [...(first ? [...commands, ...others, ...named] : [...named, ...others, ...commands]), ...hitRows(chats, named)];
+    const files = App.namedFiles?.rows(value.trim(), () => { if (dialog.open) draw({ keep: true }); }) || [];
+    return [...(first ? [...commands, ...others, ...named] : [...named, ...others, ...commands]), ...files, ...hitRows(chats, named)];
   }
 
   // --- The list ----------------------------------------------------------

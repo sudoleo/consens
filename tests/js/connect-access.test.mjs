@@ -28,7 +28,7 @@ async function boot({ knows = 1, copies, tasks = [], access = {}, key = 'allowed
       Object.defineProperty(w, 'crypto', { value: webcrypto });
       Object.assign(w, { TextEncoder, Uint8Array });
       w.App = { withRequestDeadline: run => run(new AbortController().signal), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
-        connectTasks: { all: () => tasks.map(task => ({ device: DEVICE, ...task })) }, agentChat: { pick: () => pick, openChat: () => chat, anotherChat: vi.fn() }, readJson: response => response.json(),
+        connectTasks: { all: () => tasks.map(task => ({ device: DEVICE, ...task })) }, agentChat: { pick: () => pick, nextChat: () => chat, anotherChat: vi.fn() }, readJson: response => response.json(),
         httpError: (response, data) => Object.assign(new Error('no'), { status: response.status, code: data?.code, data }) };
       w.fetch = vi.fn(async (url, options = {}) => {
         const body = typeof options.body === 'string' ? JSON.parse(options.body) : options.body;
@@ -73,6 +73,33 @@ describe('what a message carries', () => {
     await App.connect.fetch('/agent', message());
     expect(calls).toHaveLength(1);
     expect(calls[0].body).not.toHaveProperty('proof');
+  });
+
+  it('starts a new chat of a project in the folder of its last one, until it leaves the project', async () => {
+    const { App, shown } = await boot();
+    const last = `pc_${DEVICE}_${'e'.repeat(32)}`;
+    App.connect.learn(last, { access: 'folder', id: FOLDER.id, name: 'website' });
+    App.connectAccess.along(last);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('folder'));
+    App.connectAccess.along(null);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
+    // What the person picks themselves holds.
+    App.connectAccess.along(last);
+    await App.connectAccess.choose('own');
+    App.connectAccess.along(null);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
+    // A folder that is gone by now is no place to begin.
+    await App.connectAccess.choose('all');
+    App.connectAccess.along(last);
+    shown.folders = [];
+    await App.connectAccess.refresh(DEVICE, { force: true });
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
+    // One that worked on the whole computer changes nothing.
+    App.connect.learn(last, { access: 'all', id: '', name: '' });
+    App.connectAccess.along(null);
+    await App.connectAccess.choose('own');
+    App.connectAccess.along(last);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
   });
 
   it.each([
@@ -358,7 +385,8 @@ describe('the signature', () => {
 
   it.each([
     ['pick', id => [`/agent/chats/${id}/turns/${'c'.repeat(32)}/pick`, { answer: 'e'.repeat(32) }]],
-  ])('goes under a choice that writes into real folders: %s', async (_, action) => {
+    ['shorten', id => [`/agent/chats/${id}/shorten`, { client_request_id: 's1', model_id: 'plan:claude:opus' }]],
+  ])('goes under what works on a chat in real folders: %s', async (_, action) => {
     const { App, calls } = await boot({ key: 'unknown' });
     const send = async () => { const [path, body] = action(OWN); await App.connect.fetch(path, { method: 'POST', body: JSON.stringify(body) }); };
     await send();
@@ -517,6 +545,55 @@ describe('what an answer changed', () => {
     await view.undo({ back: true, paths: null });
     expect(App.connectUndo.step).toHaveBeenCalledOnce();
     expect(view.trouble(new Error())).toBe('That didn’t work. Try again.');
+  });
+
+  describe('for a file somebody asked for', () => {
+    const made = [file('make.py', { undo: true }), file('bericht.pdf', { undo: true }), file('data.csv', { undo: true })];
+    async function under(turn) {
+      const { App } = await boot();
+      const seen = {};
+      App.changedFiles = { draw: (_, next) => { seen.view = next; } };
+      App.connectUndo = { step: vi.fn(async () => null), lines: vi.fn(async () => null) };
+      App.connectAccess.changes({}, { id: 't'.repeat(32), status: 'completed', agent_activity: [handed('bericht.pdf')], changes: { files: made, more: 0, project: false }, ...turn });
+      return { App, view: seen.view };
+    }
+
+    it('is quiet about the rest, without the file itself', async () => {
+      const { App, view } = await under({});
+      expect([view.quiet, view.files]).toEqual([true, [made[0], made[2]]]);
+      await view.lines(1);
+      expect(App.connectUndo.lines).toHaveBeenCalledWith(expect.anything(), 2);
+      await view.undo({ back: true, paths: null });
+      await view.undo({ back: false, paths: ['make.py'] });
+      expect(App.connectUndo.step.mock.calls.map(([, request]) => request)).toEqual([{ back: true, paths: ['make.py', 'data.csv'], all: true }, { back: false, paths: ['make.py'] }]);
+    });
+
+    it('has nothing left when the answer shows them all, changed ones too', async () => {
+      const { view } = await under({ changes: { files: [file('bericht.pdf', { kind: 'changed', undo: true })], more: 0, project: false } });
+      expect(view.files).toEqual([]);
+    });
+
+    it('is the same with a document of consens', async () => {
+      const { view } = await under({ agent_activity: [{ name: 'create_document', status: 'succeeded' }] });
+      expect([view.quiet, view.files.length]).toEqual([true, 3]);
+    });
+
+    it('works the same in a chat on the own computer, but not in the user’s folder', async () => {
+      expect((await under({ plan_chat: OWN, agent_settings: { project: { access: 'own' } } })).view.quiet).toBe(true);
+      expect((await under({ plan_chat: OWN, agent_settings: { project: { access: 'folder' } } })).view).toMatchObject({ quiet: false, files: made });
+    });
+
+    it.each([
+      ['in a project', { changes: { files: made, more: 0, project: true } }],
+      ['from an older program', { changes: { files: made, more: 0 } }],
+      ['without a file in the answer', { agent_activity: [{ name: 'vm_exec', status: 'succeeded' }] }],
+      ['with a file that never came', { agent_activity: [{ ...handed('bericht.pdf'), status: 'failed' }] }],
+      ['when something of the user’s is gone', { changes: { files: [...made, file('mine.txt', { replaced: true })], more: 0, project: false } }],
+    ])('is the open list %s', async (_, turn) => {
+      const { view } = await under(turn);
+      expect(view.quiet).toBe(false);
+      expect(view.files.length).toBeGreaterThanOrEqual(3);
+    });
   });
 
   it('is a name without a view once the computer has none, and trouble stays trouble', async () => {

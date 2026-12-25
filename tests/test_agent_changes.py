@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from app.services import agent_changes, agent_vm, agent_vm_tools, agent_workspace
+from app.services import agent_changes, agent_vm, agent_vm_tools, agent_workspace, chat_branches
 from app.services.agent_files import AgentFiles, FileContext
 from app.services.agent_vm import ExecOutcome, VMFileMissing
 from app.services.llm.provider_runtime import ProviderCancelled
@@ -163,6 +163,19 @@ def test_an_answer_lists_what_its_tools_and_commands_changed_and_its_lines_need_
     assert len(disk.calls) == calls, "the VM may sleep"
 
 
+def test_a_branch_shows_what_an_answer_changed_and_leaves_taking_back_to_the_original(store, disk, client):
+    loop, turn = answer(store, [WRITE])
+    made, _ = chat_branches.branch(store, UID, loop.chat_id)
+    base = f"/agent/chats/{made['id']}/turns/{turn['id']}"
+    copied = store.get_turn(UID, made["id"], turn["id"])
+    assert brief(copied) == brief(turn) == [("added", "a.txt", 2, 0)]
+    assert not any("undo" in file for file in copied["changes"]["files"])
+    assert client.get(f"{base}/changes/0", headers=AUTH).json()["lines"] == [["+", "one"], ["+", "two"]]
+    assert client.post(f"{base}/undo", headers=AUTH, json={"back": True}).json()["code"] == "undo_gone"
+    store.delete_chat(UID, loop.chat_id)
+    assert client.get(f"{base}/changes/0", headers=AUTH).json()["code"] == "changes_gone"
+
+
 def test_a_message_that_only_reads_compares_nothing(store, disk):
     loop, turn = answer(store, [WRITE])
     disk.looks.clear()
@@ -292,9 +305,11 @@ def test_what_the_vm_says_is_held_to_its_kinds():
     assert agent_changes.cleaned({"files": "x"}) is None
     found = agent_changes.cleaned({"files": [{"path": "a", "kind": "changed", "added": -1, "removed": True, "rights": ["644", "x"], "undo": "yes"},
                                              {"path": 3, "kind": "added"}, {"path": "b" * 2000, "kind": "added"}, {"path": "c", "kind": "odd"}],
-                                   "more": "9", "lines": [{"lines": [["+", "x"], ["?", "y"], "z"], "from": "<b>"}]})
+                                   "more": "9", "project": "no", "lines": [{"lines": [["+", "x"], ["?", "y"], "z"], "from": "<b>"}]})
     assert found == {"files": [{"path": "a", "kind": "changed", "added": 0, "removed": 0, "lines": True}], "more": 1,
                      "lines": [{"lines": [["+", "x"]], "from": "", "cut": True}]}
+    for project in (True, False):
+        assert agent_changes.cleaned({"files": [{"path": "a", "kind": "added"}], "project": project})["project"] is project
     many = agent_changes.cleaned({"files": [{"path": f"{n}/" + "x" * 900, "kind": "added", "added": 1, "removed": 0} for n in range(200)], "more": 0})
     assert len(json.dumps(many["files"])) < 64_000 and many["more"] == 200 - len(many["files"])
 

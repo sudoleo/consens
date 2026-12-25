@@ -20,11 +20,17 @@
     }
   }
 
-  // A watch's time zone is named only when it is not the reader's own, and
-  // as a place ("New York time"), never as "America/New_York".
+  // What the clocks of a zone show now, in winter and in summer. Vienna's are Berlin's.
+  function clocks(timeZone) {
+    const year = new Date().getUTCFullYear();
+    return [Date.now(), Date.UTC(year, 0, 1), Date.UTC(year, 6, 1)].map(moment => App.format.dateTime(moment, { timeZone })).join();
+  }
+
+  // A watch's time zone is named only when its clocks differ from the
+  // reader's, and as a place ("New York time"), never as "America/New_York".
   function timezoneCity(timezone, own = browserTimezone()) {
     const zone = String(timezone || "");
-    if (!zone || zone === own) return "";
+    if (!zone || zone === own || clocks(zone) === clocks(own)) return "";
     if (/^(Etc\/)?(UTC|GMT|Universal|Zulu)$/i.test(zone)) return "UTC";
     return zone.split("/").pop().replace(/_/g, " ");
   }

@@ -1,6 +1,7 @@
 // App.connectApprove: the window in which this browser asks a computer to be
 // allowed there (docs/connect.md "Ein Gerät freigeben"), and what Settings ›
-// Connections lists under a computer: its folders and the devices it knows.
+// Connections lists under a computer: its folders, the devices it knows and what other
+// files add to them.
 //
 // The yes is given at the computer. Both sides show the same number, so the
 // user sees that it is this browser that asks.
@@ -257,6 +258,8 @@
     }
     const tools = App.connectTools?.row(device, { openRow, node, data, action });
     if (tools) result.push(tools);
+    const later = App.planLater?.row?.(device, { openRow, node, action, rerender });
+    if (later) result.push(later);
     return result;
   }
 

@@ -46,7 +46,8 @@
     const all = [...prompts, ...skills, ...commands];
     if (!term) return all.slice(0, MAX_ROWS);
     // The start of a word counts, not its middle: "/new" is no "renew".
-    const starts = value => (" " + fold(value).replace(/[^\p{L}\p{N}]+/gu, " ")).includes(" " + term);
+    const plain = value => fold(value).replace(/[^\p{L}\p{N}]+/gu, " ");
+    const starts = value => (" " + plain(value)).includes(" " + plain(term));
     const byName = all.filter(row => starts(row.title));
     return [...byName, ...all.filter(row => !byName.includes(row) && !row.own && starts(`${row.note} ${row.words}`))].slice(0, MAX_ROWS);
   }
@@ -150,7 +151,8 @@
 
   // --- Earlier questions ---------------------------------------------------
 
-  // The one brought back, and how far back it is.
+  // What the user wrote in this chat, also into a running answer. The one
+  // brought back, and how far back it is.
   let recalled = null;
   function questions() {
     const seen = [];
@@ -161,8 +163,8 @@
       if (text && text !== seen[seen.length - 1]) seen.push(text);
     };
     App.followup?.waitingQuestions?.().forEach(take);
-    document.querySelectorAll("#threadHistory [data-question], #threadAskText[data-question]").forEach(node => {
-      if (node.closest("[hidden]") === null) take(node.dataset.question);
+    document.querySelectorAll("#threadHistory [data-question], #threadAskText[data-question], .agent-user-note[data-own] .agent-user-note-text").forEach(node => {
+      if (node.closest("[hidden]") === null) take(node.dataset.question || node.textContent);
     });
     return seen;
   }
@@ -171,7 +173,12 @@
     if (!back && (step < 0 || input.value)) return false;
     const all = questions();
     const next = back + step;
-    if (next > all.length) return true;
+    if (next > all.length) {
+      // A long chat has only its newest messages here.
+      const { value } = input;
+      App.followup?.further?.().then(came => { if (came && input.value === value && document.activeElement === input) recall(step); });
+      return Boolean(value);
+    }
     if (next <= 0) { recalled = null; clear(); return true; }
     const text = all[all.length - next];
     if (!text) return false;

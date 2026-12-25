@@ -432,13 +432,14 @@ def _sort_time(value):
 
 
 def _account_projects(uid):
-    """The account's projects for the first page; the list without them
-    beats no list (the chats still come, among the others)."""
+    """The account's projects for the first page, and which chats of the
+    user's own computers stand in them; None where nobody can say. The list
+    without them beats no list, and a page keeps those it knows."""
     try:
-        return chat_projects.list_projects(db_firestore, uid)
+        return chat_projects.overview(db_firestore, uid)
     except Exception as exc:
         logging.warning("Projects unavailable category=%s", safe_exception(exc))
-        return []
+        return None
 
 
 # The pinned chats and the projects, read beside the first page: one after
@@ -453,7 +454,8 @@ def _first_page_reads(uid, bookmarks_ref):
         # A pinned chat may come again with its own page, the browser keeps
         # one row per chat.
         "pinned": _FIRST_PAGE_READS.submit(_pinned_bookmark_rows, bookmarks_ref),
-        # Their chats come per project (load_project_bookmarks).
+        # Their chats come per project (load_project_bookmarks); the ids of
+        # those on the user's own computers come along (plan_chats).
         "projects": _FIRST_PAGE_READS.submit(_account_projects, uid),
     }
 
@@ -529,6 +531,9 @@ def load_bookmarks(
         # BOOKMARK_MIN_NEW_ROWS).
         bookmarks = _bookmark_list_rows(bookmarks_ref, _active(page))
         next_cursor = _encode_bookmark_cursor(page[-1]) if has_more and page else None
+        first = {name: read.result() for name, read in reads.items()}
+        if overview := first.pop("projects", None):
+            first["projects"], first["plan_chats"] = overview
         return {
             "status": "success",
             "bookmarks": bookmarks,
@@ -536,7 +541,7 @@ def load_bookmarks(
             "has_more": has_more,
             "pinned": [],
             **position,
-            **{name: read.result() for name, read in reads.items()},
+            **first,
         }
     except HTTPException:
         raise
@@ -1107,6 +1112,39 @@ def save_project_instructions(request: Request, project_id: str, payload: Projec
         logging.error("Project instructions save failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=500, detail="The instructions could not be saved.") from exc
     return {"status": "success", "project": project}
+
+
+class PlanChatsProjectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    # Ids as the user's computers gave them; nothing else of the chats comes here.
+    chats: list[StrictStr] = Field(min_length=1, max_length=MAX_BULK_CHATS)
+    project_id: StrictStr | None
+
+
+@router.post("/projects/plan-chats")
+@limiter.limit("60/minute")
+def move_plan_chats(request: Request, payload: PlanChatsProjectRequest):
+    """Put chats of the user's own computers into a project, or (``None``)
+    back among the others. consens keeps the ids and nothing of the chats."""
+    uid = _bookmark_uid(request)
+    if not all(chat_projects.valid_plan_chat(chat) for chat in payload.chats):
+        raise HTTPException(status_code=400, detail="Invalid chat id.")
+    if payload.project_id is not None:
+        _project_id_or_404(payload.project_id)
+    try:
+        chat_projects.move_plan_chats(db_firestore, uid, payload.chats, payload.project_id)
+    except chat_projects.ProjectNotFound as exc:
+        raise _project_not_found() from exc
+    except chat_projects.PlanChatLimitReached as exc:
+        # The number is chat_projects.MAX_PLAN_CHATS (test_chat_projects).
+        raise HTTPException(status_code=409, detail="Your projects hold 2,000 chats from your computers. Take some out first.") from exc
+    except persistence_guard.AccountDeletionInProgress as exc:
+        raise HTTPException(status_code=409, detail="Account deletion is in progress") from exc
+    except Exception as exc:
+        logging.error("Plan chat project move failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="The chat could not be moved.") from exc
+    return {"status": "success"}
 
 
 @router.get("/projects/{project_id}/bookmarks")

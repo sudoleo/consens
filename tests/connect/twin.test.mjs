@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -172,6 +173,30 @@ test("a commit stays in the copy and is counted, and giving the copy up asks fir
   await ask("once more");
   assert.ok(!last().text.includes("copy_discarded_"));
   assert.equal((await post("drop", {})).status, 200, "a second click finds it done");
+});
+
+test("what was committed in the copy and pushed is not lost: it goes without a question, but not what Git leaves out", async (t) => {
+  const far = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "far-")), "far.git");
+  t.after(() => fs.rmSync(path.dirname(far), { recursive: true, force: true }));
+  const { post, copy, copies, ask, last, project } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }), "dist/out.js": "built\n" }), {
+    prepare: (at) => { git(at("."), "init", "-q", "-b", "main"); git(at("."), "add", "."); git(at("."), "commit", "-qm", "one"); git(at("."), "commit", "-q", "--allow-empty", "-m", "never pushed, but still in the project"); git(path.dirname(far), "init", "-q", "--bare", far); git(at("."), "remote", "add", "origin", far); },
+  });
+  git(copy(), "switch", "-qc", "feat/two");
+  git(copy(), "commit", "-qam", "two");
+  const asked = async () => { const { status, json } = await post("drop", {}); return [status, json.files, json.git]; };
+  assert.deepEqual(await asked(), [409, 2, true], "nobody else has it");
+  git(copy(), "push", "-q", "-u", "origin", "HEAD");
+  assert.deepEqual(await asked(), [409, 1, false], "only what was built, which Git leaves out");
+  fs.rmSync(path.join(copy(), "dist"), { recursive: true });
+  fs.writeFileSync(path.join(copy(), "b.txt"), "b");
+  assert.deepEqual(await asked(), [409, 2, true]);
+  git(copy(), "stash", "push", "-q", "-u");
+  assert.deepEqual(await asked(), [409, 1, true], "put aside is not pushed either");
+  git(copy(), "stash", "drop", "-q");
+  assert.equal((await post("drop", {})).status, 200);
+  assert.deepEqual([copies(), git(project, "status", "--short")], [[], ""]);
+  await ask("and now?");
+  assert.match(last().text, /copy_discarded_.*\n.*\nWhat was committed in the copy was pushed; its branch was feat\/two\. .*\n<\//);
 });
 
 test("a copy with nothing of its own goes without a question", async (t) => {

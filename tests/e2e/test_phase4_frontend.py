@@ -96,7 +96,7 @@ def phase4_server(request):
     env = os.environ.copy()
     env.update({
         "E2E_TEST_MODE": "1",
-        "FIRESTORE_EMULATOR_HOST": "127.0.0.1:8085",
+        "FIRESTORE_EMULATOR_HOST": os.environ.get("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8085"),
         **PROJECT_ENV,
         "MOCK_LLM": "1",
         "MOCK_AUTH": "1",
@@ -547,9 +547,12 @@ def test_all_model_failures_end_in_error_without_consensus(browser, phase4_serve
 # /consensus; each finished answer is saved to its run's bookmark.
 RUN_GATE = """() => {
   const included = new Set(["OpenAI", "Mistral"]);
+  // Saved like a choice of the user's own: the account's status may still arrive, and it
+  // puts the saved models back.
+  window.App.markConsensusPresetCustom();
   window.App.modelPrefs.forEach(pref => {
     window.App.setModelSelectionState(pref, included.has(pref.key),
-      {persist: false, syncCheckbox: true, animate: false});
+      {persist: true, syncCheckbox: true, animate: false});
   });
   window.updateQuestionInputAccess?.();
   const nativeFetch = window.fetch.bind(window);

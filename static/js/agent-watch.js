@@ -130,6 +130,7 @@
         chats.set(chatId, data);
         syncSidebar(data);
         shown.forEach(sync);
+        syncWays();
         // The Watch pill under the answer follows (watch.js syncWatchPill).
         window.dispatchEvent(new CustomEvent('consensio:agent-watches-changed', { detail: { chatId, loaded: true } }));
         return data;
@@ -151,6 +152,27 @@
     target.replaceChildren('Watches: ', strong);
   }
 
+  // That a Watch found something shows at the way to its page, and at the button
+  // of a closed sidebar, until the page (`looked`) or its chat was opened.
+  const NEWS_KEY = 'consensio.watchNews.v1';
+  function news(watches, { looked = false } = {}) {
+    const uid = window.auth?.currentUser?.uid || '';
+    const told = (Array.isArray(watches) ? watches : []).filter(watch => watch.unread).flatMap(watch => [...(watch.looks || []), watch.last_run])
+      .map(run => (['finding', 'needs_you', 'done'].includes(run?.outcome) && Date.parse(run.at)) || 0);
+    const newest = Math.max(0, ...told);
+    let seen = 0;
+    try {
+      if (looked && newest) localStorage.setItem(NEWS_KEY, JSON.stringify({ uid, at: newest }));
+      const known = JSON.parse(localStorage.getItem(NEWS_KEY) || 'null');
+      if (known?.uid === uid) seen = known.at;
+    } catch (_) { /* no storage: it shows again after a reload */ }
+    const shows = !looked && newest > seen;
+    document.documentElement.classList.toggle('has-watch-news', shows);
+    const entry = document.getElementById('viewSwitchWatches');
+    if (shows) entry?.setAttribute('aria-description', App.t('A Watch found something'));
+    else entry?.removeAttribute('aria-description');
+  }
+
   let quotaRead = null;
   function refreshQuota() {
     if (!window.auth?.currentUser) return Promise.resolve(null);
@@ -159,6 +181,7 @@
     const pending = request('/agent/watches').then(data => {
       if (quotaRead !== pending || uid !== window.auth?.currentUser?.uid) return null;
       syncSidebar(data);
+      news(data?.watches);
       return data;
     }).catch(() => null).finally(() => { if (quotaRead === pending) quotaRead = null; });
     quotaRead = pending;
@@ -167,9 +190,11 @@
 
   function resetSession() {
     quotaRead = null;
+    news();
     loading.clear();
     chats.clear();
     seenFor.clear();
+    syncWays();
   }
 
   // The chat's running or paused Watch, never a one-time task, from its last read (null before it).
@@ -178,6 +203,40 @@
     return Array.isArray(watches) ? watches.find(watch => open(watch) && !isOnce(watch)) || null : null;
   }
 
+  // A Watch whose chat was full goes on in a new one (agent_watches.go_on):
+  // the end of the full chat leads there, the start of the new one back.
+  const ways = {};
+  let onScreen = '';
+  function way(name, text, place) {
+    if (!ways[name]) {
+      const line = node('p', 'agent-watch-way');
+      line.append(button('text-link', App.t(text), () => window.openBookmark?.(line.dataset.to)));
+      place(line);
+      ways[name] = line;
+    }
+    return ways[name];
+  }
+  function syncWays() {
+    let before = '', after = '';
+    for (const watch of chats.get(onScreen)?.watches || []) {
+      const chain = [...watch.earlier_chats || [], watch];
+      const at = chain.findIndex(chat => chat.chat_id === onScreen);
+      before = before || chain[at - 1]?.bookmark_id || '';
+      after = after || chain[at + 1]?.bookmark_id || '';
+    }
+    // Its start is on the page once nothing earlier waits (chat-pages.js).
+    if (App.chatPages?.turns(onScreen)[0]?.earlier) before = '';
+    const show = (name, to, ...rest) => {
+      if (!to && !ways[name]) return;
+      const line = way(name, ...rest);
+      line.hidden = !to;
+      line.dataset.to = to;
+    };
+    show('before', before, 'Earlier messages are in the previous chat.', line => document.getElementById('threadHistory')?.before(line));
+    show('after', after, 'This chat is full. It goes on in a new one.', line => document.getElementById('agentAnswer')?.append(line));
+  }
+  window.addEventListener('consensio:chat-pages', syncWays);
+
   // Its chat is open: what its Watch found counts as seen (the Watches page's
   // "New" and "Needs you" empty out).
   const seenFor = new Set();
@@ -185,9 +244,9 @@
     if (!chatId || seenFor.has(chatId)) return;
     seenFor.add(chatId);
     load(chatId, { force: true }).then(data => {
-      for (const watch of (data?.watches || []).filter(item => item.unread)) {
+      for (const watch of (data?.watches || []).filter(item => item.unread && item.chat_id === chatId)) {
         request(`/agent/watches/${encodeURIComponent(watch.id)}/seen`, { method: 'POST' })
-          .then(() => { watch.unread = false; })
+          .then(() => { watch.unread = false; refreshQuota(); })
           .catch(() => {});
       }
     }).finally(() => setTimeout(() => seenFor.delete(chatId), 30000));
@@ -462,6 +521,10 @@
 
   function render(body, { key = '', proposal = null, chatId = '', turnId = '' } = {}) {
     if (!body) return;
+    if (body.id === 'agentAnswerBody') {
+      onScreen = String(chatId || '');
+      syncWays();
+    }
     // One for the user's own plan is made on their computer (plan-tasks.js).
     if (proposal?.device || body._planCard) App.planTasks?.card(body, { proposal: proposal?.device ? proposal : null, chatId, turnId });
     let view = views.get(body);
@@ -488,5 +551,5 @@
     load(view.chatId).then(() => { if (shown.has(view)) sync(view); });
   }
 
-  App.agentWatch = { render, load, activeFor, opened, syncSidebar, refreshQuota, resetSession };
+  App.agentWatch = { render, load, activeFor, opened, syncSidebar, refreshQuota, news, resetSession };
 })();

@@ -57,6 +57,7 @@ export function keptFiles(names, folder, lang = language()) {
 }
 
 const MESSAGES = {
+  "later.go_on": ["Das Limit ist wieder frei. Mach weiter.", "The limit is free again. Continue."],
   "pair.code": ["Code von consens.io: ", "Code from consens.io: "],
   "pair.code_form": ["Der Code hat zehn Zeichen, zum Beispiel K7QXM-3PRTA.", "The code has ten characters, for example K7QXM-3PRTA."],
   "pair.other": [

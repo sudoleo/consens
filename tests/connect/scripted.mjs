@@ -5,13 +5,15 @@
  *
  *   {models: {claude: [...], chatgpt: [...]},
  *    says: [{ask, answer, marks, mends: [{holds, now | stands}], quota: "review" | "mend",
- *            steps: [{command, output, exit_code}], work: [{command, kind, note, source}],
+ *            steps: [{command, output, exit_code, prints}], work: [{command | changed, kind, note, source, code}],
+ *            files: {path: text}, runs: [command],
  *            halt: {command, kind, quote, reason}, remembers: [changes], without}]}
  *
  * `ask` is a piece of the question. A mend answers the finding whose sentence
  * holds `holds`: with `now` in its place, or with why it stands. `quota` ends
  * that step on a used-up plan. `steps` are commands before the answer, which
- * run only here, `work` what a reviewer notes on one of them, and `halt` where
+ * run only here (with `prints` said while one runs, until there is a file "step"), `files` are written into the chat's folder as an agent edits
+ * them, `runs` are commands that really run there, `work` what a reviewer notes on one of all these, and `halt` where
  * one that reads along stops the work. `remembers` are changes of the person's
  * memory, made in one call after the first piece of the answer; `without` is
  * the answer where there is no such tool. `full` is how much of 200,000 tokens
@@ -20,12 +22,21 @@
  * `fails` the code the answer ends with after its words. Summarizing waits for
  * the file "shorten". A check and a mend wait for the files "review"
  * and "mend" in the folder, so that a test can look at the page meanwhile.
+ * `beat` is the pause between two pieces of the answer. Where the folder holds
+ * a file "times", it gets the moment of the question, of each piece (with how
+ * many characters are out by then) and of the end, so that a test can tell the
+ * provider's own time from ours.
  */
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 
 import { FakeDriver, FakeSession, callTool } from "./fake_driver.mjs";
 
+const timed = (folder, event, more = {}) => {
+  const file = path.join(folder, "times");
+  if (fs.existsSync(file)) fs.appendFileSync(file, `${JSON.stringify({ at: Date.now(), event, ...more })}\n`);
+};
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /** What was asked last: a new session gets the chat so far with the question. */
@@ -63,12 +74,32 @@ class ScriptedSession extends FakeSession {
       return { k: "done", session: "a copy", model, text: JSON.stringify({ findings: reply }) };
     }
     this.log.asked = said.ask;
-    for (const [i, { command, output = "", exit_code = 0 }] of (paused ? [] : said.steps || []).entries()) {
+    timed(folder, "asked");
+    for (const [i, { command, output = "", exit_code = 0, prints }] of (paused ? [] : said.steps || []).entries()) {
       emit({ k: "tool", id: `step-${i}`, name: "command", state: "running", command });
+      if (prints) {
+        emit({ k: "printed", id: `step-${i}`, text: prints, cut: false });
+        await this.gate("step");
+      }
       // The last one runs until somebody stops it, where that is what the script is about.
       do await sleep(300); while (said.halt && i === said.steps.length - 1 && !this.stopping && this.alive);
       emit({ k: "tool", id: `step-${i}`, name: "command", command, ...(this.stopping ? { state: "failed" } : { state: "succeeded", output, exit_code }) });
       if (this.stopping) return { k: "failed", code: "cancelled", session: this.id };
+    }
+    const { workspace } = this.options;
+    for (const [name, content] of Object.entries(said.files || {})) {
+      const file = path.join(workspace, name), id = `file-${name}`;
+      emit({ k: "tool", id, name: "edit", state: "running", path: name });
+      const was = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, content);
+      emit({ k: "wrote", steps: [{ path: file, was, text: content }] });
+      emit({ k: "tool", id, name: "edit", state: "succeeded", path: name });
+    }
+    for (const [i, command] of (said.runs || []).entries()) {
+      const { status, stdout, stderr } = spawnSync(command, { cwd: workspace, shell: true, encoding: "utf8" });
+      emit({ k: "tool", id: `run-${i}`, name: "command", state: "running", command });
+      emit({ k: "tool", id: `run-${i}`, name: "command", state: "succeeded", command, output: stdout + stderr, exit_code: status });
     }
     let { remembers, answer } = said;
     if (remembers && !await this.canRemember()) [remembers, answer] = [null, said.without];
@@ -78,12 +109,16 @@ class ScriptedSession extends FakeSession {
       if (await this.gate("answers")) return { k: "failed", code: "cancelled", session: this.id };
       emit({ k: "retry", state: "over" });
     }
+    let out = 0;
     for (const part of answer.match(/[^]{1,24}/g)) {
+      out += part.length;
+      timed(folder, "text", { out });
       emit({ k: "text", text: part });
       if (remembers) await this.remember(remembers.map((change) => (change.id ? { ...change, id: this.remembered } : change)));
       remembers = null;
-      await sleep(170);
+      await sleep(said.beat ?? 170);
     }
+    timed(folder, "over");
     if (said.fails) return { k: "failed", code: said.fails, session: this.id };
     emit({ k: "usage", input_tokens: 10, output_tokens: 5 });
     return { k: "done", text: answer, model, session: this.id, ...(said.full ? { context: { used: said.full, window: 200_000 } } : {}) };
@@ -113,7 +148,7 @@ class ScriptedSession extends FakeSession {
   }
 
   noted({ work: notes = [] }, work = []) {
-    return notes.flatMap(({ command, ...mark }) => work.filter((entry) => entry.command === command).map(({ entry }) => ({ ...mark, entry })));
+    return notes.flatMap(({ command, changed, ...mark }) => work.filter((entry) => (changed ? entry.changed?.some((file) => file.path === changed) : entry.command === command)).map(({ entry }) => ({ ...mark, entry })));
   }
 
   async along(text, says) {
@@ -140,5 +175,5 @@ export class ScriptedDriver extends FakeDriver {
     return { ...await super.look(), models: models[this.id] };
   }
 
-  async open(options) { return new ScriptedSession({ ...options, folder: this.folder, mends: () => "" }, this.log); }
+  async open(options) { return new ScriptedSession({ ...options, folder: this.folder, mends: () => "", closed: this.closed, logs: (name) => this.logs(name) }, this.log); }
 }

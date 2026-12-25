@@ -21,6 +21,9 @@ const SHEET = 20;
 export const FAILURES = {
   device_offline: "The computer was not connected for too long.",
   signed_out: "Not signed in on this computer.",
+  account_changed: "Somebody else may be signed in on this computer now.",
+  task_changed: "The task was changed before this run began.",
+  too_late: "The time for this run had passed before it could begin.",
   limit_reached: "The plan's limit is reached.",
   not_eligible: "This plan cannot be used here.",
   model_unavailable: "This model is not available.",
@@ -174,10 +177,10 @@ export class Writer {
     else if (event.k === "aside") this.aside(event.text);
     else if (event.k === "reasoning") this.reasoning(event);
     else if (event.k === "tool") this.tool(event);
-    else if (event.k === "output") this.printed(event);
     else if (event.k === "drafting") this.drafting(event);
+    else if (event.k === "printed") this.printed(event);
     else if (event.k === "thinking") this.thinks();
-    else if (event.k === "unstarted") event.names.forEach((server) => this.unstarted(server));
+    else if (event.k === "unstarted") [...event.names.map((name) => ({ name })), ...(event.logins || [])].forEach((one) => this.unstarted(one));
     else if (event.k === "note") {
       this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true, ...(event.from_helper ? { from_helper: event.from_helper } : {}) } : { from_user: true }) });
       this.acted = true;
@@ -259,11 +262,12 @@ export class Writer {
     });
   }
 
-  /** What a running command has written so far. Only for whoever watches: its end brings the output that is kept. */
-  printed({ id, command, output }) {
+  /** The last lines of a command that still runs (printed.mjs). Live only: its end brings them for the turn. */
+  printed({ id, text, cut }) {
     const place = this.tools.get(id);
     if (!place) return;
-    this.record("activity", { type: "activity", version: 1, step_id: place.step, kind: "tool", id: `${place.step}/tool`, name: TOOLS.command, status: "running", started_at: new Date(place.at).toISOString(), command, output });
+    place.printed = true;
+    this.record("activity", { type: "activity", version: 1, step_id: place.step, kind: "tool", id: `${place.step}/tool`, name: TOOLS.command, status: "running", output: text, output_truncated: cut }, place.step);
   }
 
   tool(tool) {
@@ -278,6 +282,7 @@ export class Writer {
     if (!later) this.acted = true;
     this.activity(place.step, "tool", "tool", {
       name: TOOLS[tool.name] || "other", status: tool.state, started_at: new Date(place.at).toISOString(), ...toolFields(tool),
+      ...(place.printed && tool.state !== "running" ? { output: tool.output || "", output_truncated: false } : {}),
       ...(tool.behind === undefined ? {} : { behind: tool.behind }),
       ...(tool.state === "running" ? {} : { duration_ms: this.clock() - place.at }),
     });
@@ -286,7 +291,8 @@ export class Writer {
   /** Every state of the list is an entry of its own, as with consens' agent, and the page shows the newest (docs/connect.md). */
   plan(items) {
     const said = JSON.stringify(items);
-    if (!items.length || said === this.planned) return;
+    // Nothing on the page needs to go where there was no list.
+    if ((!items.length && !this.planned) || said === this.planned) return;
     this.planned = said;
     this.closeThought();
     this.acted = true;
@@ -302,9 +308,9 @@ export class Writer {
     this.status("rerouted", { status: "working", settings: this.turn.agent_settings, clear_response: false });
   }
 
-  /** One of the person's servers did not start: the answer goes on without its tools. */
-  unstarted(server) {
-    this.activity(this.id, `unstarted-${hashOf(server).slice(0, 12)}`, "tool", { name: TOOLS.own, status: "failed", server, tool: "", started_at: new Date(this.clock()).toISOString(), duration_ms: 0 });
+  /** One of the person's servers did not start: the answer goes on without its tools. `login`: until the person has logged in there. */
+  unstarted({ name: server, id: login }) {
+    this.activity(this.id, `unstarted-${hashOf(server).slice(0, 12)}`, "tool", { name: TOOLS.own, status: "failed", server, tool: "", ...(login ? { login } : {}), started_at: new Date(this.clock()).toISOString(), duration_ms: 0 });
   }
 
   /** Tasks given to helpers, or a question to several models (`name`): one entry from the beginning of the call to its end, with each helper as it is now. */
@@ -399,7 +405,7 @@ export function publicReview({ agent_review: { first, ...review }, assistant_res
 
 /** The turn as the page gets it. What only this program needs stays here. */
 export function publicTurn(turn) {
-  const { chat_id: _chat, provider: _provider, begun: _begun, resumed: _resumed, stopped: _stopped, named: _named, attachments, ...shown } = turn;
+  const { chat_id: _chat, provider: _provider, begun: _begun, resumed: _resumed, stopped: _stopped, named: _named, brings: _brings, brought: _brought, attachments, ...shown } = turn;
   return {
     ...shown, consensus: turn.assistant_response, model_answers: {},
     ...(turn.agent_review ? { agent_review: publicReview(turn) } : {}),

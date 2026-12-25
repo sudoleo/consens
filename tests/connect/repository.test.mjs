@@ -1,0 +1,247 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { execFileSync } from "node:child_process";
+
+import { Pulls, checksOf, hosted } from "../../connect/pulls.mjs";
+import { Repository } from "../../connect/repository.mjs";
+import { granted, newChat, question, tempDir } from "./helpers.mjs";
+
+const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+const ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: "a@example.invalid", GIT_COMMITTER_NAME: "A", GIT_COMMITTER_EMAIL: "a@example.invalid" };
+const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: ENV, encoding: "utf8" }).trim();
+const asked = (t, home) => { const tmp = tempDir(t); return new Repository({ home, tmp: () => tmp }); };
+
+/** A project with a remote, on a branch of its own with one commit, one change and one new file. */
+function project(t) {
+  const home = tempDir(t), far = path.join(home, "far.git"), shop = path.join(home, "shop");
+  git(home, "init", "-q", "--bare", "-b", "main", far);
+  git(home, "init", "-q", "-b", "main", shop);
+  put(path.join(shop, "src", "a.js"), "one\ntwo\nthree\n");
+  put(path.join(shop, "src", "größe.js"), "alt\n");
+  put(path.join(shop, "old.txt"), "stays\nas\nit\nis\n");
+  put(path.join(shop, ".gitignore"), "dist/\n");
+  git(shop, "add", ".");
+  git(shop, "commit", "-qm", "Anfang");
+  git(shop, "remote", "add", "origin", far);
+  git(shop, "push", "-q", "-u", "origin", "main");
+  git(shop, "remote", "set-head", "origin", "main");
+  git(shop, "switch", "-qc", "feat/preis");
+  put(path.join(shop, "src", "a.js"), "one\nzwei\nthree\n");
+  git(shop, "commit", "-qam", "Preis anzeigen");
+  put(path.join(shop, "src", "größe.js"), "neu\n");
+  put(path.join(shop, "neu datei.txt"), "x\ny\n");
+  put(path.join(shop, "dist", "out.js"), "built\n");
+  return { home, far, shop };
+}
+const first = async (repository, folder, more) => (await repository.state(folder, more)).repositories[0];
+
+const plain = (files) => files.map(({ seen, ...file }) => { assert.match(seen, /^[0-9a-f]{10}(\.\w+\.\w+)?$/); return file; });
+
+test("a branch beside its main one: commits, what is open, and every line together", async (t) => {
+  const { home, shop } = project(t);
+  const repository = asked(t, home);
+  const before = fs.readFileSync(path.join(shop, ".git", "index"));
+  const found = await first(repository, shop);
+  assert.deepEqual([found.branch, found.into, found.main, found.ahead, found.behind, found.unpushed, found.open, found.total, found.sum], ["feat/preis", "main", false, 1, 0, null, 2, 3, [4, 2]]);
+  assert.deepEqual(found.commits.map(({ title }) => title), ["Preis anzeigen"]);
+  assert.deepEqual(plain(found.files), [
+    { path: "neu datei.txt", kind: "added", added: 2, removed: 0, lines: true, open: true },
+    { path: "src/a.js", kind: "changed", added: 1, removed: 1, lines: true },
+    { path: "src/größe.js", kind: "changed", added: 1, removed: 1, lines: true, open: true },
+  ]);
+  assert.deepEqual((await repository.lines(shop, { path: "src/a.js" })).lines, [[" ", "one"], ["-", "two"], ["+", "zwei"], [" ", "three"]]);
+  assert.deepEqual((await repository.lines(shop, { path: "neu datei.txt" })).lines, [["+", "x"], ["+", "y"]]);
+  const seen = found.files[1].seen;
+  put(path.join(shop, "src", "a.js"), "one\ndrei\nthree\n");
+  assert.notEqual((await first(repository, shop)).files[1].seen, seen, "other lines under the same counts");
+  assert.deepEqual(fs.readFileSync(path.join(shop, ".git", "index")), before, "nothing of the repository is written");
+  assert.deepEqual(fs.readdirSync(repository.tmp()), []);
+});
+
+test("a change of the same length in the second it was committed in is seen", async (t) => {
+  const { home, shop } = project(t);
+  const repository = asked(t, home), file = path.join(shop, "src", "größe.js"), second = new Date("2026-12-25T10:00:00Z");
+  git(shop, "add", ".");
+  fs.utimesSync(file, second, second);
+  git(shop, "add", ".");
+  git(shop, "commit", "-qm", "alles");
+  put(file, "alt\n");
+  for (const one of [file, path.join(shop, ".git", "index")]) fs.utimesSync(one, second, second);
+  assert.equal((await first(repository, shop)).open, 1);
+});
+
+test("pushed, behind, on the main branch, detached, and with nothing committed", async (t) => {
+  const { home, shop } = project(t);
+  const repository = asked(t, home);
+  git(shop, "push", "-q", "-u", "origin", "feat/preis");
+  assert.equal((await first(repository, shop)).unpushed, 0);
+  assert.equal((await repository.origin(shop)).branch, "feat/preis");
+  git(shop, "remote", "add", "upstream", "https://github.com/a/b");
+  assert.equal((await repository.origin(shop)).address, "https://github.com/a/b");
+  git(shop, "remote", "remove", "upstream");
+  git(shop, "add", ".");
+  git(shop, "commit", "-qm", "Größe");
+  assert.deepEqual([(await first(repository, shop)).unpushed, (await first(repository, shop)).open], [1, 0]);
+  git(shop, "switch", "-q", "main");
+  put(path.join(shop, "x"), "1\n");
+  git(shop, "add", "x");
+  git(shop, "commit", "-qm", "x");
+  const main = await first(repository, shop);
+  assert.equal(await repository.origin(shop), null, "the main branch goes nowhere else");
+  assert.deepEqual([main.branch, main.into, main.main, main.ahead, main.unpushed, main.files.map(({ path: name }) => name)], ["main", "main", true, 1, 1, ["x"]]);
+  git(shop, "push", "-q");
+  git(shop, "pack-refs", "--all");
+  git(shop, "switch", "-q", "feat/preis");
+  assert.deepEqual([(await first(repository, shop)).ahead, (await first(repository, shop)).behind], [2, 1]);
+  git(shop, "switch", "-q", "--detach");
+  assert.deepEqual([(await first(repository, shop)).branch, (await first(repository, shop)).ahead], ["", 2]);
+  const fresh = path.join(home, "fresh");
+  git(home, "init", "-q", "-b", "main", fresh);
+  put(path.join(fresh, "a"), "1\n");
+  git(fresh, "add", "a");
+  const found = await first(repository, fresh);
+  assert.deepEqual([found.branch, found.into, plain(found.files)], ["main", "", [{ path: "a", kind: "added", added: 1, removed: 0, lines: true, open: true }]]);
+});
+
+test("a worktree, a folder within, one with several repositories, and none", async (t) => {
+  const { home, shop } = project(t);
+  const repository = asked(t, home);
+  const beside = path.join(home, "beside");
+  git(shop, "worktree", "add", "-q", "-b", "feat/zwei", beside, "main");
+  put(path.join(beside, "z"), "1\n");
+  const tree = await first(repository, beside);
+  assert.deepEqual([tree.branch, tree.files.map(({ path: name }) => name)], ["feat/zwei", ["z"]]);
+  const within = await first(repository, path.join(shop, "src"));
+  assert.deepEqual(within.files.map(({ path: name }) => name), ["a.js", "größe.js"], "only what lies in the folder the chat works in");
+  assert.deepEqual((await repository.lines(path.join(shop, "src"), { path: "a.js" })).lines.length, 4);
+  const work = path.join(home, "work");
+  for (const name of ["api", "web"]) git(home, "init", "-q", "-b", name, path.join(work, name));
+  put(path.join(work, "api", "a"), "1\n");
+  const several = (await repository.state(work)).repositories;
+  assert.deepEqual(several.map(({ folder, branch, total }) => [folder, branch, total]), [["api", "api", 1], ["web", "web", 0]]);
+  assert.deepEqual((await repository.lines(work, { repository: "api", path: "a" })).lines, [["+", "1"]]);
+  assert.equal(await repository.lines(work, { repository: "../shop", path: "old.txt" }), null);
+  assert.deepEqual((await repository.state(tempDir(t))).repositories, []);
+  assert.deepEqual(await new Repository({ git: "", tmp: () => "" }).state(shop), { repositories: [], missing: "git" });
+});
+
+test("a moved file, a deleted one, a clash, and a file that holds keys", async (t) => {
+  const { home, shop } = project(t);
+  const repository = asked(t, home);
+  git(shop, "add", ".");
+  git(shop, "commit", "-qm", "alles");
+  git(shop, "mv", "old.txt", "moved.txt");
+  put(path.join(shop, "moved.txt"), "stays\nas\nit\nwas\n");
+  fs.rmSync(path.join(shop, "neu datei.txt"));
+  put(path.join(shop, ".env"), "KEY=1\n");
+  const by = new Map((await first(repository, shop)).files.map((file) => [file.path, file]));
+  assert.deepEqual(plain([by.get("moved.txt")])[0], { path: "moved.txt", kind: "changed", added: 1, removed: 1, from: "old.txt", lines: true, open: true });
+  assert.equal((await repository.lines(shop, { path: "moved.txt", from: "old.txt" })).lines.length, 5);
+  assert.equal(by.has("neu datei.txt"), false, "it never was on the main branch");
+  assert.equal(by.get(".env").lines, false);
+  assert.equal(await repository.lines(shop, { path: ".env" }), null);
+  assert.equal(await repository.lines(shop, { path: "../far.git/HEAD" }), null);
+  assert.equal(await repository.lines(shop, { path: ".git/config" }), null);
+  git(shop, "add", ".");
+  git(shop, "commit", "-qm", "mehr");
+  git(shop, "switch", "-q", "main");
+  put(path.join(shop, "src", "a.js"), "one\nzwo\nthree\n");
+  git(shop, "commit", "-qam", "anders");
+  assert.throws(() => git(shop, "merge", "feat/preis"));
+  assert.equal((await first(repository, shop)).files.find(({ path: name }) => name === "src/a.js").clash, true);
+});
+
+test("the settings and attributes of a repository start no program", { skip: process.platform === "win32" }, async (t) => {
+  const { home, shop } = project(t);
+  const mark = path.join(home, "ran"), program = path.join(home, "program.sh");
+  fs.writeFileSync(program, `#!/bin/sh\ntouch ${mark}\ncat\n`, { mode: 0o755 });
+  put(path.join(shop, ".gitattributes"), "* filter=own diff=own\n");
+  for (const [key, value] of [["filter.own.clean", program], ["filter.own.smudge", program], ["filter.own.process", program], ["filter.own.required", "true"], ["diff.own.textconv", program], ["diff.own.command", program], ["diff.external", program], ["core.fsmonitor", program], ["core.pager", program], ["log.showSignature", "true"], ["gpg.program", program], ["include.path", path.join(home, "more")]]) git(shop, "config", key, value);
+  fs.rmSync(mark, { force: true });
+  assert.throws(() => git(shop, "status"));
+  assert.ok(fs.existsSync(mark), "Git itself would run them");
+  fs.rmSync(mark);
+  const repository = asked(t, home);
+  assert.equal((await first(repository, shop)).total, 4);
+  await repository.lines(shop, { path: "src/a.js" });
+  assert.equal(fs.existsSync(mark), false);
+});
+
+test("an address becomes a repository GitHub's program knows, or none", () => {
+  for (const address of ["https://github.com/a/b.git", "https://token@github.com/a/b", "git@github.com:a/b.git", "ssh://git@ssh.github.com:443/a/b.git", "ssh://git@github.com/a/b/"]) assert.deepEqual(hosted(address), { host: "github.com", name: "a/b" }, address);
+  assert.deepEqual(hosted("git@git.firma.example:team/app.git"), { host: "git.firma.example", name: "team/app" });
+  for (const address of ["", "/srv/a/b.git", "../b", "C:/a/b", "https://gitlab.com/a/b", "https://github.com/a", "https://github.com/../b", "https://github.com/-a/b", "file:///a/b"]) assert.equal(hosted(address), null, address);
+});
+
+test("the checks of a pull request: only the newest run of each counts", () => {
+  const run = (name, status, conclusion, startedAt = "1") => ({ name, status, conclusion, startedAt, workflowName: "CI", detailsUrl: `https://github.com/a/b/${name}` });
+  assert.deepEqual(checksOf([run("test", "COMPLETED", "FAILURE"), run("test", "COMPLETED", "SUCCESS", "2"), run("lint", "COMPLETED", "FAILURE"), run("e2e", "IN_PROGRESS", ""), run("skip", "COMPLETED", "SKIPPED"), { context: "deploy", state: "PENDING", targetUrl: "javascript:1" }]),
+    { total: 5, open: 2, failed: 1, names: [{ name: "lint", url: "https://github.com/a/b/lint" }] });
+  assert.deepEqual(checksOf(null), { total: 0, open: 0, failed: 0, names: [] });
+});
+
+/** A stand-in for `gh` that says what is in `answer.json` and notes how it was called. */
+export function fakeGh(dir) {
+  const program = path.join(dir, "gh");
+  fs.writeFileSync(program, `#!${process.execPath}\nconst fs = require("fs");\nfs.appendFileSync(${JSON.stringify(path.join(dir, "asked"))}, JSON.stringify(process.argv.slice(2)) + "\\n");\ntry { process.stdout.write(fs.readFileSync(${JSON.stringify(path.join(dir, "answer.json"))})); } catch { process.exit(4); }\n`, { mode: 0o755 });
+  return program;
+}
+
+test("the pull request of a branch, asked once at a time, and nothing where nobody is signed in", { skip: process.platform === "win32" }, async (t) => {
+  const dir = tempDir(t);
+  let now = 0;
+  const pulls = new Pulls({ tmp: () => dir, program: fakeGh(dir), now: () => now });
+  const address = "git@github.com:a/b.git";
+  const times = () => fs.readFileSync(path.join(dir, "asked"), "utf8").trim().split("\n").length;
+  assert.equal(await pulls.of(address, "feat/x"), null);
+  const pull = { number: 7, title: "Preis", url: "https://github.com/a/b/pull/7", state: "OPEN", isDraft: true, baseRefName: "next", mergeable: "CONFLICTING", reviewDecision: "CHANGES_REQUESTED", statusCheckRollup: [], headRefOid: "a".repeat(40), isCrossRepository: false };
+  fs.writeFileSync(path.join(dir, "answer.json"), JSON.stringify([{ ...pull, number: 9, isCrossRepository: true }, { ...pull, number: 6, state: "MERGED" }, pull]));
+  assert.equal(await pulls.of(address, "feat/x"), null, "not again right away");
+  now += 3_000;
+  assert.equal(await pulls.of(address, "feat/x"), null, "nor a moment later");
+  assert.equal((await pulls.of(address, "feat/x", undefined, { soon: true })).number, 7, "an answer that ended may just have opened it");
+  now += 100_000;
+  const both = await Promise.all([pulls.of(address, "feat/x"), pulls.of(address, "feat/x")]);
+  assert.deepEqual(both[0], { number: 7, title: "Preis", url: pull.url, state: "open", into: "next", commit: "a".repeat(12), draft: true, conflict: true, review: "changes", checks: { total: 0, open: 0, failed: 0, names: [] } });
+  assert.deepEqual([both[1], times(), pulls.into(address, "feat/x")], [both[0], 3, "next"]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "asked"), "utf8").trim().split("\n").at(-1)).slice(0, 6), ["pr", "list", "-R", "github.com/a/b", "--head", "feat/x"]);
+  fs.rmSync(path.join(dir, "answer.json"));
+  now += 100_000;
+  assert.equal((await pulls.of(address, "feat/x")).number, 7, "one that does not answer takes nothing away");
+  fs.writeFileSync(path.join(dir, "answer.json"), JSON.stringify([{ ...pull, number: 3, isCrossRepository: true, headRepositoryOwner: { login: "Me" } }, { ...pull, number: 4 }]));
+  assert.equal((await pulls.of(address, "fix", "https://github.com/me/b")).number, 3, "of a fork, the one that came from it");
+  assert.equal(await pulls.of(address, "--web"), null);
+  assert.equal(await new Pulls({ tmp: () => dir, program: "" }).of(address, "feat/x"), null);
+});
+
+test("only an approved browser hears how the project stands, and only of the folder the chat works in", { skip: process.platform === "win32" }, async (t) => {
+  const { server, app, browser, project: shop, folder } = await granted(t);
+  const chat = await newChat(server), at = `/agent/chats/${chat}/git`;
+  await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" } }));
+  const secret = "https://user:hidden-word@github.com/a/b.git";
+  git(shop, "init", "-q", "-b", "main");
+  git(shop, "add", ".");
+  git(shop, "commit", "-qm", "Anfang", "--allow-empty");
+  git(shop, "remote", "add", "origin", secret);
+  git(shop, "switch", "-qc", "feat/x");
+  put(path.join(shop, "n.txt"), "1\n");
+  const dir = tempDir(t);
+  app.api.pulls = new Pulls({ tmp: () => dir, program: fakeGh(dir) });
+  fs.writeFileSync(path.join(dir, "answer.json"), JSON.stringify([{ number: 7, title: "X", url: "https://github.com/a/b/pull/7", state: "OPEN", statusCheckRollup: [] }]));
+  assert.equal((await server.ask("POST", at, {})).json.code, "proof_required");
+  assert.equal((await server.ask("POST", `${at}/lines`, { path: "n.txt" })).json.code, "proof_required");
+  assert.equal((await server.ask("POST", `${at}/pull`, {})).json.code, "proof_required");
+  const said = await browser.send(server, `POST ${at}`, {});
+  assert.deepEqual([said.json.repositories[0].branch, said.json.repositories[0].files.map(({ path: name }) => name), said.json.repositories[0].asks], ["feat/x", ["n.txt"], true]);
+  assert.ok(!said.text.includes("hidden-word") && !said.text.includes(path.basename(shop)));
+  const pull = (await browser.send(server, `POST ${at}/pull`, {})).json.pull;
+  assert.equal(pull.number, 7);
+  assert.deepEqual((await browser.send(server, `POST ${at}`, {})).json.repositories[0].pull, pull, "known from then on");
+  assert.deepEqual((await browser.send(server, `POST ${at}/lines`, { path: "n.txt" })).json.lines, [["+", "1"]]);
+  assert.equal((await browser.send(server, `POST ${at}/lines`, { path: "../x" })).status, 404);
+  assert.equal((await browser.send(server, `POST ${at}/lines`, { path: 1 })).status, 422);
+  app.access.removeFolder(folder);
+  assert.deepEqual((await browser.send(server, `POST ${at}`, {})).json, { repositories: [] });
+});

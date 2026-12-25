@@ -275,6 +275,8 @@ def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4
         computer.end()
         expect(older.locator(".plan-check-run")).to_have_count(0)
         expect(page.locator(".plan-check-hint")).to_have_count(0)
+        assert older.evaluate("""node => node.querySelector(".agent-share-pill").parentElement === node.querySelector(".agent-copy-pill").parentElement
+          && !node.querySelector(".agent-watch-pill-row")"""), "the notes, Copy and Share stand in one row"
         assert_still(before, places(page))
     finally:
         context.close()

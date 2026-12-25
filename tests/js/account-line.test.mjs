@@ -14,7 +14,7 @@ function boot({ from = "e.1", shown = "", held = false } = {}) {
   const state = { visibility: "visible", focus: true, shown, turn: "old", runs: [], executing: false, held, compared: { shownChanged: false } };
   const ui = { changed: vi.fn(), goneElsewhere: vi.fn(), refresh: vi.fn(), compare: vi.fn(async () => state.compared) };
   const followRunning = vi.fn();
-  const renew = vi.fn();
+  const renew = vi.fn(), placedElsewhere = vi.fn();
   const { window, document } = loadScripts(["static/js/account-line.js"], {
     before(win) {
       Object.defineProperty(win.document, "visibilityState", { get: () => state.visibility });
@@ -30,7 +30,7 @@ function boot({ from = "e.1", shown = "", held = false } = {}) {
         resolve({ ok: true, status: 200, body: {}, line });
       }));
       win.App = {
-        accountLineFrom: { uid: "me", changes: from }, bookmarkUi: ui, chatProjects: { renew }, agentChat: { followRunning },
+        accountLineFrom: { uid: "me", changes: from }, bookmarkUi: ui, chatProjects: { renew, placedElsewhere }, agentChat: { followRunning },
         runRegistry: { list: () => state.runs, opening: () => false, isExecuting: () => state.executing,
           visible: () => state.runs.at(-1) || null,
           getSelectedConversationIdentity: () => (state.shown ? { bookmarkId: state.shown, turnId: state.turn } : null) },
@@ -41,7 +41,7 @@ function boot({ from = "e.1", shown = "", held = false } = {}) {
     },
   });
   const see = visibility => { state.visibility = visibility; document.dispatchEvent(new window.Event("visibilitychange")); };
-  return { window, document, state, lines, ui, followRunning, renew, see, open: () => lines.filter(line => line.open), line: window.App.accountLine };
+  return { window, document, state, lines, ui, followRunning, renew, placedElsewhere, see, open: () => lines.filter(line => line.open), line: window.App.accountLine };
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -114,14 +114,15 @@ describe("App.accountLine", () => {
   });
 
   it("hands on what changed, and reloads only the chat on screen for an answer it lacks", async () => {
-    const { lines, ui, renew } = boot({ shown: "b_1" });
+    const { lines, ui, renew, placedElsewhere } = boot({ shown: "b_1" });
     await settle();
     const entry = id => ({ id, title: id });
     lines[0].say({ changes: [{ kind: "chat", id: "b_1", bookmark: entry("b_1"), turn: "old" }, { kind: "chat", id: "b_2", bookmark: entry("b_2"), turn: "new" },
-      { kind: "projects", id: "projects", projects: [1] }] });
+      { kind: "projects", id: "projects", projects: [1] }, { kind: "place", id: "c1", project_id: "p_1" }] });
     await settle();
     expect(ui.changed.mock.calls.map(([row]) => row.id)).toEqual(["b_1", "b_2"]);
     expect(renew).toHaveBeenCalledWith([1]);
+    expect(placedElsewhere).toHaveBeenCalledWith("c1", "p_1");
     expect(ui.refresh).not.toHaveBeenCalled();
     lines[0].say({ changes: [{ kind: "chat", id: "b_1", bookmark: entry("b_1"), turn: "new" }] });
     await settle();

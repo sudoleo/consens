@@ -103,6 +103,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
             const target = server.watches.find(item => item.id === action[1]);
             if (action[2] === "pause") Object.assign(target, { status: "paused", next_run_at: null });
             if (action[2] === "resume") Object.assign(target, { status: "active", next_run_at: LATER });
+            if (action[2] === "run") Object.assign(target, { next_run_at: new Date().toISOString() });
             if (action[2] === "stop") Object.assign(target, { status: "done", ended: "user", next_run_at: null });
             if (action[2] === "seen") Object.assign(target, { unread: false });
             data = { watch: { ...target } };
@@ -153,6 +154,12 @@ describe("Watch times (watch-fields.js)", () => {
     expect(F.scheduleLabel({ interval: "monthly", run_time: "07:00", timezone: "America/New_York" }, own))
       .toBe("Monthly at 07:00 (New York time)");
   });
+
+  it.each([["Europe/Berlin", "Europe/Vienna", false], ["Asia/Calcutta", "Asia/Kolkata", false], ["Etc/UTC", "UTC", false], ["Etc/GMT-1", "Europe/Berlin", true], ["America/Phoenix", "America/Denver", true]])(
+    "goes by the clocks and not by the names: %s seen from %s", (timezone, own, named) => {
+      const { window } = boot({ user: false, path: "/app" });
+      expect(window.App.watchFields.scheduleLabel({ interval: "daily", run_time: "08:00", timezone }, { own }).includes("(")).toBe(named);
+    });
 });
 
 describe("The page: what is new first, then what runs", () => {
@@ -544,7 +551,8 @@ describe("One Watch's panel (instead of the … menu)", () => {
     expect([...panel.querySelectorAll(".wd-find-text")].map(node => node.textContent))
       .toEqual(["A look did not finish. It tried again on schedule.", "Two new listings, both over budget."]);
     expect([...panel.querySelectorAll(".wd-setting-label")].map(node => node.textContent))
-      .toEqual(["Done when", "How often", "Email", "Telegram"]);
+      .toEqual(["Task", "Done when", "How often", "Email", "Telegram"]);
+    expect([...panel.querySelectorAll(".wd-detail-actions button")].map(node => node.textContent)).toEqual(["Open chat", "Run now", "Pause", "End Watch"]);
     const pause = () => [...panel.querySelectorAll(".wd-detail-more button")].find(button => /^(Pause|Resume)$/.test(button.textContent));
     pause().click();
     await vi.waitFor(() => expect(server.calls).toContainEqual(["POST", "/agent/watches/w1/pause", {}]));
@@ -563,6 +571,33 @@ describe("One Watch's panel (instead of the … menu)", () => {
     // Ended, it keeps only Open chat and leaves the list for the foot.
     await vi.waitFor(() => expect(panel.querySelector(".wd-settings")).toBeNull());
     expect(rows(document)).toEqual([]);
+  });
+
+  it("runs at once on request and says so until it is over", async () => {
+    const { window, document, server } = boot({ watches: [watch()] });
+    await window.App.watchDashboard.render();
+    document.querySelector(".aw-open").click();
+    const panel = detail(document);
+    const run = () => panel.querySelector('[data-focus-key="run"]');
+    run().click();
+    await vi.waitFor(() => expect(server.calls).toContainEqual(["POST", "/agent/watches/w1/run", {}]));
+    await vi.waitFor(() => expect(panel.querySelector(".wd-detail-status").textContent).toBe("Running · looking now"));
+    expect(run().disabled).toBe(true);
+  });
+
+  it("changes its task in place", async () => {
+    const { window, document, server } = boot({ watches: [watch()] });
+    await window.App.watchDashboard.render();
+    document.querySelector(".aw-open").click();
+    const panel = detail(document);
+    panel.querySelector('.wd-setting[data-key="task"] .wd-pill').click();
+    const input = panel.querySelector("#wdTaskInput");
+    expect(input.value).toBe("Check whether IRONMAN Hamburg 2027 registration is open.");
+    type(window, input, " Check the page\n of 2028. ");
+    panel.querySelector(".wd-edit").dispatchEvent(new window.Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(server.calls).toContainEqual(["PATCH", "/agent/watches/w1", { task: "Check the page of 2028." }]));
+    await vi.waitFor(() => expect(panel.querySelector(".wd-sheet-title").textContent).toBe("Check the page of 2028."));
+    expect(panel.querySelector("#wdTaskInput")).toBeNull();
   });
 
   it("changes its goal and how often it runs in place", async () => {
@@ -1328,11 +1363,11 @@ describe("The list does not wait for Telegram and the archive", () => {
     expect(detail(document)?.open).toBe(true);
     const settings = () => [...detail(document).querySelectorAll(".wd-setting")];
     const before = settings();
-    expect(before.map(row => row.dataset.key)).toEqual(["goal", "schedule", "email"]);
+    expect(before.map(row => row.dataset.key)).toEqual(["task", "goal", "schedule", "email"]);
     await answer();
-    expect(settings().map(row => row.dataset.key)).toEqual(["goal", "schedule", "email", "telegram"]);
+    expect(settings().map(row => row.dataset.key)).toEqual(["task", "goal", "schedule", "email", "telegram"]);
     // Nothing the finger may be on was drawn again.
-    expect(settings().slice(0, 3)).toEqual(before);
+    expect(settings().slice(0, 4)).toEqual(before);
     expect(before.every(row => row.isConnected)).toBe(true);
     expect(detail(document).open).toBe(true);
   });
@@ -1567,10 +1602,10 @@ describe("One-time tasks", () => {
     expect(rowOf(document, "one").textContent).toContain("Once");
     rowOf(document, "one").querySelector(".aw-open").click();
     const panel = detail(document);
-    expect([...panel.querySelectorAll(".wd-setting")].map(row => row.dataset.key)).toEqual(["schedule", "email", "telegram"]);
+    expect([...panel.querySelectorAll(".wd-setting")].map(row => row.dataset.key)).toEqual(["task", "schedule", "email", "telegram"]);
     // No looks to count, nothing to pause, no chat before it ran.
     expect(panel.querySelector(".wd-activity")).toBeNull();
-    expect([...panel.querySelectorAll(".wd-detail-actions button")].map(button => button.textContent)).toEqual(["Delete task"]);
+    expect([...panel.querySelectorAll(".wd-detail-actions button")].map(button => button.textContent)).toEqual(["Run now", "Delete task"]);
     panel.querySelector('.wd-setting[data-key="schedule"] .wd-pill').click();
     expect(panel.querySelector(".wc-segments").hidden).toBe(true);
     const [day] = panel.querySelectorAll("input.wc-time");

@@ -159,6 +159,7 @@
     for (const change of changes) {
       if (change.kind === "news") noteNews(change.id, change.news);
       else if (change.kind === "projects") App.chatProjects?.renew?.(change.projects);
+      else if (change.kind === "place") App.chatProjects?.placedElsewhere?.(change.id, change.project_id);
       else if (change.kind === "chat" && change.gone) App.bookmarkUi.goneElsewhere(change.id);
       else if (change.kind === "chat" && change.bookmark) {
         App.bookmarkUi.changed(change.bookmark);
@@ -275,7 +276,7 @@
     if (!run || !user) return;
     const answer = await fetch(`/agent/chats/${encodeURIComponent(run.chat_id)}/requests/${encodeURIComponent(run.request)}/stop`,
       { method: "POST", headers: { Authorization: `Bearer ${await user.getIdToken()}` } }).catch(() => null);
-    if (!answer?.ok) App.showPopup?.("The run couldn’t be stopped. Try again.");
+    if (!answer?.ok) App.showPopup?.("The answer couldn’t be stopped. Try again.");
   }
 
   // `from`: the position the first page of the list was read at (firebase.js).

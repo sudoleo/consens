@@ -28,7 +28,7 @@
   const ENDS = ["succeeded", "partial", "failed", "cancelled"];
   const KINDS = ["wrong", "doubtful", "incomplete"];
 
-  // {key, chat, turn, writer, review, problem, told, starting, stopping, unsaved, wake}
+  // {key, chat, turn, writer, review, problem, told, tried, starting, stopping, unsaved, wake}
   // of each answer whose check this page knows more about than its turn.
   const checks = new Map();
   const views = new Map();
@@ -58,7 +58,8 @@
     ...filled({ source: link(raw.source), mark: count(raw.mark), target: text(raw.target), quote: text(raw.quote), check_question: text(raw.check_question), finding: text(raw.finding) }) });
   // A note on a step of the work, not on the answer (connect/worklog.mjs `place`).
   const ENTRIES = ["context", "tool", "step"];
-  const readWork = raw => ({ ...readMark(raw), ...filled({ entry: count(raw.entry), entry_kind: ENTRIES.includes(raw.entry_kind) ? raw.entry_kind : "", entry_name: text(raw.entry_name) }),
+  const readWork = raw => ({ ...readMark(raw), ...filled({ entry: count(raw.entry), entry_kind: ENTRIES.includes(raw.entry_kind) ? raw.entry_kind : "", entry_name: text(raw.entry_name), file: text(raw.file), line: count(raw.line), code: text(raw.code) }),
+    ...(raw.before === true ? { before: true } : {}),
     ...(raw.live === true ? { live: true } : {}) });
 
   const FINDING_STATES = ["open", "checking", "corrected", "disputed"];
@@ -106,6 +107,8 @@
     if (!own || !id || App.connect.isAside(turn.plan_chat) || App.connectSeveral?.undecided(turn)) return null;
     const key = `${turn.plan_chat} ${id}`;
     const writer = App.connect.planOf(turn.agent_settings?.model_id), answer = text(turn.consensus);
+    // An answer of consens' own models that came along (chat-handoff.js): no plan stands behind it.
+    if (!writer) return null;
     let check = checks.get(key);
     // Another of several answers, after the choice of the first was refused.
     const other = check && turn.agent_settings?.picked && check.picked !== turn.agent_settings.picked;
@@ -174,12 +177,11 @@
 
   // {own: the other plan's model, limited: when that one is free again} and whether
   // consens can (`consens`, or `full`: when the day's allowance is back).
-  function ways(check) {
+  function ways(check, choice = App.planChecker?.source?.()) {
     const { connect } = App;
     const device = connect.devices().find(item => item.id === check.device);
     const allowed = connect.allowed();
     if (connect.status() !== "ready" || !device?.online || device.updateRequired || !allowed.includes(check.writer)) return {};
-    const choice = App.planChecker?.source?.();
     const other = choice === "same" ? check.writer : OTHER[check.writer];
     const usable = allowed.includes(other) && [null, "limited"].includes(connect.blocked(device, check.writer)?.kind ?? null);
     const own = usable && choice !== "consens" ? connect.firstReady([other], device.id) : null;
@@ -346,6 +348,12 @@
       views.set(body, view);
     }
     view.turn = turn;
+    arrive(view);
+  }
+
+  // The newest answer of a chat stands there and its computer can be asked.
+  function arrive(view) {
+    if (view.body.id === "agentAnswerBody" && view.turn.agent_settings?.watch_run?.plan) finished(view.turn);
     place(view);
   }
 
@@ -366,6 +374,20 @@
     }
   }
 
+  // With its first notes Copy moves into their row; what stood beside it comes along.
+  function bringAlong(body) {
+    let last = body._copyPill;
+    for (const pill of ["_sharePill", "_branchPill", "_listenPill", "_sidePill"].map(key => body[key])) {
+      if (!last || !pill) continue;
+      const left = pill.parentElement;
+      if (left !== last.parentElement) {
+        last.after(pill);
+        if (left?.matches(".agent-watch-pill-row:empty")) left.remove();
+      }
+      last = pill;
+    }
+  }
+
   // A check moved on: its answer is drawn again wherever it stands.
   function redraw(check, { reveal = false } = {}) {
     each(view => {
@@ -381,6 +403,7 @@
       App.agentReview?.render(body, turn.agent_review, { sources: turn.sources, events: turn.agent_activity, key: turn.id || turn.turn_id,
         question: turn.question, reveal, ended: true });
       App.answerCopy?.button(body, { eligible: true });
+      bringAlong(body);
       place(view);
       // The pressed button is gone: the keyboard stays where it was.
       if (held && !row()?.contains(document.activeElement)) {
@@ -467,13 +490,16 @@
   // The end of an answer this page saw: consens, chosen as its reviewer, begins
   // now. A plan was begun by the computer. Nothing is asked and nothing opens
   // here, and an answer from before is never made up for.
+  // A scheduled run has nobody there as it ends: its task names the reviewer,
+  // and whoever opens the chat sees its newest answer end only now (attach).
   function finished(turn, { chosen = false } = {}) {
+    const planned = turn?.agent_settings?.watch_run?.plan === true && turn.agent_settings.check === "consens";
     const check = checkOf(turn);
     const since = Date.now() + (App.connectAccess?.ahead?.(check?.device) || 0) - Date.parse(turn?.completed_at || "");
-    if (!check || check.review || check.starting || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
-      || !text(turn.consensus).trim() || !(chosen || since < FRESH_MS) || !App.connect.checks(check.writer).includes("consens")
-      || App.planChecker?.source?.() !== "consens" || App.aiConsent.needed() || !ways(check).consens) return;
-    check.starting = true;
+    if (!check || check.review || check.starting || (planned && check.tried) || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
+      || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS) || !App.connect.checks(check.writer).includes("consens")
+      || !(planned || App.planChecker?.source?.() === "consens") || App.aiConsent.needed() || !ways(check, "consens").consens) return;
+    check.starting = check.tried = true;
     open(check, null);
     setTimeout(() => begin(check, null, true), 0);
   }
@@ -731,7 +757,7 @@
       for (const view of views.values()) { view.element.remove(); view.hint.remove(); }
       views.clear();
       checks.clear();
-    } else each(place);
+    } else each(arrive);
   });
   window.addEventListener("consensio:token-budget", () => each(place));
   App.userSettings?.onChange?.(EXPLAINED, () => each(place));

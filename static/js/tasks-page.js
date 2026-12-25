@@ -186,7 +186,11 @@
   }
 
   function emptyWords() {
-    if (App.connectTasks.connected()) return "Nothing is running. What Claude and ChatGPT do on your computer shows up here.";
+    if (App.connectTasks.connected()) {
+      const [plan, more] = App.connect.allowed().filter(id => App.connect.devices().some(device => device.providers?.[id] && device.providers[id].state !== "absent"));
+      return !plan || more ? "Nothing is running. What Claude and ChatGPT do on your computer shows up here."
+        : plan === "claude" ? "Nothing is running. What Claude does on your computer shows up here." : "Nothing is running. What ChatGPT does on your computer shows up here.";
+    }
     // Until the account and its computers are known, the page says nothing.
     if (window.__consensioAuthState?.known !== true || ["idle", "loading"].includes(App.connect?.status?.()) && App.connect?.allowed?.().length) return "";
     return "Connect your computer in the settings to give it several tasks at once.";

@@ -31,6 +31,8 @@
     asking: "The Agent is waiting for you.",
     paused: "Waiting for your decision.",
     failed: "The answer couldn’t be completed.",
+    limited: "A limit was reached.",
+    ended: "The answer ended early.",
   });
   const PERMISSION_NOTE = Object.freeze({
     granted: "Allowed in this browser.",
@@ -135,7 +137,7 @@
   }
 
   // ---- The notifications -------------------------------------------------
-  const NEWS = new Set(["ready", "failed", "paused", "asking"]);
+  const NEWS = new Set(["ready", "failed", "limited", "ended", "paused", "asking"]);
   const seen = new Map();
   const said = new Map();
   const shown = new Map();
@@ -206,7 +208,7 @@
     });
   }
 
-  const KIND = { ready: "done", failed: "failed", asking: "waiting", paused: "waiting" };
+  const KIND = { ready: "done", failed: "failed", limited: "failed", ended: "failed", asking: "waiting", paused: "waiting" };
   function show(run, state) {
     if (App.push?.active() && run.bookmark?.id && !temporary(run)) {
       App.push.tell(run.bookmark.id, KIND[state]);
@@ -252,6 +254,8 @@
       const was = seen.get(run.runId);
       seen.set(run.runId, now);
       if (now === "working" || now === "reviewing") wake(run);
+      // It goes on by itself: its end is the news.
+      if (run.consensus?.completedTurn?.agent_failure?.later) continue;
       if (was === undefined || was === now || !NEWS.has(now) || !document.hidden || !enabled()) continue;
       const key = now === "paused" || now === "asking" ? `hold:${run.metadata?.hold?.id || ""}` : "end";
       const told = said.get(run.runId) || new Set();
@@ -273,7 +277,8 @@
     const now = new Map((App.connectTasks?.all?.() || []).map(task => [task.id, task]));
     for (const [id, was] of [...tasks]) {
       const task = now.get(id);
-      const state = { done: "ready", failed: "failed", asking: "asking" }[task?.state];
+      const failed = { status: "failed", consensus: { completedTurn: { status: "failed", error_code: task?.code } } };
+      const state = { done: "ready", failed: App.agentActivity?.outcome(failed) || "failed", asking: "asking" }[task?.state];
       if (state && !was.run && !task.run && ["running", "queued"].includes(was.state) && document.hidden && enabled()) {
         notify({ runId: id, requestIdentity: task.request, bookmark: { id, title: task.title } }, state);
       }

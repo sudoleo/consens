@@ -34,7 +34,7 @@ from app.core.security import (
     refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
-from app.services import account_language, agent_apps, agent_memory, agent_quota, connect_access, connect_paths, connect_state, connect_views, image_generation, mailer, persistence_guard, push, user_memory
+from app.services import account_language, agent_apps, agent_memory, agent_quota, connect_access, connect_paths, connect_state, connect_views, image_generation, mailer, persistence_guard, planned_news, push, user_memory
 from app.services.agent_budget_config import micro_eur
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.agent_tools import argument_schema
@@ -269,6 +269,10 @@ def list_computers(request: Request):
                    **({"schedules": line.schedules} if line is not None and line.schedules else {}),
                    **({"later": line.later} if line is not None and line.later else {}),
                    **({"shorten": line.shorten} if line is not None and line.shorten else {}),
+                   **({"guides": line.guides} if line is not None and line.guides else {}),
+                   **({"installs": line.installs} if line is not None and line.installs else {}),
+                   **({"git": line.git} if line is not None and line.git else {}),
+                   **({"carried": line.carried} if line is not None and line.carried else {}),
                    # Its projects can be looked at from here: the program knows how, and there is a host for them.
                    **({"projects": True} if line is not None and line.projects and agent_apps.host() else {}))
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
@@ -667,6 +671,10 @@ async def computer_line(websocket: WebSocket):
     line.schedules = connect_state.schedules_of(hello.get("schedules"))
     line.later = connect_state.later_of(hello.get("later"))
     line.shorten = connect_state.shorten_of(hello.get("shorten"))
+    line.guides = connect_state.guides_of(hello.get("guides"))
+    line.installs = connect_state.installs_of(hello.get("installs"))
+    line.git = connect_state.git_of(hello.get("git"))
+    line.carried = connect_state.carried_of(hello.get("carried"))
     refused = hub.register(line, since)
     if refused:
         await _refuse_line(websocket, refused)
@@ -715,26 +723,33 @@ async def _welcome(line: Line, providers) -> None:
                      "checks": connect_access.automatic_checks(providers),
                      "check_depths": connect_access.check_depths(),
                      # Nothing is said that nobody would get.
-                     **({"news": True} if push.enabled() else {})})
+                     **({"news": True} if push.enabled() else {}), "planned_news": True})
 
 
 def _news(line: Line, message: dict) -> None:
     """An answer on the computer ended, waits for its user or no longer does: handed on to
-    their devices (services/push.py), kept nowhere. What it cannot read it
+    their devices (services/push.py), kept nowhere, and of a task at set
+    times also by mail and Telegram (planned_news.py). What it cannot read it
     leaves out, for programs newer than this server."""
     chat, kind = message.get("chat"), message.get("kind")
-    if not isinstance(chat, str) or not _CHAT.fullmatch(chat) or not isinstance(kind, str) or kind not in {*push.KINDS, push.OVER}:
+    task = planned_news.task_of(message)
+    if not isinstance(chat, str) or not isinstance(kind, str):
+        return
+    # Without a chat a task tells of itself (planned_news.py).
+    if not (task and kind in push.TASK_KINDS if chat == "" else _CHAT.fullmatch(chat) and kind in {*push.KINDS, push.OVER}):
         return
     try:
         api_uid_limiter.check(line.device.uid, "connect_news", NEWS_PER_MINUTE)
     except ApiUidRateLimitExceeded:
         return
     # The chat's id as the page has it (static/js/connect.js chatId).
-    name = f"pc_{line.device.device_id}_{chat}"
+    name = f"pc_{line.device.device_id}_{chat}" if chat else ""
     if kind == push.OVER:
         push.over(line.device.uid, name)
-    else:
-        push.tell(line.device.uid, name, kind)
+        return
+    push.tell(line.device.uid, name, kind)
+    if task:
+        planned_news.write(line.device.uid, line.device.device_id, name, kind, task)
 
 
 async def _until_over(line: Line, beside: list) -> None:
@@ -1100,6 +1115,9 @@ async def pass_through(request: Request, device_id: str, path: str):
     if route.body == "file":
         # In a header: an address stands in the logs of every proxy on the way.
         query = {"name": name if connect_paths.FILE_NAME.fullmatch(name := request.headers.get("x-file-name", "")) else ""}
+        # The carried answer it came out of (connect/carried.mjs).
+        if connect_paths.TURN.fullmatch(turn := request.headers.get("x-file-turn", "")):
+            query["turn"] = turn
     try:
         body = await request.body() if route.body else b""
     except ClientDisconnect:

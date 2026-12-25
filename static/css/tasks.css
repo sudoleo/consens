@@ -46,6 +46,16 @@ html.has-tasks .sidebar-tasks { display: block; }
 }
 .app-mobile-header .sidebar-toggle[data-news] > .task-dot { top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--ground); }
 .sidebar-toggle[data-news="done"] > .task-dot { background: var(--agree); }
+/* What a Watch found: the same dot, after what waits in a chat (agent-watch.js news). */
+html.has-watch-news .sidebar-toggle:not([data-news]) > .task-dot { display: block; position: absolute; top: 5px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--agree); }
+html.has-watch-news .app-nav-float .sidebar-toggle:not([data-news]) { position: relative; }
+html.has-watch-news .app-mobile-header .sidebar-toggle:not([data-news]) > .task-dot { top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--ground); }
+html.has-watch-news .sidebar #viewSwitchWatches::after {
+  content: ""; flex: none; width: 7px; height: 7px; margin-left: auto; margin-right: 4px; border-radius: 50%; background: var(--agree);
+}
+@media (max-width: 640px) {
+  html.has-watch-news .sidebar #viewSwitchWatches::after { position: absolute; top: 9px; right: 9px; margin: 0; }
+}
 
 /* --- A row of the list ------------------------------------------------------ */
 .sidebar .bookmark[data-task] > .run-entry-status { display: none; }
@@ -64,20 +74,21 @@ html.has-tasks .sidebar-tasks { display: block; }
 }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) { padding-right: 34px; color: var(--ink); }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > p { font-weight: var(--font-weight-medium); }
-.sidebar .bookmark > .task-dot {
+.sidebar :is(.bookmark, .chat-project) > .task-dot {
   display: block; position: absolute; top: 50%; right: 14px;
   width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%;
   background: var(--partial-dot);
 }
-.sidebar .bookmark[data-task="done"] > .task-dot { background: var(--agree); }
+.sidebar :is(.bookmark[data-task="done"], .chat-project) > .task-dot { background: var(--agree); }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > .plan-chat-mark { display: none; }
 .sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-menu-button:focus-visible)) > .task-dot { opacity: 0; }
 @media (hover: hover) and (pointer: fine) {
-  .sidebar .bookmark:not(.run-entry):hover > .task-dot { opacity: 0; }
+  .sidebar :is(.bookmark:not(.run-entry), .chat-project):hover > .task-dot { opacity: 0; }
 }
 @media (hover: none) {
   .sidebar .bookmark:is([data-task], [data-own-plan]) { --row-end: 40px; padding-right: var(--row-end); }
-  .sidebar .bookmark > .task-dot { right: 18px; }
+  .sidebar :is(.bookmark, .chat-project) > .task-dot { right: 18px; }
+  .sidebar .connect-folder > .task-dot { right: 52px; }
 }
 
 /* --- The page ----------------------------------------------------------------- */

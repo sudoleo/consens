@@ -14,9 +14,12 @@
   const KEY = "consensio.planChats.v1";
   const KEPT = 50;
   const SEARCH_PAGES = 10;
+  const FILED = 100;
 
   // device id -> {status: "idle"|"loading"|"ready"|"failed", cursor, online}
   const lists = new Map();
+  // Computers that have told this browser which chats they have, if only none.
+  const seen = new Set();
   let uid = "";
   let writing = 0;
 
@@ -30,6 +33,7 @@
 
   function clear() {
     clearTimeout(writing);
+    seen.clear();
     // Beside the chats the scheduled tasks of the computers (plan-schedules.js), which may not be loaded.
     try { [KEY, "consensio.planSchedules.v1"].forEach(key => localStorage.removeItem(key)); } catch (_) { /* no storage */ }
     App.connectFolders?.clear();
@@ -45,12 +49,15 @@
     clearTimeout(writing);
     writing = setTimeout(() => {
       if (!uid) return;
+      // Those in a project beside the newest: an old one has to stand there, too.
+      let filed = 0;
       const chats = entries().filter(item => !App.connect.isTemporary(item.id))
-        .sort((a, b) => (App.chatList?.toTime(b.timestamp) || 0) - (App.chatList?.toTime(a.timestamp) || 0)).slice(0, KEPT)
+        .sort((a, b) => (App.chatList?.toTime(b.timestamp) || 0) - (App.chatList?.toTime(a.timestamp) || 0))
+        .filter((item, index) => index < KEPT || (item.project_id && filed++ < FILED))
         .map(item => ({ id: item.id, title: String(item.title || item.query || "").slice(0, 200), time: item.timestamp || null,
           plan: App.connect.author(item.id), ...(item.pinned ? { pinned: item.pinned_at || true } : {}), ...folderOf(item.id) }));
       try {
-        if (chats.length) localStorage.setItem(KEY, JSON.stringify({ uid, chats }));
+        if (chats.length || seen.size) localStorage.setItem(KEY, JSON.stringify({ uid, chats, seen: [...seen] }));
         else localStorage.removeItem(KEY);
       } catch (_) { /* no storage */ }
     }, 200);
@@ -60,8 +67,9 @@
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_) { /* no storage, or not ours */ }
     if (saved && saved.uid !== account) { clear(); return; }
+    if (Array.isArray(saved?.seen)) saved.seen.forEach(id => seen.add(String(id)));
     const known = new Set(entries().map(item => item.id));
-    const rows = (Array.isArray(saved?.chats) ? saved.chats : []).slice(0, KEPT)
+    const rows = (Array.isArray(saved?.chats) ? saved.chats : []).slice(0, KEPT + FILED)
       .filter(item => deviceOf(item?.id) && typeof item.title === "string" && !known.has(item.id));
     if (!rows.length) return;
     rows.forEach(item => { App.connect.setAuthor(item.id, item.plan); App.connectFolders?.keep(item.id, item.folder); });
@@ -92,6 +100,7 @@
       const rows = [...(more ? [] : page.pinned || []), ...(page.bookmarks || [])];
       own.cursor = page.has_more ? String(page.next_cursor || "") : "";
       own.status = "ready";
+      seen.add(id);
       // What the computer no longer has was deleted there or elsewhere. Only
       // a complete list can say so.
       if (!more && !own.cursor) {
@@ -106,7 +115,24 @@
     }
     App.chatList?.sync?.();
     keep();
+    bring();
     return true;
+  }
+
+  // The chats an open project still lacks stand further down in the lists of
+  // the computers. Looked for once each: a computer that is not connected any
+  // more may have them.
+  const sought = new Set();
+  let bringing = false;
+  async function bring() {
+    const wanted = () => (App.chatProjects?.absent?.() || []).filter(chat => !sought.has(chat));
+    if (bringing || !wanted().length || ![...lists.values()].some(own => own.status === "ready")) return;
+    bringing = true;
+    const ids = wanted();
+    try {
+      for (let page = 0; page < SEARCH_PAGES && hasMore() && wanted().length; page += 1) await loadMore();
+      ids.forEach(id => sought.add(id));
+    } finally { bringing = false; }
   }
 
   // Rows that leave the list; a chat that is running or open stays.
@@ -123,6 +149,7 @@
     if (account) {
       const allowed = App.connect.allowed().length > 0;
       lists.clear();
+      sought.clear();
       if (allowed) begin();
       else { drop(id => Boolean(deviceOf(id))); clear(); uid = ""; }
       App.chatList?.sync?.();
@@ -134,6 +161,7 @@
     // Disconnected: its chats stay on the computer and leave this list.
     drop(id => Boolean(deviceOf(id)) && !known.has(deviceOf(id)));
     for (const id of [...lists.keys()]) if (!known.has(id)) lists.delete(id);
+    for (const id of [...seen]) if (!known.has(id)) seen.delete(id);
     for (const device of devices) {
       const own = lane(device.id);
       const came = device.online && !own.online;
@@ -163,6 +191,26 @@
     if (button.disabled !== busy) button.disabled = busy;
     if (button.textContent !== words) button.textContent = words;
     return button;
+  }
+
+  // A browser that has never heard from a computer cannot show the chats there
+  // greyed: one line at the end of the list says where they are. A search keeps
+  // it, which did not look there either (its own line names computers with rows).
+  let missing = null;
+  function awayNote(waiting) {
+    if (waiting || App.connect.status() !== "ready") return null;
+    const shown = new Set(entries().map(item => deviceOf(item.id)));
+    const away = App.connect.devices().filter(device => !device.online && !seen.has(device.id) && !shown.has(device.id));
+    if (!away.length) return null;
+    if (!missing) {
+      missing = document.createElement("p");
+      Object.assign(missing, { id: "planChatsAway", className: "bookmarks-search-empty" });
+      missing.dataset.i18nSkip = "";
+    }
+    const words = away.length > 1 ? App.t("Chats on {n} of your computers appear once they’re reachable.", { n: away.length })
+      : App.t("Chats on {computer} appear once the computer is reachable.", { computer: away[0].name });
+    if (missing.textContent !== words) missing.textContent = words;
+    return missing;
   }
 
   const isAway = id => {
@@ -222,6 +270,13 @@
   begin();
   App.connect?.subscribe?.(refresh);
   // `again`: this page did not hear of the computer for a while (connect-tasks.js).
-  App.connectChats = Object.freeze({ again: id => { if (lists.has(id)) load(id); }, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton,
-    forget(id) { drop(item => item === id); App.connectKept?.forget(id); App.connectOutbox?.gone(id); App.chatList?.sync?.(); } });
+  App.connectChats = Object.freeze({ again: id => { if (lists.has(id)) load(id); }, bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton, awayNote,
+    forget(id) {
+      const own = App.connect.chat(id);
+      drop(item => item === id);
+      App.connectKept?.forget(id);
+      App.connectOutbox?.gone(id);
+      if (own) App.planSchedules?.forget(own.device, own.chat);
+      App.chatList?.sync?.();
+    } });
 })();

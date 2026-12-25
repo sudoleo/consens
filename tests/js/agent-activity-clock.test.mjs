@@ -21,6 +21,7 @@ describe("activity clock", () => {
     expect(title(4000, "running")).toBe("Working · 4s");
     expect(title(64000, "succeeded")).toBe("Activity · 1m 4s");
     expect(title(65000, "failed")).toBe("Failed · 1m 5s");
+    expect(title(65000, "limited")).toBe("Limit reached · 1m 5s");
     activity.dispose(host);
     app.dom.window.close();
   });
@@ -53,6 +54,10 @@ describe("activity clock", () => {
     expect(verb.dataset.ghost).toBeUndefined();
     activity.render(host, { running: false, elapsedMs: 72000, status: "failed", events: [] });
     expect(title.textContent).toBe("Failed after 1m 12s");
+    activity.render(host, { running: false, elapsedMs: 72000, status: "limited", events: [] });
+    expect(title.textContent).toBe("Limit reached after 1m 12s");
+    activity.render(host, { running: false, elapsedMs: 400, status: "limited", events: [] });
+    expect(title.textContent).toBe("Limit reached");
     expect(verb.dataset.ghost).toBeUndefined();
     activity.dispose(host);
     // A saved turn that never ticked here sizes the slot by its own value.
@@ -484,6 +489,21 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     expect(activity.savedDuration({ ...turn, agent_review: review() })).toBe(32500);
     // A turn that does not say when its answer stood.
     expect(activity.savedDuration({ ...turn, agent_answer_fixed_at: undefined })).toBe(32500);
+    app.dom.window.close();
+  });
+
+  it("an answer the provider ended itself has not failed, live and after a reload", () => {
+    const { app, host, activity } = boot();
+    const turn = (code, seconds) => ({ status: "failed", consensus: "Half of it", created_at: "2026-11-13T17:00:00.000Z", completed_at: new Date(Date.parse("2026-11-13T17:00:00.000Z") + seconds * 1000).toISOString(),
+      agent_failure: { code }, agent_activity: [{ kind: "status", id: "end", status: "failed" }] });
+    for (const code of ["cut_short", "declined"]) {
+      expect(activity.endOf(turn(code, 12))).toBe("ended");
+      activity.renderTurn(host, turn(code, 12));
+      expect(head(host)).toBe("Ended after 12s");
+      activity.renderTurn(host, turn(code, 0));
+      expect(head(host)).toBe("Ended");
+    }
+    expect(activity.endOf(turn("provider_error", 12))).toBe("failed");
     app.dom.window.close();
   });
 });

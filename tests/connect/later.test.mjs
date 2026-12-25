@@ -1,28 +1,35 @@
 /** "Go on at 14:00": one click, one time, once the used-up plan is free again, and only while all of what the click was allowed still holds. */
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
+import { WAITS_LONG } from "../../connect/later.mjs";
+import { writeJson } from "../../connect/paths.mjs";
+
 import { Browser } from "./browser.mjs";
-import { FakeServer, computer, frames, granted, newChat, question, sleep, until } from "./helpers.mjs";
+import { FakeServer, computer, frames, fullDisk, granted, newChat, question, sleep, until } from "./helpers.mjs";
 
 const OPUS = "plan:claude:opus", GPT = "plan:chatgpt:gpt-test";
 const last = (result) => result.frames.at(-1);
 const turnsOf = async (server, chat) => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
 const news = (server) => server.said.filter(({ t }) => t === "news").map(({ kind }) => kind);
 /** In real time all of it lies within a second. */
-const soon = { after: 0, waits: 60_000, again: 20 };
+const soon = { after: 0, waits: 60_000, again: 20, settles: 0 };
 
 /** The plan refuses the first question, free again in `ms`; `begun`: after it had begun to work. */
 function refuses(driver, ms, { begun = false, times = 1, windows = null } = {}) {
   const open = driver.open.bind(driver);
   let left = times;
-  const state = { at: Date.now() + ms };
+  // A short time begins with the refusal: a busy computer needs longer than that to get there.
+  const state = { at: ms > 10_000 ? Date.now() + ms : undefined };
   driver.open = async (options) => {
     const session = await open(options);
     const ask = session.ask.bind(session);
     session.ask = async (text, emit, given) => {
       if (left <= 0) return ask(text, emit, given);
       left -= 1;
+      if (state.at === undefined) state.at = Date.now() + ms;
       if (begun) emit({ k: "text", text: "Half of it." });
       if (windows) emit({ k: "limits", windows });
       const resets_at = state.at === null ? undefined : state.at / 1000;
@@ -179,12 +186,17 @@ test("too late it lapses, and the chat says so", async (t) => {
 
 test("while consens cannot be reached it waits, for nobody could press Stop", async (t) => {
   const one = await stopped(t, 300);
-  await one.click();
   one.app.later.linked = () => false;
+  await one.click();
   await sleep(600);
   assert.equal((await one.turns()).length, 1);
   assert.ok(one.app.later.of(one.chat));
-  one.app.later.linked = () => true;
+  // A page gets a moment to take back what it could not while the computer was away.
+  one.app.later.settles = 400;
+  const back = Date.now();
+  one.app.later.linked = () => back;
+  await sleep(200);
+  assert.equal((await one.turns()).length, 1);
   await ended(one);
 });
 
@@ -233,7 +245,463 @@ test("a question to several models waits for all of their plans", async (t) => {
   assert.equal(turns[1].agent_settings.several.length, 2);
 });
 
+// Ordered ahead for the computer ------------------------------------------------
+
+const always = (server, body = {}) => server.ask("POST", "/later", { auto: true, lang: "de", ...body });
+const shownAuto = async (server) => (await server.ask("GET", "/access")).json.later;
+/** A computer that goes on by itself, and a chat whose first message meets the limit. */
+async function ahead(t, ms, given = {}, options = {}) {
+  const line = await FakeServer.open(t, { greeting: { news: true } });
+  const setup = await computer(t, { server: line, later: soon, ...options });
+  assert.equal((await always(setup.server)).status, 200);
+  const state = refuses(setup.drivers.claude, ms, given);
+  const chat = await newChat(setup.server);
+  await setup.server.ask("POST", "/agent", question(chat, "hi", given.more));
+  return { ...setup, chat, state, tasks: tasksOf(setup.server), turns: () => turnsOf(setup.server, chat) };
+}
+
+test("ordered ahead, a cut-off answer goes on without a click, and only its end is news", async (t) => {
+  const one = await ahead(t, 600, { begun: true });
+  const [first] = await one.turns();
+  await until(() => one.tasks().get(one.chat)?.later);
+  const { auto, later, state } = one.tasks().get(one.chat);
+  assert.deepEqual([auto, later, state], [true, first.agent_failure.resets_at, "failed"]);
+  const [, turn] = await ended(one);
+  assert.deepEqual([turn.question, turn.status], ["Das Limit ist wieder frei. Mach weiter.", "completed"]);
+  await until(() => news(one.server).includes("done"));
+  assert.deepEqual(news(one.server), ["done"]);
+});
+
+test("the page hears with the end of the answer that it goes on", async (t) => {
+  const { server, drivers } = await computer(t, { later: soon });
+  await always(server);
+  const { at } = refuses(drivers.claude, 60_000);
+  const sent = await server.ask("POST", "/agent", question(await newChat(server), "hi"));
+  assert.ok(Math.abs(Date.parse(last(sent).data.saved_answer.turn.agent_failure.later) - at) < 1100);
+});
+
+test("it is off until somebody turns it on, and stays as it was left", async (t) => {
+  const one = await stopped(t, 300);
+  assert.deepEqual(await shownAuto(one.server), { auto: false });
+  await always(one.server);
+  await sleep(500);
+  assert.equal((await one.turns()).length, 1, "what stopped before is not made up for");
+  await one.app.stop();
+  await computer(t, { server: one.server, home: one.home, later: soon });
+  assert.deepEqual(await shownAuto(one.server), { auto: true });
+  assert.equal((await always(one.server, { auto: "yes" })).status, 422);
+});
+
+test("turned off, what it would have done by itself is not done, what was clicked is", async (t) => {
+  const one = await ahead(t, 700);
+  const two = await newChat(one.server);
+  await always(one.server, { auto: false });
+  assert.equal(one.app.later.of(one.chat), null);
+  refuses(one.drivers.claude, 500);
+  await one.server.ask("POST", "/agent", question(two, "two"));
+  const [turn] = await turnsOf(one.server, two);
+  await one.server.ask("POST", `/agent/chats/${two}/later`, { turn: turn.id, question: "Go on." });
+  await always(one.server);
+  await always(one.server, { auto: false });
+  assert.ok(one.app.later.of(two));
+});
+
+test("taken back, stopped or asked anew it does not go on by itself", async (t) => {
+  const one = await ahead(t, 400);
+  await one.server.ask("DELETE", `/agent/chats/${one.chat}/later`);
+  await sleep(600);
+  assert.equal((await one.turns()).length, 1);
+  const two = await ahead(t, 400);
+  await two.server.ask("POST", "/agent", question(two.chat, "something else"));
+  await sleep(600);
+  assert.deepEqual((await two.turns()).map((turn) => turn.question), ["hi", "something else"]);
+});
+
+test("a conversation that went on elsewhere is taken back for the answer it left, and for no later one", async (t) => {
+  const one = await ahead(t, 60_000);
+  const [first] = await one.turns();
+  await one.server.ask("DELETE", `/agent/chats/${one.chat}/later?turn=${"f".repeat(32)}`);
+  assert.ok(one.app.later.of(one.chat));
+  await one.server.ask("DELETE", `/agent/chats/${one.chat}/later?turn=${first.id}`);
+  assert.equal(one.app.later.of(one.chat), null);
+});
+
+test("a task at its set time that meets the limit does not go on by itself and offers nothing", async (t) => {
+  const line = await FakeServer.open(t, { greeting: { news: true } });
+  const { server, app, drivers, browser } = await granted(t, { server: line, later: soon });
+  const switched = await browser.send(server, "POST /later", { auto: true, lang: "de" });
+  assert.equal(switched.status, 200, switched.text);
+  refuses(drivers.claude, 400, { begun: true });
+  const id = "a".repeat(32);
+  const made = await browser.send(server, "POST /planned", { id, text: "hi there", when: { every: "daily", time: "08:00" }, project: { id: "", access: "own" }, model_id: OPUS, reasoning_effort: "default" });
+  assert.equal(made.status, 201, made.text);
+  assert.equal((await browser.send(server, `POST /planned/${id}/run`, { request: "run-1" })).status, 202);
+  const task = await until(async () => { const [one] = (await server.ask("GET", "/planned")).json.tasks; return one.runs[0]?.state === "failed" && one; });
+  const tasks = tasksOf(server);
+  await until(() => tasks().get(task.chat));
+  assert.deepEqual([tasks().get(task.chat).planned, tasks().get(task.chat).later], [true, undefined]);
+  const [turn] = await turnsOf(server, task.chat);
+  assert.equal(turn.agent_failure.planned, true);
+  assert.equal((await browser.send(server, `POST /agent/chats/${task.chat}/later`, { turn: turn.id, question: "Go on." })).status, 409);
+  await sleep(700);
+  assert.equal(app.later.of(task.chat), null);
+  assert.equal((await turnsOf(server, task.chat)).length, 1);
+});
+
+test("a try that got nothing done is the last one", async (t) => {
+  const one = await ahead(t, 300, { times: 5 });
+  one.state.at = Date.now() + 60_000;
+  await until(() => one.tasks().get(one.chat)?.lapsed);
+  const turns = await one.turns();
+  assert.deepEqual([turns.length, turns[1].agent_failure.lapsed], [2, "idle"]);
+  await until(() => news(one.server).includes("failed"));
+  assert.equal(one.app.later.of(one.chat), null);
+});
+
+test("it goes on three times in a row, then it is up to the person again", async (t) => {
+  const one = await ahead(t, 200, { begun: true, times: 9 });
+  // Each refill is a new time.
+  const moved = setInterval(() => { one.state.at = Date.now() + 1100; }, 20);
+  t.after(() => clearInterval(moved));
+  const turns = await until(async () => { const found = await one.turns(); return found.at(-1).agent_failure?.lapsed && found; }, 15_000);
+  assert.deepEqual([turns.length, turns.at(-1).agent_failure.lapsed, one.app.later.of(one.chat)], [4, "often", null]);
+  assert.deepEqual(news(one.server), ["failed"]);
+  // Their own click counts anew.
+  assert.equal((await one.server.ask("POST", `/agent/chats/${one.chat}/later`, { turn: turns.at(-1).id, question: "Go on." })).status, 200);
+  assert.equal(one.app.later.of(one.chat).round, 1);
+});
+
+test("full again before it was asked, it waits for the next refill", async (t) => {
+  const one = await ahead(t, 300);
+  const at = Math.ceil(Date.now() / 1000) + 3600;
+  one.app.providers.report("claude", [{ window: "seven_day", used: 1, resets_at: at }]);
+  const order = await until(() => { const now = one.app.later.of(one.chat); return now?.round === 2 && now; });
+  assert.deepEqual([order.at, one.drivers.claude.log.length, one.tasks().get(one.chat)?.lapsed], [at * 1000, 0, undefined]);
+});
+
+test("a refill that is days away is left to a click", async (t) => {
+  const one = await ahead(t, 3 * 86_400_000);
+  const [turn] = await one.turns();
+  assert.deepEqual([one.app.later.of(one.chat), turn.agent_failure.lapsed], [null, undefined]);
+  await one.server.ask("POST", `/agent/chats/${one.chat}/later`, { turn: turn.id, question: "Go on." });
+  const { at, until: end } = one.app.later.of(one.chat);
+  assert.equal(end - at, WAITS_LONG);
+});
+
+test("a computer that is off over the weekend still goes on on Monday", async (t) => {
+  const one = await stopped(t, 3 * 86_400_000, {}, { later: { ...soon, waits: 100 } });
+  await one.click();
+  await one.app.stop();
+  // The refill was two days ago when it is switched on.
+  const clock = one.app.clock;
+  const alarm = clock.of("limit")[0];
+  const past = Date.now() - 2 * 86_400_000;
+  writeJson(clock.file, { zone: clock.known, alarms: [{ ...alarm, at: past, data: { ...alarm.data, at: past, until: past + WAITS_LONG } }] });
+  const next = await computer(t, { server: one.server, home: one.home, later: soon });
+  const turns = await until(async () => { const found = await turnsOf(one.server, one.chat); return found.length === 2 && next.app.runs.idle && found; });
+  assert.equal(turns[1].status, "completed");
+});
+
+test("ordered ahead it goes on with what the message was allowed and no more", async (t) => {
+  for (const removed of [false, true]) {
+    const { server, app, drivers, browser, folder } = await granted(t, { later: soon });
+    assert.equal((await always(server)).status, 403, "a browser nobody approved cannot turn it on");
+    assert.equal((await browser.send(server, "POST /later", { auto: true, lang: "en" })).status, 200);
+    refuses(drivers.claude, 500);
+    const chat = await newChat(server);
+    await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" } }));
+    assert.equal(app.later.of(chat).device, browser.id);
+    if (removed) app.access.removeDevice(browser.id);
+    const turns = await until(async () => { const found = await turnsOf(server, chat); return (found[0].agent_failure.lapsed || (found.length === 2 && app.runs.idle)) && found; });
+    assert.deepEqual([turns[0].agent_failure.lapsed, drivers.claude.log.length], removed ? ["access", 0] : [undefined, 1]);
+    // Off needs nobody's word.
+    assert.equal((await always(server, { auto: false })).status, 200);
+  }
+});
+
+test("temporary chats, chats on the side and what runs at set times have none of it", async (t) => {
+  const one = await ahead(t, 60_000);
+  one.server.said.length = 0;
+  const chat = await newChat(one.server, { temporary: true });
+  refuses(one.drivers.claude, 60_000);
+  await one.server.ask("POST", "/agent", question(chat, "hi"));
+  assert.equal(one.app.later.of(chat), null);
+
+  const task = await newChat(one.server);
+  refuses(one.drivers.claude, 60_000);
+  await one.server.ask("POST", "/agent", question(task, "hi"));
+  one.app.later.drop(task);
+  const { store, runs } = one.app;
+  const turn = store.turn(task, 1);
+  // As planned.mjs marks what it begins.
+  turn.agent_settings.planned = { task: "a".repeat(32), due: turn.created_at };
+  store.keep(runs.close(store.get(task), turn, { code: "limit_reached", resets_at: Date.now() / 1000 + 60 }), turn);
+  runs.tasks.changed(task);
+  assert.equal((await one.server.ask("POST", `/agent/chats/${task}/later`, { turn: turn.id, question: "Go on." })).status, 409);
+  await until(() => one.tasks().get(task)?.planned);
+  assert.equal((await turnsOf(one.server, task))[0].agent_failure.planned, true);
+  assert.equal(one.app.later.ahead({ chat: task, later: { round: 0 }, signedIn: one.app.providers.now() }, turn), null);
+});
+
 test("the program says that it can", async (t) => {
   const { server } = await computer(t);
-  assert.equal(server.hellos[0].later, 1);
+  assert.equal(server.hellos[0].later, 2);
+});
+
+// All of it holds until the question goes out -------------------------------------
+
+/** Somebody signs in or out in a terminal: `person.id` is who it is now, "" nobody, null somebody nobody can name. */
+async function signing({ app, drivers }, provider = "claude") {
+  const driver = drivers[provider];
+  const person = { id: "a" };
+  const look = driver.look.bind(driver);
+  driver.marks = () => String(person.id);
+  driver.look = driver.whose = async () => {
+    if (person.id === null) return { state: "error" };
+    return person.id ? { ...await look(), owner: person.id } : { state: "signed_out", detail: "signed_out", account: "", models: [] };
+  };
+  await app.providers.look(provider);
+  return person;
+}
+/** Holds the next question where the provider program has it and nothing went out yet. */
+function holding(driver) {
+  const gate = { there: false };
+  gate.go = new Promise((resolve) => { gate.free = resolve; });
+  driver.before = async () => {
+    gate.there = true;
+    await gate.go;
+  };
+  return gate;
+}
+
+test("who signs in while the question waits is not asked, and the chat says why", async (t) => {
+  for (const [who, code] of [["b", "account_changed"], ["", "signed_out"], [null, "account_changed"]]) {
+    for (const where of ["in line", "right before it goes out"]) {
+      const line = await FakeServer.open(t, { greeting: { news: true } });
+      const setup = await computer(t, { server: line, later: soon });
+      const person = await signing(setup);
+      refuses(setup.drivers.claude, 300);
+      const chat = await newChat(line);
+      await line.ask("POST", "/agent", question(chat, "hi"));
+      const [turn] = await turnsOf(line, chat);
+      const gate = holding(setup.drivers.claude);
+      const { slots } = setup.app.runs;
+      const { takes } = slots;
+      if (where === "in line") slots.takes = () => false;
+      assert.equal((await line.ask("POST", `/agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+      await until(() => (where === "in line" ? setup.app.runs.running.has(chat) : gate.there));
+      person.id = who;
+      slots.takes = takes;
+      gate.free();
+      setup.app.runs.next();
+      const turns = await until(async () => { const found = await turnsOf(line, chat); return setup.app.runs.idle && found.length === 2 && found; }, 30_000);
+      assert.deepEqual([turns[1].agent_failure.code, setup.drivers.claude.log.length], [code, 0], `${who} ${where}`);
+    }
+  }
+});
+
+test("of several models only the one whose account changed is left out", async (t) => {
+  const line = await FakeServer.open(t);
+  const setup = await computer(t, { server: line, later: soon });
+  await signing(setup);
+  const person = await signing(setup, "chatgpt");
+  const { claude, chatgpt } = setup.drivers;
+  refuses(claude, 300);
+  refuses(chatgpt, 300);
+  const chat = await newChat(line);
+  await line.ask("POST", "/agent", question(chat, "hi", { models: [OPUS, GPT].map((model_id) => ({ model_id, reasoning_effort: "default" })) }));
+  const [turn] = await turnsOf(line, chat);
+  chatgpt.before = async () => { person.id = "b"; };
+  await line.ask("POST", `/agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." });
+  const [, second] = await until(async () => { const found = await turnsOf(line, chat); return found.length === 2 && setup.app.runs.idle && found; });
+  assert.deepEqual([second.status, claude.log.length, chatgpt.log.length], ["completed", 1, 0]);
+});
+
+test("another folder under the same name is not the one it was ordered for", async (t) => {
+  for (const [auto, when] of [[false, "waiting"], [true, "waiting"], [false, "in line"]]) {
+    const { server, app, drivers, browser, folder, project } = await granted(t, { later: soon });
+    if (auto) await browser.send(server, "POST /later", { auto: true, lang: "en" });
+    refuses(drivers.claude, 500);
+    const chat = await newChat(server);
+    await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" } }));
+    const [turn] = await turnsOf(server, chat);
+    const replace = () => { fs.renameSync(project, `${project}-before`); fs.mkdirSync(project); };
+    if (when === "in line") app.runs.slots.takes = () => false;
+    if (!auto) assert.equal((await browser.send(server, `POST /agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+    if (when === "waiting") replace();
+    else {
+      await until(() => app.runs.running.has(chat));
+      replace();
+      delete app.runs.slots.takes;
+      app.runs.next();
+    }
+    const turns = await until(async () => { const found = await turnsOf(server, chat); return app.runs.idle && (found[0].agent_failure.lapsed || found.length === 2) && found; });
+    assert.deepEqual([turns[0].agent_failure.lapsed, turns[1]?.agent_failure.code, drivers.claude.log.length], when === "waiting" ? ["folder", undefined, 0] : [undefined, "folder_gone", 0], `${auto} ${when}`);
+  }
+});
+
+test("signed in a chat without a folder it belongs to that browser too", async (t) => {
+  for (const [auto, removed] of [[false, true], [false, false], [true, true], [true, false]]) {
+    const { server, app, drivers, browser } = await granted(t, { later: soon });
+    if (auto) await browser.send(server, "POST /later", { auto: true, lang: "en" });
+    refuses(drivers.claude, 500);
+    const chat = await newChat(server);
+    await browser.send(server, "POST /agent", question(chat, "hi"));
+    const [turn] = await turnsOf(server, chat);
+    if (!auto) await browser.send(server, `POST /agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." });
+    assert.equal(app.later.of(chat).device, browser.id);
+    if (removed) app.access.removeDevice(browser.id);
+    const turns = await until(async () => { const found = await turnsOf(server, chat); return (found[0].agent_failure.lapsed || (found.length === 2 && app.runs.idle)) && found; });
+    assert.deepEqual([turns[0].agent_failure.lapsed, drivers.claude.log.length], removed ? ["access", 0] : [undefined, 1], `${auto} ${removed}`);
+  }
+});
+
+test("without a signature it belongs to the account, and no browser takes it along", async (t) => {
+  const { server, app, drivers, browser } = await granted(t, { later: soon });
+  refuses(drivers.claude, 400);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  const [turn] = await turnsOf(server, chat);
+  await server.ask("POST", `/agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." });
+  assert.equal(app.later.of(chat).device, "");
+  app.access.removeDevice(browser.id);
+  await until(async () => (await turnsOf(server, chat)).length === 2 && app.runs.idle);
+  assert.equal(drivers.claude.log.length, 1);
+});
+
+test("archived, deleted or taken back at any moment before the question goes out, it does not go out", async (t) => {
+  const takeBack = {
+    archive: (server, chat) => server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true }),
+    remove: (server, chat) => server.ask("DELETE", `/chats/${chat}`),
+    later: (server, chat) => server.ask("DELETE", `/agent/chats/${chat}/later`),
+    stop: async (server, chat) => server.ask("POST", `/agent/chats/${chat}/requests/later-${(await turnsOf(server, chat))[0].id}/stop`, {}),
+    // The conversation goes on elsewhere (plan-later.js leave).
+    leave: async (server, chat) => server.ask("DELETE", `/agent/chats/${chat}/later?turn=${(await turnsOf(server, chat))[0].id}`),
+  };
+  for (const [what, act] of Object.entries(takeBack)) {
+    for (const when of ["while the click is looked at", "while the time is looked at", "while it asks who is there"]) {
+      const one = await stopped(t, 400);
+      const { providers } = one.app;
+      const held = {};
+      const hold = (name, over = () => true) => {
+        const real = providers[name].bind(providers);
+        held.go = new Promise((resolve) => { held.free = resolve; });
+        providers[name] = async (...given) => { if (over()) { held.there = true; await held.go; } return real(...given); };
+      };
+      let clicked;
+      if (when === "while the click is looked at") {
+        hold("chosen");
+        clicked = one.click();
+      } else {
+        await one.click();
+        if (when === "while the time is looked at") hold("fresh");
+        else {
+          // Said to be signed out for a moment, so the question itself looks once more.
+          const { refusal } = providers;
+          let first = true;
+          providers.refusal = (...given) => { if (first) { first = false; return "signed_out"; } return refusal.apply(providers, given); };
+          let looks = 0;
+          hold("seen", () => (looks += 1) > 1);
+        }
+      }
+      await until(() => held.there);
+      assert.equal((await act(one.server, one.chat)).status, 200);
+      held.free();
+      if (clicked) assert.notEqual((await clicked).status, 200, `${what} ${when}`);
+      await sleep(600);
+      assert.equal(one.drivers.claude.log.length, 0, `${what} ${when}`);
+      assert.equal(one.app.later.of(one.chat), null);
+      if (what !== "remove") assert.deepEqual((await one.turns()).map((turn) => turn.agent_failure.lapsed), [undefined]);
+    }
+  }
+});
+
+test("a Stop that overtakes its question takes the order back without a word, and a new click counts again", async (t) => {
+  const one = await stopped(t, 700);
+  const stop = () => one.server.ask("POST", `/agent/chats/${one.chat}/requests/later-${one.turn.id}/stop`, {});
+  await one.click();
+  const said = news(one.server).length;
+  assert.deepEqual([(await stop()).json.status, one.app.later.of(one.chat)], ["not_running", null]);
+  assert.equal((await stop()).status, 200, "also with nothing left to take back");
+  assert.equal((await one.click()).status, 200);
+  const turns = await ended(one);
+  assert.deepEqual([turns[1].status, turns[0].agent_failure.lapsed], ["completed", undefined]);
+  assert.equal(news(one.server).slice(0, said).length, said);
+  assert.ok(!news(one.server).slice(said).includes("failed"));
+});
+
+test("archived while its question waits in line it is not asked", async (t) => {
+  for (const plans of [[OPUS], [OPUS, GPT]]) {
+    const line = await FakeServer.open(t);
+    const { app, drivers } = await computer(t, { server: line, later: soon });
+    for (const driver of Object.values(drivers)) refuses(driver, 300);
+    const chat = await newChat(line);
+    await line.ask("POST", "/agent", question(chat, "hi", plans.length > 1 ? { models: plans.map((model_id) => ({ model_id, reasoning_effort: "default" })) } : {}));
+    const [{ id }] = await turnsOf(line, chat);
+    app.runs.slots.takes = () => false;
+    await line.ask("POST", `/agent/chats/${chat}/later`, { turn: id, question: "Go on." });
+    await until(() => app.runs.running.has(chat));
+    await line.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true });
+    delete app.runs.slots.takes;
+    app.runs.next();
+    const [, turn] = await until(async () => { const found = await turnsOf(line, chat); return found.length === 2 && app.runs.idle && found; });
+    assert.deepEqual([turn.status, turn.agent_failure.code, drivers.claude.log.length, drivers.chatgpt.log.length], ["failed", "cancelled", 0, 0]);
+  }
+});
+
+test("what was taken back stays so where only the clock still has it", async (t) => {
+  const one = await ahead(t, 60_000, { begun: true });
+  const order = one.app.later.of(one.chat);
+  for (const body of [["PATCH", `/bookmarks/${one.chat}/archive`, { archived: true }], ["POST", "/later", { auto: false, lang: "de" }]]) {
+    await one.server.ask(...body);
+    assert.equal(one.app.later.of(one.chat), null);
+    // As after a restart.
+    await one.app.later.ring(one.chat, { ...order, at: 0 });
+    assert.deepEqual([one.app.later.of(one.chat), (await one.turns()).length, (await one.turns())[0].agent_failure.lapsed], [null, 1, undefined]);
+    await one.server.ask("PATCH", `/bookmarks/${one.chat}/archive`, { archived: false });
+  }
+});
+
+test("ordered in an archived chat it brings that back, as a message does", async (t) => {
+  const one = await stopped(t, 300);
+  await one.server.ask("PATCH", `/bookmarks/${one.chat}/archive`, { archived: true });
+  assert.equal((await one.click()).status, 200);
+  assert.equal(one.app.store.get(one.chat).archived_at, null);
+  await ended(one);
+  assert.equal(one.drivers.claude.log.length, 1);
+});
+
+test("on a full disk it is off all the same, says that this is not written down yet, and makes up for it", async (t) => {
+  const one = await stopped(t, 600);
+  await one.click();
+  const file = path.join(path.dirname(one.app.later.file), "clock.json");
+  const there = () => JSON.parse(fs.readFileSync(file, "utf8")).alarms.length;
+  assert.equal(there(), 1);
+  const { save } = one.app.clock;
+  one.app.clock.save = () => { throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };
+  const take = () => one.server.ask("DELETE", `/agent/chats/${one.chat}/later`);
+  for (let time = 0; time < 2; time += 1) {
+    const { status, json } = await take();
+    assert.deepEqual([status, json.code], [500, "disk_full"]);
+  }
+  await sleep(800);
+  assert.deepEqual([one.drivers.claude.log.length, there()], [0, 1]);
+  one.app.clock.save = save;
+  assert.equal((await take()).status, 200);
+  assert.equal(there(), 0);
+});
+
+test("turned off, what was ordered ahead is off also where that cannot be written down", async (t) => {
+  const one = await ahead(t, 500, { begun: true });
+  assert.ok(one.app.later.of(one.chat));
+  const free = fullDisk(t);
+  const { writeSync } = fs;
+  fs.writeSync = () => { throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };
+  const { status, json } = await always(one.server, { auto: false });
+  assert.deepEqual([status, json.code, one.app.later.auto, one.app.later.of(one.chat)], [500, "disk_full", false, null]);
+  free();
+  fs.writeSync = writeSync;
+  assert.equal((await always(one.server, { auto: false })).status, 200);
+  await sleep(500);
+  assert.equal(one.drivers.claude.log.length, 0);
 });

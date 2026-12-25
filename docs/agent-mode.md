@@ -647,7 +647,7 @@ endet sie als `failed` mit `audit_unavailable`, der Turn trotzdem
 erfolgreichen Ende noch `required`/`running` sagt, setzt
 `agent_runs.finish_run` auf `failed`; nach Crash oder Reap setzt es seit
 2026-10-29 auch jede Prüferzeile in `waiting`/`running` auf `failed`
-(`run_interrupted`, Notes: „the run was interrupted“). Der Stop des Nutzers während der
+(`run_interrupted`, Notes: „the answer was interrupted“). Der Stop des Nutzers während der
 Prüfung stoppt die Prüfer, nicht die fertige Antwort: die Review endet
 `cancelled`, der Turn `completed` (`_finish_review`), auch wenn der Stop kurz
 vor dem Start der Prüfer kommt (dann setzt `close` die Review). Seit
@@ -4635,6 +4635,11 @@ Hier steht nur, was anders ist. Code: `agent_changes.py`,
   gleich ob ein Werkzeug oder ein Befehl schrieb. Von Dateien, die Git
   unverändert kennt, entsteht keine Kopie. Ein Repository, das während der
   Antwort dazukam, wird mit dem Commit verglichen, mit dem es kam.
+- **Eine ruhige Zeile** ist die Liste, wenn die Antwort selbst eine Datei oder ein
+  Dokument herausgibt und nichts davon in einem Projekt liegt (`project: false`):
+  Wer ein PDF wollte, dem geht es nicht um das Skript dahinter
+  ([Regel](connect.md#geänderte-dateien)). Als Projekt zählt alles unter
+  `~/repos` und jeder Ordner mit `.git`, auch ein gelöschter.
 - **Zeit.** Der Blick vorher läuft neben dem Checkpoint, auf den ein ändernder
   Aufruf ohnehin wartet; länger als 3 s (`WAIT_SECONDS`) wartet keiner, dann hat
   die Antwort keine Liste. Verglichen wird nach der Antwort, solange die Sperre
@@ -4646,6 +4651,9 @@ Hier steht nur, was anders ist. Code: `agent_changes.py`,
   Keys maskiert. Das Dokument `changes/{turn}` des Chats nennt sie, damit sie
   mit dem Chat gehen. Die Versionen für das Zurücknehmen bleiben im
   Arbeitsplatz (`~/.local/share/consens/changes`, 100 MB je Chat und Ordner).
+- **Verzweigt.** Der neue Chat zeigt die Liste, zurücknehmen lässt sie sich nur
+  im alten: Dort liegen die Versionen. Die Zeilen liest die Seite aus dem Chat,
+  in dem die Antwort entstand (`_details_home`), solange es ihn gibt.
 - `GET /agent/chats/{chat}/turns/{turn}/changes/{n}` → Zeilen, 404
   `changes_gone`. `POST /agent/chats/{chat}/turns/{turn}/undo` `{back, paths?}`
   → `{files: [{path, back, why?}]}`; 404 `undo_gone`, 409 `folder_busy`
@@ -5558,6 +5566,35 @@ danach vorbei:
 - `GET /agent/watches` nennt ihre Plätze unter `once`, getrennt von `intervals`:
   Eine ältere offene Seite bietet sie nicht an, statt sie falsch zu zeichnen.
 
+### Ein voller Chat
+
+Ein Chat nimmt 500 Nachrichten (`chat_store.MAX_TURNS_PER_CHAT`), eine
+stündliche Watch füllt ihn in drei Wochen. Der Lauf, den der Chat deshalb
+ablehnt (`turn_limit_reached`), nimmt seine Watch oder einmalige Aufgabe in
+einen neuen Chat mit und läuft dort, zu seiner Zeit (`agent_watches.go_on`):
+
+- Es bleibt dieselbe Watch: Auftrag, Ziel, Zeitplan, Platz, Mitteilungen und
+  Bild ändern sich nicht. Der neue Chat heißt „Titel (2)“, liegt im selben
+  Projekt und hat dieselben Modelle, dieselbe MCP-Freigabe und eine
+  Google-Markierung (`chat_branches.go_on`).
+- Er beginnt mit Kopien der Nachrichten, auf die der Lauf baut: dem letzten
+  Ergebnis, der letzten Meldung und den letzten bis zu fünf eigenen Nachrichten
+  des Nutzers unter den jüngsten 50. So stimmen „nur bei Neuem“ und Vergleiche
+  weiter. Hochgeladene Dateien und die neueste Fassung jedes Dokuments gehen mit;
+  den Ordner des alten Chats im Arbeitsplatz nennt `run_context`.
+- Eine Transaktion setzt `chat_id`, `bookmark_id`, `earlier_chats` und den Platz,
+  nur solange die Watch läuft, noch im vollen Chat steht und auf genau diesen
+  Lauf wartet. Ein zweiter Start und eine inzwischen pausierte Watch bekommen
+  keinen neuen Chat. Lehnt der neue Chat den Lauf ab, bleibt die Watch dort.
+  Scheitert schon der Umzug, zählt der Lauf als nicht gestartet, und der nächste
+  versucht es wieder; nachgeholt wird keiner.
+- `earlier_chats` trägt die beiden Links (`agent-watch.js` `syncWays`): am Ende
+  des vollen Chats zum neuen, am Anfang des neuen zurück. Sie gelten, solange es
+  den anderen Chat und den Datensatz gibt.
+
+Aufgaben über das eigene Abo brauchen das nicht: Ihre Chats liegen auf dem
+Computer des Nutzers und haben keine Höchstzahl an Nachrichten.
+
 ### Ein geplanter Lauf
 
 `watch_scheduler_loop` ruft bei jedem Takt `agent_watches.run_tick` und wacht
@@ -5577,7 +5614,8 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
   und verschiebt den Zeitplan nicht. Pausieren und Fortsetzen beenden ihn
   (seit 2026-11-04; vorher galt der nächste Lauf nach dem Fortsetzen als
   verspätet und wurde übersprungen). 403/422 beenden die Watch mit Grund
-  (`google_data`, `cannot_run`), ungelesen, die Seite sagt warum.
+  (`google_data`, `cannot_run`), ungelesen, die Seite sagt warum; nur ein
+  [voller Chat](#ein-voller-chat) beendet sie nicht.
 - Der Takt schläft nicht mehr an archivierten Consensus-Watches fest; jedes
   Laufende weckt ihn (threadsicher über `call_soon_threadsafe`), wartende
   fällige Läufe sieht er spätestens nach 5 min wieder.
@@ -6017,7 +6055,7 @@ abgelehnter Text kommt wie bisher ins Eingabefeld zurück (kein Retry).
 rechnet eine Agent-Nachricht auf einem eigenen Thread zu Ende, egal ob der
 Browser noch zuhört: Netz weg, Handy in die Tasche, App gewechselt, Laptop
 zugeklappt, Tab geschlossen oder neu geladen. Antwort, Abrechnung und Bookmark
-speichert der Lauf selbst. Nur der Stop-Knopf (oder „Stop run“ in der
+speichert der Lauf selbst. Nur der Stop-Knopf (oder „Stop answer“ in der
 Agentenleiste) beendet ihn früher; Abmelden oder Kontowechsel nicht.
 
 Der Browser folgt dem Lauf so lange wie möglich:
@@ -7464,6 +7502,11 @@ also Minuten.
   Fotos aus dem Web bleiben, wie sie sind (`search_pictures`, `show_image`).
 
 ## Persistenz, Stop und Recovery
+
+Ein Chat kann mit einem Gespräch vom Computer des Nutzers beginnen oder um dessen neue
+Nachrichten wachsen (`carried_chats.py`, [Vertrag](connect.md#ein-gespräch-wechselt-die-seite)). Diese
+Turns tragen `brought: true` und den Namen des Modells, das geantwortet hat, aber kein Arbeitsprotokoll und keine
+Prüfung. Für den Agenten sind sie gewöhnliche frühere Nachrichten.
 
 `accepted` liefert dem Browser die Turn-ID schon während der Budget-Zulassung.
 Stop ist bereits vor dem ersten bezahlten Claim wirksam. Verwaiste Starts ohne

@@ -12,10 +12,26 @@
 // A deleted project takes none of its chats along: they go back under
 // their dates. Nothing here counts or labels: a closed project is one row.
 //
+// A chat on the user's own computer has no entry at consens. Which project it
+// stands in is kept there by its bare id (`placed`), so it stays there while
+// the computer is off and once it is connected anew.
+//
 // Exports: window.App.chatProjects
-//   renew(list)          the list as another tab or device left it
-//   adopt(list)          the first page's projects (firebase.js); resolves
+//   renew(list, {placed})  the list as another tab or device left it
+//   placedElsewhere(chat, project)  the same of a computer's chat, by its bare id
+//   adopt(list, {placed})  the first page's projects (firebase.js), and where
+//                        the chats of the user's computers stand; resolves
 //                        once the open projects' chats are in, or soon after
+//   placeOf(id)          the project a computer's chat stands in, or null
+//   guiding(id)          the project whose instructions that chat follows, or
+//                        a new one that starts in a project; null for none
+//   guide(ids)           brings those instructions to planned tasks on the
+//                        computers (plan-project.js follow)
+//   absent()             ids of computers' chats that open projects lack
+//   file(ids, projectId) puts chats of computers there at consens; resolves
+//                        with {done, failed} as Sets, throws for a lost project
+//   join(id, projectId)  a chat that just began on a computer
+//   left(id)             it was deleted
 //   ordered()            the projects newest first, as chat-list.js places them
 //   known(id), nameOf(id), isOpen(id)
 //   hasInstructions(id), setInstructions(id, on), request(method, path, body),
@@ -31,6 +47,7 @@
 //   armed(), arm(id), disarm()   the project a new chat starts in
 //   glyph(), motion      the folder and the way rows open and close, for
 //                        the folders on the user's computers (connect-folders.js)
+//   placed()             all of it, for the next start (kept-chats.js)
 //   settle()             sends every deletion still offering its Undo;
 //                        resolves once each was sent (performLogout)
 //   reset()              logout
@@ -65,12 +82,17 @@
   const MENU_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>';
 
   let projects = [];               // as the server keeps them: oldest first
+  let placed = new Map();          // a computer's chat, by its bare id -> project id
+  const filing = new Map();        // the same, for what is on its way to the server
+  let heard = false;               // the server has named the projects
+  const whole = new Set();         // projects that show every chat, not only the newest
   let open = readOpen();           // ids of the open projects (this browser)
   const loaded = new Set();        // projects whose chats came this list load
   const loading = new Map();       // id -> promise of its chats
   const pendingDeletes = new Map(); // id -> {project, notice, members}
   const rows = new Map();          // id -> .chat-project
   const empties = new Map();       // id -> .chat-project-empty
+  const mores = new Map();         // id -> "Show all" of a project with many chats
   let headingNode = null;
   let draft = null;                // {node, input} while naming a new project
   let armedId = null;
@@ -135,6 +157,63 @@
   function sync() {
     App.chatList?.sync?.();
   }
+
+  // ---- Chats on the user's computers ---------------------------------------
+
+  const bare = id => App.connect?.chat?.(id)?.chat || "";
+  const placeFor = id => placed.get(bare(id)) || null;
+  function put(entry, projectId) {
+    entry.project_id = projectId;
+    const chat = bare(entry.id);
+    if (!chat) return;
+    if (projectId) placed.set(chat, projectId);
+    else placed.delete(chat);
+  }
+  function absent() {
+    const here = new Set((window.bookmarksData || []).map(item => bare(item?.id)));
+    return [...placed].filter(([chat, project]) => open.has(project) && known(project) && !here.has(chat)).map(([chat]) => chat);
+  }
+  async function file(ids, projectId) {
+    const outcome = { done: new Set(), failed: new Set() };
+    for (let start = 0; start < ids.length; start += 100) {
+      const chunk = ids.slice(start, start + 100);
+      chunk.forEach(id => filing.set(bare(id), projectId));
+      try {
+        await call("POST", "/projects/plan-chats", { chats: chunk.map(bare), project_id: projectId });
+        chunk.forEach(id => outcome.done.add(id));
+        // Of a planned task no message brings the project's instructions.
+        if (App.connect?.devices?.().some(device => device.plans)) guide(chunk);
+      } catch (error) {
+        if (error.stale || gone(error)) throw error;
+        console.warn("Filing chats failed:", error);
+        outcome.why = error.status === 409 ? error.detail : "";
+        chunk.forEach(id => outcome.failed.add(id));
+      } finally {
+        chunk.forEach(id => filing.delete(bare(id)));
+      }
+    }
+    return outcome;
+  }
+  // Nobody waits for it: when it cannot be loaded, the next change brings it along.
+  async function guide(ids) {
+    if (await (App.later?.load("plan-project", { quiet: true }) ?? true)) await App.planProject?.follow(ids);
+  }
+  // The chat began a moment ago: it stands in its project from its first row on.
+  async function join(id, projectId) {
+    if (!bare(id) || !known(projectId)) return;
+    const entry = metaOf(id) || { id };
+    put(entry, projectId);
+    sync();
+    const failed = await file([id], projectId).then(outcome => outcome.failed.size > 0, error => !error.stale && !lost(projectId, error));
+    if (!failed) return;
+    put(metaOf(id) || entry, null);
+    sync();
+    popup("This chat couldn’t be moved. Try again.");
+  }
+  function left(id) {
+    if (placed.delete(bare(id))) file([id], null).catch(() => {});
+  }
+
   function cssValue(value) {
     return window.CSS?.escape ? window.CSS.escape(String(value)) : String(value).replace(/["\\]/g, "\\$&");
   }
@@ -158,7 +237,7 @@
       response = await fetch(path, {
         method,
         headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        ...(body ? { body: JSON.stringify(body), keepalive: path === "/projects/plan-chats" } : {}),
       });
       data = await response.json().catch(() => ({}));
     } finally {
@@ -302,6 +381,34 @@
     return node;
   }
 
+  // An open project shows its newest chats, as a folder does (connect-folders.js):
+  // a long one would push everything below it out of sight.
+  const NEWEST = 5;
+  function shownOf(id, chats) {
+    if (whole.has(id) || chats.length <= NEWEST + 1) return chats.length;
+    return Math.max(NEWEST, chats.findIndex(row => row.classList.contains("is-active")) + 1);
+  }
+  function moreFor(id, count) {
+    let node = mores.get(id);
+    if (!node) {
+      node = document.createElement("button");
+      node.type = "button";
+      node.className = "chat-project-empty chat-project-more";
+      node.dataset.projectId = id;
+      mores.set(id, node);
+    }
+    const words = App.t("Show all {count} chats", { count });
+    if (node.textContent !== words) node.textContent = words;
+    return node;
+  }
+  function showWhole(id) {
+    const hidden = chatRows(id).filter(row => row.classList.contains("is-folded"));
+    whole.add(id);
+    sync();
+    softly(hidden);
+    hidden[0]?.querySelector("p[role=button]")?.focus({ preventScroll: true });
+  }
+
   // ---- Motion --------------------------------------------------------------
 
   function quiet() {
@@ -357,6 +464,7 @@
   function fetchChats(id, { quietly = false } = {}) {
     if (loaded.has(id)) return Promise.resolve();
     if (loading.has(id)) return loading.get(id);
+    App.connectChats?.bring();
     const request = call("GET", `/projects/${encodeURIComponent(id)}/bookmarks`).then(data => {
       loaded.add(id);
       App.bookmarkUi?.addListRows?.(data.bookmarks || []);
@@ -374,10 +482,14 @@
   // before the list fades in (firebase.js waits on this), so an open project
   // never fills up under the reader's eyes.
   // `kept`: the projects as this browser saw them last, before anybody can ask.
-  function adopt(list, { kept = false } = {}) {
+  function adopt(list, { kept = false, placed: chats = null } = {}) {
     projects = clean(list);
+    replace(chats || {});
     loaded.clear();
     if (kept) return Promise.resolve();
+    heard = true;
+    App.connectChats?.bring();
+    if (placed.size) guide();
     const wanted = ordered().filter(project => !project.draft && open.has(project.id));
     const first = wanted.slice(0, FIRST_PAINT_PROJECTS).map(project => fetchChats(project.id, { quietly: true }));
     wanted.slice(FIRST_PAINT_PROJECTS).forEach(project => fetchChats(project.id, { quietly: true }));
@@ -392,7 +504,8 @@
   // this page is changing itself comes first.
   let changing = 0;
   let renewed = null;
-  function renew(list) {
+  function renew(list, { placed: chats = null } = {}) {
+    if (chats) { heard = true; replace(chats); }
     renewed = changing ? list : null;
     if (changing) return;
     const before = JSON.stringify(projects);
@@ -403,11 +516,27 @@
     keepScroll(sync);
     syncHero();
   }
+  // Where the server says the chats of the computers stand. One this page is
+  // filing right now stands where it goes.
+  function replace(chats) {
+    placed = new Map([...Object.entries(chats), ...filing].filter(([, project]) => project));
+    (window.bookmarksData || []).forEach(item => { if (bare(item?.id)) item.project_id = placeFor(item.id); });
+  }
+  function placedElsewhere(chat, projectId) {
+    if (filing.has(chat) || (placed.get(chat) || null) === (projectId || null)) return;
+    const entry = (window.bookmarksData || []).find(item => bare(item?.id) === chat);
+    if (entry) put(entry, projectId || null);
+    else if (projectId) placed.set(chat, projectId);
+    else placed.delete(chat);
+    keepScroll(sync);
+    // It may be too old for the list this page has.
+    if (projectId && !entry) App.connectChats?.bring();
+  }
 
   function toggle(id) {
     if (!known(id)) return;
     if (open.has(id)) {
-      const nodes = [...chatRows(id), empties.get(id)].filter(Boolean);
+      const nodes = [...chatRows(id), mores.get(id), empties.get(id)].filter(Boolean);
       fold(nodes, () => {
         open.delete(id);
         saveOpen();
@@ -429,11 +558,19 @@
     return known(entry.project_id) ? entry.project_id : null;
   }
 
-  // Resolves with the ids the server did not move.
+  // A chat of either side by its row's id, also one too old for this page's list.
+  const standsIn = id => placeFor(id) || placeOf(metaOf(id) || {});
+  // Resolves with the ids the server did not move, and why if it said so.
+  function guiding(chatId) {
+    const id = chatId ? standsIn(chatId) : armedId;
+    return id && hasInstructions(id) ? id : null;
+  }
+
   async function sendMove(ids, projectId) {
-    if (ids.length > 1) return (await App.chatSelect.send("move", ids, projectId)).failed;
+    if (ids.length > 1) return App.chatSelect.send("move", ids, projectId);
+    if (bare(ids[0])) return file(ids, projectId);
     await call("PATCH", `/bookmarks/${encodeURIComponent(ids[0])}/project`, { project_id: projectId });
-    return new Set();
+    return { failed: new Set() };
   }
 
   async function move(bookmarkIds, projectId, { keyboard = false, undo = true } = {}) {
@@ -441,16 +578,16 @@
     if (!entries.length || !window.auth?.currentUser) return false;
     const before = new Map(entries.map(entry => [entry.id, placeOf(entry)]));
     const apply = (list, place) => keepScroll(() => {
-      list.forEach(entry => { entry.project_id = place(entry); });
+      list.forEach(entry => put(entry, place(entry)));
       sync();
     });
     apply(entries, () => projectId);
     softly(entries.map(entry => document.querySelector(
       `#bookmarksContainer .bookmark:not(.run-entry, .is-folded)[data-id="${cssValue(entry.id)}"]`)).filter(Boolean));
-    let failed;
+    let failed, why = "";
     const settled = App.bookmarkUi?.changing?.(entries.map(entry => entry.id));
     try {
-      failed = await sendMove(entries.map(entry => entry.id), projectId);
+      ({ failed, why = "" } = await sendMove(entries.map(entry => entry.id), projectId));
     } catch (error) {
       if (error.stale) return false;
       failed = new Set(before.keys());
@@ -464,8 +601,8 @@
     const moved = entries.filter(entry => !failed.has(entry.id));
     if (failed.size) {
       apply(entries.filter(entry => failed.has(entry.id)), entry => before.get(entry.id));
-      popup(entries.length === 1 ? "This chat couldn’t be moved. Try again."
-        : moved.length ? "Some chats couldn’t be moved. Try again." : "These chats couldn’t be moved. Try again.");
+      popup(why || (entries.length === 1 ? "This chat couldn’t be moved. Try again."
+        : moved.length ? "Some chats couldn’t be moved. Try again." : "These chats couldn’t be moved. Try again."));
     }
     if (!moved.length || failed.size || !undo || !App.undoNotice?.show) return moved.length > 0;
     const sources = [...new Set(before.values())];
@@ -859,7 +996,9 @@
   async function send(id, entry) {
     const members = membersOf(id);
     // Its chats stay where Undo left them: under their dates.
+    const chats = [...placed].filter(([, project]) => project === id);
     members.forEach(meta => { meta.project_id = null; });
+    chats.forEach(([chat]) => placed.delete(chat));
     projects = projects.filter(project => project.id !== id);
     pendingDeletes.delete(id);
     open.delete(id);
@@ -873,6 +1012,7 @@
       if (error.stale || gone(error)) return;
       console.warn("Project delete failed:", error);
       projects.push(entry.project);
+      chats.forEach(([chat]) => placed.set(chat, id));
       members.forEach(meta => { meta.project_id = id; });
       sync();
       popup("This project couldn’t be deleted. Try again.");
@@ -902,6 +1042,9 @@
     if (name && name.textContent !== text) name.textContent = text;
   }
 
+  const newestThere = id => membersOf(id).filter(entry => bare(entry.id))
+    .sort((one, other) => String(other.timestamp || "").localeCompare(String(one.timestamp || "")))[0]?.id || null;
+
   function arm(id) {
     if (!known(id)) return;
     armedId = id;
@@ -912,6 +1055,7 @@
       fetchChats(id);
     }
     document.body.classList.add("project-armed");
+    App.connectAccess?.along(newestThere(id));
     syncHero();
     sync();
   }
@@ -920,6 +1064,7 @@
     if (!armedId) return;
     armedId = null;
     document.body.classList.remove("project-armed");
+    App.connectAccess?.along(null);
     syncHero();
     sync();
   }
@@ -952,16 +1097,18 @@
   document.addEventListener("click", event => {
     const container = document.getElementById("bookmarksContainer");
     if (!container?.contains(event.target)) return;
+    const more = event.target.closest(".chat-project-more");
+    if (more) { showWhole(more.dataset.projectId); return; }
     if (event.target.closest(".chat-projects-add")) { event.stopPropagation(); startDraft(); return; }
     const empty = event.target.closest(".chat-project-empty");
     if (empty) { newChatIn(empty.dataset.projectId); return; }
     const node = event.target.closest(".chat-project");
     if (!node || !node.dataset.projectId || node.classList.contains("is-draft") || node.classList.contains("is-renaming")) return;
-    const more = event.target.closest(".bookmark-menu-button");
-    if (more) {
+    const options = event.target.closest(".bookmark-menu-button");
+    if (options) {
       event.stopPropagation();
-      if (openMenu?.button === more) closeMenu();
-      else showMenu(more, { keyboard: event.detail === 0 });
+      if (openMenu?.button === options) closeMenu();
+      else showMenu(options, { keyboard: event.detail === 0 });
       return;
     }
     const toggleButton = node.querySelector(".chat-project-toggle");
@@ -974,6 +1121,11 @@
     closeMenu();
     folded = false;
     projects = [];
+    placed = new Map();
+    filing.clear();
+    heard = false;
+    whole.clear();
+    mores.clear();
     loaded.clear();
     loading.clear();
     pendingDeletes.clear();
@@ -985,7 +1137,8 @@
   }
 
   App.chatProjects = Object.freeze({
-    syncHeading, collapsed: () => folded, adopt, renew, hasChats: id => loaded.has(id), ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
+    syncHeading, collapsed: () => folded, adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
+    placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard, shownOf, moreFor,
     showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, glyph, motion: Object.freeze({ fold, softly }), arm, disarm, settle: settleDeletes, reset, icons: ICONS,
   });
 })();

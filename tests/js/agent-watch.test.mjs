@@ -19,7 +19,7 @@ async function settle() {
 function boot({ watches = [], intervals = ["daily", "weekdays", "weekly", "monthly"], active_count = 0, active_limit = 2, create = null, once = undefined } = {}) {
   const server = { watches, calls: [] };
   const harness = loadScripts(["static/js/watch-fields.js", "static/js/watch-composer.js", "static/js/agent-watch.js"], {
-    body: '<div id="agentAnswer"><div id="agentAnswerBody">The answer.</div></div>',
+    body: '<button id="viewSwitchWatches">Scheduled</button><div id="agentAnswer"><div id="agentAnswerBody">The answer.</div></div>',
     before(window) {
       window.auth = { currentUser: { uid: "watch-user", getIdToken: async () => "token" } };
       window.App = { trackAppEvent: vi.fn(), confirm: vi.fn().mockResolvedValue(true), haptic: vi.fn() };
@@ -44,7 +44,8 @@ function boot({ watches = [], intervals = ["daily", "weekdays", "weekly", "month
           server.watches = server.watches.map(watch => ({ ...watch, status: "active", next_run_at: "2026-11-04T07:00:00+00:00" }));
           return reply(200, { watch: server.watches[0] });
         }
-        if (url.startsWith("/agent/watches?chat_id=")) {
+        if (url.endsWith("/seen")) { server.watches.forEach(watch => { watch.unread = false; }); return reply(200, {}); }
+        if (url === "/agent/watches" || url.startsWith("/agent/watches?chat_id=")) {
           return reply(200, { watches: server.watches, intervals, active_count, active_limit, ...(once ? { once } : {}) });
         }
         return reply(404, {});
@@ -67,6 +68,59 @@ describe("A chat's Watches", () => {
     agent.resetSession();
     await pending;
     expect(agent.activeFor(CHAT)).toBeNull();
+  });
+});
+
+describe("A Watch that went on in a new chat", () => {
+  const NEW = "d".repeat(32);
+  const moved = { id: "w1", chat_id: NEW, bookmark_id: "b-new", turn_id: "t1", task: TASK, status: "active", interval: "hourly",
+    run_time: "08:00", next_run_at: "2026-11-04T07:00:00+00:00", last_run: null, unread: true,
+    earlier_chats: [{ chat_id: CHAT, bookmark_id: "b-old" }] };
+  const lines = document => [...document.querySelectorAll(".agent-watch-way")].filter(line => !line.hidden).map(line => line.textContent);
+
+  it("leads from the end of the full chat to the new one, and from the start of the new one back", async () => {
+    const { window, document, render } = boot({ watches: [moved], active_count: 1 });
+    const answer = document.getElementById("agentAnswer");
+    answer.insertAdjacentHTML("beforebegin", '<div id="threadHistory"></div>');
+    window.openBookmark = vi.fn();
+    render({ proposal: null });
+    await window.App.agentWatch.load(CHAT, { force: true });
+    expect(lines(document)).toEqual(["This chat is full. It goes on in a new one."]);
+    expect(answer.lastElementChild.className).toBe("agent-watch-way");
+    answer.lastElementChild.querySelector("button").click();
+    expect(window.openBookmark).toHaveBeenLastCalledWith("b-new");
+
+    // The new chat, first with earlier messages still to load.
+    let earlier = true;
+    window.App.chatPages = { turns: () => [{ earlier }] };
+    render({ proposal: null, chatId: NEW });
+    await window.App.agentWatch.load(NEW, { force: true });
+    expect(lines(document)).toEqual([]);
+    earlier = false;
+    window.dispatchEvent(new window.CustomEvent("consensio:chat-pages"));
+    expect(lines(document)).toEqual(["Earlier messages are in the previous chat."]);
+    const back = document.getElementById("threadHistory").previousElementSibling;
+    back.querySelector("button").click();
+    expect(window.openBookmark).toHaveBeenLastCalledWith("b-old");
+
+    // Another chat, and a signed-out page, show neither.
+    render({ proposal: null, chatId: "e".repeat(32) });
+    expect(lines(document)).toEqual([]);
+    render({ proposal: null, chatId: NEW });
+    expect(lines(document)).toHaveLength(1);
+    window.App.agentWatch.resetSession();
+    expect(lines(document)).toEqual([]);
+  });
+
+  it("counts what it found as seen in the chat that has it, not in the full one", async () => {
+    const { window, server } = boot({ watches: [moved], active_count: 1 });
+    const seen = () => server.calls.filter(call => call.url.endsWith("/seen")).length;
+    window.App.agentWatch.opened(CHAT);
+    await settle();
+    expect(seen()).toBe(0);
+    window.App.agentWatch.opened(NEW);
+    await settle();
+    expect(seen()).toBe(1);
   });
 });
 
@@ -318,6 +372,26 @@ describe("Agent Watch card", () => {
     await settle();
     expect(full.card().dataset.state).toBe("full");
     expect(full.text(".agent-watch-status")).toBe("All your Watches are in use. End one in its chat first.");
+  });
+
+  it("says at the way to its page that it found something, until that was looked at", async () => {
+    const run = (outcome, at) => ({ outcome, at, summary: "" });
+    const found = { id: "w1", chat_id: CHAT, status: "active", unread: true, looks: [run("finding", "2026-12-01T08:00:00+00:00")], last_run: run("quiet", "2026-12-02T08:00:00+00:00") };
+    const { window, server } = boot({ watches: [found] });
+    const { agentWatch } = window.App;
+    const entry = window.document.getElementById("viewSwitchWatches");
+    const shows = async () => { await agentWatch.refreshQuota(); return [window.document.documentElement.classList.contains("has-watch-news"), entry.getAttribute("aria-description")]; };
+    expect(await shows()).toEqual([true, "A Watch found something"]);
+    agentWatch.news(server.watches, { looked: true });
+    expect(await shows()).toEqual([false, null]);
+    // A quiet run after it is no news, a newer finding is.
+    found.last_run = run("quiet", "2026-12-03T08:00:00+00:00");
+    expect(await shows()).toEqual([false, null]);
+    found.last_run = run("finding", "2026-12-04T08:00:00+00:00");
+    expect((await shows())[0]).toBe(true);
+    agentWatch.opened(CHAT);
+    await settle();
+    expect((await shows())[0]).toBe(false);
   });
 
   it("keeps the reason of a refused start", async () => {

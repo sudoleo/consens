@@ -3,6 +3,10 @@
  * notifications on their devices (docs/connect.md, "Mitteilungen"): the
  * chat's id and one word, nothing of what the chat says. consens hands it on
  * and keeps nothing. Only where the server asked for it (`news` in `welcome`).
+ *
+ * With what runs at set times goes `task` (planned.mjs `channels`): whether the
+ * person wants a mail or a Telegram message as well, for a server that sends
+ * them (`planned_news`).
  */
 import { waits } from "./tasks.mjs";
 
@@ -10,22 +14,27 @@ import { waits } from "./tasks.mjs";
 export const SHORT = 10_000;
 /** So long something waits for a line that is down just now, as after a restart of consens. */
 const KEEP = 10 * 60_000;
+/** What is told of a task at set times without a chat (planned.mjs): it was turned off, or its one time passed. */
+const OF_TASKS = ["off", "missed"];
 
 export class News {
   constructor({ store, running, send = () => false, short = SHORT }) {
     Object.assign(this, { store, running, send, short });
     /** null: the server has not said it yet, so what happened while the computer was off waits for the line. */
     this.able = null;
+    /** The same of what goes beside: `task`. */
+    this.planned = null;
+    this.telling = () => null;
     this.told = new WeakMap();
     this.waiting = new Map();
   }
 
   /** The server at the other end said whether it wants to hear. What still holds from before goes out now. */
-  linked(able) {
-    this.able = able;
-    const kept = [...this.waiting];
+  linked(able, planned = false) {
+    Object.assign(this, { able, planned });
+    const kept = [...this.waiting.values()];
     this.waiting.clear();
-    if (able) for (const [chat, { kind, at }] of kept) if (Date.now() - at < KEEP && this.holds(chat, kind)) this.tell(chat, kind);
+    for (const { chat, kind, task, at } of kept) if (Date.now() - at < KEEP && (OF_TASKS.includes(kind) || this.holds(chat, kind))) this.tell(chat, kind, task);
   }
 
   holds(id, kind) {
@@ -44,20 +53,25 @@ export class News {
     }
     if (this.told.get(run) === id) return;
     this.told.set(run, id);
-    this.tell(chat, "waiting");
+    this.tell(chat, "waiting", this.telling(run.parent?.run || run));
   }
 
   /** `unseen` is what the chat has to tell (runs.mjs close): nothing after a Stop and nothing in a helper's chat. */
   ended(run) {
+    // It goes on by itself, and is told of once that has ended.
+    if (run.resumes) return;
     const unseen = this.store.get(run.chat)?.unseen;
     // Nobody was waiting for one that began by itself, however quick it was.
-    if (unseen?.request === run.request && (run.planned || run.later || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, unseen.state);
+    if (unseen?.request === run.request && (run.planned || run.later?.round || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, unseen.state, this.telling(run));
   }
 
-  tell(id, kind) {
+  tell(id, kind, task = null) {
     const chat = this.store.get(id);
-    if (this.able === false || !chat || chat.temporary || chat.parent) return;
-    if (this.able && this.send({ t: "news", chat: id, kind })) this.waiting.delete(id);
-    else this.waiting.set(id, { kind, at: Date.now() });
+    const own = OF_TASKS.includes(kind);
+    if (own ? this.planned === false : !chat || (this.able === false && !(task && this.planned))) return;
+    if (chat?.temporary || chat?.parent) return;
+    const key = own ? kind : id;
+    if (this.able !== null && this.send({ t: "news", chat: id, kind, ...(task && this.planned ? { task } : {}) })) this.waiting.delete(key);
+    else this.waiting.set(key, { chat: id, kind, task, at: Date.now() });
   }
 }

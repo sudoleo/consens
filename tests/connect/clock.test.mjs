@@ -184,3 +184,19 @@ test("the time zone is one a date can be told in, and a chosen one stays", () =>
   if (before === undefined) delete process.env.TZ;
   else process.env.TZ = before;
 });
+
+test("what is dropped stays quiet and says whether that is written down, which it makes up for", (t) => {
+  const { file, time, heard, open, go } = fixture(t);
+  const clock = open();
+  clock.set({ id: "a", kind: "task", at: time.now + HOUR });
+  const { save } = clock;
+  clock.save = () => { throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };
+  assert.deepEqual([clock.drop("a"), clock.drop("a"), clock.get("a")], [false, false, null]);
+  const left = () => JSON.parse(fs.readFileSync(file, "utf8")).alarms.length;
+  go(clock, HOUR);
+  assert.deepEqual([heard, left()], [[], 1]);
+  clock.save = save;
+  go(clock, 30_000);
+  assert.deepEqual([heard, left()], [[], 0]);
+  assert.equal(clock.drop("a"), true);
+});

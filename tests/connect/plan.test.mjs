@@ -76,6 +76,22 @@ test("a plan of Codex looks the same", () => {
     { content: "Read the code", status: "completed" }, { content: "Fix it", status: "in_progress" }, { content: "Test", status: "pending" }]]);
 });
 
+test("a list with nothing left on it takes the one before away, and one that never was is no entry", () => {
+  const shown = page();
+  const { adds, marks } = claude(shown);
+  adds("Step 1");
+  marks("1", "deleted");
+  assert.deepEqual(shown.plans().map(({ items }) => items.length), [1, 0]);
+  const other = page();
+  const run = new ChatGPTTurn({ workspace: "/chat", emit: other.emit, finish() {}, thread: "t", model: "m" });
+  const says = (...steps) => run.notification("turn/plan/updated", { threadId: "t", turnId: "1", plan: steps.map((step) => ({ step, status: "pending" })) });
+  says();
+  assert.equal(other.plans().length, 0);
+  says("Test");
+  says();
+  assert.deepEqual(other.plans().map(({ items }) => items.length), [1, 0]);
+});
+
 test("whatever stands in a plan, the page gets a short list of words", () => {
   for (const nothing of [undefined, null, "x", {}, [], [null, {}, { step: " " }]]) assert.deepEqual(codexPlan(nothing), []);
   const items = planOf(Array.from({ length: 20 }, (_, n) => ({ content: `${n}\n${"x".repeat(198 - String(n).length)}😀`, status: "odd" })));

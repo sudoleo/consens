@@ -37,7 +37,7 @@
     const pick = App.agentChat?.pick?.();
     const device = pick?.device_id && App.connect?.entry?.(pick)?.device;
     if (!device?.files || !device.online || !App.agentChat.looksAgent?.()) return null;
-    const own = App.connect.chat(App.agentChat.openChat?.() || "");
+    const own = App.connect.chat(App.agentChat.nextChat?.() || "");
     if (own && own.device !== device.id) return null;
     // Before the first message only the chosen folder has anything to find,
     // and the computer shows it to nobody but an approved browser.

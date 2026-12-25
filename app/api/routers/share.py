@@ -750,6 +750,7 @@ def share_page(request: Request, slug_id: str):
         # A shared Agent answer cites like the Agent in the app: words, then
         # the source's pill (Watch pages keep their own links, site_links).
         source_pills=payload["answer_mode"] == snapshots.AGENT_ANSWER_MODE and not watch_page,
+        allowed_link=snapshots.public_link if payload["from_plan"] else snapshots.reachable_link,
     )
 
     # Differences: strukturierte Karten, sonst Freitext-Fallback (markdown-
@@ -773,7 +774,7 @@ def share_page(request: Request, slug_id: str):
             fallback_text = _BEST_MODEL_RE.sub("", fallback_text).strip()
         if not has_structured_differences:
             differences_fallback_html = render_public_markdown(
-                fallback_text, payload["sources"]
+                fallback_text, payload["sources"], allowed_link=snapshots.reachable_link,
             )
     model_count = (
         len(differences_data.get("models_compared") or [])
@@ -934,6 +935,9 @@ def share_page(request: Request, slug_id: str):
     }
     if og_is_card:
         jsonld["image"] = og_image_url
+    if payload["from_plan"]:
+        # consens.io did not write it and does not claim it.
+        del jsonld["author"]
     # "</" escapen, damit Snapshot-Inhalte das <script>-Element nie schließen können.
     jsonld_html = seo_entity.dumps(seo_entity.page_graph(jsonld))
 
@@ -944,6 +948,7 @@ def share_page(request: Request, slug_id: str):
         "question": payload["question"],
         "consensus_html": consensus_html,
         "made_images": payload.get("made_images", 0),
+        "from_plan": payload["from_plan"],
         # The language question and answer are in, for their containers.
         "content_lang": i18n.content_language(f'{payload["question"]}\n{payload["consensus_md"]}'),
         # Old judge texts say "Model C"; the page names the families.

@@ -21,7 +21,7 @@ const { WebSocketServer } = createRequire(import.meta.url)("ws");
 
 export const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-export async function until(check, limit = 5000) {
+export async function until(check, limit = 15000) {
   const end = Date.now() + limit;
   for (;;) {
     const value = await check();
@@ -396,7 +396,8 @@ export async function computer(t, { server, home = tempDir(t), pace = 5, times =
   t.after(() => app.stop());
   if (start) {
     await app.start();
-    await until(() => app.link.up);
+    // Many of these start at once, and beside other test runs the computer can stand still for seconds.
+    await until(() => app.link.up, 30_000);
   }
   return { app, server: line, drivers, paths, home };
 }

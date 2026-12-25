@@ -188,11 +188,30 @@ describe("App.runRegistry", () => {
     });
     expect(registry.getSelectedConversationIdentity()).toEqual({
       temporary: false, chatId: "c1", bookmarkId: "b1", turnId: "t1", continuationUnavailable: true, executionMode: "agent", googleData: true,
+      said: true, origin: "",
     });
     registry.selectConversationBasis({ chatId: "c2" });
     expect(registry.getSelectedConversationIdentity()).toMatchObject({
       chatId: "c2", continuationUnavailable: false, executionMode: "consensus", googleData: false,
     });
+    dom.window.close();
+  });
+
+  // A conversation that goes on with a model of the other side (chat-handoff.js).
+  it("moves a run to the chat its conversation goes on in, and frees the one it came from", () => {
+    const { registry, dom } = bootRegistry();
+    const basis = { chatId: "old", bookmarkId: "b_old", title: "Eggs", currentTurn: { turn_id: "t1", consensus: "Seven minutes" } };
+    const next = value => registry.create({ ...spec("Next", { config: { planDevice: "d" } }), basis: value, followup: true, historyTurns: [basis.currentTurn] });
+    const run = next(basis), there = { ...basis, chatId: "new", bookmarkId: "b_new" };
+    expect(() => next(basis)).toThrow(/already running/);
+    registry.move(run.runId, there);
+    expect(run).toMatchObject({ metadata: { chatId: "new" }, bookmark: { id: "b_new" }, basis: { chatId: "new" } });
+    expect(() => next(there)).toThrow(/already running/);
+    // Nothing went along: it is the first message of a chat that is still to be made.
+    const second = next(basis);
+    registry.move(second.runId, { ...basis, chatId: "", bookmarkId: "b_first" });
+    expect(second).toMatchObject({ basis: null, historyTurns: [], bookmark: { id: "b_first" } });
+    expect(next(basis).basis.chatId).toBe("old");
     dom.window.close();
   });
 
@@ -362,6 +381,22 @@ describe("App.runRegistry", () => {
     const next = registry.create(spec("Next", { bookmarkId }));
     registry.setStatus(next.runId, "succeeded");
     expect(registry.findByBookmarkId(bookmarkId)).toBe(next);
+    dom.window.close();
+  });
+
+  // The server saves such a chat only once it has closed the turn.
+  it("shows a chat's stopped first message by its run, which knows all of the chat", () => {
+    const { registry, dom } = bootRegistry();
+    const bookmarkId = "bookmark-first";
+    const first = registry.create(spec("First", { bookmarkId }));
+    first.metadata.requestSent = true;
+    registry.setStatus(first.runId, "canceled");
+    expect(registry.findByBookmarkId(bookmarkId)).toBe(first);
+
+    const resumed = registry.create(spec("Resumed", { bookmarkId: "bookmark-resumed" }));
+    Object.assign(resumed.metadata, { requestSent: true, historyMissing: true });
+    registry.setStatus(resumed.runId, "canceled");
+    expect(registry.findByBookmarkId("bookmark-resumed")).toBe(null);
     dom.window.close();
   });
 

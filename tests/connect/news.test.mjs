@@ -138,3 +138,26 @@ test("old news is not told later, and a question that was answered is none", () 
   assert.deepEqual(said, []);
   assert.equal(box.waiting.size, 0);
 });
+
+test("what happens before the server has said what it wants waits, each kind for its own word", () => {
+  const task = { run: "f".repeat(32), mail: true, telegram: false };
+  for (const [able, planned, expected] of [
+    [true, true, [["a", "done"], ["b", "done", task], ["", "missed", task]]],
+    [false, true, [["b", "done", task], ["", "missed", task]]],
+    [true, false, [["a", "done"], ["b", "done"]]],
+    [false, false, []],
+  ]) {
+    const said = [];
+    const chats = new Map(["a", "b", "c"].map((id) => [id, { unseen: { state: "done" } }]));
+    const box = new News({ store: chats, running: new Map(), send: (message) => said.push(message) > 0 });
+    box.tell("a", "done");
+    box.tell("b", "done", task);
+    box.tell("", "missed", task);
+    assert.deepEqual(said, []);
+    box.linked(able, planned);
+    assert.deepEqual(said.map(({ chat, kind, task: of }) => [chat, kind, ...(of ? [of] : [])]), expected);
+    said.length = 0;
+    box.tell("c", "over");
+    assert.deepEqual(said, able ? [{ t: "news", chat: "c", kind: "over" }] : []);
+  }
+});

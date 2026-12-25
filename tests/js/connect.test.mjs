@@ -264,6 +264,14 @@ describe('the pick', () => {
     expect(connect.sendBlocker({ model_id: 'plan:claude:m1', device_id: DEVICE })).toMatchObject({ field: 'MacBook Pro isn’t reachable.', action: 'choose-model' });
   });
 
+  it('leaves the field its own words where the user can settle it, and says so below with the way', async () => {
+    const pick = { model_id: 'plan:claude:m1', device_id: DEVICE };
+    const old = (await boot([computer({ update_required: true })])).connect.sendBlocker(pick);
+    expect(old).toEqual({ message: 'The consens app on MacBook Pro is out of date.', action: 'connect-update', label: 'Show how' });
+    const out = (await boot([computer({ providers: { claude: { state: 'signed_out', models: [] } } })])).connect.sendBlocker(pick);
+    expect(out).toEqual({ message: 'Claude is signed out on MacBook Pro.', action: 'connect:claude', label: 'Show how' });
+  });
+
   it('starts the retry when switching into an offline chat, without deferring it on every render', async () => {
     const { w, connect } = await boot([offline()]);
     const timer = vi.spyOn(w, 'setTimeout');
@@ -399,6 +407,12 @@ describe('the card of a message that stopped', () => {
     expect(card(connect, 'provider_error').actions[0][0]).toBe('retry');
   });
 
+  it('says that nothing was sent where somebody else may be signed in, and leaves the next step to the person', async () => {
+    const { connect } = await boot();
+    expect(card(connect, 'account_changed')).toMatchObject({ title: 'Claude may be logged in with another account now', body: expect.stringMatching(/nothing was sent/) });
+    expect(card(connect, 'account_changed', { resumable: true }).actions.map(item => item[0])).toEqual(['continue', 'choose-model']);
+  });
+
   it('never offers to retry a plan that may not be used', async () => {
     const { connect } = await boot();
     expect(card(connect, 'not_eligible').actions.map(item => item[0])).toEqual(['choose-model']);
@@ -407,6 +421,12 @@ describe('the card of a message that stopped', () => {
   it.each([['macos', 'your Mac'], ['windows', 'your PC'], ['linux', 'your computer']])('names a full disk on %s', async (platform, words) => {
     const { connect } = await boot([computer({ platform })]);
     expect(card(connect, 'disk_full').title).toBe(`There is no storage space left on ${words}`);
+  });
+
+  it('says of a planned run that did not begin why, with nothing to press', async () => {
+    const { connect } = await boot([computer()]);
+    expect(card(connect, 'task_changed')).toMatchObject({ title: 'The task was changed before this run could begin', actions: [] });
+    expect(card(connect, 'too_late')).toMatchObject({ title: 'This run couldn’t begin in time', actions: [] });
   });
 
   it('has words of its own for a helper that ran at consens, and nothing to press', async () => {
@@ -484,6 +504,15 @@ describe('the chats this browser remembers', () => {
     expect(JSON.stringify(saved(w))).not.toContain('Secret');
   });
 
+  it('take what the page Scheduled says of them along when they are deleted', async () => {
+    const { w } = await withChats(1);
+    await vi.waitFor(() => expect(saved(w)?.chats).toHaveLength(1));
+    w.App.planSchedules = { forget: vi.fn() };
+    w.App.connectChats.forget(id(0));
+    expect(w.bookmarksData).toEqual([]);
+    expect(w.App.planSchedules.forget).toHaveBeenCalledWith(DEVICE, '0'.repeat(32));
+  });
+
   it('are gone after signing out', async () => {
     const { w, connect } = await withChats(2);
     await vi.waitFor(() => expect(saved(w)).not.toBe(null));
@@ -500,6 +529,35 @@ describe('the chats this browser remembers', () => {
     await connect.load({ force: true });
     await vi.waitFor(() => expect(saved(w)).toBe(null));
     expect(w.bookmarksData).toEqual([]);
+  });
+
+  it('where they are missing because the computer is away, one line says so', async () => {
+    const away = [computer({ online: false })];
+    const { w, connect } = await boot(away, { chats: true });
+    const note = (waiting = false) => w.App.connectChats.awayNote(waiting)?.textContent;
+    const name = connect.devices()[0].name;
+    expect(note()).toBe(`Chats on ${name} appear once the computer is reachable.`);
+    expect(note(true)).toBeUndefined();
+    // Remembered ones stand there greyed and say it themselves.
+    w.bookmarksData = [{ id: id(1), title: 'One' }];
+    expect(note()).toBeUndefined();
+  });
+
+  it('a computer that said it has none has none missing, also after a reload', async () => {
+    const devices = [computer()];
+    const { w, connect } = await withChats(0, {});
+    await vi.waitFor(() => expect(saved(w)).toEqual({ uid: 'u1', chats: [], seen: [DEVICE] }));
+    w.fetch.mockImplementation(async () => new Response(JSON.stringify({ enabled: true, devices: devices.map(device => ({ ...device, online: false })) })));
+    await connect.load({ force: true });
+    expect(connect.devices()[0].online).toBe(false);
+    expect(w.App.connectChats.awayNote(false)).toBe(null);
+    expect(saved(w).seen).toEqual([DEVICE]);
+  });
+
+  it('several computers this browser has not heard from are one line', async () => {
+    const other = 'e'.repeat(16);
+    const { w } = await boot([computer({ online: false }), computer({ id: other, name: 'Old PC', online: false })], { chats: true });
+    expect(w.App.connectChats.awayNote(false).textContent).toBe('Chats on 2 of your computers appear once they’re reachable.');
   });
 
   it('of another account are never shown', async () => {

@@ -13,17 +13,20 @@ let ctx;
 beforeEach(() => { vi.useFakeTimers({ now: NOON, toFake: ["Date"] }); });
 afterEach(() => { ctx.dom.window.close(); vi.useRealTimers(); });
 
-function boot({ device = {}, temporary = false } = {}) {
-  const state = { task: null, ask: vi.fn(async () => ({})), request: vi.fn(async () => ({})), listener: null, load: vi.fn(), changed: vi.fn(), drawn: vi.fn() };
+const TURN = "b".repeat(32);
+function boot({ device = {}, temporary = false, goesOn = null, kept = null } = {}) {
+  const state = { task: null, goesOn, refresh: vi.fn(async () => true), ask: vi.fn(async () => ({})), request: vi.fn(async () => ({})), listener: null, load: vi.fn(), changed: vi.fn(), drawn: vi.fn() };
   ctx = loadScripts(["static/js/plan-later.js"], {
     before(win) {
       win.Date = Date;
+      if (kept) win.localStorage.setItem("consensio.planLeft.v1", kept);
       win.App = {
         t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
-        showPopup: vi.fn(), runRegistry: { renderVisible: state.drawn },
+        toast: vi.fn(), showPopup: vi.fn(), runRegistry: { renderVisible: state.drawn },
         format: { time: (at) => new Date(at).toTimeString().slice(0, 5), weekday: () => "Monday", date: () => "Jan 9" },
-        connect: { PROVIDERS: { claude: { name: "Claude" }, chatgpt: { name: "ChatGPT" } }, chat: () => ({ device: "mac", chat: "1" }), devices: () => [{ id: "mac", online: true, later: true, ...device }],
+        connect: { user: () => "u1", subscribe: (listener) => { state.changedListener = listener; }, PROVIDERS: { claude: { name: "Claude" }, chatgpt: { name: "ChatGPT" } }, chat: () => ({ device: "mac", chat: "1" }), devices: () => [{ id: "mac", online: true, later: true, ...device }],
           isTemporary: () => temporary, chatComputer: () => "MacBook", deviceName: () => "MacBook", author: () => "claude", signs: () => true, ask: state.ask, request: state.request, load: state.load, changed: state.changed },
+        connectAccess: { of: () => ({ goesOn: state.goesOn, key: { state: "allowed" } }), refresh: state.refresh, unproven: (_, code) => (code === "device_unknown" ? "Allow this device first." : "") },
         connectTasks: { get: () => state.task, all: () => (state.task ? [state.task] : []), canResume: () => false, subscribe: (listener) => { state.listener = listener; } },
       };
     },
@@ -58,6 +61,7 @@ describe("App.planLater", () => {
     state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
     expect(card()).toMatchObject({ title: "Continues at 14:00", body: "Your Claude plan is free again then. The chat continues once, if MacBook is on and connected." });
     expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
+    expect(card().past).toEqual({ title: CARD.title, body: CARD.body });
     expect(later.line(state.task)).toBe("Continues at 14:00");
     expect(later.button(state.task).label).toBe("Take back");
     await later.button(state.task).run(CHAT);
@@ -68,6 +72,65 @@ describe("App.planLater", () => {
     state.listener({});
     expect(state.changed).toHaveBeenCalledOnce();
     expect(state.drawn).toHaveBeenCalledOnce();
+  });
+
+  it("does not go on by itself once the conversation went on elsewhere, and says so where that cannot be told there", async () => {
+    const { state, App, later, request } = boot();
+    App.toast = vi.fn();
+    await later.leave(CHAT);
+    expect(request).not.toHaveBeenCalled();
+    await later.leave(CHAT, { status: "completed", id: TURN });
+    expect(request).not.toHaveBeenCalled();
+    // Ordered ahead: the page may not have heard of it yet.
+    await later.leave(CHAT, { status: "failed", id: TURN, agent_failure: { code: "limit_reached" } });
+    expect(request).toHaveBeenLastCalledWith("DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}`);
+    state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
+    await later.leave(CHAT);
+    expect(request).toHaveBeenLastCalledWith("DELETE", "/connect/d/mac/agent/chats/1/later");
+    expect(App.toast).not.toHaveBeenCalled();
+    request.mockRejectedValueOnce(new Error("offline"));
+    await later.leave(CHAT);
+    expect(App.toast.mock.calls[0][0]).toMatchObject({ message: "The earlier chat still continues on MacBook at 14:00.", action: { label: "Open that chat" } });
+  });
+
+  it("takes it back as soon as a computer that was away is there, also after a reload", async () => {
+    const stopped = { status: "failed", id: TURN, agent_failure: { code: "limit_reached", resets_at: iso(2) } };
+    const away = boot({ device: { online: false } });
+    away.App.toast = vi.fn();
+    away.request.mockRejectedValue(Object.assign(new Error("offline"), { status: 503 }));
+    await away.later.leave(CHAT, stopped);
+    expect(away.App.toast, "nobody knows whether it goes on").not.toHaveBeenCalled();
+    away.state.goesOn = true;
+    await away.later.leave(CHAT, stopped);
+    expect(away.App.toast.mock.calls[0][0].message).toBe("The earlier chat still continues on MacBook at 14:00.");
+    vi.setSystemTime(NOON + 3 * HOUR);
+    await away.later.leave(CHAT, stopped);
+    expect(away.App.toast.mock.calls[1][0].message).toBe("The earlier chat still continues once MacBook is on.");
+    const kept = ctx.window.localStorage.getItem("consensio.planLeft.v1");
+    expect(JSON.parse(kept)).toMatchObject({ uid: "u1", chats: { [CHAT]: { turn: TURN } } });
+    ctx.dom.window.close();
+
+    const back = boot({ kept });
+    await vi.waitFor(() => expect(ctx.window.localStorage.getItem("consensio.planLeft.v1")).toContain('"chats":{}'));
+    expect(back.request.mock.calls).toEqual([["DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}`]]);
+    // Somebody else on this browser takes back nothing.
+    ctx.dom.window.close();
+    const other = boot({ kept: kept.replace("u1", "u2") });
+    other.state.changedListener();
+    expect(other.request).not.toHaveBeenCalled();
+  });
+
+  it("says nothing of going on where the computer only had no room to write it down, and tells it again", async () => {
+    const { App, later, request, state } = boot();
+    App.toast = vi.fn();
+    state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
+    request.mockRejectedValueOnce(Object.assign(new Error("full"), { status: 500, code: "disk_full" }));
+    await later.leave(CHAT, { status: "failed", id: TURN, agent_failure: { code: "limit_reached" } });
+    expect(App.toast).not.toHaveBeenCalled();
+    request.mockClear();
+    state.changedListener();
+    await vi.waitFor(() => expect(ctx.window.localStorage.getItem("consensio.planLeft.v1")).toContain('"chats":{}'));
+    expect(request.mock.calls).toEqual([["DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}`]]);
   });
 
   it("reads the chat on the page anew once it went on or did not, and no other", () => {
@@ -86,12 +149,79 @@ describe("App.planLater", () => {
     expect(now({ state: "running" })).toBe(2);
   });
 
+  it("lets it be ordered ahead once somebody has clicked, where the computer can", async () => {
+    const { card, state, later, ask, refresh, App } = boot({ device: { ahead: true }, goesOn: false });
+    expect(names(card()), "not before the first click").not.toContain("Always continue by itself");
+    state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
+    expect(names(card())).toEqual(["Don’t continue", "Always continue by itself", "Manage usage"]);
+    // By itself only what is free again within a day goes on (later.mjs near).
+    state.task = { ...state.task, later: NOON + 24 * HOUR };
+    expect(names(card())).toContain("Always continue by itself");
+    state.task = { ...state.task, later: NOON + 24 * HOUR + 60000 };
+    expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
+    state.task = { ...state.task, later: NOON + 2 * HOUR };
+    refresh.mockImplementation(async () => { state.goesOn = true; });
+    App.lang = "de";
+    await later.always("mac", true);
+    expect(ask).toHaveBeenCalledWith("mac", "POST", "/later", { auto: true, lang: "de" }, { sign: true });
+    expect(App.toast.mock.calls[0][0].message).toMatch(/MacBook now continue by themselves after a limit/);
+    expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
+    for (const [device, goesOn] of [[{ ahead: false }, false], [{ ahead: true }, null]]) {
+      ctx.dom.window.close();
+      const other = boot({ device, goesOn });
+      other.state.task = state.task;
+      expect(names(other.card())).toEqual(["Don’t continue", "Manage usage"]);
+    }
+  });
+
+  it("says of one nobody clicked that it was set for the computer, and why it ended", () => {
+    const { card, state, later } = boot({ device: { ahead: true }, goesOn: true });
+    state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "", auto: true };
+    expect(card()).toMatchObject({ title: "Continues at 14:00", body: "Your Claude plan is free again then. The chat continues by itself, as you set it for MacBook, if that is on and connected." });
+    expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
+    state.task = null;
+    expect(card({ lapsed: "often" }).body).toMatch(/^It continued by itself several times/);
+    expect(names(card({ lapsed: "idle" }))[0]).toBe("Continue at 14:00");
+    expect(later.line({ state: "failed", lapsed: "idle" })).toMatch(/before anything was done/);
+  });
+
+  it("has a row in Settings that turns it on and off", async () => {
+    const { state, later, ask, App } = boot({ device: { ahead: true }, goesOn: false });
+    const { document } = ctx.window;
+    const rerender = vi.fn();
+    const node = (tag, className, words = "") => Object.assign(document.createElement(tag), { className, textContent: words });
+    const row = () => later.row({ id: "mac" }, { node, rerender, openRow: (_, name, label, value, draw) => ({ label, value, lines: draw() }),
+      action: (_, key, label, run) => { const press = node("button", key, label); press.addEventListener("click", run); return press; } });
+    const press = () => row().lines[1].querySelector("button");
+    expect([row().label, row().value, press().textContent]).toEqual(["Continue after a limit", "Only on a click", "Turn on"]);
+    ask.mockRejectedValueOnce(Object.assign(new Error("no"), { code: "device_unknown" }));
+    press().click();
+    await vi.waitFor(() => expect(App.toast).toHaveBeenCalledWith({ message: "Allow this device first.", tone: "error" }));
+    await vi.waitFor(() => expect(rerender).toHaveBeenCalledOnce());
+    state.goesOn = true;
+    expect([row().value, press().textContent]).toEqual(["By itself", "Turn off"]);
+    press().click();
+    // Less needs nobody's signature.
+    await vi.waitFor(() => expect(ask).toHaveBeenLastCalledWith("mac", "POST", "/later", { auto: false, lang: "en" }, { sign: false }));
+    state.goesOn = null;
+    expect(row()).toBeNull();
+  });
+
+  it("offers nothing for what runs at set times: it has its next one", () => {
+    const { card, later } = boot();
+    expect(card({ planned: true })).toBeNull();
+    const task = { id: CHAT, state: "failed", turn: "t1", code: "limit_reached", plan: "claude", resets_at: iso(2) };
+    expect(later.button(task)).not.toBeNull();
+    expect(later.button({ ...task, planned: true })).toBeNull();
+  });
+
   it("says why it did not, and offers it anew", () => {
     const { card, later } = boot();
     expect(card({ lapsed: "late" })).toMatchObject({ body: "It was due to continue, but MacBook was off or not connected. Used up." });
     expect(card({ lapsed: "account", resets_at: iso(-1) }).actions).toEqual(CARD.actions);
     expect(card({ lapsed: "made up", resets_at: iso(-1) })).toBeNull();
     expect(later.line({ state: "failed", lapsed: "access", device: "mac" })).toBe("It didn’t continue, because this chat’s access on MacBook has changed.");
+    expect(later.line({ state: "failed", lapsed: "folder", device: "mac" })).toBe("It didn’t continue, because this chat’s folder on MacBook was moved, deleted or replaced.");
     expect(later.line({ state: "failed", lapsed: "" })).toBe("");
   });
 

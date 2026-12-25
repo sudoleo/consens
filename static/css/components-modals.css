@@ -350,8 +350,30 @@
   line-height: var(--line-height-ui);
 }
 
-.settings-search-empty[hidden] {
+.settings-search-empty[hidden],
+.settings-search-help[hidden] {
   display: none;
+}
+
+/* Help is no setting: it stands above those that were found, as a quiet way on. */
+.settings-search-help {
+  align-self: flex-start;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--font-size-ui);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.settings-search-help:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
 }
 
 /* Gefundene Woerter: getoent, ohne Knoten (CSS Custom Highlight API). */
@@ -1306,6 +1328,13 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
   line-height: var(--line-height-ui);
 }
 
+/* A project's instructions can fill it (plan-project.js); the answer stays in sight. */
+#appConfirmBody {
+  max-height: min(46dvh, 380px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
 .confirm-modal-actions {
   display: flex;
   gap: 10px;
@@ -2129,6 +2158,23 @@ dialog#chatArchiveDialog[open] { display: flex; }
 .share-preview {
   display: none;
 }
+
+/* An answer from the user's own computer before it goes out (plan-share.js):
+   the page as it will be, on the page's own ground, scrolling by itself so
+   the buttons stay in sight. */
+.plan-share-page {
+  max-height: min(46dvh, 420px, max(110px, 100dvh - 456px)); margin: 0 0 12px; padding: 14px 16px; overflow-y: auto; overscroll-behavior: contain;
+  border-radius: var(--radius-md); background: var(--bg-color); font-size: var(--font-size-sm); line-height: var(--line-height-body);
+  scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--sidebar-text-muted) 34%, transparent) transparent;
+}
+.plan-share-page > .plan-share-question { margin-bottom: 10px; font-weight: var(--font-weight-semibold); white-space: pre-wrap; overflow-wrap: anywhere; }
+.plan-share-answer { overflow-wrap: anywhere; }
+.plan-share-answer > :last-child { margin-bottom: 0; }
+.plan-share-answer :is(.md-table-tools, .code-copy) { display: none; }
+.plan-share-gap { padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 13%, transparent); color: inherit; }
+.plan-share-page > .plan-share-sources-title { margin: 14px 0 4px; color: var(--sidebar-text-muted); }
+.plan-share-sources { margin: 0; padding-left: 20px; }
+.share-modal-content .plan-share-notes { margin-bottom: 0; color: var(--sidebar-text-muted); font-size: var(--font-size-sm); }
 
 /* ==========================================================================
    Settings on a phone: a stack of pages (settings-phone.js). The overview

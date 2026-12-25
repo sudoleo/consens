@@ -796,6 +796,38 @@ def build_agent_watch_message(*, recipient: str, outcome: str, task: str, goal: 
     return _base_message(recipient, subject, plain, html_body, unsubscribe_url=unsubscribe_url)
 
 
+# What a task on the user's own computer has to tell (planned_news.py): the
+# server knows no more of it than this, and says where the rest is.
+PLANNED = {
+    "done": (_N("Your planned task has run"),
+             _N("The result stays on {computer}. You can read it in the chat while the computer is on.")),
+    "failed": (_N("Your planned task did not finish"),
+               _N("The chat says why. You can open it while {computer} is on.")),
+    "waiting": (_N("Your planned task needs you"),
+                _N("It asks you something in the chat on {computer}. After 40 minutes without an answer it goes on without your yes.")),
+    "off": (_N("A planned task was switched off"),
+            _N("It can no longer run on {computer} the way you planned it. Under Scheduled you can see why and resume it.")),
+    "missed": (_N("Your planned task did not run"),
+               _N("It was planned once on {computer} and could not start at its time. Under Scheduled you can run it now.")),
+}
+
+
+@_localized
+def build_planned_message(*, recipient: str, said: str, computer: str, url: str, scheduled_url: str) -> EmailMessage:
+    heading, about = PLANNED.get(said, PLANNED["done"])
+    heading, about = _t(heading), _t(about, computer=_normalized(computer)[:80])
+    in_chat = url != scheduled_url
+    plain = "\n\n".join((
+        about, _t("Open the chat in consens.io: {url}", url=url) if in_chat else _t("Open Scheduled: {url}", url=url),
+        _t("You choose under Scheduled whether this task emails you: {url}", url=scheduled_url))) + "\n"
+    body = (f'<p class="cx-soft" style="margin:16px 0 0;color:{INK_SOFT}">{html.escape(about, quote=False)}</p>'
+            + _button_html(url, _t("Open the chat in consens.io") if in_chat else _t("Open Scheduled")))
+    html_body = _shell_html(
+        eyebrow=_t("Planned"), heading=heading, preheader=about, body=body, width=640,
+        footer=_h("You choose under {link} whether this task emails you.", link=_link_html(scheduled_url, _t("Scheduled"), muted=True)))
+    return _base_message(recipient, heading, plain, html_body)
+
+
 @_localized
 def build_follow_confirm_message(*, recipient: str, question: str,
                                  confirm_url: str, share_url: str) -> EmailMessage:

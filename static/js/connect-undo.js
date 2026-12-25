@@ -75,7 +75,8 @@
 
   // `turn.changes.files` is the page's own copy: what the computer says about
   // each file is written there, so the chat drawn again shows the same.
-  async function step(turn, { back, paths }) {
+  // `all`: the user asked for everything the list shows, also where `paths` names it.
+  async function step(turn, { back, paths, all = !paths }) {
     const body = { back, ...(paths ? { paths } : {}) };
     const own = turn.plan_chat ? App.connect.chat(turn.plan_chat) : null;
     if (own && !await App.connectAccess.ready(own.device)) return null;
@@ -96,7 +97,7 @@
       if (one.why) stays[file.path] = (own ? why : whyThere)(one.why);
     }
     const notes = [];
-    if (!paths && back) {
+    if (all && back) {
       if (turn.changes.more) notes.push(t("Files that aren’t listed here stay as they are."));
       // No warning before it: only who asks for everything has to know what is not in it.
       if ((turn.agent_activity || []).some(item => item.name === "vm_exec")) notes.push(t("What commands did outside this folder can’t be taken back."));

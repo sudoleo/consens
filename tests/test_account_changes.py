@@ -133,6 +133,24 @@ def test_every_way_a_chat_changes_is_told(hub):
     assert hub.since(UID, start)["changes"] == [{"kind": "projects", "id": "projects", "projects": [project]}]
 
 
+def test_a_chat_of_a_computer_is_told_where_it_stands(hub):
+    db = FakeChatDatabase()
+    garden, home = (chat_projects.create(db, UID, name)["id"] for name in ("Garden", "Home"))
+    one, two = "a" * 32, "b" * 32
+    start = hub.cursor()
+    chat_projects.move_plan_chats(db, UID, [one, two], garden)
+    assert [(change["kind"], change["id"], change["project_id"]) for change in hub.since(UID, start)["changes"]] == [
+        ("place", one, garden), ("place", two, garden)]
+    start = hub.cursor()
+    chat_projects.move_plan_chats(db, UID, [one], garden)
+    assert hub.since(UID, start)["changes"] == [], "it stands there already"
+    chat_projects.move_plan_chats(db, UID, [one], None)
+    chat_projects.delete(db, UID, garden)
+    assert hub.since(UID, start)["changes"] == [
+        {"kind": "place", "id": one, "project_id": None},
+        {"kind": "projects", "id": "projects", "projects": [entry for entry in chat_projects.list_projects(db, UID) if entry["id"] == home]}]
+
+
 def test_a_refused_write_is_not_told(hub):
     db = FakeChatDatabase()
     ref, _ = saved(db, "b_1")
@@ -363,6 +381,12 @@ def test_nobody_is_told_what_is_being_read_on_another_device(client, hub, told, 
     wait_for(lambda: told)
     time.sleep(0.1)
     assert told == [("b_2", "done")] and hub.news(UID) == {"b_2": "done"}
+
+
+def test_a_task_without_a_chat_waits_for_no_page(hub, told, monkeypatch):
+    monkeypatch.setattr(hub, "listening", lambda _uid: True)
+    assert push.tell(UID, "", "off")
+    assert told == [("", "off")] and hub.news(UID) == {}
 
 
 def test_without_an_open_page_the_message_goes_at_once(hub, told):
