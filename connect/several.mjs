@@ -207,6 +207,12 @@ export class Several {
     return (entryOf(turn)?.helpers || []).find(({ id }) => this.answerOf(id)?.agent_settings.model_id === modelId)?.id || "";
   }
 
+  /** Whether the person can still choose between the answers this chat ends with. */
+  offered(chatId) {
+    const turn = this.lastOf(chatId);
+    return undecided(turn) && Boolean(entryOf(turn)?.helpers.some(({ id }) => this.answerOf(id)));
+  }
+
   /** Before one of the answers can be taken, by its name or with the next question: the chat then leaves its folder, so nothing may still be written there for it. */
   async settled(chatId) {
     if (this.runs.store.get(chatId) && undecided(this.lastOf(chatId))) await this.runs.undo.settled(chatId);

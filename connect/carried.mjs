@@ -108,7 +108,7 @@ export class Carried {
     if (running.has(id) || chat.turns.at(-1) !== after || chat.temporary || chat.side_of || turns.some((turn) => chat.turns.includes(turn.id))) no("chat_moved_on");
     // It was to go on by itself with a question that has been answered since.
     this.runs.later?.drop(id);
-    this.runs.fixer?.spoken(id);
+    this.runs.fixer?.spoken(id, "moved");
     return this.add(chat, turns, { signed: signed && chat.signed === true });
   }
 

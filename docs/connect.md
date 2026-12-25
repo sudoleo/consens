@@ -684,7 +684,7 @@ stehen nicht darin, archivierte schon.
 
 **Archiv.** `PATCH /bookmarks/{chat}/archive {archived}`, `GET /bookmarks/archived?cursor&limit`.
 Die Einträge tragen `archived` und `archived_at` und fehlen in der gewöhnlichen Liste. Eine
-neue Frage und jede Antwort, die danach endet, holen den Chat zurück. Eine laufende Antwort läuft weiter.
+neue Frage und jede Antwort, die danach endet, holen den Chat zurück, nicht aber ein geplanter Lauf ohne Neues. Eine laufende Antwort läuft weiter.
 
 **In neuem Chat weitermachen.** `POST /agent/chats/{chat}/branch {turn_id?}` → 201
 `{chat_id, bookmark_meta}`: ein eigener Chat mit den Fragen und Antworten bis zu dieser
@@ -1111,6 +1111,9 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
   nachgeholt; das gilt auch für einen, der in der Schlange steht. Wird der nächste Termin fällig, ist
   der wartende verpasst. Schlief der Computer über mehrere Termine, läuft höchstens der letzte. Ein Lauf, der
   begonnen hat, wird nie von selbst wiederholt.
+  Genauso wartet er, solange in seinem Chat [etwas offen ist](#was-von-selbst-beginnt): `undecided` (zwischen
+  mehreren Antworten ist nicht gewählt) oder `goes_on` („Um 14:00 weitermachen“ ist vorgemerkt). Wird er
+  deshalb verpasst, steht der Grund auf der Seite „Geplant“, und es gibt eine Mitteilung: eine, bis er wieder läuft.
 - **Prüfer.** `check` ist derselbe Wunsch wie an einer Nachricht ([Prüfer](#prüfer)) und gehört der
   Aufgabe: Was der Nutzer später für seine Chats wählt, ändert ihn nicht. Aus einem Chat vorbereitet
   gilt der Prüfer, der für Chats gewählt ist, auf der Seite „Geplant“ ist keiner gewählt. Wessen Kontingent er
@@ -1141,6 +1144,25 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
 Tests: `tests/connect/planned.test.mjs`, `tests/connect/planned_bound.test.mjs`, `tests/connect/planned_races.test.mjs` (Ende
 an jeder Schreibstelle, Schlaf, volle Platte und Änderung gemischt), `tests/connect/planned_told.test.mjs`, `tests/connect/clock.test.mjs`,
 `tests/js/plan-tasks.test.mjs`, `tests/e2e/test_plan_tasks_frontend.py`.
+
+### Was von selbst beginnt
+
+Eine geplante Aufgabe, ein Versuch des [Schalters für Checks](#fehlgeschlagene-checks-von-selbst-beheben) und
+eine Antwort, die nach einem Limit [von selbst weitergeht](#weitermachen-sobald-es-wieder-geht), sind nie das
+Wort des Nutzers. Das ist eine Eigenschaft des Laufs (`run.unprompted`, `runs.mjs start`), nach der alle
+Stellen fragen. So ein Lauf
+
+- **beginnt nicht, solange der Nutzer etwas offen hat** (`runs.open`): `undecided` (keine der Antworten mehrerer
+  Modelle gewählt), `goes_on` (Weitermachen ist vorgemerkt), `busy` (Anmerkungen eines Prüfers werden noch
+  eingearbeitet). Die Aufgabe wartet und gilt danach als verpasst, der Schalter sieht später wieder nach.
+- **wählt nichts und nimmt nichts zurück:** weder eine der Antworten noch ein Weitermachen oder den Schalter.
+- **ändert den Chat nicht dauerhaft:** Läuft eine Aufgabe mit weniger Zugriff als der Chat, gilt das nur für diesen
+  Lauf (`lent`). Danach hat der Chat seine Stufe und seine Freigaben wieder. Das Modell für die nächste Nachricht bleibt das, das der
+  Nutzer zuletzt gefragt hat (`agent_settings.chosen`, `agent-chat.js preferredSource`).
+- **lässt stehen, was ungelesen oder archiviert ist.** Seine Antwort meldet sich danach wie jede andere. Ein Lauf
+  ohne Neues (`quiet`) hinterlässt den Chat, wie er war.
+
+Tests: `tests/connect/unprompted.test.mjs`.
 
 ## Stand des Projekts
 
@@ -1238,17 +1260,21 @@ der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
   Unterschrift → `{fixing}`, und `/git` nennt `fixing` am Repository: `{on, chat, tries, running, why?}`.
   `words` ist der Text der Nachricht in der Sprache der Seite. Er nennt nur die Nummer: Namen und
   Ausgabe der Checks stammen von anderen und stehen als Daten daneben (`fixingNote`).
-  409 `not_possible` (kein offener Pull Request dieser Nummer, temporärer Chat), `signed_out`, `too_many`.
+  409 `not_possible` (kein offener Pull Request dieser Nummer, temporärer Chat), `undecided` (im Chat ist
+  zwischen mehreren Antworten nicht gewählt), `signed_out`, `too_many`.
+- **Modell, Denkstufe und Konto** stehen seit dem Einschalten im Auftrag: die, die der Nutzer zuletzt gefragt hat.
+  Was danach im Chat läuft, ändert daran nichts.
 - **Der Rechner sieht nach, nie die Seite**, alle zwei Minuten und nur solange etwas eingeschaltet ist.
   Es gibt je Branch auf dem Rechner einen Auftrag, egal aus welchem Chat, Ordner oder Browser. Zwei offene
   Seiten schalten also denselben ein, und mit keiner geht es weiter.
 - **Ein Versuch beginnt**, sobald alle Checks fertig sind und mindestens einer rot ist. Hängt einer, wird
   20 Minuten gewartet. Der Branch muss im Ordner liegen und genau auf dem Commit des Pull Requests
-  stehen; arbeitet dort gerade etwas, wartet er. Auf dem ganzen Rechner läuft immer nur ein Versuch.
+  stehen; arbeitet dort gerade etwas oder ist im Chat noch [etwas offen](#was-von-selbst-beginnt), wartet er. Auf dem ganzen Rechner läuft immer nur ein Versuch.
 - **Es endet** mit dem Grund in `why`: `tries` (drei Versuche), `same` (dieselben Checks, derselbe
   Commit, noch einmal rot), `limit`, `stopped` (die Antwort wurde gestoppt), `wrote` (der Nutzer
   schreibt selbst im Chat; eine geplante Aufgabe dort zählt nicht), `account` (ein anderes Konto ist angemeldet, verglichen bis unmittelbar vor dem Absenden, `agreed.mjs`), `access`, `interrupted`,
-  `away`, `failed`. Ist der Pull Request gemergt oder geschlossen oder der Chat archiviert oder
+  `away`, `moved` (das Gespräch ging [auf der anderen Seite](#ein-gespräch-wechselt-die-seite) weiter), `failed`
+  (auch, wenn der Versuch sich nicht speichern ließ; andere Schalter laufen weiter). Ist der Pull Request gemergt oder geschlossen oder der Chat archiviert oder
   gelöscht, verschwindet der Auftrag ohne ein Wort. Nichts schaltet sich selbst wieder ein.
 - **Nie doppelt, nie nachgeholt.** Der Versuch steht auf der Platte, bevor die Nachricht hinausgeht. Endet
   das Programm währenddessen, wird er beim nächsten Start nicht wiederholt (`interrupted`). Konnte der
@@ -1603,11 +1629,14 @@ speichert nichts davon.
   Mit gültiger Unterschrift gehört er zu diesem Browser, auch im Chat ohne Ordner, wo keine nötig
   ist: Wird der Browser entfernt, verfällt der Auftrag. Ohne Unterschrift, also nur in einem
   Chat ohne Ordner, gehört er zum Konto. Dann beendet ihn das Entfernen eines Browsers nicht, sondern nur, was unten steht.
+- **Neustart:** Der Auftrag bleibt auf der Platte, bis es weitergeht oder die Karte sagt, warum nicht. Endet das
+  Programm, während es nachsieht, sieht es nach dem Start noch einmal nach. Ein Update wartet so lange.
 - **Kein zweiter Versuch.** Ist das Abo wieder leer, steht die Karte mit der neuen Zeit da.
 - **Schläft der Computer, ist er aus oder ohne Leitung**, wartet der Auftrag bis zu 8 Stunden nach
   dem Auffüllen, also eine Nacht. Lag es beim Klick mehr als einen Tag weg, wie beim Wochenlimit,
   sind es 3 Tage, also ein Wochenende. Danach verfällt er. Das Programm hält den Computer dafür nicht wach.
-- **Er endet** mit „Nicht weitermachen“, mit jeder neuen Nachricht im Chat, beim Archivieren, beim
+- **Er endet** mit „Nicht weitermachen“, mit jeder neuen Nachricht des Nutzers im Chat (was dort
+  [von selbst beginnen](#was-von-selbst-beginnt) will, wartet auf ihn), beim Archivieren, beim
   Löschen, beim Trennen des Computers und wenn das Gespräch [auf der anderen Seite](#ein-gespräch-wechselt-die-seite)
   weitergeht, auch während Klick oder Weckzeit noch geprüft werden.
   Archivieren gilt, bis die Frage hinausgeht. Kann der Computer die Rücknahme nicht speichern, geht trotzdem nichts
@@ -3468,7 +3497,8 @@ läuft, hält das Programm den Computer wach.
 braucht, meldet eine Art mit `clock.on(kind, { ring, missed, turned })` und stellt sie mit
 `clock.set({ id, kind, at, grace, data })`. Sie übersteht Schlaf und Neustart und klingelt höchstens
 einmal: Vor dem Klingeln verschwindet sie aus der Datei, damit ein Absturz nichts doppelt
-startet. Was mehr als `grace` (sonst 2 Stunden) zu spät käme, wird als verpasst gemeldet, nicht
+startet. Eine Art mit `stays: true` bleibt darin, bis ihr Besitzer sie zurücknimmt, und klingelt nach einem Neustart noch
+einmal: für alles, was selbst festhält, ob es schon begonnen hat. Was mehr als `grace` (sonst 2 Stunden) zu spät käme, wird als verpasst gemeldet, nicht
 nachgeholt. Was `clock.drop` zurücknimmt, klingelt ab da nicht mehr. Es gibt `false` zurück, solange die
 Platte das nicht annimmt, und schreibt es beim nächsten Blick auf die Uhr nach. Mit `kept: false` steht
 eine Weckzeit in keiner Datei: Wer sie stellt, leitet sie nach einem Neustart selbst wieder ab. `turned` sagt, dass die Uhr zurückgestellt wurde oder der Computer in einer anderen
@@ -3479,7 +3509,7 @@ annimmt, behält den Platz, auch wenn er gerade nicht antwortet; nur ein Socket,
 niemand mehr ist, wird ersetzt. Ohne diese Sperre beginnt nichts.
 
 **Updates.** Meldet `welcome` oder `bye update_required` eine neuere Fassung, lädt
-das Programm `static/connect/manifest.json`, sobald keine Antwort läuft. Es prüft
+das Programm `static/connect/manifest.json`, sobald keine Antwort läuft und keine Weckzeit bearbeitet wird (`app.idle`). Es prüft
 Ed25519-Signatur (fester Schlüssel in `connect/release-key.mjs`), höhere Version,
 Größe und SHA-256. Erreicht die neue Fassung nicht binnen drei Minuten `welcome`,
 läuft wieder die alte; ein neuer Versuch folgt frühestens nach einem Tag.
@@ -3523,9 +3553,9 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   Frage steht noch offen, die Antwort hat noch niemand gesehen). Dasselbe gilt für das, was
   gleich nach dem Start geschieht. Ist der Computer aus, kommt nichts.
 
-**Eine Aufgabe für das eigene Abo** hat zwei Arten mehr: `off` (sie wurde von selbst
-abgeschaltet, mehrere zugleich sind eine Meldung) und `missed` (eine einmalige lief nicht), beide mit leerem
-`chat`. Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
+**Eine Aufgabe für das eigene Abo** hat vier Arten mehr, alle mit leerem `chat`: `off` (sie wurde von selbst
+abgeschaltet, mehrere zugleich sind eine Meldung), `missed` (eine einmalige lief nicht), `undecided` und `goes_on`
+(sie lief nicht, weil in ihrem Chat [etwas offen ist](#was-von-selbst-beginnt)). Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
 aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
 bei Telegram ankommen soll. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
 höchstens 100 am Tag je Konto. Die Nachricht nennt den Computer, was geschah, und den Link zum
@@ -3567,8 +3597,9 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
 - **Der alte Chat antwortet nicht noch einmal.** Ein vorgemerktes
   [„Um 14:00 weitermachen“](#weitermachen-sobald-es-wieder-geht) wird aufgehoben, sobald das Gespräch
   drüben ist. Das gilt auch, wenn der Computer [von selbst](#im-voraus-für-einen-computer) weitermachen würde und die
-  Seite davon nichts weiß: Endete die letzte Antwort an einem Limit, schickt sie immer `DELETE …/later?turn={turn}`.
-  Ist der Rechner nicht erreichbar, sagt eine Meldung, dass er trotzdem weitermacht. Der Browser merkt sich den
+  Seite davon nichts weiß: Sie schickt immer `DELETE …/later?turn={turn}&moved=1`. Damit endet dort auch der
+  [Schalter für Checks](#fehlgeschlagene-checks-von-selbst-beheben) (`moved`), außer der Nutzer hat in dem Chat seitdem wieder geschrieben.
+  Ist der Rechner nicht erreichbar und ein Weitermachen vorgemerkt, sagt das eine Meldung. Der Browser merkt sich den
   Chat (`consensio.planLeft.v1`) und holt es nach, sobald der Rechner da ist; dessen Programm beginnt dafür erst
   10 s nach dem Verbinden (`plan-later.js leave`, `later.mjs SETTLES`). Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
   Feld des neuen Chats (`connect-outbox.js moved`). Kann sie schon angekommen sein, fragt der Browser

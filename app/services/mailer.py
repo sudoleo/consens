@@ -809,6 +809,10 @@ PLANNED = {
             _N("It can no longer run on {computer} the way you planned it. Under Scheduled you can see why and resume it.")),
     "missed": (_N("Your planned task did not run"),
                _N("It was planned once on {computer} and could not start at its time. Under Scheduled you can run it now.")),
+    "undecided": (_N("Your planned task did not run"),
+                  _N("In its chat on {computer} you haven’t chosen between several answers yet. No planned task starts there until you have.")),
+    "goes_on": (_N("Your planned task did not run"),
+                _N("In its chat on {computer} an answer is still to continue after a limit. No planned task starts there until it has, or until you take that back.")),
 }
 
 

@@ -60,6 +60,8 @@ const WORDS = {
   chat_gone: "The chat of this task was deleted.",
   chat_damaged: "A file of this task’s chat is damaged.",
   offline: "This computer has no connection right now.",
+  undecided: "Choose one of the answers in this chat first.",
+  goes_on: "This chat is still to go on by itself after a limit.",
   signing_in: "Somebody is signing in on this computer right now.",
   invalid_request: "invalid_request",
 };

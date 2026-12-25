@@ -54,7 +54,9 @@ const EVERY = ["once", "hourly", "every_6_hours", "daily", "weekdays", "weekly",
 /** Of these the person has to hear and decide anew. The others may be over by the next time. */
 const RIGHTS = ["access_denied", "access_changed", "device_unknown", "folder_unknown", "folder_needed", "project_fixed", "chat_unsigned", "chat_gone", "chat_damaged", "account_changed", "account_unsure", "folder_changed"];
 /** These may pass within the time a run has. */
-const PASSING = ["offline", "busy", "signing_in", "account_unsure", "disk_full", "not_saved"];
+const PASSING = ["offline", "busy", "undecided", "goes_on", "signing_in", "account_unsure", "disk_full", "not_saved"];
+/** What the person has open in the chat (runs.mjs `open`): no later run begins either until they have seen to it, so they hear of it also where a missed one alone is no news. */
+const OPEN = ["undecided", "goes_on"];
 /** Something newer counts: what that is, `tick` sees at once. */
 const OVERTAKEN = ["task_changed", "too_late"];
 const iso = (at) => (Number.isFinite(at) ? new Date(at).toISOString() : null);
@@ -224,19 +226,26 @@ export class Planned {
     const { when } = task.order;
     let last = first;
     for (let next = nextTime(when, last), i = 0; next !== null && next <= now && i < 10_000; next = nextTime(when, last), i += 1) last = next;
-    if (task.waits) this.note(task, { due: task.waits.due, state: "missed", code: task.waits.code || "busy" });
+    if (task.waits) this.miss(task, task.waits.code || "busy");
     if (last !== first) this.note(task, { due: iso(first), state: "missed", code: "asleep" });
     Object.assign(task, { waits: { due: iso(last), code: "" }, last_due: iso(last), next: iso(nextTime(when, Math.max(last, now))) });
   }
 
   /** The one that waits had its two hours. */
   lapse(task) {
-    const { due, code } = task.waits;
+    const { code } = task.waits;
     if (RIGHTS.includes(code)) this.fail(task, code);
     else {
-      this.note(task, { due, state: "missed", code: code || "asleep" });
+      this.miss(task, code || "asleep");
       this.over(task);
     }
+  }
+
+  /** The one that waits did not come to begin. For as long as the person has the same thing open they hear of it once. */
+  miss(task, code) {
+    const [before] = task.runs;
+    this.note(task, { due: task.waits.due, state: "missed", code });
+    if (OPEN.includes(code) && !(before?.state === "missed" && before.code === code)) this.runs.news.tell("", code, this.channels(task));
   }
 
   /** The one that waits comes to nothing, for a reason that does not pass. */
@@ -255,7 +264,7 @@ export class Planned {
   }
 
   unrun(task) {
-    if (task.order.when.every === "once" && !task.off) this.runs.news.tell("", "missed", this.channels(task));
+    if (task.order.when.every === "once" && !task.off && !OPEN.includes(task.runs[0]?.code)) this.runs.news.tell("", "missed", this.channels(task));
   }
 
   note(task, { due = null, ...run }) {
@@ -350,6 +359,8 @@ export class Planned {
     if (task.chat && this.store.stopped(task.chat).includes(request)) refuse("cancelled");
     const busy = task.chat && this.runs.refusal(task.chat, request);
     if (busy) refuse(busy === "device_offline" ? "offline" : "busy");
+    const open = task.chat && this.runs.open(task.chat);
+    if (open) refuse(open);
     const run = this.claim(task, { due, request });
     const reader = readerOf(order);
     // Whoever pressed "Run now" waits for it, and the first one has nothing to be compared with.
@@ -400,9 +411,9 @@ export class Planned {
     if (task.connection !== this.access.device) refuse("device_unknown");
     if (!this.access.still({ access: "own", device })) refuse("device_unknown");
     const chat = this.store.known(task.chat);
-    // Whoever gave the chat less since then meant its runs as well.
+    // Whoever gave the chat less since then meant its runs as well. One that works there with less right now only borrows it (runs.mjs `start`).
     const { project } = task.order;
-    if (chat?.turn_count && above(project.access, publicProject(chat).access)) refuse("access_changed");
+    if (chat?.turn_count && above(project.access, publicProject(chat.lent ? { ...chat, ...chat.lent } : chat).access)) refuse("access_changed");
     if (!this.access.still(project)) refuse(this.access.grants(project.access) ? "folder_unknown" : "access_denied");
   }
 
@@ -429,15 +440,13 @@ export class Planned {
       if (mine.check && mine.check !== "consens" && !run.turn.agent_review) mine.unchecked = true;
       if (run.nothing) {
         mine.quiet = true;
-        this.unseen(run.chat, null);
+        // For the person nothing happened here: what was unread or put away still is.
+        const chat = this.store.known(run.chat);
+        if (chat) this.store.keep({ ...chat, ...run.found });
+        this.runs.tasks.listed(run.chat);
       }
     }
     this.keep();
-  }
-
-  unseen(id, unseen) {
-    const chat = this.store.known(id);
-    if (chat) this.store.keep({ ...chat, unseen });
   }
 
   /** The check of an answer is over (review.mjs). What a reviewer objects to is never "nothing new". */
@@ -454,7 +463,8 @@ export class Planned {
     const chat = this.store.known(task.chat);
     if (mine.quiet && mine.objections && chat && !this.runs.running.has(chat.id) && chat.turn_count === turn.position) {
       delete mine.quiet;
-      this.unseen(chat.id, { state: "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id });
+      this.store.keep({ ...chat, archived_at: null, unseen: { state: "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id } });
+      this.runs.tasks.listed(chat.id);
       this.runs.news.tell(chat.id, "done", this.channels(task, turn.id, Boolean(mine.due)));
     }
     this.keep();

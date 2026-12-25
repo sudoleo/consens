@@ -8,9 +8,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.core import i18n
+from app.core import i18n, web_app
 from app.core.rate_limit import api_uid_limiter
-from app.services import mailer, notification_delivery as delivery, notification_outbox as outbox, planned_news, telegram_watch, watch_scheduler
+from app.services import mailer, notification_delivery as delivery, notification_outbox as outbox, planned_news, push, telegram_watch, watch_scheduler
 from app.services.connect_devices import FirestoreConnectDevices
 from test_chat_history import FakeChatDatabase
 
@@ -87,11 +87,21 @@ def test_the_mail_names_the_computer_and_leads_to_the_chat(db):
 
 def test_what_has_no_chat_leads_to_scheduled(db):
     device = computer(db)
-    for said in ("off", "missed"):
+    for said in push.TASK_KINDS:
         _, [message] = attempt(db, device, said, chat="")
         assert "#chat=" not in message.get_body(("plain",)).get_content()
         _, [message] = attempt(db, device, said, chat="", channel="telegram")
         assert message.keyboard["inline_keyboard"][0][0]["url"].endswith("/app/watches")
+
+
+def test_every_word_a_task_says_of_itself_has_its_own_everywhere():
+    assert push.TASK_KINDS == {"off", "missed", "undecided", "goes_on"}
+    worker = web_app.push_worker()
+    for kind in push.TASK_KINDS:
+        assert push.TTL_SECONDS[kind] and f'"{kind}"' in worker and kind in mailer.PLANNED
+        assert i18n.t(push.TASK_WORDS[kind], "de") != push.TASK_WORDS[kind]
+    abouts = {mailer.PLANNED[kind][1] for kind in push.TASK_KINDS}
+    assert len(abouts) == len(push.TASK_KINDS)
 
 
 def test_a_computer_that_is_no_longer_connected_writes_nothing(db):

@@ -493,9 +493,10 @@ export class Api {
     return code ? refuse(409, code, "", { recoverable: false }) : success({ later: { at: new Date(this.later.of(id).at).toISOString() } });
   }
 
-  /** `turn`: only what was to go on with this answer. The page may say it days later (plan-later.js leave). */
+  /** `turn`: only what was to go on with this answer. The page may say it days later (plan-later.js leave). `moved`: the conversation went on elsewhere from there, so nothing else answers here by itself either. */
   notLater({ query }, id) {
     const turn = query.get("turn");
+    if (turn && query.get("moved")) this.fixer.left(id, turn);
     if (turn && (this.later.turnOf(id) || turn) !== turn) return success({});
     // It does not go on in any case. Only a restart would bring back what the disk still has.
     return this.later.drop(id) ? success({}) : refuse(500, "disk_full");
