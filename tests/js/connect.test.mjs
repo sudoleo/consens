@@ -380,6 +380,12 @@ describe('the card of a message that stopped', () => {
     expect(card(connect, 'provider_error').actions[0][0]).toBe('retry');
   });
 
+  it('says that nothing was sent where somebody else may be signed in, and leaves the next step to the person', async () => {
+    const { connect } = await boot();
+    expect(card(connect, 'account_changed')).toMatchObject({ title: 'Claude may be logged in with another account now', body: expect.stringMatching(/nothing was sent/) });
+    expect(card(connect, 'account_changed', { resumable: true }).actions.map(item => item[0])).toEqual(['continue', 'choose-model']);
+  });
+
   it('never offers to retry a plan that may not be used', async () => {
     const { connect } = await boot();
     expect(card(connect, 'not_eligible').actions.map(item => item[0])).toEqual(['choose-model']);

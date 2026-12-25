@@ -159,6 +159,7 @@ describe("App.planLater", () => {
     expect(card({ lapsed: "account", resets_at: iso(-1) }).actions).toEqual(CARD.actions);
     expect(card({ lapsed: "made up", resets_at: iso(-1) })).toBeNull();
     expect(later.line({ state: "failed", lapsed: "access", device: "mac" })).toBe("It didn’t continue, because this chat’s access on MacBook has changed.");
+    expect(later.line({ state: "failed", lapsed: "folder", device: "mac" })).toBe("It didn’t continue, because this chat’s folder on MacBook was moved, deleted or replaced.");
     expect(later.line({ state: "failed", lapsed: "" })).toBe("");
   });
 

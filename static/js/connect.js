@@ -599,6 +599,7 @@
     }
     const simple = {
       model_unavailable: ["This model isn’t available in your plan", [other]],
+      account_changed: [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
       provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
       provider_error: [t("{provider} couldn’t finish this answer", vars), [...again, other]],
       not_resumable: ["This answer has gone on already", []],

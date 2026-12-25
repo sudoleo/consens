@@ -1297,18 +1297,27 @@ speichert nichts davon.
   denselben Dateien und Modellen gestellt. @-Modelle von consens, Bilder und Änderungen am
   Gedächtnis sind nicht dabei: Die gibt der Server je Nachricht frei.
 - **Nur wenn alles noch stimmt:** derselbe letzte Turn, dieselbe Verbindung, dasselbe angemeldete
-  Konto, der Zugriff des Chats und das Gerät, das geklickt hat, noch erlaubt. Der Klick selbst
-  braucht, was eine Nachricht in diesem Chat braucht, auch die Unterschrift. Ist beim Prüfer
-  ein anderes Konto angemeldet, entfällt nur die Prüfung.
+  Konto, derselbe Ordner (nicht bloß derselbe Pfad), der Zugriff des Chats noch erlaubt. Konto und Ordner
+  hält `connect/agreed.mjs` beim Klick fest (`agree`) und vergleicht sie (`departs`) beim
+  Aufwachen, bei Arbeitsbeginn und **unmittelbar vor dem Absenden**, also auch nach dem Warten in der Schlange
+  (`strayed` in `runs.mjs`). Lässt sich das Konto gerade nicht feststellen, geht nichts hinaus. Ändert es
+  sich erst in der Schlange, endet die neue Antwort mit `account_changed`, `signed_out` oder
+  `folder_gone`. Ist beim Prüfer ein anderes Konto angemeldet, entfällt nur die Prüfung.
+- **Wessen Auftrag:** Der Klick braucht, was eine Nachricht in diesem Chat braucht, auch die Unterschrift.
+  Mit gültiger Unterschrift gehört er zu diesem Browser, auch im Chat ohne Ordner, wo keine nötig
+  ist: Wird der Browser entfernt, verfällt der Auftrag. Ohne Unterschrift, also nur in einem
+  Chat ohne Ordner, gehört er zum Konto. Dann beendet ihn das Entfernen eines Browsers nicht, sondern nur, was unten steht.
 - **Kein zweiter Versuch.** Ist das Abo wieder leer, steht die Karte mit der neuen Zeit da.
 - **Schläft der Computer, ist er aus oder ohne Leitung**, wartet der Auftrag bis zu 8 Stunden nach
   dem Auffüllen, also eine Nacht. Lag es beim Klick mehr als einen Tag weg, wie beim Wochenlimit,
   sind es 3 Tage, also ein Wochenende. Danach verfällt er. Das Programm hält den Computer dafür nicht wach.
 - **Er endet** mit „Nicht weitermachen“, mit jeder neuen Nachricht im Chat, beim Archivieren, beim
-  Löschen und beim Trennen des Computers.
+  Löschen und beim Trennen des Computers, auch während Klick oder Weckzeit noch geprüft werden.
+  Archivieren gilt, bis die Frage hinausgeht. Kann der Computer die Rücknahme nicht speichern, geht trotzdem nichts
+  weiter; die Antwort ist 500 `disk_full`, und das Programm holt das Speichern nach.
 - **Zu sehen** ist er als `later` in `/tasks` („Geht um 14:00 weiter“, unter „Als Nächstes“; an
   einem anderen Tag „Geht am Montag um 09:00 weiter“, in der Chat-Liste „Mo“).
-  Verfällt er, tragen `agent_failure` und `/tasks` den Grund in `lapsed`: `late | account | access |
+  Verfällt er, tragen `agent_failure` und `/tasks` den Grund in `lapsed`: `late | account | access | folder |
   limit | idle | often | failed`. Ende und Verfall gibt es als Mitteilung, auch wenn die Antwort kurz war.
 - Temporäre Chats, Helfer und Chats am Rand haben ihn nicht, ebenso wenig Läufe zu festen Zeiten
   (`agent_settings.planned`, in `agent_failure` und `/tasks` als `planned`): Die haben ihren
