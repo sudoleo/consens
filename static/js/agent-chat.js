@@ -868,7 +868,7 @@
       const control = document.createElement(link ? "a" : "button");
       if (link) Object.assign(control, { href: action.href, target: "_blank", rel: "noopener" });
       else { control.type = "button"; control.dataset.action = action[0]; }
-      control.className = `connect-btn is-small${index ? " is-light" : ""}`;
+      control.className = `connect-btn is-small${index || card.calm ? " is-light" : ""}`;
       control.textContent = link ? action.label : action[1];
       actions.append(control);
     });
@@ -929,7 +929,7 @@
     if (device || isPlanId(model)) {
       const card = App.connect?.card?.({ ...failure, plan: failure?.plan || App.connect.planOf(model) },
         { retry, unsent, answered: Boolean(String(text || "").trim()), device });
-      if (card) return { card };
+      if (card) return { card: (retry && !unsent && App.planLater?.shown(card, failure, openChat())) || card };
     }
     // The allowance of a day that is over holds nobody up any more.
     if (past && App.planOffer?.spent(code)) return { text: "The day’s allowance was used up.", calm: true, actions: retry ? [['retry', 'Retry']] : [] };
@@ -1745,6 +1745,8 @@
     else if (action === 'retry') retryFailed();
     else if (action?.startsWith('send-with:')) sendWith(action.slice('send-with:'.length));
     else if (action === 'continue') continueWork();
+    else if (action === 'later') App.planLater.order(openChat(), registry.getSelectedConversationBasis()?.turnId);
+    else if (action === 'not-later') App.planLater.drop(openChat());
     else if (action === 'status-retry') App.retryAccountStatus?.();
     else if (action === 'ask-consens') askConsens();
     else if (action?.startsWith('ask-plan:')) askPlan(action.slice('ask-plan:'.length));

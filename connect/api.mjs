@@ -55,8 +55,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, changes, lookup, hosting, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, changes, lookup, hosting, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, changes, lookup, hosting, later, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, changes, lookup, hosting, later, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
@@ -77,6 +77,8 @@ export class Api {
       ["GET", "/tasks", this.tasks],
       ["POST", "/agent", this.ask],
       ["POST", `/agent/chats/${chat}/resume`, this.resume],
+      ["POST", `/agent/chats/${chat}/later`, this.goOnLater],
+      ["DELETE", `/agent/chats/${chat}/later`, this.notLater],
       ["POST", "/usage", this.usage],
       ["POST", "/schedules", this.scheduled],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
@@ -183,6 +185,7 @@ export class Api {
     if (typeof body.archived !== "boolean") return refuse(422, "invalid_request");
     const chat = this.store.get(id);
     if (Boolean(chat.archived_at) !== body.archived) this.store.save({ ...chat, archived_at: body.archived ? new Date().toISOString() : null });
+    if (body.archived) this.later.drop(id);
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
 
@@ -249,6 +252,7 @@ export class Api {
   }
 
   async dropChat(id) {
+    this.later.drop(id);
     await this.runs.release(id);
     await this.runs.projects.settled(id);
     await this.runs.undo.settled(id);
@@ -293,8 +297,8 @@ export class Api {
     });
   }
 
-  /** `body` is what is asked for, `asked` the request the person signed for it (`resume`). */
-  async ask(asked, body = asked.json) {
+  /** `body` is what is asked for, `asked` the request the person signed for it (`resume`). `right` in its place: an order from before, with what its click was allowed (later.mjs). */
+  async ask(asked, body = asked.json, right = null) {
     const id = ID.test(body.chat_id) ? body.chat_id : "";
     const chat = this.store.get(id);
     if (!chat) return missing();
@@ -342,10 +346,10 @@ export class Api {
     if (apart && !place.path) return refuse(422, "invalid_request");
     const crowded = apart && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
-    const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
+    const { device, signed } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true }), place, device, signed, signedIn,
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true }), place, device, signed, signedIn, later: Boolean(right),
       apart, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -383,6 +387,28 @@ export class Api {
     return json(201, { status: "success", chat_id: side.id });
   }
 
+  /** The person lets a chat that stopped at a limit go on once the plan is free again. It is said now, so it needs now what a message needs. */
+  async goOnLater(asked, id) {
+    const { json: body } = asked;
+    const question = typeof body.question === "string" ? body.question.trim() : "";
+    if (!ID.test(body.turn || "") || !question || question.length > NOTE_CHARS) return refuse(422, "invalid_request");
+    const right = this.permit(asked, id);
+    const code = await this.later.set(id, body.turn, right, { question, timezone: typeof body.timezone === "string" ? body.timezone : "", check: body.check });
+    if (code === "not_resumable") return stale();
+    return code ? refuse(409, code, "", { recoverable: false }) : success({ later: { at: new Date(this.later.of(id).at).toISOString() } });
+  }
+
+  notLater(_request, id) {
+    this.later.drop(id);
+    return success({});
+  }
+
+  /** Asks what was put off. Resolves to "" or the code of the refusal. */
+  async asLater(id, body, right) {
+    const answer = await this.ask({}, body, right);
+    return answer.stream ? "" : JSON.parse(answer.body).code || "provider_error";
+  }
+
   /** The chat goes on with the rights it has, or a refusal as in access.mjs. Returns where and for whom. */
   permit(asked, id) {
     const chat = this.runs.owner(id);
@@ -390,7 +416,7 @@ export class Api {
     const place = this.access.place(chat, { id: folder, access });
     const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(chat) });
     if (!signed) this.runs.unsigned(id);
-    return { place, device };
+    return { place, device, signed };
   }
 
   /**

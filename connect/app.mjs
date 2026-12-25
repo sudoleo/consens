@@ -14,6 +14,7 @@ import { Gate } from "./gate.mjs";
 import { Hosting } from "./hosting.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
+import { Later } from "./later.mjs";
 import { Looks } from "./looks.mjs";
 import { Lookup } from "./lookup.mjs";
 import { Memory } from "./memory.mjs";
@@ -76,7 +77,7 @@ export class App {
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats.
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {} }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {} }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
@@ -115,9 +116,12 @@ export class App {
     const schedules = new Schedules({
       home: this.access.home, log, claude: () => (["ready", "limited"].includes(this.providers.states.claude?.state) && drivers.claude?.program?.command) || "",
     });
+    this.later = this.runs.later = this.runs.tasks.later = new Later({
+      clock: this.clock, runs: this.runs, providers: this.providers, access: this.access, log, linked: () => !this.downSince, go: (chat, body, right) => this.api.asLater(chat, body, right), ...later,
+    });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, changes: this.changes, lookup: this.lookup, hosting: this.hosting, terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, changes: this.changes, lookup: this.lookup, hosting: this.hosting, later: this.later, terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -215,6 +219,7 @@ export class App {
     this.log("goodbye", { reason });
     if (reason === "revoked" || reason === "disabled") {
       this.runs.stopAll("device_offline");
+      this.later.dropAll();
       for (const { id } of this.running.active) this.running.stop(id, "access");
     }
     this.farewell = reason;

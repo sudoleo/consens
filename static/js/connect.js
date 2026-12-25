@@ -93,6 +93,8 @@
       copies: raw.copies >= 1,
       // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
       schedules: raw.schedules >= 1,
+      // Whether a chat that stopped at a limit goes on there once the plan is free again (plan-later.js).
+      later: raw.later >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -156,6 +158,7 @@
       state.reviewers = record(data?.reviewers) ? data.reviewers : {};
       state.status = "ready";
       state.loadedAt = Date.now();
+      if (state.devices.some(device => device.later)) App.later?.load("plan-later", { quiet: true });
       return true;
     }, () => {
       if (asked === generation && state.status !== "ready") state.status = "failed";
@@ -837,7 +840,7 @@
   const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
     "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images", "asked_by", "agent_memory"];
-  const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable"];
+  const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable", "lapsed"];
   const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold", "memory"]);
 
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);

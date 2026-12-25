@@ -847,6 +847,19 @@
       ]
     },
     {
+      "name": "plan-later",
+      "note": "What a chat says and offers that stopped at a plan's limit: go on once it is free again. connect.js loads it quietly where a computer can do that.",
+      "provides": {
+        "planLater": { "waits": ["order", "drop"], "until": { "shown": null, "line": "", "button": null } }
+      },
+      "files": [
+        {
+          "file": "static/js/plan-later.js",
+          "note": "App.planLater: the words, the button on the card (agent-chat.js) and in Tasks (tasks-page.js), and the order itself. Asks connect.js, connect-tasks.js and agent-chat.js at runtime."
+        }
+      ]
+    },
+    {
       "name": "project-view",
       "note": "A running project of the user's computer as it looks, beside its chat. connect-projects.js and connect-panel.js have the buttons that open it.",
       "provides": {

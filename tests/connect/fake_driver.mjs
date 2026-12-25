@@ -144,6 +144,13 @@ export class FakeSession {
     if (wants("lost") && this.options.session) return { k: "failed", code: "session_lost" };
     if (wants("signedout")) return failed("signed_out");
     if (wants("limit")) return usedUp(wants("hush"));
+    const [, refill] = /\brefill (\d+)\b/.exec(about) || [];
+    if (refill && !hands) {
+      const resets_at = Math.ceil(Date.now() / 1000) + Number(refill);
+      emit({ k: "text", text: "Half of it." });
+      emit({ k: "limits", windows: [{ window: "five_hour", used: 1, resets_at }] });
+      return failed("limit_reached", { resets_at });
+    }
     let answer = "";
     const say = (part) => { answer += part; emit({ k: "text", text: part }); };
     const tool = (change) => emit({ k: "tool", id: `call-${change.name}`, ...change });

@@ -1,5 +1,5 @@
 {
-  "sources": "7b874951081e",
+  "sources": "40b2978da9ad",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -232,6 +232,7 @@
     "static/js/page-state.js",
     "static/js/passage-check.js",
     "static/js/plan-checker.js",
+    "static/js/plan-later.js",
     "static/js/plan-offer.js",
     "static/js/plan-review.js",
     "static/js/plan-schedules.js",
@@ -740,7 +741,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.bd91aa8c18ac.js",
+      "src": "/static/dist/app.423737bdd888.js",
       "module": false,
       "defer": true
     }
@@ -782,6 +783,10 @@
       "style": "/static/dist/later-connect-place.1afcaf7c26c1.css"
     },
     {
+      "name": "plan-later",
+      "src": "/static/dist/later-plan-later.a82119f5407d.js"
+    },
+    {
       "name": "project-view",
       "src": "/static/dist/later-project-view.aed50323a149.js",
       "style": "/static/dist/later-project-view.c65c01ef7323.css"
@@ -820,7 +825,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.508b52b3570c.css",
+    "app": "/static/dist/app.3934c928249e.css",
     "home": "/static/dist/home.530da7b5bb9e.css",
     "landing": "/static/dist/landing.a0f17d149f59.css",
     "public": "/static/dist/public.81671985da38.css"
@@ -828,7 +833,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "27fd156a28b9",
+      "hash": "a0f6eaa856da",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -944,10 +949,10 @@
     }
   },
   "previous_assets": [
+    "app.508b52b3570c.css",
     "app.6741e2c73430.css",
-    "app.8024efb854d0.css",
+    "app.bd91aa8c18ac.js",
     "app.a481a815ce93.js",
-    "app.2eb37038b48c.js",
     "auth.cf048080de90.js",
     "auth.b058da3b3ae3.js",
     "demo.e49145651503.js",

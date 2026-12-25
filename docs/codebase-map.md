@@ -13656,6 +13656,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`
   `done`/`you`, `aria-description`), und `#answerStatus` sagt es Vorleseprogrammen
   einmal an. Der Chat, der gerade offen ist, zählt nicht mit.
+- `plan-later.js` (`App.planLater`: `shown`, `line`, `button`, `order`, `drop`; Gruppe
+  `plan-later`, die `connect.js` leise lädt, sobald ein Computer `later` kann) ergänzt die
+  Limit-Karte (`agent-chat.js` `failureNotice`) und die Aufgaben um „Um 14:00 weitermachen“
+  ([Vertrag](connect.md#weitermachen-sobald-es-wieder-geht)). So ein Chat hat in `connect-tasks.js`
+  den Zustand `later`. Geht er weiter, während er offen ist, liest die Seite ihn neu und folgt ihm.
 - `tasks-page.js` zeichnet `#tasksPage` (`/app/tasks`) und den Eintrag `#sidebarTasks`
   unter „Neuer Chat“: Zahl der offenen Aufgaben, davor `.spinner`, solange eine arbeitet,
   oder ein Punkt, wenn alle auf den Menschen warten.

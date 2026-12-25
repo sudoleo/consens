@@ -87,6 +87,8 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/turns/{turn}/review", body="json", answer="stream"),
     Route("PATCH", "agent/chats/{chat}/turns/{turn}/review", body="json"),
     Route("POST", "agent/chats/{chat}/resume", body="json"),
+    Route("POST", "agent/chats/{chat}/later", body="json"),
+    Route("DELETE", "agent/chats/{chat}/later"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/pick", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/undo", body="json"),
     Route("GET", "agent/chats/{chat}/changes"),
