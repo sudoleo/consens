@@ -5599,6 +5599,13 @@ einen neuen Chat mit und läuft dort, zu seiner Zeit (`agent_watches.go_on`):
   keinen neuen Chat. Lehnt der neue Chat den Lauf ab, bleibt die Watch dort.
   Scheitert schon der Umzug, zählt der Lauf als nicht gestartet, und der nächste
   versucht es wieder; nachgeholt wird keiner.
+- Endet diese Transaktion mit einem Fehler, sagt das nichts darüber, ob sie
+  gespeichert ist. Der Server liest dann nach, wo die Watch steht (`_landed`,
+  auch nach dem Anlegen): Steht sie im neuen Chat, läuft sie dort weiter. Nur
+  eine nachweislich ungenutzte Kopie wird gelöscht; ist die Datenbank nicht
+  lesbar, bleibt sie bis zu einem der nächsten Takte (`settle_chats`, nur im
+  Speicher dieses Prozesses). Das Löschen eines Chats liest in seiner eigenen
+  Transaktion noch einmal, welche Watch darin wohnt (`delete_for_chat`).
 - `earlier_chats` trägt die beiden Links (`agent-watch.js` `syncWays`): am Ende
   des vollen Chats zum neuen, am Anfang des neuen zurück. Sie gelten, solange es
   den anderen Chat und den Datensatz gibt.

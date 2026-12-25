@@ -163,6 +163,9 @@ LOOK_SUMMARY_CHARS = 280
 
 _running: dict[str, str] = {}
 _running_lock = threading.Lock()
+# Chats opened for a Watch, while the database does not say whether it lives
+# there or does not take their deletion: chat id -> (uid, watch id). Each tick asks again (settle_chats).
+_unsettled: dict[str, tuple[str, str]] = {}
 
 
 class AgentWatchError(ValueError):
@@ -640,18 +643,71 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
 
     try:
         data = watch_service._run_transaction(db, operation)
-    except Exception:
-        if first_run is not None:
+    except Exception as exc:
+        if isinstance(exc, AgentWatchError):
             # The chat was opened for this Watch alone: a refusal leaves none behind.
-            try:
-                store.delete_chat(uid, chat_id)
-            except Exception as exc:
-                logging.warning("Agent watch chat not removed category=%s", safe_exception(exc))
-        raise
+            if own_chat:
+                _remove_chat(store, uid, watch_id, chat_id)
+            raise
+        data = _landed(store, uid, watch_id, chat_id, opened=own_chat)
+        if data is None:
+            raise
     _wake_scheduler()
     # Its picture comes with it, not only after a run (Max).
     PICTURES.first(watch_id, data, db=db)
     return serialize(watch_id, data)
+
+
+def _landed(store, uid: str, watch_id: str, chat_id: str, *, opened: bool) -> dict | None:
+    """After a transaction that was to put the Watch into this chat and ended
+    in an error, which says nothing about whether it was saved: the Watch when
+    it lives there, else None. A chat ``opened`` for it goes only once that is
+    certain; until it can be read it stays (settle_chats)."""
+    db = store.db
+    chat_ref = store._chat_ref(uid, chat_id)
+
+    def operation(tx):
+        data, chat = watch_data(_ref(db, watch_id).get(transaction=tx)), chat_ref.get(transaction=tx)
+        if data.get("uid") == uid and chat_id in {data.get("chat_id"), *(one["chat_id"] for one in _earlier(data))}:
+            return data
+        if opened and chat.exists:
+            # That transaction read this chat: after this write it can no longer be saved late.
+            tx.update(chat_ref, {"updated_at": utcnow()})
+        return None
+
+    try:
+        data = watch_service._run_transaction(db, operation)
+    except Exception as exc:
+        logging.warning("Agent watch chat not settled category=%s", safe_exception(exc))
+        if opened:
+            with _running_lock:
+                _unsettled[chat_id] = (uid, watch_id)
+        return None
+    with _running_lock:
+        _unsettled.pop(chat_id, None)
+    if data is None and opened:
+        _remove_chat(store, uid, watch_id, chat_id)
+    return data
+
+
+def _remove_chat(store, uid: str, watch_id: str, chat_id: str) -> None:
+    """A chat opened for the Watch that it does not live in."""
+    try:
+        store.delete_chat(uid, chat_id)
+    except Exception as exc:
+        logging.warning("Agent watch chat not removed category=%s", safe_exception(exc))
+        if _storage_passing(exc):
+            with _running_lock:
+                _unsettled[chat_id] = (uid, watch_id)
+
+
+def settle_chats(*, db=None) -> None:
+    """Looks again at the chats left over in a short outage (_unsettled)."""
+    from app.services.agent_runs import AgentRunStore
+    with _running_lock:
+        waiting = dict(_unsettled)
+    for chat_id, (uid, watch_id) in waiting.items():
+        _landed(AgentRunStore(_db(db)), uid, watch_id, chat_id, opened=True)
 
 
 def _wake_scheduler() -> None:
@@ -891,12 +947,23 @@ def list_for(uid: str, *, chat_id: str = "", db=None) -> list[dict]:
     return sorted(items, key=lambda item: (item["status"] != STATUS_ACTIVE, item["next_run_at"] or ""))
 
 
-def _drop_images(db, watch_ids) -> None:
-    """A Watch's picture goes with it (``watch_images/{id}``)."""
+def _image_ref(db, watch_id: str):
+    """A Watch's picture, which goes with it."""
+    from app.services import watch_images
+    return db.collection(watch_images.WATCH_IMAGES_COLLECTION).document(watch_id)
+
+
+def _forget_images(watch_ids) -> None:
     from app.services import watch_images
     for watch_id in watch_ids:
-        db.collection(watch_images.WATCH_IMAGES_COLLECTION).document(watch_id).delete()
         watch_images.forget(watch_id)
+
+
+def _delete_record(db, snapshot) -> None:
+    """The picture first: should the second step fail, the Watch still leads to both."""
+    _image_ref(db, snapshot.id).delete()
+    snapshot.reference.delete()
+    _forget_images([snapshot.id])
 
 
 def _end(tx, db, watch_id: str, data: dict, *, reason: str, now: datetime) -> None:
@@ -956,73 +1023,68 @@ def stop(uid: str, watch_id: str, *, db=None, now: datetime | None = None) -> di
     return serialize(watch_id, data)
 
 
-def _drop_unused_chat(db, uid: str, chat_id: str) -> None:
+def _drop_unused_chat(db, uid: str, chat_id: str) -> bool:
     """The chat the Watches page opened for a Watch that ended before its
     first run: no message and no sidebar entry (the first run's answer writes
     it), so nobody could see or delete it, and it held one of the account's
     chats. It goes, and the Watch with it (chat_store._purge_chat), like a
-    refused create leaves no chat behind."""
+    refused create leaves no chat behind. False when it could not be told
+    whether the chat is unused, or it would not go."""
     from app.services.agent_runs import AgentRunStore
+    from app.services.chat_store import ChatNotFound
     store = AgentRunStore(db)
     try:
-        if not chat_id or _bookmark_id(db, uid, chat_id):
-            return
-        if int(store.get_chat(uid, chat_id).get("turn_count") or 0):
-            return
-        store.delete_chat(uid, chat_id)
+        if (chat_id and not _bookmark_id(db, uid, chat_id)
+                and not int(store.get_chat(uid, chat_id).get("turn_count") or 0)):
+            store.delete_chat(uid, chat_id)
+    except ChatNotFound:
+        pass
     except Exception as exc:
         logging.warning("Unused agent watch chat not removed category=%s", safe_exception(exc))
+        return False
+    return True
 
 
 def delete_for_chat(db, uid: str, chat_id: str) -> int:
-    """With its chat: the chat's Watches and their slots. One that went on in
-    another chat stays and no longer names this one."""
+    """With its chat: the chat's Watches, their pictures and their slots. One
+    that went on in another chat stays and no longer names this one."""
     db = _db(db)
     query = db.collection(COLLECTION).where(filter=FieldFilter("uid", "==", uid))
-    ids = []
-    for snapshot in query.stream():
-        data = snapshot.to_dict() or {}
-        if data.get("chat_id") == chat_id:
-            ids.append(snapshot.id)
-        elif any(chat["chat_id"] == chat_id for chat in _earlier(data)):
-            _forget_earlier(db, snapshot.id, chat_id)
+    ids = [snapshot.id for snapshot in query.stream()
+           if chat_id in {(snapshot.to_dict() or {}).get("chat_id"), *(chat["chat_id"] for chat in _earlier(snapshot.to_dict() or {}))}]
     if not ids:
         return 0
 
     def operation(tx):
+        # Read here once more: a Watch may have gone on since (go_on).
+        watches = {watch_id: watch_data(_ref(db, watch_id).get(transaction=tx)) for watch_id in ids}
         slots_ref = _slots_ref(db, uid)
         snapshot = slots_ref.get(transaction=tx)
-        slots = _slots(snapshot)
-        for watch_id in ids:
-            tx.delete(_ref(db, watch_id))
-            _free_slot(slots, watch_id)
-        if snapshot.exists:
+        slots, gone = _slots(snapshot), []
+        for watch_id, data in watches.items():
+            if data.get("chat_id") == chat_id:
+                gone.append(watch_id)
+                tx.delete(_ref(db, watch_id))
+                tx.delete(_image_ref(db, watch_id))
+                _free_slot(slots, watch_id)
+            elif data:
+                tx.update(_ref(db, watch_id), {"earlier_chats": [chat for chat in _earlier(data) if chat["chat_id"] != chat_id]})
+        if gone and snapshot.exists:
             tx.set(slots_ref, {**slots, "updated_at": utcnow()})
+        return gone
 
-    watch_service._run_transaction(db, operation)
-    _drop_images(db, ids)
-    return len(ids)
-
-
-def _forget_earlier(db, watch_id: str, chat_id: str) -> None:
-    ref = _ref(db, watch_id)
-
-    def operation(tx):
-        snapshot = ref.get(transaction=tx)
-        if snapshot.exists:
-            tx.update(ref, {"earlier_chats": [chat for chat in _earlier(snapshot.to_dict() or {})
-                                              if chat["chat_id"] != chat_id]})
-    watch_service._run_transaction(db, operation)
+    gone = watch_service._run_transaction(db, operation)
+    _forget_images(gone)
+    return len(gone)
 
 
 def delete_for_account(db, uid: str) -> int:
     db = _db(db)
     ids = []
     for snapshot in db.collection(COLLECTION).where(filter=FieldFilter("uid", "==", uid)).stream():
-        snapshot.reference.delete()
+        _delete_record(db, snapshot)
         ids.append(snapshot.id)
     _slots_ref(db, uid).delete()
-    _drop_images(db, ids)
     _forget_in_days(db, uid)
     return len(ids)
 
@@ -1068,10 +1130,10 @@ def purge_once(*, db=None, now: datetime | None = None) -> int:
         kept = ONCE_KEPT_UNREAD if data.get("unread") is True else ONCE_KEPT
         if data.get("status") != STATUS_DONE or not isinstance(ended, datetime) or now - ended < kept:
             continue
-        if data.get("own_chat"):
-            _drop_unused_chat(db, str(data.get("uid") or ""), str(data.get("chat_id") or ""))
-        snapshot.reference.delete()
-        _drop_images(db, [snapshot.id])
+        if data.get("own_chat") and not _drop_unused_chat(db, str(data.get("uid") or ""), str(data.get("chat_id") or "")):
+            # Without the record nothing would lead to the chat any more.
+            continue
+        _delete_record(db, snapshot)
         gone += 1
     return gone
 
@@ -1474,7 +1536,8 @@ def go_on(run: dict, *, db, now: datetime) -> dict | None:
     project and with the same models. One transaction moves it, and only while
     this run is the one it waits for: a run started twice, or a Watch the user
     paused or ended meanwhile, moves nothing. Returns the run in its new chat,
-    or None when there is none to start."""
+    or None when there is none to start. An error of that transaction is no
+    answer: where the Watch lives is read again (_landed)."""
     from types import SimpleNamespace
     from app.api.routers import agent as agent_router
     from app.services import agent_vm, chat_branches, chat_projects, chat_text_search
@@ -1491,11 +1554,14 @@ def go_on(run: dict, *, db, now: datetime) -> dict | None:
     record = chat.get("agent_vm") if isinstance(chat.get("agent_vm"), dict) else {}
     folder = agent_vm.chat_dir(full, record["folder"]) if record.get("folder") else ""
     before = {"chat_id": full, "bookmark_id": run.get("bookmark_id") or "", **({"folder": folder} if folder else {})}
-    ref, slots_ref = _ref(db, watch_id), _slots_ref(db, uid)
+    ref, slots_ref, chat_ref = _ref(db, watch_id), _slots_ref(db, uid), store._chat_ref(uid, new_id)
 
     def operation(tx):
         persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=tx)
         data, slots = watch_data(ref.get(transaction=tx)), _slots(slots_ref.get(transaction=tx))
+        # Read for _landed, whose write to it settles that this one is not saved after all.
+        if (chat_ref.get(transaction=tx).to_dict() or {}).get("status") != "active":
+            return None
         if (data.get("running") or {}).get("request_id") != run["request_id"]:
             return None
         if data.get("status") != STATUS_ACTIVE or data.get("chat_id") != full:
@@ -1513,10 +1579,12 @@ def go_on(run: dict, *, db, now: datetime) -> dict | None:
     try:
         moved = watch_service._run_transaction(db, operation)
     except Exception:
-        store.delete_chat(uid, new_id)
-        raise
+        data = _landed(store, uid, watch_id, new_id, opened=True)
+        if data is None or data.get("chat_id") != new_id:
+            raise
+        moved = {key: data[key] for key in ("chat_id", "bookmark_id", "earlier_chats")}
     if moved is None:
-        store.delete_chat(uid, new_id)
+        _remove_chat(store, uid, watch_id, new_id)
         return None
     logging.info("Agent watch goes on in a new chat")
     try:
@@ -1754,7 +1822,8 @@ def settle_lost_runs(*, now: datetime | None = None, db=None) -> int:
 
 async def run_tick(*, now: datetime | None = None, db=None) -> int:
     """Starts the Watches whose time has come (the watch scheduler's loop
-    calls it each tick), after the ends of lost runs (settle_lost_runs).
+    calls it each tick), after the ends of lost runs (settle_lost_runs) and
+    the chats an outage left over (settle_chats).
     Returns how many started."""
     from app.services.agent_background import agent_background
     from app.services.llm.mock_llm import mock_llm_enabled
@@ -1776,6 +1845,7 @@ async def run_tick(*, now: datetime | None = None, db=None) -> int:
             await asyncio.to_thread(purge_once, db=db, now=now)
         except Exception as exc:
             logging.warning("Agent watch day purge failed category=%s", safe_exception(exc))
+    await asyncio.to_thread(settle_chats, db=db)
     try:
         await asyncio.to_thread(settle_lost_runs, now=now, db=db)
     except Exception as exc:
