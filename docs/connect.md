@@ -3316,7 +3316,8 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
   [„Um 14:00 weitermachen“](#weitermachen-sobald-es-wieder-geht) wird aufgehoben, sobald das Gespräch
   drüben ist; ist der Rechner nicht erreichbar, sagt eine Meldung, dass er trotzdem weitermacht
   (`plan-later.js leave`). Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
-  Feld des neuen Chats (`connect-outbox.js moved`). Eine geplante Aufgabe oder ein Watch bleibt im
+  Feld des neuen Chats (`connect-outbox.js moved`). Kann sie schon angekommen sein, fragt der Browser
+  zuerst den Rechner und startet dabei nichts: Ist sie dort, bleibt sie dort, sonst kommt sie ins neue Feld. Eine geplante Aufgabe oder ein Watch bleibt im
   alten Chat und läuft dort weiter.
 - **Knöpfe im alten Chat:** „Weiter“ und „Wiederholen“ gehen nach der Wahl als gewöhnliche Nachricht mit
   hinüber. Was nur die eigene Seite kann (Änderungen ins Projekt holen, App neu starten, Browser
@@ -3344,7 +3345,8 @@ Upload mit `carried: {id, turn_id, answer}`. Es braucht dieselbe Einwilligung wi
 
 **Fähigkeit:** `hello` trägt `carried: 1`, `GET /agent/connect` reicht die Zahl weiter, solange der
 Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carried_chats.py`,
-`tests/js/chat-handoff.test.mjs`, `tests/e2e/test_chat_handoff_real.py`.
+`tests/js/chat-handoff.test.mjs`, `tests/e2e/test_chat_handoff_real.py`,
+`tests/e2e/test_chat_handoff_around_real.py`.
 
 ## Oberfläche
 

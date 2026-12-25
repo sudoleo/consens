@@ -47,7 +47,7 @@
     if (later) {
       return { ...card, title: comingOf(later),
         body: t("Your {provider} plan is free again then. The chat continues once, if {computer} is on and connected.", { provider: App.connect.PROVIDERS[failure.plan]?.name || "", computer }),
-        calm: true, actions: [["not-later", "Don’t continue"], ...card.actions.filter(action => action.href)] };
+        calm: true, past: { title: card.title, body: card.body }, actions: [["not-later", "Don’t continue"], ...card.actions.filter(action => action.href)] };
     }
     const time = free({ ...failure, id, code: "limit_reached" });
     const actions = [...card.actions];

@@ -58,6 +58,7 @@ describe("App.planLater", () => {
     state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
     expect(card()).toMatchObject({ title: "Continues at 14:00", body: "Your Claude plan is free again then. The chat continues once, if MacBook is on and connected." });
     expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
+    expect(card().past).toEqual({ title: CARD.title, body: CARD.body });
     expect(later.line(state.task)).toBe("Continues at 14:00");
     expect(later.button(state.task).label).toBe("Take back");
     await later.button(state.task).run(CHAT);

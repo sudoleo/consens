@@ -177,7 +177,7 @@ describe('a conversation that goes on with a model of the other side', () => {
 
   it('takes "Continue" over as a message like any other, and nothing goes on by itself where it was', async () => {
     const { w, d } = await opened({}, { status: 'failed', consensus: 'Half', agent_failure: { code: 'limit_reached', resumable: true } });
-    Object.assign(w.App, { planLater: { leave: vi.fn(), shown: () => null }, connectOutbox: { ...w.App.connectOutbox, moved: vi.fn(), waiting: () => null, takes: () => false }, chatProjects: { ...w.App.chatProjects, placeOf: () => 'p_abcdefghijkl', guiding: () => null, armed: () => null } });
+    Object.assign(w.App, { planLater: { leave: vi.fn(), shown: () => null }, connectOutbox: { ...w.App.connectOutbox, moved: vi.fn(), waiting: () => null, takes: () => false }, chatProjects: { ...w.App.chatProjects, standsIn: () => 'p_abcdefghijkl', guiding: () => null, armed: () => null } });
     pick(d, w, 'x');
     let going = null;
     w.App.chatHandoff.carry.mockImplementation(async context => { going = context; w.App.runRegistry.move(context.runId, { ...context.basis, key: '', chatId: 'c9', bookmarkId: 'b_new' }); return 'c9'; });

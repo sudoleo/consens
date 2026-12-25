@@ -928,6 +928,7 @@
     host.dataset.signature = signature;
     host.hidden = !card;
     host.dataset.tone = card?.tone || "";
+    host._past = card?.past || null;
     if (!card) { host.replaceChildren(); return; }
     const title = document.createElement("h3");
     title.className = "plan-card-title";
@@ -1348,6 +1349,12 @@
       // run on screen: the turn in the history keeps its words, not these
       // buttons (a saved failure there reads as one, thread-history.js).
       panel.querySelector("#agentAnswerErrorActions")?.remove();
+      // What was still to come no longer does: a new message takes its place.
+      const card = panel.querySelector("#agentPlanCard");
+      if (card?._past) {
+        card.querySelector(".plan-card-title > :last-child").replaceWith(App.connect.title(document.createElement("span"), card._past.title));
+        card.querySelector(".plan-card-body").textContent = card._past.body;
+      }
       panel.querySelectorAll("#agentPlanCard :is(.plan-card-actions, .plan-card-offer, .plan-card-now)").forEach(part => part.remove());
       panel.querySelector("#agentRecover")?.remove();
       // Only the newest turn's answers can be taken.
@@ -4708,7 +4715,7 @@
     // A new chat started in a project (chat-projects.js): its first message
     // carries the project and the server files the chat there. Read before
     // the run exists: its showing ends the armed project.
-    const projectId = away && !temporary ? App.chatProjects?.placeOf(basis.bookmarkId) || null
+    const projectId = away && !temporary ? App.chatProjects?.standsIn(basis.bookmarkId) || null
       : basis || temporary ? null
       : retry ? retry.projectId || null : App.chatProjects?.armed?.() || null;
     const mcpServers = own || (away ? temporary : home) ? undefined : retry ? retry.mcpServers : App.agentMcp?.draft(temporary);
