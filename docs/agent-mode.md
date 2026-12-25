@@ -5553,7 +5553,9 @@ danach vorbei:
   zwei Stunden zu spät, sagt die Nachricht das und trägt den Auftrag in den
   Worten des Nutzers, ohne einen weiteren Modell-Aufruf. So kommt eine reine
   Erinnerung in jedem Fall an. Sie geht per Mail und Telegram und, anders als
-  bei einer Watch, auch an die Geräte des Kontos (`push.tell`, nur Art und Chat).
+  bei einer Watch, auch an die Geräte des Kontos (`push.tell`, nur Art und Chat),
+  auch wenn sie nie gestartet ist (`_tell_unrun`): in ihren Chat, wenn es einen
+  mit Eintrag in der Seitenleiste gibt, sonst zur Seite der Watches.
 - **Eigene Plätze**: Free 5, Plus 20, Pro 50 noch ausstehende
   (`agent_watch_*_once_limit`), in jeder Stufe. Im Dokument der Plätze stehen
   sie als `once` neben `active`. Ein Chat kann neben seiner Watch beliebig viele

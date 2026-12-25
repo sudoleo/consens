@@ -979,17 +979,31 @@ def _end(tx, db, watch_id: str, data: dict, *, reason: str, now: datetime) -> No
 def _end_unrun(tx, db, watch_id: str, data: dict, *, reason: str, now: datetime) -> None:
     """A one-time task that will not run: over, and the user hears of it with
     the task in their own words, which for a reminder is what they wanted.
-    ``reason`` is its ``ended`` and the outcome of its one look. Reads first."""
+    ``reason`` is its ``ended`` and the outcome of its one look. Reads first;
+    once ``tx`` is saved, _tell_unrun follows."""
     _end(tx, db, watch_id, data, reason=reason, now=now)
     _change(tx, db, watch_id, data, {
         "running": None, "retry_of": None, "unread": True,
         "last_run": {"at": now, "turn_id": "", "outcome": reason, "summary": ""},
         "looks": _with_look(data, _look(reason, now))})
-    # Its own chat has no sidebar entry before a run answered, so there is none to open.
-    chat = "" if data.get("own_chat") else data.get("bookmark_id") or ""
     _stage(tx, db, watch_id, data, run_id="unrun", now=now,
            payload={"outcome": "failed", "reason": reason, "once": True, "task": data.get("task") or "",
-                    "bookmark_id": chat})
+                    "bookmark_id": _unrun_chat(data, reason)})
+
+
+def _unrun_chat(data: dict, reason: str) -> str:
+    """The sidebar entry of the chat a task that did not run leads to: none
+    when that is gone, or its own, which gets one with its first answer."""
+    return "" if data.get("own_chat") or reason == "chat_gone" else data.get("bookmark_id") or ""
+
+
+def _tell_unrun(data: dict, reason: str) -> None:
+    """The devices hear of it like of a run (turn_ended), and the messages
+    _end_unrun staged go out now."""
+    from app.services import push
+    chat = _unrun_chat(data, reason)
+    push.tell(data["uid"], chat, push.FAILED if chat else "missed")
+    _wake_scheduler()
 
 
 def _stage(tx, db, watch_id: str, data: dict, *, run_id: str, payload: dict, now: datetime) -> list[str]:
@@ -1249,7 +1263,7 @@ def claim(watch_id: str, *, now: datetime | None = None, db=None, tier=None) -> 
         schedule = {key: data.get(key) or (0 if key == "run_day" else "") for key in SCHEDULE}
         if data.get("interval") == ONCE and now - scheduled > LATE_AFTER:
             _end_unrun(tx, db, watch_id, data, reason="missed", now=now)
-            return None, "missed"
+            return data, "missed"
         if tier is not None and schedule["interval"] not in {*allowed_intervals(tier), ONCE}:
             schedule = validate_schedule(fit_interval(schedule["interval"], tier), schedule["run_time"],
                                          schedule["run_weekday"], schedule["timezone"], schedule["run_day"], now=now)
@@ -1277,7 +1291,11 @@ def claim(watch_id: str, *, now: datetime | None = None, db=None, tier=None) -> 
         return {**data, **schedule, "id": watch_id, "request_id": request_id, "scheduled_at": scheduled,
                 "retry_turn": failed_turn}, ""
 
-    return watch_service._run_transaction(db, operation)
+    run, reason = watch_service._run_transaction(db, operation)
+    if reason == "missed":
+        _tell_unrun(run, reason)
+        return None, reason
+    return run, reason
 
 
 def run_question(watch: dict) -> str:
@@ -1400,7 +1418,8 @@ def _retry_soon(watch_id: str, run: dict, *, db, now: datetime, request_id: str 
     retry = now + BUSY_RETRY
     ref = _ref(db, watch_id)
 
-    def operation(tx):
+    def operation(tx) -> bool | dict:
+        """Whether it comes again, or the one-time task this ends."""
         data = watch_data(ref.get(transaction=tx))
         running = data.get("running") if isinstance(data.get("running"), dict) else {}
         if request_id and running.get("request_id") != request_id:
@@ -1435,7 +1454,7 @@ def _retry_soon(watch_id: str, run: dict, *, db, now: datetime, request_id: str 
             return False
         if gives_up:
             tx.update(ref, {"runs": max(0, int(data.get("runs") or 0) - 1)})
-            return False
+            return data
         patch = {"running": None, "runs": max(0, int(data.get("runs") or 0) - 1), "updated_at": now}
         if again:
             patch["next_run_at"], patch["retry_of"] = retry, scheduled
@@ -1445,7 +1464,11 @@ def _retry_soon(watch_id: str, run: dict, *, db, now: datetime, request_id: str 
         _change(tx, db, watch_id, data, patch)
         return again
 
-    return watch_service._run_transaction(db, operation)
+    result = watch_service._run_transaction(db, operation)
+    if isinstance(result, dict):
+        _tell_unrun(result, "missed")
+        return False
+    return result
 
 
 # Refusals that end the Watch: its chat is gone, or it can no longer run
@@ -1464,12 +1487,13 @@ def _not_started(watch_id: str, outcome: str, *, db, now: datetime) -> None:
     def operation(tx):
         snapshot = ref.get(transaction=tx)
         if not snapshot.exists:
-            return
+            return None
         data = watch_data(snapshot)
         if data.get("interval") == ONCE and data.get("status") == STATUS_ACTIVE:
-            if outcome != "already_ran":
-                _end_unrun(tx, db, watch_id, data, reason=outcome, now=now)
-            return
+            if outcome == "already_ran":
+                return None
+            _end_unrun(tx, db, watch_id, data, reason=outcome, now=now)
+            return data
         patch = {"running": None, "updated_at": now,
                  "last_run": {"at": now, "turn_id": "", "outcome": outcome, "summary": ""}}
         if outcome != "already_ran":
@@ -1479,8 +1503,11 @@ def _not_started(watch_id: str, outcome: str, *, db, now: datetime) -> None:
             _end(tx, db, watch_id, data, reason=outcome, now=now)
             patch["unread"] = outcome != "chat_gone"
         _change(tx, db, watch_id, data, patch)
+        return None
 
-    watch_service._run_transaction(db, operation)
+    unrun = watch_service._run_transaction(db, operation)
+    if unrun:
+        _tell_unrun(unrun, outcome)
 
 
 # Refusals a little later may not repeat: the chat busy with another
@@ -1888,10 +1915,6 @@ async def run_tick(*, now: datetime | None = None, db=None) -> int:
         if reason == "budget":
             logging.warning("Agent watch runs per day reached")
             break
-        if reason == "missed":
-            from app.services import watch_scheduler
-            # Its message is staged: the next pass sends it.
-            watch_scheduler.wake_watch_scheduler()
         if reason == "account_budget":
             logging.warning("Agent watch runs per account and day reached")
             continue
