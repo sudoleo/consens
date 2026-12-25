@@ -1,5 +1,5 @@
 {
-  "sources": "d315a0fffe78",
+  "sources": "c03569aef44c",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -141,6 +141,7 @@
     "static/js/chat-scroll.js",
     "static/js/chat-search.js",
     "static/js/chat-select.js",
+    "static/js/chat-settle.js",
     "static/js/code-highlight.js",
     "static/js/command-palette.js",
     "static/js/commands.js",
@@ -276,6 +277,7 @@
     "static/js/share-dialog.js",
     "static/js/side-button.js",
     "static/js/side-chat.js",
+    "static/js/sidebar-glide.js",
     "static/js/sidebar-order.js",
     "static/js/sidebar-quota.js",
     "static/js/sidebar-resize.js",
@@ -744,13 +746,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.786009e87dbe.js",
+      "src": "/static/dist/auth.cdfbdad4ec48.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.61b58712aa7f.js",
+      "src": "/static/dist/firebase.9c97f3189462.js",
       "module": true,
       "defer": false
     },
@@ -762,7 +764,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.da60893d673c.js",
+      "src": "/static/dist/app.118929a8f97c.js",
       "module": false,
       "defer": true
     }
@@ -938,15 +940,15 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.48bd53109161.css",
-    "home": "/static/dist/home.34f43201783e.css",
-    "landing": "/static/dist/landing.800a0cc9d938.css",
-    "public": "/static/dist/public.47fe3d5c1ec1.css"
+    "app": "/static/dist/app.76bc3280b214.css",
+    "home": "/static/dist/home.8af4a4c024ca.css",
+    "landing": "/static/dist/landing.bd9bf951b1a2.css",
+    "public": "/static/dist/public.997e9ffda660.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "bf6caed2a741",
+      "hash": "fc98fe3ee37a",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1016,7 +1018,7 @@
     },
     "home": {
       "entry": "static/css/landing-chat.css",
-      "hash": "d86d68f4ef37",
+      "hash": "4b8bb0ab0bf0",
       "inputs": [
         "static/css/foundation.css",
         "static/css/landing-chat.css",
@@ -1032,7 +1034,7 @@
     },
     "landing": {
       "entry": "static/css/landing.css",
-      "hash": "ba0c00177ab9",
+      "hash": "9d3e3858ec8b",
       "inputs": [
         "static/css/components-consensus-visuals.css",
         "static/css/foundation.css",
@@ -1046,7 +1048,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "ff5633175e83",
+      "hash": "e0861a6ee955",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -1063,22 +1065,22 @@
     }
   },
   "previous_assets": [
+    "app.48bd53109161.css",
     "app.2da3554387d2.css",
-    "app.bf5428c506c7.css",
+    "app.da60893d673c.js",
     "app.b05e2c74eb87.js",
-    "app.554a6ef43395.js",
+    "auth.786009e87dbe.js",
     "auth.c0dd45c65def.js",
-    "auth.81e7bafdf9b3.js",
     "demo.e637a2ee71e7.js",
     "demo.e49145651503.js",
+    "firebase.61b58712aa7f.js",
     "firebase.779943f054cc.js",
-    "firebase.1b9906b99d98.js",
     "head.9ce16b1a4ca5.js",
     "head.44635c62728e.js",
+    "home.34f43201783e.css",
     "home.986cc8d22fa8.css",
-    "home.7717f6caf246.css",
+    "landing.800a0cc9d938.css",
     "landing.bbd7c1e046e1.css",
-    "landing.012784e6ac01.css",
     "later-chat-export.a22635657c03.js",
     "later-connect-place.1afcaf7c26c1.css",
     "later-connect-place.32904d52c022.js",
@@ -1099,7 +1101,7 @@
     "later-side-chat.229ab4b8c44d.js",
     "later-watches.fc9f760ef754.css",
     "later-watches.8dd5bb7a61e6.js",
-    "public.94d3ba3a4a19.css",
-    "public.0ace56a3c866.css"
+    "public.47fe3d5c1ec1.css",
+    "public.94d3ba3a4a19.css"
   ]
 }

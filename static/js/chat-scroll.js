@@ -10,14 +10,20 @@
   let context = null, frame = 0, observer = null, button = null, reserve = null;
   let started = null, from = 0;
   let travel = 420;
+  // Whoever sends wants to be at the new message. Within one screen the ride
+  // shows the way there; from further up it would only rush past what was
+  // read, so it sets off just short of the message.
+  const SEND_MS = 240, RUN_UP = 120;
   // A ride that starts on the tap shares its first frame with whatever the
   // tap set off. However late that frame comes, it draws one frame's travel:
   // counted from the tap, 60ms of rendering were over half of the way.
   const FIRST_FRAME_MS = 16;
   let onTap = false;
   // "head": the current question to the top; "end": the end of the thread;
-  // "latest": the end of the content as it was when "Latest message" was pressed.
-  let jump = null, destination = null;
+  // "message": the end too, no further than a message sent into the running
+  // answer stays in view; "latest": the end of the content as it was when
+  // "Latest message" was pressed.
+  let jump = null, destination = null, message = null;
   // A place to return to instead of the newest question (a search hit, or
   // where the chat was read, reading-place.js): read again in each frame of
   // the settle.
@@ -63,10 +69,10 @@
       + (parseFloat(window.getComputedStyle(column).paddingTop) || 0)
       + (parseFloat(window.getComputedStyle(question).marginTop) || 0);
   }
-  function headTop() {
-    const element = head();
-    return element ? Math.max(0, Math.round(element.getBoundingClientRect().top + window.scrollY - landing(element))) : null;
+  function topOf(element) {
+    return element?.getClientRects().length ? Math.max(0, Math.round(element.getBoundingClientRect().top + window.scrollY - landing(element))) : null;
   }
+  const headTop = () => topOf(head());
   // Keep a couple of live lines from pulling the page down when they fold
   // at the bottom. A closed tool output must never leave a screen of space.
   const MAX_RESERVE = 64;
@@ -226,7 +232,7 @@
     document.body.classList.toggle("chat-scroll-following", !!jump && !!valid());
   }
   function pause() {
-    jump = null;
+    jump = message = null;
     place = null;
     cancelFrame();
     detach();
@@ -342,7 +348,7 @@
   }
   function finish() {
     const kind = jump;
-    jump = null; started = null; place = null;
+    jump = message = null; started = null; place = null;
     // A fast reply can finish during the ride, before its text and cards settle.
     if ((kind === "latest" && working()) || (kind === "head" && headTop() > window.scrollY + .5)) attach(kind);
     syncButton();
@@ -370,7 +376,7 @@
     // "Latest message" keeps the content end it was pressed for in view: text
     // streaming in meanwhile must not stretch the jump into following, while
     // a composer that grows (focus on narrow screens) still moves the end.
-    let goal = jump === "head" ? questionTop ?? limit : limit;
+    let goal = (jump === "head" ? questionTop : jump === "message" ? topOf(message) : null) ?? limit;
     if (jump === "latest") {
       const end = contentEnd();
       if (destination === null) destination = end;
@@ -382,8 +388,11 @@
       if (Math.abs(target - y) > .5) write(target);
       finish(); return;
     }
-    if (started === null) { started = now; from = y; }
-    if (onTap) { onTap = false; started = Math.max(started, now - FIRST_FRAME_MS); }
+    if (started === null || onTap) {
+      started = onTap ? Math.max(started, now - FIRST_FRAME_MS) : now;
+      from = jump === "latest" || Math.abs(target - y) <= window.innerHeight ? y : target - Math.sign(target - y) * RUN_UP;
+      onTap = false;
+    }
     const progress = Math.min(1, Math.max(0, now - started) / travel);
     const eased = 1 - Math.pow(1 - progress, 3);
     write(Math.round(from + (target - from) * eased));
@@ -455,17 +464,17 @@
     jump = kind;
     destination = null;
     onTap = false;
+    const sending = kind !== "latest", layer = App.motion?.ms("layer") ?? 320;
     syncButton();
     if (desktop.matches || document.documentElement.classList.contains("native-chat")) {
       // Neither editor needs the mobile browser's keyboard layout pass.
-      // Start on the tap and arrive with the composer's own glide.
-      travel = App.motion?.ms("layer") ?? 320;
+      // Start on the tap; "Latest message" arrives with the composer's own glide.
+      travel = sending ? Math.min(layer, SEND_MS) : layer;
       started = window.performance.now();
-      from = window.scrollY;
       onTap = true;
       frame = window.requestAnimationFrame(step);
     } else {
-      travel = 420;
+      travel = sending ? SEND_MS : 420;
       // Give the collapsing field and question a frame to settle first.
       frame = window.requestAnimationFrame(() => {
         frame = window.requestAnimationFrame(step);
@@ -473,6 +482,14 @@
     }
   }
   function sent() { start("head"); }
+  // To a message just sent into the running answer. False where the chat
+  // stays: the message then needs its line above the field (agent-chat.js).
+  function reach(element) {
+    if (!valid() || occupied() || !element?.getClientRects().length) return false;
+    message = element;
+    start("message");
+    return true;
+  }
   // The phone menu goes with the tap that chose a chat, not once it loaded.
   function closeMenu() {
     if (window.innerWidth < 1100 && document.querySelector('.sidebar.active')) {
@@ -583,6 +600,6 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, returnTo, fitFloor,
+  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, returnTo, fitFloor,
     writing: () => { if (attached || jump) pause(); } };
 })();

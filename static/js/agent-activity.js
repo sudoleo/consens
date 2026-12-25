@@ -2523,8 +2523,9 @@
   }
   // Whether the reader sees a message they sent (agent-chat.js renderQueue):
   // else the line above the field says what happens to it.
+  const messageOf = (host, key) => host?._agentActivity?.messages.get(String(key)) || null;
   function showsMessage(host, key, floor = window.innerHeight) {
-    const box = host?._agentActivity?.messages.get(String(key))?.getBoundingClientRect();
+    const box = messageOf(host, key)?.getBoundingClientRect();
     return Boolean(box?.height) && box.bottom > 0 && box.top + Math.min(box.height, 24) <= floor;
   }
 
@@ -3326,5 +3327,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, endOf, outcome, wrote, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
 })();

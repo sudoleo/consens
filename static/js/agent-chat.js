@@ -2604,7 +2604,7 @@
       text = App.quote.withLines(text);
       App.lineNotes.clear();
     }
-    const item = { key: ++queueSerial, text, state: "queued", noteId: newNote(), sent: Date.now(), ...(now ? { now: true } : {}), ...(files.length ? { files, tried: true } : {}) };
+    const item = { key: ++queueSerial, text, state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, tried: true } : {}) };
     queueOf(context).push(item);
     persistQueue(context);
     showQueue(context);
@@ -2960,8 +2960,13 @@
   }
   // Decided once: a line above the field must not come and go with the scroll.
   function decideRow(item) {
+    const host = document.getElementById("agentAnswerActivity");
+    // Just sent: the chat goes to it, wherever the user was reading.
+    const goes = item.goes;
+    delete item.goes;
+    if (goes && App.chatScroll?.reach?.(App.agentActivity?.messageOf?.(host, item.key))) { item.row = false; return; }
     const field = document.getElementById("questionInput")?.closest(".chat-input-container")?.getBoundingClientRect();
-    item.row = !App.agentActivity?.showsMessage?.(document.getElementById("agentAnswerActivity"), item.key,
+    item.row = !App.agentActivity?.showsMessage?.(host, item.key,
       field?.height ? field.top : undefined);
   }
   // `drawn`: the turn shows the queue as it is now. A caller in the middle of
