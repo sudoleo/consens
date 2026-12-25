@@ -752,6 +752,7 @@
         const old = node('td', before === undefined ? 'Not set' : valueText(before), 'agent-diff-old'), next = node('td', valueText(after), 'agent-diff-new');
         old.dataset.label = 'Was'; next.dataset.label = 'Proposed';
         row.append(label, old, next);
+        App.seenOrder(row, '(max-width: 600px)', [label, next, old]);
         if (changedRow) row.dataset.changed = 'true';
         else { row.hidden = true; row.classList.add('is-unchanged'); unchanged++; }
       }

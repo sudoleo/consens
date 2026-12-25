@@ -1,5 +1,5 @@
 {
-  "sources": "6524c19c1466",
+  "sources": "ba1d4601b83c",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -254,6 +254,7 @@
     "static/js/run-registry.js",
     "static/js/run-view.js",
     "static/js/saved-prompts.js",
+    "static/js/seen-order.js",
     "static/js/settings-phone.js",
     "static/js/settings-search.js",
     "static/js/share-dialog.js",
@@ -726,7 +727,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.ef12f9120f88.js",
+      "src": "/static/dist/auth.dd5a1f60e3c5.js",
       "module": false,
       "defer": true
     },
@@ -744,7 +745,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.2f2a3263f5b0.js",
+      "src": "/static/dist/app.8142c8e00935.js",
       "module": false,
       "defer": true
     }
@@ -810,8 +811,8 @@
     },
     {
       "name": "google",
-      "src": "/static/dist/later-google.0873fd11d8ed.js",
-      "style": "/static/dist/later-google.40f2616bbac4.css"
+      "src": "/static/dist/later-google.94d31b1dcdec.js",
+      "style": "/static/dist/later-google.14a35ee44942.css"
     },
     {
       "name": "workspace-view",
@@ -867,7 +868,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.864858e55cba.css",
+    "app": "/static/dist/app.1a21b30d71f3.css",
     "home": "/static/dist/home.7f1839cefcac.css",
     "landing": "/static/dist/landing.a0f17d149f59.css",
     "public": "/static/dist/public.81671985da38.css"
@@ -875,7 +876,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "945da95294b6",
+      "hash": "f8d5e04d6710",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1011,6 +1012,8 @@
     "later-connect-setup.8f5a37bc8477.js",
     "later-folder-icons.5f87f30b0f2e.css",
     "later-folder-icons.3417be6536e0.js",
+    "later-google.40f2616bbac4.css",
+    "later-google.0873fd11d8ed.js",
     "later-google.70442cb2dbee.js",
     "later-project-files.707ea6ddc0ab.js",
     "later-project-view.ed431f77fab9.js",

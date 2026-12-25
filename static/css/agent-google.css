@@ -342,10 +342,9 @@
   .agent-action-diff tr[data-changed] { margin: 0 -8px; padding-inline: 8px; border-radius: var(--radius-2xs); }
   .agent-action-diff tbody th, .agent-action-diff.is-new tbody th { width: auto; padding: 2px 0; border: 0; }
   .agent-action-diff tbody tr { display: flex; flex-direction: column; }
-  .agent-action-diff tbody th { order: 0; font-size: var(--font-size-xs); }
+  .agent-action-diff tbody th { font-size: var(--font-size-xs); }
   .agent-action-diff td { padding: 2px 0; border: 0; }
-  .agent-action-diff .agent-diff-new { order: 1; }
-  .agent-action-diff .agent-diff-old { order: 2; color: var(--ink-3); font-size: var(--font-size-xs); }
+  .agent-action-diff .agent-diff-old { color: var(--ink-3); font-size: var(--font-size-xs); }
   .agent-action-diff .agent-diff-old::before { content: attr(data-label) ": "; }
   .agent-action-buttons .agent-google-btn { flex: 1 1 auto; }
 }

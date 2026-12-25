@@ -689,7 +689,7 @@
     const always = access.kind === "command" && !access.stays
       ? button("Always allow in this chat", "text-link agent-hold-always", () => decide("always")) : null;
     if (hold.proof && device) body.append(unprovenNote(device));
-    body.append(status(), actions(no, always, yes));
+    body.append(status(), App.seenOrder(actions(no, always, yes), "(max-width: 640px)"));
     return node;
   }
 

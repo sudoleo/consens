@@ -1140,7 +1140,7 @@ iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 `head`, mit E-Mail-Bestätigung und Größenmessung fürs Feld). Darauf folgt
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
-`modal-dialog.js`, `popover.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
+`modal-dialog.js`, `popover.js`, `seen-order.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
 `dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `chat-archive.js` (Archiv erledigter Chats). Danach kommen
 `marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
@@ -1865,6 +1865,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Finger schiebt sie hinab und weg (`App.popover.pull`, wie ihr Kreuz:
     `onExpire` läuft). `success`/`error` rufen beim Erscheinen
     `App.haptic?.(tone)`.
+  - **Reihenfolge am Handy (`seen-order.js`):** `App.seenOrder(reihe, media, schmal)`
+    stellt die Kinder einer Reihe in der Seite so, wie man sie sieht, statt nur per
+    CSS (`order`, `column-reverse`): Vorlesen und Tabulator folgen der Seite. So bei
+    den Karten eigener Abos, im Bestätigungsfenster und in der Alt/Neu-Liste der
+    Google-Karte; `tests/e2e/reading_order.py` prüft jede Karte mit Ja/Nein.
   - **Bestätigung (`confirm-dialog.js`):** `App.confirm({title, body,
     confirmLabel, cancelLabel, danger, list, note, link})` → `Promise<boolean>`; ein
     `#appConfirmDialog`, bei `danger` Fokus auf Cancel. Optional unter dem

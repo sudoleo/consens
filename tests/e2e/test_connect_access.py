@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from playwright.sync_api import expect
+from reading_order import read_as_seen
 from test_touch_targets import HIT_AREA
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     CHATS, DARK, DESKTOP, MAC, MENU, OPUS, PHONE, SOL, VIEWS, Computer, _iso, _json, ask, chat_row, device, frame, open_app, open_models,
@@ -289,6 +290,7 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         expect(page.locator(".agent-hold-step:visible")).to_be_visible()
         expect(page.locator(".agent-hold-step:visible")).not_to_contain_text("Wartet")
         picture(page, name, view)
+        read_as_seen(card)
         if hold is COMMAND:
             card.locator(".agent-hold-continue").click()
         elif hold is NETWORK:

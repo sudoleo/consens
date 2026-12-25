@@ -135,6 +135,10 @@
           "note": "App.popover: one open popover at a time, direction from the trigger, menu keyboard. firebase.js (account menu) registers at load time."
         },
         {
+          "file": "static/js/seen-order.js",
+          "note": "App.seenOrder: a row that stands in another order on a narrow screen has it in the page too. Before confirm-dialog.js, which calls it when its dialog is built; the cards call it at runtime."
+        },
+        {
           "file": "static/js/composer-keys.js",
           "note": "App.composerKeys: typing and pasting reach the message field from anywhere, at a computer. Early in this group: its capture listener notes what is open before any handler closes it on the same key."
         },

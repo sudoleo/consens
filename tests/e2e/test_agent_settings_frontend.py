@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
+from reading_order import read_as_seen
 from test_agent_chat_frontend import CATALOG, _choose_mode
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json, _route_account_settings  # noqa: F401 (fixture)
 
@@ -95,6 +96,7 @@ def test_agent_settings_card_applies_the_change_and_the_next_message_carries_it(
         assert answer_box and card_box and card_box["y"] >= answer_box["y"] + answer_box["height"] - 1
         assert card_box["x"] + card_box["width"] <= width + .5
         _shot(page, f"agent-settings-card-{width}-{'dark' if dark else 'light'}")
+        read_as_seen(card)
 
         card.get_by_role("button", name="Apply").click()
         expect(card).to_have_attribute("data-state", "applied")

@@ -3,6 +3,7 @@ import io,json
 import pytest
 from pypdf import PdfWriter
 from playwright.sync_api import expect
+from reading_order import read_as_seen
 from test_phase4_frontend import phase4_server,_real_firebase_page,_json
 from test_agent_chat_frontend import CATALOG,_choose_mode,_snapshot
 from test_agent_google_frontend import open_google
@@ -87,6 +88,7 @@ def test_gmail_draft_revision_document_download_and_restoration(browser,phase4_s
         expect(page.locator('#agentGoogleActions')).to_contain_text('supplier@example.org')
         assert page.locator('#agentGoogleActions script').count()==0
         _snapshot(page,f'gmail-preview-{width}')
+        read_as_seen(card)
         assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         card.get_by_label('I have reviewed this exact change and its recipients.',exact=True).check()
         # The flagged Bcc needs its own explicit acknowledgement.
