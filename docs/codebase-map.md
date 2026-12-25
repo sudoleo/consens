@@ -2573,14 +2573,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) und Fenster „Limits“
   (`#sidebarQuota`, `role=dialog`, neben der Seitenleiste im Dokument, weil sie es
   abschneiden würde und am Handy geschlossen `inert` ist). Ein Modell füllt beide Orte:
-  `#quotaSources` und `#settingsQuotaSources` (Settings › Account › Limits). Gezeichnet
+  `#quotaSources` (`drawGlance`: je Limit eine Zeile, Worte nur unter einem knappen) und
+  `#settingsQuotaSources` (`drawSource`: Settings › Account › Limits mit allen Angaben;
+  der Titel des Fensters, `#quotaDetails`, führt dorthin). Gezeichnet
   wird nur bei Änderung (`data-limits`). Erst consens („Heute“ aus `App.tokenBudget`,
-  Watches aus `#watchUsageDisplay`, darunter nur bei Bedarf Kosten eines Laufs, Holds,
+  auf der Seite auch Watches aus `#watchUsageDisplay`, darunter nur bei Bedarf Kosten eines Laufs, Holds,
   Schätzungen, veralteter Stand; Beträge nur `.admin-only`), dann `App.limits.plans()`.
   Der Ring zeigt die Quelle der nächsten Nachricht: das Tageskontingent oder das
   knappste Fenster des gewählten Abos, in einem Satz im `title`/`aria-label`, nie als
   Zahl im Ring. Ampelfarbe nur auf Bogen, Balkenfüllung und Zahl (`--partial` ≤ 25 %,
-  `--dispute` leer). Bus: `App.sidebarQuota.{sync,setOpen(open,{trigger}),showPage}`; die
+  `--dispute` leer). Bus: `App.sidebarQuota.{sync,setOpen(open,{trigger}),openPage,showPage}`; die
   Modellauswahl öffnet es mit ihrem Knopf als `trigger`.
   Plus erbt die Textfarbe der Zeile (`.pro-badge.is-plus`). Für Pro verwenden
   Modellauswahl, Einstellungen und Admin dieselbe Schriftfarbe (`--pro-ink`).
@@ -2973,8 +2975,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das die meisten nie öffnen.
   `memory-edit.js` bietet nach einer Textauswahl in aktiver/archivierter
   Frage, Consensus (`#consensusAnswerBody`, `#agentAnswerBody`,
-  `.thread-history-answer`) oder Modellantwort das app-native Kontextmenü **Ask about
-  this | Ask on the side | …** an (die erste Aktion gehört
+  `.thread-history-answer`) oder Modellantwort eine kleine Leiste **Ask | On the side | …** an, nur Worte, mit der
+  vollen Bezeichnung („Ask about this“, „Ask on the side“) im `aria-label` und im iPhone-Menü (die erste Aktion gehört
   `composer-quote.js` und braucht kein Konto, die zweite `side-chat.js`).
   Hinter dem „…“ stehen **Remember** und **Correct memory**: Ein Klick tauscht
   den Inhalt derselben Leiste, jede neue Auswahl beginnt wieder eingeklappt.
@@ -2986,8 +2988,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Auswahl, die `App.selectionMenu.open(key)` für die Kopieren-Leiste
   abfragt. Die App bekommt nur Aktionstitel.
   `choose(key, action)` löst die Aktion einmalig bei unveränderter Auswahl
-  und Identität aus. Im Web bis 480 px stehen die Aktionen als
-  Text ohne Symbole nebeneinander und können an Wortgrenzen umbrechen
+  und Identität aus. Mit der Maus steht die Leiste (30 px hoch) über der Auswahl, damit der Text
+  danach lesbar bleibt, ohne Platz dort oder bei einer hohen Auswahl darunter (`placeMenu`). Für den
+  Finger ist sie 40 px hoch, ihre Flächen reichen auf 44 px
   (`components-memory-edit.css`). Der Dialog besitzt Quellvorschau, Fokusfalle,
   Escape-/Backdrop-Schließen, zustandsabhängige Copy und Undo über die
   gemeinsame Hinweis-Zeile (`App.toast`); mobil erscheint er als Bottom-Sheet. `POST /api/my/memory/edit`
@@ -11842,7 +11845,7 @@ Auswahl 350 ms still, reserviert `touchMenuTop` unter oder über ihr
 sichtbare Viewport, Kopf und Eingabefeld begrenzen den Platz. Bei einer
 bildschirmfüllenden Auswahl bleibt der weiter entfernte Rand. Verschwindet
 die Auswahl, geht das Menü mit (außer der Finger ist
-auf dem Menü). Auf Touch haben die Aktionen 44-px-Flächen.
+auf dem Menü).
 `tests/e2e/test_touch_selection.py` wählt ohne Maus-Ereignis.
 Die originalen `.response-box`-IDs bleiben versteckte Render-/Konfigurationsziele;
 im ungesendeten Hero bleiben sie verborgen und inert; die Modellauswahl erfolgt
@@ -13647,7 +13650,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Computer noch zu entscheiden ist (`connectAccess.undecided`); das offene Fenster sieht
   dafür weiter nach.
 - `file-diff.js` (`App.fileDiff`): wie eine geänderte Datei überall aussieht – Zeichen
-  (`typeOf`, `mark`), Zahlen (`stat`) und der Unterschied (`draw`). `changed-files.js` (unter der
+  (`typeOf`, `mark`), Zahlen (`stat`), der Unterschied (`draw`) und die Zeile, die eine Liste
+  öffnet (`fold`: `aria-expanded`, Bewegung über `App.disclosure.panel`, `fill(open)` sagt, was auch
+  zugeklappt dasteht). `changed-files.js` (unter der
   Antwort) und `project-changes.js` (Leiste, mehrere Versuche, Helfer) zeichnen ihre Zeilen damit.
   Aussehen in `file-diff.css`; Syntax-Töne über `ConsensusCode.file`, farbig nur in geänderten Zeilen.
 - `connect-git.js` (`App.connectGit.{follow, rows, give, of}`, eigene später geladene Gruppe,
@@ -13668,7 +13673,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Zeile im `fileViewer`; `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem
   Rechner (`connect/named.mjs`). `connect-files.js` ist dagegen das `@` im Eingabefeld.
 - `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
-  Zeilen, der Unterschied je Datei erst beim Aufklappen. Ohne Ansicht (`lines: false`, oder
+  eine Zeile, die ihre Zeilen öffnet, eine einzelne Datei als diese Zeile selbst; was offen ist, merkt
+  sich die Seite je `view.key`. Zeilen entstehen erst beim Öffnen, der Unterschied je Datei erst beim
+  Aufklappen. Ohne Ansicht (`lines: false`, oder
   `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Mit `view.undo` hat die
   Liste „Zurücknehmen“ und „Wiederherstellen“, für alles oben, je Datei in ihrer offenen Zeile;
   die Anfrage und die Sätze dazu stehen in `connect-undo.js` (`App.connectUndo.step`, in der später geladenen
@@ -13679,7 +13686,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
   (`there`), entfällt die Liste, außer in einem Projekt, wo sie sich zurücknehmen lassen.
-  Mit `view.quiet` ist sie eine Zeile, die sie öffnet; wann, entscheidet `connectAccess.changes`
+  Mit `view.quiet` hält sich die Zeile zurück; wann, entscheidet `connectAccess.changes`
   ([Regel](connect.md#geänderte-dateien)). Was ein Klick zu sagen hat, steht am Ende der Liste und,
   wenn das nicht zu sehen ist, zusätzlich als `App.toast`: Dafür verschiebt sich nichts.
 - `line-notes.js` (`App.lineNotes`): Anmerkungen zu geänderten Zeilen
@@ -14031,8 +14038,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
   Aussehen in `connect-panel.css`.
 - `project-changes.js` (`App.projectChanges`): geänderte Dateien mit ihrem Unterschied. `draw(host,
-  spec)` zeichnet nur, was es bekommt; `follow(host, {chat, bring})` holt die Änderungen einer
-  Kopie (Fenster und Spalten mehrerer Modelle) und bietet mit `bring` „Ins Projekt übernehmen“ an.
+  spec)` zeichnet nur, was es bekommt; mit `fold` steht die Liste zugeklappt in einer Zeile, und
+  Dateien, zu denen jemand etwas entscheiden muss, bleiben darunter sichtbar. `follow(host, {chat,
+  bring, apart})` holt die Änderungen einer Kopie (Fenster und Spalten mehrerer Modelle), bietet mit
+  `bring` „Ins Projekt übernehmen“ an und lässt die Liste mit `apart` offen, wo sie der ganze Inhalt ist.
   Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`), unter der
   neuesten eines Chats mit eigener Kopie `body._apart`, beide von `App.answerTail` beachtet. Es sieht nach
   jeder späteren Antwort des Chats neu nach. Aussehen in `project-changes.css`.

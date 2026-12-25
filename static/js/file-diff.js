@@ -6,6 +6,8 @@
 //   stat({added, removed}) -> "+18 −3"
 //   draw({lines: [[" "|"+"|"-"|"@", text]], from, cut}, {path, source}) -> the difference;
 //        with `source` its lines take comments (line-notes.js)
+//   fold(parts, {body, open, fill(open), flipped(open)}) -> the line that opens the files in `body`:
+//        `fill` puts there what stands open or closed and says whether that is anything
 //
 // Paths and lines are the user's files: only ever text, never translated.
 (function () {
@@ -62,6 +64,27 @@
     return box;
   }
 
+  function fold(parts, { body, open, fill, flipped }) {
+    const line = el("button", "file-fold");
+    line.type = "button";
+    // On a phone the counts go as a whole where there is no room for them (file-diff.css).
+    const room = part => { const box = el("span", "file-fold-room"); box.append(part); return box; };
+    line.append(...parts.map(part => (part.classList.contains("file-diff-stat") ? room(part) : part)), mark("more", "file-fold-more"));
+    body.id ||= `file-fold-${++ids}`;
+    line.setAttribute("aria-controls", body.id);
+    const show = now => { body.hidden = !fill(now); };
+    line.setAttribute("aria-expanded", String(open));
+    show(open);
+    line.addEventListener("click", () => {
+      open = !open;
+      line.setAttribute("aria-expanded", String(open));
+      flipped(open);
+      if (App.disclosure) App.disclosure.panel(body, open, show, { partial: true });
+      else show(open);
+    });
+    return line;
+  }
+
   // The numbers are those of the file as it is now, so a removed line has
   // none; `from` and a gap ("@") say where both sides go on, old and new.
   function draw(data, { path = "", source = "" } = {}) {
@@ -108,5 +131,5 @@
     return box;
   }
 
-  App.fileDiff = Object.freeze({ typeOf, mark, stat, draw });
+  App.fileDiff = Object.freeze({ typeOf, mark, stat, draw, fold });
 })();

@@ -386,7 +386,10 @@
        the ring in the account footer or from the model menu
        (sidebar-quota.js). Beside the sidebar, which would cut it off. -->
   <section id="sidebarQuota" class="sidebar-quota" role="dialog" aria-labelledby="quotaHeading" tabindex="-1">
-    <h2 id="quotaHeading">Limits</h2>
+    <header class="sidebar-quota-head">
+      <h2 id="quotaHeading"><button type="button" id="quotaDetails" class="sidebar-quota-details" title="Open in Settings">Limits<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5 2.5L9.5 7 5 11.5"/></svg></button></h2>
+      <span class="sidebar-quota-caption" aria-hidden="true">left</span>
+    </header>
     <div id="quotaSources" class="limits"></div>
   </section>
   <main id="appMain" class="container">

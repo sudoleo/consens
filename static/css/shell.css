@@ -681,20 +681,22 @@ body.is-guest .sidebar-search-box {
   scrollbar-width: thin;
 }
 
-/* Limits: one group per source, one row per limit; the bars line up through
-   all groups. The place on the screen comes from sidebar-quota.js. */
+/* Limits. The window (.sidebar-quota) is a glance: whose, which limit, a bar
+   and a share, one line each, the bars lined up over all groups. The page in
+   Settings (#settingsQuotaSources) says the rest. Colour stands on the one
+   number and bar that run low; everything else stays in two greys. */
 .sidebar-quota {
   position: fixed;
   z-index: calc(var(--z-header) + 1);
   display: none;
   box-sizing: border-box;
-  width: 384px;
+  width: 344px;
   max-width: calc(100vw - 24px);
-  padding: 20px 22px 22px;
+  padding: 14px 18px 16px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--raise);
   color: var(--ink);
   text-align: left;
@@ -702,14 +704,20 @@ body.is-guest .sidebar-search-box {
   --popover-origin-x: 0%;
 }
 .sidebar-quota.is-open { display: block; }
-.sidebar-quota > h2 { margin: 0 0 20px; color: var(--ink); font-size: 17px; font-weight: 640; line-height: 22px; letter-spacing: -0.017em; text-align: left; }
+.sidebar-quota-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.sidebar-quota-head > h2 { margin: 0; font: inherit; }
+.sidebar-quota-details { position: relative; display: flex; align-items: center; gap: 4px; padding: 0; border: 0; border-radius: var(--radius-2xs); background: none; color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; line-height: 20px; letter-spacing: -0.011em; cursor: pointer; }
+.sidebar-quota-details::after { content: ""; position: absolute; inset: -8px -10px; }
+.sidebar-quota-details > svg { width: 11px; height: 11px; fill: none; stroke: var(--ink-3); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-press) var(--ease-out); }
+.sidebar-quota-details:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+.sidebar-quota-caption { color: var(--ink-3); font-size: 12px; line-height: 16px; }
 
 .limits { display: grid; grid-template-columns: minmax(0, 1fr); color: var(--ink); letter-spacing: -0.006em; }
-.limits-source + .limits-source { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line-soft); }
-.limits-head { display: flex; align-items: center; gap: 9px; min-height: 22px; margin-bottom: 14px; font-size: 14px; }
+.limits-source + .limits-source { margin-top: 28px; }
+.limits-head { display: flex; align-items: center; gap: 9px; min-height: 22px; margin-bottom: 12px; font-size: 14px; }
 .limits-head b { font-weight: 600; letter-spacing: -0.011em; }
-.limits-mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
-.limits-mark :is(img, svg, .model-mark) { width: 18px; height: 18px; }
+.limits-mark { flex: none; display: grid; place-items: center; width: 16px; height: 16px; }
+.limits-mark :is(img, svg, .model-mark) { width: 16px; height: 16px; }
 .limits-mark.is-consens { background: currentColor; -webkit-mask: url("/static/brand/mark.svg") center / contain no-repeat; mask: url("/static/brand/mark.svg") center / contain no-repeat; }
 .limits-about { min-width: 0; overflow: hidden; color: var(--ink-3); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .limits-manage { position: relative; flex: none; display: flex; align-items: center; gap: 5px; margin-left: auto; border-radius: var(--radius-2xs); color: var(--ink-3); font-size: 13px; text-decoration: none; }
@@ -717,16 +725,17 @@ body.is-guest .sidebar-search-box {
 .limits-manage:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
 .limits-icon, .limits-icon > svg { display: block; width: 12px; height: 12px; }
 
-.limit { display: grid; grid-template-columns: 72px minmax(0, 1fr) 78px; column-gap: 14px; align-items: center; font-size: 14px; line-height: 20px; }
-.limit + .limit { margin-top: 12px; }
-.limit-bar { height: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--ink) 9%, transparent); }
-.limit-bar > i { display: block; width: var(--p, 0%); height: 100%; border-radius: inherit; background: var(--ink); }
-.limit-left { grid-column: 3; color: var(--ink-3); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.limit-left > b { color: var(--ink); font-weight: 600; }
-.limit-sub { grid-column: 2 / 4; display: grid; margin-top: 1px; color: var(--ink-3); font-size: 12.5px; font-variant-numeric: tabular-nums; line-height: 18px; }
-.limit-pace { color: var(--partial); }
+.limit { display: grid; grid-template-columns: 1fr auto; align-items: center; font-size: 14px; line-height: 20px; }
+.limit + .limit { margin-top: 16px; }
+.limit-bar { grid-row: 2; grid-column: 1 / 3; height: 3px; margin: 8px 0 6px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.limit-bar > i { display: block; width: var(--p, 0%); height: 100%; border-radius: inherit; background: var(--ink-2); }
+.limit-left { grid-column: 2; color: var(--ink-3); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.limit-left > b { color: var(--ink); font-weight: 500; }
+.limit-sub { grid-column: 1 / 3; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; color: var(--ink-3); font-size: 12.5px; font-variant-numeric: tabular-nums; line-height: 18px; }
 /* Nearly spent reads amber, the same amber the answer uses for "contested",
-   so one colour never means two things. */
+   so one colour never means two things. The forecast is amber only where the
+   number is not. */
+.limit[data-state="ok"] .limit-pace { color: var(--partial); }
 .limit[data-state="low"] .limit-bar > i { background: var(--partial); }
 .limit[data-state="low"] .limit-left, .limit[data-state="low"] .limit-left > b { color: var(--partial); }
 .limit[data-state="out"] .limit-left, .limit[data-state="out"] .limit-left > b { color: var(--dispute); }
@@ -736,9 +745,8 @@ body.is-guest .sidebar-search-box {
   .limit .limit-bar > i, .limits-mark.is-consens { background: CanvasText; forced-color-adjust: none; }
 }
 .limit[data-state="old"] .limit-left > b { color: var(--ink-3); }
-.limit[data-state="over"] .limit-left { grid-column: 2 / 4; }
 
-.limits-watches { display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 14px; margin-top: 14px; color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; line-height: 18px; }
+.limits-watches { display: grid; grid-template-columns: 1fr auto; margin-top: 12px; color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; line-height: 18px; }
 .limits-notes { display: grid; gap: 2px; margin-top: 10px; color: var(--ink-3); font-size: 12.5px; line-height: 18px; text-wrap: pretty; }
 .limits-head + .limits-notes { margin-top: 0; }
 body:not(.viewer-is-admin) .limits-notes.admin-only { display: none; }
@@ -761,30 +769,73 @@ body:not(.viewer-is-admin) .limits-notes.admin-only { display: none; }
   text-align: left;
   cursor: pointer;
 }
-.limits-source + .limits-join { position: relative; margin-top: 28px; }
-.limits-source + .limits-join::before { content: ""; position: absolute; top: -9px; right: 12px; left: 12px; height: 1px; background: var(--line-soft); }
+.limits-source + .limits-join { margin-top: 18px; }
 .limits-join > .limits-icon { margin-left: auto; color: var(--ink-3); }
 .limits-join:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+
+.sidebar-quota {
+  --limit-line: 24px;
+  & .limits { font-size: 13px; }
+  & .limits-source { display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: 10px; }
+  & .limits-source + .limits-source { margin-top: 12px; }
+  & .limits-who { display: flex; gap: 8px; align-self: start; min-width: 0; border-radius: var(--radius-2xs); color: inherit; text-decoration: none; }
+  & .limits-who:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+  & .limits-mark { height: var(--limit-line); }
+  & .limits-mark.is-consens { height: 16px; margin-top: calc((var(--limit-line) - 16px) / 2); }
+  & .limits-names { min-width: 0; }
+  & .limits-names > b { display: block; font-weight: 550; line-height: var(--limit-line); letter-spacing: -0.011em; }
+  & :is(.limits-where, .limits-old) { display: block; overflow: hidden; color: var(--ink-3); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+  & .limits-old::first-letter { text-transform: uppercase; }
+  & .limit { grid-template-columns: 62px minmax(0, 1fr) 40px; column-gap: 6px; font-size: inherit; line-height: var(--limit-line); }
+  & .limit + .limit { margin-top: 0; }
+  & .limit-name { color: var(--ink-3); white-space: nowrap; }
+  & .limit-bar { grid-row: auto; grid-column: auto; margin: 0; }
+  & .limit-left { grid-column: 3; }
+  & .limit-left > b { font-weight: 450; }
+  & .limit[data-state="over"] .limit-left { grid-column: 2 / 4; }
+  & .limit-sub { grid-column: 1 / 4; display: block; margin: -2px 0 6px; font-size: 12px; line-height: 16px; }
+  & .limit:last-child > .limit-sub { margin-bottom: 0; }
+  & .limits-rows > :is(.limits-notes, .limits-manage) { display: flex; margin: 0; font-size: inherit; line-height: var(--limit-line); }
+  & .limits-rows > .limits-manage { width: max-content; }
+  & .limits-join { gap: 8px; min-height: 36px; margin: 10px -10px -8px; padding: 0 10px; border-radius: 10px; font-size: 13px; }
+}
 @media (hover: hover) and (pointer: fine) {
   .limits-manage:hover { color: var(--ink); }
   .limits-join:hover { background: var(--hover); }
+  a.limits-who:hover b { text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 3px; }
+  .sidebar-quota-details:hover > svg { transform: translateX(2px); }
 }
 
-/* On a phone, as a sheet or as the page in Settings: name and share over the
-   bar, everything a size larger. */
-:is([data-popover][data-sheet].sidebar-quota, #systemPromptModal[data-presentation="page"]) {
+/* On a phone everything is a size larger, as a sheet and as the page. */
+#systemPromptModal[data-presentation="page"] {
   & .limits-head { gap: 10px; font-size: 16px; }
   & :is(.limits-about, .limits-manage, .limits-watches, .limits-notes, .limit-sub) { font-size: 14px; line-height: 20px; }
-  & .limit { grid-template-columns: 1fr auto; font-size: 16px; line-height: 22px; }
-  & .limit + .limit { margin-top: 18px; }
-  & .limit-left { grid-column: 2; }
-  & .limit-bar { grid-row: 2; grid-column: 1 / 3; height: 5px; margin: 9px 0 7px; }
-  & .limit-sub { grid-column: 1 / 3; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; }
-  & .limits-watches { grid-template-columns: 1fr auto; }
+  & .limit { font-size: 16px; line-height: 22px; }
+  & .limit-bar { height: 4px; }
   & .limits-join { min-height: 50px; font-size: 16px; }
 }
-[data-popover][data-sheet].sidebar-quota > h2 { margin: 14px 4px 22px; font-size: 21px; line-height: 26px; }
-[data-popover][data-sheet].sidebar-quota > .limits { padding: 0 4px 18px; }
+[data-popover][data-sheet].sidebar-quota {
+  --limit-line: 32px;
+  & .sidebar-quota-head { margin: 12px 4px 14px; }
+  & .sidebar-quota-details { font-size: 19px; line-height: 26px; }
+  & .sidebar-quota-details > svg { width: 14px; height: 14px; }
+  & .sidebar-quota-caption { font-size: 14px; }
+  & .limits { padding: 0 4px 18px; font-size: 15px; }
+  & .limits-source { grid-template-columns: 100px minmax(0, 1fr); }
+  & .limits-source + .limits-source { margin-top: 16px; }
+  & .limit { grid-template-columns: 74px minmax(0, 1fr) 46px; }
+  & .limit-bar { height: 4px; }
+  & :is(.limit-sub, .limits-where, .limits-old) { font-size: 13px; line-height: 18px; }
+  & .limits-join { min-height: 48px; font-size: 16px; }
+}
+
+@media (max-width: 359px) {
+  [data-popover][data-sheet].sidebar-quota {
+    & .limits { font-size: 14px; }
+    & .limits-source { grid-template-columns: 84px minmax(0, 1fr); column-gap: 8px; }
+    & .limit { grid-template-columns: 66px minmax(0, 1fr) 42px; }
+  }
+}
 
 /* 28px around the 20px glyph, like a toolbar button: the account name
    beside it needs the room ("Free · Early access"). */

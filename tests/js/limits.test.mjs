@@ -21,7 +21,7 @@ afterEach(() => { ctx?.dom.window.close(); ctx = null; vi.useRealTimers(); });
 async function boot(devices = [], { plans = { claude: true, chatgpt: true }, answer = () => 200 } = {}) {
   const calls = [];
   ctx = loadScripts(['static/js/connect.js', 'static/js/limits.js', 'static/js/token-budget.js', 'static/js/sidebar-quota.js'], {
-    body: `<div class="sidebar-settings"><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div>
+    body: `<div id="settingsQuotaSources"></div><div class="sidebar-settings"><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div>
       <section id="sidebarQuota" tabindex="-1"><div id="quotaSources"></div></section>`,
     before(w) {
       w.Date = Date;
@@ -67,11 +67,11 @@ describe('the pace of a window', () => {
     const { limits } = await boot();
     const { five_hour: five, seven_day: seven } = limits.LENGTH;
     const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
-    expect(limits.paceWords(at(22, 14, 52), five)).toBe('At this pace, lasts until 14:45');
-    expect(limits.paceWords(at(22, 14, 53), five)).toBe('At this pace, lasts until 15:00');
-    expect(limits.paceWords(at(23, 14, 53), seven)).toBe('At this pace, lasts until Wednesday');
-    expect(limits.paceWords(at(22, 16, 10), seven)).toBe('At this pace, lasts until 16:15');
-    expect(limits.paceWords(at(22, 19), seven)).toBe('At this pace, lasts until this evening');
+    expect(limits.paceWords(at(22, 14, 52), five)).toBe('Runs out around 14:45');
+    expect(limits.paceWords(at(22, 14, 53), five)).toBe('Runs out around 15:00');
+    expect(limits.paceWords(at(23, 14, 53), seven)).toBe('Runs out around Wednesday');
+    expect(limits.paceWords(at(22, 16, 10), seven)).toBe('Runs out around 16:15');
+    expect(limits.paceWords(at(22, 19), seven)).toBe('Runs out this evening');
     expect(limits.paceWords(0, seven)).toBe('');
     expect(limits.paceWords(NOW - 1, seven)).toBe('');
   });
@@ -107,7 +107,16 @@ describe('the sources', () => {
 
   it('warns of a pace that empties the week before it fills up again', async () => {
     const { limits } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: windows(0.1, 0.8) }) })], { plans: { chatgpt: true } });
-    expect(limits.plans().sources[0].rows.map(row => row.pace)).toEqual(['', 'At this pace, lasts until Wednesday']);
+    expect(limits.plans().sources[0].rows.map(row => row.pace)).toEqual(['', 'Runs out around Wednesday']);
+  });
+
+  it('says briefly when it is full again, with the time where the day alone is not enough', async () => {
+    const at = ms => [{ window: 'seven_day', used: 0.8, resets_at: iso(NOW + ms) }];
+    const { limits } = await boot(['a', 'b', 'c', 'd'].map((id, n) => computer(id, id, {
+      chatgpt: plan({ account: id, usage: at([5 * HOUR, DAY, 3 * DAY, 6.5 * DAY][n]) }) })), { plans: { chatgpt: true } });
+    const rows = limits.plans().sources.map(source => source.rows[0]);
+    expect(rows.map(row => row.brief === row.full)).toEqual([true, true, false, true]);
+    expect(rows[2].brief).toBe('Full again Friday');
   });
 
   it('keeps two accounts apart by their computers', async () => {
@@ -149,18 +158,30 @@ describe('the window', () => {
   it('links to ChatGPT usage when no percentage was reported', async () => {
     const { w, d } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: [] }), claude: plan() })]);
     w.App.tokenBudget.apply(budget);
-    expect([...d.querySelectorAll('.limits-head > b')].map(item => item.textContent)).toEqual(['consens', 'ChatGPT', 'Claude']);
-    expect(d.querySelector('[data-source="chatgpt:a"] .limits-notes').textContent).toBe('Check your remaining allowance in ChatGPT settings.');
-    expect(d.querySelector('[data-source="chatgpt:a"] .limits-manage').href).toBe('https://chatgpt.com/settings/usage');
-    expect(d.querySelector('[data-source="chatgpt:a"] .limit-bar')).toBeNull();
-    expect(d.querySelector('[data-source="chatgpt:a"] .limits-manage').getAttribute('aria-label')).toBe('ChatGPT: View usage');
+    expect([...d.querySelectorAll('.limits-names > b')].map(item => item.textContent)).toEqual(['consens', 'ChatGPT', 'Claude']);
+    const group = host => d.querySelector(`#${host} [data-source="chatgpt:a"]`);
+    for (const host of ['quotaSources', 'settingsQuotaSources']) {
+      expect(group(host).querySelector('.limits-manage').href).toBe('https://chatgpt.com/settings/usage');
+      expect(group(host).querySelector('.limits-manage').getAttribute('aria-label')).toBe('ChatGPT: View usage');
+      expect(group(host).querySelector('.limit-bar')).toBeNull();
+    }
+    expect(group('settingsQuotaSources').querySelector('.limits-notes').textContent).toBe('Check your remaining allowance in ChatGPT settings.');
+  });
+
+  it('says one short thing under a limit that gets tight, and nothing under the others', async () => {
+    const { w, d } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: windows(0.1, 0.8) }), claude: plan({ usage: windows(1, 0.1) }) })]);
+    w.App.tokenBudget.apply(budget);
+    const said = [...d.querySelectorAll('#quotaSources .limit')].map(line => line.querySelector('.limit-sub')?.textContent || '');
+    expect(said).toEqual(['', '', 'Runs out around Wednesday', 'Full again at 15:00', '']);
+    expect(d.querySelectorAll('#quotaSources .limit')[2].title).toBe('Full again Friday, 12:00 · Runs out around Wednesday');
+    expect(d.querySelector('#quotaSources a.limits-who').getAttribute('aria-label')).toBe('ChatGPT: Manage usage');
   });
 
   it('shows an account without an open provider its consens limit alone', async () => {
     const { w, d, calls } = await boot([], { plans: {} }).catch(() => ({ w: ctx.window, d: ctx.document, calls: [] }));
     w.App.tokenBudget.apply(budget);
     w.App.sidebarQuota.setOpen(true);
-    expect(d.querySelectorAll('.limits-source')).toHaveLength(1);
+    expect(d.querySelectorAll('#quotaSources .limits-source')).toHaveLength(1);
     expect(d.querySelector('.limits-join')).toBe(null);
     expect(calls).toEqual([]);
   });

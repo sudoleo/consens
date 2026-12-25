@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import expect
 from test_connect_access import FOLDERS, MAC
 from test_connect_copy_frontend import Copying
-from test_connect_frontend import LIMITS, OPUS, Computer, _iso, chat_row, device, open_app, open_limits, phase4_server, pick, shot  # noqa: F401 - pytest finds the server here
+from test_connect_frontend import LIMITS, OPUS, Computer, _iso, chat_row, device, open_app, open_limits, phase4_server, pick, shot, unfold  # noqa: F401 - pytest finds the server here
 from test_connect_tasks_frontend import SAVED, saved_rows, task, tasks_app
 from test_connect_undo_frontend import CHANGED, opened
 
@@ -65,8 +65,11 @@ def test_the_limits_keep_to_their_sheet(browser, phase4_server, view):  # noqa: 
         page.wait_for_timeout(400)
         shot(page, f"schmal-limits-{view[0]}")
         out = page.evaluate("""host => { const sheet = document.querySelector(host).getBoundingClientRect();
-            return [...document.querySelectorAll(`${host} :is(.limit-left, .limit-bar, .limits-manage, .limit-sub)`)].filter(node => node.getBoundingClientRect().right > sheet.right - 8).map(node => node.className); }""", LIMITS)
+            return [...document.querySelectorAll(`${host} :is(.limit-left, .limit-bar, .limits-manage, .limit-sub, .limits-who)`)].filter(node => node.getBoundingClientRect().right > sheet.right - 8).map(node => node.className); }""", LIMITS)
         assert out == []
+        assert min(page.locator(LIMITS).locator(".limit-bar").evaluate_all("els => els.map(el => el.clientWidth)")) >= 48, "a bar one can read"
+        cut = page.locator(LIMITS).locator(":is(.limit-name, .limits-names > b)").evaluate_all("els => els.filter(el => el.scrollWidth > el.parentElement.clientWidth || el.getBoundingClientRect().height > 40).length")
+        assert cut == 0
     finally:
         context.close()
 
@@ -110,6 +113,7 @@ def test_going_on_leaves_room_for_the_name_of_a_task(browser, phase4_server, vie
 def test_line_numbers_and_files_taken_back_stay_readable(browser, phase4_server, view):  # noqa: F811
     context, page, _station, box = opened(browser, phase4_server, view, files=CHANGED)
     try:
+        unfold(box)
         box.locator("button.changed-files-file").first.click()
         expect(box.locator(".file-diff-line").first).to_be_visible()
         assert contrast(page, ".file-diff") == []

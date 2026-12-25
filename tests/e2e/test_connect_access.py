@@ -22,7 +22,7 @@ from reading_order import read_as_seen
 from test_touch_targets import HIT_AREA
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     CHATS, DARK, DESKTOP, MAC, MENU, OPUS, PHONE, SOL, provider, VIEWS, Computer, _iso, _json, ask, chat_row, device, frame, open_app, open_models,
-    phase4_server, pick, settled, shot, suffix, turn)
+    phase4_server, pick, settled, shot, suffix, turn, unfold)
 
 WEBSITE, BUDGET, WEATHER = "a00000000001", "a00000000002", "a00000000003"
 FOLDERS = [{"id": WEBSITE, "name": "website", "place": "Projekte"}, {"id": BUDGET, "name": "Haushaltsbuch", "place": "Dokumente"},
@@ -518,12 +518,14 @@ def test_the_changed_files_open(browser, phase4_server, view):
         open_saved(page)
         box = page.locator(".changed-files")
         expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert")
+        expect(box.locator(".changed-files-item:visible")).to_have_count(0)
         picture(page, "3-dateien", view)
+        unfold(box)
         box.locator("button.changed-files-file").first.click()
         expect(box.locator(".file-diff")).to_be_visible()
         assert box.locator(".file-diff-number").all_inner_texts() == ["12", "", "13", "14", "15", "16", "42", "", "43", "44"]
         picture(page, "3b-datei-offen", view)
-        expect(box.locator("button:not(.changed-files-file, .file-diff-number)")).to_have_count(0)
+        expect(box.locator("button:not(.changed-files-file, .file-diff-number, .file-fold)")).to_have_count(0)
     finally:
         context.close()
 
@@ -537,6 +539,7 @@ def test_a_file_without_a_view_is_only_its_name(browser, phase4_server, view):
     try:
         open_saved(page)
         box = page.locator(".changed-files")
+        unfold(box)
         rows = box.locator(".changed-files-item")
         expect(rows.nth(1).get_by_role("button")).to_have_count(0)
         expect(rows.nth(3)).to_contain_text("Jetzt ausführbar")
@@ -992,12 +995,13 @@ def test_two_hundred_files_and_long_paths(browser, phase4_server, view):
         open_saved(page)
         box = page.locator(".changed-files")
         expect(box.locator(".changed-files-title")).to_have_text("241 Dateien geändert")
-        expect(box.locator(".changed-files-item")).to_have_count(6)
+        unfold(box)
+        expect(box.locator(".changed-files-item")).to_have_count(12)
         assert fits(page)
         shot(page, f"8-viele-dateien-{view[0]}")
         box.locator(".changed-files-all").click()
         expect(box.locator(".changed-files-item")).to_have_count(200)
-        assert page.evaluate("() => document.activeElement.closest('.changed-files-item') === document.querySelectorAll('.changed-files-item')[6]")
+        assert page.evaluate("() => document.activeElement.closest('.changed-files-item') === document.querySelectorAll('.changed-files-item')[12]")
         page.keyboard.press("Enter")
         expect(box.locator(".file-diff")).to_have_count(1)
         assert fits(page)

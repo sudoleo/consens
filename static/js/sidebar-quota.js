@@ -6,14 +6,18 @@
 
    One place for every limit: today's allowance at consens, shared by Compare,
    Consensus, Reasoning runs and Agent (App.tokenBudget, token-budget.js),
-   then each connected plan of the user (App.limits, limits.js). The ring is a
+   then each connected plan of the user (App.limits, limits.js). The window
+   answers at one glance how much is left where: a bar and a share per limit,
+   words only where it gets tight. Everything else (when each limit is full
+   again, plan, what a run costs, Watches, the link to manage a plan) stands
+   on the page in Settings, one click on the window's title. The ring is a
    quiet 20 px glyph without text: a number inside a ring that small either
    overflows or is unreadable. It shows what the next message uses, in words
    in its tooltip/aria-label. Semantic colour sits only on the ring's arc, a
    bar's fill and its number, never on a surface behind them.
 
    Watches keep their own allowance (agent-watch.js writes #watchUsageDisplay);
-   the consens group shows it as a separate, smaller line.
+   the page shows it as a separate, smaller line.
    ========================================================================== */
 (function () {
   "use strict";
@@ -152,9 +156,10 @@
       watches: !watches ? "" : watches.unlimited ? window.App.t("Unlimited")
         : window.App.t("{count} of {limit}", { count: watches.value, limit: watches.limit }) };
     if (!view) return Object.assign(source, { notes: ["Loading your allowance…"], admin: "" });
-    source.rows.push({ id: "today", name: "Today", share: view.share, left: view.percent, state: view.state,
-      full: window.App.t("Full again at {time}", { time: view.reset.clock }), pace: "" });
-    return Object.assign(source, notesOf(view));
+    var full = window.App.t("Full again at {time}", { time: view.reset.clock });
+    source.rows.push({ id: "today", name: "Today", share: view.share, left: view.percent, state: view.stale ? "old" : view.state,
+      full: full, brief: full, pace: "" });
+    return Object.assign(source, { old: view.stale ? window.App.t("Not up to date") : "" }, notesOf(view));
   }
 
   function node(tag, className, text) {
@@ -177,6 +182,7 @@
     holder.innerHTML = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + paths + "</svg>";
     return holder;
   }
+  var OUT = '<path d="M4.5 3H11v6.5M11 3l-7.5 7.5"/>';
   function mark(plan) {
     var holder = node("span", "limits-mark");
     holder.setAttribute("aria-hidden", "true");
@@ -188,7 +194,9 @@
     return holder;
   }
 
-  function drawRow(row) {
+  // Name, bar and share: the same line in both places. In the window the
+  // word "left" stands once, over the numbers.
+  function drawLimit(row, alone) {
     var line = node("div", "limit");
     line.dataset.state = row.over ? "over" : row.state;
     line.append(node("span", "limit-name", row.name));
@@ -209,15 +217,62 @@
     bar.append(fill);
     var value = data("span", "limit-left");
     var at = left.indexOf(row.left);
-    value.append(left.slice(0, at), node("b", "", row.left), left.slice(at + row.left.length));
+    if (alone) value.append(node("b", "", row.left));
+    else value.append(left.slice(0, at), node("b", "", row.left), left.slice(at + row.left.length));
     line.append(bar, value);
-    if (row.full || row.pace) {
-      var sub = data("span", "limit-sub");
-      if (row.full) sub.append(node("span", "", row.full));
-      if (row.pace) sub.append(node("span", "limit-pace", row.pace));
-      line.append(sub);
-    }
     return line;
+  }
+  function drawSub(full, pace) {
+    var sub = data("span", "limit-sub");
+    if (full) sub.append(node("span", "", full));
+    if (pace) sub.append(node("span", "limit-pace", pace));
+    return sub;
+  }
+  function drawRow(row) {
+    var line = drawLimit(row);
+    if (row.full || row.pace) line.append(drawSub(row.full, row.pace));
+    return line;
+  }
+
+  // The window's group: whose it is on the left, its limits beside it.
+  function drawGlance(source) {
+    var group = node("section", "limits-source");
+    group.dataset.source = source.id;
+    var who = node(source.manage ? "a" : "span", "limits-who");
+    if (source.manage) {
+      Object.assign(who, { href: source.manage, target: "_blank", rel: "noopener", title: window.App.t("Manage usage") });
+      who.dataset.key = "manage:" + source.id;
+      who.setAttribute("aria-label", source.name + ": " + window.App.t("Manage usage"));
+    }
+    var name = node("span", "limits-names");
+    name.append(data("b", "", source.name));
+    if (source.where) name.append(data("span", "limits-where", source.where));
+    who.append(mark(source.plan), name);
+    var rows = node("div", "limits-rows");
+    source.rows.forEach(function (row) {
+      var line = drawLimit(row, true);
+      var hint = [row.full, row.pace].filter(Boolean).join(" · ");
+      if (hint) line.title = hint;
+      // One short line: that it ends too early, else when it is full again.
+      if (row.pace) line.append(drawSub("", row.pace));
+      else if (row.brief && /^(?:low|out)$/.test(row.state)) line.append(drawSub(row.brief, ""));
+      rows.append(line);
+    });
+    if (source.old) rows.append(data("span", "limits-old", source.old));
+    if (!source.rows.length) rows.append(emptyWords(source));
+    group.append(who, rows);
+    return group;
+  }
+  function emptyWords(source) {
+    if (source.plan === "consens") return node("span", "limits-notes", source.notes[0]);
+    if (source.limited) return node("span", "limits-notes", "Usage limit reached");
+    if (source.plan !== "chatgpt") return node("span", "limits-notes", "No details yet");
+    var usage = node("a", "limits-manage");
+    Object.assign(usage, { href: source.manage, target: "_blank", rel: "noopener" });
+    usage.dataset.key = "usage:" + source.id;
+    usage.setAttribute("aria-label", source.name + ": " + window.App.t("View usage"));
+    usage.append(node("span", "", "View usage"), icon(OUT));
+    return usage;
   }
 
   function drawSource(source) {
@@ -231,7 +286,7 @@
       Object.assign(manage, { href: source.manage, target: "_blank", rel: "noopener" });
       manage.dataset.key = "manage:" + source.id;
       manage.setAttribute("aria-label", source.name + ": " + (externalUsage ? window.App.t("View usage") : window.App.t("Manage usage")));
-      manage.append(node("span", "", externalUsage ? "View usage" : "Manage"), icon('<path d="M4.5 3H11v6.5M11 3l-7.5 7.5"/>'));
+      manage.append(node("span", "", externalUsage ? "View usage" : "Manage"), icon(OUT));
       head.append(manage);
     }
     group.append(head);
@@ -271,11 +326,11 @@
   }
 
   // Drawn anew only when something in it changed, and with the focus kept.
-  function render(host, model, key) {
+  function render(host, model, key, draw) {
     if (!host || host.dataset.limits === key) return;
     host.dataset.limits = key;
     var focused = host.contains(document.activeElement) ? document.activeElement.dataset.key : "";
-    host.replaceChildren.apply(host, model.sources.map(drawSource).concat(model.joins.map(drawJoin)));
+    host.replaceChildren.apply(host, model.sources.map(draw).concat(model.joins.map(drawJoin)));
     if (focused) {
       var again = Array.from(host.querySelectorAll("[data-key]")).find(function (item) { return item.dataset.key === focused; });
       if (again) again.focus({ preventScroll: true });
@@ -290,8 +345,8 @@
     var plans = signedIn && window.App.limits && window.App.connect ? window.App.limits.plans() : { sources: [], joins: [] };
     var model = { sources: signedIn || view ? [consensSource(view)].concat(plans.sources) : [], joins: plans.joins };
     var key = JSON.stringify(model);
-    render(el("quotaSources"), model, key);
-    render(el("settingsQuotaSources"), model, key);
+    render(el("quotaSources"), model, key, drawGlance);
+    render(el("settingsQuotaSources"), model, key, drawSource);
     if (openedBy && !onPhone()) place();
   }
 
@@ -365,6 +420,19 @@
     } else openedBy = null;
   }
 
+  // The page in Settings, from the window's title and from a phone's notice.
+  function openPage() {
+    if (openedBy) setOpen(false);
+    return window.App.openSettings("accountSettingsSection").then(function (open) {
+      if (!open) return;
+      if (onPhone()) document.querySelector('[data-settings-open-page="settingsQuota"]')?.click();
+      else {
+        window.App.sidebarQuota.showPage();
+        el("settingsQuota").scrollIntoView({ block: "start" });
+      }
+    });
+  }
+
   function init() {
     var trigger = el("quotaTrigger");
     var panel = el("sidebarQuota");
@@ -402,6 +470,7 @@
       if (panel.contains(event.target) || !event.target.isConnected || (openedBy && openedBy.contains(event.target))) return;
       setOpen(false);
     });
+    if (el("quotaDetails")) el("quotaDetails").addEventListener("click", openPage);
     panel.addEventListener("focusout", function (event) {
       var to = event.relatedTarget;
       if (!to || panel.contains(to) || to === openedBy || panel.hasAttribute("data-sheet") || !panel.classList.contains("is-open")) return;
@@ -427,7 +496,7 @@
   }
 
   window.App = window.App || {};
-  window.App.sidebarQuota = { sync: sync, setOpen: setOpen,
+  window.App.sidebarQuota = { sync: sync, setOpen: setOpen, openPage: openPage,
     // What is left of today, in the words of a plan's row (connect.js leftOf).
     left: function () {
       var view = window.App.tokenBudget && window.App.tokenBudget.view();

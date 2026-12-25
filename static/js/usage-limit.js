@@ -172,10 +172,8 @@
   // A phone has no quota trigger in the drawer. Open the account's
   // allowance page directly. On desktop the panel needs its ring visible.
   function openQuotaPanel() {
-    if (window.App.popover?.phone?.() && window.App.settingsTabs) {
-      window.App.openSettings("accountSettingsSection").then(function (open) {
-        if (open) document.querySelector('[data-settings-open-page="settingsQuota"]')?.click();
-      });
+    if (window.App.popover?.phone?.() && window.App.settingsTabs && window.App.sidebarQuota) {
+      window.App.sidebarQuota.openPage();
       return;
     }
     var sidebar = document.querySelector(".sidebar");

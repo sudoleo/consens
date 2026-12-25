@@ -5,7 +5,7 @@ import re
 
 from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, _json, ask, frame, phase4_server, pick, suffix, shot, turn)
+    DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, _json, ask, frame, phase4_server, pick, suffix, shot, turn, unfold)
 from test_connect_offline_frontend import CHAT, WAITING, lisbon, open_away, read_chat, wait_records
 from test_connect_panel_frontend import Desk, begin, choose, level, open_panel
 import pytest
@@ -59,6 +59,7 @@ def test_changed_lines_are_commented_and_go_out_with_the_next_message(browser, p
         answer = page.locator("#threadHistory .changed-files, .thread-history-turn .changed-files").first
         if not answer.count():
             answer = page.locator(".changed-files").last
+        unfold(answer)
         press(answer.locator("button.changed-files-file").first)
         code = answer.locator(".file-diff")
         expect(code).to_be_visible()
@@ -139,6 +140,7 @@ def test_a_comment_goes_into_the_running_answer_and_reads_quietly_there(browser,
         frame(page, "accepted", chat_id=page.evaluate("() => window.__asked.at(-1).body.chat_id"), turn_id="t9", status="accepted")
         frame(page, "activity", version=1, step_id="completion:0", kind="status", id="completion:0/status", status="working", text="Working")
         files = page.locator(".changed-files").last
+        unfold(files)
         files.locator("button.changed-files-file").first.click()
         line(files, 13, ".is-added").click()
         page.keyboard.type("Diese Zeile bleibt.")
@@ -161,6 +163,7 @@ def test_the_keyboard_and_the_mouse_both_take_several_lines(browser, phase4_serv
     context, page = begin(browser, phase4_server, DESKTOP, Desk())
     try:
         files = page.locator(".changed-files").last
+        unfold(files)
         files.locator("button.changed-files-file").first.click()
         code = files.locator(".file-diff")
         # Along the numbers.

@@ -759,10 +759,13 @@ def test_usage_display_is_stable_and_updates_visible_quota_panel(app_page):
     assert trigger.evaluate("element => element.textContent.trim()") == ""
     box = app_page.locator("#quotaTrigger .quota-ring").bounding_box()
     assert box is not None and box["width"] <= 20.5
-    expect(app_page.locator("#quotaSources .limit-left")).to_have_text("62% left")
-    # The reader sees the allowance; the token figures are for admins only.
-    expect(app_page.locator("#quotaSources .limits-notes")).to_contain_text("A Compare run uses about")
-    expect(app_page.locator("#quotaSources .admin-only")).to_be_hidden()
+    expect(app_page.locator("#quotaSources .limit-left")).to_have_text("62%")
+    # What a run costs stands on the page in Settings, the figures of the
+    # account there for admins only.
+    expect(app_page.locator("#quotaSources .limits-notes")).to_have_count(0)
+    app_page.locator("#quotaDetails").click()
+    expect(app_page.locator("#settingsQuotaSources .limits-notes")).to_contain_text("A Compare run uses about")
+    expect(app_page.locator("#settingsQuotaSources .admin-only")).to_be_hidden()
 
 
 def test_empty_app_and_consensus_picker_do_not_scroll_unnecessarily(app_page):

@@ -20,7 +20,7 @@ from queue import Empty, Queue
 import pytest
 from playwright.sync_api import expect
 from reading_order import read_as_seen
-from test_connect_frontend import settled
+from test_connect_frontend import settled, unfold
 from test_connect_real import DESKTOP, PHONE, Device
 
 from app.core.e2e_profile import assert_safe_e2e_environment
@@ -171,6 +171,7 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         # What it changed, line by line.
         box = page.locator(".changed-files")
         expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert", timeout=20000)
+        unfold(box)
         box.locator(".changed-files-item", has_text="notes.txt").locator("button").click()
         expect(box.locator(".file-diff-line.is-added .file-diff-text")).to_have_text("from the answer")
         assert box.locator(".file-diff-line.is-added .file-diff-number").inner_text() == "3"
@@ -292,6 +293,7 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
         (project / "preis.txt").write_text(theirs, encoding="utf-8")
         (project / "texte.txt").write_text(ground.replace("zeile 2\n", "zeile 2, von mir\n"), encoding="utf-8")
         page.locator(".several-take:visible").first.click()
+        unfold(page.locator(".several-missing"))
         rows = page.locator(".several-missing .agent-changes-file")
         expect(rows).to_have_count(2, timeout=15000)
         expect(rows.nth(0).locator(".agent-changes-kind")).to_have_text("Auch im Projekt geändert")

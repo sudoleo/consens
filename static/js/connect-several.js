@@ -337,7 +337,7 @@
     // Nobody clicked: a slow line or none is no news. It is asked again when the chat is drawn or the line is back.
     if (await App.later?.load("project-files", { quiet: true }) === false) throw new Error("not there yet");
     if (list.own || App.connect.devices?.().find(({ id }) => id === device)?.copies) await App.connectCopy.follow(host, list);
-    else await App.projectChanges?.follow(host, { chat: list.answer, bring: list.bring });
+    else await App.projectChanges?.follow(host, { chat: list.answer, bring: list.bring, apart: list.apart });
   }
   function look(list) {
     list.lost = false;

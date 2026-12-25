@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 from test_connect_checks_real import CLAUDE, GPT, Computer, ask, empty_account, open_page, snap
-from test_connect_frontend import DARK, DESKTOP, PHONE, suffix
+from test_connect_frontend import DARK, DESKTOP, PHONE, suffix, unfold
 from test_connect_real import serving, until
 
 from tests.e2e_worker import port
@@ -147,6 +147,7 @@ def test_from_the_change_to_the_merged_pull_request(browser, served, shop, view)
     if view is PHONE:
         page.evaluate("() => App.connectPanel.rest()")
     # The same words where the answer stands, under the same line.
+    unfold(page)
     mine = page.locator(".changed-files-item", has_text="price.js").first
     expect(mine.locator(".changed-files-kind")).to_have_text("Anmerkung")
     mine.locator(".changed-files-file").click()

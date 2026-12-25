@@ -26,8 +26,9 @@ function boot(answer = () => ({ ok: false })) {
     },
   });
   const host = document.getElementById("host");
-  const rows = () => [...host.querySelectorAll(".agent-changes-file")];
-  return { window, document, host, rows, changes: window.App.projectChanges, fetch: window.App.connect.fetch };
+  const rows = () => [...host.querySelectorAll(".agent-changes-file")].filter((row) => !row.closest("[hidden]"));
+  const title = () => host.querySelector(".agent-changes-title").textContent, line = () => host.querySelector(".file-fold");
+  return { window, document, host, rows, title, line, changes: window.App.projectChanges, fetch: window.App.connect.fetch };
 }
 const settled = () => new Promise((resolve) => { setTimeout(resolve); });
 
@@ -97,11 +98,13 @@ describe("App.projectChanges", () => {
 
   it("asks for what the project lacks to be brought over as a whole, and only where an AI may do that", async () => {
     let files = FILES;
-    const { changes, host, rows, fetch } = boot((url, options) => (options.body ? DIFF : { files }));
+    const { changes, host, rows, title, fetch } = boot((url, options) => (options.body ? DIFF : { files }));
     const bring = vi.fn();
     await changes.follow(host, { chat: "pc_x", bring });
-    expect(host.querySelector("h4").textContent).toBe("3 files not in your project yet");
-    const action = host.querySelector(".agent-changes-head button");
+    expect(title()).toBe("3 files not in your project yet");
+    // Closed, the list names only what needs a look.
+    expect(rows().map((row) => row.querySelector(".agent-changes-base").textContent)).toEqual(["app.js", "CLAUDE.md"]);
+    const action = host.querySelector(".agent-changes-action");
     expect(action.className, "the app’s one button (connect.css)").toContain("connect-btn is-quiet is-small");
     expect(action.textContent).toBe("Bring into the project");
     action.click();
@@ -111,8 +114,8 @@ describe("App.projectChanges", () => {
     expect(fetch.mock.calls.at(-1)).toEqual(["/agent/chats/pc_x/changes/look", expect.objectContaining({ body: JSON.stringify({ path: "src/app.js" }) })]);
     files = FILES.slice(2);
     await changes.follow(host, { chat: "pc_x", bring });
-    expect(host.querySelector("h4").textContent).toBe("1 file not in your project yet");
-    expect(host.querySelector(".agent-changes-head button")).toBeNull();
+    expect(title()).toBe("1 file not in your project yet");
+    expect(host.querySelector(".agent-changes-action")).toBeNull();
     files = [];
     await changes.follow(host, { chat: "pc_x", bring });
     expect(host.childElementCount).toBe(0);
@@ -120,12 +123,33 @@ describe("App.projectChanges", () => {
 
   it("says how many files there are, also where the list ends before", async () => {
     const files = Array.from({ length: 230 }, (_, number) => ({ ...FILES[1], path: `${number}.png` }));
-    const { changes, host, rows } = boot(() => ({ files }));
+    const { changes, host, rows, title, line } = boot(() => ({ files }));
     await changes.follow(host, { chat: "pc_x", bring: () => {} });
+    expect(rows()).toHaveLength(0);
+    line().click();
     expect(rows()).toHaveLength(200);
-    expect(host.querySelector("h4").textContent).toBe("230 files not in your project yet");
+    expect(title()).toBe("230 files not in your project yet");
     await changes.follow(host, { chat: "pc_x" });
-    expect(host.querySelector("h4").textContent).toBe("230 files changed");
+    expect(title()).toBe("230 files changed");
+  });
+
+  it("stands as one line under an answer, open again where it was open, and whole in a place of its own", async () => {
+    const files = [{ ...FILES[0], open: "" }, FILES[1]];
+    const { changes, document, host, rows, line } = boot(() => ({ files }));
+    await changes.follow(host, { chat: "pc_x" });
+    expect([rows().length, line().getAttribute("aria-expanded"), line().textContent]).toEqual([0, "false", "2 files changed+2\u22121"]);
+    line().click();
+    expect([rows().length, line().getAttribute("aria-expanded")]).toEqual([2, "true"]);
+    const again = document.body.appendChild(document.createElement("div"));
+    await changes.follow(again, { chat: "pc_x" });
+    expect(again.querySelectorAll(".agent-changes-file")).toHaveLength(2);
+    changes.clear(again);
+    await changes.follow(host, { chat: "pc_y", apart: true });
+    expect([rows().length, line()]).toEqual([2, null]);
+    // A single file is that line.
+    files.length = 1;
+    await changes.follow(host, { chat: "pc_y" });
+    expect([rows().length, line(), host.querySelector(".agent-changes-head").classList.contains("visually-hidden")]).toEqual([1, null, true]);
   });
 
   it("gives no sum for a list that is not whole, and says why a file has no lines", () => {
@@ -150,7 +174,7 @@ describe("App.projectChanges", () => {
     await settled();
     go(null);
     await expect(failed).rejects.toThrow("changes");
-    expect(host.querySelectorAll(".agent-changes-item")).toHaveLength(3);
+    expect(host.querySelectorAll(".agent-changes-item")).toHaveLength(2);
     changes.clear(host);
     const late = changes.follow(host, { chat: "pc_y" });
     await settled();

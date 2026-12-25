@@ -1,17 +1,21 @@
 /* Files an AI changed in the person's project (project-changes.js): a quiet
    list, a row opens its difference. */
-.agent-changes { container: changes / inline-size; min-width: 0; margin: 26px 0 10px; font-size: var(--font-size-sm); line-height: 1.45; }
-.agent-changes-head { display: flex; align-items: center; gap: 10px; min-height: 32px; padding-bottom: 8px; }
+.agent-changes { container: changes / inline-size; min-width: 0; margin: 22px 0 8px; font-size: var(--font-size-sm); line-height: 1.45; }
+.agent-changes-head { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.agent-changes-heading { flex: 1; min-width: 0; margin: 0; font-size: inherit; font-weight: 400; line-height: inherit; }
 .agent-changes-title { min-width: 0; margin: 0; color: var(--ink); font-size: inherit; font-weight: 600; letter-spacing: -0.006em; }
 .agent-changes-head > .agent-changes-action { margin: 0 0 0 auto; }
 :is(.agent-changes-mark, .agent-changes-more) { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.agent-changes-list { margin: 0; padding: 0; border-bottom: 1px solid var(--line-soft); list-style: none; }
-.agent-changes-item { margin: 0; border-top: 1px solid var(--line-soft); }
+.agent-changes-head.has-action + .agent-changes-body { padding-top: 4px; }
+.agent-changes-list { margin: 0; padding: 2px 0 4px; list-style: none; }
+.agent-changes-item { margin: 0; }
+.agent-changes.is-only .agent-changes-name { flex: 0 1 auto; }
+.agent-changes.is-only .agent-changes-stat { min-width: 0; }
 .agent-changes-file {
-  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0; border: 0;
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 34px; padding: 0; border: 0;
   background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
 }
-.agent-changes-mark { width: 18px; height: 18px; color: var(--ink-3); }
+.agent-changes-mark { width: 17px; height: 17px; color: var(--ink-3); }
 .agent-changes-name { display: flex; flex: 1; align-items: baseline; gap: 8px; min-width: 0; }
 .agent-changes-base { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .agent-changes-folder { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ink-3); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
@@ -23,7 +27,7 @@
 .agent-changes-file:disabled { opacity: 1; cursor: default; }
 .agent-changes button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .agent-changes-why { min-width: 0; margin: 0 0 12px; color: var(--ink-2); text-wrap: pretty; }
-.agent-changes-stays { padding-left: var(--changes-name, 30px); }
+.agent-changes-stays { padding-left: var(--changes-name, 29px); }
 /* Under them, for a chat's own copy (connect-copy.js). */
 .copy-foot { color: var(--ink-3); }
 .copy-foot .agent-changes-why { margin: 10px 0 0; color: inherit; }
@@ -35,19 +39,20 @@
 }
 @media (max-width: 640px) {
   .agent-changes { font-size: 0.9375rem; }
-  .agent-changes-file { min-height: 52px; }
+  .agent-changes-file { min-height: 48px; }
   .copy-ways > .text-link { min-height: 44px; }
 }
 @container changes (max-width: 460px) {
   /* A long word on the button goes under the title, a short one stays beside it. */
   .agent-changes-head.has-action { flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; }
   .agent-changes-head > .agent-changes-action { margin-left: 0; }
-  .agent-changes-head.has-action > .agent-changes-stat { display: none; }
+  .agent-changes-head.has-action > .agent-changes-heading { flex: 1 1 auto; }
+  .agent-changes-head.has-action :is(.agent-changes-stat, .file-fold-room) { display: none; }
   .agent-changes-file { padding: 5px 0; }
   .agent-changes-name { flex-direction: column; gap: 0; }
   .agent-changes-name > span { max-width: 100%; }
   .agent-changes-file .agent-changes-stat { min-width: 0; }
   .agent-changes-file:not(:disabled, .is-told) > .agent-changes-kind { display: none; }
   .agent-changes-file.is-told { flex-wrap: wrap; row-gap: 0; }
-  .agent-changes-file.is-told > .agent-changes-kind { order: 1; box-sizing: border-box; flex-basis: 100%; padding-left: var(--changes-name, 30px); }
+  .agent-changes-file.is-told > .agent-changes-kind { order: 1; box-sizing: border-box; flex-basis: 100%; padding-left: var(--changes-name, 29px); }
 }

@@ -1194,7 +1194,7 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       MiMo V2.6 Pro (Pro, langsam). Ein Bild im Anhang erreicht beide; das Logo
       ist im Dark Mode hell.
 - [ ] Quellen-Chips / Evidence-Links erscheinen und sind klickbar.
-- [ ] „Ask about this“ auf einem markierten Abschnitt einer Antwort: das Zitat
+- [ ] „Ask“ auf einem markierten Abschnitt einer Antwort: das Zitat
       steht über dem Eingabefeld, der Fokus liegt im Feld, das × entfernt es
       wieder. Abgeschickt beginnt die Frage im Thread-Kopf, im Seitentitel und
       im Bookmark-Namen mit dem GETIPPTEN Text, das Zitat folgt darunter — die
@@ -1264,8 +1264,8 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
 - [ ] Pausiert („Use my memory“ aus): Hinweis über den Gruppen, Gruppen
       gedimmt, aber bedienbar; Runs gehen ohne Gedächtnis raus.
 - [ ] Eine Aussage in Frage, Consensus und einer Modellantwort markieren: jeweils
-      erscheint das kompakte Menü „Ask about this | Ask on the side | …“ (über der
-      eigenen Frage nur „…“, ausgeloggt nur „Ask about this“). „…“ tauscht die
+      erscheint über der Stelle die kleine Leiste „Ask | On the side | …“ (über der
+      eigenen Frage nur „…“, ausgeloggt nur „Ask“). „…“ tauscht die
       Leiste gegen „Remember | Correct memory“. „Remember“ öffnet
       den vorausgefüllten Dialog: ohne verwandten Eintrag wird genau einmal
       angehängt; bei einem eindeutigen Widerspruch wird nur die kleinste passende
@@ -1414,7 +1414,7 @@ Server.
       einem Drittel, sonst gleitet es zurück; mit eingeklappter Safari-Leiste
       liegt das Eingabefeld über dem Home-Balken, quer liegt nichts unter der
       Notch; beim Lesen läuft zwischen den Kopfknöpfen kein Text durch; Text
-      in einer Antwort markieren: „Ask about this“ erscheint unter dem Griff,
+      in einer Antwort markieren: „Ask“ erscheint unter dem Griff,
       nicht unter Safaris Menü; ein Tipp auf „uci.org +2“ zeigt alle drei
       Quellen; im Login-Dialog mit offener Tastatur ist „Log in“ erreichbar;
       Drehen ins Querformat lässt die Schrift gleich groß. Automatisiert mit

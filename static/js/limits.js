@@ -36,10 +36,18 @@
   function paceWords(empty, length, now = Date.now()) {
     if (!empty || empty <= now) return "";
     const clock = () => App.format.time(Math.round(empty / (15 * MINUTE)) * 15 * MINUTE);
-    if (length <= LENGTH.five_hour) return t("At this pace, lasts until {time}", { time: clock() });
+    if (length <= LENGTH.five_hour) return t("Runs out around {time}", { time: clock() });
     const day = new Date(empty);
-    if (day.toDateString() !== new Date(now).toDateString()) return t("At this pace, lasts until {day}", { day: App.format.weekday(empty) });
-    return day.getHours() >= 17 ? t("At this pace, lasts until this evening") : t("At this pace, lasts until {time}", { time: clock() });
+    if (day.toDateString() !== new Date(now).toDateString()) return t("Runs out around {day}", { day: App.format.weekday(empty) });
+    return day.getHours() >= 17 ? t("Runs out this evening") : t("Runs out around {time}", { time: clock() });
+  }
+
+  // The day alone where that is enough: not for today, tomorrow or a week
+  // ahead, when the name of the day would be today's.
+  function briefly(full, at, now) {
+    const day = new Date(at).toDateString();
+    const near = [now, now + 24 * HOUR].some(other => new Date(other).toDateString() === day);
+    return near || at - now > 6 * 24 * HOUR ? full : t("Full again {time}", { time: App.format.weekday(at) });
   }
 
   function asOf(at, now) {
@@ -55,8 +63,10 @@
       const row = { id: item.window, name: NAME[item.window], full: item.full };
       // Refilled since the last state: the old number no longer holds.
       if (item.over) return { ...row, over: true, full: "" };
-      const empty = old ? 0 : pace({ left: item.share, at: at || now, resetsAt: Date.parse(item.resetsAt), length });
-      return { ...row, share: item.share, left: item.left, state: old ? "old" : stateOf(item.share), pace: paceWords(empty, length, now) };
+      const resetsAt = Date.parse(item.resetsAt);
+      const empty = old ? 0 : pace({ left: item.share, at: at || now, resetsAt, length });
+      return { ...row, share: item.share, left: item.left, state: old ? "old" : stateOf(item.share), pace: paceWords(empty, length, now),
+        brief: item.full && briefly(item.full, resetsAt, now) };
     });
   }
 
@@ -89,6 +99,7 @@
       const rows = rowsOf(device, plan, at, old, now);
       return { id: `${plan}:${device.id}`, plan, device: device.id, name: App.connect.PROVIDERS[plan].name,
         about: [tariff, list.length > 1 ? device.name : "", dated(rows) ? asOf(at, now) : ""].filter(Boolean).join(" · "),
+        where: list.length > 1 ? device.name : "", old: old && rows.length ? asOf(at, now) : "",
         manage: App.connect.PROVIDERS[plan].usage, limited: provider.state === "limited", rows };
     });
   }

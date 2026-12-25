@@ -16,7 +16,10 @@ function boot(view = {}) {
     trouble: () => 'Trouble', ...view };
   const draw = next => w.App.changedFiles.draw(answer, next === null ? null : { ...given, ...next });
   draw({});
-  return { d, answer, given, draw, box: () => d.querySelector('.changed-files') };
+  const box = () => d.querySelector('.changed-files');
+  // What stands there to be seen: a closed list keeps the rows it once had.
+  const rows = () => [...box().querySelectorAll('.changed-files-item')].filter(row => !row.closest('[hidden]'));
+  return { d, w, answer, given, draw, box, rows, line: () => box().querySelector('.file-fold') };
 }
 const file = (path, more = {}) => ({ path, kind: 'changed', added: 2, removed: 1, lines: true, ...more });
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -27,7 +30,8 @@ describe('what reviewers say about a file', () => {
   } });
 
   it('stands at the file and under its line, also when it comes while the file is open', async () => {
-    const { box, draw } = boot({ files: [file('src/a.js'), file('b.js', { kind: 'added' })] });
+    const { box, draw, line } = boot({ files: [file('src/a.js'), file('b.js', { kind: 'added' })] });
+    line().click();
     const kinds = () => [...box().querySelectorAll('.changed-files-item')].map(row => row.querySelector('.changed-files-kind')?.textContent);
     const row = box().querySelector('button.changed-files-file');
     row.click();
@@ -37,6 +41,7 @@ describe('what reviewers say about a file', () => {
     draw({ notes: says('1', 'Doubtful') });
     expect(kinds()).toEqual(['Note', 'New']);
     expect(box().querySelector('.line-mark').textContent).toBe('src/a.js: Doubtful');
+    expect(box().querySelector('.changed-files-standing').textContent).toBe('Note');
     // The open difference stays the same one, and a drawing that says the same changes nothing in it.
     const mark = box().querySelector('.line-mark');
     draw({ notes: says('1', 'Doubtful') });
@@ -61,20 +66,27 @@ describe('the list', () => {
   });
 
   it('hides what is too much for one look, and one row more is not', () => {
-    expect(boot({ files: Array.from({ length: 7 }, (_, n) => file(`${n}`)) }).box().querySelectorAll('.changed-files-item')).toHaveLength(7);
+    const few = boot({ files: Array.from({ length: 13 }, (_, n) => file(`${n}`)) });
+    few.line().click();
+    expect(few.rows()).toHaveLength(13);
     ctx.window.close();
-    const { box } = boot({ files: Array.from({ length: 200 }, (_, n) => file(`${n}`)), more: 5 });
-    expect(box().querySelectorAll('.changed-files-item')).toHaveLength(6);
+    const { box, line, rows } = boot({ files: Array.from({ length: 200 }, (_, n) => file(`${n}`)), more: 5 });
+    line().click();
+    expect(rows()).toHaveLength(12);
     expect(box().querySelector('.changed-files-title').textContent).toBe('205 files changed');
     // A sum over part of the files would be wrong.
     expect(box().querySelector('.changed-files-head .file-diff-stat')).toBe(null);
     box().querySelector('.changed-files-all').click();
-    expect(box().querySelectorAll('.changed-files-item')).toHaveLength(200);
+    expect([rows().length, rows().indexOf(ctx.document.activeElement.closest('li'))]).toEqual([200, 12]);
+    line().click();
+    line().click();
+    expect(rows()).toHaveLength(200);
   });
 
   it('says why a file without lines stands there, and that not every file was looked at', () => {
     const plain = { added: 0, removed: 0, lines: false };
-    const { box, draw } = boot({ files: [file('a.txt', { ...plain, ends: true }), file('b.sh', { ...plain, rights: ['644', '755'] }), file('c.bin', plain)] });
+    const { box, draw, line } = boot({ files: [file('a.txt', { ...plain, ends: true }), file('b.sh', { ...plain, rights: ['644', '755'] }), file('c.bin', plain)] });
+    line().click();
     expect([...box().querySelectorAll('.changed-files-item')].map(row => row.querySelector('.changed-files-kind')?.textContent)).toEqual(['Line endings changed', 'Can be run now', undefined]);
     expect(box().querySelector('.changed-files-note')).toBe(null);
     draw({ partial: true });
@@ -83,10 +95,10 @@ describe('the list', () => {
 
   it('stays the same node while the answer is drawn again, and goes with it', () => {
     const { box, draw } = boot();
-    const first = box(), row = first.querySelector('li');
+    const first = box(), row = first.querySelector('.changed-files-item');
     draw({});
     expect(box()).toBe(first);
-    expect(first.querySelector('li')).toBe(row);
+    expect(first.querySelector('.changed-files-item')).toBe(row);
     draw(null);
     expect(box()).toBe(null);
   });
@@ -98,9 +110,11 @@ describe('a file in which something of the user is gone', () => {
 
   it('comes first with its own lines, also from behind the button', async () => {
     const files = [...Array.from({ length: 30 }, (_, n) => file(`${n}`)), file('mine.js', { replaced: true, own })];
-    const { box, given } = boot({ files });
-    const rows = () => [...box().querySelectorAll('.changed-files-item')];
-    expect(rows()).toHaveLength(6);
+    const { box, given, rows, line } = boot({ files });
+    // The closed line does not hide it.
+    expect([rows().map(row => row.querySelector('.changed-files-base').textContent), line().getAttribute('aria-expanded')]).toEqual([['mine.js'], 'false']);
+    line().click();
+    expect(rows()).toHaveLength(12);
     expect(rows().slice(0, 2).map(row => [row.querySelector('.changed-files-base').textContent, words(row)])).toEqual([['mine.js', 'Another change was replaced'], ['0', undefined]]);
     rows()[0].querySelector('button').click();
     await settle();
@@ -154,18 +168,68 @@ describe('the way back', () => {
   });
 });
 
+describe('the line', () => {
+  const two = [file('a.js', { undo: true }), file('b.js', { kind: 'added', undo: true })];
+
+  it('says how many files and lines there are, and opens the rows under itself', () => {
+    const { box, line, rows } = boot({ files: two, undo: vi.fn() });
+    const under = () => ctx.document.getElementById(line().getAttribute('aria-controls'));
+    expect([line().textContent, rows().length, line().getAttribute('aria-expanded'), under().hidden]).toEqual(['2 files changed+4−2', 0, 'false', true]);
+    expect(box().querySelector('.changed-files-turn').hidden, 'the way back needs no open list').toBe(false);
+    line().click();
+    expect([rows().length, line().getAttribute('aria-expanded'), under().contains(rows()[0]), under().hidden]).toEqual([2, 'true', true, false]);
+    line().click();
+    expect([rows().length, line().getAttribute('aria-expanded'), under().hidden]).toEqual([0, 'false', true]);
+  });
+
+  it('stays as somebody left it when the answer is drawn elsewhere on the page', () => {
+    const { d, w, given, line, rows } = boot({ key: 'kept', files: two });
+    line().click();
+    d.getElementById('answer').remove();
+    d.querySelector('.changed-files').remove();
+    const again = d.body.appendChild(d.createElement('div'));
+    w.App.changedFiles.draw(again, { ...given });
+    expect([rows().length, line().getAttribute('aria-expanded')]).toEqual([2, 'true']);
+    w.App.changedFiles.draw(again, { ...given, key: 'another' });
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('is the file itself when there is only one', async () => {
+    const { box, line } = boot({ files: [file('src/a.js', { undo: true })], undo: vi.fn() });
+    expect([line(), box().querySelector('h4').textContent, box().querySelector('h4').className]).toEqual([null, '1 file changed', 'changed-files-title visually-hidden']);
+    const [row, back, ...others] = box().querySelectorAll('button');
+    expect([row.querySelector('.changed-files-base').textContent, back.textContent, others.length]).toEqual(['a.js', 'Take back', 0]);
+    row.click();
+    await settle();
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    row.click();
+    expect(box().querySelector('.changed-files-turn')).toBe(back);
+  });
+
+  it('says closed what went back and shows what did not', async () => {
+    const files = two.map(one => ({ ...one }));
+    const { box, line, rows } = boot({ files, undo: async () => { files[0].back = true; return { stays: { 'b.js': 'Why' } }; } });
+    box().querySelector('.changed-files-turn').click();
+    await settle();
+    expect([line().getAttribute('aria-expanded'), box().querySelector('.changed-files-standing').textContent]).toEqual(['false', '1 taken back']);
+    expect(rows().map(row => row.textContent)).toEqual(['b.jsNew+2−1Why']);
+    line().click();
+    expect(rows().map(row => row.querySelector('.changed-files-base').textContent)).toEqual(['a.js', 'b.js']);
+  });
+});
+
 describe('files nobody asked for', () => {
   it('are one line that opens the list, and stay as the user left them', () => {
-    const { d, box, draw } = boot({ files: [file('a.py', { undo: true }), file('b.py', { undo: true })], undo: vi.fn(), quiet: true });
-    const toggle = () => box().querySelector('.changed-files-title > button');
-    expect([box().textContent, toggle().getAttribute('aria-expanded'), box().querySelectorAll('button').length]).toEqual(['2 files changed', 'false', 1]);
+    const { d, box, draw, rows, line: toggle } = boot({ files: [file('a.py', { undo: true }), file('b.py', { undo: true })], undo: vi.fn(), quiet: true });
+    const back = () => box().querySelector('.changed-files-turn');
+    expect([toggle().textContent, toggle().getAttribute('aria-expanded'), rows().length, back().hidden]).toEqual(['2 files changed', 'false', 0, true]);
+    toggle().focus();
     toggle().click();
-    expect([box().querySelectorAll('.changed-files-item').length, toggle().getAttribute('aria-expanded'), d.activeElement === toggle()]).toEqual([2, 'true', true]);
-    expect(box().querySelector('.changed-files-turn').textContent).toBe('Take back');
+    expect([rows().length, toggle().getAttribute('aria-expanded'), d.activeElement === toggle(), back().hidden]).toEqual([2, 'true', true, false]);
     draw({ files: [file('a.py')] });
-    expect([toggle().textContent, box().querySelectorAll('.changed-files-item').length]).toEqual(['1 file changed', 1]);
+    expect([toggle().textContent, rows().length]).toEqual(['1 file changed', 1]);
     toggle().click();
-    expect(box().querySelector('.changed-files-item')).toBe(null);
+    expect(rows()).toHaveLength(0);
     draw({ files: [] });
     expect(box()).toBe(null);
   });
@@ -197,21 +261,21 @@ describe('what the click had to say', () => {
 describe('new files the answer shows itself', () => {
   const made = (path, more) => file(path, { kind: 'added', removed: 0, ...more });
   const there = () => true;
-  const rows = () => ctx.document.querySelectorAll('.changed-files-item').length;
+  const words = () => ctx.document.querySelector('.changed-files-title')?.textContent;
 
   it('are not listed a second time', () => {
     const { box, draw } = boot({ files: [made('a.pdf'), made('b.pdf')], there });
     expect(box()).toBe(null);
     draw({ files: [made('a.pdf'), file('b.js')] });
-    expect(rows()).toBe(2);
+    expect(words()).toBe('2 files changed');
     draw({});
     expect(box()).toBe(null);
   });
 
-  it.each([['another file', { there: ({ path }) => path === 'a.pdf' }], ['a changed one', { files: [made('a.pdf'), file('b.pdf')] }], ['more than the list holds', { more: 3 }]])(
-    'are a list with %s', (_, more) => {
+  it.each([['another file', { there: ({ path }) => path === 'a.pdf' }], ['a changed one', { files: [made('a.pdf'), file('b.pdf')] }], ['more than the list holds', { more: 3 }, 5]])(
+    'are a list with %s', (_, more, count = 2) => {
       boot({ files: [made('a.pdf'), made('b.pdf')], there, ...more });
-      expect(rows()).toBe(2);
+      expect(words()).toBe(`${count} files changed`);
     });
 });
 
@@ -242,13 +306,15 @@ describe('a difference', () => {
 describe('a file without a view', () => {
   it('is its name and nothing to press', () => {
     const { box } = boot({ files: [file('film.mov', { added: 0, removed: 0, lines: false })] });
-    expect(box().querySelector('.changed-files-item').textContent).toBe('film.mov');
+    // Alone it is the line itself, which has to say what happened.
+    expect(box().querySelector('.changed-files-item').textContent).toBe('film.movChanged');
     expect(box().querySelector('button')).toBe(null);
   });
 
   it('becomes that when the view is gone by the time it is asked for, and leaves the others open', async () => {
     const lines = vi.fn(async index => (index ? null : { from: '1 1', cut: false, lines: [['+', 'x']] }));
-    const { box, d, draw } = boot({ files: [file('a.js'), file('b.js')], lines });
+    const { box, d, draw, line } = boot({ files: [file('a.js'), file('b.js')], lines });
+    line().click();
     const [first, second] = box().querySelectorAll('button.changed-files-file');
     first.click();
     await settle();

@@ -109,13 +109,19 @@
     }
     // A clamped message keeps its first lines. Measure the folded box,
     // then clip the full text to that height until the last frame.
+    // Folded for a moment, a page read at its end gets shorter and the browser
+    // moves it: it stands again where it was before anything is painted.
+    const y = window.scrollY;
     if (open || partial) show(open);
     const to = open || partial ? element.getBoundingClientRect().height : 0;
     if (Math.abs(to - from) < 1) {
       show(open);
       return;
     }
-    if (partial && !open) show(true);
+    if (partial && !open) {
+      show(true);
+      if (window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
+    }
     const style = getComputedStyle(element);
     const frame = (height, alpha) => ({
       height: height + "px", opacity: alpha, overflow: "hidden", boxSizing: "border-box", minHeight: "0",

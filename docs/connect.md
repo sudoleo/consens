@@ -3267,11 +3267,21 @@ Eine Verknüpfung steht als solche da, ohne Zeilen; wohin sie führt, sieht niem
 Dateien da, die die KI nach ihren Schritten bearbeitet hat, und die Seite sagt, dass etwas fehlen kann.
 `project`: Mindestens eine der Dateien liegt in einem Ordner mit `.git`; ältere Programme sagen es nicht.
 
-**Zugeklappt** („3 Dateien geändert“, ein Klick öffnet die Liste) steht sie da, wenn die Antwort selbst
+**Unter der Antwort steht eine Zeile** („4 Dateien geändert +275 −10“ und „Zurücknehmen“). Ein Klick
+öffnet die Liste darunter, der nächste schließt sie; so bleibt sie je Antwort, solange die Seite offen
+ist. Eine einzelne Datei ist selbst die Zeile. Zugeklappt verschwindet nichts, was jemand wissen muss:
+Dateien, in denen etwas vom Nutzer fehlt (`replaced`) oder die beim Zurücknehmen blieben, stehen auch
+dann da, ebenso, was der Klick zu sagen hat. „Zurückgenommen“ und „Anmerkung“ nennt die Zeile (am Handy
+nur, wo Platz ist). Dasselbe gilt für die Dateien mehrerer Antworten nebeneinander, eines Helfers und
+für die, die noch nicht im Projekt sind (dort stehen Überschneidungen und alles, was die KI nicht
+übernehmen darf, immer da). In der Leiste am Chat ist die Liste das, was jemand geöffnet hat: Dort
+klappt nichts zu.
+
+**Zurückhaltend** (grau, ohne Zahlen, „Zurücknehmen“ erst geöffnet) ist die Zeile, wenn die Antwort selbst
 Dateien oder ein Dokument herausgibt, der Chat in seinem eigenen Ordner arbeitet und `project` `false`
 ist. Dateien, die schon in der Antwort stehen, fehlen dann in der Liste und in ihrer Zahl, und
 „Zurücknehmen“ lässt sie, wie sie sind; bleibt keine übrig, entfällt sie. Mit einer Datei, in der etwas
-vom Nutzer fehlt (`replaced`), ist sie immer offen.
+vom Nutzer fehlt (`replaced`), ist sie wie jede andere.
 
 **Die Liste zeigt, was sich im Ordner während der Antwort geändert hat**, gleich durch wen: auch,
 was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat (`connect/changes.mjs`).
@@ -4186,11 +4196,17 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   öffnet die Modelle. In der iPhone-App kommt dieselbe Auswahl über
   `nativeModelMenu`, samt der Zeile zur Einrichtung; die App selbst kennt nichts davon.
 - **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
-  am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude, jeweils mit dem
-  Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI). Dasselbe Konto auf zwei
-  Rechnern steht einmal da, mit dem jüngsten gemeldeten Messwert. Ist er älter als 15 Minuten oder
-  der Rechner aus, wird er grau und nennt seine Uhrzeit; bei ChatGPT steht sie immer
-  da, weil nur eine Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
+  am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude. Das Fenster
+  beantwortet auf einen Blick, wo wie viel übrig ist: je Limit eine Zeile mit Balken und
+  Prozent. Worte stehen nur unter einem knappen Limit, und zwar eine Angabe: „Reicht so
+  bis Samstag“, sonst wann es wieder voll ist. Farbe trägt nur dieser eine Wert. Der Name
+  des Abos ist der Link zur Verbrauchsseite des Anbieters. Alles Weitere steht unter
+  Einstellungen › Konto, ein Klick auf den Titel „Limits“ führt hin: Tarif, Stand,
+  „Wieder voll“ für jedes Limit, „Verwalten“ (Vorgabe von OpenAI), Watches, Kosten eines
+  Laufs. Dasselbe Konto auf zwei Rechnern steht einmal da, mit dem jüngsten gemeldeten
+  Messwert. Ist er älter als 15 Minuten oder der Rechner aus, wird er grau und nennt
+  seine Uhrzeit; bei ChatGPT steht sie in den Einstellungen immer da, weil nur eine
+  Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
   (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
   steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
   mindestens ein Zehntel der Dauer vor dem Auffüllen endet.

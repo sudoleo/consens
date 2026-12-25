@@ -400,7 +400,7 @@
     body.append(host);
     // Discarded from in here, there is nothing left to stand in this level.
     below.draw = () => { if (host._copy && !host._changes) back(); };
-    App.connectSeveral.follows(host, { ...entry.list, bring() {
+    App.connectSeveral.follows(host, { ...entry.list, apart: true, bring() {
       if (wide()) back();
       else shut({ back: true });
       entry.list.bring();

@@ -14,6 +14,11 @@
     unreadable: "This is a link or a file that can’t be read.",
   };
 
+  // The lists somebody opened by their line, as long as the page is there.
+  const opened = new Set();
+  // Closed, a list still shows the files the person has to know about.
+  const needsLook = file => Boolean(file.clash || file.replaces || file.open || file.stays);
+
   const words = (value, most) => (typeof value === "string" ? value.slice(0, most) : "");
   const number = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
   function element(tag, className, parts = []) {
@@ -63,16 +68,17 @@
   // `spec`: files (as `read` gives them, `word` says what its kind does not, `clash` that somebody else
   // changed it as well, `told` that the word stands on a phone too), title,
   // note (a line under them), action { label, run }, `foot` (what the caller
-  // keeps up under them, also when there is no file), and
+  // keeps up under them, also when there is no file), fold (the name of the list where it stands under an
+  // answer: one line that opens its rows, and a single file without a title is that line itself), and
   // marks(file, box), who puts what is said of its lines under them (connect-git.js), and
   // look(file) for a difference, whose lines take comments where `source` names
   // the chat and the answer it is of (line-notes.js). Drawn again with the same files the page stays
   // as it is, and what was open stays open.
   function draw(host, spec) {
     if (!host) return;
-    const { files = [], total: all = files.length, title = "", note = "", action = null, look = null, marks = null, source = "", foot = null } = spec || {};
+    const { files = [], total: all = files.length, title = "", note = "", action = null, look = null, marks = null, source = "", foot = null, fold = "" } = spec || {};
     if (!files.length && !foot) { host.replaceChildren(); host._changes = null; return; }
-    const key = JSON.stringify([files, all, title, note, action?.label, Boolean(foot)]);
+    const key = JSON.stringify([files, all, title, note, action?.label, Boolean(foot), fold]);
     const own = host._changes ||= { key: "", open: new Set(), found: new Map(), last: new Map() };
     Object.assign(own, { look, marks, action, source, count: all });
     if (own.key === key) return;
@@ -80,18 +86,41 @@
     const held = host.contains(document.activeElement) ? document.activeElement.dataset.focus : "";
     const total = files.reduce((sum, file) => ({ added: sum.added + file.added, removed: sum.removed + file.removed }), { added: 0, removed: 0 });
     const words = title || (all === 1 ? App.t("1 file changed") : App.t("{count} files changed", { count: all }));
-    const head = element("div", "agent-changes-head", [element("h4", "agent-changes-title", [words])]);
     // A sum over part of the files would be wrong.
-    if (all === files.length) head.append(stat(total));
+    const counts = all === files.length ? stat(total) : null;
+    const only = Boolean(fold && !title && !action && all === 1 && files.length === 1);
+    const list = files.length ? element("ul", "agent-changes-list") : null;
+    const under = note ? [element("p", "agent-changes-why", [App.t(note)])] : [];
+    let head;
+    if (fold && !only && all) {
+      const nodes = new Map();
+      const body = element("div", "agent-changes-body", [...(list ? [list] : []), ...under]);
+      const line = App.fileDiff.fold([element("span", "agent-changes-title", [words]), ...(counts ? [counts] : [])], { body, open: opened.has(fold), fill(open) {
+        // Rows are made when somebody wants to see them.
+        const seen = files.filter(file => open || needsLook(file)), missing = seen.filter(file => !nodes.has(file));
+        for (const file of missing) nodes.set(file, item(own, file));
+        if (missing.length) list.replaceChildren(...files.filter(file => nodes.has(file)).map(file => nodes.get(file)));
+        for (const [file, node] of nodes) node.hidden = !open && !needsLook(file);
+        for (const node of under) node.hidden = !open;
+        return open || seen.length > 0;
+      }, flipped(open) { if (open) opened.add(fold); else opened.delete(fold); } });
+      line.dataset.focus = "fold";
+      head = element("div", "agent-changes-head", [element("h4", "agent-changes-heading", [line])]);
+      under.splice(0, under.length);
+      under.push(body);
+    } else {
+      head = element("div", "agent-changes-head", [element("h4", "agent-changes-title", [words]), ...(counts ? [counts] : [])]);
+      if (only) head.className = "agent-changes-head visually-hidden";
+      list?.append(...files.map(file => item(own, file)));
+      if (list) under.unshift(list);
+    }
     if (action) {
       const node = button("connect-btn is-quiet is-small agent-changes-action", [App.t(action.label)], () => own.action?.run());
       node.dataset.focus = "action";
       head.classList.add("has-action");
       head.append(node);
     }
-    const rows = files.filter(file => !file.hidden);
-    host.replaceChildren(element("section", "agent-changes", [...(all ? [head] : []), ...(rows.length ? [element("ul", "agent-changes-list", rows.map(file => item(own, file)))] : []),
-      ...(note ? [element("p", "agent-changes-why", [App.t(note)])] : []), ...(foot ? [foot] : [])]));
+    host.replaceChildren(element("section", `agent-changes${only ? " is-only" : ""}`, [...(all ? [head] : []), ...under, ...(foot ? [foot] : [])]));
     if (held) [...host.querySelectorAll("[data-focus]")].find(node => node.dataset.focus === held)?.focus({ preventScroll: true });
   }
 
@@ -174,7 +203,8 @@
   // What a chat changed in its copy and the project lacks. With `bring` the
   // person chose that answer and can have the rest brought over: `bring()` asks
   // the chat's own AI for it. Resolves once it is on the page.
-  async function follow(host, { chat, bring = null }) {
+  // `apart`: it has a place of its own (connect-panel.js), where the files are what was asked for.
+  async function follow(host, { chat, bring = null, apart = false }) {
     const uid = window.auth?.currentUser?.uid || null;
     const current = host._follows = {};
     // Only ever with the sign-in of the account that sees this.
@@ -194,7 +224,7 @@
     // The list ends somewhere, the number does not.
     const files = read(given), total = files.length < MOST ? files.length : given.length;
     if (host._follows !== current || (window.auth?.currentUser?.uid || null) !== uid) return;
-    draw(host, { files, total, look: file => ask("/look", { path: file.path }), ...(bring ? {
+    draw(host, { files, total, fold: apart ? "" : chat, look: file => ask("/look", { path: file.path }), ...(bring ? {
       title: total === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: total }),
       action: files.some(file => !["guarded", "unreadable"].includes(file.open)) ? { label: "Bring into the project", run: bring } : null } : {}) });
   }

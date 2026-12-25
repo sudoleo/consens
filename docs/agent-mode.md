@@ -4637,7 +4637,7 @@ Hier steht nur, was anders ist. Code: `agent_changes.py`,
   gleich ob ein Werkzeug oder ein Befehl schrieb. Von Dateien, die Git
   unverändert kennt, entsteht keine Kopie. Ein Repository, das während der
   Antwort dazukam, wird mit dem Commit verglichen, mit dem es kam.
-- **Eine ruhige Zeile** ist die Liste, wenn die Antwort selbst eine Datei oder ein
+- **Zurückhaltend** ist die Zeile der Liste, wenn die Antwort selbst eine Datei oder ein
   Dokument herausgibt und nichts davon in einem Projekt liegt (`project: false`):
   Wer ein PDF wollte, dem geht es nicht um das Skript dahinter
   ([Regel](connect.md#geänderte-dateien)). Als Projekt zählt alles unter

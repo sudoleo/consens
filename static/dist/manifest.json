@@ -1,5 +1,5 @@
 {
-  "sources": "68369d251cea",
+  "sources": "862344140b2e",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -768,7 +768,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a103511e4c87.js",
+      "src": "/static/dist/app.e98393fd42ab.js",
       "module": false,
       "defer": true
     }
@@ -785,8 +785,8 @@
     },
     {
       "name": "selection",
-      "src": "/static/dist/later-selection.bdaffeca16f2.js",
-      "style": "/static/dist/later-selection.2e816660c31c.css"
+      "src": "/static/dist/later-selection.5e09266e66c1.js",
+      "style": "/static/dist/later-selection.3d90b555d9ef.css"
     },
     {
       "name": "mention",
@@ -919,8 +919,8 @@
     },
     {
       "name": "project-files",
-      "src": "/static/dist/later-project-files.b0152724c026.js",
-      "style": "/static/dist/later-project-files.70687d71f903.css"
+      "src": "/static/dist/later-project-files.ae03c7d44e41.js",
+      "style": "/static/dist/later-project-files.f90673cf62c4.css"
     },
     {
       "name": "chat-export",
@@ -950,7 +950,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.fe9a8211765f.css",
+    "app": "/static/dist/app.e39a6c5bbe18.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.ebd2b9737045.css"
@@ -958,7 +958,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "7be36a92d0ac",
+      "hash": "17bdcc7e37d4",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1077,10 +1077,10 @@
     }
   },
   "previous_assets": [
+    "app.fe9a8211765f.css",
     "app.1b2890f3f5db.css",
-    "app.57190e817098.css",
+    "app.a103511e4c87.js",
     "app.46cc9a893972.js",
-    "app.51288ad7fee6.js",
     "auth.786009e87dbe.js",
     "auth.c0dd45c65def.js",
     "demo.e637a2ee71e7.js",
@@ -1115,10 +1115,13 @@
     "later-google.70442cb2dbee.js",
     "later-picture-viewer.864aff364d24.css",
     "later-picture-viewer.1fd95af3d2c4.js",
+    "later-project-files.70687d71f903.css",
+    "later-project-files.b0152724c026.js",
     "later-project-files.adcef83a9716.js",
-    "later-project-files.707ea6ddc0ab.js",
     "later-project-view.aed50323a149.js",
     "later-project-view.6edd33580376.js",
+    "later-selection.2e816660c31c.css",
+    "later-selection.bdaffeca16f2.js",
     "later-selection.b2a1c58b1db1.js",
     "later-settings.4d3f620949c8.css",
     "later-settings.90dd1541e7e0.css",
