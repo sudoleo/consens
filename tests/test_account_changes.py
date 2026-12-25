@@ -1,6 +1,7 @@
 """What an account's other open pages hear of a change, and what it costs."""
 import asyncio
 import json
+import sys
 import time
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -98,6 +99,26 @@ def test_one_huge_question_does_not_stay_in_memory():
 
 
 # --- What is told ------------------------------------------------------------------
+
+def test_the_limit_of_all_accounts_holds_while_their_pages_are_open():
+    """Counted is what Python holds: an emoji in a title does not count as four letters."""
+    async def scenario():
+        hub = AccountChanges(max_total_bytes=20_000)
+        for account in range(30):
+            hub._join(f"u{account}")
+        heard = {}
+        for account in range(30):
+            for chat in range(5):
+                hub.tell(f"u{account}", "chat", f"b_{chat}", {"title": "🚆" + "Train " * 30})
+            heard[account] = hub.cursor()
+        held = sum(sys.getsizeof(change[1]) for account in hub._accounts.values() for change in account.changes.values())
+        assert held == hub._bytes <= 20_000
+        # Who heard everything goes on; who comes back from before compares once.
+        assert [hub.since("u0", heard[0])[key] for key in ("all", "changes")] == [False, []]
+        assert hub.since("u0", f"{hub.epoch}.1")["all"] is True
+        assert len(hub.since("u29", heard[28])["changes"]) == 5 and hub.listening("u0")
+    asyncio.run(scenario())
+
 
 def test_an_entry_says_what_the_list_shows_and_never_the_answer(hub):
     hub.chat_changed(UID, "b_1", {

@@ -17,6 +17,7 @@ import asyncio
 import json
 import logging
 import secrets
+import sys
 import threading
 import time
 from collections import OrderedDict
@@ -89,7 +90,8 @@ class Line:
 
 @dataclass
 class Account:
-    # (kind, name) -> (position, JSON text, when), the newest change last.
+    # (kind, name) -> (position, JSON, when), the newest change last. JSON as
+    # UTF-8: in a string, one emoji makes every letter take four bytes.
     changes: OrderedDict = field(default_factory=OrderedDict)
     bytes: int = 0
     # The newest position that left ``changes``: whoever stands before it
@@ -135,7 +137,7 @@ class AccountChanges:
     def _drop_oldest(self, account) -> None:
         _, (position, dropped, _) = account.changes.popitem(last=False)
         account.forgotten = position
-        self._count(account, -len(dropped.encode("utf-8", "replace")))
+        self._count(account, -sys.getsizeof(dropped))
 
     def _drop_empty(self, uid, account) -> None:
         if not account.lines and not account.changes:
@@ -145,22 +147,28 @@ class AccountChanges:
     # --- Telling -------------------------------------------------------------
 
     def tell(self, uid: str, kind: str, name: str, data: dict) -> None:
-        text = json.dumps({"kind": kind, "id": name, **jsonable_encoder(data, custom_encoder=_ENCODERS)}, ensure_ascii=False)
-        size = len(text.encode("utf-8", "replace"))
+        text = json.dumps({"kind": kind, "id": name, **jsonable_encoder(data, custom_encoder=_ENCODERS)}, ensure_ascii=False).encode("utf-8", "replace")
         with self._lock:
             self._position += 1
             account = self._accounts.setdefault(str(uid), Account(forgotten=self._forgotten))
             self._accounts.move_to_end(str(uid))
             old = account.changes.pop((kind, name), None)
             if old:
-                self._count(account, -len(old[1].encode("utf-8", "replace")))
+                self._count(account, -sys.getsizeof(old[1]))
             account.changes[(kind, name)] = (self._position, text, time.monotonic())
-            self._count(account, size)
+            self._count(account, sys.getsizeof(text))
             while len(account.changes) > self.max_changes or account.bytes > self.max_bytes:
                 self._drop_oldest(account)
             while len(self._accounts) > 1 and (len(self._accounts) > self.max_accounts or self._bytes > self.max_total_bytes):
                 if not self._forget_oldest():
                     break
+            # Only accounts with an open page are left: their oldest changes go too,
+            # from the one longest quiet on. A page that heard them misses
+            # nothing, one that comes back compares once.
+            quiet = iter(self._accounts.values())
+            while self._bytes > self.max_total_bytes and (other := next(quiet)) is not account:
+                while other.changes and self._bytes > self.max_total_bytes:
+                    self._drop_oldest(other)
             lines = list(account.lines)
         self._sweep.arm()
         for line in lines:
