@@ -425,6 +425,8 @@ html.raw-display .dark-mode {
     .file-viewer-menu,
     .md-diagram-viewer,
     .project-strip,
+    .browser-ask-box,
+    .browser-list,
     .project-pick,
     .toast
   ) {

@@ -127,7 +127,7 @@ export class App {
     this.strain = new Strain({ busy: () => this.occupied, log, onLook: () => this.relief.look(), ...strain });
     this.runs.onBegin = () => this.strain.wake();
     this.runs.mayWarm = async () => (!this.strain.level || this.strain.calm) && mayStayWarm();
-    this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, room: () => this.relief.air(), ...hosts.browser }));
+    this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, room: () => this.relief.air(), ...hosts.browser }), hosts.looks);
     this.load = new Load({ runs: this.runs, running: this.running, looks: this.looks, ...relief });
     this.relief = this.runs.relief = new Relief({ strain: this.strain, runs: this.runs, running: this.running, looks: this.looks, load: this.load, total: os.totalmem(), log, ...relief });
     this.runs.toolbox.parts.push(this.looks);
@@ -185,9 +185,9 @@ export class App {
     this.unreached = 0;
   }
 
-  /** Whether this program can end now without cutting anything off: no answer, and nobody who just looks whether one can begin. */
+  /** Whether this program can end now without cutting anything off: no answer, nobody who just looks whether one can begin, and nobody at work in the browser beside a chat. */
   get idle() {
-    return this.runs.idle && !this.clock.busy;
+    return this.runs.idle && !this.clock.busy && !this.looks.watched;
   }
 
   /** What this program has going on, for how often it looks at the computer (strain.mjs). */
@@ -237,7 +237,7 @@ export class App {
     this.extras.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, news, planned_news: planned }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, news, planned_news: planned, browser }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
     this.checks.welcome(checks, depths);
@@ -246,6 +246,7 @@ export class App {
     this.runs.consens.linked(able === true);
     this.pictures.able = pictures === true;
     this.memory.able = memory === true;
+    this.looks.beside = browser === true;
     this.runs.news.linked(news === true, planned === true);
     this.downSince = 0;
     this.upSince = Date.now();
@@ -298,6 +299,7 @@ export class App {
       this.later.dropAll();
       this.fixer.drop();
       for (const { id } of this.running.active) this.running.stop(id, "access");
+      this.looks.quit().catch(() => {});
     }
     this.farewell = reason;
     this.note(reason);

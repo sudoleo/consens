@@ -13597,6 +13597,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect_view_pages.py` (Kopfzeilen, Cookies, eigene Seiten, `static/js/project-point.js`).
   Nichts davon wird gespeichert. `hub.on_drop` und das Abschalten beenden auch diese Leitungen.
   Die CSP von `/app` erlaubt dafür als einzige Seite den App-Host in `frame-src`.
+- Der Browser neben dem Chat ([Vertrag](connect.md#der-browser-neben-dem-chat)): `WS /connect/screen` (`connect_screens.py serve`)
+  trägt Bilder und Eingaben zwischen der Seite und dem Browser der KI auf dem Rechner, als eine Verbindung der
+  Leitung für Projekte (`ViewLines.open(..., screen=True)`), ungelesen. Die Freigabe kommt vom Rechner:
+  `POST /connect/d/{device}/agent/chats/{chat}/browser/open`, unterschrieben. `GET /agent/connect` nennt `browser` je Rechner.
 - Gegenprüfung auf der Seite: `App.planReview` (`static/js/plan-review.js`,
   `static/css/plan-review.css`). `connect.js` liest `agent_review` eines Turns mit
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
@@ -13916,12 +13920,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Tests: `tests/connect/{exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.
 - `shown.mjs` (Bilder, die die KI im Text nennt, werden Dateien der Antwort, [connect.md](connect.md#bilder-in-der-antwort)), `picture_file.mjs` (was
   ein Bild ist und wie groß, aus den Bytes).
-- `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, eine Seite je Antwort: `run.seat`, welche Adressen: `outside`), `page.mjs`
+- `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, `show_in_browser`; ein `Screen` je Chat, wie lange er bleibt; welche Adressen: `outside`),
+  `screen.mjs` (`Screen`, `Viewer`, `Camera`: derselbe Browser für den Nutzer, Bilder, Eingaben, wessen Hand), `page.mjs`
   (Projekte und Webseiten in getrennten Bereichen, Fenster, Schritte, Dialoge, Hänger), `outline.mjs` (Seite als Text mit Marken), `browser.mjs` (Prozess, Leitung,
   Speichergrenze, einer je Computer) und `way.mjs` (einziger Weg aus dem Browser, erbt von `Guard`)
   ([Vertrag](connect.md#der-browser-der-ki)). Bilder sind Teile eines Werkzeugergebnisses (`tools.mjs`) und Dateien des
   Chats (`kind: "page_view"`), die Seite zeichnet sie unter ihrem Schritt (`agent-activity.js pageView`).
-  Tests: `tests/connect/{browser,looks}.test.mjs` (der erste mit dem installierten Browser, alles in einer Datei, damit nie zwei
+  Tests: `tests/connect/{browser,browser_end,screen,looks}.test.mjs` (der erste mit dem installierten Browser, alles in einer Datei, damit nie zwei
   zugleich laufen), `tests/js/agent-page-view.test.mjs`, `tests/e2e/test_connect_page_frontend.py`, am Protokoll der echten Programme `desktop/tests/pictures.mjs`.
 - Kämpft der Rechner ([Vertrag](connect.md#wenn-der-rechner-kämpft)): `strain.mjs` (Fühler: `reader` liest, `judge` urteilt,
   `Strain` hält Zustand und Takt), `load.mjs` (`Load`: Speicher je Chat, Projekt und Browser, auf Klick die größten anderen
@@ -14095,7 +14100,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   darin, eine Ebene der Leiste (`connectPanel.enter`), mit dem Rahmen auf dem App-Host, seinen
   Zuständen und dem Zeigen (`lineNotes.pointed`). `project-point.js` läuft nur im Rahmen, der
   Server setzt es in dessen Seiten ein; es gehört zu keinem Bündel. Aussehen in `connect-projects.css`.
-  Die Breite der Seitenleisten neben dem Chat ist `--agent-panel-width` (sonst 346 px).
+  Die Breite der Seitenleisten neben dem Chat ist `--agent-panel-width` (sonst 346 px); den ziehbaren Rand und die gemerkte
+  Breite teilen sich beide Ansichten über `panel-width.js` (`App.panelWidth`: `handle`, `hold`, `drop`).
+- `browser-view.js` (`App.browserView`: `open(chat, {from, tab, fresh, pages, still})`, `tabs`; `later`: `project-view`): der Browser
+  der KI neben dem Chat ([Vertrag](connect.md#der-browser-neben-dem-chat)), eine Ebene der Leiste mit Tabs statt Titel (`head` in
+  `connectPanel.enter`), Aussehen in `browser-view.css` auf der Grundlage von `connect-projects.css`. `browser-pages.js`
+  (`App.browserPages`, im Start): Knopf oben am Chat (`#browserButton`), Zeile unter der Antwort (`body._browser`), Öffnen nach
+  `show_in_browser` (`follow`, aus `connectPanel.follow`), Knopf am Bild eines Schritts (`opener`).
 - `connect-context.js` (`App.connectContext.draw(host)`; `later`: `connect-context`): wie voll ein
   Abo-Chat ist und „Chat zusammenfassen“, eine Ebene `context` im Modell-Menü
   (`model-picker.js drawPlanSide`). Ob und was es zeigt, sagt `App.connect.room()`: der Füllstand des
@@ -15110,6 +15121,7 @@ app/services/
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
   connect_handover.py        Gibt die Leitungen beim Livestellen an den nächsten Prozess ab (INSTANCE, watch_loop)
   connect_views.py           Laufende Projekte auf dem Rechner des Nutzers: zweite Leitung (ViewLines, Stream), Freigabe als Cookie (View), Grenzen
+  connect_screens.py         Der Browser der KI neben dem Chat: trägt Bytes zwischen der Seite und der Leitung für Projekte, ungelesen
   connect_view_pages.py      Was ein solches Projekt im Rahmen der Seite anders hat: Kopfzeilen, Cookies, eigene Seiten, das Skript zum Draufzeigen
   connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen
   connect_relay.py           Antworten des Rechners an den Browser: JSON, Dateien, Live-Frames; Ablehnungen (REFUSALS)

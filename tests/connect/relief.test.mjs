@@ -227,21 +227,23 @@ test("a browser of the AI waits a moment for room right before a stall, and begi
   assert.equal(await soon, true);
 });
 
-test("an unused page of the AI's browser goes, one it is at does not", async (t) => {
+test("an unused page of the AI's browser goes, one it is at, somebody looks at or has taken over does not", async (t) => {
   const { app, look } = await struggling(t);
   const closed = [];
-  const seat = (name, free) => ({ over: false, chat: name, seat: { free, page: { close: async () => closed.push(name) } } });
-  const real = [...app.runs.running];
-  const fakes = [seat("working", 0), seat("fresh", Date.now()), seat("idle", Date.now() - 61_000)];
-  assert.equal(real.length, 0);
-  const { runs } = app.looks;
-  app.looks.runs = { running: new Map(fakes.map((run) => [run.chat, run])) };
-  t.after(() => { app.looks.runs = runs; });
+  const long = Date.now() - 61_000;
+  const screen = (chat, more) => app.looks.screens.set(chat, { chat, page: {}, viewers: new Set(), taken: false, busy: false, used: long, close: async () => closed.push(chat), ...more });
+  screen("working", { busy: true });
+  screen("fresh", { used: Date.now() });
+  screen("seen", { viewers: new Set([1]) });
+  screen("taken", { taken: true });
+  screen("idle");
+  screen("gone", { page: null });
+  t.after(() => app.looks.screens.clear());
   Object.defineProperty(app.looks, "pid", { value: 77 });
   await look(TIGHT);
   assert.deepEqual(closed, ["idle"]);
   await app.looks.rest(0, { used: true });
-  assert.deepEqual(closed, ["idle", "working", "fresh"]);
+  assert.deepEqual(closed, ["idle", "working", "fresh", "seen", "taken", "idle"]);
 });
 
 test("what a command of an ended answer left running is looked for once more, but never by the folder of one that works", async (t) => {

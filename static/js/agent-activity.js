@@ -1455,7 +1455,8 @@
     look: ['Looking at the page', 'Looked at the page'], use: ['Trying out the page', 'Tried out the page'],
     hover: ['Pointing at', 'Pointed at'], size: ['Changing the size to', 'Changed the size to'],
     window: ['Switching the window', 'Switched the window'], accept: ['Answering the dialog', 'Answered the dialog'],
-    dismiss: ['Closing the dialog', 'Closed the dialog'] };
+    dismiss: ['Closing the dialog', 'Closed the dialog'],
+    show: ['Opening the browser beside the chat', 'Opened the browser beside the chat'] };
   const pageEnds = { no_browser: 'No browser on this computer', no_memory: 'Too little free memory',
     memory: 'Ended · too much memory', no_start: 'The browser didn’t start', hangs: 'The browser ended', gone: 'The browser ended' };
   // A page by its name: the host of its address, without "www.".
@@ -1936,6 +1937,8 @@
     if (details._view !== view.id) {
       const figure = App.agentWorkspace?.pageView?.(view, title);
       if (!figure) return false;
+      const live = App.browserPages?.opener();
+      if (live) figure.append(live);
       details.querySelectorAll(':scope > .agent-vm-picture, :scope > .agent-activity-sources').forEach(node => node.remove());
       const pills = sourcePills(sources);
       details.append(figure, ...(pills.length ? [pillRow(pills)] : []));

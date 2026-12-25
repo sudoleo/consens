@@ -167,9 +167,9 @@ test("a new window is the page until it closes, and there are never many", real,
   assert.ok(notes().some(({ text }) => text.includes("https://example.com/")));
   assert.deepEqual([(await look()).url, (await look()).windows.length], [`${place.origin}/`, 1], "one that may show nothing is closed");
   const more = await ref("New");
-  for (let i = 0; i < 5; i += 1) await act({ do: "click", ref: more }, { do: "window", number: 1 });
-  assert.equal((await look()).windows.length, 5);
-  assert.ok(notes().some(({ text }) => /No more than 5 windows/.test(text)));
+  for (let i = 0; i < 8; i += 1) await act({ do: "click", ref: more }, { do: "window", number: 1 });
+  assert.equal((await look()).windows.length, 8);
+  assert.ok(notes().some(({ text }) => /No more than 8 windows/.test(text)));
 });
 
 test("a dialog is shown and answered, and nothing else happens meanwhile", real, async (t) => {
