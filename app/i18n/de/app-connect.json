@@ -241,6 +241,8 @@
   "“{title}” is waiting for you.": "„{title}“ wartet auf dich.",
   "Up next": "Als Nächstes",
   "Nothing is running. What Claude and ChatGPT do on your computer shows up here.": "Gerade läuft nichts. Was Claude und ChatGPT auf deinem Computer erledigen, siehst du hier.",
+  "Nothing is running. What Claude does on your computer shows up here.": "Gerade läuft nichts. Was Claude auf deinem Computer erledigt, siehst du hier.",
+  "Nothing is running. What ChatGPT does on your computer shows up here.": "Gerade läuft nichts. Was ChatGPT auf deinem Computer erledigt, siehst du hier.",
   "Connect your computer in the settings to give it several tasks at once.": "Verbinde in den Einstellungen deinen Computer, dann kannst du ihm mehrere Aufgaben gleichzeitig geben.",
   "Tasks, {count} running": "Aufgaben, {count} laufen",
   "Tasks, 1 running": "Aufgaben, 1 läuft",
