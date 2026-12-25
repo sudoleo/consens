@@ -2754,7 +2754,8 @@ bekommt sie aus den letzten fünf Turns. Anders als beim consens-Agenten können
 `in_progress` sein. Was das Modell neben seiner Liste schreibt, wird zur Notiz, sobald es weiterschreibt und noch
 etwas offen ist; ist alles erledigt oder kommt nichts mehr, bleibt es die Antwort. Unter den Aufgaben und
 beim Weitermachen zählt die Liste nicht als Schritt, sie ändert keine Datei (`NAMED_WORK`), und in einer
-langen Antwort fällt sie nie weg.
+langen Antwort fällt sie nie weg. Streicht das Modell alle Schritte, kommt sie einmal leer
+(`items: []`), und die Seite zeigt keinen Plan mehr.
 
 **Ein anderes Modell als gewählt** nimmt der Anbieter, wenn das gewählte im Plan fehlt oder seine
 Schutzregeln greifen (`model_fallback`, `model_refusal_fallback`, `model/rerouted`). Der Turn sagt es in

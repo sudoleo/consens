@@ -1927,6 +1927,7 @@
   // Only the pinned plan gets a meter. The history keeps a compact summary.
   // The steps are the model's words and stay untranslated.
   const planStates = { completed: 'Done', in_progress: 'In progress', pending: 'To do' };
+  const isPlan = item => item.kind === 'tool' && item.name === 'update_plan' && item.status !== 'failed' && Array.isArray(item.items);
   const hasPlan = item => item.kind === 'tool' && item.name === 'update_plan' && Array.isArray(item.items)
     && item.items.length > 0;
   function planView(live = false) {
@@ -2839,7 +2840,9 @@
     // Stable paragraphs keep earlier updates readable and prevent a live region
     // from announcing the entire history again whenever a new paragraph arrives.
     // The latest plan stands above the live progress, never in its order.
-    const plan = tools.findLast(item => hasPlan(item) && item.status !== 'failed');
+    // One whose steps were all taken off it again is none.
+    const lastPlan = tools.findLast(isPlan);
+    const plan = lastPlan && hasPlan(lastPlan) ? lastPlan : undefined;
     pinPage(view, tools);
     // The step the agent is on, for the live view's line.
     if (running || finished) reportStep(view, running ? workspaceStep(tools, activeTool, heading, held) : null);
@@ -3073,7 +3076,7 @@
     // latest state, not one entry per change of the checklist ("Plan · 1 of
     // 4 done", "2 of 4", "3 of 4"). An update that failed keeps its own line
     // ("Plan not updated").
-    const firstPlan = tools.find(item => hasPlan(item) && item.status !== 'failed');
+    const firstPlan = plan && tools.find(item => isPlan(item) && hasPlan(item));
     host.classList.toggle('has-vm-steps', tools.some(item => vmTools.has(item.name)));
     // Most elements of a long chat are the steps in its closed histories. In
     // the app a finished run builds them when its history is first opened.
@@ -3081,7 +3084,7 @@
     // closed <details>; the app has none.
     view.stepsWaiting = Boolean(App.native) && !running && !view.stepsWanted && !view.details.open && !view.nodes.size;
     const entries = view.stepsWaiting ? [] : events.filter(item => isProgress.has(item) || isReasoning.has(item) || (isTool.has(item)
-      && !(hasPlan(item) && item.status !== 'failed' && item !== firstPlan)) || isHold.has(item) || lettersOf(item));
+      && !(isPlan(item) && item !== firstPlan)) || isHold.has(item) || lettersOf(item));
     for (const item of entries) {
       ids.add(item.id);
       let node = view.nodes.get(item.id);
@@ -3115,7 +3118,7 @@
       } else if (node.classList.contains('agent-user-note')) {
         // The user's words, written once at creation.
       } else if (node.classList.contains('agent-plan')) {
-        if (hasPlan(item)) updatePlan(node, item === firstPlan ? plan || item : item);
+        if (hasPlan(item)) updatePlan(node, item === firstPlan ? plan : item);
       } else if (node.classList.contains('agent-activity-thought')) {
         updateThought(node, item);
         const name = item.summary_source === 'provider_summary' ? 'Reasoning summary' : 'Reasoning highlights';

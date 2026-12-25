@@ -1373,7 +1373,7 @@ var Writer = class {
   /** Every state of the list is an entry of its own, as with consens' agent, and the page shows the newest (docs/connect.md). */
   plan(items) {
     const said4 = JSON.stringify(items);
-    if (!items.length || said4 === this.planned) return;
+    if (!items.length && !this.planned || said4 === this.planned) return;
     this.planned = said4;
     this.closeThought();
     this.acted = true;
@@ -6653,8 +6653,7 @@ var ChatGPTTurn = class {
       this.usage = params.tokenUsage?.last || this.usage;
       this.window = params.tokenUsage?.modelContextWindow || this.window;
     } else if (method === "turn/plan/updated") {
-      const items = codexPlan(params.plan);
-      if (items.length) this.emit({ k: "plan", items });
+      this.emit({ k: "plan", items: codexPlan(params.plan) });
     } else if (method === "model/rerouted") {
       this.model = params.toModel || this.model;
       this.emit({ k: "rerouted", from: String(params.fromModel || ""), to: String(params.toModel || ""), why: "declined" });

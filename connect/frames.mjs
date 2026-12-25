@@ -286,7 +286,8 @@ export class Writer {
   /** Every state of the list is an entry of its own, as with consens' agent, and the page shows the newest (docs/connect.md). */
   plan(items) {
     const said = JSON.stringify(items);
-    if (!items.length || said === this.planned) return;
+    // Nothing on the page needs to go where there was no list.
+    if ((!items.length && !this.planned) || said === this.planned) return;
     this.planned = said;
     this.closeThought();
     this.acted = true;

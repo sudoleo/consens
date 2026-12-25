@@ -189,8 +189,7 @@ export class ChatGPTTurn {
       this.usage = params.tokenUsage?.last || this.usage;
       this.window = params.tokenUsage?.modelContextWindow || this.window;
     } else if (method === "turn/plan/updated") {
-      const items = codexPlan(params.plan);
-      if (items.length) this.emit({ k: "plan", items });
+      this.emit({ k: "plan", items: codexPlan(params.plan) });
     } else if (method === "model/rerouted") {
       this.model = params.toModel || this.model;
       this.emit({ k: "rerouted", from: String(params.fromModel || ""), to: String(params.toModel || ""), why: "declined" });
