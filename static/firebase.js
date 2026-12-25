@@ -3278,7 +3278,12 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
     window.App?.followup?.renderStoredTurns?.(materialized.historyTurns.length
         ? materialized.historyTurns
         : (bookmark?.previous_turn ? [bookmark.previous_turn] : []));
-    const continuationTurn = materialized.currentTurn;
+    // The chat's entry has the answer already while its reviewers still work,
+    // and the transcript names the same message as running: who follows it
+    // must know it for that one (agent-chat.js cameBefore).
+    const running = options.running;
+    const continuationTurn = running?.id && running.id === materialized.currentTurn?.turn_id
+      ? { ...materialized.currentTurn, client_request_id: running.client_request_id } : materialized.currentTurn;
     // A chat the server owns (server IDs for chat and turn): an Agent chat
     // continues from it (agent-chat.js reads basis.chatId).
     const authoritativeChatRestored = Boolean(continuationTurn

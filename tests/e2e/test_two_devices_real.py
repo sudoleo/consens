@@ -157,6 +157,19 @@ def test_the_open_chat_goes_along_with_the_other_device(desk, phone, world, own)
     answered(phone, "And hard ones?", 2)
 
 
+def test_a_chat_opened_while_its_answer_is_reviewed_has_it_once(desk, phone):
+    chat = begin(desk, "How long do eggs take?")
+    show(phone, chat)
+    desk.reload(wait_until="domcontentloaded")
+    desk.wait_for_function("() => window.__consensioAuthState?.known === true && window.openBookmark && App.connect?.devices?.().length")
+    show(desk, chat)
+    for page in (phone, desk):
+        answered(page, "How long do eggs take?", 0)
+        # Also once the review is over and the saved chat takes its place.
+        page.wait_for_timeout(2000)
+        answered(page, "How long do eggs take?", 0)
+
+
 @pytest.mark.parametrize("own", [False, True], ids=["consens", "computer"])
 def test_stop_on_one_device_ends_it_on_the_other(desk, phone, own):
     chat = begin(desk, "Stop me later", own)

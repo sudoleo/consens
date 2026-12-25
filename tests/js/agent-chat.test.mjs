@@ -6001,6 +6001,25 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  // While the reviewers work, the chat's entry has the answer already and the
+  // transcript names the same message as running.
+  it("shows a message once whose answer is saved while its reviewers still work", async () => {
+    const { window: w, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    w.streamSSERequest.mockImplementation(async (_url, body) => body.recover_only
+      ? { ok: false, status: 409, data: { code: "request_running", recovery_state: "running" } } : new Promise(() => {}));
+    const answered = { turn_id: TURN, question: "First", consensus: "First answer", status: "completed", client_request_id: "req-elsewhere" };
+    w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_agent_chat" }, {
+      bookmarkId: "b_agent_chat", chatId: CHAT, turnId: TURN, question: "First", consensus: "First answer",
+      executionMode: "agent", currentTurn: answered, historyTurns: [], title: "Chat" });
+    expect(await w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_agent_chat",
+      turn: { id: TURN, question: "First", client_request_id: "req-elsewhere", agent_settings: {} } })).toBe(true);
+    const run = w.App.runRegistry.visible();
+    expect(run.requestIdentity).toBe("req-elsewhere");
+    expect(run.historyTurns).toEqual([]);
+    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0].followup).toBe(false);
+    dom.window.close();
+  });
+
   it("follows this tab's running turn after a reload also with the mode switch on Compare", async () => {
     const record = { at: Date.now(), title: "Paused question", followup: false,
       body: { chat_id: CHAT, question: "Paused question", client_request_id: "req-compare", bookmark_id: "b_agent_compare",

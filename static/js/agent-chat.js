@@ -3865,14 +3865,17 @@
         // Its chat stands there without a run: the run goes on in it. Also
         // while nobody can say whether it still runs (the chat's computer is
         // away): what this browser kept of it stays above.
-        const stood = ["running", "unknown"].includes(state) && savedOnScreen(chat) ? registry.getSelectedConversationBasis() : null;
-        const basis = [stood?.currentTurn, ...(stood?.historyTurns || [])].some(turn => turn?.client_request_id === request) ? null : stood;
+        const basis = ["running", "unknown"].includes(state) && savedOnScreen(chat) ? cameBefore(registry.getSelectedConversationBasis(), request) : null;
         // A new chat, or one that is still on its way, was chosen meanwhile.
         const away = registry.awaited() || (intent !== registry.intent() && !registry.visible() && !savedOnScreen(chat));
         resume(record, uid, { basis: basis?.chatId === record.body.chat_id ? basis : null, away });
       }
     }, 0);
   }
+  // The saved chat a run continues, or null where the run's own message stands
+  // in it already: its answer is saved while the reviewers still work.
+  const cameBefore = (saved, request) =>
+    ([saved?.currentTurn, ...(saved?.historyTurns || [])].some(turn => turn?.client_request_id === request) ? null : saved);
   // The saved chat is what the page shows, with no run of its own over it.
   const savedOnScreen = id => !registry.opening() && !registry.visible()
     && registry.getSelectedConversationIdentity()?.bookmarkId === id;
@@ -3972,12 +3975,13 @@
     // asked with ``after`` draws it (connect-outbox.js show).
     if (!after && (state === "ended" || state === "long over")) showSaved(bookmarkId, requestId);
     if (state !== "running") return false;
-    const basis = registry.getSelectedConversationBasis();
+    const saved = registry.getSelectedConversationBasis();
     if (registry.list().some(run => run.requestIdentity === requestId)) return false;
-    record.title = basis.title || turn.question;
+    record.title = saved.title || turn.question;
+    const basis = saved.chatId === chatId ? cameBefore(saved, requestId) : null;
     // A chat with earlier turns: a reload resumes it as the follow-up it
     // is, and its chat opens whole once the answer is saved.
-    record.followup = Boolean(basis.currentTurn || basis.historyTurns?.length);
+    record.followup = [saved.currentTurn, ...(saved.historyTurns || [])].some(item => item && item.client_request_id !== requestId);
     record.arrived = true;
     // Kept for a reload of this tab, like a run sent here.
     const kept = readPending(uid).find(item => item.body.client_request_id === requestId);
@@ -3985,7 +3989,7 @@
     if (kept?.stop) return false;
     if (kept?.queue) record.queue = kept.queue;
     writePending(uid, newestPending([...readPending(uid).filter(item => item.body.client_request_id !== requestId), record]));
-    resume(record, uid, { basis: basis.chatId === chatId ? basis : null, hold: turn.hold });
+    resume(record, uid, { basis, hold: turn.hold });
     return true;
   }
   // `basis`: the saved chat on screen whose newest turn runs elsewhere
