@@ -138,7 +138,7 @@ export class App {
     const repository = this.runs.projects.repository = new Repository({ home: this.access.home, tmp: ours, log });
     const pulls = new Pulls({ tmp: ours, ...hosts.pulls });
     this.fixer = this.runs.fixer = new CheckFixer({
-      file: path.join(device.dir, "check_fixer.json"), clock: this.clock, runs: this.runs, access: this.access, providers: this.providers, repository, pulls, log, linked: () => !this.downSince, go: (chat, body, right) => this.api.asLater(chat, body, right), ...fixer,
+      file: path.join(device.dir, "check_fixer.json"), clock: this.clock, runs: this.runs, access: this.access, providers: this.providers, repository, pulls, log, linked: () => (this.downSince ? 0 : this.upSince), go: (chat, body, right) => this.api.asLater(chat, body, right), ...fixer,
     });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
@@ -162,6 +162,11 @@ export class App {
     this.downSince = Date.now();
     /** So long nobody could reach it, as counted while it was awake. */
     this.unreached = 0;
+  }
+
+  /** Whether this program can end now without cutting anything off: no answer, and nobody who just looks whether one can begin. */
+  get idle() {
+    return this.runs.idle && !this.clock.busy;
   }
 
   async start() {
