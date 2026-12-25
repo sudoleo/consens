@@ -257,6 +257,31 @@ describe("tasks of the user's own plan", () => {
     expect(text(it.$(".toast"))).toContain("Another account may be signed in on MacBook now. Resume the task if it is to run with that one.");
   });
 
+  it("says of a pause the computer could not save that the task does not run, and what a restart would do", async () => {
+    const it = boot({ tasks: [task()], answer: async method => {
+      if (method !== "PATCH") return;
+      Object.assign(it.state.tasks[0], { enabled: false, off: "not_saved", next: null });
+      throw Object.assign(new Error("no"), { code: "not_saved" });
+    } });
+    await it.page();
+    await it.opened(ID);
+    it.press(".wd-detail-actions button", "Pause");
+    await vi.waitFor(() => expect(it.$$(".wd-detail-actions button").map(text)).toContain("Resume"));
+    expect(text(it.$(".toast"))).toContain("MacBook couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.");
+    expect(text(it.$(".aw-row.is-new .aw-line"))).toContain("MacBook couldn’t save the change yet and keeps trying. The task doesn’t run for now. If consens restarts there before it is saved, the task goes on as before.");
+  });
+
+  it("gives the reason a run did not begin", async () => {
+    const { App } = boot({ tasks: [] });
+    const said = run => App.planTasks.runText(run, { computer: "MacBook", plan: "claude" });
+    expect(said({ state: "missed", code: "too_late" })).toBe("Missed: it couldn’t begin in time.");
+    expect(said({ state: "missed", code: "signing_in" })).toBe("Missed: Claude on MacBook wasn’t ready in time.");
+    expect(said({ state: "missed", code: "disk_full" })).toBe("Missed: MacBook had no space left.");
+    expect(said({ state: "missed", code: "not_saved" })).toBe("Missed: MacBook couldn’t save anything.");
+    expect(said({ state: "missed", code: "asleep" })).toBe("Missed: MacBook was off or asleep.");
+    expect(said({ state: "failed", code: "task_changed" })).toBe("The task was changed before this run could begin.");
+  });
+
   it("lets a reviewer be chosen beside whose limit it uses, and tells of news only if wanted", async () => {
     const it = boot({ tasks: [task()], reviewer: "other" });
     await it.page();

@@ -608,6 +608,8 @@
       copies_full: ["There are too many project copies", [["work-direct", "Work in the project directly"], ...again], t("Discard one that a chat no longer needs.")],
       copy_large: ["This project is too large for a copy of its own", [["work-direct", "Work in the project directly"]]],
       too_large: [t("This message is too large for {provider}", vars), [other]],
+      task_changed: ["The task was changed before this run could begin", []],
+      too_late: ["This run couldn’t begin in time", []],
     }[code];
     if (!simple) return App.connectAccess?.problem(code, { device, computer, retry }) || null;
     return { title: simple[0], tone: "partial", body: simple[2] || "", actions: simple[1] };

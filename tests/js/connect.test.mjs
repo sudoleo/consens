@@ -408,6 +408,12 @@ describe('the card of a message that stopped', () => {
     expect(card(connect, 'disk_full').title).toBe(`There is no storage space left on ${words}`);
   });
 
+  it('says of a planned run that did not begin why, with nothing to press', async () => {
+    const { connect } = await boot([computer()]);
+    expect(card(connect, 'task_changed')).toMatchObject({ title: 'The task was changed before this run could begin', actions: [] });
+    expect(card(connect, 'too_late')).toMatchObject({ title: 'This run couldn’t begin in time', actions: [] });
+  });
+
   it('has words of its own for a helper that ran at consens, and nothing to press', async () => {
     const { connect } = await boot(undefined, { list: { help: true } });
     for (const code of ['allowance_reached', 'not_allowed', 'model_unavailable', 'provider_busy', 'provider_error', 'too_large', 'interrupted', 'device_offline', 'disk_full']) {

@@ -109,6 +109,7 @@
       account_unsure: "It was unclear which account is signed in to {provider} on {computer}. Resume the task if it is to go on.",
       folder_changed: "Another folder is in its place now. Choose the folder again under “Change”.",
       disk_full: "{computer} has no space left.",
+      not_saved: "{computer} couldn’t save the change yet and keeps trying. The task doesn’t run for now. If consens restarts there before it is saved, the task goes on as before.",
     };
     return t(WHY[item.off] || "It cannot run like this any more. Look at it under “Change”.", where);
   }
@@ -117,7 +118,11 @@
   function runText(run, item) {
     const where = { computer: item.computer, provider: App.connect?.PROVIDERS[item.plan]?.name || "" };
     if (run.state === "missed") {
-      return t({ offline: "Missed: {computer} had no connection.", busy: "Missed: its chat was still busy.", interrupted: "Missed: consens on {computer} was restarting." }[run.code] || "Missed: {computer} was off or asleep.", where);
+      const MISSED = {
+        offline: "Missed: {computer} had no connection.", busy: "Missed: its chat was still busy.", interrupted: "Missed: consens on {computer} was restarting.", too_late: "Missed: it couldn’t begin in time.",
+        signing_in: "Missed: {provider} on {computer} wasn’t ready in time.", disk_full: "Missed: {computer} had no space left.", not_saved: "Missed: {computer} couldn’t save anything.",
+      };
+      return t(MISSED[run.code] || "Missed: {computer} was off or asleep.", where);
     }
     if (run.state === "stopped") return t("You stopped it.");
     if (run.state === "needs") return t("It waits for your decision.");
@@ -126,6 +131,7 @@
       model_unavailable: "This model is no longer part of your plan.", interrupted: "consens on {computer} stopped while it was running.", disk_full: "{computer} has no space left.",
       not_eligible: "This plan can’t be used here.", hold_timeout: "Nobody decided whether the work goes on.",
       account_changed: "Another account may have been signed in to {provider}.", account_unsure: "It was unclear which account is signed in to {provider}.", folder_changed: "Another folder was in its place.",
+      task_changed: "The task was changed before this run could begin.",
     };
     return t(WHY[run.code] || "It did not finish.", { ...where, time: run.resets ? App.format.dateTime(run.resets) : "" });
   }
@@ -142,6 +148,7 @@
       chat_gone: "Its chat was deleted.", task_unknown: "This task no longer exists.", disk_full: "{computer} has no space left.",
       account_changed: "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.", account_unsure: "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
       signed_out: "Your plan is signed out on {computer}. Sign in there first.", folder_changed: "Another folder is in its place now. Choose the folder again.",
+      not_saved: "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.", task_changed: "The task was changed just now. Try again.",
     };
     return t(WHY[error?.code] || "{computer} didn’t answer. Try again.", where);
   }
