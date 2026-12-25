@@ -9,7 +9,9 @@
   const composer = document.querySelector('.input-section');
   const composerAnchor = document.createComment('composer-home');
   composer?.before(composerAnchor);
-  const stored = new WeakMap();
+  // What the page knew before: answer-reader-gate.js.
+  const { turns: stored, normalize, keyFor, fromStored, findProvider: providerIn, registerTurn, canOpenStored } = App.readerGate;
+  const findProvider = (model, snapshot = selected) => providerIn(model, snapshot);
   const positions = new Map();
   const wideScreen = window.matchMedia("(min-width: 1400px)");
   const pairScreen = window.matchMedia("(min-width: 760px)");
@@ -234,7 +236,6 @@
     if (activePicker && !activePicker.menu.contains(event.target)) closePicker();
   }, true);
 
-  function normalize(value) { return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
   function selectedTurn() {
     return Array.from(document.querySelectorAll('.thread-history-turn')).find(node => {
       const turn = stored.get(node); return turn && keyFor(turn) === selected?.key;
@@ -378,23 +379,6 @@
       const snapshot = selected; openSnapshot(snapshot, null, opener);
     } else if (inspector?.kind !== kind) openPanel(kind, null, turn, null, selected.renderPanel ? { snapshot: selected } : {});
   });
-  function keyFor(turn) {
-    if (turn.turn_id) return `turn:${turn.turn_id}`;
-    // Old bookmarks have no turn ID. Include both question and answer so two
-    // repeated questions with different results cannot share a reading state.
-    return `legacy:${JSON.stringify([turn.question, turn.consensus || ""])}`;
-  }
-  function fromStored(turn) {
-    return {
-      key: keyFor(turn), question: String(turn.question || ""), runId: null,
-      answers: Object.entries(turn.model_answers || {}).map(([provider, raw]) => {
-        const item = typeof raw === "string" ? { answer: raw } : raw || {};
-        return { provider: String(item.provider || provider), label: String(item.model_label || item.provider || provider),
-          text: String(item.answer || ""), sources: Array.isArray(item.sources) ? item.sources : turn.sources || [],
-          status: "complete" };
-      }).filter(item => item.text.trim())
-    };
-  }
   function fromRun(context) {
     const completed = context.consensus?.completedTurn;
     return {
@@ -440,13 +424,6 @@
     if (live?.answers.length) result.push(live);
     if (selected && !result.some(item => item.key === selected.key)) result.unshift(selected);
     return result.filter((item, i, list) => list.findIndex(other => other.key === item.key) === i);
-  }
-  function findProvider(model, snapshot = selected) {
-    const pref = (App.modelPrefs || []).find(item => normalize(item.key) === normalize(model)
-      || normalize(item.responseId) === normalize(model));
-    const aliases = { claude: "anthropic", gpt: "openai", muse: "meta" };
-    const wanted = aliases[normalize(model)] || normalize(pref?.key || model);
-    return snapshot?.answers.find(item => normalize(item.provider) === wanted || normalize(item.label) === normalize(model))?.provider;
   }
   function positionKey() { return JSON.stringify([selected?.key, primary, pair ? secondary : "", mobileSide]); }
   function scrollArea() { return root.scrollHeight > root.clientHeight + 1 ? root : get("Scroll"); }
@@ -1293,30 +1270,13 @@
       return this.openLive(null, null, trigger);
     },
     isLiveOpen() { return open && !inspector && selected?.key === live?.key; },
-    registerTurn(node, turn, tabs) {
-      stored.set(node, turn);
-      const count = fromStored(turn).answers.length;
-      if (!count) return;
-      const button = document.createElement("button");
-      button.type = "button"; button.className = "consensus-tab consensus-evidence-action answer-reader-trigger";
-      button.setAttribute("aria-controls", root.id); button.setAttribute("aria-expanded", "false");
-      button.innerHTML = '<svg class="consensus-evidence-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12v10H8l-4 4V4ZM16 8h4v12l-4-4h-4"/></svg>';
-      const label = document.createElement("span"); label.className = "consensus-tab-label";
-      label.dataset.short = "Answers"; label.dataset.tab = "answers"; label.textContent = "Compare answers";
-      const badge = document.createElement("span"); badge.className = "consensus-tab-count"; badge.textContent = String(count);
-      const meta = document.createElement("span"); meta.className = "consensus-tab-meta";
-      meta.appendChild(badge);
-      button.append(label, meta);
-      button.addEventListener("click", () => openSnapshot(fromStored(turn), null, button));
-      tabs.insertBefore(button, tabs.querySelector('[data-tab="sources"]')?.closest('.consensus-tab') || null);
-    },
-    canOpenStored(node, model) { const turn = stored.get(node); return !!turn && !!findProvider(model, fromStored(turn)); },
+    registerTurn,
+    canOpenStored,
     openStored(node, model, quote) {
       const turn = stored.get(node);
       return !!turn && openSnapshot(fromStored(turn), model, node.querySelector(".answer-reader-trigger"), quote);
     },
     reset() { direct = false; close({ focus: false }); live = null; savedDirect = null; selected = null; positions.clear(); }
   });
-  document.body.classList.add("answer-reader-ready");
   scheduleSync();
 })();

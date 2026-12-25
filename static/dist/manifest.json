@@ -1,5 +1,5 @@
 {
-  "sources": "7b874951081e",
+  "sources": "8c0621524921",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -112,6 +112,7 @@
     "static/js/agent-workspace.js",
     "static/js/ai-consent.js",
     "static/js/answer-copy.js",
+    "static/js/answer-reader-gate.js",
     "static/js/answer-shapes.js",
     "static/js/answer-share.js",
     "static/js/app-bootstrap.js",
@@ -121,6 +122,7 @@
     "static/js/app-state.js",
     "static/js/app-text.js",
     "static/js/app-update.js",
+    "static/js/attachment-viewer.js",
     "static/js/attachments.js",
     "static/js/auth-bootstrap.js",
     "static/js/auth-session-state.js",
@@ -183,6 +185,7 @@
     "static/js/consensus-footer.js",
     "static/js/consensus-insights.js",
     "static/js/device-store.js",
+    "static/js/diagram-draw.js",
     "static/js/diagram-render.js",
     "static/js/dictation.js",
     "static/js/disclosure.js",
@@ -202,6 +205,7 @@
     "static/js/hold-guard.js",
     "static/js/image-zoom.js",
     "static/js/kept-chats.js",
+    "static/js/late-parts.js",
     "static/js/later.js",
     "static/js/letter-clouds.js",
     "static/js/limits.js",
@@ -740,12 +744,55 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.bd91aa8c18ac.js",
+      "src": "/static/dist/app.9a80eed74a78.js",
       "module": false,
       "defer": true
     }
   ],
   "later": [
+    {
+      "name": "answer-reader",
+      "src": "/static/dist/later-answer-reader.b2fe69a5ab68.js",
+      "style": "/static/dist/later-answer-reader.a40e6c736671.css"
+    },
+    {
+      "name": "diagrams",
+      "src": "/static/dist/later-diagrams.cd1529d73359.js"
+    },
+    {
+      "name": "selection",
+      "src": "/static/dist/later-selection.9506ab2ad441.js",
+      "style": "/static/dist/later-selection.2e816660c31c.css"
+    },
+    {
+      "name": "mention",
+      "src": "/static/dist/later-mention.fba9d35d1628.js",
+      "style": "/static/dist/later-mention.c1f359cfcf26.css"
+    },
+    {
+      "name": "letter-clouds",
+      "src": "/static/dist/later-letter-clouds.42e2ac19c50c.js",
+      "style": "/static/dist/later-letter-clouds.4cb1d117f47a.css"
+    },
+    {
+      "name": "picture-viewer",
+      "src": "/static/dist/later-picture-viewer.1fd95af3d2c4.js",
+      "style": "/static/dist/later-picture-viewer.864aff364d24.css"
+    },
+    {
+      "name": "feedback",
+      "src": "/static/dist/later-feedback.166f80347bb3.js",
+      "style": "/static/dist/later-feedback.181f60f30ac0.css"
+    },
+    {
+      "name": "passage-check",
+      "src": "/static/dist/later-passage-check.de03020f91d7.js"
+    },
+    {
+      "name": "work-log",
+      "src": "/static/dist/later-work-log.e22232a0e7c5.js",
+      "style": "/static/dist/later-work-log.1c4bf273e7fc.css"
+    },
     {
       "name": "settings",
       "src": "/static/dist/later-settings.d6acff6e737c.js",
@@ -820,7 +867,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.508b52b3570c.css",
+    "app": "/static/dist/app.41d797841a85.css",
     "home": "/static/dist/home.530da7b5bb9e.css",
     "landing": "/static/dist/landing.a0f17d149f59.css",
     "public": "/static/dist/public.81671985da38.css"
@@ -944,10 +991,10 @@
     }
   },
   "previous_assets": [
+    "app.508b52b3570c.css",
     "app.6741e2c73430.css",
-    "app.8024efb854d0.css",
+    "app.bd91aa8c18ac.js",
     "app.a481a815ce93.js",
-    "app.2eb37038b48c.js",
     "auth.cf048080de90.js",
     "auth.b058da3b3ae3.js",
     "demo.e49145651503.js",

@@ -373,4 +373,6 @@
   document.addEventListener("keydown", keys, true);
   window.addEventListener("resize", () => { if (open) place(); });
   App.connectMention = Object.freeze({ isOpen: () => Boolean(open), named, images, picture });
+  // It may come with the first letter of a message (bundles.json "mention").
+  if (document.activeElement === field()) look();
 })();

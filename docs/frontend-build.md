@@ -100,12 +100,12 @@ Vendor-Verzeichnis entfernen. `tests/js/dompurify-vendor.test.mjs` liest die
 DOMPurify-Version aus `package.json` und prüft den ausgelieferten Pfad.
 `asset_url` ergänzt Inhalts-Hashes.
 
-Mermaid (Diagramme in Antworten, `static/js/diagram-render.js`) liegt als
+Mermaid (Diagramme in Antworten, `static/js/diagram-draw.js`) liegt als
 ES-Module unter `static/vendor/mermaid/<version>/dist/`: der Einstieg
 `mermaid.esm.min.mjs` und seine Chunks, ohne Source-Maps und ohne die
 ELK-Layout-Engine (`elk-*.mjs`: 1,6 MB und Regex-Lookbehind, das
 `tests/js/frontend-syntax.test.mjs` im Frontend verbietet). Bei einem
-Versionsupdate `ENTRY` in `diagram-render.js` anpassen
+Versionsupdate `ENTRY` in `diagram-draw.js` anpassen
 (`tests/js/diagram-render.test.mjs` prüft es gegen `package.json`), das alte
 Vendor-Verzeichnis entfernen und `tests/e2e/test_diagram_render.py` laufen
 lassen: Nur dort zeichnet das echte Mermaid, unter der Skript-Policy der App.
@@ -186,9 +186,12 @@ Watches, Teilen, Chat an der Seite …), steht in `bundles.json` nicht in
 |---|---|
 | `opens` | Selektoren, deren Klick auf die Gruppe wartet. Der Klick wird gehalten und danach wiederholt; Zeigen, Berühren und Fokus laden schon vorher |
 | `paths` | Adressen, deren Seite sie ist: Dort steht ihr Blatt im `<head>`, und sie lädt sofort |
+| `when` | ein Selektor: Passt er auf die Seite, lädt die Gruppe gleich nach dem ersten Bild |
+| `wakes` | Paare `[Ereignis, Selektor]`, nach denen sie gebraucht wird (das erste Zeichen im Feld, der Druck auf eine Antwort). Das Ereignis geht weiter; was sie verpasst hat, sieht die Gruppe beim Laden selbst nach |
+| `rest` | `true`: läuft von selbst, sobald die Seite zur Ruhe gekommen ist, auch bei „Datensparen“. Für alles, was der Seite nur zuhört und keinen Knopf hat |
 | `markup` | die Kennung eines `<dialog>` in `index.html`, den nur sie öffnet |
 | `provides` | ihre `App.*`-Namen. `waits` sind Funktionen, die erst laden und ein Promise liefern; `until` ist, was die übrigen bis dahin antworten |
-| `standIn` | statt `provides`, wenn bis dahin etwas entschieden werden muss: die Datei im Start, die diese Namen selbst vertritt (`google-gate.js`) |
+| `standIn` | statt `provides`, wenn bis dahin etwas entschieden werden muss: die Datei im Start, die diese Namen selbst vertritt (`google-gate.js`, `answer-reader-gate.js`, `late-parts.js`) |
 
 Regeln, die `tests/js/later.test.mjs` prüft:
 
@@ -199,6 +202,8 @@ Regeln, die `tests/js/later.test.mjs` prüft:
 - Wer eine `waits`-Funktion ruft, wartet auf sie oder braucht ihr Ergebnis nicht.
   Wer es sofort braucht, nennt seinen Knopf in `opens` (auch als Klasse, wie den
   Zeitplan auf der Watch-Karte): Sein Klick kommt erst an, wenn alles da ist.
+- Was niemand abwartet (`quiet`, `when`), holt `later.js` erst nach dem ersten
+  Bild: Eine Anfrage mitten im Start kostet ihn mehr als die Datei selbst.
 - Was der Start auf ein Ereignis hin braucht, hört er selbst ab. Eine Gruppe
   hört nur für sich, denn oft ist sie gar nicht da.
 

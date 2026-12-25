@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   const App = window.App = window.App || {};
-  const KINDS = { start: 'Start', context: 'Context', step: 'Step', tool: 'Tool', app: 'App', end: 'End' };
+  const { KINDS } = App.agentWorkLog; // late-parts.js
   const DATA = { user: 'User', web: 'Web', file: 'File', google: 'Google', memory: 'Memory', agent: 'Model', vm: 'VM',
     app: 'App' };
   // Content from outside the user and the app: data, never instructions.

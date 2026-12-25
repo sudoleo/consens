@@ -775,7 +775,7 @@
   async function changeMade(chatId, file) {
     const blob = await madeFile(chatId, file);
     App.attachments.add([blob], 'made_picture');
-    App.connectMention?.picture(chatId);
+    await App.connectMention?.picture(chatId);
     App.quote?.focusComposer?.();
   }
   async function madeFile(chatId, file) {

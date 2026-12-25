@@ -549,7 +549,7 @@ describe('private Agent workspace', () => {
     const NOTES = { ...LOGO, id: '7'.repeat(32), name: 'notes.svg', picture: undefined, width: undefined, height: undefined };
     const source = '<svg viewBox="0 0 24 12" onload="window.pwned=1"><title>Logo</title><path d="M1 1h22" stroke="#217863"/></svg>';
     const files = [LOGO, NOTES];
-    const loaded = loadScripts(['static/js/diagram-render.js', 'static/js/file-kinds.js', 'static/js/agent-workspace.js'], { body: ANSWER, before(window) {
+    const loaded = loadScripts(['static/js/diagram-render.js', 'static/js/diagram-draw.js', 'static/js/file-kinds.js', 'static/js/agent-workspace.js'], { body: ANSWER, before(window) {
       window.TextEncoder = TextEncoder;
       window.auth = { currentUser: { uid: 'owner', getIdToken: async () => 'token' } };
       window.App = {

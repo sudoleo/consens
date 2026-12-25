@@ -13,7 +13,7 @@ const MARKDOWN_SCRIPTS = [
 function boot({ desktop = true, german = false, markdown = false, composer = "" } = {}) {
   let visible = null;
   const ctx = loadScripts([...(german ? GERMAN_SCRIPTS : []), ...(markdown ? MARKDOWN_SCRIPTS : []),
-    "static/js/model-answer-reader.js"], {
+    "static/js/answer-reader-gate.js", "static/js/model-answer-reader.js"], {
     body: `<button id="agentModeAnswersToggle"><span class="consensus-tab-label">Compare answers</span></button>
       <button type="button" id="compareWidthToggle" aria-pressed="false"></button>
       ${composer}<div id="threadHistory"></div><div class="response-section"><div class="response-box" id="openaiResponse"><div class="collapsible-content"></div></div></div>`,

@@ -1600,6 +1600,7 @@ class SharePageRouteTests(unittest.TestCase):
             body = self.client.get("/s/%s-%s" % (doc["slug"], self.share_id)).text
         self.assertIn('<pre><code class="language-mermaid">flowchart LR\n  A[Light] --&gt; B[Sugar]\n</code></pre>', body)
         self.assertRegex(body, r'<script defer src="/static/js/diagram-render\.js\?v=[\w.-]+"')
+        self.assertRegex(body, r'<script defer src="/static/js/diagram-draw\.js\?v=[\w.-]+"')
         self.assertNotIn("code-highlight.js", body)
 
     def test_shared_code_loads_the_script_for_its_syntax_tones(self):
