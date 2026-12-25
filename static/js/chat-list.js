@@ -491,7 +491,7 @@
 
   // --- From chat to chat with the keyboard ------------------------------------------
 
-  const isReachable = row => isShown(row) && !row.classList.contains("is-folded") && !row.matches(".is-pending:not(.run-entry), .is-deleting");
+  const isReachable = row => isShown(row) && !row.classList.contains("is-folded") && !row.matches(".is-deleting");
   const controlOf = row => (row.classList.contains("run-entry") ? row : row.querySelector(":scope > p[role=button]"));
 
   // Arrow keys go through the list, a project's name included.

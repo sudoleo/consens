@@ -406,6 +406,27 @@ describe('private Agent workspace', () => {
     dom.window.close();
   });
 
+  it('says that the files come with the computer while it is away, and offers a retry only where one can help', async () => {
+    const connect = { devices: () => [], subscribe: () => {}, chat: () => ({ device: 'mac' }), chatComputer: () => 'Studio' };
+    const { window, document, dom } = boot({ connect });
+    window.App.t = (text, vars) => text.replace('{computer}', vars?.computer);
+    window.App.userError = (_failure, { fallback }) => fallback;
+    window.App.readJson = async response => response.json();
+    window.App.httpError = (_response, data) => Object.assign(new Error('x'), data);
+    window.App.runRegistry.getSelectedConversationBasis = () => ({ chatId: CHAT, turnId: TURN_TWO,
+      currentTurn: { id: TURN_TWO, agent_settings: { file_ids: ['a'.repeat(32)] } } });
+    let code = 'device_offline';
+    window.fetch = vi.fn(async () => ({ ok: false, status: 503, json: async () => ({ code }) }));
+    const row = () => document.querySelector('.agent-files-error');
+    await window.App.agentWorkspace.refresh(CHAT);
+    await vi.waitFor(() => expect(row()?.textContent).toBe('The files appear once Studio is reachable again.'), { timeout: 8000 });
+    expect(row().querySelector('button')).toBeNull();
+    code = 'other';
+    await window.App.agentWorkspace.refresh(CHAT, true);
+    await vi.waitFor(() => expect(row()?.textContent).toBe('Files couldn’t load · Retry'));
+    dom.window.close();
+  }, 12000);
+
   it('coalesces refreshes to one request per 300 ms and never refreshes Google actions', async () => {
     // jsdom keeps its own clock, so this runs on real (short) timers.
     const { window, dom } = boot({ files: [] });

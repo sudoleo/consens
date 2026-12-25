@@ -1,5 +1,5 @@
 {
-  "sources": "8c0621524921",
+  "sources": "8ac01ba2e527",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -720,19 +720,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.9443954d45f4.js",
+      "src": "/static/dist/head.0e4a793108f8.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.234eea5ed62d.js",
+      "src": "/static/dist/auth.ef12f9120f88.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.9cbbe1a8402e.js",
+      "src": "/static/dist/firebase.f26183947c3d.js",
       "module": true,
       "defer": false
     },
@@ -744,7 +744,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.9a80eed74a78.js",
+      "src": "/static/dist/app.e520a61d8682.js",
       "module": false,
       "defer": true
     }
@@ -845,7 +845,7 @@
     },
     {
       "name": "chat-export",
-      "src": "/static/dist/later-chat-export.a22635657c03.js"
+      "src": "/static/dist/later-chat-export.ae582b680804.js"
     },
     {
       "name": "memory-notes",
@@ -867,15 +867,15 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.41d797841a85.css",
-    "home": "/static/dist/home.530da7b5bb9e.css",
+    "app": "/static/dist/app.781f4d822948.css",
+    "home": "/static/dist/home.7f1839cefcac.css",
     "landing": "/static/dist/landing.a0f17d149f59.css",
     "public": "/static/dist/public.81671985da38.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "27fd156a28b9",
+      "hash": "b6aeac0adb2a",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -944,7 +944,7 @@
     },
     "home": {
       "entry": "static/css/landing-chat.css",
-      "hash": "208689eba860",
+      "hash": "c9a172ba65b3",
       "inputs": [
         "static/css/foundation.css",
         "static/css/landing-chat.css",
@@ -995,18 +995,19 @@
     "app.6741e2c73430.css",
     "app.bd91aa8c18ac.js",
     "app.a481a815ce93.js",
+    "auth.234eea5ed62d.js",
     "auth.cf048080de90.js",
-    "auth.b058da3b3ae3.js",
     "demo.e49145651503.js",
     "demo.042e9c330d52.js",
+    "firebase.9cbbe1a8402e.js",
     "firebase.de9cde7f4c7c.js",
-    "firebase.779943f054cc.js",
+    "head.9443954d45f4.js",
     "head.b30ff81b768e.js",
-    "head.286a3a52df07.js",
+    "home.530da7b5bb9e.css",
     "home.19035d590a85.css",
-    "home.057fa3bf1bd0.css",
     "landing.d848933c76c3.css",
     "landing.bbd7c1e046e1.css",
+    "later-chat-export.a22635657c03.js",
     "later-connect-setup.8f5a37bc8477.js",
     "later-folder-icons.5f87f30b0f2e.css",
     "later-folder-icons.3417be6536e0.js",

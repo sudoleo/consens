@@ -17142,7 +17142,7 @@ zählen nicht):
   2026-10-25 entfallen.
 - **`window.App.bookmarkSession`** (definiert in `firebase.js`) spiegelt nur die
   Bookmark-Dokument-ID der sichtbaren Unterhaltung. Im Multi-Run-Pfad gehören
-  ID, Pending-/Save-Zähler und Fehler zu `RunContext.bookmark`/
+  ID, Speicherstand und Fehler zu `RunContext.bookmark`/
   `RunContext.persistence`; alle Save-Aufrufe müssen `runId` und Bookmark-ID
   explizit tragen. „New comparison“ ändert die Projektion, nicht diese
   Hintergrund-Persistenz; Logout verwirft alle Contexts.

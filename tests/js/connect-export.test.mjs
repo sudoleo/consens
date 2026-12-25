@@ -9,6 +9,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 
 const read = name => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
 const { title, turns } = JSON.parse(read("chat_export.json"));
+const format = JSON.parse(read("composer_quote_format.json"));
 // The reader's own time is the file's: written so that this machine's zone reads as UTC.
 const here = value => value && new Date(Date.parse(value) + new Date(value).getTimezoneOffset() * 60000).toISOString();
 const local = turns.map(turn => ({ ...turn, created_at: here(turn.created_at), completed_at: here(turn.completed_at) }));
@@ -16,7 +17,7 @@ const local = turns.map(turn => ({ ...turn, created_at: here(turn.created_at), c
 function boot(fetch) {
   const { window } = loadScripts(["static/js/connect-several.js", "static/js/connect-export.js"], { before(win) {
     win.auth = { currentUser: { uid: "u", getIdToken: async () => "token" } };
-    win.App = { t: text => text, connect: { chat: () => null, subscribe() {}, fetch } };
+    win.App = { t: text => text, quote: { format }, connect: { chat: () => null, subscribe() {}, fetch } };
   } });
   return window.App.connectExport;
 }
