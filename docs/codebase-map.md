@@ -8829,10 +8829,14 @@ als gemessene Untergrenze angezeigt werden, gelten nach Streamabbruch aber nicht
 als finale Abrechnung. Der finale Usage-Chunk ersetzt kumulative Zwischenstände.
 `complete` beschreibt ausschließlich die Tokenmessung; fehlende Suchpreisdaten
 setzen separat `cost_complete=false` und blockieren keine bekannten Tokens.
-Explizite HTTP-Ablehnungen vor jeder Generierung (400/401/402/403/404/413/422/429)
+Explizite HTTP-Ablehnungen vor jeder Generierung (400/401/402/403/404/413/422/429/503)
 werden als Nullverbrauch mit `source=provider_rejection` verbucht und geben die
-Reserve frei. Ein Abbruch nach Admission, aber vor Start des Provider-Adapters,
-gibt die Reserve mit `source=not_started` ebenfalls frei. HTTP 408/5xx, Transportabbrüche und Fehler innerhalb eines
+Reserve frei. Der 503 zählt nur als HTTP-Status dazu: OpenRouter antwortet mit 200,
+sobald ein Anbieter die Anfrage annimmt, und berechnet eine gescheiterte Antwort ohne
+Ausgabe nicht (Doku „Errors and Debugging“ und „Zero Completion Insurance“). Nennt er
+eine Generation (`X-Generation-Id`), bleibt die Schätzung stehen, bis
+`agent_usage_reconciliation` sie nachgemessen hat. Ein Abbruch nach Admission, aber vor Start des Provider-Adapters,
+gibt die Reserve mit `source=not_started` ebenfalls frei. HTTP 408 und andere 5xx, Transportabbrüche und Fehler innerhalb eines
 angenommenen Streams bleiben ohne finale Usage unbekannt.
 Jede Änderung am Tagesledger erhöht dessen transaktionale `revision`. Die UI
 ordnet Budgets nach Config-Revision, UTC-Tag und Ledger-Revision, unabhängig von

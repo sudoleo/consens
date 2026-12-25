@@ -5506,7 +5506,9 @@ Computer des Nutzers und haben keine Höchstzahl an Nachrichten.
 ### Ein geplanter Lauf
 
 `watch_scheduler_loop` ruft bei jedem Takt `agent_watches.run_tick` und wacht
-zur nächsten Fälligkeit auf (`next_tick_seconds`). Ein fälliger Lauf wird in
+zur nächsten Fälligkeit auf (`next_tick_seconds`). Bekommt eine Watch einen neuen
+Termin (anlegen, ändern, fortsetzen, jetzt laufen, noch einmal versuchen), weckt sie
+ihn (`_wake_scheduler`), damit auch einer in fünf Minuten auf die Minute läuft. Ein fälliger Lauf wird in
 einer Transaktion genommen (`claim`: nächster Termin gesetzt, `running`
 vermerkt, Tageszähler) und über `routers/agent.start_agent_turn(…, watch_run=…)`
 gestartet: dieselbe Route wie jede Nachricht, auf dem Hintergrund-Thread. Die
@@ -5604,7 +5606,8 @@ schon im ersten Schritt bis zu 60 s. Kommt er trotzdem ohne Text und ohne Arbeit
 zu nichts, ist das kein gescheiterter Lauf: Er kommt alle zehn Minuten wieder,
 bis zwei Stunden nach seiner Zeit (`_again`, `LATE_AFTER`), und nimmt im Chat
 den Platz des vorigen Versuchs ein (`retry_turn` → `replaces`). Nur diese beiden
-Gründe (`_PASSING`) zählen dafür, denn sie haben nichts gekostet.
+Gründe (`_PASSING`) zählen dafür, und nur, wenn der Versuch nachweislich nichts
+gekostet hat (`_came_to_nothing`: der Verbrauch am Turn ist gemessen und null).
 
 ### Watch-Seite, Pille, Nachrichten (seit dem Abend von 2026-11-03)
 

@@ -582,13 +582,17 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
             except Exception as exc:
                 logging.warning("Agent watch chat not removed category=%s", safe_exception(exc))
         raise
-    if first_run is not None:
-        from app.services import watch_scheduler
-        # Its first run is due now: the scheduler looks at once.
-        watch_scheduler.wake_watch_scheduler()
+    _wake_scheduler()
     # Its picture comes with it, not only after a run (Max).
     PICTURES.first(watch_id, data, db=db)
     return serialize(watch_id, data)
+
+
+def _wake_scheduler() -> None:
+    """A Watch has a new time, which may come before the scheduler's next look
+    (watch_scheduler.next_tick_seconds): it looks now and sleeps until then."""
+    from app.services import watch_scheduler
+    watch_scheduler.wake_watch_scheduler()
 
 
 def _owned(tx, db, uid: str, watch_id: str) -> dict:
@@ -653,7 +657,9 @@ def resume(uid: str, watch_id: str, *, tier, db=None, now: datetime | None = Non
         tx.set(slots_ref, {**slots, "updated_at": now})
         return {**data, **patch}
 
-    return serialize(watch_id, watch_service._run_transaction(db, operation))
+    data = watch_service._run_transaction(db, operation)
+    _wake_scheduler()
+    return serialize(watch_id, data)
 
 
 def run_now(uid: str, watch_id: str, *, db=None, now: datetime | None = None) -> dict:
@@ -679,8 +685,7 @@ def run_now(uid: str, watch_id: str, *, db=None, now: datetime | None = None) ->
         return {**data, **patch}
 
     data = watch_service._run_transaction(db, operation)
-    from app.services import watch_scheduler
-    watch_scheduler.wake_watch_scheduler()
+    _wake_scheduler()
     return serialize(watch_id, data)
 
 
@@ -728,6 +733,7 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
     if task is not None:
         task = _own_task(task)
     reschedules = any(value is not None for value in (interval, run_time, weekday, day, date, timezone_name))
+    moved = {}
 
     def operation(tx):
         data = _owned(tx, db, uid, watch_id)
@@ -763,9 +769,13 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
                     patch.update({"next_run_at": next_run(schedule, now=now), "retry_of": None, "regular_run_at": None})
         if patch:
             tx.update(_ref(db, watch_id), {**patch, "updated_at": now})
+        moved["time"] = "next_run_at" in patch
         return {**data, **patch}
 
-    return serialize(watch_id, watch_service._run_transaction(db, operation))
+    data = watch_service._run_transaction(db, operation)
+    if moved["time"]:
+        _wake_scheduler()
+    return serialize(watch_id, data)
 
 
 def unsubscribe_token(watch_id: str) -> str:
@@ -1707,13 +1717,18 @@ def _outcome(turn: dict) -> tuple[str, dict]:
     return "quiet", {}
 
 
-# A provider that was busy or not reachable: it billed nothing, and a little later it may answer.
+# A provider that was busy or not reachable: a little later it may answer.
 _PASSING = frozenset({"provider_rate_limited", "provider_unavailable"})
 
 
 def _came_to_nothing(turn: dict) -> bool:
-    """The run failed at its provider before it had done or found anything."""
-    return bool(turn.get("replaceable")) and (turn.get("agent_failure") or {}).get("code") in _PASSING
+    """The run failed at its provider before it had done or found anything,
+    and nothing it asked for was billed or may have been: a run comes again
+    up to a dozen times, which must not empty the account's day."""
+    from app.services.agent_quota import measured_charge
+    return (bool(turn.get("replaceable")) and (turn.get("agent_failure") or {}).get("code") in _PASSING
+            # Without the field no call was made (AgentRunStore.release_unclaimed).
+            and ("agent_usage" not in turn or measured_charge(turn["agent_usage"]) == 0))
 
 
 def _again(watch_id: str, turn_id: str, watch_run: dict, *, db, now: datetime) -> bool:
@@ -1759,6 +1774,7 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
         turn = {"status": "failed"}
     if not late and _came_to_nothing(turn) and _again(watch_id, turn_id, watch_run, db=db, now=now):
         _forget(watch_id)
+        _wake_scheduler()
         logging.info("Agent watch run comes again")
         return "again"
     outcome, details = _outcome(turn)

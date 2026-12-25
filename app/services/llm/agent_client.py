@@ -903,13 +903,20 @@ class AgentCompletion:
     def record_rejection(self, error, model):
         # An HTTP admission rejection never opened an SSE generation, and a
         # request that never connected (or was stopped before dispatch) never
-        # reached the provider. Timeouts, 5xx and errors inside an accepted
-        # stream can still have incurred usage.
+        # reached the provider. So is a 503 as HTTP status: OpenRouter answers
+        # 200 as soon as a provider accepts the request, and bills no failed
+        # response without output (its docs: errors-and-debugging "Mid-stream
+        # errors", zero-completion-insurance). One that names a generation
+        # stays unmeasured until that is looked up (agent_usage_reconciliation).
+        # Timeouts, other 5xx and errors inside an accepted stream can still
+        # have incurred usage.
         if (self.usage is not None or self.generation_id or self.text
                 or self.reasoning_chars or self._tool_parts):
             return
-        if (isinstance(error, _ProviderHTTPStatusError)
-                and error.status_code in {400, 401, 402, 403, 404, 413, 422, 429}):
+        if isinstance(error, _ProviderHTTPStatusError) and error.status_code == 503 and error.generation_id:
+            self.generation_id = error.generation_id
+        elif (isinstance(error, _ProviderHTTPStatusError)
+                and error.status_code in {400, 401, 402, 403, 404, 413, 422, 429, 503}):
             self.record_unstarted(model)
             self.usage["source"] = "provider_rejection"
         elif never_reached_provider(error):

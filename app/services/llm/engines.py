@@ -87,10 +87,12 @@ def web_fetch_tool(*, max_uses: int, max_content_tokens: int, allowed_domains) -
 class _ProviderHTTPStatusError(RuntimeError):
     """Content-free upstream status error for metrics and retry policy."""
 
-    def __init__(self, status_code: int, *, retry_after=None, diagnostic=None):
+    def __init__(self, status_code: int, *, retry_after=None, diagnostic=None, generation_id=""):
         super().__init__("upstream provider returned an HTTP error")
         self.status_code = int(status_code)
         self.retry_after = retry_after
+        # OpenRouter's X-Generation-Id: what the request cost can be looked up.
+        self.generation_id = generation_id
         # Allowlisted tokens only (see provider_error_diagnostic), never body text.
         self.safe_diagnostic = diagnostic
 
@@ -118,7 +120,9 @@ def _raise_provider_http_status(response, *, body: bytes | None = None) -> None:
         except ValueError:
             parsed = None
         diagnostic = provider_error_diagnostic(parsed.get("error") if isinstance(parsed, dict) else None)
-    raise _ProviderHTTPStatusError(int(response.status_code), retry_after=delay, diagnostic=diagnostic)
+    generation_id = headers.get("X-Generation-Id")
+    raise _ProviderHTTPStatusError(int(response.status_code), retry_after=delay, diagnostic=diagnostic,
+                                   generation_id=generation_id[:200] if isinstance(generation_id, str) else "")
 
 
 def _retry_after_seconds(value):

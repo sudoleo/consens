@@ -819,6 +819,7 @@ def wakes(monkeypatch):
 def test_a_run_now_comes_at_once_and_moves_no_regular_time(store, wakes, tier, schedule):
     watch = start(store, *proposed_chat(store), tier=tier, **schedule)
     regular = record(store, watch["id"])["next_run_at"]
+    wakes.clear()
     asked = agent_watches.run_now(UID, watch["id"], db=store.db, now=NOW)
     assert asked["next_run_at"] == NOW.isoformat() and wakes == [1]
     # A second click asks for the same run.
@@ -837,6 +838,7 @@ def test_a_run_now_comes_at_once_and_moves_no_regular_time(store, wakes, tier, s
 
 def test_only_an_active_watch_that_repeats_can_be_run_now(store, wakes):
     watch = start(store, *proposed_chat(store))
+    wakes.clear()
     with pytest.raises(agent_watches.AgentWatchError) as error:
         agent_watches.run_now("someone-else", watch["id"], db=store.db, now=NOW)
     assert error.value.status == 404
@@ -1046,10 +1048,11 @@ def test_the_users_own_task_starts_in_its_chat_and_a_new_chat_runs_at_once(store
     chat_id, _ = proposed_chat(store, proposal={})
     own = start(store, chat_id, "", task="  Check the  price of the Garmin 965 on bike-discount.de ", goal="Under 400 €")
     assert own["task"] == "Check the price of the Garmin 965 on bike-discount.de" and own["goal"] == "Under 400 €"
-    assert own["chat_id"] == chat_id and own["turn_id"] == "" and not woken
+    assert own["chat_id"] == chat_id and own["turn_id"] == ""
     with pytest.raises(agent_watches.AgentWatchError) as error:
         start(store, chat_id, "", task="Short")
     assert error.value.code == "invalid_task"
+    woken.clear()
     # "New Watch" on the page: a chat of its own, titled by the task, its first run due now.
     fresh = agent_watches.create(UID, tier="free", task="Tell me when the IRONMAN Hamburg 2027 registration opens.",
                                  timezone_name="Europe/Berlin", db=store.db, now=NOW)
