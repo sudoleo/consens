@@ -203,6 +203,14 @@
     return Array.isArray(watches) ? watches.find(watch => open(watch) && !isOnce(watch)) || null : null;
   }
 
+  // The sentence at a failed run that comes again at `at` (turn.agent_watch_again),
+  // '' once that is past or the chat has no active Watch left.
+  function again(chatId, at) {
+    const watches = chats.get(chatId)?.watches;
+    return Date.parse(at) > Date.now() && (!watches || watches.some(watch => watch.status === 'active'))
+      ? App.t('The next try starts by itself at {time}.', { time: App.format.time(at) }) : '';
+  }
+
   // A Watch whose chat was full goes on in a new one (agent_watches.go_on):
   // the end of the full chat leads there, the start of the new one back.
   const ways = {};
@@ -551,5 +559,5 @@
     load(view.chatId).then(() => { if (shown.has(view)) sync(view); });
   }
 
-  App.agentWatch = { render, load, activeFor, opened, syncSidebar, refreshQuota, news, resetSession };
+  App.agentWatch = { render, load, activeFor, again, opened, syncSidebar, refreshQuota, news, resetSession };
 })();

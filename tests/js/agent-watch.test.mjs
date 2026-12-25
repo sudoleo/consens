@@ -442,6 +442,21 @@ describe("A one-time task's card", () => {
     expect(window.App.agentWatch.activeFor(CHAT).id).toBe("w9");
   });
 
+  it("says when a failed run comes again, while that lies ahead and a Watch of the chat is active", async () => {
+    const at = minutes => new Date(Date.now() + minutes * 60000).toISOString();
+    const watch = { id: "w1", chat_id: CHAT, turn_id: "t1", task: TASK, status: "active", interval: "once", next_run_at: at(10) };
+    const { window, server } = boot({ watches: [watch] });
+    const { again, load } = window.App.agentWatch;
+    // Before the chat's list is there, the time at the message is enough.
+    expect(again(CHAT, at(10))).toBe(`The next try starts by itself at ${window.App.format.time(at(10))}.`);
+    await load(CHAT);
+    expect(again(CHAT, at(10))).toContain("by itself");
+    expect([again(CHAT, at(-1)), again(CHAT, undefined)]).toEqual(["", ""]);
+    server.watches = [{ ...watch, status: "done", ended: "user", next_run_at: null }];
+    await load(CHAT, { force: true });
+    expect(again(CHAT, at(10))).toBe("");
+  });
+
   it("says its result, or why there is none", async () => {
     const done = (ended, last) => ({ id: "w1", chat_id: CHAT, turn_id: "t1", task: ONCE.task, status: "done", interval: "once",
       ended, last_run: { at: "2026-11-04T07:00:00+00:00", ...last } });

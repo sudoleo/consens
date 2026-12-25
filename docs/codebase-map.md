@@ -8023,7 +8023,7 @@ verworfen, das neueste nie, damit auch ein übergroßes `final`/`error` ankommt)
 ≤ 64 Läufe/48 MiB gesamt (beendete zuerst), 10 min TTL nach Ende, 3 h nach dem
 letzten Frame für nie beendete (`LiveRun.last_frame_at`); Schlüssel uid + chat_id + client_request_id. Gezählt wird echter
 Speicher (`FRAME_OVERHEAD_BYTES` = 256 je Frame plus der für Nachzügler
-aufgehobene Text). Frames werden als gültiges JSON gespeichert (NaN → `null`,
+aufgehobene Text, jedes Stück mit den Kosten seines Strings). Frames werden als gültiges JSON gespeichert (NaN → `null`,
 einzelne Surrogates ersetzt). Liest jemand hinter dem behaltenen Fenster,
 bekommt er zuerst die neuesten verworfenen Frames mit bleibendem Zustand
 (`STICKY_TYPES`: accepted, started, review, memory, quota, resources, hold; bis
@@ -8889,10 +8889,14 @@ als gemessene Untergrenze angezeigt werden, gelten nach Streamabbruch aber nicht
 als finale Abrechnung. Der finale Usage-Chunk ersetzt kumulative Zwischenstände.
 `complete` beschreibt ausschließlich die Tokenmessung; fehlende Suchpreisdaten
 setzen separat `cost_complete=false` und blockieren keine bekannten Tokens.
-Explizite HTTP-Ablehnungen vor jeder Generierung (400/401/402/403/404/413/422/429)
+Explizite HTTP-Ablehnungen vor jeder Generierung (400/401/402/403/404/413/422/429/503)
 werden als Nullverbrauch mit `source=provider_rejection` verbucht und geben die
-Reserve frei. Ein Abbruch nach Admission, aber vor Start des Provider-Adapters,
-gibt die Reserve mit `source=not_started` ebenfalls frei. HTTP 408/5xx, Transportabbrüche und Fehler innerhalb eines
+Reserve frei. Der 503 zählt nur als HTTP-Status dazu: OpenRouter antwortet mit 200,
+sobald ein Anbieter die Anfrage annimmt, und berechnet eine gescheiterte Antwort ohne
+Ausgabe nicht (Doku „Errors and Debugging“ und „Zero Completion Insurance“). Nennt er
+eine Generation (`X-Generation-Id`), bleibt die Schätzung stehen, bis
+`agent_usage_reconciliation` sie nachgemessen hat. Ein Abbruch nach Admission, aber vor Start des Provider-Adapters,
+gibt die Reserve mit `source=not_started` ebenfalls frei. HTTP 408 und andere 5xx, Transportabbrüche und Fehler innerhalb eines
 angenommenen Streams bleiben ohne finale Usage unbekannt.
 Jede Änderung am Tagesledger erhöht dessen transaktionale `revision`. Die UI
 ordnet Budgets nach Config-Revision, UTC-Tag und Ledger-Revision, unabhängig von
@@ -15439,7 +15443,10 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   `question`, `goals`, `interval`; ob er gestartet wurde, steht nur in
   `agent_watches`). Ein geplanter Lauf trägt `agent_settings.watch_run`
   (`watch_id`, `scheduled_at`, `request_id`, `goal`) und, wenn er meldet oder
-  endet, `agent_watch_run` (`finding`, `done`).
+  endet, `agent_watch_run` (`finding`, `done`). Kommt er nach einem Fehlschlag
+  von selbst wieder, steht die Zeit in `agent_watch_again`; die Nachricht, mit
+  der ihn der Nutzer selbst noch einmal gefragt hat, trägt `asked_watch_run`
+  (`watch_id`, `scheduled_at`; `agent_watches.take_over`).
   Seit 2026-10-17 kann er `agent_settings_proposal` tragen (`settings` in
   Kontoform, `notes`; siehe §3 „Agent-Einstellungen“; übernommen wird nur
   über die Karte nach `users/{uid}/settings/app`).

@@ -86,6 +86,12 @@ def _held_bytes(text):
     return _text_bytes(text) + FRAME_OVERHEAD_BYTES
 
 
+def _piece_bytes(text):
+    """What a piece of dropped answer text costs: the string with its header,
+    many times its few letters in a stream of single words, and its list slot."""
+    return sys.getsizeof(text) + 8
+
+
 def _finite(value):
     """JSON without NaN/Infinity (invalid for browsers and JSONResponse)."""
     if isinstance(value, float) and not math.isfinite(value):
@@ -336,6 +342,8 @@ class AgentLiveBuffers:
             text = "".join(run.base_parts)
             # Joined once for every later reader too.
             run.base_parts[:] = [text] if text else []
+            run.base_text_bytes = _piece_bytes(text) if text else 0
+            self._count_base(run)
             reset = {"seq": run.base_seq, "text": text, "frames": frames}
             after = run.base_seq
         # Sequence numbers in the window have no gaps: index, don't scan.
@@ -354,7 +362,7 @@ class AgentLiveBuffers:
         if effect == "append":
             piece = json.loads(text)["text"]
             run.base_parts.append(piece)
-            run.base_text_bytes += _text_bytes(piece)
+            run.base_text_bytes += _piece_bytes(piece)
         elif effect == "clear":
             run.base_parts, run.base_text_bytes = [], 0
         if event_type in STICKY_TYPES:
@@ -363,6 +371,9 @@ class AgentLiveBuffers:
                 run.sticky_bytes -= _held_bytes(replaced[1])
             run.sticky[event_type] = (seq, text)
             run.sticky_bytes += _held_bytes(text)
+        self._count_base(run)
+
+    def _count_base(self, run):
         held = run.base_text_bytes + run.sticky_bytes
         self._total += held - run.base_bytes
         run.base_bytes = held

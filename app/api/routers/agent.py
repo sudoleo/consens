@@ -841,6 +841,10 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         if turn["status"] == "completed":
             lease.release()
             return _final(uid, payload, store, store.get_turn(uid, payload.chat_id, turn["id"]))
+        # A Watch's failed run, asked again by the user: this message is it now.
+        asked_run = turn.get("asked_watch_run")
+        if asked_run:
+            asked_run = {**asked_run, "request_id": payload.client_request_id, "asked": True}
         if turn.get("chat_google_data") and not google_data:
             # The chat gained Google data after the route first read it (a
             # turn in another tab imported mail before it ended): its rules
@@ -1064,6 +1068,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         try:
             if not lease.start():
                 return
+            if asked_run:
+                from app.services import agent_watches
+                agent_watches.take_over(asked_run, turn["replaced"], db=store.db)
             for _frame in events():
                 pass
         finally:
@@ -1072,9 +1079,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             agent_live.finish(live)
             news.close()
             signs.close()
-            if watch_run:
+            if watch_run or asked_run:
                 from app.services import agent_watches
-                agent_watches.turn_ended(uid, payload.chat_id, turn["id"], watch_run)
+                agent_watches.turn_ended(uid, payload.chat_id, turn["id"], watch_run or asked_run)
 
     if not live_owned:
         # Another request of this identity made the buffer and starts the run

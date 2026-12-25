@@ -33,7 +33,7 @@ def test_every_registered_chat_comparison_and_judge_model_uses_provider_totals(m
     assert value.usage['reasoning_tokens'] == 21 and value.usage['cached_input_tokens'] == 40
 
 
-@pytest.mark.parametrize('code', [400, 401, 402, 403, 404, 413, 422, 429])
+@pytest.mark.parametrize('code', [400, 401, 402, 403, 404, 413, 422, 429, 503])
 def test_explicit_http_rejection_releases_paid_claim_once(store, code):
     class Rejected(AgentCompletion):
         def stream(self, **kwargs):
@@ -52,11 +52,14 @@ def test_explicit_http_rejection_releases_paid_claim_once(store, code):
 
 
 @pytest.mark.parametrize('error', [_ProviderHTTPStatusError(408), _ProviderHTTPStatusError(500),
-                                  _ProviderHTTPStatusError(503), _ProviderResponseError({'code': 429}), TimeoutError()])
+                                  _ProviderHTTPStatusError(503, generation_id='gen-1'), _ProviderResponseError({'code': 503}),
+                                  _ProviderResponseError({'code': 429}), TimeoutError()])
 def test_ambiguous_errors_never_invent_free_usage(error):
     value = AgentCompletion()
     value.record_rejection(error, metered_model('claude-haiku-4-5'))
     assert value.usage is None
+    # What names a generation is looked up later (agent_usage_reconciliation).
+    assert value.generation_id == getattr(error, 'generation_id', '')
 
 
 def test_stop_after_admission_but_before_provider_releases_all_tokens(store, monkeypatch):

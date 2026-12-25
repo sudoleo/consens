@@ -578,6 +578,13 @@ def replaceable(turn: dict) -> bool:
             and not turn.get("agent_work_record") and not turn.get("agent_user_notes") and not turn.get("made_images"))
 
 
+def watch_run_of(turn: dict) -> dict:
+    """The Watch's run a message belongs to: its own (agent_watches.start_run),
+    or the one the user asked again (create_turn ``replaces``). {} for any other."""
+    run = (turn.get("agent_settings") or {}).get("watch_run") or turn.get("asked_watch_run")
+    return run if isinstance(run, dict) else {}
+
+
 def turn_detail(turn_id: object, data: object, model_answers: dict[str, dict]) -> dict:
     source = data if isinstance(data, dict) else {}
     if source.get("execution_mode") == "agent" and "assistant_response" in source:
@@ -592,7 +599,7 @@ def turn_detail(turn_id: object, data: object, model_answers: dict[str, dict]) -
         # which would invalidate a completed review even on trailing newlines.
         # Agent output is already bounded at generation/storage time.
         result["assistant_response"] = result["consensus"] = text if isinstance(text, str) else ""
-        for field in ("agent_settings", "agent_activity", "agent_usage", "agent_finish_reason", "agent_reasoning_truncated", "agent_review", "agent_failure", "agent_memory", "agent_watch", "agent_watch_run", "agent_settings_proposal", "agent_vm", "agent_pull_request",
+        for field in ("agent_settings", "agent_activity", "agent_usage", "agent_finish_reason", "agent_reasoning_truncated", "agent_review", "agent_failure", "agent_memory", "agent_watch", "agent_watch_run", "agent_watch_again", "agent_settings_proposal", "agent_vm", "agent_pull_request",
                       # Which limit ended its work (reason code, steps, seconds): the
                       # page says so under the answer (agent-review.js wrapUpNote).
                       "agent_wrap_up"):
@@ -984,7 +991,11 @@ class ChatStore:
         ``replaces``: the failed message this one asks again. While it is the
         chat's newest and ``replaceable``, it leaves the chat for this one
         (_list_turn_snapshots); its document stays for the accounting. The
-        returned turn names it as ``replaced``."""
+        returned turn names it as ``replaced``. A Watch's failed run is asked
+        again only with the same question: the new message then stands for
+        that run (``asked_watch_run``, agent_watches.take_over). A Watch whose
+        failed run somebody else asked again waits (AnswerStillRunning), so
+        its task is done once."""
         question = normalize_question(question)
         if app_context is not None and (not isinstance(app_context, str) or len(app_context) > MAX_APP_CONTEXT_CHARS):
             raise ValueError("app_context must be a short string")
@@ -1052,12 +1063,18 @@ class ChatStore:
                     f"At most {MAX_TURNS_PER_CHAT} turns per chat",
                     error_code="turn_limit_reached",
                 )
-            failed_ref = None
-            if replaces and execution_mode == "agent" and chat_data.get("agent_turn_id") == replaces:
+            failed_ref, asked_run = None, {}
+            own_run = bool((agent_settings or {}).get("watch_run"))
+            newest = chat_data.get("agent_turn_id") == replaces
+            if replaces and execution_mode == "agent" and (newest or own_run):
                 failed_ref = chat_ref.collection("turns").document(replaces)
                 failed = failed_ref.get(transaction=transaction)
-                if not failed.exists or not replaceable(failed.to_dict() or {}):
-                    failed_ref = None
+                failed = (failed.to_dict() or {}) if failed.exists else {}
+                if own_run and failed.get("replaced_by"):
+                    raise AnswerStillRunning("This run was asked again in the chat")
+                asked_run = {} if own_run else watch_run_of(failed)
+                if not newest or not replaceable(failed) or (asked_run and failed.get("question") != question):
+                    failed_ref, asked_run = None, {}
             turn_document = {
                 "schema_version": TURN_SCHEMA_VERSION,
                 "position": position,
@@ -1077,6 +1094,8 @@ class ChatStore:
                 turn_document["agent_settings"] = agent_settings
             if execution_mode == "agent" and app_context:
                 turn_document["app_context"] = app_context
+            if asked_run:
+                turn_document["asked_watch_run"] = {key: asked_run.get(key) for key in ("watch_id", "scheduled_at")}
             if client_request_id:
                 turn_document["client_request_id"] = client_request_id
 
@@ -1106,7 +1125,7 @@ class ChatStore:
             transaction.update(chat_ref, chat_updates)
             if failed_ref is not None:
                 transaction.update(failed_ref, {"replaced_by": turn_id})
-                chat_data = {**chat_data, "replaced_turn_id": replaces}
+                chat_data = {**chat_data, "replaced_turn_id": replaces, "asked_watch_run": turn_document.get("asked_watch_run")}
             if chat_data.get("temporary") is True:
                 # A temporary chat in use lives on from its latest message.
                 self._expire_later(transaction, uid, chat_id)
@@ -1128,6 +1147,8 @@ class ChatStore:
             turn["chat_google_data"] = bool(chat_data.get("google_data"))
             if chat_data.get("replaced_turn_id"):
                 turn["replaced"] = chat_data["replaced_turn_id"]
+                if chat_data.get("asked_watch_run"):
+                    turn["asked_watch_run"] = chat_data["asked_watch_run"]
             # The chat's newest corrected answer as this transaction saw it
             # (agent_review_feedback): the history read before may predate it.
             if chat_data.get("agent_answer_corrected"):

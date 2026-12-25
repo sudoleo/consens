@@ -709,7 +709,8 @@
       const asked = App.connectSeveral?.undecided(basis.currentTurn);
       App.connectSeveral?.renderTurn(document.getElementById("agentAnswer"), asked ? basis.currentTurn : null, picking(basis.currentTurn, basis.chatId));
       renderAnswer(asked ? "" : basis.consensus || "", failure?.error || (own && failure?.code) ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
-        { model: basis.currentTurn?.agent_settings?.model_id, device: planComputer(basis.chatId), past: !endedToday(basis.currentTurn) })
+        { model: basis.currentTurn?.agent_settings?.model_id, device: planComputer(basis.chatId), past: !endedToday(basis.currentTurn),
+          nextTry: App.agentWatch?.again?.(basis.chatId, basis.currentTurn?.agent_watch_again) })
         : (basis.currentTurn?.status === 'failed' ? 'This response did not finish successfully.'
           : wrapUpNotice(basis.currentTurn, { resume: !basis.continuationUnavailable })),
         { owner: `${basis.chatId}:${basis.turnId}`, review: basis.currentTurn?.agent_review });
@@ -1006,7 +1007,7 @@
   const BOOKMARK_FAILURES = new Set(['bookmark_count_limit', 'bookmark_storage_limit', 'bookmark_too_large', 'bookmark_unavailable']);
   // Budget refusals carry a stable code; show a plain next step in the
   // reader's unit, the allowance, never ledger terms.
-  function failureNotice(failure, review, text, { retry = true, model = null, device = "", unsent = false, kept = false, past = false } = {}) {
+  function failureNotice(failure, review, text, { retry = true, model = null, device = "", unsent = false, kept = false, past = false, nextTry = '' } = {}) {
     const code = failure?.code || failure?.error_code;
     // Its work is saved (agent_resume.py): the next message goes on from
     // there; without any, the same message starts again.
@@ -1057,8 +1058,9 @@
       const card = App.connect?.card?.({ ...failure, code: 'provider_error', plan: failure.plan || App.connect.planOf(model) }, { retry, device });
       if (card) return { card };
     }
+    const said = note ?? (failure?.error || failure?.message || '');
     // The head says that it was stopped: only the way on is missing.
-    return { text: note ?? (failure?.error || failure?.message || ''), actions, bare: code === 'cancelled' };
+    return { text: nextTry ? `${said} ${nextTry}` : said, actions, bare: code === 'cancelled' };
   }
   // Also read days later in the reopened chat: what happened, no "now".
   function providerNotice(code, failedId) {
