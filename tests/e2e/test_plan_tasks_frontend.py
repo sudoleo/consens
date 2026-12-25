@@ -110,7 +110,11 @@ def test_they_stand_in_the_one_list_and_can_be_run_paused_and_deleted(browser, p
         plan_rows(page).filter(has_text="Issues").locator(".aw-open").click()
         expect(panel).to_contain_text("Verpasst: MacBook Pro war aus oder im Ruhezustand.")
         shot(page, f"abo-aufgabe-{name}")
-        assert panel.evaluate("one => one.scrollWidth <= one.clientWidth")
+        # On a phone it slides in from the side first.
+        assert panel.evaluate("""async one => {
+            await Promise.all(one.getAnimations({ subtree: true }).map(each => each.finished.catch(() => {})));
+            return one.scrollWidth <= one.clientWidth;
+        }""")
     finally:
         context.close()
 

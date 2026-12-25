@@ -246,7 +246,7 @@ def test_a_watch_runs_from_monday_to_friday_or_once_a_month(browser, phase4_serv
         shot(page, f"neue-watch-{suffix(view)}")
         sheet.locator(".wc-row-when").click()
         picker = sheet.locator(".wc-picker")
-        expect(picker.locator(".wc-segment")).to_have_count(6)
+        expect(picker.locator(".wc-segment:visible")).to_have_count(6)
         shot(page, f"rhythmus-{suffix(view)}")
         picker.locator('[data-interval="monthly"]').click()
         expect(picker.get_by_label("Tag im Monat")).to_be_visible()
