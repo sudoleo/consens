@@ -3991,6 +3991,8 @@
   // not know was lost on the way (sent without network): `undelivered`, at
   // the first such word with `resend`, otherwise after the usual wait.
   async function follow(context, body, signal, { headers = null, post = true, resend = false } = {}) {
+    // Its own controller below hears only of a later abort.
+    if (signal.aborted) throw new DOMException("Request cancelled", "AbortError");
     let arrived = false;
     const lost = error => (arrived ? error : Object.assign(error, { undelivered: true }));
     let timer = null, resumeTracked = false, lastByte = Date.now(), tail = false;
@@ -4758,6 +4760,13 @@
       context.metadata.chatId = chatId;
       if (context.attachments.length && !App.agentWorkspace) throw new Error("File uploads are unavailable. Reload and retry.");
       if (!retry) await App.agentWorkspace?.upload(context, headers, signal);
+      // What a quote says names nobody.
+      const typed = App.quote?.split?.(question).typed ?? question;
+      const mentions = own && !context.config.several && !retry?.resume && typed.includes("@") && App.connectMention;
+      const named = mentions && await mentions.named(typed, own.device_id) || [];
+      const images = mentions && await mentions.images(typed, own.device_id);
+      // Nothing is awaited between here and the request: a Stop before it
+      // gives the words back to the field, a later one ends the turn.
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       context.metadata.requestSent = true;
       context.metadata.unsent = false;
@@ -4765,11 +4774,6 @@
       context.phase = "answers";
       context.consensus.status = "streaming";
       registry.update(context.runId, () => {});
-      // What a quote says names nobody.
-      const typed = App.quote?.split?.(question).typed ?? question;
-      const mentions = own && !context.config.several && !retry?.resume && typed.includes("@") && App.connectMention;
-      const named = mentions && await mentions.named(typed, own.device_id) || [];
-      const images = mentions && await mentions.images(typed, own.device_id);
       const body = {
         chat_id: chatId, question, client_request_id: context.requestIdentity,
         bookmark_id: context.bookmark.id,

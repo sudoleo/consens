@@ -363,6 +363,22 @@ describe("the draft of a chat", () => {
     expect(app.input.value).toBe("Already the next one");
   });
 
+  it("comes back whole after a Stop during the upload, and nothing of it is sent", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("With a file");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.registry.cancel(app.registry.visible().runId, "user");
+    expect([app.input.value, app.files()]).toEqual(["With a file", ["plan.txt"]]);
+    app.uploads[0].store();
+    await app.settle();
+    expect(app.runs).toEqual([]);
+    expect(app.window.fetch.mock.calls.filter(([url]) => String(url).includes("/stop"))).toEqual([]);
+    expect([app.input.value, app.files()]).toEqual(["With a file", ["plan.txt"]]);
+  });
+
   it("is nobody else's: a logout or another account takes all of them", async () => {
     const app = await boot();
     app.show("alpha");
