@@ -75,6 +75,29 @@ test("a task runs at its time in a chat of its own, and the next time in the sam
   assert.match(asked.text, /earlier_in_this_chat/);
 });
 
+test("its chat has no last message: after 600 of them the next run is there as ever", async (t) => {
+  const { app, plan, go, settled, only, drivers } = await planner(t);
+  await plan();
+  go(MORNING);
+  const { chat: id } = await settled("done");
+  const { store } = app;
+  const chat = store.get(id);
+  const first = store.turn(id, 1);
+  for (let position = 2; position <= 600; position += 1) {
+    const turn = { ...first, id: randomBytes(16).toString("hex"), position };
+    store.saveTurn(turn);
+    chat.turns.push(turn.id);
+  }
+  chat.turn_count = 600;
+  store.save(chat);
+  go(MORNING + 24 * HOUR);
+  await until(async () => (await only()).runs.length === 2);
+  const task = await settled("done");
+  assert.equal(task.chat, id);
+  assert.equal(store.get(id).turn_count, 601);
+  assert.match(drivers.claude.log.at(-1).text, /earlier_in_this_chat/);
+});
+
 test("of many runs only the last answers go along", async (t) => {
   const { plan, go, only, drivers } = await planner(t);
   await plan({ when: { every: "hourly" } });

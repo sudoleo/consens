@@ -5459,6 +5459,35 @@ danach vorbei:
 - `GET /agent/watches` nennt ihre Plätze unter `once`, getrennt von `intervals`:
   Eine ältere offene Seite bietet sie nicht an, statt sie falsch zu zeichnen.
 
+### Ein voller Chat
+
+Ein Chat nimmt 500 Nachrichten (`chat_store.MAX_TURNS_PER_CHAT`), eine
+stündliche Watch füllt ihn in drei Wochen. Der Lauf, den der Chat deshalb
+ablehnt (`turn_limit_reached`), nimmt seine Watch oder einmalige Aufgabe in
+einen neuen Chat mit und läuft dort, zu seiner Zeit (`agent_watches.go_on`):
+
+- Es bleibt dieselbe Watch: Auftrag, Ziel, Zeitplan, Platz, Mitteilungen und
+  Bild ändern sich nicht. Der neue Chat heißt „Titel (2)“, liegt im selben
+  Projekt und hat dieselben Modelle, dieselbe MCP-Freigabe und eine
+  Google-Markierung (`chat_branches.go_on`).
+- Er beginnt mit Kopien der Nachrichten, auf die der Lauf baut: dem letzten
+  Ergebnis, der letzten Meldung und den letzten bis zu fünf eigenen Nachrichten
+  des Nutzers unter den jüngsten 50. So stimmen „nur bei Neuem“ und Vergleiche
+  weiter. Hochgeladene Dateien und die neueste Fassung jedes Dokuments gehen mit;
+  den Ordner des alten Chats im Arbeitsplatz nennt `run_context`.
+- Eine Transaktion setzt `chat_id`, `bookmark_id`, `earlier_chats` und den Platz,
+  nur solange die Watch läuft, noch im vollen Chat steht und auf genau diesen
+  Lauf wartet. Ein zweiter Start und eine inzwischen pausierte Watch bekommen
+  keinen neuen Chat. Lehnt der neue Chat den Lauf ab, bleibt die Watch dort.
+  Scheitert schon der Umzug, zählt der Lauf als nicht gestartet, und der nächste
+  versucht es wieder; nachgeholt wird keiner.
+- `earlier_chats` trägt die beiden Links (`agent-watch.js` `syncWays`): am Ende
+  des vollen Chats zum neuen, am Anfang des neuen zurück. Sie gelten, solange es
+  den anderen Chat und den Datensatz gibt.
+
+Aufgaben über das eigene Abo brauchen das nicht: Ihre Chats liegen auf dem
+Computer des Nutzers und haben keine Höchstzahl an Nachrichten.
+
 ### Ein geplanter Lauf
 
 `watch_scheduler_loop` ruft bei jedem Takt `agent_watches.run_tick` und wacht
@@ -5478,7 +5507,8 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
   und verschiebt den Zeitplan nicht. Pausieren und Fortsetzen beenden ihn
   (seit 2026-11-04; vorher galt der nächste Lauf nach dem Fortsetzen als
   verspätet und wurde übersprungen). 403/422 beenden die Watch mit Grund
-  (`google_data`, `cannot_run`), ungelesen, die Seite sagt warum.
+  (`google_data`, `cannot_run`), ungelesen, die Seite sagt warum; nur ein
+  [voller Chat](#ein-voller-chat) beendet sie nicht.
 - Der Takt schläft nicht mehr an archivierten Consensus-Watches fest; jedes
   Laufende weckt ihn (threadsicher über `call_soon_threadsafe`), wartende
   fällige Läufe sieht er spätestens nach 5 min wieder.

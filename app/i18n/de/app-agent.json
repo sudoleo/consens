@@ -1327,6 +1327,8 @@
   "The check did not finish.": "Die Prüfung konnte nicht abgeschlossen werden.",
   "Watch running": "Watch läuft",
   "Watch reached its goal": "Watch hat ihr Ziel erreicht",
+  "Earlier messages are in the previous chat.": "Frühere Nachrichten stehen im vorigen Chat.",
+  "This chat is full. It goes on in a new one.": "Dieser Chat ist voll. Weiter geht es in einem neuen.",
   "Watch ended": "Watch beendet",
   "This Watch stops automatically when it reaches its goal.": "Die Watch endet, sobald sie ihr Ziel erreicht.",
   "Goal · {goal}": "Ziel · {goal}",

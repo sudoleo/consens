@@ -130,6 +130,7 @@
         chats.set(chatId, data);
         syncSidebar(data);
         shown.forEach(sync);
+        syncWays();
         // The Watch pill under the answer follows (watch.js syncWatchPill).
         window.dispatchEvent(new CustomEvent('consensio:agent-watches-changed', { detail: { chatId, loaded: true } }));
         return data;
@@ -170,6 +171,7 @@
     loading.clear();
     chats.clear();
     seenFor.clear();
+    syncWays();
   }
 
   // The chat's running or paused Watch, never a one-time task, from its last read (null before it).
@@ -178,6 +180,40 @@
     return Array.isArray(watches) ? watches.find(watch => open(watch) && !isOnce(watch)) || null : null;
   }
 
+  // A Watch whose chat was full goes on in a new one (agent_watches.go_on):
+  // the end of the full chat leads there, the start of the new one back.
+  const ways = {};
+  let onScreen = '';
+  function way(name, text, place) {
+    if (!ways[name]) {
+      const line = node('p', 'agent-watch-way');
+      line.append(button('text-link', App.t(text), () => window.openBookmark?.(line.dataset.to)));
+      place(line);
+      ways[name] = line;
+    }
+    return ways[name];
+  }
+  function syncWays() {
+    let before = '', after = '';
+    for (const watch of chats.get(onScreen)?.watches || []) {
+      const chain = [...watch.earlier_chats || [], watch];
+      const at = chain.findIndex(chat => chat.chat_id === onScreen);
+      before = before || chain[at - 1]?.bookmark_id || '';
+      after = after || chain[at + 1]?.bookmark_id || '';
+    }
+    // Its start is on the page once nothing earlier waits (chat-pages.js).
+    if (App.chatPages?.turns(onScreen)[0]?.earlier) before = '';
+    const show = (name, to, ...rest) => {
+      if (!to && !ways[name]) return;
+      const line = way(name, ...rest);
+      line.hidden = !to;
+      line.dataset.to = to;
+    };
+    show('before', before, 'Earlier messages are in the previous chat.', line => document.getElementById('threadHistory')?.before(line));
+    show('after', after, 'This chat is full. It goes on in a new one.', line => document.getElementById('agentAnswer')?.append(line));
+  }
+  window.addEventListener('consensio:chat-pages', syncWays);
+
   // Its chat is open: what its Watch found counts as seen (the Watches page's
   // "New" and "Needs you" empty out).
   const seenFor = new Set();
@@ -185,7 +221,7 @@
     if (!chatId || seenFor.has(chatId)) return;
     seenFor.add(chatId);
     load(chatId, { force: true }).then(data => {
-      for (const watch of (data?.watches || []).filter(item => item.unread)) {
+      for (const watch of (data?.watches || []).filter(item => item.unread && item.chat_id === chatId)) {
         request(`/agent/watches/${encodeURIComponent(watch.id)}/seen`, { method: 'POST' })
           .then(() => { watch.unread = false; })
           .catch(() => {});
@@ -461,6 +497,10 @@
 
   function render(body, { key = '', proposal = null, chatId = '', turnId = '' } = {}) {
     if (!body) return;
+    if (body.id === 'agentAnswerBody') {
+      onScreen = String(chatId || '');
+      syncWays();
+    }
     // One for the user's own plan is made on their computer (plan-tasks.js).
     if (proposal?.device || body._planCard) App.planTasks?.card(body, { proposal: proposal?.device ? proposal : null, chatId, turnId });
     let view = views.get(body);

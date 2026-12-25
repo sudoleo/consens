@@ -115,7 +115,7 @@ def list_watches(request: Request, chat_id: str = Query("", pattern=r"^(?:[0-9a-
         raise HTTPException(status_code=503, detail=_UNAVAILABLE) from None
     running = [watch["interval"] == agent_watches.ONCE for watch in watches if watch["status"] == "active"]
     if chat_id:
-        watches = [watch for watch in watches if watch["chat_id"] == chat_id]
+        watches = [watch for watch in watches if agent_watches.belongs_to(watch, chat_id)]
     return JSONResponse({"watches": watches, "active_count": running.count(False),
                          "active_limit": agent_watches.active_limit(tier),
                          # Apart from ``intervals``, which an open older page draws its choices from.
