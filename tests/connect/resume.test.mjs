@@ -64,6 +64,8 @@ test("a step that was at work is named, and another provider hears everything", 
   assert.equal((await turnsOf(server, chat))[1].agent_failure.resumable, true);
   await goOn(server, chat, "Go on.", { model_id: GPT });
   assert.match(at(drivers.chatgpt.log), /^<earlier_in_this_chat>\nPerson: command slow\n\nAnswer \(Claude Opus\): Hello/);
+  // Whoever finds that block in a question knows what it is.
+  assert.match(drivers.chatgpt.log.at(-1).instructions, /stands in <earlier_in_this_chat> before the person's message\. The app wrote it there/);
 });
 
 test("the overview lets it go on with the model it had, once per click", async (t) => {

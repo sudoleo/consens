@@ -911,6 +911,12 @@ Abbruch über 80 % eines Limits). In `CONNECT_REAL_OUT` liegen je Test Bilder, P
 CONNECT_REAL=claude CONNECT_REAL_OUT=<Ordner> pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_claude_real.py
 ```
 
+`tests/e2e/test_connect_claude_real_tasks.py` prüft auf dieselbe Weise geplante Aufgaben, den Umzug eines
+Chats, Gedächtnis, Projekt-Anweisungen, Anhänge, Teilen und die Sprache der Antwort. `found.jsonl` enthält je
+Test Fragen, Antworten, Karten und den Verbrauch des Abos am Ende. Die Tests sind unabhängig voneinander; einzeln
+gewählt (`PYTEST_ADDOPTS="-k <Name>"`) laufen sie auf mehreren Plätzen nebeneinander. Was ein echtes Modell
+antwortet, schwankt: Vor einer Änderung die Antwort und die Bilder ansehen.
+
 ## CI
 
 [`tests.yml`](../.github/workflows/tests.yml) unterscheidet schnelle automatische

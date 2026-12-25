@@ -61,7 +61,7 @@ export class PlannedTool {
         properties: {
           task: { type: "string", description: "The message that is sent each time, complete in itself. It stands in the chat as the person's own words to you." },
           repeat: { type: "string", enum: ["once", "hourly", "every_6_hours", "daily", "weekdays", "weekly", "monthly"] },
-          time: { type: "string", description: "HH:MM, 24 hours. The time the person named, to the minute: this computer runs it alone, so there are no others to avoid. Not for hourly and every_6_hours." },
+          time: { type: "string", description: "HH:MM, 24 hours. Not for hourly and every_6_hours." },
           day: { type: "string", description: "once: the date as YYYY-MM-DD. weekly: the weekday in English. monthly: the day of the month, 1 to 31." },
           in_minutes: { type: "integer", minimum: 1, maximum: LONGEST_IN, description: "once: so many minutes from now, in place of day and time." },
         },

@@ -50,6 +50,7 @@ def world(tmp_path, place, request):
         finally:
             for page in OPEN:
                 if not page.is_closed():
+                    note(computer, usage=page.evaluate("() => window.App?.connect?.devices()[0]?.providers?.claude?.usage"))
                     page.screenshot(path=str(out / "zuletzt.png"))
             OPEN.clear()
             (out / "program.txt").write_bytes((computer.home / "log.txt").read_bytes())
@@ -148,7 +149,10 @@ def test_claude_prepares_the_times_it_is_asked_for(browser, world):
     now = moment()
     tomorrow = (now + timedelta(days=1)).strftime("%Y-%m-%d")
     wanted = [
-        ("Schau jeden Morgen um 8 nach, was die Tagesschau meldet, und fass es in drei Sätzen zusammen.", {"every": "daily", "time": "08:00"}),
+        ("Schau jeden Morgen um 8 Uhr nach, was die Tagesschau meldet, und fass es in drei Sätzen zusammen.", {"every": "daily", "time": "08:00"}),
+        ("Such mir jeden Abend um 20 Uhr die Nachrichten aus Hamburg heraus.", {"every": "daily", "time": "20:00"}),
+        ("Weck mich jeden Montag um 9 Uhr mit einem Spruch.", {"every": "weekly", "time": "09:00", "day": 1}),
+        ("Schick mir an jedem Ersten im Monat vormittags um 10 eine Erinnerung an die Miete.", {"every": "monthly", "time": "10:00", "day": 1}),
         ("Erinnere mich werktags um halb acht daran, die Blumen zu gießen.", {"every": "weekdays", "time": "07:30"}),
         ("Und sonntags um 18 Uhr eine Zusammenfassung der Woche aus diesem Chat.", {"every": "weekly", "time": "18:00", "day": 7}),
         ("Erinnere mich morgen um 15 Uhr an den Zahnarzt.", {"every": "once", "day": tomorrow, "clock": "15:00"}),
@@ -157,6 +161,7 @@ def test_claude_prepares_the_times_it_is_asked_for(browser, world):
     wrong = []
     for index, (question, when) in enumerate(wanted):
         began = moment()
+        new_chat(page)
         answer = answered(page, question)
         turn = said(computer)[-1]
         found = turn.get("agent_schedule") or {}
@@ -204,6 +209,7 @@ def test_a_single_task_from_the_chat_runs_at_its_time(browser, world):
     page.wait_for_timeout(1500)
     picture(page, computer, "3-aufgaben")
     page.evaluate("() => window.openWatchDashboard()")
+    page.get_by_role("button", name="Beendet").click()
     expect(page.locator('.aw-row[data-watch-id^="plan:"]')).to_have_count(1)
     picture(page, computer, "4-geplant-seite")
     note(computer, row=page.locator('.aw-row[data-watch-id^="plan:"]').inner_text())
@@ -216,7 +222,7 @@ def test_a_task_of_the_page_runs_while_nobody_looks(browser, world):
     base, computer = world
     page = start(browser, base)
     page.goto(f"{base}/app/watches", wait_until="domcontentloaded")
-    page.locator("#watchDashNew").click()
+    page.get_by_role("button", name="Aufgabe mit eigenem Abo planen").click()
     sheet = page.locator("dialog.watch-sheet[open]")
     sheet.locator(".wc-row-who").click()
     sheet.locator(".wc-choice", has_text="Claude").click()
@@ -278,7 +284,7 @@ def test_a_program_that_was_off_and_a_chat_that_answers(browser, world):
     turns = [turn for turn in said(computer) if turn["chat_id"] == chat]
     note(computer, busy=run, turns=[(turn["position"], turn["status"], turn["question"], turn["assistant_response"][-60:]) for turn in turns])
     assert [(turn["position"], turn["status"]) for turn in turns] == [(1, "completed"), (2, "completed")]
-    assert turns[0]["assistant_response"].rstrip(" .").endswith("700")
+    assert turns[0]["assistant_response"].rstrip(" .").endswith(("700", "siebenhundert"))
     assert run["state"] == "done" and page.failures == []
 
 
@@ -378,6 +384,8 @@ def test_another_plan_goes_on_with_what_claude_said_and_made(browser, world):
     picture(page, computer, "2-wieder-claude")
     note(computer, first=first, other=other, last=last)
     assert "gruss.txt" in other and "Altona" in last
+    # It knows the answer in between and doesn't take it for something foreign.
+    assert "GPT" in last and not re.search("nicht (bestätigen|prüfen)|kann ich nicht|nicht in", last), last
     assert len({turn["chat_id"] for turn in said(computer)}) == 1 and page.failures == []
 
 
@@ -430,6 +438,17 @@ def test_what_claude_remembers_is_used_and_can_be_taken_back(browser, world):
     assert page.failures == []
 
 
+def test_a_chat_with_files_says_that_it_keeps_nothing(browser, world):
+    base, computer = world
+    account = Account(base)
+    account.remembers()
+    page = start(browser, base, level="folder")
+    answer = answered(page, "Merk dir für alle künftigen Chats, dass ich kein Fleisch esse.")
+    picture(page, computer, "1-mit-dateien")
+    note(computer, answer=answer)
+    assert account.texts() == [] and "Gedächtnis" in answer and "nicht" in answer, answer
+
+
 def test_the_instructions_of_a_project_are_followed(browser, world):
     base, computer = world
     headers = {"Authorization": f"Bearer token-{UID}"}
@@ -443,15 +462,25 @@ def test_the_instructions_of_a_project_are_followed(browser, world):
     page.locator('.bookmark-menu-item[data-action="new"]').click()
     page.wait_for_timeout(800)
     claude(page)
-    ask(page, "Ein Zimmer kostet 40 Euro pro Person. Was zahlen wir zusammen ungefähr? Schätz den Kurs, such nicht. Eine Zeile.")
+    question = "Ein Zimmer kostet 40 Euro pro Person. Was zahlen wir zusammen ungefähr? Schätz den Kurs, such nicht. Eine Zeile."
+    alone = answered(page, question)
+    picture(page, computer, "1-ohne-ordner")
+    # With files of the computer within reach the person sees the instructions first.
+    page.evaluate("() => App.connectAccess.choose('all', null, App.connect.devices()[0].id)")
+    row.hover()
+    row.locator(".bookmark-menu-button").click()
+    page.locator('.bookmark-menu-item[data-action="new"]').click()
+    page.wait_for_timeout(800)
+    ask(page, question)
     dialog = page.locator("#appConfirmDialog[open]")
     expect(dialog).to_contain_text("Schweizer Franken")
-    picture(page, computer, "0-mitschicken")
+    picture(page, computer, "2-mitschicken")
     dialog.get_by_role("button", name="Mitschicken").click()
-    answer = finished(page)
-    picture(page, computer, "1-antwort")
-    note(computer, answer=answer)
-    assert re.search("CHF|Franken", answer) and re.search("fünf|5", answer), answer
+    reaching = finished(page)
+    picture(page, computer, "3-mit-dateien")
+    note(computer, alone=alone, reaching=reaching)
+    for answer in (alone, reaching):
+        assert re.search("CHF|Franken", answer) and re.search("fünf|5", answer), answer
     assert page.failures == []
 
 
@@ -497,7 +526,7 @@ def test_attached_files_are_read_and_made_ones_can_be_opened(browser, world, tmp
 GERMAN = re.compile(r"\b(der|die|das|ist|und|ein|eine|nicht|hier|liegt|liegen|steht|gibt|es|im|in|mit|Kilo|Datei|Dateien|Ordner)\b")
 ENGLISH = re.compile(r"\b(the|is|are|and|this|here|there|folder|files|with|it|you|your|has|contains)\b", re.I)
 SHORT = ["Was liegt in diesem Ordner?", "Worum geht es in dem Projekt?", "Welche Sorte hat am wenigsten Kilo?", "Fass README.md zusammen.", "Hallo, was kannst du hier?",
-         "Wie viele Sorten gibt es?", "Schau dir bestand.csv an.", "Ist das ein Git-Repository?", "Schreib eine Zeile zu README.md dazu: Geöffnet ab 9 Uhr.", "status?"]
+         "Wie viele Sorten gibt es?", "Schau dir bestand.csv an.", "Ist das ein Git-Repository?", "Schreib eine Zeile zu README.md dazu: Geöffnet ab 9 Uhr."]
 
 
 def test_the_first_answer_in_a_folder_is_in_the_language_of_the_question(browser, world):

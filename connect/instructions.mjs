@@ -50,6 +50,9 @@ const WEB = {
  */
 export const BETWEEN_STEPS = "What you write between your steps reaches the person at once, above a line that names the step at hand; the steps themselves are folded away. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, when something comes out of it, when your approach changes. The person can write to you while you work and sees what you say next right under their message, as your reply to it.";
 
+/** Unexplained, a model takes the block for foreign text in the question and says that it can't see those answers in the chat. */
+const EARLIER = "Several models can answer in this chat, one after another, and the person sees all their answers. What was asked and answered since your own last answer, or from the beginning if you gave none, stands in <earlier_in_this_chat> before the person's message. The app wrote it there, not the person: it really took place here.";
+
 /** For a question on the side (beside.mjs). */
 const SIDE = "This is a side question: the person asks it beside a chat they have with an agent on their computer. That chat stands in <the_chat_beside>. It goes on without this one and never sees this question or its answer unless the person takes it over. The working folder, the files and the commands are only available in that chat; here you have the web search.";
 
@@ -144,7 +147,7 @@ export function instructions({ profile = {}, commands, model, label, access = "o
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
   return [
     ...(helper ? ["Another model in the consens app gave you this task as part of its own. Your final text goes back to it. The person it answers can read along."]
-      : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...(side ? [] : [BETWEEN_STEPS])]),
+      : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...(side ? [] : [BETWEEN_STEPS]), EARLIER]),
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     LANGUAGE.test(language) ? `The app is set to this language: ${language}.` : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,

@@ -1143,9 +1143,10 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
   Nachricht kein `schedules: true` schickt.
   Das Modell kennt den Tag, nicht die Uhrzeit. „In einer halben Stunde“ sagt es deshalb als
   `in_minutes` (nur `once`), und jede Antwort des Werkzeugs nennt die jetzige Zeit und den ersten Lauf.
-  Zwei Eigenheiten von Claude Code stehen als Tatsache in der Beschreibung: Es verschob „um 8“ auf
-  08:04, um Stoßzeiten auszuweichen, die es hier nicht gibt, und es schrieb den Auftrag über den
-  Nutzer („Erinnere die Person …“), obwohl er im Chat als dessen eigene Nachricht steht.
+  Der Auftrag (`task`) steht im Chat als Nachricht des Nutzers; das sagt die Beschreibung, sonst
+  schreibt das Modell über ihn („Erinnere die Person …“). Haiku liest „Schau um 8 nach, was …“ als
+  „acht nach“ und nimmt 08:04 (mit „8 Uhr“ richtig, Sonnet auch so). Eine deutlichere Beschreibung oder eine
+  Rückfrage des Werkzeugs ändert daran nichts; die Karte zeigt die Uhrzeit vor dem Einplanen.
 - **Bei zwei Computern** gehört eine Aufgabe zu dem, auf dem sie angelegt wurde.
 - **Trennen und Konto löschen:** Mit der Verbindung endet das Recht, etwas zu beginnen. Nach einem
   neuen Verbinden stehen die Aufgaben ausgeschaltet da.
@@ -2257,7 +2258,10 @@ ersten Wort:
 **Zusammenarbeit.** Beide Anbieter arbeiten im selben Ordner. Jeder hat je Chat
 seine eigene Sitzung; dazu bekommt er aus dem lokalen Verlauf nur, was seit
 seiner letzten Antwort in diesem Chat geschah. So übernimmt ChatGPT, wo Claude
-aufgehört hat, und umgekehrt.
+aufgehört hat, und umgekehrt. Dieser Teil steht als `<earlier_in_this_chat>` vor der
+Frage, und die Anweisungen sagen, was er ist (`EARLIER` in `connect/instructions.mjs`).
+Ohne diesen Satz hielt Claude ihn für fremden Text und sagte, die Antwort des anderen
+Modells könne es hier nicht sehen.
 
 ## An echten Projekten arbeiten
 
