@@ -138,6 +138,7 @@ describe("App.connectOutbox", () => {
       expect(page.seen.back).toEqual([]);
       if (there) mac.begun.push({ client_request_id: "r1" });
       // The page may have been opened again in between.
+      for (const value of base.records.values()) value.moved_at -= 6000;
       const later = boot(base, mac);
       later.tell({ account: true });
       await settle();
@@ -943,4 +944,77 @@ describe("App.connectOutbox with several new chats", () => {
     expect([mac.asked, mac.made]).toEqual([[], []]);
     expect(page.outbox.waiting("")).toEqual([expect.objectContaining({ label: "Not sent", editable: true })]);
   });
+});
+
+describe("App.connectOutbox when the conversation moves while it sends", () => {
+  const ENTRY = "b_agent_new", files = [{ name: "a.txt", data: "QQ==" }];
+  /** The computer answers `step` only once it is let go. */
+  function held(page, step) {
+    const { connect } = page.window.App;
+    const it = { reached: false, go: null };
+    const gate = new Promise(resolve => { it.go = resolve; });
+    const hold = async (name, work) => { const done = await work(); if (name === step) { it.reached = true; await gate; } return done; };
+    const { stream, chatPage, fetch: askThere } = connect;
+    connect.chatPage = (...all) => hold("the list", () => chatPage(...all));
+    connect.fetch = (...all) => hold("the file", () => askThere(...all));
+    connect.stream = (...all) => { const own = stream(...all); return { ...own, send: init => hold("the message", () => own.send(init)) }; };
+    page.window.auth.currentUser.getIdToken = () => hold("the login", async () => "token");
+    return it;
+  }
+  async function under(step, { answer = null } = {}) {
+    const base = database(), mac = computer(), bus = [], page = boot(base, mac, { bus });
+    await page.outbox.put(CHAT, message("Later", { files }));
+    const gate = held(page, step);
+    mac.online = true;
+    if (answer) mac.answer = () => answer;
+    page.tell();
+    await vi.waitFor(() => expect(gate.reached).toBe(true));
+    return { base, mac, bus, page, gate };
+  }
+
+  it.each(["the login", "the list", "the file"])("goes out nowhere where that is written down while it waits for %s", async step => {
+    const { base, mac, page, gate } = await under(step);
+    await page.outbox.moved(CHAT, ENTRY);
+    gate.go();
+    await settle(120);
+    expect(mac.asked).toEqual([]);
+    expect(page.seen.back).toEqual([expect.objectContaining({ id: ENTRY, released: false, text: "Later", files })]);
+    expect([base.records.size, page.row()]).toEqual([0, null]);
+  });
+
+  it("stands in the field of the tab where the conversation moved, though another one was sending", async () => {
+    const { base, mac, bus, page, gate } = await under("the list");
+    const other = boot(base, mac, { bus });
+    // It has not even drawn the row yet.
+    await other.outbox.moved(CHAT, ENTRY);
+    gate.go();
+    await settle(150);
+    expect(mac.asked).toEqual([]);
+    expect([page.seen.back, other.seen.back]).toEqual([[], [expect.objectContaining({ id: ENTRY, text: "Later" })]]);
+    expect(base.records.size).toBe(0);
+  });
+
+  it("stands in the field of this one where the other tab was closed", async () => {
+    const { base, mac, page, gate } = await under("the list");
+    await boot(base, mac).outbox.moved(CHAT, ENTRY);
+    gate.go();
+    await settle();
+    expect(page.seen.back).toEqual([]);
+    for (const value of base.records.values()) value.moved_at -= 6000;
+    page.tell({ account: true });
+    await settle(120);
+    expect([mac.asked, page.seen.back]).toEqual([[], [expect.objectContaining({ id: ENTRY, text: "Later" })]]);
+  });
+
+  it.each([["takes it", null, 1, 0], ["is busy", { status: 409, code: "busy" }, 0, 1], ["refuses it", { status: 409, code: "limit_reached" }, 0, 1]])(
+    "stays where it is once it is on its way and the computer %s, and moves on where nothing began", async (_, answer, begun, back) => {
+      const { base, mac, page, gate } = await under("the message", { answer });
+      await page.outbox.moved(CHAT, ENTRY);
+      expect(page.seen.back).toEqual([]);
+      gate.go();
+      await settle(120);
+      expect([mac.begun.length, mac.asked.length]).toEqual([begun, 1]);
+      expect(page.seen.back).toEqual(back ? [expect.objectContaining({ id: ENTRY, text: "Later" })] : []);
+      expect([base.records.size, page.row()]).toEqual([0, null]);
+    });
 });

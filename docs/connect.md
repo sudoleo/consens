@@ -3572,7 +3572,10 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
   Chat (`consensio.planLeft.v1`) und holt es nach, sobald der Rechner da ist; dessen Programm beginnt dafür erst
   10 s nach dem Verbinden (`plan-later.js leave`, `later.mjs SETTLES`). Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
   Feld des neuen Chats (`connect-outbox.js moved`). Kann sie schon angekommen sein, fragt der Browser
-  zuerst den Rechner und startet dabei nichts: Ist sie dort, bleibt sie dort, sonst kommt sie ins neue Feld. Eine geplante Aufgabe oder ein Watch bleibt im
+  zuerst den Rechner und startet dabei nichts: Ist sie dort, bleibt sie dort, sonst kommt sie ins neue Feld.
+  Umzug und Absenden entscheiden sich in einem Schritt am Eintrag (`deliver` `hold`): Steht der Umzug zuerst
+  darin, geht im alten Chat nichts mehr los, auch wenn ein Tab gerade dabei war. Ins Feld kommt sie in dem Tab,
+  in dem das Gespräch umgezogen ist; ein anderer übernimmt sie erst, wenn der sich 5 s nicht meldet. Eine geplante Aufgabe oder ein Watch bleibt im
   alten Chat und läuft dort weiter.
 - **Knöpfe im alten Chat:** „Weiter“ und „Wiederholen“ gehen nach der Wahl als gewöhnliche Nachricht mit
   hinüber. Was nur die eigene Seite kann (Änderungen ins Projekt holen, App neu starten, Browser

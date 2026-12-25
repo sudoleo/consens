@@ -57,6 +57,7 @@
   const FRESH_MS = 24 * 60 * 60 * 1000;
   const LEASE_MS = 30000;
   const RETRY_MS = 5000;
+  const FOLLOW_MS = 5000;
   const RETRY_MOST_MS = 60000;
   // For the end of a stopped answer.
   const AFTER_RETRY_MS = 1000;
@@ -98,10 +99,11 @@
   // The other tabs draw what this one did, and show the answer where the chat is open.
   let channel = null;
   try { channel = new BroadcastChannel("consens-outbox"); } catch (_) { /* each tab for itself */ }
-  if (channel) channel.onmessage = ({ data }) => {
+  if (channel) channel.onmessage = async ({ data }) => {
     if (!data?.uid || data.uid !== who()) return;
     if (data.arrived) show(data.arrived);
-    load();
+    await load();
+    if ([...rows.values()].some(row => row.moved && row.mover === tab)) run();
   };
   const tell = (arrived = null) => channel?.postMessage({ uid: who(), ...(arrived ? { arrived } : {}) });
 
@@ -115,6 +117,7 @@
     rows = new Map(all.filter(([id, item]) => (onPlan(item) ? connect.allowed().length && (isNew(id) || connect.chat(id)) : item.body)).map(([id, item]) => [id,
       { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, stopped: item.stopped || "",
         plan: onPlan(item), bookmark: item.body?.bookmark_id || id, busy: item.busy === true, after: item.after || "",
+        moved: item.moved || "", mover: item.mover || "", moved_at: item.moved_at || 0,
         pick: { model_id: item.model_id, device_id: onPlan(item) ? connect.chat(id)?.device || item.device || "" : "" } }]));
     if (had || rows.size) redraw();
   }
@@ -204,12 +207,13 @@
     if (key) begunHere = { key, at: view() };
   }
 
-  // Back into the field of its chat, or of a new one where the chat is gone.
+  // Back into the field of its chat, of the one its conversation went on in, or
+  // of a new one where the chat is gone.
   function giveBack(id, item, { lost = false } = {}) {
     const { quote, text } = App.quote?.draft?.(item.text) || { quote: "", text: item.text };
     // A message of files alone went out under their names (attachments.js).
     const named = item.files.length && item.text === item.files.map(file => file.name).join(", ");
-    App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.moved ? id : item.body?.bookmark_id || id, released: lost || isNew(id) } },
+    App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.moved || item.body?.bookmark_id || id, released: !item.moved && (lost || isNew(id)) } },
       { text: named ? "" : text, quote, files: item.files.map(file => ({ ...file })), ...(item.servers ? { mcp: { ids: item.servers, temporary: false } } : {}) });
   }
 
@@ -284,21 +288,22 @@
     // was over, or have been refused; and this one may have slept for a night.
     const ours = old => old.id === row.id && (!leased(old) || old.by === tab);
     const goes = old => ours(old) && !old.stopped && (old.tried || !late(old));
-    const hold = more => old => (goes(old) ? { ...old, busy: false, ...more, by: tab, lease: Date.now() + LEASE_MS } : undefined);
+    // The conversation may go on in another chat at any moment (moved below).
+    // It is this one step that decides: either that is written down first and
+    // nothing goes out here, or the message is `tried` and is asked for.
+    // `anew`: the computer has just said that nothing began.
+    const hold = (more, anew = false) => old => (goes(old) && (!old.moved || (old.tried && !anew))
+      ? { ...old, busy: false, ...more, by: tab, lease: Date.now() + LEASE_MS } : undefined);
     const item = await change(id, hold({}), whose);
     if (!item) { await load(); return ""; }
-    const release = more => change(id, old => (old.id === row.id && old.by === tab ? { ...old, ...more, lease: 0 } : undefined), whose);
-    // The conversation went on in another chat meanwhile (moved below).
-    const follow = async () => {
-      const last = await change(id, old => (old.id === row.id && old.by === tab ? null : undefined), whose);
-      if (last) giveBack(last.moved, last);
-      return "";
+    const release = async more => {
+      const last = await change(id, old => (old.id === row.id && old.by === tab ? { ...old, ...more, lease: 0 } : undefined), whose);
+      if (last?.moved) await follow(id, row.id, whose);
     };
     // A page that was frozen after this step holds nothing any more.
-    const mine = async more => { const until = Date.now() + LEASE_MS; return Boolean(await still(store.change(id, there(hold(more), whose)))) && Date.now() < until; };
+    const mine = async (...step) => { const until = Date.now() + LEASE_MS; return Boolean(await still(store.change(id, there(hold(...step), whose)))) && Date.now() < until; };
     const leave = async () => { await release({}); return ""; };
     try {
-      if (item.moved && !item.tried) return await follow();
       // Joined by an earlier version from one for the computer and one for consens: it goes to neither.
       if (item.body && item.device && !item.tried) { await release({ stopped: t("Not sent") }); return ""; }
       const user = window.auth?.currentUser;
@@ -314,10 +319,8 @@
         if (deleted(plan, status, code)) return vanished(id, plan);
         if (status !== 404 && code !== "answer_unavailable") { await release({}); return "again"; }
         // It never got there, so it is an ordinary waiting one again.
-        const now = await still(change(id, hold({ tried: false }), whose));
-        if (!now) return await leave();
-        if (now.moved) return await follow();
-        if (late(item)) return await leave();
+        if (!(await mine({ tried: false }))) return await leave();
+        if (late(item) || !(await mine({}))) return await leave();
       }
       const fresh = !chat;
       if (fresh) {
@@ -363,7 +366,7 @@
       if (!(await mine({ tried: true, fileIds, meta, sums }))) return await leave();
       let result = await still(post(chat, body(listed), headers));
       if (result.code === "access_changed" && !listed) {
-        if (!(await mine({}))) return await leave();
+        if (!(await mine({ tried: true }, true))) { await release({ tried: false }); return ""; }
         result = await still(post(chat, body(), headers));
       }
       if (result.ok || ANSWER_IS_THERE.has(result.code) || result.code === "answer_unavailable") return await arrived(id, { ...item, fileIds, meta }, chat, whose);
@@ -434,8 +437,14 @@
   // What may have arrived is asked for first, and starts nothing either (deliver).
   async function moved(id, entry) {
     const open = old => old.tried || leased(old);
-    const item = rowOf(id) && await change(id, old => (open(old) ? { ...old, moved: entry } : null));
-    if (item && !open(item)) giveBack(entry, { ...item, moved: entry });
+    const item = await change(id, old => (open(old) ? { ...old, moved: entry, mover: tab, moved_at: Date.now() } : null));
+    if (item && !open(item)) giveBack(id, { ...item, moved: entry });
+  }
+  // The page where it moved has that chat's field; another one takes the words only where that page is gone.
+  const mayFollow = old => !old.mover || old.mover === tab || Date.now() - old.moved_at >= FOLLOW_MS;
+  async function follow(id, key, whose) {
+    const item = await change(id, old => (old.id === key && old.moved && !old.tried && !leased(old) && mayFollow(old) ? null : undefined), whose);
+    if (item) giveBack(id, item);
   }
   // The computer says so: the chat leaves the page, and with it comes gone().
   const vanished = async (id, plan) => {
@@ -483,7 +492,9 @@
         // Changed while the one before it was looked after.
         if (rowOf(id)?.id !== row.id) continue;
         if (row.plan && connect.status() === "ready" && !known.has(row.pick.device_id)) await lost(id, { disconnected: true });
-        else if (due(id, row)) {
+        else if (row.moved && !row.tried && !leased(row)) {
+          if (mayFollow(row)) await follow(id, row.id); else later = true;
+        } else if (due(id, row)) {
           if (row.after && !row.tried && await ends(id, row)) {
             if (Date.now() - row.at >= AFTER_MOST_MS) await tooLong(id, row); else later = true;
           } else later = await deliver(id) === "again" || later;
