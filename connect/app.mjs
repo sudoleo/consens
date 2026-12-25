@@ -116,7 +116,7 @@ export class App {
       home: this.access.home, log, claude: () => (["ready", "limited"].includes(this.providers.states.claude?.state) && drivers.claude?.program?.command) || "",
     });
     const ours = () => { tmp ||= freshTmp(paths); return tmp; };
-    const repository = new Repository({ home: this.access.home, tmp: ours, log });
+    const repository = this.runs.projects.repository = new Repository({ home: this.access.home, tmp: ours, log });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
       store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, changes: this.changes, lookup: this.lookup, repository, pulls: new Pulls({ tmp: ours, ...hosts.pulls }), hosting: this.hosting, terminal, windows: this.windows, log,

@@ -749,7 +749,7 @@ export class Copies {
     const { found, left } = await this.changed(copy, may);
     const repositories = [];
     await this.look(copy, repositories);
-    return { files: found.length + left, names: found.map(({ name }) => name), git: copy.git !== standing(copy.folder, repositories) };
+    return { files: found.length + left, names: found.map(({ name }) => name), left, folder: copy.folder, project: copy.project, repositories, git: copy.git !== standing(copy.folder, repositories) };
   }
 
   /** Whether the files of the copy are still those of `now`, and its repositories as they were when it was made. Asked right before it goes. */

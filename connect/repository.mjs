@@ -26,6 +26,7 @@ const MOST_BYTES = 32 * 1024 * 1024;
 const REFS_BYTES = 16 * 1024 * 1024;
 export const MOST_FILES = 300;
 const MOST_COMMITS = 30;
+const MOST_TIPS = 500;
 /** Of a folder with several repositories in it. */
 const MOST_REPOSITORIES = 12;
 /** New files are counted by reading them, which nobody waits minutes for. */
@@ -105,6 +106,14 @@ class Names {
     if (COMMIT.test(said)) return said;
     const packed = this.packed.get(ref) || "";
     return COMMIT.test(packed) ? packed : "";
+  }
+
+  /** Every commit a name under `refs/<kind>/` stands for. */
+  tips(kind) {
+    const found = new Set([...this.packed.keys()].filter((ref) => ref.startsWith(`refs/${kind}/`)));
+    const dir = path.join(this.common, "refs", kind);
+    if (fs.existsSync(dir)) for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) if (entry.isFile()) found.add(["refs", kind, ...path.relative(dir, path.join(entry.parentPath ?? entry.path, entry.name)).split(path.sep)].join("/"));
+    return new Set([...found].map((ref) => this.commit(ref)).filter(Boolean));
   }
 
   get head() {
@@ -290,6 +299,36 @@ export class Repository {
     const source = settings.get(`remote.${remote}.url`) || "";
     const main = names.main(remote);
     return source && main?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch } : null;
+  }
+
+  /**
+   * What a folder would take along that is nowhere else: null where something
+   * was not committed or not pushed, else those of `names`, its changed files,
+   * that Git does not keep, and the branch the others are on. What the
+   * repository of `original` has, the folder it was copied from, is not lost.
+   */
+  async alone(folder, names, original) {
+    if (!this.program) return null;
+    const left = new Set(names);
+    let branch = "";
+    for (const repository of this.within(folder)) {
+      const place = path.join(folder, repository), other = gitOf(path.join(original, repository), this.home);
+      // A worktree or a submodule keeps its commits elsewhere.
+      if (!other || !fs.lstatSync(path.join(place, ".git"), { throwIfNoEntry: false })?.isDirectory()) return null;
+      const inside = repository ? `${repository}/` : "";
+      const kept = await this.inside(place, async (ask, { names: refs }) => {
+        if (await ask("status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none")) return null;
+        const known = new Names(other.git), far = refs.tips("remotes");
+        const there = new Set([...known.tips("heads"), known.head.commit, known.commit("refs/stash"), ...far]);
+        const mine = [...refs.tips("heads"), refs.head.commit, refs.commit("refs/stash")].filter((commit) => commit && !there.has(commit));
+        if (mine.length > MOST_TIPS || (mine.length && !far.size) || (mine.length && (await ask("rev-list", "--max-count=1", ...mine, "--not", ...[...far].slice(-MOST_TIPS))).trim())) return null;
+        return new Set(parts(await ask("ls-files", "-z")));
+      });
+      if (!kept) return null;
+      for (const name of left) if (name.startsWith(inside) && (kept.has(name.slice(inside.length)) || !fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false }))) left.delete(name);
+      branch ||= headOf(path.join(place, ".git"));
+    }
+    return { left: [...left], branch };
   }
 
   /** The lines of one of these files, or null where there are none to show. */
