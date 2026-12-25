@@ -694,7 +694,7 @@
   "Open PowerShell on {computer}, paste this and press Enter:": "Öffne auf {computer} die PowerShell, füge das ein und drücke Enter:",
   "Open the Terminal app on {computer}, paste this and press Enter:": "Öffne auf {computer} das Programm „Terminal“, füge das ein und drücke Enter:",
   "The folder stays as it is until you take the changes over.": "Der Ordner bleibt, wie er ist, bis du die Änderungen übernimmst.",
-  "The chat gets an empty folder of its own.": "Der Chat bekommt einen eigenen, leeren Ordner.",
+  "A new, empty folder.": "Neuer, leerer Ordner.",
   "Works everywhere and doesn’t ask first.": "Arbeitet überall und fragt nicht vorher.",
   "Claude app": "Claude-App",
   "Claude app (Cowork)": "Claude-App (Cowork)",
