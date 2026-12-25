@@ -6317,7 +6317,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `native-quote.js` bei einer Linksgeste über einem Absatz oder Listenpunkt
   über `add` den Text mit einem lokalen DOM-Range ab. Es prüft die sichtbare
   Unterhaltung über `App.nativeChat.quoteTarget()` beim Start und Loslassen.
-  `native-passages.js` und `native-passages.css` teilen sich `#composerQuote`
+  `native-passages.js` (nachgeladen, nur in der App) und `native-passages.css` teilen sich `#composerQuote`
   mit dem Web-Feld. Nummern in `.passage-pins` folgen der Textposition
   unabhängig vom Textfluss. `App.modalDialog` hält die Kommentarübersicht.
   Die eigenen Kommentare stehen mit `↳ [n]` vor dem ersten Zitatmarker,

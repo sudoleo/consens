@@ -340,10 +340,6 @@
           "note": "App.lineNotes: comments on changed lines, written in a difference and waiting over the message field. composer-quote.js hands them on with the draft and into the message; file-diff.js gives it the lines at runtime."
         },
         {
-          "file": "static/js/native-passages.js",
-          "note": "The iPhone quote stack, numbered ranges and per-passage comment sheet. Uses composer-quote.js."
-        },
-        {
           "file": "static/js/native-quote.js",
           "note": "On iPhone a left drag brings an answer paragraph to the same quote slot as the selection menu."
         },
@@ -670,6 +666,23 @@
           "file": "static/js/passage-check.js",
           "note": "App.passageCheck: the result card of a pasted text the Agent checked, above the answer. Uses App.claimPopover (consensus-insights.js) and App.agentReview.contextFor; called by agent-chat.js, run-view.js and thread-history.js at runtime."
         }
+      ]
+    },
+    {
+      "name": "native-passages",
+      "note": "The iPhone quote stack, numbered ranges and per-passage comment sheet. native-quote.js asks for it, only in the iPhone app.",
+      "provides": {
+        "passages": {
+          "until": {
+            "enabled": false,
+            "render": null,
+            "edit": null,
+            "schedule": null
+          }
+        }
+      },
+      "files": [
+        "static/js/native-passages.js"
       ]
     },
     {

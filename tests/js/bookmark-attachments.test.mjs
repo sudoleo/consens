@@ -99,6 +99,15 @@ describe("attachments of a saved question", () => {
     expect(materialized.historyTurns[0].attachments).toEqual([CHART]);
   });
 
+  it("puts a message stopped a moment ago, which has no place yet, behind the others", () => {
+    const { materializeConversationBookmark } = conversationHarness();
+    const { historyTurns, currentTurn } = materializeConversationBookmark({ id: "bm", query: "And in euros?" }, [
+      completedTurn({ id: "turn-2", position: 2 }), completedTurn({ id: "turn-1", position: 1 }),
+      { id: "turn-3", status: "failed", execution_mode: "agent", question: "Stopped" },
+    ]);
+    expect([...historyTurns, currentTurn].map(turn => turn.turn_id)).toEqual(["turn-1", "turn-2", "turn-3"]);
+  });
+
   it("shows the files of the last question when that is the one with files", () => {
     const { materializeConversationBookmark } = conversationHarness();
 

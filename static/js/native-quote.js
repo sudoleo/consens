@@ -3,7 +3,9 @@
 (function () {
   "use strict";
   const App = window.App;
-  if (!App.native?.can("chat-controls") || !window.PointerEvent) return;
+  if (!App.native?.can("chat-controls")) return;
+  App.later?.load("native-passages", { quiet: true });
+  if (!window.PointerEvent) return;
 
   const answers = "#agentAnswerBody, #consensusAnswerBody, .thread-history-answer-body";
   const interactive = "a, button, input, [role=button], [contenteditable], [data-own-swipe], .cx-claim, pre, code, table, math";
@@ -87,7 +89,7 @@
       swipe.paragraph.animate([{ translate: -swipe.shift + "px" },
         { translate: swipe.shift * .045 + "px", offset: .72 }, { translate: "0px" }],
         { duration: App.motion.ms("sheet"), easing: App.motion.ease("standard") })
-        .finished.then(App.passages.schedule, App.passages.schedule);
+        .finished.finally(() => App.passages?.schedule()).catch(() => {});
     }
     if (swipe.icon) {
       const icon = swipe.icon;

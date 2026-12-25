@@ -1,5 +1,5 @@
 {
-  "sources": "95b7512bc956",
+  "sources": "09ba7c36e495",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -750,7 +750,7 @@
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.a0925c824c2b.js",
+      "src": "/static/dist/firebase.a0f1c935ba1b.js",
       "module": true,
       "defer": false
     },
@@ -762,7 +762,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.47457b9664fe.js",
+      "src": "/static/dist/app.35f1dfc49101.js",
       "module": false,
       "defer": true
     }
@@ -805,6 +805,11 @@
     {
       "name": "passage-check",
       "src": "/static/dist/later-passage-check.de03020f91d7.js"
+    },
+    {
+      "name": "native-passages",
+      "src": "/static/dist/later-native-passages.d17d4efb2d27.js",
+      "style": "/static/dist/later-native-passages.c9f8485adfa9.css"
     },
     {
       "name": "consensus-menu",
@@ -933,7 +938,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.6dfa3be55b3c.css",
+    "app": "/static/dist/app.d0ee38ab1804.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"
