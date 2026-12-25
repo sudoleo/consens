@@ -90,6 +90,7 @@
     if (!waits() || reader.deciding) return false;
     const mine = () => reader.hold?.id === hold.id;
     const sign = hold.proof === true && action !== "deny";
+    const tried = Boolean(reader.trouble);
     Object.assign(reader, { deciding: action, trouble: "" });
     reader.redraw();
     let ok = false, code = "";
@@ -108,7 +109,10 @@
     } catch (_) { code = "device_offline"; }
     reader.deciding = "";
     // Decided, here or somewhere else, or the answer it belonged to is over.
-    if (ok || ["hold_over", "not_running"].includes(code)) reader.decided(hold.id);
+    if (ok || ["hold_over", "not_running"].includes(code)) {
+      reader.decided(hold.id);
+      if (!ok) App.holdGuard.late(tried);
+    }
     else if (mine()) reader.trouble = App.connectAccess.refused(reader.device, code);
     reader.redraw();
     return ok;

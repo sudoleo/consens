@@ -2951,6 +2951,7 @@
       hold = waitingFor(context, seen);
       if (!hold || hold.deciding) return false;
     }
+    const tried = Boolean(hold.failed);
     hold.deciding = action;
     hold.failed = "";
     renderHold();
@@ -2962,6 +2963,7 @@
     // this decision, and a message with it, was taken.
     if (response && (response.ok || data.code === "not_running" || data.code === "hold_over")) {
       holdDone(context, hold);
+      if (!response.ok) App.holdGuard.late(tried);
       return response.ok;
     }
     // Refused (no room for another message) or lost: the card stays until
@@ -4413,6 +4415,8 @@
       context.metadata.requestSent = false;
       context.metadata.unsent = true;
       context.metadata.recoverable = false;
+      context.metadata.takenElsewhere = Boolean(context.basis?.bookmarkId)
+        && (planRun(context) ? context.consensus.error.same_chat === true : error.status === 409 && !code);
       // "You’re offline. Your message is back in the box." says it already.
       context.consensus.error.message = NOT_SENT_ALREADY_SAYS.has(App.userError.kind(error)) ? reason : `Message not sent. ${reason}`;
       releaseRunRow(context);
@@ -4469,6 +4473,13 @@
     context.requestIdentity = `${context.runId}:waits`;
     if (shown) App.bookmarkUi?.restore?.(context.basis);
     return true;
+  }
+  // Another device asked first: its answer comes on the screen instead of the
+  // refused message, whose words are back in the field.
+  async function goAlong(context) {
+    if (await App.bookmarkUi?.refresh?.(context.basis.bookmarkId) && !registry.isVisible(context.runId) && registry.isAuthCurrent(context)) {
+      App.showPopup?.("An answer is already running in this chat. Your message is back in the field.");
+    }
   }
   let putAside = false;
   // Sends the message that waits for the answer at the field (connect-access.js offer).
@@ -4781,6 +4792,7 @@
       restoreUnsentDraft(context);
       flushQueue(context);
       if (registry.isAuthCurrent(context)) registry.renderVisible();
+      if (context.metadata.takenElsewhere) goAlong(context);
       if (context.metadata.requestSent || own) await settleAccount(context);
     }
   }

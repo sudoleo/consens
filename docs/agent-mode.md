@@ -956,8 +956,10 @@ decision did not reach the server. Try again.“; eine Absage, die der Nutzer
 lösen kann (`notes_full`, `invalid_action`, `vm_unavailable`), mit dem Satz
 des Servers. Vorher hing der POST bei einer halboffenen Verbindung
 minutenlang, Stop eingeschlossen. Antwortet der Server `409 hold_over`
-(anderswo entschieden, der Stream tot), geht die Karte (`holdDone`); bei der
-Key-Karte sagt ein Hinweis den Grund. Eine Nachricht als Entscheidung (`steer`),
+oder `not_running` (anderswo entschieden, etwa auf dem zweiten Gerät), geht die
+Karte (`holdDone`), und ein Hinweis sagt, dass diese Antwort zu spät kam
+(`App.holdGuard.late`; nicht nach einem Versuch, dessen Antwort verloren ging:
+der kann gezählt haben); bei der Key-Karte nennt der Hinweis den Grund. Eine Nachricht als Entscheidung (`steer`),
 die der Agent so nicht bekam, geht an ihren Chat zurück
 (`composerDrafts.giveBack`), nie in das Feld eines inzwischen offenen anderen.
 Endet der Lauf mit einem Fehler (`failRun`), endet eine laufende Prüfung wie

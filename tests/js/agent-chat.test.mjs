@@ -660,6 +660,29 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  it('goes along with the answer another device asked for first, with its own words back in the field', async () => {
+    const { window: w, document: d, dom } = boot();
+    await selectAgent(w);
+    const chatId = 'a'.repeat(32), turn = { id: 'b'.repeat(32), question: 'First', consensus: 'First answer', status: 'completed' };
+    const basis = { bookmarkId: 'saved', chatId, turnId: turn.id, question: 'First', executionMode: 'agent', title: 'Chat', historyTurns: [], currentTurn: turn };
+    w.App.runRegistry.showSavedView({ type: 'bookmark', bookmarkId: 'saved' }, basis);
+    w.App.showPopup = vi.fn();
+    const refresh = vi.fn(async () => { w.App.runRegistry.showSavedView({ type: 'bookmark', bookmarkId: 'saved' }, basis); return true; });
+    w.App.bookmarkUi = { ...w.App.bookmarkUi, refresh };
+    const refused = async data => {
+      w.streamSSERequest.mockResolvedValueOnce({ ok: false, status: 409, streamed: false, data });
+      d.querySelector('#questionInput').value = 'And mine?';
+      await w.App.agentChat.send();
+    };
+    await refused({ detail: 'An answer is already running in this chat.' });
+    await vi.waitFor(() => expect(w.App.showPopup.mock.calls).toEqual([['An answer is already running in this chat. Your message is back in the field.']]));
+    expect(refresh.mock.calls).toEqual([['saved']]);
+    // Refused for a reason of its own: that stays where the answer would stand.
+    await refused({ error: 'You have too many chats.', code: 'bookmark_limit' });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    dom.window.close();
+  });
+
   it('counts each shape of a written answer once, when its text is fixed, and never for a saved one', async () => {
     const { window: w, document: d, dom } = boot();
     await selectAgent(w);
@@ -3867,6 +3890,14 @@ describe("single-model agent chat", () => {
     // Its late frame brings nothing back.
     handlers.hold.receive({ hold });
     expect(host.hidden).toBe(true);
+    // The try before it got lost and may be the one that counted.
+    expect(window.App.showPopup).not.toHaveBeenCalled();
+    // Answered on another device in the same moment: this answer did not count.
+    handlers.hold.receive({ hold: { ...hold, id: "b1b2c3d4e5f6" } });
+    await read(document);
+    host.querySelector(".agent-hold-continue").click();
+    await vi.waitFor(() => expect(host.hidden).toBe(true));
+    expect(window.App.showPopup.mock.calls).toEqual([["Too late: this question was already settled."]]);
     dom.window.close();
   });
 

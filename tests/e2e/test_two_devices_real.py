@@ -43,8 +43,10 @@ class World:
         self.reads()
         for _ in range(4):
             page.wait_for_timeout(14000)
-            if not self.reads():
+            reads = self.reads()
+            if not reads:
                 return True
+            print("STILL READ", reads)
         return False
 
 

@@ -13935,6 +13935,11 @@ Leerlauf und ohne Abfrage im Takt.**
   Leser zu bewegen und mit seinem Text im Feld. Was mangels Netz nicht zu holen war, wird mit der
   nächsten Verbindung nachgeholt (`mend`). Ein anderswo abgelegter Chat bleibt auf dem Schirm; ein
   gelöschter verlässt ihn, der getippte Text wird zum neuen Chat (`dropGoneBookmark`).
+- **Zwei zugleich.** Es zählt, was zuerst ankommt. Eine zu späte Antwort auf eine Rückfrage sagt das
+  (`holdGuard.late`), eine zu späte Frage geht mit einem Hinweis ins Feld zurück, und die laufende
+  Antwort kommt auf den Schirm (`goAlong` in `agent-chat.js`). Eine Nachricht, die einen Stopp trifft,
+  steht wieder im Feld. Ein geändertes Modell gilt auf dem Gerät, auf dem es gewählt wurde, bis zu
+  dessen nächster Frage. Durchgespielt in `tests/e2e/test_two_hands_real.py`.
 - **Liste.** `bookmarkUi.changed`, `goneElsewhere`, `compare`; was die Seite selbst gerade ändert, wartet
   auf deren Antwort (`changingBookmarks`). Fremde Läufe zeichnet `connect-tasks.js` wie eigene.
 - **Abo-Chats** haben ihre eigene Leitung zum Rechner (`GET /tasks`, [Vertrag](connect.md#viele-aufgaben-gleichzeitig)).
@@ -13950,7 +13955,7 @@ Leerlauf und ohne Abfrage im Takt.**
   nicht neu lädt; halten mehrere Tabs dasselbe, bringt es der erste zurück. Ein Abmelden gilt für alle
   Tabs des Browsers (`consensio.loggedOut`) und behält nichts.
 - Tests: `tests/test_account_changes.py`, `tests/js/account-line.test.mjs`, `tests/js/composer-drafts.test.mjs`,
-  `tests/connect/tasks.test.mjs`, `tests/e2e/test_two_devices_real.py`.
+  `tests/connect/tasks.test.mjs`, `tests/e2e/test_two_devices_real.py`, `tests/e2e/test_two_hands_real.py`.
 
 ### Das Widget des Inhabers (iPhone, seit 2026-12-21)
 - Wozu: Das Widget der iPhone-App auf Home- und Sperrbildschirm zeigt dem

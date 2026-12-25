@@ -48,5 +48,11 @@
     }
   }
 
-  App.holdGuard = Object.freeze({ seen, same, settle, settling: host => waiting.has(host) });
+  // The card goes as after an answer that counted, so somebody has to say that
+  // this one did not. Not after a try that got lost: that one may have counted.
+  function late(tried) {
+    if (!tried) App.showPopup?.("Too late: this question was already settled.");
+  }
+
+  App.holdGuard = Object.freeze({ seen, same, late, settle, settling: host => waiting.has(host) });
 })();

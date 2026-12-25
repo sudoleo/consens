@@ -1104,6 +1104,8 @@
   "You chose: {choice}": "Deine Wahl: {choice}",
   "Paste the key first.": "Füg zuerst den Schlüssel ein.",
   "This question is already over.": "Diese Frage ist schon vorbei.",
+  "An answer is already running in this chat. Your message is back in the field.": "In diesem Chat läuft schon eine Antwort. Deine Nachricht steht wieder im Eingabefeld.",
+  "Too late: this question was already settled.": "Zu spät: Diese Frage war schon erledigt.",
   "Your workspace is not reachable right now. Try again.": "Dein Arbeitsplatz ist gerade nicht erreichbar. Versuch es noch einmal.",
   "Your turn": "Du bist dran",
   "Waiting for you…": "Wartet auf dich…",
