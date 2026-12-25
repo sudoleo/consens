@@ -56,6 +56,8 @@
 
   // The words go out as the person's own: what others named is marked as a name in them, or, as with checks, left out.
   const name = text => "`" + text.replace(/[`\s\p{C}]+/gu, " ").trim().slice(0, 80) + "`";
+  // An ordinary branch name reads as one without the marks, which the chat shows as they are.
+  const branch = text => (/^[\w./-]{1,40}$/.test(text) ? text : name(text));
   const at = one => (one.folder ? t("In {folder}:", { folder: name(one.folder) }) + " " : "");
 
   async function set(view, one, on, { ask, again, draw, id }) {
@@ -82,5 +84,5 @@
 
   const news = ({ fixing }) => (GAVE_UP.has(fixing?.why) ? t(WHY[fixing.why]) : "");
 
-  App.connectFix = Object.freeze({ read, part, key, news, at, name });
+  App.connectFix = Object.freeze({ read, part, key, news, at, name, branch });
 })();

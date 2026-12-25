@@ -257,22 +257,22 @@
   function waysOf(one) {
     if (one.unreadable || !one.branch) return [];
     const pull = one.pull?.state === "open" ? one.pull : null, into = pull?.into || one.into;
-    const { at: where, name } = App.connectFix, at = where(one);
+    const { at: where, branch: named } = App.connectFix, at = where(one);
     const what = mixed(one) ? "mine" : "all";
     const say = (mine, all, vars) => at + t(what === "mine" ? mine : all, vars);
     const found = [];
     if (one.open) {
       const commit = { label: t("Commit"), say: say("Commit what you changed in this chat and leave the other open files as they are.", "Commit the open changes.") };
       if (pull) found.push({ label: t("Commit and push"), say: say("Commit what you changed in this chat, leave the other open files as they are, and push the branch.", "Commit the open changes and push the branch.") }, commit);
-      else if (one.asks && one.main) found.push(commit, { label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat to a new branch, leave the other open files as they are, push it and open a pull request into {branch}.", "Commit the open changes to a new branch, push it and open a pull request into {branch}.", { branch: name(into) }) });
-      else if (one.asks && into) found.push({ label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat, leave the other open files as they are, push the branch and open a pull request into {branch}.", "Commit the open changes, push the branch and open a pull request into {branch}.", { branch: name(into) }) }, commit);
+      else if (one.asks && one.main) found.push(commit, { label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat to a new branch, leave the other open files as they are, push it and open a pull request into {branch}.", "Commit the open changes to a new branch, push it and open a pull request into {branch}.", { branch: named(into) }) });
+      else if (one.asks && into) found.push({ label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat, leave the other open files as they are, push the branch and open a pull request into {branch}.", "Commit the open changes, push the branch and open a pull request into {branch}.", { branch: named(into) }) }, commit);
       else found.push(commit, ...(one.remote ? [{ label: t("Commit and push"), say: say("Commit what you changed in this chat, leave the other open files as they are, and push the branch.", "Commit the open changes and push the branch.") }] : []));
     } else {
       const push = one.remote && (one.pushed ? one.unpushed : one.ahead);
-      if (!pull && one.asks && into && !one.main && one.ahead && one.pull?.state !== "merged") found.push({ label: t("Open a pull request"), say: at + t("Push the branch and open a pull request into {branch}.", { branch: name(into) }) });
+      if (!pull && one.asks && into && !one.main && one.ahead && one.pull?.state !== "merged") found.push({ label: t("Open a pull request"), say: at + t("Push the branch and open a pull request into {branch}.", { branch: named(into) }) });
       else if (push) found.push({ label: t("Push"), say: at + t("Push the branch.") });
     }
-    if (one.behind && !one.open && !one.main && found.length < 2) found.push({ label: t("Bring in {branch}", { branch: into }), say: at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: name(into) }) });
+    if (one.behind && !one.open && !one.main && found.length < 2) found.push({ label: t("Bring in {branch}", { branch: into }), say: at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: named(into) }) });
     return found;
   }
 
@@ -290,9 +290,9 @@
       if (url) Object.assign(node, { href: url, target: "_blank", rel: "noopener noreferrer" });
       return element("li", "", [node]);
     })));
-    const { at: where, name } = App.connectFix, at = where(one);
+    const { at: where, branch: named } = App.connectFix, at = where(one);
     if (!running && pull.checks.failed && !one.fixing?.on) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
-    else if (!running && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: name(pull.into) }) + " " + t("Then push."))));
+    else if (!running && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: named(pull.into) }) + " " + t("Then push."))));
     if (pull.checks.total) parts.push(...App.connectFix.part(now, one, { ask: (step, body) => ask(level.chat, step, body), chat: partsOf(level.chat).chat, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
     return parts;
   }

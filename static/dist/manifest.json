@@ -1,5 +1,5 @@
 {
-  "sources": "a32d074404e5",
+  "sources": "9492b18769f1",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -897,7 +897,7 @@
     },
     {
       "name": "connect-git",
-      "src": "/static/dist/later-connect-git.12c11b0ba206.js",
+      "src": "/static/dist/later-connect-git.61f0bf820503.js",
       "style": "/static/dist/later-connect-git.a8e87c124c3a.css"
     },
     {

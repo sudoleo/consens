@@ -96,7 +96,7 @@ describe("App.connectGit", () => {
     await open();
     expect(ways()).toEqual(["Commit and open a pull request", "Commit"]);
     press("Commit and open a pull request");
-    expect(state.said).toEqual([["Commit the open changes, push the branch and open a pull request into `main`.", "t9"]]);
+    expect(state.said).toEqual([["Commit the open changes, push the branch and open a pull request into main.", "t9"]]);
     expect(window.App.connectPanel.rest).toHaveBeenCalled();
   });
 
@@ -205,6 +205,10 @@ describe("App.connectGit", () => {
     press("Have the AI fix it");
     await settle();
     expect(state.said.at(-1)[0]).toBe("In `api and more`: Checks of pull request #12 failed. Find out why, fix it and push.");
+    const odd = boot({ stand: { ...STAND, into: "main`;then=push" } });
+    await odd.open();
+    odd.press("Commit and open a pull request");
+    expect(odd.state.said[0][0]).toBe("Commit the open changes, push the branch and open a pull request into `main ;then=push`.");
   });
 
   it("sends failed checks to the AI by itself once somebody switches it on, and says what came of it", async () => {
