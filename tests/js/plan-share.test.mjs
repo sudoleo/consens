@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
-const { window } = loadScripts(["static/js/line-notes.js", "static/js/composer-quote.js", "static/js/plan-share.js"], { before(win) {
+const { window } = loadScripts(["static/js/line-notes.js", "static/js/composer-quote.js", "static/js/link-credentials.js", "static/js/plan-share.js"], { before(win) {
   win.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]) };
 } });
 const { App } = window;
@@ -104,7 +104,9 @@ describe("a name", () => {
   it.each([
     ["Everything in roesterei-shop is green.", "Everything in … is green."],
     ["On Annas MacBook Pro it runs, on annas-macbook-pro.local too.", "On … it runs, on … too."],
-    ["anna@Annas-MacBook-Pro shop %", "…@… shop %"],
+    ["anna@Annas-MacBook-Pro shop %", "… shop %"],
+    ["```\n[jo@studio-7 ~]$ ls\njo@studio-7:~/x$ pwd\n```", "```\n[… ~]$ ls\n…:~/x$ pwd\n```"],
+    ["Write to jo@example.com for 5 % off.", "Write to jo@example.com for 5 % off."],
     ["The router at 192.168.178.1 and http://nas.local:5000/x", "The router at … and …"],
   ])("%s", (text, kept) => {
     expect(said(text, { agent_activity: [{ kind: "tool", name: "command", command: "ls /Users/anna/x" }] })).toBe(kept);
@@ -129,10 +131,13 @@ describe("links and pictures", () => {
     ["[cart.js](src/cart.js) and [cart](/Users/anna/shop/cart.js:3)", "cart.js and cart"],
     ["[the page](http://localhost:3000/) runs", "the page runs"],
     ["[docs](https://example.com/a_(b) \"/Users/anna/x\")", "[docs](https://example.com/a_(b))"],
-    ["[login](https://me:pw@example.com/) [file](https://files.example.com/a?token=1)", "login file"],
+    ["[login](https://me:pw@example.com/) [file](https://files.example.com/a?token=1)", "login … file"],
     ["[a][x] and [b][y]\n\n[x]: file:///Users/anna/a.md\n[y]: https://example.com/b \"T\"", "a and [b][y]\n\n[y]: https://example.com/b"],
     ["Before ![shot](picture:p1) after ![b](/Users/anna/b.png) <img src=\"/Users/anna/c.png\">", "Before  after "],
     ["https://me:pw@example.com/x and https://example.com/a?api_key=123.", "https://…@example.com/x and https://example.com/a?…."],
+    ["[Sign in](https://app.example.com/cb#access_token=abc=123) or https://app.example.com/cb#id_token=abc=123", "Sign in … or https://app.example.com/cb#…"],
+    ["[Part 2](https://example.com/a#part-2) and https://example.com/a#:~:text=token", "[Part 2](https://example.com/a#part-2) and https://example.com/a#:~:text=token"],
+    ["Open http://localhost:8888/lab?token=abc=123", "Open http://localhost:8888/lab?…"],
     ["It runs on http://localhost:3000/cart.", "It runs on http://localhost:3000/cart."],
     ["postgres://shop:geheim@db.example.com/main", "postgres://…@db.example.com/main"],
   ])("%s", (text, kept) => {
@@ -145,6 +150,15 @@ describe("links and pictures", () => {
       { id: "S1", title: "A", url: "https://example.com/" }, { id: "S2", title: "B", url: "http://192.168.0.4/" }, { id: "S3", title: "C", url: "file:///a" }] }), place);
     expect(body.sources).toEqual([{ id: "S1", title: "A", url: "https://example.com/" }]);
     expect(body.answer).toBe("One [S1], two .");
+  });
+
+  it("a source and a question go without sign-in details, also where the person typed them, and the preview says so", () => {
+    const address = "https://app.example.com/cb#access_token=abc123", drawn = App.planShare.draft(turn(`See ${address} [S1]`, {
+      question: `Is ${address} right?`, sources: [{ id: "S1", title: `At ${address}`, url: address }] }), place);
+    expect(drawn.body).toMatchObject({ question: "Is https://app.example.com/cb#… right?", answer: "See https://app.example.com/cb#… [S1]",
+      sources: [{ id: "S1", title: "At https://app.example.com/cb#…", url: "https://app.example.com/cb" }] });
+    expect(drawn.signsIn).toBe(true);
+    expect(App.planShare.draft(turn("See https://example.com/a#part-2"), place).signsIn).toBe(false);
   });
 
   it("a code sample keeps its brackets", () => {
@@ -182,6 +196,14 @@ describe("what the person sees before the click", () => {
     expect([...view.querySelectorAll(".plan-share-sources a")].map(node => [node.textContent, node.href])).toEqual([["Docs", "https://example.com/d"]]);
     expect(view.querySelector(".plan-share-notes").textContent).toMatch(/named a path.*Pictures stay.*noted stays/);
     expect(view.textContent).toMatch(/go to consens\.io and become a public page/);
+  });
+  it("shows where the target of a link was left out, in the question, too", () => {
+    const view = window.document.createElement("div");
+    view.append(opened(turn("[Sign in](https://app.example.com/#token=abc123)", { question: "https://me:pw1@app.example.com/ ?" })).options.preview());
+    expect(view.querySelector(".plan-share-answer").innerHTML).toBe('Sign in <mark class="plan-share-gap">…</mark>');
+    expect(view.querySelector(".plan-share-question").textContent).toBe("https://…@app.example.com/ ?");
+    expect(view.querySelectorAll(".plan-share-question mark")).toHaveLength(1);
+    expect(view.querySelector(".plan-share-notes").textContent).toMatch(/Passwords and access keys in links are left out\./);
   });
   it("says nothing of what was not there", () => {
     const view = window.document.createElement("div");

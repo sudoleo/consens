@@ -140,6 +140,15 @@ def test_links_to_a_computer_or_with_access_keep_only_their_words(plan):
         assert words in answer
 
 
+def test_nothing_that_signs_somebody_in_is_published(plan):
+    address = "https://app.example.com/cb#access_token=abc123"
+    published = plan.publish(question=f"Is {address} right?", answer=f"[Sign in]({address}), {address}, [part 2](https://example.com/a#part-2) [S1]",
+                             sources=[{"id": "S1", "title": f"At {address}", "url": address}])
+    page = plan.client.get(published["url"].split("consens.io")[-1]).text
+    assert "abc123" not in page + str(plan.database.documents) + published["url"]
+    assert {"https://app.example.com/cb", "https://example.com/a#part-2"} <= set(re.findall(r'href="([^"]+)"', page))
+
+
 def test_sources_that_are_not_public_are_left_out(plan):
     plan.publish(sources=[SOURCES[0], {"id": "S2", "title": "Notes", "url": "file:///Users/anna/notes.md"},
                           {"id": "S3", "title": "Preview", "url": "http://localhost:8080/"},

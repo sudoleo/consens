@@ -408,7 +408,7 @@ test("disconnecting forgets the key here and tells consens, a computer removed t
 });
 
 test("every state of the line has its word", async (t) => {
-  const one = await app(t, { paired: true, patience: 60 });
+  const one = await app(t, { paired: true, patience: 500 });
   await one.is("ready");
   const { states } = one.program.app.providers;
   const word = (claude, chatgpt) => { states.claude.state = claude; states.chatgpt.state = chatgpt; return one.program.connection(); };

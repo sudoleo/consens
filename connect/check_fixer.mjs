@@ -10,12 +10,14 @@
  * hours in which it could not look, nothing begins that was due meanwhile.
  */
 import { above, publicProject } from "./access.mjs";
+import { agree, departs } from "./agreed.mjs";
 import { GRACE } from "./clock.mjs";
 import { HOLD_SECONDS } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { askAfresh, planState } from "./later.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
 import { sumOf } from "./proof.mjs";
+import { UNKNOWN } from "./providers/index.mjs";
 import { hosted } from "./pulls.mjs";
 
 const KIND = "checks";
@@ -100,9 +102,8 @@ export class CheckFixer {
     if (pull?.state !== "open" || pull.number !== number) return "not_possible";
     const turn = this.last(chat);
     const plans = this.plans(turn);
-    const signedIn = this.providers.now();
-    const who = Object.fromEntries(await Promise.all([...new Set([...plans, ...planOf(check?.model_id)])].map(async (plan) => [plan, await this.providers.chosen(plan, signedIn)])));
-    if (!plans.length || plans.some((plan) => !who[plan])) return "signed_out";
+    const agreed = await agree(this.providers, { plans: [...new Set([...plans, ...planOf(check?.model_id)])], path: this.shared(chat) });
+    if (!plans.length || plans.some((plan) => !agreed.who[plan] || agreed.who[plan] === UNKNOWN)) return "signed_out";
     const id = this.idOf(from);
     const before = this.orders.get(id);
     // The same click again, or the page of another chat with the same branch.
@@ -113,7 +114,7 @@ export class CheckFixer {
       this.orders.delete(old.id);
     }
     const { device, access } = right, place = this.runs.placeOf(chat);
-    const order = { id, on: true, chat, place, folder_at: identityOf(place), repository, address: from.address, source: from.source, branch: from.branch, number, words, timezone, check, who,
+    const order = { id, on: true, chat, place, folder_at: identityOf(place), repository, address: from.address, source: from.source, branch: from.branch, number, words, timezone, check, agreed,
       device, access, connection: this.access.device, tries: 0, running: "", last: null, why: "" };
     this.orders.set(id, order);
     try {
@@ -215,7 +216,7 @@ export class CheckFixer {
     if (this.busy(order)) return {};
     const plans = this.plans(this.last(chat));
     await askAfresh(this.providers, plans);
-    const ready = () => planState(this.providers, plans, order.who);
+    const ready = () => planState(this.providers, plans, order.agreed);
     if (ready()) return ready() === "wait" ? {} : { why: ready() };
     const logs = await this.pulls.logs(order.address, checks.names).catch(() => []);
     // Everything from here to the question is one moment.
@@ -237,8 +238,8 @@ export class CheckFixer {
       chat_id: chat, client_request_id: request, question: words, timezone,
       ...this.last(chat).agent_settings.selection, project: { id, access },
       // Whoever is signed in there now was not asked for a check.
-      check: reader && this.providers.account(reader) !== order.who[reader] ? undefined : check,
-    }, { device, signed: true, fixing: { order: order.id, number: order.number, tried: order.tries, logs } });
+      check: reader && departs(this.providers, order.agreed, { plans: [reader] }) ? undefined : check,
+    }, { device, signed: true, agreed: order.agreed, still: () => this.orders.get(order.id) === order && order.running === request, fixing: { order: order.id, number: order.number, tried: order.tries, logs } });
     if (!code) return {};
     Object.assign(order, { ...before, running: "" });
     this.keep();
@@ -251,9 +252,15 @@ export class CheckFixer {
   }
 
   /** What the click was allowed still holds, in the same folder and not only one of its name, and the chat has no more than it had then. */
-  rightful({ chat, place, folder_at, device, access: then, connection }) {
+  rightful({ chat, place, folder_at, agreed, device, access: then, connection }) {
     const { id, access } = publicProject(this.store.get(chat));
-    return connection === this.access.device && this.runs.placeOf(chat) === place && sameFolder(folder_at, identityOf(place)) && !above(access, then) && this.access.still({ access, id, device });
+    return connection === this.access.device && this.runs.placeOf(chat) === place && sameFolder(folder_at, identityOf(place)) && !departs(this.providers, agreed, { path: this.shared(chat) }) && !above(access, then) && this.access.still({ access, id, device });
+  }
+
+  /** The folder the chat was given, "" for its own. A copy of its own (`placeOf`) lies elsewhere. */
+  shared(chat) {
+    const { id, access } = publicProject(this.store.get(chat));
+    return access === "own" ? "" : this.access.path(id);
   }
 
   /** The answer of a try is over (runs.mjs `end`). */
@@ -263,7 +270,7 @@ export class CheckFixer {
     order.running = "";
     order.ended = this.now();
     const code = turn.status === "completed" ? "" : turn.error_code || "provider_error";
-    if (code) return this.over(order, code === "cancelled" ? "stopped" : code === "limit_reached" ? "limit" : RIGHTS.has(code) ? "access" : "failed");
+    if (code) return this.over(order, code === "cancelled" ? "stopped" : code === "limit_reached" ? "limit" : ["account_changed", "signed_out"].includes(code) ? "account" : RIGHTS.has(code) ? "access" : "failed");
     this.keep();
     try {
       this.again(order);

@@ -96,7 +96,7 @@ def phase4_server(request):
     env = os.environ.copy()
     env.update({
         "E2E_TEST_MODE": "1",
-        "FIRESTORE_EMULATOR_HOST": "127.0.0.1:8085",
+        "FIRESTORE_EMULATOR_HOST": os.environ.get("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8085"),
         **PROJECT_ENV,
         "MOCK_LLM": "1",
         "MOCK_AUTH": "1",

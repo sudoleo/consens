@@ -93,5 +93,5 @@ def test_contract_program_and_server_know_the_same_failures():
     # A helper at consens is no line to a computer, so its own two ends never pass the server's list.
     own = {code.strip() for code in helpers.split("|")}
     assert codes | own == set(re.findall(r"^  (\w+):", program, re.M))
-    # Only a review and a halt end with these, and never the line itself.
-    assert codes == connect_hub.ERROR_CODES | {"review_unreadable", "hold_timeout"}
+    # Only a review, a halt and what was ordered for later end with these, and never the line itself.
+    assert codes == connect_hub.ERROR_CODES | {"review_unreadable", "hold_timeout", "account_changed"}

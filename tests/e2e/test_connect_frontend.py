@@ -1483,6 +1483,7 @@ CARDS = {
     "limit_reached": ("Limit erreicht", ["Nutzung verwalten", "Mit Claude weitermachen", "Mit einem consens-Modell fragen"]),
     "device_offline": ("Dein Computer ist nicht erreichbar", ["Noch einmal versuchen", "Anderes Modell wählen"]),
     "signed_out": ("ChatGPT ist abgemeldet", ["So geht’s", "Noch einmal versuchen", "Anderes Modell wählen"]),
+    "account_changed": ("ChatGPT ist jetzt vielleicht mit einem anderen Konto angemeldet", ["Noch einmal versuchen", "Anderes Modell wählen"]),
     "not_eligible": ("Dieses ChatGPT-Abo lässt sich hier nicht nutzen", ["Anderes Modell wählen"]),
     "sandbox_unavailable": ("Die Antwort konnte nicht beginnen", ["Anderes Modell wählen"]),
     "update_required": ("Das consens-Programm ist veraltet", None),
@@ -1496,7 +1497,7 @@ def test_a_message_that_stopped_says_why(browser, phase4_server, code):
     title, actions = CARDS[code]
     failure = {"code": code, "error": "from the computer", **({"resets_at": _iso(hours=2)} if code == "limit_reached" else {})}
     row = CHATS[0]["id"]
-    views = [DESKTOP, DARK, PHONE, PHONE_DARK] if code == "limit_reached" else [DESKTOP]
+    views = [DESKTOP, DARK, PHONE, PHONE_DARK] if code in {"limit_reached", "account_changed"} else [DESKTOP]
     for view in views:
         computer = Computer(device(), chats=CHATS, turns={
             row: [turn(7, "Fass die Nebenkosten zusammen", "Die Nebenkosten liegen bei" if code == "interrupted" else "", failure=failure)]})

@@ -399,16 +399,17 @@ export class Access {
 
   /**
    * `admit` for what somebody says in a chat: `device` is the key it needed,
-   * `signed` whether it had one, also where none is needed. One that is wrong
-   * there is no reason to refuse the message, it just counts for nothing.
+   * `signed` whether it had one, also where none is needed, and `key` which one
+   * that was. One that is wrong there is no reason to refuse the message, it
+   * just counts for nothing.
    */
   enter(request, needs) {
     const device = this.admit(request, needs);
-    if (device) return { device, signed: true };
+    if (device) return { device, signed: true, key: device };
     try {
-      return { device, signed: Boolean(this.admit(request, { always: true })) };
+      return { device, signed: true, key: this.admit(request, { always: true }) };
     } catch (error) {
-      if (error instanceof Refusal) return { device, signed: false };
+      if (error instanceof Refusal) return { device, signed: false, key: "" };
       throw error;
     }
   }
