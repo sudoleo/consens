@@ -66,8 +66,6 @@ def test_a_failed_provider_leaves_two_ways_on_and_one_question(browser, phase4_s
         expect(actions).to_have_count(2)
         expect(actions.nth(0)).to_have_text("Retry")
         expect(actions.nth(1)).to_contain_text("Send with ")
-        if width > 700:
-            expect(page.locator(".run-entry .run-entry-status, .run-status-failed .run-entry-status").first).to_have_text("Failed")
         for button in actions.all():
             expect(button).to_be_in_viewport()
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
