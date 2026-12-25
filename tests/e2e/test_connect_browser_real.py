@@ -1,0 +1,178 @@
+"""The browser of a plan's AI beside the chat, for real (docs/connect.md, "Der
+Browser der KI"): the built page, the app with its Firestore emulator, the
+program with its own line and a real Chrome. Only the words of the plan are
+played (tests/connect/fake_driver.mjs). No provider and no address on the web
+is reached: what the browser shows is a project of the chat.
+"""
+import json
+import re
+import time
+
+import pytest
+from playwright.sync_api import expect
+from test_connect_checks_real import Computer, ask, empty_account
+from test_connect_frontend import DARK, DESKTOP, PHONE, shot, suffix
+from test_connect_projects_real import begin
+from test_connect_real import serving, until
+
+from tests.e2e_worker import port
+
+PORT = port(8052)
+SECRET = "geheim-4711"
+SERVER = r"""
+const http = require("node:http");
+const page = (title, body) => `<!doctype html><html lang="de"><head><title>${title}</title><meta name="viewport" content="width=device-width"><style>
+body{margin:0;font:17px/1.5 system-ui;color:#2b211a;background:#faf6f0}header{display:flex;gap:24px;padding:18px 28px;background:#2f4a3c;color:#fff}header a{color:#fff}
+main{max-width:900px;margin:0 auto;padding:32px 28px}h1{font-size:36px;line-height:1.1;margin:0 0 20px}label{display:block;margin:0 0 14px}input,select{display:block;box-sizing:border-box;width:100%;max-width:340px;height:44px;margin-top:4px;padding:0 12px;border:1px solid #c9bfb2;border-radius:8px;font:inherit;background:#fff}
+button{padding:12px 20px;border:0;border-radius:10px;background:#b4532a;color:#fff;font:inherit}#light{position:fixed;left:0;bottom:0;width:40px;height:40px;background:#f00}</style></head>
+<body><header><b>Rösterei Nord</b><a href="/">Start</a><a href="/konto">Konto</a></header><main><h1>${title}</h1>${body}</main></body></html>`;
+http.createServer((request, response) => {
+  response.setHeader("content-type", "text/html; charset=utf-8");
+  if (request.url.startsWith("/konto")) response.end(page("Anmelden", `<form onsubmit="said.textContent='Hallo '+who.value+', '+[...code.value].length+' Zeichen, '+kind.value;return false"><label>E-Mail<input id="who" type="email"></label><label>Passwort<input id="code" type="password"></label><label>Sorte<select id="kind"><option>Brasilien<option>Äthiopien<option>Kolumbien</select></label><button>Anmelden</button></form><p id="said"></p>`));
+  else response.end(page("Frisch gerösteter Kaffee", `<p>Kleine Mengen, jeden Dienstag frisch.</p><button onclick="light.style.background=light.style.background==='rgb(0, 0, 255)'?'rgb(255, 0, 0)':'rgb(0, 0, 255)'">Umschalten</button><div id="light"></div><div style="height:1800px"></div><p>Ganz unten</p>`));
+}).listen(0, "127.0.0.1", function () { console.log("ready on http://localhost:" + this.address().port); });
+"""
+
+
+@pytest.fixture()
+def place(tmp_path):
+    folder = tmp_path / "shop"
+    folder.mkdir()
+    (folder / "server.cjs").write_text(SERVER, encoding="utf-8")
+    return folder
+
+
+@pytest.fixture()
+def served(tmp_path, place, monkeypatch):
+    empty_account()
+    monkeypatch.setenv("CONSENS_TEST_FOLDER", str(place))
+    with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all", AGENT_APP_HOST=f"apps.localhost:{PORT}") as (base, log):
+        computer = Computer(base, "")
+        try:
+            yield base, computer
+        finally:
+            shown = (computer.home / "log.txt").read_text(encoding="utf-8")
+            computer.close()
+            print(shown[-3000:], log.read_text(encoding="utf-8")[-3000:])
+    empty_account()
+
+
+def use(page, *steps):
+    ask(page, f"use {json.dumps(steps, ensure_ascii=False)}")
+
+
+def running(page, place):
+    """A project of this chat, and its address."""
+    use(page, ["start_project", {"command": f"cd '{place}' && node server.cjs", "title": "Rösterei"}])
+    expect(page.locator(".project-line").last).to_contain_text("Läuft auf MacBook Pro", timeout=60_000)
+    return "http://localhost:" + str(page.evaluate("() => App.connectProjects.of(document.querySelector('.project-lines')._chat)[0].port"))
+
+
+def there(page):
+    """The page stands there as a picture, whole and still."""
+    page.wait_for_function("() => { const one = document.querySelector('.browser-page'); return one && !one.hidden && one.width > 400; }", timeout=30_000)
+    page.wait_for_timeout(400)
+
+
+def at(page, text_x, text_y):
+    box = page.locator(".browser-page").bounding_box()
+    return box["x"] + text_x, box["y"] + text_y
+
+
+# Where the light of the first page is: its colour there says that a click has arrived.
+LIGHT = """() => { const one = document.querySelector('.browser-page'); const by = one.width / parseFloat(one.style.width);
+  return [...one.getContext('2d').getImageData(20 * by, one.height - 20 * by, 1, 1).data].slice(0, 3); }"""
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
+def test_shown_on_request_used_by_hand_and_kept(browser, served, place, view):
+    base, computer = served
+    page, tag, phone = begin(browser, base, view, "claude:opus"), suffix(view), view[0] < 700
+    address = running(page, place)
+    assert page.locator(".browser-page").count() == 0, "nothing opens by itself"
+
+    # "Mach das auf": the AI shows two pages, and the panel comes with them.
+    began = time.monotonic()
+    use(page, ["show_in_browser", {"addresses": [f"{address}/", f"{address}/konto"]}])
+    there(page)
+    print("asked to seen", round((time.monotonic() - began) * 1000), "ms")
+    tabs = page.locator(".browser-tab-pick")
+    expect(tabs).to_have_count(2)
+    expect(tabs.nth(0)).to_contain_text("Frisch gerösteter Kaffee")
+    expect(tabs.nth(1)).to_contain_text("Anmelden")
+    shot(page, f"browser-1-gezeigt-{tag}")
+
+    tabs.nth(0).click()
+    expect(page.locator(".browser-tab.is-now")).to_contain_text("Frisch")
+    page.wait_for_function(f"() => ({LIGHT})()[0] > 200")
+    page.evaluate(f"""() => {{ const colour = {LIGHT}; window.took = []; let began = 0, was = '';
+      document.addEventListener('pointerdown', () => {{ began = performance.now(); was = colour()[0] > 128 ? 'red' : 'blue'; }}, true);
+      const look = () => {{ if (began && (colour()[0] > 128 ? 'red' : 'blue') !== was) {{ took.push(performance.now() - began); began = 0; }} requestAnimationFrame(look); }}; look(); }}""")
+    for count in range(1, 9):
+        x, y = at(page, 28 + 40, find(page, view))
+        page.touchscreen.tap(x, y) if phone else page.mouse.click(x, y)
+        page.wait_for_function("count => took.length >= count", arg=count, timeout=5000)
+        page.wait_for_timeout(250)
+    took = sorted(page.evaluate("() => took"))
+    print("click to picture", [round(one) for one in took], "ms")
+    assert took[len(took) // 2] < 300
+
+    # The user signs in themselves. What they type is with nobody else.
+    tabs.nth(1).click()
+    expect(page.locator(".browser-tab.is-now")).to_contain_text("Anmelden")
+    page.wait_for_timeout(500)
+    fields = {"who": 215, "code": 300}
+    for name, words in (("who", "kim@beispiel.de"), ("code", SECRET)):
+        x, y = at(page, 28 + 60, fields[name])
+        page.touchscreen.tap(x, y) if phone else page.mouse.click(x, y)
+        page.wait_for_timeout(300)
+        page.keyboard.insert_text(words)
+        page.wait_for_timeout(300)
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(500)
+    shot(page, f"browser-2-anmelden-{tag}")
+    if phone:
+        close(page)
+
+    # It goes on where they were: the AI sees what came of it, not what they typed as their password.
+    use(page, ["look_at_page", {}], ["act_on_page", {"steps": [{"do": "wait", "seconds": 6}]}], ["look_at_page", {}])
+    if phone:
+        page.locator("#browserButton").tap()
+    expect(page.locator(".browser-works")).to_be_visible(timeout=20_000)
+    x, y = at(page, 28 + 60, fields["who"])
+    page.touchscreen.tap(x, y) if phone else page.mouse.click(x, y)
+    back = page.locator(".browser-hand")
+    expect(back).to_be_visible(timeout=20_000)
+    page.wait_for_timeout(7000)
+    expect(back).to_be_visible()
+    seen = f"Hallo kim@beispiel.de, {len(SECRET)} Zeichen"
+    looks = page.locator("#agentAnswerBody")
+    before = looks.inner_text().count(seen)
+    shot(page, f"browser-3-uebernommen-{tag}")
+    back.click()
+    expect(back).to_be_hidden()
+    if phone:
+        close(page)
+    expect(looks).to_contain_text(re.compile(rf"(?:{re.escape(seen)}[\s\S]*){{3}}"), timeout=30_000)
+    assert before < 3, "it went on although the user had the browser"
+    assert SECRET not in page.content()
+    assert SECRET not in (computer.home / "log.txt").read_text(encoding="utf-8")
+
+    # Closed is closed, the pages are not gone.
+    if not phone:
+        close(page)
+    expect(page.locator(".browser-page")).to_have_count(0)
+    page.locator("#browserButton").click()
+    there(page)
+    expect(page.locator(".browser-tab-pick")).to_have_count(2)
+    page.context.close()
+
+
+def close(page):
+    page.locator("#connectPanel .agent-sidebar-close:visible").last.click()
+    page.wait_for_timeout(500)
+
+
+def find(page, view):
+    # The button under the headline: one line of it on a desktop, two on a phone.
+    return 250 if view[0] < 700 else 200

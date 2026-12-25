@@ -113,8 +113,8 @@ function toolFields(tool) {
     } catch { /* shown without a name */ }
     return { host, ...(tool.state === "succeeded" ? { read: "completed", sources: [{ url: tool.url, title: host }] } : {}) };
   }
-  // `view` is the picture's file of the chat, `page` the beginning of what stood there (looks.mjs).
-  if (tool.name === "browse") return Object.fromEntries(["action", "target", "url", "title", "page", "view", "reason", "sources"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
+  // `view` is the picture's file of the chat, `page` the beginning of what stood there, `pages` what was shown beside the chat (looks.mjs).
+  if (tool.name === "browse") return Object.fromEntries(["action", "target", "url", "title", "page", "view", "reason", "sources", "pages"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
   return tool.path === undefined ? {} : { path: tool.path };
 }
 

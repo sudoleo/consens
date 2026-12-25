@@ -349,14 +349,15 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 2, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 2, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, browser?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
   `schedules`: [Geplante Aufgaben lesen](#geplante-aufgaben-lesen) (1) und [eigene ausführen](#über-das-eigene-abo-planen) (2),
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
-  `installs`: [Claude Code einrichten](#claude-code-einrichten))
+  `installs`: [Claude Code einrichten](#claude-code-einrichten),
+  `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat))
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
   Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
@@ -373,8 +374,9 @@ Rechner → Server
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, news?: true, planned_news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
-  `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll)
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, news?: true, planned_news?: true, browser?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll;
+  `browser`: Er trägt den [Browser neben dem Chat](#der-browser-neben-dem-chat) zur Seite)
 - `memory {}`: Das Gedächtnis des Kontos hat sich geändert, egal wo. Ohne Inhalt; der Rechner holt
   `GET /connect/profile` neu. Nur an Rechner mit `consens_memory`
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?}`, `helper_end {id, text, cut,
@@ -2863,7 +2865,7 @@ offen nach 0,8 s (Claude Code) und 6 s (Codex), danach war er in einem anderen C
 ### Der Browser der KI
 
 Die KI eines Chats sieht sich an, was sie gebaut hat, probiert es aus und öffnet öffentliche Webseiten
-(`connect/looks.mjs`). Zwei Werkzeuge, auf jeder Stufe:
+(`connect/looks.mjs`). Der Nutzer hat denselben Browser [neben dem Chat](#der-browser-neben-dem-chat). Drei Werkzeuge, auf jeder Stufe:
 
 - `look_at_page {line?}`: Bild (JPEG, als Bild im Ergebnis), Text der Seite in der Reihenfolge
   eines Vorleseprogramms mit Marken wie `[e5]` an allem Bedienbaren, bei einem Projekt auch Fehler aus
@@ -2872,6 +2874,8 @@ Die KI eines Chats sieht sich an, was sie gebaut hat, probiert es aus und öffne
   `wait`, `accept`, `dismiss`, `window`) bis zum ersten, der nicht geht; zurück kommt dasselbe.
   Damit lässt sich auch ein Spiel spielen: `key` nimmt bis zu fünf Tasten zugleich (`"w Space"`) und hält sie `seconds`
   lang, `click` hält die Maus so lange, `drag` zieht von `ref` oder `x`, `y` nach `to` oder `to_x`, `to_y`.
+- `show_in_browser {addresses?}`: öffnet den Browser neben dem Chat, mit bis zu acht Adressen, jede in einem eigenen
+  Tab, oder mit dem, was gerade offen ist. Gibt es nur, wo Server und Programm beide `browser` können.
 
 Für einen Klick wird niemand gefragt. Helfer, Prüfer, Verbesserer und Nebenfragen haben die Werkzeuge nicht. Ist ein
 Browser da, steht das auch in den Anweisungen (`instructions.mjs`, `browser`), denn ein Anbieterprogramm kann die
@@ -2901,8 +2905,9 @@ Beschreibungen der Werkzeuge zurückhalten, bis das Modell danach sucht.
   Der Browser gibt sich als das aus, was er ist. Weist eine Seite ihn ab, steht der Status im Ergebnis.
 - Keine Downloads, keine Dateien, Kamera, Ortung oder Mitteilungen. Links in andere Programme (`mailto:`) gehen nicht auf.
 - **Ein Aufruf endet immer:** `confirm` und `prompt` zeigt das Ergebnis, der nächste Schritt beantwortet sie. Eine Seite,
-  die 8 s nicht reagiert oder abstürzt, wird geschlossen, und die KI erfährt es. Höchstens fünf Fenster.
-- **Ende:** mit der Antwort, nach 3 Minuten ohne Aufruf, mit dem Programm, auch wenn es abstürzt (die Pipes
+  die 8 s nicht reagiert oder abstürzt, wird geschlossen, und die KI erfährt es. Höchstens acht Fenster.
+- **Ende:** mit der Antwort oder nach 3 Minuten ohne Aufruf, solange der Nutzer mit diesem Browser nichts zu tun hatte
+  (sonst gilt [Wie lange er bleibt](#der-browser-neben-dem-chat)), und immer mit dem Programm, auch wenn es abstürzt (die Pipes
   schließen). Danach sind Prozesse und Profil weg. Wird die Seite neu geöffnet, sagt das Ergebnis, dass Anmeldung
   und Eingaben fort sind.
 - **Speicher:** Er beginnt nur, wenn 2 GB frei sind. Skripte einer Seite bekommen 1 GB, ein Prozess höchstens 1,5 GB, alle
@@ -2912,7 +2917,65 @@ Im Verlauf steht je Aufruf ein Eintrag `{kind: "tool", name: "browser", status, 
 view: {id, width, height}, sources?, reason?}`. `sources` hat die Adresse einer Webseite. `action` ist `look`, der einzelne Schritt oder `use` für mehrere; was getippt
 wurde, steht nicht darin. `view.id` ist eine Datei des Chats mit `kind: "page_view"`, die in keiner Liste von
 Dateien erscheint: Das Bild bleibt auf dem Computer und geht mit dem Chat. `reason`: `no_browser`, `no_memory`,
-`no_start`, `memory`, `hangs`, `gone`.
+`no_start`, `memory`, `hangs`, `gone`. `action: "show"` trägt statt eines Bildes `pages: [{url, title?}]`.
+
+### Der Browser neben dem Chat
+
+Derselbe Browser, live und zum Selbstbedienen, als Ebene der [Leiste am Chat](#die-leiste-am-chat): dieselben Tabs, dieselbe
+Anmeldung, für den Nutzer und die KI (`connect/screen.mjs`, `static/js/browser-view.js`).
+
+```
+Seite     POST /agent/chats/{chat}/browser/open, unterschrieben → Computer: {view}
+Seite     WS /connect/screen  {id_token, device_id, view}       → Server
+Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachter eine Verbindung
+```
+
+- **Wer hineinkommt.** Dieselbe Unterschrift eines erlaubten Geräts wie bei allem, was eingreift; `view` ist ein Zufallsname,
+  den nur dieser Computer kennt, und endet mit dem Gerät und dem Chat. Der Server prüft das Konto und trägt Bytes
+  (`connect_screens.py`): Er liest, speichert und protokolliert nichts davon. Was der Nutzer tippt, geht nur an die Seite im
+  Browser. Es steht in keinem Verlauf und in keinem Ergebnis eines Werkzeugs; was in Feldern für Passwörter und Codes steht,
+  sieht die KI nur als „filled in“, und auf ihren Bildern sind diese Felder verdeckt (`page.mjs veiled`).
+- **Auf der Leitung** steht vor jeder Nachricht ihre Länge (4 Byte, big-endian). Vom Computer folgt die Art (1 Byte): 1 ein
+  Bild (Kopf mit 2 Byte Länge und `{w, h, s?, n, past?}`, dann JPEG), 2 JSON: `state` (Tabs, zurück/vor, Größe, `hand`,
+  Dialog, `past`), `notice {code}`, `list` (Auswahlliste), `fields` (Eingabefelder, nur für Touch), `cursor`, `copied`. Von der
+  Seite kommt nur JSON: `size`, `seen`, `move`, `down`, `up`, `wheel`, `key`, `text`, `copy`, `pick`, `answer`, `go`, `back`,
+  `forward`, `reload`, `stop`, `tab`, `close`, `hand`, `again`. Vor dem Schließen sagt der Server als Text `{end}`: 4401 nicht
+  angemeldet, 4404 Freigabe vorbei, 4409 Computer weg, 4429 zu viel.
+- **Bilder** (`Camera`): Solange sich wenig ändert, je Änderung ein scharfes Bild in der Auflösung des Bildschirms (bis 2×), bei
+  Bewegung die Einzelbilder des Browsers und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
+  sind unterwegs, bis die Seite sie gezeichnet hat (`seen`); was dazwischen veraltet, wird nie geschickt. Eine langsame Leitung
+  bekommt kleinere Bilder, und über längere Zeit gilt eine Obergrenze (`BUDGET`), damit die Stunde des Kontos nicht aufgeht.
+  Sieht niemand hin, wird nichts aufgenommen; eine verborgene Seite legt nach einer Minute auf.
+- **Größe.** Die Seite im Browser ist so groß wie die Leiste dessen, der ihn zuletzt benutzt hat. Mehrere Geräte dürfen zugleich
+  zusehen und bedienen; bei den anderen wird das Bild eingepasst. Eine Seite, die für schmale Fenster nicht gebaut ist, steht verkleinert
+  da; zwei Finger vergrößern das Bild.
+- **Wessen Hand.** Tippt oder klickt der Nutzer, während eine Antwort den Browser benutzt, hat er ihn (`hand: "person"`): Die
+  Aufrufe der KI warten, bis er ihn zurückgibt oder die Leiste schließt, oder bis die Antwort endet. Reißt nur die Leitung ab,
+  bleibt er zwei Minuten bei ihm (am Handy holt er vielleicht gerade einen Code). Scrollen allein übernimmt nichts. Die KI
+  erfährt im nächsten Ergebnis, dass der Nutzer etwas getan hat, nicht was. Gefragt wird niemand.
+- **Was sich öffnet.** Von selbst nichts, mit einer Ausnahme: Die KI ruft in der laufenden Antwort `show_in_browser`, weil der
+  Nutzer es sehen wollte (`static/js/browser-pages.js follow`); der Fokus bleibt dabei, wo er war. Wo die Leiste
+  den Chat verdeckt (unter 1200 px), öffnet sie sich nicht, solange der Nutzer etwas schreibt. Sonst öffnen ihn der Knopf oben
+  am Chat, die Zeile „Browser“ der Leiste, „Browser öffnen“ beim Bild eines Schritts und die Zeile unter der Antwort,
+  die Seiten gezeigt hat. Ein Punkt am Knopf sagt, dass die KI ihn gerade benutzt.
+- **Was erreichbar ist.** Alle Regeln von oben gelten weiter, an denselben Stellen. Was der Nutzer selbst eingibt oder anklickt,
+  hat er damit erlaubt, für dieses Fenster: jede öffentliche Adresse. Das eigene Netz bleibt zu, bis auf Projekte dieses Chats.
+  Was keine Adresse ist, wird bei DuckDuckGo gesucht. Projekte und Webseiten stehen in getrennten Tabs.
+- **Wie lange er bleibt.** Solange jemand zusieht, bleibt der Browser samt Anmeldung, und die nächste Antwort arbeitet in
+  genau diesen Tabs weiter. Danach endet er nach 5 Minuten, wurden dem Nutzer Seiten gezeigt oder hat er selbst etwas darin
+  getan, nach 20 Minuten. Höchstens drei Chats behalten ihren zugleich, die Grenzen für den Speicher bleiben. Danach zeigt die
+  Leiste das letzte Bild gedämpft und „Wieder öffnen“ lädt die Adressen neu.
+- **Eigene Projekte.** Die Leiste ist eine Sache mit einer Reihe von Tabs. „Ansehen“ zeigt ein laufendes Projekt weiter auf dem
+  direkten Weg ([Laufende Projekte](#laufende-projekte)), denn dort läuft es mit voller Bildrate im Browser des Nutzers und
+  man kann draufzeigen; es ist darin ein Tab. Öffnet die KI das Projekt oder tippt der Nutzer seine Adresse, steht es im
+  gemeinsamen Browser.
+- **Geht nicht:** Dateien hochladen, herunterladen, Ton, Kamera. Die Leiste sagt es, wenn eine Seite es will.
+
+Ein älteres Programm oder ein älterer Server nennt `browser` nicht: Dann bietet die Seite nichts an, das Werkzeug fehlt, und die
+Anweisungen sagen der KI nichts von einem Browser neben dem Chat.
+
+Tests: `tests/connect/screen.test.mjs` (echter Browser, misst Klick bis Bild), `tests/connect/browser_end.test.mjs`,
+`tests/test_connect_screens.py`, `tests/js/browser-view.test.mjs`, `tests/e2e/test_connect_browser_real.py`.
 
 ### Geänderte Dateien
 
@@ -3337,6 +3400,8 @@ in `tests/e2e/test_connect_projects_real.py`.
   Browser ohne Cookie im Rahmen (dann der eigene Tab). Eine stehende Seite
   bleibt lesbar, während der Computer weg ist. Läuft die Freigabe ab, holt die Seite einmal
   eine neue; ein Entwicklungsserver, der gerade neu beginnt, wird viermal abgewartet.
+- **Tabs.** Kann der Rechner den [Browser neben dem Chat](#der-browser-neben-dem-chat), stehen oben dessen Tabs, das Projekt
+  ist einer davon.
 - `GET /agent/connect` sagt über einen Rechner ohne Verbindung nicht, ob er Projekte zeigen kann;
   die Seite merkt sich, was er zuletzt konnte.
 

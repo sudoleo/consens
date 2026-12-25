@@ -52,7 +52,7 @@ function boot({ projects = [project()], able = true, online = true, phone = fals
   const { connectProjects } = w.App;
   const tell = (list = state.projects, all = false) => { state.projects = list; connectProjects.heard(MAC, { [CHAT_ID]: list.map(({ id, title, state: stands, port, code }) => ({ id, title, state: stands, port, ...(code ? { code } : {}) })) }, all); };
   const view = async () => {
-    w.eval((await import("node:fs")).readFileSync("static/js/project-view.js", "utf8"));
+    for (const name of ["panel-width", "browser-view", "project-view"]) w.eval((await import("node:fs")).readFileSync(`static/js/${name}.js`, "utf8"));
     tell();
     w.App.projectView.open(CHAT, SHOP);
     await settle();

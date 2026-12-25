@@ -484,6 +484,10 @@
           "note": "App.connectProjects: the running projects of the user's computer, how each stands (connect-tasks.js hands it the news), and their line under the answer (called by connect-access.js). Subscribes to App.connect at load; before connect-panel.js, which subscribes to it."
         },
         {
+          "file": "static/js/browser-pages.js",
+          "note": "App.browserPages: where the browser of the AI on the user's computer is offered in its chat: the button at the top, the line under an answer that opened pages, and opening it when the AI shows a page during an answer. Called by connect-panel.js, connect-access.js and agent-activity.js; asks for App.browserView (group project-view)."
+        },
+        {
           "file": "static/js/connect-panel.js",
           "note": "App.connectPanel: the panel beside a chat on the user's computer: what waits, the folder, the changes, the helpers. agent-chat.js tells it the chat on the page; connect-helpers.js opens a helper in it. Uses App.sideLane (agent-delegation.js), connect-access.js, connect-several.js and project-changes.js at runtime; subscribes to App.connect at load."
         },
@@ -1095,8 +1099,13 @@
     },
     {
       "name": "project-view",
-      "note": "A running project of the user's computer as it looks, beside its chat. connect-projects.js and connect-panel.js have the buttons that open it.",
+      "note": "What the panel beside a chat on the user's computer shows live: the browser of its AI and its running projects. connect-projects.js, connect-panel.js and browser-pages.js have the buttons that open them.",
       "provides": {
+        "browserView": {
+          "waits": [
+            "open"
+          ]
+        },
         "projectView": {
           "waits": [
             "open"
@@ -1104,6 +1113,14 @@
         }
       },
       "files": [
+        {
+          "file": "static/js/panel-width.js",
+          "note": "App.panelWidth: the edge to drag and the one remembered width that both of them share."
+        },
+        {
+          "file": "static/js/browser-view.js",
+          "note": "App.browserView: the browser of the AI on the user's computer, live and to be used, one level down in the panel, and the tabs in its header (project-view.js shows them too). Needs App.connect, App.connectPanel and App.panelWidth at load; connect-access.js, connect-projects.js and project-view.js at runtime."
+        },
         {
           "file": "static/js/project-view.js",
           "note": "App.projectView: one running project in its frame, one level down in the panel, and pointing at a part of it (static/js/project-point.js runs in that page and is no part of a bundle). Needs App.connect, App.connectProjects and App.connectPanel at load; connect-access.js and line-notes.js at runtime."

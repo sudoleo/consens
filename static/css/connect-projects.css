@@ -4,11 +4,11 @@
    project itself one level down in the panel (project-view.js). The page in
    the frame brings its own look; around it there is one quiet row of tools.
    ========================================================================== */
-.project-lines { display: grid; gap: 8px; margin: 18px 0 10px; }
-.project-lines > .project-line { margin: 0; }
+:is(.project-lines, .browser-lines) { display: grid; gap: 8px; margin: 18px 0 10px; }
+:is(.project-lines, .browser-lines) > .project-line { margin: 0; }
 .project-line .agent-page-info { padding-inline: 0; }
 
-.connect-panel-scroll[data-kind="project"] { display: flex; padding: 0; overflow: hidden; }
+.connect-panel-scroll:is([data-kind="project"], [data-kind="browser"]) { display: flex; padding: 0; overflow: hidden; }
 .project-view { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .project-bar { display: flex; flex: none; align-items: center; gap: 2px; box-sizing: border-box; min-height: 40px; padding: 0 12px 6px 10px; }
 .connect-panel .project-tool { display: grid; flex: none; place-items: center; width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: var(--radius-xs); color: var(--ink-3); }
@@ -60,7 +60,7 @@
   body.is-resizing-project :is(.connect-panel, .container) { transition: none !important; }
 }
 @media (min-width: 700px) and (max-width: 1199px) {
-  .connect-panel[data-level="project"] { width: min(760px, calc(100vw - 2 * var(--space-3))); }
+  .connect-panel:is([data-level="project"], [data-level="browser"]) { width: min(760px, calc(100vw - 2 * var(--space-3))); }
 }
 @media (max-width: 640px) {
   .connect-panel-level.is-below { touch-action: pan-y; }

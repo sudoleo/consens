@@ -1,6 +1,7 @@
 /**
  * One page the AI looks at and uses, with the windows it opens: what is on it,
- * what went wrong on it, and clicks and keys as a person's. It shows the
+ * what went wrong on it, and clicks and keys as a person's. The person can see
+ * it beside the chat and use it as well (screen.mjs). It shows the
  * projects this chat has started and public web pages. These, and what either
  * loads from elsewhere, go by the rules of the chat (`outside`). Whatever a page
  * does, a call comes to an end: a dialog, a script without an end and a crash
@@ -18,10 +19,12 @@ const QUIET = 300;
 const TIMES = { load: 20_000, hangs: 8000, settle: 5000 };
 /** A person who is asked may be away for hours. */
 const LONGEST = 24 * 3600_000;
-const MOST_WINDOWS = 5;
+const MOST_WINDOWS = 8;
 const MOST_NOTES = 20;
 const NOTE = 400;
 const MOST_WAIT = 10;
+/** A page that begins to load so soon after somebody did something was led there by them. */
+const LED = 5000;
 /** A key that is held writes again after `first`, as on a keyboard. */
 const REPEAT = { first: 400, then: 50 };
 /** So many places a drag passes in a second. */
@@ -113,13 +116,28 @@ const FILL = `function (text) {
   return "Nothing can be typed into it.";
 }`;
 
+/** Why an address was not reached: what the AI reads, and the word the person's page knows for it. */
+export const REASONS = {
+  private: "it is no public address", proxy: "this computer reaches the internet through a proxy of its own, which this browser does not use",
+  apart: "a website does not reach what runs on this computer", elsewhere: "no running project of this chat has this address",
+  projects: "this window shows only projects of this chat; `open` with the address shows it in another one", insecure: "only https is loaded from elsewhere",
+};
+
 /** Schemes that stay in the browser. All others lead to a program of the person's, their mail for instance. */
 const STAYS = "^(https?|about|blob|data|javascript):";
 /** A world of our own in each frame, which the page cannot reach into. */
 const WORLD = "consens";
 const TELL = "consensLeaves";
-/** In the frame, before anything of the page: what would leave the browser does not. */
+/**
+ * In the frame, before anything of the page: what would leave the browser does
+ * not. A field that ever took a password stays one when its button shows the
+ * letters. The cursor does not blink, or whoever watches would get a new
+ * picture twice a second.
+ */
 const KEEPS_IN = `(() => {
+  const secrets = globalThis.consensSecrets = new WeakSet();
+  addEventListener("input", (event) => { const [one] = event.composedPath(); if (one?.type === "password") secrets.add(one); }, true);
+  try { const still = new CSSStyleSheet(); still.replaceSync("* { caret-animation: manual }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, still]; } catch {}
   const leaves = (url) => { if (!url || new RegExp(${JSON.stringify(STAYS)}, "i").test(url)) return false; try { ${TELL}(String(url).slice(0, 300)); } catch {} return true; };
   globalThis.navigation?.addEventListener("navigate", (event) => { if (leaves(event.destination.url)) event.preventDefault(); });
   addEventListener("click", (event) => { const link = event.composedPath().find((one) => one.matches?.("a[href], area[href]")); if (link && leaves(link.href)) event.preventDefault(); }, true);
@@ -128,7 +146,12 @@ const KEEPS_IN = `(() => {
 const SECRET = `(one) => Boolean(one) && (one.type === "password" || /(^|\\s)(cc-[a-z-]+|current-password|new-password|one-time-code)(\\s|$)/i.test((one.getAttribute && one.getAttribute("autocomplete")) || ""))`;
 /** In the frame: whether keys go into such a field now. */
 const SECRET_NOW = `(() => { let one = document.activeElement; while (one && one.shadowRoot && one.shadowRoot.activeElement) one = one.shadowRoot.activeElement; return (${SECRET})(one); })()`;
+/** In our world of the frame: all of them. */
+const SECRETS = `[...document.querySelectorAll("input, textarea")].filter((one) => (${SECRET})(one) || globalThis.consensSecrets?.has(one))`;
+/** What the person typed there is not in a picture for the AI either. A password shows only dots anyway. */
+const VEIL = (on) => `(() => { const all = ${SECRETS}.filter((one) => one.type !== "password" && one.value); for (const one of all) ${on ? 'one.style.setProperty("-webkit-text-security", "disc", "important")' : 'one.style.removeProperty("-webkit-text-security")'}; return all.length; })()`;
 const NOT_TYPED = "Passwords, codes and payment details of a website are typed by the person alone, in their own browser. They need the address of the page.";
+const NOT_TYPED_HERE = "Passwords, codes and payment details of a website are typed by the person alone. They can do that in this browser, beside the chat.";
 
 /**
  * The projects and the public pages each have a part of the browser of their
@@ -149,7 +172,12 @@ class Area {
     this.seat = await viewer.engine.context({
       proxy: await this.way.open(), attached: (params) => viewer.attached(params, this), ended: (why) => viewer.gone(why),
       // The browser tells every chat of it.
-      downloads: ({ url, suggestedFilename, frameId }) => { if (viewer.windows.some((one) => one.frames.has(frameId))) viewer.note("refused", `Not downloaded: ${cut(suggestedFilename || url, 200)}`); },
+      downloads: ({ url, suggestedFilename, frameId }) => {
+        const from = viewer.windows.find((one) => one.frames.has(frameId));
+        if (!from) return;
+        viewer.watching?.(from, "download", {});
+        viewer.note("refused", `Not downloaded: ${cut(suggestedFilename || url, 200)}`);
+      },
     });
     return this;
   }
@@ -162,7 +190,9 @@ class Area {
 
 class Window {
   constructor(viewer, area, { sessionId, targetInfo: { targetId, url } }) {
-    Object.assign(this, { viewer, area, session: sessionId, target: targetId, url, title: "", dialog: null, moving: false, heard: Date.now(), asking: 0 });
+    Object.assign(this, { viewer, area, session: sessionId, target: targetId, url, title: "", dialog: null, moving: false, heard: Date.now(), asking: 0, by: viewer.last.who, failed: null });
+    viewer.count += 1;
+    this.number = viewer.count;
     this.requests = new Map();
     this.open = new Set();
     this.dialogs = new Set();
@@ -201,6 +231,12 @@ class Window {
   hear(method, params) {
     const { viewer, area: { web } } = this;
     this.heard = Date.now();
+    this.notice(method, params);
+    viewer.watching?.(this, method, params);
+  }
+
+  notice(method, params) {
+    const { viewer, area: { web } } = this;
     if (method === "Fetch.requestPaused") this.request(params).catch(() => {});
     else if (method === "Fetch.authRequired") this.send("Fetch.continueWithAuth", { requestId: params.requestId, authChallengeResponse: params.authChallenge.source === "Proxy" ? { response: "ProvideCredentials", username: "consens", password: this.area.way.secret } : { response: "CancelAuth" } }).catch(() => {});
     else if (method === "Network.requestWillBeSent") {
@@ -238,6 +274,9 @@ class Window {
       this.url = params.frame.url + (params.frame.urlFragment || "");
       this.open.clear();
       this.requests.clear();
+      const missed = params.frame.unreachableUrl;
+      this.failed = missed ? { url: missed, code: this.refusal || "not_loaded" } : null;
+      this.refusal = "";
       this.shown ||= /^https?:/.test(this.url);
       this.marks.clear();
     } else if (method === "Page.navigatedWithinDocument" && params.frameId === this.main) this.url = params.url;
@@ -259,23 +298,37 @@ class Window {
   }
 
   /** Where every request of the page comes by before it leaves the browser, each step of a redirect as well. */
-  async request({ requestId, request: { url }, frameId, resourceType, responseStatusCode, responseErrorReason }) {
+  async request({ requestId, request: { url }, frameId, resourceType, responseStatusCode, responseErrorReason, redirectedRequestId }) {
     const { viewer, area: { web } } = this;
     this.frames.add(frameId);
     if (responseStatusCode || responseErrorReason) return this.send("Fetch.continueRequest", { requestId });
     const page = resourceType === "Document" && frameId === this.main;
+    if (page) {
+      const { who, at } = viewer.last;
+      if (Date.now() - at < LED) this.by = who;
+      this.refusal = "";
+      if (!redirectedRequestId && url !== this.wanted) this.wanted = "";
+    }
+    const person = this.by === "person";
     let reason = "";
     if (/^(data|blob|about):/.test(url) || (!web && viewer.ours(url))) reason = "";
-    else if (web && viewer.here(url)) reason = "a website does not reach what runs on this computer";
-    else if (viewer.here(url)) reason = "no running project of this chat has this address";
-    else if (page && !web) reason = "this window shows only projects of this chat; `open` with the address shows it in another one";
-    else if (!/^https:/.test(url) && !(web && /^http:/.test(url))) reason = "only https is loaded from elsewhere";
+    else if (web && viewer.here(url)) reason = REASONS.apart;
+    else if (viewer.here(url)) reason = REASONS.elsewhere;
+    else if (page && !web && person && viewer.leads && /^https?:/.test(url)) {
+      // Pages of the web have a part of the browser of their own.
+      viewer.leads(url);
+      if (!this.shown && viewer.windows.length > 1) return viewer.shut(this);
+      return this.send("Fetch.failRequest", { requestId, errorReason: "Aborted" });
+    } else if (page && !web) reason = REASONS.projects;
+    else if (!/^https:/.test(url) && !(web && /^http:/.test(url))) reason = REASONS.insecure;
     // What only reports to somebody is not worth a question.
-    else reason = await this.may(url, { page, quiet: ["Ping", "CSPViolationReport"].includes(resourceType) });
+    else reason = await this.may(url, { page, quiet: ["Ping", "CSPViolationReport"].includes(resourceType), ...(person ? { person } : {}) });
     if (!reason) return this.send("Fetch.continueRequest", { requestId });
-    viewer.refuse(url, reason, web);
+    if (page) this.refusal = Object.keys(REASONS).find((code) => REASONS[code] === reason) || "refused";
+    // Where the person went is not the AI's to read.
+    if (!person) viewer.refuse(url, reason, web);
     // A new window that may not show what it was opened for has nothing to show.
-    if (page && !this.shown && viewer.windows.some((one) => one !== this)) return viewer.shut(this);
+    if (page && !this.shown && viewer.windows.some((one) => one !== this) && !person) return viewer.shut(this);
     return this.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
   }
 
@@ -303,14 +356,40 @@ class Window {
   async line(url) {
     const { viewer, area: { web } } = this;
     if (viewer.here(url)) return;
-    const reason = await this.may(url);
-    if (reason) viewer.refuse(url, reason, web);
+    const person = this.by === "person";
+    const reason = await this.may(url, person ? { person } : {});
+    if (reason && !person) viewer.refuse(url, reason, web);
   }
 
   /** Whether what is typed now would go into a field for a secret, in whichever frame that is. */
   async secret() {
     const said = await Promise.all([...this.worlds].map((contextId) => this.send("Runtime.evaluate", { expression: SECRET_NOW, contextId, returnByValue: true }).catch(() => null)));
     return said.some((one) => one?.result?.value === true);
+  }
+
+  /** Elements for secrets, by the numbers the page's text knows them by. */
+  async secrets() {
+    const found = new Set();
+    for (const contextId of this.worlds) {
+      const count = (await this.send("Runtime.evaluate", { expression: `${SECRETS}.length`, contextId, returnByValue: true }).catch(() => null))?.result?.value || 0;
+      for (let i = 0; i < count; i += 1) {
+        const { result } = await this.send("Runtime.evaluate", { expression: `${SECRETS}[${i}]`, contextId });
+        if (result.objectId) found.add((await this.send("DOM.describeNode", { objectId: result.objectId })).node.backendNodeId);
+      }
+    }
+    return found;
+  }
+
+  /** Does `work` while none of them can be read in a picture. */
+  async veiled(work) {
+    if (!this.area.web) return work();
+    const all = (on) => Promise.all([...this.worlds].map((contextId) => this.send("Runtime.evaluate", { expression: VEIL(on), contextId, returnByValue: true }).then(({ result }) => result.value, () => 0)));
+    const any = (await all(true)).some((count) => count > 0);
+    try {
+      return await work();
+    } finally {
+      if (any) await all(false);
+    }
   }
 
   /** The page stands still until it is answered. A notice has only one answer, and leaving is what was asked for. */
@@ -381,8 +460,9 @@ class Window {
       for (const child of childFrames.slice(0, 20)) await visit(child, true).catch((error) => { if (error.code !== "refused") throw error; });
       return one;
     };
+    const secret = this.area.web ? await this.secrets() : new Set();
     const frame = await visit(frameTree, false);
-    return outline({ frame, inside: (node) => frames.get(node) || null, mark });
+    return outline({ frame, inside: (node) => frames.get(node) || null, mark, secret });
   }
 
   async picture() {
@@ -400,6 +480,15 @@ class Window {
       return "";
     }
   }
+
+  /** What the page looks like now, for whoever watches: `scale` points for each of its own. */
+  async still({ width, height, scale, quality }) {
+    // As narrow as a phone, a page made for desktops alone stands there smaller, and its own points with it (`zoom`).
+    const { cssVisualViewport: { pageX: x, pageY: y, scale: zoom } } = await this.send("Page.getLayoutMetrics");
+    this.zoom = zoom || 1;
+    const { data } = await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...(scale > 1 ? { clip: { x, y, width: width / this.zoom, height: height / this.zoom, scale: scale * this.zoom } } : {}) });
+    return Buffer.from(data, "base64");
+  }
 }
 
 export class Page {
@@ -408,14 +497,29 @@ export class Page {
    * `address(id)` resolves to where one listens at this very moment, or null.
    * `outside(place, how)` resolves to "" when that public address may be reached,
    * else to the reason why not. `how`: `page` for a page itself, not something it
-   * loads; `chosen` when the AI named it; `quiet` when nobody is to be asked.
+   * loads; `chosen` when the AI named it; `quiet` when nobody is to be asked;
+   * `person` when they went there themselves.
    * `gate` is for tests of the addresses (guard.mjs).
    */
   constructor({ projects, address, outside, gate = {}, times = {} }) {
-    Object.assign(this, { projects, locate: address, outside, gate, areas: new Map(), dimensions: { ...START }, windows: [], now: null, notes: [], times: { ...TIMES, ...times }, last: 0, address: "", ended: "" });
+    Object.assign(this, { projects, locate: address, outside, gate, areas: new Map(), dimensions: { ...START }, windows: [], notes: [], times: { ...TIMES, ...times }, marked: 0, count: 0, address: "", ended: "" });
+    /** Who did something in it last, the AI or the person. */
+    this.last = { who: "ai", at: 0 };
+    this.current = null;
     /** Public addresses, asked once each, and what was refused. */
     this.asked = new Map();
+    /** Those the person's own pages wanted. That says nothing about the AI's. */
+    this.theirs = new Map();
     this.refused = new Set();
+  }
+
+  /** The window that counts, for the AI and for whoever watches. */
+  get now() { return this.current; }
+
+  set now(one) {
+    if (this.current === one) return;
+    this.current = one;
+    this.turned?.();
   }
 
   /** On this computer, whether something of this chat runs there or not. */
@@ -442,6 +546,10 @@ export class Page {
 
   /** "" when `place` may be reached, else why not. Named by the AI, it is asked for once more: what the page wanted before was not the person's answer to that. */
   may(place, how = {}) {
+    if (how.person) {
+      if (!this.theirs.has(place)) this.theirs.set(place, this.outside(place, how));
+      return this.theirs.get(place);
+    }
     const known = this.asked.get(place);
     if (known && !how.chosen) return known;
     const said = this.outside(place, how);
@@ -455,8 +563,9 @@ export class Page {
    * that stays open can be here before the page's word of it.
    */
   async lets(place) {
-    for (let tries = 0; tries < 10 && !this.asked.has(place); tries += 1) await sleep(30);
-    return this.asked.has(place) && !await this.asked.get(place);
+    const known = () => [this.asked, this.theirs].filter((all) => all.has(place)).map((all) => all.get(place));
+    for (let tries = 0; tries < 10 && !known().length; tries += 1) await sleep(30);
+    return (await Promise.all(known())).includes("");
   }
 
   refuse(url, reason, web) {
@@ -538,7 +647,10 @@ export class Page {
       this.note("refused", why);
       this.shut(one);
     }
-    if (this.now === one) this.now = this.windows.at(-1) || null;
+    if (this.now === one) {
+      this.now = this.windows.at(-1) || null;
+      this.now?.send("Page.bringToFront").catch(() => {});
+    } else this.turned?.();
   }
 
   gone(why) {
@@ -546,6 +658,7 @@ export class Page {
     for (const one of this.windows) one.over = true;
     this.windows = [];
     this.now = null;
+    this.turned?.();
   }
 
   /** A script without an end keeps its process busy until that is ended, and only the browser can do that. */
@@ -575,27 +688,72 @@ export class Page {
     return { url: url.href, web: true };
   }
 
-  async go(address) {
+  /** Where `address` leads, once it may be reached. `person`: they typed it. */
+  async allowed(address, person = false) {
     const { url, web } = this.resolve(address);
     if (web) {
       const { host } = new URL(url);
-      const reason = await this.may(host, { page: true, chosen: true });
-      if (reason) throw told(`${host} was not opened: ${reason}.`, "elsewhere");
+      const reason = await this.may(host, { page: true, chosen: true, ...(person ? { person } : {}) });
+      if (reason) throw Object.assign(told(`${host} was not opened: ${reason}.`, "elsewhere"), { why: reason });
     }
-    if (this.now?.area.web !== web) {
-      const other = this.windows.findLast((one) => one.area.web === web);
-      if (other) {
-        this.now = other;
-        await other.send("Page.bringToFront");
-      } else {
-        const { seat } = await this.area(web);
-        await this.browser.send("Target.createTarget", { url: "about:blank", browserContextId: seat.id });
-        await sleep(0);
-        await this.coming;
-        if (this.now?.area.web !== web) throw told("No page could be opened.");
+    return { url, web };
+  }
+
+  /** A new window with nothing in it yet. */
+  async fresh(web) {
+    if (this.windows.length >= MOST_WINDOWS) throw told(`No more than ${MOST_WINDOWS} windows can be open.`, "many");
+    const { seat } = await this.area(web);
+    const { targetId } = await this.browser.send("Target.createTarget", { url: "about:blank", browserContextId: seat.id });
+    await sleep(0);
+    await this.coming;
+    return this.windows.find((one) => one.target === targetId) || (() => { throw told("No page could be opened."); })();
+  }
+
+  async turn(one) {
+    this.now = one;
+    await one.send("Page.bringToFront");
+  }
+
+  async go(address, { person = false, apart = false } = {}) {
+    const { url, web } = await this.allowed(address, person);
+    if (apart || this.now?.area.web !== web) {
+      const other = !apart && this.windows.findLast((one) => one.area.web === web);
+      if (other) await this.turn(other);
+      else this.now = await this.fresh(web);
+    }
+    this.last = { who: person ? "person" : "ai", at: Date.now() };
+    await this.load(this.now, url);
+    if (!person) await this.now?.settle(this.times.settle * 2);
+  }
+
+  /** Opens each of `addresses` in a window of its own and turns to the first. Returns `{ address, one, error }` for each: its window, or why there is none. */
+  async show(addresses, person = false) {
+    const all = [];
+    for (const address of addresses) {
+      const shown = { address, one: null, error: "" };
+      all.push(shown);
+      try {
+        const { url, web } = await this.allowed(address, person);
+        shown.one = this.windows.find((one) => one.url === url || one.wanted === url);
+        if (shown.one) continue;
+        shown.one = await this.fresh(web);
+        this.last = { who: person ? "person" : "ai", at: Date.now() };
+        shown.work = this.load(shown.one, url).catch((error) => { shown.error = error.told ? error.message : "The page did not open."; });
+      } catch (error) {
+        if (!error.told) throw error;
+        shown.error = error.message;
       }
     }
-    const { now } = this;
+    // The first is the one to look at, and does not wait for the others.
+    const first = all.find(({ one }) => one && !one.over)?.one;
+    if (first) await this.turn(first);
+    await Promise.all(all.map(({ work }) => work));
+    return all;
+  }
+
+  /** Resolves once something of `url` is there, or throws why not. */
+  async load(now, url) {
+    now.wanted = url;
     const { errorText } = await now.until(now.patient(now.send("Page.navigate", { url }, LONGEST), this.times.load)).catch((error) => {
       if (error.code === "late") return { errorText: `no answer within ${this.times.load / 1000} seconds` };
       throw error;
@@ -607,13 +765,22 @@ export class Page {
         : /RESPONSE_CODE_FAILURE/.test(errorText) ? `it answered with ${now.status} and an empty page` : errorText;
       throw told(`${cut(url, 200)} could not be loaded: ${why}`, "not_loaded");
     }
-    await now.settle(this.times.settle * 2);
+  }
+
+  /** For whoever watches. A size the AI chose stays while it works with it. */
+  async fit({ width, height }) {
+    if (this.sized || (this.dimensions.width === width && this.dimensions.height === height)) return;
+    this.dimensions = { width, height };
+    await Promise.all(this.windows.map((one) => one.size(this.dimensions).catch(() => {})));
+    // A phone's keyboard makes the page this low, and the field it writes into should not lie under it.
+    const { now } = this;
+    if (now && !now.over && !now.dialog) await now.run(`(() => { const one = document.activeElement; if (one && one !== document.body && one.tagName !== "IFRAME") one.scrollIntoViewIfNeeded?.(); })()`).catch(() => {});
   }
 
   mark({ marks }, node) {
     if (!marks.has(node)) {
-      this.last += 1;
-      marks.set(node, `e${this.last}`);
+      this.marked += 1;
+      marks.set(node, `e${this.marked}`);
     }
     return marks.get(node);
   }
@@ -681,18 +848,18 @@ export class Page {
       const text = String(step.text ?? "");
       if (step.ref !== undefined) {
         const { node } = await this.place(step.ref);
-        if (now.area.web && await now.on(node, `function () { return (${SECRET})(this); }`)) throw told(NOT_TYPED);
+        if (now.area.web && await now.on(node, `function () { return (${SECRET})(this); }`)) throw told(this.beside ? NOT_TYPED_HERE : NOT_TYPED);
         const how = await now.until(now.on(node, FILL, { value: text }));
         if (how && !["typed", "done"].includes(how)) throw told(`Nothing was typed into ${step.ref}. ${how}`);
         if (how === "typed") await now.until(text ? now.send("Input.insertText", { text }) : this.press([keyOf("Delete")]));
       } else {
-        if (now.area.web && await now.secret()) throw told(NOT_TYPED);
+        if (now.area.web && await now.secret()) throw told(this.beside ? NOT_TYPED_HERE : NOT_TYPED);
         await now.until(now.send("Input.insertText", { text }));
       }
     } else if (what === "key") {
       const keys = keysOf(step.key);
       if (!keys) throw told(`${JSON.stringify(cut(step.key, 40))} is no key. Keys are single characters and Enter, Tab, Escape, Backspace, Delete, Space, ArrowLeft, ArrowUp, ArrowRight, ArrowDown, Home, End, PageUp, PageDown, Shift, Control, Alt and F1 to F12, with Control+, Shift+, Alt+ or Meta+ in front, and up to 5 at once with a space between them.`);
-      if (now.area.web && keys.some(({ text, key }) => text && !["Enter", " "].includes(key)) && await now.secret()) throw told(NOT_TYPED);
+      if (now.area.web && keys.some(({ text, key }) => text && !["Enter", " "].includes(key)) && await now.secret()) throw told(this.beside ? NOT_TYPED_HERE : NOT_TYPED);
       await now.until(this.press(keys, step.seconds));
     } else if (what === "scroll") {
       const at = step.ref === undefined ? { x: this.dimensions.width / 2, y: this.dimensions.height / 2 } : await this.place(step.ref);
@@ -702,6 +869,7 @@ export class Page {
       const { width, height } = { ...this.dimensions, ...step };
       if (![width, height].every((one) => Number.isInteger(one) && one >= least && one <= most)) throw told(`\`width\` and \`height\` are whole numbers from ${least} to ${most}.`);
       this.dimensions = { width, height };
+      this.sized = true;
       for (const one of this.windows) await one.size(this.dimensions);
     } else if (what === "wait") {
       await this.pass(step.seconds || 1);
@@ -718,8 +886,7 @@ export class Page {
     } else if (what === "window") {
       const other = this.windows[step.number - 1];
       if (!other) throw told(`There is no window ${JSON.stringify(step.number) ?? ""}. ${this.windows.length} are open.`);
-      this.now = other;
-      await other.send("Page.bringToFront");
+      await this.turn(other);
     } else throw told(`${JSON.stringify(cut(what, 40))} is no step.`);
     // A window it opened shows up a moment later and is the page then.
     await now.settle();
@@ -786,6 +953,8 @@ export class Page {
     let done = 0;
     for (const step of steps) {
       if (gone?.aborted) return { done, error: "This was cut off." };
+      if (this.taken?.()) return { done, error: "The person used the browser themselves meanwhile." };
+      this.last = { who: "ai", at: Date.now() };
       const { now } = this;
       try {
         await this.step(step);
@@ -814,8 +983,10 @@ export class Page {
       const { title, scrolled } = JSON.parse(await now.run("JSON.stringify({ title: document.title, scrolled: [Math.round(scrollY), document.documentElement?.scrollHeight || 0] })"));
       now.title = cut(title, 200);
       const lines = await now.read((node) => this.mark(now, node));
-      const picture = await now.picture();
-      const sharp = picture && !now.over ? await now.sharp(this.dimensions) : "";
+      const { picture, sharp } = await now.veiled(async () => {
+        const plain = await now.picture();
+        return { picture: plain, sharp: plain && !now.over ? await now.sharp(this.dimensions) : "" };
+      });
       this.address = now.url;
       return { url: now.url, title: now.title, scrolled, lines, picture, sharp: sharp || picture, windows, size: { ...this.dimensions }, loading: now.open.size, web: now.area.web, status: now.status };
     } catch (error) {
