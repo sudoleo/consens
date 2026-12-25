@@ -125,13 +125,15 @@ body.is-sidebar-collapsed .app-nav-float {
 /* The Watches return button always floats over the page. With the sidebar
    folded the toggle also sits over the thread, and an Agent chat never
    hides them while reading (initReadingChrome follows the Consensus answer
-   only), so the answer ran through the logo. Once the page has moved beneath
-   them (.app-mobile-header.is-scrolled, mobile-header.js), the phone bar's
-   edge element covers the top in the page's ground and fades out below the
-   controls. Under the side panels (agent sidebar, docked workspace: z 120),
-   so it never veils them; nothing to see before anything scrolls. */
+   only), so the answer ran through the logo. The folder of a chat on the
+   user's computer (connect-access.js) and, beside an open panel, the buttons
+   next to it stand over the thread's right end the same way. Once the page has
+   moved beneath them (.app-mobile-header.is-scrolled, mobile-header.js), the
+   phone bar's edge element covers the top in the page's ground and fades out
+   below the controls. Under the side panels (agent sidebar, docked workspace:
+   z 120), so it never veils them; nothing to see before anything scrolls. */
 @media (min-width: 1100px) {
-  body:is(.is-watch-view, .is-sidebar-collapsed) .app-mobile-header > .app-mobile-header-edge {
+  :is(body:is(.is-watch-view, .is-sidebar-collapsed, .agent-sidebar-open) .app-mobile-header, .app-mobile-header.has-place) > .app-mobile-header-edge {
     display: block;
     position: fixed;
     inset: 0 0 auto var(--app-sidebar-offset);
@@ -145,7 +147,7 @@ body.is-sidebar-collapsed .app-nav-float {
     transition: opacity var(--dur-state) var(--ease-standard);
   }
 
-  body:is(.is-watch-view, .is-sidebar-collapsed):not(.is-reading-chrome-hidden) .app-mobile-header.is-scrolled > .app-mobile-header-edge {
+  body:not(.is-reading-chrome-hidden) :is(body:is(.is-watch-view, .is-sidebar-collapsed, .agent-sidebar-open) .app-mobile-header, .app-mobile-header.has-place).is-scrolled > .app-mobile-header-edge {
     opacity: 1;
   }
 }

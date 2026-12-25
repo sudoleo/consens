@@ -925,6 +925,11 @@ und sagt dem Programm einmal, was es bei leerem Abo sagt. Einzelne Fälle wählt
 mehrere Bahnen verteilt dauert jeder ein bis zwei Minuten. Die Mitschriften im Ausgabeordner nennen das Konto:
 nicht committen.
 
+`tests/e2e/test_connect_claude_real_code.py` geht auf demselben Weg durch den Alltag eines Entwicklers: Pull Request
+mit Checks, die auf dem gepushten Commit wirklich laufen, Konflikt, Prüfer, mehrere Modelle, Helfer, ein laufendes
+Projekt, Plan und Rückfragen, Skills und „/“-Befehle, ein Projekt mit Tausenden Dateien. `gh` ist dort ein Skript über einem lokalen Repository.
+Einzelne Fälle wählt `PYTEST_ADDOPTS="-k '<Name>' -s"`.
+
 ## CI
 
 [`tests.yml`](../.github/workflows/tests.yml) unterscheidet schnelle automatische

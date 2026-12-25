@@ -58,7 +58,11 @@ const app = new App({
 if (folder) {
   app.access.grant("all");
   await app.access.addFolder(folder);
-  setInterval(() => { for (const { id } of app.access.asked()) app.access.approve(id); }, 100).unref();
+  setInterval(() => {
+    for (const { id } of app.access.asked()) app.access.approve(id);
+    const { tool } = app.access.local();
+    if (tool) app.extras.enable(tool);
+  }, 100).unref();
 }
 await app.start();
 console.log(`ready, chats in ${home}`);

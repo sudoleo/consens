@@ -117,6 +117,16 @@ describe("thread question disclosure", () => {
     expect(text.textContent).toBe(`One paragraph${NL}with a line break`);
   });
 
+  it("keeps the indentation of code in a sent message, which editing brings back", () => {
+    const { window, document } = boot();
+    const [NL, TAB] = [10, 9].map(code => String.fromCharCode(code));
+    const code = `Why?${NL}${NL}def f(a):${NL}    if a:${NL}${TAB}return  1`;
+    window.App.setThreadQuestion(code + `   ${NL}`);
+    const kept = code.replace("return  1", "return 1");
+    expect(document.getElementById("threadAskText").dataset.question).toBe(kept);
+    expect(window.App.normalizeQuestionText(kept)).toBe(kept);
+  });
+
   it("shows an Ask-about-this quote as a block below the typed question", () => {
     const { window, document } = boot();
     const { typedMarker, quoteOnlyPrefix, close } = window.App.quote.format;

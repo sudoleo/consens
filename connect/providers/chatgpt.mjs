@@ -11,7 +11,7 @@ import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { codexPlan } from "../plan.mjs";
 import { Printing } from "../printed.mjs";
-import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
+import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, validEffort, validModel, writeGit } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
@@ -434,9 +434,8 @@ export class ChatGPTSession {
     privateDir(tmp);
     privateDir(codexHome);
     writePrivate(path.join(codexHome, "config.toml"), codexConfig({
-      workspace, tmp, tokenCommand, commands, access, reads, tools, review, mend, baseUrl, gitConfig: access === "all" ? "" : path.join(tmp, GIT_CONFIG), sshAgent: env.SSH_AUTH_SOCK,
+      workspace, tmp, tokenCommand, commands, access, reads, tools, review, mend, baseUrl, gitConfig: writeGit({ access, tmp }), sshAgent: env.SSH_AUTH_SOCK,
     }));
-    if (access !== "all") writePrivate(path.join(tmp, GIT_CONFIG), gitConfig(access));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
       // Nothing Codex reads: it is how the next start of this program knows it after a crash (process.mjs, strays).

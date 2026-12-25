@@ -13,7 +13,7 @@ import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { ClaudeTasks, TASK_TOOLS } from "../plan.mjs";
 import { realFolder } from "../places.mjs";
-import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
+import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, validEffort, validModel, writeGit } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { OwnServers, START_WAIT } from "../servers.mjs";
 import { accountKey, maskAccount, shownPath } from "../text.mjs";
@@ -151,6 +151,7 @@ const QUIET = new Set([
   "system background_tasks_changed", "system thinking_tokens", "system commands_changed", "system ui_invalidate", "system informational",
   "system hook_started", "system hook_progress", "system hook_response", "system session_state_changed", "system files_persisted",
   "system model_refusal_no_fallback", "system task_started", "system task_progress", "system task_updated", "system task_notification",
+  "system vcs_state_changed", "system code_change_published",
 ]);
 
 /**
@@ -466,8 +467,7 @@ export class ClaudeSession {
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
     writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, hears, delegate: Boolean(tools) })));
-    const gitFile = path.join(tmp, GIT_CONFIG);
-    if (access !== "all") writePrivate(gitFile, gitConfig(access));
+    const gitFile = writeGit({ access, tmp });
     if (promptFile) writePrivate(promptFile, commands && !review ? `${instructions}\n${MOVED}` : instructions);
     // Not in `tmp`, which commands may read, but where the chat's records are.
     const toolsFile = tools ? path.join(home, "claude-tools.json") : "";

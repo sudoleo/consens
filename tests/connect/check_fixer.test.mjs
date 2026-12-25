@@ -85,6 +85,15 @@ test("a failed check becomes an ordinary message with what it said, and a green 
   assert.equal((await one.tries()).length, 1);
 });
 
+test("a page that opens the chat during a try learns that nobody typed the message", { skip }, async (t) => {
+  const one = await setup(t);
+  await one.turn(true, { words: "slow" });
+  one.says({ test: "red" });
+  const running = await until(async () => (await one.server.ask("GET", `/bookmarks/${one.chat}/conversation`)).json.running);
+  assert.deepEqual(running.agent_settings.fixing, { number: 7, tried: 1 });
+  await one.server.ask("POST", `/agent/chats/${one.chat}/requests/${running.client_request_id}/stop`, {});
+});
+
 test("after three tries it stops and says so", { skip }, async (t) => {
   const one = await setup(t, { fixer: { settle: 60_000 } });
   await one.turn();

@@ -1565,8 +1565,9 @@
     App.agentMemory?.nudge(answerBody, { key: context.runId,
       finished: stands && state.completedTurn?.status === 'completed', memory: state.completedTurn?.agent_settings?.memory });
     // A Watch the Agent prepared: its card under the completed answer that points to it.
-    // The user's own message carries no "Scheduled Watch run" line.
-    App.followup?.markWatchRun?.(document.getElementById('threadAsk'), state.completedTurn || null);
+    // The user's own message carries no "Scheduled Watch run" line. One that
+    // was sent for them says so from the start: its run may wait for their word.
+    App.followup?.markWatchRun?.(document.getElementById('threadAsk'), state.completedTurn || context.metadata.watchRun || null);
     // Copy, the first of the answer's actions (answer-copy.js): whatever
     // answer stands once the run is over, a stopped one too; with Watch and
     // Share at the end of a review that may still correct a sentence.
@@ -4045,6 +4046,7 @@
     // is, and its chat opens whole once the answer is saved.
     record.followup = [saved.currentTurn, ...(saved.historyTurns || [])].some(item => item && item.client_request_id !== requestId);
     record.arrived = true;
+    if (settings.watch_run) record.watchRun = { agent_settings: { watch_run: settings.watch_run }, created_at: turn.created_at };
     // Kept for a reload of this tab, like a run sent here.
     const kept = readPending(uid).find(item => item.body.client_request_id === requestId);
     // Stopped before a reload: resumePending still has to say so to the run.
@@ -4089,6 +4091,7 @@
           ...(hold ? { hold: { ...hold, receivedAt: Date.now() } } : {}),
           agentSettings: settings, chatId: body.chat_id, requestSent: true, resumed: true,
           findingsToAgent: refinesAnswer(body),
+          ...(record.watchRun ? { watchRun: record.watchRun } : {}),
           // Knows none of its chat's earlier turns (run-registry findByBookmarkId).
           ...(record.followup && !basis ? { historyMissing: true } : {}) },
         usage: { status: "simulation", key: null },

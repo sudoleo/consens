@@ -18,7 +18,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { writePrivate } from "./paths.mjs";
 import { TASK_TOOLS } from "./plan.mjs";
+import { toolchains } from "./toolchains.mjs";
 
 const MODEL = /^[a-z0-9][a-z0-9._-]{0,63}(\[1m\])?$/i;
 const EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -104,38 +106,82 @@ export function commandMode({ provider, access = "own", sandbox, allowed, platfo
   return access === "own" && (allowed === true || containedByDefault(provider, platform)) ? "contained" : "asks";
 }
 
+/** Without it git takes any folder with the right files in it for a repository, and its config names programs to run. */
 const GIT_SAFE = "[safe]\n\tbareRepository = explicit\n";
-export const GIT_CONFIG = "gitconfig";
+const GIT_CONFIG = "gitconfig";
+const GIT_IGNORE = "gitignore";
+const IGNORE_BYTES = 64 * 1024;
 
-/** What git reads instead of the person's own settings, "" where it may read those. A file and not the null device: git on Windows refuses that one. */
-export const gitConfig = (access, home) => (access === "all" ? "" : access === "folder" ? gitIdentity(home) : GIT_SAFE);
-
-/** What a git command needs to know of the person: the rest of their settings can name programs to run. Read here, because on a Mac without the developer tools `git` opens a window. */
-export function gitIdentity(home = os.homedir()) {
-  let text = "";
+const read = (file, most = Infinity) => {
   try {
-    text = fs.readFileSync(path.join(home, ".gitconfig"), "utf8");
-  } catch { /* none */ }
-  const found = {};
-  let section = "";
-  for (const line of text.split(/\r?\n/)) {
-    section = /^\s*\[\s*([^\]]+?)\s*\]/.exec(line)?.[1].toLowerCase() ?? section;
-    const [, name, value] = /^\s*(name|email)\s*=\s*"?([^"\\#;]*?)"?\s*$/i.exec(line) || [];
-    if (section === "user" && value) found[name.toLowerCase()] = value;
+    const { size } = fs.statSync(file);
+    return size <= most ? fs.readFileSync(file, "utf8") : "";
+  } catch {
+    return "";
   }
-  // Without it git takes any folder with the right files in it for a repository, and its config names programs to run.
-  return `${GIT_SAFE}[user]\n${Object.entries(found).map(([name, value]) => `\t${name} = "${value}"\n`).join("")}`;
+};
+
+/**
+ * What a git command needs to know of the person: who they are, and which files
+ * they never commit. The rest of their settings can name programs to run. Read
+ * here, because on a Mac without the developer tools `git` opens a window.
+ */
+export function gitIdentity(home = os.homedir(), env = process.env) {
+  const found = {};
+  let ignored = "";
+  let section = "";
+  for (const line of read(path.join(home, ".gitconfig")).split(/\r?\n/)) {
+    section = /^\s*\[\s*([^\]]+?)\s*\]/.exec(line)?.[1].toLowerCase() ?? section;
+    const [, name, value] = /^\s*(name|email|excludesfile)\s*=\s*"?([^"\\#;]*?)"?\s*(?:[#;].*)?$/i.exec(line) || [];
+    if (section === "user" && value && /^(name|email)$/i.test(name)) found[name.toLowerCase()] = value;
+    if (section === "core" && value && /^excludesfile$/i.test(name)) ignored = value.replace(/^~(?=[\\/])/, home);
+  }
+  if (!path.isAbsolute(ignored)) ignored = path.join(env.XDG_CONFIG_HOME || path.join(home, ".config"), "git", "ignore");
+  return { config: `[user]\n${Object.entries(found).map(([name, value]) => `\t${name} = "${value}"\n`).join("")}`, ignore: read(ignored, IGNORE_BYTES) };
+}
+
+/**
+ * Writes what git reads instead of the person's own settings and returns the
+ * file, "" where it may read those. Two files and not the null device: git on
+ * Windows refuses that one, and without a list of its own git looks for the
+ * person's, which a locked command cannot read and complains about each time.
+ */
+export function writeGit({ access, tmp, home }) {
+  if (access === "all") return "";
+  const { config, ignore } = access === "folder" ? gitIdentity(home) : { config: "", ignore: "" };
+  const [file, list] = [path.join(tmp, GIT_CONFIG), path.join(tmp, GIT_IGNORE)];
+  writePrivate(list, ignore);
+  // Forward slashes: in git's own files a backslash begins an escape.
+  writePrivate(file, `${GIT_SAFE}[core]\n\texcludesFile = "${list.replaceAll("\\", "/")}"\n${config}`);
+  return file;
+}
+
+/**
+ * Where a Mac remembers which program stands behind `/usr/bin/git` and the
+ * like. A command that cannot read it looks for the program anew each time:
+ * half a second, and two errors in front of what git says. For reading only,
+ * because whoever writes it decides what the person's next `git` starts.
+ */
+export function toolsCache(platform = process.platform, tmp = os.tmpdir()) {
+  if (platform !== "darwin") return [];
+  try {
+    const real = fs.realpathSync(tmp);
+    return real.startsWith("/private/var/folders/") ? [path.join(real, "xcrun_db")] : [];
+  } catch {
+    return [];
+  }
 }
 
 /** A build of a game or an app can take an hour. Without it Claude Code lets the model ask for 10 minutes, puts what takes longer into its background and ends it there. */
 export const LONGEST_COMMAND = 2 * 3600_000;
 
-/** What Claude Code's commands find: the variables that differ by what a chat may do, and where each one begins. `file` is where `gitConfig` was written. */
+/** What Claude Code's commands find: the variables that differ by what a chat may do, and where each one begins. `file` is what `writeGit` returned. */
 export function accessEnv({ access, env = process.env, file }) {
   // Always in the folder. After a `cd` a question would otherwise name another place than the command runs in.
   const begin = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: String(LONGEST_COMMAND) };
   const agent = access !== "own" && env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {};
-  return { ...begin, ...agent, ...(access === "all" ? {} : { GIT_CONFIG_GLOBAL: file }) };
+  // npm looks for a newer npm with every command. Behind the lock each `npm test` would ask the person about an address nobody needs.
+  return { ...begin, ...agent, ...(access === "all" ? {} : { GIT_CONFIG_GLOBAL: file, npm_config_update_notifier: "false" }) };
 }
 
 /** `//path` is Claude Code's spelling of an absolute path in Read and Edit rules, and `//c/path` the one with a drive. Any other matches nothing. */
@@ -165,7 +211,7 @@ const PRIVATE = {
  */
 const privateFor = (own) => ({ ...PRIVATE, ...(own ? {} : { disableAllHooks: true }) });
 
-export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own", reads = [], hears = false, delegate = false }) {
+export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own", reads = [], hears = false, delegate = false, programs = toolchains({ home }) }) {
   const own = hears || Boolean(given);
   if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...privateFor(own) };
   const rule = rulePath(workspace);
@@ -199,11 +245,11 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       excludedCommands: [],
       filesystem: {
         denyRead: [home, "/tmp", "/private/tmp", "/private/var/folders", "/var/tmp", "/private/var/tmp"],
-        allowRead: [workspace, tmp, ...reads],
+        allowRead: [workspace, tmp, ...toolsCache(), ...programs, ...reads],
         allowWrite: [tmp],
         // The rules above for `Edit` hold for commands as well and name these in every folder below; here stands what has to hold without them.
         // A command that may leave the sandbox later reads the file for git as well.
-        denyWrite: [...locked.map((name) => path.join(workspace, name)), path.join(tmp, GIT_CONFIG), ...reads],
+        denyWrite: [...locked.map((name) => path.join(workspace, name)), path.join(tmp, GIT_CONFIG), path.join(tmp, GIT_IGNORE), ...reads],
       },
       network: {
         // An address can carry away what a command has read. Where that are the person's files, each one is asked about once.

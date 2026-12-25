@@ -11,7 +11,7 @@ import { Holds } from "../../connect/holds.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
 import { shownHold } from "../../connect/person.mjs";
-import { gitIdentity } from "../../connect/policy.mjs";
+import { writeGit } from "../../connect/policy.mjs";
 import { sumOf } from "../../connect/proof.mjs";
 import { readsOnly } from "../../connect/quiet.mjs";
 import { Browser } from "./browser.mjs";
@@ -458,12 +458,11 @@ test("where a command outside wants to run stays at the computer, and an always 
 test("git takes no folder for a repository that is not called one", { skip: spawnSync("git", ["--version"]).status !== 0 }, () => {
   const dir = tempDir();
   const work = path.join(dir, "work");
-  const file = path.join(dir, "gitconfig");
   const empty = path.join(dir, "empty");
   const ran = path.join(dir, "ran");
   fs.mkdirSync(work);
   fs.writeFileSync(empty, "");
-  fs.writeFileSync(file, gitIdentity(dir));
+  const file = writeGit({ access: "folder", tmp: path.join(dir, "tmp"), home: dir });
   const git = (args, config) => spawnSync("git", args, { cwd: work, encoding: "utf8", env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: config } });
   const made = git(["init", "--bare", "."], empty);
   assert.equal(made.status, 0, made.stderr);
