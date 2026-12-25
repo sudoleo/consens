@@ -866,8 +866,9 @@ dialog.wd-detail .wd-finds.is-runs .wd-find { grid-template-columns: minmax(0, 1
 .wd-setting-copy { display: grid; gap: 1px; min-width: 0; }
 .wd-setting-label { color: var(--ink); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
 .wd-setting-value { color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; overflow-wrap: anywhere; }
-.wd-setting.is-editing { display: block; padding: 14px 0; }
+.wd-setting.is-editing { display: block; padding: 14px 0; scroll-margin-bottom: 150px; }
 .wd-edit { display: grid; gap: 8px; }
+.wd-edit textarea.wd-edit-input { padding-block: 10px; line-height: 1.45; resize: none; }
 .wd-edit .wd-edit-input {
   min-height: 42px;
   box-sizing: border-box;
@@ -921,9 +922,16 @@ dialog.wd-detail .wd-finds.is-runs .wd-find { grid-template-columns: minmax(0, 1
   background: var(--well);
   box-shadow: 0 -1px 0 var(--line-soft);
 }
-.wd-detail-more { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.wd-detail-more.is-plan { flex-wrap: wrap; justify-content: flex-start; }
-.wd-detail-more.is-plan > .is-danger { margin-left: auto; }
+.wd-detail-more { display: flex; align-items: center; gap: 10px; }
+.wd-detail-more > .is-danger { margin-left: auto; }
+@media (max-width: 420px) {
+  /* Beside each other they do not fit in every language, below each other they would cover the panel. */
+  .wd-detail-actions.is-pairs { grid-template-columns: 1fr 1fr; }
+  .wd-detail-actions.is-pairs > :not(.wd-detail-more, .wd-button) { grid-column: 1 / -1; }
+  .wd-detail-actions.is-pairs .wd-button { margin: 0; padding-inline: 8px; }
+  .wd-detail-actions.is-pairs > .wd-detail-more { display: contents; }
+  .wd-detail-actions.is-pairs .wd-button.is-single { grid-column: 1 / -1; }
+}
 
 /* --- The answer's actions under an Agent answer: Copy (answer-copy.js),
    Watch, Share, Continue in a new chat (chat-branch.js); in the side chat
@@ -1391,6 +1399,8 @@ dialog.watch-sheet .wc.is-sheet .wc-error { margin: 10px 0 0; font-size: var(--w
 .wc-choice-mark { display: grid; place-items: center; width: 20px; height: 20px; }
 .wc-choice-mark :is(img, svg, .model-mark) { display: block; width: 20px; height: 20px; object-fit: contain; }
 .wc-choice :is(.wc-choice-mark > svg, .wc-choice-check svg) { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.wc-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 50px; margin-top: 10px; font-size: var(--wc-size); }
+.wc-switch-row[hidden] { display: none; }
 .wc-choice-check svg { display: block; width: 18px; height: 18px; stroke-width: 2; }
 .wc-choice:disabled { cursor: default; }
 .wc-choice:disabled :is(.wc-choice-mark, .wc-choice-name) { opacity: .5; }

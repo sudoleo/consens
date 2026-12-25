@@ -200,6 +200,56 @@ describe('consens as the chosen reviewer', () => {
     await vi.waitFor(() => expect(starts()).toHaveLength(1));
   });
 
+  describe('for a scheduled task', () => {
+    const answer = (method, path, body) => (method === 'PATCH' ? [200, { review: review({ request_id: body.request_id }), request: { question: 'When?', answer: ANSWER } }]
+      : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {}));
+    const planned = async (options, id = 'agentAnswerBody') => {
+      const it = await boot({ seen: false, choice: 'other', answer, ...options });
+      it.d.getElementById('body').id = id;
+      it.turn.agent_settings.watch_run = { once: true, plan: true };
+      it.draw();
+      it.draw();
+      return it;
+    };
+
+    it('begins once as its chat is opened, whoever checks the chats of the account', async () => {
+      const { starts, draw } = await planned();
+      await vi.waitFor(() => expect(starts()).toHaveLength(1));
+      draw();
+      await rest();
+      expect(starts()).toHaveLength(1);
+      expect(starts()[0][2]).toMatchObject({ automatic: true });
+    });
+
+    it.each([
+      ['an earlier run', {}, 'other'],
+      ['an empty allowance', { budget: 'out' }],
+      ['a computer that is away', { online: false }],
+    ])('never begins with %s', async (_, options, id) => {
+      const { calls } = await planned(options, id);
+      await rest();
+      expect(calls).toEqual([]);
+    });
+
+    it('is asked for once, also when it is refused', async () => {
+      const { calls, draw } = await planned({ answer: () => [409, { code: 'cancelled' }] });
+      await vi.waitFor(() => expect(calls).toHaveLength(1));
+      await rest();
+      draw();
+      await rest();
+      expect(calls).toHaveLength(1);
+    });
+
+    it('has a reviewer of its own', async () => {
+      const { w } = await boot({ choice: 'off' });
+      const device = w.App.connect.devices()[0], { sources, wish } = w.App.planChecker;
+      expect(sources({ plan: 'claude', device }, 'other').map(({ id, name, hint }) => [id, name, hint]))
+        .toEqual([['other', 'ChatGPT', 'Your ChatGPT plan'], ['same', 'Claude', 'Your Claude plan'], ['consens', 'consens', 'Your daily allowance']]);
+      expect(wish('claude', DEVICE)).toBeNull();
+      expect(wish('claude', DEVICE, 'other')).toMatchObject({ source: 'other', model_id: 'plan:chatgpt:gpt-big' });
+    });
+  });
+
   it('starts nothing for an answer that is only opened again', async () => {
     const { draw, calls, button } = await boot();
     draw();

@@ -75,8 +75,11 @@
     return { ...task, plan, prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, 8000) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
       unread: raw.unread === true, project: { id: text(id, 64), access: ["folder", "all"].includes(access) ? access : "own" }, model_id: text(raw.model_id, 200), reasoning_effort: text(raw.reasoning_effort, 40),
       // Beside a run that began when it was to, its time says nothing.
+      only_news: raw.only_news === true, mail: raw.mail === true, telegram: raw.telegram === true,
+      check: ["other", "same", "consens"].includes(raw.check?.source) ? { source: raw.check.source, model: text(raw.check.model, 80) } : null,
       runs: task.runs.map((run, index) => ({ ...run, due: run.state === "missed" || Date.parse(run.at) - Date.parse(run.due) < LATE_MS ? "" : run.due,
-        code: text(runs[index].code, 40), resets: moment(runs[index].resets_at) })) };
+        code: text(runs[index].code, 40), resets: moment(runs[index].resets_at), quiet: runs[index].quiet === true, unchecked: runs[index].unchecked === true,
+        objections: Number.isSafeInteger(runs[index].objections) ? runs[index].objections : 0 })) };
   }
 
   // --- Kept in this browser ------------------------------------------------------
@@ -325,7 +328,11 @@
   }
 
   // What came of a run made here.
-  const ownRun = (item, run) => (run.state === "done" && run.text ? { words: run.text, own: true } : { words: run.state === "done" ? t("It ran.") : App.planTasks.runText(run, item), own: false });
+  const ownRun = (item, run) => run.quiet ? { words: t("Nothing new."), own: false } : (run.state === "done" && run.text ? { words: run.text, own: true } : { words: run.state === "done" ? t("It ran.") : App.planTasks.runText(run, item), own: false });
+
+  // What came of its check. Without a word the reviewer had nothing to object to.
+  const checkText = run => (run.objections ? t(run.objections === 1 ? "The reviewer has 1 note." : "The reviewer has {count} notes.", { count: run.objections })
+    : run.unchecked ? t("The reviewer couldn’t check it.") : "");
 
   // {words, own}: `own` are the model's, which stay as written.
   function line(item) {
@@ -390,7 +397,7 @@
     return said;
   }
 
-  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, about, placeOf, rhythmText, modelText, put, drop,
+  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, checkText, about, placeOf, rhythmText, modelText, put, drop,
     // The time zone a computer's clock goes by, once it said so.
     zoneOf: device => lists.get(device)?.zone || "",
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },

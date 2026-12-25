@@ -8,8 +8,8 @@ import { indexedDb } from "./helpers/pushDb.mjs";
 // static/js/push-worker.js in a scope of its own: what it shows, when it
 // keeps quiet and where a click leads.
 const WORDS = {
-  en: { done: "Your answer is ready.", waiting: "This chat is waiting for you.", failed: "The run failed." },
-  de: { done: "Fertig.", waiting: "Wartet.", failed: "Ging schief." },
+  en: { done: "Your answer is ready.", waiting: "This chat is waiting for you.", failed: "The run failed.", off: "Switched off.", missed: "Did not run." },
+  de: { done: "Fertig.", waiting: "Wartet.", failed: "Ging schief.", off: "Abgeschaltet.", missed: "Lief nicht." },
 };
 const CHROME = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36";
 const SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1";
@@ -183,6 +183,27 @@ describe("the click", () => {
     const it = worker({ windows: [stuck] });
     await it.click(note());
     expect(it.opened).toEqual(["/app#chat=c1"]);
+  });
+});
+
+describe("a planned task without a chat", () => {
+  it("says so in its own words, also while a page is open, and the click leads to Scheduled", async () => {
+    const window = page("https://consens.io/app", "visible");
+    const it = worker({ windows: [window], kept: { lang: "de" } });
+    await it.push({ kind: "failed", chat: "", task: "off" });
+    expect(it.shown).toMatchObject([{ title: "consens.io", body: "Abgeschaltet.", data: { scheduled: true } }]);
+    await it.click(it.shown[0]);
+    expect(window.postMessage).toHaveBeenCalledWith({ type: "consens-open-scheduled" });
+    const alone = worker();
+    await alone.push({ kind: "failed", chat: "", task: "missed" });
+    await alone.click(alone.shown[0]);
+    expect(alone.opened).toEqual(["/app/watches"]);
+  });
+
+  it("is never taken from the words of an answer", async () => {
+    const it = worker();
+    await it.push({ kind: "off", chat: "c1" });
+    expect(it.shown).toMatchObject([{ body: "Your answer is ready." }]);
   });
 });
 

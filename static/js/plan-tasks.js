@@ -21,6 +21,7 @@
   const PLUS = "M12 5v14M5 12h14";
   const CLOCK = "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17ZM12 7.5V12l3 2";
   const EYE = "M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6ZM12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z";
+  const OFF = "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM8.5 12h7";
   let serial = 0;
 
   function el(tag, className, text) {
@@ -81,6 +82,13 @@
       models: group.models, off: group.kind === "limited" ? "" : group.reason,
     }));
   }
+  // Who could check what a plan on a computer writes, and a wish of the user among them (plan-checker.js).
+  function readers(plan, id, chosen) {
+    const device = App.connect.devices().find(item => item.id === id);
+    return device && App.planChecker?.sources({ plan, device }, chosen) || [];
+  }
+  const readerName = one => one.id === "consens" ? "consens" : one.model?.label || one.name;
+
   const firstModel = target => target.models.find(({ model_id: id }) => {
     const device = App.connect.devices().find(item => item.id === target.device);
     return device?.providers[target.plan]?.models.find(model => `plan:${target.plan}:${model.id}` === id)?.first;
@@ -158,6 +166,7 @@
   const at = item => `/planned/${item.id}`;
   const runNow = item => tried(item, () => signed(item.device, "POST", `${at(item)}/run`, { request: newId() }));
   const resume = item => tried(item, () => signed(item.device, "PATCH", at(item), { enabled: true }));
+  const set = (item, values) => tried(item, () => signed(item.device, "PATCH", at(item), values));
   // Neither needs a signature: they only end something.
   const pause = item => tried(item, async () => {
     const { task } = await App.connect.ask(item.device, "PATCH", at(item), { enabled: false });
@@ -209,9 +218,13 @@
   // `item`: the task to change; it stays on its computer. `chat`: the card's
   // proposal, whose runs stay in that chat, so there is nothing to choose.
   function control({ item = null, proposal = null, onChange, row }) {
-    const state = { target: "", model: "", effort: "default", project: { ...OWN, name: "" }, last: null };
+    // `reader`: who checks the answers, as in the chat a task comes from, else nobody.
+    const reader = item ? item.check?.source || "" : proposal ? App.planChecker?.source() || "" : "";
+    const state = { target: "", model: "", effort: "default", project: { ...OWN, name: "" }, reader, picked: false, news: item?.only_news === true, last: null };
     const who = row("wc-row-who", "person", "Who does it");
     const folder = row("wc-row-folder", "folder", "Folder");
+    const check = row("wc-row-reader", "reader", "Reviewer");
+    const news = newsRow();
     let drawn = null;
     const fixed = item || proposal;
     const all = () => targets().filter(target => !fixed || target.device === fixed.device);
@@ -297,7 +310,48 @@
       box.append(list, ...(App.connect.handheld() ? [] : [more]), hint);
     }
 
-    const LEVELS = { who: { title: "Who does it", draw: whoLevel, back: who }, folder: { title: "Folder", draw: folderLevel, back: folder } };
+    function readerLevel(box) {
+      const { plan, device } = target() || {};
+      if (!plan) return;
+      const all = readers(plan, device, state.reader);
+      const list = group(t("Reviewer"));
+      const pick = id => () => { Object.assign(state, { reader: id, picked: true }); App.haptic?.("selection"); changed(); };
+      list.append(choice({ key: "off", mark: icon(OFF, "wc-choice-mark"), name: t("Off"), chosen: !state.reader, run: pick("") }));
+      for (const one of all) {
+        const mark = one.plan ? el("span", "wc-choice-mark") : icon(EYE, "wc-choice-mark");
+        const drawing = one.plan && App.createModelMark?.(one.family);
+        mark.setAttribute("aria-hidden", "true");
+        if (drawing) mark.append(drawing);
+        list.append(choice({ key: one.id, mark, name: readerName(one), raw: true, note: one.state === "gone" ? one.title : one.hint, chosen: state.reader === one.id,
+          disabled: ["away", "gone"].includes(one.state) && state.reader !== one.id, run: pick(one.id) }));
+      }
+      const now = all.find(one => one.id === state.reader);
+      const provider = now?.name;
+      const words = !now ? "" : now.id === "consens" ? t("consens reads the chat, not your files, once you open it.")
+        : now.id === "same" ? t("{provider} reads the chat once more and checks the answer.", { provider }) : t("{provider} reads the chat and checks the answer.", { provider });
+      const hint = given(el("p", "wc-level-hint", words ? `${words} ${t("The task also runs without the check.")}` : ""));
+      hint.setAttribute("role", "status");
+      box.append(list, hint);
+    }
+
+    // Part of how often it is heard of, so it stands under the times.
+    function newsRow() {
+      const box = el("div", "wc-switch-row");
+      const words = el("span", "wc-choice-words");
+      const name = el("span", "wc-choice-name", t("Only notify me about news"));
+      const note = el("span", "wc-choice-note", t("Every answer stays in the chat."));
+      const flip = button("wd-switch", "", () => { state.news = !state.news; flip.setAttribute("aria-checked", String(state.news)); });
+      name.id = `wcNews${serial += 1}`;
+      flip.setAttribute("role", "switch");
+      flip.setAttribute("aria-checked", String(state.news));
+      flip.setAttribute("aria-labelledby", name.id);
+      flip.append(el("span", "wd-switch-knob"));
+      words.append(name, note);
+      box.append(words, flip);
+      return box;
+    }
+
+    const LEVELS = { who: { title: "Who does it", draw: whoLevel, back: who }, folder: { title: "Folder", draw: folderLevel, back: folder }, reader: { title: "Reviewer", draw: readerLevel, back: check } };
 
     // The same choice stays under the finger when the computer answers meanwhile.
     function redraw() {
@@ -309,8 +363,14 @@
       if (key) [...drawn.box.querySelectorAll("[data-key], select")].find(node => key === (node.dataset.key || node.tagName))?.focus({ preventScroll: true });
     }
 
-    function sync() {
+    function sync({ once = false } = {}) {
       const now = target();
+      news.hidden = once;
+      news.lastChild.setAttribute("aria-checked", String(state.news));
+      check.button.hidden = !now;
+      const chosen = now && state.reader && readers(now.plan, now.device, state.reader).find(one => one.id === state.reader);
+      // The one it has stands there until another is chosen, whatever the account's model is by now.
+      check.value.textContent = !state.reader ? t("Off") : !state.picked && item?.check?.model || (chosen ? readerName(chosen) : t("Not right now"));
       who.button.hidden = Boolean(proposal) || (!item && !all().length);
       // Its computer stands in the words above.
       who.value.textContent = now ? model()?.label || now.label : "consens";
@@ -329,10 +389,10 @@
     }
 
     return {
-      rows: [who.button, folder.button], sync,
+      rows: { who: who.button, folder: folder.button, reader: check.button }, news, sync,
       on: () => Boolean(state.target),
       prefer: () => { const [first] = all().filter(({ off }) => !off); if (first && !fixed) choose(first); },
-      reset: () => { if (!fixed) Object.assign(state, { target: "", model: "", project: { ...OWN, name: "" } }); state.last = null; },
+      reset: () => { if (!fixed) Object.assign(state, { target: "", model: "", project: { ...OWN, name: "" }, reader: "", picked: false, news: false }); state.last = null; },
       destroy: () => stop?.(),
       level(kind) {
         const box = el("div", "wc-choice-level");
@@ -347,7 +407,8 @@
         const now = target();
         if (!now) throw Object.assign(new Error("gone"), { code: "device_offline" }); // i18n-ignore
         const { id, access } = state.project;
-        const body = { text, when: whenOf(schedule), model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}) };
+        const body = { text, when: whenOf(schedule), model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}),
+          only_news: state.news, ...(!item || state.picked || now.plan !== item.plan ? { check: state.reader && App.planChecker.wish(now.plan, now.device, state.reader) || null } : {}) };
         // Sent once more after a lost answer it is the same task, and a changed one is another.
         const same = JSON.stringify(body);
         if (state.last?.same !== same) state.last = { same, id: item?.id || proposal?.id || newId() };
@@ -399,7 +460,11 @@
     const words = item ? t(item.over ? "Done" : item.enabled ? "Planned" : "Paused") : t("New task");
     if (view.title.textContent !== words) view.title.textContent = words;
     view.text.textContent = item?.prompt || proposal.text;
-    view.where.textContent = t("Runs in this chat with your {plan} plan while {computer} is on.", vars);
+    const reader = !item && App.planChecker?.source();
+    const checks = reader && readers(plan, proposal.device, reader).find(one => one.id === reader && ["on", "limited"].includes(one.state));
+    view.where.textContent = [t("Runs in this chat with your {plan} plan while {computer} is on.", vars),
+      checks ? checks.plan ? t("{model} checks each answer with your {plan} plan.", { model: checks.model.label, plan: checks.name })
+        : t("consens checks an answer once you open the chat, with your daily allowance.") : ""].filter(Boolean).join(" ");
     view.where.hidden = Boolean(item?.over);
     const schedule = item ? App.planSchedules.rhythmText(item) : scheduleText(scheduleOf(proposal.when), proposal.zone);
     view.settings.textContent = schedule;
@@ -425,7 +490,8 @@
     Object.assign(view, { busy: true, message: "" });
     syncCard(view);
     try {
-      if (await save({ device, plan: MODEL.exec(model_id)[1], id, body: { text, when, model_id, reasoning_effort, project, chat } })) App.haptic?.("success");
+      if (await save({ device, plan: MODEL.exec(model_id)[1], id, body: { text, when, model_id, reasoning_effort, project, chat,
+        check: App.planChecker?.wish(MODEL.exec(model_id)[1], device) || null } })) App.haptic?.("success");
     } catch (error) {
       if (error?.name !== "AbortError") view.message = errorText(error, device);
     }
@@ -457,5 +523,5 @@
   }
   App.planSchedules.subscribe(() => shown.forEach(view => (view.card.isConnected ? syncCard(view) : shown.delete(view))));
 
-  App.planTasks = Object.freeze({ card, control, targets, offText, runText, scheduleOf, scheduleText, runNow, pause, resume, remove });
+  App.planTasks = Object.freeze({ card, control, targets, offText, runText, scheduleOf, scheduleText, runNow, pause, resume, remove, set });
 })();

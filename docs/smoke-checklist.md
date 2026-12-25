@@ -1440,6 +1440,12 @@ Server.
       zurück. Anhänge und ein Zitat bleiben eingeklappt sichtbar. Desktop und
       Startbildschirm klappen nie ein.
 
+- [ ] Aufgabe für das eigene Abo unter „Geplant“: Prüfer, „Nur bei Neuem melden“, E-Mail und
+      Telegram wählen, „Jetzt ausführen“. Mit dem Prüfer „consens“ beginnt die Prüfung beim Öffnen
+      des Chats. Den Zugriff am Computer sperren: Eine Mitteilung sagt, dass die Aufgabe aus ist.
+- [ ] Watch unter „Geplant“: „Jetzt ausführen“ läuft gleich und lässt den nächsten regulären
+      Lauf stehen; unter „Aufgabe“ lässt sich ihr Text ändern.
+
 ## Consensus Watch
 - [ ] Agent (seit 2026-11-03 läuft eine Watch den Agenten): „Sag mir Bescheid,
       wenn <etwas Kommendes> passiert“ beantwortet den aktuellen Stand und

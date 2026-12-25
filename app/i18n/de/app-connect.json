@@ -722,6 +722,16 @@
   "Not all tasks of {computer} could be read.": "Nicht alle Aufgaben von {computer} ließen sich lesen.",
   "Tasks on chatgpt.com": "Aufgaben auf chatgpt.com",
   "Tasks you made on chatgpt.com can only be seen there, under Scheduled.": "Aufgaben, die du auf chatgpt.com angelegt hast, siehst du nur dort unter „Geplant“.",
+  "The reviewer has 1 note.": "Der Prüfer hat 1 Anmerkung.",
+  "The reviewer has {count} notes.": "Der Prüfer hat {count} Anmerkungen.",
+  "The reviewer couldn’t check it.": "Der Prüfer konnte sie nicht prüfen.",
+  "consens reads the chat, not your files, once you open it.": "consens liest den Chat, nicht deine Dateien, sobald du ihn öffnest.",
+  "The task also runs without the check.": "Die Aufgabe läuft auch ohne die Prüfung.",
+  "Only notify me about news": "Nur bei Neuem melden",
+  "Every answer stays in the chat.": "Alle Antworten stehen im Chat.",
+  "Says that it ran, without the answer": "Sagt, dass sie lief, ohne die Antwort",
+  "{model} checks each answer with your {plan} plan.": "{model} prüft jede Antwort mit deinem {plan}-Abo.",
+  "consens checks an answer once you open the chat, with your daily allowance.": "consens prüft eine Antwort mit deinem Tageskontingent, sobald du den Chat öffnest.",
   "watch schedule|{days} at {time}": "{days} um {time}",
   "watch schedule|{days}, {often}": "{days}, {often}"
 }

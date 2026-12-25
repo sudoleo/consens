@@ -22,7 +22,7 @@ OPUS = "plan:claude:opus"
 def own(number, name, when, **more):
     return {"id": f"{number:032x}", "source": "consens", "name": name, "given": "", "about": "", "prompt": name, "rhythm": {"every": "other", "n": 1, "times": []}, "when": when, "enabled": True, "off": "",
             "next": at(hours=20), "last": None, "over": False, "folder": "", "project": {"id": "", "access": "own"}, "provider": "claude", "model_id": OPUS, "reasoning_effort": "default", "model": "Claude Opus 5.6",
-            "where": "computer", "url": "", "chat": CHAT["id"], "unread": False, "runs": [], **more}
+            "where": "computer", "url": "", "chat": CHAT["id"], "unread": False, "runs": [], "check": None, "only_news": False, "mail": True, "telegram": True, **more}
 
 
 def level(sheet, button):
@@ -35,8 +35,8 @@ def ran(state="done", text="", code="", **delta):
     return {"at": _iso(**delta), "due": _iso(**delta), "state": state, "code": code, "text": text, "chat": CHAT["id"], "turn": "1" * 32}
 
 
-ISSUES = own(1, "Schau die offenen Issues durch und fass zusammen, was neu ist und was drängt.", {"every": "weekdays", "time": "08:00"}, folder="website", project={"id": "0123456789ab", "access": "folder"}, runs=[
-    ran(text="Drei neue Issues. Dringend ist der Fehler beim Anmelden mit Safari.", hours=-4), ran(text="Nichts Neues seit gestern.", days=-1, hours=-4), ran("missed", code="asleep", days=-2, hours=-4), ran("failed", code="limit_reached", days=-3, hours=-4)])
+ISSUES = own(1, "Schau die offenen Issues durch und fass zusammen, was neu ist und was drängt.", {"every": "weekdays", "time": "08:00"}, folder="website", project={"id": "0123456789ab", "access": "folder"}, only_news=True, check={"source": "other", "provider": "chatgpt", "model": "GPT-6 Terra"}, runs=[
+    {**ran(text="Drei neue Issues. Dringend ist der Fehler beim Anmelden mit Safari.", hours=-4), "check": "other", "objections": 1}, {**ran(text="Dieselben Issues wie gestern.", days=-1, hours=-4), "quiet": True}, ran("missed", code="asleep", days=-2, hours=-4), ran("failed", code="limit_reached", days=-3, hours=-4)])
 TASKS = [
     {**ISSUES, "unread": True},
     own(2, "Lass freitags die Tests laufen und sag mir, was rot ist.", {"every": "weekly", "time": "16:00", "day": 5}, folder="website", runs=[ran("needs", hours=-1)]),
@@ -49,6 +49,9 @@ class Doer(Planner):
     def __init__(self, *devices, own=(), **more):
         super().__init__(*(devices or [{**device(), "schedules": 2, "access": 1}]), **{"tasks": [], "sources": [], "chats": [CHAT], **more})
         self.own, self.asked_for = [dict(item) for item in own], []
+
+    def state(self):
+        return {**super().state(), "reviewers": {"claude": ["openai", "gemini"], "chatgpt": ["anthropic", "gemini"]}}
 
     def reach(self, route):
         request = route.request
@@ -68,12 +71,14 @@ class Doer(Planner):
             if refused:
                 return _json(route, {"error": "x", **refused}, refused["status"])
         if path == "/planned":
-            known = own(0, body["text"].split("\n")[0], body["when"], id=body["id"], prompt=body["text"], project=body["project"], folder="website" if body["project"]["id"] else "", chat=body.get("chat", ""))
+            known = own(0, body["text"].split("\n")[0], body["when"], id=body["id"], prompt=body["text"], project=body["project"], only_news=body.get("only_news", False), check=body.get("check"), folder="website" if body["project"]["id"] else "", chat=body.get("chat", ""))
             self.own.append(known)
         elif path.endswith("/run"):
             known["runs"] = [{**ran("running"), "due": None}, *known["runs"]]
         else:
-            known.update({name: body[name] for name in ("when", "enabled", "project") if name in body}, off="", next=at(hours=20) if body.get("enabled") else None)
+            known.update({name: value for name, value in body.items() if name in ("when", "enabled", "project", "only_news", "mail", "telegram")})
+            if "enabled" in body:
+                known.update(off="", next=at(hours=20) if body["enabled"] else None)
             known["prompt"] = body.get("text", known["prompt"])
         return _json(route, {"task": known}, 201 if path == "/planned" else 200)
 
@@ -109,7 +114,14 @@ def test_they_stand_in_the_one_list_and_can_be_run_paused_and_deleted(browser, p
         expect(page.locator(".aw-row.is-new", has_text="Issues")).to_have_count(0)
         plan_rows(page).filter(has_text="Issues").locator(".aw-open").click()
         expect(panel).to_contain_text("Verpasst: MacBook Pro war aus oder im Ruhezustand.")
+        expect(panel).to_contain_text("Der Prüfer hat 1 Anmerkung.")
+        expect(panel.locator('[data-key="reader"]')).to_contain_text("GPT-6 Terra")
         shot(page, f"abo-aufgabe-{name}")
+        mail = panel.get_by_role("switch", name="E-Mail")
+        mail.click()
+        expect(mail).to_have_attribute("aria-checked", "false")
+        assert doer.asked_for[-1] == ("PATCH", f"/planned/{ISSUES['id']}", {"mail": False})
+        shot(page, f"abo-mitteilungen-{name}")
         # On a phone it slides in from the side first.
         assert panel.evaluate("""async one => {
             await Promise.all(one.getAnimations({ subtree: true }).map(each => each.finished.catch(() => {})));
@@ -141,6 +153,7 @@ def test_the_dialog_that_starts_a_watch_makes_one(browser, phase4_server, view):
         expect(sheet.locator(".wc-segment:visible")).to_have_count(7)
         sheet.locator('[data-interval="weekly"]').click()
         sheet.locator('[data-weekday="friday"]').click()
+        sheet.get_by_role("switch", name="Nur bei Neuem melden").click()
         shot(page, f"neu-wann-{name}")
         assert sheet.locator(".wc-segment:visible").evaluate_all("all => all.every(one => one.scrollWidth <= one.clientWidth)")
         level(sheet, ".wc-done")
@@ -148,12 +161,20 @@ def test_the_dialog_that_starts_a_watch_makes_one(browser, phase4_server, view):
         sheet.locator('.wc-choice[data-key^="folder:"]').first.click()
         shot(page, f"neu-ordner-{name}")
         level(sheet, ".wc-done")
+        # Nobody reads it over until the user wants that here.
+        expect(sheet.locator(".wc-row-reader")).to_contain_text("Aus")
+        level(sheet, ".wc-row-reader")
+        sheet.locator('.wc-choice[data-key="other"]').click()
+        expect(sheet.locator('.wc-choice[data-key="other"]')).to_contain_text("Dein ChatGPT-Abo")
+        shot(page, f"neu-pruefer-{name}")
+        level(sheet, ".wc-done")
         shot(page, f"neu-aufgabe-{name}")
         assert sheet.evaluate("one => one.scrollWidth <= one.clientWidth")
         sheet.locator(".wc-start").click()
         expect(plan_rows(page).filter(has_text="Lass die Tests laufen")).to_be_visible()
         [(method, path, body)] = doer.asked_for
-        assert (method, path, body["text"], body["when"], body["project"]["access"]) == ("POST", "/planned", "Lass die Tests laufen\nund sag mir, was rot ist.", {"every": "weekly", "time": "08:00", "day": 5}, "folder")
+        assert (method, path, body["text"], body["when"], body["project"]["access"], body["only_news"], body["check"]["source"]) == (
+            "POST", "/planned", "Lass die Tests laufen\nund sag mir, was rot ist.", {"every": "weekly", "time": "08:00", "day": 5}, "folder", True, "other")
     finally:
         context.close()
 
@@ -200,5 +221,23 @@ def test_a_program_that_only_reads_schedules_is_offered_nothing_of_it(browser, p
         expect(page.locator("dialog.watch-sheet[open] .wc-row-when")).to_be_visible()
         expect(page.locator("dialog.watch-sheet[open] .wc-row-who")).to_be_hidden()
         assert not any("/planned" in path for _, path in doer.calls)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [WIDE, PHONE, NARROW], ids=lambda view: f"{suffix(view)}-{view[0]}")
+def test_a_watch_can_do_what_a_task_of_a_plan_can(browser, phase4_server, view):
+    """Side by side in one list: run now, change the words, how often, pause, end."""
+    context, page = open_page(browser, phase4_server, Doer(own=TASKS), view)
+    try:
+        page.locator('.aw-row:not(.is-new, [data-watch-id^="plan:"]) .aw-open').first.click()
+        panel = page.locator("dialog.wd-detail[open]")
+        expect(panel.locator(".wd-detail-actions button")).to_have_text(["Chat öffnen", "Jetzt ausführen", "Pausieren", "Watch beenden"])
+        shot(page, f"watch-{suffix(view)}-{view[0]}")
+        assert panel.locator(".wd-detail-more button").evaluate_all("all => all.every(one => one.scrollWidth <= one.clientWidth)")
+        assert panel.evaluate("one => one.scrollWidth <= one.clientWidth")
+        panel.locator('[data-key="task"] .wd-pill').click()
+        expect(panel.locator("#wdTaskInput")).to_be_focused()
+        shot(page, f"watch-text-{suffix(view)}-{view[0]}")
     finally:
         context.close()
