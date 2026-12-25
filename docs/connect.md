@@ -474,6 +474,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
+- `GET`/`POST /planned`, `PATCH`/`DELETE /planned/{task}`, `POST /planned/{task}/run`: siehe
+  [Über das eigene Abo planen](#über-das-eigene-abo-planen)
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
 - `POST /agent/chats/{chat}/turns/{turn}/review`: [Gegenprüfung](#gegenprüfung)
 - `GET /files/{chat}` → `{files: [...]}`, Dateien wie bei
@@ -951,7 +953,8 @@ in der die Aufgabe entstand.
   [Unterschrift](#unterschrift), weil Aufträge und Ergebnisse so vertraulich sind wie der Verlauf.
   Vom Ordner geht nur der Name hinaus. Der Server reicht durch und speichert und protokolliert
   nichts davon.
-- **Fähigkeit.** `hello` trägt `schedules: 1`, `GET /agent/connect` reicht die Zahl weiter,
+- **Fähigkeit.** `hello` trägt `schedules` (1: liest sie, 2: führt auch
+  [eigene](#über-das-eigene-abo-planen) aus), `GET /agent/connect` reicht die Zahl weiter,
   solange der Rechner verbunden ist. Einem älteren Programm fehlt sie; die Seite bittet dann um
   das Update.
 - **Ist der Rechner aus,** zeigt die Seite den letzten Stand. Er liegt je Konto im Browser
@@ -960,6 +963,68 @@ in der die Aufgabe entstand.
   `running | done | needs | failed | stopped` oder leer. `due` steht nur an einem Lauf, der
   mehr als 15 Minuten nach seiner Zeit begann (der Rechner schlief). `text` ist der Satz, den
   die App selbst über den Lauf schrieb.
+
+## Über das eigene Abo planen
+
+Der Nutzer legt eine Aufgabe an, die sein Computer zu festen Zeiten mit seinem Claude- oder
+ChatGPT-Abo erledigt, auch in einem Projektordner. Das Programm bewahrt sie auf und beginnt jeden
+Lauf selbst (`connect/planned.mjs`, `planned.json` im Ordner des Kontos), nach der Uhr dieses
+Computers ([Weckzeiten](#das-programm-im-einzelnen)). consens reicht nur Anlegen, Ändern und
+Anzeigen durch, speichert keine Aufgabe und startet keinen Lauf.
+
+**Bei den Anbietern.** Ein Lauf ist das offizielle, unveränderte Programm des Anbieters auf dem
+Computer des Nutzers, mit dessen eigener Anmeldung, zu einer Zeit, die der Nutzer gewählt hat.
+Er zählt auf das Abo wie eine getippte Nachricht. Nach einem erreichten Limit wird nichts
+wiederholt und nichts über eine andere Kasse bezahlt. Nachgelesen am 25.12.2026:
+[Claude Code, Rechtliches](https://code.claude.com/docs/en/legal-and-compliance) (das
+unveränderte Claude Code mit dem eigenen Abo),
+[ohne Oberfläche](https://code.claude.com/docs/en/headless) und
+[geplante Aufgaben](https://code.claude.com/docs/en/desktop-scheduled-tasks) (Läufe nach
+Zeitplan auf dem eigenen Computer),
+[Codex im ChatGPT-Abo](https://help.openai.com/en/articles/11369540).
+
+**Schnittstelle.** `when` ist `{every: once|hourly|every_6_hours|daily|weekdays|weekly|monthly,
+time, day, at}` mit `time` `HH:MM`, `day` 1–7 (Montag zuerst) oder 1–31 und `at` als Zeitpunkt nur
+bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
+
+| Route | Wofür | Unterschrift |
+|---|---|---|
+| `GET /planned` | `{now, zone, most, tasks}` in der Form von `POST /schedules`, `source: "consens"` | nein |
+| `POST /planned` | anlegen: `{id, text, when, model_id, reasoning_effort, project, name?, chat?}`; dieselbe `id` legt nie zweimal an | ja |
+| `PATCH /planned/{task}` | ändern oder fortsetzen; genau `{enabled: false}` hält nur an | ja, außer zum Anhalten |
+| `POST /planned/{task}/run` | jetzt laufen lassen, `{request}` einmal je Klick | ja |
+| `DELETE /planned/{task}` | löschen, der Chat bleibt | nein |
+
+- **Rechte.** Jeder Klick, nach dem etwas laufen kann, braucht die
+  [Unterschrift](#unterschrift) eines erlaubten Browsers, auch ohne Ordner. Eine Aufgabe darf nie
+  mehr, als der Computer erlaubt. Fällt ein Recht weg (Zugriff, Ordner, Browser, Verbindung) oder
+  wird ihr Chat gelöscht, schaltet sie sich sofort ab und nennt den Grund (`off`). Erst ein neuer
+  unterschriebener Klick schaltet sie wieder ein.
+- **Rückfragen.** Was in einem Chat eine Frage wäre, ist hier auch eine: Der Lauf wartet
+  sichtbar (`needs`, Mitteilung) und nach 40 Minuten zählt sie als Nein.
+- **Chat.** Alle Läufe einer Aufgabe stehen in einem Chat. Er entsteht mit dem ersten Lauf oder
+  ist der, in dem die Aufgabe vorbereitet wurde. Ein anderer Ordner beginnt einen neuen. War auch
+  die Antwort davor ein Lauf derselben Aufgabe, beginnt die Sitzung beim Anbieter frisch, und nur
+  die letzten fünf Antworten gehen mit. So kostet eine tägliche Aufgabe nach Wochen nicht mehr
+  als am ersten Tag.
+- **Zu spät.** Fehlt nur kurz die Verbindung, die Anmeldung oder ein freier Chat, versucht es das
+  Programm alle 20 Sekunden wieder. Nach zwei Stunden gilt der Lauf als `missed` und wird nicht
+  nachgeholt. Schlief der Computer über mehrere Termine, läuft höchstens der letzte. Ein Lauf, der
+  begonnen hat, wird nie von selbst wiederholt.
+- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn}`, `state`
+  `running | needs | done | failed | stopped | missed`. Der Turn trägt
+  `agent_settings.planned = {task, due}`.
+- **Vorbereiten im Chat.** `prepare_schedule` (`connect/planned_tool.mjs`) legt nichts an: Es
+  schreibt `agent_schedule` in den Turn, die Seite zeichnet daraus eine Karte
+  (`static/js/plan-tasks.js`), und erst der Klick darauf legt die Aufgabe an, mit der Kennung des
+  Turns als `id`. Das Werkzeug sagt nein in einem geplanten Lauf und wenn die Seite mit der
+  Nachricht kein `schedules: true` schickt.
+- **Bei zwei Computern** gehört eine Aufgabe zu dem, auf dem sie angelegt wurde.
+- **Trennen und Konto löschen:** Mit der Verbindung endet das Recht, etwas zu beginnen. Nach einem
+  neuen Verbinden stehen die Aufgaben ausgeschaltet da.
+
+Tests: `tests/connect/planned.test.mjs`, `tests/connect/clock.test.mjs`,
+`tests/js/plan-tasks.test.mjs`.
 
 ## Mehrere Modelle zugleich
 
@@ -2957,7 +3022,8 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   verschicken kann, und bei älteren Servern. Ältere Programme sagen nichts: Dann gibt es für
   diese Chats keine Mitteilung, sonst ändert sich nichts.
 - Je Rückfrage einmal `waiting`, am Ende einmal `done` oder `failed`. Ein Stop des Nutzers ist
-  keine Nachricht, ein Ende innerhalb von 10 s auch nicht: Wer gefragt hat, ist noch da.
+  keine Nachricht, ein Ende innerhalb von 10 s auch nicht: Wer gefragt hat, ist noch da. Ein
+  geplanter Lauf meldet sich, so kurz er auch war.
 - Helfer und die Antworten mehrerer Modelle melden nichts Eigenes. Die Rückfrage eines Helfers
   zählt für den Chat, dem er hilft. Temporäre Chats melden nichts.
 - Ist die Leitung gerade weg, merkt sich das Programm die Meldung im Speicher und schickt sie
