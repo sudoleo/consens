@@ -2587,7 +2587,7 @@ zeichnet ihn wie dort, auch eine ältere.
   `CLAUDE_CODE_ENABLE_TASKS=0` wählt die eine Liste statt einzelner Aufgaben. Kennt eine Version
   es nicht, bleibt der Name ohne Wirkung und der Plan weg.
 - Text neben einem Plan, in dem alles erledigt ist, ist die Antwort. Vorher wird er zur Notiz.
-- In der Liste der Aufgaben und beim Weitermachen zählt der Plan nicht als Schritt.
+- In der Liste der Aufgaben und beim Weitermachen zählt der Plan nicht als Schritt, und er ändert keine Datei (`NAMED_WORK`).
 
 ## Laufende Projekte
 

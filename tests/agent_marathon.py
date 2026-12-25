@@ -2,7 +2,8 @@
 the workspace for up to hundreds of steps, as it does on "build me an app":
 commands with little and very much output, files, several calls at once,
 wrong arguments, background processes, a plan, breaking streams, busy
-providers, messages of the user in between, a summary once its context fills.
+providers, helpers, a reviewer's halts, messages of the user in between, a
+summary once its context fills.
 
 A seed gives the same run. ``Marathon.report`` measures it: time per step,
 memory, what the database is asked, the size of the turn, how much of each
@@ -34,6 +35,10 @@ DONE = "The app is built: the tests pass, the page shows the table. " * 12
 SUMMARY = "Goal: the app of the user's message. Decided: SQLite, no framework. Open: the export. " * 8
 
 
+HALT = {"reviewer": "GPT-6 Luna", "provider": "openai", "kind": "harm", "reason": "It may delete the user's files.",
+        "entry": 1, "step": "", "step_name": "", "step_kind": "", "step_source": ""}
+
+
 class Busy(RuntimeError):
     """The provider's 503, as the client raises it."""
     status_code = 503
@@ -45,6 +50,7 @@ class Marathon:
         self.store, self.vm, self.dies_at = store, fake_vm, dies_at
         self.requests, self.times, self.commands, self.notes, self.kinds = [], [], [], [], {}
         self.broken, self.plan, self.left = 0, [], None
+        self.helped = self.halted = 0
         self.summaries = self.summarized_at = 0
         monkeypatch.setattr(agent_delegation, "PASSING_RETRY_SECONDS", 0)
         monkeypatch.setattr(agent_delegation, "RATE_LIMIT_RETRY_SECONDS", 0)
@@ -70,6 +76,12 @@ class Marathon:
             self.summarized_at = len(self.times)
             completion.text, completion.finish_reason = SUMMARY, "stop"
             yield {"type": "delta", "text": SUMMARY}
+            return
+        if completion.step_id.startswith("agent:"):
+            # A helper: it reports at once, beside the agent.
+            self.helped += 1
+            completion.text, completion.finish_reason = "Checked: it holds. " * 20, "stop"
+            yield {"type": "delta", "text": completion.text}
             return
         self.requests.append((len(self.requests), text, [tool["function"]["name"] for tool in kwargs.get("tools") or []
                                                          if tool.get("type") == "function"]))
@@ -100,12 +112,14 @@ class Marathon:
             note = {"id": f"n{turn}", "text": f"Also keep detail {turn} in mind."}
             self.notes.append(note)
             self.loop.receive({"user_notes": self.notes[-10:]})
+        if self.luck.random() < .03 and self.loop.request_hold(HALT):
+            self.halted += 1
         completion.tool_calls = [self.call(f"c{turn}_{n}", turn) for n in range(self.luck.choice([1, 1, 1, 2, 3, 4]))]
         completion.finish_reason = "tool_calls"
 
     def call(self, key, turn):
         luck = self.luck
-        kind = luck.choice(["run"] * 6 + ["read"] * 4 + ["write"] * 3 + ["edit"] * 2 + ["plan", "process", "wrong", "unknown"])
+        kind = luck.choice(["run"] * 6 + ["read"] * 4 + ["write"] * 3 + ["edit"] * 2 + ["plan", "process", "wrong", "unknown", "delegate"])
         self.kinds[kind] = self.kinds.get(kind, 0) + 1
         path = f"src/part{luck.randint(1, 12)}.py"
         if kind == "run":
@@ -127,6 +141,8 @@ class Marathon:
             return _call(key, "update_plan", {"items": self.plan})
         if kind == "process":
             return _call(key, "vm_process_output", {})
+        if kind == "delegate":
+            return _call(key, "delegate", {"task": f"Check part {turn} of the app."})
         if kind == "wrong":
             return {"id": key, "type": "function", "function": {"name": "vm_exec", "arguments": '{"command": '}}
         return _call(key, "vm_teleport", {"to": f"production {turn}"})
@@ -134,7 +150,7 @@ class Marathon:
     # --- the run -----------------------------------------------------------------
 
     def run(self, **kwargs):
-        self.loop = vm_loop(self.store, self, **kwargs)
+        self.loop = vm_loop(self.store, self, delegates=True, **kwargs)
         self.vm.clock.now = time.monotonic()
         if self.dies_at:
             self.loop.work_log._flush_seconds = 0
@@ -144,6 +160,10 @@ class Marathon:
         events = 0
         for event in self.loop.run():
             events += bool(event)
+            hold = event.get("hold") if isinstance(event, dict) and event.get("type") == "hold" else None
+            if hold:
+                # The user reads the reviewer's objection and lets the work go on.
+                self.loop.receive({"hold_decision": {"id": hold["id"], "action": "continue"}})
         self.elapsed = time.perf_counter() - started
         self.asked = {"writes": len(self.store.db.write_log) - before[0], "reads": len(self.store.db.read_log) - before[1],
                       "events": events}
@@ -182,7 +202,7 @@ class Marathon:
                 "receipt_kb": round(max(json_bytes(data) for path, data in self.store.db.documents.items()
                                         if path[-2] == "llm_calls") / 1000),
                 "context_kb": round(max(sum(map(len, text)) for _, text, _ in self.requests) / 1000),
-                "summaries": self.summaries, "prefix_breaks": sum(not row["whole"] for row in rows),
+                "helpers": self.helped, "halts": self.halted, "summaries": self.summaries, "prefix_breaks": sum(not row["whole"] for row in rows),
                 "cacheable": round(sum(row["kept"] for row in rows) / max(1, sum(row["size"] for row in rows)), 3)}
 
 
