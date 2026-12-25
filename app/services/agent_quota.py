@@ -37,6 +37,11 @@ from app.services import agent_budget_config
 from app.services.agent_run_memory import agent_run_memory
 
 
+# AgentTokenBudgetExceeded.code: the turn met the account's daily limit,
+# nothing broke.
+ALLOWANCE_CODES = frozenset({"agent_tokens_exhausted", "agent_token_reservation"})
+
+
 class AgentTokenBudgetExceeded(AnalysisBudgetExceeded):
     """``remaining``, ``required`` and ``reserved`` in micro-euros. The codes
     keep their names from the token account (browser and API contract)."""

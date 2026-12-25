@@ -417,8 +417,9 @@ struct StatusSign: View {
                     .foregroundStyle(Tone.good.style(mode))
             }
         }
-        // The sign's own left edge on the line of the chart above it.
-        .frame(width: size * 1.25, alignment: .leading)
+        // The sign's own left edge on the line of the chart above it; tick
+        // and clock are wider than a dot and take the room they need.
+        .frame(minWidth: size * 1.25, alignment: .leading)
         .accessibilityHidden(true)
     }
 }
@@ -583,7 +584,7 @@ struct FigureColumns: View {
             VStack(alignment: .leading, spacing: Space.tight) {
                 SectionHeading(text: Text("Accounts and watches"))
                 FigureRow(label: Text("All accounts"), value: count(people.total), compact: true)
-                FigureRow(label: Text("Paying"), value: count(people.paid), compact: true)
+                FigureRow(label: Text("On Plus or Pro"), value: count(people.paid), compact: true)
                 FigureRow(label: Text("New in 7 days"), value: count(people.signups7d), compact: true)
                 FigureRow(label: Text("Active watches"), value: count(snapshot.activeWatches), compact: true)
             }
@@ -715,6 +716,8 @@ struct AttentionList: View {
                 } else {
                     Text("\(count) background tasks need a look.")
                 }
+            case .answersFailed:
+                if one { Text("1 answer failed.") } else { Text("\(count) answers failed.") }
             case .watchesFailing:
                 if one {
                     Text("The last look of 1 Watch failed.")

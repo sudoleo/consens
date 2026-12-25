@@ -40,7 +40,9 @@ own instructions (user_settings.py), never their words.
 ``hours.{HH}`` (the UTC hour the turn ended, in the same day's document and
 the same merge) holds what the owner's iPhone widget draws
 (ops_snapshot.py): ``chats`` (completed turns a person started), ``watches``
-(completed runs of a Watch) and ``failed`` (failed turns of either); a
+(completed runs of a Watch), ``failed`` (turns of either that broke; those of
+a Watch also in ``watch_failed``) and ``limited`` (turns of either that the
+account's empty daily allowance ended: the limit at work, not a fault); a
 cancelled or deleted turn is in none of them.
 """
 from __future__ import annotations
@@ -53,6 +55,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 
 from app.core.observability import safe_exception
+from app.services.agent_quota import ALLOWANCE_CODES
 
 COLLECTION = "ops_metrics"
 # Upper bounds in seconds (Z1: marks p90 <= 20 s, max <= 60 s; Z5: gate p90
@@ -209,25 +212,35 @@ def workspace_counters(turn, captured, counters):
     for code in run.get("outages") or []:
         _add(counters, "ws_failures", label(code))
     if status in {"failed", "cancelled"}:
-        failure = turn.get("agent_failure") if isinstance(turn.get("agent_failure"), dict) else {}
-        _add(counters, "ws_failures", label(f"turn_{failure.get('code') or turn.get('error_code')}"))
+        _add(counters, "ws_failures", label(f"turn_{_failure_code(turn)}"))
     return counters
 
 
-def hour_counters(status, captured, counters):
+def _failure_code(turn):
+    failure = turn.get("agent_failure") if isinstance(turn.get("agent_failure"), dict) else {}
+    return failure.get("code") or turn.get("error_code")
+
+
+def hour_counters(turn, captured, counters):
     """The turn in its hour (``hours.{HH}``): a completed one as ``chats`` or
-    ``watches`` by its origin, a failed one as ``failed``; added to
-    ``counters``. Without an end time or with another status, nothing."""
+    ``watches`` by its origin, one the daily allowance ended as ``limited``,
+    any other failed one as ``failed`` (a Watch's also as ``watch_failed``);
+    added to ``counters``. Without an end time or with another status,
+    nothing."""
     ended = _time(captured.get("ended_at"))
+    status, watch = _status(turn), captured.get("origin") == "watch"
     if ended is None:
         return counters
-    if status == "failed":
-        kind = "failed"
-    elif status == "completed":
-        kind = "watches" if captured.get("origin") == "watch" else "chats"
-    else:
+    if status == "completed":
+        kinds = ("watches" if watch else "chats",)
+    elif status != "failed":
         return counters
-    _add(counters, "hours", f"{ended.astimezone(timezone.utc).hour:02d}", kind)
+    elif _failure_code(turn) in ALLOWANCE_CODES:
+        kinds = ("limited",)
+    else:
+        kinds = ("failed", "watch_failed") if watch else ("failed",)
+    for kind in kinds:
+        _add(counters, "hours", f"{ended.astimezone(timezone.utc).hour:02d}", kind)
     return counters
 
 
@@ -270,7 +283,7 @@ def turn_counters(turn, captured):
     workspace_counters(turn, captured, counters)
     status = _status(turn)
     _add(counters, "turns", label(status))
-    hour_counters(status, captured, counters)
+    hour_counters(turn, captured, counters)
     if captured.get("workspace"):
         _add(counters, "workspace", label(captured["workspace"]))
     review = turn.get("agent_review") or {}
@@ -340,8 +353,7 @@ def turn_counters(turn, captured):
         if isinstance(issue, dict) and issue.get("code"):
             _add(counters, "failures", "review", label(issue["code"]))
     if status in {"failed", "cancelled"}:
-        failure = turn.get("agent_failure") if isinstance(turn.get("agent_failure"), dict) else {}
-        _add(counters, "failures", "turn", label(failure.get("code") or turn.get("error_code")))
+        _add(counters, "failures", "turn", label(_failure_code(turn)))
     saved_holds = turn.get("agent_holds")
     holds = saved_holds if isinstance(saved_holds, list) else captured.get("holds") or []
     for hold in holds:
@@ -383,15 +395,26 @@ def day_documents(db, days=14, today=None):
 def recent_days(db, days=14, today=None):
     """The turns of the last ``days`` UTC days by status, oldest first, as
     ``[{"day": "YYYY-MM-DD", "turns": {status: n}}]``: one read per day, for
-    the admin's overview. A day without a document counts no turn."""
+    the admin's overview. A day without a document counts no turn. Turns the
+    daily allowance ended are ``limited`` here, as in the widget's hours; the
+    document counts them under ``turns.failed``, with their code in
+    ``failures.turn``."""
     today = today or datetime.now(timezone.utc).date()
     found = day_documents(db, days, today)
     dates = [(today - timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
 
-    def turns(day):
-        counts = (found.get(day) or {}).get("turns") or {}
-        return {str(key): int(value) for key, value in counts.items()
+    def numbers(counts):
+        return {str(key): int(value) for key, value in (counts if isinstance(counts, dict) else {}).items()
                 if isinstance(value, (int, float)) and not isinstance(value, bool)}
+
+    def turns(day):
+        data = found.get(day) or {}
+        counts, codes = numbers(data.get("turns")), numbers((data.get("failures") or {}).get("turn"))
+        limited = min(counts.get("failed", 0), sum(codes.get(code, 0) for code in ALLOWANCE_CODES))
+        if limited > 0:
+            counts["failed"] -= limited
+            counts["limited"] = limited
+        return {status: count for status, count in counts.items() if count or status != "failed"}
     return [{"day": day, "turns": turns(day)} for day in dates]
 
 

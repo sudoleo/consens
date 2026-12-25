@@ -35,14 +35,18 @@ public struct OpsSnapshot: Equatable, Sendable {
         public let chats: Int
         /// Completed watch runs.
         public let watches: Int
-        /// Turns that failed.
+        /// Turns that broke.
         public let failed: Int
+        /// Turns that met their account's empty daily allowance: the limit
+        /// at work, nothing broken.
+        public let limited: Int
 
-        public init(start: Date, chats: Int, watches: Int, failed: Int) {
+        public init(start: Date, chats: Int, watches: Int, failed: Int, limited: Int = 0) {
             self.start = start
             self.chats = chats
             self.watches = watches
             self.failed = failed
+            self.limited = limited
         }
     }
 
@@ -107,6 +111,7 @@ public struct OpsSnapshot: Equatable, Sendable {
     /// those stay in the admin page.
     public enum AttentionKind: String, CaseIterable, Sendable {
         case tasksUnhealthy = "tasks_unhealthy"
+        case answersFailed = "answers_failed"
         case watchesFailing = "watches_failing"
         case watchesOverdue = "watches_overdue"
         case reportedPages = "reported_pages"
@@ -174,7 +179,7 @@ public struct OpsSnapshot: Equatable, Sendable {
         let before = previous24h.map { [$0.chats, $0.watches, $0.failed] } ?? []
         let counts =
             [running, activeWatches, people.total, people.active24h, people.signups24h, people.signups7d, people.paid]
-            + hours.flatMap { [$0.chats, $0.watches, $0.failed] } + before + attention.map(\.count)
+            + hours.flatMap { [$0.chats, $0.watches, $0.failed, $0.limited] } + before + attention.map(\.count)
             + [spend?.microEuros ?? 0] + weeks.flatMap { [$0.impressions, $0.clicks] }
         guard hours.count == Self.hourCount, counts.allSatisfy({ $0 >= 0 }),
             weeks.allSatisfy({ ($0.position ?? 1) >= 1 }), Self.steps(hours.map(\.start))
@@ -226,6 +231,8 @@ public struct OpsSnapshot: Equatable, Sendable {
             let chats: Int
             let watches: Int
             let failed: Int
+            /// Missing from a server that still counts these as failed.
+            let limited: Int?
         }
 
         struct WireTotals: Decodable {
@@ -325,7 +332,10 @@ public struct OpsSnapshot: Equatable, Sendable {
             var hours: [Hour] = []
             for hour in answers.hours {
                 guard let start = Instant.parse(hour.start) else { throw .malformed }
-                hours.append(Hour(start: start, chats: hour.chats, watches: hour.watches, failed: hour.failed))
+                hours.append(
+                    Hour(
+                        start: start, chats: hour.chats, watches: hour.watches, failed: hour.failed,
+                        limited: hour.limited ?? 0))
             }
             guard attention.allSatisfy({ $0.count >= 0 }) else { throw .malformed }
             return try OpsSnapshot(
@@ -367,6 +377,7 @@ extension OpsSnapshot {
     public var answers24h: Int { hours.reduce(0) { $0 + $1.chats } }
     public var watchRuns24h: Int { hours.reduce(0) { $0 + $1.watches } }
     public var failed24h: Int { hours.reduce(0) { $0 + $1.failed } }
+    public var limited24h: Int { hours.reduce(0) { $0 + $1.limited } }
 
     /// The hero against the 24 hours before; nil without a count of those
     /// or with too little in it.
@@ -390,5 +401,7 @@ extension OpsSnapshot {
 
     /// Nothing happened and nothing runs: the widget shows a calm state
     /// instead of a row of zeros.
-    public var isIdle: Bool { answers24h == 0 && watchRuns24h == 0 && failed24h == 0 && running == 0 }
+    public var isIdle: Bool {
+        answers24h == 0 && watchRuns24h == 0 && failed24h == 0 && limited24h == 0 && running == 0
+    }
 }

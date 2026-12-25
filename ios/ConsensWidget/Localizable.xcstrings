@@ -61,6 +61,16 @@
         }
       }
     },
+    "%lld answers failed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Antworten sind fehlgeschlagen."
+          }
+        }
+      }
+    },
     "%lld background tasks need a look." : {
       "localizations" : {
         "de" : {
@@ -117,6 +127,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 Watch ist überfällig."
+          }
+        }
+      }
+    },
+    "1 answer failed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Antwort ist fehlgeschlagen."
           }
         }
       }
@@ -401,6 +421,26 @@
         }
       }
     },
+    "Daily limit hit %lld times" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld× Tageslimit erreicht"
+          }
+        }
+      }
+    },
+    "Daily limit hit once" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1× Tageslimit erreicht"
+          }
+        }
+      }
+    },
     "Impressions" : {
       "localizations" : {
         "de" : {
@@ -491,6 +531,16 @@
         }
       }
     },
+    "On Plus or Pro" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus oder Pro"
+          }
+        }
+      }
+    },
     "Open Admin %@" : {
       "localizations" : {
         "de" : {
@@ -537,16 +587,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Übersicht"
-          }
-        }
-      }
-    },
-    "Paying" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zahlend"
           }
         }
       }

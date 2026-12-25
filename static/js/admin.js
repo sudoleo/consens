@@ -2341,6 +2341,7 @@ function attentionItem(text, page, tone = 'alert') {
 // how loud it is. A kind this page does not know is left out, as the widget does.
 const ATTENTION_KINDS = {
     tasks_unhealthy: [n => n === 1 ? '1 background task needs a look' : `${n} background tasks need a look`, '', 'alert'],
+    answers_failed: [n => n === 1 ? '1 answer failed in the last 24 hours' : `${n} answers failed in the last 24 hours`, '', 'alert'],
     watches_failing: [n => n === 1 ? 'The last look of 1 Watch failed' : `The last look of ${n} Watches failed`, 'watches', 'alert'],
     watches_overdue: [n => n === 1 ? '1 Watch is overdue' : `${n} Watches are overdue`, 'watches', 'warn'],
     reported_pages: [n => n === 1 ? '1 reported page waits for review' : `${n} reported pages wait for review`, 'pages', 'alert'],
@@ -2369,8 +2370,11 @@ function renderAgentDays() {
         bars.appendChild(bar);
     });
     const fortnight = agentDays.reduce((sum, day) => sum + total(day), 0);
-    const failed = agentDays.reduce((sum, day) => sum + (Number(day.turns?.failed) || 0), 0);
-    note.textContent = `${fortnight} in 14 days` + (failed ? ` · ${failed} failed` : '');
+    const count = status => agentDays.reduce((sum, day) => sum + (Number(day.turns?.[status]) || 0), 0);
+    const failed = count('failed');
+    const limited = count('limited');
+    note.textContent = `${fortnight} in 14 days` + (failed ? ` · ${failed} failed` : '')
+        + (limited ? ` · ${limited} at the daily limit` : '');
 }
 
 function renderOverview() {
