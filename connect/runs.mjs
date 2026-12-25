@@ -216,8 +216,8 @@ export class Runs {
     return this.running.has(key) || full ? "busy" : null;
   }
 
-  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. `later`: nobody is there who waits for it (later.mjs). */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", later = false }) {
+  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. `later`: what it takes to go on after a limit, and how often it did already (later.mjs). */
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", later = null }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
@@ -1251,6 +1251,11 @@ export class Runs {
     let failure = result.k === "done" ? null : result;
     if (run.missing) this.kept.after(run.chat, turn);
     let saved = this.close(chat, turn, failure);
+    const next = this.later?.ahead(run, turn);
+    if (next?.lapsed) {
+      turn.agent_failure.lapsed = next.lapsed;
+      saved = this.ended(chat, turn);
+    }
     if (!failure) this.after?.concluding(run, turn);
     const error = this.store.keep(saved, turn);
     if (error) {
@@ -1259,9 +1264,18 @@ export class Runs {
       delete turn.agent_review;
       saved = this.close(chat, turn, failure);
       this.store.keep(saved, turn);
+    } else if (next?.at) {
+      try {
+        this.later.keep(run.chat, next);
+        run.resumes = next.at;
+      } catch (problem) {
+        this.log("later_failed", { chat: run.chat, error: problem.code || problem.name });
+      }
     }
-    const failed = turn.status === "failed";
-    run.live.record(failed ? "error" : "final", (failed ? errorFrame : finalFrame)(saved, turn));
+    // Said in the frame alone: whether it still goes on is up to the order, not to the turn.
+    const told = run.resumes ? { ...turn, agent_failure: { ...turn.agent_failure, later: new Date(run.resumes).toISOString() } } : turn;
+    if (turn.status === "failed") run.live.record("error", errorFrame(saved, told));
+    else run.live.record("final", finalFrame(saved, turn));
   }
 
   /** Marks the turn as over and returns the chat as it is afterwards. */
@@ -1287,6 +1301,7 @@ export class Runs {
         agent_failure: { code, error: FAILURES[code], ...(resetsAt ? { resets_at: resetsAt } : {}) },
       });
       if (resumable(turn)) turn.agent_failure.resumable = true;
+      if (turn.agent_settings.planned) turn.agent_failure.planned = true;
     } else Object.assign(turn, { status: "completed", completed_at: now, agent_finish_reason: "stop" });
     return this.ended(chat, turn);
   }
@@ -1296,7 +1311,7 @@ export class Runs {
     const failure = turn.status === "failed" ? { code: turn.error_code } : null;
     // A Stop is no news to the person who pressed it, and a helper's end is told by the answer it helps.
     const unseen = failure?.code === "cancelled" || chat.parent ? null
-      : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}), ...(turn.agent_failure.lapsed ? { lapsed: turn.agent_failure.lapsed } : {}) } : {}) };
+      : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}), ...(turn.agent_failure.lapsed ? { lapsed: turn.agent_failure.lapsed } : {}), ...(turn.agent_failure.planned ? { planned: true } : {}) } : {}) };
     return { ...chat, updated_at: turn.updated_at, archived_at: null, running: 0, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
   }
 

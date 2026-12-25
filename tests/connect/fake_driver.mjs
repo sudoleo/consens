@@ -148,7 +148,7 @@ export class FakeSession {
     if (refill && !hands) {
       const resets_at = Math.ceil(Date.now() / 1000) + Number(refill);
       emit({ k: "text", text: "Half of it." });
-      emit({ k: "limits", windows: [{ window: "five_hour", used: 1, resets_at }] });
+      emit({ k: "limits", windows: [{ window: refill > 86400 ? "seven_day" : "five_hour", used: 1, resets_at }] });
       return failed("limit_reached", { resets_at });
     }
     let answer = "";

@@ -117,7 +117,7 @@ export class App {
       home: this.access.home, log, claude: () => (["ready", "limited"].includes(this.providers.states.claude?.state) && drivers.claude?.program?.command) || "",
     });
     this.later = this.runs.later = this.runs.tasks.later = new Later({
-      clock: this.clock, runs: this.runs, providers: this.providers, access: this.access, log, linked: () => !this.downSince, go: (chat, body, right) => this.api.asLater(chat, body, right), ...later,
+      file: path.join(device.dir, "later.json"), clock: this.clock, runs: this.runs, providers: this.providers, access: this.access, log, linked: () => !this.downSince, go: (chat, body, right) => this.api.asLater(chat, body, right), ...later,
     });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
