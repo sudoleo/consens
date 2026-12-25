@@ -222,7 +222,7 @@
   }
 
   function comeBack() {
-    if (document.visibilityState === "hidden" || !state.devices.length) return;
+    if (document.visibilityState === "hidden" || !(state.devices.length || state.status === "failed")) return;
     load({ force: entry(App.agentChat?.pick?.())?.reason === "offline" });
   }
 
@@ -1257,7 +1257,8 @@
   if (App.planAccess) setTimeout(() => setAccess(App.planAccess.uid, App.planAccess.plans), 0);
   document.addEventListener("visibilitychange", comeBack);
   window.addEventListener("focus", comeBack);
-  window.addEventListener("online", comeBack);
+  // A look that began without network fails after this event.
+  window.addEventListener("online", () => { if (loading) loading.then(ok => { if (!ok) comeBack(); }); else comeBack(); });
 
   // A phone or a tablet, where the program cannot be installed.
   const agent = navigator.userAgent || "";

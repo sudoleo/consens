@@ -104,15 +104,21 @@ def test_it_outlives_a_reload_and_goes_out_from_one_of_two_tabs(page, own):
     context.route(API, lambda route: route.abort())
     ask(page, "Two")
     expect(page.locator(ROW)).to_contain_text(WAITS, timeout=8000)
+    [[key, _]] = page.evaluate(STORED)
     page.reload(wait_until="domcontentloaded")
     other = context.new_page()
     other.goto(page.url, wait_until="domcontentloaded")
     for tab in (page, other):
-        tab.wait_for_function("id => Boolean(window.App?.connectOutbox?.waiting(id))", arg=chat, timeout=20000)
+        tab.wait_for_function("id => Boolean(window.App?.connectOutbox?.waiting(id))", arg=key, timeout=20000)
     context.unroute(API)
     for tab in (page, other):
         tab.evaluate("() => window.dispatchEvent(new Event('online'))")
-    page.wait_for_function(f"() => ({STORED})().then(all => !all.length)", timeout=40000)
+    # Of the store, not of what a tab last drew. Soon after the network is back, not with the next look by the clock.
+    for _ in range(50):
+        if not page.evaluate(STORED):
+            break
+        page.wait_for_timeout(200)
+    assert page.evaluate(STORED) == []
     for tab in (page, other):
         tab.evaluate("id => window.openBookmark(id)", chat)
         expect(tab.locator("#threadAsk")).to_contain_text("Two", timeout=20000)

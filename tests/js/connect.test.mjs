@@ -572,3 +572,35 @@ describe('what the provider did beside the answer', () => {
     expect(ways(card('cut_short', { resumable: true }))).toEqual(['continue', 'choose-model']);
   });
 });
+
+describe('a page that was loaded without network', () => {
+  const list = ({ calls }) => calls.filter(({ url }) => url === '/agent/connect').length;
+  // Its first look at the computers fails; `held` keeps that one under way.
+  async function without({ held = false } = {}) {
+    let down = false, fail = () => {};
+    const it = await boot([computer()], { answer: () => {
+      if (!down) return null;
+      return held ? new Promise((_, reject) => { fail = () => reject(new TypeError('Failed to fetch')); }) : Promise.reject(new TypeError('Failed to fetch'));
+    } });
+    down = true;
+    it.w.auth.currentUser.uid = 'u2';
+    it.connect.setAccess('u2', { claude: true });
+    if (held) await vi.waitFor(() => expect(list(it)).toBe(1));
+    else await vi.waitFor(() => expect(it.connect.status()).toBe('failed'));
+    return { ...it, back() { down = false; it.w.dispatchEvent(new it.w.Event('online')); }, fail: () => fail() };
+  }
+
+  it('looks for the computers as soon as the network is back', async () => {
+    const { connect, back } = await without();
+    back();
+    await vi.waitFor(() => expect(connect.status()).toBe('ready'));
+    expect(connect.devices()).toHaveLength(1);
+  });
+
+  it('looks again where the look under way was still without network', async () => {
+    const { connect, back, fail } = await without({ held: true });
+    back();
+    fail();
+    await vi.waitFor(() => expect(connect.status()).toBe('ready'));
+  });
+});
