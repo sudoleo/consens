@@ -877,7 +877,7 @@
       "name": "project-files",
       "note": "What an AI changed in the user's projects: taking back what an answer changed (changed-files.js has the buttons), the files that are only in a copy, and a chat's own copy (connect-several.js and connect-panel.js ask for them).",
       "provides": {
-        "connectUndo": { "waits": ["step"] },
+        "connectUndo": { "waits": ["step", "lines"] },
         "projectChanges": { "waits": ["draw", "follow"], "until": { "clear": null } },
         "connectCopy": { "waits": ["follow", "drop"] }
       },

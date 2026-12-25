@@ -493,6 +493,22 @@ describe('what an answer changed', () => {
     expect(await there('a/bericht.pdf', 'b/bericht.pdf')).toEqual([false, false]);
   });
 
+  it('stands the same way under an answer from the workspace', async () => {
+    const { App } = await boot();
+    let view = 'nothing';
+    App.changedFiles = { draw: (_, next) => { view = next; } };
+    App.connectUndo = { step: vi.fn(async () => null), lines: vi.fn(async () => { throw Object.assign(new Error(), { code: 'changes_gone' }); }) };
+    const turn = { id: 't'.repeat(32), status: 'pending', agent_activity: [handed('/home/agent/chats/a/bericht.pdf')], changes: { files: [file('bericht.pdf', { undo: true }), file('a.js', { undo: true })], more: 0 } };
+    App.connectAccess.changes({}, turn);
+    expect(view).toBe(null);
+    App.connectAccess.changes({}, { ...turn, status: 'failed' });
+    expect(view.files.map(view.there)).toEqual([true, false]);
+    expect(await view.lines(1)).toBe(null);
+    await view.undo({ back: true, paths: null });
+    expect(App.connectUndo.step).toHaveBeenCalledOnce();
+    expect(view.trouble(new Error())).toBe('That didn’t work. Try again.');
+  });
+
   it('is a name without a view once the computer has none, and trouble stays trouble', async () => {
     const { view } = await drawn({ files: [file('a'), file('b'), file('c')], answer: path => (path.endsWith('/changes/0') ? [200, { lines: [['+', 'x']] }]
       : path.endsWith('/changes/1') ? [404, { code: 'changes_gone' }] : path.endsWith('/changes/2') ? [503, { code: 'device_offline' }] : null) });

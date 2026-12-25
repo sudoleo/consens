@@ -613,6 +613,10 @@ def turn_detail(turn_id: object, data: object, model_answers: dict[str, dict]) -
             result["agent_wait_seconds"] = round(waited, 1)
         if source.get("made_images"):
             result["made_images"] = source["made_images"]
+        # The files it changed in the workspace (agent_changes.py), under the
+        # name an answer of the user's own plan has for them.
+        if isinstance(source.get("agent_changes"), dict):
+            result["changes"] = source["agent_changes"]
     if "consensus" in source:
         if source.get("execution_mode") != "agent":
             result["consensus"] = _bounded_text(
@@ -1703,6 +1707,7 @@ class ChatStore:
         })
 
     def _delete_chat_tree(self, chat_ref) -> None:
+        from app.services.agent_changes import delete_for_chat
         from app.services.agent_work_log import delete_turn_log
         # Deepest level first: an interrupted run can simply be repeated and
         # never leaves a level that is no longer reachable from its parent.
@@ -1728,6 +1733,8 @@ class ChatStore:
             for version_ref in _child_documents(document_ref.collection("versions")):
                 version_ref.delete()
             document_ref.delete()
+        # The lines its answers changed in the workspace's files.
+        delete_for_chat(chat_ref)
         # Proposed Google actions carry event/mail payloads and recipients.
         for action_ref in _child_documents(chat_ref.collection("actions")):
             action_ref.delete()

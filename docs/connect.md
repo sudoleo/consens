@@ -2416,6 +2416,10 @@ Dateien erscheint: Das Bild bleibt auf dem Computer und geht mit dem Chat. `reas
 
 ### Geänderte Dateien
 
+Eine Antwort der Modelle von consens im Arbeitsplatz hat dieselbe Liste, aus denselben Modulen
+([agent-mode.md](agent-mode.md#geänderte-dateien)); nach einer Änderung an `connect/` gehört
+`node scripts/build_workspace.mjs` dazu.
+
 `turn.changes`, auf jeder Stufe, für den Ordner, in dem der Chat arbeitet. Fehlt, wenn
 sich dort nichts geändert hat:
 

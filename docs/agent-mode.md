@@ -4596,6 +4596,57 @@ Hinweis an die nächste Nachricht),
 `workspace-view.test.mjs` (Agent-Tab der Einstellungen), `test_user_settings.py` und
 `test_prompt_config.py`.
 
+### Geänderte Dateien
+
+Unter einer Antwort, die im Arbeitsplatz gearbeitet hat, steht, welche Dateien
+sie geändert hat, mit den Zeilen und „Zurücknehmen“: dieselbe Liste, dieselben
+Wörter und dieselben Regeln wie bei einem eigenen Abo
+([Liste](connect.md#geänderte-dateien), [Zurücknehmen](connect.md#zurücknehmen)).
+Hier steht nur, was anders ist. Code: `agent_changes.py`,
+`routers/agent_changes.py`, `workspace_vm/changes/`.
+
+- **Dasselbe Programm.** `workspace_vm/changes/main.mjs` setzt auf `connect/`
+  auf (`changes.mjs`, `undo.mjs`, `ignored.mjs` …), `npm run build` packt beides
+  in `bundle.mjs`. Der Server schickt die Datei mit jedem Aufruf auf der
+  Standardeingabe mit; sie liegt nicht im Arbeitsplatz, zählt nicht zu dessen
+  `VERSION` und braucht keine neue Einrichtung. Sie läuft als Nutzer des
+  Agenten. Nach einer Änderung an `connect/` neu bauen (Test und pre-commit
+  sagen es).
+- **Verglichen werden** der Ordner des Chats (Pfade wie `bericht.md`) und jedes
+  Repository unter `~/repos` (Pfade wie `~/repos/shop/app.py`), auch ohne Git,
+  gleich ob ein Werkzeug oder ein Befehl schrieb. Von Dateien, die Git
+  unverändert kennt, entsteht keine Kopie. Ein Repository, das während der
+  Antwort dazukam, wird mit dem Commit verglichen, mit dem es kam.
+- **Zeit.** Der Blick vorher läuft neben dem Checkpoint, auf den ein ändernder
+  Aufruf ohnehin wartet; länger als 3 s (`WAIT_SECONDS`) wartet keiner, dann hat
+  die Antwort keine Liste. Verglichen wird nach der Antwort, solange die Sperre
+  noch hält. Gemessen gegen die Attrappe mit 0,1 s je Anfrage: Mit einem
+  Checkpoint von 1 s wartet der erste Aufruf 0 bis 7 ms länger, jeder weitere
+  gar nicht, das Ende dauert 0,15 s (leerer Ordner) bis 0,33 s (20 000 Dateien).
+- **Lesen, ohne zu wecken.** Die Liste steht am Turn (`agent_changes`, die Seite
+  bekommt sie als `changes`), die Zeilen im privaten Dateispeicher, hinterlegte
+  Keys maskiert. Das Dokument `changes/{turn}` des Chats nennt sie, damit sie
+  mit dem Chat gehen. Die Versionen für das Zurücknehmen bleiben im
+  Arbeitsplatz (`~/.local/share/consens/changes`, 100 MB je Chat und Ordner).
+- `GET /agent/chats/{chat}/turns/{turn}/changes/{n}` → Zeilen, 404
+  `changes_gone`. `POST /agent/chats/{chat}/turns/{turn}/undo` `{back, paths?}`
+  → `{files: [{path, back, why?}]}`; 404 `undo_gone`, 409 `folder_busy`
+  `{chat, title}` oder `folder_gone`, 503 `workspace_unavailable`. Das weckt den
+  Rechner, ruft kein Modell und zählt nicht als Arbeitsplatz-Zeit.
+- **Nicht unter einer laufenden Antwort:** eine im selben Chat, bei Dateien
+  unter `~/repos` irgendeine, denn diese Ordner teilen sich alle Chats. Wer
+  danach beginnt, wartet, bis die Dateien geschrieben sind.
+- **Gestoppt, abgebrochen, weitergeführt.** Eine gestoppte Antwort hat ihre
+  Liste. Endete der Server mittendrin, holt die nächste Nachricht des Chats sie
+  nach, wenn dazwischen kein anderer Chat im Arbeitsplatz war. Eine
+  weitergeführte Antwort hat ihre eigene, ab dort, wo sie weitermachte.
+- **Das Modell erfährt es** einmal als Tatsache vor der nächsten Nachricht
+  (`news`, Chat-Feld `agent_undone`).
+
+Tests: `tests/test_agent_changes.py` (das Programm auf echten Dateien),
+`tests/connect/workspace_changes.test.mjs`, `tests/js/connect-undo.test.mjs`,
+`tests/e2e/test_workspace_changes_frontend.py`.
+
 ### App im eigenen Browser (seit 2026-11-23)
 
 Was der Agent baut und was einen eigenen Server braucht, öffnet der Nutzer in

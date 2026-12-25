@@ -22,7 +22,7 @@ from app.core.security import (
 from app.api.routers.chat_history import _chat_uid, _raise_store_error
 from app.api.routers.bookmarks import _bookmark_meta, prepare_agent_share_result
 from app.services import chat_projects, chat_text_search, persistence_guard, prompt_config
-from app.services import agent_quota, agent_secrets, agent_vm, push
+from app.services import agent_changes, agent_quota, agent_secrets, agent_vm, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository, MemorySnapshot
 from app.services.agent_comparison import AgentPreferences, comparison_selection
 from app.services.agent_runs import AgentRunStore, get_agent_turn_context
@@ -766,6 +766,10 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         restored = (chat_data.get("agent_vm") or {}).get("restored") if preferences.vm == "on" else None
         if isinstance(restored, dict) and not restored.get("told"):
             app_context += "\n" + agent_vm.VM_RESTORED_NOTE
+        # What the user took back of the files its answers changed, once too.
+        undone = chat_data.get(agent_changes.UNDONE) if preferences.vm == "on" else None
+        if undone:
+            app_context += "\n" + agent_changes.news(undone)
         # The user works in the workspace's browser or just did (browser_turn),
         # and where it is logged in (agent_workspace.sign_ins).
         browser, signed_in = reads["workspace"].result() if preferences.vm == "on" else (None, [])
@@ -826,6 +830,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             google_data, model = True, restricted_model(model)
         if isinstance(restored, dict) and not restored.get("told"):
             _vm_restore_told(store, uid, payload.chat_id)
+        if undone:
+            agent_changes.told(store, uid, payload.chat_id, undone)
         chat_sources = []
         # A long history is summarized in the run's first step (agent_compaction "Summaries").
         history_summary = {}

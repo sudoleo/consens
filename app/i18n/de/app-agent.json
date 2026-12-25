@@ -877,6 +877,8 @@
   "Restore the workspace?": "Arbeitsplatz zurücksetzen?",
   "Restore": "Zurücksetzen",
   "Message not found": "Nachricht nicht gefunden",
+  "These lines are not available.": "Diese Zeilen sind nicht mehr da.",
+  "The files could not be changed.": "Die Dateien ließen sich nicht ändern.",
   "The workspace is not available on your account.": "Der Arbeitsplatz ist für dein Konto nicht verfügbar.",
   "The workspace is back to how it was before this message.": "Der Arbeitsplatz ist wieder auf dem Stand vor dieser Nachricht.",
   "The workspace could not be restored.": "Der Arbeitsplatz konnte nicht zurückgesetzt werden.",
