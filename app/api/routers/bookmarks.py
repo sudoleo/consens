@@ -23,6 +23,7 @@ from app.core.rate_limit import (
     api_uid_limiter,
     limiter,
 )
+from app.core.storage_patience import carried
 from app.core.security import (
     verify_user_token, extract_id_token, db_firestore,
     AuthenticationUnavailable, auth_unavailable_error,
@@ -456,9 +457,9 @@ def _first_page_reads(uid, bookmarks_ref):
     return {
         # A pinned chat may come again with its own page, the browser keeps
         # one row per chat.
-        "pinned": _FIRST_PAGE_READS.submit(_pinned_bookmark_rows, bookmarks_ref),
+        "pinned": _FIRST_PAGE_READS.submit(carried(_pinned_bookmark_rows), bookmarks_ref),
         # Their chats come per project (load_project_bookmarks).
-        "projects": _FIRST_PAGE_READS.submit(_account_projects, uid),
+        "projects": _FIRST_PAGE_READS.submit(carried(_account_projects), uid),
     }
 
 

@@ -101,10 +101,10 @@ STORAGE_UNAVAILABLE = "storage_unavailable"
 
 def _storage_broke(error):
     """Our database, not the model: the call to it failed or gave up waiting."""
-    from google.api_core.exceptions import GoogleAPIError
     from google.auth.exceptions import GoogleAuthError
+    from app.core.storage_patience import fault_of
     from app.services.chat_store import ChatStoreError
-    return isinstance(error, (GoogleAPIError, GoogleAuthError, ChatStoreError))
+    return isinstance(error, (GoogleAuthError, ChatStoreError)) or fault_of(error) is not None
 
 
 def agent_failure(error):

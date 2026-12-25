@@ -8116,6 +8116,14 @@ Nutzerabbruch getrennt, rohe Provider-Fehler werden nicht gespeichert.
 Ein Ausfall unserer Datenbank mitten im Lauf heißt `storage_unavailable` und nie
 wie ein Fehler des Modells (`agent_provider_limits._storage_broke`); dasselbe sagen
 503-Antworten, wenn Tarif oder Tageskonto nicht zu lesen sind.
+`app/core/storage_patience.py` begrenzt, wie lange ein Aufruf der Datenbank es
+weiter versucht: in einer Anfrage rund 8 s (`StoragePatienceMiddleware`, nicht für
+`/admin`), sonst so lange wie der Client von sich aus (1–5 min). Ein Lauf im
+Hintergrund und der Erzeuger eines Streams sind keine Anfrage
+(`awaited(False)`). Wer in einer Anfrage in einen Thread-Pool liest, nimmt
+`carried(job)`, sonst wartet der Pool minutenlang. Steht hinter einem 5xx ein
+Fehler der Datenbank und nennt die Route nur ein Kürzel („Error loading …“),
+setzt `sentence_for` in `main.py` unseren Satz ein.
 Seit 2026-10-15 (Audit A15) haben Ablehnungen, die sich unverändert wiederholen
 würden, eigene Codes statt `provider_error` („Trying again … usually works“):
 `provider_rejected` (HTTP 400/413/422), `conversation_too_long`

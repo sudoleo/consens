@@ -11,7 +11,7 @@ import firebase_admin
 from firebase_admin import credentials, auth, firestore
 from google.auth.credentials import AnonymousCredentials
 
-from app.core import html_page
+from app.core import html_page, storage_patience
 from app.core.e2e_profile import (
     assert_safe_e2e_environment,
     e2e_test_mode_enabled,
@@ -282,7 +282,7 @@ if not firebase_admin._apps:
         cred = credentials.Certificate(FIREBASE_ADMIN_KEY_FILE)
         firebase_admin.initialize_app(cred)
 
-db_firestore = firestore.client()
+db_firestore = storage_patience.bound(firestore.client())
 
 
 class AuthenticationUnavailable(Exception):

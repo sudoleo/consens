@@ -45,6 +45,7 @@ from app.core.concurrency import apply_worker_thread_budget
 from app.core.request_limits import RequestBodyLimitMiddleware
 from app.core.app_host import AppHostMiddleware
 from app.core.network_block import NetworkBlockMiddleware
+from app.core.storage_patience import StoragePatienceMiddleware, sentence_for
 from app.core.static_delivery import StaticDeliveryMiddleware, compressed_files
 from app.core.i18n import TRANSLATED_LANGUAGES, client_bundle
 from app.core.i18n_middleware import I18nMiddleware
@@ -333,6 +334,7 @@ def operational_metrics():
     return {"status": "ok", "metrics": metrics_snapshot()}
 
 app.add_middleware(CustomSecurityMiddleware)
+app.add_middleware(StoragePatienceMiddleware)
 app.add_middleware(RequestBodyLimitMiddleware)
 app.add_middleware(CorrelationMiddleware)
 # German pages for German readers (/de/<page>, cookie, Accept-Language); just
@@ -397,7 +399,8 @@ async def handle_http_exception(request, exc: HTTPException):
     # Routen setzen bewusst Header (Retry-After bei 429/503, WWW-Authenticate
     # bei 401); das JSON-Fehlerformat darf sie nicht verschlucken.
     # ``error_fields`` (z. B. ``code``, ``watch_id``) stehen neben dem Satz.
-    content = error_body(request.url.path, exc.detail, getattr(exc, "error_fields", None),
+    detail = sentence_for(exc, exc.detail) if exc.status_code >= 500 else exc.detail
+    content = error_body(request.url.path, detail, getattr(exc, "error_fields", None),
                          status=exc.status_code, headers=exc.headers)
     return JSONResponse(
         status_code=exc.status_code,
@@ -502,7 +505,7 @@ async def handle_unexpected_exception(request, exc: Exception):
         logging.warning("Critical alert could not be prepared category=%s", safe_exception(alert_error))
     return JSONResponse(
         status_code=500,
-        content={"error": "Internal server error"},
+        content={"error": sentence_for(exc, "Internal server error")},
         headers={"x-correlation-id": corr},
     )
 
