@@ -111,6 +111,19 @@ def test_later_groups_reach_the_page_as_one_file_each_and_no_tag():
         assert not any(f'src="{url}"' in html or f'href="{url}"' in html for url in group["scripts"] + group["styles"])
 
 
+def test_what_brings_a_later_group_exists_in_the_page():
+    """A selector nothing matches fails silently: the group then comes only
+    once the page has come to rest."""
+    config = json.loads(assets.BUNDLES_FILE.read_text(encoding="utf-8"))
+    page = "".join(path.read_text(encoding="utf-8") for folder, pattern in (("static/js", "*.js"), ("templates", "**/*.html"))
+                   for path in (assets.ROOT / folder).glob(pattern))
+    for group in config["later"]:
+        selectors = [*group.get("opens", []), *filter(None, [group.get("when")]), *(wake[1] for wake in group.get("wakes", []))]
+        for named, attribute in re.findall(r"[.#]([A-Za-z][\w-]*)|\[([\w-]+)", " ".join(selectors)):
+            in_script = re.sub(r"-(\w)", lambda match: match[1].upper(), attribute.removeprefix("data-"))
+            assert (named or attribute) in page or (attribute and in_script in page), (group["name"], named or attribute)
+
+
 def test_a_later_group_brings_its_sheet_with_its_own_page(monkeypatch):
     """The Watches page is drawn before its script runs: its sheet stands in
     the head, after the app's own, only there."""
