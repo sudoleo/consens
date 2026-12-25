@@ -12,7 +12,7 @@ import { changeSettings, privateDir, readJson, writeJson, writePrivate } from ".
 import { commandMode, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { accountKey, maskAccount } from "../text.mjs";
-import { ClaudeInstaller } from "../vendor.mjs";
+import { ClaudeInstaller, ClaudeKeeper } from "../vendor.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
 import { ClaudeSession, claudeStatus, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
 import { lendKeys } from "./server_keys.mjs";
@@ -57,7 +57,7 @@ function claudeMarks(home = os.homedir()) {
 
 export class RealClaude {
   constructor({ paths, log = () => {} }) {
-    Object.assign(this, { paths, log, program: null, guard: new Guard(), installer: new ClaudeInstaller({ log }) });
+    Object.assign(this, { paths, log, program: null, guard: new Guard(), installer: new ClaudeInstaller({ log }), keeper: new ClaudeKeeper({ log }) });
   }
 
   async look() {
@@ -535,6 +535,7 @@ export class Providers {
       this.set(id, { state: "limited", detail: "limit_reached" });
       this.freeLater(id);
     } else if (["signed_out", "not_eligible"].includes(result.code)) this.refresh(id);
+    else if (result.code === "program_outdated") this.drivers[id].keeper?.hurry();
   }
 
   /** When the full windows end, in ms. */

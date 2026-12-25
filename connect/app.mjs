@@ -188,7 +188,7 @@ export class App {
     // A browser that asked before a restart still waits for its yes.
     this.windows?.look();
     this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
-    this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
+    this.cleaner = setInterval(() => { this.clean(); this.keepClaude(); }, CLEAN_EVERY);
     this.guarded = Math.min(30_000, this.unlinkedLimit);
     this.checked = Date.now();
     this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); }, this.guarded);
@@ -246,6 +246,13 @@ export class App {
       this.log("logout_failed", { code: error.code || error.name });
       return false;
     }
+  }
+
+  /** Only while nothing is going on, and never awaited by anything. */
+  async keepClaude() {
+    const { claude } = this.providers.drivers;
+    if (!this.idle || !this.providers.allowed.includes("claude") || !claude.keeper) return;
+    if (await claude.keeper.keep(claude.program) && !this.runs.shut) await this.providers.refresh("claude");
   }
 
   async installClaude(awake) {

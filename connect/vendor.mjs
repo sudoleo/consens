@@ -1,5 +1,6 @@
 /**
- * Puts Claude Code on this computer the way its setup page tells everybody to:
+ * Claude Code on this computer: put there when somebody asks for it, and kept
+ * up to date. It is put there the way its setup page tells everybody to:
  * with Anthropic's own installer, unchanged, from Anthropic's own address, and
  * only after somebody pressed for it. It lands in the person's own folder and
  * needs no rights beyond theirs. Signing in stays between them and Claude Code.
@@ -9,9 +10,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
-import { noSpace } from "./paths.mjs";
+import { noSpace, readJson } from "./paths.mjs";
 import { childEnv } from "./policy.mjs";
-import { killTree, POWERSHELL, stepBack } from "./process.mjs";
+import { killTree, POWERSHELL, run, stepBack } from "./process.mjs";
 import { findClaude } from "./providers/claude.mjs";
 
 export const INSTALLER = { posix: "https://claude.ai/install.sh", win32: "https://claude.ai/install.ps1" };
@@ -62,6 +63,65 @@ async function official(options) {
   // Where Anthropic does not offer Claude, a page answers at that address.
   if (!/^#!.*\b(?:ba)?sh\b/.test(fs.readFileSync(file, "utf8").slice(0, 100))) throw failed("provider_busy");
   return work("bash", [file], options);
+}
+
+const DAY = 24 * 60 * 60_000;
+/** One that is too old to be used is a reason to ask more often. */
+const SOON = 60 * 60_000;
+const OFF = ["DISABLE_AUTOUPDATER", "DISABLE_UPDATES"];
+const on = (value) => /^(?:1|true|yes|on)$/i.test(String(value ?? ""));
+
+/**
+ * Claude Code updates itself while somebody has it open in a terminal. Whoever
+ * uses it through consens alone never does, so new models would stop working
+ * one day. This asks Claude Code to do what it does there anyway: its own
+ * `claude update`, only for an installation it keeps up to date itself, and
+ * never where the person switched updates off. An answer that is going on
+ * keeps the version it began with, each lies in a file of its own.
+ */
+export class ClaudeKeeper {
+  constructor({ home = os.homedir(), env = process.env, ask = (command, options) => run(command, ["update"], options), now = Date.now, log = () => {} } = {}) {
+    Object.assign(this, { home, env, ask, now, log, due: 0, busy: null });
+  }
+
+  /** Homebrew, npm and the like have their own way, and what they put there is not Claude Code's to change. */
+  own(command) {
+    try {
+      const versions = fs.realpathSync(path.join(this.home, ".local", "share", "claude", "versions"));
+      // Under Windows the program there is a copy, elsewhere a link to one of them.
+      return process.platform === "win32" ? path.resolve(command).toLowerCase() === targetOf(this.home).toLowerCase() : fs.realpathSync(command).startsWith(versions + path.sep);
+    } catch {
+      return false;
+    }
+  }
+
+  off() {
+    const own = readJson(path.join(this.home, ".claude", "settings.json"), {})?.env;
+    return OFF.some((name) => on(this.env[name]) || on(own?.[name]));
+  }
+
+  /** An answer could not begin because the model wants a newer one. */
+  hurry() {
+    this.due = Math.min(this.due, (this.asked || 0) + SOON);
+  }
+
+  /** `program` as `findClaude` returned it. Resolves to whether there is another version now. */
+  keep(program) {
+    if (this.busy || !program || this.now() < this.due) return this.busy || Promise.resolve(false);
+    this.asked = this.now();
+    this.due = this.asked + (program.outdated ? SOON : DAY);
+    if (process.getuid?.() === 0 || this.off() || !this.own(program.command)) return Promise.resolve(false);
+    this.busy = this.update(program.command).catch((error) => { this.log("claude_update_failed", { error: error.code || error.name }); return false; }).finally(() => { this.busy = null; });
+    return this.busy;
+  }
+
+  async update(command) {
+    const mark = () => { const { mtimeMs, size } = fs.statSync(command); return `${fs.realpathSync(command)} ${mtimeMs} ${size}`; };
+    const before = mark();
+    const { code } = await this.ask(command, { env: childEnv(this.env), cwd: os.tmpdir(), timeout: LIMIT });
+    if (code !== 0) this.log("claude_update_failed", { code });
+    return mark() !== before;
+  }
 }
 
 export class ClaudeInstaller {

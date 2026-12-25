@@ -3534,8 +3534,16 @@ versucht es beim Öffnen und auf Klick erneut.
 
 **Claude Code gehört dem Nutzer.** Es muss 2.1.345 oder neuer sein; ältere übergehen
 Einstellungen, die Dateien und Befehle im Ordner halten. Fehlt es, ist der Stand
-`absent`, ist es zu alt, `error` mit `update_required`. Ein vorhandenes ersetzt oder
-aktualisiert consens nie.
+`absent`, ist es zu alt, `error` mit `update_required`. Ein vorhandenes ersetzt consens nie.
+
+**Aktuell bleibt es von selbst** (`vendor.mjs ClaudeKeeper`). Claude Code aktualisiert sich nur, wenn jemand es im
+Terminal offen hat; wer es nur über consens nutzt, bekäme nie ein neues, und neue Modelle liefen
+irgendwann nicht mehr. Deshalb ruft das Programm höchstens einmal am Tag dessen eigenes `claude update` auf, wenn
+gerade nichts läuft; ist es zu alt oder verlangt ein Modell ein neueres, höchstens einmal in der Stunde. Nur für die
+Installation des Anbieters, die sich auch sonst selbst aktualisiert (`~/.local/share/claude/versions`), nie für eine aus
+Homebrew oder npm, nie als root, und nie, wenn der Nutzer Updates abgeschaltet hat (`DISABLE_AUTOUPDATER`,
+`DISABLE_UPDATES` in der Umgebung oder in `~/.claude/settings.json`). Eine Antwort, die läuft, behält ihre Fassung.
+Codex kommt mit consens und wird mit ihm neu: Seine Fassung ist geprüft.
 
 #### Claude Code einrichten
 
