@@ -3593,7 +3593,10 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
   Chat (`consensio.planLeft.v1`) und holt es nach, sobald der Rechner da ist: Solange die Seite zu sehen ist, fragt sie dafür alle 3 s
   (`plan-later.js KNOCK_MS`), und dessen Programm beginnt erst 10 s nach dem Verbinden (`later.mjs SETTLES`). Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
   Feld des neuen Chats (`connect-outbox.js moved`). Kann sie schon angekommen sein, fragt der Browser
-  zuerst den Rechner und startet dabei nichts: Ist sie dort, bleibt sie dort, sonst kommt sie ins neue Feld. Eine geplante Aufgabe oder ein Watch bleibt im
+  zuerst den Rechner und startet dabei nichts: Ist sie dort, bleibt sie dort, sonst kommt sie ins neue Feld.
+  Umzug und Absenden entscheiden sich in einem Schritt am Eintrag (`deliver` `hold`): Steht der Umzug zuerst
+  darin, geht im alten Chat nichts mehr los, auch wenn ein Tab gerade dabei war. Ins Feld kommt sie in dem Tab,
+  in dem das Gespräch umgezogen ist; ein anderer übernimmt sie erst, wenn der sich 5 s nicht meldet. Eine geplante Aufgabe oder ein Watch bleibt im
   alten Chat und läuft dort weiter.
 - **Knöpfe im alten Chat:** „Weiter“ und „Wiederholen“ gehen nach der Wahl als gewöhnliche Nachricht mit
   hinüber. Was nur die eigene Seite kann (Änderungen ins Projekt holen, App neu starten, Browser
@@ -3677,11 +3680,17 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   (`connect-outbox.js`, Bereich `outbox`) und steht als Zeile über dem Feld, mit
   Stift und Kreuz wie jede wartende Nachricht (`App.agentActivity.changeButtons`). Eine je Chat;
   was danach kommt, hängt sich an (an eine abgelaufene oder abgelehnte nicht: deren Worte
-  gehen zurück ins Feld); Kommentare zu geänderten Zeilen und zitierte Stellen beider
-  bleiben dabei ein Block (`App.quote.join`) und kommen beim Ändern als solche zurück
-  (`App.quote.draft`). Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
+  gehen zurück ins Feld). Es hängt sich nur an, wenn Rechner, Projekt, Modell, Denkstufe und
+  Zugriff dieselben sind (`alike`); sonst bleibt es mit einem Satz im Feld. Kommentare zu
+  geänderten Zeilen und zitierte Stellen beider Nachrichten bleiben dabei ein Block
+  (`App.quote.join`) und kommen beim Ändern als solche zurück (`App.quote.draft`). Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
   - **Ohne Netz** gilt das für jeden Agent-Chat, auch für die bei consens und für die erste
-    Nachricht eines neuen Chats (Eintrag `new`; der Chat entsteht erst beim Senden). Weiß der
+    Nachricht eines neuen Chats (der Chat entsteht erst beim Senden). Jeder neue Chat wartet
+    unter einer eigenen Kennung (`new:…`): Zwei, die ohne Netz begonnen werden, bleiben zwei, in
+    einem Tab wie in mehreren, und alle stehen über dem Feld des nächsten neuen Chats. Zur selben
+    ersten Nachricht gehört nur, was in derselben Ansicht danach geschrieben wird. Einträge unter
+    `new` stammen von einer früheren Fassung der Seite und gehen weiter hinaus; ein Eintrag, der
+    Rechner und consens mischt, geht nirgends hin und bleibt als „Nicht gesendet“ stehen. Weiß der
     Browser, dass er offline ist, wartet sie sofort. Sonst übernimmt `moveToOutbox`, sobald das
     Senden scheitert und auch die Nachfrage niemanden erreicht. Nicht warten können temporäre
     Chats und Nachrichten mit Google-Daten: Sie bleiben im Feld.
@@ -3699,11 +3708,18 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
     zurückgenommen, einen Tag alt oder das Konto abgemeldet, sendet kein Tab sie mehr. Die
     `client_request_id` bleibt; war unklar, ob die Nachricht ankam (`tried`), fragt die Seite
     zuerst mit `recover_only`. Bearbeiten lässt sie sich dann nicht mehr.
+  - Sie gehört dem Konto und der Anmeldung, in der sie abgeschickt wurde. Nach jedem Warten
+    beim Senden wird das neu geprüft (`connect-outbox.js` `holds`): Endet die Anmeldung
+    unterwegs, bricht die Leitung ab, und nichts davon kommt noch auf die Seite, in den
+    Sitzungsspeicher oder in einen anderen Tab. Auch `agentChat.begun` verlangt sie (`auth`).
   - Nach 24 Stunden geht nichts mehr von selbst: Die Zeile sagt „Nicht gesendet“, die Worte
     gehen über den Stift zurück ins Feld. Nach 7 Tagen ist sie weg.
   - Es gelten dieselben Regeln wie sonst: Einwilligung, Unterschrift, Zugriff. Die Stufe ist
     die niedrigere aus der beim Schreiben und der, die der Rechner jetzt nennt. Lehnt er ab,
     bleibt die Nachricht mit dem Grund stehen und versucht es nicht noch einmal.
+  - Ordner, Stufe und der Wunsch nach einer eigenen Kopie gehören zur ersten Nachricht eines neuen
+    Chats, sobald sie wartet (`connect-access.js` `known`, `waits`, `follows`). Was danach am Feld
+    gewählt wird, gilt für den nächsten neuen Chat.
   - Gibt es den Chat oder die Verbindung nicht mehr, gehen die Worte in den Entwurf eines
     neuen Chats. Ist nur der Rechner aus, wartet ein neuer Chat nicht: Er entsteht erst dort.
 - Aufgaben: Über den angehefteten Chats stehen „Wartet auf dich“ (gescheitert oder

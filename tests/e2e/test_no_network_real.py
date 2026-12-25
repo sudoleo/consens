@@ -38,6 +38,12 @@ def asked(page):
       .map(node => (node.querySelector('[data-question]')?.dataset.question || node.querySelector('.thread-ask-bubble')?.innerText || '').trim()).filter(Boolean)""")
 
 
+def over(page):
+    """Answered, whether this page followed the answer or found it saved already."""
+    page.wait_for_function("() => { const run = App.runRegistry.visible(); return !(run && App.runRegistry.isExecuting(run.runId)); }", timeout=30000)
+    expect(page.locator("#agentAnswerBody")).to_contain_text("Hello")
+
+
 def tag(own, view):
     return f"{'computer' if own else 'consens'}-{suffix(view)}"
 
@@ -72,7 +78,7 @@ def test_it_waits_for_the_network_and_goes_out_by_itself(page, own, view):
     expect(row).to_contain_text("And hard ones?")
     page.context.set_offline(False)
     expect(page.locator("#threadAsk")).to_contain_text("And hard ones?", timeout=20000)
-    settled(page)
+    over(page)
     page.wait_for_timeout(1500)
     assert asked(page) == ["How long do eggs take?", "And hard ones?"]
     snap(page, f"netz-3-angekommen-{tag(own, view)}")
@@ -109,7 +115,7 @@ def test_it_outlives_a_reload_and_goes_out_from_one_of_two_tabs(page, own):
     other = context.new_page()
     other.goto(page.url, wait_until="domcontentloaded")
     for tab in (page, other):
-        tab.wait_for_function("id => Boolean(window.App?.connectOutbox?.waiting(id))", arg=key, timeout=20000)
+        tab.wait_for_function("id => Boolean(window.App?.connectOutbox?.waiting(id).length)", arg=key, timeout=20000)
     context.unroute(API)
     for tab in (page, other):
         tab.evaluate("() => window.dispatchEvent(new Event('online'))")
@@ -122,9 +128,7 @@ def test_it_outlives_a_reload_and_goes_out_from_one_of_two_tabs(page, own):
     for tab in (page, other):
         tab.evaluate("id => window.openBookmark(id)", chat)
         expect(tab.locator("#threadAsk")).to_contain_text("Two", timeout=20000)
-        # The other tab may show the answer as the saved chat, without a run of its own.
-        tab.wait_for_function("() => { const run = App.runRegistry.visible(); return !(run && App.runRegistry.isExecuting(run.runId)); }", timeout=30000)
-        expect(tab.locator("#agentAnswerBody")).to_contain_text("Hello from")
+        over(tab)
         assert asked(tab) == ["One", "Two"]
         expect(tab.locator(ROW)).to_have_count(0)
     names = {body["client_request_id"] for body in sent if body.get("client_request_id")}
@@ -159,3 +163,73 @@ def test_a_first_message_with_a_file_is_taken_back_or_arrives_whole(page, own):
     page.context.set_offline(False)
     page.wait_for_timeout(1500)
     assert not shown_id(page)
+
+
+def note_consens(context, sent):
+    """What consens itself is told, by every tab."""
+    context.on("request", lambda request: sent.append(request.post_data or "")
+               if request.method == "POST" and re.search(r"//[^/]+/(agent|chats)(/|$)", request.url) else None)
+
+
+def waits_for_two(page, words):
+    row = page.locator(ROW)
+    expect(row).to_have_count(2)
+    assert sorted(row.locator(".agent-queue-text").all_inner_texts()) == sorted(words)
+
+
+def test_two_tabs_begin_two_chats_and_each_goes_its_own_way(page):
+    context, sent = page.context, []
+    pick(page, True)
+    other = context.new_page()
+    other.goto(page.url, wait_until="domcontentloaded")
+    other.wait_for_function(READY, timeout=30000)
+    pick(other, False)
+    note_consens(context, sent)
+    context.set_offline(True)
+    ask(page, "Only for my computer")
+    expect(other.locator(ROW)).to_have_count(1)
+    ask(other, "Something for consens")
+    for tab in (page, other):
+        waits_for_two(tab, ["Only for my computer", "Something for consens"])
+    context.set_offline(False)
+    for tab in (page, other):
+        expect(tab.locator(ROW)).to_have_count(0, timeout=20000)
+    for _ in range(50):
+        if page.evaluate(STORED) == [] and any("Something for consens" in body for body in sent):
+            break
+        page.wait_for_timeout(200)
+    page.wait_for_timeout(1000)
+    assert any("Something for consens" in body for body in sent)
+    assert not any("Only for my computer" in body for body in sent), "words for the computer go to the computer"
+    assert page.evaluate(STORED) == []
+    other.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
+def test_a_new_chat_begun_beside_one_that_waits_is_a_chat_of_its_own(page, view):
+    pick(page, False)
+    page.context.set_offline(True)
+    ask(page, "How long do eggs take?")
+    ask(page, "And soft ones?")
+    row = page.locator(ROW)
+    expect(row).to_have_count(1)
+    expect(row).to_contain_text("And soft ones?")
+    page.locator("#newRunButton").evaluate("button => button.click()")
+    ask(page, "Where is Lisbon?")
+    waits_for_two(page, ["How long do eggs take? And soft ones?", "Where is Lisbon?"])
+    snap(page, f"netz-4-zwei-neue-{suffix(view)}")
+    page.context.set_offline(False)
+    expect(row).to_have_count(0, timeout=20000)
+    page.wait_for_function("() => new Set(App.runRegistry.list().map(run => run.metadata.chatId).filter(Boolean)).size === 2", timeout=20000)
+
+
+def test_a_message_with_another_model_does_not_join_the_one_that_waits(page):
+    pick(page, True)
+    page.context.set_offline(True)
+    ask(page, "Only for my computer")
+    pick(page, False)
+    ask(page, "Something for consens")
+    expect(page.locator("body")).to_contain_text("Hier wartet schon eine Nachricht mit anderen Einstellungen. Diese bleibt im Feld.")
+    expect(page.locator("#questionInput")).to_have_value("Something for consens")
+    expect(page.locator(ROW)).to_have_count(1)
+    snap(page, "netz-5-andere-wahl")

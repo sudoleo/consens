@@ -2944,7 +2944,7 @@
     }
     const rows = queue.filter(item => !inTurn(item) || item.row);
     // Waits for the chat's computer, not for a run of this page.
-    const outbox = selectedMode() === "agent" && !registry.opening() ? App.connectOutbox?.waiting(openChat()) : null;
+    const outbox = selectedMode() === "agent" && !registry.opening() ? App.connectOutbox?.waiting(openChat()) || [] : [];
     const signature = JSON.stringify([rows.map(item => [item.key, labelOf(context, item), withdrawable(context, item)]), outbox]);
     if (host.dataset.signature === signature) return;
     host.dataset.signature = signature;
@@ -2978,8 +2978,8 @@
       }
       if (withdrawable(context, item)) row.append(...App.agentActivity.changeButtons(edit => withdraw(context, item, { edit })));
       return row;
-    }), ...(outbox ? [App.connectOutbox.draw(outbox)] : []));
-    host.hidden = !rows.length && !outbox;
+    }), ...outbox.map(item => App.connectOutbox.draw(item)));
+    host.hidden = !rows.length && !outbox.length;
   }
   // A reviewer paused the work for the user (agent_audit.py halt,
   // DelegationLoop.request_hold): one card above the field
@@ -4695,6 +4695,7 @@
     if (!registry.isAuthCurrent(context)) return true;
     // The row over the field has the message now, so the thread is the saved one.
     const shown = registry.onScreen(context.runId);
+    const { requestIdentity } = context;
     metadata.draftRestored = true;
     metadata.unsent = true;
     metadata.requestSent = false;
@@ -4704,14 +4705,15 @@
     forgetPending(context);
     context.requestIdentity = `${context.runId}:waits`;
     if (shown && basis?.bookmarkId) App.bookmarkUi?.restore?.(basis);
-    else if (shown) document.getElementById("newRunButton")?.click();
+    else if (shown) { document.getElementById("newRunButton")?.click(); App.connectOutbox.stay?.(requestIdentity); }
     return true;
   }
   // The first message of a new chat waited and has begun (connect-outbox.js).
   // Its chat opens where it was written, unless something else stands there by now.
-  function begun({ id, bookmark, turn, title }) {
+  // `auth`: the session it was sent in, for it is nobody else's.
+  function begun({ id, bookmark, turn, title, auth }) {
     const uid = window.auth?.currentUser?.uid;
-    if (!uid || registry.list().some(run => run.requestIdentity === turn.client_request_id)) return;
+    if (!uid || auth?.uid !== uid || auth.generation !== App.authState?.generation || registry.list().some(run => run.requestIdentity === turn.client_request_id)) return;
     const { selection, comparison_selection, file_ids } = turn.agent_settings;
     const record = { at: Date.now(), title, followup: false, arrived: true, attachmentMeta: turn.attachments, settings: selection,
       body: { chat_id: id, question: turn.question, client_request_id: turn.client_request_id, bookmark_id: bookmark, recover_only: false, ...selection,
@@ -4838,7 +4840,8 @@
           : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) })
         .finally(() => { putAside = false; });
       if (stored && asked() === clicked) emptyField(input);
-      if (!stored) App.showPopup?.(App.connectOutbox.offline?.() ? "This message can’t wait without a connection. It stays in the field." : "This message can’t wait for your computer. It stays in the field.");
+      if (!stored) App.showPopup?.(stored === null ? "A message with other settings is already waiting here. This one stays in the field."
+        : App.connectOutbox.offline?.() ? "This message can’t wait without a connection. It stays in the field." : "This message can’t wait for your computer. It stays in the field.");
       return;
     }
     // What the AI may touch there, as it stands beside the model now.
