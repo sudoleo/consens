@@ -18,7 +18,7 @@ function boot({ own = {}, platform = 'macos', handheld = false, ...more } = {}) 
     before(w) {
       w.Element.prototype.scrollIntoView = () => {};
       w.App = { connectAccess: access, copyText: vi.fn(), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
-        connect: { handheld: () => handheld, deviceName: () => 'Mac', devices: () => [{ id: DEVICE, platform }], systemOf: value => value, subscribe: listener => { heard = listener; } },
+        connect: { handheld: () => handheld, deviceName: () => 'Mac', devices: () => [{ id: DEVICE, platform }], systemOf: value => ({ macos: 'mac' })[value] || value, subscribe: listener => { heard = listener; } },
         popover: { register() {}, unregister() {}, opened() {}, menuKeys() {}, leave: (_, done) => done() } };
     },
   });
@@ -61,7 +61,7 @@ describe('the menu of places', () => {
     expect(menu().querySelector('code')).toBe(null);
     at.own = { ...at.own, command: 'anything the computer says' };
     heard();
-    expect(menu().querySelector('.place-todo p').textContent).toBe('Open the Terminal app on Mac, paste this and press Enter:');
+    expect(menu().querySelector('.place-todo p').textContent).toBe('Open the Terminal app on Mac, paste this and press Return:');
     expect(menu().querySelector('code').textContent).toBe('the-line access');
     menu().querySelector('.place-copy').click();
     expect(App.copyText.mock.calls[0][0]).toBe('the-line access');

@@ -81,7 +81,7 @@ test("a browser that waits is shown with its number and allowed by a click", asy
   const { json } = await browser.send(server, "POST /access/devices", { spki: browser.spki, name: browser.name });
   assert.deepEqual([json.state, json.command], ["waiting", undefined]);
   const { text, buttons } = await click({ button: 0 });
-  assert.match(text, new RegExp(`^iPhone, Safari\\n\\nNumber: ${json.code}\\n`));
+  assert.match(text, new RegExp(`^iPhone, Safari\\n\\nCode: ${json.code}\\n`));
   assert.deepEqual(buttons, ["Allow", "Don’t allow"]);
   assert.deepEqual(app.access.state.devices.map(({ id }) => id), [browser.id]);
 });

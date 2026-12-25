@@ -2491,8 +2491,8 @@ können die Frage nach Stufe, Ordner oder Werkzeug offen sein. Programme mit `ac
 sie nach 15 Minuten. Damit das nicht erst unterwegs auffällt, bittet die Seite früh darum: über
 dem Feld eines neuen Chats (an höchstens drei Tagen, nach einer Anfrage nie wieder), an jeder
 Rückfrage, die ein Ja mit Unterschrift braucht, und in den Einstellungen unter „Verbindungen“.
-Solange die Anfrage am Computer wartet, steht dort statt „Erlauben“ überall „Zahl zeigen“, über dem
-Feld auch ohne Nachricht: Wer das Fenster wegdrückt, findet dieselbe Zahl wieder. Höchstens drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
+Solange die Anfrage am Computer wartet, steht dort statt „Erlauben“ überall „Code zeigen“, am
+Feld auch ohne Nachricht: Wer das Fenster wegdrückt, findet denselben Code wieder. Höchstens drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
 `declined`). Ohne Fenster steht auch hier der Befehl in `command`: `consens-connect asks`. Der Browser, in dem der Computer verbunden wurde, kann gleich freigegeben werden: `POST
 /agent/connect/pairings` nimmt dafür `key: {spki, name}`, `POST /connect/pair/inspect`
 gibt es dem Programm mit `account` zurück; im Terminal braucht es dafür die

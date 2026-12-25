@@ -225,6 +225,16 @@ def test_an_account_with_chats_gets_predicted_questions_from_the_first_frame(bro
         page.set_viewport_size({"width": 390, "height": 844})
         expect(visible).to_have_text([item["label"] for item in PREDICTED])
         expect(visible.first.locator(".starter-icon")).to_be_hidden()
+        # Questions about a folder keep their drawing on a phone, where no
+        # illustration would fit, and their text stands where the others do.
+        left = "buttons => buttons.map(button => { const text = document.createRange(); text.selectNodeContents(button.lastChild); return text.getBoundingClientRect().left; })"
+        texts = visible.evaluate_all(left)
+        page.evaluate("App.composerStarters.inFolder(true)")
+        expect(page.locator('[data-starter="folder"]:visible')).to_have_count(3)
+        expect(visible.first.locator(".starter-icon")).to_be_visible()
+        assert visible.first.evaluate("button => getComputedStyle(button, '::before').content") == "none"
+        assert all(abs(now - then) <= 1 for now, then in zip(visible.evaluate_all(left), texts))
+        page.evaluate("App.composerStarters.inFolder(false)")
         page.set_viewport_size({"width": 1400, "height": 900})
         expect(visible).to_have_text([item["question"] for item in PREDICTED])
         page.locator('[data-starter="predicted"]').first.click()

@@ -11527,13 +11527,15 @@ Klick füllt nur das Feld (`composer-invite.js`). Ab 641 px Breite und
 `templates/partials/starter_icon.html`. Für persönliche Vorschläge wählt
 `composer-starters.js` lokal ein Themensymbol oder eine Sprechblase.
 Am Handy bleiben die Illustrationen aus `static/icons/ios-suggestions.svg`
-und die Uhr für persönliche Vorschläge. Bei erzwungenen Systemfarben
+und die Uhr für persönliche Vorschläge; Fragen zu einem Ordner behalten ihr Symbol. Bei erzwungenen Systemfarben
 erscheinen die monochromen Symbole.
 `app/services/starter_questions.py::pick_curated()` zieht pro Seitenaufruf
 je eine Frage aus den drei `CURATED_GROUPS` für Reise, Kauf und Arbeit oder
 Lernen (`/app`-Kontext `starters`). Ein Konto
 mit ≥ 3 Chats sieht stattdessen drei aus seinen neuesten Chats vorhergesagte
-(`composer-starters.js`, `POST /api/my/starter-questions`). Sobald
+(`composer-starters.js`, `POST /api/my/starter-questions`). Arbeitet der neue Chat in
+einem Ordner des Nutzers, stehen dort drei feste Fragen zu diesem Ordner
+(`App.composerStarters.inFolder`, gerufen von `connect-access.js`). Sobald
 Text im Feld steht, werden sie per `#questionInput:not(:placeholder-shown)`
 unsichtbar, behalten aber ihren Platz, damit der zentrierte Composer nicht
 springt. Seit 2026-10-16 blenden sie dabei nacheinander aus (140 ms, je
