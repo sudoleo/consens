@@ -145,3 +145,19 @@ def test_the_app_of_an_answer_beside_the_chat(browser, served, phone, view):
         assert "in the iOS simulator:" in said
         assert "The person used the simulator themselves" in said
     page.context.close()
+
+
+def test_a_chat_of_one_folder_asks_before_the_app_comes_in(browser, served, phone):
+    base, computer = served
+    page = begin(browser, base, DESKTOP, "claude:opus", level="folder")
+    use(page, ["run_in_simulator", {"command": f"sh '{ROOT}/tests/connect/simulator_app/build.sh' .", "app": "Coffee.app", "device": phone}],
+        ["use_simulator", {"steps": [{"do": "tap", "x": 322, "y": 459}]}])
+    card = page.locator(".agent-hold")
+    expect(card).to_contain_text("build.sh", timeout=30_000)
+    shot(page, "simulator-7-frage")
+    expect(page.locator(".simulator-lines")).to_have_count(0)
+    card.locator(".agent-hold-continue").click()
+    # One yes for the app and for using it.
+    expect(page.locator(".simulator-lines")).to_contain_text("Coffee", timeout=120_000)
+    assert "cups: 4" in turns(computer)
+    page.context.close()
