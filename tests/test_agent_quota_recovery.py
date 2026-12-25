@@ -3,11 +3,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from google.api_core.exceptions import ServiceUnavailable
 
 from app.services import agent_quota
 from app.services.agent_costs import aggregate_usage
 from app.services.llm.agent_client import AgentCompletion, measured_usage
-from test_agent_runs import UID, store, receipt, totals, priced
+from test_agent_runs import AUTH, UID, api, store, receipt, totals, priced  # noqa: F401  (fixtures)
 from test_agent_delegation import make_loop
 
 
@@ -191,3 +192,96 @@ def test_the_first_step_settles_into_the_day_it_was_claimed_on(store, monkeypatc
     assert old['reserved'] == 0 and old['used'] > 0
     assert new['reserved'] == 300 and not new.get('used')
     assert store.receipt_ref(*args).get().to_dict()['quota_day'] == '2026-11-05' + agent_quota.LEDGER_UNIT
+
+
+# --- a run whose process died and that cannot be cleaned up as it should ---------------------
+
+def dead_run(store):
+    """A run with a reserved step whose lease ran out: (its loop, its root)."""
+    loop = make_loop(store)
+    args = (UID, loop.chat_id, loop.turn_id)
+    store.claim(*args, loop.model, run_token=loop.run_token, policy=loop.policy.snapshot(), reservation=(500, priced(500)))
+    root = store.receipt_ref(*args)
+    store._transaction(lambda tx: tx.update(root, {'lease_until': datetime.now(timezone.utc) - timedelta(seconds=1)}))
+    return loop, root
+
+
+def unreadable(*args, **kwargs):
+    raise ServiceUnavailable("short outage")
+
+
+def ask(client, chat_id, request="next"):
+    return client.post("/agent", headers=AUTH, json={"chat_id": chat_id, "question": "And now?", "client_request_id": request,
+                                                     "bookmark_id": "bm1"})
+
+
+def test_a_dead_run_ends_without_its_work_log(api, monkeypatch):
+    client, store, _ = api
+    loop, root = dead_run(store)
+    monkeypatch.setattr(type(store), "read_work_log", unreadable)
+    budget = agent_quota.snapshot(store.db, UID)
+    assert root.get().to_dict()["run_status"] == "cancelled" and budget["reserved"] == 0 and budget["estimated"] == 250
+    assert store.get_turn(UID, loop.chat_id, loop.turn_id)["status"] == "failed"
+    assert "event: final" in ask(client, loop.chat_id).text
+
+
+def test_a_dead_run_that_cannot_be_ended_blocks_nothing_and_keeps_its_reservation(api, monkeypatch):
+    client, store, _ = api
+    loop, root = dead_run(store)
+    other = store.create_chat(UID, execution_mode="agent")["id"]
+    reaped = type(store).reap_delegation
+    looks = []
+
+    def look(self, uid, chat_id, turn_id):
+        looks.append(turn_id)
+        unreadable()
+    monkeypatch.setattr(type(store), "reap_delegation", look)
+    budget = agent_quota.snapshot(store.db, UID)
+    # Still running, with what it holds; the next look comes with the next read.
+    assert budget["reserved"] == 500 and root.get().to_dict()["run_status"] == "running"
+    agent_quota.snapshot(store.db, UID)
+    assert looks == [loop.turn_id] * 2 and store.recover_allowance(UID) == 1
+    assert "event: final" in ask(client, other).text
+    assert agent_quota.snapshot(store.db, UID)["reserved"] == 500
+    monkeypatch.setattr(type(store), "reap_delegation", reaped)
+    assert agent_quota.snapshot(store.db, UID)["reserved"] == 0 and root.get().to_dict()["run_status"] == "cancelled"
+
+
+def test_one_dead_run_that_cannot_be_ended_does_not_keep_the_others(store, monkeypatch):
+    runs = [dead_run(store) for _ in range(2)]
+    reaped = type(store).reap_delegation
+    stuck = min(root.id for _, root in runs)
+    [first] = [loop for loop, root in runs if root.id == stuck]
+
+    def look(self, uid, chat_id, turn_id):
+        return unreadable() if turn_id == first.turn_id else reaped(self, uid, chat_id, turn_id)
+    monkeypatch.setattr(type(store), "reap_delegation", look)
+    assert store.recover_allowance(UID) == 2
+    assert sorted(root.get().to_dict()["run_status"] for _, root in runs) == ["cancelled", "running"]
+
+
+def test_runs_that_cannot_be_listed_are_looked_for_again(store, monkeypatch):
+    import test_chat_history
+    original, looks = test_chat_history.FakeQuery.stream, []
+
+    def stream(self):
+        if any(getattr(item, "field_path", "") == "run_status" for item in self.filters):
+            looks.append(1)
+            unreadable()
+        return original(self)
+    monkeypatch.setattr(test_chat_history.FakeQuery, "stream", stream)
+    agent_quota.snapshot(store.db, UID)
+    agent_quota.snapshot(store.db, UID)
+    assert len(looks) == 2
+
+
+def test_a_programming_error_in_the_clean_up_is_reported(store, monkeypatch):
+    from app.services import agent_runs
+    dead_run(store)
+    told = []
+    monkeypatch.setattr(agent_runs, "report_server_exception", lambda exc, **where: told.append((type(exc), where["where"])))
+
+    def broken(*args):
+        raise NameError("gone")
+    monkeypatch.setattr(type(store), "reap_delegation", broken)
+    assert store.recover_allowance(UID) == 1 and told == [(NameError, "agent.recover_allowance")]

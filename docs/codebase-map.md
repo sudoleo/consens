@@ -7733,7 +7733,10 @@ OpenRouter-Katalogs, 2–3 s je Nachricht:
   Aktivität und Review der früheren Turns) und die Dateiliste
   (`AgentFiles.list(checked=True)`, `FileContext.preload`). Jedes Ergebnis wird
   dort abgeholt, wo der Read früher stand; ein Fehler bricht die Anfrage also
-  an derselben Stelle ab. `sweep_abandoned_turns`, das einen Turn als
+  an derselben Stelle ab. Nur das Aufräumen abgestürzter Läufe bricht nichts ab:
+  Ein Lauf, der sich gerade nicht beenden lässt, bleibt mit seiner Reservierung
+  als laufend stehen, zählt weiter mit, und der nächste Blick versucht es noch
+  einmal (`recover_allowance`). `sweep_abandoned_turns`, das einen Turn als
   `abandoned` beenden kann, startet erst nach den Prüfungen der Route und nach
   dem Reaper (`sweep_after`, Gegenprüfung 2026-11-01). Ein `recover_only`
   liest nur seinen Turn.
