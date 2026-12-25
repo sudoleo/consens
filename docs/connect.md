@@ -3392,15 +3392,22 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   Ende einer Aufgabe legt keinen neuen ab, es frischt nur auf. Nie
   behalten werden temporäre Chats und laufende Antworten. Weg ist ein Chat, sobald er hier
   oder am Rechner gelöscht ist, und alles beim Trennen, Abmelden und Kontowechsel.
-- **Rechner aus, schreiben:** Eine Nachricht an einen vorhandenen Chat wartet im Browser
+- **Rechner aus oder kein Netz, schreiben:** Eine Nachricht wartet im Browser
   (`connect-outbox.js`, Bereich `outbox`) und steht als Zeile über dem Feld, mit
   Stift und Kreuz wie jede wartende Nachricht (`App.agentActivity.changeButtons`). Eine je Chat;
   was danach kommt, hängt sich an (an eine abgelaufene oder abgelehnte nicht: deren Worte
   gehen zurück ins Feld); Kommentare zu geänderten Zeilen und zitierte Stellen beider
   bleiben dabei ein Block (`App.quote.join`) und kommen beim Ändern als solche zurück
   (`App.quote.draft`). Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
-  - Sie geht hinaus, sobald der Rechner da ist und die Seite offen ist. Wer sie hat, sagt
-    eine Frist im Eintrag, die in einem Schritt für alle Tabs vergeben wird. Die
+  - **Ohne Netz** gilt das für jeden Agent-Chat, auch für die bei consens und für die erste
+    Nachricht eines neuen Chats (Eintrag `new`; der Chat entsteht erst beim Senden). Weiß der
+    Browser, dass er offline ist, wartet sie sofort. Sonst übernimmt `moveToOutbox`, sobald das
+    Senden scheitert und auch die Nachfrage niemanden erreicht. Nicht warten können temporäre
+    Chats und Nachrichten mit Google-Daten: Sie bleiben im Feld.
+  - Sie geht hinaus, sobald der Weg frei und die Seite offen ist. Wer sie hat, sagt
+    eine Frist im Eintrag, die in einem Schritt für alle Tabs vergeben wird. In diesem Schritt
+    zählt nur der Eintrag, nie was ein Tab gerade zeigt: Ist sie inzwischen abgelehnt,
+    zurückgenommen, einen Tag alt oder das Konto abgemeldet, sendet kein Tab sie mehr. Die
     `client_request_id` bleibt; war unklar, ob die Nachricht ankam (`tried`), fragt die Seite
     zuerst mit `recover_only`. Bearbeiten lässt sie sich dann nicht mehr.
   - Nach 24 Stunden geht nichts mehr von selbst: Die Zeile sagt „Nicht gesendet“, die Worte
@@ -3409,7 +3416,7 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
     die niedrigere aus der beim Schreiben und der, die der Rechner jetzt nennt. Lehnt er ab,
     bleibt die Nachricht mit dem Grund stehen und versucht es nicht noch einmal.
   - Gibt es den Chat oder die Verbindung nicht mehr, gehen die Worte in den Entwurf eines
-    neuen Chats. Ein neuer Chat selbst kann nicht warten, er entsteht erst am Rechner.
+    neuen Chats. Ist nur der Rechner aus, wartet ein neuer Chat nicht: Er entsteht erst dort.
 - Aufgaben: Über den angehefteten Chats stehen „Wartet auf dich“ (gescheitert oder
   eine Rückfrage, bernsteinfarbener Punkt) und „Läuft“ (Dauer, „wartet“ für die
   Schlange). Was fertig und ungesehen ist, hat einen grünen Punkt und steht unter

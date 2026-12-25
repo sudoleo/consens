@@ -13429,11 +13429,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   jede frische Ansicht (`rememberBookmarkView`), jede hier beendete Antwort und das Ende ihrer
   Prüfung (`plan-review.js` → `renew`) schreiben ihn neu.
   Tests: `tests/js/connect-kept.test.mjs`, `tests/e2e/test_connect_offline_frontend.py`.
-- `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner wartet.
+- `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner oder auf das
+  Netz wartet, für Chats am Rechner und bei consens gleich.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
   `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()`/`draw()`. Fällt der
-  Rechner erst beim Senden aus, übernimmt `moveToOutbox`. Regeln: `docs/connect.md`
-  „Oberfläche“. Tests: `tests/js/connect-outbox.test.mjs`.
+  Rechner oder das Netz erst beim Senden aus, übernimmt `moveToOutbox`. War sie die erste
+  eines Chats, öffnet `agentChat.begun` ihn. Regeln: `docs/connect.md` „Oberfläche“. Tests:
+  `tests/js/connect-outbox.test.mjs`, `tests/e2e/test_no_network_real.py`.
 - `connect-folders.js` (`App.connectFolders`): die Ordner auf den Rechnern in der
   Seitenleiste. `group(dates)` fasst direkt aufeinanderfolgende Chats desselben Arbeitsordners
   je Zeitabschnitt zusammen. Kopf (`.chat-project.connect-folder`), Chats (`.folder-chat`) und

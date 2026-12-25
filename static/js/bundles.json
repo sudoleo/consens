@@ -458,7 +458,7 @@
         },
         {
           "file": "static/js/connect-outbox.js",
-          "note": "App.connectOutbox: a message to a chat on a computer that is away waits in this browser (App.deviceStore) and goes out once when it is back. Needs App.connect at load and App.connectTasks (connect-tasks.js) before it; agent-chat.js hands it the message and draws its row."
+          "note": "App.connectOutbox: a message that meets no network, or whose computer is away, waits in this browser (App.deviceStore) and goes out once when the way is free. Needs App.connect at load and App.connectTasks (connect-tasks.js) before it; agent-chat.js hands it the message and draws its row."
         },
         {
           "file": "static/js/connect-reader.js",
