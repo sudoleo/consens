@@ -78,7 +78,7 @@ export const NAMED_WORK = new Set([
   "vm_share_file", "delegate", "ask_several", "helper_messages", "create_image", "update_plan", MEMORY_TOOL, "prepare_schedule", "nothing_new",
 ]);
 /** The others: a command, a program that goes on, a tool of the person's, and one this program does not know. */
-export const UNNAMED_WORK = new Set([TOOLS.command, TOOLS.own, "start_project", "other"]);
+export const UNNAMED_WORK = new Set([TOOLS.command, TOOLS.own, TOOLS.simulate, "start_project", "other"]);
 /** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 /** What a provider program says before its model has begun with the question. */
@@ -979,7 +979,7 @@ export class Runs {
         instructions: instructions({
           profile, commands, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : (run.parent ? this.owner(chatId) : chat).twin && place.path ? "chat" : "",
-          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there) && (this.looks.beside ? "beside" : true),
+          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && this.simulator?.way(entry)),
         }),
       };
       // Summarizing the chat opens it with all of it, or the provider would read everything anew.
@@ -1231,6 +1231,7 @@ export class Runs {
     run.over = true;
     run.holds.close();
     this.looks?.leave(run);
+    this.simulator?.end(run);
     if (run.changing) this.changes.drop(run.changing);
     // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
     try {

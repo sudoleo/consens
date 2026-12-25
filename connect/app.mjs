@@ -18,6 +18,8 @@ import { loginThrough } from "./logins.mjs";
 import { LiveRuns } from "./live.mjs";
 import { Later } from "./later.mjs";
 import { Looks } from "./looks.mjs";
+import { Simulators } from "./simulator.mjs";
+import { SimulatorTools } from "./simulator_tool.mjs";
 import { Lookup } from "./lookup.mjs";
 import { Memory } from "./memory.mjs";
 import { Mender } from "./mend.mjs";
@@ -115,9 +117,14 @@ export class App {
     });
     this.views = new Views({ running: this.running, url: `${device.base.replace(/^http/, "ws")}/connect/view`, token: device.token, awake: () => awake.hold(), log, ...hosts.views });
     this.hosting = new Hosting({ runs: this.runs, running: this.running, views: this.views, access: this.access });
-    this.runs.toolbox.parts.push(new ProjectTools(this.runs, this.running));
+    const projects = new ProjectTools(this.runs, this.running);
+    this.runs.toolbox.parts.push(projects);
     this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, ...hosts.browser }), hosts.looks);
     this.runs.toolbox.parts.push(this.looks);
+    const phones = path.join(paths.home, "simulator");
+    this.simulators = new Simulators({ dir: phones, log, ...hosts.simulators });
+    this.runs.simulator = new SimulatorTools(this.runs, this.simulators, projects, { dir: phones });
+    this.runs.toolbox.parts.push(this.runs.simulator);
     this.pictures = new Pictures(this.runs, device);
     this.runs.toolbox.parts.push(this.pictures);
     this.memory = this.runs.memory = new Memory(this.runs, device);
@@ -150,7 +157,7 @@ export class App {
     });
     this.link = new Link({
       url: `${device.base.replace(/^http/, "ws")}/connect/ws`, token: device.token, name: device.name, platform: PLATFORM,
-      api: this.api, providers: () => this.providers.shown(), log, ...link,
+      api: this.api, providers: () => this.providers.shown(), simulator: () => this.simulators.there, log, ...link,
       on: {
         welcome: (message) => this.welcome(message),
         down: () => { this.downSince = Date.now(); this.unreached = 0; this.note(this.farewell); },
@@ -167,9 +174,9 @@ export class App {
     this.unreached = 0;
   }
 
-  /** Whether this program can end now without cutting anything off: no answer, nobody who just looks whether one can begin, and nobody at work in the browser beside a chat. */
+  /** Whether this program can end now without cutting anything off: no answer, nobody who just looks whether one can begin, and nobody at work in the browser or the simulator beside a chat. */
   get idle() {
-    return this.runs.idle && !this.clock.busy && !this.looks.watched;
+    return this.runs.idle && !this.clock.busy && !this.looks.watched && !this.simulators.watched;
   }
 
   async start() {
@@ -274,6 +281,7 @@ export class App {
       this.fixer.drop();
       for (const { id } of this.running.active) this.running.stop(id, "access");
       this.looks.quit().catch(() => {});
+      this.simulators.quit().catch(() => {});
     }
     this.farewell = reason;
     this.note(reason);
@@ -346,6 +354,7 @@ export class App {
     this.providers.drivers.claude.installer?.stop();
     this.views.stop();
     this.extras.logins.end();
+    this.simulators.close();
     const gone = Promise.all([this.runs.shutdown(), this.running.shutdown(), this.looks.close(), this.clearing]);
     this.link.stop();
     this.lookup.stop();

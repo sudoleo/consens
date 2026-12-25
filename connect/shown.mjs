@@ -202,7 +202,7 @@ export class Shown {
     return this.once(`file ${file.id}`, () => {
       const bytes = this.store.bytes(this.chat, file.id);
       const kind = pictureOf(bytes);
-      return kind && this.keep(bytes, { name: file.kind === "page_view" ? hostName(file.origin?.path) : file.name, ...kind, origin: { ...file.origin, caption } });
+      return kind && this.keep(bytes, { name: file.kind === "page_view" && file.origin?.source !== "simulator" ? hostName(file.origin?.path) : file.name, ...kind, origin: { ...file.origin, caption } });
     });
   }
 

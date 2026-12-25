@@ -1,0 +1,88 @@
+/* ==========================================================================
+   The iOS simulator of a chat on the user's Mac beside it (simulator-view.js).
+   Its row of tools and its words are those of a running project
+   (connect-projects.css) and of the browser (browser-view.css). The device is
+   drawn here in its own points: --sim-unit is one of them on this page.
+   ========================================================================== */
+.connect-panel-scroll[data-kind="simulator"] { display: flex; padding: 0; overflow: hidden; }
+.connect-panel .simulator-choose { display: flex; align-items: baseline; gap: 7px; min-width: 0; max-width: 100%; height: 34px; min-height: 0; padding: 0 8px; border-radius: var(--radius-xs); background: none; color: var(--ink); font-size: var(--font-size-ui); line-height: 34px; }
+.connect-panel .simulator-choose:disabled { opacity: 1; cursor: default; }
+.simulator-choose:disabled > svg { display: none; }
+.simulator-name { min-width: 0; overflow: hidden; font-weight: var(--font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.simulator-system { flex: none; color: var(--ink-3); font-size: var(--font-size-xs); }
+.simulator-choose > svg { flex: none; align-self: center; width: 14px; height: 14px; margin-left: -3px; fill: none; stroke: var(--ink-3); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.simulator-gap { flex: 1; }
+
+.simulator-stage { background: var(--agent-panel-bg); touch-action: none; }
+.simulator-device {
+  --sim-metal: #8f8d89; --sim-metal-light: #d9d7d3; --sim-metal-dark: #6b6966;
+  position: absolute; top: 50%; left: 50%; box-sizing: border-box; width: calc(var(--sim-w) + 2 * var(--sim-rim)); height: calc(var(--sim-h) + 2 * var(--sim-end));
+  transform: translate(-50%, -50%) rotate(var(--sim-turn, 0deg)); user-select: none; -webkit-touch-callout: none;
+}
+.simulator-device[hidden] { display: none; }
+.simulator-device.is-turning { transition: transform var(--dur-layer) var(--ease-standard); }
+/* The glass and, around it, the metal: a light line where it catches the light, a dark one where it ends. */
+.simulator-body {
+  position: absolute; inset: 0; border-radius: calc(var(--sim-radius) + var(--sim-rim)); background: #050505;
+  box-shadow: 0 0 0 calc(1.2 * var(--sim-unit)) #1b1a19, 0 0 0 calc(3.6 * var(--sim-unit)) var(--sim-metal), 0 0 0 calc(4.4 * var(--sim-unit)) var(--sim-metal-light), 0 0 0 calc(5 * var(--sim-unit)) var(--sim-metal-dark), 0 calc(12 * var(--sim-unit)) calc(32 * var(--sim-unit)) rgb(0 0 0 / .16);
+}
+/* An iPhone with a home button has a screen with corners in a body without. */
+.simulator-device.has-button .simulator-body { border-radius: calc(58 * var(--sim-unit)); }
+.simulator-screen { position: absolute; top: var(--sim-end); left: var(--sim-rim); width: var(--sim-w); height: var(--sim-h); overflow: hidden; border-radius: var(--sim-radius); background: #000; touch-action: none; cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='13' cy='13' r='10.5' fill='%23000' fill-opacity='.18' stroke='%23fff' stroke-width='1.5'/%3E%3Ccircle cx='13' cy='13' r='11.5' fill='none' stroke='%23000' stroke-opacity='.35'/%3E%3C/svg%3E") 13 13, pointer; }
+.is-pointing .simulator-screen { cursor: crosshair; }
+.simulator-picture { display: block; width: 100%; height: 100%; transition: opacity var(--dur-state) var(--ease-out), filter var(--dur-state) var(--ease-out); }
+.simulator-picture[hidden] { display: none; }
+.simulator-device.is-past .simulator-picture { opacity: .28; filter: grayscale(1); }
+
+.simulator-side, .connect-panel .simulator-lock {
+  position: absolute; width: calc(3.4 * var(--sim-unit)); min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: calc(1.6 * var(--sim-unit));
+  background: linear-gradient(to bottom, var(--sim-metal-dark), var(--sim-metal-light) 12%, var(--sim-metal) 88%, var(--sim-metal-dark));
+}
+.simulator-side { left: calc(-7.6 * var(--sim-unit)); }
+.simulator-side.is-action { top: calc(152 * var(--sim-unit)); height: calc(32 * var(--sim-unit)); }
+.simulator-side.is-louder { top: calc(210 * var(--sim-unit)); height: calc(62 * var(--sim-unit)); }
+.simulator-side.is-softer { top: calc(286 * var(--sim-unit)); height: calc(62 * var(--sim-unit)); }
+.connect-panel .simulator-lock { top: calc(232 * var(--sim-unit)); right: calc(-7.6 * var(--sim-unit)); height: calc(98 * var(--sim-unit)); transition: translate var(--dur-press) var(--ease-standard); }
+/* As wide as a finger needs it. */
+.simulator-lock::after { content: ""; position: absolute; inset: -6px -14px -6px -4px; }
+.simulator-lock:active { translate: calc(-1.6 * var(--sim-unit)) 0; }
+.connect-panel .simulator-lock:disabled { opacity: 1; cursor: default; }
+.simulator-lock:focus-visible, .simulator-home:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+.is-tablet .simulator-side { display: none; }
+.connect-panel .is-tablet .simulator-lock { top: calc(-7.6 * var(--sim-unit)); right: calc(46 * var(--sim-unit)); width: calc(52 * var(--sim-unit)); height: calc(3.4 * var(--sim-unit)); }
+.connect-panel .simulator-home { position: absolute; bottom: calc((var(--sim-end) - 62 * var(--sim-unit)) / 2); left: 50%; display: none; width: calc(62 * var(--sim-unit)); height: calc(62 * var(--sim-unit)); min-height: 0; padding: 0; border: 0; border-radius: 50%; background: #0c0c0c; box-shadow: inset 0 0 0 calc(2.4 * var(--sim-unit)) #3b3a38; translate: -50% 0; }
+.connect-panel .has-button .simulator-home { display: block; }
+
+/* A finger on the glass, of whoever's hand. */
+.simulator-dots, .simulator-mark { position: absolute; pointer-events: none; }
+.simulator-dots { inset: 0; }
+.simulator-dot { position: absolute; width: calc(46 * var(--sim-unit)); height: calc(46 * var(--sim-unit)); margin: calc(-23 * var(--sim-unit)); border-radius: 50%; background: rgb(128 128 128 / .34); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .62), 0 0 0 1px rgb(0 0 0 / .12); opacity: 0; scale: 1.35; transition: opacity var(--dur-state) var(--ease-out), scale var(--dur-state) var(--ease-out); }
+.simulator-dot.is-down { opacity: 1; scale: 1; transition: none; }
+.simulator-mark { box-sizing: border-box; border-radius: 5px; background: color-mix(in srgb, var(--agree) 16%, transparent); box-shadow: 0 0 0 1.5px var(--agree); }
+.simulator-mark[hidden] { display: none; }
+
+/* What stands on the glass while there is no picture. The device is black in a light window too. */
+.simulator-glass { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 16px; box-sizing: border-box; padding: 20px; color: rgb(255 255 255 / .62); font-size: var(--font-size-sm); text-align: center; cursor: default; }
+.simulator-glass[hidden] { display: none; }
+.simulator-glass > p { margin: 0; }
+.simulator-glass-name { color: #fff; font-weight: var(--font-weight-medium); }
+.connect-panel .simulator-start { min-height: 38px; padding: 0 22px; border-radius: var(--radius-pill); background: #fff; color: #111; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
+.connect-panel .simulator-start:disabled { opacity: .5; }
+.simulator-glass > .spinner { width: 22px; height: 22px; color: rgb(255 255 255 / .85); }
+
+.simulator-list { z-index: 3; top: 0; left: 8px; min-width: 230px; max-height: min(420px, calc(100% - 12px)); }
+.simulator-list[hidden] { display: none; }
+.connect-panel .simulator-option { display: flex; align-items: center; gap: 10px; }
+.simulator-option > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.simulator-runs { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--agree); }
+
+@media (min-width: 700px) and (max-width: 1199px) { .connect-panel[data-level="simulator"] { width: min(620px, calc(100vw - 2 * var(--space-3))); } }
+@media (max-width: 640px) {
+  .connect-panel .simulator-choose { height: 44px; font-size: 16px; line-height: 44px; }
+  .simulator-gap { display: none; }
+  .connect-panel .simulator-bar .project-tool { flex: 1; width: auto; min-width: 0; max-width: 52px; }
+  .simulator-list { right: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .simulator-device.is-turning, .simulator-picture, .simulator-dot { transition: none; }
+}

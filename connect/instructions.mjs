@@ -24,6 +24,9 @@ const BROWSER = "You have a browser on the person's computer: `act_on_page` open
 /** Only where their page of consens can show it (screen.mjs). */
 const BESIDE = " The person can have the same browser beside the chat, live and with every tab, and use it themselves; `show_in_browser` opens it there in front of them.";
 
+/** What it takes to build one is said by the tools (simulator_tool.mjs). */
+const SIMULATOR = "For iOS apps you have the simulator of this Mac: `run_in_simulator` builds an app, starts it there and shows it, `use_simulator` taps, types and looks. The person can have the same simulator beside the chat, live. Look at what you built before you say that it works.";
+
 /** What stands between two backticks or behind a link is only a name, and what the model saw with a tool only it saw. */
 const PICTURES = "The person sees a picture where you write `![what it shows](path)`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. The app keeps it as it is at that moment. An address on the web does not load there, and a picture that only a tool showed you is not in the answer.";
 
@@ -140,13 +143,13 @@ export function projectRules(folder) {
  * `copies`: the question names folders that may be read for it. `skills`: those
  * of the person's own they switched on (extras.mjs). Each is a file to read, for
  * neither program can be told to load only some of them. `browser`: the tools of
- * looks.mjs are there, and a browser for them. `remembers`: what consens says
+ * looks.mjs are there, and a browser for them. `simulator`: those of simulator_tool.mjs. `remembers`: what consens says
  * about keeping that memory up to date, for a chat that may (memory.mjs);
  * `forgets`: why another may not (FORGETS).
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], copies = false, skills = [], provider = "claude", browser = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], copies = false, skills = [], provider = "claude", browser = false, simulator = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -161,6 +164,7 @@ export function instructions({ profile = {}, commands, model, label, access = "o
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
     helper || side ? "" : PICTURES,
     browser ? `${BROWSER}${browser === "beside" ? BESIDE : ""}` : "",
+    simulator ? SIMULATOR : "",
     "Cite the web pages you used as Markdown links.",
     skillsText(skills),
     ...rules.map(({ name, text }) => `\nThe rules of this project, from its ${name}. What the person asks for comes first:\n<project_rules>\n${text}\n</project_rules>`),

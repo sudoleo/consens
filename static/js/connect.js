@@ -112,6 +112,8 @@
       carried: raw.carried >= 1,
       // Whether the browser of a chat's AI can be seen and used from here (browser-view.js).
       browser: showed(raw, "browser"),
+      // Whether it has iOS simulators that can be shown here (simulator-view.js).
+      simulator: showed(raw, "simulator"),
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
