@@ -13,6 +13,7 @@
  *   use [["tool", {…}]…]  uses the helper tools one after the other and reads notes in between
  *           (Codex has `update_memory` from its thread, connect/memory.mjs)
  *   After a pause it waits for the helpers it is told of.
+ *   recall  says which messages it was told of and which files lie in its folder
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   delegate [{…}]  hands these tasks to helpers and says what came back
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up (with hush: ends once stopped)
@@ -242,6 +243,7 @@ export class FakeSession {
       ["choose", { question: "Which colour?", options: [{ label: "Blue", description: "" }, { label: "Red", description: "" }], multiple: wants("several") }],
     ].filter(([word]) => wants(word));
     for (const [word, request] of asked) say(`${word}=${JSON.stringify(await hold(request))} `);
+    if (wants("recall")) say(`Told: ${[...text.matchAll(/^Person: (.*)$/gm)].map(([, said]) => said).join(" / ") || "nothing"}. Files: ${fs.readdirSync(this.options.workspace).sort().join(" / ") || "none"}. `);
     say("Hello");
     if (wants("crash")) {
       this.alive = false;

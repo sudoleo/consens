@@ -83,3 +83,10 @@ test("a temporary chat stays one, and anything malformed is refused whole", asyn
   }
   assert.equal(app.store.chats.size, 1);
 });
+
+test("several models asked at once are each told what was said", async (t) => {
+  const { server, drivers } = await computer(t);
+  const { json } = await carry(server, body([said("a")]));
+  await server.ask("POST", "/agent", question(json.chat_id, "go on", { models: [{ model_id: "plan:claude:opus", reasoning_effort: "default" }, { model_id: "plan:chatgpt:gpt-test", reasoning_effort: "default" }] }));
+  for (const driver of [drivers.claude, drivers.chatgpt]) assert.match(driver.log.at(-1).text, /Person: question a[^]*go on$/);
+});

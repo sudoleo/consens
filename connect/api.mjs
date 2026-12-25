@@ -236,7 +236,7 @@ export class Api {
     const { signed } = this.access.enter(request, { always: Boolean(known) && keyed(known) });
     try {
       const chat = known ? this.carried.goOn(known.id, given, signed) : this.carried.begin(given, signed);
-      return json(201, { status: "success", chat_id: chat.id, temporary: chat.temporary === true, bookmark_meta: bookmarkMeta(chat) });
+      return json(201, { status: "success", chat_id: chat.id, temporary: chat.temporary === true, bookmark_meta: chat.temporary ? null : bookmarkMeta(chat) });
     } catch (error) {
       if (error.code === "chat_moved_on") return refuse(409, "chat_moved_on", "This chat has gone on meanwhile.", { recoverable: false });
       throw error;

@@ -549,8 +549,11 @@
     if (!selectedConversationBasis) return null;
     // Only scalars. The input gate and scroll handlers run while reading
     // large answers and must never copy the transcript or its work log.
-    const { bookmarkId, executionMode, chatId, turnId, continuationUnavailable, temporary, currentTurn } = selectedConversationBasis;
+    const { bookmarkId, executionMode, chatId, turnId, continuationUnavailable, temporary, currentTurn, historyTurns } = selectedConversationBasis;
     return { bookmarkId, executionMode, chatId, turnId, continuationUnavailable, temporary,
+      // Whether anything was answered, and the chat its messages were carried from last (chat-handoff.js).
+      said: Boolean(currentTurn?.consensus || historyTurns.length),
+      origin: (currentTurn?.carried || historyTurns.findLast(turn => turn?.carried)?.carried)?.chat || "",
       googleData: Boolean(currentTurn?.agent_settings?.google_data) };
   }
 
@@ -571,6 +574,23 @@
       bookmarks.add(context.bookmark.id);
       kept++;
     }
+  }
+
+  // The conversation goes on in another chat (chat-handoff.js): the run is
+  // that chat's from here on, and the one it came from is free again. Without
+  // a chat id it is the first message of a new one.
+  function move(runId, value) {
+    return update(runId, context => {
+      const basis = normalizeBasis(value);
+      releaseConversationLock(context);
+      context.basis = basis.chatId ? basis : null;
+      context.conversationLockKey = basis.chatId ? basis.key : "";
+      if (basis.chatId) {
+        context.metadata.chatId = basis.chatId;
+        conversationLocks.set(basis.key, context.runId);
+      } else context.historyTurns = [];
+      Object.assign(context.bookmark, { id: basis.bookmarkId, title: basis.title, latestMeta: cloneValue(basis.bookmarkMeta), uiReady: false });
+    });
   }
 
   function setCompletedBasis(runId, basis) {
@@ -796,6 +816,7 @@
     getSelectedConversationIdentity,
     retitle,
     setCompletedBasis,
+    move,
     cancel,
     beginAction,
     finishAction,

@@ -978,6 +978,23 @@
           "note": "App.sideChat: the small chat beside a chat (its own runs, not App.runRegistry's). After agent-chat.js and temporary-chat.js; memory-edit.js and chat-branch.js open it at runtime."
         }
       ]
+    },
+    {
+      "name": "handoff",
+      "note": "A conversation that goes on with a model of the other side. The Send that needs it waits for it (agent-chat.js).",
+      "provides": {
+        "chatHandoff": {
+          "waits": [
+            "carry"
+          ]
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/chat-handoff.js",
+          "note": "App.chatHandoff: takes a chat's messages and files to the user's computer or to consens, and the run with them. Uses connect.js, chat-pages.js, run-registry.js and App.bookmarkUi at runtime."
+        }
+      ]
     }
   ],
   "styles": [

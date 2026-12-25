@@ -672,5 +672,15 @@
   "Tasks on chatgpt.com": "Aufgaben auf chatgpt.com",
   "Tasks you made on chatgpt.com can only be seen there, under Scheduled.": "Aufgaben, die du auf chatgpt.com angelegt hast, siehst du nur dort unter „Geplant“.",
   "watch schedule|{days} at {time}": "{days} um {time}",
-  "watch schedule|{days}, {often}": "{days}, {often}"
+  "watch schedule|{days}, {often}": "{days}, {often}",
+  "Continued from {computer}": "Weitergeführt von {computer}",
+  "Continued from consens.io": "Weitergeführt von consens.io",
+  "Open that chat": "Den Chat öffnen",
+  "Open the beginning": "Den Anfang öffnen",
+  "When you send, this conversation goes along to {computer} and {plan}.": "Beim Senden geht dieses Gespräch mit zu {computer} und {plan}.",
+  "When you send, this conversation goes along to consens.io. It stays temporary there.": "Beim Senden geht dieses Gespräch mit zu consens.io. Es bleibt dort temporär.",
+  "When you send, this conversation goes along and is saved at consens.io.": "Beim Senden geht dieses Gespräch mit und wird bei consens.io gespeichert.",
+  "When you send, this conversation goes along and is saved at consens.io. Your project’s files stay on your computer.": "Beim Senden geht dieses Gespräch mit und wird bei consens.io gespeichert. Die Dateien deines Projekts bleiben auf deinem Computer.",
+  "Couldn’t take {name} along. Attach it again.": "{name} konnte nicht mitgenommen werden. Häng die Datei noch einmal an.",
+  "The conversation couldn’t be taken along. Try again.": "Das Gespräch konnte nicht mitgenommen werden. Versuch es noch einmal."
 }
