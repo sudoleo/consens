@@ -159,9 +159,11 @@
   const LEFT_KEY = "consensio.planLeft.v1";
   // Nothing waits longer there (later.mjs WAITS_LONG), counted from the day it is free again.
   const LEFT_MS = 11 * DAY;
-  // A computer that is back goes on after ten seconds (later.mjs SETTLES), and the page's own lines may ask again only after a minute.
+  // The server says when the computer is back (account-line.js), and it goes on ten seconds after that (later.mjs SETTLES).
+  // Asking bridges a short break: 3, 6, 12, 24 and 48 s, then no more.
   const KNOCK_MS = 3000;
-  let taking = false, knocking = 0;
+  const KNOCKS = 5;
+  let taking = false, knocking = 0, knocked = 0, back = false;
   function left(change) {
     let chats = {};
     try {
@@ -186,7 +188,7 @@
     }
     if (meant) {
       left(chats => { chats[id] = { turn: meant, at: Date.now() }; });
-      if (!full) knock();
+      if (!full) { knocked = 0; knock(); }
     }
     // It does not go on. Only a restart before there is room again would forget that, and `catchUp` says it anew.
     if (full) return;
@@ -213,14 +215,26 @@
         else if (error.code !== "disk_full") away = true;
       }
     } finally { taking = false; }
+    // It came back while one of these was still failing.
+    if (back) { askNow(); return; }
     if (away) knock();
   }
 
   function knock() {
-    knocking ||= setTimeout(() => {
+    if (knocking || knocked >= KNOCKS) return;
+    knocking = setTimeout(() => {
       knocking = 0;
       if (document.visibilityState !== "hidden") catchUp({ knocks: true });
-    }, KNOCK_MS);
+    }, KNOCK_MS * 2 ** knocked);
+    knocked += 1;
+  }
+
+  function askNow() {
+    back = taking;
+    if (back) return;
+    clearTimeout(knocking);
+    knocking = knocked = 0;
+    catchUp({ knocks: true });
   }
 
   App.planLater = Object.freeze({ shown, line, button, order, drop, always, row, leave });
@@ -228,7 +242,8 @@
   let known = "";
   let coming = [];
   App.connect.subscribe(() => catchUp());
-  document.addEventListener("visibilitychange", () => catchUp({ knocks: document.visibilityState !== "hidden" }));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") askNow(); });
+  window.addEventListener("consensio:computer-back", askNow);
   catchUp();
   App.connectTasks.subscribe(({ tick, steps } = {}) => {
     if (tick || steps) return;

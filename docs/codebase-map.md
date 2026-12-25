@@ -14090,7 +14090,8 @@ Leerlauf und ohne Abfrage im Takt.**
 
 - **Wer meldet** (`services/account_changes.py`, ein Prozess): `persistence_guard` bei jedem
   Schreiben und Löschen eines Eintrags, `chat_projects` bei Projekten und bei jedem Abo-Chat, der in
-  eines kommt oder es verlässt (`place`, denn der hat bei consens keinen Eintrag), `RunSigns` aus den Frames
+  eines kommt oder es verlässt (`place`, denn der hat bei consens keinen Eintrag), `connect.py` bei jedem Rechner, der sich
+  verbindet (`computer`, nur seine Kennung; `plan-later.js` holt dann nach, was er noch nicht weiß), `RunSigns` aus den Frames
   eines Agent-Laufs (`running`, `waiting`, `over`; nie temporäre Chats, nie Watch-Läufe, deren Antwort
   kommt mit ihrem Eintrag). Gehalten wird nur der neueste Stand je Chat, mit den Feldern der
   Seitenleiste und ohne Antworttext, begrenzt je Konto und insgesamt, und höchstens einen Tag

@@ -159,6 +159,8 @@
       if (news === null) return false;
       if (news.shownChanged) { looked = here.id; if (!shown()?.executing) App.bookmarkUi.refresh(here.id); }
     }
+    // One of the user's computers is on again, or this page cannot know (plan-later.js).
+    if (data.all === true || changes.some(change => change.kind === "computer")) window.dispatchEvent(new CustomEvent("consensio:computer-back"));
     for (const change of changes) {
       if (change.kind === "news") noteNews(change.id, change.news);
       else if (change.kind === "projects") App.chatProjects?.renew?.(change.projects);

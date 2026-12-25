@@ -36,7 +36,7 @@ MAX_TOTAL_BYTES = 12 * 1024 * 1024
 # Open pages of one account: the oldest line makes room for a new one.
 MAX_LINES_PER_ACCOUNT = 16
 KEEPALIVE_SECONDS = 15.0
-CHAT, RUN, PROJECTS, PLACE, NEWS = "chat", "run", "projects", "place", "news"
+CHAT, RUN, PROJECTS, PLACE, NEWS, COMPUTER = "chat", "run", "projects", "place", "news", "computer"
 MAX_NEWS_PER_ACCOUNT = 40
 # The privacy policy says a day at most (templates/privacy.html): looked
 # through every SWEEP_SECONDS, nothing gets older than both together.
@@ -207,6 +207,11 @@ class AccountChanges:
         """The project a chat of the user's computers stands in
         (chat_projects.PLAN_FIELD). It has no entry here that would say so."""
         self.tell(uid, PLACE, chat, {"project_id": project_id})
+
+    def computer_back(self, uid: str, device: str) -> None:
+        """One of the user's own computers can be reached again: what an open
+        page has to tell it goes out now (plan-later.js), so none keeps asking."""
+        self.tell(uid, COMPUTER, device, {})
 
     def run_changed(self, uid: str, bookmark_id: str, run: dict) -> None:
         with self._lock:

@@ -3627,8 +3627,11 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
   Seite davon nichts weiß: Sie schickt immer `DELETE …/later?turn={turn}&moved=1`. Damit endet dort auch der
   [Schalter für Checks](#fehlgeschlagene-checks-von-selbst-beheben) (`moved`), außer der Nutzer hat in dem Chat seitdem wieder geschrieben.
   Ist der Rechner nicht erreichbar und ein Weitermachen vorgemerkt, sagt das eine Meldung. Der Browser merkt sich den
-  Chat (`consensio.planLeft.v1`) und holt es nach, sobald der Rechner da ist: Solange die Seite zu sehen ist, fragt sie dafür alle 3 s
-  (`plan-later.js KNOCK_MS`), und dessen Programm beginnt erst 10 s nach dem Verbinden (`later.mjs SETTLES`). Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
+  Chat (`consensio.planLeft.v1`) und holt es nach, sobald der Rechner da ist: Der Server sagt den offenen
+  Seiten des Kontos, dass er wieder verbunden ist (`computer` auf der [Konto-Leitung](codebase-map.md), `account-line.js` →
+  `consensio:computer-back`), und dessen Programm beginnt erst 10 s danach (`later.mjs SETTLES`). Eine kurze Unterbrechung
+  überbrückt die Seite selbst: Solange sie zu sehen ist, fragt sie nach 3, 6, 12, 24 und 48 s, dann nicht mehr
+  (`plan-later.js KNOCKS`); jeder neue Blick auf die Seite beginnt von vorn. Ohne etwas zum Zurücknehmen fragt sie nie. Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
   Feld des neuen Chats (`connect-outbox.js moved`). Kann sie schon angekommen sein, fragt der Browser
   zuerst den Rechner und startet dabei nichts: Ist sie dort, bleibt sie dort, sonst kommt sie ins neue Feld.
   Umzug und Absenden entscheiden sich in einem Schritt am Eintrag (`deliver` `hold`): Steht der Umzug zuerst

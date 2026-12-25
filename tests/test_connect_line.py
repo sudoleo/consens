@@ -36,7 +36,7 @@ from app.core.request_limits import RequestBodyLimitMiddleware
 from app.core import security
 from app.core.security import CustomSecurityMiddleware
 from app.core.site import SITE_URL
-from app.services import account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay, push
+from app.services import account_changes, account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.api_account_cleanup import ApiAccountInactive
 from app.services.connect_devices import FirestoreConnectDevices
@@ -629,6 +629,25 @@ def test_the_newest_line_of_a_computer_counts(server):
     asked = server.ask(newer, "GET", "bookmarks")
     newer.answer(newer.request()[0], {"bookmarks": [1]})
     assert asked.result(5).json() == {"bookmarks": [1]}
+
+
+def test_the_pages_of_its_account_hear_that_a_computer_is_back_and_no_others(server, monkeypatch):
+    told = account_changes.AccountChanges()
+    monkeypatch.setattr(account_changes, "changes", told)
+    computer = server.connected()
+    computer.close()
+    until(lambda: server.hub.get(UID, computer.id) is None)
+    start = told.cursor()
+    again = Computer(server, computer.token)
+    assert again.next("welcome")
+    assert told.since(UID, start)["changes"] == [{"kind": "computer", "id": computer.id}]
+    assert told.since(OTHER, start)["changes"] == []
+    # One that is turned away at the door is not back.
+    start = told.cursor()
+    server.hub.closing = True
+    refused = Computer(server, computer.token)
+    assert refused.bye() == "shutdown" and told.since(UID, start)["changes"] == []
+    again.close()
 
 
 def test_a_silent_line_is_dead_and_a_deleted_account_ends_its_lines(server, monkeypatch):

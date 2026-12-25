@@ -121,9 +121,9 @@ describe("App.planLater", () => {
     expect(other.request).not.toHaveBeenCalled();
   });
 
-  it("asks a computer that is away every few seconds while the page is looked at, whatever the list of computers says", async () => {
+  it("asks a computer that is away less and less often and then no more, until it is back or the page is looked at again", async () => {
     vi.useFakeTimers({ now: NOON, toFake: ["Date", "setTimeout", "clearTimeout"] });
-    const { App, later, request } = boot({ device: { online: false } });
+    const { App, later, request, state } = boot({ device: { online: false } });
     App.toast = vi.fn();
     const page = ctx.window.document;
     let seen = "visible";
@@ -131,17 +131,45 @@ describe("App.planLater", () => {
     const look = (state) => { seen = state; page.dispatchEvent(new ctx.window.Event("visibilitychange")); };
     request.mockRejectedValue(Object.assign(new Error("offline"), { status: 503 }));
     await later.leave(CHAT, { status: "failed", id: TURN, agent_failure: { code: "limit_reached" } });
-    await vi.advanceTimersByTimeAsync(9500);
-    expect(request).toHaveBeenCalledTimes(4);
+    const asked = async (ms) => { request.mockClear(); await vi.advanceTimersByTimeAsync(ms); return request.mock.calls.length; };
+    expect(await asked(95000), "after 3, 9, 21, 45 and 93 s").toBe(5);
+    expect(await asked(24 * HOUR)).toBe(0);
+    // Whatever else changes on the page begins nothing anew.
+    state.changedListener();
+    expect(await asked(HOUR)).toBe(0);
     look("hidden");
-    await vi.advanceTimersByTimeAsync(60000);
-    expect(request).toHaveBeenCalledTimes(4);
+    expect(await asked(HOUR)).toBe(0);
     look("visible");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(request).toHaveBeenCalledTimes(5);
+    expect(request, "at once").toHaveBeenCalledOnce();
+    expect(await asked(9500), "after 3 and 9 s").toBe(2);
+    look("hidden");
+    expect(await asked(HOUR)).toBe(0);
+    // Back while a question still hangs: that one fails, the next one arrives.
+    let fail;
+    request.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    const comes = () => ctx.window.dispatchEvent(new ctx.window.Event("consensio:computer-back"));
+    comes();
     request.mockResolvedValue({});
-    await vi.advanceTimersByTimeAsync(60000);
-    expect(request).toHaveBeenCalledTimes(6);
+    comes();
+    fail(Object.assign(new Error("offline"), { status: 503 }));
+    expect(await asked(HOUR)).toBe(1);
+    comes();
+    expect(await asked(HOUR), "nothing is left to take back").toBe(0);
+  });
+
+  it("takes it back from a computer that comes back long after the last question", async () => {
+    vi.useFakeTimers({ now: NOON, toFake: ["Date", "setTimeout", "clearTimeout"] });
+    const { App, later, request } = boot({ device: { online: false } });
+    App.toast = vi.fn();
+    request.mockRejectedValue(Object.assign(new Error("offline"), { status: 503 }));
+    await later.leave(CHAT, { status: "failed", id: TURN, agent_failure: { code: "limit_reached" } });
+    await vi.advanceTimersByTimeAsync(5 * HOUR);
+    expect(request, "the first one and five more").toHaveBeenCalledTimes(6);
+    request.mockReset().mockResolvedValue({});
+    ctx.window.dispatchEvent(new ctx.window.Event("consensio:computer-back"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request.mock.calls).toEqual([["DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}&moved=1`]]);
+    expect(ctx.window.localStorage.getItem("consensio.planLeft.v1")).toContain('"chats":{}');
   });
 
   it("tells a computer that was away that the conversation left, also where nothing was to go on", async () => {

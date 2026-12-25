@@ -34,7 +34,7 @@ from app.core.security import (
     refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
-from app.services import account_language, agent_apps, agent_memory, agent_quota, connect_access, connect_paths, connect_state, connect_views, image_generation, mailer, persistence_guard, planned_news, push, user_memory
+from app.services import account_changes, account_language, agent_apps, agent_memory, agent_quota, connect_access, connect_paths, connect_state, connect_views, image_generation, mailer, persistence_guard, planned_news, push, user_memory
 from app.services.agent_budget_config import micro_eur
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.agent_tools import argument_schema
@@ -680,6 +680,7 @@ async def computer_line(websocket: WebSocket):
         await _refuse_line(websocket, refused)
         return
     logging.info("Connect line open device=%s version=%s", device.device_id, version)
+    account_changes.changes.computer_back(device.uid, device.device_id)
     beside = []
     try:
         await _welcome(line, providers)
