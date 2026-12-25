@@ -18,7 +18,7 @@ from test_connect_checks_real import empty_account
 from test_connect_real import FIREBASE_APP_STUB, FIREBASE_AUTH_STUB, UID, serving
 from tests.e2e_worker import port
 
-PORT, OUTER = port(8052), port(8053)
+PORT, OUTER = port(8041), port(8042)
 REFUSAL = b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/html\r\nContent-Length: 20\r\nConnection: close\r\n\r\n<h1>Unavailable</h1>"
 # gone: no connection at all. restart: something in front of the server answers 503.
 STATES = ["gone", "restart"]
@@ -250,7 +250,7 @@ def test_a_chat_that_cannot_be_opened_says_so_and_opens_later(page, line):
     line.turn("gone")
     row = page.locator("#bookmarksContainer .bookmark[data-id]").nth(1)
     row.click()
-    expect(page.get_by_text(re.compile("nicht erreichbar|offline")).first).to_be_visible(timeout=15000)
+    expect(page.get_by_text(re.compile("nicht erreichbar|offline")).filter(visible=True).first).to_be_visible(timeout=15000)
     assert page.evaluate(QUESTIONS) == ["Chat two"]
     assert page.locator("#questionInput").input_value() == "Half a thought"
     line.turn("open")
