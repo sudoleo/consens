@@ -128,7 +128,7 @@ def level(page):
     return page.locator('.connect-panel-scroll[data-kind="git"]')
 
 
-@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
 def test_from_the_change_to_the_merged_pull_request(browser, served, shop, view):
     base, computer, github = served
     page, tag = begin(browser, base, view), suffix(view)
