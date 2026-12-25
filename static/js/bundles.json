@@ -976,12 +976,12 @@
       "name": "plan-later",
       "note": "What a chat says and offers that stopped at a plan's limit: go on once it is free again. connect.js loads it quietly where a computer can do that.",
       "provides": {
-        "planLater": { "waits": ["order", "drop", "leave"], "until": { "shown": null, "line": "", "button": null } }
+        "planLater": { "waits": ["order", "drop", "always", "leave"], "until": { "shown": null, "line": "", "button": null, "row": null } }
       },
       "files": [
         {
           "file": "static/js/plan-later.js",
-          "note": "App.planLater: the words, the button on the card (agent-chat.js) and in Tasks (tasks-page.js), and the order itself. Asks connect.js, connect-tasks.js and agent-chat.js at runtime."
+          "note": "App.planLater: the words, the button on the card (agent-chat.js) and in Tasks (tasks-page.js), the order itself, and the row that orders it ahead (connect-approve.js). Asks connect.js, connect-access.js, connect-tasks.js and agent-chat.js at runtime."
         }
       ]
     },

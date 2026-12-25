@@ -49,9 +49,11 @@ export class News {
 
   /** `unseen` is what the chat has to tell (runs.mjs close): nothing after a Stop and nothing in a helper's chat. */
   ended(run) {
+    // It goes on by itself, and is told of once that has ended.
+    if (run.resumes) return;
     const unseen = this.store.get(run.chat)?.unseen;
     // Nobody was waiting for one that began by itself, however quick it was.
-    if (unseen?.request === run.request && (run.planned || run.later || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, unseen.state);
+    if (unseen?.request === run.request && (run.planned || run.fixing || run.later?.round || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, unseen.state);
   }
 
   tell(id, kind) {

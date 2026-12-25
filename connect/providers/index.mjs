@@ -389,6 +389,11 @@ export class Providers {
    */
   async chosen(id, { [id]: then } = this.now()) {
     await this.fresh(id);
+    return this.same(id, { [id]: then });
+  }
+
+  /** The same without another look, for what is asked about them again before anything goes out. */
+  same(id, { [id]: then }) {
     return (this.turns[id] || 0) === then.turns || this.drivers[id].marks() === then.marks ? this.account(id) : UNKNOWN;
   }
 

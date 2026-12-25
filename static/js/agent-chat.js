@@ -964,7 +964,16 @@
     host.replaceChildren(title, ...(card.body ? [body] : []), ...(actions.childElementCount ? [actions] : []),
       ...(card.offer ? [App.planOffer.draw(card.offer)] : []));
   }
+  // Where a used-up allowance has a card, a provider that did not answer has the same one.
+  function cardOfOutage(error) {
+    if (!App.connect?.allowed?.().length || !error?.actions?.some(([action]) => action.startsWith('send-with:'))) return null;
+    const said = App.t(error.text);
+    const [, title = said, body = ''] = /^(.+?)\.(?:\s+(.*))?$/s.exec(said) || [];
+    return { title, body, tone: 'partial', actions: error.actions };
+  }
   function renderError(error) {
+    const outage = cardOfOutage(error);
+    if (outage) error = { card: outage };
     renderPlanCard(error?.card || null);
     if (error?.card) error = null;
     const errorEl = document.getElementById("agentAnswerError");
@@ -1439,8 +1448,10 @@
     markLiveTurn(running ? null : state.completedTurn || context.metadata.stoppedTurn || null);
     // A message that never left (offline, refused before it started) is
     // back in the box and says so: no "Failed after 0s" above that line, nor
-    // above the card of a used-up allowance.
-    const unsent = !running && context.status === "failed" && (!context.metadata.requestSent || context.metadata.spent);
+    // above the card of a used-up allowance or plan.
+    const refused = state.completedTurn;
+    const unsent = !running && ((context.status === "failed" && (!context.metadata.requestSent || context.metadata.spent))
+      || Boolean(refused && !state.text && App.agentActivity?.spent(refused.agent_failure, refused.agent_activity)));
     const activity = activityHost(unsent ? `${context.runId}:unsent` : context.runId);
     // What the activity reads of the answer: whether there is one (its lines
     // give way, "Writing answer…") and whether it is the version the review
@@ -1467,7 +1478,7 @@
       usage: state.completedTurn?.agent_usage || context.metadata.agentUsage, running: registry.isExecuting(context.runId),
       responding: Boolean(state.text || state.streamText),
       // A failed run whose turn was saved has ended well for the registry.
-      status: !running && state.completedTurn?.status === 'failed' ? App.agentActivity.endOf(state.completedTurn) : context.status,
+      status: !running && state.completedTurn?.status === 'failed' ? App.agentActivity.endOf(state.completedTurn) : running ? context.status : App.agentActivity?.outcome(context),
       truncated: state.completedTurn?.agent_reasoning_truncated,
       finishReason: state.completedTurn?.agent_finish_reason,
       review: state.completedTurn?.agent_review || context.metadata.agentReview,
@@ -1834,6 +1845,7 @@
     else if (action?.startsWith('send-with:')) sendWith(action.slice('send-with:'.length));
     else if (action === 'continue') continueWork();
     else if (action === 'later') App.planLater.order(openChat(), registry.getSelectedConversationBasis()?.turnId);
+    else if (action === 'always-later') App.planLater.always(App.connect.chat(openChat())?.device, true);
     else if (action === 'not-later') App.planLater.drop(openChat());
     else if (action === 'status-retry') App.retryAccountStatus?.();
     else if (action === 'ask-consens') askConsens();
@@ -4885,7 +4897,7 @@
         selections.delete(`${catalogOwner}:${old}`);
         if (chatId) selections.set(`${catalogOwner}:${chatId}`, settings);
         // Nothing goes on by itself there any more.
-        App.planLater?.leave(old);
+        App.planLater?.leave(old, basis.currentTurn);
         App.connectOutbox?.moved(old, context.bookmark.id);
       }
       if (!chatId) {

@@ -67,7 +67,7 @@
     App.connect.setAuthor(id, plan);
     const at = value => { const time = Date.parse(value || ""); return Number.isFinite(time) ? time + offset : 0; };
     const later = raw.state === "failed" ? at(raw.later) : 0;
-    return { id, device, state: later ? "later" : raw.waiting === true && raw.state === "running" ? "asking" : raw.state, later, lapsed: text(raw.lapsed, 20), title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
+    return { id, device, state: later ? "later" : raw.waiting === true && raw.state === "running" ? "asking" : raw.state, later, lapsed: text(raw.lapsed, 20), auto: raw.auto === true, planned: raw.planned === true, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
       since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), said: readSaid(raw), gist: text(raw.gist), code: text(raw.code, 40),
       resets_at: text(raw.resets_at, 40), resumable: raw.resumable === true,
       // The project it works in itself, not in a copy of it (connect-access.js).
@@ -447,6 +447,9 @@
     return made;
   }
 
+  // The hour, or the day where it is another one: beside a chat there is room for one of them.
+  const soon = time => (new Date(time).toDateString() === new Date().toDateString() ? App.format.time(time) : App.format.weekday(time, { style: "short" }));
+
   // Writes only what changes: the list watches itself.
   function dress(row) {
     const task = all().get(row.dataset.id);
@@ -457,7 +460,7 @@
       else delete row.dataset.task;
     }
     const time = put(row, "task-time", ["running", "queued", "later"].includes(state));
-    const words = state === "running" ? age(task) : state === "later" ? App.format.time(task.later) : state === "queued" ? App.t("in line") : "";
+    const words = state === "running" ? age(task) : state === "later" ? soon(task.later) : state === "queued" ? App.t("in line") : "";
     if (time && time.textContent !== words) {
       time.setAttribute("data-i18n-skip", "");
       time.textContent = words;

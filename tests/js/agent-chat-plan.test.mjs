@@ -46,7 +46,7 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 
         const own = w.App.connect.stream(url, payload);
         streams.push(own?.url || url);
         if (!ok) return { ok: false, status: 200, streamed: true, data: own.frame('error', { code, error: 'busy' }) };
-        return { ok: true, data: own.frame('final', { response: 'Answer', chat_id: CHAT, turn_id: 'b'.repeat(32), bookmark_meta: { id: CHAT, title: 'T', provider: 'claude' },
+        return { ok: true, data: own.frame('final', { response: turn.consensus ?? 'Answer', chat_id: CHAT, turn_id: 'b'.repeat(32), bookmark_meta: { id: CHAT, title: 'T', provider: 'claude' },
           turn: { id: 'b'.repeat(32), question: 'Question', consensus: 'Answer', ...turn } }) };
       });
     },
@@ -185,7 +185,7 @@ describe('a conversation that goes on with a model of the other side', () => {
     await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalled());
     const [, asked] = w.streamSSERequest.mock.calls[0];
     expect(going).toMatchObject({ question: 'Continue.', config: { projectId: 'p_abcdefghijkl' } });
-    expect(w.App.planLater.leave).toHaveBeenCalledWith(PLAN);
+    expect(w.App.planLater.leave).toHaveBeenCalledWith(PLAN, expect.objectContaining({ status: 'failed' }));
     expect(w.App.connectOutbox.moved).toHaveBeenCalledWith(PLAN, 'b_new');
     expect(asked).toMatchObject({ chat_id: 'c9', question: 'Continue.' });
     for (const field of ['resume', 'resume_turn_id', 'replaces']) expect(asked).not.toHaveProperty(field);
@@ -402,6 +402,35 @@ describe('a message on the own plan', () => {
     w.App.agentActivity.renderTurn(later, w.App.runRegistry.list()[0].consensus.completedTurn);
     expect(title).toMatch(/^Failed after/);
     expect(later.querySelector('.agent-activity-title').textContent).toMatch(/^Failed/);
+  });
+
+  it.each([['nothing', [], ''], ['work', [{ id: 'a', kind: 'tool', name: 'run_command', status: 'cancelled', command: 'npm test' }], 'Limit reached after 3s']])(
+    'does not call it a failure when the plan is used up after %s', async (_, agent_activity, words) => {
+      const turn = { status: 'failed', error_code: 'limit_reached', agent_failure: { code: 'limit_reached' }, agent_activity, consensus: '',
+        created_at: '2026-12-25T10:00:00.000Z', failed_at: '2026-12-25T10:00:03.000Z' };
+      const { w, d, send } = await boot({ turn });
+      await send('One');
+      const [run] = w.App.runRegistry.list();
+      w.App.agentChat.project(run);
+      const later = d.createElement('div');
+      w.App.agentActivity.renderTurn(later, run.consensus.completedTurn);
+      for (const place of [d.getElementById('agentAnswerActivity'), later]) expect(place.querySelector('.agent-activity-title')?.textContent || '').toBe(words);
+      expect(d.getElementById('agentPlanCard').hidden).toBe(false);
+    });
+
+  it('shows a provider that did not answer in the card of a used-up plan, and nowhere else', async () => {
+    const { w, d, send } = await boot({ turn: { status: 'failed', agent_failure: { code: 'provider_error' } } });
+    d.body.insertAdjacentHTML('beforeend', '<p id="agentAnswerError"></p><div id="agentAnswerErrorActions"></div>');
+    await send('One');
+    const [run] = w.App.runRegistry.list();
+    Object.assign(run.consensus, { completedTurn: null, text: '', streamText: '', error: { code: 'provider_unavailable' } });
+    run.config = { ...run.config, planDevice: '', agentSettings: { model_id: 'gone' } };
+    w.App.agentChat.project(run);
+    const card = d.getElementById('agentPlanCard');
+    expect(card.querySelector('.plan-card-title').textContent).toMatch(/couldn’t answer because its provider wasn’t reachable$/);
+    expect([...card.querySelectorAll('button')].map(button => button.textContent)).toContain('Send with X 3 Pro');
+    expect(d.getElementById('agentAnswerError').hidden).toBe(true);
+    expect(d.getElementById('agentAnswerErrorActions').hidden).toBe(true);
   });
 
   it('takes along who the person named at consens, again with a retry, and nobody from a quote or into an answer that goes on', async () => {

@@ -33,8 +33,9 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
   keine privaten Endpunkte, kein Kontowechsel bei leerem Limit, kein Teilen
   eines Abos zwischen Personen, keine automatische Wiederholung nach „Limit
   erreicht“ oder „nicht berechtigt“. Nach einem leeren Limit geht ein Chat nur weiter, wenn
-  der Nutzer genau das für diesen einen Chat beauftragt hat: ein Klick, eine Nachricht, nach
-  der Zeit, die der Anbieter selbst nennt, mit demselben Abo
+  der Nutzer das ausdrücklich beauftragt hat: mit einem Klick für diesen einen Chat oder im
+  Voraus für einen Computer, ab Werk aus. Beides erst nach der Zeit, die der Anbieter selbst
+  nennt, mit demselben Abo und in festen Grenzen
   ([Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)).
 - **Kein stiller Wechsel der Kasse.** Eine Nachricht an ein Abo-Modell läuft
   nie von selbst über das consens-Kontingent und umgekehrt; die Seite wechselt nur, wer
@@ -49,7 +50,8 @@ Quellen (gelesen am 2026-12-25):
 [Use the Claude Agent SDK with your Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
 (`claude -p` und Programme Dritter zählen zu den Limits des Abos),
 [Claude Code, Errors](https://code.claude.com/docs/en/errors)
-(Claude Code bietet das Weitermachen nach dem Auffüllen selbst an),
+(Claude Code bietet das Weitermachen nach dem Auffüllen selbst an, einmal per Klick und in
+der Desktop-App als Einstellung im Voraus),
 [ChatGPT plan usage for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source),
 [Preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations),
 [UI/UX guidelines](https://developers.openai.com/siwc/ui-ux-guidelines).
@@ -347,7 +349,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 2, later?: 1, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 2, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -490,7 +492,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
 - `POST /agent/chats/{chat}/later {turn, question, timezone, check?}` → `{later: {at}}`,
-  `DELETE …/later`: siehe [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)
+  `DELETE …/later?turn=` (nur, was mit dieser Antwort weitergehen sollte), `POST /later {auto, lang}` → `{later: {auto}}`: siehe [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)
 - `GET`/`POST /planned`, `PATCH`/`DELETE /planned/{task}`, `POST /planned/{task}/run`: siehe
   [Über das eigene Abo planen](#über-das-eigene-abo-planen)
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
@@ -927,7 +929,7 @@ geändert hat oder die neu sind, in der Form von `GET /bookmarks`; ältere Progr
 
 `Task` = `{id, title, updated_at, state: running | queued | done | failed, provider,
 label}`, dazu solange es läuft oder ansteht `{request, since, step, said}`, danach `{turn,
-request, gist, code, resets_at, resumable, later, lapsed, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
+request, gist, code, resets_at, resumable, later, auto, lapsed, planned, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
 ihre Worte macht, `said` ist der Anfang dessen, was das Modell zuletzt zwischen zwei Schritten gesagt hat
 (höchstens 600 Zeichen). Daraus nimmt die Seite denselben Satz wie im Chat (`sentenceOf`), er steht in der
 Zeile vor dem Schritt; ohne ihn, auch bei älteren Programmen, steht dort der Schritt. `gist` ist die erste einfache Zeile der Antwort. Eine Frage an
@@ -1460,7 +1462,8 @@ etwas ohne Unterschrift gesagt wurde.
 ## Weiter nach einem Abbruch
 
 Eine lange Aufgabe endet manchmal mittendrin: Absturz, Neustart, leeres Limit, Fehler des
-Anbieters, eine Stunde ohne Leitung (im Ruhezustand läuft sie nicht). **Von selbst geht nie etwas weiter.** Hatte die Antwort
+Anbieters, eine Stunde ohne Leitung (im Ruhezustand läuft sie nicht). **Von selbst geht nichts
+weiter**, außer nach einem Limit und nur auf Bestellung ([unten](#weitermachen-sobald-es-wieder-geht)). Hatte die Antwort
 schon begonnen (`turn.begun`: das erste Zeichen von Arbeit nach der Frage), trägt ihr Fehler
 `resumable: true`, und die Seite bietet „Weitermachen“ statt „Erneut versuchen“: auf der Karte
 im Chat und in `/app/tasks` je Zeile, ab zweien auch für alle zusammen. Bei leerem Limit
@@ -1492,7 +1495,7 @@ erscheint der Knopf, sobald das Abo wieder frei ist; bis dahin steht dort
 
 Endet ein Chat an einem leeren Limit und ist bekannt, wann es sich auffüllt, bieten die Karte im
 Chat und die Zeile in `/app/tasks` „Um 14:00 weitermachen“ an. **Der Klick ist der Auftrag, genau
-einmal.** Ihn führt das Programm auf dem Computer aus (`connect/later.mjs`, Weckzeit in
+einmal**, oder er steht [im Voraus](#im-voraus-für-einen-computer) fest. Ihn führt das Programm auf dem Computer aus (`connect/later.mjs`, Weckzeit in
 `connect/clock.mjs`), auch bei geschlossener Seite. consens.io reicht den Klick durch und
 speichert nichts davon.
 
@@ -1508,14 +1511,37 @@ speichert nichts davon.
   ein anderes Konto angemeldet, entfällt nur die Prüfung.
 - **Kein zweiter Versuch.** Ist das Abo wieder leer, steht die Karte mit der neuen Zeit da.
 - **Schläft der Computer, ist er aus oder ohne Leitung**, wartet der Auftrag bis zu 8 Stunden nach
-  dem Auffüllen, also eine Nacht. Danach verfällt er. Das Programm hält den Computer dafür nicht wach.
+  dem Auffüllen, also eine Nacht. Lag es beim Klick mehr als einen Tag weg, wie beim Wochenlimit,
+  sind es 3 Tage, also ein Wochenende. Danach verfällt er. Das Programm hält den Computer dafür nicht wach.
 - **Er endet** mit „Nicht weitermachen“, mit jeder neuen Nachricht im Chat, beim Archivieren, beim
   Löschen, beim Trennen des Computers und wenn das Gespräch [auf der anderen Seite](#ein-gespräch-wechselt-die-seite) weitergeht.
-- **Zu sehen** ist er als `later` in `/tasks` („Geht um 14:00 weiter“, unter „Als Nächstes“).
+- **Zu sehen** ist er als `later` in `/tasks` („Geht um 14:00 weiter“, unter „Als Nächstes“; an
+  einem anderen Tag „Geht am Montag um 09:00 weiter“, in der Chat-Liste „Mo“).
   Verfällt er, tragen `agent_failure` und `/tasks` den Grund in `lapsed`: `late | account | access |
-  limit | failed`. Ende und Verfall gibt es als Mitteilung, auch wenn die Antwort kurz war.
-- Temporäre Chats, Helfer und Chats am Rand haben ihn nicht. Ohne `later` im `hello` bietet die
-  Seite nichts davon an.
+  limit | idle | often | failed`. Ende und Verfall gibt es als Mitteilung, auch wenn die Antwort kurz war.
+- Temporäre Chats, Helfer und Chats am Rand haben ihn nicht, ebenso wenig Läufe zu festen Zeiten
+  (`agent_settings.planned`, in `agent_failure` und `/tasks` als `planned`): Die haben ihren
+  nächsten Termin. Ohne `later` im `hello` bietet die Seite nichts davon an.
+
+#### Im Voraus für einen Computer
+
+„Nach einem Limit weiter“ steht in den Einstellungen unter Verbindungen am Computer und nach
+dem ersten Klick an der Karte. **Ab Werk aus.** Das Programm merkt es sich in `later.json` neben
+den Chats und meldet es in `GET /access` als `later: {auto}`; consens.io speichert nichts davon.
+`POST /later` schaltet um. Einschalten braucht die Unterschrift eines freigegebenen Geräts, sobald
+der Computer eines kennt, Ausschalten nie. Angeboten wird es ab `later: 2` im `hello`.
+
+- **Was weitergeht:** nur, was ab dann an einem Limit abbricht oder liegen bleibt, wie beim Klick
+  und mit den Rechten der Nachricht selbst. Die Prüfungen beim Aufwachen sind dieselben. Der Satz an
+  die KI ist fest („Das Limit ist wieder frei. Mach weiter.“).
+  Ein Versuch des Schalters für fehlgeschlagene Checks gehört nicht dazu: Den hat niemand getippt.
+- **Grenzen:** je Auffüllen höchstens einmal, höchstens dreimal hintereinander ohne ein Wort des
+  Nutzers (`ROUNDS`, sein Klick zählt als erstes Mal), danach `often`. Hat ein Anlauf weder Text noch
+  einen Schritt gebracht, ist Schluss (`idle`). Liegt das Auffüllen mehr als einen Tag weg, geht
+  nichts von selbst weiter, die Karte bietet nur den Klick an.
+- **Er endet** wie der Klick und mit dem Ausschalten; angeklickte Aufträge bleiben dabei stehen.
+- **Zu sehen** ist er genauso, mit `auto` in `/tasks`. Das Ende einer Antwort, die von selbst
+  weitergeht, trägt im Frame `agent_failure.later` und ist keine Mitteilung.
 
 Seite: `static/js/plan-later.js`. Tests: `tests/connect/later.test.mjs`,
 `tests/js/plan-later.test.mjs`, `tests/e2e/test_connect_later_real.py`.
@@ -2260,6 +2286,7 @@ Der Server speichert nichts davon, auch keine Ordnernamen.
 {most: "" | "own" | "folder" | "all",        // am Computer erteilt, "" = noch nie gefragt
  asking: "" | "access" | "folder" | "tool",            // offene Frage am Computer; ein wartendes Gerät steht in `devices`
  now: 1797954402615,                          // Uhr des Computers, ms
+ later: {auto: false},                        // optional, siehe „Im Voraus für einen Computer“
  folder_icons: true,                          // optional, unterstützt die signierte Icon-Abfrage
  folders: [{id, name, place, gone?: true}],   // zuletzt benutzte zuerst, höchstens 50
  chosen: {id, at} | null,                     // am Computer zuletzt gewählter Ordner, auch ein bekannter
@@ -3390,8 +3417,11 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
   `App.chatProjects.join` für den Rechner). Geht es zurück, bleibt der Chat, wo er steht.
 - **Der alte Chat antwortet nicht noch einmal.** Ein vorgemerktes
   [„Um 14:00 weitermachen“](#weitermachen-sobald-es-wieder-geht) wird aufgehoben, sobald das Gespräch
-  drüben ist; ist der Rechner nicht erreichbar, sagt eine Meldung, dass er trotzdem weitermacht
-  (`plan-later.js leave`). Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
+  drüben ist. Das gilt auch, wenn der Computer [von selbst](#im-voraus-für-einen-computer) weitermachen würde und die
+  Seite davon nichts weiß: Endete die letzte Antwort an einem Limit, schickt sie immer `DELETE …/later?turn={turn}`.
+  Ist der Rechner nicht erreichbar, sagt eine Meldung, dass er trotzdem weitermacht. Der Browser merkt sich den
+  Chat (`consensio.planLeft.v1`) und holt es nach, sobald der Rechner da ist; dessen Programm beginnt dafür erst
+  10 s nach dem Verbinden (`plan-later.js leave`, `later.mjs SETTLES`). Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
   Feld des neuen Chats (`connect-outbox.js moved`). Kann sie schon angekommen sein, fragt der Browser
   zuerst den Rechner und startet dabei nichts: Ist sie dort, bleibt sie dort, sonst kommt sie ins neue Feld. Eine geplante Aufgabe oder ein Watch bleibt im
   alten Chat und läuft dort weiter.

@@ -5953,13 +5953,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`role="status"`, in `main#appMain`), sobald der sichtbare Lauf von
   `starting`/`running` auf `succeeded` wechselt; der Start leert sie.
   `App.tabStatus.state(run)` (seit 2026-11-16) ist die eine Zustandsregel
-  (`working`, `reviewing`, `paused`, `asking`, `ready`, `failed`, sonst `null`),
+  (`working`, `reviewing`, `paused`, `asking`, `ready`, `failed`, `limited`, sonst `null`),
   die Titel und `run-notify.js` teilen.
 - **`run-notify.js`** (seit 2026-11-16, nach `tab-status.js`, `App.runNotify`) —
   Systemmeldung, wenn ein Lauf endet oder auf den Leser wartet, während die
   Seite verborgen ist. Hört auf `consensio:run-registry-change` und liest jeden
   Lauf der Registry über `App.tabStatus.state`; gemeldet wird nur ein Wechsel
-  nach `ready`/`failed` (Schlüssel `end`) oder in eine Pause (`hold:<id>`),
+  nach `ready`/`failed`/`limited` (Schlüssel `end`; nicht, wenn die Antwort von selbst weitergeht) oder in eine Pause (`hold:<id>`),
   je Lauf und Schlüssel einmal, `tag` `consens-run-<requestIdentity>` (Rückfall
   `runId`; dieselbe Anfrage hat in zwei Tabs dieselbe Identität, das System
   ersetzt die Meldung statt sie doppelt zu zeigen). Ein verborgener Tab fragt
@@ -13596,9 +13596,14 @@ nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in
 - `row()` für die letzte Zeile der Modellauswahl (`model-picker.js`
   `renderConnectRow`, in der iPhone-App `nativeModelMenu().connect`), `card(code, …)`
   und `draw(offer)` für die Karte des leeren Kontingents (`agent-chat.js`
-  `#agentPlanCard`), `spent(code)` für alle, die einen Lauf ohne Kontingent nicht als
-  Fehler zeigen (`agent-activity.js`, `run-view.js`, `tab-status.js`,
-  `thread-history.js`), `wish/want/settle/opened` für den Wunsch vom Handy.
+  `#agentPlanCard`), `spent(code)` (meint der Code das leere Tageskontingent?), `wish/want/settle/opened` für den Wunsch vom Handy.
+- **Am Limit ist nichts fehlgeschlagen**, beim Abo wie beim Tageskontingent:
+  `App.agentActivity.outcome(run)` und `endOf(turn)` nennen das Ende `limited`, und Kopf,
+  Chat-Liste, Tab-Titel und Mitteilung sagen „Limit reached“. Lief noch nichts, entfällt der
+  Kopf (`agentActivity.spent`), die Karte sagt alles. `outcome` nennt auch einen gespeicherten
+  Fehlschlag `failed`, den die Registry als `succeeded` führt.
+- Sind Abos offen, steht auch ein Anbieter, der nicht geantwortet hat, in dieser Karte
+  (`agent-chat.js` `cardOfOutage`). `renderError` zeichnet Karte oder Zeile, nie beides.
 - `connect.inUse()` sagt, ob ein Abo verbunden ist: Erst dann hat die Modellauswahl
   zwei Spalten.
 - `App.aiConsent.ensure({plan})` überspringt den ersten Schritt des Dialogs vor der
@@ -13763,11 +13768,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`
   `done`/`you`, `aria-description`), und `#answerStatus` sagt es Vorleseprogrammen
   einmal an. Der Chat, der gerade offen ist, zählt nicht mit.
-- `plan-later.js` (`App.planLater`: `shown`, `line`, `button`, `order`, `drop`; Gruppe
+- `plan-later.js` (`App.planLater`: `shown`, `line`, `button`, `order`, `drop`, `always`, `leave`, `row`; Gruppe
   `plan-later`, die `connect.js` leise lädt, sobald ein Computer `later` kann) ergänzt die
   Limit-Karte (`agent-chat.js` `failureNotice`) und die Aufgaben um „Um 14:00 weitermachen“
   ([Vertrag](connect.md#weitermachen-sobald-es-wieder-geht)). So ein Chat hat in `connect-tasks.js`
-  den Zustand `later`. Geht er weiter, während er offen ist, liest die Seite ihn neu und folgt ihm.
+  den Zustand `later`. `row` ist die Zeile „Nach einem Limit weiter“ in Einstellungen ›
+  Verbindungen (`connect-approve.js` `rows`), `always` schaltet das um. Geht er weiter, während er offen ist, liest die Seite ihn neu und folgt ihm.
 - `tasks-page.js` zeichnet `#tasksPage` (`/app/tasks`) und den Eintrag `#sidebarTasks`
   unter „Neuer Chat“: Zahl der offenen Aufgaben, davor `.spinner`, solange eine arbeitet,
   oder ein Punkt, wenn alle auf den Menschen warten.

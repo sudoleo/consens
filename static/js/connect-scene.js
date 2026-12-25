@@ -32,6 +32,7 @@
     chevron: line(12, 1.6, '<path d="M4.4 2.2L8.2 6l-3.8 3.8"/>'),
     pencil: line(24, 1.6, '<path d="M4.5 19.5l.9-3.9L16 5a2 2 0 0 1 2.9 0l.1.1a2 2 0 0 1 0 2.9L8.4 18.6z"/>'),
     unlink: line(24, 1.6, '<path d="M9.5 14.5L7.7 16.3a3.4 3.4 0 0 1-4.8-4.8L6 8.4M14.5 9.5l1.8-1.8a3.4 3.4 0 0 1 4.8 4.8L18 15.6M4 4l16 16"/>'),
+    later: line(24, 1.6, '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.3V12l3.2 2"/>'),
     pause: line(24, 1.6, '<circle cx="12" cy="12" r="8.5"/><path d="M10 9.2v5.6M14 9.2v5.6"/>'),
   };
   // The path of static/brand/mark.svg.

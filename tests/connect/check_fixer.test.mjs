@@ -131,6 +131,16 @@ test("a word of the person ends it, a Stop too, and so does a full plan", { skip
   assert.ok((await one.tries()).length <= 2);
 });
 
+test("a try that meets the limit does not go on by itself, also where that is ordered ahead", { skip }, async (t) => {
+  const one = await setup(t);
+  assert.equal((await one.browser.send(one.server, "POST /later", { auto: true, lang: "en" })).status, 200);
+  await one.turn(true, { words: "refill 3600 fix the check" });
+  one.says({ test: "red" });
+  await over(one, "limit");
+  assert.equal((await one.tries()).length, 1);
+  assert.equal(one.app.later.of(one.chat), null);
+});
+
 test("merged, closed and switched off leave nothing behind", { skip }, async (t) => {
   const one = await setup(t);
   for (const state of ["MERGED", "CLOSED"]) {

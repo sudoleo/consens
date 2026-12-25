@@ -90,6 +90,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/resume`, this.resume],
       ["POST", `/agent/chats/${chat}/later`, this.goOnLater],
       ["DELETE", `/agent/chats/${chat}/later`, this.notLater],
+      ["POST", "/later", this.alwaysLater],
       ["POST", "/usage", this.usage],
       ["POST", "/schedules", this.scheduled],
       ["GET", "/planned", this.listPlanned],
@@ -404,7 +405,7 @@ export class Api {
     const { device, signed } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: Boolean(right), fixing: right?.fixing,
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0 }, fixing: right?.fixing,
       apart, guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -453,9 +454,20 @@ export class Api {
     return code ? refuse(409, code, "", { recoverable: false }) : success({ later: { at: new Date(this.later.of(id).at).toISOString() } });
   }
 
-  notLater(_request, id) {
-    this.later.drop(id);
+  /** `turn`: only what was to go on with this answer. The page may say it days later (plan-later.js leave). */
+  notLater({ query }, id) {
+    const turn = query.get("turn");
+    if (!turn || this.later.of(id)?.turn === turn) this.later.drop(id);
     return success({});
+  }
+
+  /** For every chat of this computer from now on. On, it begins work while nobody looks: where browsers are approved, one of them has to say so. */
+  alwaysLater(asked) {
+    const { json: { auto, lang } } = asked;
+    if (typeof auto !== "boolean") return refuse(422, "invalid_request");
+    if (auto) this.access.admit(asked, { always: this.access.state.devices.length > 0 });
+    this.later.order(auto, lang === "de" ? "de" : "en");
+    return success({ later: { auto } });
   }
 
   /** Asks what was put off. Resolves to "" or the code of the refusal. */
@@ -784,7 +796,7 @@ export class Api {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }), folder_icons: true, tools: this.extras.shown() });
+    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }), folder_icons: true, tools: this.extras.shown(), later: { auto: this.later.auto } });
   }
 
   /** What a person at the computer has to type where no window opens. */

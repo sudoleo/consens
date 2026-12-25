@@ -57,6 +57,17 @@
   "It was due to continue, but {computer} was off or not connected.": "Es sollte weitergehen, aber {computer} war aus oder nicht verbunden.",
   "It didn’t continue, because {provider} is logged out or logged in with another account now.": "Es ging nicht weiter, weil {provider} jetzt abgemeldet oder mit einem anderen Konto angemeldet ist.",
   "It didn’t continue, because this chat’s access on {computer} has changed.": "Es ging nicht weiter, weil sich der Zugriff dieses Chats auf {computer} geändert hat.",
+  "It continued by itself, but the limit was reached again before anything was done.": "Es ging von selbst weiter, aber das Limit war wieder erreicht, bevor etwas geschafft war.",
+  "It continued by itself several times, and the limit was reached again.": "Es ging mehrmals von selbst weiter, und das Limit ist wieder erreicht.",
+  "Your {provider} plan is free again then. The chat continues by itself, as you set it for {computer}, if that is on and connected.": "Dann ist dein {provider}-Abo wieder frei. Der Chat macht von selbst weiter, wie du es für {computer} eingestellt hast, sofern der Computer an und verbunden ist.",
+  "Always continue by itself": "Immer von selbst weitermachen",
+  "Chats on {computer} now continue by themselves after a limit. You can turn that off in Settings under Connections.": "Chats auf {computer} machen nach einem Limit jetzt von selbst weiter. Ausschalten kannst du das in den Einstellungen unter Verbindungen.",
+  "Continue after a limit": "Nach einem Limit weiter",
+  "By itself": "Von selbst",
+  "Only on a click": "Nur auf Klick",
+  "Continue by itself": "Von selbst weitermachen",
+  "Up to three times in a row, if the plan is free again within a day.": "Bis zu dreimal hintereinander, wenn das Abo innerhalb eines Tages wieder frei ist.",
+  "If your plan’s limit stops an answer, it goes on once the plan is free again, also at night. This uses your plan while nobody is watching.": "Bricht das Limit deines Abos eine Antwort ab, geht sie weiter, sobald das Abo wieder frei ist, auch nachts. Das nutzt dein Abo, während niemand zusieht.",
   "It didn’t continue, because the plan is still used up.": "Es ging nicht weiter, weil das Abo noch aufgebraucht ist.",
   "It didn’t continue.": "Es ging nicht weiter.",
   "The plan is free again. You can continue right away.": "Das Abo ist wieder frei. Du kannst gleich weitermachen.",
@@ -893,5 +904,6 @@
   "The conversation couldn’t be taken along. Try again.": "Das Gespräch konnte nicht mitgenommen werden. Versuch es noch einmal.",
   "The earlier chat still continues on {computer} at {time}.": "Der vorige Chat macht auf {computer} trotzdem um {time} weiter.",
   "The earlier chat still continues on {computer} tomorrow at {time}.": "Der vorige Chat macht auf {computer} trotzdem morgen um {time} weiter.",
-  "The earlier chat still continues on {computer} on {day} at {time}.": "Der vorige Chat macht auf {computer} trotzdem am {day} um {time} weiter."
+  "The earlier chat still continues on {computer} on {day} at {time}.": "Der vorige Chat macht auf {computer} trotzdem am {day} um {time} weiter.",
+  "The earlier chat still continues once {computer} is on.": "Der vorige Chat macht trotzdem weiter, sobald {computer} an ist."
 }

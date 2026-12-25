@@ -41,7 +41,7 @@ const app = new App({
   log: (event, data) => console.log(event, JSON.stringify(data)),
   awake: { hold: () => () => {} },
   ...(process.env.CONSENS_TEST_CHECKS ? { fixer: { look: 300, settle: 3000 } } : {}),
-  ...(later ? { later: { after: 0, again: 200 } } : {}),
+  ...(later ? { later: { after: 0, again: 200, settles: 2000 } } : {}),
   // The lock of a running project opens the folder of the runtime, which lies in the real home.
   ...(folder ? { hosts: { home: os.homedir() } } : {}),
 });
