@@ -80,8 +80,8 @@ export class Runs {
    * of a project (projects.mjs).
    * `send` reaches the server (consens_helpers.mjs, news.mjs).
    */
-  constructor({ store, live, drivers, files, tmp, access, extras, changes, profile = async () => ({}), commands = () => "", awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused = () => null, offers, limited, label, copies, send }) {
-    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence, slots, refused });
+  constructor({ store, live, drivers, files, tmp, access, extras, changes, profile = async () => ({}), commands = () => "", awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused = () => null, freeAgain = (_id, said) => said, offers, limited, label, copies, send }) {
+    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence, slots, refused, freeAgain });
     /** Chat to run, those in line (`queued`) included, in the order they came. */
     this.running = new Map();
     this.tasks = new Tasks({ store, running: this.running });
@@ -216,8 +216,8 @@ export class Runs {
     return this.running.has(key) || full ? "busy" : null;
   }
 
-  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "" }) {
+  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. `later`: nobody is there who waits for it (later.mjs). */
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", later = false }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
@@ -256,6 +256,7 @@ export class Runs {
       ...(files.length ? { attachments: files.map(({ id, name, mime, size }) => ({ name, mime, size, id })) } : {}),
     };
     this.store.saveTurn(turn);
+    if (!parent) this.later?.drop(chatId);
     chat = {
       ...chat, archived_at: null, ...(apart ? { apart: true } : {}), ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
       model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider, unseen: null,
@@ -263,7 +264,7 @@ export class Runs {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => { live.record(type, data); if (type === "activity") this.step(run, data); } });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run.holds = new Holds({
@@ -1139,7 +1140,8 @@ export class Runs {
     if (run.changing) this.changes.drop(run.changing);
     // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
     try {
-      this.conclude(run, result);
+      const dated = result.code === "limit_reached" && !run.apart && this.current(run);
+      this.conclude(run, dated ? { ...result, resets_at: this.freeAgain(run.provider, result.resets_at) } : result);
     } catch (error) {
       this.log("end_failed", { chat: run.chat, error: error?.code || error?.name });
       run.live.record("error", { error: FAILURES.provider_error, code: "provider_error", recoverable: false });
@@ -1223,7 +1225,8 @@ export class Runs {
   }
 
   /** The plan is used up: whoever is about to ask the provider, for the first time or once more, hears so instead of asking in vain. */
-  giveUp(provider, { code, resets_at }) {
+  giveUp(provider, { code, resets_at: said }) {
+    const resets_at = this.freeAgain(provider, said);
     const result = { k: "failed", code, resets_at };
     for (const run of [...this.running.values()]) {
       // One that is still preparing the folders asks this plan a moment later.
@@ -1293,7 +1296,7 @@ export class Runs {
     const failure = turn.status === "failed" ? { code: turn.error_code } : null;
     // A Stop is no news to the person who pressed it, and a helper's end is told by the answer it helps.
     const unseen = failure?.code === "cancelled" || chat.parent ? null
-      : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}) } : {}) };
+      : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}), ...(turn.agent_failure.lapsed ? { lapsed: turn.agent_failure.lapsed } : {}) } : {}) };
     return { ...chat, updated_at: turn.updated_at, archived_at: null, running: 0, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
   }
 

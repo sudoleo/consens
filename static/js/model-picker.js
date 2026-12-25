@@ -1236,6 +1236,9 @@
     if (planOf(select) && side.parts.length && window.App.connectSeveral?.offered()) {
       const foot = el('div', 'model-picker-plan-foot');
       foot.append(severalRow(select));
+      // Said before the question goes out: several answers draw on the same rest.
+      const rest = several && window.App.limits?.ring(side.plan, currentPart(select, side).device.id);
+      if (rest?.state === 'low') foot.append(given(el('p', 'model-picker-plan-note', `${rest.label} ${window.App.t('Each model uses some of it.')}`)));
       state.menu.append(foot);
     }
   }

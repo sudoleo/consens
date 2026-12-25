@@ -5553,6 +5553,9 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
 
 Am Ende des Laufs (`agent_watches.turn_ended`, nach den Prüfern) vermerkt die
 Watch den Lauf (`last_run`: `quiet`, `finding`, `needs_you`, `done`, `failed`).
+Fehlte dem Lauf nur das Tageskontingent, steht `reason: "allowance"` dabei, und
+die Karte und die Watches-Seite sagen es; der nächste Termin gilt unverändert,
+nachgeholt wird nichts.
 Ein Befund, eine Rückfrage oder das Ziel geht als eine Mail über die
 Benachrichtigungs-Outbox (`agent_watch`, `mailer.build_agent_watch_message`):
 was gefunden wurde, die Seite dazu, wie die Prüfer den Lauf sahen, Link zur

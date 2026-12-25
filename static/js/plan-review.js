@@ -226,7 +226,9 @@
   // Why it stopped, and when a way is open again.
   function wordsFor(check) {
     const { limited, full } = ways(check);
-    return [limited && check.problem?.code === "limit_reached" ? "" : problemWords(check), limited ? limitWords(limited.plan, limited.at) : "",
+    // A chosen reviewer was to read it, and there was nothing left for that.
+    const missed = (limited || full) && App.planChecker?.source?.() && check.problem?.code !== "cancelled";
+    return [missed ? t("Not checked.") : "", limited && check.problem?.code === "limit_reached" ? "" : problemWords(check), limited ? limitWords(limited.plan, limited.at) : "",
       full ? t("From {time} you can have other AIs check this answer.", { time: full }) : ""].filter(Boolean).join(" ");
   }
 

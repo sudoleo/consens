@@ -145,6 +145,9 @@ html.has-tasks .sidebar-tasks { display: block; }
   .tasks-time { min-width: 0; }
   /* What a task waits for is longer than a phone is wide. */
   .tasks-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  /* With a time in it the button leaves too little for the name beside it. */
+  .tasks-row.has-time { grid-template-columns: minmax(0, 1fr); padding-bottom: 11px; }
+  .tasks-row.has-time > .tasks-go { justify-self: start; margin: 0 0 0 35px; }
 }
 /* Without a pointer that hovers a finger stops a task in its chat. */
 @media (hover: none) { .tasks-stop:not(:focus-visible) { display: none; } }

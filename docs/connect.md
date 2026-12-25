@@ -30,18 +30,23 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
 - **Nichts wird umgangen:** keine fremde Client-ID, kein nachgebauter Client,
   keine privaten Endpunkte, kein Kontowechsel bei leerem Limit, kein Teilen
   eines Abos zwischen Personen, keine automatische Wiederholung nach „Limit
-  erreicht“ oder „nicht berechtigt“.
+  erreicht“ oder „nicht berechtigt“. Nach einem leeren Limit geht ein Chat nur weiter, wenn
+  der Nutzer genau das für diesen einen Chat beauftragt hat: ein Klick, eine Nachricht, nach
+  der Zeit, die der Anbieter selbst nennt, mit demselben Abo
+  ([Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)).
 - **Kein stiller Wechsel der Kasse.** Eine Nachricht an ein Abo-Modell läuft
   nie von selbst über das consens-Kontingent und umgekehrt. Für die Gegenprüfung
   gilt dasselbe: Knopf und Wahl nennen, wer prüft und wessen Limit das kostet, und ist
   dieser Weg gerade zu, springt kein anderer ein. Ein consens-Modell hilft nur, wenn der
   Nutzer es in dieser Nachricht mit @ genannt hat; von selbst kann der Agent keines rufen.
 
-Quellen (gelesen am 2026-12-22):
+Quellen (gelesen am 2026-12-25):
 [Claude Code, Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
 [Agent SDK, Overview](https://code.claude.com/docs/en/agent-sdk/overview),
 [Use the Claude Agent SDK with your Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
 (`claude -p` und Programme Dritter zählen zu den Limits des Abos),
+[Claude Code, Errors](https://code.claude.com/docs/en/errors)
+(Claude Code bietet das Weitermachen nach dem Auffüllen selbst an),
 [ChatGPT plan usage for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source),
 [Preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations),
 [UI/UX guidelines](https://developers.openai.com/siwc/ui-ux-guidelines).
@@ -339,10 +344,12 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 1, later?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
-  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie))
+  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
+  `schedules`: [Geplante Aufgaben lesen](#geplante-aufgaben-lesen),
+  `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -474,6 +481,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
+- `POST /agent/chats/{chat}/later {turn, question, timezone, check?}` → `{later: {at}}`,
+  `DELETE …/later`: siehe [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
 - `POST /agent/chats/{chat}/turns/{turn}/review`: [Gegenprüfung](#gegenprüfung)
 - `GET /files/{chat}` → `{files: [...]}`, Dateien wie bei
@@ -859,7 +868,8 @@ too_large | disk_full | folder_gone | review_unreadable | hold_timeout`, bei ein
 `allowance_reached | not_allowed`. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
 Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
-Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
+Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der
+Anbieter es nennt oder seine vollen Fenster es sagen; sind mehrere voll, das Ende des letzten. Es gilt für
 das Abo auch dann, wenn die Antwort selbst durch Stop endet (`run.said`); eine zweite, deren
 Anbieterprogramm noch öffnet, endet ohne Frage mit demselben Code (`run.spent`). Texte
 schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
@@ -898,7 +908,7 @@ Programm, sind wartende Fragen `interrupted` und beginnen später nicht von selb
 
 `Task` = `{id, title, updated_at, state: running | queued | done | failed, provider,
 label}`, dazu solange es läuft oder ansteht `{request, since, step, said}`, danach `{turn,
-request, gist, code, resets_at, resumable, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
+request, gist, code, resets_at, resumable, later, lapsed, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
 ihre Worte macht, `said` ist der Anfang dessen, was das Modell zuletzt zwischen zwei Schritten gesagt hat
 (höchstens 600 Zeichen). Daraus nimmt die Seite denselben Satz wie im Chat (`sentenceOf`), er steht in der
 Zeile vor dem Schritt; ohne ihn, auch bei älteren Programmen, steht dort der Schritt. `gist` ist die erste einfache Zeile der Antwort. Eine Frage an
@@ -907,7 +917,7 @@ sofort hinaus, Schritte höchstens alle 400 ms. Der Text einer Antwort steht nie
 temporäre Chats auch nicht. Wer neu verbindet, bekommt wieder alles.
 
 `done` und `failed` bleiben, bis jemand die Antwort ansieht: `POST /chats/{chat}/seen`
-mit der `turn` aus `/tasks` nimmt sie auf allen Geräten weg. Eine Seite, die im selben Chat noch
+mit der `turn` aus `/tasks` nimmt sie auf allen Geräten weg. Was `later` trägt, bleibt bis dahin stehen. Eine Seite, die im selben Chat noch
 eine ältere Antwort zeigt, ändert nichts. Ein Stop ist keine Neuigkeit. Ein Tab, den
 eine Minute niemand ansieht, gibt seine Leitung zurück. Sind Mitteilungen an und läuft
 noch etwas, behält er sie bis zum Ende der letzten Aufgabe: `run-notify.js` meldet es auch
@@ -1245,7 +1255,8 @@ Anbieters, eine Stunde ohne Leitung (im Ruhezustand läuft sie nicht). **Von sel
 schon begonnen (`turn.begun`: das erste Zeichen von Arbeit nach der Frage), trägt ihr Fehler
 `resumable: true`, und die Seite bietet „Weitermachen“ statt „Erneut versuchen“: auf der Karte
 im Chat und in `/app/tasks` je Zeile, ab zweien auch für alle zusammen. Bei leerem Limit
-erscheint der Knopf, sobald das Abo wieder frei ist. Ein eigener Stopp ist kein Abbruch.
+erscheint der Knopf, sobald das Abo wieder frei ist; bis dahin steht dort
+[„Um 14:00 weitermachen“](#weitermachen-sobald-es-wieder-geht). Ein eigener Stopp ist kein Abbruch.
 
 - **Zwei Wege, ein Ergebnis:** aus dem Chat `POST /agent` mit `resume: true, turn` und dem gewählten
   Modell, aus der Übersicht `POST /agent/chats/{chat}/resume` `{client_request_id, question,
@@ -1267,6 +1278,38 @@ erscheint der Knopf, sobald das Abo wieder frei ist. Ein eigener Stopp ist kein 
   Verarbeitet das Programm des Helfers den Stopp noch, wartet der Aufruf darauf.
   Dazu gehören auch Helfer aus mehreren Abbrüchen hintereinander (`turn.resumed`). Eine
   gewöhnliche neue Nachricht erbt keine Helfer.
+
+### Weitermachen, sobald es wieder geht
+
+Endet ein Chat an einem leeren Limit und ist bekannt, wann es sich auffüllt, bieten die Karte im
+Chat und die Zeile in `/app/tasks` „Um 14:00 weitermachen“ an. **Der Klick ist der Auftrag, genau
+einmal.** Ihn führt das Programm auf dem Computer aus (`connect/later.mjs`, Weckzeit in
+`connect/clock.mjs`), auch bei geschlossener Seite. consens.io reicht den Klick durch und
+speichert nichts davon.
+
+- **Wann:** eine Minute nach der Zeit, die der Anbieter nennt. Sind mehrere Fenster voll, zählt das
+  letzte (`providers.freeAgain`); bei mehreren Modellen das Abo, das zuletzt frei wird. Ohne
+  bekannte Zeit kommt `reset_unknown`, ist sie vorbei `free_again` (409).
+- **Was:** Hatte die Antwort begonnen, geht sie weiter wie oben, sonst wird dieselbe Frage mit
+  denselben Dateien und Modellen gestellt. @-Modelle von consens, Bilder und Änderungen am
+  Gedächtnis sind nicht dabei: Die gibt der Server je Nachricht frei.
+- **Nur wenn alles noch stimmt:** derselbe letzte Turn, dieselbe Verbindung, dasselbe angemeldete
+  Konto, der Zugriff des Chats und das Gerät, das geklickt hat, noch erlaubt. Der Klick selbst
+  braucht, was eine Nachricht in diesem Chat braucht, auch die Unterschrift. Ist beim Prüfer
+  ein anderes Konto angemeldet, entfällt nur die Prüfung.
+- **Kein zweiter Versuch.** Ist das Abo wieder leer, steht die Karte mit der neuen Zeit da.
+- **Schläft der Computer, ist er aus oder ohne Leitung**, wartet der Auftrag bis zu 8 Stunden nach
+  dem Auffüllen, also eine Nacht. Danach verfällt er. Das Programm hält den Computer dafür nicht wach.
+- **Er endet** mit „Nicht weitermachen“, mit jeder neuen Nachricht im Chat, beim Archivieren, beim
+  Löschen und beim Trennen des Computers.
+- **Zu sehen** ist er als `later` in `/tasks` („Geht um 14:00 weiter“, unter „Als Nächstes“).
+  Verfällt er, tragen `agent_failure` und `/tasks` den Grund in `lapsed`: `late | account | access |
+  limit | failed`. Ende und Verfall gibt es als Mitteilung, auch wenn die Antwort kurz war.
+- Temporäre Chats, Helfer und Chats am Rand haben ihn nicht. Ohne `later` im `hello` bietet die
+  Seite nichts davon an.
+
+Seite: `static/js/plan-later.js`. Tests: `tests/connect/later.test.mjs`,
+`tests/js/plan-later.test.mjs`, `tests/e2e/test_connect_later_real.py`.
 
 ## Gegenprüfung
 
@@ -1294,6 +1337,9 @@ Für beide gilt:
 - **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da,
   daneben höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
   (Rechner aus), gibt es keinen Knopf.
+- **Ist der gewählte Prüfer leer, steht „Nicht geprüft.“ davor** (`plan-review.js`
+  `wordsFor`), dahinter die Uhrzeit: Wer einen Prüfer gewählt hat, hält eine Antwort ohne
+  Marken sonst für geprüft.
 - **Jede Seite, die den Chat zeigt, folgt der laufenden Prüfung selbst**, auch nach
   Neuladen, Abriss oder am anderen Gerät (`plan-review.js` `follow`): beim eigenen Abo
   über `/live`, sonst über den Turn; bei consens über `GET …/reviews/{id}`, und fehlt sie
@@ -2923,6 +2969,14 @@ Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Endet der Aufseher,
 die Fassung unter ihm. Nur während eine Antwort
 läuft, hält das Programm den Computer wach.
 
+**Weckzeiten** (`connect/clock.mjs`, `clock.json` im Ordner des Kontos): Wer im Programm eine
+braucht, meldet eine Art mit `clock.on(kind, { ring, missed, turned })` und stellt sie mit
+`clock.set({ id, kind, at, grace, data })`. Sie übersteht Schlaf und Neustart und klingelt höchstens
+einmal: Vor dem Klingeln verschwindet sie aus der Datei, damit ein Absturz nichts doppelt
+startet. Was mehr als `grace` (sonst 2 Stunden) zu spät käme, wird als verpasst gemeldet, nicht
+nachgeholt. `turned` sagt, dass die Uhr zurückgestellt wurde oder der Computer in einer anderen
+Zeitzone steht. Danach rechnet jeder seine Zeiten neu.
+
 **Ein Programm je Installation.** Der Socket ist die Sperre. Wer dort eine Verbindung
 annimmt, behält den Platz, auch wenn er gerade nicht antwortet; nur ein Socket, hinter dem
 niemand mehr ist, wird ersetzt. Ohne diese Sperre beginnt nichts.
@@ -2967,8 +3021,8 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   zählt für den Chat, dem er hilft. Temporäre Chats melden nichts.
 - Ist die Leitung gerade weg, merkt sich das Programm die Meldung im Speicher und schickt sie
   nach dem nächsten `welcome`, höchstens 10 Minuten später und nur, wenn sie noch stimmt (die
-  Frage steht noch offen, die Antwort hat noch niemand gesehen). Ist der Computer aus, kommt
-  nichts.
+  Frage steht noch offen, die Antwort hat noch niemand gesehen). Dasselbe gilt für das, was
+  gleich nach dem Start geschieht. Ist der Computer aus, kommt nichts.
 
 Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
 `tests/connect/news.test.mjs`, `tests/test_connect_line.py`.
@@ -2988,6 +3042,11 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   Ankreuzen, über beide Abos hinweg; der Knopf am Feld zeigt dann „2 Modelle“. Es gilt für
   eine Nachricht. Die Antworten stehen als Spalten, auf schmalem Raum hinter Reitern, je mit
   „Damit weiter“. Der Klick wirkt sofort und nimmt sich zurück, wenn der Rechner ablehnt.
+  Hat das Abo höchstens ein Viertel seines knappsten Limits übrig, sagt es ein Satz
+  unter dem Schalter: Was eine Antwort kostet, weiß vorher niemand, deshalb keine Zahl.
+- **Fast leer** heißt höchstens 10 % im Topf der nächsten Nachricht: Eine Meldung nennt
+  Rest und Uhrzeit, einmal je Fenster, beim Tageskontingent von consens genauso
+  (`static/js/low-limit.js`). Danach sagt es der Ring.
 - `model_id` = `plan:<provider>:<model>`. **Ein Chat bleibt, wo er begonnen hat:**
   Abo-Chats auf dem Rechner, alle anderen bei consens. Wer in einem Chat zur
   anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher. Was im Feld
@@ -3073,7 +3132,7 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   jeder anderen Nachricht; `/connect/d/…` prüft sie nicht.
 - Links zur Anleitung (`/help/connect#<Code>`) stehen nur da, wenn der Server `help`
   schickt.
-- Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Mit Claude weitermachen“
+- Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Um 14:00 weitermachen“, „Mit Claude weitermachen“
   (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (neuer Chat,
   die Frage steht im Eingabefeld, gesendet wird nichts von selbst).
 - Von selbst geprüft wird nur mit gewähltem [Prüfer](#prüfer) (`plan-checker.js`), sonst

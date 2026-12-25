@@ -2551,6 +2551,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Worte, ohne DOM. `plans()` liefert die Quellen (ChatGPT, Claude; je Konto einmal) und
   die Zeilen zum Verbinden, `ring()` den Stand des Abos für den Ring, `pace()` rechnet,
   ob ein Fenster vor dem Auffüllen leer wird. Regeln in [`docs/connect.md`](connect.md).
+- **`low-limit.js`** (`App.lowLimit.tell`, spätere Gruppe `low-limit`): eine Zeile
+  (`App.toast`, Knopf „Limits“), wenn der Topf der nächsten Nachricht auf höchstens 10 %
+  fällt (`limits.scarce`), beim Tageskontingent und bei jedem Fenster eines Abos gleich.
+  `sidebar-quota.js` ruft sie mit dem Stand des Rings. Einmal je Fenster, gemerkt bis zu
+  dessen Auffüllen (`localStorage` `consensio:low-limits`); nie bei veraltetem Stand,
+  verstecktem Tab oder solange eine andere Meldung steht. Leer sagt die Karte.
 - **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) und Fenster „Limits“
   (`#sidebarQuota`, `role=dialog`, neben der Seitenleiste im Dokument, weil sie es
   abschneiden würde und am Handy geschlossen `inert` ist). Ein Modell füllt beide Orte:
@@ -13676,6 +13682,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`
   `done`/`you`, `aria-description`), und `#answerStatus` sagt es Vorleseprogrammen
   einmal an. Der Chat, der gerade offen ist, zählt nicht mit.
+- `plan-later.js` (`App.planLater`: `shown`, `line`, `button`, `order`, `drop`; Gruppe
+  `plan-later`, die `connect.js` leise lädt, sobald ein Computer `later` kann) ergänzt die
+  Limit-Karte (`agent-chat.js` `failureNotice`) und die Aufgaben um „Um 14:00 weitermachen“
+  ([Vertrag](connect.md#weitermachen-sobald-es-wieder-geht)). So ein Chat hat in `connect-tasks.js`
+  den Zustand `later`. Geht er weiter, während er offen ist, liest die Seite ihn neu und folgt ihm.
 - `tasks-page.js` zeichnet `#tasksPage` (`/app/tasks`) und den Eintrag `#sidebarTasks`
   unter „Neuer Chat“: Zahl der offenen Aufgaben, davor `.spinner`, solange eine arbeitet,
   oder ein Punkt, wenn alle auf den Menschen warten.
@@ -15348,7 +15359,8 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   zusammengesetzter Index), `running` (`request_id`, `started_at`,
   `scheduled_at`; nach 2 h verfallen), `runs`, `last_run` (`at`, `turn_id`,
   `outcome` `quiet|finding|needs_you|done|failed|not_started|chat_gone|already_ran`,
-  `summary`, `evidence_url`), `last_skipped_at`; seit dem Abend von
+  `summary`, `evidence_url`, `reason` `allowance` nur bei leerem
+  Tageskontingent), `last_skipped_at`; seit dem Abend von
   2026-11-03 `unread` (ein Befund, eine Rückfrage oder das Ziel, die der
   Nutzer noch nicht gesehen hat; `seen_at`), `email_enabled`,
   `telegram_enabled` (beide Standard an) und `image` (wie bei den

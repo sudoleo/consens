@@ -66,7 +66,8 @@
     const plan = App.connect.PROVIDERS[raw.provider] ? raw.provider : "";
     App.connect.setAuthor(id, plan);
     const at = value => { const time = Date.parse(value || ""); return Number.isFinite(time) ? time + offset : 0; };
-    return { id, device, state: raw.waiting === true && raw.state === "running" ? "asking" : raw.state, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
+    const later = raw.state === "failed" ? at(raw.later) : 0;
+    return { id, device, state: later ? "later" : raw.waiting === true && raw.state === "running" ? "asking" : raw.state, later, lapsed: text(raw.lapsed, 20), title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
       since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), said: readSaid(raw), gist: text(raw.gist), code: text(raw.code, 40),
       resets_at: text(raw.resets_at, 40), resumable: raw.resumable === true,
       // The project it works in itself, not in a copy of it (connect-access.js).
@@ -381,7 +382,9 @@
     if (task.state === "queued") return App.t("Starts as soon as there is room");
     if (task.state === "asking") return App.t("Waiting for you");
     if (task.state === "done") return task.gist;
-    if (task.state === "failed") {
+    if (["failed", "later"].includes(task.state)) {
+      const words = App.planLater?.line(task);
+      if (words) return words;
       const card = App.connect.card({ code: task.code, plan: task.plan, device_name: App.connect.deviceName(task.device), resets_at: task.resets_at },
         { retry: false, device: task.device });
       return card ? App.t(task.code === "limit_reached" ? card.body : card.title) : App.t("The answer couldn’t be completed.");
@@ -416,8 +419,8 @@
       if (state) row.dataset.task = state;
       else delete row.dataset.task;
     }
-    const time = put(row, "task-time", state === "running" || state === "queued");
-    const words = state === "running" ? age(task) : state === "queued" ? App.t("in line") : "";
+    const time = put(row, "task-time", ["running", "queued", "later"].includes(state));
+    const words = state === "running" ? age(task) : state === "later" ? App.format.time(task.later) : state === "queued" ? App.t("in line") : "";
     if (time && time.textContent !== words) {
       time.setAttribute("data-i18n-skip", "");
       time.textContent = words;

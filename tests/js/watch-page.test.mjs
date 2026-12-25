@@ -155,6 +155,14 @@ describe("Watch times (watch-fields.js)", () => {
 });
 
 describe("The page: what is new first, then what runs", () => {
+  it("says that a look lacked the day's allowance, and else only that it did not finish", async () => {
+    for (const [reason, words] of [["allowance", "The last look did not finish: the day’s allowance was used up. It tries again on schedule."],
+      ["", "The last look did not finish. It tries again on schedule."]]) {
+      const { document } = boot({ watches: [watch({ last_run: { at: EARLIER, outcome: "failed", summary: "", reason } })] });
+      await vi.waitFor(() => expect(document.querySelector(".aw-line")?.textContent).toBe(words));
+    }
+  });
+
   it("puts a Watch that needs you and new findings first, then the running ones by their next look and the paused ones", async () => {
     const { window, document, server } = boot({ watches: [
       watch({ id: "run", task: "Running task one.", next_run_at: new Date(Date.now() + 3 * 3600 * 1000).toISOString() }),

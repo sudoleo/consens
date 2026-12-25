@@ -344,7 +344,7 @@ export class Reviews {
         run.session.ask(request, (event) => runs.ofPlan(run, event), { begin: () => runs.gate.last(run, () => ({ run, ground: run, who: run.who, wish: run.wish })) }), given,
       ]);
       runs.heard(run, result);
-      return result;
+      return result.code === "limit_reached" ? { ...result, resets_at: runs.freeAgain(run.provider, result.resets_at) } : result;
     } finally {
       clearTimeout(timer);
       release();
