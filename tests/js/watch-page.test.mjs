@@ -551,7 +551,7 @@ describe("One Watch's panel (instead of the … menu)", () => {
     expect([...panel.querySelectorAll(".wd-find-text")].map(node => node.textContent))
       .toEqual(["A look did not finish. It tried again on schedule.", "Two new listings, both over budget."]);
     expect([...panel.querySelectorAll(".wd-setting-label")].map(node => node.textContent))
-      .toEqual(["Task", "Done when", "How often", "Email", "Telegram"]);
+      .toEqual(["Task", "Done when", "Schedule", "Email", "Telegram"]);
     expect([...panel.querySelectorAll(".wd-detail-actions button")].map(node => node.textContent)).toEqual(["Open chat", "Run now", "Pause", "End Watch"]);
     const pause = () => [...panel.querySelectorAll(".wd-detail-more button")].find(button => /^(Pause|Resume)$/.test(button.textContent));
     pause().click();
@@ -605,7 +605,7 @@ describe("One Watch's panel (instead of the … menu)", () => {
     await window.App.watchDashboard.render();
     document.querySelector(".aw-open").click();
     const panel = detail(document);
-    expect(panel.querySelector('.wd-setting[data-key="goal"] .wd-setting-value').textContent).toBe("Runs until you end it");
+    expect(panel.querySelector('.wd-setting[data-key="goal"] .wd-setting-value').textContent).toBe("you end it");
     panel.querySelector('.wd-setting[data-key="goal"] .wd-pill').click();
     const input = panel.querySelector("#wdGoalInput");
     input.value = "  It is open ";
@@ -615,7 +615,7 @@ describe("One Watch's panel (instead of the … menu)", () => {
     panel.querySelector('.wd-setting[data-key="schedule"] .wd-pill').click();
     // A Watch that repeats never becomes a one-time task.
     const segments = [...panel.querySelectorAll(".wc-segment:not([hidden])")];
-    expect(segments.map(segment => segment.getAttribute("aria-disabled"))).toEqual(["true", null, null, null, null, null]);
+    expect(segments.map(segment => segment.dataset.interval)).toEqual(["every_6_hours", "daily", "weekdays", "weekly", "monthly"]);
     panel.querySelector('.wc-segment[data-interval="weekly"]').click();
     panel.querySelector('.wc-day[data-weekday="friday"]').click();
     const time = panel.querySelector(".wc-time");
@@ -722,7 +722,9 @@ describe("One Watch's panel (instead of the … menu)", () => {
     // A run that had run already is no look, and never a ring that did not finish.
     expect(opened("dup").querySelector(".wd-activity .aw-dot")).toBeNull();
     expect(detail(document).querySelector(".wd-finds")).toBeNull();
-    expect(detail(document).querySelector(".wd-activity-empty").textContent).toMatch(/^Next look /);
+    // Its state above says when it looks next; nothing repeats it.
+    expect(detail(document).querySelector(".wd-activity")).toBeNull();
+    expect(detail(document).querySelector(".wd-detail-status").textContent).toMatch(/^Running · next look /);
   });
 
   it("opens from the pill's Watching for the chat's Watch", async () => {
@@ -846,7 +848,7 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     form.querySelector(".wc-goal-add").click();
     type(window, form.querySelector(".wc-goal-input"), "it is announced");
     expect(form.querySelector(".wc-preview").textContent)
-      .toBe("Its first look starts right away, in a chat of its own. It ends by itself once its goal is reached.");
+      .toBe("The first look starts right away, in a chat of its own. The Watch ends once its goal is reached.");
     form.querySelector(".wc-when").click();
     expect(form.querySelector(".wc-popover").hidden).toBe(false);
     form.querySelector('.wc-segment[data-interval="weekly"]').click();
@@ -905,17 +907,68 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     await vi.waitFor(() => expect(posted(server)).toMatchObject({ interval: "monthly", run_day: 15, run_time: "08:00", run_weekday: "" }));
   });
 
+  it("says the time of a first look once, in the list and in the panel", async () => {
+    const { window, document } = boot({ watches: [watch({ runs: 0, looks: [], last_run: null })] });
+    await window.App.watchDashboard.render();
+    const row = rowOf(document, "w1");
+    expect(row.querySelector(".aw-line").textContent).toBe("No looks yet.");
+    expect(row.querySelector(".aw-when").textContent).not.toBe("");
+    row.querySelector(".aw-open").click();
+    expect(detail(document).querySelector(".wd-detail-status").textContent).toMatch(/^Running · first look (today|tomorrow), /);
+    expect(detail(document).querySelector(".wd-activity")).toBeNull();
+  });
+
+  it("says that a paused Watch has not looked yet", async () => {
+    const { window, document } = boot({ watches: [watch({ status: "paused", runs: 0, looks: [], last_run: null })] });
+    await window.App.watchDashboard.render();
+    rowOf(document, "w1").querySelector(".aw-open").click();
+    expect(detail(document).querySelector(".wd-activity").textContent).toBe("No looks yet");
+  });
+
+  it("offers the same schedule in a new Watch and in the panel, and says what other intervals need", async () => {
+    const { window, document } = boot({ watches: [watch()] });
+    const shown = root => ({ caption: root.querySelector(".wc-picker-caption").textContent,
+      intervals: [...root.querySelectorAll(".wc-segment:not([hidden])")].map(segment => segment.dataset.interval).filter(value => value !== "once"),
+      days: [...root.querySelectorAll(".wc-day")].map(day => day.textContent), time: root.querySelector(".wc-time-label:last-of-type").textContent,
+      note: root.querySelector(".wc-picker-note:not([hidden])")?.textContent });
+    await window.App.watchDashboard.render();
+    rowOf(document, "w1").querySelector(".aw-open").click();
+    detail(document).querySelector('.wd-setting[data-key="schedule"] .wd-pill').click();
+    const panel = shown(detail(document));
+    expect(panel).toEqual({ caption: "Schedule", intervals: ["daily", "weekdays", "weekly", "monthly"], days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      time: "Time", note: "Shorter intervals come with Plus and Pro." });
+    window.App.modalDialog.close(detail(document));
+    window.App.watchSheet.open({ source: "watch_page" });
+    const sheet = document.querySelector("dialog.watch-sheet");
+    expect([...sheet.querySelectorAll(".wc-rows .wc-row-title")].map(row => row.textContent)).toEqual(expect.arrayContaining(["Schedule", "Done when"]));
+    sheet.querySelector(".wc-row-when").click();
+    await vi.waitFor(() => expect(shown(sheet)).toEqual(panel));
+  });
+
+  it("offers what every plan has until the account's intervals are known, and names no plan", async () => {
+    const { window } = boot();
+    const picker = window.App.watchComposer.schedulePicker({ schedule: { interval: "monthly", run_day: 15 } });
+    const shown = () => [...picker.element.querySelectorAll(".wc-segment:not([hidden])")].map(segment => segment.dataset.interval);
+    const note = picker.element.querySelector(".wc-picker-note");
+    expect(shown()).toEqual(["daily", "weekdays", "weekly", "monthly"]);
+    expect(picker.value()).toMatchObject({ interval: "monthly", run_day: 15 });
+    expect(note.hidden).toBe(true);
+    picker.setAllowed(["every_6_hours", "daily", "weekdays", "weekly", "monthly"]);
+    expect(shown()).toContain("every_6_hours");
+    expect([note.hidden, note.textContent]).toEqual([false, "Every hour comes with Pro."]);
+    picker.setAllowed(null);
+    expect(shown()).toEqual(["daily", "weekdays", "weekly", "monthly"]);
+    expect(note.hidden).toBe(true);
+  });
+
   it("offers the plan's intervals and says what the others need", async () => {
     const { window, document } = boot();
     await window.App.watchDashboard.render();
     const form = field(document);
     form.querySelector(".wc-task").focus();
     form.querySelector(".wc-when").click();
-    const locked = [...form.querySelectorAll(".wc-segment.is-locked")].map(segment => segment.dataset.interval);
-    expect(locked).toEqual(["hourly", "every_6_hours"]);
+    expect([...form.querySelectorAll(".wc-segment:not([hidden])")].map(segment => segment.dataset.interval)).toEqual(["daily", "weekdays", "weekly", "monthly"]);
     expect(form.querySelector(".wc-picker-note").textContent).toBe("Shorter intervals come with Plus and Pro.");
-    form.querySelector('.wc-segment[data-interval="hourly"]').click();
-    expect(form.querySelector('.wc-segment[aria-checked="true"]').dataset.interval).toBe("daily");
     // The 24-hour clock of the app, never the browser's.
     expect(form.querySelector(".wc-time").value).toBe("08:00");
     expect([...form.querySelector(".wc-time").options].map(option => option.value)).toContain("23:30");
@@ -924,7 +977,7 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(document.activeElement).toBe(form.querySelector(".wc-when"));
   });
 
-  it("closes How often when the focus leaves it", async () => {
+  it("closes the schedule when the focus leaves it", async () => {
     const { window, document } = boot();
     await window.App.watchDashboard.render();
     const form = field(document);
@@ -941,7 +994,7 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
   const press = (window, target) => target.dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
   const release = (window, document) => document.dispatchEvent(new window.Event("pointerup", { bubbles: true }));
 
-  it("keeps How often open while a press in it clears the focus, as Safari's does", async () => {
+  it("keeps the schedule open while a press in it clears the focus, as Safari's does", async () => {
     const { window, document } = boot();
     await window.App.watchDashboard.render();
     const form = field(document);
@@ -960,7 +1013,7 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(form.querySelector(".wc-popover").hidden).toBe(false);
   });
 
-  it("opens How often although the press on its chip clears the focus, as Safari's does", async () => {
+  it("opens the schedule although the press on its chip clears the focus, as Safari's does", async () => {
     const { window, document } = boot();
     await window.App.watchDashboard.render();
     const form = field(document);
@@ -1089,7 +1142,7 @@ describe("The pill's sheet (watch-sheet.js)", () => {
     expect(sheet.querySelector(".wc.is-sheet .wc-task").value).toBe("And what about the price of it?");
     expect(sheet.querySelector(".wc-preview, .wc-bar")).toBeNull();
     expect(sheet.querySelector(".wc-row-when").textContent).toContain("Daily at 08:00");
-    expect(sheet.querySelector(".wc-row-goal").textContent).toContain("Never");
+    expect(sheet.querySelector(".wc-row-goal").textContent).toContain("you end it");
     let release;
     const fetch = window.fetch;
     window.fetch = vi.fn((url, options) => (options?.method === "POST"
@@ -1169,7 +1222,7 @@ describe("The pill's sheet (watch-sheet.js)", () => {
     window.App.watchSheet.open(options);
     await settle();
     expect(find(".wc-row-when").textContent).toContain("Daily at 08:00");
-    expect(find(".wc-row-goal").textContent).toContain("Never");
+    expect(find(".wc-row-goal").textContent).toContain("you end it");
     expect(server.calls.filter(([method]) => method === "POST")).toHaveLength(0);
   });
 

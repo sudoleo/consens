@@ -307,7 +307,7 @@ def test_on_a_phone_the_sheet_turns_to_how_often_and_done_when_in_place(browser,
         expect(surface.locator(".wc-bar")).to_have_count(0)
         when = surface.locator(".wc-row-when")
         expect(when).to_contain_text("Daily at 08:00")
-        expect(surface.locator(".wc-row-goal")).to_contain_text("Never")
+        expect(surface.locator(".wc-row-goal")).to_contain_text("you end it")
         when.tap()
         back = surface.locator(".wc-level-back")
         expect(back).to_contain_text("Schedule")

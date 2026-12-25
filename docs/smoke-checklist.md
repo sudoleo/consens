@@ -1333,10 +1333,10 @@ Server.
       Statusleiste springt nach oben, die Leisten behalten die Seitenfarbe;
       zurück im Chat steht der Thread an seiner alten Stelle. Im „New
       Watch“-Blatt bleibt mit offener Tastatur „Start Watch“ erreichbar.
-- [ ] iPhone-App, Watches: Preisbeispiel ergänzen und Endbedingung eingeben.
+- [ ] iPhone-App, Watches: Preisbeispiel ergänzen und „Fertig, wenn“ ausfüllen.
       Beim Wechsel der Vorlage erhält Abbrechen beide Texte. Ersetzen
       entfernt das Ziel. Dienstag und Donnerstag sind unterscheidbar.
-      Bei einer laufenden Watch die Zeilentexte für Endbedingung und
+      Bei einer laufenden Watch die Zeilentexte für „Fertig, wenn“ und
       Zeitplan antippen. Das Eingabefeld und Speichern bleiben auch bei
       offener Tastatur erreichbar. Bei Verbindungsfehler bleibt der Text
       bis zum erneuten Speichern oder Abbrechen erhalten.
@@ -1459,9 +1459,9 @@ Server.
 - [ ] Agent (seit 2026-11-03 läuft eine Watch den Agenten): „Sag mir Bescheid,
       wenn <etwas Kommendes> passiert“ beantwortet den aktuellen Stand und
       zeigt darunter eine Watch-Karte (Auftrag, „Done when: …“, „Daily at
-      08:00“). „Change“ zeigt nur die Intervalle der Stufe (Free: täglich,
-      wöchentlich) und eine Uhrzeit. Erst „Start“ legt die Watch an (Karte:
-      „Watch running“, „next run …“); „End Watch“ beendet sie („Watch ended“).
+      08:00“). „Change“ zeigt nur die Intervalle der Stufe (Free: ab täglich)
+      und eine Uhrzeit. Erst „Start“ legt die Watch an (Karte:
+      „Watch running“, „Next look …“); „End Watch“ beendet sie („Watch ended“).
       Eine zweite Watch im selben Chat ist gesperrt, ein volles Konto nennt den
       Limit-Satz. Kein Vorschlag in temporären Chats und in Chats mit
       Gmail/Kalender-Daten. Unter einer abgebrochenen Antwort keine Karte.
@@ -1471,13 +1471,13 @@ Server.
       Frage, Satz, die vier Anfänge als leise Liste ohne Linien und der
       Hinweis aufs Auge als eine Gruppe direkt über dem Feld am Fuß, nichts
       davon unter dem Feld verdeckt. Ein Anfang allein startet nichts (Start aus, Return
-      sagt „Say in a sentence …“), erst mit eigenen Worten dahinter. Ein Satz, „Done when“ als Token, „How often“ zeigt nur
-      die Intervalle der Stufe (die anderen mit Schloss und Satz), Uhrzeiten
+      sagt „Say in a sentence …“), erst mit eigenen Worten dahinter. Ein Satz, „Done when“ als Token, der Zeitplan zeigt nur
+      die Intervalle der Stufe und darunter, was kürzere brauchen, Uhrzeiten
       im 24-Stunden-Takt; Return legt einen eigenen Chat an, dessen erster
       Blick gleich kommt. Mit Zeilen: „New“ oben rechts öffnet das Blatt.
       Ein Befund steht unter „New“ mit einem grünen Punkt, ein Klick öffnet den
       Chat, danach steht die Watch unter „Today“ oder „Upcoming“. Jede andere
-      Zeile öffnet ihr Panel: Pause/Resume, „Done when“ und „How often“ (auch
+      Zeile öffnet ihr Panel: Pause/Resume, „Done when“ und „Schedule“ (derselbe Zeitwähler wie im Blatt, auch
       Montag bis Freitag und monatlich) ändern, Email/Telegram schalten, End
       Watch fragt erst. Unten Notifications, „Ended“ und „Earlier Watches“.
       Hell und dunkel; auf dem Handy kein seitliches Scrollen.

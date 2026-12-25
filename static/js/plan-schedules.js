@@ -411,7 +411,7 @@
       }
     }
     if (allowed("chatgpt") && all.some(device => ["ready", "limited"].includes(device.providers.chatgpt?.state))) {
-      said.push({ key: "chatgpt", words: t("Tasks you made on chatgpt.com can only be seen there, under Scheduled."), link: { label: t("Tasks on chatgpt.com"), href: CHATGPT_PAGE } });
+      said.push({ key: "chatgpt", words: t("What you scheduled on chatgpt.com can only be seen there."), link: { label: t("Open chatgpt.com"), href: CHATGPT_PAGE } });
     }
     return said;
   }

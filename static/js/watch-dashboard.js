@@ -4,7 +4,7 @@
 // here on the user's own plan (plan-tasks.js) and those of the providers' apps.
 //
 // * One kind of row: picture, name, one line of what the last run said, and
-//   when. How often, the runs before and every setting are in its panel.
+//   when. The schedule, the runs before and every setting are in its panel.
 // * What is new comes first and carries the one dot of the page: rose needs
 //   the reader, green found something, amber did not finish. A new Watch
 //   or a task made here opens its chat, which counts as seen; one of a
@@ -187,7 +187,7 @@
     if (['finding', 'done'].includes(last?.outcome) && summary) return summary;
     if (watch.status === 'paused') return App.t('Paused. It looks again once you resume it.');
     if (firstRunPending(watch)) return App.t('Its first look is under way.');
-    if (!last) return App.t('Nothing yet. It looks for the first time {when}.', { when: App.format.upcoming(watch.next_run_at) });
+    if (!last) return App.t('No looks yet.');
     if (last.outcome === 'quiet') return App.t('Nothing new.');
     if (last.reason === 'allowance') return App.t('The last look did not finish: the day’s allowance was used up. It tries again on schedule.');
     return App.t('The last look did not finish. It tries again on schedule.');
@@ -442,8 +442,7 @@
     box.setAttribute('aria-labelledby', title.id);
     const mark = glyph('eye', 'aw-hero-glyph');
     const native = nativeTabs();
-    const intro = native ? App.t('The Agent checks on your schedule and only tells you when something changes.')
-      : App.t('It looks on a schedule and writes to you only when something changes.');
+    const intro = App.t('The Agent looks on your schedule and writes to you only when something changes.');
     box.append(mark, title, el('p', 'aw-hero-text', message || intro));
     if (message) return box;
     const slot = el('div', 'aw-hero-compose');
@@ -459,7 +458,7 @@
           const owner = window.auth?.currentUser?.uid;
           const replace = await App.confirm({
             title: App.t('Replace this draft?'),
-            body: App.t('The new example will replace your text and clear any end condition.'),
+            body: App.t('The new example replaces your text and clears “Done when”.'),
             confirmLabel: App.t('Replace'), danger: true,
           });
           // A refresh or sign-out can replace the whole page while the dialog is open.
@@ -483,7 +482,7 @@
       box.append(el('p', 'aw-hero-note', App.t('You can also start one from the eye under any answer in a chat.')));
       if (App.planTasks?.targets().length) {
         const own = el('p', 'aw-hero-note');
-        own.append(button('text-link', App.t('Have your own plan do something on a schedule'),
+        own.append(button('text-link', App.t('Schedule a task with your own plan'),
           event => App.watchSheet.open({ plan: true, trigger: event.currentTarget, source: 'watch_page', onStarted: showStarted })));
         box.append(own);
       }
@@ -537,8 +536,7 @@
     // depend on it, and none of them may change under the reader.
     const waiting = page.telegram === null;
     const foot = el('footer', 'aw-foot' + (waiting ? ' is-waiting' : ''));
-    const said = App.planSchedules?.notes() || [];
-    const notes = said.filter(note => !note.link);
+    const notes = App.planSchedules?.notes() || [];
     if (notes.length) foot.append(planNotes(notes));
     const links = el('div', 'aw-foot-links');
     const drawers = [];
@@ -569,13 +567,6 @@
     };
     if (ended.length) drawer('ended', 'Ended', ended.length, 'showEnded', box => box.append(listOf(inOrder('ended', ended))));
     if (page.archive.length) drawer('archive', 'Earlier Watches', page.archive.length, 'showArchive', archive);
-    for (const { key, words, link } of said.filter(note => note.link)) {
-      const out = el('a', 'aw-foot-link', link.label);
-      Object.assign(out, { href: link.href, target: '_blank', rel: 'noopener', title: words });
-      out.dataset.key = key;
-      out.setAttribute('data-i18n-skip', '');
-      links.append(out);
-    }
     if (links.childElementCount) foot.append(links);
     const fragment = document.createDocumentFragment();
     if (waiting || foot.childElementCount) fragment.append(foot, ...drawers);
@@ -585,13 +576,14 @@
   // What is to do about the computers and their plans, a quiet line each.
   function planNotes(notes) {
     const box = el('div', 'aw-notes');
-    for (const { key, words, action } of notes) {
+    for (const { key, words, action, link } of notes) {
       const note = el('p', 'aw-note');
       const said = el('span', '', words);
       said.setAttribute('data-i18n-skip', '');
       note.append(said);
-      if (action) {
-        const control = button('text-link aw-note-action', action.label, event => action.run(event.currentTarget));
+      if (action || link) {
+        const control = action ? button('text-link aw-note-action', action.label, event => action.run(event.currentTarget))
+          : Object.assign(el('a', 'text-link aw-note-action', link.label), { href: link.href, target: '_blank', rel: 'noopener' });
         control.dataset.key = key;
         control.setAttribute('data-i18n-skip', '');
         note.append(document.createTextNode(' '), control);
@@ -823,8 +815,9 @@
     let text;
     if (isOnce(watch)) text = onceStatus(watch);
     else if (watch.status === 'active') {
+      const first = !Number(watch.runs) && !looksOf(watch).length;
       text = looking(watch) ? App.t('Running · looking now') : watch.next_run_at
-        ? App.t('Running · next look {when}', { when: App.format.upcoming(watch.next_run_at) }) : App.t('Running');
+        ? App.t(first ? 'Running · first look {when}' : 'Running · next look {when}', { when: App.format.upcoming(watch.next_run_at) }) : App.t('Running');
     } else if (watch.status === 'paused') {
       text = App.t('Paused');
     } else {
@@ -838,6 +831,9 @@
 
   function activity(watch) {
     const looks = looksOf(watch);
+    // Without a look there is only when the next one comes, which the state
+    // above says. One that ran before its looks were kept has none either.
+    if (!looks.length && (watch.status === 'active' || Number(watch.runs) > 0)) return null;
     const box = el('section', 'wd-activity');
     const head = el('div', 'wd-activity-head');
     const first = onlyFirst(watch, looks);
@@ -851,15 +847,7 @@
         : App.t(found === 1 ? '1 finding' : '{n} findings', { n: found })));
     }
     box.append(head);
-    if (!looks.length) {
-      // One that ran before its looks were kept is not waiting for its first.
-      const ran = Number(watch.runs) > 0;
-      const when = watch.status === 'active' && watch.next_run_at ? App.format.upcoming(watch.next_run_at) : '';
-      const text = when ? App.t(ran ? 'Next look {when}' : 'Its first look is {when}.', { when })
-        : ran ? '' : App.t('Nothing has run yet.');
-      if (text) box.append(el('p', 'wd-activity-empty', text));
-      return box;
-    }
+    if (!looks.length) return box;
     const said = el('span', 'visually-hidden', pulseSaid(looks, { first }));
     said.setAttribute('data-i18n-skip', '');
     const strip = dots(looks, { next: watch.status === 'active', now: looking(watch) });
@@ -951,7 +939,7 @@
     const form = el('form', 'wd-edit');
     form.noValidate = true;
     const native = nativeTabs();
-    const label = el('label', 'wd-setting-label', App.t(!goal ? 'Task' : native ? 'End condition' : 'Done when'));
+    const label = el('label', 'wd-setting-label', App.t(goal ? 'Done when' : 'Task'));
     const input = el(native || !goal ? 'textarea' : 'input', 'wd-edit-input');
     label.htmlFor = input.id = goal ? 'wdGoalInput' : 'wdTaskInput';
     if (native || !goal) {
@@ -1029,7 +1017,7 @@
     const rowBox = el('div', 'wd-setting is-editing');
     rowBox.dataset.key = 'schedule';
     const picker = App.watchComposer.schedulePicker({ schedule: page.detail.draft?.schedule || scheduleNow(watch),
-      allowed: isOnce(watch) ? ['once'] : page.data?.intervals || ['daily', 'weekly'],
+      allowed: isOnce(watch) ? ['once'] : page.data?.intervals,
       onChange(value) { page.detail.draft = { ...page.detail.draft, schedule: value }; } });
     const actions = el('div', 'wd-edit-actions');
     const cancel = button('text-link', App.t('Cancel'), () => {
@@ -1086,11 +1074,11 @@
     // The words themselves are the panel's title.
     box.append(page.detail.editing === 'task' ? wordsEditor(watch, 'task') : setting('task', App.t('Task'), '', { action: change('task', App.t('Change')) }));
     if (!isOnce(watch)) box.append(page.detail.editing === 'goal' ? wordsEditor(watch, 'goal')
-      : setting('goal', App.t(nativeTabs() ? 'End condition' : 'Done when'), watch.goal || App.t('Runs until you end it'),
+      : setting('goal', App.t('Done when'), watch.goal || App.t('you end it'),
         { valueData: Boolean(watch.goal), action: change('goal', App.t(watch.goal ? 'Change' : 'Add')) }));
     const schedule = scheduleOf(watch);
     const scheduleRow = page.detail.editing === 'schedule' ? scheduleEditor(watch)
-      : setting('schedule', App.t(isOnce(watch) ? 'When' : 'How often'), schedule, { action: change('schedule', App.t('Change')) });
+      : setting('schedule', App.t('Schedule'), schedule, { action: change('schedule', App.t('Change')) });
     scheduleRow.querySelector('.wd-setting-value')?.setAttribute('data-i18n-skip', '');
     box.append(scheduleRow);
     box.append(toggle('email', App.t('Email'), App.t(isOnce(watch) ? 'With the result' : 'When a look finds something'), watch.email_enabled,
@@ -1251,8 +1239,8 @@
         onStarted: () => renderDetail({ focus: 'schedule' }) }));
       change.dataset.focusKey = 'schedule';
       change.disabled = item.away;
-      facts.append(setting('schedule', App.t(item.when?.every === 'once' ? 'When' : 'How often'), schedules.rhythmText(item), { valueData: true, action: change }));
-    } else fact('schedule', 'How often', schedules.rhythmText(item));
+      facts.append(setting('schedule', App.t('Schedule'), schedules.rhythmText(item), { valueData: true, action: change }));
+    } else fact('schedule', 'Schedule', schedules.rhythmText(item));
     if (!own) fact('place', 'Runs in', item.where === 'computer' ? App.t('{place} on {computer}', { place: schedules.placeOf(item), computer: item.computer }, 'watch schedule') : schedules.placeOf(item));
     fact('folder', 'Folder', item.folder || (item.project?.access === 'all' ? App.t('Whole computer') : ''));
     fact('model', 'Model', schedules.modelText(item.model));

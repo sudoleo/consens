@@ -1007,7 +1007,7 @@ in der die Aufgabe entstand.
 | `chatgpt_app` | Aufgaben der ChatGPT-App | `~/.codex/automations/*/automation.toml`, Termine und Läufe aus `~/.codex/sqlite/codex.db` (nur lesend geöffnet) |
 
 - **Nicht lesbar** sind Aufgaben, die auf chatgpt.com angelegt wurden: Dafür gibt es keinen
-  offiziellen Weg. Unter der Liste steht deshalb ein Link dorthin statt einer Lücke.
+  offiziellen Weg. Unter der Liste sagt das ein Satz mit einem Link dorthin.
 - **Kein Modell, kein Kontingent.** Die Cloud von Claude antwortet über das offizielle,
   unveränderte Claude Code mit dessen eigener Anmeldung, höchstens einmal je Minute und mit
   15 s Frist. Private Adressen des Anbieters ruft das Programm nicht auf.
