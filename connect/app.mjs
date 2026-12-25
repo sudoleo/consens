@@ -1,5 +1,6 @@
 /** The program itself: chats, provider programs and the line to consens, put together. */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { Access } from "./access.mjs";
@@ -35,12 +36,16 @@ import { ProjectTools } from "./projects_tool.mjs";
 import { plainText } from "./proof.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
+import { Load } from "./load.mjs";
+import { Relief } from "./relief.mjs";
+import { mayStayWarm } from "./resources.mjs";
 import { Running } from "./running.mjs";
 import { Pulls } from "./pulls.mjs";
 import { Repository } from "./repository.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { Schedules } from "./schedules.mjs";
 import { ChatStore } from "./store.mjs";
+import { Strain } from "./strain.mjs";
 import { waits } from "./tasks.mjs";
 import { VERSION } from "./version.mjs";
 import { Views } from "./view.mjs";
@@ -86,7 +91,7 @@ export class App {
    * this computer there, and the folder of this account's chats. `naming`:
    * whether chats get a name from the plan (naming.mjs).
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, openPage = null, fixer = {}, naming = true }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, openPage = null, fixer = {}, strain = {}, relief = {}, naming = true }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
@@ -117,7 +122,12 @@ export class App {
     this.views = new Views({ running: this.running, url: `${device.base.replace(/^http/, "ws")}/connect/view`, token: device.token, awake: () => awake.hold(), log, ...hosts.views });
     this.hosting = new Hosting({ runs: this.runs, running: this.running, views: this.views, access: this.access });
     this.runs.toolbox.parts.push(new ProjectTools(this.runs, this.running));
-    this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, ...hosts.browser }));
+    this.strain = new Strain({ busy: () => this.occupied, log, onLook: () => this.relief.look(), ...strain });
+    this.runs.onBegin = () => this.strain.wake();
+    this.runs.mayWarm = async () => (!this.strain.level || this.strain.calm) && mayStayWarm();
+    this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, room: () => this.relief.air(), ...hosts.browser }));
+    this.load = new Load({ runs: this.runs, running: this.running, looks: this.looks, ...relief });
+    this.relief = this.runs.relief = new Relief({ strain: this.strain, runs: this.runs, running: this.running, looks: this.looks, load: this.load, total: os.totalmem(), log, ...relief });
     this.runs.toolbox.parts.push(this.looks);
     this.pictures = new Pictures(this.runs, device);
     this.runs.toolbox.parts.push(this.pictures);
@@ -150,7 +160,7 @@ export class App {
     });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, later: this.later, fixer: this.fixer, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, later: this.later, fixer: this.fixer, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -177,6 +187,12 @@ export class App {
     return this.runs.idle && !this.clock.busy;
   }
 
+  /** What this program has going on, for how often it looks at the computer (strain.mjs). */
+  get occupied() {
+    if ([...this.runs.running.values()].some((run) => !run.holds?.open)) return 2;
+    return this.runs.ready.size || this.running.active.length || this.looks.pid || !this.runs.idle ? 1 : 0;
+  }
+
   async start() {
     // Provider programs outlive a hard end of this one and finish what they were at. The person must not let an answer go on while the one before still works.
     const left = leftTmp(this.paths);
@@ -201,6 +217,7 @@ export class App {
     this.checked = Date.now();
     this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); }, this.guarded);
     this.link.start();
+    this.strain.start();
     await this.providers.start();
     // What rings needs the providers.
     if (this.runs.shut) return;
@@ -344,6 +361,7 @@ export class App {
     clearInterval(this.sweeper);
     clearInterval(this.guard);
     this.clock.stop();
+    this.strain.stop();
     this.windows?.close();
     this.providers.stop();
     this.providers.drivers.claude.installer?.stop();

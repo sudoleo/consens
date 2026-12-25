@@ -68,6 +68,9 @@ export class Looks {
     Object.assign(this, { runs, running, browser, idle, comesUp, proxied, make });
   }
 
+  /** The browser at work, 0 for none. */
+  get pid() { return (this.browser.running?.alive && this.browser.running.child?.pid) || 0; }
+
   /** Whether there is a browser to look with. Without one the tools say so. */
   get there() { return Boolean(this.browser.find()); }
 
@@ -125,6 +128,8 @@ export class Looks {
     // Whoever is asked for an address is asked for the call that runs now.
     seat.left = new Promise((resolve) => { gone.addEventListener("abort", resolve, { once: true }); });
     seat.calls += 1;
+    /** Since when nobody uses it, 0 while somebody does. */
+    seat.free = 0;
     const id = `page-${seat.calls}`;
     const what = this.words(seat, wanted.steps);
     if (what.action === "open" && onTheWeb(wanted.steps[0].address)) what.url = wanted.steps[0].address;
@@ -150,6 +155,7 @@ export class Looks {
       if (!code && !error.told) this.runs.log("look_failed", { error: error.code || error.name });
       return refused(code ? REASONS[code] : error.told ? error.message : "The page could not be shown: an error in the program on this computer.");
     } finally {
+      seat.free = Date.now();
       if (!run.over && !gone.aborted) {
         seat.timer = setTimeout(() => this.leave(run), this.idle);
         seat.timer.unref();
@@ -288,6 +294,20 @@ export class Looks {
     if (action !== "continue") return action === "deny" || action === "steer" ? "the person did not allow it" : "the person did not answer";
     return this.runs.may(run) ? "" : "the access of this chat has changed";
   }
+
+  /**
+   * Closes the pages nobody has used for `idle`, for a computer that needs the
+   * memory. Whether one is in use is asked here and nowhere else. The AI finds
+   * out as after a long break: its next look opens the page anew. `used`: the
+   * person wants it gone, whoever is at it.
+   */
+  async rest(idle, { used = false } = {}) {
+    const unused = [...this.runs.running.values()].filter((run) => run.seat?.page && (used || !this.inUse(run.seat, idle)));
+    await Promise.all(unused.map((run) => this.leave(run)));
+    return unused.length;
+  }
+
+  inUse({ free }, idle) { return !free || Date.now() - free < idle; }
 
   /** The answer is over, or nobody used the page for a while. */
   async leave(run) {

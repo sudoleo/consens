@@ -71,13 +71,16 @@
     go.type = "button";
     go.textContent = "Continue";
     row.append(open, stop, go);
-    go.addEventListener("click", () => (App.planLater?.button(App.connectTasks.get(id))?.run || App.connectTasks.resume)(id));
+    go.addEventListener("click", () => (waits(App.connectTasks.get(id)) ? App.connectTasks.begin : App.planLater?.button(App.connectTasks.get(id))?.run || App.connectTasks.resume)(id));
     open.addEventListener("click", () => window.openBookmark?.(id));
     stop.addEventListener("click", () => App.connectTasks.stop(id));
     const made = { row, sign, name, words, mark, time, stop, go, state: "", plan: "" };
     rows.set(id, made);
     return made;
   }
+
+  // In line for want of memory: the user can let it begin all the same.
+  const waits = task => task?.state === "queued" && Boolean(task.short);
 
   function draw(task) {
     const made = rowOf(task.id);
@@ -89,8 +92,8 @@
       made.stop.hidden = !works;
     }
     const later = App.planLater?.button(task);
-    made.go.hidden = !later && !App.connectTasks.canResume(task);
-    say(made.go, later?.label || App.t("Continue"));
+    made.go.hidden = !later && !waits(task) && !App.connectTasks.canResume(task);
+    say(made.go, later?.label || App.t(waits(task) ? "Start anyway" : "Continue"));
     made.row.classList.toggle("has-time", Boolean(later));
     say(made.name, task.title || App.t("New chat"));
     say(made.words, task.state === "seen" ? task.gist : App.connectTasks.line(task));
@@ -100,7 +103,7 @@
       made.mark.replaceChildren(...(App.connect.PROVIDERS[task.plan] ? [App.createModelMark(App.connect.PROVIDERS[task.plan].family)] : []));
     }
     if (!made.go.hidden) {
-      const label = later ? `${later.label}: ${made.name.textContent}` : App.t("Continue “{chat}”", { chat: made.name.textContent });
+      const label = later ? `${later.label}: ${made.name.textContent}` : waits(task) ? App.t("Start “{chat}” anyway", { chat: made.name.textContent }) : App.t("Continue “{chat}”", { chat: made.name.textContent });
       if (made.go.getAttribute("aria-label") !== label) made.go.setAttribute("aria-label", label);
     }
     if (works) {
@@ -183,6 +186,7 @@
     document.getElementById("tasksPageEmpty").hidden = !none;
     if (none) say(document.getElementById("tasksPageEmpty"), App.t(emptyWords()));
     say(document.getElementById("tasksPageLeft"), App.connectTasks.connected() ? left() : "");
+    App.connectStrain?.draw();
   }
 
   function emptyWords() {

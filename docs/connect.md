@@ -489,6 +489,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `GET /tasks` → SSE mit `tasks`, `POST /chats/{chat}/seen {turn}` → 200: siehe
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
+- `POST /load`, `POST /load/free`, `POST /agent/chats/{chat}/requests/{request}/start`:
+  [Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
 - `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
@@ -979,12 +981,14 @@ dieselbe abgesicherte Vorschau.
 **Wie viele laufen, entscheidet der Rechner** (`connect/slots.mjs`), nicht die Seite:
 eine je 4 GB Arbeitsspeicher, mindestens 2, höchstens 8, auf Akku die Hälfte. Ab der
 dritten muss dafür gerade Speicher frei sein: 0,6 GB je Antwort, und 2 GB bleiben für
-die Programme des Nutzers. Meldet ein Anbieter `provider_busy`, laufen dort 2 Minuten
+die Programme des Nutzers. Kämpft der Rechner, gilt stattdessen
+[„Wenn der Rechner kämpft“](#wenn-der-rechner-kämpft). Meldet ein Anbieter `provider_busy`, laufen dort 2 Minuten
 lang halb so viele. In einem Chat läuft weiter genau eine Antwort.
 
 **Der Rest steht an**, in der Reihenfolge der Fragen, zusammen mit den laufenden
 höchstens 50 (danach 409 `busy`). `accepted` kommt sofort, dann eine Aktivität
-`{kind: "status", status: "queued"}`, und `started`, sobald Platz ist. Stop nimmt eine
+`{kind: "status", status: "queued", short}`, und `started`, sobald Platz ist. `short: "memory"` heißt: Es fehlt nur
+Arbeitsspeicher, `""` heißt: Die anderen sind dran. Ändert sich das, kommt die Aktivität noch einmal. Stop nimmt eine
 wartende Frage heraus, ohne den Anbieter zu fragen; eine Notiz an sie wird gelesen,
 wenn sie beginnt. Ist ein Abo aufgebraucht, enden alle, die dafür anstehen, mit
 `limit_reached`, auch die, deren Programm gerade erst öffnet: Keine fragt vergebens
@@ -1003,9 +1007,10 @@ Programm, sind wartende Fragen `interrupted` und beginnen später nicht von selb
   `deleted`. `rows` trägt dazu die Listeneinträge der Chats, deren Name, Anheftung oder Ablage sich
 geändert hat oder die neu sind, in der Form von `GET /bookmarks`; ältere Programme senden es nicht, dann
 ändert sich die Liste einer offenen Seite erst beim nächsten Laden.
+- `strain`, nur wenn es etwas zu sagen gibt oder das vorbei ist (`null`): [Wenn der Rechner kämpft](#wenn-der-rechner-kämpft).
 
 `Task` = `{id, title, updated_at, state: running | queued | done | failed, provider,
-label}`, dazu solange es läuft oder ansteht `{request, since, step, said}`, danach `{turn,
+label}`, dazu solange es läuft oder ansteht `{request, since, step, said}`, wartet es nur auf Arbeitsspeicher `short: "memory"`, danach `{turn,
 request, gist, code, resets_at, resumable, later, auto, lapsed, planned, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
 ihre Worte macht, `said` ist der Anfang dessen, was das Modell zuletzt zwischen zwei Schritten gesagt hat
 (höchstens 600 Zeichen). Daraus nimmt die Seite denselben Satz wie im Chat (`sentenceOf`), er steht in der
@@ -1030,9 +1035,93 @@ für Aufgaben, die ein anderes Gerät begonnen hat oder die ein Neuladen überle
 | erster Stand | 12 KiB | `tests/connect/budget.test.mjs` |
 | laufend, ein Schritt je Aufgabe alle 2 s | 2 KiB/s | ebenda |
 | neuer Stand verlässt den Rechner | 250 ms | ebenda |
+| Stand des Speichers, nur bei einer Änderung | 512 Byte | ebenda |
 | Klick auf „Aufgaben“, bis die Seite steht (üblicher Wert, Median) | 50 ms | `tests/e2e/test_connect_tasks_frontend.py` |
 | Klick auf einen Chat, bis er gewählt ist (üblicher Wert, Median) | 100 ms | ebenda |
 | neuer Stand, bis er zu sehen ist (üblicher Wert, Median) | 250 ms | ebenda |
+
+## Wenn der Rechner kämpft
+
+Geht dem Rechner der Arbeitsspeicher aus, macht das Programm von selbst Platz, bevor das System stockt. **Gedrosselt
+wird nie:** kein kleineres Modell, keine kürzere Denkzeit, keine abgebrochene Antwort. Geht es dem Rechner gut, ist
+alles wie ohne diesen Abschnitt.
+
+### Der Fühler
+
+`connect/strain.mjs` kennt drei Zustände, `good`, `tight` und `critical`. Er liest nur, was das System über sich selbst
+sagt. Wie viel Prozent frei sind, taugt dafür nicht: Ein Mac nennt 48 % frei und warnt gleichzeitig seine Programme.
+
+| | knapp | kritisch |
+|---|---|---|
+| macOS (`sysctl`) | Druckstufe des Kernels ab 2, oder die Auslagerung wächst um 10 MB/s | Druckstufe 4, oder ab 2 und die Auslagerung wächst um 50 MB/s, oder ab 2, sie wächst und auf ihrer Platte sind unter 3 GB frei |
+| Linux (`/proc/pressure/memory`, `meminfo`) | `some avg10` ab 10 %, oder unter 8 % frei (höchstens 2 GB) | `full avg10` ab 20 %, oder unter 4 % frei (höchstens 1 GB) und kaum noch Auslagerung |
+| Windows (freier Speicher, Zusage) | unter 8 % frei oder zusagbar | unter 3 % |
+
+- **Gezählt wird, wie schnell die Auslagerung wächst**, über mindestens 10 s, nie ihr Stand: Fast volle 6 GB können seit
+  Tagen dort liegen.
+- **Ein plötzlicher Anstieg**, etwa ein Testlauf mit zwölf Prozessen, zählt sofort: ein Zehntel des Speichers in 10 s weg,
+  und in 8 s wäre keiner mehr da. Sonst gilt „knapp“ erst beim zweiten Blick nach 2 s, „kritisch“ immer sofort.
+- **Zurück geht es langsam:** kritisch zu knapp nach 10 s, knapp zu gut nach 30 s ohne neuen Anlass.
+- **`calm`:** knapp, aber es wird nicht schlimmer (keine wachsende Auslagerung, kein Sturz, höchstens zwei wartende
+  Arbeiten je Kern). Ein Mac steht oft stundenlang auf Druckstufe 2. Die Auslastung des Prozessors zählt nur hier; allein
+  ist sie kein Notfall.
+- **Takt:** alle 5 s, solange eine Antwort arbeitet (Linux 2 s), 15 s, solange etwas von consens offen ist, sonst 60 s,
+  kritisch 3 s. Auf dem Mac ist das ein Aufruf von `sysctl` (wenige Millisekunden), unter Linux zwei kleine Dateien, unter
+  Windows ohne Prozess; die Zusage fragt es dort erst unter 20 % frei und höchstens alle 30 s.
+- **Was nicht lesbar ist, gilt als gut.**
+
+### Was von selbst geschieht
+
+`connect/relief.mjs`, bei jedem Blick auf einen Rechner, der kämpft, in dieser Reihenfolge:
+
+1. Bereitgehaltene Anbieterprogramme enden. Solange es ruhig knapp bleibt, behält der zuletzt benutzte Chat seines.
+2. Seiten im [Browser der KI](#der-browser-der-ki), die eine Minute niemand benutzt hat (kritisch: 5 s). Ob eine benutzt
+   wird, sagt allein `Looks.inUse`. Mit der letzten Seite endet der Browser.
+3. Was Befehle beendeter Antworten übrig ließen, erkannt am Ordner ihres Programms (`Runs.marks`).
+4. Erst beim nächsten Blick, wenn das nicht gereicht hat: [Projekte](#laufende-projekte), die niemand seit 5 Minuten ansieht
+   (kritisch: 1 Minute), ohne laufende Antwort in ihrem Chat und ohne Verbindung an ihrem Port, auch nicht aus dem
+   eigenen Browser des Nutzers. Sie enden mit `scarce` und starten von selbst, sobald jemand ihre Ansicht öffnet.
+
+Fremde Programme und laufende Antworten rührt das nie an.
+
+**Neues wartet, Laufendes läuft** (`slots.mjs`). Solange der Rechner kämpft, beginnt keine weitere Antwort; bleibt es ruhig
+knapp, alle 20 s eine. Wer allein ist, wartet nie. Wartende tragen `short: "memory"`, und der Nutzer kann mit „Trotzdem
+starten“ vorziehen: `POST /agent/chats/{chat}/requests/{request}/start`, auch für alle Helfer dieser Antwort.
+
+**Zwei schwere Befehle zugleich** sind der häufigste Grund für einen Absturz. Läuft der Speicher gerade voll und arbeitet
+in einem anderen Chat ein Befehl, der schon 1 GB belegt, wartet der Beginn eines Befehls auf ihn: höchstens 20 s, für
+jeden schweren Befehl einmal, und Stopp beendet das Warten. Was schwer ist, sagt der gemessene Verbrauch, nie der Text des
+Befehls. Die Stelle ist der `PreToolUse`-Hook von Claude Code, der dafür 60 s lässt. Codex hat keine solche Stelle vor
+einem Befehl in der Sandbox, dort gibt es das nicht. Der Browser der KI wartet kritisch ebenso lange, dann
+sagt sein Werkzeug `no_memory`.
+
+**Das letzte Mittel.** Bleibt es nach dem Aufräumen 10 s kritisch, endet genau eines: der größte Befehl oder das größte
+Projekt, das consens selbst gestartet hat, wenn es mindestens 2 GB und ein Zehntel des Speichers belegt. Vorher wird noch
+einmal nachgesehen, bis zum nächsten vergehen 20 s. Die Antwort läuft weiter und erfährt als Tatsache, warum der Befehl
+endete. Anhalten (`SIGSTOP`) hilft nicht: Der Speicher bliebe belegt, während Verbindungen und Zeitlimits ablaufen.
+
+### Was der Nutzer sieht
+
+`strain` in `GET /tasks`: `{level: tight | critical, since, freed?, ended?: [{kind: command | project, chat, bytes}]}` oder
+`null`. Es kommt sofort, wenn es kritisch ist oder etwas beendet wurde, sonst erst nach 15 s: Was sich bis dahin gelöst hat,
+erfährt niemand. Hält sich der Rechner zwei Minuten ruhig, verschwindet es und kommt frühestens nach 20 Minuten wieder.
+Ältere Programme senden es nie.
+
+- Eine Zeile über dem Feld, nur in Chats dieses Rechners, und eine auf der Seite „Aufgaben“ (`connect-strain.js`):
+  „Auf deinem Mac wird der Arbeitsspeicher knapp. consens hat 2,1 GB freigemacht.“ „Dein Mac“ heißt nur ein einziger
+  verbundener Rechner, der einer ist. Sie öffnet nichts und lässt sich ausblenden, bis es etwas Neues gibt.
+- **„Details“** zeigt, was consens belegt, mit „Stoppen“, und die drei größten anderen Programme mit Name und Größe.
+  `POST /load {}` → `{items: [{kind: chat | project | browser | ready | program, bytes, id?, chat?, title?, request?}]}`,
+  mit `{others: true}` dazu `others: [{name, bytes}]`. `POST /load/free {kind: browser | ready}` beendet, was zu keinem
+  Chat gehört. Auf dem Mac kommen die Größen von `top`: `ps` verschweigt, was gepackt oder ausgelagert ist.
+- **Die Namen anderer Programme sind privat.** Sie werden nur auf diesen Klick gelesen, nur mit
+  [Unterschrift](#unterschrift) eines erlaubten Geräts herausgegeben und nirgends abgelegt: nicht in einer Datei, nicht im
+  Protokoll, nicht im Browser, nie bei einem Modell.
+- In einer Zeile der Ansicht stehen die Knöpfe in `.strain-acts`; eine weitere Aktion neben „Stoppen“ hat dort Platz.
+
+Tests: `tests/connect/{strain,load,relief}.test.mjs`, `tests/js/connect-strain.test.mjs`,
+`tests/e2e/test_connect_strain_frontend.py`. Sie füttern Messwerte und Prozesslisten (`tests/connect/struggles.mjs`);
+keiner belastet den Rechner. Einen Testrechner, der kämpft, startet `CONSENS_TEST_STRAIN=<Datei>`.
 
 ## Geplante Aufgaben lesen
 
@@ -3115,7 +3204,7 @@ Beschreibungen der Werkzeuge zurückhalten, bis das Modell danach sucht.
 - **Ende:** mit der Antwort, nach 3 Minuten ohne Aufruf, mit dem Programm, auch wenn es abstürzt (die Pipes
   schließen). Danach sind Prozesse und Profil weg. Wird die Seite neu geöffnet, sagt das Ergebnis, dass Anmeldung
   und Eingaben fort sind.
-- **Speicher:** Er beginnt nur, wenn 2 GB frei sind. Skripte einer Seite bekommen 1 GB, ein Prozess höchstens 1,5 GB, alle
+- **Speicher:** Er beginnt nur, wenn 2 GB frei sind. Auf einem Rechner, der [kämpft](#wenn-der-rechner-kämpft), endet er früher. Skripte einer Seite bekommen 1 GB, ein Prozess höchstens 1,5 GB, alle
   zusammen 3 GB, sonst endet der Browser (`reason: "memory"`).
 
 Im Verlauf steht je Aufruf ein Eintrag `{kind: "tool", name: "browser", status, action, target?, url, title, page,
@@ -3476,8 +3565,8 @@ beendet, nie etwas Fremdes.
 **Grenzen.** Pro Chat laufen höchstens 3 Projekte. Auf einem Computer mit weniger als
 12 GiB Arbeitsspeicher laufen insgesamt höchstens 3 Projekte, ab 12 GiB höchstens 6.
 Pro Projekt gelten 200 Prozesse, ein Viertel des Speichers (höchstens 6 GiB) und
-65.536 Zeichen Ausgabe. Wird der Speicher des ganzen Computers knapp, endet das größte
-Projekt. Ein abgestürztes startet nie von selbst neu. Der Computer schläft wie sonst ein, außer
+65.536 Zeichen Ausgabe. Wird der Speicher des ganzen Computers knapp, gilt
+[„Wenn der Rechner kämpft“](#wenn-der-rechner-kämpft). Ein abgestürztes startet nie von selbst neu. Der Computer schläft wie sonst ein, außer
 am Netzteil, solange jemand hinsieht.
 
 Die Schnittstelle für andere Teile des Programms: `running.start({chat, command, folder, title,
@@ -3492,7 +3581,7 @@ nichts davon an.
 
 - `GET /agent/chats/{chat}/projects` → `{projects: [{id, title, state: starting|up|ended, port,
   since, code?, ended?, command, output, limited, outside?}]}`. `output`: die letzten Zeilen,
-  außer es läuft. `code`: `stopped | ended | access | restart | memory | exposed | unseen |
+  außer es läuft. `code`: `stopped | ended | access | restart | memory | scarce | exposed | unseen |
   port_taken | crashed | finished | failed`
 - `POST …/projects/{id}/open {outside?}` → `{view, key, limited}`,
   `POST …/projects/{id}/again` → `{id, projects}`: beide immer mit
@@ -4061,7 +4150,8 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   seinem Datum; ein zugeklapptes Projekt oder ein Ordner, der so einen Chat verdeckt, trägt den
   Punkt selbst (`connect-tasks.js hides`). `/app/tasks` zeigt alles auf einer Seite mit dem Schritt, der gerade
   läuft; der Eintrag dorthin steht nur bei Konten mit verbundenem Rechner. Eine Frage
-  steht mit dem Klick auf Senden darin, bevor der Rechner geantwortet hat. Die Grenze
+  steht mit dem Klick auf Senden darin, bevor der Rechner geantwortet hat. Wartet eine nur auf
+  Arbeitsspeicher, steht dort „Trotzdem starten“. Die Grenze
   von zwei gleichzeitigen Läufen gilt nur für Antworten, die consens bezahlt.
 - Einstellungen › Verbindungen hat je Computer die Zeile „Skills und Werkzeuge“, sobald dort etwas
   eingerichtet ist und der ganze Computer erlaubt ist (`connect-tools.js`). Ausschalten wirkt

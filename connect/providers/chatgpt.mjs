@@ -463,6 +463,8 @@ export class ChatGPTSession {
     return this.thread;
   }
 
+  get pid() { return this.lines.child.pid || 0; }
+
   get alive() {
     return this.lines.alive;
   }

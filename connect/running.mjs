@@ -24,7 +24,7 @@ import { privateDir, readJson, sweep, writeJson, writePrivate } from "./paths.mj
 import { childEnv } from "./policy.mjs";
 import { ended, endStrays, killTree, run, stepBack, system } from "./process.mjs";
 import { plainText } from "./proof.mjs";
-import { freeMemory, pluggedIn } from "./resources.mjs";
+import { pluggedIn } from "./resources.mjs";
 
 const GB = 1024 ** 3;
 export const MOST_PER_CHAT = 3;
@@ -46,8 +46,6 @@ const GRACE = 3000;
 /** One project may take this share of the memory, and never more than `LARGEST`. A bundler of a large project needs about 2 GB. */
 const SHARE = 1 / 4;
 const LARGEST = 6 * GB;
-/** Below this share of free memory the largest one ends, before the computer starts to struggle. */
-const SCARCE = 0.06;
 const MOST_PROCESSES = 200;
 const PATH_FRESH = 10 * 60_000;
 const PATH_WAIT = 6000;
@@ -87,10 +85,10 @@ export class Running extends EventEmitter {
    * `file` remembers what runs, for after a crash. `tmp()` is the folder for
    * temporary files. `busy(chat)`: whether an answer is at work there.
    */
-  constructor({ file, tmp, busy = () => false, log = () => {}, platform = process.platform, execute = run, home = os.homedir(), env = process.env, total = os.totalmem(), free = freeMemory, mains = pluggedIn, clock = Date.now, times = {} }) {
+  constructor({ file, tmp, busy = () => false, log = () => {}, platform = process.platform, execute = run, home = os.homedir(), env = process.env, total = os.totalmem(), mains = pluggedIn, clock = Date.now, times = {} }) {
     super();
     this.setMaxListeners(100);
-    Object.assign(this, { file, tmp, busy, note: log, platform, execute, home, env, total, free, mains, clock });
+    Object.assign(this, { file, tmp, busy, note: log, platform, execute, home, env, total, mains, clock });
     this.times = { tick: TICK, soon: SOON, fresh: FRESH, grace: GRACE, unseen: UNSEEN, unseenOnBattery: UNSEEN_ON_BATTERY, ...times };
     this.largest = Math.min(LARGEST, total * SHARE);
     this.most = total < 12 * GB ? Math.ceil(MOST / 2) : MOST;
@@ -312,7 +310,7 @@ export class Running extends EventEmitter {
     return true;
   }
 
-  /** The computer comes first: what nobody has looked at for long ends, and the largest one when memory gets scarce. */
+  /** What nobody has looked at for long ends. Where the memory gets short before that, relief.mjs decides. */
   async spare(passed) {
     this.rest = (this.rest || 0) + passed;
     if (this.rest < this.times.tick) return;
@@ -322,12 +320,6 @@ export class Running extends EventEmitter {
       const limit = await this.mains() ? this.times.unseen : this.times.unseenOnBattery;
       for (const entry of this.active) if (entry.unseen >= limit) this.end(entry, "unseen");
     }
-    if (await this.free() >= this.total * SCARCE) this.scarce = 0;
-    else this.scarce = (this.scarce || 0) + 1;
-    if (this.scarce < 2) return;
-    this.scarce = 0;
-    const [largest] = this.active.sort((a, b) => b.kb - a.kb);
-    if (largest) this.end(largest, "memory");
   }
 
   /**

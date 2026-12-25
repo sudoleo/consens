@@ -537,6 +537,8 @@ export class ClaudeSession {
     }
     if (request.subtype === "hook_callback" && request.callback_id === "PreToolUse") {
       const input = inFront(request.input?.tool_input);
+      // On a computer that runs out of memory it begins a moment later (relief.mjs), long before Claude Code would stop waiting for this.
+      await turn?.waits?.();
       this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: input ? { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: input } } : {} } });
       return;
     }
@@ -560,6 +562,8 @@ export class ClaudeSession {
     this.settle();
   }
 
+  get pid() { return this.lines.child.pid || 0; }
+
   get alive() {
     return this.lines.alive;
   }
@@ -578,7 +582,7 @@ export class ClaudeSession {
    * to `emit`. `begin` is asked at the last moment before the provider is; an
    * event it returns or resolves to is the end instead. `there` as in asking.mjs.
    */
-  ask(text, emit, { hold, begin = () => null, there = () => true, hints, command = "" } = {}) {
+  ask(text, emit, { hold, begin = () => null, there = () => true, hints, waits, command = "" } = {}) {
     return new Promise((resolve) => {
       const finish = async (event) => {
         if (this.turn !== turn || turn.over) return;
@@ -588,7 +592,7 @@ export class ClaudeSession {
         resolve(context ? { ...event, context } : event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
-      Object.assign(turn, { hold, there, hints });
+      Object.assign(turn, { hold, there, hints, waits });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(async () => {

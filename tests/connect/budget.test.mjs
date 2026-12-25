@@ -80,3 +80,21 @@ test("a finished answer's first plain line stands for it in the lists", () => {
   // Nothing else in it: the page names it for what it is (connect-tasks.js).
   assert.match(gistOf(drawn), /^<svg /);
 });
+
+test("how the computer is doing travels alone, only when it changes, and never where there is nothing to tell", async () => {
+  const { tasks } = busy();
+  const stream = tasks.follow();
+  assert.ok(!("strain" in data((await stream.next()).value)));
+  const bytes = 3 * 1024 ** 3;
+  const strain = { level: "critical", since: new Date().toISOString(), freed: bytes, ended: [1, 2, 3].map((n) => ({ kind: "command", chat: id(n), bytes })) };
+  tasks.strained(strain);
+  const { value } = await stream.next();
+  assert.deepEqual(data(value), { tasks: [], gone: [], strain });
+  assert.ok(Buffer.byteLength(value) <= 512, String(Buffer.byteLength(value)));
+  // The next step of an answer says nothing of it again.
+  tasks.changed(id(1), false);
+  assert.ok(!("strain" in data((await stream.next()).value)));
+  assert.deepEqual(data((await tasks.follow().next()).value).strain, strain);
+  tasks.strained(null);
+  assert.equal(data((await stream.next()).value).strain, null);
+});

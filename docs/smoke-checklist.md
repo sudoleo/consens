@@ -1493,6 +1493,12 @@ Server.
       nachgeholt, später steht „Missed“ da. Ordner am Rechner entziehen: sie
       läuft nicht mehr und nennt den Grund. In einem Abo-Chat „mach das jeden
       Montag um 9“: es erscheint eine Karte, und erst ihr Knopf plant etwas.
+- [ ] Rechner mit wenig Arbeitsspeicher (nicht herbeiführen, nur ansehen, wenn er
+      ohnehin kämpft): nach etwa 15 s eine Zeile über dem Feld eines Chats dort,
+      sie geht von selbst. „Details“ zeigt Chats, Projekte und die drei größten
+      anderen Programme; ihre Größen passen grob zur Aktivitätsanzeige. Ein
+      nicht erlaubtes Gerät sieht keine fremden Namen. Eine wartende Frage hat
+      „Trotzdem starten“, und das wirkt.
 - [ ] Geplante Aufgaben aus den Abos (echter Rechner mit Claude- oder
       ChatGPT-App): stehen auf der Seite zwischen den Watches, mit dem
       Zeitplan, den die App nennt, und der nächsten Zeit. Das Panel zeigt die
