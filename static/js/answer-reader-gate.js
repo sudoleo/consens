@@ -67,8 +67,10 @@
   // only its preview on the start screen), `asked` what somebody wants opened.
   // Leaving the chat gives up both.
   let shows = null, previews = false, asked = null;
+  // For who compares, the reader is part of the start screen: it does not wait for the first picture.
+  const comparing = App.runMode?.preference() === "compare";
   async function load(quiet) {
-    if (!await App.later?.load("answer-reader", { quiet }) || App.answerReader === standIn) return;
+    if (!await App.later?.load("answer-reader", quiet && comparing ? { shown: true } : { quiet }) || App.answerReader === standIn) return;
     const show = shows, open = asked;
     leave();
     show?.();
@@ -107,5 +109,5 @@
   App.answerReader = standIn;
   // The answers are read in the reader, never in the boxes behind it.
   document.body.classList.add("answer-reader-ready");
-  if (App.runMode?.preference() === "compare") load(true);
+  if (comparing) load(true);
 })();

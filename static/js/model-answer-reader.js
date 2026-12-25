@@ -1092,6 +1092,8 @@
     window.syncHeroResponseAccess?.();
     render();
     if (!changing) return;
+    // The question field has another height in each of the two layouts.
+    App.sizeQuestionInput?.(document.getElementById("questionInput"), { instant: true });
     const after = composer?.getBoundingClientRect();
     if (before && after && composer.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const motion = composer.animate([

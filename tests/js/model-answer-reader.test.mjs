@@ -246,8 +246,10 @@ describe("model answer reader", () => {
     ctx.document.body.classList.add('is-hero');
     const models = [{ pref: { key: 'OpenAI' }, model: 'Chosen GPT' },
       { pref: { key: 'Gemini' }, model: 'Chosen Gemini' }];
+    const sized = ctx.window.App.sizeQuestionInput = vi.fn();
     ctx.reader.syncPreview(false, models);
     expect(ctx.document.body.classList.contains('is-hero')).toBe(false);
+    expect(sized).toHaveBeenCalledTimes(1); // the field is lower in this layout
     expect(ctx.document.querySelectorAll('.is-preview .answer-reader-answer')).toHaveLength(2);
     expect([...ctx.document.querySelectorAll('.is-preview h3')].map(h => h.textContent)).toEqual(['Chosen GPT', 'Chosen Gemini']);
     expect(ctx.document.querySelector('.is-preview .answer-reader-body')).toBeNull();

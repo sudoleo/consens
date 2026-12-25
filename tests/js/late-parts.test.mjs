@@ -117,6 +117,6 @@ describe("the reader for model answers, before its files", () => {
 
   it("is there from the start for somebody who compares", () => {
     const { load } = boot("answer-reader-gate.js", PAGE, window => { window.App.runMode = { preference: () => "compare" }; });
-    expect(load).toHaveBeenCalledWith("answer-reader", { quiet: true });
+    expect(load).toHaveBeenCalledWith("answer-reader", { shown: true });
   });
 });
