@@ -53,13 +53,15 @@ def answered(page):
     page.locator("#questionInput").fill(final["turn"]["question"])
     page.locator("#sendButton").click()
     page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
-    expect(page.locator("#agentAnswerActivity .agent-model-stack")).to_be_visible()
+    # A reviewed answer names what is open in its head; the way to the activity lies below it.
+    page.locator("#agentAnswerActivity .agent-activity > summary").first.click()
+    expect(page.locator("#agentAnswerActivity .agent-sidebar-toggle")).to_be_visible()
 
 
 def test_the_activity_page_turns_round_and_follows_the_finger(app):
     answered(app)
     frames = app.evaluate("""async () => {
-      const open = () => document.querySelector('#agentAnswerActivity .agent-model-stack').click();
+      const open = () => document.querySelector('#agentAnswerActivity .agent-sidebar-toggle').click();
       const page = document.getElementById('agentSidebar');
       const scrim = document.querySelector('.agent-sidebar-scrim');
       const seen = {};

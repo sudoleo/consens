@@ -245,7 +245,9 @@ def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, vie
     page.wait_for_timeout(800)
     snap(page, f"4a-verbessert-{tag}")
     update.click()
-    expect(answer.locator(".agent-activity")).to_contain_text("geprüft von Claude · 2 Sätze verbessert", timeout=15000)
+    # The head names what is still open, the card in it what became of the rest.
+    expect(answer.locator(".agent-activity-title")).to_contain_text("geprüft von Claude · 1 Anmerkung offen", timeout=15000)
+    expect(answer.locator(".agent-activity")).to_contain_text("3 Anmerkungen · 2 Sätze verbessert")
     expect(body).to_contain_text("behält stündliche Sicherungen 24 Stunden")
     page.wait_for_timeout(2500)
     whole(page)
@@ -270,7 +272,7 @@ def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, vie
         page.locator(".sidebar .bookmark p:visible").first.click()
     expect(body).to_contain_text("behält stündliche Sicherungen 24 Stunden", timeout=15000)
     expect(body.locator(".cx-claim.is-audit")).to_have_count(1)
-    expect(answer).to_contain_text("geprüft von Claude · 2 Sätze verbessert")
+    expect(answer.locator(".agent-activity-title")).to_contain_text("geprüft von Claude · 1 Anmerkung offen")
     snap(page, f"4b-spaeter-geoeffnet-{tag}")
 
     # The reviewer's plan runs out on the next answer: it stays, unchecked, with the reason.
@@ -319,7 +321,8 @@ def test_consens_checks_and_the_answer_is_refined(browser, served, view):
 
     computer.let("review")
     expect(body.locator(".cx-claim.is-agent-checking").first).to_be_visible(timeout=15000)
-    expect(answer.locator(".agent-activity-title")).to_contain_text("Prüft 4 Anmerkungen…")
+    # Two reviewers, four notes: what both of them marked is one place.
+    expect(answer.locator(".agent-activity-title")).to_contain_text("Prüft 3 Anmerkungen…")
     whole(page)
     snap(page, f"consens-3-wird-verfeinert-{tag}")
 
@@ -338,7 +341,7 @@ def test_consens_checks_and_the_answer_is_refined(browser, served, view):
     page.wait_for_timeout(700)
     snap(page, f"consens-5-anmerkungen-{tag}")
     if view[0] < 700:
-        expect(page.locator(".cx-sheet-summary")).to_have_text("1 offen · 3 vom Agenten korrigiert")
+        expect(page.locator(".cx-sheet-summary")).to_have_text("1 offen · 2 vom Agenten korrigiert")
         page.get_by_role("button", name=re.compile("^Alle ")).click()
         page.wait_for_timeout(700)
         snap(page, f"consens-5b-alle-anmerkungen-{tag}")
