@@ -125,7 +125,7 @@ export class App {
       home: this.access.home, log, claude: () => (["ready", "limited"].includes(this.providers.states.claude?.state) && drivers.claude?.program?.command) || "",
     });
     this.later = this.runs.later = this.runs.tasks.later = new Later({
-      clock: this.clock, runs: this.runs, providers: this.providers, access: this.access, log, linked: () => !this.downSince, go: (chat, body, right) => this.api.asLater(chat, body, right), ...later,
+      file: path.join(device.dir, "later.json"), clock: this.clock, runs: this.runs, providers: this.providers, access: this.access, log, linked: () => (this.downSince ? 0 : this.upSince), go: (chat, body, right) => this.api.asLater(chat, body, right), ...later,
     });
     const ours = () => { tmp ||= freshTmp(paths); return tmp; };
     const repository = this.runs.projects.repository = new Repository({ home: this.access.home, tmp: ours, log });
@@ -202,6 +202,7 @@ export class App {
     this.memory.able = memory === true;
     this.runs.news.linked(news === true);
     this.downSince = 0;
+    this.upSince = Date.now();
     this.farewell = "";
     this.link.announce();
     this.note();

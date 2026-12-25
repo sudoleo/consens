@@ -95,6 +95,8 @@
       schedules: raw.schedules >= 1,
       // Whether a chat that stopped at a limit goes on there once the plan is free again (plan-later.js).
       later: raw.later >= 1,
+      // Whether that can be ordered ahead for all of its chats.
+      ahead: raw.later >= 2,
       // Whether it keeps and runs tasks of the user's own (plan-tasks.js).
       plans: raw.schedules >= 2,
       // Whether it has a long chat summarized on a click (connect-context.js).
@@ -877,7 +879,7 @@
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
     "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images", "asked_by", "agent_memory"];
   const PLACE = /^[A-Za-z0-9_]{1,100}$/;
-  const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable", "lapsed"];
+  const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable", "lapsed", "later", "planned"];
   const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold", "memory"]);
 
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);

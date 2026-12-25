@@ -131,6 +131,39 @@ def test_a_message_that_waits_for_the_computer_comes_along_and_is_answered_once(
     expect(page.locator(QUESTIONS)).to_have_count(0)
 
 
+@pytest.mark.parametrize("away", [False, True])
+def test_ordered_ahead_for_the_computer_and_moved_it_is_answered_once(page, world, away):
+    """Without a click: the computer goes on by itself. Switched off, it hears of the move when it is back, before it begins."""
+    page.wait_for_function("() => App.later.ready('plan-later') && App.connectAccess.of(App.connect.devices()[0].id)?.goesOn !== null")
+    always = "on => App.planLater.always(App.connect.devices()[0].id, on)"
+    page.evaluate(always, True)
+    try:
+        first = begin(page, True, "Name the boat")
+        ask(page, "refill 10 paint it")
+        settled(page)
+        expect(page.locator("#agentPlanCard")).to_contain_text(re.compile("Geht um .* weiter"))
+        if away:
+            off(world[1])
+            page.wait_for_function("() => App.connect.devices()[0].online === false", timeout=30000)
+        pick(page, False)
+        ask(page, "Please recall")
+        settled(page)
+        expect(answer(page)).to_contain_text("Told: Name the boat / refill 10 paint it")
+        told = page.get_by_text("Der vorige Chat macht")
+        expect(told).to_have_count(1 if away else 0)
+        page.wait_for_timeout(11000)
+    finally:
+        if away:
+            on(world[1])
+            page.wait_for_function(READY, timeout=60000)
+        page.wait_for_timeout(5000)
+    saved(page, first)
+    expect(page.locator(QUESTIONS)).to_have_count(1)
+    expect(page.locator("#threadAsk")).to_contain_text("refill 10 paint it")
+    page.evaluate(always, False)
+    assert page.failures == []
+
+
 def test_what_was_to_go_on_by_itself_does_not_once_the_question_is_asked_elsewhere(page, browser, world):
     """The last one here: the plan stays used up for an hour."""
     offer, coming = re.compile(r"^(Um|Morgen um) .* weitermachen$"), re.compile(r"Geht (um|morgen um) .* weiter")

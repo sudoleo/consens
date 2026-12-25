@@ -123,7 +123,7 @@ export class Tasks {
     if (later) return { ...shared, ...later.shown, state: "failed", label: chat.model_label, turn: later.turn, gist: "", code: "limit_reached", resets_at: iso(later.at / 1000), later: iso(later.at / 1000), ended_at: chat.updated_at };
     if (!chat.unseen) return null;
     const { helpers, plans } = chat.unseen;
-    return { ...shared, ...(helpers ? { helpers, plans } : {}), state: chat.unseen.state, provider: chat.unseen.provider, label: chat.model_label, turn: newsOf(chat), request: chat.unseen.request, gist: chat.gist || "", code: chat.unseen.code || "", resets_at: chat.unseen.resets_at || null, ...(chat.unseen.resumable ? { resumable: true } : {}), ...(chat.unseen.lapsed ? { lapsed: chat.unseen.lapsed } : {}), ended_at: chat.updated_at };
+    return { ...shared, ...(helpers ? { helpers, plans } : {}), state: chat.unseen.state, provider: chat.unseen.provider, label: chat.model_label, turn: newsOf(chat), request: chat.unseen.request, gist: chat.gist || "", code: chat.unseen.code || "", resets_at: chat.unseen.resets_at || null, ...(chat.unseen.resumable ? { resumable: true } : {}), ...(chat.unseen.lapsed ? { lapsed: chat.unseen.lapsed } : {}), ...(chat.unseen.planned ? { planned: true } : {}), ended_at: chat.updated_at };
   }
 
   all() {
