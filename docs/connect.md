@@ -3578,15 +3578,20 @@ Bilder, sonst nichts vom Turn: keine Kennung von Chat oder Rechner, keine Schrit
 | Pfad im Benutzerordner, auf Laufwerken, dort, wo die KI gearbeitet hat | `…/name.ext`, ohne Dateinamen `…` |
 | Weg im Projekt (`src/shop/cart.js`), nur in Chats mit Ordner; in Codeblöcken nur, was die Arbeit berührt hat | `…/cart.js` |
 | Name des Ordners, eines verbundenen Rechners, des angemeldeten Nutzers aus einem Pfad | `…` |
-| Adresse im eigenen Netz; Zugangsdaten in einer Adresse | `…` |
+| Adresse im eigenen Netz; wer und wo vor einem Befehl (`name@rechner`) | `…` |
+| Anmeldedaten in einer Adresse: vor dem Rechnernamen, in der Abfrage, hinter dem `#`, auch prozentkodiert | die Adresse mit `…` an ihrer Stelle; bei einem Link seine Wörter und `…`; bei einer Quelle hinter dem `#` nur die Adresse davor |
 | Link auf eine nicht öffentliche Adresse; nicht öffentliche Quelle | nur seine Wörter; nichts |
 | Bild | nichts |
 | Zitat oder Zeilen einer Datei an der Frage | nichts, nur das Getippte |
 
-Was der Nutzer selbst in seine Frage geschrieben hat, bleibt stehen. Alltagswörter („Mac“, ein Ordner
+Was der Nutzer selbst in seine Frage geschrieben hat, bleibt stehen, Anmeldedaten nicht. Sprungmarken (`#abschnitt`, `#:~:text=`) und Platzhalter (`YOUR_API_KEY`) bleiben. Alltagswörter („Mac“, ein Ordner
 „shop“) fallen nur weg, wo sie als Name stehen. Allgemeine Pfade (`/etc/nginx/nginx.conf`) und
 `localhost` bleiben. Die Vorschau hebt jedes „…“ hervor. Die Erkennung ist eine Hilfe, kein Beweis:
 Deshalb die Vorschau.
+
+**Anmeldedaten in Adressen** nimmt aus allem Geteilten dieselbe Regel, auch bei Antworten von consens: im Browser
+`static/js/link-credentials.js`, auf dem Server `app/services/link_credentials.py` (beim Speichern und beim
+Ausliefern). Zeichenliste und Fälle (`tests/fixtures/link_credentials.json`) prüfen beide Seiten gegeneinander.
 
 **Auf dem Server.** `POST /agent/connect/share-result` (`app/services/connect_share.py`,
 `routers/connect_share.py`) nimmt nur benannte Felder mit festen Grenzen an, entfernt Steuerzeichen und

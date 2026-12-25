@@ -211,7 +211,7 @@ def render_public_markdown(md_text, sources=None, excluded_sources=None, site_li
     every outbound link in the answer the same look: favicon, new tab.
     ``source_pills`` (shared Agent answers) shows links to the answer's
     sources as the app does: words, then the source's pill. ``allowed_link``
-    says which other addresses may be links; the rest keeps its words only.
+    gives the address a link may lead to, "" where only its words stay.
     """
     text = str(md_text or "")
     labels = _source_labels(sources)
@@ -421,7 +421,9 @@ def _drop_links(tokens, allowed):
         kept, dropped = [], []
         for child in token.children or ():
             if child.type == "link_open":
-                dropped.append(not allowed(child.attrGet("href")))
+                href = allowed(child.attrGet("href"))
+                dropped.append(not href)
+                child.attrSet("href", href)
             closing = child.type == "link_close" and dropped
             if not (dropped.pop() if closing else child.type == "link_open" and dropped[-1]):
                 kept.append(child)

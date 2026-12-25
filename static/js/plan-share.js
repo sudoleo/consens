@@ -26,10 +26,11 @@
     try { return new URL(value); } catch (_) { return null; }
   }
   function publicLink(value) {
-    const url = parsed(String(value || "").trim());
+    value = App.linkCredentials.fragment(String(value || "").trim());
+    const url = parsed(value);
     if (!url || !/^https?:$/.test(url.protocol) || url.href.length > 1000 || !url.hostname.includes(".") || url.username || url.password) return "";
     if (!["", "80", "443"].includes(url.port) || PRIVATE_HOST.test(url.hostname) || ADDRESS.test(url.hostname)) return "";
-    return [...url.searchParams.keys()].some(name => SECRET.test(name)) ? "" : String(value).trim();
+    return [...url.searchParams.keys()].some(name => SECRET.test(name)) ? "" : value;
   }
 
   // An address as words. One on this very computer says nothing about it
@@ -123,8 +124,10 @@
     });
   }
 
+  // "anna@mbp shop % ls": who and where stand before a command that was typed.
+  const PROMPT = /^([ \t]*[[(]?)[\w.-]{1,64}@[\w.-]{1,64}(?=[ :][^\n]{0,200}?[$%#](?: |$))/gm;
   function withoutNames(text, known) {
-    let kept = text.replace(/(^|[^\w.])(\d{1,3}(?:\.\d{1,3}){3})(?![\w.]*\d)/g, (whole, before, ip) => (PRIVATE_IP.test(ip) && !known.said(ip) ? before + GAP : whole));
+    let kept = text.replace(PROMPT, (whole, before) => (known.said(whole.trim()) ? whole : before + GAP)).replace(/(^|[^\w.])(\d{1,3}(?:\.\d{1,3}){3})(?![\w.]*\d)/g, (whole, before, ip) => (PRIVATE_IP.test(ip) && !known.said(ip) ? before + GAP : whole));
     for (const pattern of known.patterns) kept = kept.replace(pattern, (whole, before, name, after) => before + GAP + (typeof after === "string" ? after : ""));
     return kept;
   }
@@ -169,8 +172,9 @@
       }), known).replace(/\uE001(\d+)\uE001/g, (_, index) => kept[index]);
   }
 
+  const strip = text => App.linkCredentials.strip(String(text || ""), GAP);
   function answer(raw, known) {
-    const whole = String(raw || "").slice(0, MAX_ANSWER).replace(/\r\n?/g, "\n").replace(/[\uE000\uE001]/g, "");
+    const whole = strip(String(raw || "").slice(0, MAX_ANSWER).replace(/\r\n?/g, "\n").replace(/[\uE000\uE001]/g, ""));
     const links = new Map(Array.from(whole.matchAll(TARGET), ([, id, angled, bare]) => [id.toLowerCase(), Boolean(publicLink(angled ?? bare))]));
     let written = "", end = 0;
     for (const code of whole.matchAll(CODE)) {
@@ -225,18 +229,20 @@
   }
 
   function draft(turn, { devices = [], folder = "" } = {}) {
-    const { own, quote } = asked(turn), known = knowing(turn, own, { devices, folder });
+    const { own: typed, quote } = asked(turn), own = strip(typed), known = knowing(turn, plain(own), { devices, folder });
     const sources = [];
+    let signsIn = own !== typed || strip(turn.consensus) !== String(turn.consensus || "");
     for (const source of Array.isArray(turn.sources) ? turn.sources : []) {
       const url = publicLink(source?.url), id = String(source?.id || "").toUpperCase().slice(0, 10);
-      if (url && sources.length < MAX_SOURCES) sources.push({ id, title: plain(cleaned(String(source.title || ""), known)).slice(0, 300), url });
+      signsIn ||= App.linkCredentials.address(String(source?.url || "")) !== String(source?.url || "");
+      if (url && sources.length < MAX_SOURCES) sources.push({ id, title: plain(cleaned(strip(source.title), known)).slice(0, 300), url });
       else if (id) known.closed.add(id);
     }
     const shown = answer(turn.consensus, known).slice(0, MAX_ANSWER);
-    const question = (own || plain(answer(quote, known))).slice(0, MAX_QUESTION).trim();
+    const asking = (own || answer(quote, known)).slice(0, MAX_QUESTION).trim(), question = plain(asking);
     if (!plain(shown) || !question) return null;
     const plan = /^plan:(claude|chatgpt):/.exec(turn.agent_settings?.model_id)?.[1] || null;
-    return { shown, pictures: Boolean(turn.made_images || String(turn.consensus).match(PICTURE)), checked: Boolean(turn.agent_review),
+    return { shown, asking, signsIn, pictures: Boolean(turn.made_images || String(turn.consensus).match(PICTURE)), checked: Boolean(turn.agent_review),
       body: { question, answer: plain(shown), sources, plan,
         label: String(turn.agent_settings?.label || "").slice(0, 120), answered_at: String(turn.completed_at || "").slice(0, 40),
         pictures: Math.min(Number(turn.made_images) || 0, 99) } };
@@ -261,16 +267,17 @@
     return nodes.length > 0;
   }
 
-  function preview({ body, shown, pictures, checked }) {
+  function preview({ body, shown, asking, signsIn, pictures, checked }) {
     const view = document.createDocumentFragment();
     const page = el("div", "plan-share-page");
     page.tabIndex = 0;
     page.setAttribute("role", "region");
     page.setAttribute("aria-label", t("What the page shows"));
-    const question = el("p", "plan-share-question", body.question), text = el("div", "plan-share-answer");
+    const question = el("p", "plan-share-question", asking), text = el("div", "plan-share-answer");
     question.dataset.i18nSkip = "";
     window.injectMarkdown(text, shown, body.sources);
-    const gaps = mark(text);
+    for (const link of text.querySelectorAll("a[href]")) link.setAttribute("href", link.getAttribute("href").replace(/%EE%80%80|\uE000/gi, ""));
+    const gaps = mark(text), asked = mark(question);
     page.append(question, text);
     if (body.sources.length) {
       const list = el("ol", "plan-share-sources");
@@ -283,7 +290,8 @@
       }
       page.append(el("p", "plan-share-sources-title", t("Sources")), list);
     }
-    const notes = [gaps && t("“…” stands where the answer named a path, a folder or your computer."),
+    const notes = [(gaps || asked) && t("“…” stands where the answer named a path, a folder or your computer."),
+      signsIn && t("Passwords and access keys in links are left out."),
       pictures && t("Pictures stay in the chat."), checked && t("What the checking AIs noted stays in the chat.")].filter(Boolean);
     view.append(el("p", "", t("The question and this answer go to consens.io and become a public page. Anyone with the link can read it until you stop sharing it.")),
       page, ...(notes.length ? [el("p", "plan-share-notes", notes.join(" "))] : []));
