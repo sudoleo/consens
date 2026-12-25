@@ -894,7 +894,9 @@ Programm, sind wartende Fragen `interrupted` und beginnen später nicht von selb
   Rechners; die Seite rechnet Zeiten darauf um.
 - danach nur Änderungen: `tasks` (neuer Stand, ganz), `gone` (Kennungen) und
   `steps: [{id, step, said?}]`, wenn sich nur der Schritt geändert hat; `said` nur, wenn es neu ist. Gelöschte Chats stehen zusätzlich in
-  `deleted`.
+  `deleted`. `rows` trägt dazu die Listeneinträge der Chats, deren Name, Anheftung oder Ablage sich
+geändert hat oder die neu sind, in der Form von `GET /bookmarks`; ältere Programme senden es nicht, dann
+ändert sich die Liste einer offenen Seite erst beim nächsten Laden.
 
 `Task` = `{id, title, updated_at, state: running | queued | done | failed, provider,
 label}`, dazu solange es läuft oder ansteht `{request, since, step, said}`, danach `{turn,
@@ -2941,7 +2943,8 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 Ist eine Antwort fertig, fehlgeschlagen oder wartet sie auf den Nutzer, erfährt er es auf
 seinen Geräten auch bei geschlossener Seite (`docs/codebase-map.md`, „Mitteilungen“). Das
 Programm sagt dafür `news {chat, kind}`: die Kennung des Chats (32 hex) und `done`,
-`waiting` oder `failed`. Kein Titel, kein Wort aus dem Chat. Der Server macht daraus
+`waiting`, `failed` oder `over` (die Rückfrage ist beantwortet, ihre Mitteilung geht weg; ältere
+Server übergehen es). Kein Titel, kein Wort aus dem Chat. Der Server macht daraus
 `pc_<device_id>_<chat>`, schickt es an die Geräte des Kontos und behält nichts, auch nicht
 im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
 
@@ -3310,7 +3313,7 @@ zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für Ch
 - Gegenprüfung durch consens-Modelle: derselbe Umfang geht an consens und von dort an die
   Anbieter der Prüfer, auf Klick oder nach jeder Antwort, wenn der Nutzer das gewählt hat.
 - Mitteilungen: Endet oder wartet eine Antwort, sagt der Computer consens die Kennung des Chats
-  und eines von drei Worten. consens reicht es an die Geräte weiter, auf denen der Nutzer
+  und eines von vier Worten. consens reicht es an die Geräte weiter, auf denen der Nutzer
   Mitteilungen eingeschaltet hat, und speichert es nicht.
 - In Logs: Kennung des Rechners, Art der Anfrage, Status, Dauer.
 - „Trennen“ löscht den Datensatz und das Token sofort, die Kontolöschung alle.

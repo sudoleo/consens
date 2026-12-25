@@ -340,3 +340,31 @@ test("what waited when the program ended is interrupted, not begun later", async
   assert.equal((await conversation(server, all[2])).turns[0].error_code, "interrupted");
   assert.equal(next.drivers.claude.log.length, 0);
 });
+
+test("a chat named, pinned or put away on one page is so on the others", async (t) => {
+  const { server } = await computer(t);
+  const chat = await newChat(server);
+  const page = watch(server);
+  await until(() => page.seen().length === 1);
+  const rows = () => page.seen().flatMap((change) => change.rows || []);
+  await server.ask("PATCH", `/bookmarks/${chat}/title`, { title: "Eggs" });
+  await until(() => rows().length === 1);
+  await server.ask("PATCH", `/bookmarks/${chat}/pin`, { pinned: true });
+  await until(() => rows().length === 2);
+  await server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true });
+  await until(() => rows().length === 3);
+  await server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true });
+  assert.deepEqual(rows().map(({ id, title, pinned, archived }) => [id, title, pinned, archived]),
+    [[chat, "Eggs", false, false], [chat, "Eggs", true, false], [chat, "Eggs", true, true]]);
+  assert.ok(page.seen().slice(1).every((change) => !change.deleted), "it is still there");
+});
+
+test("no page hears of the entry of a temporary chat", async (t) => {
+  const { server } = await computer(t);
+  const chat = (await server.ask("POST", "/chats", { temporary: true })).json.chat.id;
+  const page = watch(server);
+  await until(() => page.seen().length === 1);
+  await server.ask("PATCH", `/bookmarks/${chat}/title`, { title: "Secret" });
+  await sleep(150);
+  assert.equal(page.seen().length, 1);
+});

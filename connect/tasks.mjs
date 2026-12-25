@@ -6,8 +6,11 @@
  * A stream begins with everything (`all`) and goes on with what changed; where
  * that is only what a task is doing, `steps` says it without the rest. A page
  * that comes back simply begins again. `projects` has the programs that go on
- * after an answer (hosting.mjs), by chat.
+ * after an answer (hosting.mjs), by chat. `rows` has the chats whose entry in
+ * the list a page changed (name, pin, put away), as the list itself names them.
  */
+import { bookmarkMeta } from "./frames.mjs";
+
 const SETTLE = 40;
 /** What a task is doing changes many times a second; nobody reads that fast. */
 const PACE = 400;
@@ -81,6 +84,14 @@ export class Tasks {
     }
   }
 
+  /** Its entry in the list is another one, by the hand of one page: the others follow. */
+  listed(chat) {
+    const kept = this.store.get(chat);
+    if (!kept || kept.temporary || kept.parent) return;
+    for (const follower of this.followers) follower.rows.add(chat);
+    this.changed(chat);
+  }
+
   /** A running project of this chat stands differently now. */
   hosted(chat) {
     if (this.store.get(chat)?.temporary) return;
@@ -122,7 +133,7 @@ export class Tasks {
 
   /** `leave` ends the stream for a page that went away while nothing changes. */
   follow() {
-    const follower = { dirty: new Set(), projects: new Set(), quick: false, wake: null, left: false };
+    const follower = { dirty: new Set(), rows: new Set(), projects: new Set(), quick: false, wake: null, left: false };
     const stream = this.stream(follower);
     stream.leave = () => {
       follower.left = true;
@@ -162,7 +173,9 @@ export class Tasks {
         follower.quick = false;
         const hosts = [...follower.projects];
         follower.projects.clear();
-        const change = { tasks: [], gone: [], ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}) };
+        const rows = [...follower.rows].map((id) => this.store.get(id)).filter(Boolean).map(bookmarkMeta);
+        follower.rows.clear();
+        const change = { tasks: [], gone: [], ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(rows.length ? { rows } : {}) };
         for (const id of ids) {
           const task = this.describe(id);
           if (!task) {
