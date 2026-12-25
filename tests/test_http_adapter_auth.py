@@ -174,7 +174,7 @@ def test_the_flat_shape_keeps_every_field_and_spares_the_public_api():
 def test_an_account_check_outage_is_no_rejected_login(http_adapter, monkeypatch, method, path, body):
     # The deletion check could not be read: a 401 made the browser turn
     # Agent off for the session; a 503 makes it ask again.
-    from app.core import security
+    from app.core import security, storage_patience
 
     h = http_adapter
     collection = h.db.collection
@@ -188,7 +188,7 @@ def test_an_account_check_outage_is_no_rejected_login(http_adapter, monkeypatch,
     response = h.client.request(method, path, headers=login("owner"), json=body)
     assert response.status_code == 503, response.text
     assert response.headers["Retry-After"] == "5"
-    assert response.json()["error"] == "Account status is temporarily unavailable. Please retry."
+    assert response.json()["error"] == storage_patience.SENTENCE
     assert "private" not in response.text
 
 

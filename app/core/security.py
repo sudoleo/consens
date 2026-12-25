@@ -299,7 +299,7 @@ def auth_unavailable_error() -> HTTPException:
     turned Agent off for the session); a 503 makes it ask again."""
     return HTTPException(
         status_code=503,
-        detail="Account status is temporarily unavailable. Please retry.",
+        detail=storage_patience.SENTENCE,
         headers={"Retry-After": str(AUTH_UNAVAILABLE_RETRY_AFTER)},
     )
 

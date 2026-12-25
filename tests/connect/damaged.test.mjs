@@ -34,6 +34,11 @@ test("a chat whose file is damaged stays in the list, is read and goes no furthe
       assert.deepEqual([refused.status, refused.json.code], [409, "chat_damaged"], address);
     }
   }
+  // The search finds the other one, and a conversation of consens does not go on in this one.
+  assert.deepEqual((await server.ask("POST", "/bookmarks/search", { query: "one" })).json.bookmarks.map(({ id }) => id), [whole]);
+  const more = { request: "carry-1", from: { chat: "9".repeat(32), entry: "b_agent_1" }, chat, after: "a".repeat(32), turns: [{ id: "b".repeat(32), question: "and?", answer: "This.", status: "completed" }] };
+  const refused = await server.ask("POST", "/chats/carried", more);
+  assert.deepEqual([refused.status, refused.json.code], [409, "chat_damaged"]);
   // Put back, it is a chat like any other.
   fs.writeFileSync(file, kept);
   assert.equal((await server.ask("PATCH", `/bookmarks/${chat}/title`, { title: "Back" })).status, 200);
@@ -55,6 +60,19 @@ test("a damaged chat is deleted, and its files stay", async (t) => {
   assert.deepEqual([gone.status, gone.json.folder_kept], [200, true]);
   assert.deepEqual([(await list(server)).bookmarks, fs.existsSync(app.store.path(chat)), fs.readFileSync(path.join(folder, "mine.txt"), "utf8")], [[], false, "mine"]);
   assert.equal((await server.ask("DELETE", `/chats/${chat}`)).json.code, "chat_not_found");
+});
+
+test("a question on the side of a damaged chat says why nothing goes on", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "the matter"));
+  const beside = (await server.ask("POST", `/agent/chats/${chat}/side`, {})).json.chat_id;
+  fs.writeFileSync(app.store.path(chat, "chat.json"), "{");
+  app.store.chats.delete(chat);
+  app.store.unread.add(chat);
+  app.store.load();
+  const refused = await server.ask("POST", "/agent", question(beside, "what was that?"));
+  assert.deepEqual([refused.status, refused.json?.code], [409, "chat_damaged"]);
 });
 
 test("an answer that was running in a damaged chat is shown as broken off", async (t) => {

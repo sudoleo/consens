@@ -245,10 +245,7 @@ def _require_admin(request: Request, data: Optional[dict] = None) -> str:
     try:
         is_admin = is_user_admin(uid)
     except TierStatusUnavailable:
-        raise HTTPException(
-            status_code=503,
-            detail="Account role is temporarily unavailable. Please retry.",
-        ) from None
+        raise auth_unavailable_error() from None
     if not is_admin:
         raise HTTPException(status_code=403, detail="Admin privileges required")
     return uid

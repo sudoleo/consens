@@ -192,7 +192,9 @@ export class Api {
       if (error instanceof Refusal) return refuse(error.status, error.code, error.words, { recoverable: false, ...error.extra });
       if (error.code === "invalid_cursor") return refuse(400, "invalid_cursor");
       this.log("request_failed", { route: route.pattern, error: error.code || error.name });
-      if (this.store.damaged.has(request.json?.chat_id)) return broken();
+      // The chat the request names, or the one a question on the side belongs to.
+      const named = [request.json?.chat_id, request.json?.chat];
+      if ([...named, ...[chat, ...named].map((id) => this.store.chats.get(id)?.side_of)].some((id) => this.store.damaged.has(id))) return broken();
       return refuse(500, noSpace(error) ? "disk_full" : "program_error");
     }
   }
