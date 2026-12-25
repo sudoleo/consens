@@ -93,8 +93,8 @@ function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}
       window.dispatchEvent(new window.CustomEvent("consensio:auth-state"));
       listeners.forEach(listener => listener({ account: true }));
     },
-    row: () => window.App.connectOutbox.waiting(CHAT),
-    drawn: () => window.App.connectOutbox.draw(window.App.connectOutbox.waiting(CHAT)) };
+    row: (chat = CHAT) => window.App.connectOutbox.waiting(chat)[0] || null,
+    drawn: () => window.App.connectOutbox.draw(window.App.connectOutbox.waiting(CHAT)[0]) };
 }
 
 const message = (text = "And in winter?", more = {}) => ({ text, files: [], model_id: "plan:claude:sonnet", reasoning_effort: "default", ...more });
@@ -576,7 +576,7 @@ describe("App.connectOutbox", () => {
 
 describe("App.connectOutbox after a Stop", () => {
   const busy = { id: "r2", busy: true, after: "r1" };
-  const waiting = page => page.window.App.connectOutbox.waiting(HERE);
+  const waiting = page => page.row(HERE);
 
   it("goes out once when the stopped answer has ended, from one of two tabs, and can be taken back until then", async () => {
     const base = database(), mac = computer(), bus = [];
@@ -666,13 +666,13 @@ describe("App.connectOutbox without network", () => {
     one.tell({ account: true }); two.tell({ account: true });
     await settle(120);
     expect(mac.asked).toEqual([]);
-    expect(two.window.App.connectOutbox.waiting(HERE)).toMatchObject({ text: "And in winter?", label: "Waits for the connection", editable: true });
+    expect(two.row(HERE)).toMatchObject({ text: "And in winter?", label: "Waits for the connection", editable: true });
     two.window.dispatchEvent(new two.window.Event("online"));
     await back(one, mac);
     expect(mac.asked).toEqual([expect.objectContaining({ chat_id: HERE, question: "And in winter?", bookmark_id: "b_1", model_id: "ember", comparison_models: { a: "b" }, stream: true, google_data_consent: false })]);
     expect(base.records.size).toBe(0);
     for (const page of [one, two]) {
-      expect(page.window.App.connectOutbox.waiting(HERE)).toBeNull();
+      expect(page.row(HERE)).toBeNull();
       expect(page.seen.followed).toEqual([expect.objectContaining({ chatId: HERE, bookmarkId: "b_1", after: true })]);
     }
   });
@@ -685,7 +685,7 @@ describe("App.connectOutbox without network", () => {
       await back(page, mac);
       expect(mac.asked.map(body => [body.recover_only, body.client_request_id, body.file_ids])).toEqual([[true, "r1", ["f7"]], ...(there ? [] : [[undefined, "r1", ["f7"]]])]);
       expect(mac.begun).toHaveLength(1);
-      expect(page.window.App.connectOutbox.waiting(HERE)).toBeNull();
+      expect(page.row(HERE)).toBeNull();
     }
   });
 
@@ -693,15 +693,15 @@ describe("App.connectOutbox without network", () => {
     const mac = away(), page = boot(database(), mac);
     page.seen.open = "";
     await page.outbox.put("", plain("Hello", { files: [{ name: "a.txt", data: "QQ==" }], servers: ["m1"] }));
-    expect(page.window.App.connectOutbox.waiting("")).toMatchObject({ label: "Waits for the connection, with 1 file" });
+    expect(page.row("")).toMatchObject({ label: "Waits for the connection, with 1 file" });
     mac.answer = body => { mac.answer = null; mac.begun.push(body); throw new TypeError("Failed to fetch"); };
     await back(page, mac);
-    expect(page.window.App.connectOutbox.waiting("")).toMatchObject({ editable: false });
+    expect(page.row("")).toMatchObject({ editable: false });
     await back(page, mac);
     expect(mac.made).toEqual([{ title: "Hello", execution_mode: "agent", mcp_servers: ["m1"] }]);
     expect([mac.files.length, mac.begun.length]).toEqual([1, 1]);
     expect(page.seen.begun).toEqual([expect.objectContaining({ id: HERE, bookmark: "b_1", title: "Hello" })]);
-    expect(page.window.App.connectOutbox.waiting("")).toBeNull();
+    expect(page.row("")).toBeNull();
   });
 
   it("makes it on the computer where it was meant for one, with the access chosen for it", async () => {
@@ -720,12 +720,12 @@ describe("App.connectOutbox without network", () => {
     await page.outbox.put(HERE, plain());
     mac.answer = () => ({ status: 409, detail: "Another response is running." });
     await back(page, mac);
-    expect(page.window.App.connectOutbox.waiting(HERE)).toMatchObject({ label: "Waits until it can be sent", editable: true });
+    expect(page.row(HERE)).toMatchObject({ label: "Waits until it can be sent", editable: true });
     mac.answer = () => ({ status: 403, detail: "This model needs Pro." });
     await back(page, mac);
     await back(page, mac);
     expect(mac.asked).toHaveLength(2);
-    expect(page.window.App.connectOutbox.waiting(HERE)).toMatchObject({ label: "This model needs Pro.", editable: true });
+    expect(page.row(HERE)).toMatchObject({ label: "This model needs Pro.", editable: true });
   });
 
   it("gives the words back where the chat is gone or it is changed", async () => {
@@ -736,7 +736,7 @@ describe("App.connectOutbox without network", () => {
     expect(page.seen.back).toEqual([expect.objectContaining({ id: "b_1", released: true, text: "Keep me" })]);
     mac.net = false;
     await page.outbox.put("", plain("New one"));
-    page.window.App.connectOutbox.draw(page.window.App.connectOutbox.waiting("")).querySelector(".agent-queue-edit").click();
+    page.window.App.connectOutbox.draw(page.row("")).querySelector(".agent-queue-edit").click();
     await settle();
     expect(page.seen.back[1]).toMatchObject({ released: true, text: "New one" });
   });
@@ -785,7 +785,7 @@ describe("App.connectOutbox when the session ends while it sends", () => {
       expect(mac.asked.length).toBe(asked);
       expect([seen.begun, seen.followed, seen.back, seen.refreshed, seen.popups]).toEqual([[], [], [], [], []]);
       expect(heard.filter(item => Array.isArray(item) || item.arrived)).toEqual([]);
-      expect([base.records.size, page.outbox.waiting(cases[at][0])]).toEqual([0, null]);
+      expect([base.records.size, page.outbox.waiting(cases[at][0])]).toEqual([0, []]);
     });
   }
 
@@ -808,5 +808,139 @@ describe("App.connectOutbox when the session ends while it sends", () => {
     known({});
     await stored;
     expect(base.records.size).toBe(0);
+  });
+});
+
+describe("App.connectOutbox with several new chats", () => {
+  const away = () => Object.assign(computer(), { net: false, online: true });
+  const back = async (mac, ...pages) => { mac.net = true; for (const page of pages) page.window.dispatchEvent(new page.window.Event("online")); await settle(200); };
+  const mine = (text, more = {}) => message(text, { device: "mac", project: { id: "a1", access: "folder" }, ...more });
+  const view = page => { const it = { at: 1 }; page.window.App.runRegistry = { intent: () => it.at, list: () => [] }; return it; };
+
+  it("keeps two from two tabs apart: each begins its own chat, and each goes its own way", async () => {
+    const base = database(), mac = away(), bus = [], sent = [];
+    const one = boot(base, mac, { bus }), two = boot(base, mac, { bus });
+    for (const page of [one, two]) {
+      const { fetch: ask } = page.window;
+      page.window.fetch = (url, init) => { sent.push([url, String(init?.body)]); return ask(url, init); };
+      page.seen.open = "";
+    }
+    const file = { name: "plan.pdf", data: "QQ==" };
+    expect([one.outbox.takes(pick, ""), two.outbox.takes({ model_id: "ember" }, "")]).toEqual([true, true]);
+    await one.outbox.put("", mine("mac-only", { files: [file] }));
+    await two.outbox.put("", plain("new-consens"));
+    await settle();
+    // Both stand over the field of a new chat, in every tab.
+    for (const page of [one, two]) expect(page.outbox.waiting("").map(row => row.text)).toEqual(["mac-only", "new-consens"]);
+    await back(mac, one, two);
+    expect(mac.begun.map(body => body.question).sort()).toEqual(["mac-only", "new-consens"]);
+    expect(mac.made).toHaveLength(2);
+    const toConsens = sent.map(([url, body]) => url + body).join();
+    expect(toConsens).toContain("new-consens");
+    expect(toConsens).not.toMatch(/mac-only|plan\.pdf|QQ==/);
+    expect([...one.seen.begun, ...two.seen.begun].map(what => what.turn.question).sort()).toEqual(["mac-only", "new-consens"]);
+    expect([base.records.size, one.outbox.waiting(""), two.outbox.waiting("")]).toEqual([0, [], []]);
+  });
+
+  it("joins what is written after it in the same view, and begins another chat after another choice", async () => {
+    const mac = away(), page = boot(database(), mac), shown = view(page);
+    await page.outbox.put("", plain("First"));
+    await page.outbox.put("", plain("and this"));
+    expect(page.outbox.waiting("").map(row => row.text)).toEqual(["First\n\nand this"]);
+    shown.at = 2;
+    await page.outbox.put("", plain("Second"));
+    // One that was sent as a run before joins nothing, and is joined once its view is back.
+    await page.outbox.put("", plain("Third", { id: "r3" }));
+    shown.at = 3;
+    page.outbox.stay("r3");
+    await page.outbox.put("", plain("and that"));
+    expect(page.outbox.waiting("").map(row => row.text)).toEqual(["First\n\nand this", "Second", "Third\n\nand that"]);
+    // Each can be changed or taken back alone.
+    page.outbox.draw(page.outbox.waiting("")[1]).querySelector(".agent-queue-remove").click();
+    await settle();
+    await back(mac, page);
+    expect(mac.begun.map(body => body.question)).toEqual(["First\n\nand this", "Third\n\nand that"]);
+  });
+
+  it.each([
+    ["another model", { model_id: "plan:claude:opus" }], ["another effort", { reasoning_effort: "high" }], ["another computer", { device: "pc" }],
+    ["another folder", { project: { id: "a2", access: "folder" } }], ["more access", { project: { id: "a1", access: "all" } }], ["a level where none was", { project: undefined }],
+    ["a copy of its own", { own_copy: true }], ["another project", { project_id: "p2" }], ["consens", { ...plain("Second"), device: undefined, project: undefined }],
+  ])("never joins one that goes to %s: it stays in the field", async (_, more) => {
+    const base = database(), mac = away(), page = boot(base, mac);
+    await page.outbox.put("", mine("First"));
+    expect(await page.outbox.put("", { ...mine("Second"), ...more })).toBeNull();
+    expect(page.outbox.waiting("").map(row => row.text)).toEqual(["First"]);
+    await back(mac, page);
+    expect(mac.begun).toEqual([expect.objectContaining({ question: "First", model_id: "plan:claude:sonnet", project: { id: "a1", access: "folder" } })]);
+  });
+
+  it("holds the same in a chat: another model or less access joins nothing, an unknown level does", async () => {
+    const folder = { id: "a1", access: "folder" }, page = boot(database(), computer());
+    await page.outbox.put(CHAT, message("First", { project: folder }));
+    expect(await page.outbox.put(CHAT, message("Second", { model_id: "plan:claude:opus", project: folder }))).toBeNull();
+    expect(await page.outbox.put(CHAT, message("Second", { project: { id: "a1", access: "own" } }))).toBeNull();
+    expect(await page.outbox.put(CHAT, message("Second"))).toBe(true);
+    expect(page.row().text).toBe("First\n\nSecond");
+  });
+
+  it("joins nothing whose files only the other side has", async () => {
+    const page = boot(database(), computer());
+    await page.outbox.put(CHAT, message("Look", { id: "r1", fileIds: ["f9"], meta: [] }));
+    expect(await page.outbox.put(CHAT, message("Second"))).toBe(false);
+    expect(page.row().text).toBe("Look");
+  });
+
+  it("goes on after a reload in the middle of it, once and in one chat", async () => {
+    const base = database(), mac = away(), page = boot(base, mac);
+    await page.outbox.put("", plain("First"));
+    mac.answer = body => { mac.answer = null; mac.begun.push(body); return new Promise(() => {}); };
+    page.window.fetch = (ask => async (url, init) => { const said = await ask(url, init); if (url === "/agent") await new Promise(() => {}); return said; })(page.window.fetch);
+    mac.net = true;
+    page.window.dispatchEvent(new page.window.Event("online"));
+    await settle(120);
+    expect([mac.made.length, mac.begun.length]).toEqual([1, 1]);
+    const next = boot(base, mac);
+    next.seen.open = "";
+    for (const value of base.records.values()) value.lease = 0;
+    next.tell({ account: true });
+    await settle(120);
+    expect([mac.made.length, mac.begun.length, mac.asked.at(-1).recover_only]).toEqual([1, 1, true]);
+    expect(next.seen.begun).toHaveLength(1);
+    expect(next.outbox.waiting("")).toEqual([]);
+  });
+
+  // Records of the version before, which kept every first message under one key.
+  it("still brings what an earlier version wrote down where it was meant to go", async () => {
+    const old = { at: Date.now(), tried: false, reasoning_effort: "default", timezone: "" };
+    for (const [record, wanted] of [
+      [{ ...old, id: "o1", text: "Old", files: [], model_id: "ember", body: plain().body }, { question: "Old", model_id: "ember" }],
+      [{ ...old, id: "o2", text: "Old", files: [{ name: "a.txt", data: "QQ==" }], model_id: "plan:claude:sonnet", device: "mac", project: { id: "a1", access: "folder" } }, { question: "Old", project: { id: "a1", access: "folder" }, file_ids: ["f1"] }],
+      [{ ...old, id: "o3", text: "Old", files: [], model_id: "ember", body: plain().body, chat: HERE, tried: true }, { question: "Old", chat_id: HERE }],
+    ]) {
+      const base = database(), mac = away(), page = boot(base, mac);
+      base.records.clear();
+      await page.window.App.deviceStore.area("outbox", { most: 10, days: 7, chars: 30000000, strict: true }).put("new", record);
+      page.tell({ account: true });
+      await settle();
+      expect(page.outbox.waiting("")).toEqual([expect.objectContaining({ key: record.id, text: "Old" })]);
+      // A new one does not touch it.
+      await page.outbox.put("", plain("New"));
+      expect(page.outbox.waiting("").map(row => row.text)).toEqual(["Old", "New"]);
+      await back(mac, page);
+      expect(mac.begun).toEqual([expect.objectContaining({ ...wanted, client_request_id: record.id }), expect.objectContaining({ question: "New" })]);
+      expect(base.records.size).toBe(0);
+    }
+  });
+
+  it("sends nowhere what an earlier version joined from one for the computer and one for consens", async () => {
+    const base = database(), mac = away(), page = boot(base, mac);
+    await page.window.App.deviceStore.area("outbox", { most: 10, days: 7, chars: 30000000, strict: true })
+      .put("new", { ...plain("mac-only\n\nnew-consens"), id: "o1", at: Date.now(), tried: false, device: "mac", project: { id: "a1", access: "folder" } });
+    page.tell({ account: true });
+    await settle();
+    await back(mac, page);
+    expect([mac.asked, mac.made]).toEqual([[], []]);
+    expect(page.outbox.waiting("")).toEqual([expect.objectContaining({ label: "Not sent", editable: true })]);
   });
 });

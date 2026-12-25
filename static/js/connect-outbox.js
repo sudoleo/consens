@@ -27,15 +27,22 @@
 // matter of seconds. It goes out as soon as that has ended, and where it takes
 // too long its words return to the field and say why.
 //
-// One message waits per chat, and one for a new chat; what is sent after it
-// joins it. One that no longer goes by itself is not woken by that: its words
-// return to the field.
+// One message waits per chat, and what is sent after it joins it, as long as it
+// goes to the same model on the same computer, with the same access. One that no
+// longer goes by itself is not woken by that: its words return to the field.
+//
+// Every new chat waits under a key of its own: two that are begun without network
+// are two, in one tab or in several. What is written after a first message belongs
+// to it until another conversation is on the page.
 //
 // Exports: window.App.connectOutbox
 //   offline()             whether this browser knows that it has no network
 //   takes(pick, chatId)   whether a message would wait here
-//   put(chatId, message)  true once it is stored; "" is a new chat
-//   waiting(chatId)       {key, text, label, …} for the row, or null
+//   put(chatId, message)  true once it is stored, null where one waits that goes
+//                         another way; "" is a new chat
+//   stay(id)              the first message `id`, sent as a run before, is still the
+//                         conversation on the page
+//   waiting(chatId)       [{key, text, label, …}] for the rows; "" are all new chats
 //   draw(waiting)         the row (agent-chat.js renderQueue)
 //   drop(chatId)          its chat was deleted here
 //   gone(chatId)          its chat is no longer on the computer
@@ -56,7 +63,9 @@
   const AFTER_MOST_MS = 30000;
   // Past every frame: only whether it has ended is asked.
   const AFTER_ALL = 1000000;
+  // A first message waits under this and its own id; one key held all of them in earlier versions.
   const NEW = "new";
+  const isNew = id => id === NEW || id.startsWith(`${NEW}:`);
   const RANK = ["own", "folder", "all"];
   const ANSWER_IS_THERE = new Set(["request_running", "request_conflict"]);
   const tab = crypto.randomUUID?.() || `${Date.now()}${Math.random()}`;
@@ -66,6 +75,9 @@
   let rows = new Map(), owner = null;
   let running = false, again = false;
   let timer = 0, delay = RETRY_MS;
+  // {key, at}: the new chat on the page has a message that waits, since that choice of a view.
+  let begunHere = null;
+  const view = () => App.runRegistry?.intent?.();
 
   const onPlan = item => String(item.model_id || "").startsWith("plan:");
   const offline = () => navigator.onLine === false;
@@ -100,7 +112,7 @@
     if (!holds(whose)) return;
     const had = rows.size;
     owner = whose;
-    rows = new Map(all.filter(([id, item]) => (onPlan(item) ? connect.allowed().length && (id === NEW || connect.chat(id)) : item.body)).map(([id, item]) => [id,
+    rows = new Map(all.filter(([id, item]) => (onPlan(item) ? connect.allowed().length && (isNew(id) || connect.chat(id)) : item.body)).map(([id, item]) => [id,
       { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, stopped: item.stopped || "",
         plan: onPlan(item), bookmark: item.body?.bookmark_id || id, busy: item.busy === true, after: item.after || "",
         pick: { model_id: item.model_id, device_id: onPlan(item) ? connect.chat(id)?.device || item.device || "" : "" } }]));
@@ -133,31 +145,50 @@
     return chatId ? connect.chat(chatId)?.device === found.device_id && (found.reason === "offline" || offline()) : offline() && found.available;
   }
 
+  // Whether two messages go the same way. What was chosen for the first holds for its words:
+  // they never reach a model, a computer or files that only the second one is for.
+  function alike(one, two, first) {
+    const level = ({ project }) => (project ? `${project.access}/${project.id}` : "");
+    return ["model_id", "device", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
+      && (one.reasoning_effort || "default") === (two.reasoning_effort || "default")
+      && (level(one) === level(two) || (!first && !(one.project && two.project)))
+      // A chat that is to work in a copy does so with every message.
+      && (one.own_copy === true || two.own_copy !== true);
+  }
+
   // `message`: {id?, text, files, model_id, reasoning_effort, timezone, tried?} and
   //   on a plan   project, own_copy, for a new chat `device`
   //   at consens  body: the rest of what POST /agent gets
   //   a new chat  title, project_id, servers (its own tools), chat (made already)
   async function put(chatId, message) {
-    chatId ||= NEW;
     const whose = session();
+    // One with an id was sent as a run of its own already.
+    const more = !chatId && !message.id && begunHere && begunHere.at === view() && rowOf(begunHere.key);
+    chatId ||= more ? begunHere.key : `${NEW}:${crypto.randomUUID()}`;
     const fresh = { id: crypto.randomUUID(), at: Date.now(), tried: false, ...message, files: message.files || [],
       ...(message.fileIds ? { sums: await connect.sums(message.fileIds) } : {}) };
-    let stale = null;
+    let stale = null, apart = false;
     const stored = holds(whose) && await store.change(chatId, old => {
       if (!holds(whose)) return undefined;
       if (!old) return fresh;
       if (!old.tried && !leased(old) && (old.stopped || late(old))) { stale = old; return fresh; }
       // What may have arrived is asked for under its id and in its words.
       if (old.tried || leased(old) || fresh.tried) return undefined;
+      // Files of which only consens or the computer has the bytes cannot go with others.
+      if ((old.fileIds || []).length > old.files.length) return undefined;
+      if (!alike(old, fresh, isNew(chatId))) { apart = true; return undefined; }
       const files = [...old.files, ...fresh.files];
       if (files.length > (App.attachments?.maxFiles || files.length)) return undefined;
       const { stopped, fileIds, meta, sums, ...rest } = old;
-      return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
+      return { ...rest, ...fresh, project: fresh.project || old.project, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
     });
     // Nobody is left to tell.
     if (whose && !holds(whose)) return true;
-    if (!stored) return false;
-    if (chatId === NEW && onPlan(fresh)) App.connectAccess?.waits(fresh.device);
+    if (!stored) return apart ? null : false;
+    if (isNew(chatId)) {
+      if (!message.id) begunHere = { key: chatId, at: view() };
+      if (onPlan(fresh)) App.connectAccess?.waits(fresh.device);
+    }
     await load();
     if (!holds(whose)) return true;
     tell();
@@ -168,12 +199,17 @@
     return true;
   }
 
+  function stay(id) {
+    const [key] = [...rows].find(([name, row]) => isNew(name) && row.id === id) || [];
+    if (key) begunHere = { key, at: view() };
+  }
+
   // Back into the field of its chat, or of a new one where the chat is gone.
   function giveBack(id, item, { lost = false } = {}) {
     const { quote, text } = App.quote?.draft?.(item.text) || { quote: "", text: item.text };
     // A message of files alone went out under their names (attachments.js).
     const named = item.files.length && item.text === item.files.map(file => file.name).join(", ");
-    App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.moved ? id : item.body?.bookmark_id || id, released: lost || id === NEW } },
+    App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.moved ? id : item.body?.bookmark_id || id, released: lost || isNew(id) } },
       { text: named ? "" : text, quote, files: item.files.map(file => ({ ...file })), ...(item.servers ? { mcp: { ids: item.servers, temporary: false } } : {}) });
   }
 
@@ -182,7 +218,7 @@
     const item = await change(id, old => (old.id !== key || old.tried || leased(old) ? undefined : null));
     if (!item) { load(); return; }
     giveBack(id, item);
-    if (id === NEW && item.own_copy) App.connectAccess?.setCopy(true, { device: item.device, chat: "" });
+    if (isNew(id) && item.own_copy) App.connectAccess?.setCopy(true, { device: item.device, chat: "" });
     if (!App.nativeChat?.focus()) document.getElementById("questionInput")?.focus({ preventScroll: true });
   }
 
@@ -263,12 +299,14 @@
     const leave = async () => { await release({}); return ""; };
     try {
       if (item.moved && !item.tried) return await follow();
+      // Joined by an earlier version from one for the computer and one for consens: it goes to neither.
+      if (item.body && item.device && !item.tried) { await release({ stopped: t("Not sent") }); return ""; }
       const user = window.auth?.currentUser;
       if (!user || user.uid !== whose.uid) return await leave();
       const headers = { Authorization: `Bearer ${await still(user.getIdToken())}` };
       const message = { question: item.text, client_request_id: item.id };
       const extra = plan ? {} : { ...item.body, google_selection: null, google_data_consent: false };
-      let chat = item.chat || (id === NEW ? "" : id);
+      let chat = item.chat || (isNew(id) ? "" : id);
       if (item.tried) {
         if (!(await mine({}))) return await leave();
         const { ok, status, code } = await still(post(chat, { ...extra, ...message, model_id: item.model_id, ...(plan ? {} : { file_ids: item.fileIds || [] }), recover_only: true }, headers));
@@ -289,11 +327,11 @@
         ({ chat } = made);
         if (!(await mine({ chat }))) return await leave();
       }
-      if (plan && id === NEW) App.connectAccess?.follows(chat, item.own_copy === true);
-      const level = () => levelOf(chat, { ...item, fresh: id === NEW });
+      if (plan && isNew(id)) App.connectAccess?.follows(chat, item.own_copy === true);
+      const level = () => levelOf(chat, { ...item, fresh: isNew(id) });
       // The list says what the AI may touch in a chat. One it does not name is
       // sent without a level, and the refusal says it (levelOf below).
-      const page = plan && id !== NEW ? await still(connect.chatPage(device, { limit: 50 })) : null;
+      const page = plan && !isNew(id) ? await still(connect.chatPage(device, { limit: 50 })) : null;
       const listed = !page || [...(page.pinned || []), ...(page.bookmarks || [])].some(entry => entry.id === id);
       const fileIds = [...(item.fileIds || [])], meta = [...(item.meta || [])];
       for (const file of item.files.slice(fileIds.length)) {
@@ -367,7 +405,7 @@
         ...(item.body ? { comparison_selection: item.body.comparison_models ?? null } : {}) } };
     const news = { id: chat, bookmark: item.body?.bookmark_id || chat, turn };
     // A new chat opens here, where its row stood; the other tabs hear of it as of any other.
-    if (id === NEW) { tell(); App.agentChat?.begun?.({ ...news, auth: whose, title: (App.lineNotes?.brief(item.text) ?? item.text).slice(0, 120) }); return ""; }
+    if (isNew(id)) { tell(); App.agentChat?.begun?.({ ...news, auth: whose, title: (App.lineNotes?.brief(item.text) ?? item.text).slice(0, 120) }); return ""; }
     tell(news);
     show(news);
     return "";
@@ -401,7 +439,7 @@
   }
   // The computer says so: the chat leaves the page, and with it comes gone().
   const vanished = async (id, plan) => {
-    if (plan && id !== NEW) App.bookmarkUi?.gone?.(id); else await lost(id);
+    if (plan && !isNew(id)) App.bookmarkUi?.gone?.(id); else await lost(id);
     return "";
   };
 
@@ -465,9 +503,10 @@
 
   // --- The row over the field -----------------------------------------------------------
 
-  function waiting(chatId) {
-    const id = chatId || NEW, row = rowOf(id);
-    if (!row || (id === NEW && App.temporaryChat?.armed?.())) return null;
+  const waiting = chatId => (chatId ? [chatId] : App.temporaryChat?.armed?.() ? [] : [...rows.keys()].filter(isNew)).map(rowFor).filter(Boolean);
+  function rowFor(id) {
+    const row = rowOf(id);
+    if (!row) return null;
     const pick = row.plan ? connect.entry(row.pick) : null;
     const sending = leased(row);
     const { files } = row;
@@ -504,6 +543,7 @@
     if (!holds(owner)) lines.forEach(line => line.abort());
     const had = rows.size;
     rows = new Map();
+    if (!holds(owner)) begunHere = null;
     clearTimeout(timer);
     delay = RETRY_MS;
     if (had) redraw();
@@ -522,5 +562,5 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") load().then(run); });
 
-  App.connectOutbox = Object.freeze({ takes, put, waiting, draw, offline, moved, gone: id => lost(id), drop: id => { if (connect.chat(id)) change(id, () => null); } });
+  App.connectOutbox = Object.freeze({ takes, put, stay, waiting, draw, offline, moved, gone: id => lost(id), drop: id => { if (connect.chat(id)) change(id, () => null); } });
 })();

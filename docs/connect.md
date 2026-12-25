@@ -3656,11 +3656,17 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   (`connect-outbox.js`, Bereich `outbox`) und steht als Zeile über dem Feld, mit
   Stift und Kreuz wie jede wartende Nachricht (`App.agentActivity.changeButtons`). Eine je Chat;
   was danach kommt, hängt sich an (an eine abgelaufene oder abgelehnte nicht: deren Worte
-  gehen zurück ins Feld); Kommentare zu geänderten Zeilen und zitierte Stellen beider
-  bleiben dabei ein Block (`App.quote.join`) und kommen beim Ändern als solche zurück
-  (`App.quote.draft`). Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
+  gehen zurück ins Feld). Es hängt sich nur an, wenn Rechner, Projekt, Modell, Denkstufe und
+  Zugriff dieselben sind (`alike`); sonst bleibt es mit einem Satz im Feld. Kommentare zu
+  geänderten Zeilen und zitierte Stellen beider Nachrichten bleiben dabei ein Block
+  (`App.quote.join`) und kommen beim Ändern als solche zurück (`App.quote.draft`). Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
   - **Ohne Netz** gilt das für jeden Agent-Chat, auch für die bei consens und für die erste
-    Nachricht eines neuen Chats (Eintrag `new`; der Chat entsteht erst beim Senden). Weiß der
+    Nachricht eines neuen Chats (der Chat entsteht erst beim Senden). Jeder neue Chat wartet
+    unter einer eigenen Kennung (`new:…`): Zwei, die ohne Netz begonnen werden, bleiben zwei, in
+    einem Tab wie in mehreren, und alle stehen über dem Feld des nächsten neuen Chats. Zur selben
+    ersten Nachricht gehört nur, was in derselben Ansicht danach geschrieben wird. Einträge unter
+    `new` stammen von einer früheren Fassung der Seite und gehen weiter hinaus; ein Eintrag, der
+    Rechner und consens mischt, geht nirgends hin und bleibt als „Nicht gesendet“ stehen. Weiß der
     Browser, dass er offline ist, wartet sie sofort. Sonst übernimmt `moveToOutbox`, sobald das
     Senden scheitert und auch die Nachfrage niemanden erreicht. Nicht warten können temporäre
     Chats und Nachrichten mit Google-Daten: Sie bleiben im Feld.
