@@ -246,9 +246,9 @@ export class CheckFixer {
     return code === "busy" ? {} : { why: code === "limit_reached" ? "limit" : RIGHTS.has(code) ? "access" : "failed" };
   }
 
-  /** One at a time on this computer, and none beside other work in the same folder. */
+  /** One at a time on this computer, none beside other work in the same folder, and none before an answer that goes on once its plan is free again. */
   busy({ chat, place }) {
-    return Boolean(this.runs.refusal(chat, "")) || [...this.orders.values()].some(({ running }) => running) || [...this.runs.running.values()].some((run) => !run.review && this.runs.placeOf(run.chat) === place);
+    return Boolean(this.runs.refusal(chat, "")) || Boolean(this.runs.later?.turnOf(chat)) || [...this.orders.values()].some(({ running }) => running) || [...this.runs.running.values()].some((run) => !run.review && this.runs.placeOf(run.chat) === place);
   }
 
   /** What the click was allowed still holds, in the same folder and not only one of its name, and the chat has no more than it had then. */

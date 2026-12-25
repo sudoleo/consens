@@ -143,6 +143,23 @@ test("a planned task in the same chat is no word of the person", { skip }, async
   assert.equal((await one.shown()).on, true);
 });
 
+test("an answer that goes on once the plan is free again comes first and is no word of the person", { skip }, async (t) => {
+  const one = await setup(t, { fixer: { settle: 60_000 }, later: { after: 0, waits: 60_000, again: 20, settles: 0 } });
+  await one.say("refill 2 look around");
+  const cut = (await one.turns()).at(-1);
+  assert.equal(cut.agent_failure.code, "limit_reached");
+  assert.equal((await one.browser.send(one.server, `POST /agent/chats/${one.chat}/later`, { turn: cut.id, question: "Go on.", timezone: "Europe/Berlin" })).status, 200);
+  assert.equal((await one.turn()).status, 200);
+  one.says({ test: "red" });
+  await sleep(300);
+  assert.deepEqual([(await one.tries()).length, (await one.shown()).on], [0, true], "it waits with the chat");
+  const [mended] = await until(async () => { const found = await one.tries(); return found[0]?.status === "completed" && found; });
+  const turns = await one.turns();
+  assert.deepEqual(turns.slice(1).map(({ status }) => status), ["failed", "completed", "completed"]);
+  assert.equal(turns.at(-1).id, mended.id);
+  assert.equal((await one.shown()).on, true);
+});
+
 test("a try that meets the limit does not go on by itself, also where that is ordered ahead", { skip }, async (t) => {
   const one = await setup(t);
   assert.equal((await one.browser.send(one.server, "POST /later", { auto: true, lang: "en" })).status, 200);

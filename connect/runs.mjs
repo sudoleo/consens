@@ -275,8 +275,8 @@ export class Runs {
     };
     this.store.saveTurn(turn);
     if (!parent) this.later?.drop(chatId);
-    // A task that runs at set times is not the person's word either.
-    if (!parent && !fixing && !planned) this.fixer?.spoken(chatId);
+    // Neither a task that runs at set times nor an answer that goes on once the plan is free again is the person's word.
+    if (!parent && !fixing && !planned && !later?.round) this.fixer?.spoken(chatId);
     const { fresh: _fresh, ...known } = chat;
     chat = {
       ...known, guide: keeps(chat, guide), archived_at: null, ...(apart ? { apart: true } : {}), ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,

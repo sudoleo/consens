@@ -1244,10 +1244,11 @@ der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
   Seiten schalten also denselben ein, und mit keiner geht es weiter.
 - **Ein Versuch beginnt**, sobald alle Checks fertig sind und mindestens einer rot ist. Hängt einer, wird
   20 Minuten gewartet. Der Branch muss im Ordner liegen und genau auf dem Commit des Pull Requests
-  stehen; arbeitet dort gerade etwas, wartet er. Auf dem ganzen Rechner läuft immer nur ein Versuch.
+  stehen; arbeitet dort gerade etwas, wartet er. Er wartet auch, solange der Chat eine Antwort
+  fortsetzen soll, sobald das Limit wieder frei ist. Auf dem ganzen Rechner läuft immer nur ein Versuch.
 - **Es endet** mit dem Grund in `why`: `tries` (drei Versuche), `same` (dieselben Checks, derselbe
   Commit, noch einmal rot), `limit`, `stopped` (die Antwort wurde gestoppt), `wrote` (der Nutzer
-  schreibt selbst im Chat; eine geplante Aufgabe dort zählt nicht), `account` (ein anderes Konto ist angemeldet, verglichen bis unmittelbar vor dem Absenden, `agreed.mjs`), `access`, `interrupted`,
+  schreibt selbst im Chat; eine geplante Aufgabe dort und das Weitermachen nach dem Limit zählen nicht), `account` (ein anderes Konto ist angemeldet, verglichen bis unmittelbar vor dem Absenden, `agreed.mjs`), `access`, `interrupted`,
   `away`, `failed`. Ist der Pull Request gemergt oder geschlossen oder der Chat archiviert oder
   gelöscht, verschwindet der Auftrag ohne ein Wort. Nichts schaltet sich selbst wieder ein.
 - **Nie doppelt, nie nachgeholt.** Der Versuch steht auf der Platte, bevor die Nachricht hinausgeht. Endet
