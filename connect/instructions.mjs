@@ -94,10 +94,23 @@ const RUNS = {
   asks: "Every command is put before the person, who has to allow it and may be away. So use as few as possible, one clear command at a time, and never chain unrelated things together.",
   free: "",
 };
+/** The same with Full auto on. The provider program still wants to hear which command leaves its sandbox. */
+const RUNS_AUTO = {
+  project: "Commands run in a sandbox: they can read and write the working folder and reach no address. Reading the repository (git status, diff, log), tests and scripts work there. The repository itself (`.git`) can only be read there, so git add, commit, switch, merge and push always fail in it, as does everything that needs the network. Such a command needs `dangerouslyDisableSandbox` from the first try on. The person switched on Full auto for this chat: it runs at once and nobody is asked. The person knows nothing of a sandbox.",
+  asks: "The person switched on Full auto for this chat: commands run at once and nobody is asked.",
+};
+const WEB_AUTO = { claude: "Pages of websites open without the person being asked." };
 
-function runs(access, commands) {
+function runs(access, commands, auto) {
   const mode = commands === true ? "contained" : commands || "";
-  return RUNS[access === "folder" && mode === "contained" ? "project" : mode];
+  const where = access === "folder" && mode === "contained" ? "project" : mode;
+  return (auto && RUNS_AUTO[where]) || RUNS[where];
+}
+
+/** Codex keeps what a thread was told as it began, so a change is said with the next question. `known`: what this program wrote down of the thread. */
+export function autoNote(provider, known, auto) {
+  if (provider !== "chatgpt" || !known || Boolean(known.auto) === auto) return "";
+  return `\n\n[consens.io, written by the app: ${auto ? "the person switched on Full auto for this chat. From now on commands and pages of websites go ahead without anybody being asked." : "Full auto is off in this chat again. What needs the person’s yes is put before them, and they may be away."}]`;
 }
 
 /**
@@ -129,7 +142,8 @@ export function projectRules(folder) {
 }
 
 /**
- * `access` and `commands` as in policy.mjs. A `helper` works for the model that
+ * `access` and `commands` as in policy.mjs. `auto`: the person switched on
+ * Full auto for the chat (runs.mjs). A `helper` works for the model that
  * gave it the task (helpers.mjs), so other things are true for it. `project` and
  * `copy`: the folder is one of the person's, or a copy of it (projects.mjs),
  * "answer" for one of several answers and "chat" for a chat of its own. The
@@ -145,7 +159,7 @@ export function projectRules(folder) {
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], copies = false, skills = [], provider = "claude", browser = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], copies = false, skills = [], provider = "claude", browser = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -155,7 +169,7 @@ export function instructions({ profile = {}, commands, model, label, access = "o
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     LANGUAGE.test(language) ? `The app is set to this language: ${language}.` : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
-    ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy }), runs(access, commands), access === "folder" ? WEB[provider] : ""]),
+    ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy }), runs(access, commands, auto), access === "folder" ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
     helper || side ? "" : PICTURES,

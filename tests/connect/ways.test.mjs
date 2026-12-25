@@ -42,6 +42,7 @@ const SIGNED = {
   "POST /access/folders/:id/icon": ({ folder }) => [`/access/folders/${folder}/icon`, {}],
   "POST /access/devices": null, // access.test.mjs: signed with the key it asks for.
   "POST /access/tools/:id/login": () => ["/access/tools/abcdef012345/login", { provider: "claude" }],
+  "PATCH /chats/:id/auto": ({ chat }) => [`/chats/${chat}/auto`, { on: true }], // Off needs none: full_auto.test.mjs
   "POST /chats/carried": null, // carried.test.mjs: goes on in a chat like this one only signed, and begins no work.
   "POST /agent/chats/:id/requests/:id/notes": null, // together.test.mjs, access.test.mjs
   "POST /agent/chats/:id/turns/:id/pick": null, // together.test.mjs

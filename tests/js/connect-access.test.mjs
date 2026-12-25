@@ -19,7 +19,7 @@ const project = access => ({ id: access === 'folder' ? FOLDER.id : '', access })
 const contexts = [];
 afterEach(() => { contexts.splice(0).forEach(ctx => ctx.window.close()); vi.restoreAllMocks(); });
 
-async function boot({ knows = 1, copies, tasks = [], access = {}, key = 'allowed', answer, chat = '' } = {}) {
+async function boot({ knows = 1, copies, auto, tasks = [], access = {}, key = 'allowed', answer, chat = '' } = {}) {
   const calls = [];
   const shown = { ...state(access), key: { id: '', state: key, code: '' } };
   const pick = { model_id: 'plan:claude:m1', device_id: DEVICE };
@@ -39,7 +39,7 @@ async function boot({ knows = 1, copies, tasks = [], access = {}, key = 'allowed
         if (given) return new Response(JSON.stringify(given[1]), { status: given[0] });
         if (path === '/agent/connect') {
           return new Response(JSON.stringify({ enabled: true, providers: ['claude'],
-            devices: [{ id: DEVICE, name: 'Mac', platform: 'macos', online: true, access: knows, copies, providers: { claude: ready } }] }));
+            devices: [{ id: DEVICE, name: 'Mac', platform: 'macos', online: true, access: knows, copies, auto, providers: { claude: ready } }] }));
         }
         return new Response(JSON.stringify(path.startsWith('/access?') || path === '/access' ? shown : { status: 'success' }));
       });
@@ -565,6 +565,137 @@ describe('what stands in the way', () => {
     shown.folders = [{ ...FOLDER, gone: true }];
     await App.connectAccess.refresh(DEVICE, { force: true });
     expect(App.connectAccess.blocker(DEVICE)).toMatchObject({ action: 'access', message: 'The folder “website” is no longer there.' });
+  });
+});
+
+describe('Full auto', () => {
+  const FOLDER_CHAT = { id: CHAT, title: 'Shop', project: { ...project('folder'), name: 'website', keyed: true } };
+  const inChat = async (more = {}) => {
+    let has = { ...FOLDER_CHAT.project, ...more.has };
+    const booted = await boot({ auto: 1, chat: OWN, ...more, answer: (path, body, calls) => more.answer?.(path, body, calls) || (path === `/chats/${CHAT}/auto`
+      ? [200, { project: has = { ...has, auto: body.on || undefined } }] : null) });
+    booted.App.connect.readEntry({ ...FOLDER_CHAT, project: has }, DEVICE);
+    booted.App.toast = vi.fn();
+    booted.App.agentChat.openChat = () => OWN;
+    return booted;
+  };
+
+  it('is offered where a question can come, by a program that knows it', async () => {
+    const { App, shown } = await boot({ auto: 1 });
+    await App.connectAccess.choose('folder', FOLDER);
+    expect([App.connectAccess.here().auto, App.connectAccess.here().autoNote]).toEqual([false, 'Claude runs commands and opens pages in this chat without asking.']);
+    await App.connectAccess.choose('all');
+    expect(App.connectAccess.here().auto).toBe(null);
+    await App.connectAccess.choose('own');
+    expect(App.connectAccess.here().auto).toBe(null);
+    shown.commands = { claude: { own: 'asks', folder: 'asks', all: 'free' } };
+    await App.connectAccess.refresh(DEVICE, { force: true });
+    expect(App.connectAccess.here().auto).toBe(false);
+    const older = await boot();
+    await older.App.connectAccess.choose('folder', FOLDER);
+    expect(older.App.connectAccess.here().auto).toBe(null);
+  });
+
+  it('chosen for a new chat it goes with the first message, signed, and holds over another folder and for the next one', async () => {
+    const { App, calls } = await boot({ auto: 1 });
+    await App.connectAccess.choose('folder', FOLDER);
+    await App.connectAccess.setAuto(true);
+    expect([App.connectAccess.shown().auto, calls.filter(call => call.path !== '/access').length]).toEqual([true, 0]);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('folder'), auto: true });
+    await App.connectAccess.choose('all');
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
+    await App.connectAccess.choose('folder', FOLDER);
+    expect(App.connectAccess.known(DEVICE, '')).toEqual({ ...project('folder'), auto: true });
+    await App.connect.fetch('/agent', message({ project: { ...project('folder'), auto: true } }));
+    const sent = calls.find(call => call.path === '/agent');
+    expect(sent.body.project).toEqual({ ...project('folder'), auto: true });
+    expect(await signedWell(App, sent)).toBe(true);
+    expect(App.connect.project(OWN)).toMatchObject({ access: 'folder', auto: true, keyed: true });
+    await App.connectAccess.setAuto(false);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('folder'));
+  });
+
+  it('needs the approval on every level, and a new chat without it begins without', async () => {
+    const { App, shown } = await boot({ auto: 1, key: 'unknown' });
+    shown.commands = { claude: { own: 'asks' } };
+    await App.connectAccess.refresh(DEVICE, { force: true });
+    await App.connectAccess.choose('own');
+    expect(App.connectAccess.blocker(DEVICE)).toBe(null);
+    await App.connectAccess.setAuto(true);
+    expect(App.connectAccess.blocker(DEVICE)).toMatchObject({ action: 'approve' });
+    await App.connectAccess.without(DEVICE);
+    expect([App.connectAccess.blocker(DEVICE), await App.connectAccess.forMessage(DEVICE)]).toEqual([null, project('own')]);
+  });
+
+  it('is switched in a chat by a signed request, and off by one without', async () => {
+    const { App, calls } = await inChat();
+    await App.connectAccess.setAuto(true);
+    expect(calls.at(-1)).toMatchObject({ method: 'PATCH', path: `/chats/${CHAT}/auto`, body: { on: true } });
+    expect(await signedWell(App, calls.at(-1))).toBe(true);
+    expect([App.connect.project(OWN).auto, App.connectAccess.here().auto, App.connectAccess.shown().auto]).toEqual([true, true, true]);
+    expect(App.toast).not.toHaveBeenCalled();
+    await App.connectAccess.setAuto(false);
+    expect(calls.at(-1).body).toEqual({ on: false });
+    expect(App.connect.project(OWN).auto).toBe(undefined);
+    // It was this chat's: the next new one is as it was picked.
+    expect((await App.connectAccess.forMessage(DEVICE)).auto).toBe(undefined);
+  });
+
+  it('says why it did not work, and that a chat with unsigned words needs a new one', async () => {
+    let code = 'chat_unsigned';
+    const { App } = await inChat({ answer: path => (path === `/chats/${CHAT}/auto` ? [409, { code }] : null) });
+    await App.connectAccess.setAuto(true);
+    expect(App.toast.mock.calls.at(-1)[0].message).toContain('came from a browser that wasn’t allowed on Mac');
+    code = 'x';
+    await App.connectAccess.setAuto(true);
+    expect(App.toast.mock.calls.at(-1)[0].message).toBe('Full auto couldn’t be changed. Try again.');
+    expect(App.connect.project(OWN).auto).toBe(undefined);
+  });
+
+  it('switched on elsewhere it stands here too', async () => {
+    const { App } = await inChat();
+    const heard = vi.fn();
+    App.connect.subscribe(heard);
+    App.connect.readEntry({ ...FOLDER_CHAT, project: { ...FOLDER_CHAT.project, auto: true } }, DEVICE);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalled());
+    expect(App.connectAccess.shown().auto).toBe(true);
+  });
+
+  it('is the quiet choice on a question where the program offers it, and can be undone at once', async () => {
+    const { App, w, calls } = await inChat();
+    const decide = vi.fn();
+    const draw = hold => App.connectAccess.card(hold, { provider: 'Claude', device: DEVICE, decide, status: () => w.document.createElement('p'),
+      shell: () => { const [card, body, alert, title] = ['section', 'div', 'div', 'h2'].map(tag => w.document.createElement(tag)); alert.append(title); body.append(alert); card.append(body); return { card, body, alert, title }; },
+      actions: (...buttons) => { const row = w.document.createElement('div'); row.append(...buttons.filter(Boolean)); return row; },
+      button: (label, className, run) => { const button = Object.assign(w.document.createElement('button'), { className, textContent: label }); button.addEventListener('click', run); return button; } });
+    const labels = card => [...card.querySelectorAll('button')].map(button => button.textContent);
+    const command = { kind: 'command', command: 'make', why: '', folder: '' }, project = { kind: 'network', host: 'cdn.example', page: true, loads: true };
+    App.seenOrder = row => row;
+    expect(labels(draw({ auto: true, access: command }))).toEqual(['Don’t allow', 'Don’t ask again in this chat', 'Allow once']);
+    expect(labels(draw({ access: command }))).toEqual(['Don’t allow', 'Always allow in this chat', 'Allow once']);
+    expect(labels(draw({ access: project }))).toEqual(['Don’t allow', 'Allow for this chat']);
+    const card = draw({ auto: true, access: { ...project, whole: true } });
+    expect(card.querySelector('h2').textContent).toBe('May the project load from the web, starting with cdn.example?');
+    [...card.querySelectorAll('button')].slice(1).forEach(button => button.click());
+    expect(decide.mock.calls).toEqual([['auto'], ['always']]);
+
+    expect(await App.connectAccess.autoAt(DEVICE, OWN, 'claude')).toBe('');
+    const [{ message: words, action }] = App.toast.mock.calls.at(-1);
+    expect(words).toBe('Claude runs commands and opens pages in this chat without asking.');
+    action.onAction();
+    await vi.waitFor(() => expect(calls.at(-1).body).toEqual({ on: false }));
+  });
+
+  it('stands on the button on its own, so that a long name never hides it', async () => {
+    const { App, w } = await inChat({ has: { auto: true } });
+    w.document.body.innerHTML = '<div class="app-top-actions"></div>';
+    App.connectAccess.chip();
+    const button = w.document.getElementById('composerAccess');
+    expect([button.querySelector('.composer-access-name').textContent, button.querySelector('.composer-access-auto').textContent, button.getAttribute('aria-label')])
+      .toEqual(['website', 'Full auto', 'Chat works in: website, Full auto']);
+    await App.connectAccess.setAuto(false);
+    App.connectAccess.chip();
+    expect(button.querySelector('.composer-access-auto').hidden).toBe(true);
   });
 });
 

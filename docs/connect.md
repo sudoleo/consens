@@ -349,7 +349,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -357,7 +357,7 @@ Rechner → Server
   [einen Lauf öffnen](#einen-lauf-als-chat-öffnen) und [eine Aufgabe übernehmen](#eine-aufgabe-übernehmen) (3),
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
-  `installs`: [Claude Code einrichten](#claude-code-einrichten))
+  `installs`: [Claude Code einrichten](#claude-code-einrichten), `auto`: [Full Auto](#full-auto))
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
   Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
@@ -1206,7 +1206,8 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
   Läufe bleiben. Der Browser speichert von hier angelegten Aufgaben weder Auftrag noch Auszüge:
   Ist der Computer aus, steht dort „Gelaufen“ statt der Antwort.
 - **Rückfragen.** Was in einem Chat eine Frage wäre, ist hier auch eine: Der Lauf wartet
-  sichtbar (`needs`, Mitteilung) und nach 40 Minuten zählt sie als Nein.
+  sichtbar (`needs`, Mitteilung) und nach 40 Minuten zählt sie als Nein. Ist in ihrem Chat [Full Auto](#full-auto) an und
+  läuft sie auf dessen Stufe, fragt auch sie nicht.
 - **Chat.** Alle Läufe einer Aufgabe stehen in einem Chat. Er entsteht mit dem ersten Lauf oder
   ist der, in dem die Aufgabe vorbereitet wurde. Ein anderer Ordner beginnt einen neuen. War auch
   die Antwort davor ein Lauf derselben Aufgabe, beginnt die Sitzung beim Anbieter frisch, und nur
@@ -2352,7 +2353,8 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   Sitzung, Ordner und Ausgabe löst; es bleibt in der Sandbox gefangen.
 - Lesen im Heimatordner nur dort; insbesondere nie Zugänge, Schlüssel, Browser-
   und Mailprofile, `~/.consens`.
-- Kein Weg, die Absperrung durch eine Nachricht zu öffnen. Fehlt sie auf dem
+- Kein Weg, die Absperrung durch eine Nachricht zu öffnen. Ob vor einem Befehl außerhalb gefragt wird, entscheidet der
+  Nutzer je Chat, mit der Unterschrift eines freigegebenen Browsers ([Full Auto](#full-auto)). Fehlt die Absperrung auf dem
   System, fragt jeder Befehl vorher. Lässt sich nicht prüfen, ob das Anbieterprogramm
   fragt, beginnt die Antwort nicht (`sandbox_unavailable`).
 - Eigene Einstellungen, Hooks, MCP-Server und Plugins des Nutzers in Claude Code
@@ -2652,13 +2654,15 @@ weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2
 - `PATCH /chats/{chat}/access {access}` → 200 `{project}`. Nur nach unten (`own` <
   `folder` < `all`), ohne Unterschrift und sofort: Eine Antwort mit mehr Rechten endet
   (`cancelled`). Nach oben: 409 `access_denied`.
+- `PATCH /chats/{chat}/auto {on, proof?}` → 200 `{project}`: [Full Auto](#full-auto). An nur mit Unterschrift,
+  aus immer und sofort.
 
 ### Unterschrift
 
 Ein Konto zu übernehmen darf nicht reichen. Der Browser erzeugt mit WebCrypto ein
 Schlüsselpaar ECDSA P-256 (`extractable: false`, in IndexedDB, je Konto und Browser
 eines). Unterschrieben wird jede Anfrage, die auf `folder` oder `all` Arbeit beginnt
-oder ihr etwas sagt, und jedes Ja zu einem Befehl oder einer Adresse auf jeder Stufe.
+oder ihr etwas sagt, jedes Ja zu einem Befehl oder einer Adresse auf jeder Stufe und [Full Auto](#full-auto).
 Das Programm prüft selbst, der Server reicht nur durch.
 
 Der Körper bekommt als **letztes** Feld `proof`:
@@ -2735,8 +2739,9 @@ sein Name. Bei `own` und bei `all` ohne Ordner arbeitet der Chat in seinem eigen
 `copy: true`, wenn der Chat in [eigener Kopie](#ein-chat-in-eigener-kopie) arbeitet oder arbeiten soll. Dazu `keyed: true`, wenn die nächste Nachricht in diesem Chat eine Unterschrift braucht,
 auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/access` und bei
 409 `access_changed` und `project_fixed`. Es kommt vom Programm und gehört nicht in das `project` einer Anfrage.
+`auto: true`, solange [Full Auto](#full-auto) an ist, überall außer in `agent_settings`.
 
-`POST /agent` nimmt `project: {id, access}`:
+`POST /agent` nimmt `project: {id, access, auto?}`:
 - Fehlt es, gilt `own`, solange der Chat auf `own` steht. Sonst 409
   `access_changed` mit dem Stand in `project`: Die Stufe steht in jeder unterschriebenen
   Nachricht, nie nur im Chat.
@@ -2776,7 +2781,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
 
 ```
 {type: "hold", hold: {id: 12 Hex-Zeichen, at, timeout_seconds, kind: "access" | "ask", proof: true | false,
-  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host, page?: true, loads?: true},
+  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host, page?: true, loads?: true, whole?: true}, auto?: true,
   ask: "choice", request, choices: ["…"], options: [{label, description}], multiple}}
 {type: "hold", hold: null, id, decision}
 ```
@@ -2788,7 +2793,10 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
   Befehl außerhalb laufen: `folder` ist dann leer, die Seite schreibt „außerhalb des
   Ordners“. Den Pfad zeigt nur der Computer.
 - `page: true`: Die KI will eine Seite dieser Adresse lesen. Ohne das Feld will ein Befehl sie
-  erreichen. Mit `loads: true` lädt die Seite, die die KI [ausprobiert](#der-browser-der-ki), etwas von dort.
+  erreichen. Mit `loads: true` lädt ein Projekt des Chats, das die KI [ausprobiert](#der-browser-der-ki), etwas von dort;
+  `whole: true` heißt, `always` gilt für alles, was die Projekte dieses Chats laden.
+- `auto: true`: Hier lässt sich [Full Auto](#full-auto) einschalten, und das beantwortet auch diese Frage. Die Karte zeigt es
+  als dritte, ruhige Wahl („In diesem Chat nicht mehr fragen“) an der Stelle von „Immer erlauben“.
 - `proof: true` heißt, jede Antwort außer `deny` braucht eine Unterschrift.
 - Hält ein Prüfer die Arbeit an, ist `kind` der Grund und `ask`/`access` fehlen („Anhalten
   und Hinweise während der Arbeit“).
@@ -2805,7 +2813,7 @@ anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`
 | `action` | Für | Wirkung |
 |---|---|---|
 | `continue` | Befehl, Adresse, Halt | dieser eine Befehl; die Adresse für diesen Chat; die Arbeit geht weiter |
-| `always` | Befehl, Adresse einer Seite | genau dieser Befehl fragt in diesem Chat nicht mehr; bei einer Seite wie `continue` |
+| `always` | Befehl, Adresse einer Seite | genau dieser Befehl fragt in diesem Chat nicht mehr; bei einer Seite wie `continue`; bei `whole` lädt jedes Projekt des Chats ohne weitere Frage aus dem Web |
 | `deny` | alle | nein, die KI macht ohne weiter; `text` dabei verfällt, denn ein Nein braucht keine Unterschrift. Bei einem Halt endet die Antwort (`state: "stop"`) |
 | `choose` | Frage | `choice` (Nummer) oder `choices` bei `multiple` |
 | `steer` | alle | Antwort in eigenen Worten (`text`); bei Befehl und Adresse ein Nein mit Begründung, bei einem Halt geht die Arbeit damit weiter |
@@ -2820,6 +2828,57 @@ neu, endet die Antwort als `interrupted`. Was das Programm nicht kennt, ist ein 
 
 Im Terminal: `consens-connect asks` zeigt offene Rückfragen und Geräte und nimmt die
 Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.
+
+### Full Auto
+
+Ein Schalter je Chat: Solange er an ist, fragt in diesem Chat niemand mehr nach einem Befehl oder einer Adresse. Er
+steht im Menü des Ordner-Knopfs, für einen neuen Chat und für einen, der schon läuft, und als dritte Wahl an jeder
+Rückfrage nach Zugriff. Dort beantwortet er sie gleich mit. Ist er an, steht „Full Auto“ hinter dem Ordner am Knopf.
+Angeboten wird er nur, wo es etwas zu fragen gibt: auf `folder`, und auf `own`, wenn Befehle dort fragen
+(`commands` = `asks`, eine fehlende Sandbox). Auf „Ganzer Computer“ fragt ohnehin nichts.
+
+**Was er ändert und was nicht.** Das Anbieterprogramm fragt weiter wie immer, unser Programm antwortet selbst mit Ja
+(`Holds.known` in `connect/holds.mjs`): Befehle außerhalb der Sandbox, Adressen für Befehle und Seiten, was ein Projekt
+lädt, und ein Projekt mit `unrestricted`. Welche Dateien zum Chat gehören, sagt weiter die Stufe; ein Befehl außerhalb
+der Sandbox hatte nach einem Ja schon immer die Rechte des Nutzers, und dieses Ja gibt Full Auto im Voraus. Es bleiben:
+Fragen der KI an den Nutzer, das Anhalten durch einen Prüfer, die gesperrten Dateien für das Schreiben ohne Befehl,
+nur öffentliche Adressen, keine Passwörter im Browser der KI und alle Grenzen von Plan und Computer.
+
+**Wer ihn einschaltet.** Nur ein am Computer freigegebener Browser, mit Unterschrift (`Access.admit` mit `always`), auf jeder
+Stufe und mit derselben Regel wie beim Hochstufen: Jede Nachricht im Chat muss unterschrieben sein, sonst 409
+`chat_unsigned`. Die KI liest sie alle, und eine untergeschobene könnte jetzt ohne Rückfrage etwas ausführen. Ab dann ist der
+Chat `keyed` und bleibt es, auch wenn der Schalter wieder aus ist. Server und übernommenes Konto können ihn also nicht
+einschalten und einem Chat, in dem er an ist, nichts sagen. Zwei Wege:
+- `PATCH /chats/{chat}/auto {on: true}` für einen Chat, den es gibt. Eine wartende Rückfrage nach Zugriff bekommt ihr Ja.
+- `project.auto: true` mit der ersten Nachricht eines neuen Chats. In einem begonnenen schaltet das Feld nichts ein, es
+  behält Full Auto nur über einen Wechsel der Stufe nach oben: Eine lange offene Seite kennt den Stand von damals.
+
+**Aus** geht von jeder Seite und ohne Unterschrift. Es gilt für den nächsten Schritt, auch mitten in einer Antwort, denn
+gefragt wird jedes Mal neu. Was schon läuft, läuft zu Ende. Eine Adresse, die Claude Code selbst schon freigegeben hat, kann für
+Befehle bis zum Ende dieser Antwort erreichbar bleiben.
+
+**Wo er steht.** Im Chat auf dem Computer (`allowed.auto` = `{device, at}` in `chat.json`), mit den übrigen Freigaben des
+Chats: an die Verbindung gebunden und weg, wenn die Stufe sinkt. Fällt der Ordner, die Stufe, die Verbindung oder der
+Browser weg, der ihn eingeschaltet hat, löscht ihn das Programm (`Runs.endAuto`), und er kommt mit dem Ordner nicht
+wieder. Alle Seiten sehen ihn als `project.auto`.
+
+**Für wen er gilt.** Für den Chat und was für ihn arbeitet: Helfer und mehrere Modelle nebeneinander fragen über ihn
+(`Runs.owner`). Eine geplante Aufgabe hat ihre eigene Abmachung; läuft sie auf derselben Stufe in diesem Chat, gelten dessen
+Freigaben wie bisher auch bei `always`. Ein abgezweigter Chat erbt nichts. Für neue Chats merkt sich der Browser je
+Computer die letzte Wahl, die vor einem neuen Chat getroffen wurde, wie bei der Stufe. Ein Klick an einer Rückfrage oder in
+einem laufenden Chat ändert daran nichts.
+
+**Eine Ausnahme:** Eine Antwort auf `own`, der das Gedächtnis über die Leitung mitgegeben wurde, fragt bis zu ihrem Ende
+weiter (`Runs.heardMemory`), und ihre Karte bietet den Schalter nicht an. Sonst könnte ein übernommenes Konto dort einen
+Befehl hineinschreiben. Die nächste Antwort hat kein Gedächtnis mehr, denn der Chat ist `keyed`.
+
+**Was die KI erfährt:** dass niemand gefragt wird (`RUNS_AUTO`, `WEB_AUTO` in `connect/instructions.mjs`). Sonst meidet sie Befehle,
+weil jemand fort sein könnte. Codex behält die Anweisungen vom Beginn seiner Sitzung, deshalb steht ein Wechsel bei
+ihm an der nächsten Frage (`autoNote`).
+
+**Fähigkeit:** `hello` trägt `auto: 1`, `GET /agent/connect` reicht die Zahl weiter, solange der Computer verbunden ist. Ohne sie gibt es den
+Schalter nicht. Tests: `tests/connect/full_auto.test.mjs`, `tests/connect/holds.test.mjs`, `tests/js/connect-access.test.mjs`,
+`tests/e2e/test_connect_access.py`.
 
 ### Am Computer entscheiden
 
@@ -3026,10 +3085,20 @@ Beschreibungen der Werkzeuge zurückhalten, bis das Modell danach sucht.
 - **Was sie erreicht**, bei jedem Link, Skript, neuen Fenster und Schritt einer Weiterleitung:
   - Projekte dieses Chats, die gerade laufen (`Running.of`). Vor jeder Verbindung fragt `Running.address`, ob dort noch
     ein Programm dieses Starts lauscht.
-  - Öffentliche Adressen nach den Regeln der Stufe, an einer Stelle (`Looks.outside`): auf `own` und `all` frei, auf
-    `folder` braucht jede Adresse ein Ja, auch bei ChatGPT. Die Rückfrage ist die für das Lesen von Seiten
-    (`{kind: "network", host, page: true}`), mit `loads: true` für das, was eine Seite nachlädt; das Ja gilt für den Chat.
-    Was die KI selbst nennt, wird immer gefragt, was eine Seite von sich aus will, höchstens fünfmal je Antwort.
+  - Öffentliche Adressen nach den Regeln der Stufe, an einer Stelle (`Looks.outside`): auf `own` und `all` frei. Auf
+    `folder` könnte eine Adresse mitnehmen, was die KI gelesen hat, deshalb wird dort gefragt, auch bei ChatGPT, und zwar
+    einmal für jede Entscheidung, die der Nutzer treffen kann:
+    - **Eine Webseite öffnen** (`{kind: "network", host, page: true}`): je Website einmal, das Ja gilt für den Chat, mit und
+      ohne `www.`. Auch ein Link oder eine Weiterleitung zu einer anderen Website fragt.
+    - **Was eine Webseite nachlädt** (Schriften, Bilder, Skripte, Rahmen, auch von fremden Servern): fragt nie. Der Code der
+      Seite gehört ihrem Betreiber. Was die KI ihr gibt, hat er schon, und ob er es an einen dritten Server weiterreicht, kann
+      eine Rückfrage nicht verhindern: Er könnte es auch von seinem Server aus tun.
+    - **Was ein Projekt des Chats nachlädt** (`loads: true, whole: true`): einmal für alles zusammen. Diesen Code schreibt die KI
+      selbst, er könnte Gelesenes also an jede Adresse schicken. Ein Ja je Adresse hilft dagegen nicht mehr als eines für
+      alle, denn schon die erste genügt. Ein Nein gilt für alles, was es in dieser Antwort noch laden will.
+
+    Was die KI selbst nennt, wird immer gefragt, was eine Seite von sich aus will, höchstens fünfmal je Antwort. Mit
+    [Full Auto](#full-auto) entfällt jede dieser Fragen.
   - Sonst nichts: weder das eigene Netz noch andere Dienste des Rechners. Hat der Rechner einen eigenen Proxy
     (`ownProxy`), öffnet er keine Webseiten.
 - **Projekte und Webseiten sind getrennt** (`page.mjs Area`): eigener Bereich, eigener Weg nach draußen. Eine Webseite
@@ -3390,7 +3459,7 @@ Programm des Computers, keine anderen Dateien des Nutzers; was die KI steuert (`
 ist nur lesbar. Die Sperre der Anbieter endet mit der Antwort und taugt dafür nicht. Eine
 Sperre für Linux und Windows gibt es nicht; dort fragt jeder Start den Nutzer mit dem ganzen
 Befehl ([Rückfragen](#rückfragen), `access.stays: true`). Dasselbe geschieht auf dem Mac mit
-`unrestricted`. Ein solches Ja gilt einmal, „Immer“ gibt es dafür nicht.
+`unrestricted`. Ein solches Ja gilt einmal, „Immer“ gibt es dafür nicht, nur [Full Auto](#full-auto).
 
 **Derselbe Port.** Ein Chat in [eigener Kopie](#ein-chat-in-eigener-kopie) startet sein eigenes Projekt aus der
 Kopie. Hat das des Nutzers oder eines anderen Chats den Port schon und endet es deshalb, startet das

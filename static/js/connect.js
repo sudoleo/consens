@@ -112,6 +112,8 @@
       git: raw.git >= 1,
       // Whether a conversation from somewhere else can go on there (chat-handoff.js).
       carried: raw.carried >= 1,
+      // Whether a chat can be set to Full auto there (connect-access.js).
+      auto: raw.auto >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -826,7 +828,7 @@
   // browser's signature. Once it is allowed there it signs whatever it says:
   // the computer alone knows for sure which chat needs it.
   const reaches = project => ["folder", "all"].includes(project?.access);
-  const inFiles = project => reaches(project) || project?.keyed === true;
+  const inFiles = project => reaches(project) || project?.keyed === true || project?.auto === true;
   const signs = (device, project) => inFiles(project) || App.connectAccess?.of(device)?.key.state === "allowed";
 
   // {url, options, device, chat} of a plan chat's request, with `line`, `body`
@@ -935,7 +937,7 @@
   function readProject(raw) {
     if (!record(raw) || !LEVELS.includes(raw.access)) return null;
     return { id: /^[0-9a-f]{12}$/.test(raw.id) ? raw.id : "", name: text(raw.name), access: raw.access,
-      ...(raw.keyed === true ? { keyed: true } : {}), ...(raw.copy === true ? { copy: true } : {}) };
+      ...(raw.keyed === true ? { keyed: true } : {}), ...(raw.auto === true ? { auto: true } : {}), ...(raw.copy === true ? { copy: true } : {}) };
   }
 
   const amount = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
@@ -961,7 +963,7 @@
   function readHold(raw, device) {
     if (!record(raw) || typeof raw.id !== "string" || !["access", "ask", ...HALTS].includes(raw.kind)) return null;
     // `plan`: consens's own agent asks in the same frames, with other cards.
-    const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true,
+    const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true, ...(raw.auto === true ? { auto: true } : {}),
       // The whole question, for the signature under the answer (send).
       shown: JSON.stringify(raw) };
     // The computer's own time, as this device's clock would say it.
@@ -981,7 +983,7 @@
       return { ...hold, ask: "choice", request: text(raw.request, 4000), choices, options, multiple: raw.multiple === true };
     }
     const access = record(raw.access) ? raw.access : {};
-    if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300), page: access.page === true, loads: access.loads === true } };
+    if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300), page: access.page === true, loads: access.loads === true, ...(access.whole === true ? { whole: true } : {}) } };
     if (access.kind === "command" && typeof access.command === "string") {
       return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true, ...(access.stays === true ? { stays: true } : {}) } };
     }
@@ -1065,8 +1067,11 @@
     const project = readProject(raw);
     // The computer says it (docs/connect.md "Unterschrift"); what this page has
     // just sent (connect-access.js sent) says so by its level, and it stays.
-    if (project && (reaches(project) || projects.get(id)?.keyed)) project.keyed = true;
+    if (project && (inFiles(project) || projects.get(id)?.keyed)) project.keyed = true;
+    const before = projects.get(id);
     if (project) projects.set(id, project);
+    // Switched on another page: every surface that says it draws again.
+    if (project && before && Boolean(before.auto) !== Boolean(project.auto)) setTimeout(emit);
     return project;
   }
 

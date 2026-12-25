@@ -13614,7 +13614,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (`folder_needed`, `chat_unsigned`), bietet ihn an und nimmt den Text mit
   (`agent-chat.js` `anotherChat`). `connect-place.js` (`App.connectPlace`, `later`:
   `connect-place`) zeichnet das Menü des Knopfs (`#connectPlaceMenu`): eine Ebene, keine eigene
-  Entscheidung.
+  Entscheidung. Full Auto (`docs/connect.md` „Full Auto“) schaltet `setAuto` im Menü und `autoAt` an einer
+  Rückfrage (`decide("auto")` in `agent-chat.js` und `connect-hold.js`); vor dem ersten Senden steht es an der
+  gemerkten Stufe und geht als `project.auto` mit.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit
@@ -13882,14 +13884,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,
   ruft `admit`. `places.mjs` (echte Pfade, Sperrliste, `plainName` für jeden Vergleich von
   Namen), `toolchains.mjs` (Programme im Benutzerordner, die ein gesperrter Befehl lesen darf), `identity.mjs` (ob ein Ordner noch derselbe ist), `agreed.mjs` (Konto und Ordner eines Auftrags für später), `proof.mjs` (Unterschriften,
-  fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
+  fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen (mit Full Auto antwortet sie selbst, `Runs.auto`), `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte
   Dateien, in einem eigenen Thread je Antwort. Im Projekt schreibt das Programm nie von selbst; Anhänge liegen im
   eigenen Ordner des Chats, den die Antwort nur liest (`readable` in `runs.mjs`). `person.mjs` ist, was der Mensch am Rechner entscheidet,
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:
-  `tests/connect/{access,changes,holds,levels,terminal}.test.mjs`.
+  `tests/connect/{access,changes,holds,full_auto,levels,terminal}.test.mjs`.
 - `extras.mjs`: Skills, `/`-Befehle und MCP-Server, die der Nutzer für Claude Code oder Codex eingerichtet
   hat, einzeln eingeschaltet und nur auf `all` ([Vertrag](connect.md#eigene-skills-und-werkzeuge)).
   `skills.mjs` liest und kopiert Skills und Befehle, `servers.mjs` liest beide Konfigurationen, übersetzt sie

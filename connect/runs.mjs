@@ -23,7 +23,7 @@ import { guideText, keeps, markOf } from "./guide.mjs";
 import { Helpers, MOST_HELPERS } from "./helpers.mjs";
 import { Holds } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
-import { instructions, projectRules, withHistory } from "./instructions.mjs";
+import { autoNote, instructions, projectRules, withHistory } from "./instructions.mjs";
 import { TOLD_RUNS, plannedNote } from "./planned.mjs";
 import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
@@ -224,6 +224,7 @@ export class Runs {
         this.log("pick_failed", { chat: chat.id, error: error.code || error.name });
       }
     }
+    this.endAuto();
     this.undo.recover();
     this.projects.recover(this.undo);
   }
@@ -253,7 +254,7 @@ export class Runs {
   }
 
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", later = null, planned = null, fixing = null, schedules = false, guide, agreed = parent?.run.agreed || null }) {
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", later = null, planned = null, fixing = null, schedules = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     // Nobody said anything just now: it began at its time, by a switch or once a plan was free again. The person's word does more in a chat than ask, and none of that is for this one to do.
@@ -271,6 +272,7 @@ export class Runs {
     // What the person gave the chat is theirs to change: with less, one that began by itself only borrows it (`ended`).
     const lent = unprompted && moved && chat.turn_count ? { project: chat.project, allowed: chat.allowed } : null;
     if (moved) chat = { ...chat, allowed: undefined };
+    if (auto && !chat.allowed?.auto) chat = { ...chat, keyed: true, allowed: this.withAuto(chat.allowed, auto) };
     const proofs = keyed({ ...chat, project }) || keyed(this.owner(chatId));
     // The program that is ready was begun with what held before.
     if (moved || proofs !== keyed(chat)) this.closeWarm(chatId);
@@ -279,7 +281,7 @@ export class Runs {
     const theirs = unprompted && chat.turn_count ? chosen(this.store.turn(chatId, chat.turn_count)) : undefined;
     const settings = {
       model_id: modelId, model, label, reasoning_effort: effortId, file_ids: files.map((file) => file.id),
-      selection: { model_id: modelId, reasoning_effort: effortId }, project: publicProject({ ...chat, ...(apart ? { apart } : {}), keyed: proofs, project }), ...(chat.temporary ? { temporary: true } : {}),
+      selection: { model_id: modelId, reasoning_effort: effortId }, project: publicProject({ ...chat, ...(apart ? { apart } : {}), allowed: undefined, keyed: proofs, project }), ...(chat.temporary ? { temporary: true } : {}),
       ...(several ? { several: several.map((one) => ({ model_id: one.modelId, label: one.label, reasoning_effort: one.effortId })) } : {}),
       // The page that sees this answer end has consens check it.
       ...(check?.source === "consens" && !several ? { check: "consens" } : {}),
@@ -329,6 +331,8 @@ export class Runs {
       // Of this chat alone: the button says so, and a helper's command runs in another folder.
       remembered: () => this.allowed(chatId),
       remember: (more) => { const now = this.store.get(chatId); if (now) this.store.keep({ ...now, allowed: { ...this.allowed(chatId), ...more, connection: this.access.device } }); },
+      free: () => this.auto(chatId) && !this.heardMemory(run),
+      offers: () => this.owner(chatId)?.signed === true && !this.heardMemory(run),
     });
     pausable(run, (reason) => this.stop(chatId, request, reason), (until) => this.standStill(run, until));
     run.halted = new Promise((resolve) => { run.halt = resolve; });
@@ -653,8 +657,65 @@ export class Runs {
     }
   }
 
+  /** `allowed` of a chat with Full auto on, switched on by the browser `device`. */
+  withAuto(allowed, device) {
+    return { ...(allowed?.connection === this.access.device ? allowed : {}), auto: { device, at: Date.now() }, connection: this.access.device };
+  }
+
+  /**
+   * Whether the person switched on Full auto for this chat, or for the one it
+   * helps: nobody is asked for a command or an address then. The provider
+   * program goes on asking and gets its yes from here (holds.mjs `known`), so
+   * switched off it holds for the very next step. It ends with the right to the
+   * folder and with the browser that switched it on.
+   */
+  auto(chatId) {
+    const chat = this.owner(chatId);
+    const { auto } = chat ? this.allowed(chat.id) : {};
+    return Boolean(auto) && this.access.still({ ...publicProject(chat), device: auto.device });
+  }
+
+  /**
+   * An answer in a chat of its own was told the saved memory, which comes over
+   * the line. Where commands then run with the person's rights, whoever has the
+   * account could give one that way, so this answer goes on asking. The next one
+   * has no memory: from Full auto on the chat is `keyed`.
+   */
+  heardMemory({ entry, place }) { return place.access === "own" && entry?.memory === true; }
+
+  /** `device` is the browser whose signature it was. Everything said in this chat so far had one, or api.mjs would have refused. */
+  setAuto(chatId, on, device = "") {
+    const chat = this.store.get(chatId);
+    const changed = ({ auto, ...rest } = {}) => (on ? this.withAuto(rest, device) : rest);
+    if (on || chat.allowed?.auto || chat.lent?.allowed?.auto) {
+      // An answer that began by itself with less gives back what the chat had before (`ended`).
+      this.store.save({ ...chat, ...(on ? { keyed: true } : {}), allowed: changed(chat.allowed), ...(chat.lent ? { lent: { ...chat.lent, allowed: changed(chat.lent.allowed) } } : {}) });
+    }
+    for (const run of this.running.values()) {
+      if (!run.holds || this.owner(run.chat)?.id !== chatId) continue;
+      if (on) run.holds.signed = true;
+      run.seat?.page?.forget({ refused: on });
+      if (on) run.holds.settle();
+    }
+    this.tasks.listed(chatId);
+  }
+
+  /** Taken away for good where it no longer holds, so that no page goes on showing it and it does not come back with the folder. */
+  endAuto() {
+    for (const chat of [...this.store.chats.values()]) {
+      if (!chat.allowed?.auto) continue;
+      try {
+        if (!this.access.connected || this.auto(chat.id)) continue;
+      } catch {
+        continue;
+      }
+      this.setAuto(chat.id, false);
+    }
+  }
+
   /** What may no longer be done ends now, and what works in a folder that is no longer there: the provider program runs with the rights it was started with. */
   enforce() {
+    this.endAuto();
     for (const run of [...this.running.values()]) {
       const lost = run.place && this.lost(run);
       if (lost) this.stop(run.chat, run.request, lost);
@@ -936,7 +997,8 @@ export class Runs {
     run.reading = reads;
     // Whether a reviewer's notes may reach the provider while it works is decided as its program opens.
     const hears = Boolean(run.check?.mend && run.check.depth === "along");
-    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide)]);
+    const auto = !run.side && this.auto(chatId);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide)]);
     let entry = this.ready.get(chatId);
     const ready = entry?.key === key && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies);
     if (beside) {
@@ -950,7 +1012,7 @@ export class Runs {
       this.ready.delete(chatId);
     } else {
       this.closeWarm(chatId);
-      entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), saves, remembers: provider === "claude" && offered ? offered.tool : null };
+      entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), auto, saves, remembers: provider === "claude" && offered ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
@@ -977,7 +1039,7 @@ export class Runs {
       entry.opened = {
         chat: chatId, workspace: folder, reads, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
         instructions: instructions({
-          profile, commands, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
+          profile, commands, auto, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : (run.parent ? this.owner(chatId) : chat).twin && place.path ? "chat" : "",
           reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there),
         }),
@@ -1033,7 +1095,7 @@ export class Runs {
     const news = may && !words && !this.known.stale ? memoryNews(this.known.value, entry.told) : "";
     run.tells = news ? versionOf(this.known.value) : null;
     if (news) this.carries(run);
-    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : plannedNote(run.planned)}${words ? "" : fixingNote(run.fixing)}`;
+    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : fixingNote(run.fixing)}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     const carried = new Map([...missed.flatMap(filesOf), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
@@ -1111,7 +1173,7 @@ export class Runs {
   }
 
   /** Where the record of this answer lies, if not with its chat, whose account it is (a hash, no address), and what it knows of the memory (memory.mjs). */
-  belongs({ home, who, entry }) { return { ...(home && { home }), ...(who && { who }), ...(entry.saves && { saves: true }), ...(entry.told && { told: entry.told }), ...(entry.noted && { noted: true }) }; }
+  belongs({ home, who, entry }) { return { ...(entry.auto && { auto: true }), ...(home && { home }), ...(who && { who }), ...(entry.saves && { saves: true }), ...(entry.told && { told: entry.told }), ...(entry.noted && { noted: true }) }; }
 
   /** From its first sign of work on there is something to go on with, and the provider's own record has the question. Written down at once, for this program may die before the end. */
   underWay(run) {

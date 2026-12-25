@@ -151,7 +151,7 @@
   // Whether two messages go the same way. What was chosen for the first holds for its words:
   // they never reach a model, a computer or files that only the second one is for.
   function alike(one, two, first) {
-    const level = ({ project }) => (project ? `${project.access}/${project.id}` : "");
+    const level = ({ project }) => (project ? `${project.access}/${project.id}/${project.auto === true}` : "");
     return ["model_id", "device", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
       && (one.reasoning_effort || "default") === (two.reasoning_effort || "default")
       && (level(one) === level(two) || (!first && !(one.project && two.project)))
@@ -238,7 +238,7 @@
     const has = item.fresh ? item.project : connect.project(id);
     if (!has) return undefined;
     const lower = item.project && RANK.indexOf(item.project.access) < RANK.indexOf(has.access);
-    return { id: has.id, access: lower ? item.project.access : has.access };
+    return { id: has.id, access: lower ? item.project.access : has.access, ...(has.auto ? { auto: true } : {}) };
   }
 
   const words = (code, item, device) => App.connectAccess?.unproven(device, code)

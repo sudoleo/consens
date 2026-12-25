@@ -12,6 +12,7 @@
   const FOLDER = "M3.5 7.4a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.5.7l1 1.2h6.9a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z";
   const NONE = "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM6.4 17.6 17.6 6.4";
   const COMPUTER = "M5.5 5.5h13a1 1 0 0 1 1 1v9h-15v-9a1 1 0 0 1 1-1zM2.5 18.5h19";
+  const AUTO = "M5.5 6.5 11 12l-5.5 5.5M12.5 6.5 18 12l-5.5 5.5";
   let menu = null, button = null, drawn = "";
 
   function el(tag, className, words = "") {
@@ -67,7 +68,7 @@
   }
 
   function parts(at) {
-    const { device, chat, own, now, has, granted, copy } = at;
+    const { device, chat, own, now, has, granted, copy, auto } = at;
     const pick = (level, folder) => { close({ focus: true }); access.choose(level, folder); };
     const divider = () => el("div", "bookmark-menu-divider"), list = [el("p", "place-title", "Chat works in")];
     if (chat && granted >= 1 && own.folders.some(folder => folder.id !== has?.id)) list.push(el("p", "place-hint", "Another folder starts a new chat."));
@@ -83,14 +84,20 @@
       list.push(row("choose", granted >= 1 && own.folders.length ? "Choose another folder" : "Choose a folder", { path: PLUS, run: () => access.askThere(device, what, "folder") }).node,
         ...(what === "folder" || own.wanted === "folder" ? todo(at, what) : []));
     }
-    if (copy !== null) {
-      const line = row("copy", "In a copy of its own", { path: "M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16",
-        note: "The folder stays as it is until you take the changes over.", run: () => access.setCopy(!copy) }).node;
+    const toggle = (key, name, on, options) => {
+      const line = row(key, name, options).node;
       line.setAttribute("role", "switch");
-      line.setAttribute("aria-checked", String(copy));
+      line.setAttribute("aria-checked", String(on));
       line.append(el("span", "place-switch"));
-      list.push(divider(), line);
+      return line;
+    };
+    const switches = [];
+    if (copy !== null) {
+      switches.push(toggle("copy", "In a copy of its own", copy, { path: "M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16",
+        note: "The folder stays as it is until you take the changes over.", run: () => access.setCopy(!copy) }));
     }
+    if (auto !== null) switches.push(toggle("auto", "Full auto", auto, { path: AUTO, note: at.autoNote, run: () => access.setAuto(!auto) }));
+    if (switches.length) list.push(divider(), ...switches);
     const running = chat && window.isRunActive?.(), lower = level => running && (has?.access === "all" || (has?.access === "folder" && level === "own"));
     list.push(divider(),
       row("own", "No folder", { path: NONE, chosen: now.access === "own", note: lower("own") ? "Ends the running answer." : "A new, empty folder.", run: () => pick("own") }).node,
@@ -119,7 +126,7 @@
     if (!at || !button.isConnected) { close(); return; }
     // Drawn anew only when something in it is new: under a finger nothing may be exchanged for the same.
     const { folders, asking, command, trouble, wanted, status, most, icons } = at.own;
-    const state = JSON.stringify([at.device, at.chat, at.now, at.copy, at.has, folders, asking, command, trouble, wanted, status, most, icons]);
+    const state = JSON.stringify([at.device, at.chat, at.now, at.copy, at.auto, at.autoNote, at.has, folders, asking, command, trouble, wanted, status, most, icons]);
     if (state === drawn) return;
     drawn = state;
     const focused = document.activeElement?.closest?.(".place-row")?.dataset.key, top = menu.scrollTop;

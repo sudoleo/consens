@@ -47,7 +47,7 @@ function boot({ answers = {} } = {}) {
         // As connect-access.js builds it, as far as its caller can tell.
         connectAccess: {
           ready: vi.fn(async () => true), changes: vi.fn(), unproven: () => "", refused: (device, code) => `refused: ${code}`,
-          card: (hold, given) => card(win, hold, given, [["Don’t allow", "deny"], ["Always", "always"], ["Allow once", "continue"]]),
+          card: (hold, given) => card(win, hold, given, [["Don’t allow", "deny"], hold.auto ? ["Not again", "auto"] : ["Always", "always"], ["Allow once", "continue"]]),
           question: (hold, given) => card(win, hold, given, hold.choices.map((label, choice) => [label, "choose", { choice }])),
         },
         connectTasks: { line: (task) => (task.state === "done" ? task.gist : task.step?.name || "thinking"), offset: () => 0 },
@@ -552,6 +552,18 @@ describe("App.connectHelpers", () => {
     await press("2026");
     expect(state.holds[1]).toMatchObject({ sign: false, action: "choose", choice: 1 });
     expect(host.hidden).toBe(true);
+  });
+
+  it("Full auto is switched on for the chat the helper works for, and that answers its question", async () => {
+    const { host, state, press, window } = await asking({ answers: { conversation: running({ ...HOLD, auto: true }) } });
+    const autoAt = vi.fn().mockResolvedValueOnce("Not now.").mockResolvedValueOnce("");
+    window.App.connectAccess.autoAt = autoAt;
+    window.App.agentChat = { openChat: () => "pc_main" };
+    await press("Not again");
+    expect([host.hidden, host.querySelector("button").disabled]).toEqual([false, false]);
+    await press("Not again");
+    expect(autoAt.mock.calls).toEqual([[MAC, "pc_main"], [MAC, "pc_main"]]);
+    expect([host.hidden, state.holds]).toEqual([true, []]);
   });
 
   it("a click never answers another question than the one it was made under", async () => {

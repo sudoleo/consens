@@ -7,8 +7,10 @@
  * Nobody is asked for a click. Which addresses are reached is decided in one
  * place (`outside`), by the rules of the chat's level for reading web pages: an
  * address can carry off what is in the working folder, so in a folder of the
- * person's each one needs their yes. Else public ones are free, and the person's
- * own network is never reached.
+ * person's each site the AI opens needs their yes. What such a page loads does
+ * not: whatever reaches it has reached its owner already. A project's code is the
+ * AI's own, so what it loads is asked for, once for all of it. Else public
+ * addresses are free, and the person's own network is never reached.
  */
 import net from "node:net";
 import { randomBytes } from "node:crypto";
@@ -69,9 +71,9 @@ export class Looks {
   /** Whether there is a browser to look with. Without one the tools say so. */
   get there() { return Boolean(this.browser.find()); }
 
-  tools({ place }) {
+  tools({ place, auto = false }) {
     const tool = (name, title, description, inputSchema, readOnlyHint) => ({ name, description, inputSchema, annotations: { title, readOnlyHint, destructiveHint: false, openWorldHint: false } });
-    const reach = place.access === "folder" ? "The person is asked for each public address once, also for those a page loads from." : "";
+    const reach = place.access === "folder" && !auto ? "The person is asked once for each site you open, and once for what your projects load from the web." : "";
     return [
       tool("look_at_page", "Look at the page", [
         "Shows what is open in a browser on this computer, a public web page or else the running project of this chat: a picture, what is on the page as text with a mark such as [e5] on everything that can be used, and for a project the errors of its console and network since the last look. `act_on_page` opens another page.",
@@ -268,12 +270,12 @@ export class Looks {
   }
 
   /** "" when the public address `host` may be reached, else why not (page.mjs `outside`). Where it leads is checked once more as it is dialled (way.mjs). */
-  async outside(run, seat, host, { page = false, chosen = false, quiet = false } = {}) {
+  async outside(run, seat, host, { page = false, web = false, chosen = false, quiet = false } = {}) {
     const name = new URL(`http://${host}`).hostname.replace(/^\[|\]$/g, "");
     if (net.isIP(name) && !isPublic(name)) return "it is no public address";
     // Its rules are not known here, and Claude Code reads no pages there either.
     if (this.proxied) return "this computer reaches the internet through a proxy of its own, which this browser does not use";
-    if (run.place.access !== "folder") return "";
+    if (run.place.access !== "folder" || (web && !page)) return "";
     const request = { host, page: true, ...(page ? {} : { loads: true }) };
     const known = run.holds.known(request);
     if (quiet && !known) return "the person was not asked about it";

@@ -138,11 +138,12 @@ test("on the web each address goes by the word of the chat's level, also where a
   let allowed = ["books.example"];
   const { act, look, ref, notes } = await open(t, undefined, {
     gate: internet({ "books.example": shop, "other.example": other, "cdn.example": other, "home.example": other, "turns.example": shop }, { "home.example": "192.168.1.1" }),
-    outside: async (place, how) => { if (!how.quiet) asked.push([place, Boolean(how.page), Boolean(how.chosen)]); return allowed.includes(place) ? "" : "the person did not allow it"; },
+    outside: async (place, how) => { if (!how.quiet) asked.push([place, how.web, Boolean(how.page), Boolean(how.chosen)]); return allowed.includes(place) ? "" : "the person did not allow it"; },
   });
   const start = () => act({ do: "open", address: "http://books.example/" });
   assert.deepEqual(await start(), { done: 1, error: "" });
-  assert.deepEqual(asked, [["books.example", true, true], ["cdn.example", false, false]]);
+  // The picture of the tab comes from the site itself, at its own time.
+  assert.deepEqual(asked.filter(([place, , page]) => page || place !== "books.example"), [["books.example", true, true, true], ["cdn.example", true, false, false]]);
   for (const words of ["Hop", "Blank", "Send"]) {
     await act({ do: "click", ref: await ref(words) });
     await start();

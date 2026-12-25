@@ -48,7 +48,8 @@ test("there are two tools on every level, and they say what they reach there", (
   assert.deepEqual(looks.tools(entry).map(({ name }) => name), ["look_at_page", "act_on_page"]);
   for (const { description } of looks.tools(entry)) assert.ok(description.length < 4096);
   assert.doesNotMatch(looks.tools(entry)[0].description, /The person is asked/);
-  assert.match(looks.tools({ ...entry, place: { access: "folder" } })[0].description, /The person is asked for each public address once/);
+  assert.match(looks.tools({ ...entry, place: { access: "folder" } })[0].description, /The person is asked once for each site you open, and once for what your projects load/);
+  assert.doesNotMatch(looks.tools({ ...entry, place: { access: "folder" }, auto: true })[0].description, /The person is asked/);
 });
 
 test("a look gives the picture as such and the page as text, and stands in the chat with a file of its own", async () => {
@@ -118,7 +119,7 @@ test("why there is no page is said to the AI and, as a word the page knows, to t
   assert.equal(pages.length, 2);
 });
 
-test("on its own level a page loads what is public, in a folder of the person's each address needs their yes", async () => {
+test("on its own level everything loads what is public, in a folder of the person's a project needs their yes and a website does not", async () => {
   const own = place();
   await own.call("look_at_page");
   assert.deepEqual([await own.pages[0].options.outside("fonts.example"), own.asked], ["", []]);
@@ -135,6 +136,10 @@ test("on its own level a page loads what is public, in a folder of the person's 
   for (let i = 0; i < 6; i += 1) await outside(`${i}.example`);
   assert.equal(folder.asked.length, 5, "nobody has to say no to every address a page names");
   assert.match(await outside("another.example"), /asked about enough/);
+  // What reaches a website has reached its owner, so what it loads carries nothing away that is still here.
+  assert.equal(await outside("cdn.example", { web: true }), "");
+  assert.match(await outside("192.168.1.1", { web: true }), /no public address/);
+  assert.match(await outside("led.example", { web: true, page: true }), /asked about enough/);
 });
 
 test("a call that is taken back ends at once, and the page ends with the answer or after a while", async () => {
