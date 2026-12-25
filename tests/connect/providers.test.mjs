@@ -144,6 +144,53 @@ test("Claude breaks off a long command for a note, and the same answer goes on w
   assert.equal((await waiting).k, "failed");
 });
 
+test("a command that is stopped is stopped, and says nothing that Claude Code tells the model of it", posix, async (t) => {
+  const session = claude(t, program(t, "claude"));
+  const emit = collect();
+  const answer = session.ask("long command", emit);
+  await until(() => emit.events.some((event) => event.k === "tool"));
+  session.stop();
+  assert.equal((await answer).code, "cancelled");
+  const last = emit.events.filter((event) => event.k === "tool").at(-1);
+  assert.deepEqual([last.state, last.output, last.exit_code], ["cancelled", undefined, undefined]);
+});
+
+/** The step a command becomes, from its result as Claude Code 2.1.355 sends it. */
+function ran(content, value, error = false) {
+  const events = [];
+  const turn = new ClaudeTurn({ workspace: "/u/shop", emit: (event) => events.push(event), finish: () => {} });
+  turn.message({ type: "assistant", message: { id: "m", content: [{ type: "tool_use", id: "c", name: "Bash", input: { command: "x" } }] } });
+  turn.message({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "c", is_error: error, content }] }, tool_use_result: value });
+  const { state, exit_code: code, output } = events.at(-1);
+  return [state, code, output];
+}
+
+test("a command's output is what it printed, not what Claude Code tells the model of it", (t) => {
+  const printed = (stdout, more = {}) => ({ stdout, stderr: "", interrupted: false, isImage: false, noOutputExpected: false, ...more });
+  assert.deepEqual(ran("(Bash completed with no output)", printed("")), ["succeeded", 0, ""]);
+  assert.deepEqual(ran("here\nShell cwd was reset to /u/shop", printed("here", { stderr: "\nShell cwd was reset to /u/shop" })), ["succeeded", 0, "here"]);
+  assert.deepEqual(ran("Exit code 1\n\nShell cwd was reset to /u/shop", "Error: Exit code 1", true), ["succeeded", 1, ""]);
+  assert.deepEqual(ran("Exit code 3\nno such file", "Error: Exit code 3\nno such file", true), ["succeeded", 3, "no such file"]);
+  assert.deepEqual(ran("as an older one says it", undefined), ["succeeded", 0, "as an older one says it"]);
+
+  // Beyond 30,000 characters the model gets the beginning, and the whole lies in a file.
+  const home = tempDir(t);
+  const folder = path.join(home, "s-1", "tool-results");
+  fs.mkdirSync(folder, { recursive: true });
+  const whole = Array.from({ length: 40_000 }, (_, i) => i + 1).join("\n");
+  const file = path.join(folder, "b1.txt");
+  fs.writeFileSync(file, whole);
+  const long = (at) => ran(`<persisted-output>\nOutput too large (223.3KB). Full output saved to: ${at}\n\nPreview (first 2KB):\n1\n2\n...\n</persisted-output>`, printed(whole.slice(0, 30_000), { persistedOutputPath: at, persistedOutputSize: whole.length }));
+  assert.deepEqual(long(file), ["succeeded", 0, `…${whole.slice(-4000)}`]);
+
+  // Nothing but that file is read, and without it there is still what came along.
+  const other = path.join(home, "other.txt");
+  fs.writeFileSync(other, "private");
+  const link = path.join(folder, "b2.txt");
+  if (process.platform !== "win32") fs.symlinkSync(other, link);
+  for (const at of [other, link, path.join(folder, "gone.txt")]) assert.deepEqual(long(at), ["succeeded", 0, `…${whole.slice(26_000, 30_000)}`]);
+});
+
 test("ChatGPT breaks off a step for the notes it has not read, and the same answer goes on", posix, async (t) => {
   const fake = program(t, "codex");
   const session = chatgpt(t, fake);

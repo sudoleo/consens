@@ -87,6 +87,14 @@ else {
       if (build.moved && !build.running && !build.told) woken();
     }, build.slow ? 150 : 0);
   };
+  /** The running command is stopped, for a message or for good. */
+  const brokenOff = () => {
+    if (build) build.running = false;
+    clearTimeout(build?.timer);
+    long = false;
+    say({ type: "user", uuid: "u-1", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "c-1", is_error: true, content: "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran." }] }, tool_use_result: "User rejected tool use" });
+    say({ type: "result", subtype: "error_during_execution", is_error: true, terminal_reason: "aborted_tools", errors: ["x"], session_id: "s-1" });
+  };
   const waiting = new Map();
   let counting = null;
   let hooks = {};
@@ -142,15 +150,14 @@ else {
       const waits = queued.some(({ uuid }) => uuid === message.request.message_uuid);
       say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { still_queued: queued.map(({ uuid }) => uuid), send_now: waits ? "stopped" : "nothing" } } });
       if (!waits) continue;
-      long = false;
-      say({ type: "user", uuid: "u-1", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "c-1", is_error: true, content: "The user doesn't want to proceed with this tool use." }] } });
-      say({ type: "result", subtype: "error_during_execution", is_error: true, terminal_reason: "aborted_tools", errors: ["x"], session_id: "s-1" });
+      brokenOff();
       say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: "none" });
       for (const one of queued.splice(0)) say({ type: "user", uuid: one.uuid, message: one.message, isReplay: true });
       text("instead");
       done();
     } else if (message.type === "control_request" && !fake.deaf) {
-      if (hanging || counting || build?.running) done({ subtype: "error_during_execution", is_error: true });
+      if (long && !build?.moved) brokenOff();
+      else if (hanging || counting || build?.running) done({ subtype: "error_during_execution", is_error: true });
       clearInterval(counting);
       counting = null;
     } else if (message.type === "user" && long) queued.push(message);
