@@ -726,7 +726,7 @@ export class Api {
     if (ends) {
       // Its own Stop may not have come through, or only after this.
       if (ours && body.stopped === true) this.reviews.halted(id, request);
-      const heeded = !given || !ours || !turn.agent_review.audit.feedback || this.heeded(asked, id);
+      const heeded = !given || !ours || !(turn.agent_review.audit.feedback || turn.agent_review.for_agent) || this.heeded(asked, id);
       const ended = ours && this.reviews.finish(turn, given, code, heeded);
       return ended ? reviewed(ended) : refuse(409, "answer_unavailable", "This check does not belong to the answer.");
     }
@@ -735,7 +735,7 @@ export class Api {
     if (closed) return closed;
     const under = (ours && this.reviews.sent(turn, request)) || this.checks.atConsens(turn, typeof automatic === "boolean" ? automatic : turn.agent_settings.check === "consens");
     if (under.stopped || this.runs.gate.refused(under)) return refuse(409, this.runs.shut ? "device_offline" : "cancelled");
-    const begun = ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true && this.heeded(asked, id), ...under });
+    const begun = ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true && this.heeded(asked, id), tell: body.tell_agent === true && this.heeded(asked, id), ...under });
     return reviewed(begun, { request: reviewMaterial(turn, this.reviews.before(turn)) });
   }
 
@@ -759,7 +759,7 @@ export class Api {
     if (refusal) return refuse(409, refusal);
     const live = this.reviews.start(turn, {
       // Whoever is signed in now is who the person asks, also where somebody else wrote the answer.
-      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true && this.heeded(asked, id), own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
+      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true && this.heeded(asked, id), tell: body.tell_agent === true && this.heeded(asked, id), own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }

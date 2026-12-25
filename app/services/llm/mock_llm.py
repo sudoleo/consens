@@ -220,12 +220,12 @@ def mock_review_text(given: dict) -> str:
     """Die Pruefung einer Abo-Antwort (connect_review): eine Marke auf den
     ersten Woertern der Antwort, keine bei einer Frage mit "no objection"."""
     if "no objection" in given["question"].lower():
-        return '{"marks": []}'
+        return '{"marks": [], "summary": "Mock: checked, no objection."}'
     line = next(line for line in given["answer"].splitlines() if line.strip())
     return json.dumps({"marks": [{
         "quote": " ".join(line.split()[:6]), "kind": "wrong", "note": "Mock: this is not right.",
         "source": "https://example.com/mock-review",
-    }]}, ensure_ascii=False)
+    }], "summary": "Mock: the beginning is not right."}, ensure_ascii=False)
 
 
 def mock_import_memories(text: str, *, coding: bool = False) -> list[dict]:

@@ -2193,6 +2193,6 @@
     // review object; the last built context of the comparison still opens.
     return (review && activityContexts.get(review) || []).find(c => c.key === key) || contextsByKey.get(key) || null;
   }
-  App.agentReview = { render, renderActivity, failureNote, wrapUpNote, failureReason, contextFor, shownText, unread,
+  App.agentReview = { render, renderActivity, failureNote, wrapUpNote, failureReason, contextFor, shownText, unread, noteCounts,
     correctionUnchecked, headNote, liveProgress, refiningProgress, unreviewedBySetting };
 })();

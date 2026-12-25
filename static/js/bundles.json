@@ -496,8 +496,12 @@
           "note": "The way in to the page Tasks in the sidebar and how much is open there. Reads App.connectTasks; watch.js puts the page in the chat's place (App.watch.openTasks)."
         },
         {
+          "file": "static/js/review-message.js",
+          "note": "App.reviewMessage: what a reviewer says about an answer, as its own message below it: its words, Copy, a quote and the way to the chat's AI. Uses App.agentReview.noteCounts, App.quote, App.copyText and App.connect at runtime; plan-review.js draws it, memory-edit.js and native-quote.js ask it who said a marked passage."
+        },
+        {
           "file": "static/js/plan-review.js",
-          "note": "App.planReview: the check of an answer of the user's own plan, by the other plan or by consens' models (docs/connect.md): its button, its progress and its words in the answer's row. Needs App.connect at load; connect.js reads a turn's review with it, agent-chat.js and thread-history.js attach it at runtime, agent-review.js draws what was found."
+          "note": "App.planReview: the check of an answer of the user's own plan, by the other plan or by consens' models (docs/connect.md): its button in the answer's row, its progress and its result in the message below (review-message.js). Needs App.connect at load; connect.js reads a turn's review with it, agent-chat.js and thread-history.js attach it at runtime, agent-review.js draws what was found."
         },
         {
           "file": "static/js/plan-checker.js",
@@ -600,7 +604,7 @@
       "name": "selection",
       "note": "The menu of a selected passage and the dialogs behind it. It listens to the page, so it also comes by itself.",
       "rest": true,
-      "wakes": [["pointerdown", "#consensusAnswerBody, #agentAnswerBody, .thread-history-answer, .response-section, .answer-reader-body, .thread-ask-text, .thread-history-question, #questionInput"]],
+      "wakes": [["pointerdown", "#consensusAnswerBody, #agentAnswerBody, .review-message-text, .thread-history-answer, .response-section, .answer-reader-body, .thread-ask-text, .thread-history-question, #questionInput"]],
       "provides": {"selectionMenu": {"waits": ["open"], "until": {"choose": null}}},
       "files": [
         "static/js/memory-edit.js"

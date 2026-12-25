@@ -60,7 +60,7 @@
 
   function sourceForNode(node) {
     const el = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
-    if (el?.closest("#consensusAnswerBody, #agentAnswerBody, .thread-history-answer")) return "consensus";
+    if (el?.closest("#consensusAnswerBody, #agentAnswerBody, .thread-history-answer, .review-message-text")) return "consensus";
     if (el?.closest(".response-box .collapsible-content, .answer-reader-body")) return "model_answer";
     if (el?.closest(".thread-ask-text, .thread-history-question")) return "question";
     return null;
@@ -79,15 +79,23 @@
     return selection?.kind === "consensus" || selection?.kind === "model_answer";
   }
 
+  // A reviewer's words name it (review-message.js).
+  function spoken(text, range) {
+    const at = range?.commonAncestorContainer;
+    return window.App.reviewMessage?.quoted(at?.nodeType === Node.ELEMENT_NODE ? at : at?.parentElement, text) || text;
+  }
+
   // The passage goes into the side chat's field (side-chat.js); what stands
   // in the chat's own field stays.
   function askOnTheSide() {
     if (!state.selection || !canAskAbout(state.selection)) return;
     if (state.binding ? !bindingIsCurrent(state.binding) : user()) return resetForAuthChange();
     hideMenu();
-    window.getSelection?.()?.removeAllRanges?.();
+    const selection = window.getSelection?.();
+    const words = spoken(state.selection.text, selection?.rangeCount ? selection.getRangeAt(0) : null);
+    selection?.removeAllRanges?.();
     if (state.selection.reader) window.App?.answerReader?.close({ focus: false });
-    window.App.sideChat?.open?.({ quote: state.selection.text });
+    window.App.sideChat?.open?.({ quote: words });
     window.App?.trackAppEvent?.("app_quote_asked", { source: state.selection.kind, side: true });
   }
 
@@ -99,10 +107,11 @@
     hideMenu();
     const selection = window.getSelection?.();
     const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+    const words = spoken(state.selection.text, range);
     window.getSelection?.()?.removeAllRanges?.();
     if (state.selection.reader) window.App?.answerReader?.close({ focus: false });
-    if (window.App.passages?.enabled()) window.App.quote.add(state.selection.text, range);
-    else window.App.quote.set(state.selection.text);
+    if (window.App.passages?.enabled()) window.App.quote.add(words, range);
+    else window.App.quote.set(words);
     if (!document.querySelector("dialog[open]")) window.App.quote.focusComposer();
     window.App?.trackAppEvent?.("app_quote_asked", { source: state.selection.kind });
   }

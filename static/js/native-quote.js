@@ -7,7 +7,7 @@
   App.later?.load("native-passages", { quiet: true });
   if (!window.PointerEvent) return;
 
-  const answers = "#agentAnswerBody, #consensusAnswerBody, .thread-history-answer-body";
+  const answers = "#agentAnswerBody, #consensusAnswerBody, .thread-history-answer-body, .review-message-text";
   const interactive = "a, button, input, [role=button], [contenteditable], [data-own-swipe], .cx-claim, pre, code, table, math";
   const slop = 10, threshold = 66;
   let drag = null;
@@ -110,7 +110,7 @@
         || swipe.owner !== target() || swipe.paragraph.innerText.trim() !== swipe.text) return;
     const range = document.createRange();
     range.selectNodeContents(swipe.paragraph);
-    App.quote.add(swipe.text, range);
+    App.quote.add(App.reviewMessage?.quoted(swipe.paragraph, swipe.text) || swipe.text, range);
     App.trackAppEvent?.("app_quote_asked", { source: "consensus" });
   }
 

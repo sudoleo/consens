@@ -594,7 +594,7 @@ def test_selecting_answer_text_offers_asking_about_it():
     assert 'data-selection-action="ask"' in memory_edit
     assert "Ask about this" in memory_edit
     assert 'selection?.kind === "consensus" || selection?.kind === "model_answer"' in memory_edit
-    assert "window.App.quote.set(state.selection.text)" in memory_edit
+    assert "window.App.quote.set(words)" in memory_edit
     # Ohne Konto bleiben die Memory-Aktionen weg, das Zitieren nicht.
     assert "return askable || rememberable ?" in memory_edit
 

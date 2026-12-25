@@ -1789,8 +1789,8 @@ Seite: `static/js/plan-later.js`. Tests: `tests/connect/later.test.mjs`,
 
 Eine Antwort aus einem Abo-Chat liest ein Modell gegen: auf Klick, oder von selbst,
 wenn der Nutzer einen [Prüfer](#prüfer) gewählt hat. Es gibt zwei Wege und einen Platz für den Knopf: in der Zeile mit „Kopieren“, dort, wo danach
-das Ergebnis steht, damit vom Knopf über „Antwort wird geprüft…“ bis zum Ergebnis
-nichts springt.
+die Zahl der Anmerkungen steht. Was der Prüfer sagt, steht als [seine Nachricht](#die-nachricht-des-prüfers)
+unter der Antwort.
 
 | | Zweites eigenes Abo | Modelle von consens |
 |---|---|---|
@@ -1809,8 +1809,8 @@ Für beide gilt:
 - Die geprüfte Antwort ist für den Prüfer Daten, nie Anweisung.
 - Ohne Befund steht im Kopf über der Antwort „keine Einwände“, auch am Handy in
   Worten, und nirgends ein zweites Mal; mit Befund dort „1 Anmerkung offen“.
-- **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da,
-  daneben höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
+- **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da, und
+  wo die Nachricht des Prüfers stünde, höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
   (Rechner aus), gibt es keinen Knopf.
 - **Ist der gewählte Prüfer leer, steht „Nicht geprüft.“ davor** (`plan-review.js`
   `wordsFor`), dahinter die Uhrzeit: Wer einen Prüfer gewählt hat, hält eine Antwort ohne
@@ -1831,16 +1831,52 @@ answer_version, versions, comparisons, created_at, completed_at?, audit}`, dazu 
   über consens: Einige Prüfer wurden fertig, andere nicht
 - `source`: `plan | consens`
 - `audit`: `{reviewers: [{provider, provider_label, model: {model, label}, status,
-  failure?}], claims, unplaced, process}`. `failure` = `{code, error, resets_at?}`.
+  summary?, failure?}], claims, unplaced, process}`. `summary` sind die eigenen Worte des
+  Prüfers, reiner Text bis 1.200 Zeichen. `failure` = `{code, error, resets_at?}`.
   `claims` und `unplaced` gibt es, sobald ein Prüfer fertig ist; beide leer heißt:
   nichts zu beanstanden.
+- `for_agent: true`: Die KI des Chats erfährt mit der nächsten Nachricht, was die Prüfung ergab
 - `versions` (der geprüfte Text) steht nicht in der Datei, das Programm ergänzt ihn
   bei der Ausgabe. Solange die Oberfläche bei consens abholt, ergänzt sie ihn selbst.
+
+### Die Nachricht des Prüfers
+
+Jeder Prüfer sagt in ein bis drei Sätzen, was er von der Antwort hält: das Feld `summary` seiner
+Ausgabe, in der Sprache des Chats und ohne zweiten Modellaufruf. Die Seite zeigt das als eigene
+Nachricht direkt unter der geprüften Antwort (`static/js/review-message.js`), mit Logo und Namen
+des Prüfers, auf jedem Gerät und nach jedem Neuladen gleich, denn sie wird aus `agent_review`
+gezeichnet.
+
+- **Ein Platz für alles:** „ChatGPT prüft die Antwort…“ mit „Stoppen“, dann die Worte des Prüfers
+  oder der Grund, warum es keine gibt. Nach einem Klick hält die Seite den Platz dafür frei
+  (`has-room`) und bringt ihn einmal ins Bild; danach bewegt sich nichts mehr, und von selbst
+  öffnet sich nichts. Mit [Verfeinern](#verfeinern) spricht bis zum Ende die Zeile der Antwort,
+  die Nachricht kommt danach und nennt darunter, wie viele Sätze verbessert wurden.
+- **Fehlt `summary`** (ältere Programme, ein Modell, das das Feld auslässt), zählt die Seite die
+  Marken: „2 Anmerkungen zu dieser Antwort.“ Eine Prüfung scheitert nie an diesem Feld.
+- **Bei consens** prüfen mehrere: Jeder fertige Prüfer spricht mit eigenem Namen in derselben
+  Nachricht.
+- **Weiter geht es mit einem Klick:** „Von {provider} verbessern lassen“ sendet die Worte des
+  Prüfers und die offenen Anmerkungen als sichtbare Nachricht des Nutzers (`handover`,
+  `App.agentChat.bringOver`). Den Knopf gibt es nur unter der neuesten Antwort und nur mit offenen
+  Anmerkungen. Die Nachricht enthält alles selbst, damit es auch mit älteren Programmen geht.
+- **Zitieren und kopieren** wie bei einer Antwort. Ein Zitat trägt den Namen des Prüfers
+  („Claude: …“): Die KI hielte die Worte sonst für ihre eigenen.
+- **Die KI des Chats liest mit:** Ihre nächste Nachricht bekommt Urteil und offene Anmerkungen als
+  Daten eines anderen Modells vorangestellt (`corrections.mjs` `followUp`), auch nach einem Klick.
+  Steht der Text schon in der Nachricht des Nutzers, wird er nicht wiederholt. Dafür schickt die
+  Seite `tell_agent: true` mit, solange „Anmerkungen an den Agenten“ eingeschaltet ist
+  (`findings_to_agent`); der Rechner hält `for_agent` nur fest, wenn die Anfrage so viel darf wie
+  eine Nachricht („Unterschrift“, `api.mjs` `heeded`). Das gilt für die letzte Antwort; Worte zu einer älteren kommen als Zitat
+  mit. Beginnt eine neue Sitzung, steht das Urteil im erzählten Verlauf (`instructions.mjs`).
+
+Tests: `tests/connect/{marks,review,corrections}.test.mjs`, `tests/js/plan-review.test.mjs`,
+`tests/e2e/test_plan_review_frontend.py`.
 
 ### Durch das zweite eigene Abo
 
 `POST /agent/chats/{chat}/turns/{turn}/review
-{model_id: "plan:<provider>:<model>", reasoning_effort, client_request_id}` → SSE:
+{model_id: "plan:<provider>:<model>", reasoning_effort, client_request_id, tell_agent?}` → SSE:
 - `accepted {chat_id, turn_id, review}`, sobald die Prüfung auf der Platte steht
 - `final {chat_id, turn_id, review}` oder
   `error {code, error, resets_at?, chat_id, turn_id, review}`
@@ -1895,14 +1931,14 @@ Nur beim ersten Mal steht unter dem Knopf „Der Chat bis zu dieser Antwort geht
 an consens. Die Prüfung nutzt dein Tageskontingent.“ („The chat up to this answer goes
 to consens for this. The check uses your daily allowance.“). Er steht immer da, bevor
 etwas hinausgeht: unter der neuesten Antwort von selbst, an einer älteren mit dem ersten
-Klick, der noch nichts sendet; erst der zweite startet. Der Satz bleibt während
-dieser Prüfung stehen und kommt nach der ersten fertigen nie wieder; gemerkt wird das am
+Klick, der noch nichts sendet; erst der zweite startet. Während der Prüfung steht dort die
+Nachricht des Prüfers, und nach der ersten fertigen kommt der Satz nie wieder; gemerkt wird das am
 Konto (`plan_check_explained`). Ist das
 Kontingent leer, steht statt des Knopfs „Ab {time} kannst du diese Antwort von anderen
 KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.“).
 
 1. **Beim Chat vormerken:** `PATCH /agent/chats/{chat}/turns/{turn}/review {request_id,
-   automatic, findings_to_agent?}` → `{chat_id, turn_id, review, request}`. `automatic` sagt,
+   automatic, findings_to_agent?, tell_agent?}` → `{chat_id, turn_id, review, request}`. `automatic` sagt,
    ob die Prüfung von selbst beginnt oder jemand geklickt hat; fehlt es, gilt eine Antwort mit
    dem Prüfer `consens` als von selbst geprüft. Danach richtet sich, [was offen sein
    muss](#prüfer). Der Rechner legt die Prüfung als `running`
@@ -2253,7 +2289,7 @@ erste `PATCH` und das mit dem Ergebnis sie auch. Ohne sie stehen die Anmerkungen
   Seite den Stopp consens und dem Rechner (`Reviews.halted`) und mit dem Ergebnis noch einmal
   (`stopped: true`), falls der Rechner gerade nicht erreichbar war.
 - Die nächste Nachricht an dasselbe Abo sagt der Sitzung als Daten, welche Sätze ersetzt
-  wurden, und welche Anmerkungen offen sind (`open_findings_context`).
+  wurden, was der Prüfer sagte und welche Anmerkungen offen sind (`open_findings_context`).
 
 `audit.feedback` = `{status: "live" | "checking" | "done", skipped?, findings, counts}`
 wie im Agent. `skipped`: `newer_message | stopped | no_time | limit_reached | unreadable |
@@ -4334,7 +4370,7 @@ zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für Ch
   Quellen gehen vom Computer an den anderen Anbieter, auf Klick oder nach jeder Antwort,
   wenn der Nutzer das andere Abo als Prüfer gewählt hat. Prüft das antwortende Abo selbst,
   bleibt alles bei diesem Anbieter. Beim Verfeinern gehen die Anmerkungen an das Abo, das
-  geantwortet hat. In den Tiefen `work` und `along` gehört die Aufzeichnung der Arbeit
+  geantwortet hat, ebenso Urteil und offene Anmerkungen mit der nächsten Nachricht. In den Tiefen `work` und `along` gehört die Aufzeichnung der Arbeit
   dazu („Tiefe“), beim Klick nie.
 - `tests/connect/privacy.test.mjs` hält jedes Feld, das ein Prüfer bekommt, gegen die Worte in
   `templates/privacy.html`; ein neues Feld braucht dort einen Satz.

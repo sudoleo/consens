@@ -2630,3 +2630,10 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
       KI, wie man es erlaubt. Mit einem älteren Programm fehlt der Eintrag.
 - [ ] Chat löschen: Das Bild ist mit weg. Geteilte Seite und Export sagen, dass dort ein
       Bild war.
+
+### Nachricht des Prüfers im Abo-Chat
+- [ ] Unter einer Antwort „Von ChatGPT prüfen lassen“ (oder Claude): Der Platz der Nachricht kommt
+      ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.
+- [ ] „Von … verbessern lassen“ schickt Worte und offene Anmerkungen sichtbar in den Chat; die KI
+      geht darauf ein. Eine eigene Frage danach („Was meint der Prüfer?“) kennt das Urteil auch.
+- [ ] Prüfen, stoppen, neu laden, auf dem zweiten Gerät öffnen: überall derselbe Stand.
