@@ -227,26 +227,28 @@ def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):
     page.locator("#questionInput").fill("")
 
 
-def test_a_second_tab_goes_along_with_the_answer_of_the_first(page, world):
-    for own in (False, True):
-        page.locator("#newRunButton").click()
-        pick(page, own)
-        ask(page, "Two tabs")
-        settled(page)
-        both = shown_id(page)
-        other = page.context.new_page()
-        other.goto(f"{world[0]}/app", wait_until="domcontentloaded")
-        other.wait_for_function(READY, timeout=30000)
-        saved(other, both)
-        ask(page, "slow one")
-        expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
-        expect(other.locator("#threadAsk")).to_contain_text("slow one")
-        expect(other.locator("#agentAnswerBody")).to_contain_text(SLOW)
-        # What is sent there belongs to this answer, or follows it: it is not refused.
-        ask(other, "And this?")
-        expect(other.locator("#questionInput")).to_have_value("")
-        settled(page)
-        settled(other)
-        expect(other.locator("#appMain")).to_contain_text("And this?")
-        expect(other.locator("#appMain")).not_to_contain_text("läuft schon eine Antwort")
-        other.close()
+# Each in a window of its own: over the test server's HTTP/1.1 a browser opens six
+# connections at once, and two tabs with their open lines take nearly all of them.
+@pytest.mark.parametrize("own", (False, True))
+def test_a_second_tab_goes_along_with_the_answer_of_the_first(page, world, own):
+    page.locator("#newRunButton").click()
+    pick(page, own)
+    ask(page, "Two tabs")
+    settled(page)
+    both = shown_id(page)
+    other = page.context.new_page()
+    other.goto(f"{world[0]}/app", wait_until="domcontentloaded")
+    other.wait_for_function(READY, timeout=30000)
+    saved(other, both)
+    ask(page, "slow one")
+    expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    expect(other.locator("#threadAsk")).to_contain_text("slow one")
+    expect(other.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    # What is sent there belongs to this answer, or follows it: it is not refused.
+    ask(other, "And this?")
+    expect(other.locator("#questionInput")).to_have_value("")
+    settled(page)
+    settled(other)
+    expect(other.locator("#appMain")).to_contain_text("And this?")
+    expect(other.locator("#appMain")).not_to_contain_text("läuft schon eine Antwort")
+    other.close()
