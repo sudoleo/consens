@@ -73,7 +73,7 @@
   const weekdayToday = (now = new Date()) => WEEKDAYS[(now.getDay() + 6) % 7];
 
   // Why a one-time task has no result, by its `ended` (agent_watches.py).
-  const UNRUN = { failed: "It started but did not finish.", google_data: "Its chat now holds Google information, so it no longer runs on a schedule." };
+  const UNRUN = { failed: "It started but did not finish.", allowance: "It did not finish: the day’s allowance was used up.", google_data: "Its chat now holds Google information, so it no longer runs on a schedule." };
   const unrunLine = ended => App.t(UNRUN[ended] || "It could not start at its time.");
 
   App.watchFields = { scheduleLabel, unrunLine, intervalLabel, weekdayToday };

@@ -47,7 +47,7 @@ def ran(store, watch, *, now=AT, **turn):
     turn_id = next(iter(turns))
     turns[turn_id].update({"status": "completed", **turn})
     return agent_watches.turn_ended(UID, watch["chat_id"], turn_id, {"watch_id": watch["id"], "request_id": run["request_id"],
-                                                                     "once": True}, db=store.db, now=now)
+                                                                     "scheduled_at": run["scheduled_at"].isoformat(), "once": True}, db=store.db, now=now)
 
 
 # --- its time --------------------------------------------------------------------
@@ -160,6 +160,32 @@ def test_a_failed_run_says_so_with_the_task_itself(store, told):
     payload = outbox_items(store)[0]["payload"]
     assert (payload["outcome"], payload["reason"], payload["task"]) == ("failed", "failed", ONCE["task"])
     assert told[-1][2] == push.FAILED
+
+
+def test_an_empty_allowance_is_named_as_the_reason(store, told):
+    watch, _chat = planned(store)
+    assert ran(store, watch, status="failed", agent_failure={"code": sorted(agent_watches._ALLOWANCE_EMPTY)[0]}) == "failed"
+    data = record(store, watch["id"])
+    assert (data["status"], data["ended"]) == ("done", "allowance")
+    assert {item["payload"]["reason"] for item in outbox_items(store)} == {"allowance"}
+    assert "allowance was used up" in text_of(message(outcome="failed", reason="allowance", summary=""))
+
+
+def test_a_busy_provider_puts_it_off_and_it_tells_once_when_the_two_hours_are_over(store, told):
+    """The run began, so it is no start that was refused; still nothing was
+    done and the reminder can come."""
+    watch, _chat = planned(store)
+    busy = {"status": "failed", "consensus": "", "agent_failure": {"code": "provider_unavailable"}}
+    now, tries = AT, 1
+    while ran(store, watch, now=now, **busy) == "again":
+        data = record(store, watch["id"])
+        assert (data["status"], data["running"], data["next_run_at"]) == ("active", None, now + agent_watches.BUSY_RETRY)
+        assert not outbox_items(store) and not told
+        now, tries = data["next_run_at"], tries + 1
+        assert tries < 20
+    data = record(store, watch["id"])
+    assert (data["status"], data["ended"], tries) == ("done", "failed", 13)
+    assert len(outbox_items(store)) == 2 and len(told) == 1
 
 
 def test_ended_by_the_user_while_it_ran_it_sends_nothing(store, told):

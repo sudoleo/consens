@@ -4094,7 +4094,8 @@ lesbar, bleibt der kurze Stand.
 - **Knopf:** `agent_failure.resumable` steht am Turn, sobald er Werkzeuge
   aufrief und ein neuer Versuch Sinn hat (`NOT_RESUMABLE`: Stop des Nutzers, zu
   langes Gespräch, fehlende Datei, Google). Die Seite bietet dann „Continue“
-  statt „Retry“ und schickt „Continue.“ mit `resume_turn_id`. Ging der Chat
+  statt „Retry“ und schickt „Continue.“ mit `resume_turn_id`, auf Wunsch mit
+  einem anderen Modell („Continue with <Modell>“). Ging der Chat
   inzwischen weiter (zweiter Klick, zweiter Tab, anderes Gerät), antwortet
   `POST /agent` mit 409 `not_resumable`, ohne einen Turn anzulegen. Von selbst
   läuft nichts weiter.
@@ -5658,7 +5659,9 @@ schon im ersten Schritt bis zu 60 s. Kommt er trotzdem ohne Text und ohne Arbeit
 zu nichts, ist das kein gescheiterter Lauf: Er kommt alle zehn Minuten wieder,
 bis zwei Stunden nach seiner Zeit (`_again`, `LATE_AFTER`), und nimmt im Chat
 den Platz des vorigen Versuchs ein (`retry_turn` → `replaces`). Nur diese beiden
-Gründe (`_PASSING`) zählen dafür, denn sie haben nichts gekostet.
+Gründe (`_PASSING`) zählen dafür, denn sie haben nichts gekostet. Das gilt auch für
+eine einmalige Aufgabe: Erst wenn kein weiterer Versuch mehr passt, endet sie und
+meldet sich.
 
 ### Watch-Seite, Pille, Nachrichten (seit dem Abend von 2026-11-03)
 
@@ -5993,16 +5996,17 @@ Verbindung, gespeicherter Fehl-Turn) steht „Continue“, wenn schon Arbeit
 getan war („Weiter nach einem Abbruch“), sonst „Retry“: Es schickt dieselbe Frage
 mit denselben Dateien als neuen Turn in denselben Chat und denselben Bookmark,
 mit neuer Request-Identität und dem *jetzt* gewählten Modell. Liegt es am
-Anbieter, steht daneben „Send with <Modell>“: das Startmodell oder, wenn das
-selbst ausgefallen ist, Gemini 3.5 Flash-Lite (`fallback_model_id`), sonst
-„Choose another model“. Der Klick wählt das Modell wie der Picker und schickt
+Anbieter, steht daneben „Send with <Modell>“, nach getaner Arbeit „Continue with
+<Modell>“ (macht mit diesem Modell weiter, die Arbeit bleibt): das Startmodell
+oder, wenn das selbst ausgefallen ist, Gemini 3.5 Flash-Lite
+(`fallback_model_id`), sonst „Choose another model“. Der Klick wählt das Modell wie der Picker und schickt
 die Nachricht neu; still gewechselt wird nie. Wo dieselbe Nachricht beim selben
 Modell wieder scheitern muss (`provider_rejected`, `model_declined`), fehlt
 „Retry“. Ein ausgelasteter oder nicht erreichbarer Anbieter lehnt eine Nachricht
 nie vor dem Start ab: Sie steht im Chat, mit genau diesen Knöpfen.
 
-Hat der gescheiterte Turn nichts, was bleiben müsste (kein Text, keine Arbeit,
-kein Bild), tritt der neue an seine Stelle (`replaces`, `chat_store.
+Hat der gescheiterte oder gestoppte Turn nichts, was bleiben müsste (kein Text,
+keine Arbeit, kein Bild, keine hineingeschriebene Nachricht), tritt der neue an seine Stelle (`replaces`, `chat_store.
 create_turn`): Im Chat und im Verlauf des Modells steht die Frage einmal, auch
 wenn der Nutzer sie selbst noch einmal abschickt. Budget-Absagen behalten ihre eigenen Aktionen; ein vor dem Start
 abgelehnter Text kommt wie bisher ins Eingabefeld zurück (kein Retry).
@@ -7528,8 +7532,8 @@ nahm nur 0–3 an. Seitdem:
   60 s nicht. Der Verlauf zeigt dafür eine Zeile. Helfer warten genauso. Der
   erste Schritt einer Nachricht scheitert sofort: Es ist nichts verloren, und
   der Nutzer nimmt vielleicht lieber ein anderes Modell. Wer danach „Retry“
-  wählt, hat sich für das Modell entschieden; dieser Lauf wartet dann auch im
-  ersten Schritt, ebenso ein Watch-Lauf (`waits_from_start`).
+  oder „Continue“ wählt, hat sich für das Modell entschieden; dieser Lauf wartet
+  dann auch im ersten Schritt, ebenso ein Watch-Lauf (`waits_from_start`).
 - *Der Abschluss des Laufs wird wiederholt* (seit 2026-11-10,
   `_finish_run`, `RUN_END_ATTEMPTS`): `finish_run` hatte einen Versuch. Fiel
   er in einen kurzen Firestore-Ausfall, blieb der Turn bis zum Ablauf des

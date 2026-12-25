@@ -47,7 +47,7 @@ def stopped(browser, world, view, question):
     }""")
     ask(page, question)
     card = page.locator("#agentPlanCard")
-    expect(card).to_contain_text("Nutzungslimit erreicht")
+    expect(card).to_contain_text("Limit erreicht")
     return page, card
 
 

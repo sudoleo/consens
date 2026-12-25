@@ -6783,14 +6783,16 @@ ausgefallenes Modell:** `fallback_model_id` in `/agent/models` ist
 `agent_client.CHAT_FALLBACK_MODEL` (Gemini 3.5 Flash-Lite), solange es gelistet,
 verfügbar, nicht Premium und nicht selbst `default_model_id` ist, sonst `null`.
 Scheitert das Chatmodell eines Laufs (ausgelastet, nicht erreichbar, Fehler
-oder Absage des Anbieters), bietet der Fehlerhinweis „Send with <Modell>“ an
+oder Absage des Anbieters), bietet der Fehlerhinweis „Send with <Modell>“ an,
+nach getaner Arbeit „Continue with <Modell>“
 (`agent-chat.js` `failureNotice`/`replacementModel`): erst
 `default_model_id`, sonst `fallback_model_id`, nie das gescheiterte und nur ein
 wählbares. Der Klick ist eine Wahl wie im Picker (Chip und Kontoeinstellung
 `agent_model` zeigen sie) und schickt die Nachricht wie „Retry“ noch einmal;
 ohne Klick wechselt nichts. Gibt es kein solches Modell, steht dort „Choose
 another model“. **Noch einmal gefragt, eine Frage:** Der neue Turn nennt den
-gescheiterten als `replaces`. Hat der weder Text noch Arbeitsbericht noch Bilder
+gescheiterten als `replaces`. Hat der weder Text noch Arbeitsbericht, Bilder oder
+eine hineingeschriebene Nachricht
 (`chat_store.replaceable`) und ist er der letzte des Chats, vermerkt
 `create_turn` `replaced_by` an ihm; Verlauf, Modellkontext und Seitenchats
 lassen ihn aus, das Dokument bleibt für Abrechnung und Löschung. API-Aufrufe ohne Modell,
@@ -7322,8 +7324,8 @@ nur nach Vergleichen; seitdem wartet ein Turn mit geclaimtem Schritt bis
 (`_free_rate_limit`: HTTP-Ablehnung, `provider_rejection`, kein Text;
 `_step(retry_rate_limit=True)` settled ihn als erledigten Nullschritt) oder eine
 kurze Prozess-Sperre (`AgentProviderCooldown`, dann ohne Claim auf demselben
-Index) genau einmal nach Retry-After bzw. `RATE_LIMIT_RETRY_SECONDS` (3 s)
-wiederholt, nur bis `RATE_LIMIT_RETRY_MAX_SECONDS` (10 s) und mit mindestens
+Index) nach Retry-After oder in wachsenden Abständen (`_rate_limit_delay`)
+wiederholt, zusammen höchstens `RATE_LIMIT_WAIT_MAX_SECONDS` und mit mindestens
 60 s bis zum harten Stopp; `_pause` bleibt abbrechbar, der Retry umgeht die
 selbst gesetzte Sperre (`check_cooldown=False`). `_admit_chat_step` kürzt für
 Vergleichsantworten und Prüferrunden (`SEARCHING_KINDS`) bei Konkurrenz die
@@ -15368,7 +15370,7 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   dem Vorschlag), `bookmark_id`, `own_chat` (die Watches-Seite legte den
   Chat für sie an; fehlt bei älteren), `task`, `goal`, `interval`, `run_time`,
   `run_weekday`, `run_day`, `run_date` (nur `interval: "once"`), `timezone`, `status` (`active|paused|done`, `ended`:
-  `user|goal|chat_gone`, einmalig auch `ran|failed|missed|not_started`), `next_run_at` (nur aktiv, sonst `null`: die
+  `user|goal|chat_gone`, einmalig auch `ran|failed|allowance|missed|not_started`), `next_run_at` (nur aktiv, sonst `null`: die
   Fälligkeitsabfrage ist ein Bereich auf diesem einen Feld, kein
   zusammengesetzter Index), `running` (`request_id`, `started_at`,
   `scheduled_at`; nach 2 h verfallen), `runs`, `last_run` (`at`, `turn_id`,

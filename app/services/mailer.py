@@ -705,6 +705,7 @@ def _review_sentence(review: dict) -> str:
 # Why a one-time task has nothing to show, by its ``ended`` (agent_watches.py).
 ONCE_UNRUN = {
     "failed": "It started but did not finish, so there is no result.",
+    "allowance": "The day’s allowance was used up, so there is no result.",
     "google_data": "Its chat now holds Google information, so it no longer runs on a schedule.",
     "missed": "It could not start at its time, so there is no result.",
 }

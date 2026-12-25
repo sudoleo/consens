@@ -1576,6 +1576,7 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
         said, summary = outcome, _line(details.get("summary"), FINDING_MAX_CHARS)
         if once and outcome == "quiet":
             said, summary = "finding", _excerpt(turn.get("consensus")) or _line(data.get("task"), FINDING_MAX_CHARS)
+        unrun = (details.get("reason") or "failed") if said == "failed" else ""
         tells = once or outcome in {"finding", "needs_you", "done"}
         ends = details.get("done") is not None and data.get("status") in {STATUS_ACTIVE, STATUS_PAUSED}
         # Paused or ended by the user while this run went on: its finding
@@ -1586,7 +1587,7 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
         if ends:
             _end(tx, db, watch_id, data, reason="goal", now=now)
         elif once and data.get("status") == STATUS_ACTIVE:
-            _end(tx, db, watch_id, data, reason="failed" if said == "failed" else "ran", now=now)
+            _end(tx, db, watch_id, data, reason=unrun or "ran", now=now)
         patch = _pause(tx, db, watch_id, data, now=now) if pauses else {}
         patch.update({"last_run": {"at": now, "turn_id": turn_id, "outcome": said, "summary": summary,
                                    "evidence_url": evidence_url,
@@ -1601,7 +1602,7 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
         if not tells or withdrawn:
             return data, ""
         payload = {
-            "outcome": said, "reason": "failed" if said == "failed" else "", "once": once,
+            "outcome": said, "reason": unrun, "once": once,
             "task": data.get("task") or "", "goal": data.get("goal") or "",
             "summary": summary, "evidence_url": evidence_url,
             "evidence_title": _line(details.get("evidence_title"), 240), "halted": bool(details.get("halted")),
