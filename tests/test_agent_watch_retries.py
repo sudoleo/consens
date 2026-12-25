@@ -81,12 +81,19 @@ def scheduled(watch_api, monkeypatch, woken):
                 return False
             # A second apart, as each attempt is named after its time.
             self.move(datetime.now(timezone.utc) - timedelta(seconds=60 - len(store.db.turns(UID, chat_id))))
-            return client.post("/test-due", headers=AUTH).status_code == 200
+            return self.over(client.post("/test-due", headers=AUTH)).status_code == 200
 
         def retry(self, turn, question=None, request="retry"):
-            return client.post("/agent", headers=AUTH, json={
+            return self.over(client.post("/agent", headers=AUTH, json={
                 "chat_id": chat_id, "question": question or turn["question"], "client_request_id": request,
-                "bookmark_id": BOOKMARK, "replaces": turn["id"]})
+                "bookmark_id": BOOKMARK, "replaces": turn["id"]}))
+
+        def over(self, response):
+            """The response ends with the answer; the run notes its end on the
+            Watch (turn_ended) only after that, on its own thread."""
+            for run in list(agent.agent_background._runs.values()):
+                assert run.finished.wait(10)
+            return response
 
         def turns(self):
             return store.list_turn_details(UID, chat_id)["turns"]
