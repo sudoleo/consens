@@ -3029,6 +3029,11 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   Ankreuzen, über beide Abos hinweg; der Knopf am Feld zeigt dann „2 Modelle“. Es gilt für
   eine Nachricht. Die Antworten stehen als Spalten, auf schmalem Raum hinter Reitern, je mit
   „Damit weiter“. Der Klick wirkt sofort und nimmt sich zurück, wenn der Rechner ablehnt.
+  Hat das Abo höchstens ein Viertel seines knappsten Limits übrig, sagt es ein Satz
+  unter dem Schalter: Was eine Antwort kostet, weiß vorher niemand, deshalb keine Zahl.
+- **Fast leer** heißt höchstens 10 % im Topf der nächsten Nachricht: Eine Meldung nennt
+  Rest und Uhrzeit, einmal je Fenster, beim Tageskontingent von consens genauso
+  (`static/js/low-limit.js`). Danach sagt es der Ring.
 - `model_id` = `plan:<provider>:<model>`. **Ein Chat bleibt, wo er begonnen hat:**
   Abo-Chats auf dem Rechner, alle anderen bei consens. Wer in einem Chat zur
   anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher. Was im Feld

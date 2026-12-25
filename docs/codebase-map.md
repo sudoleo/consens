@@ -2544,6 +2544,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Worte, ohne DOM. `plans()` liefert die Quellen (ChatGPT, Claude; je Konto einmal) und
   die Zeilen zum Verbinden, `ring()` den Stand des Abos für den Ring, `pace()` rechnet,
   ob ein Fenster vor dem Auffüllen leer wird. Regeln in [`docs/connect.md`](connect.md).
+- **`low-limit.js`** (`App.lowLimit.tell`, spätere Gruppe `low-limit`): eine Zeile
+  (`App.toast`, Knopf „Limits“), wenn der Topf der nächsten Nachricht auf höchstens 10 %
+  fällt (`limits.scarce`), beim Tageskontingent und bei jedem Fenster eines Abos gleich.
+  `sidebar-quota.js` ruft sie mit dem Stand des Rings. Einmal je Fenster, gemerkt bis zu
+  dessen Auffüllen (`localStorage` `consensio:low-limits`); nie bei veraltetem Stand,
+  verstecktem Tab oder solange eine andere Meldung steht. Leer sagt die Karte.
 - **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) und Fenster „Limits“
   (`#sidebarQuota`, `role=dialog`, neben der Seitenleiste im Dokument, weil sie es
   abschneiden würde und am Handy geschlossen `inert` ist). Ein Modell füllt beide Orte:

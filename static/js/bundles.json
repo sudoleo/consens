@@ -860,6 +860,19 @@
       ]
     },
     {
+      "name": "low-limit",
+      "note": "The one line that says that the allowance or a plan is nearly used up. sidebar-quota.js asks for it with the ring's numbers.",
+      "provides": {
+        "lowLimit": { "until": { "tell": null } }
+      },
+      "files": [
+        {
+          "file": "static/js/low-limit.js",
+          "note": "App.lowLimit: once per window, as a toast. Uses App.toast, App.usageLimit and App.t at runtime."
+        }
+      ]
+    },
+    {
       "name": "project-view",
       "note": "A running project of the user's computer as it looks, beside its chat. connect-projects.js and connect-panel.js have the buttons that open it.",
       "provides": {

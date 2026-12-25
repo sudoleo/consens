@@ -1,5 +1,5 @@
 {
-  "sources": "ec66e750dff9",
+  "sources": "208d01c969e7",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -206,6 +206,7 @@
     "static/js/letter-clouds.js",
     "static/js/limits.js",
     "static/js/line-notes.js",
+    "static/js/low-limit.js",
     "static/js/markdown-stream.js",
     "static/js/math-render.js",
     "static/js/memory-connections.js",
@@ -741,7 +742,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.dcbb3dc4a23c.js",
+      "src": "/static/dist/app.463e2f63253a.js",
       "module": false,
       "defer": true
     }
@@ -787,6 +788,10 @@
       "src": "/static/dist/later-plan-later.a82119f5407d.js"
     },
     {
+      "name": "low-limit",
+      "src": "/static/dist/later-low-limit.b16afb88d63f.js"
+    },
+    {
       "name": "project-view",
       "src": "/static/dist/later-project-view.aed50323a149.js",
       "style": "/static/dist/later-project-view.c65c01ef7323.css"
@@ -825,7 +830,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.3934c928249e.css",
+    "app": "/static/dist/app.d3c7cc385122.css",
     "home": "/static/dist/home.530da7b5bb9e.css",
     "landing": "/static/dist/landing.a0f17d149f59.css",
     "public": "/static/dist/public.81671985da38.css"
@@ -833,7 +838,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "a0f6eaa856da",
+      "hash": "d98a7d4a8562",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -949,10 +954,10 @@
     }
   },
   "previous_assets": [
+    "app.3934c928249e.css",
     "app.508b52b3570c.css",
-    "app.6741e2c73430.css",
+    "app.dcbb3dc4a23c.js",
     "app.423737bdd888.js",
-    "app.bd91aa8c18ac.js",
     "auth.cf048080de90.js",
     "auth.b058da3b3ae3.js",
     "demo.e49145651503.js",

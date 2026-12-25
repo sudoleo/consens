@@ -684,6 +684,7 @@
   "The tasks of {computer} appear once the consens program there has updated itself.": "Die Aufgaben von {computer} erscheinen, sobald sich das Programm von consens dort aktualisiert hat.",
   "Allow this browser on {computer} to see what Claude and ChatGPT do there on a schedule.": "Erlaube diesen Browser auf {computer}, dann siehst du hier auch die geplanten Aufgaben aus Claude und ChatGPT.",
   "Not all tasks of {computer} could be read.": "Nicht alle Aufgaben von {computer} ließen sich lesen.",
+  "Each model uses some of it.": "Jedes Modell verbraucht davon.",
   "Tasks on chatgpt.com": "Aufgaben auf chatgpt.com",
   "Tasks you made on chatgpt.com can only be seen there, under Scheduled.": "Aufgaben, die du auf chatgpt.com angelegt hast, siehst du nur dort unter „Geplant“.",
   "watch schedule|{days} at {time}": "{days} um {time}",
