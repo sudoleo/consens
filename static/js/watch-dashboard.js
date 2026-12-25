@@ -1302,6 +1302,7 @@
     if (!page.data && idle(agent)) await others;
     if (token !== page.token) return false;
     page.data = agent;
+    App.agentWatch?.news?.(agent?.watches, { looked: true });
     return true;
   }
 

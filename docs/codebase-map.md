@@ -5252,7 +5252,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `watchUi.requestWatchList({fresh})` mit höchstens einem gleichzeitigen GET.
   Bei archivierten Consensus-Watches füllt `App.agentWatch.syncSidebar` aus
   der Kontingentabfrage oder der Übersicht (`GET /agent/watches`) die
-  Kontingentzeile (`#watchUsageDisplay`). `agentWatch.resetSession` verwirft beim Abmelden auch ausstehende
+  Kontingentzeile (`#watchUsageDisplay`). Aus derselben Antwort setzt
+  `App.agentWatch.news` `html.has-watch-news`: ein grüner Punkt an „Geplant“ und,
+  solange kein Chat wartet, am Knopf der geschlossenen Seitenleiste
+  (`tasks.css`), wenn ein ungelesener Lauf etwas gefunden hat. Die Übersicht oder
+  der Chat der Watch löscht ihn; bis wohin gesehen wurde, merkt der Browser je
+  Konto (`consensio.watchNews.v1`). `agentWatch.resetSession` verwirft beim Abmelden auch ausstehende
   Antworten und die Daten der Chats. Der erste Blick auf `/app/watches` kommt
   einmal (`firstLook`: Route oder Auth-Zustand, wer zuerst da ist;
   Nachprüfung 2). `window.App.watch.resetAfterLogout()` leert die Seite beim
