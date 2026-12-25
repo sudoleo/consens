@@ -2116,6 +2116,9 @@ p.agent-activity-update { color: var(--ink); }
   line-height: 1.4;
 }
 
+/* Between a Watch's full chat and the new one it goes on in (agent-watch.js). */
+.agent-watch-way { margin: var(--space-5) 0; text-align: center; font-size: var(--font-size-xs); }
+
 /* ---- A pull request the Agent prepared (agent-github.js) ------------------
    The Watch card's family (watch-card.css): the glyph in a tinted round,
    coloured by state, the state as a quiet line, the pull request's title as

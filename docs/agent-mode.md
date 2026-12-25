@@ -5388,6 +5388,9 @@ erinnern …“, consens.io könne niemanden benachrichtigen. Das Tool legt
   den Rest des Chats steht), ein optionales Ziel („fertig, wenn …“, ≤ 200),
   das Intervall (`hourly`, `every_6_hours`, `daily`, `weekly`) und für
   daily/weekly Uhrzeit und Wochentag.
+- Mit `interval: "once"` und `run_date` bereitet es eine
+  [einmalige Aufgabe](#einmalige-aufgaben) vor. Liegt ihre Zeit in der Zeitzone
+  des Nutzers schon hinter ihm, lehnt es ab.
 - Es fragt lesend `agent_watches.outlook`: Hat dieser Chat schon eine Watch,
   ist ein Platz frei, welche Intervalle hat die Stufe? Ein zu kurzes Intervall
   wird das kürzeste erlaubte, mit Hinweis an das Modell. Das Modell erhält
@@ -5442,7 +5445,63 @@ nicht.
   (`agent_watch_max_runs_per_account_day`, 500), damit ein Konto nie die Läufe
   aller anderen aufbraucht. Ein Intervall, das die Stufe nicht mehr erlaubt,
   läuft ab dem nächsten Lauf im kürzesten erlaubten.
-- Unter `MOCK_LLM` bereitet „Watch: <Auftrag>“ einen Vorschlag vor.
+- Unter `MOCK_LLM` bereitet „Watch: <Auftrag>“ einen Vorschlag vor und
+  „Once: <Auftrag>“ eine einmalige Aufgabe für morgen.
+
+### Einmalige Aufgaben
+
+„Erinnere mich morgen um 9“ und „schau am 3. Januar noch einmal nach“ sind
+Watches mit `interval: "once"` (`agent_watches.ONCE`), einem Tag (`run_date`),
+einer Uhrzeit auf die Minute und einer Zeitzone. Sie laufen einmal und sind
+danach vorbei:
+
+- **Sie melden sich immer.** Wer sie anlegt, will zu dieser Zeit etwas hören.
+  Meldet der Lauf selbst etwas (`report_finding`), geht das raus, sonst der
+  Anfang seiner Antwort. Scheitert er, startet er nicht oder wäre er mehr als
+  zwei Stunden zu spät, sagt die Nachricht das und trägt den Auftrag in den
+  Worten des Nutzers, ohne einen weiteren Modell-Aufruf. So kommt eine reine
+  Erinnerung in jedem Fall an. Sie geht per Mail und Telegram und, anders als
+  bei einer Watch, auch an die Geräte des Kontos (`push.tell`, nur Art und Chat).
+- **Eigene Plätze**: Free 5, Plus 20, Pro 50 noch ausstehende
+  (`agent_watch_*_once_limit`), in jeder Stufe. Im Dokument der Plätze stehen
+  sie als `once` neben `active`. Ein Chat kann neben seiner Watch beliebig viele
+  davon haben; die Pille unter der Antwort meint weiter nur die Watch.
+- **Sie räumen sich weg**: Der Datensatz geht sieben Tage nach dem Ende
+  (`purge_once`, täglich), einer, den niemand geöffnet hat, nach dreißig. Der
+  Chat bleibt, außer die Aufgabe hatte einen eigenen und lief nie.
+- Ihr Lauf hat nur `report_finding`: Es gibt nichts zu pausieren und kein Ziel
+  (`RUN_ONCE_PROMPT`). Ändern lässt sich die Zeit, nicht der Rhythmus.
+- `GET /agent/watches` nennt ihre Plätze unter `once`, getrennt von `intervals`:
+  Eine ältere offene Seite bietet sie nicht an, statt sie falsch zu zeichnen.
+
+### Ein voller Chat
+
+Ein Chat nimmt 500 Nachrichten (`chat_store.MAX_TURNS_PER_CHAT`), eine
+stündliche Watch füllt ihn in drei Wochen. Der Lauf, den der Chat deshalb
+ablehnt (`turn_limit_reached`), nimmt seine Watch oder einmalige Aufgabe in
+einen neuen Chat mit und läuft dort, zu seiner Zeit (`agent_watches.go_on`):
+
+- Es bleibt dieselbe Watch: Auftrag, Ziel, Zeitplan, Platz, Mitteilungen und
+  Bild ändern sich nicht. Der neue Chat heißt „Titel (2)“, liegt im selben
+  Projekt und hat dieselben Modelle, dieselbe MCP-Freigabe und eine
+  Google-Markierung (`chat_branches.go_on`).
+- Er beginnt mit Kopien der Nachrichten, auf die der Lauf baut: dem letzten
+  Ergebnis, der letzten Meldung und den letzten bis zu fünf eigenen Nachrichten
+  des Nutzers unter den jüngsten 50. So stimmen „nur bei Neuem“ und Vergleiche
+  weiter. Hochgeladene Dateien und die neueste Fassung jedes Dokuments gehen mit;
+  den Ordner des alten Chats im Arbeitsplatz nennt `run_context`.
+- Eine Transaktion setzt `chat_id`, `bookmark_id`, `earlier_chats` und den Platz,
+  nur solange die Watch läuft, noch im vollen Chat steht und auf genau diesen
+  Lauf wartet. Ein zweiter Start und eine inzwischen pausierte Watch bekommen
+  keinen neuen Chat. Lehnt der neue Chat den Lauf ab, bleibt die Watch dort.
+  Scheitert schon der Umzug, zählt der Lauf als nicht gestartet, und der nächste
+  versucht es wieder; nachgeholt wird keiner.
+- `earlier_chats` trägt die beiden Links (`agent-watch.js` `syncWays`): am Ende
+  des vollen Chats zum neuen, am Anfang des neuen zurück. Sie gelten, solange es
+  den anderen Chat und den Datensatz gibt.
+
+Aufgaben über das eigene Abo brauchen das nicht: Ihre Chats liegen auf dem
+Computer des Nutzers und haben keine Höchstzahl an Nachrichten.
 
 ### Ein geplanter Lauf
 
@@ -5463,7 +5522,8 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
   und verschiebt den Zeitplan nicht. Pausieren und Fortsetzen beenden ihn
   (seit 2026-11-04; vorher galt der nächste Lauf nach dem Fortsetzen als
   verspätet und wurde übersprungen). 403/422 beenden die Watch mit Grund
-  (`google_data`, `cannot_run`), ungelesen, die Seite sagt warum.
+  (`google_data`, `cannot_run`), ungelesen, die Seite sagt warum; nur ein
+  [voller Chat](#ein-voller-chat) beendet sie nicht.
 - Der Takt schläft nicht mehr an archivierten Consensus-Watches fest; jedes
   Laufende weckt ihn (threadsicher über `call_soon_threadsafe`), wartende
   fällige Läufe sieht er spätestens nach 5 min wieder.
@@ -5492,7 +5552,8 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
 - **Melden nur mit Beleg:** `report_finding` nimmt nur eine Adresse an, die
   dieser Lauf gesehen hat (ein Suchtreffer dieser Nachricht oder eine
   Adresse in einem ihrer Werkzeugergebnisse), nie eine nur aus dem Chat oder
-  dem eigenen Text. `finish_watch` beendet die Watch, wenn ihr Ziel erreicht
+  dem eigenen Text. Ohne Adresse geht es nur, wenn der Lauf gar keine gesehen
+  hat, etwa bei einer Erinnerung an jedem Montag. `finish_watch` beendet die Watch, wenn ihr Ziel erreicht
   ist. Beide stehen am Turn (`agent_watch_run`).
 - **Ohne Ziel läuft sie weiter:** Eine Watch ohne Ziel (etwa „fasse jede neue
   EZB-Entscheidung zusammen“) hat nichts, das erreicht sein könnte. Ihr Lauf
@@ -5574,7 +5635,7 @@ fortgesetzte; ihre öffentlichen Seiten bleiben, wie sie zuletzt waren
   Chips darunter: wie oft (ein Popover mit den Intervallen der Stufe,
   Wochentag oder Tag des Monats und Uhrzeit im 24-Stunden-Takt) und „Done when“ (ein Token zum
   Eintippen); ein Satz darunter sagt, was als Nächstes passiert, Return
-  startet. Von der Seite („New Watch“, `watch-sheet.js`) legt es einen eigenen
+  startet. Von der Seite („New“, `watch-sheet.js`) legt es einen eigenen
   Chat an, dessen erster Lauf sofort kommt; von der Pille unter der neuesten
   Antwort öffnet dasselbe Blatt und startet die Watch in diesem Chat. Eine Watch je Chat, deshalb keine Pille unter älteren Antworten und
   keine in temporären Chats.

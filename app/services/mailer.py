@@ -702,23 +702,45 @@ def _review_sentence(review: dict) -> str:
     return _t("{count} reviewers checked this run and found nothing to object to.", count=reviewers)
 
 
+# Why a one-time task has nothing to show, by its ``ended`` (agent_watches.py).
+ONCE_UNRUN = {
+    "failed": "It started but did not finish, so there is no result.",
+    "google_data": "Its chat now holds Google information, so it no longer runs on a schedule.",
+    "missed": "It could not start at its time, so there is no result.",
+}
+
+
 @_localized
 def build_agent_watch_message(*, recipient: str, outcome: str, task: str, goal: str, summary: str,
                               evidence_url: str, evidence_title: str, halted: bool, goal_met: bool,
                               goal_reason: str, review: dict, app_url: str,
-                              unsubscribe_url: str = "", paused: bool = False) -> EmailMessage:
+                              unsubscribe_url: str = "", paused: bool = False, once: bool = False,
+                              reason: str = "") -> EmailMessage:
     """One Agent Watch run (agent_watches.py) worth telling: what the agent
     found with the page it saw it on, what it needs from the user (also a
     reviewer's halt nobody was there to decide, or a task the run paused
-    the Watch over: ``paused``), or the goal it waited for."""
+    the Watch over: ``paused``), or the goal it waited for. A one-time task
+    (``once``) writes after every run, and when it did not run (``reason``)
+    with the task itself: of a reminder that is all there is to say."""
     from app.services.agent_watches import TASK_MAX_CHARS
     summary = _normalized(summary)[:600]
     task = _normalized(task)[:TASK_MAX_CHARS]
     goal = _normalized(goal)[:200]
-    if outcome == "needs_you":
+    if once and outcome == "failed":
+        summary, task = task, ""
+        subject = _t("Planned for now: {summary}", summary=_subject_clip(summary, limit=60))
+        eyebrow, heading, label = _t("Planned"), _t("Your planned task did not run"), _t("What you planned")
+    elif once and outcome != "needs_you":
+        subject = _t("Planned: {summary}", summary=_subject_clip(summary, limit=64))
+        eyebrow, heading, label = _t("Planned"), _t("You planned this for now"), _t("Result")
+    elif outcome == "needs_you":
         summary = summary or _t("A reviewer stopped the run before a step. Open the chat to decide.")
-        subject = _t("Your Watch needs you: {summary}", summary=_subject_clip(summary, limit=60))
-        eyebrow, heading, label = _t("Watch · Needs you"), _t("Your Watch needs you"), _t("What it needs")
+        short = _subject_clip(summary, limit=60)
+        subject = (_t("Your planned task needs you: {summary}", summary=short) if once
+                   else _t("Your Watch needs you: {summary}", summary=short))
+        eyebrow = _t("Planned") if once else _t("Watch · Needs you")
+        heading = _t("Your planned task needs you") if once else _t("Your Watch needs you")
+        label = _t("What it needs")
     elif outcome == "done" and not summary:
         summary = _normalized(goal_reason)[:400] or _t("The goal is met.")
         subject = _t("Reached: {goal}", goal=_subject_clip(goal or task, limit=60))
@@ -727,7 +749,8 @@ def build_agent_watch_message(*, recipient: str, outcome: str, task: str, goal: 
         subject = _t("Watch: {summary}", summary=_subject_clip(summary, limit=64))
         eyebrow, heading, label = _t("Watch · Found"), _t("Your Watch found something"), _t("What it found")
     goal_line = (_t("The goal is met, so the Watch has ended.") if goal_met
-                 else _t("The Watch is paused until you resume it.") if paused else "")
+                 else _t("The Watch is paused until you resume it.") if paused
+                 else _t(ONCE_UNRUN.get(reason, ONCE_UNRUN["missed"])) if once and outcome == "failed" else "")
     review_line = _review_sentence(review)
     has_page = str(evidence_url or "").startswith(("http://", "https://"))
     plain = "\n\n".join(part for part in (
@@ -735,11 +758,12 @@ def build_agent_watch_message(*, recipient: str, outcome: str, task: str, goal: 
         _ascii(f"{_t('Seen on').upper()}\n{evidence_url}") if has_page else "",
         _goal_plain(goal, goal_line, label=_t("You are waiting for")) if goal else goal_line,
         review_line,
-        _ascii(f"{_t('Your Watch').upper()}\n{task}") if task else "",
+        _ascii(f"{_t('What you planned' if once else 'Your Watch').upper()}\n{task}") if task else "",
         _t("Open the page: {url}", url=evidence_url) if has_page else "",
-        _t("Open the chat in consens.io: {url}", url=app_url),
-        _t("Stop emails from this Watch: {url}", url=unsubscribe_url) if unsubscribe_url else "",
+        _t("Open in consens.io: {url}", url=app_url) if once else _t("Open the chat in consens.io: {url}", url=app_url),
+        _t("Stop emails from this Watch: {url}", url=unsubscribe_url) if unsubscribe_url and not once else "",
     ) if part) + "\n"
+    open_chat = _t("Open in consens.io") if once else _t("Open the chat in consens.io")
     body = (
         _change_block_html(label, summary)
         + _evidence_html(evidence_url, evidence_title)
@@ -748,12 +772,17 @@ def build_agent_watch_message(*, recipient: str, outcome: str, task: str, goal: 
             if goal_line else ""))
         + (f'<p class="cx-muted" style="margin:16px 0 0;font-size:14px;color:{MUTED}">'
            f"{html.escape(review_line)}</p>" if review_line else "")
-        + (_question_html(task, "", label=_t("Your Watch")) if task else "")
-        + (_button_html(evidence_url, _t("Open the page")) + _secondary_link_html(app_url, _t("Open the chat in consens.io"))
-           if has_page else _button_html(app_url, _t("Open the chat in consens.io")))
+        + (_question_html(task, "", label=_t("What you planned") if once else _t("Your Watch")) if task else "")
+        + (_button_html(evidence_url, _t("Open the page")) + _secondary_link_html(app_url, open_chat)
+           if has_page else _button_html(app_url, open_chat))
     )
+    if once:
+        # Nothing more will come: no link that stops it.
+        unsubscribe_url = ""
     stop = _link_html(unsubscribe_url, _t("Stop emails from this Watch"), muted=True) if unsubscribe_url else ""
-    if goal_met or outcome == "done":
+    if once:
+        footer = _h("You planned this once in consens.io. It does not run again.")
+    elif goal_met or outcome == "done":
         footer = _h("The Watch has ended. Start a new one from any chat with the Agent.")
     elif stop:
         footer = _h("This Watch runs the consens.io Agent on a schedule. {link}.", link=stop)
@@ -764,6 +793,38 @@ def build_agent_watch_message(*, recipient: str, outcome: str, task: str, goal: 
         footer=footer, width=640,
     )
     return _base_message(recipient, subject, plain, html_body, unsubscribe_url=unsubscribe_url)
+
+
+# What a task on the user's own computer has to tell (planned_news.py): the
+# server knows no more of it than this, and says where the rest is.
+PLANNED = {
+    "done": (_N("Your planned task has run"),
+             _N("The result stays on {computer}. You can read it in the chat while the computer is on.")),
+    "failed": (_N("Your planned task did not finish"),
+               _N("The chat says why. You can open it while {computer} is on.")),
+    "waiting": (_N("Your planned task needs you"),
+                _N("It asks you something in the chat on {computer}. After 40 minutes without an answer it goes on without your yes.")),
+    "off": (_N("A planned task was switched off"),
+            _N("It can no longer run on {computer} the way you planned it. Under Scheduled you can see why and resume it.")),
+    "missed": (_N("Your planned task did not run"),
+               _N("It was planned once on {computer} and could not start at its time. Under Scheduled you can run it now.")),
+}
+
+
+@_localized
+def build_planned_message(*, recipient: str, said: str, computer: str, url: str, scheduled_url: str) -> EmailMessage:
+    heading, about = PLANNED.get(said, PLANNED["done"])
+    heading, about = _t(heading), _t(about, computer=_normalized(computer)[:80])
+    in_chat = url != scheduled_url
+    plain = "\n\n".join((
+        about, _t("Open the chat in consens.io: {url}", url=url) if in_chat else _t("Open Scheduled: {url}", url=url),
+        _t("You choose under Scheduled whether this task emails you: {url}", url=scheduled_url))) + "\n"
+    body = (f'<p class="cx-soft" style="margin:16px 0 0;color:{INK_SOFT}">{html.escape(about, quote=False)}</p>'
+            + _button_html(url, _t("Open the chat in consens.io") if in_chat else _t("Open Scheduled")))
+    html_body = _shell_html(
+        eyebrow=_t("Planned"), heading=heading, preheader=about, body=body, width=640,
+        footer=_h("You choose under {link} whether this task emails you.", link=_link_html(scheduled_url, _t("Scheduled"), muted=True)))
+    return _base_message(recipient, heading, plain, html_body)
 
 
 @_localized

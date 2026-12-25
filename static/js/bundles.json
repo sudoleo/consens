@@ -716,6 +716,11 @@
             "open"
           ]
         },
+        "planTasks": {
+          "waits": [
+            "card"
+          ]
+        },
         "watchDashboard": {
           "waits": [
             "render",
@@ -741,7 +746,11 @@
         },
         {
           "file": "static/js/plan-schedules.js",
-          "note": "App.planSchedules: the scheduled tasks of Claude and ChatGPT on the user's computers, their words and what this browser keeps of them. Before watch-dashboard.js, which draws them; asks App.connect, connect-access.js and connect-setup.js at runtime."
+          "note": "App.planSchedules: the scheduled tasks of Claude and ChatGPT on the user's computers, their words and what this browser keeps of them. Before plan-tasks.js and watch-dashboard.js, which draws them; asks App.connect, connect-access.js and connect-setup.js at runtime."
+        },
+        {
+          "file": "static/js/plan-tasks.js",
+          "note": "App.planTasks: tasks the user's own plan does at set times on their computer: who and where in the sheet (watch-composer.js), the card an AI prepared (agent-watch.js), run, pause, change and delete for watch-dashboard.js. After plan-schedules.js, which it subscribes to at load; the others at runtime."
         },
         {
           "file": "static/js/watch-dashboard.js",

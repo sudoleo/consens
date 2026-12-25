@@ -20,6 +20,7 @@ import { Helpers, MOST_HELPERS } from "./helpers.mjs";
 import { Holds } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
+import { TOLD_RUNS, plannedNote } from "./planned.mjs";
 import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
@@ -64,7 +65,7 @@ const LISTED_QUESTION = 500;
 /** Steps that write nowhere in the folder, or say where. After any other one nobody can tell what an answer did. */
 export const NAMED_WORK = new Set([
   TOOLS.write, TOOLS.edit, TOOLS.read, TOOLS.view, TOOLS.search, TOOLS.fetch, TOOLS.browse,
-  "vm_share_file", "delegate", "ask_several", "helper_messages", "create_image", MEMORY_TOOL,
+  "vm_share_file", "delegate", "ask_several", "helper_messages", "create_image", MEMORY_TOOL, "prepare_schedule", "nothing_new",
 ]);
 /** The others: a command, a program that goes on, a tool of the person's, and one this program does not know. */
 export const UNNAMED_WORK = new Set([TOOLS.command, TOOLS.own, "start_project", "other"]);
@@ -104,6 +105,8 @@ export class Runs {
     this.known = { at: 0, value: {} };
     /** What happens with an answer once it stands (checks.mjs). */
     this.after = null;
+    /** Whose runs begin at set times and who hears of their end (planned.mjs). */
+    this.plans = null;
     /** What is asked right before anything goes to a provider (gate.mjs). */
     this.gate = null;
   }
@@ -217,7 +220,7 @@ export class Runs {
   }
 
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "" }) {
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", planned = null, schedules = false }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
@@ -241,6 +244,7 @@ export class Runs {
       ...(several ? { several: several.map((one) => ({ model_id: one.modelId, label: one.label, reasoning_effort: one.effortId })) } : {}),
       // The page that sees this answer end has consens check it.
       ...(check?.source === "consens" && !several ? { check: "consens" } : {}),
+      ...(planned ? { planned: { task: planned.task, due: planned.due } } : {}),
     };
     const turn = {
       schema_version: 1, id: turnId(chatId, request), chat_id: chatId, provider, position, status: "pending", question,
@@ -263,7 +267,7 @@ export class Runs {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => { live.record(type, data); if (type === "activity") this.step(run, data); } });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of), planned, schedules };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run.holds = new Holds({
@@ -867,6 +871,7 @@ export class Runs {
     // Without its record the work would begin again from the start, on files it has changed already.
     if (words && known?.begun !== turn.position) return { k: "failed", code: "interrupted" };
     let { missed, cut } = words ? { missed: [], cut: "" } : this.missed(run, known);
+    if (run.planned?.fresh) [missed, cut] = [missed.slice(-TOLD_RUNS), ""];
     // Asked a second time, the provider took its time before.
     this.intact(run);
     const where = this.lay(run, folder, missed);
@@ -969,7 +974,7 @@ export class Runs {
     const news = may && !words && !this.known.stale ? memoryNews(this.known.value, entry.told) : "";
     run.tells = news ? versionOf(this.known.value) : null;
     if (news) this.carries(run);
-    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}`;
+    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : plannedNote(run.planned)}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     const carried = new Map([...missed.flatMap((one) => one.attachments || []), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
@@ -1152,6 +1157,7 @@ export class Runs {
     if (run.helpers.length) this.helpers.stop(run, resumable(run.turn) ? "interrupted" : "cancelled");
     if (run.named.length || run.images || run.memory) this.consens.over(run.request);
     run.entry?.door?.forget();
+    if (run.planned) this.plans?.ended(run);
     this.news.ended(run);
     this.told(run);
     if (run.apart) this.next();

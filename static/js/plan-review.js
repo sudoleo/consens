@@ -28,7 +28,7 @@
   const ENDS = ["succeeded", "partial", "failed", "cancelled"];
   const KINDS = ["wrong", "doubtful", "incomplete"];
 
-  // {key, chat, turn, writer, review, problem, told, starting, stopping, unsaved, wake}
+  // {key, chat, turn, writer, review, problem, told, tried, starting, stopping, unsaved, wake}
   // of each answer whose check this page knows more about than its turn.
   const checks = new Map();
   const views = new Map();
@@ -174,12 +174,11 @@
 
   // {own: the other plan's model, limited: when that one is free again} and whether
   // consens can (`consens`, or `full`: when the day's allowance is back).
-  function ways(check) {
+  function ways(check, choice = App.planChecker?.source?.()) {
     const { connect } = App;
     const device = connect.devices().find(item => item.id === check.device);
     const allowed = connect.allowed();
     if (connect.status() !== "ready" || !device?.online || device.updateRequired || !allowed.includes(check.writer)) return {};
-    const choice = App.planChecker?.source?.();
     const other = choice === "same" ? check.writer : OTHER[check.writer];
     const usable = allowed.includes(other) && [null, "limited"].includes(connect.blocked(device, check.writer)?.kind ?? null);
     const own = usable && choice !== "consens" ? connect.firstReady([other], device.id) : null;
@@ -344,6 +343,12 @@
       views.set(body, view);
     }
     view.turn = turn;
+    arrive(view);
+  }
+
+  // The newest answer of a chat stands there and its computer can be asked.
+  function arrive(view) {
+    if (view.body.id === "agentAnswerBody" && view.turn.agent_settings?.watch_run?.plan) finished(view.turn);
     place(view);
   }
 
@@ -465,13 +470,16 @@
   // The end of an answer this page saw: consens, chosen as its reviewer, begins
   // now. A plan was begun by the computer. Nothing is asked and nothing opens
   // here, and an answer from before is never made up for.
+  // A scheduled run has nobody there as it ends: its task names the reviewer,
+  // and whoever opens the chat sees its newest answer end only now (attach).
   function finished(turn, { chosen = false } = {}) {
+    const planned = turn?.agent_settings?.watch_run?.plan === true && turn.agent_settings.check === "consens";
     const check = checkOf(turn);
     const since = Date.now() + (App.connectAccess?.ahead?.(check?.device) || 0) - Date.parse(turn?.completed_at || "");
-    if (!check || check.review || check.starting || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
-      || !text(turn.consensus).trim() || !(chosen || since < FRESH_MS) || !App.connect.checks(check.writer).includes("consens")
-      || App.planChecker?.source?.() !== "consens" || App.aiConsent.needed() || !ways(check).consens) return;
-    check.starting = true;
+    if (!check || check.review || check.starting || (planned && check.tried) || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
+      || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS) || !App.connect.checks(check.writer).includes("consens")
+      || !(planned || App.planChecker?.source?.() === "consens") || App.aiConsent.needed() || !ways(check, "consens").consens) return;
+    check.starting = check.tried = true;
     open(check, null);
     setTimeout(() => begin(check, null, true), 0);
   }
@@ -729,7 +737,7 @@
       for (const view of views.values()) { view.element.remove(); view.hint.remove(); }
       views.clear();
       checks.clear();
-    } else each(place);
+    } else each(arrive);
   });
   window.addEventListener("consensio:token-budget", () => each(place));
   App.userSettings?.onChange?.(EXPLAINED, () => each(place));

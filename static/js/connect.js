@@ -93,6 +93,8 @@
       copies: raw.copies >= 1,
       // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
       schedules: raw.schedules >= 1,
+      // Whether it keeps and runs tasks of the user's own (plan-tasks.js).
+      plans: raw.schedules >= 2,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -706,7 +708,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "project", "own_copy", "check"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "project", "own_copy", "check", "schedules"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   const attachments = new Map();
   const ROUTES = [
@@ -767,7 +769,11 @@
       // Looking for an answer begins nothing: it carries no level.
       if (sent.recover_only) { delete sent.project; delete sent.own_copy; }
       // Only this page knows a temporary chat and one on the side; the server decides about the rest.
-      else if (!temporaryChats.has(body.chat_id) && state.devices.find(item => item.id === own.device)?.consensMemory) sent.consens_memory = true;
+      else if (!temporaryChats.has(body.chat_id)) {
+        const device = state.devices.find(item => item.id === own.device);
+        if (device?.consensMemory) sent.consens_memory = true;
+        if (device?.plans) sent.schedules = true;
+      }
       return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: !sent.recover_only && signs(own.device, { ...projects.get(body.chat_id), ...sent.project }),
         options: { ...options, body: JSON.stringify(sent) } };
     }
@@ -919,6 +925,8 @@
     if (project) turn.agent_settings.project = project;
     if (changes) turn.changes = changes;
     if (hold) turn.hold = hold;
+    if (record(settings.planned)) turn.agent_settings.watch_run = { once: true, plan: true };
+    if (record(raw.agent_schedule)) turn.agent_watch = { ...only(raw.agent_schedule, ["text", "when", "zone", "model_id", "reasoning_effort"]), device };
     if (record(raw.agent_failure)) {
       turn.agent_failure = readFailure(raw.agent_failure, device, planOfTurn(turn.agent_settings.model_id));
     }

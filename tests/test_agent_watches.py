@@ -87,11 +87,11 @@ def test_each_tier_has_its_shortest_interval_and_its_slots():
 
 def test_daily_runs_at_its_local_time_and_the_short_ones_by_the_hour():
     schedule = agent_watches.validate_schedule("daily", "", "", "Europe/Berlin")
-    assert schedule == {"interval": "daily", "run_time": "08:00", "run_weekday": "", "run_day": 0, "timezone": "Europe/Berlin"}
+    assert schedule == {"interval": "daily", "run_time": "08:00", "run_weekday": "", "run_day": 0, "run_date": "", "timezone": "Europe/Berlin"}
     # 12:00 UTC is 13:00 in Berlin: the next 08:00 there is tomorrow, 07:00 UTC.
     assert agent_watches.next_run(schedule, now=NOW) == datetime(2026, 11, 4, 7, 0, tzinfo=timezone.utc)
     hourly = agent_watches.validate_schedule("hourly", "09:30", "monday", "")
-    assert hourly == {"interval": "hourly", "run_time": "", "run_weekday": "", "run_day": 0, "timezone": "UTC"}
+    assert hourly == {"interval": "hourly", "run_time": "", "run_weekday": "", "run_day": 0, "run_date": "", "timezone": "UTC"}
     assert agent_watches.next_run(hourly, now=NOW) == NOW + timedelta(hours=1)
     # From a run that was due long ago: the next slot after now, not a backlog.
     assert agent_watches.next_run(hourly, now=NOW, previous=NOW - timedelta(hours=5, minutes=30)) == NOW + timedelta(minutes=30)
@@ -805,6 +805,62 @@ def test_a_running_watch_takes_a_new_schedule_and_goal_from_now(store):
         agent_watches.update("someone-else", watch["id"], goal="", db=store.db, now=NOW)
 
 
+@pytest.fixture
+def wakes(monkeypatch):
+    from app.services import watch_scheduler
+    calls = []
+    monkeypatch.setattr(watch_scheduler, "wake_watch_scheduler", lambda: calls.append(1))
+    return calls
+
+
+@pytest.mark.parametrize("tier,schedule", [("free", {"interval": "daily", "run_time": "14:00"}),
+                                           ("free", {"interval": "weekly", "run_time": "08:00"}),
+                                           ("plus", {"interval": "every_6_hours"})])
+def test_a_run_now_comes_at_once_and_moves_no_regular_time(store, wakes, tier, schedule):
+    watch = start(store, *proposed_chat(store), tier=tier, **schedule)
+    regular = record(store, watch["id"])["next_run_at"]
+    asked = agent_watches.run_now(UID, watch["id"], db=store.db, now=NOW)
+    assert asked["next_run_at"] == NOW.isoformat() and wakes == [1]
+    # A second click asks for the same run.
+    later = NOW + timedelta(seconds=5)
+    assert agent_watches.run_now(UID, watch["id"], db=store.db, now=later)["next_run_at"] == NOW.isoformat()
+    run, reason = agent_watches.claim(watch["id"], now=later, db=store.db)
+    assert reason == "" and run["task"] == watch["task"]
+    assert record(store, watch["id"])["next_run_at"] == regular
+    # Its chat was busy: it comes again shortly, and the regular time still stands.
+    agent_watches._retry_soon(watch["id"], run, db=store.db, now=later)
+    retry = record(store, watch["id"])["next_run_at"]
+    assert later < retry < regular
+    assert agent_watches.claim(watch["id"], now=retry, db=store.db)[1] == ""
+    assert record(store, watch["id"])["next_run_at"] == regular
+
+
+def test_only_an_active_watch_that_repeats_can_be_run_now(store, wakes):
+    watch = start(store, *proposed_chat(store))
+    with pytest.raises(agent_watches.AgentWatchError) as error:
+        agent_watches.run_now("someone-else", watch["id"], db=store.db, now=NOW)
+    assert error.value.status == 404
+    agent_watches.pause(UID, watch["id"], db=store.db, now=NOW)
+    with pytest.raises(agent_watches.AgentWatchError) as error:
+        agent_watches.run_now(UID, watch["id"], db=store.db, now=NOW)
+    assert (error.value.code, error.value.status, wakes) == ("not_active", 409, [])
+
+
+def test_the_task_of_a_watch_changes_for_its_next_run_and_nothing_else_moves(store):
+    watch = start(store, *proposed_chat(store))
+    changed = agent_watches.update(UID, watch["id"], task="  Check the page of\nIRONMAN Hamburg 2028. ", db=store.db, now=NOW)
+    assert changed["task"] == "Check the page of IRONMAN Hamburg 2028."
+    assert {**changed, "task": ""} == {**watch, "task": ""}
+    for words in ("short", "x" * (agent_watches.TASK_MAX_CHARS + 1)):
+        with pytest.raises(agent_watches.AgentWatchError) as error:
+            agent_watches.update(UID, watch["id"], task=words, db=store.db, now=NOW)
+        assert error.value.code == "invalid_task"
+    agent_watches.stop(UID, watch["id"], db=store.db, now=NOW)
+    with pytest.raises(agent_watches.AgentWatchError) as error:
+        agent_watches.update(UID, watch["id"], task="Something else to look at.", db=store.db, now=NOW)
+    assert error.value.code == "ended"
+
+
 def test_a_paused_watch_keeps_a_new_schedule_for_its_resume_and_an_ended_one_keeps_its_own(store):
     watch = start(store, *proposed_chat(store))
     agent_watches.pause(UID, watch["id"], db=store.db, now=NOW)
@@ -1322,6 +1378,11 @@ def test_the_routes_pause_resume_mark_seen_and_choose_channels(watch_api):
     hourly = client.patch(f"/agent/watches/{watch_id}", json={"interval": "hourly"}, headers=AUTH)
     assert hourly.status_code == 403 and hourly.json()["code"] == "interval_not_allowed"
     assert client.patch(f"/agent/watches/{watch_id}", json={"colour": "red"}, headers=AUTH).status_code == 422
+    told = client.patch(f"/agent/watches/{watch_id}", json={"task": "Check the page of the city."}, headers=AUTH)
+    assert told.json()["watch"]["task"] == "Check the page of the city."
+    asked = client.post(f"/agent/watches/{watch_id}/run", json={}, headers=AUTH)
+    assert asked.status_code == 200 and asked.json()["watch"]["next_run_at"] < moved["next_run_at"]
+    assert client.post(f"/agent/watches/{watch_id}/run", json={}, headers={"Authorization": "Bearer someone-else"}).status_code == 404
     other = {"Authorization": "Bearer someone-else"}
     assert client.post(f"/agent/watches/{watch_id}/pause", headers=other).status_code == 404
 

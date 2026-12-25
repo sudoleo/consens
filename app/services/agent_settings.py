@@ -569,7 +569,7 @@ class SettingsTools:
                                  "requests, and they do not count here. The Agent always runs on the allowance."},
             "storage": f"Signed-in chats save automatically, at most {MAX_CHATS_PER_OWNER} per account; then a new "
                        f"chat needs an old one deleted. A chat holds at most {MAX_TURNS_PER_CHAT} messages; then a "
-                       "new chat continues. A temporary chat (the dashed speech-bubble button \"Temporary chat\" at "
+                       "new chat continues, for a Watch by itself. A temporary chat (the dashed speech-bubble button \"Temporary chat\" at "
                        "the top right of a new Agent chat, for signed-in users) does what the account's chats do "
                        "but is not saved: it is not in the chats, "
                        "saves nothing to memory, cannot be shared and is deleted with its files and its folder in "

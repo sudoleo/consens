@@ -20,11 +20,17 @@
     }
   }
 
-  // A watch's time zone is named only when it is not the reader's own, and
-  // as a place ("New York time"), never as "America/New_York".
+  // What the clocks of a zone show now, in winter and in summer. Vienna's are Berlin's.
+  function clocks(timeZone) {
+    const year = new Date().getUTCFullYear();
+    return [Date.now(), Date.UTC(year, 0, 1), Date.UTC(year, 6, 1)].map(moment => App.format.dateTime(moment, { timeZone })).join();
+  }
+
+  // A watch's time zone is named only when its clocks differ from the
+  // reader's, and as a place ("New York time"), never as "America/New_York".
   function timezoneCity(timezone, own = browserTimezone()) {
     const zone = String(timezone || "");
-    if (!zone || zone === own) return "";
+    if (!zone || zone === own || clocks(zone) === clocks(own)) return "";
     if (/^(Etc\/)?(UTC|GMT|Universal|Zulu)$/i.test(zone)) return "UTC";
     return zone.split("/").pop().replace(/_/g, " ");
   }
@@ -40,14 +46,27 @@
     monthly: { alone: "Monthly", at: "Monthly at {time}", on: "Monthly on day {date}", onAt: "Monthly on day {date} at {time}" }
   };
 
+  // The day of a one-time task, which is a date and no moment: noon keeps it
+  // out of every time zone's way.
+  function runDay(value) {
+    const [year, month, day] = String(value || "").split("-").map(Number);
+    return year && month && day ? App.format.date(new Date(year, month - 1, day, 12), { weekday: true }) : "";
+  }
+
   function scheduleLabel(watch, { own } = {}) {
+    if (watch?.interval === "once") {
+      return named(App.t("{day} at {time}", { day: runDay(watch.run_date), time: watch.run_time || "" }, "watch schedule"), watch, own);
+    }
     const interval = ["daily", "weekdays", "monthly"].includes(watch?.interval) ? watch.interval : "weekly";
     const words = SCHEDULES[interval];
     const weekday = interval === "weekly" && WEEKDAYS.includes(watch?.run_weekday) ? App.t(capitalize(watch.run_weekday)) : "";
     const date = interval === "monthly" ? watch?.run_day || 0 : 0;
     const time = watch?.run_time || "";
     const key = weekday || date ? (time ? words.onAt : words.on) : (time ? words.at : words.alone);
-    const text = App.t(key, { weekday, date, time }, "watch schedule");
+    return named(App.t(key, { weekday, date, time }, "watch schedule"), watch, own);
+  }
+
+  function named(text, watch, own) {
     const city = timezoneCity(watch?.timezone, own);
     if (!city) return text;
     return city === "UTC" ? text + " (UTC)" : App.t("{schedule} ({city} time)", { schedule: text, city }, "watch schedule");
@@ -55,9 +74,13 @@
 
   // The short word for each interval (one "watch schedule" context: German
   // "Täglich", not the preset's "Alltag").
-  const INTERVALS = { hourly: "Hourly", every_6_hours: "6 hours", daily: "Daily", weekdays: "Weekdays", weekly: "Weekly", monthly: "Monthly" };
+  const INTERVALS = { once: "Once", hourly: "Hourly", every_6_hours: "6 hours", daily: "Daily", weekdays: "Weekdays", weekly: "Weekly", monthly: "Monthly" };
   const intervalLabel = value => (INTERVALS[value] ? App.t(INTERVALS[value], null, "watch schedule") : "");
   const weekdayToday = (now = new Date()) => WEEKDAYS[(now.getDay() + 6) % 7];
 
-  App.watchFields = { scheduleLabel, intervalLabel, weekdayToday };
+  // Why a one-time task has no result, by its `ended` (agent_watches.py).
+  const UNRUN = { failed: "It started but did not finish.", google_data: "Its chat now holds Google information, so it no longer runs on a schedule." };
+  const unrunLine = ended => App.t(UNRUN[ended] || "It could not start at its time.");
+
+  App.watchFields = { scheduleLabel, unrunLine, intervalLabel, weekdayToday };
 })();

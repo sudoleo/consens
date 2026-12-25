@@ -73,14 +73,16 @@ def _client() -> httpx.Client:
     return httpx.Client(http2=True, timeout=TIMEOUT, follow_redirects=False)
 
 
-def payload(kind: str, chat: str) -> dict:
-    return {"aps": {"alert": {"title": "consens.io", "loc-key": f"push.{kind}"}, "sound": "default", "thread-id": chat,
+def payload(kind: str, chat: str, words: str = "") -> dict:
+    said = {"body": words} if words else {"loc-key": f"push.{kind}"}
+    return {"aps": {"alert": {"title": "consens.io", **said}, "sound": "default", "thread-id": chat,
                     "mutable-content": 1}, "kind": kind, "chat": chat}
 
 
-def send(device: dict, *, kind: str, chat: str, topic: str, ttl: int, client: httpx.Client | None = None) -> str:
+def send(device: dict, *, kind: str, chat: str, topic: str, ttl: int, words: str = "",
+         client: httpx.Client | None = None) -> str:
     """One attempt, answered as in ``web_push.send``."""
-    return _post(device, payload(kind, chat), {"apns-push-type": "alert", "apns-collapse-id": topic}, ttl=ttl, client=client)
+    return _post(device, payload(kind, chat, words), {"apns-push-type": "alert", "apns-collapse-id": topic}, ttl=ttl, client=client)
 
 
 def send_live(device: dict, *, event: str, state: str, stale: int, urgent: bool) -> str:

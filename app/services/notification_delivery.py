@@ -358,6 +358,9 @@ async def _load_agent_watch(item: dict, db, now: datetime) -> Subject:
 def _agent_chat_url(payload: dict) -> str:
     """The run's chat: /app opens it (firebase.js openChatFromLink), after a sign-in if needed."""
     bookmark = str(payload.get("bookmark_id") or "")
+    if not bookmark and payload.get("outcome") == "failed":
+        # A one-time task whose own chat nothing was written in yet.
+        return SITE_URL + "/app/watches"
     return SITE_URL + "/app" + (f"?chat={bookmark}" if bookmark.replace("_", "").isalnum() else "")
 
 
@@ -371,7 +374,8 @@ async def _agent_watch_mail(item: dict, subject: Subject, recipient: str, *, db,
         summary=payload.get("summary") or "", evidence_url=payload.get("evidence_url") or "",
         evidence_title=payload.get("evidence_title") or "", halted=bool(payload.get("halted")),
         goal_met=bool(payload.get("goal_met")), goal_reason=payload.get("goal_reason") or "",
-        paused=bool(payload.get("paused")), review=payload.get("review") or {}, app_url=_agent_chat_url(payload),
+        paused=bool(payload.get("paused")), once=bool(payload.get("once")), reason=payload.get("reason") or "",
+        review=payload.get("review") or {}, app_url=_agent_chat_url(payload),
         unsubscribe_url=SITE_URL + "/agent-watch/unsubscribe?token="
         + agent_watches.unsubscribe_token(item["resource_id"]),
     )
@@ -383,6 +387,36 @@ async def _agent_watch_telegram(item: dict, subject: Subject, recipient, *, db, 
     return telegram_watch.agent_watch_message(
         payload, chat_url=_agent_chat_url(payload), language=language,
     )
+
+
+# ---------------------------------------------------------------------------
+# A task at set times on the user's own computer (planned_news.py)
+# ---------------------------------------------------------------------------
+
+async def _load_planned(item: dict, db, now: datetime) -> Subject:
+    """Its computer is no longer connected: nothing."""
+    from app.services.connect_devices import FirestoreConnectDevices
+    devices = await asyncio.to_thread(FirestoreConnectDevices(db).list, item["uid"])
+    device = next((one for one in devices if one["id"] == item.get("resource_id")), None)
+    if device is None:
+        raise Stop(outbox.SKIPPED, "computer_gone")
+    chat = str((item.get("payload") or {}).get("chat") or "")
+    url = SITE_URL + (f"/app#chat={chat}" if chat.replace("_", "").isalnum() else "/app/watches")
+    return Subject(data={"computer": device["name"], "url": url})
+
+
+async def _planned_words(item: dict, subject: Subject, db) -> dict:
+    return {"said": (item.get("payload") or {}).get("said") or "done", **subject.data,
+            "language": await asyncio.to_thread(account_language.of, item["uid"], db=db)}
+
+
+async def _planned_mail(item: dict, subject: Subject, recipient: str, *, db, now):
+    return mailer.build_planned_message(recipient=recipient, scheduled_url=SITE_URL + "/app/watches",
+                                        **await _planned_words(item, subject, db))
+
+
+async def _planned_telegram(item: dict, subject: Subject, recipient, *, db, now):
+    return telegram_watch.planned_message(**await _planned_words(item, subject, db))
 
 
 # ---------------------------------------------------------------------------
@@ -400,6 +434,8 @@ KINDS = {
     outbox.KIND_WATCH_BRIEF: Kind(load=_load_brief, render={EMAIL: _brief_mail}, after_sent=_brief_sent),
     outbox.KIND_AGENT_WATCH: Kind(load=_load_agent_watch, switches=outbox.AGENT_WATCH_CHANNEL_DEFAULTS,
                                   render={EMAIL: _agent_watch_mail, TELEGRAM: _agent_watch_telegram}),
+    # Its switches are kept on the computer, which asks only for what is on.
+    outbox.KIND_PLANNED: Kind(load=_load_planned, render={EMAIL: _planned_mail, TELEGRAM: _planned_telegram}),
 }
 
 

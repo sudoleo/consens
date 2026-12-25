@@ -5,8 +5,8 @@ answer (``turn_id``: task and goal from that saved turn), the user's own task
 in a chat (``chat_id`` + ``task``, the Watch pill's sheet) or in a chat of its
 own (``task`` alone, "New Watch" on the Watches page). GET lists the
 account's Watches (one chat's with ``chat_id``); the others act on one:
-stop, pause, resume, seen (its finding was looked at) and PATCH (its
-channels, its goal, how often it runs). /agent-watch/unsubscribe is the mail's "Stop emails" link: GET
+stop, pause, resume, run (at once), seen (its finding was looked at) and
+PATCH (its channels, its task, its goal, how often it runs). /agent-watch/unsubscribe is the mail's "Stop emails" link: GET
 asks, POST acts (also the mail clients' one-click POST).
 """
 from __future__ import annotations
@@ -42,17 +42,20 @@ class StartWatch(Strict):
     run_time: str | None = Field(default=None, max_length=5)
     run_weekday: str | None = Field(default=None, max_length=10)
     run_day: int | None = Field(default=None, ge=0, le=31)
+    run_date: str | None = Field(default=None, max_length=10)
     timezone: str = Field(default="", max_length=64)
 
 
 class WatchChanges(Strict):
     email_enabled: bool | None = None
     telegram_enabled: bool | None = None
+    task: str | None = Field(default=None, max_length=agent_watches.TASK_MAX_CHARS + 200)
     goal: str | None = Field(default=None, max_length=agent_watches.GOAL_MAX_CHARS + 100)
     interval: str | None = Field(default=None, max_length=20)
     run_time: str | None = Field(default=None, max_length=5)
     run_weekday: str | None = Field(default=None, max_length=10)
     run_day: int | None = Field(default=None, ge=0, le=31)
+    run_date: str | None = Field(default=None, max_length=10)
     timezone: str | None = Field(default=None, max_length=64)
 
 
@@ -89,7 +92,8 @@ def start_watch(request: Request, payload: StartWatch):
         watch = agent_watches.create(
             uid, chat_id=payload.chat_id, turn_id=payload.turn_id, task=payload.task, goal=payload.goal,
             tier=get_user_tier(uid), timezone_name=payload.timezone, interval=payload.interval,
-            run_time=payload.run_time, weekday=payload.run_weekday, day=payload.run_day, db=db_firestore)
+            run_time=payload.run_time, weekday=payload.run_weekday, day=payload.run_day,
+            date=payload.run_date, db=db_firestore)
     except agent_watches.AgentWatchError as exc:
         return _refusal(exc)
     except Exception as exc:
@@ -109,11 +113,13 @@ def list_watches(request: Request, chat_id: str = Query("", pattern=r"^(?:[0-9a-
     except Exception as exc:
         logging.warning("Agent watch list failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=503, detail=_UNAVAILABLE) from None
-    active = sum(1 for watch in watches if watch["status"] == "active")
+    running = [watch["interval"] == agent_watches.ONCE for watch in watches if watch["status"] == "active"]
     if chat_id:
-        watches = [watch for watch in watches if watch["chat_id"] == chat_id]
-    return JSONResponse({"watches": watches, "active_count": active,
+        watches = [watch for watch in watches if agent_watches.belongs_to(watch, chat_id)]
+    return JSONResponse({"watches": watches, "active_count": running.count(False),
                          "active_limit": agent_watches.active_limit(tier),
+                         # Apart from ``intervals``, which an open older page draws its choices from.
+                         "once": {"active_count": running.count(True), "active_limit": agent_watches.once_limit(tier)},
                          "intervals": agent_watches.allowed_intervals(tier)}, headers=_NO_STORE)
 
 
@@ -144,6 +150,17 @@ def resume_watch(request: Request, watch_id: str):
     return _act(lambda: agent_watches.resume(uid, watch_id, tier=get_user_tier(uid), db=db_firestore))
 
 
+@router.post("/agent/watches/{watch_id}/run")
+@limiter.limit("10/minute")
+def run_watch(request: Request, watch_id: str):
+    uid = _chat_uid(request)
+    require_agent_access(uid)
+    # Its task goes to a model.
+    require_ai_consent(uid)
+    watch_id = _watch_id(watch_id)
+    return _act(lambda: agent_watches.run_now(uid, watch_id, db=db_firestore))
+
+
 @router.post("/agent/watches/{watch_id}/seen")
 @limiter.limit("60/minute")
 def watch_seen(request: Request, watch_id: str):
@@ -160,12 +177,12 @@ def change_watch(request: Request, watch_id: str, payload: WatchChanges):
     require_agent_access(uid)
     watch_id = _watch_id(watch_id)
     reschedules = any(value is not None for value in (payload.interval, payload.run_time, payload.run_weekday,
-                                                       payload.run_day, payload.timezone))
+                                                       payload.run_day, payload.run_date, payload.timezone))
     return _act(lambda: agent_watches.update(
         uid, watch_id, tier=get_user_tier(uid) if reschedules else None, email=payload.email_enabled,
-        telegram=payload.telegram_enabled, goal=payload.goal, interval=payload.interval,
-        run_time=payload.run_time, weekday=payload.run_weekday, day=payload.run_day, timezone_name=payload.timezone,
-        db=db_firestore))
+        telegram=payload.telegram_enabled, goal=payload.goal, task=payload.task, interval=payload.interval,
+        run_time=payload.run_time, weekday=payload.run_weekday, day=payload.run_day, date=payload.run_date,
+        timezone_name=payload.timezone, db=db_firestore))
 
 
 # --- the mail's "Stop emails" link -------------------------------------------

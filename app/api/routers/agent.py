@@ -346,12 +346,18 @@ def _temporary(turn):
     return (turn.get("agent_settings") or {}).get("temporary") is True
 
 
+def _repeats(turn):
+    """The turn is a run of a recurring Watch; a one-time task always tells
+    the user how it went (agent_watches.turn_ended)."""
+    watch_run = (turn.get("agent_settings") or {}).get("watch_run")
+    return bool(watch_run) and not (isinstance(watch_run, dict) and watch_run.get("once"))
+
+
 def _quiet_watch_run(turn):
     """A Watch's scheduled run that found nothing for the user (agent_watches.py):
     its chat keeps its place in the sidebar. A pause is mailed like a finding."""
-    settings = turn.get("agent_settings") or {}
     run = turn.get("agent_watch_run") if isinstance(turn.get("agent_watch_run"), dict) else {}
-    return bool(settings.get("watch_run")) and not (run.get("finding") or run.get("done") or run.get("pause"))
+    return _repeats(turn) and not (run.get("finding") or run.get("done") or run.get("pause"))
 
 
 def _watch_history_chars():
@@ -437,7 +443,7 @@ def _save_interrupted(uid, payload, store, turn_id):
         try:
             # A Watch's failed run moves nothing in the sidebar either.
             turn["bookmark_meta"] = _save_bookmark(uid, payload, store, turn,
-                                                   quiet=bool((turn.get("agent_settings") or {}).get("watch_run")))
+                                                   quiet=_repeats(turn))
             _index_text(uid, payload, store, turn)
         except Exception as exc:
             logging.warning("Interrupted Agent bookmark unavailable category=%s", safe_exception(exc))
@@ -872,6 +878,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             # before a call needs it (agent_workspace.provision).
             from app.services import agent_workspace
             agent_workspace.provision(store, uid)
+        # Whether "tomorrow at 9" is still ahead (agent_watch.WatchTools).
+        loop.timezone = payload.timezone
         if loop.comparison is not None:
             loop.comparison.auditor.allowance = _read_or_none(reads["allowance"])
             # The reviewers count "today" in the device's zone, as the agent does.

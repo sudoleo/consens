@@ -58,9 +58,12 @@ KIND_WATCH_BRIEF = "watch_brief"
 # A Watch that runs the Agent (agent_watches.py): its finding, a question for
 # the user or its goal, one mail per run.
 KIND_AGENT_WATCH = "agent_watch"
+# What a task at set times on the user's own computer has to tell
+# (planned_news.py): that it ran, never what came of it.
+KIND_PLANNED = "planned"
 KINDS = {
     KIND_WATCH_ALERT, KIND_WATCH_PAUSED, KIND_WATCH_FOLLOWER,
-    KIND_TOPIC_FOLLOWER, KIND_WATCH_BRIEF, KIND_AGENT_WATCH,
+    KIND_TOPIC_FOLLOWER, KIND_WATCH_BRIEF, KIND_AGENT_WATCH, KIND_PLANNED,
 }
 CHANNEL_EMAIL = "email"
 CHANNEL_TELEGRAM = "telegram"
@@ -297,6 +300,16 @@ def agent_watch_item(*, uid: str, watch_id: str, run_id: str, payload: dict, now
     )
 
 
+def planned_item(*, uid: str, device_id: str, chat: str, said: str, run_id: str, channel: str, now: datetime,
+                 deliver_within: timedelta) -> dict:
+    """What the program on a computer tells of one run (planned_news.py):
+    ``said`` is one word, ``chat`` where it stands, or nothing."""
+    return new_item(
+        kind=KIND_PLANNED, channel=channel, resource_id=device_id, run_id=f"{run_id}:{said}", recipient_id=uid,
+        uid=uid, payload={"said": said, "chat": chat}, now=now, deliver_within=deliver_within,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Persistence
 # ---------------------------------------------------------------------------
@@ -313,6 +326,18 @@ def stage(transaction, db, item: dict) -> None:
     so a set cannot resurrect an already delivered id.
     """
     transaction.set(_ref(db, item["id"]), item["data"])
+
+
+def stage_once(db, item: dict) -> bool:
+    """Write an item somebody else's program asked for, however often it asks."""
+    def operation(transaction):
+        persistence_guard.ensure_account_write_allowed(uid=item["data"]["uid"], db=db, transaction=transaction)
+        if _ref(db, item["id"]).get(transaction=transaction).exists:
+            return False
+        stage(transaction, db, item)
+        return True
+
+    return bool(_run_transaction(db, operation))
 
 
 class StagedIds:

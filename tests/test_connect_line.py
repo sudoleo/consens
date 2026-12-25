@@ -914,6 +914,25 @@ def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(serve
     assert len(told) <= 3
 
 
+def test_a_task_brings_its_channels_along_and_may_speak_without_a_chat(server, monkeypatch):
+    told, written = [], []
+    monkeypatch.setattr(push, "tell", lambda *news: told.append(news))
+    monkeypatch.setattr(router_module.planned_news, "write", lambda *news: written.append(news))
+    computer = server.connected()
+    assert computer.welcome["planned_news"] is True
+    task = {"run": "b" * 32, "mail": True, "telegram": False}
+    # An answer without its task, and a task's own words without one, say nothing.
+    computer.send(t="news", chat="", kind="off")
+    computer.send(t="news", chat="", kind="done", task=task)
+    computer.send(t="news", chat=CHAT, kind="off", task=task)
+    computer.send(t="news", chat=CHAT, kind="done", task=task)
+    computer.send(t="news", chat="", kind="off", task=task)
+    until(lambda: len(written) == 2)
+    name = f"pc_{computer.id}_{CHAT}"
+    assert told == [(UID, name, "done"), (UID, "", "off")]
+    assert [news[2:] for news in written] == [(name, "done", {"run": "b" * 32, "channels": ["email"]}), ("", "off", {"run": "b" * 32, "channels": ["email"]})]
+
+
 def test_without_keys_the_computer_is_not_asked_for_news(server, monkeypatch):
     monkeypatch.setattr(push, "enabled", lambda: False)
     assert "news" not in server.connected().welcome
@@ -985,6 +1004,8 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", f"agent/chats/{CHAT}/copy/drop", {"sure": True}),
     ("POST", f"agent/chats/{CHAT}/find", {"words": "app"}), ("POST", "access/folders/0123456789ab/find", {"words": "", "proof": {}}),
     ("POST", "access/folders/0123456789ab/icon", {"proof": {}}),
+    ("GET", "planned", None), ("POST", "planned", {"id": CHAT, "text": "x", "proof": {}}), ("PATCH", f"planned/{CHAT}", {"enabled": False}),
+    ("POST", f"planned/{CHAT}/run", {"request": FILE, "proof": {}}), ("DELETE", f"planned/{CHAT}", None),
     ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
@@ -1015,6 +1036,7 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
     ("GET", f"bookmarks/{CHAT.upper()}/conversation"), ("GET", f"bookmarks/{CHAT}/conversation%00"),
     ("GET", "bookmarks?limit=1&limit=2"), ("GET", "bookmarks?limit=-1"), ("GET", f"agent/chats/{CHAT}/live?request_id=../x"),
     ("GET", f"agent/chats/{CHAT}/turns/{FILE}/review"), ("POST", f"agent/chats/{CHAT}/turns/r1/review"),
+    ("GET", f"planned/{CHAT}"), ("POST", "planned/x/run"), ("PUT", "planned"),
     ("PUT", "access"), ("POST", "access"), ("GET", "access?key=x"), ("POST", "access/grant"), ("POST", "access/folders"),
     ("GET", f"agent/chats/{CHAT}/find"), ("GET", "access/folders/0123456789ab/find"), ("POST", "access/folders/x/find"), ("GET", "access/folders/0123456789ab/icon"), ("POST", "access/folders/x/icon"),
     ("GET", "access/folders/0123456789ab"), ("POST", f"access/devices/{CHAT}"), ("DELETE", "access/folders/..%2f"),

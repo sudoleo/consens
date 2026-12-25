@@ -141,7 +141,7 @@ def test_every_page_names_the_open_plans_and_no_other(client, switches, prefix, 
                  between(guide, '<main id="main"', "</main>"), link, between(privacy, '<li id="own-plan">', "</li>"),
                  re.search(r"<li>[^<]*consens\.io (?:is independent of|ist unabhängig von)[^<]*</li>", terms).group(0)):
         assert named(text) == plans, text[:200]
-    assert all("24" in between(page, 'class="site-footer"', "</footer>") for page in (privacy, terms))
+    assert all(re.search(r"De[cz]ember 2026", between(page, 'class="site-footer"', "</footer>")) for page in (privacy, terms))
 
 
 @pytest.mark.parametrize("chatgpt, claude, plans", OPEN)

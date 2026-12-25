@@ -43,7 +43,9 @@ def _watch_run():
     with_goal = {"goal": "<goal>"}
     return (agent_watch.run_prompt(with_goal) + "\n\nApp context of the run:\n"
             + agent_watches.run_context(with_goal) + "\n\nA Watch without a goal: the last sentence above and "
-            "finish_watch are left out, and the app context reads:\n" + agent_watches.run_context({}))
+            "finish_watch are left out, and the app context reads:\n" + agent_watches.run_context({})
+            + "\n\nThe run of a one-time task has this instead:\n" + agent_watch.run_prompt({"once": True})
+            + "\n\nIts app context:\n" + agent_watches.run_context({"once": True}))
 
 
 def _review_facts():
@@ -139,7 +141,7 @@ _ENTRIES = (
      "Appended to \"Agent: instructions\" in a Watch's scheduled run (since 2026-11-03), in place of the Watch "
      "block, with report_finding, finish_watch (only for a Watch with a goal) and pause_watch; the run's message is "
      "the Watch's task, its app context says what the message is.",
-     "agent_watch.py:RUN_PROMPT, RUN_FINISH, RUN_NOTE", _watch_run),
+     "agent_watch.py:RUN_PROMPT, RUN_FINISH, RUN_NOTE, RUN_ONCE_PROMPT, RUN_ONCE_NOTE", _watch_run),
     ("audit_reviewer", "Agent: reviewers",
      "System prompt of each model the user chose, as a reviewer: it follows the agent's work log in rounds (each "
      "user message holds the new entries as JSON, up to two search rounds each) and reviews the fixed answer in a "

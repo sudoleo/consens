@@ -316,6 +316,13 @@ export class Writer {
     });
   }
 
+  /** A schedule stands in the turn for the person to confirm (planned_tool.mjs). */
+  prepared() {
+    this.closeThought();
+    this.acted = true;
+    this.activity("schedule", "tool", "tool", { name: "prepare_schedule", status: "succeeded" });
+  }
+
   /** What the answer waits for, and later how that ended (holds.mjs). */
   hold(id, data) {
     this.activity("hold", `hold-${id}`, "hold", data);

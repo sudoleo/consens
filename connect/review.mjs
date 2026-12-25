@@ -205,6 +205,7 @@ export class Reviews {
     this.away.delete(`${turn.chat_id} ${review.request_id}`);
     const { review: ended, pass } = this.mender.prepare(turn, { ...review, status: given.status, completed_at: new Date().toISOString(), audit }, { wish, stopped });
     const saved = this.save({ ...turn, agent_review: ended });
+    if (!pass) this.runs.plans?.reviewed(saved);
     if (pass) this.follow(saved, { request: review.request_id, provider: turn.provider, model: "", effort: "", ground, wish }, (run) => this.mended(run, pass));
     return saved;
   }
@@ -403,6 +404,7 @@ export class Reviews {
     run.live.record(failed ? "error" : "final", { ...failed, ...this.frame(run) });
     runs.running.delete(this.key(run.turn));
     runs.live.finish(run.chat, run.request);
+    runs.plans?.reviewed(run.turn);
     runs.onChange();
     // Its memory is free again.
     runs.next();

@@ -8,6 +8,7 @@ import { Awake } from "./awake.mjs";
 import { Browser } from "./browser.mjs";
 import { Checks } from "./checks.mjs";
 import { Changes } from "./changes.mjs";
+import { Clock } from "./clock.mjs";
 import { Extras } from "./extras.mjs";
 import { Gate } from "./gate.mjs";
 import { Hosting } from "./hosting.mjs";
@@ -18,6 +19,8 @@ import { Lookup } from "./lookup.mjs";
 import { Memory } from "./memory.mjs";
 import { Mender } from "./mend.mjs";
 import { Pictures } from "./pictures.mjs";
+import { Planned } from "./planned.mjs";
+import { PlannedTool } from "./planned_tool.mjs";
 import { besides, decideHere, shownHold } from "./person.mjs";
 import { connectedAs } from "./pair.mjs";
 import { dropTmp, freshTmp, leftTmp, locked, privateDir, sweepUnfinished, writeJson } from "./paths.mjs";
@@ -82,6 +85,7 @@ export class App {
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
+    this.clock = new Clock({ file: path.join(device.dir, "clock.json"), log });
     this.access = accessOf(paths, device, { home, onChange: () => { this.windows?.look(); this.onChange(); }, onLess: () => this.enforce() });
     this.extras = new Extras({ access: this.access, paths, log });
     this.changes = new Changes({ dir: paths.changes, home: this.access.home, kept: (chat) => this.store.path(chat, "changes"), undo: (chat) => this.store.path(chat, "undo"), log });
@@ -107,6 +111,11 @@ export class App {
     this.runs.toolbox.parts.push(this.pictures);
     this.memory = this.runs.memory = new Memory(this.runs, device);
     this.runs.toolbox.parts.push(this.memory);
+    this.planned = this.runs.plans = new Planned({
+      file: path.join(device.dir, "planned.json"), clock: this.clock, access: this.access, store: this.store, runs: this.runs, providers: this.providers, online: () => this.link.up && !this.runs.shut, log, ...hosts.planned,
+    });
+    this.runs.news.telling = (run) => this.planned.telling(run);
+    this.runs.toolbox.parts.push(new PlannedTool(this.runs, this.planned));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
@@ -115,7 +124,7 @@ export class App {
     });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, changes: this.changes, lookup: this.lookup, hosting: this.hosting, terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, hosting: this.hosting, terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -162,15 +171,20 @@ export class App {
     this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); }, this.guarded);
     this.link.start();
     await this.providers.start();
+    // What rings needs the providers.
+    if (this.runs.shut) return;
+    this.planned.recover();
+    this.clock.start();
   }
 
   /** What lost its right ends: answers, projects that go on after them, and whoever looks at one. */
   enforce() {
     this.runs.enforce();
     this.hosting.enforce();
+    this.planned.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, news }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, news, planned_news: planned }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
     this.checks.welcome(checks, depths);
@@ -179,7 +193,7 @@ export class App {
     this.runs.consens.linked(able === true);
     this.pictures.able = pictures === true;
     this.memory.able = memory === true;
-    this.runs.news.linked(news === true);
+    this.runs.news.linked(news === true, planned === true);
     this.downSince = 0;
     this.farewell = "";
     this.link.announce();
@@ -188,6 +202,7 @@ export class App {
     // While the line was away nobody could say that the memory changed.
     if (this.memory.able) this.runs.outdated();
     this.runs.refreshProfile();
+    this.planned.linked();
     this.onWelcome({ version, minimum });
   }
 
@@ -278,6 +293,7 @@ export class App {
     clearInterval(this.cleaner);
     clearInterval(this.sweeper);
     clearInterval(this.guard);
+    this.clock.stop();
     this.windows?.close();
     this.providers.stop();
     this.views.stop();
