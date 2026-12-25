@@ -1,6 +1,6 @@
 // App.connectWhole: one of the user's plans reads all a branch brings along at
 // once (docs/connect.md, "Die ganze Änderung prüfen"). The click, how far it
-// is and what it did not read; its objections stand among those of the answers
+// is and what it did not read; its notes stand among those of the answers
 // (connect-git.js). The computer checks and keeps the result: this page only
 // asks, and looks now and then whether it is over.
 //
@@ -130,7 +130,7 @@
   function news({ review }) {
     const { whole, total } = review;
     if (!whole || !mine.has(whole.request) || whole.status === "running" || whole.status === "cancelled") return "";
-    return over(whole) ? [t("Whole change checked"), total ? counted(total, "1 open objection", "{count} open objections") : t("No open objections")].join(" · ") : t("The check didn’t work.");
+    return over(whole) ? [t("Whole change checked"), total ? counted(total, "1 note open", "{count} notes open") : t("No open notes")].join(" · ") : t("The check didn’t work.");
   }
 
   window.addEventListener("consensio:auth-state", () => { clearTimeout(timer); });

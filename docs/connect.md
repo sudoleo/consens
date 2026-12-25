@@ -1151,7 +1151,7 @@ wer sie änderte. Das Programm liest (`connect/repository.mjs`, `pulls.mjs`, `ob
 die Seite zeigt es (`static/js/connect-git.js`).
 
 **Hier schreibt nichts.** Committen, pushen, einen Pull Request öffnen, einen roten Check oder
-einen Einwand beheben: Jeder Knopf schickt der KI des Chats eine gewöhnliche, sichtbare
+eine Anmerkung beheben: Jeder Knopf schickt der KI des Chats eine gewöhnliche, sichtbare
 Nachricht. Sie kennt den Anlass, die Regeln des Projekts und seine Hooks, und es gelten dieselbe
 [Zugriffsstufe](#was-auf-dem-rechner-erlaubt-ist) und dieselben Rückfragen wie sonst. Hat jemand
 im selben Ordner Dateien offen, die keine Antwort dieses Chats geändert hat, bittet die
@@ -1188,10 +1188,14 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
   Zeilen zeigt `places.mjs keptBack` weder von Schlüsseldateien noch aus Ordnern wie `.aws`, wie
   die Dateisuche und die Vorschau. Ein
   Repository mit 50.000 Dateien braucht so rund 0,2 s.
-- **Einwände.** `review` = `{answers, checked, open, total}` gilt für alle Chats im selben Ordner:
+- **Anmerkungen der Prüfer.** `review` = `{answers, checked, open, total}` gilt für alle Chats im selben Ordner:
   wie viele Antworten eine der gezeigten Dateien änderten, wie viele davon geprüft sind, und die
-  [Marken](#durch-das-zweite-eigene-abo) mit Datei und Zeile. Ein Einwand gilt als offen, solange
-  die Zeile, die er meint, noch so in der Datei steht. Er steht auch im Unterschied unter dieser Zeile.
+  [Marken](#durch-das-zweite-eigene-abo) mit Datei und Zeile. Eine Anmerkung gilt als offen, solange
+  die Zeile, die sie meint, noch so in der Datei steht. Sie steht auch im Unterschied unter dieser Zeile,
+  im Git-Panel, unter „Änderungen“ und unter der Antwort im Chat. Bei einer Antwort sind es die
+  Anmerkungen zu ihr (`agent_review.audit.process` ohne die behobenen), und es gilt ihre eigene
+  Fassung der Datei: Fehlt darin die gemeinte Zeile oder kommt sie an anderen Stellen mehrmals vor,
+  steht die Anmerkung über den Zeilen statt an einer. An der Datei heißt es „Anmerkung“.
 - **Fähigkeit.** `hello` trägt `git: 1`, auch für die [ganze Änderung](#die-ganze-änderung-prüfen), den [Schalter für Checks](#fehlgeschlagene-checks-von-selbst-beheben) und die [Dateien in der Antwort](#dateien-in-der-antwort).
   Einem älteren Programm fehlt es; dann steht in der Leiste nur der Name des Branches.
 
@@ -1220,7 +1224,7 @@ Programm ohne Rechte, denselben Marken und derselben [Stelle vor jeder Anfrage](
   `keys`), `part` die gekürzten. Der Prüfer erfährt es auch.
 - **Das Ergebnis** liegt beim Chat des Klicks (`whole.json`) und geht mit ihm. Es gilt für den Branch
   und erscheint in jedem Chat, der im selben Ordner arbeitet, als `review.whole` in `/git`: `{status,
-  request, chat, at, by, model, read, total, left, part, changed, failure?}`. Die Einwände stehen unter
+  request, chat, at, by, model, read, total, left, part, changed, failure?}`. Die Anmerkungen stehen unter
   denen der Antworten und verschwinden nach derselben Regel.
 - **Veraltet:** `changed` zählt Dateien, deren Inhalt seitdem ein anderer ist, und neue. Committen,
   pushen oder ein neues Datum zählt nicht. Ab der ersten steht „1 Datei seitdem geändert“ da und der

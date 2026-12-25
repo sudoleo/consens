@@ -13574,11 +13574,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (`typeOf`, `mark`), Zahlen (`stat`) und der Unterschied (`draw`). `changed-files.js` (unter der
   Antwort) und `project-changes.js` (Leiste, mehrere Versuche, Helfer) zeichnen ihre Zeilen damit.
   Aussehen in `file-diff.css`.
-- `connect-git.js` (`App.connectGit.{follow, rows, give}`, eigene später geladene Gruppe,
+- `connect-git.js` (`App.connectGit.{follow, rows, give, of}`, eigene später geladene Gruppe,
   [Vertrag](connect.md#stand-des-projekts)): der Stand des Projekts in Git. `connect-panel.js` lädt sie
   nur, wenn ein Rechner mit `git` in `hello` an einem Projekt arbeitet, und nimmt `rows(view)` in
-  seine Zeilen; die Dateien zeichnet `project-changes.js`, dessen `marks(file)` Einwände unter ihre
-  Zeile stellt. Was zu tun ist, geht mit `App.agentChat.bringOver` als Nachricht an die KI.
+  seine Zeilen; die Dateien zeichnet `project-changes.js`, dessen `marks(file, box)` Anmerkungen unter ihre
+  Zeile stellt. `of(turn)` gibt die Anmerkungen zu den Dateien einer Antwort; damit zeigen sie auch
+  `changed-files.js` (`view.notes`, über `connect-access.js changes`) und „Änderungen“ in der Leiste. Was zu tun ist, geht mit `App.agentChat.bringOver` als Nachricht an die KI.
   Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend), `pulls.mjs` (`gh`),
   `objections.mjs` (Marken der Prüfer über alle Chats eines Ordners). Aussehen in `connect-git.css`.
   `connect-whole.js` (`App.connectWhole`, dieselbe Gruppe) lässt den ganzen Branch prüfen

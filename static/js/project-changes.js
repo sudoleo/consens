@@ -56,11 +56,7 @@
   function diff(found, own, path) {
     const lines = (Array.isArray(found.lines) ? found.lines : []).map(line => [words(line?.[0], 1) || " ", words(line?.[1], LINE_CHARS)]);
     const box = App.fileDiff.draw({ ...found, lines }, { source: own.source, path });
-    // Beside the lines they are about, as far as those are shown.
-    for (const { line, node } of own.marks?.({ path }) || []) {
-      const row = [...box.querySelectorAll(".file-diff-number")].find(one => one.textContent === String(line))?.parentElement;
-      row?.after(element("div", "line-mark", [node]));
-    }
+    own.marks?.({ path }, box);
     return box;
   }
 
@@ -68,7 +64,7 @@
   // changed it as well, `told` that the word stands on a phone too), title,
   // note (a line under them), action { label, run }, `foot` (what the caller
   // keeps up under them, also when there is no file), and
-  // marks(file) -> [{line, node}], what stands under a line of it, and
+  // marks(file, box), who puts what is said of its lines under them (connect-git.js), and
   // look(file) for a difference, whose lines take comments where `source` names
   // the chat and the answer it is of (line-notes.js). Drawn again with the same files the page stays
   // as it is, and what was open stays open.

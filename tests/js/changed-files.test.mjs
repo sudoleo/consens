@@ -21,6 +21,38 @@ function boot(view = {}) {
 const file = (path, more = {}) => ({ path, kind: 'changed', added: 2, removed: 1, lines: true, ...more });
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
+describe('what reviewers say about a file', () => {
+  const says = (key, text) => ({ key, has: path => path === 'src/a.js', under: (box, path) => {
+    box.querySelector('.file-diff-line').after(Object.assign(ctx.document.createElement('div'), { className: 'line-mark', textContent: `${path}: ${text}` }));
+  } });
+
+  it('stands at the file and under its line, also when it comes while the file is open', async () => {
+    const { box, draw } = boot({ files: [file('src/a.js'), file('b.js', { kind: 'added' })] });
+    const kinds = () => [...box().querySelectorAll('.changed-files-item')].map(row => row.querySelector('.changed-files-kind')?.textContent);
+    const row = box().querySelector('button.changed-files-file');
+    row.click();
+    await settle();
+    const diff = box().querySelector('.file-diff');
+    expect(kinds()).toEqual([undefined, 'New']);
+    draw({ notes: says('1', 'Doubtful') });
+    expect(kinds()).toEqual(['Note', 'New']);
+    expect(box().querySelector('.line-mark').textContent).toBe('src/a.js: Doubtful');
+    // The open difference stays the same one, and a drawing that says the same changes nothing in it.
+    const mark = box().querySelector('.line-mark');
+    draw({ notes: says('1', 'Doubtful') });
+    expect([box().querySelector('button.changed-files-file'), box().querySelector('.file-diff'), box().querySelector('.line-mark')]).toEqual([row, diff, mark]);
+    draw({ notes: null });
+    expect([kinds()[0], box().querySelector('.line-mark')]).toEqual([undefined, null]);
+  });
+
+  it('is there as soon as such a file opens', async () => {
+    const { box } = boot({ notes: says('1', 'Wrong') });
+    box().querySelector('button.changed-files-file').click();
+    await settle();
+    expect(box().querySelectorAll('.line-mark')).toHaveLength(1);
+  });
+});
+
 describe('the list', () => {
   it('shows a path as text, never as markup', () => {
     const { box } = boot({ files: [file('x/<img src=x onerror=alert(1)>.js')] });

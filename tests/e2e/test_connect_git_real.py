@@ -28,7 +28,7 @@ PRICE = """export function price(net, country) {
 """
 VAT = "Rechne die Mehrwertsteuer in den Preis ein."
 COMMIT = "Committe die offenen Änderungen, pushe den Branch und öffne einen Pull Request nach `main`."
-FIX = "Ein Prüfer hat hier einen Einwand."
+FIX = "Ein Prüfer hat hier eine Anmerkung."
 TESTS = "Lass die Tests laufen."
 CHECKS = "Im Pull Request #12 sind Checks fehlgeschlagen."
 SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
@@ -36,7 +36,7 @@ SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
      "files": {"src/price.js": PRICE, "test/price.test.js": "import { price } from '../src/price.js';\nconsole.assert(price(100, 'de') === 119);\n"},
      "work": [{"changed": "src/price.js", "code": 'const vat = country === "de" ? 0.19 : 0;', "kind": "doubtful", "note": "Für alle anderen Länder ist die Steuer 0. In Österreich sind es 20 Prozent."}]},
     {"ask": TESTS, "answer": "Alle Tests sind grün, auch `src/price.js:2` und [der Test](test/price.test.js:1). Mit `npm test` startest du sie selbst.", "marks": [], "mends": [], "steps": [{"command": "npm test", "prints": "✔ price.test.js (38 ms)\n✔ cart.test.js (112 ms)\n", "output": "✔ 214 Tests\n"}]},
-    {"ask": FIX, "answer": "Der Einwand stimmt. Österreich rechnet jetzt mit 20 Prozent.", "marks": [], "mends": [],
+    {"ask": FIX, "answer": "Die Anmerkung stimmt. Österreich rechnet jetzt mit 20 Prozent.", "marks": [], "mends": [],
      "files": {"src/price.js": PRICE.replace('country === "de" ? 0.19 : 0', '{ de: 0.19, at: 0.2 }[country] ?? 0')}},
     {"ask": COMMIT, "answer": "Committet, gepusht und als Pull Request #12 geöffnet.", "marks": [], "mends": [],
      "runs": ["git add -A && git commit -qm 'Mehrwertsteuer im Preis' && git push -q -u origin HEAD"]},
@@ -138,17 +138,29 @@ def test_from_the_change_to_the_merged_pull_request(browser, served, shop, view)
     assert computer.turns()[0]["agent_review"]["audit"]["process"][0]["line"] == 2
     git_level = level(page)
     expect(git_level.locator(".git-stand")).to_have_text("2 Dateien nicht committet")
-    expect(git_level.locator(".git-review")).to_contain_text("1 offener Einwand")
+    expect(git_level.locator(".git-review")).to_contain_text("1 Anmerkung offen")
     expect(git_level.locator(".git-review")).to_contain_text("price.js · Zeile 2")
     git_level.locator(".agent-changes-file", has_text="price.js").first.click()
     expect(git_level.locator(".line-mark")).to_contain_text("In Österreich sind es 20 Prozent.")
-    snap(page, f"git-1-einwand-{tag}")
+    expect(git_level.locator(".agent-changes-item", has_text="price.js").first.locator(".agent-changes-kind")).to_have_text("Anmerkung")
+    snap(page, f"git-1-anmerkung-{tag}")
+    if view is PHONE:
+        page.evaluate("() => App.connectPanel.rest()")
+    # The same words where the answer stands, under the same line.
+    mine = page.locator(".changed-files-item", has_text="price.js").first
+    expect(mine.locator(".changed-files-kind")).to_have_text("Anmerkung")
+    mine.locator(".changed-files-file").click()
+    expect(mine.locator(".line-mark")).to_contain_text("In Österreich sind es 20 Prozent.")
+    assert "country ===" in mine.locator(".line-mark").evaluate("node => node.previousElementSibling.textContent")
+    mine.locator(".line-mark").scroll_into_view_if_needed()
+    snap(page, f"git-1-im-chat-{tag}")
+    git_level = level(page)
 
     git_level.locator(".git-review").get_by_role("button", name="Von der KI beheben lassen").click()
     ended(page, "Österreich rechnet jetzt mit 20 Prozent")
     snap(page, f"git-2-behoben-{tag}")
     git_level = level(page)
-    expect(git_level.locator(".git-review")).to_contain_text("Keine offenen Einwände", timeout=10_000)
+    expect(git_level.locator(".git-review")).to_contain_text("Keine offenen Anmerkungen", timeout=10_000)
 
     git_level.get_by_role("button", name="Committen und Pull Request öffnen").click()
     github.say(check("test"), check("lint"))
@@ -169,8 +181,12 @@ def test_from_the_change_to_the_merged_pull_request(browser, served, shop, view)
     page.locator(".connect-panel-row", has_text="feat/mehrwertsteuer").click()
     expect(git_level.locator(".git-pull")).to_contain_text("2 Checks fehlgeschlagen", timeout=10_000)
     snap(page, f"git-4-checks-rot-{tag}")
+    page.evaluate("() => { const view = document.scrollingElement; view.scrollTo(0, 0); }")
     git_level.locator(".git-pull").get_by_role("button", name="Von der KI beheben lassen").click()
     ended(page, "Der Test prüfte noch den alten Preis")
+    # The new message comes into view like one from the field.
+    expect(page.locator("#threadAsk")).to_be_in_viewport()
+    snap(page, f"git-5-gesendet-{tag}")
     expect(level(page).get_by_role("button", name="Committen und pushen")).to_be_visible(timeout=10_000)
     assert page.failures == []
     page.context.close()
@@ -194,7 +210,7 @@ def test_a_plan_reads_the_whole_change_on_a_click(browser, served, shop, view):
     snap(page, f"ganz-2-laeuft-{tag}")
     page.locator(".connect-panel-back").click()
     computer.let("whole")
-    waits = page.locator(".connect-panel-row", has_text="Ganze Änderung geprüft · 1 offener Einwand")
+    waits = page.locator(".connect-panel-row", has_text="Ganze Änderung geprüft · 1 Anmerkung offen")
     expect(waits).to_be_visible(timeout=15_000)
     waits.click()
     expect(whole).to_contain_text("Ganze Änderung von Claude geprüft")
@@ -211,7 +227,7 @@ def test_a_plan_reads_the_whole_change_on_a_click(browser, served, shop, view):
     snap(page, f"ganz-4-veraltet-{tag}")
     git_level.locator(".git-mark").get_by_role("button", name="Von der KI beheben lassen").click()
     ended(page, "Österreich rechnet jetzt mit 20 Prozent")
-    expect(level(page).locator(".git-review")).to_contain_text("Keine offenen Einwände", timeout=10_000)
+    expect(level(page).locator(".git-review")).to_contain_text("Keine offenen Anmerkungen", timeout=10_000)
     assert page.failures == []
     page.context.close()
 
