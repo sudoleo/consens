@@ -114,7 +114,7 @@ def capture(loop):
     """What the counters need from the run's memory: no text, no account."""
     entries = []
     if loop.work_log is not None:
-        for entry, text in loop.work_log.entries_after(0):
+        for entry, text in loop.work_log.each():
             if entry.get("kind") == "step" and entry.get("actor") == "agent":
                 entries.append({"at": entry.get("at"), "actor": "agent", "kind": "step"})
             elif entry.get("kind") == "app" and entry.get("name") in {"answer_fixed", "checked", "paused"}:

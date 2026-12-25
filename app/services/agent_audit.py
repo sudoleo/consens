@@ -1954,7 +1954,7 @@ class ReviewerSession:
                     continue
                 seen = log.last
                 if (self.following and time.monotonic() >= self.resume_at
-                        and work_goes_on(log.entries_after(max(self.cursor, self.tried)))):
+                        and work_goes_on(log.each(max(self.cursor, self.tried), "step"))):
                     self._round(log.entries_after(self.cursor))
                     continue
                 log.wait_for(seen, .5)
@@ -1999,10 +1999,10 @@ class ReviewerSession:
         rules to the reviewers (the brief is older)."""
         if len(self.messages) > 1 or not self.cursor:
             return {"brief": self.audit.brief()}
-        entries = self.audit.work_log.entries_after(0)
-        opened = [(entry, text) for entry, text in entries if entry.get("kind") == "app"
-                  and entry.get("name") == "workspace_opened" and entry["seq"] <= self.cursor]
-        return {"earlier": list(self.live_marks), "opening": opening_entries(entries) + opened,
+        log = self.audit.work_log
+        opened = [(entry, text) for entry, text in log.each(kind="app")
+                  if entry.get("name") == "workspace_opened" and entry["seq"] <= self.cursor]
+        return {"earlier": list(self.live_marks), "opening": opening_entries(log.each()) + opened,
                 "brief": self.audit.brief()}
 
     def _fresh(self):
@@ -2118,7 +2118,7 @@ class ReviewerSession:
 
     def _final(self, answer):
         log = self.audit.work_log
-        known = {entry["seq"] for entry, _ in log.entries_after(0)}
+        known = {entry["seq"] for entry in log.heads()}
         rest = log.entries_after(self.cursor)
         message = fitted_round(self.live_rounds + 1, rest, self.budget - self.chars, answer=answer, **self._carry())
         if message is None and self.cursor:
@@ -2506,7 +2506,7 @@ class AnswerAudit:
         a brief, or when the instructions are shorter than it."""
         if self._brief is not None or self._brief_parts is None or self.work_log is None:
             return self._brief or None
-        for entry, text in self.work_log.entries_after(0):
+        for entry, text in self.work_log.each():
             if entry.get("actor") == "agent" and entry.get("kind") == "context" and entry.get("name") == "system":
                 parts = self._brief_parts
                 content = {**parts, "instructions": parts["instructions"].format(chars=len(text))}
@@ -2853,7 +2853,7 @@ class AnswerAudit:
     def _place(self, answer, reviews):
         """The reviews' marks on the answer's sentences and on the work (place_marks)."""
         entries = {entry["seq"]: (entry["kind"], entry.get("name", ""))
-                   for entry, _ in (self.work_log.entries_after(0) if self.work_log is not None else [])}
+                   for entry in (self.work_log.heads() if self.work_log is not None else [])}
         claims, unplaced, process = place_marks(answer, reviews, entries)
         with self.tools.lock:
             self.claims, self.unplaced, self.process = claims, unplaced, process

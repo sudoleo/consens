@@ -39,6 +39,7 @@ import logging
 import re
 import threading
 import time
+import zlib
 
 from app.core.observability import safe_exception
 
@@ -63,6 +64,11 @@ WRITE_ATTEMPTS = 3
 # Seconds the run's end waits for the writer; what it has not saved by then
 # is lost (the log then has no ``end`` entry, which readers take as a gap).
 CLOSE_SECONDS = 20
+# The whole log of a run stays in memory for its reviewers, on a server that
+# holds many runs. Once saved, what is older than the newest RAW_ENTRIES (what
+# a round usually reads) and longer than PACK_CHARS is kept compressed.
+RAW_ENTRIES = 40
+PACK_CHARS = 2_000
 OBJECT_PREFIX = "work-log"
 KINDS = ("start", "context", "step", "tool", "app", "end")
 # Where an entry's content comes from. Content from outside the user and the
@@ -210,6 +216,18 @@ def _objects():
         return None
 
 
+class _Packed:
+    """An entry's content, compressed."""
+    __slots__ = ("data",)
+
+    def __init__(self, text):
+        # A lone surrogate of a tool's output must come back as it was.
+        self.data = zlib.compress(text.encode("utf-8", "surrogatepass"), 3)
+
+    def text(self):
+        return zlib.decompress(self.data).decode("utf-8", "surrogatepass")
+
+
 class WorkLog:
     """The work log of one turn. Every recording method is thread-safe and
     never raises; one writer thread saves the entries (``close`` waits for it
@@ -235,8 +253,10 @@ class WorkLog:
         # results logged when they returned, the request additions logged.
         self._cursors, self._logged, self._extras = {}, {}, {}
         # Every entry in order with its whole content, for the reviewers who
-        # follow the log while the agent works (agent_audit.ReviewerSession).
+        # follow the log while the agent works (agent_audit.ReviewerSession);
+        # the first ``_packed`` of them are done (RAW_ENTRIES).
         self._entries = []
+        self._packed = 0
         self._thread = None
         self._closing = False
         # Set when an entry could not be saved; the writer says so on the turn.
@@ -392,8 +412,22 @@ class WorkLog:
 
     def entries_after(self, seq):
         """``[(entry, whole content)]`` of every entry after number ``seq``."""
+        return list(self.each(seq))
+
+    def each(self, seq=0, kind=None):
+        """``entries_after`` one by one, or only those of one ``kind``: for a
+        reader that may stop early or looks often, since each packed entry
+        costs its unpacking."""
         with self._condition:
-            return list(self._entries[seq:])
+            entries = self._entries[seq:]
+        for entry, text in entries:
+            if kind is None or entry["kind"] == kind:
+                yield entry, text.text() if isinstance(text, _Packed) else text
+
+    def heads(self):
+        """Every entry without its content."""
+        with self._condition:
+            return [entry for entry, _ in self._entries]
 
     def wait_for(self, seq, timeout):
         """Until an entry after number ``seq`` exists, ``wake`` is called or
@@ -451,11 +485,24 @@ class WorkLog:
                 self._pending_since = self._monotonic() if self._pending else None
             if batch:
                 self._write(batch)
+                del batch
+                self._pack()
                 continue
             # Closing, all written: a lost entry is said on the turn.
             if self.incomplete:
                 self._save([], incomplete=True)
             return
+
+    def _pack(self):
+        """Compress what is saved and no longer new (RAW_ENTRIES)."""
+        with self._condition:
+            first = self._packed
+            old = self._entries[first:max(first, len(self._entries) - len(self._pending) - RAW_ENTRIES)]
+        for index, (entry, text) in enumerate(old, first):
+            packed = _Packed(text) if len(text) > PACK_CHARS else text
+            with self._condition:
+                self._entries[index] = (entry, packed)
+                self._packed = index + 1
 
     def _is_ready(self):
         try:

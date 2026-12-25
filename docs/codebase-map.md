@@ -9747,7 +9747,7 @@ Minuten), Aktivität `agent-activity.js`
 2026-10-31 in jedem Chat-Lauf jedes Kontos): `DelegationLoop.work_log`
 (`agent_work_log.WorkLog`) hält live
 fest, was der Agent sieht und tut; die Prüfer lesen es aus dem Speicher
-(`last`, `entries_after`, `wait_for`, `wake`). Die Hooks:
+(`last`, `entries_after`, `each`, `heads`, `wait_for`, `wake`). Die Hooks:
 `run` (start, end), `_step` (`context`: das Gespräch des Akteurs nach
 Position samt Verlauf, dazu was nur die Anfrage trägt; `step` im finally nach
 der Abrechnung), `_execute` (`tool`, nicht für `app_registry`), `_retract`,
