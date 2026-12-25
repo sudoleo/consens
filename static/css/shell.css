@@ -580,11 +580,24 @@ body.is-guest .sidebar-search-box {
 @media (hover: none) {
   .sidebar .bookmark { padding-right: 44px; }
 }
-/* Match the menu button's visibility in layout.css. Selection and focus on
-   the title itself leave its full width available. Touch reserves padding. */
+/* Match the visibility of Settle and the menu button in layout.css: the name
+   fades under them and never wraps anew. Touch reserves padding. */
+@media (hover: hover) and (pointer: fine) {
+  .sidebar .bookmark[data-settles]:is(:hover, .has-menu, [data-keys], [data-near]) {
+    --row-fade: linear-gradient(to right, #000 calc(100% - var(--row-tools) - 20px), transparent calc(100% - var(--row-tools)));
+  }
+  /* From the end of the name to the far edge of Settle. */
+  .sidebar .bookmark { --row-tools: 50px; }
+  .sidebar .bookmark:is([data-own-plan], [data-task], .folder-chat) { --row-tools: 26px; }
+  @media (max-width: 1099px) {
+    .sidebar .bookmark[data-settles] > .bookmark-settle-button { right: 42px; }
+    .sidebar .bookmark[data-id] { --row-tools: 24px; }
+    .sidebar .bookmark > p { -webkit-mask-image: var(--row-fade, none); mask-image: var(--row-fade, none); }
+  }
+}
 @media (min-width: 1100px) {
   @media (hover: hover) and (pointer: fine) {
-    .sidebar .bookmark:not(.run-entry, .is-pending):is(:hover, .has-menu, :has(> .bookmark-menu-button:focus-visible)) {
+    .sidebar .bookmark:not(.run-entry, .is-pending):not([data-settles]):is(:hover, .has-menu, [data-keys], [data-near]) {
       --row-fade: linear-gradient(to right, #000 calc(100% - 46px), transparent calc(100% - 24px));
     }
     .sidebar .bookmark > p { -webkit-mask-image: var(--row-fade, none); mask-image: var(--row-fade, none); }
@@ -608,7 +621,7 @@ body.is-guest .sidebar-search-box {
 .bookmark.is-renaming > .bookmark-hit { display: none; }
 /* The words take the row's full width, so its "…" stands beside the name. */
 .sidebar .bookmark.has-hit { display: block; }
-.sidebar .bookmark.has-hit > .bookmark-menu-button { top: 17px !important; }
+.sidebar .bookmark.has-hit > .bookmark-menu-button, .sidebar .bookmark.has-hit[data-settles] > .bookmark-settle-button { top: 17px !important; }
 /* The same words in the opened chat, until the reader's next step. */
 ::highlight(chat-search) { background-color: var(--selected); color: var(--ink); }
 
@@ -4651,7 +4664,10 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 
 .sidebar .bookmark.in-project { padding-left: 40px; }
 /* A closed project's chats; a search shows them by itself (chat-list.js). */
-.sidebar .bookmark.is-folded { display: none !important; }
+.sidebar .bookmark.is-folded:not(.is-folding) { display: none !important; }
+/* Those just closed, until the rows below have covered them (sidebar-glide.js). */
+.sidebar .is-folding { position: absolute !important; min-height: 0 !important; margin: 0 !important; pointer-events: none; }
+.sidebar .chat-project.is-folding[hidden] { display: grid; }
 .chat-project-empty {
   display: block; width: 100%; margin: 0 0 1px; padding: 6px 8px 6px 40px; border: 0; border-radius: var(--radius-xs);
   background: transparent; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs);

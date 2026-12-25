@@ -45,8 +45,8 @@
 //   move(bookmarkIds, projectId, {keyboard})   one chat or several, in (an id)
 //                        or out (null), with Undo
 //   armed(), arm(id), disarm()   the project a new chat starts in
-//   glyph(), motion      the folder and the way rows open and close, for
-//                        the folders on the user's computers (connect-folders.js)
+//   glyph()              the folder, for those on the user's computers
+//                        (connect-folders.js)
 //   placed()             all of it, for the next start (kept-chats.js)
 //   settle()             sends every deletion still offering its Undo;
 //                        resolves once each was sent (performLogout)
@@ -62,8 +62,8 @@
   // for with the first page, and the list waits for them this long at most.
   const FIRST_PAINT_WAIT_MS = 600;
   const FIRST_PAINT_PROJECTS = 3;
-  // Rows that open or close with their project move softly; past these the
-  // rest just appear, a long project would otherwise slide for a while.
+  // Rows that come or go on their own do so softly; past these the rest just
+  // appear.
   const SOFT_ROWS = 16;
   const NAME_CHARS = 80;
   const DRAFT = "__draft";
@@ -305,7 +305,7 @@
     arrow.className = "chevron";
     arrow.setAttribute("aria-hidden", "true");
     toggle.append(label, arrow);
-    toggle.addEventListener("click", () => { folded = !folded; sync(); });
+    toggle.addEventListener("click", () => glide(headingNode, () => { folded = !folded; sync(); }));
     title.append(toggle);
     const add = document.createElement("button");
     add.type = "button";
@@ -403,9 +403,7 @@
   }
   function showWhole(id) {
     const hidden = chatRows(id).filter(row => row.classList.contains("is-folded"));
-    whole.add(id);
-    sync();
-    softly(hidden);
+    glide(rows.get(id), () => { whole.add(id); sync(); });
     hidden[0]?.querySelector("p[role=button]")?.focus({ preventScroll: true });
   }
 
@@ -413,6 +411,11 @@
 
   function quiet() {
     return Boolean(App.motion?.reduced?.()) || !Element.prototype.animate;
+  }
+  // The rows below a head, `head`, opening or closing (sidebar-glide.js).
+  function glide(head, change) {
+    if (App.sidebarGlide) App.sidebarGlide.run(change, { head });
+    else change();
   }
   function softly(nodes) {
     if (quiet()) return;
@@ -425,7 +428,7 @@
     if (quiet() || !shown.length) { done(); return; }
     const animations = shown.map(node => {
       const style = getComputedStyle(node);
-      node.style.overflow = "hidden";
+      Object.assign(node.style, { overflow: "hidden", minHeight: "0" });
       return node.animate([
         { height: `${node.getBoundingClientRect().height}px`, opacity: 1, paddingTop: style.paddingTop,
           paddingBottom: style.paddingBottom, marginBottom: style.marginBottom },
@@ -434,7 +437,7 @@
     });
     Promise.all(animations.map(animation => animation.finished.catch(() => {}))).then(() => {
       done();
-      shown.forEach(node => node.style.removeProperty("overflow"));
+      shown.forEach(node => ["overflow", "min-height"].forEach(name => node.style.removeProperty(name)));
       animations.forEach(animation => animation.cancel());
     });
   }
@@ -467,7 +470,10 @@
     App.connectChats?.bring();
     const request = call("GET", `/projects/${encodeURIComponent(id)}/bookmarks`).then(data => {
       loaded.add(id);
-      App.bookmarkUi?.addListRows?.(data.bookmarks || []);
+      const add = () => App.bookmarkUi?.addListRows?.(data.bookmarks || []);
+      // Under the eyes of who opened it they come as its rows do.
+      if (quietly || !open.has(id)) add();
+      else glide(rows.get(id), () => { add(); sync(); });
     }).catch(error => {
       if (error.stale) return;
       if (gone(error)) { if (quietly) forget(id); else lost(id, error); return; }
@@ -535,21 +541,12 @@
 
   function toggle(id) {
     if (!known(id)) return;
-    if (open.has(id)) {
-      const nodes = [...chatRows(id), mores.get(id), empties.get(id)].filter(Boolean);
-      fold(nodes, () => {
-        open.delete(id);
-        saveOpen();
-        sync();
-      });
-      return;
-    }
-    open.add(id);
-    saveOpen();
-    sync();
-    const empty = empties.get(id);
-    softly([...chatRows(id), ...(empty?.isConnected ? [empty] : [])]);
-    fetchChats(id);
+    glide(rows.get(id), () => {
+      if (!open.delete(id)) open.add(id);
+      saveOpen();
+      sync();
+    });
+    if (open.has(id)) fetchChats(id);
   }
 
   // ---- Moving a chat ---------------------------------------------------------
@@ -1139,6 +1136,6 @@
   App.chatProjects = Object.freeze({
     syncHeading, collapsed: () => folded, adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
     placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard, shownOf, moreFor,
-    showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, glyph, motion: Object.freeze({ fold, softly }), arm, disarm, settle: settleDeletes, reset, icons: ICONS,
+    showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, glyph, arm, disarm, settle: settleDeletes, reset, icons: ICONS,
   });
 })();

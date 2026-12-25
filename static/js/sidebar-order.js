@@ -34,6 +34,20 @@
     lists.set(key, items.map(idOf));
   }
 
+  // A chat with a new message is a new arrival; the others keep their order.
+  function release(id) {
+    let changed = false;
+    for (const [key, ids] of saved) {
+      if (key === "pinned" || !ids.includes(id)) continue;
+      saved.set(key, ids.filter(known => known !== id));
+      changed = true;
+    }
+    if (changed) keep();
+  }
+  function keep() {
+    try { localStorage.setItem(storage(), JSON.stringify([...saved].slice(-100))); } catch { /* tab only */ }
+  }
+
   function blocks(scope, units) {
     // As it is shown: a folder's chats stand together, whatever was written between them.
     lists.set(scope, units.flatMap(unit => unit.ids));
@@ -53,7 +67,9 @@
     next.splice(at + (to > index ? units[to].ids.length : 0), 0, ...taken);
     saved.delete(scope);
     saved.set(scope, next);
-    try { localStorage.setItem(storage(), JSON.stringify([...saved].slice(-100))); } catch { /* tab only */ }
+    keep();
+    // By hand comes before what a message had raised.
+    document.querySelectorAll("#bookmarksContainer > .bookmark[data-stood-at]").forEach(row => { if (next.includes(row.dataset.id)) delete row.dataset.stoodAt; });
     const before = App.motion?.reduced?.() ? [] : units.map(item => [item.node, item.node.getBoundingClientRect().top]);
     App.chatList.sync();
     for (const [element, top] of before) {
@@ -85,7 +101,7 @@
   function handle(event) {
     const item = event.target.closest?.("#bookmarksContainer > :is(.bookmark, .chat-project)");
     if (!item || !(targets?.has(item) || (event.type === "pointerdown" && chatOf(item) && document.querySelector(ROOM))) || item.closest(".is-selecting, .is-renaming, .is-pending, .is-deleting, .is-draft, .is-loading")
-        || event.target.closest(".bookmark-menu-button, .connect-folder-new, input, a") || document.getElementById("chatSearch")?.value.trim()) return null;
+        || event.target.closest(".bookmark-menu-button, .bookmark-settle-button, .connect-folder-new, input, a") || document.getElementById("chatSearch")?.value.trim()) return null;
     return item;
   }
 
@@ -224,5 +240,5 @@
   }, true);
   document.addEventListener("pointercancel", stop, true);
   window.addEventListener("blur", stop);
-  App.sidebarOrder = Object.freeze({ begin, sort, blocks, register });
+  App.sidebarOrder = Object.freeze({ begin, sort, release, blocks, register });
 })();

@@ -15,8 +15,8 @@ const ago = days => new Date(NOW - days * 864e5).toISOString();
 const PROJECTS = [{ id: MOVE, name: "Move" }, { id: TAX, name: "Tax" }];
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
-async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, open = [MOVE], tasks = {}, pages = [], status = {} } = {}) {
-  const state = { requests: [], tasks, popups: [], lists: pages.slice(), devices: [{ id: MAC, name: "Mac", online: true }], tell: null };
+async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, open = [MOVE], pages = [], status = {} } = {}) {
+  const state = { requests: [], sent: {}, popups: [], lists: pages.slice(), devices: [{ id: MAC, name: "Mac", online: true }], tell: null };
   const { window, document } = loadScripts(["static/js/chat-list.js", "static/js/chat-projects.js", "static/js/connect-archive.js",
     "static/js/connect-chats.js", "static/js/chat-select.js"], {
     body: `<input id="chatSearch"><div class="sidebar active"><div id="bookmarksContainer"></div></div>`,
@@ -33,7 +33,7 @@ async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, open = [MOVE],
           status: () => "ready", devices: () => state.devices, allowed: () => ["claude"], subscribe: listener => { state.tell = listener; },
           chatPage: vi.fn(async () => state.lists.shift() || { bookmarks: [], has_more: false }) },
         createModelMark: () => win.document.createElement("i"),
-        connectTasks: { connected: () => true, groupOf: id => state.tasks[id] || "", get: () => null, dress() {} },
+        connectTasks: { sentAt: id => state.sent[id] || 0, dress() {} },
         bookmarkUi: { addListRows(items) {
           for (const item of items) {
             // As firebase.js bookmarkMeta reads a chat of a computer.
@@ -107,10 +107,11 @@ describe("a computer's chat in a project", () => {
     expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "New chat", "Today", "a", "Yesterday", "b"]);
   });
 
-  it("keeps its marks there, and stands above every project while it waits or runs", async () => {
-    const { App, state, layout, document } = await boot({ placed: { [LEASE]: TAX, [TRIP]: TAX }, open: [], tasks: { [on(LEASE)]: "you", [on(TRIP)]: "running" } });
-    expect(layout()).toEqual(["Waiting for you", "a", "Projects", "[Tax]", "[Move]", "Running", "b"]);
-    state.tasks = {};
+  it("keeps its marks there, whatever its answer does", async () => {
+    const { App, state, layout, document } = await boot({ placed: { [LEASE]: TAX, [TRIP]: TAX }, open: [] });
+    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]"]);
+    // A message sent on another device: the closed project stays closed and where it is.
+    state.sent = { [on(TRIP)]: Date.now() };
     App.chatList.sync();
     expect(layout()).toEqual(["Projects", "[Tax]", "[Move]"]);
     expect(document.querySelectorAll(".in-project > .plan-chat-mark")).toHaveLength(2);

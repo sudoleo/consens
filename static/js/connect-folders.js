@@ -136,17 +136,14 @@
 
   const sync = () => App.chatList?.sync?.();
 
+  const glide = (key, change) => (App.sidebarGlide ? App.sidebarGlide.run(change, { head: nodes.get(key).node }) : change());
+
   function toggle(key) {
-    const { rows } = nodes.get(key).folder;
-    const { fold, softly } = App.chatProjects.motion;
-    const extra = nodes.get(key).more;
-    if (closed.delete(key)) {
+    glide(key, () => {
+      if (!closed.delete(key)) closed.add(key);
       saveClosed();
       sync();
-      softly([...rows.filter(row => !row.classList.contains("is-folded")), ...(extra?.isConnected ? [extra] : [])]);
-      return;
-    }
-    fold([...rows, ...(extra ? [extra] : [])], () => { closed.add(key); saveClosed(); sync(); });
+    });
   }
 
   // A new chat with this folder picked, by the plan model that was picked last
@@ -166,9 +163,7 @@
     if (!made) return;
     if (node === made.more) {
       const hidden = made.folder.rows.filter(row => row.classList.contains("is-folded"));
-      whole.add(made.folder.key);
-      sync();
-      App.chatProjects.motion.softly(hidden);
+      glide(made.folder.key, () => { whole.add(made.folder.key); sync(); });
       hidden[0]?.querySelector("button, a")?.focus({ preventScroll: true });
     } else if (event.target.closest(".connect-folder-new")) start(made.folder);
     else if (made.node.querySelector(".chat-project-toggle").getAttribute("aria-disabled") !== "true") toggle(made.folder.key);

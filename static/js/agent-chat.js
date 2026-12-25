@@ -2264,7 +2264,7 @@
   const askPhone = window.matchMedia?.('(max-width: 640px)');
   const HOLD_MS = 450;
   const HOLD_SLOP = 10;
-  const ASK_ICONS = { copy: 'M9 9h11v11H9zM15 5V3H3v12h2', edit: 'M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4' };
+  const ASK_ICONS = { copy: 'M9 9h11v11H9zM15 5V3H3v12h2', edit: 'M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4', remove: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13' };
   let askHold = null;
   let askMenu = null;
   function askCanEdit(bubble) {
@@ -2295,22 +2295,27 @@
     return item;
   }
   function openAskMenu(bubble) {
-    closeAskMenu();
     const text = bubble.querySelector('.thread-ask-text, .thread-history-question-text');
     const question = text?.dataset.question || text?.textContent || '';
+    const earlier = bubble.closest('.thread-history-question') && bubble.querySelector('.thread-ask-edit');
+    messageMenu(bubble, question, askCanEdit(bubble) ? [['edit', 'Edit', editLastMessage]]
+      : earlier ? [['edit', 'Edit in a new chat', () => App.chatBranch.edit(bubble)]] : []);
+  }
+  // `actions`: [icon, name, what it does], after Copy. Also of a message nobody
+  // has read yet (agent-activity.js changeView).
+  function messageMenu(bubble, question, actions) {
+    closeAskMenu();
     if (!question.trim()) return;
     const menu = document.createElement('div');
     menu.className = 'bookmark-menu thread-ask-menu';
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', App.t ? App.t('Message options') : 'Message options');
-    menu.append(askMenuItem('copy', 'Copy'));
-    const earlier = bubble.closest('.thread-history-question') && bubble.querySelector('.thread-ask-edit');
-    if (askCanEdit(bubble)) menu.append(askMenuItem('edit', 'Edit'));
-    else if (earlier) menu.append(askMenuItem('edit', 'Edit in a new chat'));
+    menu.append(askMenuItem('copy', 'Copy'), ...actions.map(([icon, name]) => askMenuItem(icon, name)));
     App.popover?.register(menu, { close: () => closeAskMenu() });
     App.popover?.opened(menu, { trigger: bubble });
     App.popover?.menuKeys?.(menu, { close: () => closeAskMenu(), opener: bubble });
-    document.body.append(menu);
+    // Over a dialog that holds the message, not behind it.
+    (bubble.closest('dialog') || document.body).append(menu);
     // Under the bubble, its right edge on the bubble's; above it where the
     // screen ends first.
     const bounds = bubble.getBoundingClientRect();
@@ -2326,11 +2331,8 @@
       if (!item) return;
       event.stopPropagation();
       closeAskMenu();
-      if (item.dataset.action === 'edit') {
-        if (earlier) App.chatBranch.edit(bubble);
-        else editLastMessage();
-        return;
-      }
+      const action = actions.find(([icon]) => icon === item.dataset.action);
+      if (action) { action[2](); return; }
       navigator.clipboard?.writeText(question)
         .then(() => App.haptic?.('success'))
         .catch(() => App.showPopup?.('Copy to clipboard failed.'));
@@ -5153,7 +5155,7 @@
   }
   App.agentChat = { RESTART_WAITS_MS, canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
     // Agent's composer is on screen (also while its access is still loading).
-    looksAgent, begun,
+    looksAgent, begun, messageMenu,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,

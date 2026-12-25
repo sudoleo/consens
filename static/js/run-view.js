@@ -283,6 +283,8 @@
       row.className = "bookmark run-entry";
       row.dataset.runId = context.runId;
       row.dataset.id = context.bookmark.id;
+      // Its message moves the chat up in the list, once (chat-list.js).
+      row.dataset.sentAt = String(context.startedAt);
       // A new chat started in a project stands there from its first frame
       // (chat-list.js); once saved, its chat says where it is.
       if (context.config?.projectId) row.dataset.projectId = context.config.projectId;
@@ -296,8 +298,9 @@
       status.setAttribute("aria-hidden", "true");
       row.append(label, status);
       if (taken) {
-        // A follow-up keeps its chat's place and marking.
+        // A follow-up begins where its chat stands, with its marking.
         if (taken.classList.contains("is-active")) row.classList.add("is-active");
+        for (const key of ["listTime", "stoodAt"]) if (taken.dataset[key]) row.dataset[key] = taken.dataset[key];
         taken.replaceWith(row);
       } else {
         container.prepend(row);

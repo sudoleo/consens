@@ -1803,31 +1803,68 @@ p.agent-activity-update { color: var(--ink); }
    high as it will without them (.agent-user-messages). The room under it is
    there from the start for what happens to it until it is read, so neither
    that line's coming nor its going moves anything. */
-.agent-progress > .agent-user-message { width: fit-content; margin: var(--space-4) 0 var(--space-6) auto; }
+.agent-progress > .agent-user-message { width: fit-content; margin: var(--space-4) 0 36px auto; }
 .agent-progress > .agent-user-message:has(+ .agent-user-message) { margin-bottom: 0; }
 .agent-progress > .agent-user-message + .agent-user-message { margin-top: var(--space-2); }
 .agent-user-message { position: relative; }
-/* Over the lines it passes on its way up from the field. */
+/* Over the lines that make way for it. */
 .agent-user-message.is-flying { z-index: 2; will-change: translate; }
 .agent-user-message > .agent-user-message-text { margin: 0; }
 .agent-user-message-by { display: block; margin-bottom: 2px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.4; }
 .agent-user-message-text { transition: opacity var(--dur-state) var(--ease-standard); }
 .agent-user-message.is-waiting > .agent-user-message-text { opacity: .6; }
-.agent-user-message-state {
-  position: absolute; top: calc(100% + 3px); right: 0; display: flex; gap: var(--space-2); white-space: nowrap;
-  max-width: calc(100vw - 2 * var(--space-4)); color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.4;
-  /* Most are read within a moment: a line that came and went would flicker. */
-  animation: agent-message-state var(--dur-state) var(--ease-standard) calc(2 * var(--dur-state)) both;
+.agent-user-message :is(.agent-user-message-state, .agent-user-message-was) {
+  position: absolute; top: calc(100% + 6px); right: 0; isolation: isolate; display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: end; white-space: nowrap;
+  width: max-content; max-width: calc(100vw - 40px); color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.4;
 }
+/* Most are read within a moment: a line that came and went would flicker. */
+.agent-user-message-state { animation: agent-message-state var(--dur-state) var(--ease-standard) calc(2 * var(--dur-state)) both; }
+.agent-user-message-was { pointer-events: none; }
 @keyframes agent-message-state { from { opacity: 0; visibility: hidden; } }
-/* In the free part left of the message, level with its last line. */
-.agent-user-message-change { position: absolute; right: 100%; bottom: 0; display: flex; align-items: center; height: 100%; max-height: 46px; margin-right: var(--space-1); }
-.agent-user-message-change > button { margin: 0; }
-.agent-user-message-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.agent-user-message-state > .agent-queue-now { position: relative; min-height: 0; padding: 0; }
-.agent-user-message-state > .agent-queue-now[hidden] { display: none; }
+.agent-user-message-label { grid-area: 1 / 1; justify-self: end; pointer-events: none; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.agent-user-message :is(.agent-queue-now, .agent-user-message-do) {
+  position: relative; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: none; cursor: pointer;
+  transition: color var(--dur-press) var(--ease-standard);
+}
+.agent-user-message .agent-queue-now[hidden] { display: none; }
+.agent-user-message-state > .agent-queue-now, .agent-user-message-was > .agent-queue-now { grid-area: 1 / 2; }
+.agent-user-message :is(.agent-user-message-label, .agent-user-message-change) ~ .agent-queue-now::before,
+.agent-user-message-do + .agent-user-message-do::before { content: '·'; margin-inline: .45em; color: var(--ink-3); }
 /* A finger's 44px without the height. */
 .agent-user-message-state > .agent-queue-now::after { content: ''; position: absolute; inset: -14px -10px; }
+/* Under a mouse or the keyboard "Edit · Remove" take the place of the words
+   on the state; "Send now" stays where it is. Where several wait, one line
+   speaks for all under the last (messagesOf): the others have theirs beside them. */
+.agent-user-message-change { display: none; color: var(--ink-3); opacity: 0; transition: opacity var(--dur-press) var(--ease-standard); }
+.agent-user-message-state > .agent-user-message-change, .agent-user-message-was > .agent-user-message-change { grid-area: 1 / 1; justify-self: end; }
+.agent-user-message > .agent-user-message-change {
+  position: absolute; right: 100%; bottom: 0; align-items: center; height: 100%; max-height: 46px; margin-right: var(--space-3);
+  white-space: nowrap; font-size: var(--font-size-xs); line-height: 1.4;
+}
+.agent-user-message-change > .agent-user-message-do { color: inherit; }
+.agent-user-message-do:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+.agent-user-message-label { transition: opacity var(--dur-press) var(--ease-standard); }
+@media (hover: hover) and (pointer: fine) {
+  .agent-user-message-menu { display: none; }
+  /* The pointer keeps the message on its way down to the words. */
+  .agent-user-message-state::before { content: ''; position: absolute; z-index: -1; inset: -8px 0 -4px; }
+  .agent-user-message-change { display: flex; }
+  .agent-user-message:hover .agent-user-message-change, .agent-user-message-change:focus-within { opacity: 1; }
+  .agent-user-message:hover .agent-user-message-change ~ .agent-user-message-label,
+  .agent-user-message-change:focus-within ~ .agent-user-message-label { opacity: 0; }
+  .agent-user-message-change > .agent-user-message-do:hover { color: var(--ink); }
+}
+/* A finger: the message is the button that opens its menu. */
+.agent-user-message-menu { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.agent-user-message-menu:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+/* On a phone it is the bubble of every message (.thread-ask-bubble). */
+@media (max-width: 640px) {
+  .agent-user-message { max-width: 86%; padding: 12px 17px; border-radius: 24px; }
+  /* A window is of that tone itself (helpers.css). */
+  .agent-user-message:not(dialog *) { background: var(--raise); }
+  .agent-user-message-text { font-size: var(--font-size-read); line-height: 1.45; }
+  .agent-user-message :is(.agent-user-message-state, .agent-user-message-was) { font-size: 13px; }
+}
 /* The lines that stood over a message as the answer takes over (land):
    they fade where they stood while the message glides up over them. */
 .agent-answer-activity { position: relative; }

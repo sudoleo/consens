@@ -235,7 +235,8 @@ dialog.modal.connect-dialog.approve-dialog.is-terminal > .modal-content.connect-
   column-gap: 8px; font-weight: var(--font-weight-medium);
 }
 .connect-folder > .chat-project-toggle, .projects-toggle { display: flex; align-items: center; gap: 7px; }
-.connect-folder .chevron, .projects-toggle .chevron { --chevron-size: 11px; color: var(--ink-3); flex: none; }
+/* The arrow turns for as long as the rows glide (sidebar-glide.js). */
+.connect-folder .chevron, .projects-toggle .chevron { --chevron-size: 11px; color: var(--ink-3); flex: none; transition: transform var(--dur-layer) var(--ease-glide); }
 .connect-folder:not(.is-open) .chevron, .projects-toggle[aria-expanded="false"] .chevron { --chevron-turn: -90deg; }
 .sidebar .bookmark.folder-chat, .sidebar .connect-folder-more { padding-left: 12px; }
 .sidebar .bookmark.folder-chat:not(.is-renaming) > p {
@@ -243,6 +244,10 @@ dialog.modal.connect-dialog.approve-dialog.is-terminal > .modal-content.connect-
 }
 .sidebar .connect-folder-more, .sidebar .connect-folder.folder-end, .sidebar .bookmark.folder-chat.folder-end { border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; margin-bottom: 8px; }
 .sidebar .bookmark.folder-chat.folder-end { padding-bottom: 10px; }
+/* The moving edge draws the corners meanwhile. */
+.sidebar .connect-folder.is-gliding { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.connect-folder.is-current::before { animation: folder-current var(--dur-layer) var(--ease-standard); }
+@keyframes folder-current { from { opacity: 0; } }
 .sidebar .bookmark.folder-chat:not(.is-folded), .sidebar .connect-folder-more { min-height: 34px; }
 .sidebar .bookmark.folder-chat.is-active::before, .sidebar .connect-folder.is-current::before {
   content: ""; position: absolute; z-index: -1; inset: 0 4px; background: var(--selected); border-radius: 9px;

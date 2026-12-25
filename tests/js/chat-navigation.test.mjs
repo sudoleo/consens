@@ -518,15 +518,15 @@ describe("a chat settled from its row", () => {
     let answer;
     const { window, document, registry } = ctx;
     const from = FIREBASE.indexOf("const settlingBookmarks"), to = FIREBASE.indexOf("// The archive's Unarchive", from);
-    const offList = FIREBASE.indexOf("function takeBookmarksOffList(");
+    const offList = FIREBASE.indexOf("function glideRows(");
     window.bookmarksData = [{ id: "a" }];
     window.matchMedia = () => ({ matches: false });
     let notice;
     ctx.App.toast = said => { notice = said; };
-    const settleBookmarks = Function("window", "document", "auth", "bookmarkRunExecuting", "activeBookmarkId", "collapseBookmarkRow", "leaveDeletedChat",
+    const settleBookmarks = Function("window", "document", "auth", "bookmarkRunExecuting", "activeBookmarkId", "leaveDeletedChat",
       "sendArchived", "trackAppEvent", "addListRows", `${FIREBASE.slice(offList, FIREBASE.indexOf("const listTime", offList))}
       ${FIREBASE.slice(from, to)} return settleBookmarks;`)(
-      window, document, window.auth, () => false, () => registry.getSelectedConversationIdentity()?.bookmarkId, () => {}, ctx.leaveDeletedChat,
+      window, document, window.auth, () => false, () => registry.getSelectedConversationIdentity()?.bookmarkId, ctx.leaveDeletedChat,
       () => new Promise(resolve => { answer = failed => resolve({ failed: new Set(failed), missing: new Set() }); }), () => {}, () => {});
     const settling = settleBookmarks(["a"]);
     if (undo) {
@@ -536,6 +536,23 @@ describe("a chat settled from its row", () => {
     }
     return async failed => { answer(failed); await later(); };
   }
+
+  it("shares one line and one Undo with those settled just before it", async () => {
+    const said = [], sent = [];
+    const window = { bookmarksData: ["a", "b", "c", "d"].map(id => ({ id })), matchMedia: () => ({ matches: false }), App: { t: (text, { n }) => text.replace("{n}", n), toast(line) { said.at(-1)?.onExpire(); said.push(line); } } };
+    const document = { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], body: { classList: { contains: () => false } } };
+    const from = FIREBASE.indexOf("const settlingBookmarks"), to = FIREBASE.indexOf("// The archive's Unarchive", from), offList = FIREBASE.indexOf("function glideRows(");
+    const settle = Function("window", "document", "auth", "bookmarkRunExecuting", "activeBookmarkId", "leaveDeletedChat", "sendArchived", "trackAppEvent", "addListRows",
+      `${FIREBASE.slice(offList, FIREBASE.indexOf("const listTime", offList))} ${FIREBASE.slice(from, to)} return settleBookmarks;`)(
+      window, document, { currentUser: {} }, () => false, () => "", () => {},
+      async (ids, archived) => { sent.push([...ids, archived]); return { failed: new Set(), missing: new Set() }; }, () => {}, () => {});
+    await Promise.all(["a", "b", "c"].map(id => settle([id], { stay: true })));
+    expect(said.map(line => [line.key, line.message.slice(0, 15)])).toEqual([["settled", "Chat settled. Y"], ["settled", "2 chats settled"], ["settled", "3 chats settled"]]);
+    await said.at(-1).action.onAction();
+    expect(sent.at(-1)).toEqual(["a", "b", "c", false]);
+    await settle(["d"]);
+    expect(said.at(-1).message).toMatch(/^Chat settled/);
+  });
 
   it.each([["when it cannot be settled", false, ["a"]], ["with Undo", true, []]])("comes back on screen %s", async (_, undo, failed) => {
     const ctx = load("/app", all());

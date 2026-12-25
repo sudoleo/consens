@@ -647,7 +647,7 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
 .sidebar .bookmark:is(.has-menu, .is-renaming) > .plan-chat-mark,
 .sidebar .is-selecting .bookmark > .plan-chat-mark { opacity: 0; }
 @media (hover: hover) and (pointer: fine) {
-  .sidebar .bookmark:hover > .plan-chat-mark { opacity: 0; }
+  .sidebar .bookmark:is(:hover, [data-keys], [data-near]) > .plan-chat-mark { opacity: 0; }
 }
 @media (hover: none) {
   .sidebar .bookmark[data-own-plan] { padding-right: 44px; }

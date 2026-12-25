@@ -195,6 +195,10 @@
           "note": "App.sidebarOrder: local order of chat rows and blocks, applied by chat-list.js."
         },
         {
+          "file": "static/js/sidebar-glide.js",
+          "note": "App.sidebarGlide: the one motion of the list, for a folder or project that opens or closes (chat-projects.js, connect-folders.js) and a chat that comes to the top (chat-list.js). Called at runtime."
+        },
+        {
           "file": "static/js/chat-list.js",
           "note": "App.chatList: projects first, then pinned chats, the rest under date headings. Watches #bookmarksContainer itself; before firebase.js, which fills the list and calls sync() before the first page fades in."
         },
@@ -209,6 +213,10 @@
         {
           "file": "static/js/chat-select.js",
           "note": "App.chatSelect: several chats at once (Select, Cmd/Ctrl- and Shift-click, the bar over the sidebar's foot). After chat-projects.js, whose requests and picker it uses; App.bookmarkUi from firebase.js only when called."
+        },
+        {
+          "file": "static/js/chat-settle.js",
+          "note": "App.chatSettle: the check beside a chat's \"…\" under a mouse or the keyboard's focus. After chat-list.js and chat-select.js; App.bookmarkUi from firebase.js only when called."
         },
         {
           "file": "static/js/chat-download.js",

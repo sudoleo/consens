@@ -72,6 +72,7 @@
     { id: "copy-answer", title: "Copy the last answer", group: "Chat", words: "clipboard zwischenablage", slash: "copy", target: `${LAST_ANSWER} .agent-copy-pill`, shown: true },
     { id: "share", title: "Share the last answer", group: "Chat", words: "link public", slash: "share", target: `${LAST_ANSWER} .agent-share-pill`, shown: true },
     { id: "download", title: "Download as Markdown", group: "Chat", words: "export file save datei exportieren", slash: "download", when: () => Boolean(App.chatDownload?.openChat()), run: () => App.chatDownload.save(App.chatDownload.openChat()) },
+    { id: "settle", title: "Settle this chat", group: "Chat", words: "done archive fertig erledigen archivieren", when: () => App.bookmarkUi?.canSettle?.(App.chatDownload?.openChat()) === true, run: () => App.bookmarkUi.settleChats([App.chatDownload.openChat()]) },
     { id: "project-instructions", title: "Project instructions", group: "Chat", words: "rules context regeln", when: () => Boolean(App.projectInstructions?.current()), run: () => App.projectInstructions.open(App.projectInstructions.current()) },
     { id: "model", title: "Choose a model", group: "Chat", words: "switch llm", slash: "model", target: "#composerModelPicker" },
     { id: "reviewers", title: "Reviewers", group: "Chat", words: "check cross-check", slash: "reviewers", target: "#composerReviewers" },
