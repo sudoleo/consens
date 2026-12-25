@@ -51,10 +51,11 @@
     if (later) {
       const vars = { provider: App.connect.PROVIDERS[failure.plan]?.name || "", computer };
       const { device } = App.connect.chat(id);
+      // By itself nothing goes on that is free again later than in a day (later.mjs near).
       return { ...card, title: comingOf(later),
         body: auto ? t("Your {provider} plan is free again then. The chat continues by itself, as you set it for {computer}, if that is on and connected.", vars)
           : t("Your {provider} plan is free again then. The chat continues once, if {computer} is on and connected.", vars),
-        calm: true, actions: [["not-later", "Don’t continue"], ...(!auto && setOf(device) === false ? [["always-later", "Always continue by itself"]] : []), ...card.actions.filter(action => action.href)] };
+        calm: true, actions: [["not-later", "Don’t continue"], ...(!auto && later - Date.now() <= DAY && setOf(device) === false ? [["always-later", "Always continue by itself"]] : []), ...card.actions.filter(action => action.href)] };
     }
     const time = free({ ...failure, id, code: "limit_reached" });
     const actions = [...card.actions];

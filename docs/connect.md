@@ -1327,7 +1327,7 @@ der Computer eines kennt, Ausschalten nie. Angeboten wird es ab `later: 2` im `h
 - **Grenzen:** je Auffüllen höchstens einmal, höchstens dreimal hintereinander ohne ein Wort des
   Nutzers (`ROUNDS`, sein Klick zählt als erstes Mal), danach `often`. Hat ein Anlauf weder Text noch
   einen Schritt gebracht, ist Schluss (`idle`). Liegt das Auffüllen mehr als einen Tag weg, geht
-  nichts von selbst weiter, die Karte bietet den Klick an.
+  nichts von selbst weiter, die Karte bietet nur den Klick an.
 - **Er endet** wie der Klick und mit dem Ausschalten; angeklickte Aufträge bleiben dabei stehen.
 - **Zu sehen** ist er genauso, mit `auto` in `/tasks`. Das Ende einer Antwort, die von selbst
   weitergeht, trägt im Frame `agent_failure.later` und ist keine Mitteilung.

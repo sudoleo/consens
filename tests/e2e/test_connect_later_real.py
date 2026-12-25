@@ -197,6 +197,10 @@ def test_a_weekly_limit_names_the_day(browser, world):
     offer.click()
     expect(card).to_contain_text(re.compile(r"Geht am \w+ um .* weiter"))
     expect(page.locator("#bookmarksContainer .bookmark[data-task='later'] .task-time").first).to_have_text(re.compile(r"^(Mo|Di|Mi|Do|Fr|Sa|So)\.?$"))
+    # Known by now whether it is ordered ahead, and that would not hold for a week.
+    page.evaluate("() => App.connectAccess.refresh(App.connect.devices()[0].id, { force: true })")
+    page.wait_for_function("() => App.connectAccess.of(App.connect.devices()[0].id)?.goesOn === false")
+    expect(card.get_by_role("button", name="Immer von selbst weitermachen")).to_have_count(0)
     looks(page, "woche-vorgemerkt")
     page.locator("#sidebarTasks").click()
     expect(page.locator('#tasksPage [data-state="later"] .tasks-words').first).to_have_text(re.compile(r"Geht am \w+ um .* weiter"))

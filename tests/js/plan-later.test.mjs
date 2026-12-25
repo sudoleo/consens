@@ -92,6 +92,12 @@ describe("App.planLater", () => {
     expect(names(card()), "not before the first click").not.toContain("Always continue by itself");
     state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
     expect(names(card())).toEqual(["Don’t continue", "Always continue by itself", "Manage usage"]);
+    // By itself only what is free again within a day goes on (later.mjs near).
+    state.task = { ...state.task, later: NOON + 24 * HOUR };
+    expect(names(card())).toContain("Always continue by itself");
+    state.task = { ...state.task, later: NOON + 24 * HOUR + 60000 };
+    expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
+    state.task = { ...state.task, later: NOON + 2 * HOUR };
     refresh.mockImplementation(async () => { state.goesOn = true; });
     App.lang = "de";
     await later.always("mac", true);
