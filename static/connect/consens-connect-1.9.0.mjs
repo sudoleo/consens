@@ -6379,6 +6379,28 @@ var QUIET2 = /* @__PURE__ */ new Set([
 var AFTER_A_STEP = Object.fromEntries(["PostToolUse", "PostToolUseFailure"].map((event) => [event, [{ matcher: null, hookCallbackIds: [event] }]]));
 var MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over.';
 var BEFORE_A_COMMAND = { PreToolUse: [{ matcher: "Bash", hookCallbackIds: ["PreToolUse"] }] };
+var OUTPUT_END = 64 * 1024;
+function endOf(file) {
+  let fd = null;
+  try {
+    if (path12.basename(path12.dirname(file)) !== "tool-results") return null;
+    fd = fs13.openSync(file, fs13.constants.O_RDONLY | (fs13.constants.O_NOFOLLOW || 0) | (fs13.constants.O_NONBLOCK || 0));
+    const found = fs13.fstatSync(fd);
+    if (!found.isFile()) return null;
+    const end = Buffer.alloc(Math.min(OUTPUT_END, found.size));
+    return end.toString("utf8", 0, fs13.readSync(fd, end, 0, end.length, found.size - end.length));
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) fs13.closeSync(fd);
+  }
+}
+function outputOf(words7, result) {
+  const whole2 = result?.persistedOutputPath && endOf(String(result.persistedOutputPath));
+  const output2 = whole2 || (typeof result?.stdout !== "string" ? words7 : result.isImage ? "" : [result.stdout, result.stderr].filter(Boolean).join("\n"));
+  const end = output2.trimEnd(), last = end.lastIndexOf("\n") + 1;
+  return end.startsWith("Shell cwd was reset to ", last) ? end.slice(0, last).trimEnd() : output2;
+}
 var ClaudeTurn = class {
   constructor({ workspace, emit, finish, servers = new OwnServers(), ask = async () => null, limit, tasks = new ClaudeTasks(), unknown = new Unknown("claude"), giveUp, patience }) {
     this.workspace = workspace;
@@ -6525,7 +6547,7 @@ var ClaudeTurn = class {
       if (!tool) continue;
       const parts2 = Array.isArray(block.content) ? block.content : [{ text: block.content }];
       const output2 = parts2.map((part2) => part2?.text || "").join("\n");
-      if (block.is_error && this.hurried) {
+      if (block.is_error && (this.hurried || this.stopping)) {
         this.answer.tool(block.tool_use_id, { state: "cancelled" });
         continue;
       }
@@ -6534,7 +6556,7 @@ var ClaudeTurn = class {
         const code = /^Exit code (\d+)\n?/.exec(output2);
         if (code) change.state = "succeeded";
         change.exit_code = code ? Number(code[1]) : block.is_error ? void 0 : 0;
-        change.output = code ? output2.slice(code[0].length) : output2;
+        change.output = outputOf(code ? output2.slice(code[0].length) : output2, event.tool_use_result);
       }
       if (tool.name === "own") change.output = output2;
       if (tool.name === "search") {
@@ -6581,7 +6603,7 @@ var ClaudeTurn = class {
     this.finish({ k: "done", text: this.answer.text || clip(event.result, TEXT_LIMIT), model: this.model, session: this.session });
   }
   fail(code) {
-    this.answer.settle("failed");
+    this.answer.settle(code === "cancelled" ? "cancelled" : "failed");
     const limit = code === "limit_reached" && this.resetsAt ? { resets_at: this.resetsAt } : {};
     this.finish({ k: "failed", code, session: this.session, ...limit });
   }
@@ -9642,7 +9664,7 @@ function memoryText(memory) {
 var HISTORY_CHARS = 2e5;
 var ADDED_CHARS = 5e4;
 var cutText = (text5, room) => text5.length > room ? `${text5.slice(0, room).toWellFormed()} […]` : text5;
-var endOf = (text5, room) => text5.length > room ? `[…] ${text5.slice(-room).toWellFormed()}` : text5;
+var endOf2 = (text5, room) => text5.length > room ? `[…] ${text5.slice(-room).toWellFormed()}` : text5;
 var byWhom = ({ label, several, picked } = {}) => several && !picked ? `${several.map((one) => one.label).join(", ")}, side by side` : label || "another model";
 function withHistory(turns, question, cut5 = "") {
   const earlier = told2(turns);
@@ -9668,8 +9690,8 @@ function told2(turns) {
     const notes = (turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text: text5 }) => `Person, while it was being answered: ${text5}`);
     const added = notes.length ? `
 
-${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
-    const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2e3 - added.length) : turn.assistant_response) || "(no answer)";
+${endOf2(notes.join("\n\n"), ADDED_CHARS)}` : "";
+    const answer = (newest ? endOf2(turn.assistant_response, HISTORY_CHARS / 2 - 2e3 - added.length) : turn.assistant_response) || "(no answer)";
     const names3 = (files2 = []) => files2.map((file) => file.placed || file.name).join(", ");
     const files = names3(turn.attachments), brought = names3(turn.brought?.filter((file) => file.placed || !file.open));
     const part2 = `Person: ${asked}${files ? `
@@ -9729,7 +9751,7 @@ var Beside = class {
       pending: pending ? framed([
         `In that chat the agent is still working on this message: ${pending.question.slice(0, PENDING_CHARS).toWellFormed()}`,
         pending.assistant_response && `What it has written so far:
-${endOf(pending.assistant_response, WRITTEN_CHARS)}`
+${endOf2(pending.assistant_response, WRITTEN_CHARS)}`
       ].filter(Boolean).join("\n\n")) : ""
     };
   }
@@ -11080,7 +11102,7 @@ ${name}`;
   const failed3 = all.filter((one) => !open4.includes(one) && BAD.has(one.conclusion || one.state));
   return { total: all.length, open: open4.length, failed: failed3.length, names: failed3.slice(0, MOST_FAILED).map((one) => ({ name: plainText(one.name || one.context, 120), url: link(one.detailsUrl || one.targetUrl) })) };
 }
-function endOf2(log2) {
+function endOf3(log2) {
   const lines2 = stripVTControlCharacters(log2.slice(-8 * LOG_CHARS)).toWellFormed().replace(/[^\P{C}\n\t]/gu, "").split("\n").map((line5) => line5.replace(/^[^\t]*\t[^\t]*\t(?:\S+Z )?/, ""));
   return withoutSecrets(lines2.join("\n")).trim().slice(-LOG_CHARS);
 }
@@ -11142,7 +11164,7 @@ var Pulls = class {
     if (!this.asks(address3)) return [];
     const jobs = checks.map(({ name, url }) => ({ name, job: /\/actions\/runs\/\d+\/job\/(\d+)/.exec(url)?.[1] })).filter(({ job }) => job).slice(0, MOST_LOGS);
     const said4 = await Promise.all(jobs.map(({ job }) => this.gh(["run", "view", "-R", `${at2.host}/${at2.name}`, "--job", job, "--log-failed"], LOG_PATIENCE).catch(() => "")));
-    return jobs.map(({ name }, index) => ({ name, text: endOf2(said4[index]) })).filter(({ text: text5 }) => text5);
+    return jobs.map(({ name }, index) => ({ name, text: endOf3(said4[index]) })).filter(({ text: text5 }) => text5);
   }
   /** Runs `gh` in an empty folder: in a repository it would go by what is set there. */
   async gh(args, patience = PATIENCE2) {

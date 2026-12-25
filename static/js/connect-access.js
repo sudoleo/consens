@@ -593,7 +593,7 @@
     if (!at) return null;
     const { device, chat } = at, now = placed(at);
     // Not known yet: no word that the next moment takes back.
-    if (!chat && !["ready", "failed"].includes(lane(device).status) && !remembered()[device]) return null;
+    if (chat ? !picks.has(chat) && !connect.project(chat) : !["ready", "failed"].includes(lane(device).status) && !remembered()[device]) return null;
     const words = wordsOf(device, chat), folder = now.access !== "own" && now.name ? now.id : "";
     const open = now.access === "own" && !chat;
     return { device, folder, open, sign: apart(device, chat) ? "copy" : now.access === "all" ? "all" : "folder",

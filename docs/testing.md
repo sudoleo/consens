@@ -917,6 +917,14 @@ Test Fragen, Antworten, Karten und den Verbrauch des Abos am Ende. Die Tests sin
 gewählt (`PYTEST_ADDOPTS="-k <Name>"`) laufen sie auf mehreren Plätzen nebeneinander. Was ein echtes Modell
 antwortet, schwankt: Vor einer Änderung die Antwort und die Bilder ansehen.
 
+`tests/e2e/test_connect_claude_real_pauses.py` läuft genauso und unterbricht die Antworten: Absturz des Programms
+(auch zwischen zwei Commits), schlafender Rechner (`SIGSTOP` für alle Prozesse), aufgebrauchtes Limit, Nachrichten
+dazwischen, Stopp, zwei Geräte, sehr lange Ausgabe. Das Limit ist nachgestellt: Liegt im Zwischenordner `limit.json`
+(`{"after": 2, "free_in": 25}`), hält `tests/connect/timed_claude.mjs` das echte Claude Code nach dem zweiten Schritt an
+und sagt dem Programm einmal, was es bei leerem Abo sagt. Einzelne Fälle wählt `PYTEST_ADDOPTS="-k 'crash'"`; über
+mehrere Bahnen verteilt dauert jeder ein bis zwei Minuten. Die Mitschriften im Ausgabeordner nennen das Konto:
+nicht committen.
+
 ## CI
 
 [`tests.yml`](../.github/workflows/tests.yml) unterscheidet schnelle automatische

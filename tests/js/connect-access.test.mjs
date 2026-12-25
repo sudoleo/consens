@@ -808,6 +808,8 @@ describe('reading what a computer sends', () => {
     const fresh = await boot({ access: { most: 'folder' } });
     expect(fresh.App.connectAccess.shown()).toMatchObject({ words: 'Choose a folder', open: true });
     const begun = await boot({ chat: OWN });
+    // A page that just loaded while the computer sleeps does not know it, and does not say "No folder".
+    expect(begun.App.connectAccess.shown()).toBe(null);
     begun.App.connect.learn(OWN, { id: '', name: '', access: 'own' });
     expect(begun.App.connectAccess.shown()).toMatchObject({ words: 'No folder', open: false });
     begun.App.connect.learn(OWN, { ...project('folder'), name: 'website' });

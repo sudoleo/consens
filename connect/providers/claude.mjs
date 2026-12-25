@@ -166,6 +166,39 @@ const MOVED = '"Manually backgrounded by user" on a command means that the app m
 /** Before each command, for `inFront`. */
 const BEFORE_A_COMMAND = { PreToolUse: [{ matcher: "Bash", hookCallbackIds: ["PreToolUse"] }] };
 
+/** More than an answer keeps of any output, however many bytes a letter takes. */
+const OUTPUT_END = 64 * 1024;
+
+/** The end of an output that Claude Code put into a file of its own, or null. */
+function endOf(file) {
+  let fd = null;
+  try {
+    if (path.basename(path.dirname(file)) !== "tool-results") return null;
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+    const found = fs.fstatSync(fd);
+    if (!found.isFile()) return null;
+    const end = Buffer.alloc(Math.min(OUTPUT_END, found.size));
+    return end.toString("utf8", 0, fs.readSync(fd, end, 0, end.length, found.size - end.length));
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) fs.closeSync(fd);
+  }
+}
+
+/**
+ * What a command printed. The words of its result are meant for the model:
+ * they say so where there was no output, and of a long one they bring the
+ * beginning and where on this computer the rest lies. A failed command has
+ * nothing but the words. The folder it is back in is no output either.
+ */
+function outputOf(words, result) {
+  const whole = result?.persistedOutputPath && endOf(String(result.persistedOutputPath));
+  const output = whole || (typeof result?.stdout !== "string" ? words : result.isImage ? "" : [result.stdout, result.stderr].filter(Boolean).join("\n"));
+  const end = output.trimEnd(), last = end.lastIndexOf("\n") + 1;
+  return end.startsWith("Shell cwd was reset to ", last) ? end.slice(0, last).trimEnd() : output;
+}
+
 /** One question answered by Claude Code. Fed with its messages, it emits ours and resolves at the end. */
 export class ClaudeTurn {
   constructor({ workspace, emit, finish, servers = new OwnServers(), ask = async () => null, limit, tasks = new ClaudeTasks(), unknown = new Unknown("claude"), giveUp, patience }) {
@@ -328,7 +361,7 @@ export class ClaudeTurn {
       const parts = Array.isArray(block.content) ? block.content : [{ text: block.content }];
       const output = parts.map((part) => part?.text || "").join("\n");
       // What Claude Code says of a step it broke off is meant for the model alone.
-      if (block.is_error && this.hurried) {
+      if (block.is_error && (this.hurried || this.stopping)) {
         this.answer.tool(block.tool_use_id, { state: "cancelled" });
         continue;
       }
@@ -338,7 +371,7 @@ export class ClaudeTurn {
         // A command that ran and failed is a finished step with an exit code, not a broken tool.
         if (code) change.state = "succeeded";
         change.exit_code = code ? Number(code[1]) : block.is_error ? undefined : 0;
-        change.output = code ? output.slice(code[0].length) : output;
+        change.output = outputOf(code ? output.slice(code[0].length) : output, event.tool_use_result);
       }
       if (tool.name === "own") change.output = output;
       if (tool.name === "search") {
@@ -391,7 +424,7 @@ export class ClaudeTurn {
   }
 
   fail(code) {
-    this.answer.settle("failed");
+    this.answer.settle(code === "cancelled" ? "cancelled" : "failed");
     const limit = code === "limit_reached" && this.resetsAt ? { resets_at: this.resetsAt } : {};
     this.finish({ k: "failed", code, session: this.session, ...limit });
   }

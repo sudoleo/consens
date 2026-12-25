@@ -3132,6 +3132,14 @@ und überschriebene Zeilen. Auch das ist nur live; wer dazukommt, erhält den ne
 jeden (`live.mjs`). Codex meldet die Ausgabe Stück für Stück (`item/commandExecution/outputDelta`),
 Claude Code erst am Ende; die Seite nennt dort die Laufzeit und behauptet nicht, es komme keine.
 
+**Die fertige Ausgabe eines Befehls** ist, was er ausgegeben hat, nicht der Text, den Claude Code dem
+Modell dazu schreibt (`providers/claude.mjs outputOf`). Dieser nennt eine leere Ausgabe „(Bash completed
+with no output)“, meldet den Wechsel zurück in den Ordner und bringt von mehr als 30.000 Zeichen nur den
+Anfang samt Pfad der Datei, in der das Ganze liegt. Seite und Prüfer bekommen von so einer Ausgabe die
+letzten 4.000 Zeichen aus dieser Datei. Schlägt ein Befehl mit so langer Ausgabe fehl, legt Claude Code
+keine Datei an und kürzt selbst; dann fehlt auch hier das Ende. Ein Befehl, den ein Stopp oder eine
+sofortige Nachricht abbricht, ist `cancelled` und hat keine Ausgabe.
+
 **Der Anbieter antwortet nicht** (`connect/providers/retries.mjs`). Beide Programme fragen von selbst
 noch einmal, minutenlang und zum Teil ohne ein Wort. Dauert es länger als einen Moment (ab dem
 zweiten Versuch, einer Pause von 2 s oder 45 s Stille nach der Anfrage), kommt `{kind: "status", id:
