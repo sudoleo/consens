@@ -3678,6 +3678,10 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
     zurückgenommen, einen Tag alt oder das Konto abgemeldet, sendet kein Tab sie mehr. Die
     `client_request_id` bleibt; war unklar, ob die Nachricht ankam (`tried`), fragt die Seite
     zuerst mit `recover_only`. Bearbeiten lässt sie sich dann nicht mehr.
+  - Sie gehört dem Konto und der Anmeldung, in der sie abgeschickt wurde. Nach jedem Warten
+    beim Senden wird das neu geprüft (`connect-outbox.js` `holds`): Endet die Anmeldung
+    unterwegs, bricht die Leitung ab, und nichts davon kommt noch auf die Seite, in den
+    Sitzungsspeicher oder in einen anderen Tab. Auch `agentChat.begun` verlangt sie (`auth`).
   - Nach 24 Stunden geht nichts mehr von selbst: Die Zeile sagt „Nicht gesendet“, die Worte
     gehen über den Stift zurück ins Feld. Nach 7 Tagen ist sie weg.
   - Es gelten dieselben Regeln wie sonst: Einwilligung, Unterschrift, Zugriff. Die Stufe ist

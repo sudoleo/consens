@@ -16,6 +16,8 @@
 //   asked for first, and cannot be changed any more.
 //
 // It also outlives a session that ended without a logout (device-store.js).
+// It is its account's alone: whatever is waited for while it goes out, nothing
+// of it is shown, kept or passed on once that session is over (holds).
 //
 // A message older than a day stays as a draft: nothing old starts by itself.
 // It goes out with the same rules as any other: the user's consent, this
@@ -60,8 +62,8 @@
   const tab = crypto.randomUUID?.() || `${Date.now()}${Math.random()}`;
   const t = (text, vars) => App.t(text, vars);
 
-  // chat id -> what its row needs; the files stay in the store.
-  let rows = new Map();
+  // chat id -> what its row needs; the files stay in the store. `owner`: whose they are.
+  let rows = new Map(), owner = null;
   let running = false, again = false;
   let timer = 0, delay = RETRY_MS;
 
@@ -72,6 +74,13 @@
   const late = item => Date.now() - item.at >= FRESH_MS;
   // On a switch the store knows the next account a moment before connect does.
   const who = () => { const uid = App.deviceStore.account(); return !connect.user() || connect.user() === uid ? uid : ""; };
+  // A message is its account's, and of the session it was sent in: after every
+  // wait it is asked anew whether that one still stands here (holds).
+  const session = () => { const uid = who(); return uid ? { uid, generation: App.authState?.generation } : null; };
+  const holds = whose => Boolean(whose) && whose.uid === who() && whose.generation === App.authState?.generation;
+  const rowOf = id => (holds(owner) ? rows.get(id) : undefined);
+  // What is on its way for a session that is over is cut off.
+  const lines = new Set();
   const redraw = () => App.agentChat?.syncComposer?.();
 
   // The other tabs draw what this one did, and show the answer where the chat is open.
@@ -85,11 +94,12 @@
   const tell = (arrived = null) => channel?.postMessage({ uid: who(), ...(arrived ? { arrived } : {}) });
 
   async function load() {
-    const uid = who();
-    if (!uid) return;
+    const whose = session();
+    if (!whose) return;
     const all = await store.all();
-    if (uid !== who()) return;
+    if (!holds(whose)) return;
     const had = rows.size;
+    owner = whose;
     rows = new Map(all.filter(([id, item]) => (onPlan(item) ? connect.allowed().length && (id === NEW || connect.chat(id)) : item.body)).map(([id, item]) => [id,
       { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, stopped: item.stopped || "",
         plan: onPlan(item), bookmark: item.body?.bookmark_id || id, busy: item.busy === true, after: item.after || "",
@@ -98,13 +108,14 @@
   }
 
   // One step in the store, then in every tab. `work` gets the item that waits;
-  // resolves to it, null if nothing changed or another account is signed in now.
-  const there = work => old => (old ? work(old) : undefined);
-  async function change(id, work) {
-    const uid = who();
-    const done = await store.change(id, there(work));
-    if (done) { await load(); tell(); }
-    return uid && uid === who() ? done?.before || null : null;
+  // resolves to it, null if nothing changed or that session is over.
+  const there = (work, whose) => old => (old && holds(whose) ? work(old) : undefined);
+  async function change(id, work, whose = session()) {
+    if (!holds(whose)) return null;
+    const done = await store.change(id, there(work, whose));
+    if (done && holds(whose)) await load();
+    if (done && holds(whose)) tell();
+    return holds(whose) ? done?.before || null : null;
   }
 
   // --- Writing one ------------------------------------------------------------------
@@ -114,7 +125,7 @@
   function takes(pick, chatId) {
     if ((window.pendingAttachments || []).some(file => file.origin) || (!chatId && App.temporaryChat?.armed?.())) return false;
     // What is written next must not overtake it.
-    const before = rows.get(chatId);
+    const before = rowOf(chatId);
     if (before?.after && !before.stopped && !before.tried && !leased(before) && before.plan === onPlan(pick || {})) return true;
     if (!onPlan(pick || {})) return offline();
     const found = connect.entry(pick);
@@ -128,11 +139,12 @@
   //   a new chat  title, project_id, servers (its own tools), chat (made already)
   async function put(chatId, message) {
     chatId ||= NEW;
+    const whose = session();
     const fresh = { id: crypto.randomUUID(), at: Date.now(), tried: false, ...message, files: message.files || [],
       ...(message.fileIds ? { sums: await connect.sums(message.fileIds) } : {}) };
-    const uid = who();
     let stale = null;
-    const stored = await store.change(chatId, old => {
+    const stored = holds(whose) && await store.change(chatId, old => {
+      if (!holds(whose)) return undefined;
       if (!old) return fresh;
       if (!old.tried && !leased(old) && (old.stopped || late(old))) { stale = old; return fresh; }
       // What may have arrived is asked for under its id and in its words.
@@ -142,14 +154,17 @@
       const { stopped, fileIds, meta, sums, ...rest } = old;
       return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
     });
+    // Nobody is left to tell.
+    if (whose && !holds(whose)) return true;
     if (!stored) return false;
     if (chatId === NEW && onPlan(fresh)) App.connectAccess?.waits(fresh.device);
     await load();
+    if (!holds(whose)) return true;
     tell();
     if (fresh.tried && onPlan(fresh)) connect.load({ force: true });
     run();
     // Once the field has let go of what was just sent.
-    if (stale) setTimeout(() => { if (uid === who()) giveBack(chatId, stale); });
+    if (stale) setTimeout(() => { if (holds(whose)) giveBack(chatId, stale); });
     return true;
   }
 
@@ -193,6 +208,7 @@
   async function post(chat, body, headers) {
     const own = connect.chat(chat) ? connect.stream("/agent", { chat_id: chat, stream: true, ...body }) : null;
     const controller = new AbortController();
+    lines.add(controller);
     const patience = setTimeout(() => controller.abort(), LEASE_MS - 5000);
     const init = { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: controller.signal };
     try {
@@ -201,6 +217,7 @@
       return { ok: response.ok, status: response.status, ...refusalOf(response, data, own) };
     } finally {
       clearTimeout(patience);
+      lines.delete(controller);
       // The answer goes on without this page; whoever has the chat open follows it.
       controller.abort();
     }
@@ -209,55 +226,57 @@
     said: response.ok || own ? "" : App.chatPersistenceErrorMessage?.(data) || App.userError?.(App.httpError(response, data)) || "" });
 
   // The chat of a first message comes into being only now.
-  async function begin(item, device, headers) {
+  async function begin(item, device, headers, whose) {
     const title = (App.lineNotes?.brief(item.text) ?? item.text).slice(0, 120);
     const response = device ? await connect.startChat(device, { title, headers })
       : await fetch("/chats", { method: "POST", headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({ title, execution_mode: "agent", ...(item.servers ? { mcp_servers: item.servers } : {}) }) });
     const data = await response.json().catch(() => ({}));
     const chat = response.ok && data?.chat?.id || "";
-    if (chat && device) App.chatProjects?.join?.(chat, item.project_id);
+    if (chat && device && holds(whose)) App.chatProjects?.join?.(chat, item.project_id);
     return { chat, status: response.ok ? 502 : response.status, ...refusalOf(response, data, device) };
   }
 
   // "again": try later. Everything else is settled in here.
   async function deliver(id) {
-    const row = rows.get(id);
+    const row = rowOf(id), whose = owner;
+    if (!row) return "";
     const { plan, pick: { device_id: device } } = row;
-    const uid = who();
+    // Nothing goes on for a session that ended while it was waited for.
+    const still = async work => { const done = await work; if (!holds(whose)) throw new Error("Session over"); return done; };
     // Another tab may have taken it back and written a new one once the lease
     // was over, or have been refused; and this one may have slept for a night.
     const ours = old => old.id === row.id && (!leased(old) || old.by === tab);
     const goes = old => ours(old) && !old.stopped && (old.tried || !late(old));
     const hold = more => old => (goes(old) ? { ...old, busy: false, ...more, by: tab, lease: Date.now() + LEASE_MS } : undefined);
-    const item = await change(id, hold({}));
+    const item = await change(id, hold({}), whose);
     if (!item) { await load(); return ""; }
-    const release = more => change(id, old => (old.id === row.id && old.by === tab ? { ...old, ...more, lease: 0 } : undefined));
+    const release = more => change(id, old => (old.id === row.id && old.by === tab ? { ...old, ...more, lease: 0 } : undefined), whose);
     // The conversation went on in another chat meanwhile (moved below).
     const follow = async () => {
-      const last = await change(id, old => (old.id === row.id && old.by === tab ? null : undefined));
+      const last = await change(id, old => (old.id === row.id && old.by === tab ? null : undefined), whose);
       if (last) giveBack(last.moved, last);
       return "";
     };
     // A page that was frozen after this step holds nothing any more.
-    const mine = async more => { const until = Date.now() + LEASE_MS; return Boolean(uid && uid === who() && await store.change(id, there(hold(more)))) && Date.now() < until; };
+    const mine = async more => { const until = Date.now() + LEASE_MS; return Boolean(await still(store.change(id, there(hold(more), whose)))) && Date.now() < until; };
     const leave = async () => { await release({}); return ""; };
     try {
       if (item.moved && !item.tried) return await follow();
       const user = window.auth?.currentUser;
-      if (!user || user.uid !== uid) return await leave();
-      const headers = { Authorization: `Bearer ${await user.getIdToken()}` };
+      if (!user || user.uid !== whose.uid) return await leave();
+      const headers = { Authorization: `Bearer ${await still(user.getIdToken())}` };
       const message = { question: item.text, client_request_id: item.id };
       const extra = plan ? {} : { ...item.body, google_selection: null, google_data_consent: false };
       let chat = item.chat || (id === NEW ? "" : id);
       if (item.tried) {
         if (!(await mine({}))) return await leave();
-        const { ok, status, code } = await post(chat, { ...extra, ...message, model_id: item.model_id, ...(plan ? {} : { file_ids: item.fileIds || [] }), recover_only: true }, headers);
-        if (ok || ANSWER_IS_THERE.has(code)) return await arrived(id, item, chat);
+        const { ok, status, code } = await still(post(chat, { ...extra, ...message, model_id: item.model_id, ...(plan ? {} : { file_ids: item.fileIds || [] }), recover_only: true }, headers));
+        if (ok || ANSWER_IS_THERE.has(code)) return await arrived(id, item, chat, whose);
         if (deleted(plan, status, code)) return vanished(id, plan);
         if (status !== 404 && code !== "answer_unavailable") { await release({}); return "again"; }
         // It never got there, so it is an ordinary waiting one again.
-        const now = await change(id, hold({ tried: false }));
+        const now = await still(change(id, hold({ tried: false }), whose));
         if (!now) return await leave();
         if (now.moved) return await follow();
         if (late(item)) return await leave();
@@ -265,7 +284,7 @@
       const fresh = !chat;
       if (fresh) {
         if (!(await mine({}))) return await leave();
-        const made = await begin(item, device, headers);
+        const made = await still(begin(item, device, headers, whose));
         if (!made.chat) return await refused(id, made, release, item, device);
         ({ chat } = made);
         if (!(await mine({ chat }))) return await leave();
@@ -274,14 +293,14 @@
       const level = () => levelOf(chat, { ...item, fresh: id === NEW });
       // The list says what the AI may touch in a chat. One it does not name is
       // sent without a level, and the refusal says it (levelOf below).
-      const page = plan && id !== NEW ? await connect.chatPage(device, { limit: 50 }) : null;
+      const page = plan && id !== NEW ? await still(connect.chatPage(device, { limit: 50 })) : null;
       const listed = !page || [...(page.pinned || []), ...(page.bookmarks || [])].some(entry => entry.id === id);
       const fileIds = [...(item.fileIds || [])], meta = [...(item.meta || [])];
       for (const file of item.files.slice(fileIds.length)) {
         if (!(await mine({}))) return await leave();
         const url = `/agent/chats/${chat}/files`, init = { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ name: file.name, data: file.data }) };
-        const response = await (plan ? connect.fetch(url, init) : fetch(url, init));
-        const data = await response.json().catch(() => ({}));
+        const response = await still(plan ? connect.fetch(url, init) : fetch(url, init));
+        const data = await still(response.json().catch(() => ({})));
         if (deleted(plan, response.status, data?.code)) return vanished(id, plan);
         if (!response.ok || !data?.file?.id) return await refused(id, { status: response.status, ...refusalOf(response, data, plan) }, release, item, device);
         fileIds.push(data.file.id);
@@ -291,10 +310,10 @@
       if (plan) {
         // Another page may have sent them, and they belong under the signature of this message.
         fileIds.forEach((file, index) => connect.attached(file, item.sums?.[file] || item.files[index] || {}));
-        sums = await connect.sums(fileIds);
+        sums = await still(connect.sums(fileIds));
         const typed = App.quote?.split?.(item.text).typed ?? item.text;
         const mentions = typed.includes("@") && App.connectMention;
-        const named = mentions && await mentions.named(typed, device) || [], images = mentions && await mentions.images(typed, device) === true;
+        const named = mentions && await still(mentions.named(typed, device)) || [], images = mentions && await still(mentions.images(typed, device)) === true;
         const check = App.planChecker?.wish?.(connect.planOf(item.model_id), device);
         body = (levels = true) => {
           const project = levels && level();
@@ -304,15 +323,16 @@
       }
       // From here on it may have arrived, whatever comes back.
       if (!(await mine({ tried: true, fileIds, meta, sums }))) return await leave();
-      let result = await post(chat, body(listed), headers);
+      let result = await still(post(chat, body(listed), headers));
       if (result.code === "access_changed" && !listed) {
         if (!(await mine({}))) return await leave();
-        result = await post(chat, body(), headers);
+        result = await still(post(chat, body(), headers));
       }
-      if (result.ok || ANSWER_IS_THERE.has(result.code) || result.code === "answer_unavailable") return await arrived(id, { ...item, fileIds, meta }, chat);
+      if (result.ok || ANSWER_IS_THERE.has(result.code) || result.code === "answer_unavailable") return await arrived(id, { ...item, fileIds, meta }, chat, whose);
       if (deleted(plan, result.status, result.code)) return vanished(id, plan);
       return await refused(id, result, release, item, device);
     } catch (_) {
+      if (!holds(whose)) return "";
       await release({});
       return "again";
     }
@@ -339,14 +359,15 @@
     return "";
   }
 
-  async function arrived(id, item, chat) {
-    await change(id, old => (old.id === item.id ? null : undefined));
+  async function arrived(id, item, chat, whose) {
+    await change(id, old => (old.id === item.id ? null : undefined), whose);
+    if (!holds(whose)) return "";
     const turn = { client_request_id: item.id, question: item.text, attachments: item.meta || [],
       agent_settings: { selection: { model_id: item.model_id ?? null, reasoning_effort: item.reasoning_effort || "default" }, file_ids: item.fileIds || [],
         ...(item.body ? { comparison_selection: item.body.comparison_models ?? null } : {}) } };
     const news = { id: chat, bookmark: item.body?.bookmark_id || chat, turn };
     // A new chat opens here, where its row stood; the other tabs hear of it as of any other.
-    if (id === NEW) { tell(); App.agentChat?.begun?.({ ...news, title: (App.lineNotes?.brief(item.text) ?? item.text).slice(0, 120) }); return ""; }
+    if (id === NEW) { tell(); App.agentChat?.begun?.({ ...news, auth: whose, title: (App.lineNotes?.brief(item.text) ?? item.text).slice(0, 120) }); return ""; }
     tell(news);
     show(news);
     return "";
@@ -354,14 +375,15 @@
 
   // The chat is on the page: its answer runs there as if it had been asked here.
   async function show({ id, bookmark = id, turn }) {
+    const whose = session();
     if (App.agentChat?.openChat?.() !== id) return;
-    if (!(await App.agentChat.followRunning({ chatId: id, bookmarkId: bookmark, turn, after: true }))) App.bookmarkUi?.refresh?.(bookmark);
+    if (!(await App.agentChat.followRunning({ chatId: id, bookmarkId: bookmark, turn, after: true })) && holds(whose)) App.bookmarkUi?.refresh?.(bookmark);
   }
 
   // Its chat is no longer there. The words are the user's: they go on in a new
   // one, unless it was the user who has just deleted that chat here.
   async function lost(id, { disconnected = false } = {}) {
-    if (!rows.has(id)) return;
+    if (!rowOf(id)) return;
     const item = await change(id, old => (leased(old) && old.by !== tab ? undefined : null));
     if (!item || App.runRegistry?.isBlocked?.(item.body?.bookmark_id || id)) return;
     giveBack(id, item, { lost: true });
@@ -374,7 +396,7 @@
   // What may have arrived is asked for first, and starts nothing either (deliver).
   async function moved(id, entry) {
     const open = old => old.tried || leased(old);
-    const item = rows.has(id) && await change(id, old => (open(old) ? { ...old, moved: entry } : null));
+    const item = rowOf(id) && await change(id, old => (open(old) ? { ...old, moved: entry } : null));
     if (item && !open(item)) giveBack(entry, { ...item, moved: entry });
   }
   // The computer says so: the chat leaves the page, and with it comes gone().
@@ -400,9 +422,11 @@
   async function ends(id, { after, plan }) {
     if (plan || typeof after !== "string") return false;
     const controller = new AbortController();
+    const whose = session();
     const patience = setTimeout(() => controller.abort(), 5000);
     try {
       const token = await window.auth?.currentUser?.getIdToken();
+      if (!holds(whose)) return true;
       const response = await fetch(`/agent/chats/${id}/live?request_id=${encodeURIComponent(after)}&after=${AFTER_ALL}`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
       const { known, done } = response.ok ? await response.json() : {};
       return known === true && !done;
@@ -410,7 +434,7 @@
   }
 
   async function run() {
-    if (!rows.size) return;
+    if (!rows.size || !holds(owner)) return;
     if (running) { again = true; return; }
     running = true;
     clearTimeout(timer);
@@ -418,6 +442,8 @@
     try {
       const known = new Set(connect.devices().map(device => device.id));
       for (const [id, row] of [...rows]) {
+        // Changed while the one before it was looked after.
+        if (rowOf(id)?.id !== row.id) continue;
         if (row.plan && connect.status() === "ready" && !known.has(row.pick.device_id)) await lost(id, { disconnected: true });
         else if (due(id, row)) {
           if (row.after && !row.tried && await ends(id, row)) {
@@ -440,7 +466,7 @@
   // --- The row over the field -----------------------------------------------------------
 
   function waiting(chatId) {
-    const id = chatId || NEW, row = rows.get(id);
+    const id = chatId || NEW, row = rowOf(id);
     if (!row || (id === NEW && App.temporaryChat?.armed?.())) return null;
     const pick = row.plan ? connect.entry(row.pick) : null;
     const sending = leased(row);
@@ -475,6 +501,7 @@
   // --- When to look ------------------------------------------------------------------------
 
   const anew = () => {
+    if (!holds(owner)) lines.forEach(line => line.abort());
     const had = rows.size;
     rows = new Map();
     clearTimeout(timer);

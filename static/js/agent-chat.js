@@ -4709,9 +4709,10 @@
   }
   // The first message of a new chat waited and has begun (connect-outbox.js).
   // Its chat opens where it was written, unless something else stands there by now.
-  function begun({ id, bookmark, turn, title }) {
+  // `auth`: the session it was sent in, for it is nobody else's.
+  function begun({ id, bookmark, turn, title, auth }) {
     const uid = window.auth?.currentUser?.uid;
-    if (!uid || registry.list().some(run => run.requestIdentity === turn.client_request_id)) return;
+    if (!uid || auth?.uid !== uid || auth.generation !== App.authState?.generation || registry.list().some(run => run.requestIdentity === turn.client_request_id)) return;
     const { selection, comparison_selection, file_ids } = turn.agent_settings;
     const record = { at: Date.now(), title, followup: false, arrived: true, attachmentMeta: turn.attachments, settings: selection,
       body: { chat_id: id, question: turn.question, client_request_id: turn.client_request_id, bookmark_id: bookmark, recover_only: false, ...selection,

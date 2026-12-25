@@ -5983,8 +5983,12 @@ describe("agent turns that outlive their connection", () => {
       const { window: w, document: d, dom } = bootFollow({ pages: [{ known: true, done: true, last_seq: 1, events: [{ seq: 1, type: "final", data: finalData("Arrived") }] }] });
       await selectAgent(w);
       if (busy) d.querySelector("#questionInput").value = "Something else";
-      w.App.agentChat.begun({ id: CHAT, bookmark: "b_2", title: "Hello", turn: { client_request_id: "r-waited", question: "Hello", attachments: [],
-        agent_settings: { selection: { model_id: null, reasoning_effort: "default" }, comparison_selection: {}, file_ids: [] } } });
+      const auth = { uid: w.auth.currentUser.uid, generation: w.App.authState?.generation }, first = { id: CHAT, bookmark: "b_2", title: "Hello", turn: { client_request_id: "r-waited", question: "Hello", attachments: [],
+        agent_settings: { selection: { model_id: null, reasoning_effort: "default" }, comparison_selection: {}, file_ids: [] } } };
+      // Only in the session it was sent in.
+      for (const other of [undefined, { ...auth, uid: "somebody" }, { ...auth, generation: 99 }]) w.App.agentChat.begun({ ...first, auth: other });
+      expect([w.App.runRegistry.list().length, w.sessionStorage.getItem("agent_pending_runs_owner")]).toEqual([0, null]);
+      w.App.agentChat.begun({ ...first, auth });
       await vi.waitFor(() => expect(w.App.runRegistry.list().find(run => run.requestIdentity === "r-waited")?.status).toBe("succeeded"));
       expect(w.App.runRegistry.visible()?.question || "").toBe(busy ? "" : "Hello");
       expect(w.streamSSERequest).not.toHaveBeenCalled();

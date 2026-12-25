@@ -7,12 +7,18 @@ from test_connect_access import BUDGET as HOUSE
 from test_connect_access import FOLDERS, WEBSITE, Station, access_menu
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     CHATS, DESKTOP, MAC, OPUS, PHONE, open_app, phase4_server, pick, shot, suffix, turn)
-from test_connect_offline_frontend import BEGUN, WAITING, Away, read_chat, write
+from test_connect_offline_frontend import BEGUN, WAITING, Away, read_chat, records, write
 
 ROW = CHATS[0]["id"]
-# The network leads nowhere, and the browser believes that it is online.
-DEAD = r"""(() => { const inner = window.fetch;
-  window.fetch = (url, options) => (window.__dead && /\/connect\/d\//.test(String(url)) ? Promise.reject(new TypeError('Failed to fetch')) : inner(url, options)); })();"""
+# `__dead`: the network leads nowhere, and the browser believes that it is online.
+# `__held`: what the computer says to a message is long on its way.
+LINE = r"""(() => { const inner = window.fetch;
+  window.fetch = async (url, options) => {
+    if (window.__dead && /\/connect\/d\//.test(String(url))) throw new TypeError('Failed to fetch');
+    const said = await inner(url, options);
+    if (window.__held && /\/agent$/.test(String(url))) await window.__held;
+    return said;
+  }; })();"""
 IN_WEBSITE, IN_HOUSE = {"id": WEBSITE, "access": "folder"}, {"id": HOUSE, "access": "folder"}
 
 
@@ -22,7 +28,7 @@ class Desk(Away, Station):
 
 def desk(browser, server, view=DESKTOP, computer=None):
     computer = computer or Desk(chats=[dict(row) for row in CHATS])
-    context, page = open_app(browser, server, computer, view, before=BEGUN + DEAD, handheld=view[0] < 700,
+    context, page = open_app(browser, server, computer, view, before=BEGUN + LINE, handheld=view[0] < 700,
                              extra=lambda page: page.context.expose_function("__begin", computer.begin))
     pick(page, OPUS)
     page.wait_for_function("id => App.connectAccess.of(id)?.status === 'ready'", arg=MAC)
@@ -102,5 +108,36 @@ def test_a_first_message_that_meets_a_dead_line_keeps_its_folder(browser, phase4
         work_in(page, HOUSE)
         page.evaluate("() => { window.__dead = false; window.dispatchEvent(new Event('online')); }")
         assert arrives(page, computer) == [("Wo steht der Rabatt?", IN_WEBSITE)]
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("next_one", ["account-b", None], ids=["another-account", "nobody"])
+@pytest.mark.parametrize("where", ["new", "chat"])
+def test_what_is_on_its_way_when_the_session_ends_stays_with_its_account(browser, phase4_server, where, next_one):
+    context, page, computer = desk(browser, phase4_server, computer=Desk(chats=[dict(row) for row in CHATS],
+                                                                         turns={ROW: [turn(7, "Wo steht der Preis?", "In price.js.", plan="claude")]}))
+    try:
+        if where == "chat":
+            read_chat(page, words="In price.js.")
+        context.set_offline(True)
+        write(page, "Mein Geheimnis")
+        expect(page.locator(WAITING)).to_contain_text("Wartet auf die Verbindung")
+        page.evaluate("() => { window.__held = new Promise(resolve => { window.__go = resolve; }); }")
+        context.set_offline(False)
+        assert [words for words, _ in arrives(page, computer)] == ["Mein Geheimnis"]
+        # Whoever comes next has a computer of their own.
+        computer.chats.clear()
+        page.evaluate("uid => window.__switchE2EUser(uid)", next_one)
+        page.wait_for_function("uid => App.connect.user() === (uid || '')", arg=next_one)
+        page.evaluate("() => window.__go()")
+        page.wait_for_timeout(500)
+        kept = "() => [sessionStorage, localStorage].flatMap(store => Object.entries(store)).filter(entry => entry.join().includes('Geheimnis')).map(([key]) => key)"
+        assert page.evaluate(kept) == []
+        assert records(page, "outbox") == []
+        assert page.evaluate("() => App.runRegistry.list().length") == 0
+        expect(page.locator(WAITING)).to_have_count(0)
+        expect(page.locator("body")).not_to_contain_text("Mein Geheimnis")
+        assert "Mein Geheimnis" not in page.locator("#questionInput").input_value()
     finally:
         context.close()

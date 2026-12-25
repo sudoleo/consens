@@ -40,7 +40,7 @@ function computer() {
 
 function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}) {
   const listeners = [];
-  const state = { uid, known: null, needed: false, attached: new Map() };
+  const state = { uid, generation: 1, known: null, needed: false, attached: new Map() };
   const seen = { back: [], popups: [], followed: [], refreshed: [], begun: [], open: CHAT };
   const app = loadScripts([...scripts, "static/js/device-store.js", "static/js/agent-activity.js", "static/js/connect-outbox.js"], { before(window) {
     Object.defineProperty(window, "indexedDB", { configurable: true, value: base });
@@ -56,7 +56,7 @@ function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}
     const device = () => ({ id: "mac", name: "MacBook", online: mac.online, access });
     const chat = id => (/^pc_mac_[0-9a-f]{32}$/.test(id || "") ? { device: "mac", chat: id.slice(7) } : null);
     window.App = {
-      authState: { known: true, get uid() { return state.uid; } },
+      authState: { known: true, get uid() { return state.uid; }, get generation() { return state.generation; } },
       t: (text, vars) => text.replace(/\{(\w+)\}/g, (whole, name) => vars?.[name] ?? whole),
       showPopup: words => seen.popups.push(words),
       attachments: { maxFiles: 2 },
@@ -86,6 +86,13 @@ function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}
   const { window } = app;
   return { ...seen, seen, state, window, outbox: window.App.connectOutbox,
     tell: change => listeners.forEach(listener => listener(change)),
+    /** Somebody else signs in on this page, or nobody. */
+    become(uid) {
+      Object.assign(state, { uid, generation: state.generation + 1 });
+      window.auth.currentUser = uid ? { uid, getIdToken: async () => `token of ${uid}` } : null;
+      window.dispatchEvent(new window.CustomEvent("consensio:auth-state"));
+      listeners.forEach(listener => listener({ account: true }));
+    },
     row: () => window.App.connectOutbox.waiting(CHAT),
     drawn: () => window.App.connectOutbox.draw(window.App.connectOutbox.waiting(CHAT)) };
 }
@@ -732,5 +739,74 @@ describe("App.connectOutbox without network", () => {
     page.window.App.connectOutbox.draw(page.window.App.connectOutbox.waiting("")).querySelector(".agent-queue-edit").click();
     await settle();
     expect(page.seen.back[1]).toMatchObject({ released: true, text: "New one" });
+  });
+});
+
+// Where the page waits when the session ends, and what goes on without it.
+describe("App.connectOutbox when the session ends while it sends", () => {
+  const files = [{ name: "a.txt", data: "QQ==" }];
+  const cases = [["", plain("Mine", { files })], [HERE, plain("Mine", { files })], ["", message("Mine", { device: "mac", files })], [CHAT, message("Mine", { files })]];
+  const places = [["a first message at consens", 0], ["one in a chat at consens", 1], ["a first message on the computer", 2], ["one in a chat on the computer", 3]];
+  const steps = ["the login", "the new chat", "the list", "the file", "the message"];
+
+  for (const [next, how] of [["u2", "another account"], ["", "nobody"], ["u1", "the same account anew"]]) {
+    it.each(places.flatMap(([name, at]) => steps.map(step => [name, step, at])))(`leaves nothing of %s, waiting for %s, with ${how}`, async (_, step, at) => {
+      const base = database(), mac = Object.assign(computer(), { net: false }), bus = [];
+      const page = boot(base, mac, { bus }), heard = [];
+      const { window: w, seen } = page, { connect } = w.App;
+      bus.push({ onmessage: ({ data }) => heard.push(data) });
+      seen.open = cases[at][0];
+      Object.assign(w.App, { chatProjects: { join: (...what) => heard.push(what) } });
+      await page.outbox.put(...cases[at]);
+      // Every way out waits at `step` until it is let go.
+      let go = null;
+      const gate = new Promise(resolve => { go = resolve; });
+      let reached = false;
+      const hold = async (name, work) => { const done = await work(); if (name === step) { reached = true; await gate; } return done; };
+      const { fetch: ask } = w, { stream, startChat, chatPage, fetch: askThere } = connect;
+      w.fetch = (url, init) => hold(url === "/chats" ? "the new chat" : url.endsWith("/files") ? "the file" : "the message", () => ask(url, init));
+      connect.startChat = (...all) => hold("the new chat", () => startChat(...all));
+      connect.chatPage = (...all) => hold("the list", () => chatPage(...all));
+      connect.fetch = (...all) => hold("the file", () => askThere(...all));
+      connect.stream = (...all) => { const own = stream(...all); return { ...own, send: init => hold("the message", () => own.send(init)) }; };
+      w.auth.currentUser.getIdToken = () => hold("the login", async () => "token");
+      Object.assign(mac, { online: true, net: true });
+      w.dispatchEvent(new w.Event("online"));
+      await settle(80);
+      // Not every message asks for each of them.
+      if (!reached) { go(); return; }
+      const asked = mac.asked.length;
+      heard.length = 0;
+      if (next === "u1") page.become("");
+      page.become(next);
+      await settle();
+      go();
+      await settle(120);
+      expect(mac.asked.length).toBe(asked);
+      expect([seen.begun, seen.followed, seen.back, seen.refreshed, seen.popups]).toEqual([[], [], [], [], []]);
+      expect(heard.filter(item => Array.isArray(item) || item.arrived)).toEqual([]);
+      expect([base.records.size, page.outbox.waiting(cases[at][0])]).toEqual([0, null]);
+    });
+  }
+
+  it("goes on for the account that is still there", async () => {
+    const mac = Object.assign(computer(), { net: false }), page = boot(database(), mac);
+    page.seen.open = "";
+    await page.outbox.put(...cases[0]);
+    mac.net = true;
+    page.tell({ account: true });
+    await settle(120);
+    expect(page.seen.begun).toEqual([expect.objectContaining({ id: HERE, auth: { uid: "u1", generation: 1 } })]);
+  });
+
+  it("writes nothing down that was sent by whoever has just left", async () => {
+    const base = database(), page = boot(base, computer());
+    let known;
+    page.window.App.connect.sums = () => new Promise(resolve => { known = resolve; });
+    const stored = page.outbox.put(CHAT, message("Mine", { fileIds: ["f1"], meta: [] }));
+    page.become("u2");
+    known({});
+    await stored;
+    expect(base.records.size).toBe(0);
   });
 });

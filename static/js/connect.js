@@ -1162,9 +1162,13 @@
 
   // Every request that may carry a signature leaves here.
   async function send(own, init) {
+    const { uid } = state;
+    // It is one account's: neither its words nor what comes back outlive it on this page.
+    const still = value => { if (state.uid !== uid) throw new DOMException("Another account", "AbortError"); return value; };
     if (own.body.project) App.connectAccess?.going(own.device, own.chat, own.body.project);
-    const response = await App.connectKey.sent({ uid: state.uid, device: own.device, line: own.line, body: await vouched(await guided(own)), sign: own.sign },
-      body => fetch(own.url, { ...init, body }));
+    const body = still(await vouched(await guided(own)));
+    const response = still(await App.connectKey.sent({ uid, device: own.device, line: own.line, body, sign: own.sign },
+      signed => fetch(own.url, { ...init, body: signed })));
     // The level of the message is the chat's from now on.
     if (response.ok && own.body.project) App.connectAccess?.sent(own.device, own.chat, own.body.project);
     else if (own.body.project) App.connectAccess?.back(own.device, own.chat);
