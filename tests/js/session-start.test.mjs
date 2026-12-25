@@ -49,8 +49,8 @@ describe("starting Firebase", () => {
 
 describe("a signed-in start", () => {
   // Every request waits until the test answers it.
-  async function page({ expectsAgent = true } = {}) {
-    const { window, document } = loadScripts(["static/js/auth-session-state.js"], {
+  async function page({ expectsAgent = true, wait = turn } = {}) {
+    const { window, document } = loadScripts(["static/js/request-deadline.js", "static/js/auth-session-state.js"], {
       body: '<div id="bookmarksContainer"><div class="bookmarks-skeleton"></div></div>',
     });
     if (document.readyState !== "complete") await new Promise(resolve => window.addEventListener("load", resolve));
@@ -100,11 +100,11 @@ describe("a signed-in start", () => {
         auth.currentUser = uid ? { uid, emailVerified: true, getIdToken: async () => `token-${uid}` } : null;
         // The account menu that follows the list is not part of this page.
         signIn(auth.currentUser).catch(() => {});
-        await turn();
+        await wait();
       },
       async startApp() {
         document.dispatchEvent(new window.Event("DOMContentLoaded"));
-        await turn();
+        await wait();
       },
       sent: url => requests.filter(request => request.url === url),
       rows: () => [...document.querySelectorAll(".bookmark")].map(row => row.textContent),
@@ -148,6 +148,46 @@ describe("a signed-in start", () => {
     expect(app.calls.errors).toBe(0);
     await app.startApp();
     expect(app.calls.errors).toBe(1);
+  });
+
+  it("brings the chats back by itself, and leaves the error alone until they are there", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const app = await page({ wait: () => vi.advanceTimersByTimeAsync(5) });
+      await app.startApp();
+      await app.become("a");
+      app.sent(LIST)[0].answer(json(503, {}));
+      await vi.advanceTimersByTimeAsync(5);
+      expect(app.calls.errors).toBe(1);
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(app.sent(LIST)).toHaveLength(2);
+      app.sent(LIST)[1].fail(new TypeError("Failed to fetch"));
+      await vi.advanceTimersByTimeAsync(5100);
+      expect(app.calls.errors).toBe(1);
+      app.sent(LIST)[2].answer(chats("a1"));
+      await vi.advanceTimersByTimeAsync(120000);
+      expect(app.rows()).toEqual(["a1"]);
+      expect(app.sent(LIST)).toHaveLength(3);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("does not wait for a connection that went quiet", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const app = await page({ wait: () => vi.advanceTimersByTimeAsync(5) });
+      await app.startApp();
+      await app.become("a");
+      await vi.advanceTimersByTimeAsync(29000);
+      expect(app.sent("/user_status")).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(app.window.App.agentAccessCheck).toMatchObject({ uid: "a", failed: true });
+      expect(app.calls.errors).toBe(1);
+      expect(app.sent("/user_status")).toHaveLength(2);
+      expect(app.sent(LIST)).toHaveLength(2);
+      app.sent(LIST)[1].answer(chats("a1"));
+      await vi.advanceTimersByTimeAsync(5);
+      expect(app.rows()).toEqual(["a1"]);
+    } finally { vi.useRealTimers(); }
   });
 
   it.each([

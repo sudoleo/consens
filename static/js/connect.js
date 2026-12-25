@@ -637,6 +637,8 @@
       helper_unavailable: ["A model you named with @ isn’t available right now", again],
       image_unavailable: ["Pictures can’t be made right now", again],
       disk_full: [diskFull(device), again],
+      program_error: ["The consens app on your computer couldn’t do that", again],
+      chat_damaged: ["A file of this chat is damaged", []],
       copies_full: ["There are too many project copies", [["work-direct", "Work in the project directly"], ...again], t("Discard one that a chat no longer needs.")],
       copy_large: ["This project is too large for a copy of its own", [["work-direct", "Work in the project directly"]]],
       too_large: [t("This message is too large for {provider}", vars), [other]],
@@ -660,6 +662,7 @@
       interrupted: "The helper was interrupted",
       device_offline: "Your computer isn’t reachable",
       disk_full: diskFull(device),
+      program_error: "The consens app on your computer couldn’t do that",
     }[code];
     return title ? { title, tone: "partial", body: "", actions: [] } : null;
   }
@@ -718,6 +721,8 @@
 
   // Which plan answered last in a chat, for its mark in the sidebar.
   const authors = new Map();
+  // Chats whose own file on the computer cannot be read any more.
+  const damaged = new Set();
   // What its newest answer begins with, for the page Tasks.
   const gists = new Map();
   // Temporary chats: nothing of them is written down in this browser.
@@ -1026,6 +1031,7 @@
     if (!id) return null;
     if (PROVIDERS[raw.provider]) authors.set(id, raw.provider);
     gists.set(id, text(raw.gist, 200));
+    if (raw.damaged === true) damaged.add(id); else damaged.delete(id);
     learn(id, raw.project);
     return { id, chat_id: id, title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300), title_source: "user",
       timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
@@ -1057,6 +1063,8 @@
     if (raw.order === "newest") data.order = "newest";
     if (typeof raw.shortening === "string") data.shortening = true;
     if (raw.chat_id) data.chat_id = chatId(device, raw.chat_id);
+    if (Number.isInteger(raw.damaged)) data.damaged = raw.damaged;
+    if (Array.isArray(raw.unread)) data.unread = raw.unread.map(id => chatId(device, id)).filter(Boolean);
     if (record(raw.chat)) {
       data.chat = { id: chatId(device, raw.chat.id) };
       learn(data.chat.id, raw.chat.project);
@@ -1109,7 +1117,7 @@
   function failureWords(failure, device) {
     if (failure.code === "chat_not_found") return "This chat is no longer on your computer.";
     const view = card({ ...failure, plan: failure.plan || "chatgpt" }, { retry: false, device });
-    return view && (failure.plan || ["disk_full", "helper_unavailable", "image_unavailable"].includes(failure.code)) ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
+    return view && (failure.plan || ["disk_full", "chat_damaged", "helper_unavailable", "image_unavailable"].includes(failure.code)) ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
   }
 
   function readResponse(response, device, chat = "") {
@@ -1267,6 +1275,7 @@
 
   App.connect = {
     handheld, PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, room, readContext, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    isDamaged: id => damaged.has(id),
     isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
     load, request, ask, inUse,

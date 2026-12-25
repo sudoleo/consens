@@ -52,7 +52,7 @@ const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const ALL_MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 const EVERY = ["once", "hourly", "every_6_hours", "daily", "weekdays", "weekly", "monthly"];
 /** Of these the person has to hear and decide anew. The others may be over by the next time. */
-const RIGHTS = ["access_denied", "access_changed", "device_unknown", "folder_unknown", "folder_needed", "project_fixed", "chat_unsigned", "chat_gone", "account_changed", "account_unsure", "folder_changed"];
+const RIGHTS = ["access_denied", "access_changed", "device_unknown", "folder_unknown", "folder_needed", "project_fixed", "chat_unsigned", "chat_gone", "chat_damaged", "account_changed", "account_unsure", "folder_changed"];
 /** These may pass within the time a run has. */
 const PASSING = ["offline", "busy", "signing_in", "account_unsure", "disk_full", "not_saved"];
 /** Something newer counts: what that is, `tick` sees at once. */
@@ -273,7 +273,7 @@ export class Planned {
     try {
       await this.begin(task, { order, due: waits.due, device: task.key });
     } catch (error) {
-      code = error.code || "provider_error";
+      code = error.code || "program_error";
       if (!(error instanceof Refusal)) this.log("planned_failed", { error: code });
     }
     this.trying.delete(task.id);
@@ -310,9 +310,14 @@ export class Planned {
     return due && (now - at > GRACE || Date.parse(task.next) <= now || Date.parse(task.last_due) > at) ? "too_late" : "";
   }
 
+  /** Whether nothing can go on in this chat because its own file is damaged. Read again: it may have been put back. */
+  broken(chat) {
+    return !this.store.known(chat) && this.store.damaged.has(chat);
+  }
+
   /** Whose plan it is and which folder, before there is a chat to say it in. */
   strayed({ order, chat }) {
-    const { path: folder } = this.access.place(this.store.get(chat) || {}, order.project);
+    const { path: folder } = this.access.place(this.store.known(chat) || {}, order.project);
     const other = departs(this.providers, order, { plans: [order.provider], path: folder });
     if (other === "folder") return "folder_changed";
     if (other === "unsure") return "account_unsure";
@@ -337,6 +342,7 @@ export class Planned {
     if (due && task.waits?.due !== due) refuse("too_late");
     this.rights(task, device);
     if (task.chat && this.store.gone(task.chat)) refuse("chat_gone");
+    if (this.broken(task.chat)) refuse("chat_damaged");
     const strayed = this.strayed(task);
     if (strayed) refuse(strayed);
     if (!this.online()) refuse("offline");
@@ -352,12 +358,12 @@ export class Planned {
     try {
       this.runs.start(task.chat, {
         request, question: order.text, files: [], provider, model, modelId: order.modelId, effort: order.effort, effortId: order.effortId, label: this.providers.label(provider, model),
-        place: this.access.place(this.store.get(task.chat), order.project), device, signed: true, signedIn: this.providers.now(), timezone: zoneNow(), check,
+        place: this.access.place(this.store.known(task.chat), order.project), device, signed: true, signedIn: this.providers.now(), timezone: zoneNow(), check,
         agreed: { who: order.who, folder_at: order.folder_at }, planned: { task: task.id, due, order, fresh: this.freshen(task), quiet },
       });
     } catch (error) {
       // It has had its time all the same: how far it got nobody can say.
-      Object.assign(run, { state: "failed", code: noSpace(error) ? "disk_full" : error.code || "provider_error" });
+      Object.assign(run, { state: "failed", code: noSpace(error) ? "disk_full" : error.code || "program_error" });
       if (due) this.unrun(task);
       this.keep();
       throw error;
@@ -392,7 +398,7 @@ export class Planned {
   rights(task, device) {
     if (task.connection !== this.access.device) refuse("device_unknown");
     if (!this.access.still({ access: "own", device })) refuse("device_unknown");
-    const chat = this.store.get(task.chat);
+    const chat = this.store.known(task.chat);
     // Whoever gave the chat less since then meant its runs as well.
     const { project } = task.order;
     if (chat?.turn_count && above(project.access, publicProject(chat).access)) refuse("access_changed");
@@ -401,7 +407,7 @@ export class Planned {
 
   /** What the runs before did step by step is not told again with each one, or a task would cost more every day. Of their words the last few are (runs.mjs `ask`). Returns whether it is so. */
   freshen(task) {
-    const { turn_count: count = 0, sessions = {} } = this.store.get(task.chat);
+    const { turn_count: count = 0, sessions = {} } = this.store.known(task.chat);
     const last = count && this.store.shown(() => this.store.turn(task.chat, count));
     if (last?.agent_settings?.planned?.task !== task.id) return false;
     this.runs.closeWarm(task.chat);
@@ -429,7 +435,7 @@ export class Planned {
   }
 
   unseen(id, unseen) {
-    const chat = this.store.get(id);
+    const chat = this.store.known(id);
     if (chat) this.store.keep({ ...chat, unseen });
   }
 
@@ -444,7 +450,7 @@ export class Planned {
       delete mine.unchecked;
       mine.objections = [audit.claims, audit.unplaced, audit.process].reduce((sum, marks) => sum + (marks?.length || 0), 0);
     }
-    const chat = this.store.get(task.chat);
+    const chat = this.store.known(task.chat);
     if (mine.quiet && mine.objections && chat && !this.runs.running.has(chat.id) && chat.turn_count === turn.position) {
       delete mine.quiet;
       this.unseen(chat.id, { state: "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id });
@@ -566,7 +572,7 @@ export class Planned {
     const agreed = await this.agreed(read);
     if (there()) return there();
     if (this.tasks.size >= MOST_PLANNED) throw new Refusal(409, "too_many");
-    const home = chat && this.store.get(chat);
+    const home = chat && this.store.known(chat);
     if (chat && (!home || home.temporary || home.parent || home.side_of)) throw new Refusal(409, "chat_gone");
     // Throws what is not allowed here.
     this.access.place(home || {}, read.project);
@@ -615,9 +621,9 @@ export class Planned {
     const was = task.order;
     const read = this.read(given, asked, task);
     const other = read.project.id !== was.project.id || above(read.project.access, was.project.access);
-    // A chat keeps its folder, and one that was deleted holds nothing any more.
-    const chat = other || !task.chat || this.store.gone(task.chat) ? "" : task.chat;
-    this.access.place(this.store.get(chat) || {}, read.project);
+    // A chat keeps its folder, and one that was deleted or is damaged holds nothing any more.
+    const chat = other || !task.chat || this.store.gone(task.chat) || this.broken(task.chat) ? "" : task.chat;
+    this.access.place(this.store.known(chat) || {}, read.project);
     const enabled = given.enabled === undefined ? task.enabled : given.enabled === true;
     if (enabled && read.when.every === "once" && !(Date.parse(read.when.at) > this.now())) throw new Refusal(422, "time_over");
     const kept = enabled && !task.enabled ? {} : { ...was.who };
@@ -650,7 +656,7 @@ export class Planned {
   /** The words of its chat's project as they are now: no message brings them before the next run. */
   guide(id, words) {
     const task = this.find(id);
-    const chat = !this.store.gone(task.chat) && this.store.get(task.chat);
+    const chat = !this.store.gone(task.chat) && this.store.known(task.chat);
     if (!chat) throw new Refusal(409, "chat_gone");
     this.store.keep({ ...chat, guide: keeps(chat, words) });
     return task;
@@ -707,7 +713,7 @@ export class Planned {
   /** As the page gets it, in the form of the other sources (schedules.mjs). */
   shown(task) {
     const { order } = task;
-    const chat = this.store.get(task.chat);
+    const chat = this.store.known(task.chat);
     const live = task.runs[0]?.state === "running" ? this.runs.running.get(task.chat) : null;
     const { name = "" } = order.project.id ? this.folderOf(order.project.id) : {};
     const runs = task.runs.map(({ id: _id, request: _request, ...run }, index) => ({ ...run, ...(!index && live && waits(live) ? { state: "needs" } : {}), ...(run.chat && this.store.gone(run.chat) ? { chat: "", turn: "" } : {}) }));

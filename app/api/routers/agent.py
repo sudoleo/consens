@@ -16,6 +16,7 @@ from app.core.observability import provider_diagnostic, safe_exception, safe_tra
 from app.services.error_alerts import report_server_exception
 from app.core import config as cfg
 from app.core.rate_limit import limiter, api_uid_limiter, ApiUidRateLimitExceeded
+from app.core.storage_patience import carried, fault_of
 from app.core.security import (
     TierStatusUnavailable, db_firestore, get_user_tier, is_user_admin, is_user_pro, require_ai_consent,
 )
@@ -72,7 +73,7 @@ def require_agent_access(uid):
         get_user_tier(uid)
     except TierStatusUnavailable:
         raise HTTPException(
-            status_code=503, detail="Account tier is temporarily unavailable. Please retry."
+            status_code=503, detail="Our database isn’t responding right now. Try again in a moment."
         ) from None
 
 
@@ -81,7 +82,7 @@ def _premium_allowed(uid):
         return is_user_pro(uid) or is_user_admin(uid)
     except TierStatusUnavailable:
         raise HTTPException(
-            status_code=503, detail="Account tier is temporarily unavailable. Please retry."
+            status_code=503, detail="Our database isn’t responding right now. Try again in a moment."
         ) from None
 
 
@@ -119,7 +120,7 @@ def vm_allowed(uid):
         return is_user_admin(uid)
     except TierStatusUnavailable:
         raise HTTPException(
-            status_code=503, detail="Account tier is temporarily unavailable. Please retry."
+            status_code=503, detail="Our database isn’t responding right now. Try again in a moment."
         ) from None
 
 
@@ -383,7 +384,7 @@ def _final(uid, payload, store, turn, *, chat_data=None):
     """The frame a finished answer goes out with. The browser frees the
     composer on it, so what can be read beside the chat entry's save is.
     ``chat_data`` as for _save_bookmark."""
-    allowance = _ALLOWANCE_READS.submit(agent_quota.snapshot, store.db, uid)
+    allowance = _ALLOWANCE_READS.submit(carried(agent_quota.snapshot), store.db, uid)
     bookmark_meta = None if _temporary(turn) else _save_bookmark(uid, payload, store, turn,
                                                                 quiet=_quiet_watch_run(turn), chat_data=chat_data)
     _index_text(uid, payload, store, turn)
@@ -533,10 +534,10 @@ def _turn_reads(uid, payload, store, *, history=True):
         **({"history": lambda: store.history_page(uid, chat_id, checked=True)} if history else {}),
         "catalog": lambda: files.list(uid, chat_id, checked=True),
     }
-    reads = {name: _TURN_READS.submit(job) for name, job in jobs.items()}
+    reads = {name: _TURN_READS.submit(carried(job)) for name, job in jobs.items()}
     # Waits in its worker for the chat and its entry, both submitted before
     # it to the same first-in-first-out pool, so it never holds them up.
-    reads["project"] = _TURN_READS.submit(_project_instructions, uid, payload, reads)
+    reads["project"] = _TURN_READS.submit(carried(_project_instructions), uid, payload, reads)
     return reads
 
 
@@ -551,7 +552,7 @@ def sweep_after(store, uid, chat_id, recover):
             # The route takes the reaper's failure itself.
             pass
         store.sweep_abandoned_turns(uid, chat_id)
-    return _TURN_READS.submit(sweep)
+    return _TURN_READS.submit(carried(sweep))
 
 
 def _read_or_none(read):
@@ -711,7 +712,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         bookmark = reads["bookmark"].result()
         if (chat_data.get("mcp_servers") and not (beside or watch_run or payload.google_selection
                                                   or chat_data.get("google_data")) and mcp_connections.configured()):
-            reads["mcp"] = _TURN_READS.submit(mcp_connections.Connections(db_firestore, uid).index)
+            reads["mcp"] = _TURN_READS.submit(carried(mcp_connections.Connections(db_firestore, uid).index))
         # A temporary chat has no bookmark: its id is the page's and unused.
         if not temporary and bookmark.exists and (bookmark.to_dict() or {}).get("chat_id") != payload.chat_id:
             raise TurnStatusConflict("Bookmark belongs to another conversation")
@@ -841,6 +842,10 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         if turn["status"] == "completed":
             lease.release()
             return _final(uid, payload, store, store.get_turn(uid, payload.chat_id, turn["id"]))
+        # A Watch's failed run, asked again by the user: this message is it now.
+        asked_run = turn.get("asked_watch_run")
+        if asked_run:
+            asked_run = {**asked_run, "request_id": payload.client_request_id, "asked": True}
         if turn.get("chat_google_data") and not google_data:
             # The chat gained Google data after the route first read it (a
             # turn in another tab imported mail before it ended): its rules
@@ -916,7 +921,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             raise HTTPException(status_code=429, detail=str(exc), headers={"Retry-After": str(exc.retry_after)}) from None
         if isinstance(exc, (AgentCapacityExceeded, AgentShuttingDown)):
             raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "5"}) from None
-        if isinstance(exc, ValueError):
+        if isinstance(exc, ValueError) and fault_of(exc) is None:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         if isinstance(exc, persistence_guard.PersistenceLimitError):
             # Recovering a finished answer whose bookmark does not fit.
@@ -1064,6 +1069,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         try:
             if not lease.start():
                 return
+            if asked_run:
+                from app.services import agent_watches
+                agent_watches.take_over(asked_run, turn["replaced"], db=store.db)
             for _frame in events():
                 pass
         finally:
@@ -1072,9 +1080,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             agent_live.finish(live)
             news.close()
             signs.close()
-            if watch_run:
+            if watch_run or asked_run:
                 from app.services import agent_watches
-                agent_watches.turn_ended(uid, payload.chat_id, turn["id"], watch_run)
+                agent_watches.turn_ended(uid, payload.chat_id, turn["id"], watch_run or asked_run)
 
     if not live_owned:
         # Another request of this identity made the buffer and starts the run

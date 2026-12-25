@@ -4,11 +4,11 @@
 // their words come from connect-tasks.js; watch.js puts the page in the
 // chat's place. A row opens its chat. Rows are kept and only what changed is
 // written, so a list that moves on does not flicker under the reader's eyes.
+// Loaded when the page is first opened; tasks-button.js has the way in.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
   const SHOWN_DONE = 20;
-  const REMEMBERED = "consensio.planTasks.v1";
   const GROUPS = [["you", "Waiting for you"], ["running", "Running"], ["queued", "Up next"], ["done", "Done"]];
   const rows = new Map();
   const sections = new Map();
@@ -207,65 +207,16 @@
     for (const [row, by] of moves) row.animate?.([{ transform: `translateY(${by}px)` }, { transform: "none" }], options);
   }
 
-  // The way in (index.html #sidebarTasks), how many are open and whether any
-  // of them is at work or all wait for the person. This browser
-  // remembers that there is one: it stands from the first frame then
-  // (app-bootstrap.js), instead of pushing the list down once the computers
-  // are known.
-  function entry() {
-    const button = document.getElementById("sidebarTasks");
-    if (!button) return;
-    const status = App.connect?.status?.();
-    const known = App.connect?.allowed?.().length ? status === "ready" : window.__consensioAuthState?.known === true;
-    if (known) {
-      const shown = App.connectTasks.connected();
-      document.documentElement.classList.toggle("has-tasks", shown);
-      try {
-        if (shown) localStorage.setItem(REMEMBERED, "1");
-        else localStorage.removeItem(REMEMBERED);
-      } catch (_) { /* no storage */ }
-    }
-    const open = App.connectTasks.all().filter(task => ["running", "queued", "asking"].includes(task.state));
-    const count = open.length;
-    const works = open.some(task => task.state !== "asking");
-    const sign = button.querySelector(".sidebar-tasks-sign");
-    sign.classList.toggle("spinner", works);
-    sign.classList.toggle("is-waiting", count > 0 && !works);
-    const number = document.getElementById("sidebarTasksCount");
-    say(number, count ? App.format.number(count) : "");
-    const label = !count ? App.t("Tasks")
-      : works ? count === 1 ? App.t("Tasks, 1 running") : App.t("Tasks, {count} running", { count }) : count === 1 ? App.t("Tasks, 1 waiting for you") : App.t("Tasks, {count} waiting for you", { count });
-    if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
-    if (isOpen()) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
-  }
-
   // Several changes at once are drawn once, with the next frame.
   function schedule(change = {}) {
     if (change.steps) change.steps.forEach(id => stepped?.add(id));
     else stepped = null;
-    if (!change.tick && !change.steps) entry();
     if (!frame && isOpen()) frame = requestAnimationFrame(() => render(stepped));
   }
+  window.addEventListener("consensio:auth-state", () => schedule());
+  App.connectTasks.subscribe(schedule);
+  App.connect?.subscribe?.(() => schedule());
 
-  function wire() {
-    document.getElementById("sidebarTasks")?.addEventListener("click", () => {
-      if (window.innerWidth < 1100 && document.querySelector(".sidebar.active")) document.getElementById("sidebarToggleInner")?.click();
-      App.watch.openTasks();
-    });
-    window.addEventListener("consensio:view-changed", () => {
-      entry();
-      // Drawn before the page fades in, not after it.
-      if (isOpen()) render();
-      else App.connectTasks.look();
-    });
-    window.addEventListener("consensio:auth-state", () => schedule());
-    App.connectTasks.subscribe(schedule);
-    App.connect?.subscribe?.(() => schedule());
-    entry();
-    render();
-  }
-
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire, { once: true });
-  else wire();
+  App.tasksPage = Object.freeze({ render: () => render() });
+  render();
 })();

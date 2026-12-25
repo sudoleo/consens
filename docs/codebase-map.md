@@ -166,7 +166,7 @@ GitHub for the Agent VM (26.10.2026): `routers/agent_github.py` exposes
 `/agent/github/{connection,connect,callback,finish}` (connect/finish need Agent
 access, reading and disconnecting only the owner) and the pull request card's
 `POST /agent/chats/{chat}/turns/{turn}/pull-request[/discard]`;
-`agent-github.js` (bundle after `agent-watch.js`) renders the Settings row
+`agent-github.js` (later group `github`, until then `late-parts.js`) renders the Settings row
 `#agentGithubSettings` and the card; `consensio:auth-state` empties the row
 and drops a read still on its way, so the next account never sees the
 previous one's login and repositories. Details in `docs/agent-mode.md`
@@ -189,7 +189,7 @@ on since 2026-10-29, when `pause.py` went),
 the browser VM from before the move onto one computer, `delete_old_browser`), `GET /agent/workspace/sign-ins`
 and `POST /agent/workspace/sign-ins/remove` `{site}` (the sites the browser is
 logged in to as the agent noted them with `note_sign_in`, record field
-`sign_ins`; `agent-sign-ins.js`, bundle after `agent-github.js`, renders them
+`sign_ins`; `agent-sign-ins.js` renders them
 in Settings → Connections as `#agentSignInsSettings`) and the
 WebSocket `/agent/workspace/view` (sign-in by its first message, then carried
 through to `workspace_vm/browser/relay.py` over the provider's exec API on
@@ -1143,7 +1143,7 @@ iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 `head`, mit E-Mail-Bestätigung und Größenmessung fürs Feld). Darauf folgt
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
-`modal-dialog.js`, `popover.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
+`modal-dialog.js`, `popover.js`, `seen-order.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
 `dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `chat-archive.js` (Archiv erledigter Chats). Danach kommen
 `marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
@@ -1160,7 +1160,7 @@ Skripten mit `await App.openSettings(section)`, nie per Klick auf den Knopf.
 Drei Dateien im Start halten nur den Platz für nachgeladene:
 `answer-reader-gate.js` (`App.readerGate`: Knopf „Compare answers“ unter jeder
 gespeicherten Frage; vertritt `App.answerReader`, bis `model-answer-reader.js` da
-ist), `late-parts.js` (vertritt `App.passageCheck` und `App.agentWorkLog`, die
+ist), `late-parts.js` (vertritt `App.passageCheck`, `App.agentGithub` und `App.agentWorkLog`, die
 fast nie etwas zu zeigen haben) und `diagram-render.js` (Platz und Größe einer
 Zeichnung; `diagram-draw.js` zeichnet). Das Markier-Menü und die Buchstabenwolken
 laufen von selbst, sobald die Seite ruht (`rest`).
@@ -1873,6 +1873,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Finger schiebt sie hinab und weg (`App.popover.pull`, wie ihr Kreuz:
     `onExpire` läuft). `success`/`error` rufen beim Erscheinen
     `App.haptic?.(tone)`.
+  - **Reihenfolge am Handy (`seen-order.js`):** `App.seenOrder(reihe, media, schmal)`
+    stellt die Kinder einer Reihe in der Seite so, wie man sie sieht, statt nur per
+    CSS (`order`, `column-reverse`): Vorlesen und Tabulator folgen der Seite. So bei
+    den Karten eigener Abos, im Bestätigungsfenster und in der Alt/Neu-Liste der
+    Google-Karte; `tests/e2e/reading_order.py` prüft jede Karte mit Ja/Nein.
   - **Bestätigung (`confirm-dialog.js`):** `App.confirm({title, body,
     confirmLabel, cancelLabel, danger, list, note, link})` → `Promise<boolean>`; ein
     `#appConfirmDialog`, bei `danger` Fokus auf Cancel. Optional unter dem
@@ -6852,8 +6857,8 @@ Stop direkt vor Dispatch wird als `not_started` abgerechnet. Vergleichsantworten
 werden einzeln checkpointed; eine abgebrochene Antwort bleibt als ungeprüfter
 Text erhalten. Noch laufende gespeicherte Vergleiche werden terminal.
 
-`request-deadline.js` stellt `App.withRequestDeadline` bereit (vor den Agent-
-Modulen in `bundles.json`): 15 Sekunden für Modellauswahl, Budget, Details, Stop,
+`request-deadline.js` stellt `App.withRequestDeadline` bereit (Head-Bundle,
+weil schon `firebase.js` es beim Start braucht): 15 Sekunden für Modellauswahl, Budget, Details, Stop,
 Auth/Chat-Anlage und reine Recovery; der Agent-SSE-Kanal verwendet 45 Sekunden
 ohne empfangene Bytes. `markdown-stream.js` meldet dafür auch Keepalive-Chunks
 über den optionalen `onProgress`-Hook. Abbruch, Auth-Fencing und reine Recovery
@@ -8035,7 +8040,7 @@ verworfen, das neueste nie, damit auch ein übergroßes `final`/`error` ankommt)
 ≤ 64 Läufe/48 MiB gesamt (beendete zuerst), 10 min TTL nach Ende, 3 h nach dem
 letzten Frame für nie beendete (`LiveRun.last_frame_at`); Schlüssel uid + chat_id + client_request_id. Gezählt wird echter
 Speicher (`FRAME_OVERHEAD_BYTES` = 256 je Frame plus der für Nachzügler
-aufgehobene Text). Frames werden als gültiges JSON gespeichert (NaN → `null`,
+aufgehobene Text, jedes Stück mit den Kosten seines Strings). Frames werden als gültiges JSON gespeichert (NaN → `null`,
 einzelne Surrogates ersetzt). Liest jemand hinter dem behaltenen Fenster,
 bekommt er zuerst die neuesten verworfenen Frames mit bleibendem Zustand
 (`STICKY_TYPES`: accepted, started, review, memory, quota, resources, hold; bis
@@ -8094,7 +8099,10 @@ POST gar nicht geantwortet (offline gesendet) und kennt den Turn nicht, endet
 das Folgen beim ersten Nein, `follow` wirft `undelivered`, und `send` schickt
 denselben Body einmal neu; `client_request_id` verhindert einen zweiten Turn.
 Geht auch das verloren, kehrt die Nachricht ins Feld zurück
-(`notDispatched`). Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
+(`notDispatched`). Antwortet der Server mit 502 bis 504 ohne Turn (er startet
+gerade neu), schickt `throughRestart` denselben Body bis zu viermal nach
+(`RESTART_WAITS_MS`, zusammen rund 18 s); danach, und bei 500 sofort, kehrt sie
+ebenso ins Feld zurück. Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
 und nicht beim Reload. `app_stream_resumed` zählt nur einen wirklich
 toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
 `deliver(type, data, seq)`; `App.agentLive.sequence()` verwirft schon
@@ -8194,6 +8202,17 @@ Direkte Teilantworten bleiben bei Providerfehlern erhalten. `agent_failure`
 enthält den sicheren Fehlercode und Grund auch im gespeicherten Turn; die UI
 zeigt ihn live und nach Reload. Provider-Timeouts sind von Kontingent-Stopp und
 Nutzerabbruch getrennt, rohe Provider-Fehler werden nicht gespeichert.
+Ein Ausfall unserer Datenbank mitten im Lauf heißt `storage_unavailable` und nie
+wie ein Fehler des Modells (`agent_provider_limits._storage_broke`); dasselbe sagen
+503-Antworten, wenn Tarif oder Tageskonto nicht zu lesen sind.
+`app/core/storage_patience.py` begrenzt, wie lange ein Aufruf der Datenbank es
+weiter versucht: in einer Anfrage rund 8 s (`StoragePatienceMiddleware`, nicht für
+`/admin`), sonst so lange wie der Client von sich aus (1–5 min). Ein Lauf im
+Hintergrund und der Erzeuger eines Streams sind keine Anfrage
+(`awaited(False)`). Wer in einer Anfrage in einen Thread-Pool liest, nimmt
+`carried(job)`, sonst wartet der Pool minutenlang. Steht hinter einem 5xx ein
+Fehler der Datenbank und nennt die Route nur ein Kürzel („Error loading …“),
+setzt `sentence_for` in `main.py` unseren Satz ein.
 Seit 2026-10-15 (Audit A15) haben Ablehnungen, die sich unverändert wiederholen
 würden, eigene Codes statt `provider_error` („Trying again … usually works“):
 `provider_rejected` (HTTP 400/413/422), `conversation_too_long`
@@ -8904,10 +8923,14 @@ als gemessene Untergrenze angezeigt werden, gelten nach Streamabbruch aber nicht
 als finale Abrechnung. Der finale Usage-Chunk ersetzt kumulative Zwischenstände.
 `complete` beschreibt ausschließlich die Tokenmessung; fehlende Suchpreisdaten
 setzen separat `cost_complete=false` und blockieren keine bekannten Tokens.
-Explizite HTTP-Ablehnungen vor jeder Generierung (400/401/402/403/404/413/422/429)
+Explizite HTTP-Ablehnungen vor jeder Generierung (400/401/402/403/404/413/422/429/503)
 werden als Nullverbrauch mit `source=provider_rejection` verbucht und geben die
-Reserve frei. Ein Abbruch nach Admission, aber vor Start des Provider-Adapters,
-gibt die Reserve mit `source=not_started` ebenfalls frei. HTTP 408/5xx, Transportabbrüche und Fehler innerhalb eines
+Reserve frei. Der 503 zählt nur als HTTP-Status dazu: OpenRouter antwortet mit 200,
+sobald ein Anbieter die Anfrage annimmt, und berechnet eine gescheiterte Antwort ohne
+Ausgabe nicht (Doku „Errors and Debugging“ und „Zero Completion Insurance“). Nennt er
+eine Generation (`X-Generation-Id`), bleibt die Schätzung stehen, bis
+`agent_usage_reconciliation` sie nachgemessen hat. Ein Abbruch nach Admission, aber vor Start des Provider-Adapters,
+gibt die Reserve mit `source=not_started` ebenfalls frei. HTTP 408 und andere 5xx, Transportabbrüche und Fehler innerhalb eines
 angenommenen Streams bleiben ohne finale Usage unbekannt.
 Jede Änderung am Tagesledger erhöht dessen transaktionale `revision`. Die UI
 ordnet Budgets nach Config-Revision, UTC-Tag und Ledger-Revision, unabhängig von
@@ -12833,7 +12856,7 @@ die laufende Antwort an. In der Chatliste selbst gehen ↑ und ↓ von Zeile zu 
 ein Kürzel weiter ein: Esc zählt nur aus dem leeren Feld oder von außerhalb eines
 Felds, wenn es sonst nichts schließt (`App.composerKeys.stops`).
 
-**Palette** (`command-palette.js`, `#commandPalette`): Befehle, Chatmodelle, eigene
+**Palette** (`command-palette.js`, nachgeladen, `#commandPalette`): Befehle, Chatmodelle, eigene
 Prompts und Chats nach Namen aus dem, was die Seite schon hat, im selben Frame;
 die Dateien des Projekts, in dem der offene Chat arbeitet (`App.namedFiles.rows`), und
 Treffer im Text der Chats über einen eigenen Sucher (`App.chatSearch.finder`)
@@ -13812,7 +13835,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ([Vertrag](connect.md#weitermachen-sobald-es-wieder-geht)). So ein Chat hat in `connect-tasks.js`
   den Zustand `later`. `row` ist die Zeile „Nach einem Limit weiter“ in Einstellungen ›
   Verbindungen (`connect-approve.js` `rows`), `always` schaltet das um. Geht er weiter, während er offen ist, liest die Seite ihn neu und folgt ihm.
-- `tasks-page.js` zeichnet `#tasksPage` (`/app/tasks`) und den Eintrag `#sidebarTasks`
+- `tasks-page.js` (nachgeladen) zeichnet `#tasksPage` (`/app/tasks`), `tasks-button.js` den Eintrag `#sidebarTasks`
   unter „Neuer Chat“: Zahl der offenen Aufgaben, davor `.spinner`, solange eine arbeitet,
   oder ein Punkt, wenn alle auf den Menschen warten.
   `html.has-tasks` samt `localStorage consensio.planTasks.v1` hält den Eintrag vom ersten
@@ -15466,7 +15489,10 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   `question`, `goals`, `interval`; ob er gestartet wurde, steht nur in
   `agent_watches`). Ein geplanter Lauf trägt `agent_settings.watch_run`
   (`watch_id`, `scheduled_at`, `request_id`, `goal`) und, wenn er meldet oder
-  endet, `agent_watch_run` (`finding`, `done`).
+  endet, `agent_watch_run` (`finding`, `done`). Kommt er nach einem Fehlschlag
+  von selbst wieder, steht die Zeit in `agent_watch_again`; die Nachricht, mit
+  der ihn der Nutzer selbst noch einmal gefragt hat, trägt `asked_watch_run`
+  (`watch_id`, `scheduled_at`; `agent_watches.take_over`).
   Seit 2026-10-17 kann er `agent_settings_proposal` tragen (`settings` in
   Kontoform, `notes`; siehe §3 „Agent-Einstellungen“; übernommen wird nur
   über die Karte nach `users/{uid}/settings/app`).
@@ -18538,7 +18564,11 @@ fehlgeschlagener `/user_status` (5xx/Netz, seit 2026-11-01 auch 408/425/429:
 lässt den Zugang offen, fragt mit
 wachsender Pause erneut (`firebase.js` `STATUS_RETRY_MS`, sofort bei `online`,
 Rückkehr oder „Try now“ = `App.retryAccountStatus()`) und zeigt im Composer
-„Your account could not be reached. Trying again…“ (`App.agentAccessCheck`);
+„Your account could not be reached. Trying again…“ (`App.agentAccessCheck`).
+Die erste Seite der Chatliste kommt im selben Takt von selbst nach
+(`scheduleFirstBookmarks`); ihr Fehler bleibt stehen, bis die Chats da sind.
+Konto, Liste und geöffnete Chats warten höchstens `ANSWER_MS` auf eine
+Verbindung, die verstummt ist (`inTime`);
 nur eine Ablehnung (4xx) setzt `allowed: false` (Apple-Audit B8). `auth-unavailable`
 löst die Erwartung auf.
 Gespeicherte Vergleichsmodus-Turns: Seit 2026-10-02 führt die Evidenzzeile

@@ -103,7 +103,7 @@ export class Several {
       // Somebody else put a file there already, so it is not this program's alone.
       if (error.code === "EEXIST") one.made = "";
       this.empty(one);
-      return !there ? "folder_gone" : noSpace(error) ? "disk_full" : "provider_error";
+      return !there ? "folder_gone" : noSpace(error) ? "disk_full" : "program_error";
     }
   }
 

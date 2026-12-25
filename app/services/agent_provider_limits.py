@@ -96,6 +96,17 @@ class AgentRunInterrupted(RuntimeError):
     """Content-free infrastructure failure, distinct from a user cancellation."""
 
 
+STORAGE_UNAVAILABLE = "storage_unavailable"
+
+
+def _storage_broke(error):
+    """Our database, not the model: the call to it failed or gave up waiting."""
+    from google.auth.exceptions import GoogleAuthError
+    from app.core.storage_patience import fault_of
+    from app.services.chat_store import ChatStoreError
+    return isinstance(error, (GoogleAuthError, ChatStoreError)) or fault_of(error) is not None
+
+
 def agent_failure(error):
     """The same safe failure is saved in history and sent over the live stream."""
     from app.services.agent_files import FileUnavailable
@@ -131,6 +142,8 @@ def agent_failure(error):
         return {"code": "provider_rate_limited", "error": str(error), "retry_after": error.retry_after}
     if isinstance(error, AnalysisBudgetExceeded):
         return {"code": "model_context_limit" if "context" in str(error).lower() else "run_limit", "error": str(error)}
+    if _storage_broke(error):
+        return {"code": STORAGE_UNAVAILABLE, "error": "Our database isn’t responding right now. Try again in a moment."}
     if isinstance(error, (httpx.TimeoutException, TimeoutError)):
         return {"code": "provider_timeout", "error": "The model provider stopped responding. Everything received up to that point has been saved."}
     return provider_failure(error)

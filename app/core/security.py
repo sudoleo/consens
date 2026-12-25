@@ -11,7 +11,7 @@ import firebase_admin
 from firebase_admin import credentials, auth, firestore
 from google.auth.credentials import AnonymousCredentials
 
-from app.core import html_page
+from app.core import html_page, storage_patience
 from app.core.e2e_profile import (
     assert_safe_e2e_environment,
     e2e_test_mode_enabled,
@@ -282,7 +282,7 @@ if not firebase_admin._apps:
         cred = credentials.Certificate(FIREBASE_ADMIN_KEY_FILE)
         firebase_admin.initialize_app(cred)
 
-db_firestore = firestore.client()
+db_firestore = storage_patience.bound(firestore.client())
 
 
 class AuthenticationUnavailable(Exception):
@@ -554,7 +554,7 @@ def require_ai_consent(uid: str) -> None:
         consented = has_ai_consent(uid)
     except TierStatusUnavailable:
         raise HTTPException(
-            status_code=503, detail="Account tier is temporarily unavailable. Please retry.",
+            status_code=503, detail="Our database isn’t responding right now. Try again in a moment.",
         ) from None
     if not consented:
         raise HTTPException(status_code=403, detail={

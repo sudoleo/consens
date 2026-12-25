@@ -1282,7 +1282,7 @@ body dialog.confirm-dialog .confirm-modal-actions button { border-radius: var(--
   }
 
   #appConfirmDialog[data-presentation="sheet"] .confirm-modal-actions {
-    flex-direction: column-reverse;
+    flex-direction: column;
     gap: 8px;
     margin-top: 22px;
   }

@@ -117,6 +117,7 @@ COMPARISON_FAILURES = {
     "provider_rejected": "The provider rejected the request.",
     "model_declined": "The model declined the request.",
     "provider_error": "The provider did not finish this answer.",
+    "storage_unavailable": "Our database wasn’t responding.",
     # Cut when the answer is fixed (finish_comparisons), before the review.
     "late_cutoff": "It was still writing when the answer was finished.",
     "stopped": "The answer was stopped.",

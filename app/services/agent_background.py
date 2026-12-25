@@ -31,6 +31,8 @@ from contextvars import copy_context
 from dataclasses import dataclass, field
 from typing import Callable
 
+from app.core import storage_patience
+
 STOP_MARKER_SECONDS = 600.0
 MAX_STOP_MARKERS = 1024
 SHUTDOWN_SETTLE_SECONDS = 8.0
@@ -136,9 +138,13 @@ class AgentBackgroundRuns:
         # correlation id for logs and alerts) along.
         context = copy_context()
 
+        def unawaited():
+            with storage_patience.awaited(False):
+                target()
+
         def main():
             try:
-                context.run(target)
+                context.run(unawaited)
             except BaseException as exc:  # noqa: BLE001 - a thread must not die silently
                 from app.core.observability import safe_exception, safe_traceback
                 from app.services.error_alerts import report_server_exception

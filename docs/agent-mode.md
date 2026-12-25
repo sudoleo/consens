@@ -5598,7 +5598,9 @@ Computer des Nutzers und haben keine Höchstzahl an Nachrichten.
 ### Ein geplanter Lauf
 
 `watch_scheduler_loop` ruft bei jedem Takt `agent_watches.run_tick` und wacht
-zur nächsten Fälligkeit auf (`next_tick_seconds`). Ein fälliger Lauf wird in
+zur nächsten Fälligkeit auf (`next_tick_seconds`). Bekommt eine Watch einen neuen
+Termin (anlegen, ändern, fortsetzen, jetzt laufen, noch einmal versuchen), weckt sie
+ihn (`_wake_scheduler`), damit auch einer in fünf Minuten auf die Minute läuft. Ein fälliger Lauf wird in
 einer Transaktion genommen (`claim`: nächster Termin gesetzt, `running`
 vermerkt, Tageszähler) und über `routers/agent.start_agent_turn(…, watch_run=…)`
 gestartet: dieselbe Route wie jede Nachricht, auf dem Hintergrund-Thread. Die
@@ -5625,8 +5627,9 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
 - **Kein Nachholen:** Ein Lauf, der mehr als 2 Stunden hinter seiner Zeit
   liegt, wird übersprungen. Ein leeres Tageskonto lässt den Lauf scheitern wie
   jede Nachricht; der nächste versucht es wieder.
-- **Ein beschäftigter Chat** (409), volle Kapazität (503) oder eine
-  Provider-Pause (429): der Lauf kommt in 10 Minuten noch einmal, solange er
+- **Ein beschäftigter Chat** (409), volle Kapazität (503), eine
+  Provider-Pause (429) oder ein kurzer Ausfall der eigenen Datenbank beim Start
+  (500 mit einem vorübergehenden Firestore-Fehler, `_storage_passing`): der Lauf kommt in 10 Minuten noch einmal, solange er
   nicht 2 Stunden zu spät wäre. Ein gelöschter Chat beendet die Watch.
 - Je Konto läuft höchstens ein geplanter Lauf zur Zeit, je Prozess drei.
 - **Weniger Kontext:** Der Lauf liest nur die neuesten
@@ -5699,9 +5702,27 @@ schon im ersten Schritt bis zu 60 s. Kommt er trotzdem ohne Text und ohne Arbeit
 zu nichts, ist das kein gescheiterter Lauf: Er kommt alle zehn Minuten wieder,
 bis zwei Stunden nach seiner Zeit (`_again`, `LATE_AFTER`), und nimmt im Chat
 den Platz des vorigen Versuchs ein (`retry_turn` → `replaces`). Nur diese beiden
-Gründe (`_PASSING`) zählen dafür, denn sie haben nichts gekostet. Das gilt auch für
-eine einmalige Aufgabe: Erst wenn kein weiterer Versuch mehr passt, endet sie und
-meldet sich.
+Gründe (`_PASSING`) zählen dafür, und nur, wenn der Versuch nachweislich nichts
+gekostet hat (`_came_to_nothing`: der Verbrauch am Turn ist gemessen und null).
+Das gilt auch für eine einmalige Aufgabe: Erst wenn kein weiterer Versuch mehr
+passt, endet sie und meldet sich. Am gescheiterten Turn steht die Zeit des nächsten Versuchs (`agent_watch_again`);
+der Fehlerhinweis nennt sie, solange sie bevorsteht und der Chat eine aktive
+Watch hat (`agent-watch.js` `again`).
+
+Fragt der Nutzer den gescheiterten Lauf vorher selbst noch einmal („Retry“,
+„Send with …“), ist seine Nachricht dieser Lauf, damit eine einmalige Aufgabe
+genau einmal erledigt wird. Der neue Turn trägt dann `asked_watch_run`
+(`create_turn`, nur bei derselben Frage), und `take_over` macht ihn zum
+laufenden Lauf der Watch: Der Wiederholungstermin entfällt, eine
+wiederkehrende Watch behält ihre reguläre Zeit. Sein Ende ist das des Laufs
+(`turn_ended`), nur ohne Mail und Mitteilung, denn die Antwort steht vor dem
+Nutzer. Scheitert auch er am Anbieter, ohne etwas zu kosten, versucht es die
+Watch weiter, bis zwei Stunden nach der ursprünglichen Zeit; scheitert er
+anders, ist die einmalige Aufgabe vorbei. Ist die Watch im selben Moment
+fällig, liest ihr Lauf vor dem Start, wer zuletzt gefragt hat (`_last_attempt`),
+und überlässt ihn dem Nutzer (`_leave_to`); die Transaktion, die den Turn
+anlegt, weist den Lauf ebenfalls ab, wenn sein Platz schon vergeben ist. Eine
+andere Frage am selben Platz ändert an der Watch nichts.
 
 ### Watch-Seite, Pille, Nachrichten (seit dem Abend von 2026-11-03)
 

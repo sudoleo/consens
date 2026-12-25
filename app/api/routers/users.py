@@ -57,11 +57,11 @@ def _token_budget(uid: str, tier):
     except TierStatusUnavailable:
         raise HTTPException(
             status_code=503,
-            detail="Account tier is temporarily unavailable. Please retry.",
+            detail="Our database isn’t responding right now. Try again in a moment.",
         ) from None
     except Exception as exc:
         logging.error("Token budget read failed category=%s", safe_exception(exc))
-        raise HTTPException(status_code=503, detail="Token allowance is temporarily unavailable.") from None
+        raise HTTPException(status_code=503, detail="Our database isn’t responding right now. Try again in a moment.") from None
 
 def _account_status_unavailable() -> HTTPException:
     """A token that could not be checked is no rejected token: 503 + Retry-After."""
@@ -93,7 +93,7 @@ def get_user_status(request: Request, background_tasks: BackgroundTasks):
         except TierStatusUnavailable:
             raise HTTPException(
                 status_code=503,
-                detail="Account tier is temporarily unavailable. Please retry.",
+                detail="Our database isn’t responding right now. Try again in a moment.",
             ) from None
         entitlements = entitlements_for(tier)
         background_tasks.add_task(
@@ -174,7 +174,7 @@ def get_usage_post(request: Request, data: UsageRequest):
     except TierStatusUnavailable:
         raise HTTPException(
             status_code=503,
-            detail="Account tier is temporarily unavailable. Please retry.",
+            detail="Our database isn’t responding right now. Try again in a moment.",
         ) from None
     entitlements = entitlements_for(tier)
 
@@ -373,7 +373,7 @@ def _memory_tier(uid: str) -> str:
     except TierStatusUnavailable:
         raise HTTPException(
             status_code=503,
-            detail="Account tier is temporarily unavailable. Please retry.",
+            detail="Our database isn’t responding right now. Try again in a moment.",
         ) from None
 
 

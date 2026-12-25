@@ -91,3 +91,42 @@ def test_a_failed_provider_leaves_two_ways_on_and_one_question(browser, phase4_s
         assert not errors
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("width,height,dark,lang", [
+    (1440, 900, False, "en"), (390, 844, True, "de"), (320, 568, False, "de")])
+def test_a_failed_run_that_comes_again_says_when(browser, phase4_server, width, height, dark, lang):
+    """The saved chat of a one-time task whose first run met a busy provider."""
+    from datetime import datetime, timedelta, timezone
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=width < 700, before_goto=lambda page: page.context.add_cookies(
+        [{"name": "consens_lang", "value": lang, "url": phase4_server}]))
+    errors, calls, turns = [], [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        page.set_viewport_size({"width": width, "height": height})
+        _routes(page, turns, calls, ["provider_rate_limited"])
+        now = datetime.now(timezone.utc)
+        turn = {"id": "1" * 32, "turn_id": "1" * 32, "question": QUESTION, "status": "failed", "position": 1, "mode": "Agent",
+                "execution_mode": "agent", "consensus": "", "differences": "", "model_answers": {}, "sources": [],
+                "agent_settings": {"model_id": MODELS["default_model_id"]}, "agent_activity": [], "completed_at": now.isoformat(),
+                "replaceable": True, "agent_failure": {"code": "provider_rate_limited", "error": "The server’s own sentence."},
+                "agent_watch_again": (now + timedelta(minutes=10)).isoformat()}
+        page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
+        page.evaluate("dark => { document.documentElement.classList.toggle('dark-mode', dark); document.body.classList.toggle('dark-mode', dark); }", dark)
+        _choose_mode(page, "agent")
+        page.locator("#questionInput").fill(QUESTION)
+        page.locator("#sendButton").click()
+        expect(page.locator("#agentAnswerErrorActions button")).to_have_count(2)
+        # The same chat as it is opened later, from what the server saved.
+        page.evaluate("""turn => App.runRegistry.showSavedView({type: 'bookmark'}, {chatId: 'a'.repeat(32), turnId: turn.id,
+            executionMode: 'agent', question: turn.question, consensus: '', currentTurn: turn})""", turn)
+        note, actions = page.locator("#agentAnswerError"), page.locator("#agentAnswerErrorActions button")
+        expect(note).to_contain_text("The next try starts by itself at " if lang == "en" else "Der nächste Versuch startet um ")
+        expect(actions).to_have_count(2)
+        for button in actions.all():
+            expect(button).to_be_in_viewport()
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
+        _snapshot(page, f"run-comes-again-{width}-{'dark' if dark else 'light'}-{lang}")
+        assert not errors
+    finally:
+        context.close()

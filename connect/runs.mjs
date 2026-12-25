@@ -1188,7 +1188,7 @@ export class Runs {
       this.conclude(run, dated ? { ...result, resets_at: this.freeAgain(run.provider, result.resets_at) } : result);
     } catch (error) {
       this.log("end_failed", { chat: run.chat, error: error?.code || error?.name });
-      run.live.record("error", { error: FAILURES.provider_error, code: "provider_error", recoverable: false });
+      run.live.record("error", { error: FAILURES.program_error, code: "program_error", recoverable: false });
     }
     const alike = this.alike(run);
     if (this.running.get(run.chat) === run) this.running.delete(run.chat);
@@ -1305,7 +1305,7 @@ export class Runs {
     const error = this.store.keep(saved, turn);
     if (error) {
       this.log("save_failed", { chat: run.chat, error: error.code || error.name });
-      failure ||= { code: noSpace(error) ? "disk_full" : "provider_error" };
+      failure ||= { code: noSpace(error) ? "disk_full" : "program_error" };
       delete turn.agent_review;
       saved = this.close(chat, turn, failure);
       this.store.keep(saved, turn);

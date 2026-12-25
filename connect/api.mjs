@@ -49,6 +49,7 @@ const success = (value) => json(200, { status: "success", ...value });
 const refuse = (status, code, error, extra = {}) => json(status, { error: error || FAILURES[code] || code, code, ...extra });
 const reviewed = (turn, extra = {}) => json(200, { chat_id: turn.chat_id, turn_id: turn.id, review: turn.agent_review ? publicReview(turn) : null, ...extra });
 const stale = () => refuse(409, "not_resumable", "This answer has gone on already.", { recoverable: false });
+const broken = () => refuse(409, "chat_damaged", "A file of this chat is damaged. It can still be read, but nothing goes on in it.");
 const missing = () => refuse(404, "chat_not_found", "Chat not found");
 const belongs = () => refuse(409, "helper_chat", "This chat belongs to an answer in another one.");
 
@@ -146,6 +147,8 @@ export class Api {
     ].map(([method, path, handler]) => ({ method, path: new RegExp(`^${path}$`), pattern: path, handler }));
     /** A helper's chat is read and stopped like any other, and the person can write to it while it works. The rest is up to the chat it belongs to. */
     this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.branch, this.shownSide, this.openSide, this.shorten]);
+    /** What is left to do with a chat whose own file is damaged. */
+    this.kept = new Set([this.conversation, this.remove, this.files, this.download]);
     /** A chat on the side (beside.mjs) can do this and nothing else. */
     this.aside = new Set([this.conversation, this.ask, this.follow, this.stop, this.remove, this.seen, this.branch]);
   }
@@ -170,6 +173,11 @@ export class Api {
       if (!request.json || typeof request.json !== "object" || Array.isArray(request.json)) return refuse(422, "invalid_request");
     }
     try {
+      if (chat && this.store.damaged.has(chat)) {
+        // Read again: a file that was put back is a chat like any other.
+        this.store.load();
+        if (this.store.damaged.has(chat)) return this.kept.has(route.handler) ? await route.handler.call(this, request, chat, ...rest) : broken();
+      }
       if (chat && !this.store.get(chat)) return missing();
       if (chat && this.closed.has(route.handler) && this.store.get(chat).parent) return belongs();
       if (chat && this.store.get(chat).side_of && !this.aside.has(route.handler)) return belongs();
@@ -178,7 +186,8 @@ export class Api {
       if (error instanceof Refusal) return refuse(error.status, error.code, error.words, { recoverable: false, ...error.extra });
       if (error.code === "invalid_cursor") return refuse(400, "invalid_cursor");
       this.log("request_failed", { route: route.pattern, error: error.code || error.name });
-      return refuse(500, noSpace(error) ? "disk_full" : "provider_error");
+      if (this.store.damaged.has(request.json?.chat_id)) return broken();
+      return refuse(500, noSpace(error) ? "disk_full" : "program_error");
     }
   }
 
@@ -217,7 +226,9 @@ export class Api {
 
   conversation({ query }, id) {
     const newest = query.get("order") === "newest";
-    const { turns, ...more } = this.store.conversation(id, { ...page(query, 50, 100), newest });
+    let { turns, ...more } = this.store.conversation(id, { ...page(query, 50, 100), newest });
+    // Nobody closed what was running when the chat's file was lost, and nothing runs there now.
+    if (this.store.damaged.has(id)) turns = turns.map((turn) => (turn.status === "pending" ? { ...turn, status: "failed", agent_failure: { code: "interrupted", error: FAILURES.interrupted } } : turn));
     const running = turns.findLast((turn) => turn.status === "pending");
     return success({
       chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more, ...(newest ? { order: "newest" } : {}),
@@ -302,6 +313,17 @@ export class Api {
   async dropChat(id) {
     this.later.drop(id);
     await this.runs.release(id);
+    if (this.store.damaged.has(id)) {
+      // What may go of its folder stood in its file, so all of it stays.
+      const { folder } = this.store.damaged.get(id);
+      for (const child of [...this.store.children(id), ...this.store.sides(id)]) await this.deleteChat(child.id);
+      this.store.delete(id);
+      try {
+        return Boolean(folder) && fs.readdirSync(folder).length > 0;
+      } catch {
+        return false;
+      }
+    }
     await this.runs.projects.settled(id);
     await this.runs.undo.settled(id);
     // It works in the folder that goes now.

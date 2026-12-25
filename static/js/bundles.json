@@ -81,6 +81,10 @@
           "note": "App.chatAddress: /app#chat=<id>. After run-registry.js, which it tells about the chat to open before the first paint; before composer-drafts.js, which then starts with that chat's draft."
         },
         {
+          "file": "static/js/request-deadline.js",
+          "note": "App.withRequestDeadline. In the head: firebase.js bounds the first requests of a start with it."
+        },
+        {
           "file": "static/js/early-requests.js",
           "note": "App.earlyRequests: the first requests of a signed-in start, sent from the head with the account's stored ID token instead of after Firebase's answer. After chat-address.js, which knows the chat to open; firebase.js and user-settings.js take the answers."
         },
@@ -133,6 +137,10 @@
         {
           "file": "static/js/popover.js",
           "note": "App.popover: one open popover at a time, direction from the trigger, menu keyboard. firebase.js (account menu) registers at load time."
+        },
+        {
+          "file": "static/js/seen-order.js",
+          "note": "App.seenOrder: a row that stands in another order on a narrow screen has it in the page too. Before confirm-dialog.js, which calls it when its dialog is built; the cards call it at runtime."
         },
         {
           "file": "static/js/composer-keys.js",
@@ -244,7 +252,7 @@
         },
         {
           "file": "static/js/late-parts.js",
-          "note": "App.passageCheck and App.agentWorkLog until their files are there: they load them only where there is something to show."
+          "note": "App.passageCheck, App.agentGithub and App.agentWorkLog until their files are there: they load them only where there is something to show."
         },
         {
           "file": "static/js/answer-reader-gate.js",
@@ -355,7 +363,6 @@
           "note": "App.startProgress: the bar and time left while the workspace starts. Before agent-activity.js and workspace-view.js, which build it."
         },
         "static/js/agent-activity.js",
-        "static/js/request-deadline.js",
         {
           "file": "static/js/agent-live.js",
           "note": "App.agentLive: polling fallback when a network buffers the Agent stream; read by agent-chat.js at send time."
@@ -371,10 +378,6 @@
         {
           "file": "static/js/agent-watch.js",
           "note": "App.agentWatch: the Watch card under an Agent answer. Uses App.watchFields, App.watchComposer.schedulePicker and App.confirm; agent-chat.js renders it, the Watch pill (watch.js) reads a chat's Watches from it at runtime."
-        },
-        {
-          "file": "static/js/agent-github.js",
-          "note": "App.agentGithub: connecting GitHub in Settings and the pull request card under an Agent answer. Uses App.httpError, App.readJson and App.userError (app-text.js); agent-chat.js renders the card."
         },
         {
           "file": "static/js/connect.js",
@@ -427,10 +430,6 @@
         {
           "file": "static/js/saved-prompts.js",
           "note": "App.savedPrompts: the account's texts to use again (list, dialog, local copy). Before the two that offer them."
-        },
-        {
-          "file": "static/js/command-palette.js",
-          "note": "App.commandPalette: Cmd+K over commands, models, prompts and chats. After chat-search.js, whose finder it uses."
         },
         {
           "file": "static/js/composer-slash.js",
@@ -489,8 +488,8 @@
           "note": "App.connectPanel: the panel beside a chat on the user's computer: what waits, the folder, the changes, the helpers. agent-chat.js tells it the chat on the page; connect-helpers.js opens a helper in it. Uses App.sideLane (agent-delegation.js), connect-access.js, connect-several.js and project-changes.js at runtime; subscribes to App.connect at load."
         },
         {
-          "file": "static/js/tasks-page.js",
-          "note": "The page Tasks (/app/tasks) and its way in in the sidebar. Draws App.connectTasks; watch.js puts it in the chat's place (App.watch.openTasks)."
+          "file": "static/js/tasks-button.js",
+          "note": "The way in to the page Tasks in the sidebar and how much is open there. Reads App.connectTasks; watch.js puts the page in the chat's place (App.watch.openTasks)."
         },
         {
           "file": "static/js/plan-review.js",
@@ -666,6 +665,54 @@
         {
           "file": "static/js/passage-check.js",
           "note": "App.passageCheck: the result card of a pasted text the Agent checked, above the answer. Uses App.claimPopover (consensus-insights.js) and App.agentReview.contextFor; called by agent-chat.js, run-view.js and thread-history.js at runtime."
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "note": "The page Tasks. tasks-button.js has its way in, watch.js the route.",
+      "opens": [
+        "#sidebarTasks"
+      ],
+      "paths": [
+        "/app/tasks"
+      ],
+      "provides": {
+        "tasksPage": { "waits": ["render"] }
+      },
+      "files": [
+        {
+          "file": "static/js/tasks-page.js",
+          "note": "App.tasksPage: draws App.connectTasks as one list on /app/tasks and follows its changes."
+        }
+      ]
+    },
+    {
+      "name": "command-palette",
+      "note": "Cmd+K (commands.js). It runs with the page at rest, so what is typed right after the shortcut already goes into its field.",
+      "rest": true,
+      "provides": {
+        "commandPalette": { "waits": ["open"] }
+      },
+      "files": [
+        {
+          "file": "static/js/command-palette.js",
+          "note": "App.commandPalette: Cmd+K over commands, models, prompts and chats. After chat-search.js, whose finder it uses."
+        }
+      ]
+    },
+    {
+      "name": "github",
+      "note": "GitHub in Settings and the pull request card under an answer (late-parts.js). Settings has more than one way in, so it runs with the page at rest at the latest.",
+      "opens": [
+        "#editSystemPromptBtn"
+      ],
+      "rest": true,
+      "standIn": {"file": "static/js/late-parts.js", "names": ["agentGithub"]},
+      "files": [
+        {
+          "file": "static/js/agent-github.js",
+          "note": "App.agentGithub: connecting GitHub in Settings and the pull request card under an Agent answer. Uses App.httpError, App.readJson and App.userError (app-text.js); agent-chat.js renders the card."
         }
       ]
     },

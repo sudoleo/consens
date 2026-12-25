@@ -389,7 +389,7 @@ export class Helpers {
       });
     } catch (error) {
       this.runs.log("helper_failed", { chat: helper.id, error: error.code || error.name });
-      this.finish(one, { agent_failure: { code: noSpace(error) ? "disk_full" : "provider_error" } });
+      this.finish(one, { agent_failure: { code: noSpace(error) ? "disk_full" : "program_error" } });
     }
   }
 

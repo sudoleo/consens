@@ -873,6 +873,21 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  it('says at a failed scheduled run when it comes again, as long as that lies ahead', async () => {
+    const at = minutes => new Date(Date.now() + minutes * 60000).toISOString();
+    for (const [again, said] of [[at(10), ' The next try starts by itself.'], [undefined, '']]) {
+      const {window:w,document:d,dom} = boot({ catalog: { ...CATALOG, fallback_model_id: 'gpt-4o' } });
+      d.body.insertAdjacentHTML('beforeend', '<div id="agentAnswerErrorActions" hidden></div><div id="bookmarksContainer"></div>');
+      await selectAgent(w);
+      w.App.agentWatch = { ...w.App.agentWatch, render: vi.fn(), opened: vi.fn(),
+        again: vi.fn((chat, time) => (chat === 'a'.repeat(32) && time ? 'The next try starts by itself.' : '')) };
+      w.App.runRegistry.showSavedView({ bookmarkId: 'saved' }, savedFailure({ agent_watch_again: again }));
+      w.App.agentChat.render();
+      expect(noticeOf(d)).toEqual([`DeepSeek V4.1 Flash couldn’t answer because its provider was busy.${said}`, 'Retry', 'Send with GPT-4o']);
+      dom.window.close();
+    }
+  });
+
   it('does the same for the same words typed again, never for others or for a failed answer with content', async () => {
     const plain = { attachments: [] };
     for (const [basis, typed, history, replaces] of [
@@ -892,11 +907,13 @@ describe("single-model agent chat", () => {
 
   it('keeps the chat when the only message of it is asked again and refused', async () => {
     const { w, d, dom } = await reopened({ ...savedFailure(), historyTurns: [] });
+    w.App.agentChat.RESTART_WAITS_MS = [];
     w.streamSSERequest.mockResolvedValueOnce({ ok: false, status: 503, streamed: false, data: { detail: 'Busy' } });
     d.querySelector('#agentAnswerErrorActions [data-action="retry"]').click();
     await vi.waitFor(() => expect(w.App.runRegistry.visible()?.status).toBe('failed'));
     w.App.agentChat.project(w.App.runRegistry.visible());
-    d.querySelector('#agentAnswerErrorActions [data-action="retry"]').click();
+    expect(d.getElementById('questionInput').value).toBe('Rate this site');
+    await w.App.agentChat.send();
     await vi.waitFor(() => expect(w.App.runRegistry.visible()?.status).toBe('succeeded'));
     const bodies = w.streamSSERequest.mock.calls.map(call => call[1]);
     expect(bodies.map(body => [body.chat_id, body.replaces])).toEqual([['a'.repeat(32), 'c'.repeat(32)], ['a'.repeat(32), 'c'.repeat(32)]]);
@@ -5856,6 +5873,34 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  // A deploy answers 503 for some seconds, from in front of the server.
+  it.each([
+    ["goes out by itself once the server is back", 503, 2, 3, "succeeded"],
+    ["comes back into the field when the server stays away", 503, 9, 3, "failed"],
+    ["comes back at once when the server itself failed", 500, 9, 1, "failed"],
+  ])("a message a starting server did not take %s", async (_case, status, refusals, posts, end) => {
+    const { window: w, document: d, dom } = bootFollow({ pages: [{ known: false }] });
+    await selectAgent(w);
+    w.App.agentChat.RESTART_WAITS_MS.splice(0, 9, 1, 1);
+    const sent = [], waiting = [];
+    w.streamSSERequest.mockImplementation(async (_url, body, _signal, _handlers, options) => {
+      sent.push(body);
+      waiting.push(w.App.runRegistry.visible().status);
+      options.onResponse({ headers: { get: () => null } });
+      return sent.length <= refusals ? { ok: false, status, streamed: false, data: { error: "Our database isn’t responding right now. Try again in a moment." } }
+        : { ok: true, status: 200, streamed: true, data: finalData("Arrived") };
+    });
+    d.querySelector("#questionInput").value = "Question";
+    await w.App.agentChat.send();
+    const run = w.App.runRegistry.visible();
+    expect(sent).toEqual(Array(posts).fill(sent[0]));
+    expect(waiting).toEqual(Array(posts).fill("running"));
+    expect(run.status).toBe(end);
+    expect(d.querySelector("#questionInput").value).toBe(end === "failed" ? "Question" : "");
+    if (end === "failed") expect(run.consensus.error.message).toContain("Our database isn’t responding");
+    dom.window.close();
+  });
+
   it("never sends a message again that the server answered or the user stopped", async () => {
     for (const stop of [false, true]) {
       const { window: w, document: d, dom } = bootFollow({ pages: [stop ? new TypeError("Failed to fetch") : { known: false }] });
@@ -6015,8 +6060,8 @@ describe("agent turns that outlive their connection", () => {
       turn: { id: TURN, question: "First", client_request_id: "req-elsewhere", agent_settings: {} } })).toBe(true);
     const run = w.App.runRegistry.visible();
     expect(run.requestIdentity).toBe("req-elsewhere");
-    expect(run.historyTurns).toEqual([]);
-    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0].followup).toBe(false);
+    expect([run.historyTurns, run.basis]).toEqual([[], null]);
+    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0]).toMatchObject({ followup: false, title: "Chat" });
     dom.window.close();
   });
 

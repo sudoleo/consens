@@ -1402,6 +1402,8 @@
   });
 
   // ---- upload -----------------------------------------------------------------------
+  const UPLOAD_ANSWER_MS = 30000;
+  const UPLOAD_BYTES_PER_MS = 25;
   async function upload(context, headers, signal) {
     const chatId = context.metadata.chatId;
     const files = context.attachments || [];
@@ -1418,11 +1420,13 @@
       waiting(index);
       let data;
       try {
-        const response = await request(`/agent/chats/${chatId}/files`, {
-          method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: file.name, data: file.data,
-            ...(file.origin?.source === 'google_drive' && file.origin.file_id ? { drive_file_id: file.origin.file_id } : {}) }) });
-        data = await App.readJson(response);
+        const body = JSON.stringify({ name: file.name, data: file.data,
+          ...(file.origin?.source === 'google_drive' && file.origin.file_id ? { drive_file_id: file.origin.file_id } : {}) });
+        // fetch says nothing about how far it is: the whole way has the time
+        // a poor mobile line takes, and a dead one ends.
+        data = await App.withRequestDeadline(async requestSignal => App.readJson(await request(`/agent/chats/${chatId}/files`, {
+          method: 'POST', signal: requestSignal, headers: { 'Content-Type': 'application/json' }, body })),
+        { signal, timeoutMs: UPLOAD_ANSWER_MS + body.length / UPLOAD_BYTES_PER_MS });
       } catch (failure) {
         stopped();
         if (failure.name === 'AbortError' || signal.aborted) throw failure;

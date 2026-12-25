@@ -161,7 +161,7 @@ test("a task says what the model said last, once", async () => {
   assert.equal(stepOf({ kind: "tool", name: "vm_exec", status: "succeeded", behind: false }), null);
   const chat = { id: "a", title: "T", updated_at: "now", turns: [] };
   const run = { request: "r", provider: "claude", startedAt: 0, step: stepOf({ kind: "tool", name: "vm_exec", status: "running" }), said: saidIn(note), turn: { agent_settings: { label: "M" }, agent_activity: [] } };
-  const tasks = new Tasks({ store: { get: () => chat, chats: new Map() }, running: new Map([["a", run]]) });
+  const tasks = new Tasks({ store: { get: () => chat, known: () => chat, gone: () => !chat, chats: new Map() }, running: new Map([["a", run]]) });
   assert.deepEqual([tasks.describe("a").said, tasks.describe("a").step.name], [note.text, "vm_exec"]);
   const stream = tasks.follow();
   const next = async () => JSON.parse(/^data: (.*)$/m.exec((await stream.next()).value)[1]);

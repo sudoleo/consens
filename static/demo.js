@@ -736,7 +736,10 @@ function showDemoDecision(body, review, fix, live) {
     }
     demoNode(compare, "span", "chevron").setAttribute("aria-hidden", "true");
     compare.setAttribute("aria-label", t("Compare the two model answers"));
-    compare.addEventListener("click", () => {
+    compare.addEventListener("click", async () => {
+      // Two beside each other can only be asked for once the reader is there.
+      await window.App.later?.load("answer-reader");
+      if (!live()) return;
       body.parentElement?.querySelector('.agent-review [data-section="answers"]')?.click();
       // The reader already presents swipeable pages on a phone.
       const pair = document.querySelector('#answerReaderCompare[aria-pressed="false"]');

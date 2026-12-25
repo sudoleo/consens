@@ -16,6 +16,7 @@ from fastapi.responses import StreamingResponse
 from starlette.requests import ClientDisconnect
 
 import app.core.config as cfg
+from app.core import storage_patience
 from app.core.observability import record_metric, safe_exception
 from app.services.llm.citations import (
     coerce_text,
@@ -132,7 +133,8 @@ def iter_sse_with_keepalive(
 
     def pump():
         try:
-            with bind_provider_cancellation(cancellation):
+            # What it saves at the end was paid for: it outlasts a short outage.
+            with bind_provider_cancellation(cancellation), storage_patience.awaited(False):
                 for item in source:
                     cancellation.raise_if_cancelled()
                     enqueue(item)

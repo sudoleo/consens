@@ -1,0 +1,62 @@
+// The way in to the page Tasks, in the sidebar: how much is open there, and
+// the click. The page itself (tasks-page.js) comes when it is first opened.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const REMEMBERED = "consensio.planTasks.v1";
+  const isOpen = () => document.getElementById("tasksPage")?.hidden === false;
+
+  // The way in (index.html #sidebarTasks), how many are open and whether any
+  // of them is at work or all wait for the person. This browser
+  // remembers that there is one: it stands from the first frame then
+  // (app-bootstrap.js), instead of pushing the list down once the computers
+  // are known.
+  function entry() {
+    const button = document.getElementById("sidebarTasks");
+    if (!button) return;
+    const status = App.connect?.status?.();
+    const known = App.connect?.allowed?.().length ? status === "ready" : window.__consensioAuthState?.known === true;
+    if (known) {
+      const shown = App.connectTasks.connected();
+      document.documentElement.classList.toggle("has-tasks", shown);
+      try {
+        if (shown) localStorage.setItem(REMEMBERED, "1");
+        else localStorage.removeItem(REMEMBERED);
+      } catch (_) { /* no storage */ }
+    }
+    const open = App.connectTasks.all().filter(task => ["running", "queued", "asking"].includes(task.state));
+    const count = open.length;
+    const works = open.some(task => task.state !== "asking");
+    const sign = button.querySelector(".sidebar-tasks-sign");
+    sign.classList.toggle("spinner", works);
+    sign.classList.toggle("is-waiting", count > 0 && !works);
+    const number = document.getElementById("sidebarTasksCount");
+    const words = count ? App.format.number(count) : "";
+    if (number.textContent !== words) number.textContent = words;
+    const label = !count ? App.t("Tasks")
+      : works ? count === 1 ? App.t("Tasks, 1 running") : App.t("Tasks, {count} running", { count }) : count === 1 ? App.t("Tasks, 1 waiting for you") : App.t("Tasks, {count} waiting for you", { count });
+    if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+    if (isOpen()) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+
+  function wire() {
+    document.getElementById("sidebarTasks")?.addEventListener("click", () => {
+      if (window.innerWidth < 1100 && document.querySelector(".sidebar.active")) document.getElementById("sidebarToggleInner")?.click();
+      App.watch.openTasks();
+    });
+    window.addEventListener("consensio:view-changed", () => {
+      entry();
+      // Drawn before the page fades in, not after it.
+      if (isOpen()) App.tasksPage.render();
+      else App.connectTasks.look();
+    });
+    window.addEventListener("consensio:auth-state", entry);
+    App.connectTasks.subscribe((change = {}) => { if (!change.tick && !change.steps) entry(); });
+    App.connect?.subscribe?.(() => entry());
+    entry();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire, { once: true });
+  else wire();
+})();

@@ -27,8 +27,8 @@ const BLANK = "<!doctype html><html><head></head><body></body></html>";
 
 // The first script of the head group (bundles.json): App.format, App.userError
 // and App.words are there before any module of /app runs, so they are here
-// too. `base: false` loads only the files a test names.
-const BASE = ["static/js/app-text.js"];
+// too, and App.seenOrder, which every card with an answer calls. `base: false` loads only the files a test names.
+const BASE = ["static/js/app-text.js", "static/js/seen-order.js"];
 
 // What each window's files were compiled to, kept as long as the window.
 // jsdom drops what it compiles for a <script>. Node before 18.20 finds a

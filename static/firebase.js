@@ -440,7 +440,7 @@ function clearAuthenticatedUiState() {
 // or on "Try now". Only a refusal (4xx) settles it as no Agent; a timeout
 // (408), "too early" (425) or the rate limit (429, /user_status allows
 // 20 a minute) is a moment too.
-const STATUS_RETRY_MS = [2000, 5000, 15000, 30000, 60000];
+const STATUS_RETRY_MS = [2000, 5000, 8000, 15000, 30000, 60000];
 const STATUS_MOMENT = new Set([408, 425, 429]);
 let statusRetry = null;
 
@@ -470,9 +470,49 @@ function scheduleStatusRetry(user, generation, attempt) {
   window.updateQuestionInputAccess?.();
 }
 
-window.App.retryAccountStatus = () => statusRetry?.run();
-window.addEventListener("online", () => statusRetry?.run());
-document.addEventListener("visibilitychange", () => { if (!document.hidden) statusRetry?.run(); });
+// The first page of chats comes back by itself in the same way. It is asked
+// for unseen: the list's error stands until the chats are there.
+let firstBookmarksRetry = null;
+
+function scheduleFirstBookmarks(user, generation, attempt = 0) {
+  window.clearTimeout(firstBookmarksRetry?.timer);
+  const run = async () => {
+    if (firstBookmarksRetry?.run !== run) return;
+    window.clearTimeout(firstBookmarksRetry.timer);
+    firstBookmarksRetry = null;
+    const wanted = () => !bookmarksLoaded && isCurrentAuthenticatedUser(user.uid, generation);
+    if (!wanted()) return;
+    let page = null;
+    try { page = await requestBookmarkPage(await user.getIdToken()); } catch (_) { /* asked again below */ }
+    if (!wanted()) return;
+    const status = page?.response.status;
+    if (page?.response.ok && !bookmarksLoading) bookmarksLoaded = await loadBookmarks({ firstPage: page });
+    else if (status >= 400 && status < 500 && !STATUS_MOMENT.has(status)) return;
+    if (wanted() && !firstBookmarksRetry) scheduleFirstBookmarks(user, generation, attempt + 1);
+  };
+  firstBookmarksRetry = { run, timer: window.setTimeout(run, STATUS_RETRY_MS[Math.min(attempt, STATUS_RETRY_MS.length - 1)]) };
+}
+
+function retryStart() {
+  statusRetry?.run();
+  firstBookmarksRetry?.run();
+}
+
+window.App.retryAccountStatus = retryStart;
+window.addEventListener("online", retryStart);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) retryStart(); });
+
+// A connection that went quiet names no error: without an end the start would
+// wait on it for minutes. Longer than the server waits for its database
+// (storage_patience.py); the body has the same time again.
+const ANSWER_MS = 30000;
+function inTime(ask, read) {
+  return window.App.withRequestDeadline(async (signal, touch) => {
+    const response = await ask(signal);
+    touch();
+    return read(response);
+  }, { timeoutMs: ANSWER_MS });
+}
 
 // This module runs before the deferred app bundle, whose start (app-init.js)
 // sets the tier to Free; user-tier.js, the account mark and the agent modules
@@ -491,20 +531,22 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
   let refused = false;
 
   try {
-    const ask = () => fetch("/user_status", {
+    const ask = signal => fetch("/user_status", {
       method: "GET",
+      signal,
       headers: {
         "Authorization": "Bearer " + token,
         "Content-Type": "application/json"
       }
     });
-    const response = await (window.App.earlyRequests?.take("/user_status", user.uid, ask) ?? ask());
+    const { response, data } = await inTime(
+      signal => window.App.earlyRequests?.take("/user_status", user.uid, () => ask(signal)) ?? ask(signal),
+      async response => ({ response, data: response.ok ? await response.json() : null }));
     if (!isCurrentAuthenticatedUser(user.uid, generation)) return;
 
     // A refusal is an answer; a server or network error is not.
     refused = response.status >= 400 && response.status < 500 && !STATUS_MOMENT.has(response.status);
     if (response.ok) {
-      const data = await response.json();
       await appStarted;
       if (!isCurrentAuthenticatedUser(user.uid, generation)) return;
 
@@ -594,13 +636,15 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
 // Also refreshes the session cookie used when returning to private links.
 async function confirmRegistration(token) {
   try {
-    const res = await fetch("/confirm-registration", {
+    return await inTime(signal => fetch("/confirm-registration", {
       method: "POST",
+      signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id_token: token })
+    }), async res => {
+      if (!res.ok) console.warn("Registration Check Failed:", await res.json());
+      return res.ok;
     });
-    if (!res.ok) console.warn("Registration Check Failed:", await res.json());
-    return res.ok;
   } catch (err) {
     console.error("Error during confirm-registration:", err);
     return false;
@@ -621,6 +665,8 @@ async function loadFirstBookmarks(user, token, generation) {
     bookmarksLoaded = true;
     followAccount(user.uid);
     setTimeout(saveKeptBookmarks, 1000);
+  } else if (isCurrentAuthenticatedUser(user.uid, generation)) {
+    scheduleFirstBookmarks(user, generation);
   }
 }
 
@@ -3089,15 +3135,15 @@ async function loadConversationPage(bookmarkId, { cursor = "", limit, request: {
     + "/conversation?order=newest&limit=" + limit
     + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
   // A chat of the user's own plan is asked for at their computer (connect.js).
-  const request = [path, {
-    headers: { "Authorization": "Bearer " + idToken }
-  }];
-  const ask = () => window.App?.connect?.fetch?.(...request) ?? fetch(...request);
-  const response = await (window.App?.earlyRequests?.take(path, uid, ask) ?? ask());
-  sameAccount();
+  const ask = signal => {
+    const request = [path, { signal, headers: { "Authorization": "Bearer " + idToken } }];
+    return window.App?.connect?.fetch?.(...request) ?? fetch(...request);
+  };
   // A proxy's page in front of a restarting server is no JSON: its status
   // still decides whether the chat is asked again.
-  const data = await window.App.readJson(response);
+  const { response, data } = await inTime(
+    signal => window.App?.earlyRequests?.take(path, uid, () => ask(signal)) ?? ask(signal),
+    async response => ({ response, data: await window.App.readJson(response) }));
   sameAccount();
   if (!response.ok) {
     const error = new Error(data.detail || (window.App?.connect?.chat?.(bookmarkId) && data.error) || "This chat couldn’t be loaded.");
@@ -3137,6 +3183,8 @@ async function loadBookmarkConversationOnce(bookmarkId, reached = () => true) {
   let running = null;
   // The user's mail, calendar or files are in it: this browser keeps no copy.
   let google = false;
+  // Messages their computer cannot read any more.
+  let damaged = 0;
   let cursor = "";
   // A program from before this order sends the chat from its start, and all of
   // it is read as it always was.
@@ -3152,6 +3200,7 @@ async function loadBookmarkConversationOnce(bookmarkId, reached = () => true) {
     if (SERVER_ID.test(chatId)) window.App.agentMcp?.remember(chatId, data.mcp_servers);
     if (data.running && typeof data.running === "object" && !(fromTheEnd && cursor)) running = data.running;
     if (data.google_data === true) google = true;
+    damaged += Number(data.damaged) || 0;
     const page = (Array.isArray(data.turns) ? data.turns : []).filter(turn => {
       const turnId = String(turn?.id || turn?.turn_id || "");
       if (turnId && seenTurnIds.has(turnId)) return false;
@@ -3170,7 +3219,7 @@ async function loadBookmarkConversationOnce(bookmarkId, reached = () => true) {
     turns = turns.filter(normalizeConversationTurn);
     turns[0] = { ...turns[0], earlier: { chat: bookmarkId, cursor } };
   }
-  return { chatId: chatId || "", turns, running, google };
+  return { chatId: chatId || "", turns, running, google, damaged };
 }
 // The turns before a chat's oldest one here (chat-pages.js), as its view has them.
 async function loadEarlierPage(bookmarkId, cursor) {
@@ -3375,7 +3424,9 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
     if (options.conversationLoadFailed) {
         // Only an Agent chat continues; a saved Consensus chat is read-only,
         // so its message promises no follow-up context.
-        const message = bookmark.mode !== "Agent"
+        const message = chatsWithoutMessages.has(sourceBookmark?.id)
+          ? "The messages of this chat are gone. You can read what is left, or delete the chat."
+          : bookmark.mode !== "Agent"
           ? "Some earlier messages of this chat could not be displayed."
           : authoritativeChatRestored
           ? "Some earlier messages could not be displayed. Follow-ups still use the saved chat context."
@@ -3502,9 +3553,9 @@ async function requestBookmarkPage(idToken, cursor = null) {
   // 35 statt 30: auf einem grossen Monitor stand der "Load more"-Button
   // sonst dauerhaft unter einer Liste, die ohnehin komplett sichtbar war.
   const path = "/bookmarks?limit=35" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
-  const ask = () => fetch(path, { headers: { "Authorization": "Bearer " + idToken } });
-  const response = await (window.App.earlyRequests?.take(path, authState.uid, ask) ?? ask());
-  return { response, data: await response.json() };
+  const ask = signal => fetch(path, { signal, headers: { "Authorization": "Bearer " + idToken } });
+  return inTime(signal => window.App.earlyRequests?.take(path, authState.uid, () => ask(signal)) ?? ask(signal),
+    async response => ({ response, data: await response.json() }));
 }
 
 // firstPage: the first page as already asked for (loadFirstBookmarks).
@@ -3655,15 +3706,14 @@ async function loadBookmarkDetail(bookmarkId) {
     throw new Error("The account changed while this chat was loading.");
   }
   // A chat of the user's own plan is asked for at their computer (connect.js).
-  const request = ["/bookmarks/" + encodeURIComponent(bookmarkId), {
-    headers: { "Authorization": "Bearer " + idToken }
-  }];
-  const ask = () => window.App?.connect?.fetch?.(...request) ?? fetch(...request);
-  const response = await (window.App?.earlyRequests?.take(request[0], requestUid, ask) ?? ask());
-  if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
-    throw new Error("The account changed while this chat was loading.");
-  }
-  const data = await response.json();
+  const path = "/bookmarks/" + encodeURIComponent(bookmarkId);
+  const ask = signal => {
+    const request = [path, { signal, headers: { "Authorization": "Bearer " + idToken } }];
+    return window.App?.connect?.fetch?.(...request) ?? fetch(...request);
+  };
+  const { response, data } = await inTime(
+    signal => window.App?.earlyRequests?.take(path, requestUid, () => ask(signal)) ?? ask(signal),
+    async response => ({ response, data: await response.json() }));
   if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
     throw new Error("The account changed while this chat was loading.");
   }
@@ -3762,6 +3812,10 @@ function giveViewBack() {
   }
 }
 
+// Chats of consens whose entry is there and whose messages are not: loading
+// again brings nothing back (agent-chat.js says so in the field).
+const chatsWithoutMessages = new Set();
+
 // Detail and transcript of one chat, requested side by side. A transcript
 // that is missing, broken or belongs to another chat falls back to the saved
 // continuation data.
@@ -3776,17 +3830,21 @@ async function loadBookmarkView(bookmarkId) {
   let conversationLoadFailed = false;
   let google = false;
   let settling = false;
+  let damaged = 0;
+  chatsWithoutMessages.delete(bookmarkId);
   if (bookmark?.chat_id) {
     // consens keeps nothing of a plan's chat to show in its place.
     if (result.error && window.App?.connect?.chat?.(bookmarkId)) throw result.error;
     if (result.error || String(result.chatId || "") !== String(bookmark.chat_id)) {
       conversationLoadFailed = true;
+      if (result.error?.gone) chatsWithoutMessages.add(bookmarkId);
       console.warn("Could not load full bookmark conversation; using saved continuation data.",
         result.error || new Error("This chat didn’t match its saved conversation."));
     } else {
       turns = result.turns;
       running = result.running || null;
       google = result.google === true;
+      damaged = result.damaged || 0;
       const stopped = running && window.App?.agentChat?.stoppedHere?.(running);
       if (stopped) {
         turns = [...turns, stopped];
@@ -3795,7 +3853,7 @@ async function loadBookmarkView(bookmarkId) {
       }
     }
   }
-  return { bookmark, turns, conversationLoadFailed, running, asked, google, settling };
+  return { bookmark, turns, conversationLoadFailed, running, asked, google, settling, damaged };
 }
 function bookmarkChangesOf(bookmarkId) { return bookmarkChanges.get(bookmarkId) || 0; }
 // {bookmarkId, turnId}: the message a chat is being opened at (chat-search.js).
@@ -4076,6 +4134,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     hideChatOpening();
     openedBookmarkId = bookmarkId;
     loadSingleBookmarkUI(view.bookmark, view.turns, { conversationLoadFailed: view.conversationLoadFailed, running: view.running, unasked });
+    if (view.damaged && !unasked) window.App?.showPopup?.("Some messages of this chat are damaged on your computer and can’t be shown.");
     // One reads first: on a phone the field rests as the small line, unless
     // this chat's draft stands in it (composer-drafts.js).
     if (!standing) window.App.composer?.collapse?.();
@@ -4144,8 +4203,9 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
       return false;
     }
     console.error("Error opening bookmark:", error);
-    window.App?.showPopup?.(window.App?.connect?.chat?.(bookmarkId) ? error.message
-      : error.gone ? "This chat no longer exists." : "This chat couldn’t be opened. Try again.");
+    const fallback = "This chat couldn’t be opened. Try again.";
+    window.App?.showPopup?.(error.gone && !window.App?.connect?.chat?.(bookmarkId) ? "This chat no longer exists."
+      : window.App?.userError?.(error, { fallback }) || fallback);
     return false;
   } finally {
     row?.classList.remove("is-loading");
@@ -5204,6 +5264,7 @@ window.App.bookmarkUi = Object.freeze({
     if (row) row.dataset.id = id;
   },
   keepAhead: keepBookmarkAhead,
+  withoutMessages: bookmarkId => chatsWithoutMessages.has(bookmarkId),
   // The archive (chat-archive.js).
   unarchive: bookmarkId => unarchiveBookmark(bookmarkId),
   deleteChat: bookmarkId => deleteBookmark(bookmarkId),

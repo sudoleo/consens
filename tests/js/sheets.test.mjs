@@ -532,14 +532,14 @@ describe("App.modalDialog on a phone: sheet or page", () => {
     const answer = window.App.confirm({ title: "Delete chat?", confirmLabel: "Delete", danger: true });
     const dialog = document.getElementById("appConfirmDialog");
     expect(dialog.dataset.presentation).toBe("sheet");
-    // Cancel last: below the answer in the stacked sheet (column-reverse).
+    // Cancel last: the stacked sheet has it below the answer, and so has the page.
     const actions = [...dialog.querySelectorAll(".confirm-modal-actions > button")];
-    expect(actions.map(button => button.className)).toEqual(["btn-free confirm-cancel", "btn-pro confirm-accept is-danger"]);
+    expect(actions.map(button => button.className)).toEqual(["btn-pro confirm-accept is-danger", "btn-free confirm-cancel"]);
     dialog.querySelector(".confirm-accept").click();
     await expect(answer).resolves.toBe(true);
     expect(window.__haptics).toEqual(["warning"]);
     expect(read("static/css/overlays.css"))
-      .toMatch(/#appConfirmDialog\[data-presentation="sheet"\] \.confirm-modal-actions \{\s*flex-direction: column-reverse;/);
+      .toMatch(/#appConfirmDialog\[data-presentation="sheet"\] \.confirm-modal-actions \{\s*flex-direction: column;/);
   });
 
   it("feels nothing when a harmless question is answered", async () => {

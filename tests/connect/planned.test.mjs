@@ -354,6 +354,24 @@ test("a folder that is not there right now is no lost right: the run says so and
   await settled("done");
 });
 
+test("a task whose chat is damaged says so, and goes on in a new one once the person resumes it", async (t) => {
+  const { app, server, plan, go, settled, only, change } = await planner(t);
+  const { json: { task } } = await plan({});
+  go(MORNING);
+  const { chat } = await settled("done");
+  fs.writeFileSync(app.store.path(chat, "chat.json"), "\0".repeat(200));
+  app.store.chats.delete(chat);
+  app.store.unread.add(chat);
+  await server.ask("GET", "/bookmarks");
+  go(MORNING + 24 * HOUR);
+  await until(async () => (await only()).off);
+  assert.deepEqual([(await only()).off, (await only()).runs[0].code], ["chat_damaged", "chat_damaged"]);
+  assert.equal((await change(task.id, { enabled: true })).json.task.enabled, true);
+  go(MORNING + 48 * HOUR);
+  await until(async () => (await only()).runs[0].state === "done");
+  assert.notEqual((await only()).chat, chat);
+});
+
 test("a chat that was given less access takes its task along, and a deleted one ends it until the person says otherwise", async (t) => {
   const { app, server, plan, go, settled, only, folder, change } = await planner(t);
   const { json: { task } } = await plan({ project: { id: folder, access: "folder" } });

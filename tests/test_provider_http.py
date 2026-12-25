@@ -367,3 +367,11 @@ def test_a_call_from_a_running_event_loop_is_refused(provider_http):
         asyncio.run_coroutine_threadsafe(nested(), session.loop).result(2)
     with pytest.raises(RuntimeError, match="running event loop"):
         asyncio.run(nested())
+
+
+def test_a_refusal_keeps_the_generation_it_names(provider_http):
+    """What it cost can then be looked up instead of taken as nothing."""
+    provider_http(mock(lambda request: httpx.Response(503, headers={"X-Generation-Id": "gen-1"}, json={})))
+    with pytest.raises(_ProviderHTTPStatusError) as refused:
+        read_until_done("https://provider.test/v1")
+    assert (refused.value.status_code, refused.value.generation_id) == (503, "gen-1")

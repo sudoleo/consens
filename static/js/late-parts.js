@@ -1,7 +1,8 @@
 // What stands under few answers and in few accounts, until its files are
-// there: the check of a pasted text (passage-check.js) and the admins' work
-// log (agent-work-log.js). Every projection asks both, nearly always to show
-// nothing: that needs no download.
+// there: the check of a pasted text (passage-check.js), the admins' work log
+// (agent-work-log.js) and the pull request card (agent-github.js). Every
+// projection asks all of them, nearly always to show nothing: that needs no
+// download.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -17,6 +18,12 @@
   App.passageCheck = {
     apply(body, review) {
       if (body) draw("passage-check", "passageCheck", body, review?.passage_check && (() => App.passageCheck.apply(body, review)));
+    }
+  };
+
+  App.agentGithub = {
+    render(body, given) {
+      if (body) draw("github", "agentGithub", body, given?.proposal && (() => App.agentGithub.render(body, given)));
     }
   };
 
