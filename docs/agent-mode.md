@@ -6286,6 +6286,9 @@ Audit der Werkzeugverträge; alles Fakten, keine Verhaltensvorgaben:
 - `_prefetch` startet die Lese-Aufrufe eines Schritts (`CONCURRENT_TOOLS`)
   auch neben Aufrufen anderer Art: Ein Plan-Update neben drei Reads ließ
   sonst alle nacheinander laufen.
+  `vm_read_file` gehört dazu, solange im Schritt davor nichts steht, was
+  eine Datei ändern kann, der Arbeitsplatz schon läuft und der Nutzer nicht
+  dessen Browser hat (`_workspace_reads_now`).
 - Zu lange Argumente: „<tool> did not run: its arguments are longer than the
   N characters one <tool> call takes … send the content in smaller calls“
   (`ArgumentsTooLong`) statt „Tool is not authorized: … at most N

@@ -204,15 +204,19 @@ RESULT_FROM_BEHIND = "{open} the {tool} call that went on in the background is o
 TOOL_CALLS_PER_STEP = 4
 CALL_OVER_LIMIT = f"Not run: a step runs at most {TOOL_CALLS_PER_STEP} calls."
 # Read-only tools whose calls of one step run at the same time: two page
-# reads took 6.3 s one after the other at the median. Only a step whose calls are all
-# of these: anything that writes, acts in the workspace or the browser, or
-# asks the user keeps the order above. The batch still hands out the results
+# reads took 6.3 s one after the other at the median. Anything that writes,
+# acts in the workspace or the browser, or asks the user keeps the order
+# above. The batch still hands out the results
 # in order and applies its checks to each call; a call it does not run after
 # all (a pause, a limit) still gets the result it read, never "Not run".
 # Not the picture tools: their per-message budgets (agent_web_images) are
 # taken call by call, so two at once could both spend the same room.
 # delegate: a helper only searches and reads (DelegationLoop._helper_tools).
 CONCURRENT_TOOLS = frozenset({"web_search", "read_source", "read_file", "search_chats", "delegate"})
+# A file of the workspace is what the calls before it made of it: its reads
+# run side by side only up to the step's first call that is none of these.
+WORKSPACE_READ = "vm_read_file"
+CHANGES_NO_FILE = CONCURRENT_TOOLS | {WORKSPACE_READ, "update_plan"}
 CALL_AFTER_PAUSE = "Not run: the work was paused before this call; the user let it go on with your next step."
 CALL_AFTER_ASK = "Not run: this step asked the user first. Their answer is in the ask_user result above."
 CALL_AFTER_TAKEOVER = ("Not run: the user had the workspace's browser meanwhile and has handed it back. The page "
@@ -2884,8 +2888,12 @@ class DelegationLoop(AgentLoop):
         the repeat guard will refuse."""
         calls = [call for call in value.tool_calls if call["id"] not in over_limit]
         gate = getattr(value, "gate", None)
-        if (len(calls) < 2 or self.hold is not None or (gate is not None and gate.call_ids)
-                or not any((call.get("function") or {}).get("name") in CONCURRENT_TOOLS for call in calls[1:])):
+        names = [(call.get("function") or {}).get("name") for call in calls]
+        files = next((n for n, name in enumerate(names) if name not in CHANGES_NO_FILE), len(names))
+        if WORKSPACE_READ in names[1:files] and not self._workspace_reads_now():
+            files = 0
+        beside = [name in CONCURRENT_TOOLS or (name == WORKSPACE_READ and n < files) for n, name in enumerate(names)]
+        if len(calls) < 2 or self.hold is not None or (gate is not None and gate.call_ids) or not any(beside[1:]):
             return {}
         reads = sum(1 for call in calls if (call.get("function") or {}).get("name") == "read_source")
         reader = getattr(self.comparison, "reader", None)
@@ -2901,7 +2909,7 @@ class DelegationLoop(AgentLoop):
                 seen[key] = seen.get(key, 0) + 1
                 if seen[key] > limit:
                     continue
-            if (call.get("function") or {}).get("name") not in CONCURRENT_TOOLS:
+            if not beside[position]:
                 continue
             if (call.get("function") or {}).get("name") == "read_source":
                 # The same part of the same page twice (another spelling
@@ -2921,6 +2929,19 @@ class DelegationLoop(AgentLoop):
             if position:
                 started[call["id"]] = self._start_call(value, call)
         return started
+
+    def _workspace_reads_now(self):
+        """Whether a read of the workspace would start at once: not while it
+        is still starting, nor while the user has its browser (the call's own
+        card says so then, _takeover_wait)."""
+        from app.services import agent_workspace
+        if self.vm_tools is None or self.vm_tools.session.state != "ready":
+            return False
+        try:
+            return not agent_workspace.user_has_browser(self.store.db, self.uid)
+        except Exception as exc:
+            logging.info("Agent workspace control unreadable category=%s", safe_exception(exc))
+            return False
 
     def _await_call(self, started, value=None, call=None):
         """The result of a call _start_call started; events keep flowing.
