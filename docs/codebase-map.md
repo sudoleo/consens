@@ -8177,7 +8177,10 @@ Chat, dessen neuester Turn anderswo läuft (anderer Tab, anderes Gerät; seit
 nur einem laufenden Turn und nur, solange dieser Chat noch offen ist, mit
 denselben Einstellungen im `recover_only`-Body (sonst 409 der
 Request-Identität) und der Chat-Historie darüber (`resume(record, uid,
-{ basis })`); er legt dafür einen Pending-Eintrag an. Das geht ab der ersten
+{ basis })`); er legt dafür einen Pending-Eintrag an. Solange die Prüfer noch
+lesen, hat der Listeneintrag die Antwort schon, und `running` nennt dieselbe
+Nachricht: `firebase.js` gibt ihr deren `client_request_id`, und `cameBefore`
+nimmt sie nicht als Vorgeschichte (sonst stand sie doppelt). Das geht ab der ersten
 Nachricht eines Chats: `routers/agent.py _list_started_chat` schreibt den
 Listeneintrag neben dem beginnenden Lauf (nicht für temporäre Chats und
 Watch-Läufe; nur anlegen, nie ersetzen). Bis 2026-10-26 nahm
