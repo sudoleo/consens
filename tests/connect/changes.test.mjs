@@ -71,12 +71,21 @@ test("changed, new and deleted files are listed with their lines, and nothing in
   });
   assert.deepEqual(everything(folder), after, "after the answer");
   assert.deepEqual(kinds(changes), { "a.txt": "changed", "new/n.txt": "added", "old.txt": "deleted", "pic.png": "changed, no lines" });
-  assert.deepEqual(Object.keys(changes), ["files", "more"]);
+  assert.deepEqual([Object.keys(changes), changes.project], [["files", "more", "project"], false]);
   assert.deepEqual(changes.files[0], { path: "a.txt", kind: "changed", added: 1, removed: 1, lines: true });
   assert.deepEqual(lines(0), { path: "a.txt", kind: "changed", lines: [[" ", "one"], ["-", "two"], ["+", "zwei"]], from: "1 1", cut: false });
   assert.deepEqual([lines(1).lines, lines(2).lines, lines(3), lines(9), lines(0, NEXT)], [[["+", "new"]], [["-", "old"]], null, null, null]);
   if (process.platform !== "win32") for (const file of [path.join(chat, "changes", `${TURN}.json`), ...fs.readdirSync(dir, { recursive: true }).map((name) => path.join(dir, name))]) assert.equal(fs.statSync(file).mode & 0o077, 0, file);
   assert.equal(await answer(() => {}, NEXT), null);
+});
+
+test("the list says whether a changed file lies in a project with git", async () => {
+  const { answer, write, at } = place({ "report.md": "one\n", "shop/.git/HEAD": "ref\n", "shop/src/a.js": "1\n", "side/.git": "gitdir: elsewhere\n" });
+  assert.equal((await answer(() => { write("report.md", "two\n"); write("made/chart.py", "1\n"); })).project, false, "one that lies beside them does not count");
+  assert.equal((await answer(() => { write("report.md", "three\n"); write("shop/src/a.js", "2\n"); }, NEXT)).project, true);
+  assert.equal((await answer(() => write("side/b.js", "1\n"), "c".repeat(32))).project, true, "a worktree has a file there");
+  fs.mkdirSync(at(".git"));
+  assert.equal((await answer(() => write("made/chart.py", "2\n"), "d".repeat(32))).project, true);
 });
 
 test("a file with a second name is listed and its content is neither copied nor shown", posix, async () => {

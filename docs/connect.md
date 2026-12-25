@@ -2425,7 +2425,7 @@ sich dort nichts geändert hat:
 
 ```
 {files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"], ends?: true, replaced?: true, own?: "<32 hex>", undo?: true, back?: true}],
- more: 0, partial?: true}
+ more: 0, partial?: true, project: true | false}
 ```
 
 `path` ist relativ zum Ordner, mit `/`. Höchstens 200 Einträge, `more` zählt den Rest.
@@ -2439,6 +2439,13 @@ mit `own` seine ganze Fassung, auch wo der Unterschied gekürzt ist oder keine Z
 Eine Verknüpfung steht als solche da, ohne Zeilen; wohin sie führt, sieht niemand nach.
 `partial`: Nicht jede Datei ließ sich ansehen, etwa weil es zu viele sind. Dann stehen auch die
 Dateien da, die die KI nach ihren Schritten bearbeitet hat, und die Seite sagt, dass etwas fehlen kann.
+`project`: Mindestens eine der Dateien liegt in einem Ordner mit `.git`; ältere Programme sagen es nicht.
+
+**Zugeklappt** („3 Dateien geändert“, ein Klick öffnet die Liste) steht sie da, wenn die Antwort selbst
+Dateien oder ein Dokument herausgibt, der Chat in seinem eigenen Ordner arbeitet und `project` `false`
+ist. Dateien, die schon in der Antwort stehen, fehlen dann in der Liste und in ihrer Zahl, und
+„Zurücknehmen“ lässt sie, wie sie sind; bleibt keine übrig, entfällt sie. Mit einer Datei, in der etwas
+vom Nutzer fehlt (`replaced`), ist sie immer offen.
 
 **Die Liste zeigt, was sich im Ordner während der Antwort geändert hat**, gleich durch wen: auch,
 was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat (`connect/changes.mjs`).

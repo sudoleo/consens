@@ -4617,6 +4617,11 @@ Hier steht nur, was anders ist. Code: `agent_changes.py`,
   gleich ob ein Werkzeug oder ein Befehl schrieb. Von Dateien, die Git
   unverändert kennt, entsteht keine Kopie. Ein Repository, das während der
   Antwort dazukam, wird mit dem Commit verglichen, mit dem es kam.
+- **Eine ruhige Zeile** ist die Liste, wenn die Antwort selbst eine Datei oder ein
+  Dokument herausgibt und nichts davon in einem Projekt liegt (`project: false`):
+  Wer ein PDF wollte, dem geht es nicht um das Skript dahinter
+  ([Regel](connect.md#geänderte-dateien)). Als Projekt zählt alles unter
+  `~/repos` und jeder Ordner mit `.git`, auch ein gelöschter.
 - **Zeit.** Der Blick vorher läuft neben dem Checkpoint, auf den ein ändernder
   Aufruf ohnehin wartet; länger als 3 s (`WAIT_SECONDS`) wartet keiner, dann hat
   die Antwort keine Liste. Verglichen wird nach der Antwort, solange die Sperre
