@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { ChatStore } from "../../connect/store.mjs";
+import { afterEachChange } from "./each_change.mjs";
 import { computer, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 import { Storm, weather } from "./storm.mjs";
 
@@ -14,35 +15,6 @@ const KEY = "a".repeat(24);
 const PATIENCE = 60_000;
 /** The program takes a long standstill for sleep and calls again. Here nobody follows an answer onto the new line. */
 const AWAKE = { tick: 3_600_000 };
-
-/** Keeps a copy of `home` after each change on the disk: what a program that dies right then leaves behind. */
-function afterEachChange(t, home, note) {
-  const real = { ...fs };
-  const copies = [];
-  let quiet = false;
-  const names = ["writeFileSync", "appendFileSync", "copyFileSync", "renameSync", "mkdirSync", "rmSync", "openSync"];
-  for (const name of names) {
-    fs[name] = (...args) => {
-      const done = real[name](...args);
-      // These two change all the time and always in the same way.
-      const usual = copies.length > 30 && /(status|usage)\.json/.test(String(args[0]));
-      if (!quiet && !usual && (name !== "openSync" || /^[wa]/.test(args[1] || "r"))) {
-        quiet = true;
-        const dir = path.join(tempDir(), "home");
-        real.cpSync(home, dir, { recursive: true, verbatimSymlinks: true });
-        real.rmSync(path.join(dir, "tmp"), { force: true });
-        // The program that starts on it is this very process, which takes a file under its own number for one still being written.
-        for (const name of real.readdirSync(dir, { recursive: true })) if (/\.\d+\.[0-9a-f]{8}$/.test(name)) real.renameSync(path.join(dir, name), path.join(dir, name.replace(/\d+(?=\.[0-9a-f]{8}$)/, "99999999")));
-        copies.push({ dir, after: `${name} ${String(args[0]).slice(-60)}`, known: note() });
-        quiet = false;
-      }
-      return done;
-    };
-  }
-  const back = () => { for (const name of names) fs[name] = real[name]; };
-  t.after(back);
-  return { copies, back };
-}
 
 const everything = (dir) => fs.readdirSync(dir, { recursive: true }).map(String);
 

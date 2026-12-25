@@ -921,6 +921,25 @@ def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(serve
     assert len(told) <= 3
 
 
+def test_a_task_brings_its_channels_along_and_may_speak_without_a_chat(server, monkeypatch):
+    told, written = [], []
+    monkeypatch.setattr(push, "tell", lambda *news: told.append(news))
+    monkeypatch.setattr(router_module.planned_news, "write", lambda *news: written.append(news))
+    computer = server.connected()
+    assert computer.welcome["planned_news"] is True
+    task = {"run": "b" * 32, "mail": True, "telegram": False}
+    # An answer without its task, and a task's own words without one, say nothing.
+    computer.send(t="news", chat="", kind="off")
+    computer.send(t="news", chat="", kind="done", task=task)
+    computer.send(t="news", chat=CHAT, kind="off", task=task)
+    computer.send(t="news", chat=CHAT, kind="done", task=task)
+    computer.send(t="news", chat="", kind="off", task=task)
+    until(lambda: len(written) == 2)
+    name = f"pc_{computer.id}_{CHAT}"
+    assert told == [(UID, name, "done"), (UID, "", "off")]
+    assert [news[2:] for news in written] == [(name, "done", {"run": "b" * 32, "channels": ["email"]}), ("", "off", {"run": "b" * 32, "channels": ["email"]})]
+
+
 def test_without_keys_the_computer_is_not_asked_for_news(server, monkeypatch):
     monkeypatch.setattr(push, "enabled", lambda: False)
     assert "news" not in server.connected().welcome

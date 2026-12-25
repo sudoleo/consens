@@ -243,6 +243,7 @@
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener?.("message", event => {
       if (event.data?.type === "consens-open-chat") openChat(event.data.chat);
+      if (event.data?.type === "consens-open-scheduled") window.openWatchDashboard?.();
     });
   }
 

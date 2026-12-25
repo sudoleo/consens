@@ -221,5 +221,20 @@
   "Open this link on the computer where you want to use your ChatGPT plan.": "Öffne diesen Link an dem Computer, auf dem du dein ChatGPT-Abo nutzen willst.",
   "Open this link on the computer where you want to use your Claude or ChatGPT plan.": "Öffne diesen Link an dem Computer, auf dem du dein Claude- oder ChatGPT-Abo nutzen willst.",
   "Claude can now work for you in consens.io on this computer, with your own plan. The chats stay on it.": "Claude kann jetzt in consens.io auf diesem Computer für dich arbeiten, mit deinem eigenen Abo. Die Chats bleiben auf ihm.",
-  "ChatGPT can now work for you in consens.io on this computer, with your own plan. The chats stay on it.": "ChatGPT kann jetzt in consens.io auf diesem Computer für dich arbeiten, mit deinem eigenen Abo. Die Chats bleiben auf ihm."
+  "ChatGPT can now work for you in consens.io on this computer, with your own plan. The chats stay on it.": "ChatGPT kann jetzt in consens.io auf diesem Computer für dich arbeiten, mit deinem eigenen Abo. Die Chats bleiben auf ihm.",
+
+  "Your planned task has run": "Deine geplante Aufgabe ist gelaufen",
+  "The result stays on {computer}. You can read it in the chat while the computer is on.": "Das Ergebnis bleibt auf {computer}. Du kannst es im Chat lesen, solange der Computer an ist.",
+  "Your planned task did not finish": "Deine geplante Aufgabe wurde nicht fertig",
+  "The chat says why. You can open it while {computer} is on.": "Im Chat steht, warum. Du kannst ihn öffnen, solange {computer} an ist.",
+  "It asks you something in the chat on {computer}. After 40 minutes without an answer it goes on without your yes.": "Im Chat auf {computer} wartet eine Rückfrage. Nach 40 Minuten ohne Antwort geht es ohne dein Ja weiter.",
+  "A planned task was switched off": "Eine geplante Aufgabe wurde abgeschaltet",
+  "It can no longer run on {computer} the way you planned it. Under Scheduled you can see why and resume it.": "Sie kann auf {computer} nicht mehr so laufen, wie du sie geplant hast. Unter „Geplant“ siehst du, warum, und kannst sie fortsetzen.",
+  "It was planned once on {computer} and could not start at its time. Under Scheduled you can run it now.": "Sie war einmal auf {computer} geplant und konnte zu ihrer Zeit nicht starten. Unter „Geplant“ kannst du sie jetzt ausführen.",
+  "Open Scheduled": "„Geplant“ öffnen",
+  "Open Scheduled: {url}": "„Geplant“ öffnen: {url}",
+  "You choose under Scheduled whether this task emails you: {url}": "Ob dir diese Aufgabe Mails schickt, stellst du unter „Geplant“ ein: {url}",
+  "You choose under {link} whether this task emails you.": "Ob dir diese Aufgabe Mails schickt, stellst du unter {link} ein.",
+  "A planned task was switched off.": "Eine geplante Aufgabe wurde abgeschaltet.",
+  "A planned task did not run.": "Eine geplante Aufgabe ist nicht gelaufen."
 }

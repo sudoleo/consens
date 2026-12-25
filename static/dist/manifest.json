@@ -1,5 +1,5 @@
 {
-  "sources": "e0d2a940b43b",
+  "sources": "91122264cc18",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -757,7 +757,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.3e0a5f2a2e8c.js",
+      "src": "/static/dist/app.05f58d01383e.js",
       "module": false,
       "defer": true
     }
@@ -818,8 +818,8 @@
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.be440d09dffc.js",
-      "style": "/static/dist/later-watches.26386bddefb3.css"
+      "src": "/static/dist/later-watches.305dc82f10fa.js",
+      "style": "/static/dist/later-watches.ee0a8c900057.css"
     },
     {
       "name": "account-line",
@@ -913,7 +913,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.1672ee48b38e.css",
+    "app": "/static/dist/app.f3828978509b.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"
@@ -921,7 +921,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "c2eddccbe419",
+      "hash": "40d18471671c",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",

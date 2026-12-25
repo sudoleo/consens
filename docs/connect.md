@@ -367,13 +367,13 @@ Rechner → Server
 - `helper_start {id, run, model, task, timezone?, again?}`, `helper_stop {id}`,
   `helper_got {id}`, `helper_over {run}`, `helpers {ids}`:
   [Modelle von consens als Helfer](#modelle-von-consens-als-helfer)
-- `news {chat, kind}`: Eine Antwort ist zu Ende oder wartet, für die
+- `news {chat, kind, task?}`: Eine Antwort ist zu Ende oder wartet, für die
   [Mitteilungen](#mitteilungen)
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
-  `news`: Der Server will `news` hören)
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, news?: true, planned_news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll)
 - `memory {}`: Das Gedächtnis des Kontos hat sich geändert, egal wo. Ohne Inhalt; der Rechner holt
   `GET /connect/profile` neu. Nur an Rechner mit `consens_memory`
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?}`, `helper_end {id, text, cut,
@@ -883,9 +883,11 @@ Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached 
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
 too_large | disk_full | folder_gone | review_unreadable | hold_timeout |
-program_outdated | declined | cut_short | account_changed`, bei einem Helfer von consens auch
+program_outdated | declined | cut_short | account_changed | task_changed | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed`. `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
-anderes Konto angemeldet, gesendet wurde nichts. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
+anderes Konto angemeldet, gesendet wurde nichts. Ebenso nur bei einer
+[geplanten Aufgabe](#über-das-eigene-abo-planen) `task_changed` (geändert, bevor der Lauf begann) und `too_late`
+(seine Zeit ist vorbei). `folder_gone`: Der Ordner war bei der Frage noch gut, beim
 Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der
@@ -1020,9 +1022,9 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
 | Route | Wofür | Unterschrift |
 |---|---|---|
 | `GET /planned` | `{now, zone, most, tasks}` in der Form von `POST /schedules`, `source: "consens"` | nein |
-| `POST /planned` | anlegen: `{id, text, when, model_id, reasoning_effort, project, name?, chat?}`; dieselbe `id` legt nie zweimal an | ja |
+| `POST /planned` | anlegen: `{id, text, when, model_id, reasoning_effort, project, name?, chat?, check?, only_news?, mail?, telegram?}`; dieselbe `id` legt nie zweimal an | ja |
 | `PATCH /planned/{task}` | ändern oder fortsetzen; genau `{enabled: false}` hält nur an; genau `{project_instructions}` legt die [Anweisungen des Projekts](#projekte-von-consens) an den Chat der Aufgabe, 409 `chat_gone` ohne Chat | ja, außer zum Anhalten |
-| `POST /planned/{task}/run` | jetzt laufen lassen, `{request}` einmal je Klick | ja |
+| `POST /planned/{task}/run` | jetzt laufen lassen, `{request}` einmal je Klick; bei `once` ist das ihr einer Lauf | ja |
 | `DELETE /planned/{task}` | löschen, der Chat bleibt | nein |
 
 - **Rechte.** Jeder Klick, nach dem etwas laufen kann, braucht die
@@ -1030,6 +1032,40 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
   mehr, als der Computer erlaubt. Fällt ein Recht weg (Zugriff, Ordner, Browser, Verbindung) oder
   wird ihr Chat gelöscht, schaltet sie sich sofort ab und nennt den Grund (`off`). Erst ein neuer
   unterschriebener Klick schaltet sie wieder ein.
+- **Eine Aufgabe ist eine Fassung.** Auftrag, Zeiten, Modell, Ordner und Konto stehen als `order` mit
+  einer Nummer zusammen und werden nie geändert, nur durch die nächste Fassung ersetzt, auch beim
+  Anhalten. Fassung und nächster Termin stehen in einer Datei und ändern sich gemeinsam; die Weckzeit
+  wird daraus abgeleitet und nirgends sonst gespeichert. Wo auch immer das Programm endet, hat eine
+  Aufgabe danach ihre Zeiten oder nicht, nie etwas dazwischen.
+- **Ob ein Lauf noch gilt,** sagt eine Stelle (`overtaken`): seine Fassung ist die jetzige, seine Zeit
+  höchstens zwei Stunden her und kein jüngerer Termin fällig. Gefragt wird, bevor er seinen Platz im
+  Chat bekommt, und direkt bevor der Auftrag hinausgeht, dort neben Konto und Ordner (`runs.mjs`
+  `strayed`). Sonst endet er mit `task_changed` oder als verpasst (`too_late`), und es geht nichts hinaus.
+- **Je Termin höchstens ein Lauf.** Er steht auf der Platte, bevor der Anbieter gefragt wird. Endet das
+  Programm danach, gilt er als begonnen und wird nicht wiederholt.
+- **Volle Platte.** Anlegen, Ändern und Beginnen gibt es nur, wenn es gespeichert ist. Anhalten und
+  Löschen gelten im laufenden Programm sofort. Lässt sich das nicht speichern, sagt die Antwort 500
+  `not_saved`, die Aufgabe steht mit `off: "not_saved"` in der Liste, und das Programm holt es nach.
+  Startet es vorher neu, ist die Aufgabe wieder da wie zuvor. Das steht dort auch.
+- **Konto und Ordner.** Mit dem Klick hält die Aufgabe fest, mit welchem Konto sie läuft und welcher
+  Ordner gemeint ist (`connect/agreed.mjs`), auf dem Computer und nie in einer Antwort. Verglichen
+  wird vor jedem Lauf, nach dem Warten in der Schlange und direkt bevor der Auftrag hinausgeht.
+  | Abweichung | Was geschieht | Wieder an |
+  |---|---|---|
+  | Anderes Konto | `account_changed`, sofort aus | „Fortsetzen“ gilt für das jetzt angemeldete Konto |
+  | Konto unklar | wartet bis zu zwei Stunden, dann aus mit `account_unsure` | „Fortsetzen“ |
+  | Niemand angemeldet | der Lauf scheitert mit `signed_out`, die Aufgabe bleibt an | nach dem Anmelden von selbst, mit demselben Konto |
+  | Anderer Ordner unter demselben Pfad | `folder_changed`, sofort aus | den Ordner neu wählen; auch für denselben schickt die Seite `project.again: true` |
+
+  Fällt es erst auf, wenn der Lauf schon im Chat steht, endet er dort mit `account_changed`,
+  `signed_out` oder `folder_gone`.
+
+  Ist beim Prüfer ein anderes Konto angemeldet, läuft die Aufgabe ohne ihn (`unchecked`). Eine
+  andere Änderung an einer laufenden Aufgabe ändert Konto und Ordner nicht mit.
+- **Chat gelöscht.** Mit ihm gehen die Auszüge seiner Antworten aus der Liste der letzten Läufe,
+  auf dem Computer sofort, auf einer offenen Seite mit der nächsten Meldung. Zeit und Ausgang der
+  Läufe bleiben. Der Browser speichert von hier angelegten Aufgaben weder Auftrag noch Auszüge:
+  Ist der Computer aus, steht dort „Gelaufen“ statt der Antwort.
 - **Rückfragen.** Was in einem Chat eine Frage wäre, ist hier auch eine: Der Lauf wartet
   sichtbar (`needs`, Mitteilung) und nach 40 Minuten zählt sie als Nein.
 - **Chat.** Alle Läufe einer Aufgabe stehen in einem Chat. Er entsteht mit dem ersten Lauf oder
@@ -1037,11 +1073,27 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
   die Antwort davor ein Lauf derselben Aufgabe, beginnt die Sitzung beim Anbieter frisch, und nur
   die letzten fünf Antworten gehen mit. So kostet eine tägliche Aufgabe nach Wochen nicht mehr
   als am ersten Tag.
-- **Zu spät.** Fehlt nur kurz die Verbindung, die Anmeldung oder ein freier Chat, versucht es das
+- **Zu spät.** Fehlt nur kurz die Verbindung, die Anmeldung, ein freier Chat oder Platz auf der Platte, versucht es das
   Programm alle 20 Sekunden wieder. Nach zwei Stunden gilt der Lauf als `missed` und wird nicht
-  nachgeholt. Schlief der Computer über mehrere Termine, läuft höchstens der letzte. Ein Lauf, der
+  nachgeholt; das gilt auch für einen, der in der Schlange steht. Wird der nächste Termin fällig, ist
+  der wartende verpasst. Schlief der Computer über mehrere Termine, läuft höchstens der letzte. Ein Lauf, der
   begonnen hat, wird nie von selbst wiederholt.
-- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn}`, `state`
+- **Prüfer.** `check` ist derselbe Wunsch wie an einer Nachricht ([Prüfer](#prüfer)) und gehört der
+  Aufgabe: Was der Nutzer später für seine Chats wählt, ändert ihn nicht. Aus einem Chat vorbereitet
+  gilt der Prüfer, der für Chats gewählt ist, auf der Seite „Geplant“ ist keiner gewählt. Wessen Kontingent er
+  nutzt, steht an der Auswahl. Vor jedem Lauf wird neu gefragt, ob er noch darf. Kann er nicht, läuft
+  die Aufgabe trotzdem, und der Lauf trägt `unchecked: true`, sonst `objections` (Zahl der
+  Anmerkungen). Ein anderes Abo als Verfasser ohne neuen `check` nimmt den Prüfer weg. Die Modelle von consens kosten
+  das Tageskontingent, und das gibt nur eine Seite aus: Sie prüfen die neueste Antwort, sobald ihr
+  Chat geöffnet wird (`plan-review.js` `arrive`), einmal und ohne die Läufe davor.
+- **Nur bei Neuem melden** (`only_news`, nie bei `once`). Einem fälligen Lauf nach dem ersten
+  fertigen gibt das Programm das Werkzeug `nothing_new`. Ruft das Modell es auf, trägt der Lauf
+  `quiet: true`, und niemand wird benachrichtigt. Ohne den Aufruf wird gemeldet, ebenso wenn der
+  Lauf scheitert, wartet oder der Prüfer etwas anmerkt.
+- **Wen sie erreicht.** Die Geräte des Nutzers immer, E-Mail und Telegram nach `mail` und
+  `telegram` (ab Werk an, bei Läufen mehrmals am Tag aus, nie nach „Jetzt ausführen“):
+  [Mitteilungen](#mitteilungen).
+- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn, check?, objections?, unchecked?, quiet?}`, `state`
   `running | needs | done | failed | stopped | missed`. Der Turn trägt
   `agent_settings.planned = {task, due}`.
 - **Vorbereiten im Chat.** `prepare_schedule` (`connect/planned_tool.mjs`) legt nichts an: Es
@@ -1053,7 +1105,8 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
 - **Trennen und Konto löschen:** Mit der Verbindung endet das Recht, etwas zu beginnen. Nach einem
   neuen Verbinden stehen die Aufgaben ausgeschaltet da.
 
-Tests: `tests/connect/planned.test.mjs`, `tests/connect/clock.test.mjs`,
+Tests: `tests/connect/planned.test.mjs`, `tests/connect/planned_bound.test.mjs`, `tests/connect/planned_races.test.mjs` (Ende
+an jeder Schreibstelle, Schlaf, volle Platte und Änderung gemischt), `tests/connect/planned_told.test.mjs`, `tests/connect/clock.test.mjs`,
 `tests/js/plan-tasks.test.mjs`, `tests/e2e/test_plan_tasks_frontend.py`.
 
 ## Stand des Projekts
@@ -3300,7 +3353,8 @@ braucht, meldet eine Art mit `clock.on(kind, { ring, missed, turned })` und stel
 einmal: Vor dem Klingeln verschwindet sie aus der Datei, damit ein Absturz nichts doppelt
 startet. Was mehr als `grace` (sonst 2 Stunden) zu spät käme, wird als verpasst gemeldet, nicht
 nachgeholt. Was `clock.drop` zurücknimmt, klingelt ab da nicht mehr. Es gibt `false` zurück, solange die
-Platte das nicht annimmt, und schreibt es beim nächsten Blick auf die Uhr nach. `turned` sagt, dass die Uhr zurückgestellt wurde oder der Computer in einer anderen
+Platte das nicht annimmt, und schreibt es beim nächsten Blick auf die Uhr nach. Mit `kept: false` steht
+eine Weckzeit in keiner Datei: Wer sie stellt, leitet sie nach einem Neustart selbst wieder ab. `turned` sagt, dass die Uhr zurückgestellt wurde oder der Computer in einer anderen
 Zeitzone steht. Danach rechnet jeder seine Zeiten neu.
 
 **Ein Programm je Installation.** Der Socket ist die Sperre. Wer dort eine Verbindung
@@ -3352,8 +3406,17 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   Frage steht noch offen, die Antwort hat noch niemand gesehen). Dasselbe gilt für das, was
   gleich nach dem Start geschieht. Ist der Computer aus, kommt nichts.
 
-Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
-`tests/connect/news.test.mjs`, `tests/test_connect_line.py`.
+**Eine Aufgabe für das eigene Abo** hat zwei Arten mehr: `off` (sie wurde von selbst
+abgeschaltet, mehrere zugleich sind eine Meldung) und `missed` (eine einmalige lief nicht), beide mit leerem
+`chat`. Trägt `welcome` `planned_news: true`, kommt `task: {run, mail, telegram}` mit: `run` macht
+aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
+bei Telegram ankommen soll. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
+höchstens 100 am Tag je Konto. Die Nachricht nennt den Computer, was geschah, und den Link zum
+Chat, nicht den Auftrag und nicht die Antwort: Beide bleiben auf dem Computer. Eine Rückfrage, die
+nach 35 Minuten noch nicht verschickt ist, und alles von einem getrennten Computer verfällt.
+
+Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`, `app/services/planned_news.py`. Tests:
+`tests/connect/news.test.mjs`, `tests/test_connect_line.py`, `tests/test_planned_news.py`.
 
 ## Ein Gespräch wechselt die Seite
 

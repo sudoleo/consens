@@ -10,33 +10,9 @@ import { nextTime, readWhen } from "../../connect/planned.mjs";
 import { Browser } from "./browser.mjs";
 import { callTool } from "./fake_driver.mjs";
 import { FakeServer, computer, granted, newChat, question, sleep, until } from "./helpers.mjs";
+import { HOUR, MORNING, OPUS, daily, local, planner } from "./planner.mjs";
 
 process.env.TZ = "Europe/Berlin";
-const HOUR = 3600_000;
-const MORNING = Date.parse("2026-03-02T08:00:00+01:00");
-const local = (text) => new Date(text).getTime();
-const OPUS = { model_id: "plan:claude:opus", reasoning_effort: "default" };
-const daily = { every: "daily", time: "08:00" };
-
-/** A computer whose clock the test moves. The signatures go by the real one. */
-async function planner(t, options = {}) {
-  const time = { now: MORNING - HOUR };
-  const setup = await granted(t, { hosts: { planned: { now: () => time.now, again: 0 } }, ...options });
-  const { app, server, browser } = setup;
-  const { clock } = app;
-  clock.now = () => time.now;
-  clock.seen.at = time.now;
-  const plan = (body = {}, how = {}) => {
-    const { by = browser, id = randomBytes(16).toString("hex") } = how;
-    return by.send(server, "POST /planned", { id, text: "hi there", when: daily, project: { id: "", access: "own" }, ...OPUS, ...body });
-  };
-  const list = async () => (await server.ask("GET", "/planned")).json.tasks;
-  const only = async () => (await list())[0];
-  const go = (at) => { time.now = typeof at === "number" ? at : local(at); clock.check(); };
-  const change = (id, body, by = browser) => by.send(server, `PATCH /planned/${id}`, body);
-  const settled = (state) => until(async () => { const task = await only(); return task.runs[0]?.state === state && task; });
-  return { ...setup, time, plan, list, only, go, change, settled };
-}
 
 const turnsOf = async (server, chat) => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
 
@@ -98,6 +74,29 @@ test("a task runs at its time in a chat of its own, and the next time in the sam
   const asked = drivers.claude.log.at(-1);
   assert.equal(asked.session, "", "it begins anew and does not carry every step of the runs before");
   assert.match(asked.text, /earlier_in_this_chat/);
+});
+
+test("its chat has no last message: after 600 of them the next run is there as ever", async (t) => {
+  const { app, plan, go, settled, only, drivers } = await planner(t);
+  await plan();
+  go(MORNING);
+  const { chat: id } = await settled("done");
+  const { store } = app;
+  const chat = store.get(id);
+  const first = store.turn(id, 1);
+  for (let position = 2; position <= 600; position += 1) {
+    const turn = { ...first, id: randomBytes(16).toString("hex"), position };
+    store.saveTurn(turn);
+    chat.turns.push(turn.id);
+  }
+  chat.turn_count = 600;
+  store.save(chat);
+  go(MORNING + 24 * HOUR);
+  await until(async () => (await only()).runs.length === 2);
+  const task = await settled("done");
+  assert.equal(task.chat, id);
+  assert.equal(store.get(id).turn_count, 601);
+  assert.match(drivers.claude.log.at(-1).text, /earlier_in_this_chat/);
 });
 
 test("of many runs only the last answers go along", async (t) => {
@@ -267,16 +266,23 @@ test("after a restart a run that was cut off is told, and its time is not made u
   assert.equal(found.next, new Date(MORNING + 24 * HOUR).toISOString());
 });
 
-test("a program that died right at the time says so and does not run it a second time", async (t) => {
-  const { app, plan, time, only } = await planner(t);
-  const { json: { task } } = await plan();
-  // As the clock leaves it: the alarm is gone before anybody hears of it.
-  app.clock.alarms.delete(`plan:${task.id}`);
-  time.now = MORNING + 60_000;
-  app.planned.recover();
-  const found = await only();
-  assert.deepEqual([found.runs[0].state, found.runs[0].code], ["missed", "interrupted"]);
-  assert.equal(found.next, new Date(MORNING + 24 * HOUR).toISOString());
+test("a program that ended before anything was asked begins the run after its restart, one that ended after that does not", async (t) => {
+  for (const asked of [false, true]) {
+    const server = await FakeServer.open(t);
+    const { app, plan, go, only, home, user, time } = await planner(t, { server });
+    await plan();
+    if (asked) app.runs.start = () => {};
+    else app.planned.online = () => false;
+    go(MORNING);
+    await until(async () => (asked ? (await only()).runs.length : app.planned.tasks.values().next().value.waits?.code));
+    await app.stop();
+    const next = await computer(t, { server, home, userHome: user, start: false, hosts: { planned: { now: () => time.now, again: 0 } } });
+    next.app.clock.now = () => time.now;
+    await next.app.start();
+    const [run] = await until(() => { const [{ runs }] = next.app.planned.list().tasks; return runs[0] && runs[0].state !== "running" && runs; });
+    assert.deepEqual([run.state, run.code, next.drivers.claude.log.length], asked ? ["missed", "interrupted", 0] : ["done", undefined, 1]);
+    assert.equal(next.app.planned.list().tasks[0].next, new Date(MORNING + 24 * HOUR).toISOString());
+  }
 });
 
 // Rights ----------------------------------------------------------------------
@@ -365,6 +371,17 @@ test("a chat that was given less access takes its task along, and a deleted one 
 });
 
 // What the person does --------------------------------------------------------
+
+test("run now is the one run of a task that runs once", async (t) => {
+  const { app, server, browser, plan, go, settled } = await planner(t);
+  const { json: { task } } = await plan({ when: { every: "once", at: new Date(MORNING + HOUR).toISOString() } });
+  assert.equal((await browser.send(server, `POST /planned/${task.id}/run`, { request: "click" })).status, 202);
+  const now = await settled("done");
+  assert.deepEqual([now.over, now.enabled, now.next, now.runs.length], [true, false, null, 1]);
+  assert.ok(!app.clock.get(`plan:${task.id}`));
+  go(MORNING + 2 * HOUR);
+  assert.equal((await settled("done")).runs.length, 1);
+});
 
 test("run now begins once per click, also on a paused task, and leaves its times alone", async (t) => {
   const { server, plan, settled, only, browser } = await planner(t);

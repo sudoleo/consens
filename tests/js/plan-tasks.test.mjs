@@ -16,11 +16,11 @@ const ID = "a".repeat(32), CHAT = "c".repeat(32), MODEL = "plan:claude:opus";
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const task = (extra = {}) => ({
   id: ID, source: "consens", name: "Read the open issues", given: "", about: "", prompt: "Read the open issues\nand sum them up.", rhythm: { every: "day", n: 1, times: ["08:00"] }, when: { every: "daily", time: "08:00" },
-  enabled: true, off: "", next: soon, last: null, over: false, folder: "site", project: { id: "f1", access: "folder" }, provider: "claude", model_id: MODEL, reasoning_effort: "default", model: "Opus", where: "computer", url: "", chat: "", unread: false, runs: [], ...extra,
+  enabled: true, off: "", next: soon, last: null, over: false, folder: "site", project: { id: "f1", access: "folder" }, provider: "claude", check: null, only_news: false, mail: true, telegram: true, model_id: MODEL, reasoning_effort: "default", model: "Opus", where: "computer", url: "", chat: "", unread: false, runs: [], ...extra,
 });
 const done = { at: ago(2), due: ago(2), state: "done", text: "Three issues are open." };
 
-function boot({ tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null } = {}) {
+function boot({ tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "" } = {}) {
   const device = { id: "d1", name: "MacBook", online, schedules: false, plans, access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] } } };
   const state = { tasks: structuredClone(tasks), calls: [], tell: () => {} };
   const lane = { status: "ready", most, asking: "", key: { state: "allowed" }, folders: [{ id: "f1", name: "site", place: "~/site", gone: false }, { id: "f2", name: "old", place: "~/old", gone: true }] };
@@ -37,7 +37,7 @@ function boot({ tasks = [], plans = true, online = true, most = "folder", watche
       return { task: made };
     }
     if (path.endsWith("/run")) Object.assign(known, { chat: CHAT, runs: [{ at: ago(0), due: null, state: "running", chat: CHAT }] });
-    else Object.assign(known, body, body.enabled ? { off: "" } : {}, body.text ? { prompt: body.text } : {});
+    else Object.assign(known, body, body.enabled ? { off: "" } : {}, body.text ? { prompt: body.text } : {}, body.check ? { check: { ...body.check, model: "Terra" } } : {});
     return { task: structuredClone(known) };
   });
   const model = (id, label) => ({ model_id: `plan:claude:${id}`, device_id: "d1", device, plan: "claude", label, reasoning_efforts: ["default"], available: true });
@@ -53,7 +53,14 @@ function boot({ tasks = [], plans = true, online = true, most = "folder", watche
       w.App = {
         toast: vi.fn(), confirm: vi.fn(async () => true), trackAppEvent() {}, aiConsent: { ensure: vi.fn(async () => consent) }, createModelMark: () => w.document.createElement("i"),
         watchUi: { requestWatchList: async () => ({ watches: [] }), onTelegramStatus: () => () => {},
-          api: async (method, path) => (path.startsWith("/agent/watches") ? { watches, intervals: ["daily", "weekly"], active_count: 9, active_limit: 1, once: { active_count: 0, active_limit: 3 } } : { telegram: { configured: false } }) },
+          api: async (method, path) => (path.startsWith("/agent/watches") ? { watches, intervals: ["daily", "weekly"], active_count: 9, active_limit: 1, once: { active_count: 0, active_limit: 3 } } : { telegram }) },
+        planChecker: {
+          source: () => reviewer,
+          sources: ({ plan }) => (plan === "claude" ? [{ id: "other", plan: "chatgpt", family: "openai", name: "ChatGPT", model: { label: "Terra" }, state: "on", hint: "Your ChatGPT plan" },
+            { id: "same", plan: "claude", family: "anthropic", name: "Claude", model: null, state: "away", hint: "Not connected yet" },
+            { id: "consens", plan: "", family: "consens", name: "consens", model: { label: "2 AIs" }, state: "on", hint: "Your daily allowance" }] : null),
+          wish: (plan, id, source = reviewer) => (source ? { source, model_id: `for:${plan}:${id}` } : null),
+        },
         connect: {
           PROVIDERS: { claude: { name: "Claude", family: "anthropic" }, chatgpt: { name: "ChatGPT", family: "openai" } }, status: () => "ready", devices: () => [device], allowed: () => ["claude"], user: () => "u1", load: async () => {}, ask,
           subscribe: listener => { const before = state.tell; state.tell = () => { before(); listener(); }; return () => {}; }, deviceName: () => "MacBook", chatId: (id, chat) => `${id}.${chat}`, handheld: () => false,
@@ -141,7 +148,7 @@ describe("tasks of the user's own plan", () => {
     await vi.waitFor(() => expect(it.sent("POST")).toHaveLength(1));
     const [, path, body, sign] = it.sent("POST")[0];
     expect([path, sign]).toEqual(["/planned", true]);
-    expect(body).toEqual({ id: expect.stringMatching(/^[0-9a-f]{32}$/), text: "Run the tests\nand say what fails.", when: { every: "hourly" }, model_id: MODEL, reasoning_effort: "default", project: { id: "f1", access: "folder" } });
+    expect(body).toEqual({ id: expect.stringMatching(/^[0-9a-f]{32}$/), text: "Run the tests\nand say what fails.", when: { every: "hourly" }, model_id: MODEL, reasoning_effort: "default", project: { id: "f1", access: "folder" }, only_news: false, check: null });
     await vi.waitFor(() => expect(it.$$(".aw-title").map(text)).toContain("Run the tests"));
     expect(it.App.aiConsent.ensure).toHaveBeenCalledWith({ certain: true, plan: "Claude" });
   });
@@ -189,7 +196,157 @@ describe("tasks of the user's own plan", () => {
     sheet.querySelector(".wc-start").click();
     await vi.waitFor(() => expect(it.sent("PATCH")).toHaveLength(1));
     const [, path, body, sign] = it.sent("PATCH")[0];
+    // Its reviewer is as it was: the account may have chosen another model since.
+    expect("check" in body).toBe(false);
     expect([path, sign, body.enabled, body.project, body.when]).toEqual([`/planned/${ID}`, true, true, { id: "f1", access: "folder" }, { every: "daily", time: "08:00" }]);
+  });
+
+  it("leaves what an answer said on its computer, and takes it off the page with its chat", async () => {
+    const it = boot({ tasks: [task({ chat: CHAT, runs: [{ ...done, chat: CHAT }] })] });
+    await it.page();
+    expect(text(it.$(".aw-row .aw-text"))).toContain("Three issues are open.");
+    const kept = JSON.parse(it.window.localStorage.getItem("consensio.planSchedules.v1"));
+    expect(kept.devices.d1.own[0].runs[0]).toMatchObject({ state: "done", at: done.at });
+    expect(JSON.stringify(kept)).not.toContain("Three issues");
+    it.App.planSchedules.forget("d1", CHAT);
+    const [item] = it.App.planSchedules.items();
+    expect([item.chat, item.runs[0].text]).toEqual(["", ""]);
+    await vi.waitFor(() => expect(text(it.$(".aw-row .aw-text"))).toBe("Read the open issuesIt ran."));
+  });
+
+  it("says that another account is signed in, and one click goes on with that one", async () => {
+    const it = boot({ tasks: [task({ enabled: false, off: "account_changed", next: null, runs: [{ at: ago(1), due: ago(1), state: "failed", code: "account_changed" }] })] });
+    await it.page();
+    expect(text(it.$(".aw-row.is-new .aw-line"))).toContain("Claude on MacBook may be signed in with another account now. Resume the task if it is to run with that one.");
+    await it.opened(ID);
+    expect(text(it.$(".wd-detail .wd-find-text"))).toBe("Another account may have been signed in to Claude.");
+    it.press(".wd-detail-actions button", "Resume");
+    await vi.waitFor(() => expect(it.sent("PATCH")).toEqual([["PATCH", `/planned/${ID}`, { enabled: true }, true]]));
+    await vi.waitFor(() => expect(it.$$(".wd-detail-actions button").map(text)).toContain("Pause"));
+  });
+
+  it("has a folder that was replaced chosen again, also when it is the same one", async () => {
+    const it = boot({ tasks: [task({ enabled: false, off: "folder_changed", next: null })],
+      answer: async (method, _path, body) => { if (method === "PATCH" && !body.project?.again) throw Object.assign(new Error("no"), { code: "folder_changed" }); } });
+    await it.page();
+    expect(text(it.$(".aw-row.is-new .aw-line"))).toContain("Another folder is in its place now. Choose the folder again under “Change”.");
+    await it.opened(ID);
+    it.press(".wd-detail .wd-pill", "Change");
+    const sheet = it.$("dialog.watch-sheet");
+    sheet.querySelector(".wc-start").click();
+    await vi.waitFor(() => expect(text(sheet)).toContain("Another folder is in its place now. Choose the folder again."));
+    expect(it.sent("PATCH")[0][2].project).toEqual({ id: "f1", access: "folder" });
+    sheet.querySelector(".wc-row-folder").click();
+    sheet.querySelector('[data-key="folder:f1"]').click();
+    sheet.querySelector(".wc-done").click();
+    sheet.querySelector(".wc-start").click();
+    await vi.waitFor(() => expect(it.sent("PATCH")).toHaveLength(2));
+    expect(it.sent("PATCH")[1][2].project).toEqual({ id: "f1", access: "folder", again: true });
+  });
+
+  it("asks the computer how a task stands after it refused to run it", async () => {
+    const it = boot({ tasks: [task()], answer: async (method, path) => {
+      if (!path.endsWith("/run")) return;
+      Object.assign(it.state.tasks[0], { enabled: false, off: "account_changed", next: null });
+      throw Object.assign(new Error("no"), { code: "account_changed" });
+    } });
+    await it.page();
+    await it.opened(ID);
+    it.press(".wd-detail-actions button", "Run now");
+    await vi.waitFor(() => expect(it.$$(".wd-detail-actions button").map(text)).toContain("Resume"));
+    expect(text(it.$(".toast"))).toContain("Another account may be signed in on MacBook now. Resume the task if it is to run with that one.");
+  });
+
+  it("says of a pause the computer could not save that the task does not run, and what a restart would do", async () => {
+    const it = boot({ tasks: [task()], answer: async method => {
+      if (method !== "PATCH") return;
+      Object.assign(it.state.tasks[0], { enabled: false, off: "not_saved", next: null });
+      throw Object.assign(new Error("no"), { code: "not_saved" });
+    } });
+    await it.page();
+    await it.opened(ID);
+    it.press(".wd-detail-actions button", "Pause");
+    await vi.waitFor(() => expect(it.$$(".wd-detail-actions button").map(text)).toContain("Resume"));
+    expect(text(it.$(".toast"))).toContain("MacBook couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.");
+    expect(text(it.$(".aw-row.is-new .aw-line"))).toContain("MacBook couldn’t save the change yet and keeps trying. The task doesn’t run for now. If consens restarts there before it is saved, the task goes on as before.");
+  });
+
+  it("gives the reason a run did not begin", async () => {
+    const { App } = boot({ tasks: [] });
+    const said = run => App.planTasks.runText(run, { computer: "MacBook", plan: "claude" });
+    expect(said({ state: "missed", code: "too_late" })).toBe("Missed: it couldn’t begin in time.");
+    expect(said({ state: "missed", code: "signing_in" })).toBe("Missed: Claude on MacBook wasn’t ready in time.");
+    expect(said({ state: "missed", code: "disk_full" })).toBe("Missed: MacBook had no space left.");
+    expect(said({ state: "missed", code: "not_saved" })).toBe("Missed: MacBook couldn’t save anything.");
+    expect(said({ state: "missed", code: "asleep" })).toBe("Missed: MacBook was off or asleep.");
+    expect(said({ state: "failed", code: "task_changed" })).toBe("The task was changed before this run could begin.");
+  });
+
+  it("lets a reviewer be chosen beside whose limit it uses, and tells of news only if wanted", async () => {
+    const it = boot({ tasks: [task()], reviewer: "other" });
+    await it.page();
+    it.App.watchSheet.open({ plan: true, task: "Run the tests" });
+    const sheet = it.$("dialog.watch-sheet");
+    const row = sheet.querySelector(".wc-row-reader");
+    // What the account chose for its chats is no choice for a new task.
+    expect([row.hidden, text(row.querySelector(".wc-row-value"))]).toEqual([false, "Off"]);
+    row.click();
+    expect([...sheet.querySelectorAll(".wc-choice")].map(one => [text(one), one.disabled])).toEqual([["Off", false], ["TerraYour ChatGPT plan", false], ["ClaudeNot connected yet", true], ["consensYour daily allowance", false]]);
+    sheet.querySelector('[data-key="consens"]').click();
+    expect(text(sheet.querySelector(".wc-level-hint"))).toBe("consens reads the chat, not your files, once you open it. The task also runs without the check.");
+    sheet.querySelector('[data-key="other"]').click();
+    expect(text(sheet.querySelector(".wc-level-hint"))).toBe("ChatGPT reads the chat and checks the answer. The task also runs without the check.");
+    sheet.querySelector(".wc-done").click();
+    expect(text(row.querySelector(".wc-row-value"))).toBe("Terra");
+    sheet.querySelector(".wc-row-when").click();
+    const news = sheet.querySelector(".wc-switch-row");
+    news.querySelector("button").click();
+    expect(news.hidden).toBe(false);
+    sheet.querySelector('[data-interval="once"]').click();
+    expect(news.hidden).toBe(true);
+    sheet.querySelector('[data-interval="daily"]').click();
+    sheet.querySelector(".wc-done").click();
+    sheet.querySelector(".wc-start").click();
+    await vi.waitFor(() => expect(it.sent("POST")).toHaveLength(1));
+    expect(it.sent("POST")[0][2]).toMatchObject({ only_news: true, check: { source: "other", model_id: "for:claude:d1" } });
+  });
+
+  it("says in its panel who checks and whom it tells, and changes that there", async () => {
+    const it = boot({ tasks: [task({ check: { source: "other", provider: "chatgpt", model: "Sol" }, chat: CHAT,
+      runs: [{ ...done, quiet: true }, { ...done, objections: 1 }, { ...done, objections: 3 }, { ...done, unchecked: true }] })], telegram: { configured: true, connected: true } });
+    await it.page();
+    expect(text(it.$(".aw-row .aw-line"))).toBe("Nothing new.");
+    await it.opened(ID);
+    const panel = it.$("dialog.wd-detail");
+    await vi.waitFor(() => expect(panel.querySelector('[data-key="telegram"]')).toBeTruthy());
+    expect([...panel.querySelectorAll(".wd-find-copy")].map(text)).toEqual(["Nothing new.", "Three issues are open.The reviewer has 1 note.", "Three issues are open.The reviewer has 3 notes.", "Three issues are open.The reviewer couldn’t check it."]);
+    expect([...panel.querySelectorAll(".wd-setting")].map(node => node.dataset.key)).toEqual(["schedule", "folder", "model", "reader", "only_news", "mail", "telegram"]);
+    expect(text(panel.querySelector('[data-key="reader"] .wd-setting-value'))).toBe("Sol");
+    const flip = key => panel.querySelector(`[data-key="${key}"] .wd-switch`);
+    for (const [key, value] of [["only_news", true], ["mail", false], ["telegram", false]]) {
+      flip(key).click();
+      await vi.waitFor(() => expect(flip(key).getAttribute("aria-checked")).toBe(String(value)));
+      expect(it.sent("PATCH").at(-1)).toEqual(["PATCH", `/planned/${ID}`, { [key]: value }, true]);
+    }
+  });
+
+  it("offers a single time neither a pause nor a wait for news", async () => {
+    const it = boot({ tasks: [task({ when: { every: "once", at: soon }, rhythm: { every: "once", n: 1, times: [soon] } })] });
+    await it.page();
+    await it.opened(ID);
+    expect(it.$$(".wd-detail-actions button").map(text)).toEqual(["Run now", "Delete"]);
+    expect(it.$('.wd-detail [data-key="only_news"]')).toBeNull();
+  });
+
+  it("takes the reviewer of its chat along from the card, and says there whose limit that uses", async () => {
+    const it = boot({ reviewer: "other" });
+    const proposal = { device: "d1", text: "Read the news", when: { every: "daily", time: "09:00" }, zone: ZONE, model_id: MODEL, reasoning_effort: "default" };
+    it.App.agentWatch.render(it.$(".bubble"), { key: "k", proposal, chatId: "d1.x", turnId: ID });
+    await new Promise(resolve => { setTimeout(resolve, 5); });
+    expect(text(it.$(".agent-watch-goal"))).toBe("Runs in this chat with your Claude plan while MacBook is on. Terra checks each answer with your ChatGPT plan.");
+    it.$(".agent-watch-start").click();
+    await vi.waitFor(() => expect(it.sent("POST")).toHaveLength(1));
+    expect(it.sent("POST")[0][2].check).toEqual({ source: "other", model_id: "for:claude:d1" });
   });
 
   it("asks for the user where a run waits, failed, was missed or ended with news", async () => {
@@ -240,7 +397,7 @@ describe("tasks of the user's own plan", () => {
     expect([text(card.querySelector(".agent-watch-question")), text(card.querySelector(".agent-watch-settings"))]).toEqual(["Read the news", "Weekly on Friday at 09:00"]);
     card.querySelector(".agent-watch-start").click();
     await vi.waitFor(() => expect(card.dataset.state).toBe("watching"));
-    expect(it.sent("POST")[0][2]).toEqual({ id: ID, text: "Read the news", when: proposal.when, model_id: MODEL, reasoning_effort: "high", project: { id: "f1", access: "folder" }, chat: CHAT });
+    expect(it.sent("POST")[0][2]).toEqual({ id: ID, text: "Read the news", when: proposal.when, model_id: MODEL, reasoning_effort: "high", project: { id: "f1", access: "folder" }, chat: CHAT, check: null });
     draw();
     expect(it.$$(".agent-watch-card")).toHaveLength(1);
     expect([card.querySelector(".agent-watch-start").hidden, text(card.querySelector(".agent-watch-title"))]).toEqual([true, "Planned"]);

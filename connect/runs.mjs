@@ -71,7 +71,7 @@ const LISTED_QUESTION = 500;
 /** Steps that write nowhere in the folder, or say where. After any other one nobody can tell what an answer did. */
 export const NAMED_WORK = new Set([
   TOOLS.write, TOOLS.edit, TOOLS.read, TOOLS.view, TOOLS.search, TOOLS.fetch, TOOLS.browse,
-  "vm_share_file", "delegate", "ask_several", "helper_messages", "create_image", "update_plan", MEMORY_TOOL, "prepare_schedule",
+  "vm_share_file", "delegate", "ask_several", "helper_messages", "create_image", "update_plan", MEMORY_TOOL, "prepare_schedule", "nothing_new",
 ]);
 /** The others: a command, a program that goes on, a tool of the person's, and one this program does not know. */
 export const UNNAMED_WORK = new Set([TOOLS.command, TOOLS.own, "start_project", "other"]);
@@ -1052,10 +1052,12 @@ export class Runs {
    * before the question goes out as well. The folder is looked after by `intact`.
    */
   strayed(run) {
-    const { agreed, provider, parent } = run;
+    const { agreed, provider, parent, planned } = run;
     if (!agreed || run.stopping || run.over) return null;
     const asked = parent?.one.own ? parent.run : run;
     if (asked.later && !run.begun && this.store.get(asked.chat)?.archived_at) return { k: "failed", code: "cancelled" };
+    const overtaken = planned && !run.begun ? this.plans.overtaken(planned) : "";
+    if (overtaken) return { k: "failed", code: overtaken };
     // A helper may be on a plan that the order itself does not use.
     if (parent && !(provider in agreed.who)) return null;
     if (!departs(this.gate.providers, agreed, { plans: [provider] })) return null;

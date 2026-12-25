@@ -11,6 +11,7 @@ import { MOST_PLANNED, TASK_CHARS, nextTime, readWhen } from "./planned.mjs";
 import { zoneNow } from "./clock.mjs";
 
 export const NAME = "prepare_schedule";
+const QUIET = "nothing_new";
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const refused = (reason) => ({ parts: [reason], failed: true });
 
@@ -39,7 +40,14 @@ export class PlannedTool {
   tools(entry) {
     const chat = this.runs.store.get(entry.chat);
     if (!chat || chat.temporary || chat.side_of) return [];
-    return [{
+    // Its program begins with the run (planned.mjs `begin`), so nothing stays here for a later message.
+    const quiet = this.runs.running.get(entry.chat)?.planned?.quiet ? [{
+      name: QUIET,
+      description: "Says that this run brought nothing new compared with the runs before, as the answer tells it. The person is then not notified. They can still read the answer in the chat. When you are not sure, do not call it.",
+      inputSchema: { type: "object", additionalProperties: false, properties: {} },
+      annotations: { title: "Nothing new", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    }] : [];
+    return [...quiet, {
       name: NAME,
       description: `Prepares a task that this computer runs by itself at set times with the model of this chat, as a new message in this chat. For when the person asks for that. It creates nothing: they see a card under your answer with the text and the times and start it there, or not. Times are in this computer's time zone (${zoneNow()}). A run starts only while the computer is on and awake. A run has the access of this chat; what needs the person's yes then waits for it.`,
       inputSchema: {
@@ -55,11 +63,16 @@ export class PlannedTool {
     }];
   }
 
-  call(entry, _name, { task, ...said } = {}, gone) {
+  call(entry, name, { task, ...said } = {}, gone) {
     const run = this.runOf(entry);
     if (!run || run.over || run.stopping || gone.aborted) return refused("No answer is running in this chat.");
     this.runs.underWay(run);
     run.came = true;
+    if (name === QUIET) {
+      if (!run.planned?.quiet) return refused("The person hears of this answer in any case.");
+      run.nothing = true;
+      return { parts: ["Noted. The person is not notified of this run."] };
+    }
     if (run.planned) return refused("This answer was itself begun by a schedule. The person can change it on the page Scheduled.");
     if (!run.schedules) return refused("The person's page cannot show this here. They can set it up on the page Scheduled.");
     const text = typeof task === "string" ? task.trim() : "";

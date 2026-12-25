@@ -317,6 +317,7 @@ export class Api {
     // While the chat is still there: cut off in between, it is deleted once more and nothing is left behind.
     this.forgetSessions(shared ? "" : folder, sessionsOf(chat));
     this.store.delete(id);
+    this.planned.forget(id);
     if (shared || side) return kept;
     if (!parent && !temporary) this.runs.tasks.changed(id);
     return copy ? open || kept : !removeEmptyWorkspace(this.runs.files, folder, at) || open || kept;
@@ -972,14 +973,14 @@ export class Api {
   }
 
   /** Each of these begins work nobody watches, so an approved browser has to sign for it, on every level. */
-  plan(asked) {
+  async plan(asked) {
     const { json: { id, chat = "", proof: _proof, ...given } } = asked;
     if (!ID.test(id || "") || !(chat === "" || ID.test(chat))) return refuse(422, "invalid_request");
     const key = this.access.admit(asked, { always: true });
-    return json(201, { task: this.planned.shown(this.planned.create({ ...given, id, chat }, key, (one) => this.asked(one))) });
+    return json(201, { task: this.planned.shown(await this.planned.create({ ...given, id, chat }, key, (one) => this.asked(one))) });
   }
 
-  replan(asked) {
+  async replan(asked) {
     const { task, json: { proof: _proof, ...given } } = asked;
     // It only ends something.
     if (given.enabled === false && Object.keys(given).length === 1) return json(200, { task: this.planned.shown(this.planned.pause(task)) });
@@ -988,7 +989,7 @@ export class Api {
       const { ok, guide } = said(given);
       return ok ? json(200, { task: this.planned.shown(this.planned.guide(task, guide)) }) : refuse(422, "invalid_request", "Project instructions are too long");
     }
-    return json(200, { task: this.planned.shown(this.planned.change(task, given, key, (one) => this.asked(one))) });
+    return json(200, { task: this.planned.shown(await this.planned.change(task, given, key, (one) => this.asked(one))) });
   }
 
   async runPlanned(asked) {

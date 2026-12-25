@@ -152,14 +152,14 @@
     return device ? { plan: now.plan, device, name: connect.PROVIDERS[now.plan].name } : null;
   }
 
-  // null where no own plan answers.
-  function sources() {
-    const from = writer();
+  // null where no own plan answers. `from`, `chosen`: a scheduled task has a
+  // writer and a reviewer of its own (plan-tasks.js).
+  function sources(from = writer(), chosen = active()) {
     if (!from) return null;
     const other = OTHER[from.plan];
     const all = SOURCES.filter(id => id !== "other" || App.connect.allowed().includes(other)).map(id => [id, closed(id, from.device, from.plan)])
       // What is closed stands there only for whoever chose it.
-      .filter(([id, shut]) => !shut || id === active())
+      .filter(([id, shut]) => !shut || id === chosen)
       .map(([id, shut]) => (id === "consens" ? ofConsens(shut, from.plan) : ofPlan(id, from.device, id === "other" ? other : from.plan, shut)));
     return all.length ? all : null;
   }
@@ -199,8 +199,7 @@
   }
 
   // What a message to one of the plans carries (POST /agent `check`), or null.
-  function wish(plan, id) {
-    const source = active();
+  function wish(plan, id, source = active()) {
     const device = App.connect.devices().find(item => item.id === id);
     if (!source || !device?.check || closed(source, device, plan)) return null;
     const words = get("reviewer_instructions");

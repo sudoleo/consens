@@ -271,5 +271,12 @@
   App.connect?.subscribe?.(refresh);
   // `again`: this page did not hear of the computer for a while (connect-tasks.js).
   App.connectChats = Object.freeze({ again: id => { if (lists.has(id)) load(id); }, bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton, awayNote,
-    forget(id) { drop(item => item === id); App.connectKept?.forget(id); App.connectOutbox?.gone(id); App.chatList?.sync?.(); } });
+    forget(id) {
+      const own = App.connect.chat(id);
+      drop(item => item === id);
+      App.connectKept?.forget(id);
+      App.connectOutbox?.gone(id);
+      if (own) App.planSchedules?.forget(own.device, own.chat);
+      App.chatList?.sync?.();
+    } });
 })();

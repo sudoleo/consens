@@ -799,6 +799,11 @@
             "open"
           ]
         },
+        "planSchedules": {
+          "until": {
+            "forget": null
+          }
+        },
         "planTasks": {
           "waits": [
             "card"

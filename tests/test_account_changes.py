@@ -337,6 +337,12 @@ def test_nobody_is_told_what_is_being_read_on_another_device(client, hub, told, 
     assert told == [("b_2", "done")] and hub.news(UID) == {"b_2": "done"}
 
 
+def test_a_task_without_a_chat_waits_for_no_page(hub, told, monkeypatch):
+    monkeypatch.setattr(hub, "listening", lambda _uid: True)
+    assert push.tell(UID, "", "off")
+    assert told == [("", "off")] and hub.news(UID) == {}
+
+
 def test_without_an_open_page_the_message_goes_at_once(hub, told):
     push.tell(UID, "b_1", push.WAITING)
     assert told == [("b_1", "waiting")]

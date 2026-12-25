@@ -79,6 +79,13 @@ SIGN_IN_ELSEWHERE = {
     "Needs a sign-in", "Needs a sign-in for {provider}", "{tool} needs a sign-in", "{tool} needs a sign-in.",
     "The sign-in didn’t work.", "The sign-in to {tool} didn’t work.", "You’re signed in to {tool}. Your next message can use it.",
     "If another service’s sign-in page opens, close it: {to} would get the access there.",
+    "{provider} on {computer} may be signed in with another account now. Resume the task if it is to run with that one.",
+    "It was unclear which account is signed in to {provider} on {computer}. Resume the task if it is to go on.",
+    "Another account may have been signed in to {provider}.",
+    "It was unclear which account is signed in to {provider}.",
+    "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.",
+    "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
+    "Your plan is signed out on {computer}. Sign in there first.",
 }
 
 

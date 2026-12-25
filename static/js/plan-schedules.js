@@ -5,8 +5,10 @@
 // "Über das eigene Abo planen"), and those of the providers' own apps, which
 // are changed there ("Geplante Aufgaben lesen").
 //
-// This browser keeps the last list per account, without the prompts, so the
-// page stands at once and still says something while a computer is away.
+// This browser keeps the last list per account, so the page stands at once and
+// still says something while a computer is away. Without the prompts, and of
+// what the tasks made here answered nothing: that is part of their chats, which
+// stay on the computer and can be deleted there.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -75,8 +77,11 @@
     return { ...task, plan, prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, 8000) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
       unread: raw.unread === true, project: { id: text(id, 64), access: ["folder", "all"].includes(access) ? access : "own" }, model_id: text(raw.model_id, 200), reasoning_effort: text(raw.reasoning_effort, 40),
       // Beside a run that began when it was to, its time says nothing.
+      only_news: raw.only_news === true, mail: raw.mail === true, telegram: raw.telegram === true,
+      check: ["other", "same", "consens"].includes(raw.check?.source) ? { source: raw.check.source, model: text(raw.check.model, 80) } : null,
       runs: task.runs.map((run, index) => ({ ...run, due: run.state === "missed" || Date.parse(run.at) - Date.parse(run.due) < LATE_MS ? "" : run.due,
-        code: text(runs[index].code, 40), resets: moment(runs[index].resets_at) })) };
+        code: text(runs[index].code, 40), resets: moment(runs[index].resets_at), quiet: runs[index].quiet === true, unchecked: runs[index].unchecked === true,
+        objections: Number.isSafeInteger(runs[index].objections) ? runs[index].objections : 0 })) };
   }
 
   // --- Kept in this browser ------------------------------------------------------
@@ -105,7 +110,8 @@
     if (!uid) return;
     const saved = {};
     const bare = ({ prompt: _, ...task }) => task;
-    for (const [id, own] of lists) if (own.at || own.ownAt) saved[id] = { at: own.at, name: own.name, sources: own.sources, tasks: own.tasks.map(bare), ownAt: own.ownAt, zone: own.zone, own: own.own.map(bare) };
+    const ours = task => ({ ...bare(task), runs: task.runs.map(({ text: _, ...run }) => run) });
+    for (const [id, own] of lists) if (own.at || own.ownAt) saved[id] = { at: own.at, name: own.name, sources: own.sources, tasks: own.tasks.map(bare), ownAt: own.ownAt, zone: own.zone, own: own.own.map(ours) };
     try {
       if (Object.keys(saved).length) localStorage.setItem(KEY, JSON.stringify({ uid, devices: saved, seen }));
       else localStorage.removeItem(KEY);
@@ -172,6 +178,22 @@
     own.own = own.own.filter(one => one.id !== task);
     keep();
     changed();
+  }
+
+  // A chat that was deleted takes what it said along.
+  function forget(id, chat) {
+    const own = lists.get(id);
+    if (!own?.own.some(task => task.chat === chat)) return;
+    own.changes = (own.changes || 0) + 1;
+    own.own = own.own.map(task => (task.chat === chat ? { ...task, chat: "", unread: false, runs: task.runs.map(run => ({ ...run, text: "" })) } : task));
+    keep();
+    changed();
+  }
+
+  // How a task stands now, after its computer said no to a click.
+  function again(id) {
+    const device = deviceOf(id);
+    if (device?.plans) readOwnOf(device, true)?.then(changed);
   }
 
   async function read(device, force) {
@@ -325,7 +347,11 @@
   }
 
   // What came of a run made here.
-  const ownRun = (item, run) => (run.state === "done" && run.text ? { words: run.text, own: true } : { words: run.state === "done" ? t("It ran.") : App.planTasks.runText(run, item), own: false });
+  const ownRun = (item, run) => run.quiet ? { words: t("Nothing new."), own: false } : (run.state === "done" && run.text ? { words: run.text, own: true } : { words: run.state === "done" ? t("It ran.") : App.planTasks.runText(run, item), own: false });
+
+  // What came of its check. Without a word the reviewer had nothing to object to.
+  const checkText = run => (run.objections ? t(run.objections === 1 ? "The reviewer has 1 note." : "The reviewer has {count} notes.", { count: run.objections })
+    : run.unchecked ? t("The reviewer couldn’t check it.") : "");
 
   // {words, own}: `own` are the model's, which stay as written.
   function line(item) {
@@ -390,7 +416,7 @@
     return said;
   }
 
-  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, about, placeOf, rhythmText, modelText, put, drop,
+  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, checkText, about, placeOf, rhythmText, modelText, put, drop, forget, again,
     // The time zone a computer's clock goes by, once it said so.
     zoneOf: device => lists.get(device)?.zone || "",
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },

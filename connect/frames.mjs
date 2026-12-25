@@ -22,6 +22,8 @@ export const FAILURES = {
   device_offline: "The computer was not connected for too long.",
   signed_out: "Not signed in on this computer.",
   account_changed: "Somebody else may be signed in on this computer now.",
+  task_changed: "The task was changed before this run began.",
+  too_late: "The time for this run had passed before it could begin.",
   limit_reached: "The plan's limit is reached.",
   not_eligible: "This plan cannot be used here.",
   model_unavailable: "This model is not available.",

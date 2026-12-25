@@ -16,7 +16,7 @@ import { REVIEWED_CHARS } from "./review.mjs";
 import { undecided } from "./several.mjs";
 import { WorkLog } from "./worklog.mjs";
 
-const SOURCES = ["other", "same", "consens"];
+export const SOURCES = ["other", "same", "consens"];
 /** How far a plan looks: at the answer, also at the work that led to it (worklog.mjs), or along with it (watch.mjs). */
 const DEPTHS = ["answer", "work", "along"];
 const OWN_WORDS = 1000;
