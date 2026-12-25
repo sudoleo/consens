@@ -101,7 +101,8 @@ def test_a_project_holds_chats_from_consens_and_from_the_computer(browser, phase
         row(page, LEASE).locator(".bookmark-menu-button").dispatch_event("click", {"detail": 1})
         page.locator('.bookmark-menu-item[data-action="unproject"]').click()
         expect(inside).to_have_count(2)
-        page.locator("#appToasts button", has_text="Rückgängig").click()
+        # The line about the move before is still on its way out.
+        page.locator("#appToasts .toast.is-shown button", has_text="Rückgängig").click()
         expect(inside).to_have_count(3)
         assert shelf.filed == {LEASE: MOVE, COSTS: MOVE}
     finally:

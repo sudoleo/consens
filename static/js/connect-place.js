@@ -93,7 +93,7 @@
     }
     const running = chat && window.isRunActive?.(), lower = level => running && (has?.access === "all" || (has?.access === "folder" && level === "own"));
     list.push(divider(),
-      row("own", "No folder", { path: NONE, chosen: now.access === "own", note: lower("own") ? "Ends the running answer." : "The chat gets an empty folder of its own.", run: () => pick("own") }).node,
+      row("own", "No folder", { path: NONE, chosen: now.access === "own", note: lower("own") ? "Ends the running answer." : "A new, empty folder.", run: () => pick("own") }).node,
       row("all", "Whole computer", { path: COMPUTER, chosen: now.access === "all", note: "Works everywhere and doesn’t ask first.",
         run: () => (granted >= 2 ? pick("all") : access.askThere(device, "access", "all")) }).node,
       ...(own.wanted === "all" ? todo(at, "access") : []));

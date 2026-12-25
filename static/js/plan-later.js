@@ -75,7 +75,7 @@
     return whyNot(task.lapsed, task.plan, App.connect.deviceName(task.device));
   }
   function button(task) {
-    if (task?.state === "later") return { label: t("Take back"), run: drop };
+    if (task?.state === "later") return { label: t("Don’t continue"), run: drop };
     const time = task?.state === "failed" && !App.connectTasks.canResume(task) ? free(task) : 0;
     return time ? { label: offerOf(time), run: id => order(id, task.turn) } : null;
   }

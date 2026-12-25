@@ -5,6 +5,7 @@
 //   draw(anchor, view)   under `anchor`, the answer's text; null takes it away
 //   view: {key (also where comments on its lines belong, line-notes.js), files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?, ends?,
 //          replaced? (what somebody else had changed there is gone), own? (the whole version before can be had)}], more, partial?,
+//          notes? {key, has(path), under(box, path)} (what reviewers say about a file, connect-git.js),
 //          quiet? (the files are not what was asked for: one line that opens the list),
 //          there(file) -> whether the answer itself shows this file (optional),
 //          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut}, or of null when
@@ -52,11 +53,24 @@
   }
 
   // What a row says that neither its kind nor its lines do, "" for nothing.
-  function why(file) {
+  function why(file, notes) {
     if (file.back) return "Taken back";
     if (file.replaced) return "Another change was replaced";
+    if (notes?.has(file.path)) return "Note";
     if (file.kind !== "changed" || file.added || file.removed) return "";
     return file.ends ? "Line endings changed" : rights(file.rights);
+  }
+
+  // The review often ends when the files are on the page already, one of them maybe open: nothing in it is drawn again.
+  function word(view, file, row, box) {
+    const noted = Boolean(view.notes?.has(file.path));
+    const said = why(file, view.notes) || (file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : "");
+    row.classList.toggle("is-told", (file.replaced === true || noted) && !file.back);
+    row.querySelector(".changed-files-kind")?.remove();
+    if (said) row.querySelector(".changed-files-name").after(el("span", "changed-files-kind", said));
+    if (!box) return;
+    box.querySelectorAll(".line-mark").forEach(node => node.remove());
+    view.notes?.under(box, file.path);
   }
 
   function item(view, state, file, index) {
@@ -68,10 +82,9 @@
     const row = el(opens ? "button" : "div", "changed-files-file");
     row.append(App.fileDiff.mark(App.fileDiff.typeOf(file.path), "changed-files-mark"), nameOf(file));
     const counts = file.added || file.removed;
-    const word = why(file) || (file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : "");
-    row.classList.toggle("is-told", file.replaced === true && !file.back);
     node.classList.toggle("is-back", file.back === true);
-    if (word) row.append(el("span", "changed-files-kind", word));
+    word(view, file, row);
+    node._word = now => word(now, file, row, node.querySelector(".file-diff"));
     if (counts) row.append(App.fileDiff.stat(file));
     node.append(row);
     if (state.stays[file.path]) node.append(words(state.stays[file.path], "changed-files-stays"));
@@ -87,6 +100,7 @@
       if (turns) node.append(turn(view, state, file, index));
       if (!data) return;
       const box = App.fileDiff.draw(data, { source: view.key, path: file.path });
+      state.view.notes?.under(box, file.path);
       row.setAttribute("aria-controls", box.id);
       node.append(box);
     };
@@ -283,7 +297,8 @@
       state.open.clear();
       Object.assign(state, { stays: {}, said: "" });
       fill(state.box, view, state);
-    }
+    } else if (state.noted !== view.notes?.key) state.box.querySelectorAll(".changed-files-item").forEach(node => node._word(view));
+    state.noted = view.notes?.key;
     anchor._changedFiles = state;
     const above = App.answerTail?.(anchor) || anchor; // the box itself once it stands
     if (above !== state.box && above.nextElementSibling !== state.box) above.after(state.box);

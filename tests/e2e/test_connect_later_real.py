@@ -186,7 +186,7 @@ def test_it_can_be_taken_back_in_the_chat_and_in_the_list(browser, world):
     later = page.locator('#tasksPage [data-state="later"]')
     expect(later).to_have_count(1, timeout=30000)
     looks(page, "weitermachen-aufgaben")
-    later.get_by_role("button", name=re.compile("Zurücknehmen")).click()
+    later.get_by_role("button", name=re.compile("Nicht weitermachen")).click()
     expect(later).to_have_count(0)
     assert page.failures == []
     page.context.close()

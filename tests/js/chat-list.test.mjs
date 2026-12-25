@@ -278,18 +278,38 @@ describe("folders on the user's computers", () => {
     expect(seen()).toEqual(["Today", "website · Mac", plan(1), "Yesterday", "website · PC", plan(1, PC), "Previous 7 days", "ideen", plan(3)]);
   });
 
-  it("keeps separate blocks apart and reorders a block without changing any folder", async () => {
-    const ids = [plan(1), plan(2), "plain", plan(3)];
-    const { window, seen, folder, document } = await shelf(ids.map((id, i) => ({ id, timestamp: NOW - i * 1000 })),
+  it("shows a folder once under a date, whatever stands between its chats, and reorders it as one", async () => {
+    const ids = ["first", plan(1), plan(2), "plain", plan(3), "last"];
+    const { window, seen, folder } = await shelf(ids.map((id, i) => ({ id, timestamp: NOW - i * 1000 })),
       { projects: Object.fromEntries(ids.filter(id => id !== "plain").map(id => [id, inFolder(WEB, "site")])) });
-    expect(seen()).toEqual(["Today", "site", plan(1), plan(2), "plain", "site", plan(3)]);
-    const controls = document.querySelectorAll(".connect-folder .chat-project-toggle");
-    controls[1].click();
-    expect(seen()).toEqual(["Today", "site", plan(1), plan(2), "plain", "site"]);
-    controls[1].click();
-    folder("site").querySelector("button").dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, shiftKey: true, bubbles: true }));
-    window.App.chatList.sync();
-    expect(seen()).toEqual(["Today", "plain", "site", plan(1), plan(2), plan(3)]);
+    expect(seen()).toEqual(["Today", "first", "site", plan(1), plan(2), plan(3), "plain", "last"]);
+    folder("site").querySelector("button").click();
+    expect(seen()).toEqual(["Today", "first", "site", "plain", "last"]);
+    folder("site").querySelector("button").click();
+    const press = (node, key) => { node.dispatchEvent(new window.KeyboardEvent("keydown", { key, altKey: true, shiftKey: true, bubbles: true })); window.App.chatList.sync(); };
+    press(folder("site").querySelector("button"), "ArrowDown");
+    expect(seen()).toEqual(["Today", "first", "plain", "site", plan(1), plan(2), plan(3), "last"]);
+    press(window.document.querySelector('.bookmark[data-id="last"] button, .bookmark[data-id="last"]'), "ArrowUp");
+    expect(seen()).toEqual(["Today", "first", "plain", "last", "site", plan(1), plan(2), plan(3)]);
+  });
+
+  it("moves a folder up for a new chat in it, but never while a pointer is on the list", async () => {
+    const ids = ["first", plan(1), "plain", plan(2)];
+    const { window, document, seen } = await shelf(ids.map((id, i) => ({ id, timestamp: NOW - 60_000 - i * 1000 })),
+      { projects: Object.fromEntries([1, 2, 3, 4].map(n => [plan(n), inFolder(WEB, "site")])) });
+    const list = document.getElementById("bookmarksContainer");
+    const arrives = id => { const row = list.querySelector(".bookmark").cloneNode(true); row.dataset.id = id; row.dataset.listTime = String(NOW - 10_000 + Number(id.at(-1))); list.append(row); window.App.chatList.sync(); };
+    const pointer = (type, pointerType) => list.dispatchEvent(Object.assign(new window.Event(type), { pointerType }));
+    pointer("pointerenter", "mouse");
+    arrives(plan(3));
+    expect(seen()).toEqual(["Today", "first", "site", plan(3), plan(1), plan(2), "plain"]);
+    pointer("pointerleave", "mouse");
+    expect(seen()).toEqual(["Today", "site", plan(3), plan(1), plan(2), "first", "plain"]);
+    // A finger leaves no pointer behind.
+    pointer("pointerenter", "touch");
+    window.App.connect.project = (project => id => (id === plan(4) ? inFolder(NOTES, "notizen") : project(id)))(window.App.connect.project);
+    arrives(plan(4));
+    expect(seen().slice(0, 4)).toEqual(["Today", "notizen", plan(4), "site"]);
   });
 
   it("starts a chat there, with a model of that computer", async () => {

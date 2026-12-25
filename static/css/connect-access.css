@@ -18,9 +18,10 @@
 @media (hover: hover) and (pointer: fine) { .composer-access:hover { background: var(--hover); } }
 @media (pointer: coarse) {
   .composer-access::before { content: ""; position: absolute; inset: -4px 0; }
+  .app-top-actions > .composer-access::before { inset-block: -8px; }
 }
-/* Over a chat its words pass below it. */
-.app-top-actions > .composer-access { background: color-mix(in srgb, var(--ground) 88%, transparent); pointer-events: auto; }
+/* Over a chat its words pass below it. It ends where the first question begins, so its ground cuts into nothing at rest. */
+.app-top-actions > .composer-access { min-height: 28px; padding-block: 4px; background: color-mix(in srgb, var(--ground) 88%, transparent); pointer-events: auto; }
 .app-top-actions > .composer-access[aria-expanded="true"] { background: var(--raise); }
 @media (hover: hover) and (pointer: fine) { .app-top-actions > .composer-access:hover { background: var(--raise); } }
 body.is-watch-view :is(.app-top-actions, .app-mobile-header) > .composer-access { display: none; }

@@ -390,6 +390,54 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
         context.close()
 
 
+@pytest.mark.parametrize("view", [(1440, 900, "light"), (1440, 900, "dark"), PHONE, PHONE_DARK], ids=suffix)
+def test_a_folder_stands_once_under_a_date_and_never_moves_under_the_pointer(browser, phase4_server, view):
+    desk, phone = Shelf(), view[0] < 700
+    web, other = [row for row in desk.rows if row.get("project") == PROJECT], [row for row in desk.rows if row.get("project") != PROJECT]
+    desk.rows[:] = [other[1], web[0], other[0], *web[1:4]]  # one of no folder between the chats of one
+    # Whatever the hour, all of them are of today.
+    for index, row in enumerate(desk.rows):
+        row["timestamp"] = _iso(seconds=-20 - index)
+    context, page = open_app(browser, phase4_server, desk, view, handheld=phone)
+    try:
+        page.wait_for_function("id => App.connectAccess.of(id)", arg=MAC)
+        if phone:
+            page.locator("#toggleSidebarButton").click()
+        folders = page.locator(".sidebar .connect-folder")
+        expect(folders.locator(".chat-project-name")).to_have_text(["website", "notizen"])
+        page.wait_for_timeout(400)
+        shot(page, f"ordner-einmal-{suffix(view)}")
+        loose = page.locator(".sidebar .bookmark", has_text="Impressum prüfen")
+        desk.rows.insert(0, chat_row(30, "Neue Notiz", provider="claude", project=NOTES, timestamp=_iso(seconds=-2)))
+        if not phone:
+            loose.hover()
+            stood = [loose.bounding_box()["y"], folders.first.bounding_box()["y"]]
+        page.evaluate("id => App.connectChats.again(id)", MAC)
+        expect(page.locator(".sidebar .bookmark", has_text="Neue Notiz")).to_be_visible()
+        if not phone:
+            page.wait_for_timeout(400)
+            assert [loose.bounding_box()["y"], folders.first.bounding_box()["y"]] == stood
+            page.mouse.move(900, 400)
+        expect(folders.locator(".chat-project-name")).to_have_text(["notizen", "website"])
+    finally:
+        context.close()
+
+
+def test_the_folder_over_the_chat_covers_no_question(browser, phase4_server):
+    context, page = begin(browser, phase4_server, (1440, 900, "light"), Desk())
+    try:
+        open_panel(page)
+        page.evaluate("() => document.scrollingElement.scrollTo(0, 0)")
+        page.wait_for_timeout(300)
+        button = page.locator(".app-top-actions > #composerAccess").bounding_box()
+        first = page.locator(".thread-ask-bubble", has_text=QUESTION).first.bounding_box()
+        assert button["x"] + button["width"] > first["x"] and button["x"] < first["x"] + first["width"]
+        assert button["y"] + button["height"] <= first["y"] + 0.5, (button, first)
+        shot(page, "ordner-ueber-dem-chat")
+    finally:
+        context.close()
+
+
 def test_drag_folder_and_chat_locally(browser, phase4_server):
     desk = Shelf()
     context, page = open_app(browser, phase4_server, desk, DARK)

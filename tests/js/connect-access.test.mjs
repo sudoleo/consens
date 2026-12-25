@@ -585,6 +585,24 @@ describe('what an answer changed', () => {
     expect(await there('a/bericht.pdf', 'b/bericht.pdf')).toEqual([false, false]);
   });
 
+  it('has what reviewers say about its files, once the part that knows it is there', async () => {
+    const { App } = await boot();
+    let view, loaded;
+    const notes = { key: '1' }, body = {};
+    App.changedFiles = { draw: (_, next) => { view = next; } };
+    App.connectGit = { of: () => null };
+    App.later = { ready: () => false, load: vi.fn(() => new Promise(resolve => { loaded = resolve; })) };
+    const turn = { id: 't'.repeat(32), plan_chat: OWN, status: 'completed', agent_activity: [], changes: { files: [file('a.js')], more: 0 } };
+    App.connectAccess.changes(body, turn);
+    expect(App.later.load).not.toHaveBeenCalled();
+    App.connectAccess.changes(body, { ...turn, agent_review: { audit: { process: [{ file: 'a.js', note: 'Why?' }] } } });
+    expect(App.later.load).toHaveBeenCalledWith('connect-git', { quiet: true });
+    expect(view.notes).toBeNull();
+    App.connectGit = { of: () => notes };
+    loaded(true);
+    await vi.waitFor(() => expect(view.notes).toBe(notes));
+  });
+
   it('stands the same way under an answer from the workspace', async () => {
     const { App } = await boot();
     let view = 'nothing';

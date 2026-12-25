@@ -7,7 +7,9 @@
 //   follow(view)  connect-panel.js: the chat on the page, whenever its answer
 //                 ended or somebody looks at the panel
 //   rows(view)    its lines in the panel, {waits, work}, or null for none
-//   give(marks)   objections of the reviewers go to the AI of the chat
+//   give(marks)   notes of the reviewers go to the AI of the chat
+//   of(turn)      what they say about the files of one answer, wherever its difference stands:
+//                 {key, has(path), under(box, path)}, null for nothing. Settled ones are not among them
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -72,8 +74,8 @@
         added: number(one.added), removed: number(one.removed), lines: one.lines === true, seen: words(one.seen, 64), uncommitted: one.open === true, clash: one.clash === true })),
       review: { answers: number(review.answers), checked: number(review.checked), total: number(review.total), open: list(review.open).slice(0, 60).filter(one => words(one.note)).map(readMark), whole: App.connectWhole.read(review.whole) } };
   }
-  const readMark = raw => ({ kind: Object.hasOwn(KINDS, raw.kind) ? raw.kind : "doubtful", note: words(raw.note, 1000), model: words(raw.model, 80), file: words(raw.file, 1000), line: number(raw.line),
-    code: words(raw.code, 500), before: raw.before === true, title: words(raw.title, 200) });
+  function readMark(raw) { return { kind: Object.hasOwn(KINDS, raw.kind) ? raw.kind : "doubtful", note: words(raw.note, 1000), model: words(raw.model, 80), file: words(raw.file, 1000), line: number(raw.line),
+    code: words(raw.code, 500), before: raw.before === true, title: words(raw.title, 200) }; }
 
   // --- Asking it ---------------------------------------------------------------------
 
@@ -221,12 +223,13 @@
     put("review", [one.review, running, App.connectWhole.key(now, one)], () => reviewOf(one, running));
     const notes = new Map();
     for (const mark of one.review.open) notes.set(mark.file, [...(notes.get(mark.file) || []), mark]);
-    const about = file => (file.clash ? "Conflict" : notes.has(file.path) ? "Objection" : file.uncommitted ? "Not committed" : file.from ? "Moved" : "");
+    const about = file => (file.clash ? "Conflict" : notes.has(file.path) ? "Note" : file.uncommitted ? "Not committed" : file.from ? "Moved" : "");
     App.projectChanges.draw(level.parts.files, { source: `${level.chat}:git:${one.folder}`, total: one.total,
       title: one.into ? counted(one.total, "1 file changed since {branch}", "{count} files changed since {branch}", { branch: one.into }) : "",
       files: one.files.map(file => ({ path: file.path, from: file.from, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", seen: file.seen, word: about(file), told: file.clash || notes.has(file.path), notes: notes.get(file.path)?.map(({ line: at, note }) => [at, note]), running })),
       note: one.total > one.files.length ? "The other files are not listed here." : "",
-      marks: file => (notes.get(file.path) || []).filter(mark => mark.line && !mark.before).map(mark => ({ line: mark.line, node: markOf(mark, running) })),
+      // What belongs to no line shown here stands in the list above.
+      marks: (file, box) => under(box, notes.get(file.path) || [], { running }),
       look: file => ask(level.chat, "/lines", { repository: one.folder, path: file.path, from: file.from || "" }) });
   }
 
@@ -310,11 +313,36 @@
     if (!running) node.append(action(t("Have the AI fix it"), () => give([mark])));
     return node;
   }
+  // Under the line a note is about, as far as that is shown. Its number alone is no
+  // proof: in another version of the file it is another line. Gives back the rest.
+  const same = text => text.replace(/\s+/g, " ").trim().toLowerCase();
+  function under(box, marks, { running = false } = {}) {
+    const lines = [...box.querySelectorAll(".file-diff-line")].map(row => ({ row, gone: row.classList.contains("is-removed"),
+      number: Number(row.querySelector(".file-diff-number").textContent), text: same(row.querySelector(".file-diff-text").textContent) }));
+    return marks.filter(mark => {
+      const alike = mark.code ? lines.filter(({ gone, text }) => gone === mark.before && text === same(mark.code)) : [];
+      const at = alike.find(({ number }) => number === mark.line) || (alike.length === 1 ? alike[0] : null);
+      at?.row.after(element("div", "line-mark", [markOf(mark, running)]));
+      return !at;
+    });
+  }
+  function of(turn) {
+    const { process, feedback } = turn?.agent_review?.audit || {};
+    const settled = new Set(list(feedback?.findings).filter(({ state }) => state === "corrected").map(({ id }) => id));
+    const marks = list(process).filter(one => one.file && words(one.note) && !settled.has(one.finding)).map(readMark);
+    const about = path => marks.filter(({ file }) => file === path);
+    return marks.length ? { key: JSON.stringify(marks), has: path => about(path).length > 0,
+      under(box, path) {
+        const rest = under(box, about(path));
+        if (rest.length) box.prepend(element("div", "line-mark", rest.map(mark => markOf(mark, false))));
+      } } : null;
+  }
+
   function reviewOf(one, running) {
     const { answers, checked, open: marks, total, whole } = one.review;
     // Read as a whole, it no longer matters which answer was read alone. What changed since is said with it.
     const read = App.connectWhole.over(whole), unread = read ? 0 : answers - checked;
-    const said = [total ? counted(total, "1 open objection", "{count} open objections") : checked || read ? t("No open objections") : "",
+    const said = [total ? counted(total, "1 note open", "{count} notes open") : checked || read ? t("No open notes") : "",
       unread ? (checked ? counted(unread, "1 answer not checked", "{count} answers not checked") : t("Not checked by a reviewer")) : ""].filter(Boolean).join(" · ");
     const head = element("div", "git-review-head", said ? [line(said)] : []);
     if (!running && marks.length > 1) head.append(action(t("Have the AI fix all"), () => give(marks)));
@@ -325,7 +353,7 @@
   // The reviewer can be wrong as well: whether it is right is part of the question.
   function give(marks) {
     const placed = marks.filter(({ line: at, file }) => at && file), loose = marks.filter(mark => !placed.includes(mark));
-    const first = marks.length === 1 ? t("A reviewer objects to this. Check it and fix it if it is right.") : t("Reviewers object to these places. Check each one and fix those that are right.");
+    const first = marks.length === 1 ? t("A reviewer has a note on this. Check it and fix it if it is right.") : t("Reviewers have notes on these places. Check each one and fix those that are right.");
     return tell([first, ...loose.map(mark => (mark.file ? `${App.connectFix.name(mark.file)}: ${mark.note}` : mark.note)),
       App.lineNotes.compose(placed.map(mark => ({ path: mark.file, first: mark.line, last: mark.line, before: mark.before, lines: mark.code ? [[mark.before ? "-" : " ", mark.code]] : [], text: mark.note })))].filter(Boolean).join("\n\n"));
   }
@@ -344,5 +372,5 @@
     seen.clear();
     now = level = null;
   });
-  App.connectGit = Object.freeze({ follow, rows, give });
+  App.connectGit = Object.freeze({ follow, rows, give, of });
 })();

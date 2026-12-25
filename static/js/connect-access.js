@@ -785,6 +785,7 @@
     // From here on the computer alone says it: a copy can be discarded in another window, too.
     if (turn?.status === "completed" && connect.project(turn.plan_chat)?.copy) copies.delete(turn.plan_chat);
     if (!body || !App.changedFiles) return;
+    body._changesOf = turn;
     if (!turn?.changes || turn.status === "pending") { App.changedFiles.draw(body, null); return; }
     const own = turn.plan_chat ? connect.chat(turn.plan_chat) : null;
     const id = turn.id || turn.turn_id;
@@ -801,7 +802,11 @@
     // A new file in a project stands in the answer and lies in the folder: from there it can be taken back.
     const there = undo && !mine ? null : handed;
     const read = own ? index => connect.ask(own.device, "GET", `/chats/${own.chat}/turns/${id}/changes/${index}`) : index => App.connectUndo.lines(turn, index);
-    App.changedFiles.draw(body, { key: `${turn.plan_chat || "workspace"}:${id}`, ...turn.changes, files, quiet, there, undo,
+    // What the reviewers say about its files, with the same words as in the panel.
+    const key = `${turn.plan_chat || "workspace"}:${id}`, notes = App.connectGit?.of(turn);
+    if (!notes && turn.agent_review?.audit?.process?.some(one => one.file) && App.later?.ready("connect-git") === false)
+      App.later.load("connect-git", { quiet: true }).then(there => { if (there && body._changesOf === turn) changes(body, turn); });
+    App.changedFiles.draw(body, { key, ...turn.changes, files, quiet, there, undo, notes,
       lines: index => read(listed.indexOf(files[index])).catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
       own: file => App.agentWorkspace.download(turn.plan_chat, { id: file.own, name: file.path.split("/").at(-1) }),
       trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.") : unreached(own?.device, error)) });

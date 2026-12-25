@@ -5006,7 +5006,7 @@
       emptyField(input);
     }
     App.composer?.collapse?.({ force: true });
-    if (!recovery && !retry) App.revealSentMessage?.();
+    if (!recovery && (!retry || retry.alone)) App.revealSentMessage?.(); // retry.alone: bringOver, a new message too
     const files = context.attachments;
     context.metadata.asks = askBody({ bookmarkId: context.bookmark.id, settings, comparisonModels: context.config.comparisonModels, projectId: own ? null : context.config.projectId, replaces });
     try {

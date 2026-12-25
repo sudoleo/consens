@@ -47,25 +47,18 @@
     if (/^[0-9a-f]{12}$/.test(folder?.id) && typeof folder.name === "string" && folder.name) kept.set(chat, { id: folder.id, name: folder.name.slice(0, 200) });
   }
 
-  // The same folder can occur twice with unrelated chats in between.
-  // Keep the first block's key stable when a new message arrives.
+  // One block for each folder under a date, whatever stands between its chats.
   function group(sections) {
-    const found = new Map(), names = new Map(), occurrences = new Map();
+    const found = new Map(), names = new Map();
     for (const { group, rows } of sections) {
-      let last;
       for (const row of rows) {
         const folder = of(row.dataset.id);
-        if (!folder) { last = null; continue; }
+        if (!folder) continue;
         if (!names.has(folder.name)) names.set(folder.name, new Set());
         names.get(folder.name).add(folder.key);
-        if (last?.source !== folder.key) {
-          const base = `${folder.key}/${group.key}`;
-          const n = occurrences.get(base) || 0;
-          occurrences.set(base, n + 1);
-          last = { ...folder, source: folder.key, key: n ? `${base}/${n}` : base, rows: [] };
-          found.set(last.key, last);
-        }
-        last.rows.push(row);
+        const key = `${folder.key}/${group.key}`;
+        if (!found.has(key)) found.set(key, { ...folder, key, rows: [] });
+        found.get(key).rows.push(row);
       }
     }
     for (const folder of found.values()) {

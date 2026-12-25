@@ -1101,7 +1101,7 @@
       "name": "connect-git",
       "note": "How the project of a chat on the user's computer stands in Git, and the files its answers name. connect-panel.js loads it quietly for a chat on a computer that can say it, and agent-review.js by a click on an objection.",
       "provides": {
-        "connectGit": { "waits": ["give"], "until": { "rows": null, "follow": null } },
+        "connectGit": { "waits": ["give"], "until": { "rows": null, "follow": null, "of": null } },
         "namedFiles": { "until": { "rows": null } }
       },
       "files": [

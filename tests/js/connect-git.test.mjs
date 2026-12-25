@@ -120,18 +120,38 @@ describe("App.connectGit", () => {
     expect(await offered({ branch: "", open: 1 })).toEqual([]);
   });
 
-  it("hands an objection over with its place and its line, and shows it under that line", async () => {
+  it("hands a note over with its place and its line, and shows it under that line", async () => {
     const { open, state, part, press } = boot({ stand: { ...STAND, review: { answers: 2, checked: 1, total: 2, open: [MARK, { ...MARK, line: 0, note: "No test.", file: "" }] } } });
     await open();
-    expect(part("review").querySelector(".git-line").textContent).toBe("2 open objections · 1 answer not checked");
+    expect(part("review").querySelector(".git-line").textContent).toBe("2 notes open · 1 answer not checked");
     part("files").querySelector(".agent-changes-file").click();
     await settle();
     expect(state.asked.at(-1)).toEqual(["POST", "/git/lines", { repository: "", path: FILE.path, from: "" }, true]);
     expect(part("files").querySelector(".line-mark").textContent).toContain(MARK.note);
     press("Have the AI fix all");
     const [said] = state.said[0];
-    expect(said).toMatch(/^Reviewers object to these places\./);
+    expect(said).toMatch(/^Reviewers have notes on these places\./);
     for (const words of ["No test.", "src/price.js", "const vat = 0;", MARK.note]) expect(said).toContain(words);
+  });
+
+  it("puts the notes on an answer under the lines of its own difference, and under no other line", async () => {
+    const { window, document, git } = boot();
+    const box = () => window.App.fileDiff.draw({ from: "1 1", lines: [["-", "const vat = 0;"], ["+", "a();"], ["+", "const  vat = 0;"], ["+", "b();"], ["+", "b();"]] }, { path: FILE.path });
+    const drawn = (marks, feedback) => {
+      const notes = git.of({ agent_review: { audit: { process: marks, feedback } } }), shown = box();
+      notes?.under(shown, FILE.path);
+      document.body.append(shown);
+      return [...shown.querySelectorAll(".line-mark")].map((node) => [node.previousElementSibling?.textContent ?? "", ...[...node.querySelectorAll(".agent-audit-text")].map((text) => text.textContent)]);
+    };
+    expect(drawn([MARK])).toEqual([["2+const  vat = 0;", MARK.note]]);
+    expect(drawn([{ ...MARK, before: true }])).toEqual([["−const vat = 0;", MARK.note]]);
+    // The file had other lines when it was read: moved, gone, or there more than once.
+    expect(drawn([{ ...MARK, line: 40 }])).toEqual([["2+const  vat = 0;", MARK.note]]);
+    expect(drawn([{ ...MARK, code: "const vat = 7;" }, { ...MARK, line: 40, code: "b();", note: "Twice." }])).toEqual([["", MARK.note, "Twice."]]);
+    expect(git.of({ agent_review: { audit: { process: [MARK] } } }).has("test/price.test.js")).toBe(false);
+    // What was corrected is no longer one, and a note on another step is none about a file.
+    expect(git.of({ agent_review: { audit: { process: [{ ...MARK, finding: "f1" }, { kind: "wrong", note: "The search." }], feedback: { findings: [{ id: "f1", state: "corrected" }] } } } })).toBeNull();
+    expect(git.of({})).toBeNull();
   });
 
   it("has a plan read the whole change on a click, the one that checks or the one that did not write", async () => {
@@ -163,7 +183,7 @@ describe("App.connectGit", () => {
   it("says what a check of the whole change did not read, and when it is out of date", async () => {
     const at = async (whole, review = {}) => { const env = boot({ stand: { ...STAND, review: { answers: 3, checked: 1, open: [], total: 0, ...review, whole: { ...WHOLE, ...whole } } } }); await env.open(); return env; };
     const good = await at({});
-    expect(good.part("review").textContent).toBe("No open objectionsWhole change checked by Claude");
+    expect(good.part("review").textContent).toBe("No open notesWhole change checked by Claude");
     const old = await at({ changed: 2, read: 4, total: 6, left: [{ path: "a.csv", why: "large" }, { path: "b", why: "<b>" }], part: ["c.js"] });
     expect(old.part("review").querySelector(".git-whole .git-line").textContent).toBe("Whole change checked by Claude · 2 files changed since");
     expect([...old.part("review").querySelectorAll("li")].map((node) => node.textContent)).toEqual(["a.csvToo large", "bNo room left", "c.jsPartly read"]);

@@ -168,7 +168,7 @@ describe("App.projectChanges", () => {
     rows()[0].click();
     await settled();
     expect(lines()).toContain("of 1");
-    changes.draw(host, { files: [{ ...file, word: "Objection" }], look });
+    changes.draw(host, { files: [{ ...file, word: "Note" }], look });
     expect(look).toHaveBeenCalledTimes(1);
     changes.draw(host, { files: [{ ...file, seen: "2" }], look });
     expect(lines()).toContain("of 1");
@@ -177,10 +177,10 @@ describe("App.projectChanges", () => {
     expect(host.querySelector(".agent-changes-why")).toBeNull();
   });
 
-  it("puts what somebody says of a line under it", async () => {
+  it("hands an open difference to who has something to say about its lines", async () => {
     const { changes, host, rows, document } = boot();
-    const node = Object.assign(document.createElement("p"), { textContent: "Not in Austria." });
-    changes.draw(host, { files: [{ ...FILES[0], open: "" }], look: async () => DIFF, marks: () => [{ line: 5, node }, { line: 900, node: document.createElement("p") }] });
+    const node = Object.assign(document.createElement("p"), { textContent: "Not in Austria.", className: "line-mark" });
+    changes.draw(host, { files: [{ ...FILES[0], open: "" }], look: async () => DIFF, marks: (file, box) => { if (file.path === FILES[0].path) box.querySelector(".is-added").after(node); } });
     rows()[0].click();
     await settled();
     expect(host.querySelectorAll(".line-mark")).toHaveLength(1);
