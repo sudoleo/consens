@@ -115,7 +115,7 @@ export class App {
     });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, changes: this.changes, lookup: this.lookup, hosting: this.hosting, terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, changes: this.changes, lookup: this.lookup, hosting: this.hosting, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -207,6 +207,12 @@ export class App {
     }
   }
 
+  async installClaude(awake) {
+    const free = awake.hold();
+    await this.providers.drivers.claude.installer?.serve(this.providers);
+    free();
+  }
+
   bye(reason) {
     this.log("goodbye", { reason });
     if (reason === "revoked" || reason === "disabled") {
@@ -280,6 +286,7 @@ export class App {
     clearInterval(this.guard);
     this.windows?.close();
     this.providers.stop();
+    this.providers.drivers.claude.installer?.stop();
     this.views.stop();
     const gone = Promise.all([this.runs.shutdown(), this.running.shutdown(), this.looks.close(), this.clearing]);
     this.link.stop();

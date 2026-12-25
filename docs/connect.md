@@ -339,10 +339,11 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, installs?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
-  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie))
+  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
+  `installs`: [Claude Code einrichten](#claude-code-einrichten))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -472,6 +473,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `GET /tasks` → SSE mit `tasks`, `POST /chats/{chat}/seen {turn}` → 200: siehe
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
+- `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
@@ -2886,9 +2888,36 @@ wieder, und der nächste Start holt Löschen und Abmelden nach. Geht auch das ni
 consens nicht erreichbar (`unfinished`), zeigt das Menü „Trennen nicht abgeschlossen“ und
 versucht es beim Öffnen und auf Klick erneut.
 
-**Claude Code installiert der Nutzer selbst**, ab 2.1.345; ältere übergehen
+**Claude Code gehört dem Nutzer.** Es muss 2.1.345 oder neuer sein; ältere übergehen
 Einstellungen, die Dateien und Befehle im Ordner halten. Fehlt es, ist der Stand
-`absent`, ist es zu alt, `error` mit `update_required`.
+`absent`, ist es zu alt, `error` mit `update_required`. Ein vorhandenes ersetzt oder
+aktualisiert consens nie.
+
+#### Claude Code einrichten
+
+Fehlt es, holt „Installieren“ es auf den Rechner (`connect/vendor.mjs`):
+
+- **Der Weg des Anbieters:** das unveränderte Installationsprogramm von Anthropics Adresse
+  (`install.sh`, unter Windows `install.ps1`), dasselbe wie auf dessen Einrichtungsseite. consens
+  liefert nichts davon mit und reicht nichts durch. Unter macOS und Linux wird das Skript erst
+  ganz geholt und dann gestartet, damit ein abgerissener Download nicht zur Hälfte läuft.
+- **Nur auf Klick.** Der Rechner nimmt den Auftrag nur von einem erlaubten Gerät an, unterschrieben und mit
+  eingeschaltetem Schutz, wie alles, was dort etwas ändert.
+- **Ohne Administratorrechte,** nur für den angemeldeten Nutzer (`~/.local/bin`). Läuft das
+  Programm als root, lehnt es ab.
+- **Nie über etwas, das da ist:** weder über ein gefundenes Claude Code noch über eine Datei an der
+  Stelle, an der es landen würde.
+- **Stand:** `installing`, danach der gewöhnliche. Geht es nicht, wieder `absent` mit dem Grund in
+  `detail`: `provider_busy` (Anthropic nicht erreichbar), `disk_full`, `provider_error`,
+  `cancelled` (15 Minuten oder das Programm ging zu). Der Grund bleibt bis zum nächsten Versuch.
+- **Anmelden bleibt zwischen dem Nutzer und Claude Code.** Die Seite nennt danach die Zeile fürs
+  Terminal mit vollem Pfad, weil ein schon offenes Terminal den Namen noch nicht kennt. Sie
+  startet Claude Code nicht und sieht nur, wann es angemeldet ist.
+- **Fähigkeit.** `hello` trägt `installs: 1`, `GET /agent/connect` reicht die Zahl weiter, solange
+  der Rechner verbunden ist. Ohne sie zeigt die Seite wie bisher den Weg zur Anleitung.
+
+Kein Test installiert etwas: `tests/connect/vendor.test.mjs` hat ein eigenes `curl` und ein
+Wegwerf-Zuhause, der nachgestellte Anbieter hat gar kein Installationsprogramm.
 
 **Die Frage gilt wörtlich.** Was mit `/`, `!`, `#` oder `@` beginnt, ist Text für das
 Modell und löst nichts im Programm des Anbieters aus. Vor eine Frage oder Notiz mit `/`
@@ -3044,6 +3073,10 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
 - Im Eingabefeld stehen nur Zeichen, Modell und Denkstufe; der Name des Knopfs nennt
   Screenreadern Abo und Rechner. Kann das Abo gerade nicht antworten, ist das Zeichen
   grau und das leere Feld nennt den Grund („MacBook Pro ist nicht erreichbar.“).
+- **Von einer Seite zur anderen ist es ein Tipp.** Jede Seite der Modellwahl nennt das Modell, das dort
+  antworten würde: das zuletzt dort gewählte, sonst der Standard (`App.agentChat.pickOn`). „Zu Claude
+  wechseln“ oder „Zu consens wechseln“ nimmt genau das (`turnTo`); die Liste steht hinter „Modell“.
+  Gemerkt wird je Seite in diesem Browser.
 - Auf der leeren Startseite am Handy zeigt das Feld kein Modell. Dort nennt die Zeile
   unter der Begrüßung („2 KIs prüfen mit“) stattdessen „ChatGPT-Abo“, und ein Tipp
   öffnet die Modelle. In der iPhone-App kommt dieselbe Auswahl über
