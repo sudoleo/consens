@@ -194,7 +194,10 @@ describe('a conversation that goes on with a model of the other side', () => {
   it('keeps what only its own computer can do on its own side', async () => {
     const { w, d, streams } = await opened();
     pick(d, w, 'x');
+    w.App.revealSentMessage = vi.fn();
     await w.App.agentChat.bringOver('Bring the changes over.', 'b'.repeat(32));
+    // A button beside the chat sent it: it comes into view like one from the field.
+    expect(w.App.revealSentMessage).toHaveBeenCalledTimes(1);
     expect(w.App.chatHandoff.carry).not.toHaveBeenCalled();
     expect(streams).toHaveLength(1);
     expect(streams[0]).toContain(`/connect/d/${DEVICE}/`);
