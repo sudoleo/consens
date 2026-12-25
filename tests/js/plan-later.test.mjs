@@ -58,6 +58,7 @@ describe("App.planLater", () => {
     state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
     expect(card()).toMatchObject({ title: "Continues at 14:00", body: "Your Claude plan is free again then. The chat continues once, if MacBook is on and connected." });
     expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
+    expect(card().past).toEqual({ title: CARD.title, body: CARD.body });
     expect(later.line(state.task)).toBe("Continues at 14:00");
     expect(later.button(state.task).label).toBe("Take back");
     await later.button(state.task).run(CHAT);
@@ -68,6 +69,20 @@ describe("App.planLater", () => {
     state.listener({});
     expect(state.changed).toHaveBeenCalledOnce();
     expect(state.drawn).toHaveBeenCalledOnce();
+  });
+
+  it("does not go on by itself once the conversation went on elsewhere, and says so where that cannot be told there", async () => {
+    const { state, App, later, request } = boot();
+    App.toast = vi.fn();
+    await later.leave(CHAT);
+    expect(request).not.toHaveBeenCalled();
+    state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
+    await later.leave(CHAT);
+    expect(request).toHaveBeenCalledWith("DELETE", "/connect/d/mac/agent/chats/1/later");
+    expect(App.toast).not.toHaveBeenCalled();
+    request.mockRejectedValueOnce(new Error("offline"));
+    await later.leave(CHAT);
+    expect(App.toast.mock.calls[0][0]).toMatchObject({ message: "The earlier chat still continues on MacBook at 14:00.", action: { label: "Open that chat" } });
   });
 
   it("reads the chat on the page anew once it went on or did not, and no other", () => {

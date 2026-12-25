@@ -880,5 +880,18 @@
   "This file is not in the project.": "Diese Datei gibt es im Projekt nicht.",
   "There are several files with this name in the project.": "Im Projekt gibt es mehrere Dateien mit diesem Namen.",
   "This file can’t be shown here.": "Diese Datei lässt sich hier nicht anzeigen.",
-  "Files open here once this browser is allowed on the computer.": "Dateien öffnen sich hier, sobald dieser Browser am Computer erlaubt ist."
+  "Files open here once this browser is allowed on the computer.": "Dateien öffnen sich hier, sobald dieser Browser am Computer erlaubt ist.",
+  "Continued from {computer}": "Weitergeführt von {computer}",
+  "Continued from consens.io": "Weitergeführt von consens.io",
+  "Open that chat": "Den Chat öffnen",
+  "Open the beginning": "Den Anfang öffnen",
+  "When you send, this conversation goes along to {computer} and {plan}.": "Beim Senden geht dieses Gespräch mit zu {computer} und {plan}.",
+  "When you send, this conversation goes along to consens.io. It stays temporary there.": "Beim Senden geht dieses Gespräch mit zu consens.io. Es bleibt dort temporär.",
+  "When you send, this conversation goes along and is saved at consens.io.": "Beim Senden geht dieses Gespräch mit und wird bei consens.io gespeichert.",
+  "When you send, this conversation goes along and is saved at consens.io. Your project’s files stay on your computer.": "Beim Senden geht dieses Gespräch mit und wird bei consens.io gespeichert. Die Dateien deines Projekts bleiben auf deinem Computer.",
+  "Couldn’t take {name} along. Attach it again.": "{name} konnte nicht mitgenommen werden. Häng die Datei noch einmal an.",
+  "The conversation couldn’t be taken along. Try again.": "Das Gespräch konnte nicht mitgenommen werden. Versuch es noch einmal.",
+  "The earlier chat still continues on {computer} at {time}.": "Der vorige Chat macht auf {computer} trotzdem um {time} weiter.",
+  "The earlier chat still continues on {computer} tomorrow at {time}.": "Der vorige Chat macht auf {computer} trotzdem morgen um {time} weiter.",
+  "The earlier chat still continues on {computer} on {day} at {time}.": "Der vorige Chat macht auf {computer} trotzdem am {day} um {time} weiter."
 }

@@ -297,7 +297,7 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.close()
 
 
-@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "installs", "git"])
+@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "installs", "git", "carried"])
 def test_the_list_says_what_a_program_can_do_by_its_number(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={name: 1})
@@ -1151,6 +1151,13 @@ def test_files_go_up_as_bytes_and_come_down_as_downloads(server, monkeypatch):
     assert request["query"] == {"name": "B%C3%BCcher.pdf"} and request["type"] == "application/octet-stream"
     computer.answer(request, {"id": FILE}, status=201)
     assert asked.result(5).status_code == 201
+    # The answer it came out of, in a conversation from somewhere else.
+    for turn, query in ((CHAT, {"name": "a.txt", "turn": CHAT}), ("../x", {"name": "a.txt"})):
+        asked = server.ask(computer, "PUT", path, content=b"a", headers={"X-File-Name": "a.txt", "X-File-Turn": turn})
+        request, _ = computer.request()
+        assert request["query"] == query
+        computer.answer(request, {"id": FILE}, status=201)
+        asked.result(5)
     too_large = server.ask(computer, "PUT", path, content=b"x" * (connect_paths.FILE_BYTES + 1)).result(5)
     assert too_large.status_code == 413
     for said, told in (("image/png", "image/png"), ("text/html", "application/octet-stream"),

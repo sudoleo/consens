@@ -34,11 +34,19 @@ from app.core.entitlements import entitlements_for, normalize_tier
 from app.core.observability import safe_exception
 from app.core.security import TierStatusUnavailable, db_firestore, get_user_tier, is_user_admin
 from app.core.rate_limit import ApiUidRateLimitExceeded, api_uid_limiter, limiter
-from app.services import agent_pages
-from app.services.agent_files import UPLOAD_QUOTAS, AgentFiles, FileUnavailable, StorageNotConfigured
+from app.services import agent_pages, carried_chats
+from app.services.agent_files import UPLOAD_QUOTAS, AgentFiles, FileUnavailable, StorageNotConfigured, public_file
 from app.services.chat_store import ChatNotFound
 
 router = APIRouter()
+
+
+class CarriedFile(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    turn_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    # Whether it came out of the answer; else the user had attached it.
+    answer: bool = False
 
 
 class Upload(BaseModel):
@@ -48,6 +56,8 @@ class Upload(BaseModel):
     # Set when the browser fetched the file from Google's picker. The file is
     # then Google data: the chat it is sent in follows the Google rules.
     drive_file_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{10,200}$")
+    # A file of a conversation that began somewhere else, under the id its message knows.
+    carried: Optional[CarriedFile] = None
 
 
 def service(request):
@@ -106,9 +116,20 @@ def upload_file(request: Request, chat_id: str, payload: Upload):
         if not drive_picker() or not user_allowed(uid):
             raise HTTPException(403, "Google Drive is not available for this account.")
         extra = {"kind": "drive_file", "origin": {"source": "google_drive", "file_id": payload.drive_file_id}}
+    carried = payload.carried
+    if carried and carried.answer:
+        extra = {"turn_id": carried.turn_id}
+
     def operation():
         files.expire(uid, chat_id)
-        return files.upload(uid, chat_id, payload.model_dump(exclude={"drive_file_id"}), limits=quota, extra=extra)
+        if carried:
+            known = files.ref(uid, chat_id, carried.id).get().to_dict() or {}
+            if known.get("status") in {"ready", "partial"}:
+                return public_file(known)
+            if payload.drive_file_id or known or not carried_chats.takes(files.chats, uid, chat_id, carried.turn_id, carried.id, answer=carried.answer):
+                raise FileUnavailable("This file no longer belongs to a message here.")
+        return files.upload(uid, chat_id, payload.model_dump(include={"name", "data"}), limits=quota, extra=extra,
+                            file_id=carried.id if carried else None)
     return JSONResponse({"file": invoke(operation, uid)}, headers={"Cache-Control": "private, no-store"})
 
 

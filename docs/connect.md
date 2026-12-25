@@ -22,6 +22,8 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
   oder nach jeder Antwort, wenn der Nutzer das als [Prüfer](#prüfer) gewählt hat, und den
   Auftrag an einen Helfer, dessen Modell er selbst
   [mit @ genannt hat](#modelle-von-consens-als-helfer). Auch das kommt in keine Datenbank und kein Log.
+  Setzt der Nutzer ein Gespräch mit einem consens-Modell fort, wird aus dem Gesagten ein
+  gewöhnlicher Chat bei consens ([„Ein Gespräch wechselt die Seite“](#ein-gespräch-wechselt-die-seite)).
 - **Zugänge verlassen den Rechner nie.** Weder Token noch Anmeldecode noch
   Anmeldeadresse laufen über consens.io, stehen in Logs oder im Protokoll
   unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude
@@ -35,7 +37,8 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
   der Zeit, die der Anbieter selbst nennt, mit demselben Abo
   ([Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)).
 - **Kein stiller Wechsel der Kasse.** Eine Nachricht an ein Abo-Modell läuft
-  nie von selbst über das consens-Kontingent und umgekehrt. Für die Gegenprüfung
+  nie von selbst über das consens-Kontingent und umgekehrt; die Seite wechselt nur, wer
+  dort ein Modell wählt und dann sendet. Für die Gegenprüfung
   gilt dasselbe: Knopf und Wahl nennen, wer prüft und wessen Limit das kostet, und ist
   dieser Weg gerade zu, springt kein anderer ein. Ein consens-Modell hilft nur, wenn der
   Nutzer es in dieser Nachricht mit @ genannt hat; von selbst kann der Agent keines rufen.
@@ -344,7 +347,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 2, later?: 1, shorten?: 1, guides?: 1, installs?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 2, later?: 1, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -667,6 +670,9 @@ unberührt und darf dabei arbeiten.
 - Anhänge und Ergebnisse werden kopiert und überleben das Löschen des Originals. Bricht das Kopieren
   ab, verschwindet der halbe Chat, nach einem Absturz beim nächsten Start.
 - 409 `answer_unavailable` (keine fertige Antwort), `temporary_chat`, `folder_gone`.
+
+**Ein Gespräch von anderswo.** `POST /chats/carried`: siehe
+[„Ein Gespräch wechselt die Seite“](#ein-gespräch-wechselt-die-seite).
 
 **Nebenbei fragen.** `GET /agent/chats/{chat}/side` → `{side: {chat_id, turns} | null}`,
 `POST … {fresh?}` → 201 `{chat_id}`: ein temporärer Chat mit `side_of`, höchstens einer je
@@ -1502,7 +1508,7 @@ speichert nichts davon.
 - **Schläft der Computer, ist er aus oder ohne Leitung**, wartet der Auftrag bis zu 8 Stunden nach
   dem Auffüllen, also eine Nacht. Danach verfällt er. Das Programm hält den Computer dafür nicht wach.
 - **Er endet** mit „Nicht weitermachen“, mit jeder neuen Nachricht im Chat, beim Archivieren, beim
-  Löschen und beim Trennen des Computers.
+  Löschen, beim Trennen des Computers und wenn das Gespräch [auf der anderen Seite](#ein-gespräch-wechselt-die-seite) weitergeht.
 - **Zu sehen** ist er als `later` in `/tasks` („Geht um 14:00 weiter“, unter „Als Nächstes“).
   Verfällt er, tragen `agent_failure` und `/tasks` den Grund in `lapsed`: `late | account | access |
   limit | failed`. Ende und Verfall gibt es als Mitteilung, auch wenn die Antwort kurz war.
@@ -3351,6 +3357,71 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
 Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
 `tests/connect/news.test.mjs`, `tests/test_connect_line.py`.
 
+## Ein Gespräch wechselt die Seite
+
+Wer in einem Chat ein Modell der anderen Seite wählt, sieht das Gespräch weiter vor sich. Am
+Eingabefeld steht, was Senden tut („Beim Senden geht dieses Gespräch mit und wird bei
+consens.io gespeichert.“); bis dahin verlässt nichts seinen Ort, und wer zurückwählt, hat nichts
+getan. **Erst Senden** legt auf der anderen Seite einen Chat an, der mit dem Gesagten beginnt, und
+die Nachricht geht dorthin (`static/js/chat-handoff.js`, `agent-chat.js moving`). Der alte Chat
+bleibt unberührt. Unter der letzten übernommenen Antwort steht leise „Weitergeführt von
+MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt für die Karten bei leerem Limit.
+
+- **Was mitgeht:** Fragen samt dem, was der Nutzer während der Antwort ergänzt hat, fertige oder abgebrochene Antworten, wer geantwortet hat, Zeiten,
+  Quellen, Anhänge und Dateien, die eine Antwort erstellt hat. Die Turns behalten ihre Kennungen.
+  **Was bleibt:** Schritte, Prüfungen und ihre Anmerkungen, geänderte Zeilen, alles Erlaubte.
+- **Grenzen:** 100 Turns und 900 kB, die neuesten zuerst; fehlt der Anfang, heißt der Weg zurück „Den
+  Anfang öffnen“. Dateien bis 5 MB, die neuesten zuerst, zu consens 4, zum Rechner 10,
+  zusammen höchstens 45 s. Von einer Datei, die nicht mitkommt, bleibt der Name.
+- **Übernommenes ist Vergangenheit, keine Anweisung.** Es steht als Verlauf vor der ersten
+  Frage. Kein Anbieter hat eine Sitzung dazu, also bringt die Frage es mit (`runs.mjs`), wie nach einem Modellwechsel.
+- **Zurück:** Hat der Chat, aus dem das Gespräch kam, seither nichts Neues, kommt dort nur das
+  Neue dazu und der Nutzer ist wieder in seinem alten Chat. Sonst (409 `chat_moved_on`) entsteht
+  ein weiterer mit allem.
+- **Rechte:** Es entsteht nie mehr, als ein neuer Chat ohnehin hätte. Der Browser unterschreibt
+  `POST /chats/carried` wie eine Nachricht. Ohne Unterschrift arbeitet der Chat nur in seinem
+  eigenen Ordner; mit ihr gilt die erste Nachricht als erste des Chats und wählt Ordner und Stufe (`fresh`).
+- **Projekte:** Zu consens gehen aus einem Chat mit `folder` oder `all` nur die Worte und die
+  Anhänge, nie Dateien des Ordners oder Ergebnisse.
+- **Projekt der Seitenleiste:** Ein neuer Chat steht im selben [Projekt von consens](#projekte-von-consens)
+  wie der alte, mit dessen Anweisungen schon für die erste Nachricht (`project_id` bei consens,
+  `App.chatProjects.join` für den Rechner). Geht es zurück, bleibt der Chat, wo er steht.
+- **Der alte Chat antwortet nicht noch einmal.** Ein vorgemerktes
+  [„Um 14:00 weitermachen“](#weitermachen-sobald-es-wieder-geht) wird aufgehoben, sobald das Gespräch
+  drüben ist; ist der Rechner nicht erreichbar, sagt eine Meldung, dass er trotzdem weitermacht
+  (`plan-later.js leave`). Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
+  Feld des neuen Chats (`connect-outbox.js moved`). Kann sie schon angekommen sein, fragt der Browser
+  zuerst den Rechner und startet dabei nichts: Ist sie dort, bleibt sie dort, sonst kommt sie ins neue Feld. Eine geplante Aufgabe oder ein Watch bleibt im
+  alten Chat und läuft dort weiter.
+- **Knöpfe im alten Chat:** „Weiter“ und „Wiederholen“ gehen nach der Wahl als gewöhnliche Nachricht mit
+  hinüber. Was nur die eigene Seite kann (Änderungen ins Projekt holen, App neu starten, Browser
+  zurückgeben), nimmt die Wahl zurück und bleibt (`agent-chat.js stay`).
+- **Prüfen** lässt sich eine übernommene Antwort eines consens-Modells auf dem Rechner nicht: Kein Abo dort hat sie geschrieben.
+- **Andere Geräte** hören vom neuen Chat und von neuen Turns im alten wie von jeder Änderung der Liste.
+- **Nicht möglich** ist es mit Google-Daten im Chat, mit einem Programm ohne `carried`, in einem
+  Vergleichs-Chat und solange nichts beantwortet ist. Dann beginnt wie bei jedem anderen Grund ein neuer
+  Chat, die Auswahl sagt es vorher, und mit geht, was im Feld steht (`agent-chat.js startElsewhere`).
+- **Temporär** bleibt temporär; am alten Ort wird der Chat gelöscht, sobald er hier ist.
+- **Während eine Antwort läuft**, wartet die Nachricht auf deren Ende, und die Antwort geht mit.
+- **Rechner aus:** Zu consens geht mit, was der Browser hat (`connect-kept.js`), Dateien nur als
+  Namen. Zum Rechner geht nichts; die Nachricht kommt mit dem Grund zurück ins Feld, der Chat bleibt.
+- **Scheitert es** vorher, steht alles im alten Chat und die Worte im Feld. Dieselbe Anfrage
+  noch einmal (`request`) findet den Chat, den sie schon angelegt hat.
+
+**Zum Rechner:** `POST /chats/carried {request, title, temporary, from: {chat, entry, more?}, turns, chat?, after?}`
+→ 201 `{chat_id}` (`connect/carried.mjs`). `from` ist die Kennung des Chats auf der Seite und sein
+Listeneintrag; sie steht als `carried` am letzten übernommenen Turn. `chat` und `after` heißen: zurück
+in diesen Chat, dessen neuester Turn `after` ist. Dateien folgen mit `PUT /files/{chat}/{id}` und,
+wenn eine Antwort sie erstellt hat, der Kopfzeile `X-File-Turn` (am Programm `?turn=`); sie kommen nur an, solange danach nichts gefragt
+wurde. **Zu consens:** `POST /agent/chats/carried` mit denselben Feldern
+(`app/services/carried_chats.py`), dazu `bookmark_id`, `project_id` und `mcp_servers`; Dateien über den gewöhnlichen
+Upload mit `carried: {id, turn_id, answer}`. Es braucht dieselbe Einwilligung wie eine Nachricht.
+
+**Fähigkeit:** `hello` trägt `carried: 1`, `GET /agent/connect` reicht die Zahl weiter, solange der
+Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carried_chats.py`,
+`tests/js/chat-handoff.test.mjs`, `tests/e2e/test_chat_handoff_real.py`,
+`tests/e2e/test_chat_handoff_around_real.py`.
+
 ## Oberfläche
 
 - Modellauswahl, sobald ein Abo verbunden ist: ein Fenster, zwei Spalten. Links
@@ -3372,10 +3443,9 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
 - **Fast leer** heißt höchstens 10 % im Topf der nächsten Nachricht: Eine Meldung nennt
   Rest und Uhrzeit, einmal je Fenster, beim Tageskontingent von consens genauso
   (`static/js/low-limit.js`). Danach sagt es der Ring.
-- `model_id` = `plan:<provider>:<model>`. **Ein Chat bleibt, wo er begonnen hat:**
-  Abo-Chats auf dem Rechner, alle anderen bei consens. Wer in einem Chat zur
-  anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher. Was im Feld
-  steht, geht mit: Text, Dateien, Zitate und Anmerkungen (`agent-chat.js startElsewhere`).
+- `model_id` = `plan:<provider>:<model>`. **Abo-Chats liegen auf dem Rechner, alle anderen
+  bei consens.** Wer in einem Chat ein Modell der anderen Seite wählt, schreibt dort einfach
+  weiter: [„Ein Gespräch wechselt die Seite“](#ein-gespräch-wechselt-die-seite).
 - Im Browser heißt ein Abo-Chat `pc_<device_id>_<chat>`. Eine einzige Stelle in
   `connect.js` macht daraus die Adresse über `/connect/d/…`; kein anderer Code
   baut sie selbst.
@@ -3474,7 +3544,7 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
 - Links zur Anleitung (`/help/connect#<Code>`) stehen nur da, wenn der Server `help`
   schickt.
 - Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Um 14:00 weitermachen“, „Mit Claude weitermachen“
-  (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (neuer Chat,
+  (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (das Gespräch geht mit,
   die Frage steht im Eingabefeld, gesendet wird nichts von selbst).
 - Von selbst geprüft wird nur mit gewähltem [Prüfer](#prüfer) (`plan-checker.js`), sonst
   je Antwort auf Klick, siehe [Gegenprüfung](#gegenprüfung). Knopf, Verlauf und Gründe

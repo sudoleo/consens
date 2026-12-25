@@ -1713,6 +1713,7 @@ def test_search_and_the_side_chat_know_what_lives_on_the_computer(browser, phase
         expect(page.locator("#sideChatButton")).to_be_hidden()
         page.evaluate("""() => { const range = document.createRange(), words = document.querySelector('#agentAnswerBody p');
           range.selectNodeContents(words); getSelection().removeAllRanges(); getSelection().addRange(range);
+          words.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
           words.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }""")
         page.wait_for_timeout(400)
         expect(page.locator(".agent-branch-pill, .agent-side-pill, [data-selection-action='side']:visible")).to_have_count(0)

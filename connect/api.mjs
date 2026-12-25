@@ -7,6 +7,7 @@ import fs from "node:fs";
 
 import { LEVELS, OWN, Refusal, above, keyed, publicProject } from "./access.mjs";
 import { Branches } from "./branch.mjs";
+import { Carried, readCarried } from "./carried.mjs";
 import { ownWords } from "./checks.mjs";
 import { branchOf, folderIcon, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
@@ -66,6 +67,7 @@ export class Api {
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
     this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });
+    this.carried = new Carried(runs);
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
     this.takenBack = new Map();
@@ -80,6 +82,7 @@ export class Api {
       ["PATCH", `/bookmarks/${chat}/pin`, this.pin],
       ["PATCH", `/bookmarks/${chat}/archive`, this.archive],
       ["POST", "/chats", this.create],
+      ["POST", "/chats/carried", this.carry],
       ["DELETE", `/chats/${chat}`, this.remove],
       ["POST", `/chats/${chat}/seen`, this.seen],
       ["GET", "/tasks", this.tasks],
@@ -250,6 +253,26 @@ export class Api {
   create({ json: body }) {
     const chat = this.store.create({ title: typeof body.title === "string" ? body.title : "", temporary: body.temporary === true });
     return json(201, { status: "success", chat: chatMeta(chat) });
+  }
+
+  /**
+   * The conversation goes on here (carried.mjs). It begins no work. Signed, the
+   * chat may do what a new one may; without, it stays with its own folder.
+   */
+  carry(request) {
+    const given = readCarried(request.json);
+    if (!given) return refuse(422, "invalid_request");
+    const known = given.chat ? this.store.get(given.chat) : null;
+    if (given.chat && !known) return missing();
+    if (known?.parent) return belongs();
+    const { signed } = this.access.enter(request, { always: Boolean(known) && keyed(known) });
+    try {
+      const chat = known ? this.carried.goOn(known.id, given, signed) : this.carried.begin(given, signed);
+      return json(201, { status: "success", chat_id: chat.id, temporary: chat.temporary === true, bookmark_meta: chat.temporary ? null : bookmarkMeta(chat) });
+    } catch (error) {
+      if (error.code === "chat_moved_on") return refuse(409, "chat_moved_on", "This chat has gone on meanwhile.", { recoverable: false });
+      throw error;
+    }
   }
 
   tasks() {
@@ -616,6 +639,8 @@ export class Api {
   unreviewable(turn) {
     if (turn.status !== "completed" || !turn.assistant_response.trim()) return refuse(409, "answer_unavailable", "Only a finished answer can be checked.");
     if (undecided(turn)) return refuse(409, "answer_unavailable", "Choose one of the answers first.");
+    // Carried here from consens' own models (carried.mjs): none of the plans wrote it.
+    if (turn.provider === "consens") return refuse(409, "answer_unavailable", "This answer cannot be checked here.");
     return turn.assistant_response.length > REVIEWED_CHARS ? refuse(413, "too_large") : null;
   }
 
@@ -1043,10 +1068,14 @@ export class Api {
     if (!body.length) return refuse(422, "invalid_request", "This file is empty.");
     const known = this.store.file(id, fileId);
     if (known) return json(200, { file: known });
+    // It came out of an answer that was carried here.
+    const turn = query.get("turn") || "";
+    if (turn && !this.carried.takes(id, turn)) return refuse(409, "chat_moved_on");
     const file = {
-      id: fileId, name, title: "", mime: typeOf(name), size: body.length, status: "ready", created_at: new Date().toISOString(), kind: "upload",
+      id: fileId, name, title: "", mime: typeOf(name), size: body.length, status: "ready", created_at: new Date().toISOString(), kind: "upload", ...(turn ? { turn_id: turn } : {}),
     };
     this.store.saveFile(id, file, body);
+    if (turn) this.carried.brought(id, turn, file);
     return json(200, { file });
   }
 

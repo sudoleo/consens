@@ -30,6 +30,7 @@
 //   draw(waiting)         the row (agent-chat.js renderQueue)
 //   drop(chatId)          its chat was deleted here
 //   gone(chatId)          its chat is no longer on the computer
+//   moved(chatId, entry)  the conversation goes on in the chat `entry`
 // =====================================================================
 (function () {
   "use strict";
@@ -141,7 +142,7 @@
     const { quote, text } = App.quote?.draft?.(item.text) || { quote: "", text: item.text };
     // A message of files alone went out under their names (attachments.js).
     const named = item.files.length && item.text === item.files.map(file => file.name).join(", ");
-    App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.body?.bookmark_id || id, released: lost || id === NEW } },
+    App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.moved ? id : item.body?.bookmark_id || id, released: lost || id === NEW } },
       { text: named ? "" : text, quote, files: item.files.map(file => ({ ...file })), ...(item.servers ? { mcp: { ids: item.servers, temporary: false } } : {}) });
   }
 
@@ -215,10 +216,17 @@
     const item = await change(id, hold({}));
     if (!item) { await load(); return ""; }
     const release = more => change(id, old => (old.id === row.id && old.by === tab ? { ...old, ...more, lease: 0 } : undefined));
+    // The conversation went on in another chat meanwhile (moved below).
+    const follow = async () => {
+      const last = await change(id, old => (old.id === row.id && old.by === tab ? null : undefined));
+      if (last) giveBack(last.moved, last);
+      return "";
+    };
     // A page that was frozen after this step holds nothing any more.
     const mine = async more => { const until = Date.now() + LEASE_MS; return Boolean(uid && uid === who() && await store.change(id, there(hold(more)))) && Date.now() < until; };
     const leave = async () => { await release({}); return ""; };
     try {
+      if (item.moved && !item.tried) return await follow();
       const user = window.auth?.currentUser;
       if (!user || user.uid !== uid) return await leave();
       const headers = { Authorization: `Bearer ${await user.getIdToken()}` };
@@ -232,7 +240,9 @@
         if (deleted(plan, status, code)) return vanished(id, plan);
         if (status !== 404 && code !== "answer_unavailable") { await release({}); return "again"; }
         // It never got there, so it is an ordinary waiting one again.
-        if (!(await mine({ tried: false }))) return await leave();
+        const now = await change(id, hold({ tried: false }));
+        if (!now) return await leave();
+        if (now.moved) return await follow();
         if (late(item)) return await leave();
       }
       const fresh = !chat;
@@ -330,6 +340,14 @@
     App.showPopup?.(item.body ? "This chat no longer exists. Your waiting message is in a new chat."
       : disconnected ? "This computer is no longer connected. Your waiting message is in a new chat."
       : "This chat is no longer on your computer. Your waiting message is in a new chat.");
+  }
+  // The conversation went on in another chat (chat-handoff.js): sent now, it
+  // would be answered beside it. It stands in that chat's field.
+  // What may have arrived is asked for first, and starts nothing either (deliver).
+  async function moved(id, entry) {
+    const open = old => old.tried || leased(old);
+    const item = rows.has(id) && await change(id, old => (open(old) ? { ...old, moved: entry } : null));
+    if (item && !open(item)) giveBack(entry, { ...item, moved: entry });
   }
   // The computer says so: the chat leaves the page, and with it comes gone().
   const vanished = async (id, plan) => {
@@ -429,5 +447,5 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") load().then(run); });
 
-  App.connectOutbox = Object.freeze({ takes, put, waiting, draw, offline, gone: id => lost(id), drop: id => { if (connect.chat(id)) change(id, () => null); } });
+  App.connectOutbox = Object.freeze({ takes, put, waiting, draw, offline, moved, gone: id => lost(id), drop: id => { if (connect.chat(id)) change(id, () => null); } });
 })();

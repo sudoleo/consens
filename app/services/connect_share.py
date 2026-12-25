@@ -16,8 +16,6 @@ from datetime import datetime, timedelta, timezone
 
 from app.services import share_snapshots as snapshots
 
-# Whose sign stands beside the model.
-PLANS = {"claude": "Anthropic", "chatgpt": "OpenAI"}
 MAX_ANSWER_CHARS = snapshots.MAX_CONSENSUS_CHARS
 MAX_QUESTION_CHARS = snapshots.MAX_QUESTION_CHARS
 MAX_SOURCES = snapshots.MAX_SOURCES
@@ -44,7 +42,7 @@ def build(uid: str, *, question: str, answer: str, sources: list[dict], plan: st
     """The pending result, or None without a question or an answer."""
     public = [{"id": source.get("id", ""), "title": _text(source.get("title", "")), "url": url}
               for source in sources[:MAX_SOURCES] if (url := snapshots.public_link(source.get("url")))]
-    payload = snapshots.build_pending_result(uid, _text(question), _text(answer), None, "", public, [], {}, PLANS.get(plan, ""))
+    payload = snapshots.build_pending_result(uid, _text(question), _text(answer), None, "", public, [], {}, snapshots.PLANS.get(plan, ""))
     if payload is None:
         return None
     payload.update(answer_mode=snapshots.AGENT_ANSWER_MODE, answer_origin=snapshots.ORIGIN_PLAN, answered_at=_answered_at(answered_at))

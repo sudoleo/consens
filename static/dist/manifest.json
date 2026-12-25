@@ -1,5 +1,5 @@
 {
-  "sources": "143deeaf81b1",
+  "sources": "956de898b0b7",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -134,6 +134,7 @@
     "static/js/chat-archive.js",
     "static/js/chat-branch.js",
     "static/js/chat-download.js",
+    "static/js/chat-handoff.js",
     "static/js/chat-list.js",
     "static/js/chat-pages.js",
     "static/js/chat-projects.js",
@@ -732,13 +733,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.d812a98232ae.js",
+      "src": "/static/dist/head.af2c19a71518.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.f454b2a47557.js",
+      "src": "/static/dist/auth.11d0a8eac069.js",
       "module": false,
       "defer": true
     },
@@ -756,7 +757,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.90948c8c7505.js",
+      "src": "/static/dist/app.12bd2bd1b1d1.js",
       "module": false,
       "defer": true
     }
@@ -778,7 +779,7 @@
     },
     {
       "name": "mention",
-      "src": "/static/dist/later-mention.fba9d35d1628.js",
+      "src": "/static/dist/later-mention.4d224827646e.js",
       "style": "/static/dist/later-mention.c1f359cfcf26.css"
     },
     {
@@ -850,7 +851,7 @@
     },
     {
       "name": "plan-later",
-      "src": "/static/dist/later-plan-later.f1202b6fc158.js"
+      "src": "/static/dist/later-plan-later.4171585428d4.js"
     },
     {
       "name": "low-limit",
@@ -901,10 +902,14 @@
     {
       "name": "side-chat",
       "src": "/static/dist/later-side-chat.229ab4b8c44d.js"
+    },
+    {
+      "name": "handoff",
+      "src": "/static/dist/later-handoff.c8cedb298f0f.js"
     }
   ],
   "styles": {
-    "app": "/static/dist/app.4c370286306b.css",
+    "app": "/static/dist/app.072c7635b40e.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"
@@ -912,7 +917,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "9dae1aa687ca",
+      "hash": "62da88e92a72",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1029,10 +1034,10 @@
     }
   },
   "previous_assets": [
-    "app.713fd44d1f02.css",
-    "app.6f2314dc1fa1.css",
-    "app.9dd22df6591b.js",
-    "app.21e08c4a08b3.js",
+    "app.4145e2cf3a77.css",
+    "app.508b52b3570c.css",
+    "app.2b1798324bdd.js",
+    "app.bd91aa8c18ac.js",
     "auth.234eea5ed62d.js",
     "auth.cf048080de90.js",
     "demo.e49145651503.js",
@@ -1046,10 +1051,8 @@
     "landing.a0f17d149f59.css",
     "landing.d848933c76c3.css",
     "later-chat-export.a22635657c03.js",
-    "later-connect-git.7b258c1b5842.css",
     "later-connect-git.430a0bd5ccfa.css",
-    "later-connect-git.98d1f3e22535.js",
-    "later-connect-git.9029e0987679.js",
+    "later-connect-git.39c7faaa8ec8.js",
     "later-connect-place.1afcaf7c26c1.css",
     "later-connect-place.32904d52c022.js",
     "later-connect-setup.c455498db65e.css",

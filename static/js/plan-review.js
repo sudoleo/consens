@@ -107,6 +107,8 @@
     if (!own || !id || App.connect.isAside(turn.plan_chat) || App.connectSeveral?.undecided(turn)) return null;
     const key = `${turn.plan_chat} ${id}`;
     const writer = App.connect.planOf(turn.agent_settings?.model_id), answer = text(turn.consensus);
+    // An answer of consens' own models that came along (chat-handoff.js): no plan stands behind it.
+    if (!writer) return null;
     let check = checks.get(key);
     // Another of several answers, after the choice of the first was refused.
     const other = check && turn.agent_settings?.picked && check.picked !== turn.agent_settings.picked;

@@ -1,0 +1,142 @@
+/**
+ * A conversation that goes on here and began somewhere else: at consens, or on
+ * another of the person's computers. The page hands over what was said
+ * (docs/connect.md "Ein Gespräch wechselt die Seite"), and it stands in front
+ * of the first message, as in a branch (branch.mjs).
+ *
+ * It is what was said and nothing else: no steps, no reviews, nothing that is
+ * allowed. No provider has seen it, so the first question brings it along
+ * (runs.mjs `missed`), as the past of the chat and not as words of this app.
+ *
+ * The turns keep the ids they had. So when the person goes back to a chat the
+ * conversation was carried from, only what is new there is added to it.
+ */
+import { validModel } from "./policy.mjs";
+import { plainText } from "./proof.mjs";
+import { ID, deriveTitle } from "./store.mjs";
+import { gistOf } from "./tasks.mjs";
+
+/** More than that no model is told at once (instructions.mjs HISTORY_CHARS). */
+export const MOST_TURNS = 100;
+const TEXT_CHARS = 200_000;
+const LISTED_QUESTION = 500;
+const FILES = 10;
+const SOURCES = 50;
+const PLACE = /^[A-Za-z0-9_]{1,100}$/;
+const REQUEST = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const no = (code) => { throw Object.assign(new Error(code), { code }); };
+
+const record = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const words = (value) => (typeof value === "string" ? value.slice(0, TEXT_CHARS).toWellFormed() : "");
+const short = (value, most) => plainText(typeof value === "string" ? value : "", most);
+const moment = (value, otherwise) => (typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : otherwise);
+
+function readSource(raw) {
+  try {
+    const url = new URL(raw?.url);
+    return ["http:", "https:"].includes(url.protocol) && url.href.length <= 2000 ? { url: url.href, title: short(raw.title, 300) } : null;
+  } catch {
+    return null;
+  }
+}
+
+const readFile = (raw) => (record(raw) && ID.test(raw.id) ? { id: raw.id, name: short(raw.name, 200) || "file", mime: short(raw.mime, 100), size: Number.isSafeInteger(raw.size) && raw.size > 0 ? raw.size : 0 } : null);
+
+/** One message with its answer as this program keeps its own, or null. */
+function readTurn(raw, now) {
+  if (!record(raw) || !ID.test(raw.id) || !["completed", "failed"].includes(raw.status)) return null;
+  const question = words(raw.question);
+  if (!question.trim()) return null;
+  const model = validModel(raw.model_id) ? raw.model_id : "";
+  const attachments = (Array.isArray(raw.attachments) ? raw.attachments : []).slice(0, FILES).map(readFile).filter(Boolean);
+  const sources = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, SOURCES).map(readSource).filter(Boolean);
+  const at = moment(raw.created_at, now);
+  return {
+    schema_version: 1, id: raw.id, provider: /^plan:(claude|chatgpt):/.exec(model)?.[1] || "consens", status: raw.status, brings: true, question, mode: "Agent", execution_mode: "agent",
+    deep_search: false, selected_models: [model], consensus_model: model, created_at: at, updated_at: at, ...(raw.status === "completed" ? { completed_at: moment(raw.completed_at, at) } : { failed_at: at }),
+    client_request_id: raw.id, assistant_response: words(raw.answer), agent_activity: [], agent_reasoning_truncated: false,
+    agent_settings: { model_id: model, label: short(raw.label, 80), reasoning_effort: "default", file_ids: attachments.map(({ id }) => id), selection: { model_id: model, reasoning_effort: "default" } },
+    ...(attachments.length ? { attachments } : {}), ...(sources.length ? { sources } : {}),
+  };
+}
+
+/** What a request to carry says, or null. `after`: the last turn the person's page knows of the chat it goes back to. */
+export function readCarried(body) {
+  const { request, from, chat, after, turns } = body;
+  if (!REQUEST.test(request || "") || !record(from) || !PLACE.test(from.chat || "") || !PLACE.test(from.entry || "")) return null;
+  if ((chat === undefined) !== (after === undefined) || (chat !== undefined && !(ID.test(chat) && ID.test(after)))) return null;
+  if (!Array.isArray(turns) || !turns.length || turns.length > MOST_TURNS) return null;
+  const now = new Date().toISOString();
+  const read = turns.map((turn) => readTurn(turn, now));
+  if (read.includes(null) || new Set(read.map(({ id }) => id)).size !== read.length) return null;
+  // Where the conversation went on: the page says so there, with the way back.
+  // `more`: not all of it fitted, the beginning stands only there.
+  Object.assign(read.at(-1), { carried: { chat: from.chat, entry: from.entry, ...(from.more === true ? { more: true } : {}) } });
+  return { request, chat, after, turns: read, title: deriveTitle(typeof body.title === "string" ? body.title : ""), temporary: body.temporary === true };
+}
+
+export class Carried {
+  constructor(runs) {
+    Object.assign(this, { runs });
+  }
+
+  /** The same request once more, because its answer was lost on the way. */
+  made(request) {
+    return [...this.runs.store.chats.values()].find((chat) => chat.carried_by === request) || null;
+  }
+
+  /** `signed`: the person's own browser vouches for it, as for a message (access.mjs `enter`). */
+  begin({ request, title, temporary, turns }, signed) {
+    const { store } = this.runs;
+    const known = this.made(request);
+    if (known) return known;
+    const chat = store.create({ title, temporary });
+    try {
+      // `fresh`: nothing was asked here yet, so the first message still chooses the folder.
+      return this.add(chat, turns, { carried_by: request, fresh: true, signed });
+    } catch (error) {
+      store.delete(chat.id);
+      throw error;
+    }
+  }
+
+  /** Back in a chat it was carried from. Only where nothing has happened there since. */
+  goOn(id, { after, turns }, signed) {
+    const { store, running } = this.runs;
+    const chat = store.get(id);
+    if (chat.turns.at(-1) === turns.at(-1).id) return chat;
+    if (running.has(id) || chat.turns.at(-1) !== after || chat.temporary || chat.side_of || turns.some((turn) => chat.turns.includes(turn.id))) no("chat_moved_on");
+    // It was to go on by itself with a question that has been answered since.
+    this.runs.later?.drop(id);
+    return this.add(chat, turns, { signed: signed && chat.signed === true });
+  }
+
+  add(chat, turns, more) {
+    const { store } = this.runs;
+    turns.forEach((turn, index) => store.saveTurn({ ...turn, chat_id: chat.id, position: chat.turn_count + index + 1 }));
+    const last = turns.at(-1);
+    store.save({
+      ...chat, ...more, archived_at: null, updated_at: new Date().toISOString(), turn_count: chat.turn_count + turns.length, turns: [...chat.turns, ...turns.map(({ id }) => id)],
+      query: last.question.slice(0, LISTED_QUESTION).toWellFormed(), model_label: last.agent_settings.label, attachment_count: last.attachments?.length || 0,
+      gist: last.status === "completed" ? gistOf(last.assistant_response) : "",
+    });
+    // Not from a message: the other pages have no other word of it.
+    this.runs.tasks.listed(chat.id);
+    return store.get(chat.id);
+  }
+
+  /** A file that came out of a carried answer, beside those the person attached. The model finds it as one of the chat's files (runs.mjs `lay`). */
+  brought(chat, turnId, { id, name, mime, size }) {
+    const { store } = this.runs;
+    const turn = store.findTurn(chat, turnId);
+    const known = turn.brought || [];
+    if (!known.some((file) => file.id === id)) store.saveTurn({ ...turn, brought: [...known, { id, name, mime, size }] });
+  }
+
+  /** Whether a file may still come for this answer: until something was asked after it. */
+  takes(chat, turnId) {
+    const { store } = this.runs;
+    const turn = store.findTurn(chat, turnId);
+    return Boolean(turn?.brings) && (turn.brought || []).length < FILES && store.turnsAfter(chat, turn.position).every(({ brings }) => brings);
+  }
+}

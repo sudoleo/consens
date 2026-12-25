@@ -1225,7 +1225,7 @@
 
   // The models of a plan, under the computer they run on.
   function drawPlanModels(select, state, side, head = null) {
-    // Said before one of them is picked: the open chat stays where it began.
+    // Said before one of them is picked, where the conversation cannot go along (agent-chat.js goes).
     const elsewhere = side.parts.length && select.dataset.elsewhere === 'plans' && el('p', 'model-picker-plan-note', 'Starts a new chat');
     if (head && elsewhere) head.append(elsewhere);
     const several = window.App.connectSeveral?.on() ? window.App.connectSeveral : null;

@@ -84,10 +84,12 @@ def on(computer):
 
 
 def test_what_stands_in_the_field_goes_along_to_the_other_side(page):
+    """The conversation goes too (test_chat_handoff_real.py), here where the chat must stay: a new one begins with the field."""
     pick(page, False)
     ask(page, "How long do eggs take?")
     settled(page)
     first = shown_id(page)
+    page.evaluate("() => { App.connect = Object.freeze({ ...App.connect, carries: () => false }); }")
     for own, text, name in ((True, "Write a timer for it", "plan.txt"), (False, "And in general?", "notes.txt")):
         page.locator("#questionInput").fill(text)
         attach(page, name)

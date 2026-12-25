@@ -113,6 +113,12 @@ def git_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
+def carried_of(value: object) -> int:
+    """Which form of "a conversation from somewhere else goes on here" the
+    program knows (connect/carried.mjs), 0 for none."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
 def outdated(version: object) -> bool:
     match = _VERSION.fullmatch(version) if isinstance(version, str) else None
     minimum = _VERSION.fullmatch(MINIMUM_VERSION)

@@ -1220,7 +1220,8 @@
       const card = documentCard(chatId, group, { upTo: mine[0].number, scope });
       if (card) own.push(card);
     }
-    const shared = files.filter(file => ['vm_file', 'web_image'].includes(file.kind) && file.turn_id === turnId);
+    // An upload with a turn came along with an answer from another chat (chat-handoff.js).
+    const shared = files.filter(file => ['vm_file', 'web_image', 'upload'].includes(file.kind) && file.turn_id === turnId);
     const shown = [...(body ? [] : made), ...shared.filter(file => isPicture(file) && ['ready', 'partial'].includes(file.status))];
     // In and under the answer text when there is one, else with the other files.
     if (body) fillPictures(body, chatId, shown, scope, live && answerWriting());
