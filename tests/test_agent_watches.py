@@ -44,7 +44,8 @@ def start(store, chat_id, turn_id, *, tier="free", **kwargs):
 
 
 def record(store, watch_id):
-    return store.db.collection(agent_watches.COLLECTION).document(watch_id).get().to_dict()
+    """The Watch as the app reads it (watch_data), None when it is gone."""
+    return agent_watches.watch_data(store.db.collection(agent_watches.COLLECTION).document(watch_id).get()) or None
 
 
 def outbox_items(store):
@@ -111,6 +112,20 @@ def test_daily_runs_at_its_local_time_and_the_short_ones_by_the_hour():
     with pytest.raises(agent_watches.AgentWatchError) as error:
         agent_watches.validate_schedule("daily", "8 am", "", "Europe/Berlin")
     assert error.value.code == "invalid_run_time"
+
+
+@pytest.mark.parametrize("day", [datetime(2026, 10, 24, 22, 5), datetime(2026, 10, 25, 22, 5), datetime(2026, 10, 26, 22, 5),
+                                 datetime(2027, 3, 27, 22, 5), datetime(2027, 3, 28, 21, 5)])
+@pytest.mark.parametrize("interval", ["daily", "weekly"])
+def test_the_first_run_comes_the_same_evening_also_when_the_clocks_change(day, interval):
+    """October 25 has 25 hours in Berlin, March 28 has 23."""
+    zone, now = ZoneInfo("Europe/Berlin"), day.replace(tzinfo=timezone.utc)
+    here = now.astimezone(zone)
+    schedule = agent_watches.validate_schedule(interval, "23:30", "", "Europe/Berlin")
+    first = agent_watches.next_run(schedule, now=now).astimezone(zone)
+    # Before 23:30 that evening, after it the next one.
+    due = here.date() if (here.hour, here.minute) < (23, 30) else here.date() + timedelta(days=1)
+    assert (first.date(), first.hour, first.minute) == (due, 23, 30)
 
 
 def test_monday_to_friday_leaves_the_weekend_out():

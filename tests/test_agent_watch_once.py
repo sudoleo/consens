@@ -96,6 +96,27 @@ def test_every_plan_may_plan_one_beside_the_chats_watch_with_a_limit_of_its_own(
     assert watch["id"] not in slots(store)["once"] and recurring["id"] in slots(store)["active"]
 
 
+def test_an_open_page_from_before_makes_no_rhythm_of_it(store):
+    """It takes the proposal for a daily one and sends no day."""
+    chat_id, turn_id = proposed_chat(store, proposal=ONCE)
+    with pytest.raises(agent_watches.AgentWatchError) as error:
+        start(store, chat_id, turn_id, interval="daily", run_time="09:00", weekday="", day=0)
+    assert (error.value.code, error.value.status) == ("page_outdated", 409) and "Reload" in str(error.value)
+    assert slots(store) == {} and agent_watches.list_for(UID, db=store.db) == []
+    # A page that knows such tasks says that the user chose the rhythm.
+    watch = start(store, chat_id, turn_id, interval="daily", run_time="09:00", weekday="", day=0, date="")
+    assert (watch["interval"], watch["run_date"], watch["next_run_at"]) == ("daily", "", AT.isoformat())
+
+
+def test_a_changed_plan_from_an_older_page_leaves_it_what_it_is(store):
+    watch, _chat = planned(store)
+    with pytest.raises(agent_watches.AgentWatchError):
+        agent_watches.update(UID, watch["id"], tier="pro", interval="daily", run_time="09:00", weekday="", day=0,
+                             timezone_name="Europe/Berlin", db=store.db, now=NOW)
+    data = record(store, watch["id"])
+    assert (data["interval"], data["next_run_at"]) == ("once", AT)
+
+
 def test_from_the_page_its_chat_waits_for_its_time_and_goes_when_it_is_ended_before(store, monkeypatch):
     from app.services import watch_scheduler
     monkeypatch.setattr(watch_scheduler, "wake_watch_scheduler", lambda: None)
@@ -212,7 +233,7 @@ def test_ended_by_the_user_while_it_ran_it_sends_nothing(store, told):
 
 # --- a run that never was -----------------------------------------------------------------
 
-def test_more_than_two_hours_late_it_is_missed_not_made_up(store):
+def test_more_than_two_hours_late_it_is_missed_not_made_up(store, told):
     watch, _chat = planned(store)
     run, reason = agent_watches.claim(watch["id"], now=AT + timedelta(hours=2, minutes=1), db=store.db)
     assert run is None and reason == "missed"
@@ -220,6 +241,16 @@ def test_more_than_two_hours_late_it_is_missed_not_made_up(store):
     assert (data["status"], data["ended"], data["unread"], data["last_run"]["outcome"]) == ("done", "missed", True, "missed")
     assert slots(store)["once"] == {}
     assert {item["payload"]["reason"] for item in outbox_items(store)} == {"missed"}
+    assert told == [(UID, BOOKMARK, push.FAILED)]
+
+
+def test_without_mail_and_telegram_the_devices_still_hear_of_a_missed_one(store, told):
+    """One from the page: its own chat is empty and nowhere to be opened."""
+    watch = agent_watches.create(UID, tier="free", task=ONCE["task"], interval="once", date=ONCE["run_date"],
+                                 run_time=ONCE["run_time"], timezone_name="Europe/Berlin", db=store.db, now=NOW)
+    agent_watches.set_channels(UID, watch["id"], email=False, telegram=False, db=store.db, now=NOW)
+    assert agent_watches.claim(watch["id"], now=AT + timedelta(hours=3), db=store.db)[1] == "missed"
+    assert told == [(UID, "", "missed")] and outbox_items(store) == [] and "missed" in push.TASK_KINDS
 
 
 def test_within_two_hours_it_still_runs(store):
@@ -228,7 +259,7 @@ def test_within_two_hours_it_still_runs(store):
     assert reason == "" and run["interval"] == "once" and record(store, watch["id"])["next_run_at"] is None
 
 
-def test_a_busy_chat_puts_it_off_until_its_two_hours_are_over(store):
+def test_a_busy_chat_puts_it_off_until_its_two_hours_are_over(store, told):
     watch, _chat = planned(store)
     now, tries = AT, 0
     while record(store, watch["id"])["status"] == "active":
@@ -240,14 +271,19 @@ def test_a_busy_chat_puts_it_off_until_its_two_hours_are_over(store):
     data = record(store, watch["id"])
     assert (data["ended"], data["runs"], tries) == ("missed", 0, 13)
     assert {item["payload"]["reason"] for item in outbox_items(store)} == {"missed"}
+    assert told == [(UID, BOOKMARK, push.FAILED)]
 
 
-@pytest.mark.parametrize("status,ended", [(500, "not_started"), (422, "cannot_run")])
-def test_a_start_that_is_refused_ends_it_and_tells(store, status, ended):
+@pytest.mark.parametrize("status,ended", [(500, "not_started"), (422, "cannot_run"), (404, "chat_gone")])
+def test_a_start_that_is_refused_ends_it_and_tells(store, told, status, ended):
     watch, _chat = planned(store)
     run, _reason = agent_watches.claim(watch["id"], now=AT, db=store.db)
     agent_watches._refused(watch["id"], run, status, db=store.db, now=AT)
-    assert record(store, watch["id"])["ended"] == ended and len(outbox_items(store)) == 2
+    items = outbox_items(store)
+    assert record(store, watch["id"])["ended"] == ended and len(items) == 2
+    # A chat that is gone is no place to send anybody.
+    chat, kind = (BOOKMARK, push.FAILED) if status != 404 else ("", "missed")
+    assert told == [(UID, chat, kind)] and {item["payload"]["bookmark_id"] for item in items} == {chat}
 
 
 def test_a_process_that_died_before_its_turn_comes_again_soon(store):

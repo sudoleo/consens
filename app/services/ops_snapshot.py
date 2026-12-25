@@ -260,7 +260,7 @@ def _aggregate_count(query) -> int:
 
 def _active_watches(db):
     return db.collection(agent_watches.COLLECTION).where(
-        filter=FieldFilter("status", "==", agent_watches.STATUS_ACTIVE))
+        filter=FieldFilter("status", "in", [agent_watches.STATUS_ACTIVE, agent_watches.STATUS_PLANNED]))
 
 
 def read_attention(db, now: datetime, *, seo_status: dict | None = None) -> dict:
@@ -269,7 +269,7 @@ def read_attention(db, now: datetime, *, seo_status: dict | None = None) -> dict
     the SEO pulse's, when the caller read it already."""
     failing = overdue = 0
     for snapshot in _active_watches(db).limit(agent_watches.ADMIN_LIST_LIMIT).stream():
-        data = snapshot.to_dict() or {}
+        data = agent_watches.watch_data(snapshot)
         failing += agent_watches.failing(data)
         overdue += agent_watches.overdue(data, now=now)
     flagged = db.collection(SHARES_COLLECTION).where(filter=FieldFilter("needs_review", "==", True))

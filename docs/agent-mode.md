@@ -5553,11 +5553,24 @@ danach vorbei:
   zwei Stunden zu spät, sagt die Nachricht das und trägt den Auftrag in den
   Worten des Nutzers, ohne einen weiteren Modell-Aufruf. So kommt eine reine
   Erinnerung in jedem Fall an. Sie geht per Mail und Telegram und, anders als
-  bei einer Watch, auch an die Geräte des Kontos (`push.tell`, nur Art und Chat).
+  bei einer Watch, auch an die Geräte des Kontos (`push.tell`, nur Art und Chat),
+  auch wenn sie nie gestartet ist (`_tell_unrun`): in ihren Chat, wenn es einen
+  mit Eintrag in der Seitenleiste gibt, sonst zur Seite der Watches.
 - **Eigene Plätze**: Free 5, Plus 20, Pro 50 noch ausstehende
   (`agent_watch_*_once_limit`), in jeder Stufe. Im Dokument der Plätze stehen
   sie als `once` neben `active`. Ein Chat kann neben seiner Watch beliebig viele
   davon haben; die Pille unter der Antwort meint weiter nur die Watch.
+- **Ein Server, der sie nicht kennt, sieht sie nicht**: Während eines Deploys und
+  nach einem Rollback arbeiten zwei Fassungen am selben Bestand. Die ältere nähme
+  `once` für einen Rhythmus, den die Stufe nicht hat, und machte daraus einen
+  täglichen Auftrag. Gespeichert heißen Status, Termin und laufender Lauf deshalb
+  anders (`STATUS_PLANNED`, `ONCE_FIELDS`), weder ihre Abfragen noch ihre Knöpfe
+  greifen; der Code hier arbeitet über `watch_data` und `_stored` mit denselben
+  Namen wie bei jeder Watch. Auch das Dokument der Plätze schreibt die ältere
+  Fassung ohne `once` neu, darum zählt das Anlegen die Aufgaben selbst mit
+  (`_once_ahead`). `tests/test_agent_watch_versions.py` lässt den älteren Code
+  gegen diese Datensätze laufen. Ein neues Feld, das einen Lauf auslöst oder
+  verhindert, gehört dort hinein.
 - **Sie räumen sich weg**: Der Datensatz geht sieben Tage nach dem Ende
   (`purge_once`, täglich), einer, den niemand geöffnet hat, nach dreißig. Der
   Chat bleibt, außer die Aufgabe hatte einen eigenen und lief nie.
@@ -5565,6 +5578,9 @@ danach vorbei:
   (`RUN_ONCE_PROMPT`). Ändern lässt sich die Zeit, nicht der Rhythmus.
 - `GET /agent/watches` nennt ihre Plätze unter `once`, getrennt von `intervals`:
   Eine ältere offene Seite bietet sie nicht an, statt sie falsch zu zeichnen.
+  Einen einmaligen Vorschlag im Chat zeigt sie als täglichen; ihr Start wird mit
+  `page_outdated` abgelehnt und bittet ums Neuladen. Macht der Nutzer auf der
+  heutigen Seite selbst einen Rhythmus daraus, schickt sie `run_date: ""` mit.
 
 ### Ein voller Chat
 
@@ -5588,6 +5604,13 @@ einen neuen Chat mit und läuft dort, zu seiner Zeit (`agent_watches.go_on`):
   keinen neuen Chat. Lehnt der neue Chat den Lauf ab, bleibt die Watch dort.
   Scheitert schon der Umzug, zählt der Lauf als nicht gestartet, und der nächste
   versucht es wieder; nachgeholt wird keiner.
+- Endet diese Transaktion mit einem Fehler, sagt das nichts darüber, ob sie
+  gespeichert ist. Der Server liest dann nach, wo die Watch steht (`_landed`,
+  auch nach dem Anlegen): Steht sie im neuen Chat, läuft sie dort weiter. Nur
+  eine nachweislich ungenutzte Kopie wird gelöscht; ist die Datenbank nicht
+  lesbar, bleibt sie bis zu einem der nächsten Takte (`settle_chats`, nur im
+  Speicher dieses Prozesses). Das Löschen eines Chats liest in seiner eigenen
+  Transaktion noch einmal, welche Watch darin wohnt (`delete_for_chat`).
 - `earlier_chats` trägt die beiden Links (`agent-watch.js` `syncWays`): am Ende
   des vollen Chats zum neuen, am Anfang des neuen zurück. Sie gelten, solange es
   den anderen Chat und den Datensatz gibt.
@@ -5629,7 +5652,8 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
   jede Nachricht; der nächste versucht es wieder.
 - **Ein beschäftigter Chat** (409), volle Kapazität (503), eine
   Provider-Pause (429) oder ein kurzer Ausfall der eigenen Datenbank beim Start
-  (500 mit einem vorübergehenden Firestore-Fehler, `_storage_passing`): der Lauf kommt in 10 Minuten noch einmal, solange er
+  (500 mit einem vorübergehenden Firestore-Fehler, `_storage_passing`; auch wenn
+  Modellwahl, Prüfer-Einstellung oder Stufe gerade nicht lesbar sind, `_hidden`): der Lauf kommt in 10 Minuten noch einmal, solange er
   nicht 2 Stunden zu spät wäre. Ein gelöschter Chat beendet die Watch.
 - Je Konto läuft höchstens ein geplanter Lauf zur Zeit, je Prozess drei.
 - **Weniger Kontext:** Der Lauf liest nur die neuesten
@@ -5693,7 +5717,13 @@ steht der Fund nur am Turn. Jeder Takt sucht deshalb Läufe, die seit
 `LOST_RUN_AFTER` als laufend vermerkt sind und nicht in diesem Prozess laufen
 (`settle_lost_runs`): Ist der Turn seit derselben Frist zu Ende, holt
 `turn_ended(late=True)` den Vermerk samt Nachrichten nach, nur solange die
-Watch noch auf genau diesen Lauf wartet. Gab es noch keinen Turn, kommt der
+Watch noch auf genau diesen Lauf wartet, und auch der kostenlose nächste Versuch
+(`_again`) gilt dort unter denselben Bedingungen. Auf demselben Weg geht es
+weiter, wenn die Datenbank am Ende eines Laufs länger als ein paar Sekunden weg
+ist: Aus einem Lesefehler wird kein gescheiterter Lauf, `running` bleibt stehen
+und `turn_ended` gibt `""` zurück. Ein Fehler beim Schreiben sagt nicht, dass
+nichts geschrieben ist; der zweite Versuch erkennt den schon vermerkten Lauf und
+meldet nichts doppelt. Gab es noch keinen Turn, kommt der
 Lauf wie bei einem belegten Chat bald noch einmal (`_retry_soon`). Ein Prozess,
 der herunterfährt, nimmt keine fälligen Läufe mehr an.
 

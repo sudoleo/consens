@@ -40,8 +40,8 @@ KINDS = frozenset({DONE, WAITING, FAILED})
 # Nothing left to say of the chat: what stands there goes. Only for devices that
 # said they know it (push-worker.js); others would show it as news.
 OVER = "over"
-# What a task on the user's computer has to tell without a chat to open
-# (planned_news.py): it turned itself off, or its one time passed.
+# What a planned task has to tell without a chat to open: it turned itself off
+# (planned_news.py), or its one time passed (also agent_watches._tell_unrun).
 TASK_KINDS = frozenset({"off", "missed"})
 CHAT_RE = re.compile(r"^[\w-]{1,200}$", re.ASCII)
 # Whoever sent it is still there: an answer within this time is no news.

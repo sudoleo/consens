@@ -349,6 +349,8 @@ def world(monkeypatch):
         ("ops_metrics", "spend-2026-12-21"): {"hours": {"10": 1200}},
         ("agent_watches", "w1"): watch,
         ("agent_watches", "w2"): {**watch, "status": "paused"},
+        ("agent_watches", "w3"): {"uid": "secret-uid", "interval": "once", "status": agent_watches.STATUS_PLANNED,
+                                  "once_at": NOW + timedelta(days=1)},
         ("shares", "s1"): {"needs_review": True, "reports_count": 1, "status": "live",
                            "question": "A private question", "owner_uid": "secret-uid"},
         ("topics", "t1"): {"status": "active", "last_run_status": "failed", "title": "A private question"},
@@ -368,7 +370,7 @@ def test_the_snapshot_reads_numbers_and_names_no_one(world):
     assert sorted(item for item in world.db.read_ids if item.startswith("agent-audit-")) == [
         "agent-audit-2026-12-19", "agent-audit-2026-12-20", "agent-audit-2026-12-21"]
     assert snapshot["people"] == {"total": 1, "active_24h": 1, "signups_24h": 1, "signups_7d": 1, "paid": 1}
-    assert snapshot["watches"] == {"active": 1}
+    assert snapshot["watches"] == {"active": 2}
     assert snapshot["spend"] == {"unit": "micro_eur", "last_24h": 1200} and snapshot["seo"] is None
     assert snapshot["attention"] == [{"kind": kind, "count": 1} for kind in (
         "tasks_unhealthy", "watches_failing", "watches_overdue", "reported_pages", "topics_failing",
@@ -394,10 +396,10 @@ def test_a_minute_of_refreshes_reads_once_and_the_accounts_every_15_minutes(worl
     first = ops_snapshot.snapshot(world.db, now=NOW)
     reads = world.db.reads
     # Three Agent day documents, two of spending, the SEO pulse, a count and
-    # the one running Watch, the one flagged page, a count of Topics, and the
+    # the two active Watches, the one flagged page, a count of Topics, and the
     # admin and the two paid accounts beside the Auth listing: no collection
     # is scanned.
-    assert reads == 13
+    assert reads == 14
     first["people"]["total"] = 99
     assert ops_snapshot.snapshot(world.db, now=NOW)["people"]["total"] == 1
     assert world.db.reads == reads and world.listings == [1]
@@ -416,7 +418,7 @@ def test_a_failed_refresh_is_not_cached(world):
     with pytest.raises(RuntimeError):
         ops_snapshot.snapshot(world.db, now=NOW)
     world.db.fail = False
-    assert ops_snapshot.snapshot(world.db, now=NOW)["watches"] == {"active": 1}
+    assert ops_snapshot.snapshot(world.db, now=NOW)["watches"] == {"active": 2}
 
 
 def test_an_unreadable_spend_leaves_the_rest_of_the_snapshot(world, monkeypatch):

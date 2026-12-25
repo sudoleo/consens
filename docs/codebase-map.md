@@ -15624,7 +15624,11 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   (`purge_days` einmal am Tag aus `run_tick`, `DAYS_KEPT` = 2; die
   Kontolöschung nimmt die UID dort heraus, seit 2026-11-04). `retry_of` ist die
   ursprüngliche Zeit eines Laufs, der wegen eines belegten Chats gleich noch
-  einmal kommt; `ended` auch `google_data`/`cannot_run` (der Lauf konnte im
+  einmal kommt; `regular_run_at` und `retry_turn` gelten nur, solange `noted_for` der
+  nächste Termin ist. Eine einmalige Aufgabe steht unter eigenen Namen, die ein Server
+  ohne sie nicht liest: `status: "planned"`, `once_at`, `once_running`
+  (`ONCE_FIELDS`); `watch_data` macht daraus beim Lesen `active`, `next_run_at`,
+  `running`. Wer die Sammlung roh liest, braucht `watch_data`. `ended` auch `google_data`/`cannot_run` (der Lauf konnte im
   Chat nicht mehr starten). Gelöscht mit dem Chat (`ChatStore._purge_chat`) und dem Konto
   (Bereich `agent_watches`).
 - `watch_images/{watch_id}` — die Vorschau einer Watch (seit 2026-10-11): `content`

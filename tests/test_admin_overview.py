@@ -101,7 +101,7 @@ def answer(value):
 
 
 class WatchesDb:
-    """Firestore's agent_watches as list_all reads it: one status at a time,
+    """Firestore's agent_watches as list_all reads it: one stored status at a time,
     each query cut at its limit."""
     def __init__(self, documents):
         self.documents = documents
@@ -139,20 +139,22 @@ def test_every_watch_comes_running_first_by_next_run_then_paused_then_ended():
         "paused": {"uid": "u1", "task": "Paused", "status": "paused", "next_run_at": at(10)},
         "sooner": {"uid": "u3", "task": "Sooner", "status": "active", "interval": "hourly",
                    "next_run_at": at(11), "looks": [{"at": at(11, 7), "outcome": "failed"}]},
+        "once": {"uid": "u1", "task": "Remind me", "status": agent_watches.STATUS_PLANNED, "interval": "once", "once_at": at(13)},
     })
     watches = agent_watches.list_all(db=db)
 
-    assert [watch["id"] for watch in watches] == ["sooner", "later", "paused", "ended"]
+    assert [watch["id"] for watch in watches] == ["sooner", "later", "once", "paused", "ended"]
     limit = agent_watches.ADMIN_LIST_LIMIT
-    assert db.limits == [limit, limit - 2, limit - 3]
+    assert db.limits == [limit, limit - 2, limit - 3, limit - 4]
     assert watches[0]["uid"] == "u3"
     assert watches[0]["looks"] == [{"at": at(11, 7).isoformat(), "outcome": "failed", "summary": ""}]
-    assert watches[3]["ended"] == "goal_reached"
+    assert (watches[2]["status"], watches[2]["next_run_at"]) == ("active", at(13).isoformat())
+    assert watches[4]["ended"] == "goal_reached"
     # Each with the server's verdict (agent_watches.failing/overdue): the
     # admin page shows it, the Overview and the iPhone widget count by it.
     flagged = agent_watches.list_all(db=db, now=at(11, 11) + timedelta(seconds=1))
     assert [(watch["id"], watch["failing"], watch["overdue"]) for watch in flagged] == [
-        ("sooner", True, True), ("later", False, False), ("paused", False, False), ("ended", False, False)]
+        ("sooner", True, True), ("later", False, False), ("once", False, False), ("paused", False, False), ("ended", False, False)]
 
 
 def test_ended_watches_past_the_limit_never_push_a_running_one_off_the_list():
@@ -161,7 +163,7 @@ def test_ended_watches_past_the_limit_never_push_a_running_one_off_the_list():
                     "paused": {"uid": "u2", "task": "Later", "status": "paused"}})
     watches = agent_watches.list_all(db=db, limit=3)
     assert [watch["id"] for watch in watches] == ["running", "paused", "ended0"]
-    assert db.limits == [3, 2, 1]
+    assert db.limits == [3, 2, 2, 1]
     # Full with running ones: the ended ones are not read at all.
     db = WatchesDb({**ended, **{f"run{index}": {"uid": "u2", "status": "active", "next_run_at": at(12 + index)}
                                 for index in range(3)}})

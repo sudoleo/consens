@@ -147,7 +147,8 @@ def test_a_watch_that_runs_the_agent_wakes_the_scheduler_too():
         assert watch_scheduler.next_tick_seconds(now=now) == 605
     with patch.object(watch_service, "earliest_next_run_at", return_value=None), \
             patch.object(watch_scheduler.agent_watches, "earliest_next_run_at", side_effect=RuntimeError("down")):
-        assert watch_scheduler.next_tick_seconds(now=now) == watch_scheduler.TICK_SECONDS
+        # Unreadable is not "nothing is due": a run at nine is not half an hour late for it.
+        assert watch_scheduler.next_tick_seconds(now=now) == watch_scheduler.agent_watches.BLOCKED_RECHECK.total_seconds()
 
 
 @pytest.mark.usefixtures("no_agent_watches")
