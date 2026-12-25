@@ -19,6 +19,8 @@ LAST = f"""() => {{ const seam = document.querySelector('{SEAM}'), turn = seam.p
   const answer = turn.querySelector('.thread-history-answer').getBoundingClientRect();
   return seam === turn.lastElementChild && !turn.nextElementSibling && answer.bottom <= seam.getBoundingClientRect().top; }}"""
 QUESTIONS = "#threadHistory .thread-history-question"
+# The fake refuses at once. The same words sent again within this time are the second click of a double click (run-registry.js claimStartAction).
+SAME_GESTURE = 500
 
 
 def snap(page, name):
@@ -148,6 +150,7 @@ def test_two_presses_and_a_computer_that_goes_away_make_one_chat_or_none(page, w
         snap(page, "computer-weg")
         # Its own model goes on right here.
         pick(page, False)
+        page.wait_for_timeout(SAME_GESTURE)
         page.locator("#sendButton").click()
         settled(page)
         assert shown_id(page) == first
@@ -226,6 +229,7 @@ def test_the_card_of_a_used_up_plan_takes_the_conversation_along(page):
     settled(page)
     assert shown_id(page).startswith("pc_")
     page.locator("#agentPlanCard").get_by_role("button", name=re.compile("consens-Modell")).click()
+    page.wait_for_timeout(SAME_GESTURE)
     page.locator("#sendButton").click()
     settled(page)
     assert shown_id(page) == first

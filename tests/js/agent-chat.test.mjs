@@ -6192,6 +6192,21 @@ describe("agent turns that outlive their connection", () => {
 
   // A record of a turn long over, or one the server no longer knows, took the
   // screen on every reload: the field slid down and back up.
+  it("stands for the first message alone where its saved answer is on screen while its check still runs", async () => {
+    const { window: w, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    w.streamSSERequest.mockImplementation(async (_url, body) => body.recover_only
+      ? { ok: false, status: 409, data: { code: "request_running", recovery_state: "running" } } : new Promise(() => {}));
+    w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_agent_chat" }, {
+      bookmarkId: "b_agent_chat", chatId: CHAT, turnId: TURN, question: "First", consensus: "First answer", executionMode: "agent",
+      currentTurn: { turn_id: TURN, question: "First", consensus: "First answer", status: "completed", mode: "Agent" }, historyTurns: [], title: "Chat" });
+    const turn = { id: TURN, question: "First", client_request_id: "req-first", position: 1, created_at: new Date().toISOString(), attachments: [], agent_settings: {} };
+    expect(await w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_agent_chat", turn })).toBe(true);
+    const run = w.App.runRegistry.visible();
+    expect([run.requestIdentity, run.historyTurns, run.basis]).toEqual(["req-first", [], null]);
+    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0]).toMatchObject({ followup: false, title: "Chat" });
+    dom.window.close();
+  });
+
   it("drops a record whose turn is over or unknown and stays on the start screen", async () => {
     for (const [age, answer] of [
       [30 * 60 * 1000, { ok: true, status: 200, data: { turn: { id: TURN, question: "Old", consensus: "Old answer", status: "completed" } } }],

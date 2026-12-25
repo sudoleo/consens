@@ -3970,12 +3970,15 @@
     // asked with ``after`` draws it (connect-outbox.js show).
     if (!after && (state === "ended" || state === "long over")) showSaved(bookmarkId, requestId);
     if (state !== "running") return false;
-    const basis = registry.getSelectedConversationBasis();
+    const shown = registry.getSelectedConversationBasis();
     if (registry.list().some(run => run.requestIdentity === requestId)) return false;
-    record.title = basis.title || turn.question;
+    record.title = shown.title || turn.question;
+    // A first message whose check still runs has its chat's saved entry
+    // already, and what that shows is this very turn, none before it.
+    const basis = shown.turnId && shown.turnId === turn.id ? null : shown;
     // A chat with earlier turns: a reload resumes it as the follow-up it
     // is, and its chat opens whole once the answer is saved.
-    record.followup = Boolean(basis.currentTurn || basis.historyTurns?.length);
+    record.followup = Boolean(basis?.currentTurn || basis?.historyTurns?.length);
     record.arrived = true;
     // Kept for a reload of this tab, like a run sent here.
     const kept = readPending(uid).find(item => item.body.client_request_id === requestId);
@@ -3983,7 +3986,7 @@
     if (kept?.stop) return false;
     if (kept?.queue) record.queue = kept.queue;
     writePending(uid, newestPending([...readPending(uid).filter(item => item.body.client_request_id !== requestId), record]));
-    resume(record, uid, { basis: basis.chatId === chatId ? basis : null, hold: turn.hold });
+    resume(record, uid, { basis: basis?.chatId === chatId ? basis : null, hold: turn.hold });
     return true;
   }
   // `basis`: the saved chat on screen whose newest turn runs elsewhere
