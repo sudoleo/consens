@@ -5022,6 +5022,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Warten (seit 2026-10-31); der nächste Scroll oder Layoutwechsel startet es
   neu, statt im Leerlauf jeden Frame zu prüfen. Reicht eine Rückfrage auf einem
   kleinen Handy fast bis zum Kopf, bleibt der Knopf weg (`crowded()`).
+  Verdeckt das Eingabefeld unter einer gescheiterten Nachricht einen Knopf
+  (Limit-Karte, Hinweis), erscheint er auch näher am Ende (`coversStep()`).
   „Latest message“ (`latest()`) springt einmal zu dem Inhaltsende, das
   beim Drücken bestand (gemessen an der Reserve-Unterkante); Text, der während
   des Sprungs ankommt, verlängert ihn nicht, ein wachsender Composer schon.
