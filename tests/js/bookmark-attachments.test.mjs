@@ -108,6 +108,14 @@ describe("attachments of a saved question", () => {
     expect([...historyTurns, currentTurn].map(turn => turn.turn_id)).toEqual(["turn-1", "turn-2", "turn-3"]);
   });
 
+  it("leaves an earlier message without a place where the chat has it", () => {
+    const { materializeConversationBookmark } = conversationHarness();
+    const { historyTurns, currentTurn } = materializeConversationBookmark({ id: "bm", query: "Next" }, [
+      { id: "turn-1", status: "failed", execution_mode: "agent", question: "Broke off" }, completedTurn({ id: "turn-2", position: 2 }),
+    ]);
+    expect([...historyTurns, currentTurn].map(turn => turn.turn_id)).toEqual(["turn-1", "turn-2"]);
+  });
+
   it("shows the files of the last question when that is the one with files", () => {
     const { materializeConversationBookmark } = conversationHarness();
 

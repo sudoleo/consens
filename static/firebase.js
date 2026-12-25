@@ -3064,12 +3064,15 @@ function bookmarkFallbackTurn(bookmark) {
 }
 
 function materializeConversationBookmark(bookmark, conversationTurns) {
-  // One stopped here a moment ago has no place yet: it is the newest (agent-chat.js stoppedHere).
-  const place = turn => Number(turn.position ?? Number.MAX_SAFE_INTEGER);
+  // One without a place stays behind those the list has before it: an old one, or
+  // one stopped here a moment ago (agent-chat.js stoppedHere), which comes last.
+  let place = 0;
   const turns = (Array.isArray(conversationTurns) ? conversationTurns : [])
     .map(normalizeConversationTurn)
     .filter(Boolean)
-    .sort((left, right) => place(left) - place(right));
+    .map(turn => { const own = Number(turn.position ?? place); place = Math.max(place, own); return [own, turn]; })
+    .sort(([left], [right]) => left - right)
+    .map(([, turn]) => turn);
   if (!turns.length) {
     return {
       bookmark,
