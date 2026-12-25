@@ -173,6 +173,7 @@
   "<0>Streaming animation</0> <1>Letters fade in softly while an answer is written.</1>": "<0>Streaming-Animation</0> <1>Buchstaben blenden weich ein, während eine Antwort entsteht.</1>",
   "<0>Letter animations</0> <1>Letters drift behind the empty start screen.</1>": "<0>Buchstaben-Animationen</0> <1>Buchstaben ziehen hinter dem leeren Startbildschirm vorbei.</1>",
   "<0>Detailed progress</0> <1>Shows each of the Agent’s thoughts, commands and outputs as they come.</1>": "<0>Ausführlicher Fortschritt</0> <1>Zeigt jeden Gedanken, Befehl und jede Ausgabe des Agenten, sobald sie kommen.</1>",
+  "<0>Suggest the next message</0> <1>After an answer, the empty field shows in grey what you might write next. Press Tab or tap the arrow to use it.</1>": "<0>Nächste Nachricht vorschlagen</0> <1>Nach einer Antwort steht im leeren Feld in Grau, was du als Nächstes schreiben könntest. Mit Tab oder einem Tipp auf den Pfeil übernimmst du es.</1>",
   "Search": "Suchen",
   "Search settings": "Einstellungen durchsuchen",
   "No setting matches your search.": "Keine Einstellung passt zu deiner Suche.",

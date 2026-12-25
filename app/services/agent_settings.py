@@ -83,8 +83,8 @@ PRO_LEVELS_NOTE = "High, Extra high and Max need Pro on every model; no other mo
 # Whether reviewers check the agent's work (``reviewers``) is the user's
 # alone: a page the agent read must never switch off its own
 # review, not even through a card.
-ELSEWHERE = ("The system prompt, memory, privacy, connections, notifications, whether reviewers check your work, "
-             "whether their findings reach you and the user's instructions for them are in Settings; the mode (Agent or Compare) is in the (+) menu of a new chat. You cannot change them.")
+ELSEWHERE = ("The system prompt, memory, privacy, connections, notifications, the suggested next message, "
+             "whether reviewers check your work, whether their findings reach you and the user's instructions for them are in Settings; the mode (Agent or Compare) is in the (+) menu of a new chat. You cannot change them.")
 SITE = "https://consens.io"
 TIER_LABELS = {"free": "Free", "plus": "Plus", "pro": "Pro", "admin": "Admin"}
 

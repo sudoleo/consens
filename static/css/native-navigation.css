@@ -786,7 +786,7 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
   html.native-chat {
     & .chat-scroll-latest,
     & .app-mobile-header > :not(.app-mobile-header-edge),
-    & .chat-input-container > :is(.input-field, .composer-lead, .composer-tools, .input-actions-container, .composer-dashed-edge) {
+    & .chat-input-container > :is(.input-field, .next-message, .composer-lead, .composer-tools, .input-actions-container, .composer-dashed-edge) {
       display: none !important;
     }
 

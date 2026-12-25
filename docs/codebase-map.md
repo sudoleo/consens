@@ -6210,7 +6210,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   geantwortet haben (angewendet wird es seit 2026-10-29 erst danach),
   und ein leeres Feld verbrauchte sonst den einen Versuch
   (`tests/e2e/test_composer_invite.py`, beide Reihenfolgen); `takeAskContext()` für
-  `App.trackAsk` (`source` typed/example/pasted/link, `after_login`).
+  `App.trackAsk` (`source` typed/example/pasted/link/suggestion, `after_login`).
   Eine Frage aus `/app#q=` (`App.questionLink`, `app-bootstrap.js`) setzt
   `source` auf `link`; kommt das Fragment, während die App offen ist
   (`hashchange`), füllt es ein leeres Feld in einem neuen Chat
@@ -12987,6 +12987,39 @@ vor dem Enter von `app-init.js`. Pfeil hoch im leeren Feld holt frühere Nachric
 des Chats zurück, auch die in eine laufende Antwort geschriebenen; fehlen ältere auf der Seite,
 lädt `App.followup.further` sie nach.
 
+**Die nächste Nachricht** (`composer-next.js`, `App.nextMessage`): Nach einer
+Antwort steht im leeren Feld in Grau, was die Person vermutlich als Nächstes
+schreibt. Tab übernimmt es, ohne Maus der Pfeil am Ende (`.next-message-take`); ein
+Tipp auf die Worte ist ein Tipp ins Feld. Gesendet wird dabei nie.
+- Eine eigene Ebene `.next-message` über der ersten Zeile, nicht der Platzhalter: Ein
+  leeres Feld ist so hoch wie sein Platzhalter. Immer eine Zeile, zu lang endet sie mit
+  „…“, übernommen wird alles (`execCommand`, darum mit Rückgängig).
+- Sie gehört zum letzten Turn (`turn.suggested_next`, vorab `heard(chat, turn, text)`).
+  Keine bei laufender oder gescheiterter Antwort, Karte oder Hinweis am Feld
+  (`agent-chat.js` `syncComposer` → `free`), Zitat, Anhang, Notiz, Gast und außerhalb von Agent.
+  Kommt sie, während jemand schreibt, verfällt sie. Escape legt sie für diese Antwort weg
+  (`sessionStorage`), nach allem anderen, was Escape hier schon tut.
+- Der Tastendruck zählt am Dokument, nach den Menüs von `/` und `@`. Umschalt+Tab und jedes
+  zweite Tab verlassen das Feld. Vorlesehilfen hören Vorschlag und Taste einmal, danach
+  als Beschreibung des Feldes.
+- In der iPhone-App zeichnet die App sie (`chat-suggestion`, `ChatComposer.swift`).
+- **Woher:** in Chats auf einem Computer vom Abo dort ([Vertrag](connect.md#was-als-nächstes-kommt)).
+  In Chats von consens fragt `DelegationLoop._predict_next` neben Übergabe und Prüfung einmal
+  das Modell der Titel (`next_message.py`, `NextMessage`) mit den letzten beiden Fragen (je 800
+  Zeichen) und dem Ende der Antwort (1600 Zeichen). Der Frame `suggestion` bringt sie auf die
+  Seite, `_keep_next` in den Schreibvorgang am Laufende; das Ende wartet höchstens 8 s darauf,
+  Antwort und Übergabe gar nicht. Gebucht wird aufs Tageskonto (`next_message`), ohne Rest
+  wird nicht gefragt (`agent_quota.anything_left`). Keine bei Watch-Läufen, Nebenfragen,
+  Vorschlagskarten und Chats mit Google-Daten. Temporäre Chats fragen wie andere, mit
+  demselben Datenrouting.
+- **Ein untergeschobener Satz** kann nichts auslösen: `clean` lässt eine Zeile Text ohne
+  Links, Befehle, Markup und Schlüssel übrig, sie steht erst nach Tab im Feld, und nur die
+  Person schickt sie ab.
+- Einstellung `suggest_next` (Settings → Agent, `#suggestNextSwitch`, fehlt = an). Geteilte
+  Seiten, Export und Abzweigungen tragen das Feld nicht.
+- Tests: `tests/test_next_message.py`, `tests/js/composer-next.test.mjs`,
+  `tests/e2e/test_next_message_real.py`.
+
 **Tippen von überall** (`composer-keys.js`, `App.composerKeys`): am Computer
 (feiner Zeiger) landen Buchstaben und Einfügen im Nachrichtenfeld, auch wenn der
 Fokus auf der Seite oder in der Seitenleiste liegt; nach dem Laden (`app-init.js`)
@@ -13956,6 +13989,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/connect/{extras,logins}.test.mjs`.
 - `naming.mjs` (das antwortende Abo benennt neben seiner ersten Antwort den Chat, über `Reviews.reader`
   ohne Werkzeuge; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
+  `next.mjs` (was die Person als Nächstes schreibt, [Vertrag](connect.md#was-als-nächstes-kommt)) und
+  `aside.mjs` (die kleine Frage ans kleinste Modell des Abos, die beide stellen),
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken und die Worte des Prüfers lesen, `readSummary`,
   und Marken im Text finden, dieselben
@@ -15130,6 +15165,7 @@ app/services/
   picture_search.py          Brave Image Search für search_pictures (seit 2026-10-31): enabled() mit BRAVE_SEARCH_API_KEY, aus mit AGENT_PICTURE_SEARCH=0; search() fragt /res/v1/images/search mit safesearch strict und 12 Treffern, pictures() macht daraus {picture, thumbnail, page, title, width, height} (nur http(s) ohne Zugangsdaten, mit Seite, jedes Bild einmal, Braves Kopie, wo das Original fehlt)
   usage_repository.py        Run-Belege auf dem Tageskonto (admission/authorize_operation/reserve/consume/release/book_operation/get_run/context-target-binding)
   run_metering.py            OperationBooking: Meter um eine Pipeline-Operation binden, Summe genau einmal buchen
+  next_message.py            Was die Person nach einer Agent-Antwort vermutlich als Nächstes schreibt (ein kleiner Aufruf neben dem Laufende; Regeln auch für connect/next.mjs)
   agent_quota.py             Gemeinsames UTC-Tageskonto in Mikro-Euro (Agent-Reserve/Settle, Pipeline-Admission/Holds/Buchung, account_tier); write_ledger ist der einzige Schreibweg eines Tageskontos und addiert die Änderung von spent_amount in derselben Transaktion auf ops_metrics/spend-{Tag} (seit 2026-12-21)
   agent_background.py        Agent-Turns auf eigenem Thread statt an der Verbindung (start/stop per Request oder Turn, Stop-vor-Start-Marke, `closed` wartet auf das Ende gestoppter Läufe eines Chats, Drain bei SIGTERM, run_loop für Entscheidungen im Prozess)
   agent_live.py              Prozesslokale Frames je laufendem Turn (SSE-Tail für POST /agent, JSON für /live, reset bei Fensterverlust)
@@ -17443,7 +17479,8 @@ zählen nicht):
   `{tab, visible, language}`, die App sendet `consens-native:navigate`
   mit `detail.tab`), `chat-controls` (Zustand der Chat-Bedienung),
   `chat-header` (native Kopfzeile ohne Eingabefeld),
-  `chat-menus` (Systemmenüs), `chat-voice` (Aufnahmetasten),
+  `chat-menus` (Systemmenüs), `chat-suggestion` (nächste Nachricht im leeren
+  Feld), `chat-voice` (Aufnahmetasten),
   `launch-dictation` (`status`, `enable`, `disable`, `begin`),
   `widget-access` (`status`, `connect` mit einem Token `cns_ops_…`,
   `disconnect`; Antwort `{connected, tokenId}`, `tokenId` ist der SHA-256

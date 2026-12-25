@@ -444,6 +444,10 @@
           "note": "The \"/\" menu of the message field and arrow up for earlier questions. Its Enter comes before the one of app-init.js."
         },
         {
+          "file": "static/js/composer-next.js",
+          "note": "App.nextMessage: what the person may write next, in grey in the empty field after an answer; Tab or a tap takes it. After composer-slash.js, whose open menu keeps its Tab. agent-chat.js, connect-tasks.js and native-chat.js reach it at runtime."
+        },
+        {
           "file": "static/js/read-aloud.js",
           "note": "App.readAloud: an answer in the device's own voice. After commands.js; chat-branch.js places its cell at run time."
         },

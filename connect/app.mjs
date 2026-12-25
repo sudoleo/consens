@@ -23,6 +23,7 @@ import { Lookup } from "./lookup.mjs";
 import { Memory } from "./memory.mjs";
 import { Mender } from "./mend.mjs";
 import { Naming } from "./naming.mjs";
+import { Next } from "./next.mjs";
 import { Pictures } from "./pictures.mjs";
 import { Planned } from "./planned.mjs";
 import { PlannedTool } from "./planned_tool.mjs";
@@ -89,9 +90,10 @@ export class App {
   /**
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats. `naming`:
-   * whether chats get a name from the plan (naming.mjs).
+   * whether chats get a name from the plan (naming.mjs), `suggesting` whether
+   * the plan is asked what the person may write next (next.mjs).
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, openPage = null, fixer = {}, strain = {}, relief = {}, naming = true }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, openPage = null, fixer = {}, strain = {}, relief = {}, naming = true, suggesting = true }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
@@ -142,6 +144,7 @@ export class App {
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
     if (naming) this.runs.naming = new Naming({ runs: this.runs, reviews, providers: this.providers, ...naming });
+    if (suggesting) this.runs.suggesting = new Next({ runs: this.runs, reviews, providers: this.providers, ...suggesting });
     const schedules = new Schedules({
       home: this.access.home, log, claude: () => (["ready", "limited"].includes(this.providers.states.claude?.state) && drivers.claude?.program?.command) || "",
       here: ({ plan, model, cwd }) => {
@@ -265,6 +268,7 @@ export class App {
       else if (run.check?.provider === "chatgpt") run.watch?.close();
     }
     this.runs.naming?.close();
+    this.runs.suggesting?.close();
     this.runs.closeWarm();
     try {
       return await this.providers.logout();

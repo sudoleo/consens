@@ -881,6 +881,41 @@ Wortlaut und Bereinigung). consens erfährt davon nichts: Die Frage geht nur an 
 In den Tests ist es aus (`naming: false`, `tests/connect/helpers.mjs`), `CONSENS_TEST_NAMES=1` schaltet es im
 Test-Rechner ein. Tests: `tests/connect/naming.test.mjs`, `tests/e2e/test_connect_naming_real.py`.
 
+### Was als Nächstes kommt
+
+Nach einer Antwort steht im leeren Nachrichtenfeld in Grau, was die Person vermutlich als Nächstes schreibt. Tab oder
+der Pfeil am Handy übernimmt es als Entwurf (Seite: [codebase-map](codebase-map.md), „Die nächste Nachricht“). Auf
+dem Computer findet es das Abo, das geantwortet hat (`connect/next.mjs`); consens erfährt davon nichts außer beim
+Durchreichen an die Seite.
+
+- **Nur auf Wunsch der Seite:** Eine Nachricht trägt `suggest_next: true`, solange die Kontoeinstellung an ist.
+  Ältere Programme übergehen das Feld, ältere Seiten schicken es nicht.
+- **Claude sagt es selbst.** Claude Code rechnet den Satz neben dem noch warmen Verlauf aus. Wer das beim Öffnen
+  mit `promptSuggestions` verlangt (`providers/claude.mjs`), bekommt nach dem Ergebnis eine Nachricht
+  `prompt_suggestion`; ältere Fassungen übergehen das Feld und schicken nichts. Die Antwort gilt mit dem Ergebnis als
+  fertig, der Satz kommt danach. Wo das Programm sonst sofort zuginge, bleibt es dafür höchstens 8 Sekunden offen.
+  Kommt nichts, fragt niemand nach.
+- **Die erste Antwort eines Verlaufs und alles von ChatGPT:** Claude Code sagt nach der ersten Antwort nichts, Codex
+  nie. Dort fragt das Programm einmal das kleinste Modell desselben Abos mit niedrigster Stufe, wie beim Namen
+  (`aside.mjs`): ohne Werkzeug, in eigener Sitzung, nach dem Namen, nie in der Reihe der Antworten. Hinein gehen die
+  letzten beiden Fragen (je 800 Zeichen) und das Ende der Antwort (1600 Zeichen) ohne Schlüssel (`secrets.mjs`), rund
+  1100 Token plus das, was das Anbieterprogramm mitschickt. **Es kostet einen kleinen Teil des Abos.** Ohne freien
+  Speicher, bei verbrauchtem Abo oder nach einem Kontowechsel entfällt es, nach 25 Sekunden ist Schluss.
+- **Niemand wird gefragt** bei Nebenfragen, Helfern, Fragen an mehrere Modelle, geplanten und von selbst begonnenen
+  Läufen, temporären Chats (der Strom der Aufgaben darf von ihnen nichts sagen), nach Stopp, Fehler oder einer noch
+  ungelesenen Nachricht. Beginnt die nächste Frage, verfällt, was noch aussteht; sie wartet nie darauf.
+- **Der Weg:** Der Satz steht im Turn (`suggested_next`), mit ihm kommt er beim Öffnen des Chats. Offene Seiten hören
+  ihn im Strom der Aufgaben (`suggested: [{chat, turn, text}]`), ohne eigene Anfrage.
+- **Ein untergeschobener Satz** (die Antwort zitiert eine Seite, die der KI etwas einreden will) kann nichts auslösen:
+  Er ist eine Zeile Text bis 160 Zeichen, ohne Links, Adressen, Befehle am Anfang (`/`, `!`, `@`, `#`), Markup,
+  unsichtbare Zeichen und Schlüssel (`cleanNext`). Er steht nie als Wert im Feld, bevor jemand Tab oder den Pfeil
+  drückt, danach steht er ganz und lesbar dort, und abgeschickt wird er nur von der Person. Was sie dann schickt, hat
+  dieselben Rückfragen und Rechte wie jede Nachricht.
+
+Wortlaut und Bereinigung sind die der Chats von consens (`app/services/next_message.py`), verglichen über
+`tests/fixtures/connect_next.json`. In den Tests ist es aus (`suggesting: false`), `CONSENS_TEST_NEXT=1` schaltet es
+im Test-Rechner ein. Tests: `tests/connect/next.test.mjs`, `tests/e2e/test_next_message_real.py`.
+
 ### Gedächtnis
 
 Die KI eines Chats kann sich selbst etwas im Gedächtnis des Kontos merken, es ändern und löschen,

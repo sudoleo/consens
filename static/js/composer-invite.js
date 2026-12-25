@@ -8,7 +8,8 @@
 // 2. Example questions under an empty new chat (#composerStarters), curated
 //    or predicted from the newest chats (composer-starters.js). A click
 //    fills the field and never sends: the reader adapts it or sends it.
-// 3. Where a sent question came from (typed, example, pasted, link), for the
+// 3. Where a sent question came from (typed, example, pasted, link, or
+//    "suggestion", composer-next.js), for the
 //    "ask" event (app-core.js trackAsk). Never the text itself.
 // 4. A question brought by /app#q= (app-bootstrap.js reads it on load) also
 //    while the app is open: the browser then changes only the fragment.
@@ -229,7 +230,7 @@
   // (firebase.js: a login link from another browser's request).
   function forgetPending() { writePending(null); }
 
-  App.composerInvite = { ask, sendAsGuest, afterAccessUpdate, takeAskContext, forgetPending };
+  App.composerInvite = { ask, began: name => { source = name; }, sendAsGuest, afterAccessUpdate, takeAskContext, forgetPending };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();
 })();

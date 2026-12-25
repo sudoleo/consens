@@ -604,7 +604,9 @@ def turn_detail(turn_id: object, data: object, model_answers: dict[str, dict]) -
         for field in ("agent_settings", "agent_activity", "agent_usage", "agent_finish_reason", "agent_reasoning_truncated", "agent_review", "agent_failure", "agent_memory", "agent_watch", "agent_watch_run", "agent_watch_again", "agent_settings_proposal", "agent_vm", "agent_pull_request",
                       # Which limit ended its work (reason code, steps, seconds): the
                       # page says so under the answer (agent-review.js wrapUpNote).
-                      "agent_wrap_up"):
+                      "agent_wrap_up",
+                      # What the message field offers next (next_message.py).
+                      "suggested_next"):
             if field in source:
                 result[field] = source[field]
         # Its answer stands while its reviewers still work (agent_runs.hand_over):

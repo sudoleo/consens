@@ -491,7 +491,7 @@ class DelegationLoop(AgentLoop):
                  file_context=None, google_selection=None, google_data_consent=False,
                  agent_preferences=None, memory=None, google_data=None, chat_sources=None, workspace_closed=False,
                  reviewers="always", temporary=False, watch_run=None, history_summary=None,
-                 findings_to_agent=False, reviewer_instructions=None, side=False, project_instructions="",
+                 findings_to_agent=False, suggest_next=False, reviewer_instructions=None, side=False, project_instructions="",
                  mcp_servers=None, asked_again=False, **kwargs):
         super().__init__(**kwargs)
         # Whether its first step waits for a busy provider like every later
@@ -533,6 +533,8 @@ class DelegationLoop(AgentLoop):
         # The account's findings_to_agent (agent_review_feedback): the
         # reviewers' hard findings reach the agent; off, it never learns of a mark.
         self.findings_to_agent = bool(findings_to_agent) and reviewers != "off"
+        # Whether the page wants the user's likely next message (next_message.py).
+        self.suggest_next = suggest_next is True
         # With comparison tools (every chat run, routers/agent.py) the agent
         # writes the answer itself as its last step (agent_answer_mode) and
         # the user's chosen models review it (agent_audit.py); a
@@ -4056,8 +4058,11 @@ class DelegationLoop(AgentLoop):
         comparison.capture(value.text)
         links = self._check_links(value.text)
         yield from self._hand_over()
+        # After it: the answer is the page's already, whatever this takes.
+        following = self._predict_next(value.text)
         yield from self._finish_review(value)
         self._keep_links(links)
+        yield from self._keep_next(following)
         self.completion.text = comparison.text
         self.completion.finish_reason = "stop"
 
@@ -4101,6 +4106,43 @@ class DelegationLoop(AgentLoop):
             self.comparison.checkpoint()
         except Exception as exc:
             logging.warning("Agent answer links not saved category=%s", safe_exception(exc))
+
+    def _predict_next(self, text):
+        """What the user will most likely write next, predicted beside the
+        reviewers (next_message.py) and shown as soon as it is known. None
+        where nobody would see it, where a card or "Continue" waits for the
+        user already, and in a chat with Google data."""
+        if (not self.suggest_next or self.side or self.watch_run or not self.handed_over or self.cancellation.cancelled
+                or getattr(self.completion, "wrap_up", None) or self.watch_proposal or self.settings_proposal
+                or self.pull_request_proposal):
+            return None
+        try:
+            if self.google_tools or self._chat_google_data():
+                return None
+            from app.services import agent_quota
+            from app.services.next_message import NextMessage
+            asked = [message["content"] for message in self.answer_conversation if message["role"] == "user"][-2:]
+            if not asked:
+                return None
+            return NextMessage(
+                asked[-1], text, asked[0] if len(asked) > 1 else "",
+                allowed=lambda: agent_quota.anything_left(self.store.db, self.uid),
+                found=lambda message: self.outgoing.put_nowait({
+                    "type": "suggestion", "chat_id": self.chat_id, "turn_id": self.turn_id, "text": message}),
+                book=lambda cost: self.book_service("next_message", cost, service="next_message")).start()
+        except Exception as exc:
+            logging.warning("Agent next message not started category=%s", safe_exception(exc))
+            return None
+
+    def _keep_next(self, following):
+        """The prediction goes with the turn (finish_run writes it in the
+        write it makes anyway), so a reload shows it again. After the user's
+        Stop only what is known already."""
+        if following is None:
+            return
+        from app.services.next_message import SECONDS
+        self.completion.suggested_next = following.result(wait=0 if self.cancellation.cancelled else SECONDS)
+        yield from self._events()
 
     def _keep_record(self, *, unfinished=False):
         """The next message is told what this one did

@@ -1337,6 +1337,19 @@
                   <input type="checkbox" id="detailedProgressSwitch">
                 </label>
               </div>
+              {#- On unless switched off (account setting suggest_next, sent
+                  with each message by agent-chat.js): composer-next.js shows
+                  the words, app-ui.js binds the switch. -#}
+              <div class="settings-section"
+                data-settings-keywords="vorschlag vorschläge vorschlagen suggestion suggestions nächste nachricht next message tab taste key autocomplete vervollständigen ergänzen placeholder platzhalter eingabefeld feld field grau grey">
+                <label for="suggestNextSwitch" class="custom-checkbox-label settings-switch-row">
+                  <span>
+                    <strong>Suggest the next message</strong>
+                    <small>After an answer, the empty field shows in grey what you might write next. Press Tab or tap the arrow to use it.</small>
+                  </span>
+                  <input type="checkbox" id="suggestNextSwitch" checked>
+                </label>
+              </div>
               {#- This device's, not the account's: the permission belongs to
                   the browser. run-notify.js shows the row only where a page
                   may notify or the browser can be reached while consens.io

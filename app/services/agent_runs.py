@@ -905,6 +905,10 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                     # Which limit ended its work (DelegationLoop._wrap_up):
                     # reason code, steps and seconds, no text.
                     patch["agent_wrap_up"] = completion.wrap_up
+                if status == "succeeded" and getattr(completion, "suggested_next", ""):
+                    # What the message field offers as the next message
+                    # (next_message.py), while this answer is the last one.
+                    patch["suggested_next"] = completion.suggested_next
                 if status == "succeeded" or fixed:
                     patch.update(assistant_response=completion.text or (turn_data.get("assistant_response") or "" if fixed else ""),
                                  completed_at=firestore.SERVER_TIMESTAMP,
