@@ -3,7 +3,8 @@
  * again (docs/connect.md, "Weitermachen, sobald es wieder geht"). One click is
  * one order: it is written down with what the click was allowed, goes out once,
  * and is asked again then whether all of that still holds. What cannot go on
- * lapses, and the chat says so. Nothing here asks another plan or tries a second
+ * lapses, and the chat says so. The order stands on the disk until one of the
+ * two has happened, so a program that ends while it looks looks again. Nothing here asks another plan or tries a second
  * time for the same click.
  *
  * The person can also order it ahead for this computer, for the limit that comes
@@ -35,7 +36,7 @@ export const ROUNDS = 3;
 /** After waking up, the line and the provider need a moment. */
 const LOOK_AGAIN = 30_000;
 /** A page may have wanted to take it back while this computer was away (plan-later.js leave), and hears a moment after consens that it is there. */
-const SETTLES = 10_000;
+export const SETTLES = 10_000;
 
 /** Nobody may have looked at these plans for hours. */
 export async function askAfresh(providers, plans) {
@@ -65,11 +66,10 @@ export class Later {
     /** Whether it was ordered ahead for this computer, and in which language it is said to the AI then. */
     this.auto = auto === true;
     this.lang = lang === "de" ? "de" : "en";
-    /** Chat to its order while that is looked at: it stands in no file any more. */
-    this.at = new Map();
     /** Chat to what stands for a click that is still looked at. It is gone once somebody takes it back. */
     this.asking = new Map();
     clock.on(KIND, {
+      stays: true,
       ring: ({ id, data }) => this.ring(id.slice(PREFIX.length), data),
       missed: ({ id, data }) => this.lapse(id.slice(PREFIX.length), data, "late"),
     });
@@ -77,7 +77,7 @@ export class Later {
 
   /** The order of a chat, or null. `at` is when its plan is free again, in ms. */
   of(chat) {
-    return this.at.get(chat) || this.clock.get(PREFIX + chat)?.data || null;
+    return this.clock.get(PREFIX + chat)?.data || null;
   }
 
   /** The answer it is to go on with, also while the click is still looked at. */
@@ -95,7 +95,7 @@ export class Later {
   }
 
   get chats() {
-    return [...new Set([...this.at.keys(), ...this.clock.of(KIND).map(({ id }) => id.slice(PREFIX.length))])];
+    return this.clock.of(KIND).map(({ id }) => id.slice(PREFIX.length));
   }
 
   /** The turn a chat ends with, if it is one that stopped at a limit. */
@@ -193,7 +193,6 @@ export class Later {
   drop(chat) {
     const there = this.of(chat);
     this.asking.delete(chat);
-    this.at.delete(chat);
     const kept = this.clock.drop(PREFIX + chat);
     if (there) this.runs.tasks.changed(chat);
     return kept;
@@ -212,7 +211,6 @@ export class Later {
   }
 
   async ring(chat, order) {
-    this.at.set(chat, order);
     let left = "wait";
     try {
       left = await this.begin(chat, order);
@@ -221,20 +219,25 @@ export class Later {
       left = "failed";
     }
     // Taken back while it was looked at, or replaced.
-    if (this.at.get(chat) !== order) return;
+    if (this.of(chat) !== order) return;
     if (left === "wait") {
       const next = Date.now() + this.again;
       try {
         if (next > order.until) left = "late";
-        else this.keep(chat, order, next);
+        else {
+          this.keep(chat, order, next);
+          return;
+        }
       } catch {
         left = "failed";
       }
     }
-    this.at.delete(chat);
-    if (!left) this.runs.tasks.changed(chat);
-    if (left === "limit" && this.auto) left = this.renew(chat, order);
-    if (left && left !== "wait") this.lapse(chat, order, left);
+    if (left === "limit" && this.auto) {
+      left = this.renew(chat, order);
+      if (!left) return;
+    }
+    if (left) this.lapse(chat, order, left);
+    else this.drop(chat);
   }
 
   /** Used up again before it was asked: ordered ahead, it waits for the next refill. */
@@ -254,7 +257,7 @@ export class Later {
 
   /** Whether nobody took it back: also what the disk did not take of that counts after a restart. */
   stands(chat, order) {
-    return this.at.get(chat) === order && (this.auto || !order.auto) && !this.store.known(chat)?.archived_at;
+    return this.of(chat) === order && (this.auto || !order.auto) && !this.store.known(chat)?.archived_at;
   }
 
   /** "" once it goes on or nobody wants it any more, "wait" where that can still come, else why it lapses. */
@@ -305,9 +308,10 @@ export class Later {
         turn.agent_failure.resets_at = at > Date.now() ? new Date(at).toISOString() : undefined;
       }
       this.mark(chat, turn, why);
-      this.runs.news.tell(chat, "failed");
     }
-    this.runs.tasks.changed(chat);
+    // After that: until the card says why, it is still to come.
+    this.drop(chat);
+    if (turn?.id === order.turn) this.runs.news.tell(chat, "failed");
   }
 
   /** `why` stands in the turn and in the chat's news, or goes from both. */

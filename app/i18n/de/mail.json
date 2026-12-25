@@ -236,5 +236,9 @@
   "You choose under Scheduled whether this task emails you: {url}": "Ob dir diese Aufgabe Mails schickt, stellst du unter „Geplant“ ein: {url}",
   "You choose under {link} whether this task emails you.": "Ob dir diese Aufgabe Mails schickt, stellst du unter {link} ein.",
   "A planned task was switched off.": "Eine geplante Aufgabe wurde abgeschaltet.",
+  "A planned task did not run. First choose one of the answers in its chat.": "Eine geplante Aufgabe ist nicht gelaufen. Wähle in ihrem Chat zuerst eine Antwort.",
+  "A planned task did not run. An answer in its chat is still to continue after a limit.": "Eine geplante Aufgabe ist nicht gelaufen. In ihrem Chat soll noch eine Antwort nach einem Limit weitergehen.",
+  "In its chat on {computer} you haven’t chosen between several answers yet. No planned task starts there until you have.": "In ihrem Chat auf {computer} hast du noch keine der Antworten gewählt. Bis dahin beginnt dort keine geplante Aufgabe.",
+  "In its chat on {computer} an answer is still to continue after a limit. No planned task starts there until it has, or until you take that back.": "In ihrem Chat auf {computer} soll noch eine Antwort nach einem Limit weitergehen. Bis dahin beginnt dort keine geplante Aufgabe, außer du nimmst das zurück.",
   "A planned task did not run.": "Eine geplante Aufgabe ist nicht gelaufen."
 }

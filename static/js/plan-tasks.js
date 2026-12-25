@@ -120,7 +120,8 @@
     const where = { computer: item.computer, provider: App.connect?.PROVIDERS[item.plan]?.name || "" };
     if (run.state === "missed") {
       const MISSED = {
-        offline: "Missed: {computer} had no connection.", busy: "Missed: its chat was still busy.", interrupted: "Missed: consens on {computer} was restarting.", too_late: "Missed: it couldn’t begin in time.",
+        offline: "Missed: {computer} had no connection.", busy: "Missed: its chat was still busy.",
+        undecided: "Missed: first choose one of the answers in its chat.", goes_on: "Missed: an answer in its chat was still to continue after a limit.", interrupted: "Missed: consens on {computer} was restarting.", too_late: "Missed: it couldn’t begin in time.",
         signing_in: "Missed: {provider} on {computer} wasn’t ready in time.", disk_full: "Missed: {computer} had no space left.", not_saved: "Missed: {computer} couldn’t save anything.",
       };
       return t(MISSED[run.code] || "Missed: {computer} was off or asleep.", where);
@@ -146,7 +147,7 @@
     const unproven = App.connectAccess.unproven(device, error?.code);
     if (unproven) return unproven;
     const WHY = {
-      device_offline: "{computer} isn’t reachable. Try again when it is on.", offline: "{computer} has no connection right now.", busy: "It is still running.", cancelled: "The answer was stopped.", time_over: "This time is over. Choose another one.",
+      device_offline: "{computer} isn’t reachable. Try again when it is on.", offline: "{computer} has no connection right now.", busy: "It is still running.", undecided: "First choose one of the answers in its chat.", goes_on: "An answer in its chat is still to continue after a limit.", cancelled: "The answer was stopped.", time_over: "This time is over. Choose another one.",
       too_many: "{computer} keeps up to 40 tasks. Delete one first.", access_denied: "{computer} doesn’t allow this access.", folder_unknown: "This folder is no longer allowed on {computer}.",
       folder_gone: "This folder is no longer there.", access_changed: "Its chat has less access now. Choose the folder again.", chat_unsigned: "This chat can’t get more access. Plan the task on the page Scheduled.",
       chat_gone: "Its chat was deleted.", chat_damaged: "A file of its chat is damaged on {computer}.", task_unknown: "This task no longer exists.", disk_full: "{computer} has no space left.",

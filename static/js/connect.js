@@ -1020,6 +1020,8 @@
     const { chat, entry, more } = record(raw.carried) ? raw.carried : {};
     if ([chat, entry].every(id => typeof id === "string" && PLACE.test(id))) turn.carried = { chat, entry, more: more === true };
     if (record(raw.place_names)) turn.place_names = raw.place_names;
+    // The person's own model, where this answer began by itself with another one.
+    if (record(settings.chosen)) turn.agent_settings.chosen = { ...only(settings.chosen, ["model_id", "reasoning_effort"]), device_id: device };
     if (settings.check === "consens") turn.agent_settings.check = "consens";
     const rerouted = readRerouted(settings.rerouted), context = readContext(raw.agent_context);
     if (rerouted) turn.agent_settings.rerouted = rerouted;

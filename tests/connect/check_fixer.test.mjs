@@ -15,7 +15,7 @@ const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: ENV, encodin
 const WORDS = "Checks of pull request #7 failed. Find out why, fix it and push.";
 const skip = process.platform === "win32";
 /** In real time all of it lies within a second. */
-const fast = { look: 30, settle: 60, stuck: 60_000 };
+const fast = { look: 30, settle: 60, stuck: 60_000, settles: 0 };
 
 /** A project on a branch with an open pull request; `gh` says what `says` last wrote. */
 async function setup(t, { fixer = {}, ...options } = {}) {
@@ -275,6 +275,101 @@ test("it goes out with the plan it was switched on with, also where it waits in 
   runs.next();
   await over(one, "account");
   assert.equal(one.asked().length, before);
+});
+
+const GPT = "plan:chatgpt:gpt-test";
+const planning = async (one, body) => {
+  const id = randomBytes(16).toString("hex");
+  const { status, text } = await one.browser.send(one.server, "POST /planned", { id, chat: one.chat, text: "look around", when: { every: "daily", time: "08:00" }, project: { id: one.folder, access: "all" }, model_id: GPT, reasoning_effort: "default", ...body });
+  assert.equal(status, 201, text);
+  assert.equal((await one.browser.send(one.server, `POST /planned/${id}/run`, { request: `click-${id.slice(0, 8)}` })).status, 202);
+  await until(async () => (await one.turns()).findLast(({ agent_settings: { planned } }) => planned)?.status === "completed");
+  return id;
+};
+
+test("a try never chooses between several answers, and goes out once the person has", { skip }, async (t) => {
+  const one = await setup(t);
+  await one.turn();
+  // Asked before it was switched on, or their message would have ended it.
+  const { app, chat } = one;
+  await one.say("file", { models: ["plan:claude:opus", GPT].map((model_id) => ({ model_id, reasoning_effort: "default" })) });
+  assert.equal((await one.turn()).json.code, "undecided", "whose model it goes to is still open");
+  const turn = (await one.turns()).at(-1);
+  const answers = turn.agent_activity.find((item) => item.name === "ask_several").helpers;
+  const [order] = app.fixer.orders.values();
+  Object.assign(order, { on: true, why: "" });
+  app.fixer.again(order, 0);
+  one.says({ test: "red" });
+  await sleep(300);
+  assert.equal((await one.tries()).length, 0);
+  assert.equal((await one.shown()).on, true);
+  assert.equal(app.store.turn(chat, turn.position).agent_settings.picked, undefined);
+  assert.equal((await one.browser.send(one.server, `POST /agent/chats/${chat}/turns/${turn.id}/pick`, { answer: answers[0].id })).status, 200);
+  await until(async () => (await one.tries()).length === 1);
+});
+
+test("a try goes to the model it was switched on for, whatever ran in the chat since", { skip }, async (t) => {
+  const one = await setup(t);
+  await one.turn();
+  await planning(one);
+  one.says({ test: "red" });
+  const [turn] = await until(async () => { const found = await one.tries(); return found[0]?.status === "completed" && found; });
+  assert.deepEqual([turn.agent_settings.selection.model_id, turn.agent_settings.fixing.tried], ["plan:claude:opus", 1]);
+});
+
+test("switched on after a task has run, a try goes to the model the person asked last", { skip }, async (t) => {
+  const one = await setup(t);
+  await planning(one);
+  await one.turn();
+  one.says({ test: "red" });
+  const [turn] = await until(async () => { const found = await one.tries(); return found[0]?.status === "completed" && found; });
+  assert.equal(turn.agent_settings.selection.model_id, "plan:claude:opus");
+});
+
+for (const [what, breaks] of [
+  ["cannot be written down", (app) => { const { save } = app.fixer; app.fixer.save = function saving(...given) { if ([...this.orders.values()].some(({ running }) => running)) throw Object.assign(new Error("full"), { code: "ENOSPC" }); return save.apply(this, given); }; }],
+  ["cannot begin", (app) => { app.runs.start = () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); }; }],
+]) {
+  test(`a try that ${what} ends the order with its reason and holds up no other`, { skip }, async (t) => {
+    const one = await setup(t);
+    await one.turn();
+    breaks(one.app);
+    one.says({ test: "red" });
+    const { running } = await over(one, "failed");
+    assert.equal(running, false);
+    assert.equal(one.app.fixer.busy({ chat: await newChat(one.server), place: "/elsewhere" }), false);
+  });
+}
+
+test("a conversation that went on elsewhere ends it for the answer it left, and for no later one", { skip }, async (t) => {
+  const one = await setup(t);
+  const [first] = await one.turns();
+  const left = (turn, more = "&moved=1") => one.server.ask("DELETE", `/agent/chats/${one.chat}/later?turn=${turn}${more}`);
+  await one.turn();
+  await left(first.id, "");
+  assert.equal((await one.shown()).on, true, "not to go on after a limit is another matter");
+  await planning(one, { model_id: "plan:claude:opus" });
+  await left(first.id);
+  await over(one, "moved");
+  await one.say("here again");
+  await one.turn();
+  await left(first.id);
+  assert.equal((await one.shown()).on, true, "the person came back since");
+});
+
+test("a program that ends while it looks looks again after its restart", { skip }, async (t) => {
+  const one = await setup(t);
+  await one.turn();
+  let asked;
+  const looking = new Promise((resolve) => { asked = resolve; });
+  one.app.fixer.pulls = { sure: () => { asked(); return new Promise(() => {}); } };
+  await looking;
+  assert.equal(one.app.idle, false, "an update waits for it");
+  await one.app.stop();
+  const { app } = await computer(t, { server: one.server, home: one.home, userHome: one.user, fixer: { ...fast, look: 60_000 } });
+  await sleep(100);
+  const [order] = app.fixer.orders.values();
+  assert.deepEqual([order.on, order.why], [true, ""]);
 });
 
 test("another folder under the same name ends it", { skip }, async (t) => {

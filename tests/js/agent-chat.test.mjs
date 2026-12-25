@@ -5951,7 +5951,8 @@ describe("agent turns that outlive their connection", () => {
     ["the server says that it still ends", { code: "closing" }, false, true],
     ["the Stop has not arrived yet", {}, true, true],
     ["another answer runs, which nobody stopped", {}, false, false],
-  ])("lets a message wait after a Stop where %s", async (_, refusal, stopped, waits) => {
+    ["the Stop was long before and another answer runs", {}, true, false, 61000],
+  ])("lets a message wait after a Stop where %s", async (_, refusal, stopped, waits, passed = 0) => {
     const { window: w, document: d, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
     await selectAgent(w);
     const put = vi.fn(async () => true), saved = { bookmarkId: "b_1", chatId: CHAT, turnId: TURN, question: "One", executionMode: "agent", currentTurn: { turn_id: TURN, question: "One", consensus: "Answer" } };
@@ -5969,6 +5970,11 @@ describe("agent turns that outlive their connection", () => {
       w.App.runRegistry.cancel(w.App.runRegistry.visible().runId);
       await sending;
     }
+    if (passed) {
+      await vi.waitFor(() => expect(w.sessionStorage.getItem("agent_pending_runs_owner") || "").not.toContain(first));
+      const now = w.Date.now();
+      w.Date.now = () => now + passed;
+    }
     let second = "";
     w.streamSSERequest.mockImplementation(async (_url, body) => { second = body.client_request_id; return { ok: false, status: 409, streamed: false, data: { error: "Busy", ...refusal } }; });
     field.value = "Three";
@@ -5977,7 +5983,7 @@ describe("agent turns that outlive their connection", () => {
     // Nothing began, so it is not asked for but sent again, under the same identity.
     expect(put.mock.calls).toEqual(waits ? [[CHAT, expect.objectContaining({ id: second, text: "Three", tried: false, busy: true, after: first || true })]] : []);
     expect(w.App.bookmarkUi.restore).toHaveBeenCalledTimes(waits ? 1 : 0);
-    if (stopped) {
+    if (stopped && waits) {
       // The chat stands as the server will save it: stopped, not failed.
       const [basis] = w.App.bookmarkUi.restore.mock.calls[0];
       expect(basis.currentTurn).toMatchObject({ question: "Two", error_code: "cancelled" });

@@ -11,7 +11,9 @@
  *
  * An alarm rings once or is missed once, never both: it leaves the file before
  * anybody hears of it, so a program that dies meanwhile does not do its work
- * twice. What is more than `grace` late, because the computer slept or was off,
+ * twice. With `stays` in `on` the alarms of a kind are dropped by whoever hears
+ * them, or set anew: a program that dies before that hears of them again, so
+ * this is for work that shows by itself whether it is done. What is more than `grace` late, because the computer slept or was off,
  * is missed and not made up for. `turned` says that the clock was set back or
  * the time zone is another one, so times worked out from them count no more.
  *
@@ -37,7 +39,7 @@ export function zoneNow(env = process.env) {
 
 export class Clock {
   constructor({ file, now = Date.now, zone = zoneNow, look = LOOK, log = () => {} }) {
-    Object.assign(this, { file, now, zone, look, log, kinds: new Map(), alarms: new Map(), running: false, owed: false });
+    Object.assign(this, { file, now, zone, look, log, kinds: new Map(), alarms: new Map(), running: false, owed: false, rung: new WeakSet(), hearing: new Set() });
     // Whoever set an alarm knows what it was for and sets it again.
     const known = readJson(file, null, { damaged: null });
     this.known = typeof known?.zone === "string" ? known.zone : "";
@@ -46,8 +48,13 @@ export class Clock {
     }
   }
 
-  on(kind, { ring, missed = () => {}, turned = () => {} }) {
-    this.kinds.set(kind, { ring, missed, turned });
+  on(kind, { ring, missed = () => {}, turned = () => {}, stays = false }) {
+    this.kinds.set(kind, { ring, missed, turned, stays });
+  }
+
+  /** Whether somebody still sees to an alarm that rang. */
+  get busy() {
+    return this.hearing.size > 0;
   }
 
   /** Throws when it cannot be written down: an alarm a restart forgets is none. */
@@ -113,7 +120,7 @@ export class Clock {
   plan(least = 0) {
     clearTimeout(this.timer);
     if (!this.running) return;
-    const waiting = [...this.alarms.values()].filter(({ kind }) => this.kinds.has(kind)).map(({ at }) => at - this.now());
+    const waiting = [...this.alarms.values()].filter((alarm) => this.kinds.has(alarm.kind) && !this.rung.has(alarm)).map(({ at }) => at - this.now());
     // With nothing to wait for it still has to hear of another time zone.
     this.timer = setTimeout(() => this.check(), Math.max(least, Math.min(this.look, ...waiting), 0));
     this.timer.unref?.();
@@ -129,21 +136,24 @@ export class Clock {
     if (turned) for (const [kind, heard] of this.kinds) this.tell(kind, () => heard.turned());
     this.settle();
     let stuck = false;
-    for (const alarm of [...this.alarms.values()].filter(({ at }) => at <= now).sort((a, b) => a.at - b.at)) {
+    for (const alarm of [...this.alarms.values()].filter((one) => one.at <= now && !this.rung.has(one)).sort((a, b) => a.at - b.at)) {
       const { id, kind, at, grace, data } = alarm;
       const heard = this.kinds.get(kind);
       const late = now - at;
       // The one before may have dropped it or moved it.
       if (this.alarms.get(id) !== alarm || (!heard && late < UNKNOWN_FOR)) continue;
-      this.alarms.delete(id);
-      try {
-        if (alarm.kept !== false) this.save(forgetIn);
-      } catch (error) {
-        // Still in the file, it would ring again after a restart. So it waits, and is missed if this lasts.
-        this.alarms.set(id, alarm);
-        stuck = true;
-        this.log("clock_failed", { error: error.code || error.name });
-        continue;
+      if (heard?.stays) this.rung.add(alarm);
+      else {
+        this.alarms.delete(id);
+        try {
+          if (alarm.kept !== false) this.save(forgetIn);
+        } catch (error) {
+          // Still in the file, it would ring again after a restart. So it waits, and is missed if this lasts.
+          this.alarms.set(id, alarm);
+          stuck = true;
+          this.log("clock_failed", { error: error.code || error.name });
+          continue;
+        }
       }
       if (heard) this.tell(kind, () => (late > grace ? heard.missed : heard.ring)({ id, at, late, data }));
     }
@@ -154,7 +164,8 @@ export class Clock {
   tell(kind, call) {
     const failed = (error) => this.log("alarm_failed", { kind, error: error?.code || error?.name });
     try {
-      Promise.resolve(call()).catch(failed);
+      const heard = Promise.resolve(call()).catch(failed).finally(() => this.hearing.delete(heard));
+      this.hearing.add(heard);
     } catch (error) {
       failed(error);
     }

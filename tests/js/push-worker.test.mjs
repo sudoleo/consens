@@ -8,7 +8,7 @@ import { indexedDb } from "./helpers/pushDb.mjs";
 // static/js/push-worker.js in a scope of its own: what it shows, when it
 // keeps quiet and where a click leads.
 const WORDS = {
-  en: { done: "Your answer is ready.", waiting: "This chat is waiting for you.", failed: "The run failed.", off: "Switched off.", missed: "Did not run." },
+  en: { done: "Your answer is ready.", waiting: "This chat is waiting for you.", failed: "The run failed.", off: "Switched off.", missed: "Did not run.", undecided: "Choose first.", goes_on: "Continues first." },
   de: { done: "Fertig.", waiting: "Wartet.", failed: "Ging schief.", off: "Abgeschaltet.", missed: "Lief nicht." },
 };
 const CHROME = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36";
@@ -216,6 +216,11 @@ describe("a planned task without a chat", () => {
     expect(it.shown).toMatchObject([{ title: "consens.io", body: "Abgeschaltet.", data: { scheduled: true } }]);
     await it.click(it.shown[0]);
     expect(window.postMessage).toHaveBeenCalledWith({ type: "consens-open-scheduled" });
+    for (const [task, body] of [["undecided", "Choose first."], ["goes_on", "Continues first."]]) {
+      const other = worker();
+      await other.push({ kind: "failed", chat: "", task });
+      expect(other.shown, task).toMatchObject([{ body, data: { scheduled: true } }]);
+    }
     const alone = worker();
     await alone.push({ kind: "failed", chat: "", task: "missed" });
     await alone.click(alone.shown[0]);

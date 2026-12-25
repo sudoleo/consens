@@ -68,11 +68,11 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   let asked = 0;
   let ready = false;
   let timer;
-  // While an answer is running the update waits, however long that takes.
+  // While an answer is running, or it is looked at whether one can begin, the update waits, however long that takes.
   const update = async () => {
     clearTimeout(timer);
     if (asking || !updater.key) return;
-    if (!ready && app.runs.idle) {
+    if (!ready && app.idle) {
       // A line that comes back often must not fetch the list every time.
       const wait = asked + ASK_AGAIN - Date.now();
       if (asked && wait > 0) {
@@ -88,7 +88,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
         return;
       }
     }
-    if (ready && app.runs.idle) finish(RESTART);
+    if (ready && app.idle) finish(RESTART);
     else timer = setTimeout(update, pause);
   };
 

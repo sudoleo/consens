@@ -13782,6 +13782,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   unveränderliche Fassung (`order`), ihr Termin steht in derselben Datei. Ob ein Lauf noch gilt, sagt allein
   `overtaken`; `runs.mjs` `strayed` fragt es direkt vor dem Absenden, neben Konto und Ordner. `clock.mjs` hält die
   Weckzeiten. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
+- Was von selbst beginnt (`planned.mjs`, `check_fixer.mjs`, eine Runde von `later.mjs`), trägt am Lauf `unprompted`
+  ([Vertrag](connect.md#was-von-selbst-beginnt)): Wer in `runs.mjs` bei einer Nachricht etwas wählt, zurücknimmt oder am Chat
+  ändert, fragt danach. Ob es beginnen darf, sagt `Runs.open(chat)`; `spoken.mjs` sagt, welcher Turn das Wort des Nutzers war
+  und welches Modell er zuletzt gefragt hat. Tests: `tests/connect/unprompted.test.mjs`.
 - `lookup.mjs` (`Lookup.find(folder, words)`): Namen für `@`
   ([Vertrag](connect.md#dateien-mit-)). `names` liest den Ordner in einem Thread ohne
   Ignoriertes, Schlüssel und Verknüpfungen, `best` ordnet. Es wirft nie: zu langsam oder

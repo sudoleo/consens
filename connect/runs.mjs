@@ -29,6 +29,7 @@ import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs
 import { afterPauses, pausable, questioned } from "./pause.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { cutOff, resumable } from "./resume.mjs";
+import { chosen } from "./spoken.mjs";
 import { Kept } from "./kept.mjs";
 import { Projects } from "./projects.mjs";
 import { Slots } from "./slots.mjs";
@@ -83,6 +84,8 @@ const CAME = ["text", "aside", "tool", "wrote", "note"];
 const BEFORE = ["status", "unstarted", "retry", "rerouted"];
 /** The files of an earlier message, with those that came with its answer from somewhere else (carried.mjs). */
 const filesOf = ({ attachments = [], brought = [] }) => [...attachments, ...brought];
+/** An answer the person had not read when another run began by itself and left nothing to tell. That run is the last turn now, so the page that shows it shows the answer as well. An earlier one that failed cannot go on any more. */
+const stillUnread = ({ unseen }, { id: turn }) => (unseen ? { state: unseen.state, provider: unseen.provider, turn, request: unseen.request, ...(unseen.code ? { code: unseen.code } : {}) } : null);
 
 export class Runs {
   /**
@@ -233,11 +236,26 @@ export class Runs {
     return this.running.has(key) || (key === chat && this.running.has(`shorten ${chat}`)) || full ? "busy" : null;
   }
 
+  /**
+   * What the person still has open in a chat, "" for nothing. As long as there is
+   * something, nothing begins there by itself: "undecided" between several
+   * answers, "goes_on" after a limit, "busy" while a reviewer's notes on the last
+   * answer are still to be worked in.
+   */
+  open(chatId) {
+    if (!this.store.known(chatId)?.turn_count) return "";
+    if (this.later?.turnOf(chatId)) return "goes_on";
+    if (this.of(chatId).some(({ review, turn }) => review && ["live", "checking"].includes(turn.agent_review?.audit?.feedback?.status))) return "busy";
+    return this.several.offered(chatId) ? "undecided" : "";
+  }
+
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). */
   start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", later = null, planned = null, fixing = null, schedules = false, guide, agreed = parent?.run.agreed || null }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
-    const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
+    // Nobody said anything just now: it began at its time, by a switch or once a plan was free again. The person's word does more in a chat than ask, and none of that is for this one to do.
+    const unprompted = Boolean(planned || fixing || later?.round);
+    const last = several || parent || unprompted || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
     const taken = this.several.fitting(last, modelId);
     if (taken) {
       this.several.pick(chatId, last, taken);
@@ -247,17 +265,22 @@ export class Runs {
     // A yes was for this folder on this level and for nothing else.
     const { access: level, id } = publicProject(chat);
     const moved = level !== place.access || id !== place.id;
+    // What the person gave the chat is theirs to change: with less, one that began by itself only borrows it (`ended`).
+    const lent = unprompted && moved && chat.turn_count ? { project: chat.project, allowed: chat.allowed } : null;
     if (moved) chat = { ...chat, allowed: undefined };
     const proofs = keyed({ ...chat, project }) || keyed(this.owner(chatId));
     // The program that is ready was begun with what held before.
     if (moved || proofs !== keyed(chat)) this.closeWarm(chatId);
     const position = chat.turn_count + 1;
+    // What the page offers for the next message (agent-chat.js preferredSource).
+    const theirs = unprompted && chat.turn_count ? chosen(this.store.turn(chatId, chat.turn_count)) : undefined;
     const settings = {
       model_id: modelId, model, label, reasoning_effort: effortId, file_ids: files.map((file) => file.id),
       selection: { model_id: modelId, reasoning_effort: effortId }, project: publicProject({ ...chat, ...(apart ? { apart } : {}), keyed: proofs, project }), ...(chat.temporary ? { temporary: true } : {}),
       ...(several ? { several: several.map((one) => ({ model_id: one.modelId, label: one.label, reasoning_effort: one.effortId })) } : {}),
       // The page that sees this answer end has consens check it.
       ...(check?.source === "consens" && !several ? { check: "consens" } : {}),
+      ...(theirs ? { chosen: theirs } : {}),
       ...(planned ? { planned: { task: planned.task, due: planned.due } } : {}),
       ...(fixing ? { fixing: { number: fixing.number, tried: fixing.tried } } : {}),
     };
@@ -275,18 +298,21 @@ export class Runs {
       ...(files.length ? { attachments: files.map(({ id, name, mime, size }) => ({ name, mime, size, id })) } : {}),
     };
     this.store.saveTurn(turn);
-    if (!parent) this.later?.drop(chatId);
-    // Neither a task that runs at set times nor an answer that goes on once the plan is free again is the person's word.
-    if (!parent && !fixing && !planned && !later?.round) this.fixer?.spoken(chatId);
-    const { fresh: _fresh, ...known } = chat;
+    if (!parent && !unprompted) {
+      this.later?.drop(chatId);
+      this.fixer?.spoken(chatId);
+    }
+    const { fresh: _fresh, lent: _lent, ...known } = chat;
     chat = {
-      ...known, guide: keeps(chat, guide), archived_at: null, ...(apart ? { apart: true } : {}), ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
-      model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider, unseen: null,
+      ...known, ...(lent ? { lent } : {}), guide: keeps(chat, guide), archived_at: unprompted ? chat.archived_at ?? null : null, ...(apart ? { apart: true } : {}), ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
+      model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider,
+      // An answer nobody has read yet stays that. One that goes on is no answer of its own.
+      unseen: unprompted && !later?.round ? chat.unseen ?? null : null,
     };
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data, instead) => { live.record(type, data, instead); if (type === "activity" && !instead) this.step(run, data); } });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, schedules, agreed };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, unprompted, schedules, agreed };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run.holds = new Holds({
@@ -691,7 +717,7 @@ export class Runs {
   /** A chat goes down to `access`, at once. */
   lower(chatId, access) {
     const chat = this.store.get(chatId);
-    this.store.save({ ...chat, project: { id: "", name: "", ...chat.project, access }, ...(keyed(chat) ? { keyed: true } : {}), allowed: undefined });
+    this.store.save({ ...chat, lent: undefined, project: { id: "", name: "", ...chat.project, access }, ...(keyed(chat) ? { keyed: true } : {}), allowed: undefined });
     // Its answer, and what checks or mends one that was made with more.
     for (const run of this.of(chatId)) if (run.place && above(run.place.access, access)) this.stop(chatId, run.request);
     const kept = this.ready.get(chatId);
@@ -1302,6 +1328,7 @@ export class Runs {
     const record = run.read && chat.sessions[run.provider];
     if (record) chat = { ...chat, sessions: { ...chat.sessions, [run.provider]: { ...record, seen: turn.position } } };
     let failure = result.k === "done" ? null : result;
+    run.found = { unseen: stillUnread(chat, turn), archived_at: chat.archived_at };
     if (run.missing) this.kept.after(run.chat, turn);
     let saved = this.close(chat, turn, failure, result.context);
     const next = this.later?.ahead(run, turn);
@@ -1363,10 +1390,11 @@ export class Runs {
   /** The chat as its answer that has ended leaves it. */
   ended(chat, turn) {
     const failure = turn.status === "failed" ? { code: turn.error_code } : null;
+    const { lent, ...rest } = chat;
     // A Stop is no news to the person who pressed it, and a helper's end is told by the answer it helps.
-    const unseen = failure?.code === "cancelled" || chat.parent ? null
+    const unseen = failure?.code === "cancelled" ? stillUnread(chat, turn) : chat.parent ? null
       : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}), ...(turn.agent_failure.lapsed ? { lapsed: turn.agent_failure.lapsed } : {}), ...(turn.agent_failure.planned ? { planned: true } : {}) } : {}) };
-    return { ...chat, updated_at: turn.updated_at, archived_at: null, running: 0, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
+    return { ...rest, ...lent, updated_at: turn.updated_at, archived_at: null, running: 0, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
   }
 
   /** The programs of the last chats stay ready for the next question. After a Stop one goes, and with it what its commands left running. */

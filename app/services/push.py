@@ -41,15 +41,19 @@ KINDS = frozenset({DONE, WAITING, FAILED})
 # said they know it (push-worker.js); others would show it as news.
 OVER = "over"
 # What a planned task has to tell without a chat to open: it turned itself off
-# (planned_news.py), or its one time passed (also agent_watches._tell_unrun).
-TASK_KINDS = frozenset({"off", "missed"})
+# (planned_news.py), or it did not run at its time (also agent_watches._tell_unrun).
+TASK_KINDS = frozenset({"off", "missed", "undecided", "goes_on"})
 CHAT_RE = re.compile(r"^[\w-]{1,200}$", re.ASCII)
 # Whoever sent it is still there: an answer within this time is no news.
 SHORT_RUN_SECONDS = 10
 # How long a push service keeps it for a device that is off. A question
 # (at most 40 minutes open) is over by then.
-TTL_SECONDS = {DONE: 86400, FAILED: 86400, WAITING: 1800, OVER: 86400, "off": 86400, "missed": 86400}
-TASK_WORDS = {"off": "A planned task was switched off.", "missed": "A planned task did not run."}
+TTL_SECONDS = {DONE: 86400, FAILED: 86400, WAITING: 1800, OVER: 86400, **dict.fromkeys(TASK_KINDS, 86400)}
+TASK_WORDS = {
+    "off": "A planned task was switched off.", "missed": "A planned task did not run.",
+    "undecided": "A planned task did not run. First choose one of the answers in its chat.",
+    "goes_on": "A planned task did not run. An answer in its chat is still to continue after a limit.",
+}
 RETRY_SECONDS = 2
 MAX_WAITING = 200
 # How long a page has to say that its reader sees it.

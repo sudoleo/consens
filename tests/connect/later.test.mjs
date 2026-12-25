@@ -168,6 +168,37 @@ test("it outlives the program, and goes on when that comes back in time", async 
   assert.equal(next.drivers.claude.log.length, 1);
 });
 
+test("a program that ends while it asks whether the plan is free goes on after its restart, once", async (t) => {
+  const one = await stopped(t, 700);
+  let asked;
+  const looking = new Promise((resolve) => { asked = resolve; });
+  assert.equal((await one.click()).status, 200);
+  one.app.providers.fresh = () => { asked(); return new Promise(() => {}); };
+  await looking;
+  assert.equal(one.app.idle, false, "an update waits for it");
+  await one.app.stop();
+  const next = await computer(t, { server: one.server, home: one.home, later: soon });
+  const turns = await until(async () => { const found = await turnsOf(one.server, one.chat); return found.length === 2 && next.app.runs.idle && found; });
+  assert.equal(turns[1].status, "completed");
+  await until(() => next.app.later.of(one.chat) === null && next.app.idle);
+  await sleep(150);
+  assert.equal(next.drivers.claude.log.length, 1);
+});
+
+test("a program that ends while it asks and stays away too long says so on the card", async (t) => {
+  const one = await stopped(t, 700, {}, { later: { ...soon, waits: 500 } });
+  let asked;
+  const looking = new Promise((resolve) => { asked = resolve; });
+  assert.equal((await one.click()).status, 200);
+  one.app.providers.fresh = () => { asked(); return new Promise(() => {}); };
+  await looking;
+  await one.app.stop();
+  await sleep(2100);
+  const next = await computer(t, { server: one.server, home: one.home, later: soon });
+  const [turn] = await until(async () => { const found = await turnsOf(one.server, one.chat); return found[0].agent_failure.lapsed && found; });
+  assert.deepEqual([turn.agent_failure.lapsed, next.app.later.of(one.chat)], ["late", null]);
+});
+
 test("too late it lapses, and the chat says so", async (t) => {
   const one = await stopped(t, 300, {}, { later: { ...soon, waits: 100 } });
   await one.click();

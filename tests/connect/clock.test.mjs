@@ -42,6 +42,39 @@ test("an alarm rings once, at its time, with what it was given", (t) => {
   assert.equal(clock.get("a"), null);
 });
 
+test("of a kind that says itself when it is done an alarm stays until then, over a restart too, and rings once meanwhile", async (t) => {
+  const { file, time } = fixture(t);
+  const heard = [];
+  const open = () => {
+    const clock = new Clock({ file, now: () => time.now, zone: () => "Europe/Berlin" });
+    clock.on("own", { stays: true, ring: ({ id }) => { heard.push(id); return new Promise((done) => { clock.done = done; }); }, missed: ({ id }) => heard.push(`missed ${id}`) });
+    t.after(() => clock.stop());
+    clock.start();
+    return clock;
+  };
+  const first = open();
+  first.set({ id: "a", kind: "own", at: time.now, grace: HOUR });
+  first.check();
+  first.check();
+  assert.deepEqual([heard, first.busy], [["a"], true]);
+  first.done();
+  await new Promise(setImmediate);
+  assert.equal(first.busy, false);
+  first.check();
+  assert.deepEqual(heard, ["a"]);
+  first.stop();
+  const second = open();
+  assert.deepEqual(heard, ["a", "a"], "nobody said that it was done");
+  // Set anew from within it rings again.
+  second.set({ id: "a", kind: "own", at: time.now, grace: HOUR });
+  second.check();
+  assert.equal(heard.length, 3);
+  second.drop("a");
+  second.stop();
+  open();
+  assert.equal(heard.length, 3);
+});
+
 test("it is on time without anybody asking", async (t) => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "clock-")), "clock.json");
   const clock = new Clock({ file });
