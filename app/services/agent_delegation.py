@@ -132,6 +132,7 @@ TURN_INVALID_LIMIT = ("The model repeated invalid tool requests without progress
 # missing file), and three of them in a row ended real work as "invalid".
 INVALID_TOOL_ROUNDS = 3
 FAILED_TOOL_ROUNDS = 6
+REPEATS_REFUSED = 4
 TURN_TOOLS_LIMIT = ("The tools this response needed failed several times in a row. "
                     "The available results have been saved; send a follow-up message to continue.")
 # A call that broke on the app's side (storage, a service of ours): the
@@ -202,15 +203,19 @@ RESULT_FROM_BEHIND = "{open} the {tool} call that went on in the background is o
 TOOL_CALLS_PER_STEP = 4
 CALL_OVER_LIMIT = f"Not run: a step runs at most {TOOL_CALLS_PER_STEP} calls."
 # Read-only tools whose calls of one step run at the same time: two page
-# reads took 6.3 s one after the other at the median. Only a step whose calls are all
-# of these: anything that writes, acts in the workspace or the browser, or
-# asks the user keeps the order above. The batch still hands out the results
+# reads took 6.3 s one after the other at the median. Anything that writes,
+# acts in the workspace or the browser, or asks the user keeps the order
+# above. The batch still hands out the results
 # in order and applies its checks to each call; a call it does not run after
 # all (a pause, a limit) still gets the result it read, never "Not run".
 # Not the picture tools: their per-message budgets (agent_web_images) are
 # taken call by call, so two at once could both spend the same room.
 # delegate: a helper only searches and reads (DelegationLoop._helper_tools).
 CONCURRENT_TOOLS = frozenset({"web_search", "read_source", "read_file", "search_chats", "delegate"})
+# A file of the workspace is what the calls before it made of it: its reads
+# run side by side only up to the step's first call that is none of these.
+WORKSPACE_READ = "vm_read_file"
+CHANGES_NO_FILE = CONCURRENT_TOOLS | {WORKSPACE_READ, "update_plan"}
 CALL_AFTER_PAUSE = "Not run: the work was paused before this call; the user let it go on with your next step."
 CALL_AFTER_ASK = "Not run: this step asked the user first. Their answer is in the ask_user result above."
 CALL_AFTER_TAKEOVER = ("Not run: the user had the workspace's browser meanwhile and has handed it back. The page "
@@ -546,7 +551,8 @@ class DelegationLoop(AgentLoop):
         # chat's history (agent_compaction.is_summary), the agent's own text.
         from app.services.agent_compaction import is_summary, is_work_record
         from app.services.agent_runs import strip_app_context
-        self.answer_conversation = [{"role": message["role"], "content": strip_app_context(message["content"])}
+        self.answer_conversation = [{"role": message["role"], "content": strip_app_context(
+                                        message["content"].removeprefix(USER_NOTE_OPEN + "\n"))}
                                     for message in self.messages if message["role"] in {"user", "assistant"}
                                     and not is_work_record(message["content"]) and not is_summary(message["content"])]
         # Everything up to this message's question; later steps only append.
@@ -665,6 +671,7 @@ class DelegationLoop(AgentLoop):
         # step of this turn, the answer and a wrap-up included, uses that lighter level.
         self.routing_lighter = None
         self.identical_calls = {}
+        self.identical_refused = set()  # Since the last step that got something done.
         # Calls whose first failure was not counted (_forget_identical).
         self.identical_forgiven = set()
         # The run's own size right after its last compaction (_compact).
@@ -1466,6 +1473,7 @@ class DelegationLoop(AgentLoop):
             # above") are no longer in the conversation: a call may run again.
             self.identical_calls.clear()
             self.identical_forgiven.clear()
+            self.identical_refused.clear()
             if self.work_log is not None:
                 # The summary comes next; the user's messages and the kept step
                 # are in the log already, a message the user sent meanwhile not yet.
@@ -1496,7 +1504,11 @@ class DelegationLoop(AgentLoop):
 
         Arguments compare as normalized JSON. The first
         ``turn_identical_calls`` run normally, the next identical one is
-        refused with a tool error, and one more ends the turn.
+        refused with a tool error, and one more ends the turn. Work between
+        the two (a step with a call that succeeded) makes it a refusal again,
+        REPEATS_REFUSED times in all: hours of work do not end because the
+        model looked the same thing up once too often, and a loop that has a
+        working call in it still does.
         """
         limit = self.policy.turn_identical_calls if self.policy.account_budget_only else None
         key = self._identical_key(call) if limit else None
@@ -1505,7 +1517,10 @@ class DelegationLoop(AgentLoop):
         seen = self.identical_calls[key] = self.identical_calls.get(key, 0) + 1
         if seen <= limit:
             return None
-        return "refuse" if seen == limit + 1 else "stop"
+        if key in self.identical_refused or seen > limit + REPEATS_REFUSED:
+            return "stop"
+        self.identical_refused.add(key)
+        return "refuse"
 
     def _forget_identical(self, call):
         """Take back _identical_call's count of ``call`` (run: a call that
@@ -2880,8 +2895,12 @@ class DelegationLoop(AgentLoop):
         the repeat guard will refuse."""
         calls = [call for call in value.tool_calls if call["id"] not in over_limit]
         gate = getattr(value, "gate", None)
-        if (len(calls) < 2 or self.hold is not None or (gate is not None and gate.call_ids)
-                or not any((call.get("function") or {}).get("name") in CONCURRENT_TOOLS for call in calls[1:])):
+        names = [(call.get("function") or {}).get("name") for call in calls]
+        files = next((n for n, name in enumerate(names) if name not in CHANGES_NO_FILE), len(names))
+        if WORKSPACE_READ in names[1:files] and not self._workspace_reads_now():
+            files = 0
+        beside = [name in CONCURRENT_TOOLS or (name == WORKSPACE_READ and n < files) for n, name in enumerate(names)]
+        if len(calls) < 2 or self.hold is not None or (gate is not None and gate.call_ids) or not any(beside[1:]):
             return {}
         reads = sum(1 for call in calls if (call.get("function") or {}).get("name") == "read_source")
         reader = getattr(self.comparison, "reader", None)
@@ -2897,7 +2916,7 @@ class DelegationLoop(AgentLoop):
                 seen[key] = seen.get(key, 0) + 1
                 if seen[key] > limit:
                     continue
-            if (call.get("function") or {}).get("name") not in CONCURRENT_TOOLS:
+            if not beside[position]:
                 continue
             if (call.get("function") or {}).get("name") == "read_source":
                 # The same part of the same page twice (another spelling
@@ -2917,6 +2936,19 @@ class DelegationLoop(AgentLoop):
             if position:
                 started[call["id"]] = self._start_call(value, call)
         return started
+
+    def _workspace_reads_now(self):
+        """Whether a read of the workspace would start at once: not while it
+        is still starting, nor while the user has its browser (the call's own
+        card says so then, _takeover_wait)."""
+        from app.services import agent_workspace
+        if self.vm_tools is None or self.vm_tools.session.state != "ready":
+            return False
+        try:
+            return not agent_workspace.user_has_browser(self.store.db, self.uid)
+        except Exception as exc:
+            logging.info("Agent workspace control unreadable category=%s", safe_exception(exc))
+            return False
 
     def _await_call(self, started, value=None, call=None):
         """The result of a call _start_call started; events keep flowing.
@@ -3572,6 +3604,7 @@ class DelegationLoop(AgentLoop):
             # they ask for here quotes them (agent_settings), their links
             # are theirs.
             self.answer_conversation.append({"role": "user", "content": note["text"]})
+            self.completion.user_notes = [*getattr(self.completion, "user_notes", ()), note["text"]]
             self.outgoing.put_nowait(self.activity({"step_id": step, "id": f"note-{note.get('id')}",
                                                     "kind": "progress", "text": note["text"], "from_user": True}))
         self.replying = self.replying or bool(notes)
@@ -4058,15 +4091,18 @@ class DelegationLoop(AgentLoop):
         except Exception as exc:
             logging.warning("Agent answer links not saved category=%s", safe_exception(exc))
 
-    def _keep_record(self):
+    def _keep_record(self, *, unfinished=False):
         """The next message is told what this one did
         (agent_compaction.work_record, "" without a tool call): earlier
         messages reach the agent as question and answer only. Without it
         "Retry" and "Continue" started the work over, and a follow-up that
         did not know a search had run asked the user for what that search
         had found and took its own earlier answer for an unchecked claim."""
-        from app.services.agent_compaction import work_record
-        self.completion.work_record = work_record(self.own_messages(), 0)
+        from app.services.agent_compaction import run_state, work_record
+        # Broken off, it also says where the plan stood and what still runs.
+        processes = getattr(getattr(self.vm_tools, "processes", None), "started", None) or ()
+        state = run_state(self.plan_tools.items if self.plan_tools is not None else (), processes) if unfinished else ""
+        self.completion.work_record = work_record(self.own_messages(), 0, state=state)
 
     def _hand_over(self):
         """The answer is fixed: the chat is free for its next message while
@@ -4135,6 +4171,8 @@ class DelegationLoop(AgentLoop):
             # Which limit, and that the work can go on: facts the
             # answer can pass on, instead of "has reached its limit" alone.
             fact, then = self._limit_fact(reason)
+            # What the user wrote meanwhile: this step is the last to read it.
+            self._take_notes(value.step_id)
             self.messages.append({"role": "user", "content": " ".join(filter(None, (
                 "App rule: this message has reached its limit.", fact,
                 "Write the answer now from what you have, without tool calls.", then)))})
@@ -4546,6 +4584,7 @@ class DelegationLoop(AgentLoop):
                         rejected = getattr(value, "rejected_calls", ())
                         if accepted_tool:
                             self.invalid_tool_rounds = self.failed_tool_rounds = 0
+                            self.identical_refused.clear()
                         elif ran:
                             # Every call that ran failed: the tools' answers,
                             # not the model's mistake in asking.
@@ -4674,7 +4713,7 @@ class DelegationLoop(AgentLoop):
                 # chat deleted meanwhile): else the session would stay open,
                 # its VM time uncharged.
                 self._release_workspace()
-            self._keep_record()
+            self._keep_record(unfinished=status != "succeeded")
             if self.work_log is not None:
                 # The log's last entry, saved before finish_run: a write after
                 # it finds the turn no longer pending (save_work_log).

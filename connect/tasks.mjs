@@ -33,8 +33,8 @@ export function gistOf(answer) {
 export function stepOf(item) {
   if (item?.kind === "progress" && !item.from_user && !item.from_agent) return { kind: "progress", text: short(item.text) };
   // A command behind the answer (behind.mjs) is not what the answer does now, nor is its end.
-  // Neither is what helpers write to each other.
-  if (item?.kind !== "tool" || item.behind !== undefined || item.messages) return null;
+  // Neither is what helpers write to each other, nor the plan.
+  if (item?.kind !== "tool" || item.behind !== undefined || item.messages || item.items) return null;
   const step = { kind: "tool", name: item.name, status: item.status };
   for (const key of ["path", "command", "host", "server", "tool", "action"]) if (item[key]) step[key] = short(item[key]);
   if (item.queries?.[0]) step.queries = [short(item.queries[0])];

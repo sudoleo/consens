@@ -850,8 +850,9 @@ def test_a_read_started_beside_that_breaks_after_the_repeat_guard_ended_the_batc
         raise AgentRunInterrupted("The read beside broke.")
     loop, sent = reads_beside(store, read, policy={"account_budget_only": True, "turn_identical_calls": 1})
     first = {"id": "read_0", "function": {"name": "read_file", "arguments": json.dumps({"n": 0})}}
-    # Read twice before: this third one ends the batch.
+    # Refused just before: this one ends the batch.
     loop.identical_calls[loop._identical_key(first)] = 2
+    loop.identical_refused.add(loop._identical_key(first))
     # A run without comparison tools ends at the guard (_wrap_up), with
     # every call's result kept, not with the read's error.
     with pytest.raises(AnalysisBudgetExceeded, match="repeated the same tool request"):

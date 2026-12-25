@@ -4076,6 +4076,36 @@ Im Arbeitsprotokoll trägt es die Herkunft seiner Aufrufe
 (`agent_work_log.record_data`): `vm`, sobald einer in der VM lief, sonst
 `web`, `google`, `file` oder `agent`, nie Nutzertext.
 
+**Weiter nach einem Abbruch (`agent_resume.py`).** Endete eine Antwort, bevor
+ihre Arbeit fertig war (Neustart, Anbieterfehler, Zeitlimit einer Pause, Stop
+des Nutzers) oder an einem Limit ihrer Nachricht (`agent_wrap_up`), bekommt die
+nächste Nachricht des Chats mehr als den kurzen Arbeitsstand. An seiner Stelle
+steht er um die neuesten Ergebnisse ergänzt, so wie der Agent sie sah
+(`work_state`, aus dem Arbeitsprotokoll, höchstens `STATE_CHARS` = 60.000
+Zeichen, je Ergebnis 12.000 mit gekürzter Mitte), dazu die letzte
+Zusammenfassung des Laufs und die Funde von Helfern, die nicht mehr berichten
+konnten. Brach auch „Weitermachen“ ab, gilt das für bis zu drei Antworten
+hintereinander. Jede spätere Nachricht liest wieder nur den kurzen Stand. Nach
+einem Abbruch nennt der Stand zusätzlich den Plan, die Hintergrundprozesse und
+jeden Aufruf, dessen Ergebnis fehlt („may still have taken effect“). Gelesen
+wird das Protokoll vom Ende her, höchstens 120 Sammeldokumente; ist es nicht
+lesbar, bleibt der kurze Stand.
+
+- **Knopf:** `agent_failure.resumable` steht am Turn, sobald er Werkzeuge
+  aufrief und ein neuer Versuch Sinn hat (`NOT_RESUMABLE`: Stop des Nutzers, zu
+  langes Gespräch, fehlende Datei, Google). Die Seite bietet dann „Continue“
+  statt „Retry“ und schickt „Continue.“ mit `resume_turn_id`. Ging der Chat
+  inzwischen weiter (zweiter Klick, zweiter Tab, anderes Gerät), antwortet
+  `POST /agent` mit 409 `not_resumable`, ohne einen Turn anzulegen. Von selbst
+  läuft nichts weiter.
+- **Harter Tod** (SIGKILL, Absturz): `reap_delegation` baut Arbeitsstand,
+  Timeline, Nachrichten des Nutzers und `agent_workspace_used` aus dem
+  Protokoll nach (`AgentSessionStore._recover_work`). Verloren geht höchstens,
+  was in den letzten 5 s noch nicht geschrieben war.
+- **Nachrichten in einen Lauf** stehen als `agent_user_notes` am Turn und im
+  Verlauf jeder späteren Nachricht zwischen Frage und Antwort, in derselben Form
+  wie im Lauf (`USER_NOTE_OPEN`).
+
 **Keine Geheimnisse in der VM.** Kein Befehl bekommt Umgebungsvariablen aus
 dem Backend, `SPRITES_TOKEN` steht nur im Header der Anfragen von
 `agent_vm.py` an `api.sprites.dev` (seit 2026-10-27 auch die Live-Ansicht,
@@ -5874,7 +5904,8 @@ Enthält das Fehlerereignis bereits einen gespeicherten Turn samt Bookmark,
 übernimmt die Oberfläche beides sofort und zeigt den Fehler weiterhin an.
 
 Unter jedem Abbruch nach dem Absenden (Provider busy, Timeout, verlorene
-Verbindung, gespeicherter Fehl-Turn) steht „Retry“: Es schickt dieselbe Frage
+Verbindung, gespeicherter Fehl-Turn) steht „Continue“, wenn schon Arbeit
+getan war („Weiter nach einem Abbruch“), sonst „Retry“: Es schickt dieselbe Frage
 mit denselben Dateien als neuen Turn in denselben Chat und denselben Bookmark,
 mit neuer Request-Identität und dem *jetzt* gewählten Modell. Liegt es am
 Anbieter, steht daneben „Send with <Modell>“: das Startmodell oder, wenn das
@@ -6002,7 +6033,7 @@ sendet den gesamten Verlauf erneut, die Kosten wachsen quadratisch):
 | Orchestrierungsschritte (`turn_steps`) | 24 | Vor dem 25. Routing-Schritt: Wrap-up (siehe unten). |
 | Zeit (`turn_seconds`) | 15 min | Vor dem nächsten Routing-Schritt: Wrap-up; harter Stopp in `_check` (auch mitten im Schritt, Watcher bricht ab) nach weiteren `TURN_WRAP_UP_SECONDS` = 5 min. Seit 2026-10-08 kommt der Wrap-up früher, wenn bis zum harten Stopp weniger als `ANSWER_RESERVE_SECONDS` der Denkstufe bleibt (max 10 min, high 6 min, low 2,5 min); ebenso endet dann das Warten auf Nachzügler. |
 | Lange VM-Läufe (`vm_turn_steps`, `vm_turn_seconds`) | 200 Schritte, 2 h | Ersetzen `turn_steps` und `turn_seconds`, sobald die VM in der Nachricht einmal lief (`_long_run`, seit 2026-10-26; Wrap-up und harter Stopp wie dort). |
-| Identische Toolcalls (`turn_identical_calls`) | 2 | Gleicher Toolname + gleiche normalisierte JSON-Argumente (bis 2026-10-31 ohne das Anzeigefeld `status_update`): 3. Aufruf wird mit Tool-Fehler abgelehnt, der 4. beendet den Turn per Wrap-up. `wait_agents` ist ausgenommen. |
+| Identische Toolcalls (`turn_identical_calls`) | 2 | Gleicher Toolname + gleiche normalisierte JSON-Argumente (bis 2026-10-31 ohne das Anzeigefeld `status_update`): 3. Aufruf wird mit Tool-Fehler abgelehnt, der 4. beendet den Turn per Wrap-up. Gelang dazwischen ein Schritt, wird er wieder nur abgelehnt, insgesamt höchstens `REPEATS_REFUSED` (4) Mal. `wait_agents` ist ausgenommen. |
 
 Wrap-up: Sind alle Worker geprüft (`_can_wrap_up`), schreibt der Agent die
 Antwort in einem letzten Schritt ohne aufrufbare Tools aus dem, was er hat
@@ -6281,6 +6312,9 @@ Audit der Werkzeugverträge; alles Fakten, keine Verhaltensvorgaben:
 - `_prefetch` startet die Lese-Aufrufe eines Schritts (`CONCURRENT_TOOLS`)
   auch neben Aufrufen anderer Art: Ein Plan-Update neben drei Reads ließ
   sonst alle nacheinander laufen.
+  `vm_read_file` gehört dazu, solange im Schritt davor nichts steht, was
+  eine Datei ändern kann, der Arbeitsplatz schon läuft und der Nutzer nicht
+  dessen Browser hat (`_workspace_reads_now`).
 - Zu lange Argumente: „<tool> did not run: its arguments are longer than the
   N characters one <tool> call takes … send the content in smaller calls“
   (`ArgumentsTooLong`) statt „Tool is not authorized: … at most N

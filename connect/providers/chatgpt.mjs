@@ -9,6 +9,7 @@ import { Answer, clip, webSources } from "../answer.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
+import { Plan } from "../plan.mjs";
 import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
@@ -127,6 +128,7 @@ export class ChatGPTTurn {
     Object.assign(this, { workspace, emit, finish, goOn, thread, model, limits, servers });
     this.answer = new Answer(emit);
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
+    this.plan = new Plan(emit);
     this.id = "";
     this.usage = null;
     this.open = "";
@@ -151,7 +153,8 @@ export class ChatGPTTurn {
       this.answer.add(params.delta);
     } else if (method === "item/reasoning/summaryTextDelta") {
       this.emit({ k: "reasoning", id: `${params.itemId}-${params.summaryIndex || 0}`.slice(-100), text: String(params.delta || "") });
-    } else if (method === "thread/tokenUsage/updated") this.usage = params.tokenUsage?.last || this.usage;
+    } else if (method === "turn/plan/updated") this.plan.says(params.plan);
+    else if (method === "thread/tokenUsage/updated") this.usage = params.tokenUsage?.last || this.usage;
     else if (method === "account/rateLimits/updated") {
       if (mergeLimits(this.limits, params.rateLimits)) this.emit({ k: "limits", windows: planWindows(this.limits) });
     }

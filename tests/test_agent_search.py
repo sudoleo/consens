@@ -338,7 +338,8 @@ def test_only_the_newest_message_that_came_to_nothing_gives_up_its_place(api):
     ask("two", replaces=answered["id"])
     assert len(_turns(store, chat)) == 2
     # Failed, but with work or a part of its answer to go on from.
-    for kept in ({"agent_work_record": "[work]"}, {"assistant_response": "Half of it"}):
+    # Or with something the user wrote into it while it waited for its provider.
+    for kept in ({"agent_work_record": "[work]"}, {"assistant_response": "Half of it"}, {"agent_user_notes": ["In German."]}):
         newest = _turns(store, chat)[-1]
         store._turn_ref(UID, chat, newest["id"]).update({"status": "failed", "assistant_response": "", "consensus": "", **kept})
         before = len(_turns(store, chat))
@@ -368,6 +369,24 @@ def test_a_message_asked_again_waits_for_its_busy_provider(api, monkeypatch):
     again = client.post("/agent", headers=AUTH, json={**payload, "client_request_id": "second", "replaces": failed["id"]})
     assert "event: final" in again.text and "Trying again in a moment" in again.text
     assert len(waits) == 1 and 0 < waits[0] <= 20
+
+
+def test_going_on_waits_for_its_busy_provider_too(api, monkeypatch):
+    """"Continue" is the same choice as "Retry": this model again."""
+    client, store, calls = api
+    _busy_provider(monkeypatch, calls, refusals=1, retry_after=20)
+    waits = []
+    monkeypatch.setattr(agent_loop_delegation().DelegationLoop, "_pause", lambda self, seconds: waits.append(seconds) or iter(()))
+    chat = store.create_chat(UID, execution_mode="agent")["id"]
+    payload = {"chat_id": chat, "question": "Hi", "client_request_id": "first", "bookmark_id": "entry"}
+    client.post("/agent", headers=AUTH, json=payload)
+    [failed] = _turns(store, chat)
+    store._turn_ref(UID, chat, failed["id"]).update({"agent_work_record": "[work]"})
+    again = client.post("/agent", headers=AUTH, json={**payload, "question": "Continue.", "client_request_id": "second",
+                                                      "resume_turn_id": failed["id"]})
+    assert "event: final" in again.text and len(waits) == 1
+    # What the work was asked for stays above it.
+    assert [turn["question"] for turn in _turns(store, chat)] == ["Hi", "Continue."]
 
 
 def agent_loop_delegation():

@@ -230,6 +230,11 @@ class AgentRequest(BaseModel):
     # waits for a busy provider from its first step on
     # (DelegationLoop.asked_again). No part of the request's identity.
     replaces: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
+    # "Continue" under a response that broke off: the turn it goes on from.
+    # Refused once the chat has gone on (a second click, tab or device), so
+    # the work is not picked up twice. Its run waits for a busy provider like
+    # one that was asked again. No part of the request's identity.
+    resume_turn_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
 
     @field_validator("timezone")
     @classmethod
@@ -639,6 +644,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         if payload.recover_only:
             return JSONResponse({"error": "No saved answer is available for this request.",
                 "code": "answer_unavailable", "recoverable": False}, status_code=404)
+        if payload.resume_turn_id and (chat_data or {}).get("agent_turn_id") != payload.resume_turn_id:
+            return JSONResponse({"error": "This answer has gone on already. Open the chat again to see it.",
+                                 "code": "not_resumable", "recoverable": False}, status_code=409)
         # A new message of the account goes to the AI providers: only with its
         # consent. A Watch's run was set up from a chat that had it.
         if watch_run is None:
@@ -858,7 +866,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                          findings_to_agent=findings_to_agent,
                          reviewer_instructions=payload.reviewer_instructions if reviewers != "off" else None,
                          watch_run=watch_run, history_summary=history_summary or None, side=beside is not None,
-                         asked_again=payload.replaces is not None,
+                         asked_again=bool(payload.replaces or payload.resume_turn_id),
                          workspace_closed=preferences.vm == "on" and workspace_closed(chat_data, browser),
                          project_instructions=reads["project"].result(),
                          mock_answer="Agent test answer: " + payload.question if mock_llm_enabled() else None)
@@ -996,6 +1004,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             interrupted = _save_interrupted(uid, payload, store, turn["id"])
             if interrupted is not None:
                 pending = interrupted["status"] == "pending"
+                if (interrupted.get("agent_failure") or {}).get("resumable"):
+                    failure["resumable"] = True
                 failure["recoverable"] = True
                 failure["recovery_state"] = "running" if pending else "saved"
                 # A temporary chat's answer has no sidebar entry, but is saved

@@ -5,6 +5,7 @@ There is deliberately no resume path for paid steps after process loss.
 """
 from datetime import datetime, timedelta, timezone
 import logging
+import re
 import threading
 import time
 from uuid import uuid4
@@ -488,6 +489,37 @@ class AgentSessionStore:
                 cursor = documents[-1].get("last_seq")
         return {"entries": entries[:limit], "has_more": len(entries) > limit,
                 "incomplete": bool(turn.get("work_log_incomplete")), "status": turn.get("status")}
+
+    def work_log_tail(self, uid, chat_id, turn_id, *, before=None, chunks):
+        """The entries of the log's last ``chunks`` chunks, or of those before
+        the entry ``before``, in order (agent_resume)."""
+        log = self._turn_ref(uid, chat_id, turn_id).collection("work_log")
+        query = log.order_by("last_seq", direction=firestore.Query.DESCENDING)
+        if before is not None:
+            query = query.start_after({"last_seq": before})
+        documents = [snapshot.to_dict() or {} for snapshot in query.limit(chunks).stream()]
+        return [entry for document in reversed(documents) for entry in work_log_entries(document)], len(documents) == chunks
+
+    def _recover_work(self, uid, chat_id, turn_id, value):
+        """What a run whose process died could not write at its end, from its
+        work log: its record, its timeline, the user's messages into it and
+        whether it worked in the workspace."""
+        from app.services.agent_resume import Work
+        try:
+            entries, after, more = [], 0, True
+            while more:
+                page = self.read_work_log(uid, chat_id, turn_id, after=after, limit=500)
+                entries.extend(page["entries"])
+                more = page["has_more"] and bool(page["entries"])
+                after = entries[-1]["seq"] if entries else 0
+            work = Work(entries)
+            value.work_record = work.record()
+            value.user_notes = work.notes()
+            work.activity(value)
+            if any(re.match(r"vm_|browser$|github_|open_workspace$", call["name"]) for call in work.calls()):
+                value.workspace_used = True
+        except Exception as exc:
+            logging.warning("Agent work not recovered category=%s", safe_exception(exc))
 
     def work_log_entry(self, uid, chat_id, turn_id, seq):
         """One entry with its whole content (agent_work_log.entry_content)."""
@@ -975,6 +1007,8 @@ class AgentSessionStore:
                                           "ended_at": datetime.now(timezone.utc).isoformat()},
                                    event_id="reaped-" + snap.id)
         value = AgentCompletion()
+        if not deleted:
+            self._recover_work(uid, chat_id, turn_id, value)
         value.failure = {"code": "run_interrupted", "error": "The server connection ended before the response finished. The available results have been saved."}
         data = ref.get().to_dict()
         value.usage = root_usage(data)

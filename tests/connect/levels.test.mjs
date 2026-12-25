@@ -46,7 +46,7 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
     assert.equal(args[args.indexOf("--tools") + 1].split(",").includes("Bash"), commands !== "");
   }
   const folder = claude("folder", "contained").settings;
-  assert.deepEqual(folder.permissions.allow, [`Read(/${workspace}/**)`, "Bash", "WebSearch"], "files to write and pages to open are looked at one by one");
+  assert.deepEqual(folder.permissions.allow, [`Read(/${workspace}/**)`, "Bash", "TodoWrite", "WebSearch"], "files to write and pages to open are looked at one by one");
   assert.deepEqual(claude("own", "contained").settings.permissions.allow.slice(-2), ["WebSearch", "WebFetch"]);
   assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/.git/**)`));
   assert.ok(folder.sandbox.filesystem.denyWrite.includes(path.join(workspace, ".git")));

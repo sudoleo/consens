@@ -121,8 +121,8 @@ export class Writer {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    // Helpers and running projects are reached only through their entry, and what the person wrote or helpers told each other is never lost. All are few.
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.from_user) saved.push({ ...event });
+    // Helpers and running projects are reached only through their entry, the plan on the page is its newest one, and what the person wrote or helpers told each other is never lost. All are few.
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.from_user) saved.push({ ...event });
     this.record("activity", { type: "activity", ...event });
   }
 
@@ -159,6 +159,7 @@ export class Writer {
     else if (event.k === "aside") this.aside(event.text);
     else if (event.k === "reasoning") this.reasoning(event);
     else if (event.k === "tool") this.tool(event);
+    else if (event.k === "plan") this.plan(event);
     else if (event.k === "drafting") this.drafting(event);
     else if (event.k === "thinking") this.thinks();
     else if (event.k === "unstarted") event.names.forEach((server) => this.unstarted(server));
@@ -255,6 +256,13 @@ export class Writer {
       ...(tool.behind === undefined ? {} : { behind: tool.behind }),
       ...(tool.state === "running" ? {} : { duration_ms: this.clock() - place.at }),
     });
+  }
+
+  /** The model's plan as it stands now, whole each time (plan.mjs). */
+  plan({ id, items }) {
+    this.closeThought();
+    this.acted = true;
+    this.activity(`${this.id}:${id}`, "tool", "tool", { name: "update_plan", status: "succeeded", started_at: new Date(this.clock()).toISOString(), duration_ms: 0, items });
   }
 
   /** One of the person's servers did not start: the answer goes on without its tools. */

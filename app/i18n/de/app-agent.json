@@ -1168,6 +1168,8 @@
   "This response is no longer running.": "Diese Antwort läuft nicht mehr.",
   "This pause is already over.": "Diese Pause ist schon vorbei.",
   "The response ended before a model call started. Send a new message to try again.": "Die Antwort endete, bevor ein Modell gefragt wurde. Schick eine neue Nachricht, um es noch einmal zu versuchen.",
+  "The server restarted during this response. Everything done up to that point has been saved.": "Der Server wurde während dieser Antwort neu gestartet. Alles bis dahin ist gespeichert.",
+  "This answer has gone on already. Open the chat again to see it.": "Diese Antwort läuft schon weiter. Öffne den Chat neu, um sie zu sehen.",
   "The server connection ended before the response finished. The available results have been saved.": "Die Verbindung zum Server endete, bevor die Antwort fertig war. Was schon da ist, ist gespeichert.",
   "Response stopped. Available results have been saved.": "Antwort gestoppt. Was schon da ist, ist gespeichert.",
   "The response could not be completed. Available results have been saved.": "Die Antwort wurde nicht fertig. Was schon da ist, ist gespeichert.",

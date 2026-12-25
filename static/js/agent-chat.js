@@ -926,13 +926,16 @@
   // reader's unit, the allowance, never ledger terms.
   function failureNotice(failure, review, text, { retry = true, model = null, device = "", unsent = false, kept = false, past = false } = {}) {
     const code = failure?.code || failure?.error_code;
+    // Its work is saved (agent_resume.py): the next message goes on from
+    // there; without any, the same message starts again.
+    const again = !retry ? [] : failure?.resumable === true ? [['continue', 'Continue']] : [['retry', 'Retry']];
     if (device || isPlanId(model)) {
       const card = App.connect?.card?.({ ...failure, plan: failure?.plan || App.connect.planOf(model) },
         { retry, unsent, answered: Boolean(String(text || "").trim()), device });
       if (card) return { card };
     }
     // The allowance of a day that is over holds nobody up any more.
-    if (past && App.planOffer?.spent(code)) return { text: "The day’s allowance was used up.", calm: true, actions: retry ? [['retry', 'Retry']] : [] };
+    if (past && App.planOffer?.spent(code)) return { text: "The day’s allowance was used up.", calm: true, actions: again };
     const spent = App.planOffer?.card(code, { clock: resetTime(), kept });
     if (spent) return { card: spent };
     if (code === 'agent_token_reservation') {
@@ -945,7 +948,7 @@
     // In a Watch's scheduled run nobody was there to wait for (unattended).
     if (code === 'hold_timeout') {
       return { text: failure.unattended ? 'Stopped: this run was scheduled, and nobody was there to decide.'
-        : 'Stopped after 30 minutes without your decision.', actions: retry ? [['retry', 'Retry']] : [] };
+        : 'Stopped after 30 minutes without your decision.', actions: again };
     }
     // The answer is complete; only its sidebar entry was not saved. Said even
     // under a checked answer, which failureNote treats as settled: the
@@ -957,14 +960,15 @@
     // Any other stop (provider busy, timeout, lost connection) can be sent
     // again as it was; a busy model can also be swapped first. A refusal of
     // the request itself (agent_provider_limits) would fail again unchanged.
-    const repeats = ['conversation_too_long', 'file_unavailable', 'provider_rejected', 'model_declined'].includes(code);
-    const actions = retry && !repeats ? [['retry', 'Retry']] : [];
+    const repeats = ['conversation_too_long', 'file_unavailable', 'provider_rejected', 'model_declined', 'not_resumable'].includes(code);
+    const actions = repeats ? [] : again;
     // It failed at the model's provider: the other way is another model. The
     // click on its name is the user's pick as in the picker: the chip shows it
-    // and later messages keep it. Nothing switches without that click.
+    // and later messages keep it. Nothing switches without that click. It
+    // goes on from saved work as "Continue" does, and says so (sendWith).
     if (['provider_rate_limited', 'provider_unavailable', 'provider_error', 'provider_timeout', 'provider_rejected', 'model_declined'].includes(code)) {
       const other = retry ? replacementModel(model) : null;
-      actions.push(other ? [`send-with:${other.id}`, `Send with ${other.label}`] : ['choose-model', 'Choose another model']);
+      actions.push(other ? [`send-with:${other.id}`, `${failure?.resumable === true ? 'Continue' : 'Send'} with ${other.label}`] : ['choose-model', 'Choose another model']);
     }
     // A computer newer than this page can name an end it does not know yet.
     if (!failure?.error && code && code !== 'cancelled' && (device || isPlanId(model))) {
@@ -1865,9 +1869,10 @@
     if (context && registry.isExecuting(context.runId)) return;
     const basis = registry.getSelectedConversationBasis();
     if (!basis?.chatId || basis.continuationUnavailable) return;
+    // Work that broke off goes on with the calendar and mail its message had.
     return send(null, { retry: {
       question: App.t("Continue."), resume: cutOff(), basis, chatId: basis.chatId, bookmarkId: basis.bookmarkId,
-      fileIds: [], attachmentMeta: [], googleSelection: null, googleDataConsent: App.agentGoogle?.consent?.() === true,
+      fileIds: [], attachmentMeta: [], googleSelection: cutOff() && basis.currentTurn.agent_settings?.google_selection || null, googleDataConsent: App.agentGoogle?.consent?.() === true,
     } });
   }
   // Handing the workspace's browser back with its button (workspace-view.js,
@@ -3610,6 +3615,10 @@
       status: "failed", error_code: "cancelled", mode: "Agent", execution_mode: "agent",
       agent_activity: structuredCopy(context.metadata.agentActivity || []), attachments: context.attachmentMeta || [],
       ...(context.metadata.agentReview ? { agent_review: structuredCopy(context.metadata.agentReview) } : {}),
+      // Nothing to keep, as the server sees it too (chat_store.replaceable):
+      // asked again, the new message takes its place.
+      ...(!context.consensus.streamText && !planRun(context) && (context.metadata.agentActivity || [])
+        .every(item => ["thinking", "progress", "usage"].includes(item?.kind) && !item.from_user) ? { replaceable: true } : {}),
       created_at: new Date(context.startedAt || context.createdAt || Date.now()).toISOString(),
       failed_at: new Date().toISOString(),
     } : null;
@@ -4718,7 +4727,7 @@
         google_data_consent: context.config.googleDataConsent === true,
         timezone: deviceTimezone(),
         // Which answer goes on: a second page may have clicked before.
-        ...(retry?.resume && planRun(context) ? { resume: true, turn: retry.basis?.turnId } : {}),
+        ...(retry?.resume ? planRun(context) ? { resume: true, turn: retry.basis?.turnId } : { resume_turn_id: retry.basis?.turnId } : {}),
         ...(replaces ? { replaces } : {}),
         ...(context.config.projectId ? { project_id: context.config.projectId } : {}),
         ...(context.config.planProject ? { project: context.config.planProject } : {}),

@@ -570,12 +570,12 @@ def model_answer_metadata(data: object) -> dict | None:
 
 
 def replaceable(turn: dict) -> bool:
-    """A failed Agent message with nothing to keep: no answer and no work of
-    its own. Asked again, the new message stands in its place (create_turn
-    ``replaces``)."""
+    """A failed Agent message with nothing to keep: no answer, no work of its
+    own and nothing the user wrote into it meanwhile. Asked again, the new
+    message stands in its place (create_turn ``replaces``)."""
     return (turn.get("execution_mode") == "agent" and turn.get("status") == TURN_STATUS_FAILED
             and not str(turn.get("assistant_response") or turn.get("consensus") or "").strip()
-            and not turn.get("agent_work_record") and not turn.get("made_images"))
+            and not turn.get("agent_work_record") and not turn.get("agent_user_notes") and not turn.get("made_images"))
 
 
 def turn_detail(turn_id: object, data: object, model_answers: dict[str, dict]) -> dict:

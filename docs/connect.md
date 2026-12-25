@@ -2576,6 +2576,19 @@ zusieht (nicht im gespeicherten Turn):
 - Der Satz vor einem Schritt wird zur Notiz, sobald er zu Ende ist: Codex kennzeichnet ihn
   mit `phase: "commentary"`. Folgt nichts mehr, war er die Antwort.
 
+### Der Plan
+
+Bei längeren Aufgaben führen Claude Code (`TodoWrite`) und Codex (`turn/plan/updated`) eine Liste.
+`connect/plan.mjs` macht daraus denselben Eintrag wie beim Agenten von consens: `name: "update_plan"`
+mit `items: [{content, status}]`, bei jeder Änderung die ganze Liste (höchstens 20 Punkte). Die Seite
+zeichnet ihn wie dort, auch eine ältere.
+
+- Claude Code nennt das Werkzeug neueren Modellen nur, wenn es in `--tools` steht, und
+  `CLAUDE_CODE_ENABLE_TASKS=0` wählt die eine Liste statt einzelner Aufgaben. Kennt eine Version
+  es nicht, bleibt der Name ohne Wirkung und der Plan weg.
+- Text neben einem Plan, in dem alles erledigt ist, ist die Antwort. Vorher wird er zur Notiz.
+- In der Liste der Aufgaben und beim Weitermachen zählt der Plan nicht als Schritt, und er ändert keine Datei (`NAMED_WORK`).
+
 ## Laufende Projekte
 
 Ein Programm, das nach der Antwort weiterläuft, meist der Entwicklungsserver eines
