@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 from test_connect_access import DIFF, FILES, WEBSITE, Station, changed
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, _iso, _json, ask, chat_row, device, frame, open_app, phase4_server, pick, suffix, shot, turn)
-from test_connect_helpers_frontend import FOUR, ONE, THREE, TWO, Team, helper, team, told
+from test_connect_helpers_frontend import FOUR, ONE, THREE, TWO, Team, helper, opened, team, told
 from test_touch_targets import assert_tappable
 import pytest
 
@@ -189,7 +189,8 @@ def test_a_row_in_the_chat_opens_where_the_panel_stands_else_in_a_window(browser
     context, page = begin(browser, phase4_server, DESKTOP, Desk())
     try:
         calls_for_help(page, team()[1:])
-        row = page.locator(".agent-progress .helper-row", has_text="Oberfläche bauen")
+        opened(page, 3)
+        row = page.locator("#helperBar .helper-row", has_text="Oberfläche bauen")
         row.click()
         dialog = page.get_by_role("dialog", name="Oberfläche bauen")
         expect(dialog.locator(".helper-activity")).to_contain_text("Ich baue zuerst")
@@ -200,7 +201,7 @@ def test_a_row_in_the_chat_opens_where_the_panel_stands_else_in_a_window(browser
         expect(level(panel).locator(".helper-activity")).to_contain_text("Ich baue zuerst")
         expect(page.locator("#helperDialog[open]")).to_have_count(0)
         # From one to the next without the way back.
-        page.locator(".agent-progress .helper-row", has_text="Abos").click()
+        page.locator("#helperBar .helper-row", has_text="Abos").click()
         expect(level(panel).locator("h2").first).to_have_text("Abos und Fixkosten finden")
         panel.get_by_role("button", name="Leiste schließen").last.click()
         expect(panel).to_be_hidden()

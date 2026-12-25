@@ -133,6 +133,15 @@ def read(answer, text):
     return {"marks": marks, "claims": claims, "unplaced": unplaced}
 
 
+SUMMARIES = [
+    json.dumps({"marks": [], "summary": " Die Angaben zur\n Höhe stimmen. "}, ensure_ascii=False),
+    json.dumps({"summary": "Eins 😀. " * 2600, "marks": []}, ensure_ascii=False),
+    json.dumps({"marks": [], "summary": "Zwei Dinge:  \r\n\r\n\r\n\r\n- `a.js`: fehlt\n  - auch hier\n- der Rest stimmt\n"}, ensure_ascii=False),
+    '```json\n{"marks": [], "summary": "Das Jahr stimmt.",}\n```', '{"marks": [], "summary": "Er sagt "nur" 330 m."}',
+    '{"marks": []}', '{"marks": [], "summary": ["Nein"]}', '{"marks": [], "summary": null}', '[]', '', 'Alles gut.', '{"summary": "Ohne Marken."}',
+]
+
+
 def test_the_fixture_still_shows_how_the_server_reads_a_review():
     current = {
         # Both ways of the check ask in the same words, all but the date, and
@@ -143,6 +152,7 @@ def test_the_fixture_still_shows_how_the_server_reads_a_review():
             agent_audit.REVIEW_PROMPT_BODY.index("Never in the final round.") + len("Never in the final round.")],
         "own_words": agent_audit.REVIEW_PROMPT_INSTRUCTIONS,
         "model": MODEL, "answers": ANSWERS,
+        "summaries": [{"reply": text, "summary": connect_review.read_summary(text)} for text in SUMMARIES],
         "cases": [{"answer": index, "reply": text, **read(ANSWERS[index], text)} for index, text in cases()],
     }
     if os.environ.get("CONNECT_MARKS_WRITE"):

@@ -171,7 +171,7 @@ describe('private Agent workspace', () => {
     const img = figures[0].querySelector('img');
     await vi.waitFor(() => expect(img.getAttribute('src')).toMatch(/^data:image\/png;base64,/));
     expect(img.alt).toBe('chart.png');
-    expect(figures[0].querySelector('.agent-files-icon-btn').getAttribute('aria-label')).toBe('Download chart.png');
+    expect([...figures[0].querySelectorAll('.agent-files-icon-btn')].map(tool => tool.getAttribute('aria-label'))).toEqual(['Add to chat', 'Download chart.png']);
     figures[0].querySelector('.agent-vm-picture-open').click();
     const opened = { fileId: PICTURE.id, name: 'chart.png', mime: 'image/png', size: 17000, title: 'chart.png', page: '', host: '' };
     expect(window.App.attachments.openStored).toHaveBeenCalledWith({ ...opened, gallery: [opened], index: 0 });
@@ -781,6 +781,77 @@ describe('private Agent workspace', () => {
     await Promise.resolve();
     expect([...body.querySelectorAll('.agent-vm-picture')].map(tile => Object.keys(tile.dataset).filter(name => name.startsWith('gallery'))))
       .toEqual([[], []]);
+    dom.window.close();
+  });
+
+  const own = (id, more = {}) => ({ id: id.repeat(32), name: `${id}.png`, mime: 'image/png', size: 900, status: 'ready', kind: 'vm_file', turn_id: TURN_TWO,
+    width: 1280, height: 800, origin: { source: 'vm', path: `shots/${id}.png`, caption: `Shot ${id}`, ref: id.repeat(12) }, ...more });
+  const line = refs => `<div class="md-picture-line">${refs.map(ref => `<span class="md-picture" data-picture="${ref.repeat(12)}"></span>`).join(' ')}</div>`;
+  const bytes = window => ({ ok: true, blob: async () => new window.Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }) });
+
+  it('sets the agent’s own pictures of a line side by side, whole and with its words', async () => {
+    const files = [...['a', 'b', 'c', 'd', 'e'].map(id => own(id)), own('f', { width: undefined, height: undefined })];
+    const { window, document, dom } = boot({ files });
+    window.fetch = vi.fn(async url => url.includes('/files/') && !url.endsWith('/files') ? bytes(window) : reply(files));
+    const body = document.getElementById('agentAnswerBody');
+    body.innerHTML = `${line(['a', 'b'])}<p>Words.</p>${line(['c'])}`;
+    await window.App.agentWorkspace.refresh(CHAT);
+    const rows = () => [...body.querySelectorAll('.agent-vm-picture')].map(figure => [figure.dataset.row, figure.dataset.gallerySize]);
+    expect(rows()).toEqual([['few', undefined], ['few', undefined], [undefined, undefined]]);
+    expect([...body.querySelectorAll('.md-picture')].map(place => place.classList.contains('is-row'))).toEqual([true, true, false]);
+    const [first] = body.querySelectorAll('.agent-vm-picture');
+    expect(first.querySelector('figcaption').textContent).toBe('Shot a');
+    expect(first.querySelector('img').alt).toBe('Shot a');
+    const tools = [...first.querySelectorAll('.agent-vm-picture-tools .agent-files-icon-btn')];
+    expect(tools.map(tool => tool.getAttribute('aria-label'))).toEqual(['Add to chat', 'Download a.png']);
+    window.App.attachments = { addPicture: vi.fn() };
+    tools[0].click();
+    const [item, load] = window.App.attachments.addPicture.mock.calls[0];
+    expect(item).toEqual({ name: 'a.png', mime: 'image/png', size: 900, from: 'a'.repeat(32) });
+    expect((await load()).name).toBe('a.png');
+    // However many there are, each is there.
+    body.innerHTML = line(['a', 'b', 'c', 'd', 'e']);
+    await Promise.resolve();
+    expect(rows()).toEqual(Array(5).fill(['many', undefined]));
+    // Without a size nobody knows how wide each would get.
+    body.innerHTML = line(['a', 'f']);
+    await Promise.resolve();
+    expect(rows().some(([row]) => row)).toBe(false);
+    dom.window.close();
+  });
+
+  it('has the place of a picture the computer names before its words, and keeps it when an older list arrives', async () => {
+    let answer;
+    const { window, document, dom } = boot({ files: [] });
+    window.fetch = vi.fn(url => (url.endsWith('/files') ? new Promise(resolve => { answer = list => resolve(reply(list)); }) : Promise.resolve(bytes(window))));
+    const body = document.getElementById('agentAnswerBody');
+    const loading = window.App.agentWorkspace.refresh(CHAT);
+    await vi.waitFor(() => expect(answer).toBeTruthy());
+    answer([]); await loading;
+    const again = window.App.agentWorkspace.refresh(CHAT, true);
+    await vi.waitFor(() => expect(window.fetch.mock.calls.filter(([url]) => url.endsWith('/files'))).toHaveLength(2));
+    window.App.agentWorkspace.arrived(CHAT, [own('a')]);
+    body.innerHTML = line(['a']);
+    await vi.waitFor(() => expect(body.querySelectorAll('.agent-vm-picture.has-size')).toHaveLength(1));
+    // Asked for before the picture was there.
+    answer([]); await again;
+    expect(body.querySelectorAll('.agent-vm-picture')).toHaveLength(1);
+    // One that began after it and does not have it: it was removed.
+    const last = window.App.agentWorkspace.refresh(CHAT, true);
+    await vi.waitFor(() => expect(window.fetch.mock.calls.filter(([url]) => url.endsWith('/files'))).toHaveLength(3));
+    answer([]); await last;
+    expect(body.querySelectorAll('.agent-vm-picture')).toHaveLength(0);
+    dom.window.close();
+  });
+
+  it('finds a picture that came along from another chat by the beginning of its id', async () => {
+    const files = [own('a', { kind: 'upload', origin: undefined })];
+    const { window, document, dom } = boot({ files });
+    window.fetch = vi.fn(async url => url.includes('/files/') && !url.endsWith('/files') ? bytes(window) : reply(files));
+    const body = document.getElementById('agentAnswerBody');
+    body.innerHTML = line(['a']);
+    await window.App.agentWorkspace.refresh(CHAT);
+    expect(body.querySelectorAll('.md-picture > .agent-vm-picture')).toHaveLength(1);
     dom.window.close();
   });
 

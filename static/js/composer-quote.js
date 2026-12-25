@@ -210,6 +210,9 @@
     const own = withLines(question), typed = own.trim();
     return state.text ? framed(typed, state.items) : own;
   }
+  // A whole message to the AI with the words of another one under it, sent
+  // without the field: what is being written there stays.
+  const frame = (typed, text, max) => framed(typed.trim(), [{ text: normalize(text, max), comment: "" }]);
   function framed(typed, items) {
     if (items.length > 1 || items[0].comment.trim()) {
       const notes = items.map((item, i) => item.comment.trim() ? "↳ " + numbered(i + 1, item.comment) : "")
@@ -293,6 +296,7 @@
     join,
     withLines,
     compose,
+    frame,
     split,
     format: FORMAT,
     focusComposer,

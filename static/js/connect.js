@@ -100,6 +100,9 @@
       ahead: raw.later >= 2,
       // Whether it keeps and runs tasks of the user's own (plan-tasks.js).
       plans: raw.schedules >= 2,
+      // Whether a run of Claude's app opens there as a chat, and whether it says what it takes to make its task
+      // one of the user's own (plan-schedules.js).
+      takes: raw.schedules >= 3,
       // Whether it has a long chat summarized on a click (connect-context.js).
       shorten: raw.shorten >= 1,
       // Whether a message can bring the instructions of the chat's project (plan-project.js).
@@ -112,6 +115,8 @@
       carried: raw.carried >= 1,
       // Whether the browser of a chat's AI can be seen and used from here (browser-view.js).
       browser: showed(raw, "browser"),
+      // Whether a chat can be set to Full auto there (connect-access.js).
+      auto: raw.auto >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -826,7 +831,7 @@
   // browser's signature. Once it is allowed there it signs whatever it says:
   // the computer alone knows for sure which chat needs it.
   const reaches = project => ["folder", "all"].includes(project?.access);
-  const inFiles = project => reaches(project) || project?.keyed === true;
+  const inFiles = project => reaches(project) || project?.keyed === true || project?.auto === true;
   const signs = (device, project) => inFiles(project) || App.connectAccess?.of(device)?.key.state === "allowed";
 
   // {url, options, device, chat} of a plan chat's request, with `line`, `body`
@@ -922,7 +927,7 @@
     "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images", "asked_by", "agent_memory"];
   const PLACE = /^[A-Za-z0-9_]{1,100}$/;
   const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable", "lapsed", "later", "planned"];
-  const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold", "memory"]);
+  const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold", "memory", "resources"]);
 
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
@@ -935,7 +940,7 @@
   function readProject(raw) {
     if (!record(raw) || !LEVELS.includes(raw.access)) return null;
     return { id: /^[0-9a-f]{12}$/.test(raw.id) ? raw.id : "", name: text(raw.name), access: raw.access,
-      ...(raw.keyed === true ? { keyed: true } : {}), ...(raw.copy === true ? { copy: true } : {}) };
+      ...(raw.keyed === true ? { keyed: true } : {}), ...(raw.auto === true ? { auto: true } : {}), ...(raw.copy === true ? { copy: true } : {}) };
   }
 
   const amount = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
@@ -961,7 +966,7 @@
   function readHold(raw, device) {
     if (!record(raw) || typeof raw.id !== "string" || !["access", "ask", ...HALTS].includes(raw.kind)) return null;
     // `plan`: consens's own agent asks in the same frames, with other cards.
-    const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true,
+    const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true, ...(raw.auto === true ? { auto: true } : {}),
       // The whole question, for the signature under the answer (send).
       shown: JSON.stringify(raw) };
     // The computer's own time, as this device's clock would say it.
@@ -981,7 +986,7 @@
       return { ...hold, ask: "choice", request: text(raw.request, 4000), choices, options, multiple: raw.multiple === true };
     }
     const access = record(raw.access) ? raw.access : {};
-    if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300), page: access.page === true, loads: access.loads === true } };
+    if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300), page: access.page === true, loads: access.loads === true, ...(access.whole === true ? { whole: true } : {}) } };
     if (access.kind === "command" && typeof access.command === "string") {
       return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true, ...(access.stays === true ? { stays: true } : {}) } };
     }
@@ -1049,8 +1054,14 @@
     if (item.kind === "tool" && item.name === "vm_exec") given.unheard = typeof item.output !== "string";
     // A halt reads like one of consens' own agent. There, what nobody decided is "ended".
     // How a wait ended comes without its kind (connect/holds.mjs drop) and adds to what is known.
-    const rest = item.kind !== "hold" ? given
+    const rest = item.kind !== "hold" ? { ...given }
       : { ...given, state: item.state === "over" ? "ended" : item.state, ...(item.halt === undefined || HALTS.includes(item.halt) ? {} : { plan: true }) };
+    // What a sentence between two steps showed (connect/shown.mjs), each a file of the chat.
+    if (item.pictures !== undefined) {
+      const pictures = (Array.isArray(item.pictures) ? item.pictures : []).filter(one => /^[0-9a-f]{32}$/.test(one?.id) && amount(one.width) && amount(one.height))
+        .slice(0, 40).map(({ id, width, height, title }) => ({ id, width, height, title: text(title, 300) }));
+      if (pictures.length) rest.pictures = pictures; else delete rest.pictures;
+    }
     const rerouted = readRerouted(settings?.rerouted);
     return record(settings) ? { ...rest, settings: { ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device, ...(rerouted ? { rerouted } : {}) } } : rest;
   }
@@ -1059,8 +1070,11 @@
     const project = readProject(raw);
     // The computer says it (docs/connect.md "Unterschrift"); what this page has
     // just sent (connect-access.js sent) says so by its level, and it stays.
-    if (project && (reaches(project) || projects.get(id)?.keyed)) project.keyed = true;
+    if (project && (inFiles(project) || projects.get(id)?.keyed)) project.keyed = true;
+    const before = projects.get(id);
     if (project) projects.set(id, project);
+    // Switched on another page: every surface that says it draws again.
+    if (project && before && Boolean(before.auto) !== Boolean(project.auto)) setTimeout(emit);
     return project;
   }
 
@@ -1071,7 +1085,9 @@
     gists.set(id, text(raw.gist, 200));
     if (raw.damaged === true) damaged.add(id); else damaged.delete(id);
     learn(id, raw.project);
-    return { id, chat_id: id, title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300), title_source: "user",
+    return { id, chat_id: id, title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300),
+      // Named there (connect/naming.mjs), by the person or by nobody: consens never names it (firebase.js KEPT_TITLE_SOURCES).
+      title_source: raw.title_source === "generated" ? "generated" : "user",
       timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
       pinned: raw.pinned === true, pinned_at: raw.pinned === true ? raw.pinned_at || null : null,
       ...(raw.archived === true ? { archived: true, archived_at: raw.archived_at || null } : {}) };

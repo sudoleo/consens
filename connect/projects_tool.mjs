@@ -25,6 +25,7 @@ const object = (properties, required = []) => ({ type: "object", additionalPrope
 const ENDS = {
   stopped: "the person stopped it", ended: "you stopped it", access: "the chat no longer has the access it needs", restart: "the consens program on this computer ended",
   memory: "it needed too much memory or started too many processes, so it was ended to protect the computer",
+  scarce: "the computer was low on memory, so it was ended; it can be started again",
   exposed: "it listened on all network addresses of the computer, so it was ended; it has to listen on localhost only",
   unseen: "nobody had looked at it for a long time", port_taken: "another program already uses its port", crashed: "it crashed", finished: "the command came to its end", failed: "it could not start",
 };
@@ -53,14 +54,15 @@ export class ProjectTools {
     const way = this.way(entry);
     if (!way) return [];
     const leaves = way === "locked" && this.leaves(entry);
+    const seen = entry.auto ? "" : " They see the whole command first and can say no.";
     const tool = (name, title, description, inputSchema, more) => ({ name, description, inputSchema, annotations: { title, readOnlyHint: false, destructiveHint: false, openWorldHint: false, ...more } });
     return [
       tool("start_project", "Start a project", [
         "Runs a program that goes on after your answer, such as the development server of a web project, so that the person can look at it. They open it from this chat, also on their phone.",
         "`command` runs in the working folder with a shell and has to stay in the foreground. The call returns once a port on localhost answers, or with the last output when that takes long or fails.",
         ...(way === "locked" ? ["It is locked in: it reads and writes the working folder, listens on localhost and reaches no other network address, no other local program and no other files of the person. Files that steer you or git are read-only for it. So packages have to be installed before."] : []),
-        ...(leaves ? ["With `unrestricted` it runs with the person's own rights. They see the whole command first and can say no."] : []),
-        ...(way === "asks" ? ["The person sees the whole command first and can say no."] : []),
+        ...(leaves ? [`With \`unrestricted\` it runs with the person's own rights.${seen}`] : []),
+        ...(way === "asks" && !entry.auto ? ["The person sees the whole command first and can say no."] : []),
         `A chat can have ${MOST_PER_CHAT} at a time. One ends when you or the person stop it, with the chat, when this computer restarts, or when nobody has looked at it for a long time.`,
       ].join("\n"), object({
         command: { type: "string" },

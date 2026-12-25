@@ -818,6 +818,38 @@ describe('a message on the own plan', () => {
     await running;
   });
 
+  // Switching it on is the answer (connect-access.js autoAt): nothing goes to the question itself.
+  it('answers a question by switching on Full auto, and keeps it where that did not work', async () => {
+    const { w, d, send } = await boot({ access: ['connect-key', 'connect-access'] });
+    const host = d.createElement('div'); host.id = 'agentHold'; host.hidden = true;
+    d.getElementById('questionInput').before(host);
+    const sent = vi.fn(async () => new Response('{"status":"decided"}'));
+    const autoAt = vi.fn().mockResolvedValueOnce('Full auto couldn’t be changed. Try again.').mockResolvedValueOnce('');
+    w.App.connectAccess = { ...w.App.connectAccess, autoAt };
+    w.App.connectKey = { ...w.App.connectKey, sent };
+    const hold = { id: 'b00000000001', at: new Date().toISOString(), timeout_seconds: 43200, kind: 'access', proof: true, auto: true,
+      access: { kind: 'network', host: 'example.org', page: true } };
+    let end;
+    const stream = w.streamSSERequest.getMockImplementation();
+    w.streamSSERequest.mockImplementation(async (url, payload, signal, handlers) => {
+      handlers.hold.receive(w.App.connect.stream(url, payload).frame('hold', { hold }));
+      await new Promise(resolve => { end = resolve; });
+      return stream(url, payload);
+    });
+    const running = send('Read the page');
+    await vi.waitFor(() => expect(host.querySelector('.agent-hold-card')).not.toBeNull());
+    await vi.waitFor(() => expect(host.querySelector('[data-settling]')).toBeNull());
+    const press = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Don’t ask again in this chat').click();
+    press();
+    await vi.waitFor(() => expect(host.textContent).toContain('Full auto couldn’t be changed. Try again.'));
+    press();
+    await vi.waitFor(() => expect(host.querySelector('.agent-hold-card')).toBeNull());
+    expect(autoAt.mock.calls).toEqual(Array(2).fill([DEVICE, expect.stringMatching(/./), 'claude']));
+    expect(sent).not.toHaveBeenCalled();
+    end();
+    await running;
+  });
+
   // Another chat works in the same project (connect-access.js ownCopy).
   it.each([['own-copy', true], ['work-direct', undefined]])('waits for the answer at the field, and goes out with it: %s', async (action, copy) => {
     const { w, d, send, field, streams } = await boot({ access: ['connect-key', 'connect-access'], before(w) {

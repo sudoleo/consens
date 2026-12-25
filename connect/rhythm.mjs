@@ -120,21 +120,21 @@ export function nextOf({ minutes, hours, dates, months, days }, after) {
   return null;
 }
 
-/** `{rhythm, next}` of a cron in `zone`, "" for this computer's own. Claude's cloud puts the zone in front of it. */
+/** `{rhythm, next, rule}` of a cron in `zone`, "" for this computer's own. Claude's cloud puts the zone in front of it. `rule`: the parts by this computer's clock, null where they do not say it all. */
 export function cron(text, { now, zone = "" }) {
   const [, named, plain] = /^\s*(?:CRON_TZ|TZ)=(\S+)\s+(.*)$/s.exec(String(text || "")) || [null, zone, text];
   const rule = readCron(plain);
-  if (!rule) return { rhythm: OTHER, next: null };
+  if (!rule) return { rhythm: OTHER, next: null, rule: null };
   const by = named ? -new Date(now).getTimezoneOffset() - offsetOf(named, now) : 0;
   const here = Number.isNaN(by) ? null : moved(rule, by);
-  return here ? { rhythm: describe(here), next: nextOf(here, now) } : { rhythm: OTHER, next: null };
+  return here ? { rhythm: describe(here), next: nextOf(here, now), rule: here } : { rhythm: OTHER, next: null, rule: null };
 }
 
 export const once = (at) => rhythm("once", { times: Number.isFinite(at) ? [new Date(at).toISOString()] : [] });
 
 /** The same of an RRULE as Codex writes it. Without a next run where the rule alone does not say when it began. */
 export function rrule(text, { now }) {
-  const none = { rhythm: OTHER, next: null };
+  const none = { rhythm: OTHER, next: null, rule: null };
   const line = String(text || "").split(/\r?\n/).find((one) => /FREQ=/i.test(one));
   if (!line) return none;
   const rule = Object.fromEntries(line.replace(/^RRULE:/i, "").split(";").map((one) => one.toUpperCase().split("=")).filter(([, value]) => value));
@@ -147,11 +147,11 @@ export function rrule(text, { now }) {
   const [minutes, hours, dates, months] = [list("BYMINUTE", 0, 59), list("BYHOUR", 0, 23), list("BYMONTHDAY", 1, 31), list("BYMONTH", 1, 12)];
   const days = (rule.BYDAY || "").split(",").filter(Boolean).map((day) => RRULE_DAYS.indexOf(day) + 1);
   if (!Number.isInteger(n) || n < 1 || !minutes || !hours || !dates || !months || days.includes(0) || rule.BYSETPOS) return none;
-  if (rule.COUNT === "1") return { rhythm: once(NaN), next: null };
+  if (rule.COUNT === "1") return { rhythm: once(NaN), next: null, rule: null };
   const week = days.length === 7 ? [] : sorted(days);
   if (rule.FREQ === "MINUTELY" || rule.FREQ === "HOURLY") {
     if (hours.length || dates.length || months.length || minutes.length > 1) return none;
-    return { rhythm: rhythm(rule.FREQ === "HOURLY" ? "hour" : "minute", { n, days: week, times: rule.FREQ === "HOURLY" && minutes.length ? [`:${two(minutes[0])}`] : [] }), next: null };
+    return { rhythm: rhythm(rule.FREQ === "HOURLY" ? "hour" : "minute", { n, days: week, times: rule.FREQ === "HOURLY" && minutes.length ? [`:${two(minutes[0])}`] : [] }), next: null, rule: null };
   }
   if (!["DAILY", "WEEKLY", "MONTHLY"].includes(rule.FREQ) || (rule.FREQ === "MONTHLY" && week.length)) return none;
   const whole = { minutes: minutes.length ? minutes : [0], hours, dates, months: months.length ? months : range(1, 12), days: week };
@@ -162,5 +162,6 @@ export function rrule(text, { now }) {
   return {
     rhythm: told.every === "other" ? OTHER : { ...told, ...(open || n > 1 ? { every, n } : {}) },
     next: open || n > 1 ? null : nextOf(whole, now),
+    rule: open || n > 1 ? null : whole,
   };
 }

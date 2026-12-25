@@ -116,6 +116,59 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   font-weight: var(--font-weight-semibold);
 }
 
+/* The picture into the message being written. */
+.attachment-viewer-add {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.attachment-viewer-add[hidden] {
+  display: none;
+}
+
+.attachment-viewer-add svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .attachment-viewer-add:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+.attachment-viewer-add:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .attachment-viewer-add::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+}
+
 .attachment-viewer-body {
   flex: 1 1 auto;
   min-height: 120px;
@@ -468,6 +521,18 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
     width: 44px;
     height: 44px;
   }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-add {
+    grid-column: 3;
+    grid-row: 1;
+    justify-content: center;
+    justify-self: end;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--ink);
+  }
+  #attachmentViewerModal .attachment-viewer-add span { display: none; }
+  #attachmentViewerModal .attachment-viewer-add svg { width: 21px; height: 21px; }
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-title {
     grid-column: 2;
     grid-row: 1;

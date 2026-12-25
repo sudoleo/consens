@@ -23,7 +23,7 @@ fs.mkdirSync(path.join(home, "person"), { recursive: true, mode: 0o700 });
 const { browser, ...device } = await pair({ paths, code, base, confirm: async () => true, print: () => {} });
 beginAccess(paths, device, "", browser);
 const app = new App({
-  paths, device, home: path.join(home, "person"), log: (event, data) => say(event, { data }), awake: { hold: () => () => {} },
+  paths, device, naming: false, home: path.join(home, "person"), strain: { read: async () => null }, log: (event, data) => say(event, { data }), awake: { hold: () => () => {} },
   drivers: { claude: new FakeDriver("claude", { pace: 40 }), chatgpt: new FakeDriver("chatgpt", { pace: 40 }) },
 });
 await app.start();

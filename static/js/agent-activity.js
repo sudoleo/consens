@@ -786,6 +786,8 @@
   const COUNT_MARK = '\u00a0\u00b7 ';
   const stepOf = text => text.split(COUNT_MARK, 1)[0].replace(/…$/, '');
   const sameStep = (before, after) => (before.includes(COUNT_MARK) || after.includes(COUNT_MARK)) && stepOf(before) === stepOf(after);
+  // A sentence the model is still thinking gets its next words where it stands.
+  const growsFrom = (before, after) => before.length > 11 && after.length > before.length && !after.includes('\n') && after.startsWith(before.replace(/…$/, ''));
   // The light that runs through the words says that work goes on
   // (.agent-current-status), so there the dots at their end are not drawn. The
   // words are looked up whole: without the dots no translation is found.
@@ -818,6 +820,10 @@
     // Still fading to these words: they come in with the newest count.
     if (previous && sameStep(said, text)) {
       if (sameStep(previous, text)) write(p, text);
+      return;
+    }
+    if (previous && growsFrom(said, text)) {
+      if (growsFrom(previous, text)) write(p, text);
       return;
     }
     cancelMotion(p._fadeMotion);
@@ -942,7 +948,7 @@
   // thinking needs THOUGHT_WORDS words and a capital at its start: a scrap
   // of the model's deliberation like "Also maybe share nothing." tells the
   // user nothing.
-  const CALM_CHARS = 120;
+  const CALM_CHARS = 220;
   const THOUGHT_WORDS = 6;
   const substantial = sentence => /^[\p{Lu}\d]/u.test(sentence) && sentence.split(/\s+/).length >= THOUGHT_WORDS;
   const HEADING = /^\s*(?:\*\*([^*]+)\*\*|__([^_]+)__|#{1,6}\s+(.+?))\s*$/;
@@ -1141,6 +1147,8 @@
   }
   const thoughts = new WeakMap();
   function thoughtOf(item) {
+    // Its first sentence, as far as it is thought (connect/frames.mjs).
+    if (item.growing && !item.text) return item.growing;
     const kept = thoughts.get(item);
     if (kept && kept.text === item.text) return kept.value;
     const value = calmThought(item);
@@ -1150,7 +1158,10 @@
   // The calm view's lines hold their words a while, so no state flashes by:
   // a change waits until the words on the line stood their time, then the
   // newest change takes the line and the ones in between never show.
-  const STATUS_DWELL_MS = 1200, THOUGHT_DWELL_MS = 4000;
+  // Words that only say that it goes on are nobody's to read: what the model
+  // thinks or does takes the line from them at once.
+  const STATUS_DWELL_MS = 1200, THOUGHT_DWELL_MS = 4000, WAIT_DWELL_MS = 300;
+  const WAITS = new Set(['Analyzing your message…', 'Thinking…']);
   function pace(view, id, text, dwell) {
     const lines = view.paced ||= new Map();
     const now = performance.now();
@@ -1163,6 +1174,11 @@
     // Each text stands its own time (one line for status and thought): a
     // thought its seconds also when a step follows it.
     if (line && !line.next && sameStep(line.text, text)) return line.text = text;
+    if (line && growsFrom(line.next || line.text, text)) {
+      if (line.next) line.next = text;
+      else { line.text = text; line.at = now; }
+      return line.text;
+    }
     if (!line || now - line.at >= line.hold) {
       clearTimeout(line?.timer);
       lines.set(id, { text, at: now, hold: dwell, timer: null, next: null });
@@ -1931,6 +1947,17 @@
     return true;
   }
 
+  // The pictures a sentence between two steps showed are a line of their own
+  // under it, live and in the history: its words change in place, they stay.
+  const picturesOf = item => (item.pictures?.length ? [{ id: `${item.id}/pictures`, kind: 'pictures', pictures: item.pictures }] : []);
+  function picturesView(className, { pictures }) {
+    const holder = document.createElement('div');
+    holder.className = className;
+    const row = App.agentWorkspace?.notePictures?.(pictures);
+    if (row) holder.append(row);
+    return holder;
+  }
+
   // Only the pinned plan gets a meter. The history keeps a compact summary.
   // The steps are the model's words and stay untranslated.
   const planStates = { completed: 'Done', in_progress: 'In progress', pending: 'To do' };
@@ -2043,9 +2070,10 @@
     timeout: 'No answer in time', over: 'Over when the response ended', ended: 'Over when the response ended' };
   const accessHeads = { command: ['The AI asks to run a command', 'The AI asked to run a command'],
     outside: ['The AI asks to run a command outside the folder', 'The AI asked to run a command outside the folder'],
-    network: ['The AI asks to open {host}', 'The AI asked to open {host}'] };
+    network: ['The AI asks to open {host}', 'The AI asked to open {host}'],
+    loads: ['The project asks to load from {host}', 'The project asked to load from {host}'] };
   const accessStates = { command: { ...planWaits, continue: 'You allowed it once', always: 'You allowed it for this chat' },
-    network: { ...planWaits, continue: 'You allowed it for this chat' } };
+    network: { ...planWaits, continue: 'You allowed it for this chat', always: 'You allowed it for this chat' } };
   function updatePlanHold(node, item) {
     const signature = stamp(item);
     if (node._signature === signature) return;
@@ -2058,7 +2086,7 @@
     const now = state === 'waiting' ? 0 : 1;
     // The words of the answers picked.
     const picked = typeof item.choice === 'string' ? item.choice.slice(0, 400) : '';
-    node._head.textContent = access ? App.t((accessHeads[access.kind === 'command' && access.outside === true ? 'outside' : access.kind] || accessHeads.command)[now], { host: String(access.host || '') })
+    node._head.textContent = access ? App.t((accessHeads[access.kind === 'command' && access.outside === true ? 'outside' : access.kind === 'network' && access.whole === true ? 'loads' : access.kind] || accessHeads.command)[now], { host: String(access.host || '') })
       : ['The AI asks you something', 'The AI asked you something'][now];
     const words = access ? App.connectAccess.visible(String(access.command || '').slice(0, 400)) : String(item.request || '').slice(0, 400);
     node._reason.textContent = words;
@@ -2356,7 +2384,6 @@
       rest.delete(item.id);
       return now ? [now] : [];
     });
-    const helped = events.findIndex(item => helpersOf(item).length);
     for (const message of messages) {
       if (view.placed.has(message.id) || message.row) continue;
       view.placed.add(message.id);
@@ -2366,9 +2393,9 @@
       }
       for (const [id, item] of rest) {
         if (item.current) break;
-        // Read already when this view first sees it: what the agent said and
-        // began since stands under it.
-        if (!message.waits && (id === 'live-update' || (id === 'helpers' && helped > message.at))) continue;
+        // Read already when this view first sees it: what the agent said
+        // since stands under it.
+        if (!message.waits && id === 'live-update') continue;
         rest.delete(id);
         if (id !== 'live-update') { view.talk.push({ id }); above.push(item); continue; }
         clearUpdate(view);
@@ -2480,11 +2507,11 @@
     const lastStep = paragraphs.findLastIndex(item => (item.kind === 'vm' || item.kind === 'step')
       && item.id !== 'current-status');
     let start = lastStep;
-    while (start > 0 && paragraphs[start - 1].kind === 'progress' && !paragraphs[start - 1].quiet) start--;
+    while (start > 0 && ['progress', 'pictures'].includes(paragraphs[start - 1].kind) && !paragraphs[start - 1].quiet) start--;
     const waits = paragraphs.findIndex(item => item.kind === 'review'
       || (item.kind === 'hold' && (item.item.state || 'waiting') === 'waiting'));
     const past = paragraphs.slice(0, waits >= 0 ? Math.min(start, waits) : start);
-    const steps = past.filter(item => !['progress', 'user', 'hold'].includes(item.kind));
+    const steps = past.filter(item => !['progress', 'user', 'hold', 'pictures'].includes(item.kind));
     if (steps.length < 2) return null;
     const commands = steps.filter(item => item.kind === 'vm' && item.item.name === 'vm_exec').length;
     const label = commands === steps.length ? (commands === 1 ? 'Ran 1 command' : `Ran ${commands} commands`)
@@ -2769,23 +2796,31 @@
     // the run, when the model has already shown its work. On a slow
     // connection too: the next line is the model's, a word about the
     // transport after "Analyzing" would read as a step back.
-    const opening = running && !events.some(item => ['reasoning', 'progress', 'tool', 'hold'].includes(item.kind) || item.thinking);
+    // A message written in between begins this anew: the line lets go of what
+    // stood there and says at once that it was read.
+    const read = events.findLastIndex(item => item.from_user);
+    if (view.readMessage !== events[read]?.id) {
+      const line = view.paced?.get('calm-status');
+      if (line) line.hold = 0;
+      view.readMessage = events[read]?.id;
+    }
+    const opening = running && !events.slice(read + 1).some(item => ['reasoning', 'progress', 'tool', 'hold'].includes(item.kind) || item.thinking);
     // The step the model has named and still writes: the line says it from
     // the call's first words, not once its last one is written: else a
     // search shows a second late, and a file's text reads as thinking until
     // it is whole. It gives way to the step's own entry once the call runs.
     const written = running && !activeTool && latest?.status === 'working' && namesStep(latest.tool)
       && !afterLatest.some(item => item.kind === 'tool') ? { name: latest.tool, status: 'running', path: latest.path, lines: latest.lines } : null;
-    // Several models at once show their answers instead of rows.
+    // Several models at once show their answers instead (connect-several.js).
     const helpers = App.connectHelpers?.once(tools.filter(item => item.name === 'delegate').flatMap(helpersOf)) || [];
     const device = settings?.device_id || events.findLast(item => item.settings?.device_id)?.settings.device_id || '';
     // Several helpers can be asked at once, each by a step of its own.
     const step = activeTool?.name === 'delegate' && helpers.length ? { ...activeTool, waiting: busy(helpers) } : activeTool || written;
-    // The start of a workspace has a countdown, every helper a row of its own.
+    // The start of a workspace has a countdown, every helper a clock of its own (helper-bar.js).
     const takesTime = calm && step && step === activeTool && !answerChecks.has(step.name) && !starting(step) && !helpers.length;
     // `computer`: the user's own plan answers there, and it is the one away.
     const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
-      : asking ? 'Waiting for you' : held ? 'Paused' : queued ? 'Starts as soon as there is room…' : waiting ? 'Waiting for available tokens…' : reviewStage || (retrying && notAnswering(settings)) || (compacting && 'Summarizing earlier messages…')
+      : asking ? 'Waiting for you' : held ? 'Paused' : queued ? (latest.short === 'memory' ? 'Starts as soon as there is memory free…' : 'Starts as soon as there is room…') : waiting ? 'Waiting for available tokens…' : reviewStage || (retrying && notAnswering(settings)) || (compacting && 'Summarizing earlier messages…')
       || (step ? (calm || step === written ? timed(calmStep(step, Boolean(device)), takesTime ? stepTime(view, step) : '') : stepLabel(step)) : writing ? 'Writing answer…'
         : opening ? 'Analyzing your message…' : 'Thinking…');
     // A complete, checked answer whose run failed afterwards reads as done:
@@ -2857,12 +2892,12 @@
     const paragraphs = events.flatMap(item => item.kind === 'status' && item.status === 'compacted'
       ? [{ id: `step:${item.id}`, text: 'Earlier messages summarized', kind: 'step', status: 'succeeded' }] : isHold.has(item) ? [{id:`hold:${item.id}`, kind:'hold', item}]
       : isProgress.has(item)
-      ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}]
+      ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}, ...picturesOf(item)]
       : isReasoning.has(item) ? [{id:item.id, text:compact(item), kind:'progress'}]
         : isTool.has(item) && item.name === 'update_plan' ? []
         // A page opened for the user stands pinned above the lines (pinPage), not among them.
         : isTool.has(item) && showsPage(item) ? []
-        // The helpers' rows say what came of the ones before (below).
+        // Who they are and what came of it stands over the field (helper-bar.js).
         : helpersOf(item).length ? (running && item === activeTool ? [{id:'helpers-status', text:stepLabel(step), kind:'step',
           status:item.status, current:!waiting && !reconnecting && !held}] : [])
         : isTool.has(item) && vmTools.has(item.name) ? [{id:`vm:${item.id}`, kind:'vm', item}]
@@ -2901,18 +2936,21 @@
       // change underneath. The timeline keeps every update in full.
       const aside = paragraphs.find(item => item.id === 'comparison-highlight' || item.id === 'waiting');
       const update = !canUpdate ? '' : workUpdate(view, events, tools, activeTool, plan, aside || still, written);
+      const pictures = update && events.slice(events.findLastIndex(isMessage) + 1).findLast(item => item.pictures?.length);
+      if (pictures) lines.unshift(...picturesOf(pictures));
       if (update) lines.unshift({ id: 'live-update', kind: 'progress', text: update });
       if (running && !saving && !held) {
-        let thought = '';
+        let thought = '', grows = false;
         if (!step && !aside && !reconnecting) {
           for (let index = events.length - 1; index >= 0 && !thought; index -= 1) {
             const item = events[index];
             if (item.kind === 'tool' || isMessage(item) || item.kind === 'hold' || item.id?.endsWith('/note')) break;
-            if ((isProgress.has(item) && !isMessage(item)) || isReasoning.has(item)) thought = thoughtOf(item);
+            if ((isProgress.has(item) && !isMessage(item)) || isReasoning.has(item) || item.growing) thought = thoughtOf(item);
+            grows = Boolean(item.growing && !item.text);
           }
         }
-        lines.push({ id: 'calm-status', kind: 'step', current: true, fade: true,
-          text: pace(view, 'calm-status', thought || heading, thought ? THOUGHT_DWELL_MS : STATUS_DWELL_MS) });
+        lines.push({ id: 'calm-status', kind: 'step', current: true, fade: true, grows,
+          text: pace(view, 'calm-status', thought || heading, thought ? THOUGHT_DWELL_MS : WAITS.has(heading) ? WAIT_DWELL_MS : STATUS_DWELL_MS) });
         if (aside && !update) lines.push(aside);
       }
     }
@@ -2920,11 +2958,6 @@
     if (running && !held && !reconnecting && starting(activeTool) && App.startProgress) {
       const at = lines.findIndex(item => item.id === 'calm-status' || item.id === `vm:${activeTool.id}`);
       lines = [...lines.slice(0, at + 1), { id: 'start-progress', kind: 'start', item: activeTool }, ...lines.slice(at + 1)];
-    }
-    // The helpers at work stand over the line that says what the run does now.
-    if (running && helpers.length) {
-      const at = lines.findIndex(item => item.current);
-      lines = [...lines.slice(0, at < 0 ? lines.length : at), { id: 'helpers', kind: 'helpers' }, ...(at < 0 ? [] : lines.slice(at))];
     }
     // With every step in the live lines, the messages stand over them.
     const all = messagesOf(events, steering);
@@ -2992,8 +3025,8 @@
           p = item.kind === 'vm' ? stepView('agent-vm', item.item) : item.kind === 'hold' ? holdView('agent-hold-step')
             : item.kind === 'start' ? startView()
             : item.kind === 'offer' ? offerView()
-            : item.kind === 'helpers' ? App.connectHelpers.create()
             : item.kind === 'message' ? messageView(view, item.message)
+            : item.kind === 'pictures' ? picturesView('agent-progress-pictures', item)
             : document.createElement(item.kind === 'progress' ? 'p' : 'div');
           view.previewNodes.set(item.id, p);
           if (item.kind === 'review') {
@@ -3011,8 +3044,7 @@
           else if (item.kind === 'message') arrive(view, p, item.message);
           else reveal(p, { lift: !nativeChat() });
         }
-        if (['review', 'vm', 'hold', 'start', 'offer', 'helpers', 'message'].includes(item.kind)) {
-          if (item.kind === 'helpers') App.connectHelpers.update(p, helpers, device);
+        if (['review', 'vm', 'hold', 'start', 'offer', 'message', 'pictures'].includes(item.kind)) {
           if (item.kind === 'message') messageView(view, item.message);
           if (item.kind === 'offer') updateOffer(p, item.state, runId);
           if (item.kind === 'vm') updateVm(p, item.item);
@@ -3033,6 +3065,8 @@
         p.classList.toggle('agent-progress-note', note);
         p.classList.toggle('agent-progress-step', item.kind === 'step');
         p.classList.toggle('agent-current-status', Boolean(item.current));
+        // Read out once the sentence is whole, not with every word.
+        if (item.current && p.hasAttribute('aria-busy') !== Boolean(item.grows)) { if (item.grows) p.setAttribute('aria-busy', 'true'); else p.removeAttribute('aria-busy'); }
         if (item.current) { if (p.getAttribute('role') !== 'status') p.setAttribute('role', 'status'); }
         else if (p.hasAttribute('role')) p.removeAttribute('role');
         if (item.status && p.dataset.status !== item.status) p.dataset.status = item.status;
@@ -3092,7 +3126,8 @@
     // closed <details>; the app has none.
     view.stepsWaiting = Boolean(App.native) && !running && !view.stepsWanted && !view.details.open && !view.nodes.size;
     const entries = view.stepsWaiting ? [] : events.filter(item => isProgress.has(item) || isReasoning.has(item) || (isTool.has(item)
-      && !(isPlan(item) && item !== firstPlan)) || isHold.has(item) || lettersOf(item));
+      && !(isPlan(item) && item !== firstPlan)) || isHold.has(item) || lettersOf(item))
+      .flatMap(item => (isProgress.has(item) ? [item, ...picturesOf(item)] : [item]));
     for (const item of entries) {
       ids.add(item.id);
       let node = view.nodes.get(item.id);
@@ -3106,7 +3141,7 @@
         node = card;
       }
       if (!node) {
-        node = lettersOf(item) ? lettersView() : item.kind === 'hold' ? holdView('agent-activity-tool agent-hold-step')
+        node = item.kind === 'pictures' ? picturesView('agent-activity-pictures', item) : lettersOf(item) ? lettersView() : item.kind === 'hold' ? holdView('agent-activity-tool agent-hold-step')
           : item.kind === 'tool' && vmTools.has(item.name) ? stepView('agent-activity-tool agent-vm', item)
           : hasPlan(item) ? planView()
           : isMessage(item) ? userNote('agent-activity-update agent-user-note', item)
@@ -3118,7 +3153,8 @@
         view.content.appendChild(node);
         if (item.kind === 'progress' && view.details.open && running) reveal(node);
       }
-      if (lettersOf(item)) updateLetters(node, item.messages);
+      if (item.kind === 'pictures') { /* A picture never changes. */ }
+      else if (lettersOf(item)) updateLetters(node, item.messages);
       else if (item.kind === 'hold') {
         updateHold(node, item);
       } else if (item.kind === "tool" && vmTools.has(item.name)) {

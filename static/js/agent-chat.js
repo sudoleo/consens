@@ -688,6 +688,8 @@
     // The demo's message is no message of the user's.
     syncAskEdit(demoView || (context ? registry.isExecuting(context.runId) : basis?.currentTurn?.status === 'pending'));
     if (demoView || !agent || (!context && !basis)) App.connectSeveral?.render(panel, null);
+    // Only a run has its helpers over the field.
+    if (demoView || !agent || !context) App.helperBar?.follow(null);
     if (demoView) { App.connectPanel?.follow(null); return; }
     // With the Google sheet this only re-projects cached state; the
     // connections list loads when the Google entry is first opened.
@@ -1629,6 +1631,8 @@
     App.connectPanel?.follow(own ? { chat: context.metadata.chatId || context.basis?.chatId, key: context.runId, running,
       past: () => [...(context.basis?.historyTurns || []), context.basis?.currentTurn],
       turn: running ? null : state.completedTurn, events: context.metadata.agentActivity } : null);
+    App.helperBar?.follow(own ? { key: context.runId, running, device: planRun(context), events: context.metadata.agentActivity,
+      away: context.metadata.reconnecting === true && context.metadata.offline === true } : null);
   }
   // A refusal's sentence (the server's {error, code}), or one of ours; never
   // the engine's words (App.userError, app-text.js).
@@ -3117,6 +3121,15 @@
     hold.deciding = action;
     hold.failed = "";
     renderHold();
+    if (action === "auto") {
+      const wrong = await App.connectAccess.autoAt(planRun(context), context.metadata.chatId, App.connect.planOf(context.config.agentSettings?.model_id));
+      if (wrong === "") holdDone(context, hold);
+      else {
+        undecided(context, hold, wrong || "");
+        renderHold();
+      }
+      return wrong === "";
+    }
     const { response, data } = await postDecision(context, "hold",
       { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}),
         ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}), ...(seen.shown && action !== "deny" ? { shown: seen.shown } : {}) }, { sign: signs });
@@ -4267,6 +4280,11 @@
         // Refresh only the list the event names; both when it names neither.
         // Each side debounces its own GET per chat (300 ms).
         const keys = event && typeof event === 'object' ? event : {};
+        // The user's computer says at once what each file is (connect/shown.mjs).
+        if (App.connect?.chat?.(context.metadata.chatId) && Array.isArray(keys.files)) {
+          App.agentWorkspace?.arrived(context.metadata.chatId, keys.files);
+          return;
+        }
         const files = 'documents' in keys || 'files' in keys;
         const actions = 'actions' in keys || 'gmail_evidence' in keys;
         if (files || !actions) App.agentWorkspace?.refresh(context.metadata.chatId, true);

@@ -12,6 +12,7 @@ import { REMOVED, cleanUrl, withoutSecrets } from "./secrets.mjs";
 const MAX_MARKS = 20;
 const QUOTE_CHARS = 400;
 const NOTE_CHARS = 600;
+const SUMMARY_CHARS = 20_000;
 const SOURCE_CHARS = 1000;
 const TARGET_CHARS = 200;
 const ANCHOR_CHARS = 280;
@@ -177,6 +178,15 @@ export function readMarks(text, known = () => false) {
     if (marks.length === MAX_MARKS) break;
   }
   return marks;
+}
+
+/** What the reviewer says to the person about the answer as a whole. "" from one that gave none: its marks count all the same. */
+export function readSummary(text) {
+  const { summary } = readReply(String(text || "")) || {};
+  if (typeof summary !== "string") return "";
+  // Its lines are Markdown and stay lines.
+  const lines = withoutSecrets(summary).replace(/\r\n?/g, "\n").replace(/[ \t]+(?=\n|$)/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  return shorten(lines, SUMMARY_CHARS, "…");
 }
 
 // --- Finding a quote ----------------------------------------------------------

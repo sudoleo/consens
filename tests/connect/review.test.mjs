@@ -9,6 +9,7 @@ import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
 import { hashOf } from "../../connect/frames.mjs";
 import { alongInstructions, reviewInstructions, reviewMaterial, reviewRequest } from "../../connect/review.mjs";
+import { FAKE_VERDICT } from "./fake_driver.mjs";
 import { FakeServer, computer, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const CLAUDE = "plan:claude:opus";
@@ -135,6 +136,14 @@ test("a long conversation is cut, never the question or the answer", () => {
   assert.match(earlier[1].answer, /left out/);
 });
 
+test("a reviewer of the work hears which files the person took back meanwhile", () => {
+  const turn = { question: "Q", assistant_response: "A", agent_activity: [], changes: { files: [{ path: "a.js", back: true }, { path: "b.js" }] } };
+  const log = { summary: () => [] };
+  assert.deepEqual(JSON.parse(reviewRequest(turn, [], log)).taken_back, ["a.js"]);
+  assert.equal(JSON.parse(reviewRequest(turn, [])).taken_back, undefined);
+  assert.equal(JSON.parse(reviewRequest({ ...turn, changes: { files: [{ path: "b.js" }] } }, [], log)).taken_back, undefined);
+});
+
 test("the other plan is asked in the same words as consens' models (tests/test_connect_marks.py)", () => {
   const { instructions, own_words: own, halting } = JSON.parse(fs.readFileSync("tests/fixtures/connect_marks.json", "utf8"));
   const [head, date, ...rest] = reviewInstructions(new Date("2026-12-22T12:00:00Z")).split("\n\n");
@@ -227,6 +236,26 @@ test("a used-up plan holds for reviews and answers alike", async (t) => {
   await server.ask("POST", `/agent/chats/${stopped.chat}/requests/${pressed.client_request_id}/stop`, {});
   assert.equal(last(await reading.finish()).data.code, "cancelled");
   assert.deepEqual([chatgpt.log.length, app.providers.states.chatgpt.state], [3, "limited"]);
+});
+
+test("what the reviewer says stands in the chat, and its AI hears of it with the next question", async (t) => {
+  const { server, drivers } = await computer(t);
+  const heard = async (more, asked = "and now?", model = CLAUDE) => {
+    const { chat, address } = await answered(server, "verdict");
+    const { review } = last(await server.ask("POST", address, click(more))).data;
+    assert.equal(review.audit.reviewers[0].summary, FAKE_VERDICT);
+    assert.deepEqual((await turnsOf(server, chat))[0].agent_review, review);
+    await server.ask("POST", "/agent", question(chat, asked, { model_id: model }));
+    return drivers[model.split(":")[1]].log.at(-1).text;
+  };
+  const words = await heard({ tell_agent: true });
+  assert.ok(words.includes(JSON.stringify([{ reviewer: "ChatGPT", verdict: FAKE_VERDICT }])) && words.includes("There is no such plan.") && words.endsWith("and now?"), words);
+  const sent = await heard({ tell_agent: true }, `Look at this: ${FAKE_VERDICT}`);
+  assert.equal(sent.split(FAKE_VERDICT).length, 2, "sent on by the person, it is not said twice");
+  // A plan that comes in later reads it below the answer it is about.
+  const other = await heard({ tell_agent: true }, "and now?", CHATGPT);
+  assert.ok(other.includes(`[ChatGPT checked this answer and said: ${FAKE_VERDICT}]`) && other.split(FAKE_VERDICT).length === 2, other);
+  assert.ok(!(await heard({})).includes(FAKE_VERDICT), "whoever keeps the notes to themselves");
 });
 
 test("only a finished answer, and only while the plan that wrote it is open", async (t) => {

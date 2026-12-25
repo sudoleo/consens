@@ -3,16 +3,23 @@ import fs from "node:fs";
 import test from "node:test";
 
 import { foreignReview } from "../../connect/foreign_review.mjs";
-import { placeMarks, readMarks } from "../../connect/marks.mjs";
+import { placeMarks, readMarks, readSummary } from "../../connect/marks.mjs";
 import { readRound } from "../../connect/rounds.mjs";
 
-const { answers, cases, model } = JSON.parse(fs.readFileSync("tests/fixtures/connect_marks.json", "utf8"));
+const { answers, cases, model, summaries } = JSON.parse(fs.readFileSync("tests/fixtures/connect_marks.json", "utf8"));
 
 test("a review is read and placed exactly as consens' own reviewers' (tests/test_connect_marks.py)", () => {
   for (const { answer, reply, ...expected } of cases) {
     const marks = readMarks(reply);
     assert.deepEqual(marks ? { marks, ...placeMarks(answers[answer], model, marks) } : { marks }, expected, reply);
   }
+});
+
+test("so is what a reviewer says about the whole, and what signs in somewhere is no part of it", () => {
+  for (const { reply, summary } of summaries) assert.equal(readSummary(reply), summary, reply);
+  assert.equal(readSummary(JSON.stringify({ marks: [], summary: `See ${KEYED}` })), `See ${OPEN}`);
+  const [reviewer, silent] = foreignReview({ reviewers: [{ provider: "gemini", status: "completed", summary: `See ${KEYED}` }, { provider: "deepseek", status: "completed", summary: { a: 1 } }] }, "").reviewers;
+  assert.deepEqual([reviewer.summary, "summary" in silent], [`See ${OPEN}`, false]);
 });
 
 const KEYED = "https://example.org/study?page=2&sig=sample1234567890";

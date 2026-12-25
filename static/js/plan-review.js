@@ -2,8 +2,9 @@
 // AI (docs/connect.md "Gegenprüfung"): by itself where the user chose a
 // reviewer (plan-checker.js), else once per click, by the user's other plan
 // when that is ready on the same computer or by consens' models. The
-// button, the line while it runs and the words when it cannot stand in the
-// answer's own row; what was found is drawn by agent-review.js.
+// button stands in the answer's own row; how the check goes and what the
+// reviewer says of the answer is a message right below it (review-message.js),
+// and the marks in the text are drawn by agent-review.js.
 //
 // The check itself belongs to the computer or to consens, never to this page:
 // a page that opens the chat finds a running one in the turn and follows it.
@@ -88,7 +89,7 @@
       // consens never sends the text back; it is the one on screen.
       versions: versions.length ? versions : [{ id: 1, text: text(answer), hash: text(review.answer_hash) }],
       audit: { reviewers: list(audit.reviewers).map(reviewer => ({ provider: text(reviewer.provider), provider_label: text(reviewer.provider_label),
-          model: { model: text(record(reviewer.model).model), label: text(record(reviewer.model).label) }, status: text(reviewer.status),
+          model: { model: text(record(reviewer.model).model), label: text(record(reviewer.model).label) }, status: text(reviewer.status), ...filled({ summary: text(reviewer.summary) }),
           ...(reviewer.failure ? { failure: filled({ code: text(record(reviewer.failure).code), resets_at: text(record(reviewer.failure).resets_at) }) } : {}) })),
         claims: list(audit.claims).map(claim => ({ anchor: text(claim.anchor), audit: true, kind: kind(claim.kind), agree: [],
           dissent: list(claim.dissent).map(readMark), ...filled({ sentence_id: count(claim.sentence_id), anchor_occurrence: count(claim.anchor_occurrence) }) })),
@@ -241,12 +242,18 @@
     const press = node("button", "connect-btn is-small is-light plan-check-press", label);
     press.type = "button";
     // Who checks: the plan's own logo.
-    const logo = way.own && App.createModelMark?.(App.connect.PROVIDERS[way.own.plan].family);
+    const plan = way.own?.plan || way.plan;
+    const logo = plan && App.createModelMark?.(App.connect.PROVIDERS[plan].family);
     if (logo) {
       const mark = node("span", "connect-mark plan-check-mark");
       mark.setAttribute("aria-hidden", "true");
       mark.append(logo);
       press.prepend(mark);
+    }
+    // Pressed, it keeps its place in the row until the notes take it.
+    if (way.running) {
+      press.setAttribute("aria-disabled", "true");
+      return press;
     }
     press.addEventListener("click", event => {
       if (way.nobody) {
@@ -278,27 +285,77 @@
     return press;
   }
 
+  const checkedByPlan = check => check.review?.source === "plan" || (!check.review && check.asked === "plan");
+
+  // {cells: what stands in the row, hint: whether the sentence stands below}
   function cells(view) {
     const { check } = view;
     // The row itself says how far it is, as under an answer of consens.
     if (check.review?.going) return { cells: [stopButton(check)], hint: false };
     if (running(check)) {
-      const line = node("span", "plan-check-run");
-      const spin = node("span", "connect-spin");
-      spin.setAttribute("aria-hidden", "true");
-      line.append(spin, node("span", "", t("Reviewing the answer…")));
-      return { cells: [line, stopButton(check)], hint: check.review.source === "consens" };
+      const plan = checkedByPlan(check) ? checkerOf(check) : "";
+      return { cells: [button(plan ? t("Have {provider} check this", { provider: nameOf(plan) }) : t("Have other AIs check this"), { plan, running: true }, check)], hint: false };
     }
     if (["succeeded", "partial"].includes(check.review?.status)) return { cells: [], hint: false };
     const { own, consens, nobody: none } = ways(check);
     const press = own ? button(t("Have {provider} check this", { provider: nameOf(own.plan) }), { own }, check)
       : consens || none ? button(t("Have other AIs check this"), { nobody: none }, check) : null;
-    const words = wordsFor(check);
+    const words = check.problem ? "" : wordsFor(check);
     const line = words ? node("span", "plan-check-words", words) : null;
     // Not under every older answer: there the first click says it and sends
     // nothing, the next one starts.
     return { cells: [press, line].filter(Boolean),
       hint: Boolean(consens) && (check.told === true || !view.body.classList.contains("thread-history-answer-body")) };
+  }
+
+  // What the message below the row holds, or null: how the check goes, why
+  // there is none, or what the reviewer says.
+  function messageOf(view) {
+    const { check } = view, { review } = check;
+    const plan = checkedByPlan(check) ? checkerOf(check) : "";
+    if (review?.going) return null;
+    if (running(check)) return { run: plan ? t("{provider} is checking the answer…", { provider: nameOf(plan) }) : t("Reviewing the answer…"), plan, stop: stopButton(check) };
+    if (check.problem) {
+      const words = wordsFor(check);
+      return words ? { words, plan } : null;
+    }
+    if (!shown(review) || !App.reviewMessage.voices(review).length) return null;
+    return { review, answerer: nameOf(check.writer), act: actOf(view) };
+  }
+
+  // One press gives the notes to the AI the next message goes to. Only under
+  // the newest answer: that is the one it would go on from.
+  function actOf({ body, check, turn }) {
+    if (body.id !== "agentAnswerBody" || !App.reviewMessage.worthPassing(check.review) || !App.connect.allowed().includes(check.writer)) return null;
+    const next = App.connect.planOf(App.agentChat?.pick?.()?.model_id) || check.writer;
+    return { label: t("Give the feedback to {provider}", { provider: nameOf(next) }),
+      press: () => App.agentChat.bringOver(App.reviewMessage.handover(check.review), turn.id || turn.turn_id) };
+  }
+
+  function placeMessage(view, row) {
+    const state = messageOf(view);
+    // Asked for on this page: the room for it stays, whatever comes of it, for
+    // as long as the answer stands where it was asked about.
+    const latest = view.body.id === "agentAnswerBody";
+    const room = view.check.room === (latest ? "latest" : "older") && (latest || Boolean(state));
+    if (!state && !room) {
+      view.message?.remove();
+      view.message = null;
+      return;
+    }
+    const { message = App.reviewMessage.create() } = view.message ? view : {};
+    const { stop, act, ...rest } = state || {};
+    const signature = JSON.stringify([rest, stop?.getAttribute("aria-disabled"), act?.label, document.documentElement.lang]);
+    if (message._signature !== signature) {
+      message._signature = signature;
+      App.reviewMessage.show(message, state);
+    }
+    message.classList.toggle("has-room", room && latest);
+    message.classList.toggle("keeps-room", room && !latest);
+    // Several of consens' models speak there.
+    message.classList.toggle("is-several", room && !latest && !checkedByPlan(view.check));
+    view.message = message;
+    if (row.nextElementSibling !== message) row.after(message);
   }
 
   function place(view) {
@@ -318,16 +375,25 @@
       // Copy moved first. The last control out also takes the row's margin.
       if (previous?.matches(".agent-watch-pill-row:empty")) previous.remove();
     }
+    placeMessage(view, row);
     const latest = view.body.id === "agentAnswerBody";
     if (latest && !said && view.hint.isConnected && !view.hint.inert && explained()) {
       hintTurn = view.check.turn;
       try { sessionStorage.setItem(HINT_TURN, hintTurn); } catch {}
     }
-    const keep = latest && view.check.turn === hintTurn;
+    // The message stands where the sentence stood.
+    const keep = latest && !view.message && view.check.turn === hintTurn;
     if (!said && !keep) { view.hint.remove(); return; }
     view.hint.inert = !said;
     view.hint.className = said ? "plan-check-hint" : "plan-check-space";
-    if (row.nextElementSibling !== view.hint) row.after(view.hint);
+    const above = view.message?.childElementCount ? view.message : row;
+    if (above.nextElementSibling !== view.hint) above.after(view.hint);
+  }
+
+  function drop(view) {
+    view.element.remove();
+    view.hint.remove();
+    view.message?.remove();
   }
 
   // After the answer's Copy stands. `eligible`: a finished answer.
@@ -336,8 +402,7 @@
     const check = eligible && turn?.status === "completed" ? checkOf(turn) : null;
     let view = views.get(body);
     if (view && view.check !== check) {
-      view.element.remove();
-      view.hint.remove();
+      drop(view);
       views.delete(body);
       view = null;
     }
@@ -395,7 +460,11 @@
       if (view.check !== check) return;
       const { body, turn } = view;
       const row = () => body._copyPill?.parentElement;
-      const held = row()?.contains(document.activeElement);
+      const holds = () => row()?.contains(document.activeElement) || view.message?.contains(document.activeElement);
+      const held = holds();
+      // Grown above the window, an older answer leaves the text in view where it is.
+      const above = body.closest(".thread-history-turn");
+      const restore = above && App.chatScroll?.preserveAbove?.(above, above.nextElementSibling);
       show(turn, check.review);
       const activity = body.classList.contains("thread-history-answer-body")
         && body.parentElement.querySelector(":scope > .agent-answer-activity");
@@ -407,10 +476,11 @@
       bringAlong(body);
       place(view);
       // The pressed button is gone: the keyboard stays where it was.
-      if (held && !row()?.contains(document.activeElement)) {
-        [".plan-check button", ".agent-evidence-link:not(:disabled)", ".agent-copy-pill"]
-          .map(selector => row()?.querySelector(selector)).find(Boolean)?.focus({ preventScroll: true });
+      if (held && !holds()) {
+        [view.message?.querySelector("button"), ...[".plan-check button", ".agent-evidence-link:not(:disabled)", ".agent-copy-pill"]
+          .map(selector => row()?.querySelector(selector))].find(Boolean)?.focus({ preventScroll: true });
       }
+      restore?.();
     });
     App.agentChat?.render?.();
   }
@@ -462,11 +532,16 @@
     return App.planChecker?.source?.() && device?.check && App.userSettings?.get?.("findings_to_agent") !== false ? { findings_to_agent: true } : {};
   }
 
+  // Whether the AI of the chat hears with the next message what the reviewer
+  // said. Not where the notes are to stay with the user.
+  const tells = () => (App.userSettings?.get?.("findings_to_agent") !== false ? { tell_agent: true } : {});
+
   function open(check, own) {
     const refines = Boolean(wishes(check).findings_to_agent);
     check.stopping = false;
     check.problem = null;
     check.unsaved = null;
+    check.asked = own ? "plan" : "consens";
     check.review = read({ mode: "audit", status: "running", source: own ? "plan" : "consens", request_id: crypto.randomUUID(), created_at: new Date().toISOString(),
       audit: refines ? { feedback: { status: "live" } } : {} }, check.answer);
   }
@@ -483,7 +558,12 @@
     }
     if (!agreed) return;
     open(check, own);
+    const under = [...views.values()].find(view => view.check === check && view.body.isConnected);
+    check.room = under?.body.id === "agentAnswerBody" ? "latest" : "older";
     redraw(check);
+    // Whoever asked sees at once where the reviewer will speak, also on a
+    // phone, where that lies behind the field. The only move of the page.
+    if (check.room === "latest") App.chatScroll?.latest?.();
     announce("Reviewing the answer…");
     await begin(check, own);
   }
@@ -539,7 +619,7 @@
     return App.withRequestDeadline(async signal => {
       const token = await user.getIdToken();
       const response = await App.connectKey.sent({ uid: user.uid, ...lineOf(check, "POST"), sign: signs(check),
-        body: { model_id: own.model_id, reasoning_effort: "default", client_request_id: id, ...wishes(check), ...ownWords() } },
+        body: { model_id: own.model_id, reasoning_effort: "default", client_request_id: id, ...wishes(check), ...tells(), ...ownWords() } },
       body => fetch(addressOf(check), { method: "POST", signal, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body }));
       if (response.ok && /event-stream/.test(response.headers.get("Content-Type") || "")) {
         response.body?.cancel().catch(() => {});
@@ -573,7 +653,7 @@
     if (!somebody(asked, check.writer)) throw Object.assign(new Error("Nobody to ask"), { refused: true, code: "nobody" });
     let kept;
     try {
-      kept = await mark(check, id, { ...wishes(check), automatic });
+      kept = await mark(check, id, { ...wishes(check), ...tells(), automatic });
     } catch (error) {
       // Nothing went to consens. Whether the computer wrote it down is open.
       if (!refused(error) || error.status >= 500) mark(check, id, { code: "not_started" }).catch(() => {});
@@ -687,8 +767,9 @@
     if (!going(check)) announce(shown(next) ? resultWords(check) : wordsFor(check));
   }
 
-  // As agent-review.js tells it to a screen reader.
+  // For a screen reader: what the reviewer says, else as agent-review.js tells it.
   function resultWords(check) {
+    if (check.review?.audit.reviewers.some(reviewer => reviewer.summary)) return App.reviewMessage.text(check.review);
     const view = [...views.values()].find(item => item.check === check);
     return view?.body._agentReview?._auditStatus?.textContent || "";
   }
@@ -755,7 +836,7 @@
   App.connect?.subscribe?.(change => {
     if (change?.account) {
       generation++;
-      for (const view of views.values()) { view.element.remove(); view.hint.remove(); }
+      for (const view of views.values()) drop(view);
       views.clear();
       checks.clear();
     } else each(arrive);

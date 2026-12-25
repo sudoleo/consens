@@ -33,7 +33,7 @@ test("cron is told as a person would, with its next run", () => {
 });
 
 test("what is no cron is none", () => {
-  for (const text of ["", null, "0 9 * *", "60 9 * * *", "0 24 * * *", "0 9 * * 8", "0 9 5-1 * *", "a b c d e", "*/0 * * * *", "@daily"]) assert.deepEqual(cron(text, { now: NOW }), { rhythm: describe({ months: [] }), next: null }, String(text));
+  for (const text of ["", null, "0 9 * *", "60 9 * * *", "0 24 * * *", "0 9 * * 8", "0 9 5-1 * *", "a b c d e", "*/0 * * * *", "@daily"]) assert.deepEqual(cron(text, { now: NOW }), { rhythm: describe({ months: [] }), next: null, rule: null }, String(text));
   assert.equal(readCron("0 9 * * *").days.length, 0);
 });
 

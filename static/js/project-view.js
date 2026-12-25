@@ -119,7 +119,12 @@
       }
       const now = project();
       if (!now) { tell("gone"); return; }
-      if (now.state === "ended") { tell("ended"); return; }
+      if (now.state === "ended") {
+        tell("ended");
+        // It was only in the way of others, and now somebody wants to see it. One that ends before their eyes stays so.
+        if (now.code === "scarce" && turn === 1) await startAgain();
+        return;
+      }
       if (now.state === "starting") {
         tell("starting");
         own.looking = setTimeout(() => { if (on()) begin({ path, outside }); }, LOOK_MS);
@@ -258,7 +263,7 @@
 
   const ENDS = {
     unseen: "Nobody looked at it for a long time, so it was stopped.", restart: "It ended with the consens app on {computer}.", access: "This chat no longer has the access it needs.",
-    memory: "It needed too much memory and was stopped to protect {computer}.", exposed: "Others in the network could have reached it, so it was stopped. It has to listen on localhost only.",
+    memory: "It needed too much memory and was stopped to protect {computer}.", scarce: "It was stopped to free up memory on {computer}.", exposed: "Others in the network could have reached it, so it was stopped. It has to listen on localhost only.",
     port_taken: "Another program is using its port.", crashed: "It crashed.", finished: "Its command came to an end.", failed: "It could not start.",
   };
 

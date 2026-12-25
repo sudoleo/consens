@@ -1493,10 +1493,20 @@ Server.
       nachgeholt, später steht „Missed“ da. Ordner am Rechner entziehen: sie
       läuft nicht mehr und nennt den Grund. In einem Abo-Chat „mach das jeden
       Montag um 9“: es erscheint eine Karte, und erst ihr Knopf plant etwas.
+- [ ] Rechner mit wenig Arbeitsspeicher (nicht herbeiführen, nur ansehen, wenn er
+      ohnehin kämpft): nach etwa 15 s eine Zeile über dem Feld eines Chats dort,
+      sie geht von selbst. „Details“ zeigt Chats, Projekte und die drei größten
+      anderen Programme; ihre Größen passen grob zur Aktivitätsanzeige. Ein
+      nicht erlaubtes Gerät sieht keine fremden Namen. Eine wartende Frage hat
+      „Trotzdem starten“, und das wirkt.
 - [ ] Geplante Aufgaben aus den Abos (echter Rechner mit Claude- oder
       ChatGPT-App): stehen auf der Seite zwischen den Watches, mit dem
       Zeitplan, den die App nennt, und der nächsten Zeit. Das Panel zeigt die
-      letzten Läufe und den Auftrag, ändert aber nichts. Rechner aus: der letzte
+      letzten Läufe und den Auftrag, ändert aber nichts. Ein beendeter Lauf der
+      Claude-App öffnet sich als Chat, in dem man weiterschreiben kann. „In
+      consens übernehmen“ füllt das Blatt mit Zeitplan, Modell und Ordner; danach
+      sagen Panel und Seite, dass die Aufgabe doppelt läuft, bis sie in der App
+      pausiert ist. Rechner aus: der letzte
       Stand bleibt, mit Hinweis. Ein nicht erlaubter Browser sieht keine. Nach dem
       Abmelden ist `consensio.planSchedules.v1` weg.
 - [ ] Pille unter der neuesten Agent-Antwort öffnet das Blatt mit demselben
@@ -2626,3 +2636,10 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
       KI, wie man es erlaubt. Mit einem älteren Programm fehlt der Eintrag.
 - [ ] Chat löschen: Das Bild ist mit weg. Geteilte Seite und Export sagen, dass dort ein
       Bild war.
+
+### Nachricht des Prüfers im Abo-Chat
+- [ ] Unter einer Antwort „Von ChatGPT prüfen lassen“ (oder Claude): Der Platz der Nachricht kommt
+      ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.
+- [ ] „Feedback an … geben“ schickt Worte und offene Anmerkungen sichtbar in den Chat; die KI
+      geht darauf ein. Eine eigene Frage danach („Was meint der Prüfer?“) kennt das Urteil auch.
+- [ ] Prüfen, stoppen, neu laden, auf dem zweiten Gerät öffnen: überall derselbe Stand.

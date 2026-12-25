@@ -342,6 +342,7 @@ html:not([data-by-pointer]) .file-viewer-stage:focus-visible { outline: none; bo
 .file-viewer-gutter, .file-viewer-source { margin: 0; padding: 16px 0; font: inherit; tab-size: 4; }
 .file-viewer-gutter { padding-left: 16px; padding-right: 14px; color: var(--ink-3); text-align: right; user-select: none; opacity: .7; }
 .file-viewer-source { padding-right: 20px; overflow-x: auto; color: var(--ink); white-space: pre; scrollbar-width: thin; }
+.file-viewer-source > code { display: block; font: inherit; }
 .file-viewer-source:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .file-viewer-plain {
   max-width: 820px;

@@ -36,6 +36,10 @@
  *
  * Reading a whole branch (connect/whole.mjs), it finds what `FakeDriver.whole` says.
  *
+ * Asked what a chat is about (connect/naming.mjs), it replies what
+ * `FakeDriver.titles(text)` resolves to, or ends as the object that comes from it
+ * says. `FakeDriver.named` has those requests; they are not in `log`.
+ *
  * Mending its answer (connect/mend.mjs), it does what `FakeDriver.mends` says:
  * "" corrects the first finding and says why the others stand, or: stands,
  * garbled, quota, pause, crash.
@@ -49,6 +53,7 @@ import path from "node:path";
 
 import { OwnServers } from "../../connect/servers.mjs";
 
+export const FIRST_PID = 90_000_000;
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export const FAKE_MODELS = {
@@ -56,6 +61,8 @@ export const FAKE_MODELS = {
   chatgpt: [{ id: "gpt-test", label: "GPT Test", efforts: ["low", "medium"], default: true }],
 };
 
+/** What the reviewer says to a question with "verdict" in it. */
+export const FAKE_VERDICT = "The greeting is right, the plan is not. Leave it out.";
 export const FAKE_MARKS = [
   { quote: "the fake plan", kind: "wrong", note: "There is no such plan.", source: "https://example.org/plans" },
   { quote: "Not in the answer", kind: "incomplete", note: "Something is missing." },
@@ -80,6 +87,8 @@ export class FakeSession {
     Object.assign(this, { options, log, alive: true, notes: [], stopping: false });
     sessions += 1;
     this.id = options.session || `fake-${sessions}`;
+    /** No process has it. A test that needs one puts it into its own table (struggles.mjs). */
+    this.pid = FIRST_PID + sessions;
     this.servers = new OwnServers(options.servers, options.access);
   }
 
@@ -116,6 +125,12 @@ export class FakeSession {
       if (this.options.session && !fs.existsSync(record)) return { k: "failed", code: "session_lost" };
       fs.mkdirSync(path.dirname(record), { recursive: true });
       fs.writeFileSync(record, "");
+    }
+    if (this.options.search === false) {
+      this.options.named.push({ ...this.options, text });
+      const said = await this.options.titles(text);
+      if (said.spent) emit({ k: "spent", resets_at: said.resets_at });
+      return typeof said === "string" ? { k: "done", text: said, model: this.options.model, session: this.id } : { k: "failed", ...said };
     }
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
@@ -170,7 +185,7 @@ export class FakeSession {
       if (this.stopping) return failed("cancelled");
       await sleep(this.options.pace ?? 200);
       if (given?.changes) return { k: "done", session: this.id, model: this.options.model, text: JSON.stringify({ marks: this.options.whole(given) }) };
-      return { k: "done", session: this.id, model: this.options.model, text: wants("garbled") ? "I like it." : JSON.stringify({ marks: wants("clean") ? [] : [...this.options.found(), ...(wants("misstep") ? [{ entry: 1, kind: "wrong", note: "Nobody asked for that." }, { entry: 99, kind: "doubtful", note: "There is no such step." }] : [])] }) };
+      return { k: "done", session: this.id, model: this.options.model, text: wants("garbled") ? "I like it." : JSON.stringify({ marks: wants("clean") ? [] : [...this.options.found(), ...(wants("misstep") ? [{ entry: 1, kind: "wrong", note: "Nobody asked for that." }, { entry: 99, kind: "doubtful", note: "There is no such step." }] : [])], ...(wants("verdict") ? { summary: FAKE_VERDICT } : {}) }) };
     }
     this.asks = (this.asks || 0) + 1;
     if (wants("overfull") && (this.options.session || this.asks > 1 || wants("always"))) {
@@ -363,7 +378,7 @@ export class FakeSession {
 
 export class FakeDriver {
   constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
+    Object.assign(this, { id, signedIn, pace, log: [], named: [], forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
   }
 
   async look() {
@@ -383,7 +398,7 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name), whole: (read) => this.whole(read), found: () => this.finds }, this.log); }
+  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name), whole: (read) => this.whole(read), found: () => this.finds, named: this.named, titles: (text) => this.titles(text) }, this.log); }
 
   async login(progress) {
     progress("signing_in");
@@ -395,6 +410,8 @@ export class FakeDriver {
 
   /** What it finds in an answer. */
   finds = FAKE_MARKS;
+
+  async titles() { return '{"title": "The fake topic"}'; }
 
   /** What it finds in a whole branch (connect/whole.mjs). */
   whole() { return []; }

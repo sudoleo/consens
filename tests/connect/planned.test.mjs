@@ -6,7 +6,8 @@ import path from "node:path";
 import test from "node:test";
 
 import { markOf } from "../../connect/guide.mjs";
-import { nextTime, readWhen } from "../../connect/planned.mjs";
+import { cron } from "../../connect/rhythm.mjs";
+import { TASK_CHARS, nextTime, readWhen, whenFrom } from "../../connect/planned.mjs";
 import { Browser } from "./browser.mjs";
 import { callTool } from "./fake_driver.mjs";
 import { FakeServer, computer, granted, held, newChat, question, sleep, until } from "./helpers.mjs";
@@ -25,6 +26,8 @@ test("each rhythm finds its next time by this computer's clock, over the change 
   assert.equal(next({ every: "weekly", time: "17:30", day: 5 }, "2026-03-02T09:00"), "Fri Mar 06 2026 17:30");
   assert.equal(next({ every: "hourly" }, "2026-03-02T09:10"), "Mon Mar 02 2026 10:00");
   assert.equal(next({ every: "every_6_hours" }, "2026-03-02T18:00"), "Tue Mar 03 2026 00:00");
+  assert.equal(next({ every: "days", n: 3, time: "09:00" }, "2026-03-02T08:00"), "Wed Mar 04 2026 09:00");
+  assert.equal(next({ every: "days", n: 3, time: "09:00" }, "2026-03-31T09:00"), "Wed Apr 01 2026 09:00", "the count begins anew with each month");
   assert.equal(next({ every: "daily", time: "02:30" }, "2026-03-28T12:00"), "Sun Mar 29 2026 03:30", "02:30 does not exist that night");
   assert.equal(next({ every: "daily", time: "02:30" }, "2026-10-25T02:30:00+02:00"), "Mon Oct 26 2026 02:30", "02:30 comes twice that night");
 });
@@ -37,8 +40,27 @@ test("a month too short for its day has it on its last one", () => {
 });
 
 test("times nobody can keep are refused", () => {
-  for (const when of [{}, { every: "daily" }, { every: "daily", time: "24:00" }, { every: "weekly", time: "08:00" }, { every: "weekly", time: "08:00", day: 8 }, { every: "monthly", time: "08:00", day: "3" }, { every: "once", at: "soon" }, { every: "yearly", time: "08:00" }]) {
+  for (const when of [{}, { every: "daily" }, { every: "daily", time: "24:00" }, { every: "weekly", time: "08:00" }, { every: "weekly", time: "08:00", day: 8 }, { every: "monthly", time: "08:00", day: "3" }, { every: "once", at: "soon" }, { every: "yearly", time: "08:00" },
+    { every: "days", time: "08:00" }, { every: "days", n: 1, time: "08:00" }, { every: "days", n: 11, time: "08:00" }, { every: "days", n: 3 }]) {
     assert.equal(readWhen(when), null, JSON.stringify(when));
+  }
+});
+
+test("another app's times are taken over only where they stay exactly the same", () => {
+  const from = (text) => whenFrom(cron(text, { now: MORNING }).rule);
+  for (const [text, when] of [
+    ["50 3 * * *", { every: "daily", time: "03:50" }], ["0 9 */3 * *", { every: "days", n: 3, time: "09:00" }], ["0 9 */10 * *", { every: "days", n: 10, time: "09:00" }],
+    ["0 7 * * 5", { every: "weekly", time: "07:00", day: 5 }], ["0 7 * * 0", { every: "weekly", time: "07:00", day: 7 }], ["15 8 * * 1-5", { every: "weekdays", time: "08:15" }],
+    ["0 * * * *", { every: "hourly" }], ["0 */6 * * *", { every: "every_6_hours" }], ["0 8 28 * *", { every: "monthly", time: "08:00", day: 28 }],
+    ["0 8 31 * *", null], ["15 * * * *", null], ["0 8,20 * * *", null], ["*/10 * * * *", null], ["0 9 * * 1,3", null], ["0 9 1 1 *", null], ["0 9 2-31/3 * *", null], ["0 9 */3 * 1", null], ["nonsense", null],
+  ]) {
+    assert.deepEqual(from(text), when, text);
+    if (!when) continue;
+    for (let after = MORNING, i = 0; i < 60; i += 1) {
+      const next = nextTime(when, after);
+      assert.equal(next, cron(text, { now: after }).next, `${text} after ${new Date(after)}`);
+      after = next;
+    }
   }
 });
 
@@ -482,6 +504,21 @@ test("the next run follows the instructions of the project its chat was moved in
   assert.match(drivers.claude.log.at(-1).instructions, /<project_instructions>\nPrices in euros\.\n/);
   assert.equal((await only()).chat, chat);
   assert.equal((await change(task.id, { project_instructions: "" })).json.task.guide, "");
+});
+
+test("a long prompt is taken whole or not at all, and all of them fit into one answer", async (t) => {
+  const { plan, list, change } = await planner(t);
+  const long = "ü".repeat(TASK_CHARS);
+  const made = await plan({ text: long, when: { every: "days", n: 3, time: "09:00" } });
+  assert.deepEqual([made.json.task.prompt.length, made.json.task.when, made.json.task.rhythm.every, made.json.task.rhythm.n], [16_000, { every: "days", n: 3, time: "09:00" }, "day", 3]);
+  assert.equal((await plan({ text: `${long}x` })).status, 422);
+  const answers = [];
+  for (let i = 0; i < 25; i += 1) answers.push(await plan({ text: long }));
+  const refused = answers.filter(({ status }) => status !== 201);
+  assert.ok(refused.length && refused.every(({ status, json }) => status === 409 && json.code === "tasks_full"));
+  assert.equal((await list()).length, 26 - refused.length);
+  assert.equal((await change(made.json.task.id, { text: "short" })).status, 200);
+  assert.equal((await plan({ text: long })).status, 201);
 });
 
 test("a deleted task runs no more and its chat stays", async (t) => {

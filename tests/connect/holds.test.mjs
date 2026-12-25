@@ -234,7 +234,7 @@ test("a page is opened where the person's files are only after a yes for its hos
   await response(command.answer);
 });
 
-test("the browser asks for a website where the person's files are, with both plans, and a yes for what it loads is one for the chat", async (t) => {
+test("the browser asks for a website where the person's files are, with both plans, not for what that loads, and once for all a project loads", async (t) => {
   const { server, browser, folder, app } = await granted(t);
   const url = "https://books.example/item";
   // What a page does with its addresses is in browser_reach.test.mjs.
@@ -242,7 +242,7 @@ test("the browser asks for a website where the person's files are, with both pla
     now: null, ended: "", ours: () => false, open: async () => {}, close: async () => {}, news: () => ({ notes: [], left: {} }),
     look: async () => ({ url, title: "Item", web: true, picture: "", lines: ["In stock"], windows: [{}], size: { width: 1, height: 1 }, loading: 0 }),
     async act() {
-      const why = [await outside("books.example", { page: true, chosen: true }), await outside("cdn.example")].find(Boolean) || "";
+      const why = [await outside("books.example", { page: true, web: true, chosen: true }), await outside("free.example", { web: true }), ...await Promise.all([outside("cdn.example"), outside("fonts.example")])].find(Boolean) || "";
       this.now = { url };
       return { done: why ? 0 : 1, error: why };
     },
@@ -258,13 +258,13 @@ test("the browser asks for a website where the person's files are, with both pla
     assert.deepEqual(first.access, { kind: "network", host: "books.example", page: true });
     assert.equal((await browser.send(server, `POST ${address}`, { id: first.id, action: "continue" })).status, 200);
     const second = await hold(first.id);
-    assert.deepEqual(second.access, { kind: "network", host: "cdn.example", page: true, loads: true });
+    assert.deepEqual(second.access, { kind: "network", host: "cdn.example", page: true, loads: true, whole: true });
     assert.deepEqual(shownHold(second).access, second.access);
     assert.equal((await browser.send(server, `POST ${address}`, { id: second.id, action: "always" })).status, 200);
     const { response: text, turn } = await response(answer);
     assert.match(text, /content of a website:\nIn stock/);
     assert.deepEqual(turn.agent_activity.find(({ name }) => name === "browser").sources, [{ url, title: "Item" }]);
-    assert.ok(app.store.get(chat).allowed.pages.includes("cdn.example"));
+    assert.deepEqual([app.store.get(chat).allowed.pages, app.store.get(chat).allowed.loads], [["books.example"], true]);
   }
 });
 

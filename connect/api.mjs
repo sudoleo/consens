@@ -15,8 +15,10 @@ import { said } from "./guide.mjs";
 import { isKept } from "./kept.mjs";
 import { noSpace } from "./paths.mjs";
 import { namedFile } from "./named.mjs";
+import { Opened } from "./opened.mjs";
 import { Objections } from "./objections.mjs";
 import { validEffort, validModel } from "./policy.mjs";
+import { pictureOf } from "./picture_file.mjs";
 import { plainText, sumOf } from "./proof.mjs";
 import { namedModels } from "./consens_helpers.mjs";
 import { PROVIDERS } from "./providers/index.mjs";
@@ -33,6 +35,8 @@ import { MAX_FILE, fileName, removeEmptyWorkspace, typeOf } from "./workspace.mj
 export const JSON_LIMIT = 1024 * 1024;
 const KEY = /^[0-9a-f]{32}$/;
 const TOOL = /^[0-9a-f]{12}$/;
+/** A task or a run of another app, as schedules.mjs names them. */
+const RUN = /^[0-9a-f]{16}$/;
 const ACTIONS = ["continue", "always", "deny", "choose", "steer"];
 const REQUEST = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const NOTE = /^[0-9a-f]{12,32}$/;
@@ -61,13 +65,14 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, fixer, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, later, fixer, install, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
     this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });
     this.carried = new Carried(runs);
+    this.opened = new Opened({ carried: this.carried, schedules, access, providers, log });
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
     this.takenBack = new Map();
@@ -94,7 +99,10 @@ export class Api {
       ["DELETE", `/agent/chats/${chat}/later`, this.notLater],
       ["POST", "/later", this.alwaysLater],
       ["POST", "/usage", this.usage],
+      ["POST", "/load", this.shownLoad],
+      ["POST", "/load/free", this.freeLoad],
       ["POST", "/schedules", this.scheduled],
+      ["POST", "/schedules/open", this.openRun],
       ["GET", "/planned", this.listPlanned],
       ["POST", "/planned", this.plan],
       ["PATCH", "/planned/(?<task>[0-9a-f]{32})", this.replan],
@@ -103,6 +111,7 @@ export class Api {
       ["POST", "/providers/claude/install", this.installClaude],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
+      ["POST", `/agent/chats/${chat}/requests/${part}/start`, this.startAnyway],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes/${part}/now`, this.hurry],
       ["DELETE", `/agent/chats/${chat}/requests/${part}/notes/${part}`, this.withdraw],
@@ -147,11 +156,12 @@ export class Api {
       ["DELETE", "/access/tools/(?<tool>[0-9a-f]{12})", this.removeTool],
       ["POST", "/access/tools/(?<tool>[0-9a-f]{12})/login", this.logInTool],
       ["PATCH", `/chats/${chat}/access`, this.lower],
+      ["PATCH", `/chats/${chat}/auto`, this.auto],
       ["POST", `/agent/chats/${chat}/requests/${part}/hold`, this.decide],
       ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines],
     ].map(([method, path, handler]) => ({ method, path: new RegExp(`^${path}$`), pattern: path, handler }));
     /** A helper's chat is read and stopped like any other, and the person can write to it while it works. The rest is up to the chat it belongs to. */
-    this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.branch, this.shownSide, this.openSide, this.shorten]);
+    this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.auto, this.branch, this.shownSide, this.openSide, this.shorten]);
     /** What is left to do with a chat whose own file is damaged. */
     this.kept = new Set([this.conversation, this.remove, this.files, this.download]);
     /** A chat on the side (beside.mjs) can do this and nothing else. */
@@ -443,14 +453,18 @@ export class Api {
     if (apart && !place.path) return refuse(422, "invalid_request");
     const crowded = apart && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
+    // A page that was open for long says what was so back then. In a chat that has begun it switches nothing on, only keeps it over another folder or level.
+    const { turn_count: begun, fresh } = this.store.get(id);
+    const auto = !right && !side && body.project?.auto === true && (!begun || Boolean(fresh) || this.runs.auto(id));
+    if (auto) this.allSigned(id);
     // Taken back while this one asked.
     if (right && !right.still()) return refuse(409, "cancelled", "", { recoverable: false });
-    const { device, signed, key = device } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
+    const { device, signed, key = device } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: auto || keyed(this.store.get(id)) });
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
       request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, agreed: right?.agreed,
-      apart, guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
+      apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
@@ -722,7 +736,7 @@ export class Api {
     if (ends) {
       // Its own Stop may not have come through, or only after this.
       if (ours && body.stopped === true) this.reviews.halted(id, request);
-      const heeded = !given || !ours || !turn.agent_review.audit.feedback || this.heeded(asked, id);
+      const heeded = !given || !ours || !(turn.agent_review.audit.feedback || turn.agent_review.for_agent) || this.heeded(asked, id);
       const ended = ours && this.reviews.finish(turn, given, code, heeded);
       return ended ? reviewed(ended) : refuse(409, "answer_unavailable", "This check does not belong to the answer.");
     }
@@ -731,7 +745,7 @@ export class Api {
     if (closed) return closed;
     const under = (ours && this.reviews.sent(turn, request)) || this.checks.atConsens(turn, typeof automatic === "boolean" ? automatic : turn.agent_settings.check === "consens");
     if (under.stopped || this.runs.gate.refused(under)) return refuse(409, this.runs.shut ? "device_offline" : "cancelled");
-    const begun = ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true && this.heeded(asked, id), ...under });
+    const begun = ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true && this.heeded(asked, id), tell: body.tell_agent === true && this.heeded(asked, id), ...under });
     return reviewed(begun, { request: reviewMaterial(turn, this.reviews.before(turn)) });
   }
 
@@ -755,7 +769,7 @@ export class Api {
     if (refusal) return refuse(409, refusal);
     const live = this.reviews.start(turn, {
       // Whoever is signed in now is who the person asks, also where somebody else wrote the answer.
-      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true && this.heeded(asked, id), own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
+      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true && this.heeded(asked, id), tell: body.tell_agent === true && this.heeded(asked, id), own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
@@ -792,6 +806,25 @@ export class Api {
     // A Stop that overtakes its own question keeps it from starting.
     if (!this.later.halted(id, request) && !this.reviews.halted(id, request) && !this.store.findTurn(id, turnId(id, request))) this.store.stopEarly(id, request);
     return json(200, { status: "not_running" });
+  }
+
+  /** A question that waits for memory begins now, on the person's click. It was asked already, so this grants nothing. */
+  startAnyway(_request, id, request) {
+    return this.runs.beginAnyway(id, request) ? json(200, { status: "started" }) : refuse(404, "not_running", "Request not found");
+  }
+
+  /** What holds the memory. The names of the person's other programs are for an approved browser alone (load.mjs). */
+  async shownLoad(asked) {
+    const { others } = asked.json;
+    if (others === true) this.access.admit(asked, { always: true });
+    return json(200, await this.load.shown({ others: others === true }));
+  }
+
+  /** Ends what no chat stands for. Both are there again as soon as they are needed. */
+  async freeLoad({ json: { kind } }) {
+    if (!["browser", "ready"].includes(kind)) return refuse(422, "invalid_request");
+    await this.load.free(kind);
+    return json(200, { status: "stopped" });
   }
 
   async note(asked, id, request) {
@@ -899,13 +932,38 @@ export class Api {
     return json(200, { project: publicProject(this.store.get(id)) });
   }
 
+  /**
+   * Full auto of a chat (runs.mjs `auto`). On, it is a yes to all that is still
+   * to come, so an approved browser says it, as with more access. Off, it takes
+   * something away and needs no proof.
+   */
+  auto(asked, id) {
+    const { on } = asked.json;
+    if (typeof on !== "boolean") return refuse(422, "invalid_request");
+    let device = "";
+    if (on) {
+      const { id: folder, access } = publicProject(this.store.get(id));
+      this.access.place(this.store.get(id), { id: folder, access });
+      this.allSigned(id);
+      device = this.access.admit(asked, { access, folder, always: true });
+    }
+    this.runs.setAuto(id, on, device);
+    return json(200, { project: publicProject(this.store.get(id)) });
+  }
+
+  /** The AI reads all that was said before, and somebody without a key may have said it. */
+  allSigned(id) {
+    const chat = this.store.get(id);
+    if (chat.turn_count && !chat.signed) throw new Refusal(409, "chat_unsigned", { project: publicProject(chat) });
+  }
+
   decide(asked, id, request) {
     const { json: body } = asked;
     if (!REQUEST.test(request) || typeof body.id !== "string" || !ACTIONS.includes(body.action)) return refuse(422, "invalid_request");
     const hold = this.runs.running.get(id)?.holds?.hold;
     // A yes is for what stood on the card, letter by letter. `shown` is missing only from pages that do not know it yet: it is signed with the rest.
     if (hold?.id === body.id && body.action !== "deny" && body.shown !== undefined && body.shown !== sumOf(JSON.stringify(hold))) return refuse(409, "hold_changed", "This is not the question that was shown.");
-    if (hold?.id === body.id && body.action !== "deny" && !this.access.enter(asked, { always: hold.proof }).signed) this.runs.unsigned(id);
+    if (hold?.id === body.id && body.action !== "deny" && !this.access.enter(asked, { always: hold.proof || keyed(this.runs.owner(id)) }).signed) this.runs.unsigned(id);
     const wrong = this.runs.decide(id, request, body.id, body);
     if (wrong === "gone") return refuse(409, "not_running", "This response is no longer running.");
     if (wrong === "over") return refuse(409, "hold_over", "This question is over.");
@@ -1055,6 +1113,15 @@ export class Api {
     return json(200, await this.schedules.read());
   }
 
+  /** A run Claude's app did, as a chat (opened.mjs). It holds what an approved browser alone may read, so one has to ask for it. */
+  async openRun(asked) {
+    const { json: { task, run, title = "" } } = asked;
+    if (!RUN.test(task || "") || !RUN.test(run || "") || typeof title !== "string") return refuse(422, "invalid_request");
+    this.access.admit(asked, { always: true });
+    const chat = await this.opened.open({ task, run, title: deriveTitle(title) });
+    return json(201, { status: "success", chat_id: chat.id, bookmark_meta: bookmarkMeta(chat) });
+  }
+
   /** What the person had this computer do at set times (planned.mjs): as much theirs to read, on any page, as the chats its runs stand in. */
   listPlanned() {
     return json(200, this.planned.list());
@@ -1144,8 +1211,9 @@ export class Api {
     // It came out of an answer that was carried here.
     const turn = query.get("turn") || "";
     if (turn && !this.carried.takes(id, turn)) return refuse(409, "chat_moved_on");
+    const { width, height } = (turn && pictureOf(body)) || {};
     const file = {
-      id: fileId, name, title: "", mime: typeOf(name), size: body.length, status: "ready", created_at: new Date().toISOString(), kind: "upload", ...(turn ? { turn_id: turn } : {}),
+      id: fileId, name, title: "", mime: typeOf(name), size: body.length, status: "ready", created_at: new Date().toISOString(), kind: "upload", ...(turn ? { turn_id: turn } : {}), ...(width && height ? { width, height } : {}),
     };
     this.store.saveFile(id, file, body);
     if (turn) this.carried.brought(id, turn, file);

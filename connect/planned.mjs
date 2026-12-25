@@ -43,7 +43,9 @@ import { gistOf, waits } from "./tasks.mjs";
 
 export const MOST_PLANNED = 40;
 const MOST_RUNS = 10;
-export const TASK_CHARS = 8000;
+export const TASK_CHARS = 16_000;
+/** All of them go to the page in one answer, which holds 1 MiB (api.mjs). */
+const ALL_BYTES = 600_000;
 const NAME_CHARS = 120;
 /** The line, the sign-in or another answer in the chat may be ready a moment later, most of all after waking up. */
 const AGAIN = 20_000;
@@ -51,7 +53,8 @@ const FAR = 366 * 86_400_000;
 const DAY = 86_400_000;
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const ALL_MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
-const EVERY = ["once", "hourly", "every_6_hours", "daily", "weekdays", "weekly", "monthly"];
+const EVERY = ["once", "hourly", "every_6_hours", "daily", "days", "weekdays", "weekly", "monthly"];
+const MOST_DAYS = 10;
 /** Of these the person has to hear and decide anew. The others may be over by the next time. */
 const RIGHTS = ["access_denied", "access_changed", "device_unknown", "folder_unknown", "folder_needed", "project_fixed", "chat_unsigned", "chat_gone", "chat_damaged", "account_changed", "account_unsure", "folder_changed"];
 /** These may pass within the time a run has. */
@@ -62,8 +65,12 @@ const OPEN = ["undecided", "goes_on"];
 const OVERTAKEN = ["task_changed", "too_late"];
 const iso = (at) => (Number.isFinite(at) ? new Date(at).toISOString() : null);
 
-/** `when` as the page says it, or null when it says nothing that can be kept. `at` is a moment, everything else goes by this computer's clock. */
-export function readWhen({ every, time, day, at } = {}) {
+/**
+ * `when` as the page says it, or null when it says nothing that can be kept.
+ * `at` is a moment, everything else goes by this computer's clock. "days" is
+ * every `n`th day counted from the first of each month, as cron counts them.
+ */
+export function readWhen({ every, time, day, at, n } = {}) {
   if (!EVERY.includes(every)) return null;
   if (every === "once") {
     const moment = Date.parse(at);
@@ -71,15 +78,31 @@ export function readWhen({ every, time, day, at } = {}) {
   }
   if (every === "hourly" || every === "every_6_hours") return { every };
   if (!TIME.test(time)) return null;
+  if (every === "days") return Number.isInteger(n) && n >= 2 && n <= MOST_DAYS ? { every, n, time } : null;
   const most = { weekly: 7, monthly: 31 }[every];
   if (!most) return { every, time };
   return Number.isInteger(day) && day >= 1 && day <= most ? { every, time, day } : null;
 }
 
-function ruleOf({ every, time = "00:00", day }) {
+function ruleOf({ every, time = "00:00", day, n }) {
   const [hour, minute] = time.split(":").map(Number);
   const hours = { hourly: Array.from({ length: 24 }, (_, i) => i), every_6_hours: [0, 6, 12, 18] }[every] || [hour];
-  return { minutes: [minute], hours, months: ALL_MONTHS, dates: every === "monthly" ? [day] : [], days: every === "weekdays" ? [1, 2, 3, 4, 5] : every === "weekly" ? [day] : [] };
+  const dates = { monthly: () => [day], days: () => Array.from({ length: Math.ceil(31 / n) }, (_, i) => 1 + i * n) }[every]?.() || [];
+  return { minutes: [minute], hours, months: ALL_MONTHS, dates, days: every === "weekdays" ? [1, 2, 3, 4, 5] : every === "weekly" ? [day] : [] };
+}
+
+/**
+ * What another app's task (schedules.mjs) runs by, as the `when` that comes to
+ * exactly the same times, or null where none does: nobody is to get other times
+ * than the ones they had. `rule` is rhythm.mjs's. A date some months lack is
+ * left out there and moved to the last day here, so it is not the same.
+ */
+export function whenFrom(rule) {
+  if (!rule?.hours.length || !rule.minutes.length || rule.dates.some((date) => rule.dates.length === 1 && date > 28)) return null;
+  const { hours: [hour], minutes: [minute], dates, days } = rule;
+  const time = [hour, minute].map((value) => String(value).padStart(2, "0")).join(":");
+  const given = EVERY.map((every) => readWhen({ every, time, day: every === "monthly" ? dates[0] : days[0], n: dates[1] - dates[0] })).filter(Boolean);
+  return given.find((when) => Object.entries(ruleOf(when)).every(([part, values]) => String(values) === String(rule[part]))) || null;
 }
 
 /** The first time after `after`, null when there is none. A month too short for its day has it on its last one. */
@@ -571,19 +594,22 @@ export class Planned {
   /**
    * Makes a task, once for each `id`, however often the page sends it. `key`
    * is the approved browser that signed for it. `chat`: the one it was asked
-   * for in, where its runs go then.
+   * for in, where its runs go then. `taken`: the task of another app it was
+   * made from (schedules.mjs).
    */
-  async create({ id, chat = "", ...given }, key, asked) {
+  async create({ id, chat = "", taken = "", ...given }, key, asked) {
     const there = () => {
       const task = this.tasks.get(id);
       if (task?.leaving) throw new Refusal(500, "not_saved");
       return task;
     };
     if (there()) return there();
+    if (taken && !/^[0-9a-f]{16}$/.test(taken)) throw new Refusal(422, "invalid_request");
     const read = this.read(given, asked);
     const agreed = await this.agreed(read);
     if (there()) return there();
     if (this.tasks.size >= MOST_PLANNED) throw new Refusal(409, "too_many");
+    this.room(id, read.text);
     const home = chat && this.store.known(chat);
     if (chat && (!home || home.temporary || home.parent || home.side_of)) throw new Refusal(409, "chat_gone");
     // Throws what is not allowed here.
@@ -592,7 +618,7 @@ export class Planned {
     const now = iso(this.now());
     const { name, given: called, only_news, mail, telegram } = read;
     const task = {
-      id, order: versionOf({ ...read, ...agreed }), name, given: called, only_news, mail, telegram, enabled: true, off: "", key, connection: this.access.device, chat, created_at: now, updated_at: now,
+      id, order: versionOf({ ...read, ...agreed }), name, given: called, only_news, mail, telegram, enabled: true, off: "", key, connection: this.access.device, chat, created_at: now, updated_at: now, ...(taken ? { taken } : {}),
       last_due: null, next: iso(nextTime(read.when, this.now())), waits: null, runs: [],
     };
     this.tasks.set(id, task);
@@ -604,6 +630,12 @@ export class Planned {
     }
     this.arm(task);
     return task;
+  }
+
+  /** `id` with these words beside all the others. */
+  room(id, words) {
+    const others = [...this.tasks.values()].filter((task) => task.id !== id && !task.leaving).map(({ order }) => order.text);
+    if (Buffer.byteLength(JSON.stringify([...others, words])) > ALL_BYTES) throw new Refusal(409, "tasks_full");
   }
 
   /** Whose plans and which folder a click that was just made is for. */
@@ -632,6 +664,7 @@ export class Planned {
     const before = { ...task };
     const was = task.order;
     const read = this.read(given, asked, task);
+    if (read.text !== was.text) this.room(id, read.text);
     const other = read.project.id !== was.project.id || above(read.project.access, was.project.access);
     // A chat keeps its folder, and one that was deleted or is damaged holds nothing any more.
     const chat = other || !task.chat || this.store.gone(task.chat) || this.broken(task.chat) ? "" : task.chat;
@@ -730,7 +763,7 @@ export class Planned {
     const { name = "" } = order.project.id ? this.folderOf(order.project.id) : {};
     const runs = task.runs.map(({ id: _id, request: _request, ...run }, index) => ({ ...run, ...(!index && live && waits(live) ? { state: "needs" } : {}), ...(run.chat && this.store.gone(run.chat) ? { chat: "", turn: "" } : {}) }));
     return {
-      id: task.id, source: "consens", name: task.name, given: task.given, about: "", prompt: order.text, rhythm: rhythmOf(order.when), when: order.when, enabled: task.enabled, off: task.unsaved ? "not_saved" : task.off || "", next: task.next, last: runs.find(({ state }) => state !== "missed")?.at || null,
+      id: task.id, source: "consens", name: task.name, given: task.given, taken: task.taken || "", about: "", prompt: order.text, rhythm: rhythmOf(order.when), when: order.when, enabled: task.enabled, off: task.unsaved ? "not_saved" : task.off || "", next: task.next, last: runs.find(({ state }) => state !== "missed")?.at || null,
       over: order.when.every === "once" && !task.enabled && !task.off && runs.length > 0, folder: name, project: order.project, provider: order.provider, model_id: order.modelId, reasoning_effort: order.effortId, model: this.providers.label(order.provider, order.model),
       check: order.check && this.reviewer(order), only_news: task.only_news === true, ...this.wants(task),
       where: "computer", url: "", chat: chat ? task.chat : "", ...(chat ? { guide: chat.guide === null ? "unread" : markOf(chat.guide), ...(publicProject(chat).keyed ? { keyed: true } : {}) } : {}), unread: Boolean(chat?.unseen && chat.unseen.turn === task.runs[0]?.turn), runs,

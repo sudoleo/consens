@@ -16,10 +16,13 @@
   const viewerTitle = document.getElementById("attachmentViewerTitle");
   const viewerBody = document.getElementById("attachmentViewerBody");
   const viewerClose = document.getElementById("attachmentViewerClose");
+  const viewerAdd = document.getElementById("attachmentViewerAdd");
   const viewerCount = document.getElementById("attachmentViewerCount");
   const viewerPrev = document.getElementById("attachmentViewerPrev");
   const viewerNext = document.getElementById("attachmentViewerNext");
   let viewerObjectUrl = null;
+  // The picture on show and, once it is here, its stored file.
+  let viewerAtt = null, viewerFile = null;
   // The pictures a gallery pages through and the one shown (agent-workspace.js
   // passes them with a picture of a line), else null.
   let viewerGallery = null;
@@ -387,6 +390,7 @@
       const mime = file.mime || att.mime;
       const image = file.image !== undefined ? file.image : await storedPicture(att, file);
       if (token !== viewerToken) return;
+      viewerFile = file;
       viewerBody.innerHTML = "";
       if (image) {
         const img = document.createElement("img");
@@ -554,6 +558,7 @@
     // A newer preview makes an older stored file's answer stale; an open
     // dialog stays open and only changes what it shows.
     viewerToken++;
+    viewerFile = null;
     releaseViewerContent();
     viewerTitle.textContent = att.title || att.name;
     showGalleryPlace(att);
@@ -562,6 +567,9 @@
     const picture = shown && !runs && (mime.indexOf("image/") === 0 || att.picture === "svg");
     setStage(written || (shown && (picture || mime === "application/pdf" || runs)));
     hug(picture && !viewerGallery ? "wait" : null);
+    // One that lies in the message field already has nowhere to go.
+    viewerAtt = picture && !att.trigger?.closest?.("#attachmentBar") ? att : null;
+    if (viewerAdd) viewerAdd.hidden = !viewerAtt || !window.App.attachments.takesPictures?.();
 
     if (written) {
       showWrittenPage(att);
@@ -632,7 +640,50 @@
     if (!att.paged) trackAppEvent("app_attachment_viewed", { mime: att.mime, preview_only: !!att.previewOnly, stored: !!att.fileId });
   }
 
+  // The models read PNG, JPEG and WebP. A drawing or a GIF goes as the still
+  // picture it shows, on the ground it was drawn for.
+  const TAKEN = /^image\/(png|jpeg|webp)$/;
+  const STILL_EDGE = 1568;
+  async function stillPicture(url, size, ground) {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const width = size?.width || img.naturalWidth, height = size?.height || img.naturalHeight;
+    const scale = Math.min(3, STILL_EDGE / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext("2d");
+    context.fillStyle = ground;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return new Promise(function (resolve, reject) {
+      canvas.toBlob(function (blob) { if (blob) resolve(blob); else reject(new Error("The file could not be read.")); }, "image/png");
+    });
+  }
+
+  function addToChat() {
+    const att = viewerAtt, file = viewerFile;
+    if (!att) return;
+    const mime = String(file?.mime || att.mime);
+    const taken = TAKEN.test(mime) && att.picture !== "svg";
+    const name = taken ? att.name : String(att.name || "picture").replace(/\.[^.\/]+$/, "") + ".png";
+    const item = { name: name, mime: taken ? mime : "image/png", size: att.size || 0,
+      from: att.fileId || contentKey(att.data), origin: att.origin };
+    const ground = getComputedStyle(viewerCard).backgroundColor;
+    const bytes = att.data ? base64ToBlob(att.data, att.mime) : file?.blob;
+    closeAttachmentViewer();
+    window.App.attachments.addPicture(item, taken && bytes ? new Blob([bytes], { type: mime }) : async function () {
+      const loaded = att.data ? null : file || await window.App.agentWorkspace.openFile(att.fileId);
+      if (taken) return new File([loaded.blob], name, { type: mime });
+      const url = att.data ? "data:" + att.mime + ";base64," + att.data : await storedPicture(att, loaded);
+      return new File([await stillPicture(url, att, ground)], name, { type: "image/png" });
+    });
+    trackAppEvent("app_picture_to_chat", { mime: mime });
+  }
+
   if (viewerClose) viewerClose.addEventListener("click", closeAttachmentViewer);
+  if (viewerAdd) viewerAdd.addEventListener("click", addToChat);
 
   // A gallery's pictures one after the other: the arrows, ← and → or a
   // swipe, from the last back to the first; "2 / 5" beside the title.

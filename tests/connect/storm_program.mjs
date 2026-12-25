@@ -82,7 +82,7 @@ const drivers = Object.fromEntries(["claude", "chatgpt"].map((id) => {
   return [id, driver];
 }));
 const app = new App({
-  paths, device, drivers, home: person, awake: { hold: () => () => {} },
+  paths, device, drivers, naming: false, home: person, strain: { read: async () => null }, awake: { hold: () => () => {} },
   log: (event, data) => events(`${event} ${JSON.stringify(data)}`),
   link: { times: { firstWait: 10, longestWait: 60, spread: 0, tick: 200, silence: 3000, handshake: 2000, quiet: 1500, full: 30, longestFull: 100, rest: 100 } },
 });

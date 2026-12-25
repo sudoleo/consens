@@ -12,6 +12,9 @@
 .composer-access-mark { flex: none; }
 .composer-access-mark svg { width: 16px; height: 16px; }
 .composer-access-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-access-auto { display: inline-flex; flex: none; gap: inherit; color: var(--ink-3); white-space: nowrap; }
+.composer-access-auto::before { content: "·"; }
+.composer-access-auto[hidden] { display: none; }
 .composer-access .chevron { --chevron-size: 10px; flex: none; color: var(--ink-3); }
 .composer-access:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .composer-access[aria-expanded="true"] { background: var(--hover); }
@@ -41,6 +44,11 @@ body.is-watch-view :is(.app-top-actions, .app-mobile-header) > .composer-access 
   .app-mobile-header.has-place .app-mobile-title-text { padding-block: 4px 20px; }
 }
 
+/* The narrowest phones: the folder's name needs the room more than the marks around it. */
+@media (max-width: 360px) {
+  .hero-greeting > .composer-access:has(> .composer-access-auto:not([hidden])) > :is(.composer-access-mark, .chevron) { display: none; }
+}
+
 /* ---- Its menu (connect-place.js) ---- */
 .place-menu {
   --popover-origin-x: 0%;
@@ -49,7 +57,7 @@ body.is-watch-view :is(.app-top-actions, .app-mobile-header) > .composer-access 
 .place-menu > * { flex: none; }
 .place-title, .place-hint { margin: 0; padding: 6px 10px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; }
 .place-hint { padding-top: 0; }
-.place-row { grid-template-columns: 16px minmax(0, 1fr) auto; }
+.place-menu > .place-row { grid-template-columns: 16px minmax(0, 1fr) auto; }
 .place-row:disabled { cursor: default; color: var(--ink-3); }
 .place-row .folder-art { color: var(--ink-2); }
 .place-words { display: grid; min-width: 0; }

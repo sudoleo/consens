@@ -4,9 +4,10 @@
 // itself (watch-dashboard.js compose). The Watch the Agent prepared itself
 // has its card under the answer (agent-watch.js). The same sheet makes and
 // changes a task of the user's own plan (plan-tasks.js): `item` is one to
-// change, `proposal` one the AI of a chat prepared, `plan` begins with it.
+// change, `proposal` one the AI of a chat prepared, `taken` one of the Claude or
+// ChatGPT app to take over, `plan` begins with it, "claude" or "chatgpt" with that one.
 //
-//   App.watchSheet.open({ chatId, task, trigger, source, onStarted, item, proposal, plan })
+//   App.watchSheet.open({ chatId, task, trigger, source, onStarted, item, proposal, taken, plan })
 (function () {
   'use strict';
   const App = window.App = window.App || {};
@@ -20,8 +21,8 @@
     return element;
   }
 
-  function build(chatId, source, { item, proposal }) {
-    const own = item || proposal;
+  function build(chatId, source, { item, proposal, taken }) {
+    const own = item || proposal || taken;
     if (!own && !sheet?.own && sheet?.dialog.isConnected && sheet.chatId === chatId && sheet.source === source) return sheet;
     sheet?.composer.destroy();
     sheet?.dialog.remove();
@@ -41,7 +42,7 @@
     lead.id = 'watchSheetLead';
     const schedule = own ? App.planTasks.scheduleOf(own.when) : undefined;
     const say = (element, words) => { if (element.textContent !== words) element.textContent = words; };
-    const composer = App.watchComposer.create({ mode: 'sheet', chatId, source, schedule, item, proposal,
+    const composer = App.watchComposer.create({ mode: 'sheet', chatId, source, schedule, item, proposal, taken,
       onHead(head) {
         say(title, head.title);
         say(lead, head.lead || about);
@@ -69,17 +70,17 @@
     current = null;
   }
 
-  function open({ chatId = '', task = '', trigger = null, source = '', onStarted = null, item = null, proposal = null, plan = false } = {}) {
+  function open({ chatId = '', task = '', trigger = null, source = '', onStarted = null, item = null, proposal = null, taken = null, plan = false } = {}) {
     if (!window.auth?.currentUser) {
       App.watchUi?.requireAccount?.({ question: task }, trigger);
       return;
     }
     const chat = String(chatId || '');
-    build(chat, source || (chat ? 'agent_answer' : 'sheet'), { item, proposal });
+    build(chat, source || (chat ? 'agent_answer' : 'sheet'), { item, proposal, taken });
     current = { chatId: chat, source, onStarted };
     sheet.composer.reset();
-    sheet.composer.setTask(task, { raw: Boolean(item || proposal) });
-    if (plan) sheet.composer.preferPlan();
+    sheet.composer.setTask(task, { raw: Boolean(item || proposal || taken) });
+    if (plan) sheet.composer.preferPlan(plan);
     // The slots and intervals as they are now (a Watch ended since the last time).
     sheet.composer.load();
     // A prefilled question is ready for review. Focusing it would bring up

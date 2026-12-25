@@ -487,6 +487,8 @@
       <div class="chat-input-container u-position-relative" data-drop-label="Drop file to attach">
         <!-- A temporary chat's dashed rim (shell.css; temporary-chat.js fits its dashes). -->
         <svg class="composer-dashed-edge" aria-hidden="true" focusable="false"><rect class="composer-dashed-edge-ground"></rect><rect></rect></svg>
+        <!-- The helpers of the run on the page (helper-bar.js). -->
+        <div id="helperBar" class="helper-bar" hidden></div>
         <!-- Noch nicht gesendete Anhaenge, auf dem Startbildschirm wie im
              Chat ueber der Frage im Feld. Beim Senden wandern sie an die
              Nachricht (#threadAskAttachments) — ein Anhang gehoert zu der
@@ -1093,6 +1095,7 @@
       <div class="attachment-viewer-head">
         <span id="attachmentViewerTitle" tabindex="-1" class="attachment-viewer-title" data-i18n-skip></span>
         <span id="attachmentViewerCount" class="attachment-viewer-count" aria-live="polite" hidden></span>
+        <button type="button" id="attachmentViewerAdd" class="attachment-viewer-add" aria-label="Add to chat" hidden><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M12.25 2.75h-8.5a1.5 1.5 0 0 0-1.5 1.5v5.5a1.5 1.5 0 0 0 1.5 1.5h.75v2.25l3-2.25h4.75a1.5 1.5 0 0 0 1.5-1.5v-5.5a1.5 1.5 0 0 0-1.5-1.5zM8 4.9v4.2M5.9 7h4.2"/></svg><span>Add to chat</span></button>
         <button type="button" id="attachmentViewerClose" class="attachment-viewer-close close-button" aria-label="Close preview"><svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       </div>
       <div id="attachmentViewerBody" class="attachment-viewer-body"></div>

@@ -1,8 +1,8 @@
 /**
  * The step `delegate` of a chat on the user's computer (docs/connect.md
- * "Helpers"): agent-activity.js shows its helpers as one block of rows over
- * the line that says what the run does, and keeps them in the history.
- * connect-helpers.js draws the rows.
+ * "Helpers"): the live lines say how many the run waits for and who they are
+ * stands over the message field alone (helper-bar.js); the history keeps their
+ * rows (connect-helpers.js).
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -31,30 +31,22 @@ const live = (host) => host.querySelector(".agent-progress");
 const names = (node) => [...node.querySelectorAll(".helper-name")].map((name) => name.textContent);
 
 describe.each([false, true])("helpers in the activity (detailed: %s)", (detailed) => {
-  it("stand as one block over what the run does now, whichever call asked for them", () => {
+  it("have no line of their own there: what the run does now says how many it waits for", () => {
     const { host, receive, show } = setup({ detailed });
     receive(step("a", [helper(1), helper(2)]));
     receive(step("b", [helper(3)]));
     show();
-    const rows = live(host).querySelectorAll(".helper-rows");
-    expect(rows).toHaveLength(1);
-    expect(names(rows[0])).toEqual(["Helper 1", "Helper 2", "Helper 3"]);
-    expect(rows[0].getAttribute("aria-live")).toBe("off");
-    const status = live(host).querySelector(".agent-current-status");
-    expect(status.textContent).toBe("Waiting for 3 helpers…");
-    expect(rows[0].compareDocumentPosition(status) & 4).toBe(4);
+    expect(live(host).querySelector(".helper-rows, .helper-row")).toBeNull();
+    expect(live(host).querySelector(".agent-current-status").textContent).toBe("Waiting for 3 helpers…");
     expect(live(host).textContent).not.toMatch(/has been running/);
   });
 
-  it("keep their rows while the run goes on, and stay in the history of the answer", async () => {
+  it("stay in the history of the answer, at the step that asked for them", async () => {
     const { host, events, receive, show, activity } = setup({ detailed });
     receive(step("a", [helper(1), helper(2)]));
     show();
-    const row = live(host).querySelector(".helper-row");
     receive(step("a", [helper(1, "done"), helper(2, "done")], "succeeded"));
     show();
-    expect(live(host).querySelector(".helper-row")).toBe(row);
-    expect(row.dataset.state).toBe("done");
     // A status stands a moment before the next one takes its line.
     await vi.waitFor(() => expect(live(host).querySelector(".agent-current-status").textContent).not.toMatch(/Waiting for/), { timeout: 3000 });
     activity.renderTurn(host, { status: "completed", agent_activity: events, consensus: "Done.", agent_settings: { device_id: "d".repeat(16) } });
@@ -167,12 +159,11 @@ it("a message from the agent to its helper is the agent's, never the helper's ow
   expect(host.querySelector(".agent-activity-content .agent-user-note-who").textContent).toBe("Agent");
 });
 
-it("a helper that went on has one row over the run, and counts as one that works", () => {
+it("a helper that went on counts as one that works", () => {
   const { host, receive, show } = setup();
   receive(step("a", [helper(1, "done"), helper(2)]));
   receive(step("helper-1", [helper(1)]));
   show();
-  expect(names(live(host).querySelector(".helper-rows"))).toEqual(["Helper 1", "Helper 2"]);
   expect(live(host).querySelector(".agent-current-status").textContent).toBe("Waiting for 2 helpers…");
 });
 

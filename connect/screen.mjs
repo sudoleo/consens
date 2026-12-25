@@ -291,7 +291,7 @@ export class Screen {
    * more.
    */
   constructor({ chat, open, rests = () => {}, log = () => {}, back = BACK, platform = process.platform }) {
-    Object.assign(this, { chat, open, rests, log, back, platform, page: null, run: null, viewers: new Set(), taken: false, touched: false, moved: false, last: 0, scrolled: 0, waiting: new Set(), past: null, code: "", picture: null, address: "", lines: [] });
+    Object.assign(this, { chat, open, rests, log, back, platform, page: null, run: null, viewers: new Set(), taken: false, touched: false, moved: false, used: 0, last: 0, scrolled: 0, waiting: new Set(), past: null, code: "", picture: null, address: "", lines: [] });
     this.camera = new Camera(this);
     this.line = Promise.resolve();
   }

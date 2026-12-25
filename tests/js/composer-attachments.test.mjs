@@ -15,7 +15,7 @@ const BODY = `<div class="input-section">
   </div>
   <input id="reasoningToggle" type="checkbox">
   <div id="threadAskAttachments"></div>
-  <dialog id="attachmentViewerModal" class="modal"><div class="modal-content"><span id="attachmentViewerTitle"></span>
+  <dialog id="attachmentViewerModal" class="modal"><div class="modal-content"><span id="attachmentViewerTitle"></span><button id="attachmentViewerAdd" hidden></button>
     <span id="attachmentViewerCount" aria-live="polite" hidden></span>
     <div id="attachmentViewerBody"></div><button id="attachmentViewerClose"></button>
     <button id="attachmentViewerPrev" hidden></button><button id="attachmentViewerNext" hidden></button></div></dialog>`;
@@ -350,6 +350,67 @@ describe("composer attachment tray", () => {
     expect(window.App.agentWorkspace.removeFile).not.toHaveBeenCalled();
     document.querySelector(".picture-actions .is-share").click();
     await vi.waitFor(() => expect(window.App.native.saveFile).toHaveBeenCalledWith(blob, "chart.webp"));
+  });
+
+  describe("a picture of the chat for the next message", () => {
+    const PHOTO = { fileId: "c".repeat(32), name: "shot.png", mime: "image/png", size: 4, title: "The page now" };
+    const add = document => document.getElementById("attachmentViewerAdd");
+    function chat(data = "shot", type = "image/png") {
+      const { window, document } = boot();
+      window.auth = { currentUser: { uid: "one" } };
+      window.pendingAttachments = [];
+      window.App.quote = { focusComposer: vi.fn() };
+      const field = document.getElementById("questionInput");
+      field.getClientRects = () => [{}];
+      window.App.agentWorkspace = { openFile: vi.fn(async () => ({ blob: new window.Blob([data], { type }), mime: type })) };
+      return { window, document, field };
+    }
+
+    it("goes from the viewer into the field, once, and leaves the field ready to write", async () => {
+      const { window, document } = chat();
+      window.App.attachments.openStored(PHOTO);
+      expect(add(document).hidden).toBe(false);
+      await vi.waitFor(() => expect(document.querySelector(".attachment-viewer-image")).not.toBeNull());
+      add(document).click();
+      expect(document.getElementById("attachmentViewerModal").open).toBe(false);
+      expect(window.App.quote.focusComposer).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(window.getAttachmentsPayload()).toEqual([{ name: "shot.png", mime: "image/png", size: 4, data: window.btoa("shot") }]));
+      // The bytes the viewer shows are the ones that go: nothing is loaded twice.
+      expect(window.App.agentWorkspace.openFile).toHaveBeenCalledTimes(1);
+      window.App.attachments.openStored(PHOTO);
+      add(document).click();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(window.pendingAttachments).toHaveLength(1);
+      expect(window.App.quote.focusComposer).toHaveBeenCalledTimes(2);
+    });
+
+    it("waits in the field when it is chosen before it has loaded", async () => {
+      const { window, document } = chat();
+      let arrive;
+      window.App.agentWorkspace.openFile = vi.fn(() => new Promise(resolve => { arrive = resolve; }));
+      window.App.attachments.openStored(PHOTO);
+      add(document).click();
+      expect(window.App.attachments.isImporting()).toBe(true);
+      expect(document.querySelector("#attachmentBar .attachment-chip-size").textContent).toBe("Loading…");
+      await vi.waitFor(() => expect(window.App.agentWorkspace.openFile).toHaveBeenCalledTimes(2));
+      arrive({ blob: new window.Blob(["shot"], { type: "image/png" }), mime: "image/png" });
+      await vi.waitFor(() => expect(window.getAttachmentsPayload().map(file => file.name)).toEqual(["shot.png"]));
+    });
+
+    it("is offered for pictures only, and only where a message can be written", async () => {
+      const { window, document, field } = chat();
+      window.App.attachments.openStored({ name: "page.html", mime: "text/html", fileId: "d".repeat(32) });
+      expect(add(document).hidden).toBe(true);
+      // The one that lies in the field already.
+      window.pendingAttachments = [{ name: "own.png", mime: "image/png", size: 3, data: window.btoa("own") }];
+      window.renderAttachmentChips();
+      document.querySelector("#attachmentBar .attachment-chip-preview").click();
+      expect(add(document).hidden).toBe(true);
+      field.getClientRects = () => [];
+      window.App.attachments.openStored(PHOTO);
+      expect(add(document).hidden).toBe(true);
+      await vi.waitFor(() => expect(document.querySelector(".attachment-viewer-actions")).not.toBeNull());
+    });
   });
 
   // The pictures of a collage page through like a gallery.

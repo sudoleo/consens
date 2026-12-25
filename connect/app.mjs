@@ -1,5 +1,6 @@
 /** The program itself: chats, provider programs and the line to consens, put together. */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { Access } from "./access.mjs";
@@ -21,24 +22,30 @@ import { Looks } from "./looks.mjs";
 import { Lookup } from "./lookup.mjs";
 import { Memory } from "./memory.mjs";
 import { Mender } from "./mend.mjs";
+import { Naming } from "./naming.mjs";
 import { Pictures } from "./pictures.mjs";
 import { Planned } from "./planned.mjs";
 import { PlannedTool } from "./planned_tool.mjs";
 import { besides, decideHere, shownHold } from "./person.mjs";
 import { connectedAs } from "./pair.mjs";
 import { dropTmp, freshTmp, leftTmp, locked, privateDir, sweepUnfinished, writeJson } from "./paths.mjs";
+import { samePath } from "./places.mjs";
 import { endStrays } from "./process.mjs";
 import { Copies } from "./project.mjs";
 import { ProjectTools } from "./projects_tool.mjs";
 import { plainText } from "./proof.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
+import { Load } from "./load.mjs";
+import { Relief } from "./relief.mjs";
+import { mayStayWarm } from "./resources.mjs";
 import { Running } from "./running.mjs";
 import { Pulls } from "./pulls.mjs";
 import { Repository } from "./repository.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { Schedules } from "./schedules.mjs";
 import { ChatStore } from "./store.mjs";
+import { Strain } from "./strain.mjs";
 import { waits } from "./tasks.mjs";
 import { VERSION } from "./version.mjs";
 import { Views } from "./view.mjs";
@@ -81,9 +88,10 @@ export const beginAccess = (paths, device, level, browser) => whileConnected(pat
 export class App {
   /**
    * `device` = {base, token, name, dir}: where consens is, what identifies
-   * this computer there, and the folder of this account's chats.
+   * this computer there, and the folder of this account's chats. `naming`:
+   * whether chats get a name from the plan (naming.mjs).
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, openPage = null, fixer = {} }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, openPage = null, fixer = {}, strain = {}, relief = {}, naming = true }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
@@ -114,7 +122,12 @@ export class App {
     this.views = new Views({ running: this.running, url: `${device.base.replace(/^http/, "ws")}/connect/view`, token: device.token, awake: () => awake.hold(), log, ...hosts.views });
     this.hosting = new Hosting({ runs: this.runs, running: this.running, views: this.views, access: this.access });
     this.runs.toolbox.parts.push(new ProjectTools(this.runs, this.running));
-    this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, ...hosts.browser }), hosts.looks);
+    this.strain = new Strain({ busy: () => this.occupied, log, onLook: () => this.relief.look(), ...strain });
+    this.runs.onBegin = () => this.strain.wake();
+    this.runs.mayWarm = async () => (!this.strain.level || this.strain.calm) && mayStayWarm();
+    this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, room: () => this.relief.air(), ...hosts.browser }), hosts.looks);
+    this.load = new Load({ runs: this.runs, running: this.running, looks: this.looks, ...relief });
+    this.relief = this.runs.relief = new Relief({ strain: this.strain, runs: this.runs, running: this.running, looks: this.looks, load: this.load, total: os.totalmem(), log, ...relief });
     this.runs.toolbox.parts.push(this.looks);
     this.pictures = new Pictures(this.runs, device);
     this.runs.toolbox.parts.push(this.pictures);
@@ -128,8 +141,13 @@ export class App {
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
+    if (naming) this.runs.naming = new Naming({ runs: this.runs, reviews, providers: this.providers, ...naming });
     const schedules = new Schedules({
       home: this.access.home, log, claude: () => (["ready", "limited"].includes(this.providers.states.claude?.state) && drivers.claude?.program?.command) || "",
+      here: ({ plan, model, cwd }) => {
+        const entry = this.providers.entry(plan, model);
+        return { model_id: entry && `plan:${plan}:${entry}`, folder_id: (cwd && this.access.places.find((place) => samePath(place.path, path.resolve(cwd)))?.id) || "" };
+      },
     });
     this.later = this.runs.later = this.runs.tasks.later = new Later({
       file: path.join(device.dir, "later.json"), clock: this.clock, runs: this.runs, providers: this.providers, access: this.access, log, linked: () => (this.downSince ? 0 : this.upSince), go: (chat, body, right) => this.api.asLater(chat, body, right), ...later,
@@ -142,7 +160,7 @@ export class App {
     });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, later: this.later, fixer: this.fixer, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, later: this.later, fixer: this.fixer, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -169,6 +187,12 @@ export class App {
     return this.runs.idle && !this.clock.busy && !this.looks.watched;
   }
 
+  /** What this program has going on, for how often it looks at the computer (strain.mjs). */
+  get occupied() {
+    if ([...this.runs.running.values()].some((run) => !run.holds?.open)) return 2;
+    return this.runs.ready.size || this.running.active.length || this.looks.pid || !this.runs.idle ? 1 : 0;
+  }
+
   async start() {
     // Provider programs outlive a hard end of this one and finish what they were at. The person must not let an answer go on while the one before still works.
     const left = leftTmp(this.paths);
@@ -188,11 +212,12 @@ export class App {
     // A browser that asked before a restart still waits for its yes.
     this.windows?.look();
     this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
-    this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
+    this.cleaner = setInterval(() => { this.clean(); this.keepClaude(); }, CLEAN_EVERY);
     this.guarded = Math.min(30_000, this.unlinkedLimit);
     this.checked = Date.now();
     this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); }, this.guarded);
     this.link.start();
+    this.strain.start();
     await this.providers.start();
     // What rings needs the providers.
     if (this.runs.shut) return;
@@ -240,6 +265,7 @@ export class App {
       // One that reads along with an answer of the other plan.
       else if (run.check?.provider === "chatgpt") run.watch?.close();
     }
+    this.runs.naming?.close();
     this.runs.closeWarm();
     try {
       return await this.providers.logout();
@@ -247,6 +273,13 @@ export class App {
       this.log("logout_failed", { code: error.code || error.name });
       return false;
     }
+  }
+
+  /** Only while nothing is going on, and never awaited by anything. */
+  async keepClaude() {
+    const { claude } = this.providers.drivers;
+    if (!this.idle || !this.providers.allowed.includes("claude") || !claude.keeper) return;
+    if (await claude.keeper.keep(claude.program) && !this.runs.shut) await this.providers.refresh("claude");
   }
 
   async installClaude(awake) {
@@ -330,6 +363,7 @@ export class App {
     clearInterval(this.sweeper);
     clearInterval(this.guard);
     this.clock.stop();
+    this.strain.stop();
     this.windows?.close();
     this.providers.stop();
     this.providers.drivers.claude.installer?.stop();

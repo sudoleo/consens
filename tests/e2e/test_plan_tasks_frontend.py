@@ -9,8 +9,9 @@ import json
 
 import pytest
 from playwright.sync_api import expect
+from test_connect_access import FOLDERS
 from test_connect_frontend import DARK, DESKTOP, MAC, PHONE, PHONE_DARK, VIEWS, _iso, _json, chat_row, device, midday, open_app, phase4_server, shot, suffix, turn  # noqa: F401 - pytest finds the server here
-from test_plan_schedules_frontend import WATCHES, Planner, at, open_page, plan_rows
+from test_plan_schedules_frontend import WATCHES, Planner, at, open_page, plan_rows, task
 
 NARROW = (320, 568, "light")
 WIDE = (1440, 900, "light")
@@ -77,7 +78,7 @@ class Doer(Planner):
             if refused:
                 return _json(route, {"error": "x", **refused}, refused["status"])
         if path == "/planned":
-            known = own(0, body["text"].split("\n")[0], body["when"], id=body["id"], prompt=body["text"], project=body["project"], only_news=body.get("only_news", False), check=body.get("check"), folder="website" if body["project"]["id"] else "", chat=body.get("chat", ""))
+            known = own(0, body.get("name") or body["text"].split("\n")[0], body["when"], id=body["id"], prompt=body["text"], project=body["project"], only_news=body.get("only_news", False), check=body.get("check"), taken=body.get("taken", ""), folder="website" if body["project"]["id"] else "", chat=body.get("chat", ""))
             self.own.append(known)
         elif path.endswith("/run"):
             known["runs"] = [{**ran("running"), "due": None}, *known["runs"]]
@@ -177,6 +178,115 @@ def test_the_dialog_that_starts_a_watch_makes_one(browser, phase4_server, view):
         [(method, path, body)] = doer.asked_for
         assert (method, path, body["text"], body["when"], body["project"]["access"], body["only_news"], body["check"]["source"]) == (
             "POST", "/planned", "Lass die Tests laufen\nund sag mir, was rot ist.", {"every": "weekly", "time": "08:00", "day": 5}, "folder", True, "other")
+    finally:
+        context.close()
+
+
+@ALL
+def test_what_stands_on_chatgpt_com_can_be_made_here(browser, phase4_server, view):
+    context, page = open_page(browser, phase4_server, Doer(own=TASKS[:1]), view)
+    name = f"{suffix(view)}-{view[0]}"
+    try:
+        note = page.locator(".aw-note", has_text="Aufgaben von chatgpt.com lassen sich hier nicht anzeigen.")
+        expect(note.get_by_role("link", name="chatgpt.com öffnen")).to_be_visible()
+        # No link breaks across lines. Found and measured in one step: the page may draw itself anew in between.
+        page.wait_for_function("""() => {
+            const links = [...document.querySelectorAll(".aw-note-actions .aw-note-action")];
+            return links.length === 3 && links.every(one => one.getClientRects().length === 1);
+        }""")
+        shot(page, f"chatgpt-hinweis-{name}")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        note.get_by_role("button", name="Neue Aufgabe mit ChatGPT").click()
+        sheet = page.locator("dialog.watch-sheet[open]")
+        expect(sheet.locator("#watchSheetTitle")).to_have_text("Neue Aufgabe")
+        expect(sheet.locator(".wc-row-who")).to_contain_text("GPT-5.6 Sol")
+        shot(page, f"chatgpt-neu-{name}")
+        page.keyboard.press("Escape")
+        note.get_by_role("button", name="Ausblenden").click()
+        expect(note).to_have_count(0)
+        expect(page.locator('.aw-foot-link[data-key="notify"]')).to_be_focused()
+        page.reload()
+        expect(plan_rows(page)).to_have_count(1)
+        expect(page.locator(".aw-note", has_text="chatgpt.com")).to_have_count(0)
+    finally:
+        context.close()
+
+
+def theirs(number, name, rhythm, **more):
+    """A task of the Claude app as connect/schedules.mjs tells it to a page that can take it over."""
+    return task(number, name, rhythm, **{"folder": "website", "model_id": OPUS, "folder_id": FOLDERS[0]["id"], "when": None, **more})
+
+
+THIRD = theirs(1, "Abhängigkeiten prüfen", {"every": "day", "n": 3, "times": ["09:00"], "days": [], "dates": []}, when={"every": "days", "n": 3, "time": "09:00"},
+               prompt="Prüf die Abhängigkeiten im Projekt.\n\nAktualisiere, was sicher ist, lass die Tests laufen und fass zusammen, was du geändert hast.",
+               runs=[{"at": _iso(hours=-20), "due": "", "state": "done", "text": "2 Pakete aktualisiert, die Tests sind grün.", "needs": "", "url": ""}])
+
+
+@ALL
+def test_a_task_of_the_claude_app_is_taken_over(browser, phase4_server, view):
+    doer = Doer({**device(), "schedules": 3, "access": 1}, tasks=[THIRD], sources=[{"id": "claude_app", "state": "ready"}])
+    context, page = open_page(browser, phase4_server, doer, view, watches=[])
+    name = f"{suffix(view)}-{view[0]}"
+    try:
+        plan_rows(page).locator(".aw-open").click()
+        panel = page.locator("dialog.wd-detail[open]")
+        take = panel.get_by_role("button", name="In consens übernehmen")
+        expect(panel).to_contain_text("Diese Läufe lassen sich nicht öffnen: Claude Code hat ihr Gespräch nicht mehr.")
+        shot(page, f"ueber-aufgabe-{name}")
+        assert panel.evaluate(FITS)
+        take.click()
+        sheet = page.locator("dialog.watch-sheet[open]")
+        expect(sheet.locator("#watchSheetTitle")).to_have_text("„Abhängigkeiten prüfen“ übernehmen")
+        expect(sheet.locator(".wc-row-when")).to_contain_text("Alle 3 Tage um 09:00")
+        expect(sheet.locator(".wc-row-who")).to_contain_text("Opus 5.6")
+        expect(sheet.locator(".wc-row-folder")).to_contain_text("website")
+        expect(sheet.locator(".wc-taken")).to_be_hidden()
+        shot(page, f"ueber-blatt-{name}")
+        level(sheet, ".wc-row-when")
+        expect(sheet.locator(".wc-segment:visible")).to_have_count(8)
+        shot(page, f"ueber-wann-{name}")
+        assert sheet.locator(".wc-segment:visible").evaluate_all("all => all.every(one => one.scrollWidth <= one.clientWidth)")
+        level(sheet, ".wc-done")
+        sheet.locator(".wc-start").click()
+        expect(page.get_by_text("Pausiere sie jetzt in der Claude-App, sonst läuft sie doppelt.")).to_be_visible()
+        expect(panel).to_contain_text("Diese Aufgabe läuft doppelt, in consens und in der Claude-App. Pausiere sie dort.")
+        expect(take).to_have_count(0)
+        shot(page, f"ueber-fertig-{name}")
+        [(method, path, body)] = doer.asked_for
+        assert (method, path, body["taken"], body["name"], body["text"], body["when"], body["model_id"], body["project"]) == (
+            "POST", "/planned", THIRD["id"], THIRD["name"], THIRD["prompt"], THIRD["when"], OPUS, {"id": FOLDERS[0]["id"], "access": "folder"})
+        page.keyboard.press("Escape")
+        expect(plan_rows(page)).to_have_count(2)
+        expect(page.locator(".aw-note", has_text="läuft doppelt")).to_be_visible()
+        shot(page, f"ueber-liste-{name}")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK, NARROW], ids=lambda view: f"{suffix(view)}-{view[0]}")
+def test_what_consens_cannot_do_the_same_way_is_said_before_it_starts(browser, phase4_server, view):
+    other = theirs(2, "Posteingang sortieren", {"every": "minute", "n": 20, "times": [], "days": [], "dates": []}, model="claude-opus-4-1", model_id="", folder="Buchhaltung", folder_id="")
+    doer = Doer({**device(), "schedules": 3, "access": 1}, tasks=[other], sources=[{"id": "claude_app", "state": "ready"}])
+    context, page = open_page(browser, phase4_server, doer, view, watches=[])
+    name = f"{suffix(view)}-{view[0]}"
+    try:
+        plan_rows(page).locator(".aw-open").click()
+        page.locator("dialog.wd-detail[open]").get_by_role("button", name="In consens übernehmen").click()
+        sheet = page.locator("dialog.watch-sheet[open]")
+        expect(sheet.locator(".wc-row-when")).to_contain_text("Zeit wählen")
+        told = sheet.locator(".wc-taken")
+        expect(told).to_contain_text("Den Zeitplan „Alle 20 Minuten“ gibt es in consens nicht.")
+        expect(told).to_contain_text("Claude Opus 4.1 gibt es hier nicht")
+        expect(told).to_contain_text("Der Ordner Buchhaltung ist hier noch nicht erlaubt")
+        expect(sheet.locator(".wc-start")).to_be_disabled()
+        shot(page, f"ueber-anders-{name}")
+        level(sheet, ".wc-row-when")
+        sheet.locator('[data-interval="hourly"]').click()
+        level(sheet, ".wc-done")
+        expect(told).not_to_contain_text("Zeitplan")
+        expect(sheet.locator(".wc-start")).to_be_enabled()
+        assert doer.asked_for == []
     finally:
         context.close()
 

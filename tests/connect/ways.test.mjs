@@ -19,6 +19,7 @@ const SIGNED = {
   "POST /agent/chats/:id/later": ({ cut, broken }) => [`/agent/chats/${cut}/later`, { turn: broken, question: "Go on" }],
   "POST /later": () => ["/later", { auto: true, lang: "en" }],
   "POST /schedules": () => ["/schedules", {}],
+  "POST /schedules/open": () => ["/schedules/open", { task: PROJECT, run: PROJECT }],
   "POST /planned": () => ["/planned", { id: ID, text: "hi", when: daily, project: { id: "", access: "own" }, model_id: "plan:claude:opus", reasoning_effort: "default" }],
   "PATCH /planned/:id": ({ task }) => [`/planned/${task}`, { text: "something else" }],
   "POST /planned/:id/run": ({ task }) => [`/planned/${task}/run`, { request: "run-1" }],
@@ -42,6 +43,7 @@ const SIGNED = {
   "POST /access/folders/:id/icon": ({ folder }) => [`/access/folders/${folder}/icon`, {}],
   "POST /access/devices": null, // access.test.mjs: signed with the key it asks for.
   "POST /access/tools/:id/login": () => ["/access/tools/abcdef012345/login", { provider: "claude" }],
+  "PATCH /chats/:id/auto": ({ chat }) => [`/chats/${chat}/auto`, { on: true }], // Off needs none: full_auto.test.mjs
   "POST /chats/carried": null, // carried.test.mjs: goes on in a chat like this one only signed, and begins no work.
   "POST /agent/chats/:id/requests/:id/notes": null, // together.test.mjs, access.test.mjs
   "POST /agent/chats/:id/turns/:id/pick": null, // together.test.mjs
@@ -60,6 +62,9 @@ const OPEN = {
   "POST /usage": "how full the plan is",
   "DELETE /planned/:id": "takes away",
   "POST /agent/chats/:id/requests/:id/stop": "ends",
+  "POST /agent/chats/:id/requests/:id/start": "lets a question that was asked already begin without waiting for memory",
+  "POST /load": "the size of what the page lists anyway; the names of other programs need a signature (relief.test.mjs)",
+  "POST /load/free": "ends what is there again as soon as it is needed",
   "POST /agent/chats/:id/requests/:id/notes/:id/now": "knows only notes that had a signature",
   "DELETE /agent/chats/:id/requests/:id/notes/:id": "takes back",
   "POST /agent/chats/:id/branch": "begins no work and may do no more than its chat",

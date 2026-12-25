@@ -10,7 +10,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { run } from "../../connect/process.mjs";
-import { ClaudeInstaller, INSTALLER, targetOf } from "../../connect/vendor.mjs";
+import { ClaudeInstaller, ClaudeKeeper, INSTALLER, targetOf } from "../../connect/vendor.mjs";
 import { granted, tempDir, until } from "./helpers.mjs";
 
 const posix = process.platform === "win32" ? test.skip : test;
@@ -162,4 +162,53 @@ test("only an approved browser sets it off, and the page sees how it goes", asyn
   assert.equal(app.providers.states.claude.detail, "disk_full");
   await app.providers.refresh("claude");
   assert.equal(app.providers.states.claude.detail, "disk_full");
+});
+
+/** A home with the provider's own installation: a link to one of several versions. */
+function kept(t, { settings, env = {} } = {}) {
+  const home = tempDir(t), versions = path.join(home, ".local/share/claude/versions"), command = targetOf(home);
+  fs.mkdirSync(versions, { recursive: true });
+  fs.mkdirSync(path.dirname(command), { recursive: true });
+  for (const version of ["2.1.400", "2.1.401"]) fs.writeFileSync(path.join(versions, version), version);
+  const point = (version) => { fs.rmSync(command, { force: true }); fs.symlinkSync(path.join(versions, version), command); };
+  point("2.1.400");
+  if (settings) {
+    fs.mkdirSync(path.join(home, ".claude"));
+    fs.writeFileSync(path.join(home, ".claude/settings.json"), JSON.stringify(settings));
+  }
+  const asked = [], clock = { now: 1e12 };
+  const keeper = new ClaudeKeeper({ home, env: { ANTHROPIC_API_KEY: "secret", ...env }, now: () => clock.now, ask: async (file, options) => { asked.push([file, options.env.ANTHROPIC_API_KEY]); point("2.1.401"); return { code: 0 }; } });
+  return { home, command, keeper, asked, clock, program: { command, version: "2.1.400" } };
+}
+
+posix("Claude Code is asked once a day to update itself, without the user's keys", async (t) => {
+  const { keeper, asked, clock, program, command } = kept(t);
+  assert.deepEqual(await Promise.all([keeper.keep(program), keeper.keep(program)]), [true, true]);
+  assert.deepEqual(asked, [[command, undefined]]);
+  clock.now += 23 * 3600_000;
+  assert.equal(await keeper.keep(program), false);
+  clock.now += 2 * 3600_000;
+  assert.equal(await keeper.keep(program), false, "there was nothing newer");
+  assert.equal(asked.length, 2);
+  // A model wanted a newer one: within the hour, and not again and again.
+  keeper.hurry();
+  assert.equal(await keeper.keep(program), false);
+  assert.equal(asked.length, 2);
+  clock.now += 3600_000;
+  await keeper.keep(program);
+  assert.equal(asked.length, 3);
+});
+
+posix("it stays as it is where the person or another program sees to it", async (t) => {
+  for (const more of [{ settings: { env: { DISABLE_AUTOUPDATER: "1" } } }, { env: { DISABLE_UPDATES: "true" } }]) {
+    const { keeper, asked, program } = kept(t, more);
+    assert.equal(await keeper.keep(program), false);
+    assert.equal(asked.length, 0);
+  }
+  const { home, keeper, asked } = kept(t);
+  const brewed = path.join(home, "claude");
+  fs.writeFileSync(brewed, "");
+  assert.equal(await keeper.keep({ command: brewed, version: "2.1.400" }), false);
+  assert.equal(await keeper.keep(null), false);
+  assert.equal(asked.length, 0);
 });

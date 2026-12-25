@@ -453,7 +453,7 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false }) {
+  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands, commandLimit, patience });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
@@ -466,13 +466,13 @@ export class ClaudeSession {
     privateDir(tmp);
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, hears, delegate: Boolean(tools) })));
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings({ search }) : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, hears, delegate: Boolean(tools) })));
     const gitFile = writeGit({ access, tmp });
     if (promptFile) writePrivate(promptFile, commands && !review ? `${instructions}\n${MOVED}` : instructions);
     // Not in `tmp`, which commands may read, but where the chat's records are.
     const toolsFile = tools ? path.join(home, "claude-tools.json") : "";
     if (tools) writePrivate(toolsFile, JSON.stringify(claudeTools(tools)));
-    const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort, side })
+    const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort, side, search })
       : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads, shorten, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
@@ -537,6 +537,8 @@ export class ClaudeSession {
     }
     if (request.subtype === "hook_callback" && request.callback_id === "PreToolUse") {
       const input = inFront(request.input?.tool_input);
+      // On a computer that runs out of memory it begins a moment later (relief.mjs), long before Claude Code would stop waiting for this.
+      await turn?.waits?.();
       this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: input ? { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: input } } : {} } });
       return;
     }
@@ -560,6 +562,8 @@ export class ClaudeSession {
     this.settle();
   }
 
+  get pid() { return this.lines.child.pid || 0; }
+
   get alive() {
     return this.lines.alive;
   }
@@ -578,7 +582,7 @@ export class ClaudeSession {
    * to `emit`. `begin` is asked at the last moment before the provider is; an
    * event it returns or resolves to is the end instead. `there` as in asking.mjs.
    */
-  ask(text, emit, { hold, begin = () => null, there = () => true, hints, command = "" } = {}) {
+  ask(text, emit, { hold, begin = () => null, there = () => true, hints, waits, command = "" } = {}) {
     return new Promise((resolve) => {
       const finish = async (event) => {
         if (this.turn !== turn || turn.over) return;
@@ -588,7 +592,7 @@ export class ClaudeSession {
         resolve(context ? { ...event, context } : event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
-      Object.assign(turn, { hold, there, hints });
+      Object.assign(turn, { hold, there, hints, waits });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(async () => {

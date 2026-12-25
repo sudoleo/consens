@@ -138,7 +138,7 @@ export async function measure({ tasks, out, drivers, paths, say = console.log, c
   for (const driver of Object.values(drivers)) watched(driver, state);
   // Nothing runs without a connection; behind this one there is nobody.
   writeJson(paths.device, { id: "measure", token: "none", account: "measure@example.com", key: "0".repeat(24), base: "http://127.0.0.1:9", name: "measure" });
-  const app = new App({ paths, device: readDevice(paths), drivers, log: () => {} });
+  const app = new App({ paths, device: readDevice(paths), drivers, naming: false, log: () => {}, strain: { read: async () => null } });
   if (room) app.checks.room = room;
   const stop = (why) => { state.over ||= why; app.runs.stopAll(); };
   const quiet = counting((more, turn) => {

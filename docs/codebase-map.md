@@ -4045,8 +4045,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     im echten Browser unter der Skript-Policy der App
     `tests/e2e/test_diagram_render.py` (auch Papier, Größe, Neon).
 - **`code-highlight.js`** (seit 2026-11-11) — Syntax-Töne in den Codeblöcken
-  einer Antwort, in `/app` und auf Share-/Watch-Seiten. Exponiert
-  `window.ConsensusCode.{key,render,warm}`. Wie bei Formeln und Diagrammen
+  einer Antwort, in `/app` und auf Share-/Watch-Seiten, und in ganzen Dateien
+  neben dem Chat. Exponiert
+  `window.ConsensusCode.{key,render,warm,languageFor,file}`. Wie bei Formeln und Diagrammen
   macht es die App, ohne Modellaufruf und ohne Zeile im Prompt.
   - **highlight.js** 11.12.0 liegt als ein ES-Modul mit seinen 36 gängigen
     Sprachen unter `static/vendor/highlightjs/<version>/es/` (npm-Paket
@@ -4069,10 +4070,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Aussehen:** `code-highlight.css` (von `style.css` und
     `public-pages.css` importiert), kein eigenes Farbschema: Kommentare im
     Grau (`--ink-3`), was die Sprache selbst sagt (Schlüsselwörter, Literale,
-    Tag-Namen) im stärkeren Schnitt, Zitiertes (Zeichenketten) im Hausgrün,
-    ein Diff in den Ampelfarben. Die Schnitte einer Festbreitenschrift sind
+    Tag-Namen, Selektoren) im stärkeren Schnitt, Werte (Zeichenketten, Zahlen)
+    im Hausgrün, wozu ein Wert gehört (Schlüssel, Attribute, Typen) einen Ton
+    unter der Tinte (`--ink-2`), ein Diff in den Ampelfarben. Die Schnitte einer Festbreitenschrift sind
     gleich breit, also bricht nichts um, wenn die Töne kommen, und weil es
     Variablen sind, braucht dunkel kein zweites Lesen.
+  - **Dateien:** `file(texte, name, {first})` tönt Zeilen, die schon dastehen:
+    die Dateivorschau (`file-viewer.js`, in Teilen zu 200 Zeilen, ab der
+    genannten Zeile) und die Zeilen einer Änderung (`file-diff.js`, je Abschnitt
+    die neue und die alte Seite für sich, damit auch ein mehrzeiliger Kommentar
+    stimmt). `languageFor` nennt die Sprache nach Endung oder Name
+    (`Dockerfile`, `.env.local`), bei einem Skript ohne Endung nach der ersten
+    Zeile; ohne Sprache lädt nichts. Gelesen wird in einem Worker
+    (`code-highlight-worker.js`, ein eigener je Datei, nach 15 s beendet), das
+    Einsetzen läuft in Leerlaufscheiben: 512 KB (11.200 Zeilen, 33.000 Töne)
+    sind auf einem M-Mac nach 0,8 s fertig, ohne ein Bild auszulassen. Über
+    1 Mio. Zeichen bleibt eine Datei ohne Töne, ebenso ein Teil über 60.000
+    Zeichen (eine Zeile gebündelter Code). Ein Teil mit einer Auswahl darin
+    wartet, bis sie aufgehoben ist.
   - **Öffentliche Seiten:** `public_markdown._mark_code_blocks` lässt einem
     geschlossenen Block seine Klasse `language-<name>` nur für die Sprachen in
     `CODE_LANGUAGES`; `page_has_code()` (`app/core/answer_assets.py`) lädt
@@ -4080,7 +4095,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Namen.
   - Tests: `tests/js/markdown-code.test.mjs`,
     `tests/js/code-highlight.test.mjs`, `tests/test_answer_assets.py` und im
-    echten Browser `tests/e2e/test_code_highlight.py`.
+    echten Browser `tests/e2e/test_code_highlight.py` und für Dateien
+    `tests/e2e/test_file_tones_frontend.py`.
 - **`markdown-stream.js`** — Markdown-Rendering (`injectMarkdown`, `morphMarkdown`,
   `renderMarkdownStream`, `keepTextSelection`, ein Parse je Render über
   `renderMarkdownFragment`; jeder Codeblock bekommt seit 2026-10-26 einen
@@ -4362,9 +4378,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gemalt; vorher ein 8,5-px-Buchstabe). **Ein Bauteil für App und öffentliche
   Seiten (seit 2026-10-20, Apple-Audit G9):** `static/css/source-pill.css`,
   importiert von `style.css` und `public-pages.css`, trägt das Site-Icon
-  (abgerundetes Quadrat, Radius = ein Viertel der Seite, Logo auf heller
-  Platte `--site-icon-plate`, dunkel `#e9e9e7`, damit schwarze Marken sichtbar
-  bleiben; `--site-icon-size` 14 px im Text, 20 px am Kopf einer Listenzeile;
+  (abgerundetes Quadrat, Radius = ein Viertel der Seite, das Logo bis an den
+  Rand, ohne Platte, Ring oder Abstand: um ein dunkles Logo stünden sie als
+  Rahmen. Was auf der Seite verschwände, eine rein schwarze oder rein weiße
+  Marke ohne eigenen Grund, nennt `site-icons.js` nach dem Laden
+  (`img[data-mark]`, `/app` und öffentliche Seiten), und es nimmt die Tinte der
+  Seite an. Mehrere Quellen (`.answer-source-sites`) stehen nebeneinander, nicht
+  übereinander. `--site-icon-size` 14 px im Text, 20 px am Kopf einer Listenzeile;
   fehlend der Globus `--globe-mask`) und die Zitat-Pille für `.src-ref`,
   `.source-link` (rohe Modellantworten) und `.share-md a[href^="#src-"]`
   (öffentliche Antwort). Klassen: `.site-icon`, `.src-ref-favicon`,
@@ -4460,7 +4480,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und ob sie eine Vorschau hat; **`file-viewer.js`** (`App.fileViewer`, `later`:
   `file-viewer`) — die Vorschau einer
   Datei neben dem Chat: Präsentationen, Word, Tabellen und PDFs Seite für Seite
-  mit Miniaturen, Code und Text mit Zeilennummern, Markdown gelesen, CSV als
+  mit Miniaturen, Code mit Zeilennummern und Syntax-Tönen, Text, Markdown gelesen, CSV als
   Tabelle. Details unter „Agent-Dateien“, Abschnitt „Vorschau neben dem Chat“.
   Am Handy eine Seite mit Leiste: Schließen links, der Name mittig und in der
   Mitte gekürzt (`nameParts`, die Endung bleibt), rechts Zoom als Glyphe,
@@ -4489,7 +4509,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `tests/e2e/test_agent_inline_pictures_frontend.py` (Strg+Rad, CDP-Pinch,
   Doppeltipp, Wischen).
 - **`attachment-viewer.js`** (`App.attachmentViewer.open/close`) — die Vorschau
-  einer Datei; nachgeladen, geöffnet über `attachments.js`.
+  einer Datei; nachgeladen, geöffnet über `attachments.js`. „Add to chat“
+  (`addToChat`) legt das gezeigte Bild in die nächste Nachricht
+  (`App.attachments.addPicture`, dasselbe am Bild in der Antwort); was die Modelle
+  nicht lesen (SVG, GIF), geht als PNG der Ansicht. Nur, wo ein Eingabefeld
+  steht (`takesPictures`), und nie für ein Bild, das schon darin liegt.
 - **`attachments.js`** — Attachment-UI/Payload (ab Plus), inklusive Bild-Paste im
   Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
@@ -5013,7 +5037,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
   Änderungen über dem Leser aus. `letGo(element, change)` hält bis zur nächsten Frage
   auch mehr als 64 px frei: Es nimmt den Platz eines Bildes weg, das doch nicht
-  entsteht (`agent-workspace.js fillMade`). Bei einem anderen Chat, Lauf oder einer
+  entsteht (`agent-workspace.js fillMade`), oder den der Helfer über dem Feld
+  (`helper-bar.js`), die ihn beim Wiederkommen zurücknehmen. Bei einem anderen Chat, Lauf oder einer
   anderen Fensterbreite wird die gemerkte Höhe verworfen.
   `openBookmark()` ruft nach der Projektion `App.chatScroll.opened()` auf,
   auch bei noch lokal vorhandenen Runs. Unter Watches oder Aufgaben und in einer
@@ -5383,15 +5408,20 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Aufgaben (`source: "consens"`, `readOwn`) kommen aus `GET /planned`, ohne
   Unterschrift und auch in einem nicht erlaubten Browser; `put` und `drop`
   übernehmen, was der Computer auf einen Klick geantwortet hat, `again` fragt
-  ihn nach einem Nein neu. `forget(device, chat)` ruft `connect-chats.js`, wenn
+  ihn nach einem Nein neu. Eine fremde Aufgabe trägt `when`, `model_id`,
+  `folder_id` und `cut` zum Übernehmen; `twin` steht an beiden, wenn derselbe
+  Auftrag hier und dort eingeschaltet ist (`twiceText`). `forget(device, chat)` ruft `connect-chats.js`, wenn
   ein Chat gelöscht wurde.
 - **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
-  resume, remove, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
+  resume, remove, openRun, takeable, takenText, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
   das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
-  (docs/connect.md, „Über das eigene Abo planen“). `control` gibt dem Blatt
+  (docs/connect.md, „Über das eigene Abo planen“). `openRun(item, run)` öffnet
+  einen beendeten Lauf der Claude-App als Chat („Einen Lauf als Chat öffnen“). `control` gibt dem Blatt
   von `watch-composer.js` die Zeilen „Who does it“ (consens oder ein Abo je
   Computer, dazu das Modell) und „Folder“; ohne Programm mit `schedules: 2`
-  fehlen beide. `card` zeichnet, was `prepare_schedule` vorbereitet hat
+  fehlen beide. Mit `taken` füllt es das Blatt aus einer Aufgabe der Claude- oder
+  ChatGPT-App („Eine Aufgabe übernehmen“) und sagt mit `told()`, was nicht so
+  bleiben kann. `card` zeichnet, was `prepare_schedule` vorbereitet hat
   (`agent-watch.js` `render` reicht es weiter).
 - **`watch-composer.js`** (seit 2026-11-04) — `App.watchComposer.create({
   mode: 'hero'|'sheet', chatId, task, source, onStarted})`:
@@ -5415,7 +5445,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Angaben einen freien Platz melden, und `reset()` vergisst das volle Konto
   bis zum nächsten Lesen. Gast: `watchUi.requireAccount` mit dem
   Satz. `schedulePicker({schedule, allowed, precise, onChange})` ist der eine
-  Zeitwähler für Feld, Blatt, Panel und Chatkarte. Ohne `allowed` (die Angaben
+  Zeitwähler für Feld, Blatt, Panel und Chatkarte. Alle n Tage (`days`) gibt es
+  nur beim eigenen Abo (`PLAN_ORDER`). Ohne `allowed` (die Angaben
   des Kontos sind noch nicht da) bietet er `EVERY_PLAN`, was der Server jeder
   Stufe erlaubt, und nennt keinen Tarif;
   Wochentage kommen aus `App.format.weekday`.
@@ -9773,7 +9804,7 @@ und für Modellschritte `step_calls` von `halt_step` in Worten (`callWords`,
 Elementnamen aus dem letzten `read`, `element_names`; Zitat des Prüfers
 `halt.quote`, nur wenn der Eintrag es enthält), Protokollnummer
 `.admin-only`; `composer-collapse.js` lässt Tipps auf `.agent-hold`/
-`.agent-queue` durch),
+`.agent-queue`/`.helper-bar` durch),
 `agent-activity.js` (`holdView`; eine wartende Pause steht einmal als Eintrag
 und faltet nie, ohne eigene Statuszeile darunter, seit 2026-10-29, UX-Audit C9),
 `tab-status.js` („Paused“).
@@ -13499,8 +13530,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
   `thread-history.js` rufen vor dem Zeichnen `sync(turn)` und nach „Kopieren“
   `attach(body, turn, {eligible})`. `sync` setzt `turn.agent_review` nur, wenn es etwas
-  zu zeigen gibt; laufende und gescheiterte Prüfungen zeichnet das Modul selbst in die
-  Zeile der Antwort. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
+  zu zeigen gibt. Unter der Zeile steht die Nachricht des Prüfers: `App.reviewMessage`
+  (`static/js/review-message.js`, `static/css/review-message.css`) zeichnet Lauf, Grund oder
+  Urteil und liefert den Text zum Übergeben, Zitieren und Kopieren; wann sie steht, entscheidet
+  `messageOf` in `plan-review.js`. Ihr Platz ist direkt nach der Zeile der Antwort, Karten anderer
+  Module (`plan-tasks.js`, `agent-memory.js`) stehen dahinter. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt),
   `startConsens` hält die Auswahl vor dem Warten fest, und
   ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
@@ -13584,7 +13618,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (`folder_needed`, `chat_unsigned`), bietet ihn an und nimmt den Text mit
   (`agent-chat.js` `anotherChat`). `connect-place.js` (`App.connectPlace`, `later`:
   `connect-place`) zeichnet das Menü des Knopfs (`#connectPlaceMenu`): eine Ebene, keine eigene
-  Entscheidung.
+  Entscheidung. Full Auto (`docs/connect.md` „Full Auto“) schaltet `setAuto` im Menü und `autoAt` an einer
+  Rückfrage (`decide("auto")` in `agent-chat.js` und `connect-hold.js`); vor dem ersten Senden steht es an der
+  gemerkten Stufe und geht als `project.auto` mit.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit
@@ -13617,7 +13653,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `file-diff.js` (`App.fileDiff`): wie eine geänderte Datei überall aussieht – Zeichen
   (`typeOf`, `mark`), Zahlen (`stat`) und der Unterschied (`draw`). `changed-files.js` (unter der
   Antwort) und `project-changes.js` (Leiste, mehrere Versuche, Helfer) zeichnen ihre Zeilen damit.
-  Aussehen in `file-diff.css`.
+  Aussehen in `file-diff.css`; Syntax-Töne über `ConsensusCode.file`, farbig nur in geänderten Zeilen.
 - `connect-git.js` (`App.connectGit.{follow, rows, give, of}`, eigene später geladene Gruppe,
   [Vertrag](connect.md#stand-des-projekts)): der Stand des Projekts in Git. `connect-panel.js` lädt sie
   nur, wenn ein Rechner mit `git` in `hello` an einem Projekt arbeitet, und nimmt `rows(view)` in
@@ -13752,6 +13788,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   tragen `brings`, bis etwas danach gefragt ist, dürfen ihre Dateien nachkommen (`brought`), und
   `instructions.mjs` erzählt sie dem Modell. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite),
   Tests: `tests/connect/carried.test.mjs`.
+- `opened.mjs` (`Opened`, `readRun`): ein Lauf einer geplanten Aufgabe der Claude-App als Chat. Liest die
+  Aufzeichnung von Claude Code durch `ClaudeTurn` und `Writer` und legt den Chat mit `Carried.begin` an;
+  `schedules.mjs` (`openable`) sagt, welche Sitzung zu einem Lauf gehört.
+  [Vertrag](connect.md#einen-lauf-als-chat-öffnen), Tests: `tests/connect/opened.test.mjs`.
 - `websearch.mjs`: die Websuche der ChatGPT-Modelle ([Vertrag](connect.md#an-echten-projekten-arbeiten)):
   das Werkzeug `search_web`, seine Anfrage an `/v1/responses` mit der eingebauten Suche und der
   Bericht daraus. `chatgpt.mjs` bietet es Codex an und zeigt es (`ChatGPTTurn.search`).
@@ -13798,6 +13838,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Wechselt der Chat mit einer von mehreren Antworten den Ordner (`Several.settle`), ziehen die Einträge
   mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.
   Tests: `tests/connect/{exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.
+- `shown.mjs` (Bilder, die die KI im Text nennt, werden Dateien der Antwort, [connect.md](connect.md#bilder-in-der-antwort)), `picture_file.mjs` (was
+  ein Bild ist und wie groß, aus den Bytes).
 - `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, `show_in_browser`; ein `Screen` je Chat, wie lange er bleibt; welche Adressen: `outside`),
   `screen.mjs` (`Screen`, `Viewer`, `Camera`: derselbe Browser für den Nutzer, Bilder, Eingaben, wessen Hand), `page.mjs`
   (Projekte und Webseiten in getrennten Bereichen, Fenster, Schritte, Dialoge, Hänger), `outline.mjs` (Seite als Text mit Marken), `browser.mjs` (Prozess, Leitung,
@@ -13806,13 +13848,21 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Chats (`kind: "page_view"`), die Seite zeichnet sie unter ihrem Schritt (`agent-activity.js pageView`).
   Tests: `tests/connect/{browser,browser_end,screen,looks}.test.mjs` (der erste mit dem installierten Browser, alles in einer Datei, damit nie zwei
   zugleich laufen), `tests/js/agent-page-view.test.mjs`, `tests/e2e/test_connect_page_frontend.py`, am Protokoll der echten Programme `desktop/tests/pictures.mjs`.
+- Kämpft der Rechner ([Vertrag](connect.md#wenn-der-rechner-kämpft)): `strain.mjs` (Fühler: `reader` liest, `judge` urteilt,
+  `Strain` hält Zustand und Takt), `load.mjs` (`Load`: Speicher je Chat, Projekt und Browser, auf Klick die größten anderen
+  Programme), `relief.mjs` (`Relief`: aufräumen, warten lassen mit `breath` und `air`, letztes Mittel, was die Seite erfährt).
+  Verdrahtet in `app.mjs`; `slots.mjs` fragt `strain`, `claude.mjs` vor jedem Befehl `turn.waits`. Ob eine Seite im Browser
+  der KI benutzt wird, sagt allein `Looks.inUse`. Tests: `tests/connect/{strain,load,relief}.test.mjs` mit gefütterten Werten
+  (`struggles.mjs`); `tests/connect/computer.mjs` spielt mit `CONSENS_TEST_STRAIN` einen Rechner, der kämpft.
 - `engines.mjs` (`made(names)`): welche Ordner neben einem Projekt eine Spiel-Engine oder Bauwerkzeuge selbst füllen
   (`Library`, `Intermediate`, `DerivedData` …). Danach richten sich `changes.mjs`, `lookup.mjs`, `project.mjs` und
   `workspace.mjs`; eine neue Engine ist dort eine Zeile. Tests: `tests/connect/engines.test.mjs`.
 - `planned.mjs` (Aufgaben des eigenen Abos, [Vertrag](connect.md#über-das-eigene-abo-planen)): Eine Aufgabe ist eine
   unveränderliche Fassung (`order`), ihr Termin steht in derselben Datei. Ob ein Lauf noch gilt, sagt allein
   `overtaken`; `runs.mjs` `strayed` fragt es direkt vor dem Absenden, neben Konto und Ordner. `clock.mjs` hält die
-  Weckzeiten. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
+  Weckzeiten. `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
+  Zeiten; `schedules.mjs` nennt ihn zum [Übernehmen](connect.md#eine-aufgabe-übernehmen), Modell und Ordner fügt
+  `app.mjs` (`here`) hinzu. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
 - Was von selbst beginnt (`planned.mjs`, `check_fixer.mjs`, eine Runde von `later.mjs`), trägt am Lauf `unprompted`
   ([Vertrag](connect.md#was-von-selbst-beginnt)): Wer in `runs.mjs` bei einer Nachricht etwas wählt, zurücknimmt oder am Chat
   ändert, fragt danach. Ob es beginnen darf, sagt `Runs.open(chat)`; `spoken.mjs` sagt, welcher Turn das Wort des Nutzers war
@@ -13845,14 +13895,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,
   ruft `admit`. `places.mjs` (echte Pfade, Sperrliste, `plainName` für jeden Vergleich von
   Namen), `toolchains.mjs` (Programme im Benutzerordner, die ein gesperrter Befehl lesen darf), `identity.mjs` (ob ein Ordner noch derselbe ist), `agreed.mjs` (Konto und Ordner eines Auftrags für später), `proof.mjs` (Unterschriften,
-  fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
+  fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen (mit Full Auto antwortet sie selbst, `Runs.auto`), `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte
   Dateien, in einem eigenen Thread je Antwort. Im Projekt schreibt das Programm nie von selbst; Anhänge liegen im
   eigenen Ordner des Chats, den die Antwort nur liest (`readable` in `runs.mjs`). `person.mjs` ist, was der Mensch am Rechner entscheidet,
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:
-  `tests/connect/{access,changes,holds,levels,terminal}.test.mjs`.
+  `tests/connect/{access,changes,holds,full_auto,levels,terminal}.test.mjs`.
 - `extras.mjs`: Skills, `/`-Befehle und MCP-Server, die der Nutzer für Claude Code oder Codex eingerichtet
   hat, einzeln eingeschaltet und nur auf `all` ([Vertrag](connect.md#eigene-skills-und-werkzeuge)).
   `skills.mjs` liest und kopiert Skills und Befehle, `servers.mjs` liest beide Konfigurationen, übersetzt sie
@@ -13862,8 +13912,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `providers/server_keys.mjs` reicht die Schlüssel, die Codex je Ordner ablegt, von Chat zu Chat. `runs.mjs` fragt mit `chosen` und `ready`; `access.mjs` hält die Ja (`tools`: id und
   `print`) und beendet mit `still`, was sein Ja verloren hat. Tests:
   `tests/connect/{extras,logins}.test.mjs`.
+- `naming.mjs` (das antwortende Abo benennt neben seiner ersten Antwort den Chat, über `Reviews.reader`
+  ohne Werkzeuge; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
-  `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
+  `agent_review` im Turn) und `marks.mjs` (Marken und die Worte des Prüfers lesen, `readSummary`,
+  und Marken im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
   zieht `marks.mjs` nach: `tests/test_connect_marks.py` vergleicht über
   `tests/fixtures/connect_marks.json`. `foreign_review.mjs` kürzt, was die Seite vom Weg
@@ -13883,7 +13936,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 **Viele Aufgaben gleichzeitig in der Oberfläche** ([Vertrag und Budget](connect.md#viele-aufgaben-gleichzeitig)):
 
 - `connect-tasks.js` (`App.connectTasks`: `all`, `get`, `groupOf`, `dress`, `line`,
-  `age`, `look`, `stop`, `resume`, `canResume`, `freeAt`, `connected`, `subscribe`) hält je Rechner eine Leitung
+  `age`, `look`, `stop`, `begin`, `resume`, `canResume`, `freeAt`, `connected`, `strain`, `front`, `subscribe`) hält je Rechner eine Leitung
   `GET /connect/d/{device}/tasks` über `App.readEventStream` und legt die Läufe dieser
   Seite aus `App.runRegistry` darüber. Abstand nach einem Abriss 1 bis 60 s, 10 Minuten
   bei 404 (Programm ohne diesen Weg); ein verdeckter Tab gibt die Leitung
@@ -13895,6 +13948,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`
   `done`/`you`, `aria-description`), und `#answerStatus` sagt es Vorleseprogrammen
   einmal an. Der Chat, der gerade offen ist, zählt nicht mit.
+- `connect-strain.js` (`App.connectStrain`: `draw`, `open`; Gruppe `connect-strain`, die `connect-tasks.js` leise lädt, sobald
+  ein Rechner von wenig Speicher berichtet) zeichnet die Zeile über dem Feld und auf `#tasksPage` und die Ansicht `#strainDialog`
+  ([Vertrag](connect.md#wenn-der-rechner-kämpft)). Den Stand hält `connect-tasks.js` (`strain(device)`, `front()`, `begin(id)` für
+  „Trotzdem starten“). Aussehen in `connect-strain.css`. Tests: `tests/js/connect-strain.test.mjs`,
+  `tests/e2e/test_connect_strain_frontend.py`.
 - `plan-later.js` (`App.planLater`: `shown`, `line`, `button`, `order`, `drop`, `always`, `leave`, `row`; Gruppe
   `plan-later`, die `connect.js` leise lädt, sobald ein Computer `later` kann) ergänzt die
   Limit-Karte (`agent-chat.js` `failureNotice`) und die Aufgaben um „Um 14:00 weitermachen“
@@ -13927,8 +13985,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `connect-helpers.js` (`App.connectHelpers`: `read`, `create`, `update`, `open`, dazu `line`,
   `keepTime`, `sign`, `mark` für die Spalten; einem Helfer von consens gibt das Fenster nur
   Stopp) zeichnet
-  die Helfer eines `delegate`-Schritts. `agent-activity.js` setzt sie als eine Zeile
-  `helpers` in die Live-Zeilen und an den Schritt im Verlauf; ein `delegate` von consens
+  die Helfer eines `delegate`-Schritts: während des Laufs in `helper-bar.js`, danach setzt
+  `agent-activity.js` sie an den Schritt im Verlauf. Ein `delegate` von consens
   selbst nennt keine `helpers` und behält seine Worte. Das Fenster `#helperDialog` folgt
   einem laufenden Helfer über `App.agentLive`, schreibt ihm (`…/notes`, dieselben Blasen
   wie im Chat) und gehört dem Konto, das es öffnete: Bei `consensio:auth-state` mit
@@ -13945,6 +14003,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Antworten und die Nachrichten der Helfer untereinander. Aussehen in `helpers.css`. Der Inhalt
   (`.helper-window`) ist ein einziger Knoten: Steht die Leiste offen, zieht er mit
   `connectPanel.take` dorthin um, sonst liegt er im Dialog.
+- `helper-bar.js` (`App.helperBar.follow({key, device, events, running, away})`, `null` ohne Lauf):
+  die Helfer des sichtbaren Laufs in `#helperBar`, der obersten Zeile von `.chat-input-container`
+  (darüber stehen Rückfrage und wartende Nachricht). `agent-chat.js` meldet den Lauf neben
+  `connectPanel.follow`. Erst die Liste, dann die Zeile im DOM: Sie klappt nach oben auf, die Zeile
+  bleibt stehen. Jede Änderung der Höhe geht durch `chatScroll.letGo`; gleiten lässt sie nur eine
+  Animation darüber, und nur im selben Lauf. Auf oder zu: `sessionStorage` `consensio.helperBar`.
+  „Detailed progress“ ergänzt, was einer gerade tut. Mit Rückfrage oder Tastatur ist die Liste niedriger.
 - `connect-projects.js` (`App.connectProjects`): laufende Projekte auf dem Rechner des Nutzers
   ([Vertrag](connect.md#laufende-projekte)). `heard` bekommt ihren Stand aus `connect-tasks.js`
   (`/tasks`), `under(body, turn)` setzt die Zeile unter die Antwort (`body._projects`, von
@@ -14012,7 +14077,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/js/connect-tasks.test.mjs`, `tests/e2e/test_connect_tasks_frontend.py`; Helfer:
   `tests/connect/{delegate,teamwork,consens_helpers}.test.mjs`,
   `tests/js/connect-helpers.test.mjs`, `tests/js/connect-mention.test.mjs`,
-  `tests/js/agent-helpers-activity.test.mjs`, `tests/e2e/test_connect_helpers_frontend.py`;
+  `tests/js/agent-helpers-activity.test.mjs`, `tests/js/helper-bar.test.mjs`,
+  `tests/e2e/test_connect_helpers_frontend.py`, `tests/e2e/test_connect_helper_bar.py`;
   mehrere Modelle: `tests/connect/several.test.mjs`, `tests/e2e/test_connect_several_frontend.py`;
   Kopien eines Projekts: `tests/connect/{project,projects,difference}.test.mjs`,
   `tests/js/{project-changes,connect-several,connect-copy}.test.mjs`,

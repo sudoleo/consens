@@ -808,9 +808,9 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     & body.is-hero:not(.direct-comparison-active) .input-section:has(> .agent-composer-notice:not([hidden])) > .chat-input-container {
       margin-top: var(--native-above-field, 0px);
     }
-    & .chat-input-container > :is(.attachment-bar, .composer-quote, .composer-lines, .agent-google-chips, .attach-menu),
+    & .chat-input-container > :is(.helper-bar, .attachment-bar, .composer-quote, .composer-lines, .agent-google-chips, .attach-menu),
     & .chat-input-container [data-sheet] { pointer-events: auto; }
-    & .chat-input-container > :is(.attachment-bar, .composer-quote, .composer-lines, .agent-google-chips):not([hidden]) {
+    & .chat-input-container > :is(.helper-bar, .attachment-bar, .composer-quote, .composer-lines, .agent-google-chips):not([hidden]) {
       margin-bottom: 8px;
       border-radius: 16px;
       background: var(--raise);
@@ -901,7 +901,7 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
         padding-inline: 10px;
       }
     }
-    /* Each site reserves its circle before the image arrives. The stack
+    /* Each site reserves its place before the image arrives. The row
        takes one tap for the full source list, including repeated hosts. */
     & .agent-review > .agent-evidence-grid > .agent-evidence-link:has(> .answer-source-sites) {
       order: 8;
@@ -913,7 +913,7 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
       color: var(--ink-2);
       & > :is(.agent-evidence-icon, .consensus-tab-count) { display: none; }
       & > .consensus-tab-label { display: inline; }
-      & > .answer-source-sites:not(:empty) { display: inline-flex; isolation: isolate; }
+      & > .answer-source-sites:not(:empty) { display: inline-flex; }
     }
     & .answer-more-menu .bookmark-menu-item > span {
       display: flex;

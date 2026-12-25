@@ -20,14 +20,15 @@ const task = (extra = {}) => ({
 });
 const done = { at: ago(2), due: ago(2), state: "done", text: "Three issues are open." };
 
-function boot({ tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "" } = {}) {
-  const device = { id: "d1", name: "MacBook", online, schedules: false, plans, access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] } } };
+function boot({ tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "", theirs = null } = {}) {
+  const device = { id: "d1", name: "MacBook", online, schedules: Boolean(theirs), plans, takes: Boolean(theirs), access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] } } };
   const state = { tasks: structuredClone(tasks), calls: [], tell: () => {} };
   const lane = { status: "ready", most, asking: "", key: { state: "allowed" }, folders: [{ id: "f1", name: "site", place: "~/site", gone: false }, { id: "f2", name: "old", place: "~/old", gone: true }] };
   const ask = vi.fn(async (id, method, path, body, options = {}) => {
     state.calls.push([method, path, body, options.sign === true]);
     const other = await answer?.(method, path, body);
     if (other) return other;
+    if (path === "/schedules") return { tasks: structuredClone(theirs), sources: [] };
     if (method === "GET") return { now: ago(0), zone: ZONE, most: 40, tasks: structuredClone(state.tasks) };
     const known = state.tasks.find(item => path.includes(item.id));
     if (method === "DELETE") { state.tasks = state.tasks.filter(item => item !== known); return {}; }
@@ -63,7 +64,7 @@ function boot({ tasks = [], plans = true, online = true, most = "folder", watche
         },
         connect: {
           PROVIDERS: { claude: { name: "Claude", family: "anthropic" }, chatgpt: { name: "ChatGPT", family: "openai" } }, status: () => "ready", devices: () => [device], allowed: () => ["claude"], user: () => "u1", load: async () => {}, ask,
-          subscribe: listener => { const before = state.tell; state.tell = () => { before(); listener(); }; return () => {}; }, deviceName: () => "MacBook", chatId: (id, chat) => `${id}.${chat}`, handheld: () => false,
+          subscribe: listener => { const before = state.tell; state.tell = () => { before(); listener(); }; return () => {}; }, deviceName: () => "MacBook", chatId: (id, chat) => `${id}.${chat}`, readEntry: (raw, id) => ({ id: `${id}.${raw.id}` }), handheld: () => false,
           chat: id => (id ? { device: "d1", chat: CHAT } : null), project: () => ({ id: "f1", access: "folder" }),
           groups: () => [{ key: "plan:claude#d1", plan: "claude", family: "anthropic", label: "Claude", kind: "", reason: "", models: [model("sonnet", "Sonnet"), model("opus", "Opus")] }],
         },
@@ -405,6 +406,129 @@ describe("tasks of the user's own plan", () => {
     expect([card.querySelector(".agent-watch-start").hidden, text(card.querySelector(".agent-watch-title"))]).toEqual([true, "Planned"]);
     it.App.agentWatch.render(body, { key: "k", proposal: null, chatId: "d1.x", turnId: "b".repeat(32) });
     expect(it.$(".agent-watch-card")).toBeNull();
+  });
+
+  const RUN = "0123456789abcdef";
+  const theirs = (extra = {}) => ({ id: "f".repeat(16), source: "claude_app", name: "Morning news", about: "", prompt: "Read the news.", rhythm: { every: "day", n: 1, times: ["07:15"] }, enabled: true, next: soon, last: ago(2), over: false,
+    folder: "site", model: "claude-opus-5-6", url: "", where: "computer", runs: [{ at: ago(2), due: null, state: "done", text: "Two articles.", needs: "", url: "", id: RUN, opens: true }, { at: ago(26), due: null, state: "done", text: "One.", needs: "", url: "" }], ...extra });
+
+  it("opens a run of the Claude app as a chat, once however often it is pressed", async () => {
+    let done_;
+    const answered = new Promise(resolve => { done_ = resolve; });
+    const it = boot({ theirs: [theirs()], answer: (_method, path) => (path === "/schedules/open" ? answered : null) });
+    it.App.bookmarkUi = { addListRows: vi.fn() };
+    await it.page();
+    await it.opened("f".repeat(16));
+    const panel = it.$("dialog.wd-detail");
+    const rows = () => [...panel.querySelectorAll(".wd-find-open")];
+    expect(rows()).toHaveLength(1);
+    rows()[0].click();
+    expect([rows()[0].getAttribute("aria-busy"), text(rows()[0].querySelector(".wd-find-sign"))]).toEqual(["true", "Opening…"]);
+    rows()[0].click();
+    done_({ chat_id: CHAT, bookmark_meta: { id: CHAT } });
+    await vi.waitFor(() => expect(it.window.openBookmark).toHaveBeenCalledWith(`d1.${CHAT}`));
+    const sent = it.state.calls.filter(([, path]) => path === "/schedules/open");
+    expect(sent).toHaveLength(1);
+    expect(sent[0][3]).toBe(true);
+    expect(sent[0][2]).toMatchObject({ task: "f".repeat(16), run: RUN });
+    expect(sent[0][2].title).toMatch(/^Morning news · /);
+    expect(it.App.bookmarkUi.addListRows).toHaveBeenCalledWith([{ id: `d1.${CHAT}` }]);
+    expect(panel.open).toBe(false);
+  });
+
+  it("says why a run does not open and stays where it was", async () => {
+    const it = boot({ theirs: [theirs()], answer: (_method, path) => { if (path === "/schedules/open") throw Object.assign(new Error("x"), { code: "run_unreadable" }); } });
+    it.App.toast = vi.fn();
+    await it.page();
+    await it.opened("f".repeat(16));
+    const panel = it.$("dialog.wd-detail");
+    panel.querySelector(".wd-find-open").click();
+    await vi.waitFor(() => expect(it.App.toast).toHaveBeenCalledWith({ message: "consens can’t read this run on MacBook." }));
+    await vi.waitFor(() => expect(panel.querySelector(".wd-find-open").getAttribute("aria-busy")).toBe("false"));
+    expect([panel.open, it.window.openBookmark.mock.calls.length]).toEqual([true, 0]);
+  });
+
+  const FOLDER = "0123456789ab";
+  const made = { prompt: "Read the news.\nBe short.", rhythm: { every: "day", n: 3, times: ["09:00"] }, when: { every: "days", n: 3, time: "09:00" }, model: "claude-opus-5-6", model_id: MODEL, folder: "paper", folder_id: FOLDER };
+  const taking = async (extra = {}, options = {}) => {
+    const it = boot({ theirs: [theirs({ ...made, ...extra })], ...options });
+    it.App.toast = vi.fn();
+    it.lane.folders.push({ id: FOLDER, name: "paper", place: "~/paper", gone: false });
+    await it.page();
+    await it.opened("f".repeat(16));
+    return it;
+  };
+  const row = (it, name) => text(it.$(`dialog.watch-sheet .wc-row-${name} .wc-row-value`));
+  const planned = it => it.sent("POST").find(([, path]) => path === "/planned");
+
+  it("takes a task of the Claude app over with everything it is made of, and says that the old one goes on", async () => {
+    const it = await taking();
+    it.press(".wd-detail-actions button", "Take over into consens");
+    const sheet = it.$("dialog.watch-sheet");
+    expect(text(sheet.querySelector("h2"))).toBe("Take over “Morning news”");
+    expect(sheet.querySelector(".wc-task").value).toBe(made.prompt);
+    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Opus", "Every 3 days at 09:00", "paper"]);
+    expect(sheet.querySelector(".wc-taken").hidden).toBe(true);
+    // consens itself has nothing to do with it, so it does not stand there as a choice.
+    sheet.querySelector(".wc-row-who").click();
+    expect(sheet.querySelector('[data-key="consens"]')).toBeNull();
+    sheet.querySelector(".wc-done").click();
+    sheet.querySelector(".wc-start").click();
+    await vi.waitFor(() => expect(it.App.toast).toHaveBeenCalled());
+    const [, , body, sign] = planned(it);
+    expect([body.name, body.text, body.when, body.model_id, body.project, sign]).toEqual(["Morning news", made.prompt, made.when, MODEL, { id: FOLDER, access: "folder" }, true]);
+    expect(it.App.toast.mock.calls[0][0].message).toMatch(/^Planned: .+\. Now pause it in the Claude app so it doesn’t run twice\.$/);
+    await vi.waitFor(() => expect(text(it.$("dialog.wd-detail"))).toContain("This task runs twice, in consens and in the Claude app. Pause it there."));
+    expect(it.$$(".wd-detail-actions button").map(text)).not.toContain("Take over into consens");
+    expect(it.App.planSchedules.notes().map(({ key }) => key)).toContain("twice");
+  });
+
+  it("says what cannot stay as it was, and starts nothing before other times are chosen", async () => {
+    const it = await taking({ when: null, rhythm: { every: "minute", n: 20, times: [] }, model: "claude-opus-4-1", model_id: "", folder: "secret", folder_id: "" });
+    it.press(".wd-detail-actions button", "Take over into consens");
+    const sheet = it.$("dialog.watch-sheet");
+    const pick = (select, value) => { select.value = value; select.dispatchEvent(new it.window.Event("change", { bubbles: true })); };
+    expect([row(it, "who"), row(it, "when"), row(it, "folder")]).toEqual(["Opus", "Choose a time", "No folder"]);
+    expect(text(sheet.querySelector(".wc-taken"))).toBe("consens has no schedule like “Every 20 minutes”. Choose another one. Claude Opus 4.1 isn’t available here, so Opus does it. The folder secret isn’t allowed here yet. Choose it under “Folder” if the task needs it.");
+    const start = sheet.querySelector(".wc-start");
+    expect(start.disabled).toBe(true);
+    sheet.querySelector(".wc-row-when").click();
+    sheet.querySelector('[data-interval="days"]').click();
+    pick(sheet.querySelector('select[id$="-every"]'), "4");
+    expect(text(sheet.querySelector('[data-interval="days"]'))).toBe("4 days");
+    expect(text(sheet.querySelector(".wc-picker-note"))).toBe("The count starts again on the 1st of each month.");
+    sheet.querySelector(".wc-done").click();
+    expect([row(it, "when"), start.disabled]).toEqual(["Every 4 days at 08:00", false]);
+    sheet.querySelector(".wc-row-folder").click();
+    sheet.querySelector('[data-key="own"]').click();
+    sheet.querySelector(".wc-done").click();
+    sheet.querySelector(".wc-row-who").click();
+    pick(sheet.querySelector(".wc-choice-level select"), "plan:claude:sonnet");
+    sheet.querySelector(".wc-done").click();
+    expect(sheet.querySelector(".wc-taken").hidden).toBe(true);
+    start.click();
+    await vi.waitFor(() => expect(planned(it)?.[2]).toMatchObject({ when: { every: "days", n: 4, time: "08:00" }, model_id: "plan:claude:sonnet", project: { id: "", access: "own" } }));
+  });
+
+  it("offers it only where the whole task is there and could run", async () => {
+    const offered = it => it.$$(".wd-detail-actions button").map(text).includes("Take over into consens");
+    expect(offered(await taking())).toBe(true);
+    const long = await taking({ cut: true });
+    expect([offered(long), text(long.$("dialog.wd-detail")).includes("Its text is too long for consens to take the task over.")]).toEqual([false, true]);
+    expect(offered(await taking({ prompt: "" }))).toBe(false);
+    const old = await taking();
+    old.App.connect.devices()[0].takes = false;
+    expect(old.App.planSchedules.items().map(old.App.planTasks.takeable)).toEqual([false]);
+  });
+
+  it("keeps a schedule that consens itself does not have when the task is changed", async () => {
+    const it = boot({ tasks: [task({ when: { every: "days", n: 5, time: "07:30" } })], theirs: [] });
+    await it.page();
+    await it.opened(ID);
+    it.press(".wd-detail .wd-pill", "Change");
+    expect(row(it, "when")).toBe("Every 5 days at 07:30");
+    it.$("dialog.watch-sheet .wc-start").click();
+    await vi.waitFor(() => expect(it.sent("PATCH")[0]?.[2].when).toEqual({ every: "days", n: 5, time: "07:30" }));
   });
 
   it("lets the words and times of a card be changed before it begins", async () => {

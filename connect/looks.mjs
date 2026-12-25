@@ -7,8 +7,10 @@
  * Nobody is asked for a click. Which addresses are reached is decided in one
  * place (`outside`), by the rules of the chat's level for reading web pages: an
  * address can carry off what is in the working folder, so in a folder of the
- * person's each one needs their yes. Else public ones are free, and the person's
- * own network is never reached.
+ * person's each site the AI opens needs their yes. What such a page loads does
+ * not: whatever reaches it has reached its owner already. A project's code is the
+ * AI's own, so what it loads is asked for, once for all of it. Else public
+ * addresses are free, and the person's own network is never reached.
  */
 import net from "node:net";
 import { randomBytes } from "node:crypto";
@@ -78,6 +80,9 @@ export class Looks {
     this.screens = new Map();
   }
 
+  /** The browser at work, 0 for none. */
+  get pid() { return (this.browser.running?.alive && this.browser.running.child?.pid) || 0; }
+
   /** Whether there is a browser to look with. Without one the tools say so. */
   get there() { return Boolean(this.browser.find()); }
 
@@ -127,9 +132,9 @@ export class Looks {
     await screen.close().catch(() => {});
   }
 
-  tools({ place }) {
+  tools({ place, auto = false }) {
     const tool = (name, title, description, inputSchema, readOnlyHint) => ({ name, description, inputSchema, annotations: { title, readOnlyHint, destructiveHint: false, openWorldHint: false } });
-    const reach = place.access === "folder" ? "The person is asked for each public address once, also for those a page loads from." : "";
+    const reach = place.access === "folder" && !auto ? "The person is asked once for each site you open, and once for what your projects load from the web." : "";
     const minutes = (time) => Math.round(time / 60_000);
     return [
       tool("look_at_page", "Look at the page", [
@@ -190,7 +195,7 @@ export class Looks {
       run.seat = { screen, calls: 0, pictures: 0, asked: 0, line: Promise.resolve() };
       screen.run = run;
       // What was allowed for one answer is asked for anew in the next one, and the level may be another one by now.
-      screen.page?.asked?.clear();
+      screen.page?.forget?.();
     }
     return run.seat;
   }
@@ -311,7 +316,7 @@ export class Looks {
     const seen = await page.look();
     if (seen) screen.address = seen.url;
     screen.lines = seen?.lines || [];
-    if (seen?.sharp && !screen.viewers.size) screen.picture = { bytes: Buffer.from(seen.sharp, "base64"), size: { w: seen.size.width, h: seen.size.height } };
+    if (seen?.picture && !screen.viewers.size) screen.picture = { bytes: Buffer.from(seen.sharp || seen.picture, "base64"), size: { w: seen.size.width, h: seen.size.height } };
     return { text: this.tell({ page, seen, said, up, from }), view: seen?.picture || null, sharp: seen?.sharp, url: seen?.url || "", title: seen?.title || "", size: seen?.size, web: seen?.web, failed: !seen };
   }
 
@@ -379,13 +384,13 @@ export class Looks {
   }
 
   /** "" when the public address `host` may be reached, else why not (page.mjs `outside`). Where it leads is checked once more as it is dialled (way.mjs). */
-  async outside(screen, host, { page = false, chosen = false, quiet = false, person = false } = {}) {
+  async outside(screen, host, { page = false, web = false, chosen = false, quiet = false, person = false } = {}) {
     const name = new URL(`http://${host}`).hostname.replace(/^\[|\]$/g, "");
     if (net.isIP(name) && !isPublic(name)) return PLACES.private;
     // Its rules are not known here, and Claude Code reads no pages there either.
     if (this.proxied) return PLACES.proxy;
     // Where the person goes themselves, they are the one who would be asked.
-    if (person) return "";
+    if (person || (web && !page)) return "";
     const { run } = screen;
     if (run && run.place.access !== "folder") return "";
     const request = { host, page: true, ...(page ? {} : { loads: true }) };
@@ -402,6 +407,25 @@ export class Looks {
     if (action !== "continue") return action === "deny" || action === "steer" ? "the person did not allow it" : "the person did not answer";
     return this.runs.may(run) ? "" : "the access of this chat has changed";
   }
+
+  /**
+   * Closes the pages nobody has used for `idle`, for a computer that needs the
+   * memory. Whether one is in use is asked here and nowhere else. The AI finds
+   * out as after a long break: its next look opens the page anew. The person
+   * still has the last picture and can open the pages again. `used`: they want
+   * it gone, whoever is at it.
+   */
+  async rest(idle, { used = false } = {}) {
+    const unused = [...this.screens.values()].filter((screen) => screen.page && (used || !this.inUse(screen, idle)));
+    await Promise.all(unused.map((screen) => {
+      clearTimeout(screen.timer);
+      return screen.close();
+    }));
+    return unused.length;
+  }
+
+  /** Somebody looks at it, has taken it over or is about to come back to it, or the AI does something there right now. */
+  inUse(screen, idle) { return screen.viewers.size > 0 || screen.taken || screen.busy === true || Date.now() - screen.used < idle; }
 
   /** The answer is over. The browser stays for the next one, except for that of a helper, whose chat nobody goes on with. */
   async leave(run) {

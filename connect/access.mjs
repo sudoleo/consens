@@ -53,7 +53,10 @@ const WORDS = {
   busy: "A question is already open at the computer.",
   declined: "This was declined at the computer.",
   task_unknown: "This task does not exist any more.",
+  run_unknown: "This run is not on the computer any more.",
+  run_unreadable: "Nothing of this run can be read.",
   too_many: "There are as many tasks as this computer keeps.",
+  tasks_full: "All the tasks together are too long.",
   time_over: "This time is over.",
   task_changed: "This task was changed meanwhile.",
   not_saved: "This could not be written down on the computer yet.",
@@ -83,10 +86,10 @@ export const OWN = { id: "", name: "", access: "own" };
  */
 export const keyed = (chat) => chat?.keyed === true || (chat?.project || OWN).access !== "own";
 
-/** A chat's project as the page gets it: never with its path, and with whether the next message has to be signed. */
+/** A chat's project as the page gets it: never with its path, with whether the next message has to be signed and whether Full auto is on (runs.mjs `auto`). */
 export const publicProject = (chat) => {
   const { id, name, access } = chat?.project || OWN;
-  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true } : {}) };
+  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(chat?.allowed?.auto ? { auto: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true } : {}) };
 };
 
 export class Access {

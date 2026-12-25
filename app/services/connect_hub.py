@@ -226,6 +226,8 @@ class Line:
         self.carried = 0
         # Whether the browser of a chat's AI can be seen and used from the page.
         self.browser = 0
+        # Whether a chat there can be set to Full auto.
+        self.auto = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

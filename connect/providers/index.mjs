@@ -6,13 +6,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { iso } from "../frames.mjs";
+import { iso, modelName } from "../frames.mjs";
 import { Guard, ownProxy } from "../guard.mjs";
 import { changeSettings, privateDir, readJson, writeJson, writePrivate } from "../paths.mjs";
 import { commandMode, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { accountKey, maskAccount } from "../text.mjs";
-import { ClaudeInstaller } from "../vendor.mjs";
+import { ClaudeInstaller, ClaudeKeeper } from "../vendor.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
 import { ClaudeSession, claudeStatus, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
 import { lendKeys } from "./server_keys.mjs";
@@ -57,7 +57,7 @@ function claudeMarks(home = os.homedir()) {
 
 export class RealClaude {
   constructor({ paths, log = () => {} }) {
-    Object.assign(this, { paths, log, program: null, guard: new Guard(), installer: new ClaudeInstaller({ log }) });
+    Object.assign(this, { paths, log, program: null, guard: new Guard(), installer: new ClaudeInstaller({ log }), keeper: new ClaudeKeeper({ log }) });
   }
 
   async look() {
@@ -88,10 +88,10 @@ export class RealClaude {
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, side, mend, copy, hears, once, plan, shorten }) {
+  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, side, mend, copy, hears, once, plan, shorten, search }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, side, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, servers, once, plan, shorten, log: this.log });
+    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, side, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, servers, once, plan, shorten, search, log: this.log });
   }
 
   /**
@@ -211,7 +211,7 @@ export class RealChatGPT {
     return command && owner === this.whose().owner ? readCodexUsage({ command, owner }) : null;
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, memory, review, mend, copy, onIdleLimits }) {
+  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, memory, review, mend, copy, onIdleLimits, search }) {
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
     await this.account.accessToken();
@@ -221,7 +221,7 @@ export class RealChatGPT {
     passOn(shared, path.join(codexHome, "models_cache.json"));
     const takeBack = lendKeys(path.join(this.paths.chatgpt, "servers.json"), codexHome, Boolean(!mend && servers?.length));
     const opened = new ChatGPTSession({
-      command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort, session, instructions, onIdleLimits, tokenCommand: this.tokenCommand,
+      command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort, session, instructions, onIdleLimits, search, tokenCommand: this.tokenCommand,
       token: () => this.account.accessToken(), log: this.log,
       ...(mend ? { commands: "", mend } : { commands, access, reads, tools, servers, memory, review }),
     });
@@ -535,6 +535,7 @@ export class Providers {
       this.set(id, { state: "limited", detail: "limit_reached" });
       this.freeLater(id);
     } else if (["signed_out", "not_eligible"].includes(result.code)) this.refresh(id);
+    else if (result.code === "program_outdated") this.drivers[id].keeper?.hurry();
   }
 
   /** When the full windows end, in ms. */
@@ -587,6 +588,16 @@ export class Providers {
   offers() {
     return PROVIDERS.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state))
       .flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.states[id].state === "limited" })));
+  }
+
+  /**
+   * The model of this plan that `name` is, "" where it has none. A provider's
+   * other apps name a version ("claude-opus-5-6"), which the plan can have as
+   * the newest of its kind ("opus"). Another version is another model.
+   */
+  entry(id, name) {
+    const { models } = this.states[id], label = name ? modelName(name) : "";
+    return (models.find((entry) => entry.id === name) || models.find((entry) => label && entry.label === label))?.id || "";
   }
 
   label(id, model) {

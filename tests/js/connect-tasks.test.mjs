@@ -94,6 +94,46 @@ describe("App.connectTasks", () => {
     expect([tasks.get(chat(1)).auto, tasks.get(chat(2)).planned]).toEqual([true, true]);
   });
 
+  it("hears that its computer is short of memory, and loads what shows it with the first word", async () => {
+    const { tasks, streams, window } = boot();
+    const load = vi.fn();
+    window.App.later = { ready: () => false, load };
+    await settle();
+    // An older program never says a word of it.
+    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "running")] });
+    expect(tasks.strain(MAC)).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    const heard = vi.fn();
+    tasks.subscribe(heard);
+    streams[0].say({ strain: { level: "tight", since: "2026-12-25T10:00:00Z", freed: 2e9, ended: [{ kind: "project", chat: HEX(1), bytes: 3e9 }, { kind: "else", bytes: "x" }] } });
+    expect(tasks.strain(MAC)).toEqual({ level: "tight", since: "2026-12-25T10:00:00Z", freed: 2e9, ended: [{ kind: "project", bytes: 3e9 }, { kind: "command", bytes: 0 }] });
+    expect(load.mock.calls).toEqual([["connect-strain", { quiet: true }]]);
+    expect(heard).toHaveBeenLastCalledWith({});
+    // Whatever else moves leaves it standing, and only its own word takes it away.
+    streams[0].say({ tasks: [said(1, "done")] });
+    streams[0].say({ steps: [] });
+    expect(tasks.strain(MAC).level).toBe("tight");
+    streams[0].say({ strain: null });
+    expect(tasks.strain(MAC)).toBeNull();
+    for (const strain of ["critical", { level: "good" }, { level: 2 }, []]) { streams[0].say({ strain }); expect(tasks.strain(MAC)).toBeNull(); }
+    // The whole state without it says that it is over.
+    streams[0].say({ strain: { level: "critical" } });
+    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [] });
+    expect(tasks.strain(MAC)).toBeNull();
+  });
+
+  it("lets a question that waits for memory begin on a click, and only such a one", async () => {
+    const { tasks, streams, state } = boot();
+    await settle();
+    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "queued", { request: "r:1", short: "memory" }), said(2, "queued", { request: "r2" }), said(3, "running", { request: "r3", short: "memory" })] });
+    expect([1, 2, 3].map((number) => tasks.get(chat(number)).short)).toEqual(["memory", "", ""]);
+    expect([1, 2].map((number) => tasks.line(tasks.get(chat(number))))).toEqual(["Starts as soon as there is memory free", "Starts as soon as there is room"]);
+    tasks.begin(chat(3));
+    expect(state.request).not.toHaveBeenCalled();
+    tasks.begin(chat(1));
+    expect(state.request.mock.calls).toEqual([["POST", `/connect/d/${MAC}/agent/chats/${HEX(1)}/requests/r%3A1/start`, {}]]);
+  });
+
   it("groups what the computer says, and moves the list only for a chat that changes its group", async () => {
     const { tasks, streams, state } = boot();
     await settle();
@@ -256,6 +296,24 @@ describe("App.connectTasks", () => {
     expect(tasks.get(chat(1))).toBeNull();
     expect(tasks.gist(chat(1))).toBe("Forty-two");
     expect(tasks.get(chat(2)).state).toBe("done");
+  });
+
+  it("says how an answer begins in words, and never in the source of a picture or of data", async () => {
+    const { tasks } = boot();
+    const line = (gist) => tasks.line({ state: "done", gist });
+    for (const words of ["Forty-two", "42", "a < b and b > c", "Closed the <div> in the header.", "Array<string> it is", "Let me explain (briefly).", "From Rome: 90 €", "https://a.example/a/very/long/address/that/goes/on/and/on/and/on/for/long", "[Draft] Three ideas", "Class starts at 9 (Monday)", "Two reasons:"]) {
+      expect(line(words)).toBe(words);
+    }
+    expect(line('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img"><title>A cat</title><pa…')).toBe("Picture");
+    expect(line('Here is the logo: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20…')).toBe("Here is the logo");
+    expect(line('<svg width="9"><path d="M0 0"/></svg> The logo has three parts.')).toBe("The logo has three parts.");
+    expect(line("![](data:image/png;base64,iVBORw0KGgo")).toBe("Picture");
+    expect(line("<p>The offer is <b>good</b>.</p>")).toBe("The offer is good.");
+    for (const source of ['{"city": "Rome", "price": 90}', '[{"a": 1}]', "<!DOCTYPE html> <html lang=\"en\"> <head> <title>Rome</title>", "<div>", "const a = 1; export default a;", "def main(args): return 1", "from os import path", "{", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA"]) {
+      expect(line(source)).toBe("Code");
+    }
+    expect(line("")).toBe("");
+    expect(tasks.line({ state: "running", said: "", step: { kind: "progress", text: "x" } })).toBeTruthy();
   });
 
   it("knows a stopped answer from a finished one, and lets a deleted chat go", async () => {

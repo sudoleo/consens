@@ -162,7 +162,7 @@ class Area {
   constructor(viewer, web) {
     Object.assign(this, { viewer, web });
     this.way = new Way({
-      web, inside: (port) => viewer.inside(port), outside: (place) => viewer.lets(place),
+      web, inside: (port) => viewer.inside(port), outside: (place) => viewer.lets(place, web),
       closed: (place) => viewer.note("refused", `Not reached: ${cut(place, 200)} (there is no public address of this name)`), ...viewer.gate,
     });
   }
@@ -187,6 +187,9 @@ class Area {
     await this.way.close();
   }
 }
+
+/** Leave to load something from an address is none to open its pages, and what a website may is nothing a project may. */
+const wanted = (place, { web = false, page = false }) => `${web ? "web" : "project"} ${page ? "page" : "load"} ${place}`;
 
 class Window {
   constructor(viewer, area, { sessionId, targetInfo: { targetId, url } }) {
@@ -336,7 +339,7 @@ class Window {
   async may(url, how) {
     this.asking += 1;
     try {
-      return await this.viewer.may(new URL(url).host, how);
+      return await this.viewer.may(new URL(url).host, { ...how, web: this.area.web });
     } finally {
       this.asking -= 1;
       this.heard = Date.now();
@@ -511,8 +514,9 @@ export class Page {
    * `address(id)` resolves to where one listens at this very moment, or null.
    * `outside(place, how)` resolves to "" when that public address may be reached,
    * else to the reason why not. `how`: `page` for a page itself, not something it
-   * loads; `chosen` when the AI named it; `quiet` when nobody is to be asked;
-   * `person` when they went there themselves.
+   * loads; `web` when that is a website and no project of the chat; `chosen`
+   * when the AI named it; `quiet` when nobody is to be asked; `person` when they
+   * went there themselves.
    * `gate` is for tests of the addresses (guard.mjs).
    */
   constructor({ projects, address, outside, gate = {}, times = {} }) {
@@ -520,7 +524,7 @@ export class Page {
     /** Who did something in it last, the AI or the person. */
     this.last = { who: "ai", at: 0 };
     this.current = null;
-    /** Public addresses, asked once each, and what was refused. */
+    /** Public addresses, asked once each for what they were wanted for (`wanted`), and what was refused. */
     this.asked = new Map();
     /** Those the person's own pages wanted. That says nothing about the AI's. */
     this.theirs = new Map();
@@ -564,11 +568,18 @@ export class Page {
       if (!this.theirs.has(place)) this.theirs.set(place, this.outside(place, how));
       return this.theirs.get(place);
     }
-    const known = this.asked.get(place);
+    const what = wanted(place, how);
+    const known = this.asked.get(what);
     if (known && !how.chosen) return known;
     const said = this.outside(place, how);
-    if (!how.quiet) this.asked.set(place, said);
+    if (!how.quiet) this.asked.set(what, said);
     return said;
+  }
+
+  /** What the chat may do changed: it is asked anew. With `refused`, only what was not allowed. */
+  forget({ refused = false } = {}) {
+    if (!refused) return this.asked.clear();
+    for (const [what, said] of this.asked) Promise.resolve(said).then((reason) => { if (reason && this.asked.get(what) === said) this.asked.delete(what); }, () => {});
   }
 
   /**
@@ -576,10 +587,10 @@ export class Page {
    * browser has addresses of its own as well, and nobody asked for those. A line
    * that stays open can be here before the page's word of it.
    */
-  async lets(place) {
-    const known = () => [this.asked, this.theirs].filter((all) => all.has(place)).map((all) => all.get(place));
-    for (let tries = 0; tries < 10 && !known().length; tries += 1) await sleep(30);
-    return (await Promise.all(known())).includes("");
+  async lets(place, web) {
+    const said = () => [this.theirs.get(place), ...[true, false].map((page) => this.asked.get(wanted(place, { web, page })))].filter((one) => one !== undefined);
+    for (let tries = 0; tries < 10 && !said().length; tries += 1) await sleep(30);
+    return (await Promise.all(said())).some((reason) => !reason);
   }
 
   refuse(url, reason, web) {
@@ -707,7 +718,7 @@ export class Page {
     const { url, web } = this.resolve(address);
     if (web) {
       const { host } = new URL(url);
-      const reason = await this.may(host, { page: true, chosen: true, ...(person ? { person } : {}) });
+      const reason = await this.may(host, { page: true, web, chosen: true, ...(person ? { person } : {}) });
       if (reason) throw Object.assign(told(`${host} was not opened: ${reason}.`, "elsewhere"), { why: reason });
     }
     return { url, web };

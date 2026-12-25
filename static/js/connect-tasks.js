@@ -71,7 +71,9 @@
       since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), said: readSaid(raw), gist: text(raw.gist), code: text(raw.code, 40),
       resets_at: text(raw.resets_at, 40), resumable: raw.resumable === true,
       // The project it works in itself, not in a copy of it (connect-access.js).
-      worksIn: text(raw.works_in, 12) };
+      worksIn: text(raw.works_in, 12),
+      // What it waits for in line, where the user can say that it begins all the same.
+      short: raw.state === "queued" && raw.short === "memory" ? "memory" : "" };
   }
 
   const working = task => ["running", "queued", "asking"].includes(task?.state);
@@ -94,7 +96,9 @@
     if (record(data.projects)) App.connectProjects?.heard(device, data.projects, data.all === true);
     // By far the most of what is said: nothing begins, ends or moves with it.
     const some = name => Array.isArray(data[name]) && data[name].length > 0;
-    const only = data.all !== true && !["gone", "deleted", "tasks", "rows"].some(some);
+    const strained = data.all === true || data.strain !== undefined;
+    if (strained) line.strain = readStrain(data.strain);
+    const only = !strained && !["gone", "deleted", "tasks", "rows"].some(some);
     if (data.all === true) {
       line.tasks.clear();
       const now = Date.parse(data.now || "");
@@ -149,7 +153,20 @@
     bring();
     look();
     changed();
+    callStrain();
   }
+
+  // How the computer is doing (docs/connect.md, "Wenn der Rechner kämpft"): null
+  // while there is nothing to say. An older program never says a word of it.
+  function readStrain(raw) {
+    if (!record(raw) || !["tight", "critical"].includes(raw.level)) return null;
+    const bytes = value => (Number.isFinite(value) && value > 0 ? value : 0);
+    return { level: raw.level, since: text(raw.since, 40), freed: bytes(raw.freed),
+      ended: (Array.isArray(raw.ended) ? raw.ended : []).slice(-3).map(one => ({ kind: one?.kind === "project" ? "project" : "command", bytes: bytes(one?.bytes) })) };
+  }
+  // What draws it comes with the first word of it.
+  const wantsStrain = () => [...lines.values()].some(({ strain, tasks }) => strain || [...tasks.values()].some(({ short }) => short));
+  const callStrain = () => { if (App.later && !App.later.ready("connect-strain") && wantsStrain()) App.later.load("connect-strain", { quiet: true }); };
 
   // --- The lines ----------------------------------------------------------------
 
@@ -303,6 +320,7 @@
       // Only the computer knows that one of the helpers waits for the person.
       if (said?.state === "asking" && own.state === "running") own.state = "asking";
       own.worksIn = said?.worksIn || "";
+      own.short = own.state === "queued" ? said?.short || "" : "";
       view.set(own.id, said && EXECUTING.has(said.state) && !own.step ? { ...own, step: said.step, said: said.said } : own);
     }
     return view;
@@ -416,11 +434,32 @@
 
   // --- Words ---------------------------------------------------------------------
 
+  // A tag that is only named in a sentence ("closed the <div>") stays there:
+  // source has attributes, or one tag right behind the other.
+  const DRAWN = /<(svg|style|script|head|html)(?=\s+[\w:-]+\s*=|\s*>\s*<)[\s\S]*?(?:<\/\1\s*>|$)/gi;
+  const TAG = /<[a-z][\w:-]*\s+[\w:-]+\s*=[^<>]*(?:>|$)|!?\[[^\]]*\]\(data:[^)]*(?:\)|$)/gi;
+  const INLINE = /<\/?(?:a|b|br|em|i|kbd|mark|p|small|span|strong|sub|sup|u)\s*\/?>/gi;
+  const SOURCE = [/^<[a-z!?/]/i, /^[{[]\s*(?:["'{[\]}]|$)/, /^(?:import|export|const|let|var|function|def|class|return|public)\b.*(?:[;{}]|=>|\w\(|\s=\s)/,
+    /^from\s+[\w.]+\s+import\b/, /^(?:#!|\/\/|\/\*|#include\b|SELECT\s.+\sFROM\s)/, /^(?!https?:)\S{60,}$/];
+  // How an answer begins, as something to read. One that is a drawing, a page
+  // or data is named for what it is: its source says nothing in a list.
+  function inWords(gist) {
+    const from = String(gist || "").trim();
+    if (!from) return "";
+    let left = from.replace(DRAWN, " ").replace(TAG, " ");
+    if (left !== from) left = left.replace(/<\/[a-z][\w:-]*\s*>/gi, " ");
+    left = left.replace(INLINE, " ");
+    if (left !== from) left = left.replace(/\s+/g, " ").replace(/\s+([.,;:!?])/g, "$1").replace(/[\s:–—-]+…?$/, "").trim();
+    if (/[\p{L}\d]/u.test(left) && !SOURCE.some(shape => shape.test(left))) return left;
+    if (/[<{[]|data:/.test(from) || left !== from || SOURCE.some(shape => shape.test(from))) return App.t(/<svg\b|data:image\//i.test(from) ? "Picture" : "Code");
+    return from;
+  }
+
   function line(task) {
     const say = words => App.t(words).replace(/\s*(?:…|\.\.\.)$/, "");
-    if (task.state === "queued") return App.t("Starts as soon as there is room");
+    if (task.state === "queued") return App.t(task.short ? "Starts as soon as there is memory free" : "Starts as soon as there is room");
     if (task.state === "asking") return App.t("Waiting for you");
-    if (task.state === "done") return task.gist;
+    if (task.state === "done") return inWords(task.gist);
     if (["failed", "later"].includes(task.state)) {
       const words = App.planLater?.line(task);
       if (words) return words;
@@ -430,7 +469,9 @@
       // Which plan is used up and until when stand apart on the card.
       return task.code === "limit_reached" ? `${App.t(card.title)}. ${App.t(card.body)}` : App.t(card.title);
     }
-    return task.said || say(App.agentActivity?.stepWords?.(task.step) || "Thinking…");
+    if (task.said) return task.said;
+    const step = App.agentActivity?.stepWords?.(task.step);
+    return say((task.step?.kind === "progress" ? inWords(step) : step) || "Thinking…");
   }
 
   // Whole minutes gone by; none in the first, where the chat itself counts seconds.
@@ -511,6 +552,17 @@
       });
   }
 
+  // It begins although its computer is short of memory.
+  function begin(id) {
+    const task = all().get(id);
+    const own = App.connect.chat(id);
+    const kept = own && lines.get(own.device)?.tasks.get(id);
+    if (task?.state !== "queued" || !kept?.request) return;
+    App.connect.request("POST", `/connect/d/${encodeURIComponent(own.device)}/agent/chats/${own.chat}/requests/${encodeURIComponent(kept.request)}/start`, {})
+      // It has begun meanwhile, and that is what was wanted.
+      .catch(error => { if (error?.code !== "not_running") App.showPopup?.("Your computer couldn’t do that. Try again."); });
+  }
+
   // --- Going on ---------------------------------------------------------------------
 
   // An answer that was cut off after it had begun, and whose plan is not used up.
@@ -552,10 +604,12 @@
       const task = tasks.get(id);
       return Boolean(task) && ["running", "queued", "asking"].includes(task.state) && task.request !== request;
     }),
-    dress, hides, line, age, look, stop, resume, canResume, freeAt, connected,
+    dress, hides, line, age, look, stop, begin, resume, canResume, freeAt, connected,
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
-    gist: id => gists.get(id) ?? App.connect.gist(id),
+    gist: id => inWords(gists.get(id) ?? App.connect.gist(id)),
+    // What its computer says of its memory, or null, and the chat on screen, which connect-strain.js has a line for.
+    strain: device => (connected() && lines.get(device)?.controller ? lines.get(device).strain || null : null), front: chatInFront,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } });
   App.connect?.subscribe?.(refresh);
   if (App.connect?.status?.() === "ready") refresh();

@@ -258,7 +258,7 @@ function decision({ kind, access, multiple }, answer) {
     const numbers = answer.split(/[\s,]+/).filter(Boolean).map((number) => Number(number) - 1);
     return multiple ? { action: "choose", choices: numbers } : { action: "choose", choice: numbers.length === 1 ? numbers[0] : -1 };
   }
-  if (kind !== "ask" && YES.test(answer)) return { action: "continue" };
+  if (kind !== "ask" && YES.test(answer)) return { action: access?.whole ? "always" : "continue" };
   if (access?.kind === "command" && ALWAYS.test(answer)) return { action: "always" };
   return NO.test(answer) ? { action: "deny" } : { action: "steer", text: answer.trim() };
 }

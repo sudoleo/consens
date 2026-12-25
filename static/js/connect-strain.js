@@ -1,0 +1,276 @@
+// App.connectStrain: a computer of the user's that runs short of memory
+// (docs/connect.md, "Wenn der Rechner kämpft"). One quiet line says so, in the
+// chats that work there and on the page Tasks, with what consens has done
+// about it already. A click shows who holds the memory. connect-tasks.js hears
+// it from the computer and loads this file with the first word of it.
+//
+// The names of the user's other programs are read for that view alone. They
+// are asked for with the signature of an allowed device and kept nowhere.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const { connect, connectTasks: tasks } = App;
+  if (!connect || !tasks) return;
+  const t = (words, vars) => App.t(words, vars);
+  const GB = 1024 ** 3, MB = 1024 ** 2;
+
+  // computer -> what of it the user has put away: it comes back with something new.
+  const hidden = new Map();
+  let bar = null;
+  let host = null;
+  let ui = null;
+  // {device, turn, data, failed}: the view while it is open.
+  let view = null;
+
+  function el(tag, className, words = "") {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (words) node.textContent = words;
+    return node;
+  }
+  function given(node) {
+    node.translate = false;
+    node.dataset.i18nSkip = "";
+    return node;
+  }
+  function press(className, label, run) {
+    const button = el("button", className, label);
+    button.type = "button";
+    button.addEventListener("click", run);
+    return button;
+  }
+  const write = (node, words) => { if (node.textContent !== words) node.textContent = words; };
+
+  const size = bytes => (bytes >= GB * 0.96 ? `${App.format.number(bytes / GB, { digits: 1 })} GB` : `${App.format.number(Math.max(1, Math.round(bytes / MB)))} MB`);
+
+  // --- The words -----------------------------------------------------------------
+
+  // With only one computer nobody needs its name to know which one is meant.
+  function place(device) {
+    const own = connect.devices().find(item => item.id === device);
+    const mac = connect.devices().length < 2 && connect.systemOf(own?.platform || "") === "mac";
+    return { mac, computer: connect.deviceName(device) };
+  }
+
+  // `waits`: the message on screen has not begun for want of memory.
+  function sentences(device, strain, waits) {
+    const { mac, computer } = place(device);
+    const critical = strain?.level === "critical";
+    const how = critical ? (mac ? t("Your Mac is almost out of memory.") : t("{computer} is almost out of memory.", { computer }))
+      : mac ? t("Your Mac is low on memory.") : t("{computer} is low on memory.", { computer });
+    const last = strain?.ended?.at(-1);
+    const done = last ? (last.kind === "project" ? t("consens stopped a project that used {size}.", { size: size(last.bytes) }) : t("consens ended a command that used {size}. The answer goes on.", { size: size(last.bytes) }))
+      : strain?.freed ? t("consens freed {size}.", { size: size(strain.freed) }) : "";
+    return [how, waits ? t("This starts as soon as there is room.") : done].filter(Boolean).join(" ");
+  }
+
+  // What the user has put away is this very message, and a worse one is another.
+  const mark = (strain, waits) => JSON.stringify([strain?.since || "", strain?.level || "", strain?.ended?.length || 0, waits]);
+
+  function lineOf(className) {
+    const node = el("div", `computer-strain ${className}`);
+    const dot = el("span", "computer-strain-dot");
+    dot.setAttribute("aria-hidden", "true");
+    const words = given(el("span", "computer-strain-words"));
+    words.setAttribute("role", "status");
+    const start = press("computer-strain-act", "Start anyway", () => tasks.begin(node._chat));
+    const more = press("computer-strain-act is-quiet", "Details", () => open(node._device, more));
+    const hide = press("computer-strain-hide", "", () => { hidden.set(node._device, node._mark); draw(); });
+    hide.setAttribute("aria-label", "Hide");
+    hide.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
+    const acts = el("span", "computer-strain-acts");
+    acts.append(start, more);
+    node.append(dot, words, acts, hide);
+    node.hidden = true;
+    return Object.assign(node, { _parts: { words, start, hide } });
+  }
+
+  // Shows the line, or takes it away for "nothing to say".
+  function fill(node, device, chat, waits) {
+    const strain = device ? tasks.strain(device) : null;
+    const now = mark(strain, waits);
+    const shows = Boolean(device && (strain || waits)) && hidden.get(device) !== now;
+    if (!shows) { node.hidden = true; return; }
+    Object.assign(node, { _device: device, _chat: chat, _mark: now });
+    node.dataset.level = strain?.level || "tight";
+    write(node._parts.words, sentences(device, strain, waits));
+    node._parts.start.hidden = !waits;
+    // What waits is the user's own message: that is not put away.
+    node._parts.hide.hidden = waits;
+    node.hidden = false;
+  }
+
+  // Above the field, in a chat that works on that computer.
+  function drawBar() {
+    const id = document.body.classList.contains("is-hero") ? "" : tasks.front();
+    const own = id ? connect.chat(id) : null;
+    const task = own ? tasks.get(id) : null;
+    const waits = task?.state === "queued" && task.short === "memory";
+    if (!own || !(tasks.strain(own.device) || waits)) { if (bar) bar.hidden = true; return; }
+    if (!bar?.isConnected) {
+      const field = document.querySelector(".input-section > .chat-input-container");
+      if (!field) return;
+      bar = lineOf("agent-composer-notice");
+      (document.getElementById("agentHold") || field).before(bar);
+    }
+    fill(bar, own.device, id, waits);
+  }
+
+  // On the page Tasks: one line for each computer that struggles.
+  function drawPage() {
+    const page = document.getElementById("tasksPage");
+    if (!page || page.hidden) return;
+    const struggling = connect.devices().filter(({ id }) => tasks.strain(id)).map(({ id }) => id);
+    if (!host) {
+      if (!struggling.length) return;
+      host = el("div", "computer-strain-list");
+      page.querySelector(".tasks-head").after(host);
+    }
+    while (host.children.length > struggling.length) host.lastChild.remove();
+    while (host.children.length < struggling.length) host.append(lineOf(""));
+    struggling.forEach((device, i) => fill(host.children[i], device, "", false));
+  }
+
+  function draw() {
+    drawBar();
+    drawPage();
+  }
+
+  // --- The view ------------------------------------------------------------------
+
+  function build() {
+    const dialog = el("dialog", "modal strain-dialog");
+    dialog.id = "strainDialog";
+    dialog.setAttribute("aria-labelledby", "strainTitle");
+    const sheet = el("div", "modal-content strain-sheet");
+    const title = given(el("h2", "strain-title"));
+    title.id = "strainTitle";
+    title.tabIndex = -1;
+    const close = press("close-button strain-close", "", () => App.modalDialog.close(dialog));
+    close.setAttribute("aria-label", "Close");
+    close.innerHTML = '<svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+    const own = el("ul", "strain-list");
+    const others = el("ul", "strain-list is-theirs");
+    const state = el("p", "strain-state");
+    state.setAttribute("role", "status");
+    const more = el("section", "strain-section");
+    const heading = el("h3", "strain-heading", "Other programs");
+    heading.id = "strainOthers";
+    more.setAttribute("aria-labelledby", heading.id);
+    const note = el("p", "strain-note");
+    const allow = press("connect-btn is-quiet is-small strain-allow", "Show other programs", () => read({ allow: true }));
+    more.append(heading, others, note, allow);
+    const first = el("section", "strain-section");
+    const mine = el("h3", "strain-heading", "consens");
+    mine.id = "strainOwn";
+    mine.dataset.i18nSkip = "";
+    first.setAttribute("aria-labelledby", mine.id);
+    first.append(mine, own);
+    sheet.append(title, close, state, first, more);
+    dialog.append(sheet);
+    document.body.append(dialog);
+    ui = { dialog, title, state, first, own, more, others, note, allow };
+    App.modalDialog.bind(dialog, { onClose: () => { view = null; ui.own.replaceChildren(); ui.others.replaceChildren(); } });
+  }
+
+  const KINDS = { browser: "Browser of the AI", ready: "Ready for your next message", program: "The consens app" };
+  function nameOf({ kind, title }) {
+    if (kind === "chat") return title || t("Temporary chat");
+    return kind === "project" ? title || t("Project") : t(KINDS[kind]);
+  }
+  const ABOUT = { chat: "Chat", project: "Project" };
+
+  function row(item, stop) {
+    const node = el("li", "strain-row");
+    const name = given(el("span", "strain-name", stop === undefined ? item.name : nameOf(item)));
+    const copy = el("span", "strain-copy");
+    copy.append(name);
+    if (ABOUT[item.kind]) copy.append(el("span", "strain-about", ABOUT[item.kind]));
+    node.append(copy, given(el("span", "strain-size", size(item.bytes))));
+    // Whatever else can be done with one stands beside Stop.
+    const acts = el("span", "strain-acts");
+    if (stop) {
+      const button = press("strain-stop", "Stop", async () => {
+        button.disabled = true;
+        const here = view;
+        try {
+          await stop();
+          // Its end takes a moment, and until then it would still be in the list.
+          await new Promise(resolve => setTimeout(resolve, 900));
+        } catch (_) { App.toast?.({ message: t("That didn’t work. Try again.") }); }
+        if (view === here) read();
+      });
+      button.setAttribute("aria-label", t("Stop “{chat}”", { chat: name.textContent }));
+      button.dataset.i18nSkip = "";
+      button.textContent = t("Stop");
+      acts.append(button);
+    }
+    node.append(acts);
+    return node;
+  }
+
+  function stopOf(item) {
+    const { device } = view;
+    const chat = item.kind === "chat" ? connect.chatId(device, item.id) : item.kind === "project" ? connect.chatId(device, item.chat) : "";
+    if (item.kind === "chat" && item.request) return () => connect.ask(device, "POST", `/agent/chats/${item.id}/requests/${encodeURIComponent(item.request)}/stop`, {});
+    if (item.kind === "project" && chat) return () => App.connectProjects.stop(chat, item.id);
+    if (["browser", "ready"].includes(item.kind)) return () => connect.ask(device, "POST", "/load/free", { kind: item.kind });
+    return null;
+  }
+
+  function show() {
+    const { data, failed, allowed } = view;
+    const { mac, computer } = place(view.device);
+    write(ui.title, mac ? t("Memory on your Mac") : t("Memory on {computer}", { computer }));
+    ui.state.hidden = Boolean(data);
+    ui.state.textContent = data ? "" : failed ? "The computer didn’t answer. Try again in a moment." : "Taking a look…";
+    ui.first.hidden = ui.more.hidden = !data;
+    if (!data) return;
+    ui.own.replaceChildren(...data.items.map(item => row(item, stopOf(item))));
+    const others = data.others || [];
+    ui.others.replaceChildren(...others.map(item => row(item)));
+    ui.others.hidden = !others.length;
+    ui.note.textContent = others.length ? "Quitting one of these helps the most. consens never does that itself." : allowed ? "Nothing large is open." : "Only a device you allowed there can see their names.";
+    ui.allow.hidden = allowed;
+  }
+
+  async function read({ allow = false } = {}) {
+    const here = view, turn = ++here.turn, { device } = here;
+    const on = () => view === here && here.turn === turn;
+    const access = App.connectAccess;
+    try {
+      if (allow) await access.ready(device);
+      else if (access?.of(device) && access.of(device).key.state !== "allowed") await access.refresh(device);
+      if (!on()) return;
+      const allowed = access?.of(device)?.key.state === "allowed";
+      const ask = others => connect.ask(device, "POST", "/load", others ? { others: true } : {}, { sign: others });
+      // An allowance taken back meanwhile still leaves what is consens' own.
+      const data = await ask(allowed).catch(error => (allowed ? ask(false) : Promise.reject(error)));
+      if (!on()) return;
+      Object.assign(here, { data: { items: list(data.items), others: list(data.others) }, allowed: allowed && Array.isArray(data.others), failed: false });
+    } catch (_) {
+      if (!on()) return;
+      here.failed = true;
+    }
+    show();
+  }
+  const list = raw => (Array.isArray(raw) ? raw : []).filter(item => item && typeof item === "object" && Number.isFinite(item.bytes)).slice(0, 60)
+    .map(item => ({ ...item, name: String(item.name || "").slice(0, 80), title: String(item.title || "").slice(0, 200) }));
+
+  function open(device, opener) {
+    if (!ui) build();
+    view = { device, turn: 0, data: null, failed: false, allowed: false };
+    show();
+    App.modalDialog.open(ui.dialog, { opener, focus: () => ui.title });
+    read();
+  }
+
+  tasks.subscribe(change => { if (!change?.steps && !change?.tick) draw(); });
+  connect.subscribe?.(change => {
+    if (change?.account) { hidden.clear(); if (ui?.dialog.open) App.modalDialog.close(ui.dialog); }
+    draw();
+  });
+  window.addEventListener("consensio:run-registry-change", draw);
+  App.connectStrain = Object.freeze({ draw, open });
+  draw();
+})();

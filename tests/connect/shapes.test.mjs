@@ -121,6 +121,28 @@ test("a poll stays small and says when there is more", () => {
   assert.equal(run.read(after).done, true);
 });
 
+test("a thought shows its first sentence while it grows, live only", () => {
+  const frames = [];
+  let now = 1000;
+  const turn = newTurn({ agent_activity: [] });
+  const writer = new Writer({ turn, record: (_type, data) => frames.push(data), clock: () => now });
+  for (const text of ["The per", "son wants the hea", "der to be warmer", ", so", " I look at it. Then more"]) {
+    writer.handle({ k: "reasoning", id: "r1", text });
+    now += 250;
+  }
+  assert.deepEqual(frames.map(({ text, growing }) => growing ?? text), ["The person wants the", "The person wants the header to be", "The person wants the header to be warmer,",
+    "The person wants the header to be warmer, so I look at it."]);
+  assert.deepEqual([...new Set(frames.map(({ id }) => id))], ["completion:0/thinking"]);
+  assert.deepEqual(turn.agent_activity.map(({ text, growing }) => [text, growing]), [["The person wants the header to be warmer, so I look at it.", undefined]]);
+  // One without an end stays in one line's length.
+  frames.length = 0;
+  writer.handle({ k: "text", text: "Done." });
+  writer.handle({ k: "tool", id: "t", name: "command", state: "succeeded", command: "ls" });
+  writer.handle({ k: "reasoning", id: "r2", text: `${"long ".repeat(80)}` });
+  const { growing } = frames.findLast((frame) => frame.growing);
+  assert.ok(growing.length <= 221 && growing.endsWith("long…"));
+});
+
 test("thoughts are quoted whole or not at all", () => {
   assert.equal(reasoningLine("First thought here. Version 2.5 is out and it is fine. And then an open"), "Version 2.5 is out and it is fine.");
   assert.equal(reasoningLine(`${"long ".repeat(60)}. `), "");

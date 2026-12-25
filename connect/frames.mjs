@@ -12,7 +12,9 @@ const NOTE_CHARS = 8000;
 const REASONING_CHARS = 16_000;
 const REASONING_SHOWN = 4000;
 const REASONING_PAUSE = 700;
-const LINE_CHARS = 160;
+const GROWS_PAUSE = 200;
+const GROWS_WORDS = 3;
+const LINE_CHARS = 220;
 const MAX_ACTIVITY = 400;
 /** Messages between helpers in one entry. */
 const SHEET = 20;
@@ -129,6 +131,8 @@ export class Writer {
     this.thought = "";
     this.said = "";
     this.saidAt = 0;
+    this.grown = "";
+    this.grownAt = 0;
     this.tools = new Map();
   }
 
@@ -154,9 +158,9 @@ export class Writer {
     this.record("accepted", { chat_id: this.turn.chat_id, turn_id: this.turn.id });
   }
 
-  /** Waits for its turn; `started` comes when it begins. */
-  queued() {
-    this.status("queued", { status: "queued", clear_response: false });
+  /** Waits for its turn; `started` comes when it begins. `short` says what it waits for: "memory", or "" for the others. */
+  queued(short = "") {
+    this.status("queued", { status: "queued", short, clear_response: false });
   }
 
   started() {
@@ -240,10 +244,25 @@ export class Writer {
     this.thought = (this.thought + text).slice(0, REASONING_CHARS);
     if (this.clock() - this.saidAt < REASONING_PAUSE) return;
     const line = reasoningLine(this.thought);
+    if (!line && !this.said) this.grows();
     if (!line || line === this.said) return;
     this.said = line;
     this.saidAt = this.clock();
     this.activity(this.id, "thinking", "progress", { text: line, summary_source: "provider_summary" });
+  }
+
+  /** The first sentence of a thought as far as it goes, in whole words. Live only: `text` stays empty until there is a whole one. */
+  grows() {
+    if (this.clock() - this.grownAt < GROWS_PAUSE) return;
+    const words = clean(this.thought.trimEnd().split("\n").at(-1)).split(" ");
+    if (!/\s$/.test(this.thought)) words.pop();
+    if (words.length < GROWS_WORDS) return;
+    const whole = words.join(" ");
+    const text = whole.length > LINE_CHARS ? `${whole.slice(0, whole.lastIndexOf(" ", LINE_CHARS - 1))}…` : whole;
+    if (text === this.grown) return;
+    this.grown = text;
+    this.grownAt = this.clock();
+    this.record("activity", { type: "activity", version: 1, step_id: this.id, kind: "progress", id: `${this.id}/thinking`, text: "", growing: text, summary_source: "provider_summary" });
   }
 
   /** The model has begun to think. Its thoughts follow only if the provider passes them on. Live only, like `drafting`. */
@@ -259,6 +278,8 @@ export class Writer {
     this.thought = "";
     this.part = "";
     this.said = "";
+    this.saidAt = 0;
+    this.grown = "";
     if (line) this.activity(this.id, "thinking", "progress", { text: line, sections, summary_source: "provider_summary" });
   }
 

@@ -268,7 +268,7 @@ In a single chat you can always choose less, and change this later: consens-conn
     "Run it? (y = yes, a = always in this chat, n = no, or write what to do instead) ",
   ],
   "asks.network": ["\n{name} möchte{chat} diese Adresse erreichen: {host}\nErlauben? (j/n) ", "\n{name} wants to reach this address{chat}: {host}\nAllow? (y/n) "],
-  "asks.loads": ["\nDie Seite, die {name}{chat} geöffnet hat, möchte etwas von dieser Adresse laden: {host}\nIn diesem Chat erlauben? (j/n) ", "\nThe page {name} has open{chat} wants to load from this address: {host}\nAllow it in this chat? (y/n) "],
+  "asks.loads": ["\nEin Projekt, das {name}{chat} gestartet hat, möchte etwas aus dem Web laden, jetzt von: {host}\nDarf es in diesem Chat aus dem Web laden? (j/n) ", "\nA project {name} started{chat} wants to load from the web, now from: {host}\nMay it load from the web in this chat? (y/n) "],
   "asks.page": ["\n{name} möchte{chat} eine Seite dieser Adresse öffnen: {host}\nIn diesem Chat erlauben? (j/n) ", "\n{name} wants to open a page of this address{chat}: {host}\nAllow it in this chat? (y/n) "],
   "asks.question": ["\n{name} fragt{chat}:\n\n{request}\n", "\n{name} asks{chat}:\n\n{request}\n"],
   "asks.number": ["Nummer oder eigene Antwort: ", "Number or your own answer: "],

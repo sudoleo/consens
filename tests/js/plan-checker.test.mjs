@@ -23,7 +23,7 @@ async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['w
   answer = () => new Promise(() => {}), online = true, saved, seen = true, budget = 'ok', settings: more = {} } = {}) {
   const calls = [], state = { answer, checks, check };
   const settings = new Map(Object.entries({ plan_checker: choice, plan_checker_known: choice, findings_to_agent: refine, ...more }));
-  ctx = loadScripts(['static/js/connect.js', 'static/js/plan-checker.js', 'static/js/plan-review.js'], {
+  ctx = loadScripts(['static/js/connect.js', 'static/js/plan-checker.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js'], {
     body: `${['anthropic', 'openai', 'gemini', 'glm'].map(id => `<input type="checkbox" id="on-${id}" ${lineup.includes(id) ? 'checked' : ''}><select id="of-${id}"><option value="m-${id}"></option></select>`).join('')}
       <p id="answerStatus"></p><div class="agent-answer"><div id="body"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>`,
     before(w) {
@@ -37,7 +37,7 @@ async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['w
         aiConsent: { ensure: async () => true, refused: () => false, needed: () => consent },
         userSettings: { get: name => settings.get(name), set: (name, value) => { settings.set(name, value); }, onChange() {} },
         tokenBudget: { view: () => ({ state: budget }), resetInfo: () => ({ clock: '01:00', ms: 60e3 }), fromResponse() {} },
-        agentReview: { render: vi.fn() }, answerCopy: { button() {} },
+        answerCopy: { button() {} },
         agentChat: { render() {}, pick: () => `plan:chatgpt:gpt-big#${DEVICE}`, refreshBudget() {}, checkMoved: vi.fn() },
       };
       w.fetch = async (url, options = {}) => {
@@ -53,6 +53,7 @@ async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['w
     },
   });
   const { window: w, document: d } = ctx;
+  w.App.agentReview.render = vi.fn();
   w.App.connect.setAccess('u1', { claude: true, chatgpt: true });
   await vi.waitFor(() => expect(w.App.connect.status()).toBe('ready'));
   const body = d.getElementById('body');

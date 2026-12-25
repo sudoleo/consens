@@ -136,6 +136,22 @@ test("the model itself puts nothing into the background, and taking the wish awa
   assert.deepEqual(said.map(({ response }) => response.response), [{ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { command: "npm start" } } }, {}]);
 });
 
+test("before a command begins the program can hold it for a moment, and Claude Code hears nothing until then", posix, async (t) => {
+  const { session, emit } = claude(t);
+  const said = [];
+  let go;
+  await session.ask("hi", emit);
+  session.turn = { waits: () => new Promise((resolve) => { go = resolve; }) };
+  session.lines.send = (message) => said.push(message);
+  const asked = session.permit({ request_id: "x", request: { subtype: "hook_callback", callback_id: "PreToolUse", input: { tool_input: { command: "npm test" } } } });
+  await new Promise(setImmediate);
+  assert.deepEqual(said, []);
+  go();
+  await asked;
+  session.turn = null;
+  assert.equal(said.length, 1);
+});
+
 test("only a chat that runs commands has them at all", posix, async (t) => {
   for (const [more, off] of [[{}, undefined], [{ commands: "" }, "1"], [{ review: true }, "1"]]) {
     const { session, emit, seen } = claude(t, {}, more);
