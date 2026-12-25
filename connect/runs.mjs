@@ -11,6 +11,7 @@ import { noSpace, privateDir, sweep } from "./paths.mjs";
 import { mayStayWarm } from "./resources.mjs";
 import { FAILURES, TOOLS, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { OWN, above, keyed, publicProject } from "./access.mjs";
+import { departs } from "./agreed.mjs";
 import { Beside } from "./beside.mjs";
 import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
 import { picturesNote } from "./pictures.mjs";
@@ -18,7 +19,6 @@ import { followUp } from "./corrections.mjs";
 import { groundNow } from "./gate.mjs";
 import { Helpers, MOST_HELPERS } from "./helpers.mjs";
 import { Holds } from "./holds.mjs";
-import { departs } from "./agreed.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
 import { TOLD_RUNS, plannedNote } from "./planned.mjs";
@@ -1032,13 +1032,15 @@ export class Runs {
   }
 
   /**
-   * What was ordered before holds only as it was agreed to (agreed.mjs): how it
-   * ends otherwise, or null. Asked right before the question goes out as well.
-   * The folder is looked after by `intact`.
+   * What was ordered before holds only as it was agreed to (agreed.mjs), and only
+   * as long as nobody takes it back: how it ends otherwise, or null. Asked right
+   * before the question goes out as well. The folder is looked after by `intact`.
    */
   strayed(run) {
     const { agreed, provider, parent } = run;
     if (!agreed || run.stopping || run.over) return null;
+    const asked = parent?.one.own ? parent.run : run;
+    if (asked.later && !run.begun && this.store.get(asked.chat)?.archived_at) return { k: "failed", code: "cancelled" };
     // A helper may be on a plan that the order itself does not use.
     if (parent && !(provider in agreed.who)) return null;
     if (!departs(this.gate.providers, agreed, { plans: [provider] })) return null;

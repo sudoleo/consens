@@ -68,16 +68,16 @@ export class Checks {
 
   /** A new message: it never waits for the mending of the answer before it. */
   begun(run) {
-    const { chat, check, signedIn } = run;
+    const { chat, check, signedIn, agreed } = run;
     this.reviews.mender.forget(chat);
     for (const other of this.runs.of(chat)) if (other.mending) this.runs.stop(chat, other.request, "newer_message");
-    if (check?.source === "other") run.reader = this.runs.gate.chosen(check.provider, signedIn);
+    if (check?.source === "other") run.reader = agreed ? Promise.resolve(agreed.who[check.provider] || UNKNOWN) : this.runs.gate.chosen(check.provider, signedIn);
   }
 
   /**
    * The account a check that begins by itself was asked of, once for all it
    * sends: of the same plan the one that wrote the answer, of the other one
-   * the one signed in there when the person sent the message.
+   * the one signed in there when the person sent the message or ordered it for later (agreed.mjs).
    */
   whose({ check, who, reader }) {
     return check.source === "same" ? who : reader;
