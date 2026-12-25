@@ -2084,8 +2084,8 @@ p.agent-activity-update { color: var(--ink); }
 .agent-memory-note { margin: 10px 0 4px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.5; }
 .agent-memory-note[hidden], .agent-memory-note [hidden] { display: none; }
 /* The icon hangs in the indent: what wraps on a phone stays in line with the text. */
-.agent-memory-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding-left: 25px; }
-.agent-memory-head svg { margin-left: -25px; width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.agent-memory-head { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding-left: 25px; }
+.agent-memory-head > svg { position: absolute; left: 0; top: calc((1lh - 15px) / 2); width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .agent-memory-title { color: var(--ink-2); font-weight: 500; }
 .agent-memory-status { color: var(--ink-3); }
 .agent-memory-list { margin: 2px 0 0; padding: 0 0 0 25px; list-style: none; }

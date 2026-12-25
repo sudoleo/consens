@@ -872,13 +872,11 @@
           heading.append(question);
           question.querySelector('.faq-toggle-icon')?.setAttribute('aria-hidden', 'true');
           question.addEventListener('click', () => {
-            const icon = question.querySelector('.faq-toggle-icon');
-            if (!answer || !icon) return;
+            if (!answer) return;
             const shouldOpen = question.getAttribute('aria-expanded') !== 'true';
             const show = visible => { answer.style.display = visible ? 'block' : 'none'; };
             if (window.App.disclosure?.panel) window.App.disclosure.panel(answer, shouldOpen, show);
             else show(shouldOpen);
-            icon.textContent = shouldOpen ? '−' : '+';
             question.setAttribute('aria-expanded', String(shouldOpen));
           });
         });

@@ -392,9 +392,6 @@ def test_watches_hint_and_on_switches_keep_contrast_in_both_themes():
 
         track = shade("--switch-on")
         knob = surface["--switch-on-knob"].replace("var(--orbit-arrow)", palette["--orbit-arrow"])
-        # A hint is nothing that waits: it has the ink of the words, no colour.
-        # Said in both themes: the class stands on the body, and a value from :root keeps the light ink.
-        assert LIGHT["--watch-hint"] == block(read("variables.css"), ".dark-mode")["--watch-hint"] == "var(--ink)"
         assert min(contrast(track, knob), contrast(track, surface["--well"])) >= 3
 
 

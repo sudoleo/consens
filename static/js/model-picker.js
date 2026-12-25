@@ -1556,8 +1556,6 @@
     row.dataset.pickerLevel = level;
     row.dataset.focusKey = `level:${level}`;
     row.tabIndex = -1;
-    row.setAttribute("role", "menuitem");
-    row.setAttribute("aria-haspopup", "listbox");
     row.disabled = disabled;
     if (title) row.title = title;
     const label = document.createElement("span");
@@ -1617,8 +1615,39 @@
     else if (state.grouped) focusPickerMenu(state);
   }
 
+  // Beside the plans, consens sums up in their rows (drawPlanSide): what it
+  // uses, which model answers, who checks, what is left.
+  function drawConsensSide(select, state) {
+    const { t, words } = window.App;
+    const planned = planOf(select);
+    const enter = view => () => enterOwnLevel(select, state, view);
+    const head = el('div', 'model-picker-plan-head');
+    head.append(el('p', 'model-picker-plan-title', 'Using consens allowance'));
+    if (select.dataset.running === 'true') head.append(el('p', 'model-picker-plan-note', 'The running response keeps its settings. Changes apply to your next message.'));
+    const rows = el('div', 'model-picker-plan-rows');
+    const groups = state.grouped ? consensGroups(select) : [];
+    const model = valueRow('Model', planned ? t('Choose a model') : window.App.getModelOptionLabel(select.options[select.selectedIndex]), 'models', enter(groups.length ? 'groups' : 'models'));
+    model.disabled = select.disabled;
+    rows.append(model);
+    const effort = state.secondarySelect;
+    if (!planned && effort?.dataset.available === 'true') {
+      const level = valueRow(state.secondaryLabel, t(effort.selectedOptions[0]?.textContent || 'Auto'), 'secondary', enter('secondary'));
+      level.disabled = effort.disabled;
+      rows.append(level);
+    }
+    const setting = words.reviewerSetting();
+    const checked = valueRow('Reviewers', t(setting === 'off' ? 'Off' : words.reviewingShort(window.App.getSelectedModelCount?.() || 0, setting)), 'companion', () => enterCompanion(state));
+    checked.disabled = state.companion.disabled;
+    rows.append(checked);
+    const left = window.App.sidebarQuota?.left();
+    if (left) rows.append(valueRow(left.words, '', 'limits', openLimits, left.full));
+    state.menu.append(head, rows);
+  }
+
   function renderLinkedOverview(select, state) {
-    state.menu.setAttribute("role", "menu");
+    if (hasRail(select)) { drawConsensSide(select, state); return; }
+    // A menu may hold nothing but its rows; here headings and notes stand between them.
+    state.menu.setAttribute("role", "dialog");
     const groups = state.grouped ? consensGroups(select) : [];
     const planned = planOf(select);
     const selected = planned ? null : select.options[select.selectedIndex];
@@ -1671,7 +1700,7 @@
       disabled: state.companion.disabled,
       onEnter: () => enterCompanion(state)
     });
-    if (!hasRail(select)) renderConnectRow(select, state);
+    renderConnectRow(select, state);
   }
 
   function renderConnectRow(select, state) {
@@ -1680,7 +1709,6 @@
     const row = el('button', 'model-picker-option model-picker-row-open model-picker-connect-row');
     Object.assign(row, { type: 'button', tabIndex: -1 });
     row.dataset.focusKey = 'connect';
-    row.setAttribute('role', 'menuitem');
     row.setAttribute('aria-haspopup', 'dialog');
     const chevron = el('span', 'model-picker-option-chevron');
     chevron.setAttribute('aria-hidden', 'true');

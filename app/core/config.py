@@ -589,7 +589,7 @@ CONSENSUS_PRESET_DEFINITIONS = [
     {
         "id": "thorough",
         "label": "High Quality",
-        "hint": "The strongest models review, slower and pricier",
+        "hint": "The strongest models, for more of your allowance",
         "pro_only": True,
     },
 ]

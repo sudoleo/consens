@@ -1065,7 +1065,14 @@
     const remove = item("unlink", "Disconnect", () => disconnect(device));
     remove.classList.add("is-destructive");
     menu.append(item("pencil", "Rename", () => { settings.renaming = device.id; renderSettings(); }), remove);
-    if (device.version) menu.append(data("p", "connect-menu-version", t("Version {version}", { version: device.version })));
+    if (device.version) {
+      // A menu holds only its items: the version is what a screen reader hears with its name.
+      const version = data("p", "connect-menu-version", t("Version {version}", { version: device.version }));
+      version.id = "connectMenuVersion";
+      version.setAttribute("aria-hidden", "true");
+      menu.setAttribute("aria-describedby", version.id);
+      menu.append(version);
+    }
     menuOpen = { menu, device: device.id };
     App.popover?.register(menu, { close: closeMenu });
     App.popover?.opened(menu, { trigger });

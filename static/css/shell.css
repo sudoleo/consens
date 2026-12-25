@@ -4082,22 +4082,6 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     }
   }
 
-  /* Watches lives in the menu on a phone. Until it has been opened once, the
-     same point marks the menu and the Watches button inside it. A chat that
-     waits or is done goes first (tasks.css): there is room for one point. */
-  body.has-watch-hint .app-mobile-header .sidebar-toggle:not([data-news])::after {
-    content: "";
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--watch-hint);
-    box-shadow: 0 0 0 2px var(--ground);
-    pointer-events: none;
-  }
-
   /* On a phone the switch lives in the menu (mobile-header.js moves it
      there). Until that module has run it is never drawn in the bar, where
      it does not fit and would show a cut "Chat | Watche…" for the first
@@ -4234,10 +4218,6 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   #mobileSidebarViews .view-switch-btn:focus-visible {
     outline: var(--focus-ring); outline-offset: -3px;
   }
-  /* The discovery hint stays still here: it is the end of the way the dot
-     on the menu island points to, and it leaves once Watches is opened. */
-  #mobileSidebarViews .view-switch-btn.has-watch-pulse::after { animation: none; }
-
   :root body .container {
     padding-top: calc(var(--app-mobile-header-height) + 12px);
   }
@@ -4399,7 +4379,6 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   #mobileSidebarViews .view-switch-thumb,
   #mobileSidebarViews #viewSwitchConsensus { display: none; }
   #mobileSidebarViews #viewSwitchWatches::before { content: none; }
-  #mobileSidebarViews #viewSwitchWatches.has-watch-pulse::after { top: 50%; right: 14px; margin-top: -3px; }
 
   /* Models (only outside Agent): one line, the count as a quiet value. All
      rows share one left edge with New chat. */
@@ -4516,7 +4495,6 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
   .sidebar #viewSwitchWatches > svg { display: block; width: 20px; height: 20px; color: var(--sidebar-label, inherit); }
   .sidebar #viewSwitchWatches.is-active { background: var(--sidebar-active, var(--selected)); }
-  .sidebar #viewSwitchWatches.has-watch-pulse::after { top: 50%; right: 14px; margin-top: -3px; }
   @media (hover: hover) and (pointer: fine) {
     .sidebar #viewSwitchWatches:hover:not(.is-active) { background: var(--hover); }
   }
@@ -5052,7 +5030,6 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   .sidebar-settings .settings-icon svg,
   #mobileSidebarViews #viewSwitchWatches > svg { width: 22px; height: 22px; flex-basis: 22px; }
   #mobileSidebarViews #viewSwitchWatches > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  #mobileSidebarViews #viewSwitchWatches.has-watch-pulse::after { top: 10px; right: 7px; }
   #appSidebar .sidebar-footer-row #newRunButton {
     flex: 0 1 auto; justify-content: center; gap: 8px; width: auto; max-width: 100%;
     margin-left: auto; padding: 0 16px; min-height: 46px; border-radius: var(--radius-pill);

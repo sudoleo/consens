@@ -109,7 +109,7 @@ function dialogs({ phone = false } = {}) {
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
-describe("My shared links on a phone", () => {
+describe("Shared links on a phone", () => {
   it("takes the Share sheet's place with the tap, from where the sheet stands", async () => {
     const { window, document } = dialogs({ phone: true });
     const modal = document.getElementById("shareModal");
@@ -128,7 +128,7 @@ describe("My shared links on a phone", () => {
     document.getElementById("shareListLink").click();
     expect(modal.open).toBe(true);
     expect(modal.dataset.presentation).toBe("page");
-    expect(document.getElementById("shareModalTitle").textContent).toBe("My shared links");
+    expect(document.getElementById("shareModalTitle").textContent).toBe("Shared links");
     expect(starts).toEqual([["page", "0 420px", "none"]]);
     expect(surface.style.cssText).toBe("");
     await settle();

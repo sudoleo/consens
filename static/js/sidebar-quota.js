@@ -434,6 +434,11 @@
 
   window.App = window.App || {};
   window.App.sidebarQuota = { sync: sync, setOpen: setOpen,
+    // What is left of today, in the words of a plan's row (connect.js leftOf).
+    left: function () {
+      var view = window.App.tokenBudget && window.App.tokenBudget.view();
+      return view && !view.stale ? { words: window.App.t("{share} left", { share: percentOf(view) }), full: window.App.t("Full again at {time}", { time: view.reset.clock }) } : null;
+    },
     // The page in Settings: fresh numbers while it is on screen.
     showPage: function () {
       sync();

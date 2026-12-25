@@ -5296,6 +5296,8 @@ describe('one Agent chip for the chat model and its comparison models', () => {
     expect(menu.querySelector('[data-picker-level="models"]').textContent).toContain('DeepSeek V4.1 Flash');
     expect(menu.querySelector('[data-picker-level="companion"]').textContent).toContain('2 models · Daily');
     expect(menu.getAttribute('aria-label')).toBe('Agent and reviewers');
+    // Headings stand between the rows: a dialog with buttons, no menu.
+    expect([menu.getAttribute('role'), menu.querySelectorAll('[role="menuitem"]').length, trigger.getAttribute('aria-haspopup')]).toEqual(['dialog', 0, 'dialog']);
 
     // Right enters a section's level, Left returns to the overview.
     const compare = menu.querySelector('[data-picker-level="companion"]');

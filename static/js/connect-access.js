@@ -618,7 +618,7 @@
     if (!button) {
       button = given(el("button", "composer-access"));
       Object.assign(button, { type: "button", id: "composerAccess" });
-      button.setAttribute("aria-haspopup", "menu");
+      button.setAttribute("aria-haspopup", "dialog");
       button.setAttribute("aria-expanded", "false");
       const arrow = el("span", "chevron");
       arrow.setAttribute("aria-hidden", "true");

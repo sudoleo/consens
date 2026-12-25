@@ -13,6 +13,7 @@ import json
 import re
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -479,3 +480,9 @@ def test_a_request_for_a_domain_opens_no_gate(store):
     [result] = [json.loads(m["content"]) for m in loop.messages if m.get("role") == "tool"]
     assert "unknown tool" in result["error"]
     assert saved(store, loop)["status"] == "completed"
+
+
+def test_the_about_page_promises_no_wait_while_no_call_waits():
+    about = (Path(__file__).resolve().parents[1] / "templates" / "about.html").read_text(encoding="utf-8")
+    assert "waits for their go" not in about
+    assert "the agent asks you" in about

@@ -862,14 +862,6 @@
     padding-inline: 16px;
   }
 
-  .faq-item h3 {
-    font-size: var(--font-size-sm);
-  }
-
-  .faq-item p {
-    padding-left: 12px;
-  }
-
   .consensus-box {
     flex-direction: column;
     gap: 10px;

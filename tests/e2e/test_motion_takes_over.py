@@ -298,7 +298,7 @@ def test_the_shared_links_rise_from_the_share_sheet(app):
     }""")
     assert frames["sheet"] > 200
     assert not frames["grip"]
-    assert frames["tap"] == [pytest.approx(frames["sheet"], abs=1), True, "page", 1, "My shared links"]
+    assert frames["tap"] == [pytest.approx(frames["sheet"], abs=1), True, "page", 1, "Shared links"]
     assert 0 < frames["rising"] < frames["sheet"]
     assert frames["rising"] - 1 <= frames["turned"] < frames["rising"] + 260
     expect(app.locator("#shareModal")).to_be_hidden()

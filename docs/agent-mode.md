@@ -1480,17 +1480,17 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   Marke, weil sich der Satz noch ändern kann. Sie bleiben darin, bis der
   Durchgang des Agenten durch ist, auch die, deren Anmerkung er nicht nimmt.
   Bei sichtbaren Korrekturen bleibt die Lesefassung stehen, bis der
-  Leser die schimmernde Stelle oder „Jetzt aktualisieren“ für alle Stellen
+  Leser die schimmernde Stelle oder „Jetzt übernehmen“ für alle Stellen
   antippt. Die Markierung folgt den betroffenen Wörtern im Entwurf. Ein
   Tipp übernimmt alle zusammengehörigen Änderungen eines Befunds.
   Ändert sich nur die Adresse einer eindeutig erkannten Quelle, schimmert
   der Quellenchip in seinem üblichen Grau. Der erste Tipp aktualisiert die
   Adresse, der nächste öffnet die Quelle.
-  Bei unsicherer Zuordnung bleibt „Jetzt aktualisieren“ verfügbar.
+  Bei unsicherer Zuordnung bleibt „Jetzt übernehmen“ verfügbar.
   Bei Textkorrekturen erscheint je nach Markierungseinstellung „Falsch“
   blassrot und „Zweifelhaft“ oder „Unvollständig“ gelb. Im dunklen Design
   trägt auch die Schrift die jeweilige Farbe. Auf schmalen Bildschirmen steht
-  die Anzahl im Button „Aktualisieren (2)“. Das Listensymbol rechts öffnet
+  die Anzahl im Button „2 Korrekturen übernehmen“. Das Listensymbol rechts öffnet
   die Aktivität. „Rückgängig“ gilt für den letzten Schritt dieser Ansicht.
   Unter Einstellungen → Agent → Korrekturen automatisch übernehmen
   (`auto_apply_corrections`, Standard aus) kann das Konto die Anzeige auf

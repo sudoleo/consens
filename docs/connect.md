@@ -3032,8 +3032,9 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
 - Modellauswahl, sobald ein Abo verbunden ist: ein Fenster, zwei Spalten. Links
   Claude, ChatGPT und consens als Zeichen, rechts sofort die Modelle, dazu Denkstufe
   und das knappste Limit („39 % übrig“, öffnet die Übersicht „Limits“). Der Kopf nennt Abo und Rechner („Läuft auf MacBook Pro“). Ein
-  Klick öffnet, der zweite wählt. Hinter dem consens-Zeichen steht die bisherige
-  Auswahl samt Prüfern. Vor dem ersten Abo bleibt die Auswahl einspaltig und endet
+  Klick öffnet, der zweite wählt. Hinter dem consens-Zeichen stehen
+  dieselben Zeilen: was es nutzt (das Kontingent bei consens), Modell, Denkstufe, Prüfer
+  und was heute übrig ist. Vor dem ersten Abo bleibt die Auswahl einspaltig und endet
   mit einer Zeile, die zur Einrichtung führt (siehe [„Der Einstieg“](#der-einstieg)).
   Ist der Rechner aus, bleiben die Modelle sichtbar, grau, mit dem Grund. Ist nur eines
   von zwei Abos verbunden, steht beim anderen „Claude verbinden“ bzw. „ChatGPT

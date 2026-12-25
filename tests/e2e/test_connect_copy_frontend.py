@@ -165,7 +165,7 @@ def test_a_new_chat_can_begin_with_a_copy(browser, phase4_server, view):  # noqa
         page.locator("#composerAccess").click()
         menu = page.locator("#connectPlaceMenu")
         settled(menu)
-        switch = menu.get_by_role("menuitemcheckbox", name="In eigener Kopie")
+        switch = menu.get_by_role("switch", name="In eigener Kopie")
         expect(switch).to_have_attribute("aria-checked", "false")
         menu.get_by_text("In eigener Kopie").click()
         expect(switch).to_have_attribute("aria-checked", "true")

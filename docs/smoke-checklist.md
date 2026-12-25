@@ -1217,7 +1217,7 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Ziele auf dem Telefon ≥ 44 px.
 - [ ] Leeres Gedächtnis: ein Satz und eine Karte mit drei Zeilen gleicher
       Kante, „Let Agent update memory“, „Import from another assistant“ (›)
-      und „Write one yourself“ (+, öffnet das Feld in „Who you are“; Escape
+      und „Write a memory yourself“ (+, öffnet das Feld in „Who you are“; Escape
       ohne Text führt zurück). Die Schalterzeilen oben und unten gleich weit
       vom Text, die Haarlinien beginnen an der Textkante.
 - [ ] Bearbeiten an Ort und Stelle: Text anklicken, Enter speichert, Escape

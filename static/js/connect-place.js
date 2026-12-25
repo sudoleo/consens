@@ -39,8 +39,7 @@
     node.tabIndex = -1;
     node.disabled = disabled;
     node.dataset.key = key;
-    node.setAttribute("role", chosen === null ? "menuitem" : "menuitemradio");
-    if (chosen !== null) node.setAttribute("aria-checked", String(chosen));
+    if (chosen) node.setAttribute("aria-current", "true");
     const words = el("span", "place-words"), label = el("span", "place-name", name);
     words.append(raw ? given(label) : label);
     if (note) words.append(given(el("small", "place-note", t(note))));
@@ -87,7 +86,7 @@
     if (copy !== null) {
       const line = row("copy", "In a copy of its own", { path: "M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16",
         note: "The folder stays as it is until you take the changes over.", run: () => access.setCopy(!copy) }).node;
-      line.setAttribute("role", "menuitemcheckbox");
+      line.setAttribute("role", "switch");
       line.setAttribute("aria-checked", String(copy));
       line.append(el("span", "place-switch"));
       list.push(divider(), line);
@@ -138,7 +137,8 @@
     drawn = "";
     menu = el("div", "bookmark-menu place-menu");
     menu.id = "connectPlaceMenu";
-    menu.setAttribute("role", "menu");
+    // Not a menu: hints, a line to copy and its button stand between the places.
+    menu.setAttribute("role", "dialog");
     menu.setAttribute("aria-label", "Chat works in");
     menu.tabIndex = -1;
     App.popover.register(menu, { close });
@@ -149,7 +149,7 @@
     draw();
     if (!menu) return;
     menu.focus({ preventScroll: true });
-    (menu.querySelector('[aria-checked="true"]') || menu).scrollIntoView({ block: "nearest" });
+    (menu.querySelector('[aria-current]') || menu).scrollIntoView({ block: "nearest" });
   }
 
   function close({ focus = false } = {}) {

@@ -795,7 +795,7 @@ sichtbaren Bereich. „Demo ansehen“ springt zum Film.
 
 In `#harness` zeigt der stumme Hauptfilm eine Reiseplanung: Frage und
 Antwort, eine rot markierte Etappe mit Anmerkung und Quelle, die Korrektur
-per „Jetzt aktualisieren“, ein erstelltes Titelbild und eine Watch, die sich
+per „Jetzt übernehmen“, ein erstelltes Titelbild und eine Watch, die sich
 Wochen später meldet. Die Bilder sind Zustände der echten App mit
 nachgestellten Antworten. Die fünf Kapitel beginnen bei `#harness`, `#notes`,
 `#refinement`, `#picture` und `#follow-up`. In `templates/landing.html` steht
@@ -1197,7 +1197,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   teuer“). `html`: `is-held` (Scroll-Sperre), `is-dimmed` (`dialog.modal`
   offen), `is-dark`, `is-start-at-rest`. `body`: `is-sidebar-open`,
   `is-sidebar-collapsed`, `is-sidebar-over` (Schublade offen),
-  `is-sidebar-dragged`, `is-watch-page-empty`, `has-watch-hint`, `has-dialog`,
+  `is-sidebar-dragged`, `is-watch-page-empty`, `has-dialog`,
   `has-claim-sheet`, `is-writing` (Fokus in einem Feld mit eigenem „Fertig“).
   `html[data-by-pointer]` hält den Tastaturrahmen beim Start und nach Klick oder
   Tipp aus dem Bild, auch bei automatischem Fokus in Dialogen und Menüs.
@@ -2116,8 +2116,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Prüfer des Agenten (zugleich die Modelle von `compare_models`; in Compare die
   Antwortmodelle) plus die Consensus-Engine, die im Browser niemand mehr wählt.
   Die Hinweise sagen seit 2026-11-01, wie die Prüfer prüfen („Fast reviewers from
-  different labs“, „Only open models review“, „The strongest models review,
-  slower and pricier“), ohne Zahl, weil die Aufstellung aus Firestore kommt;
+  different labs“, „Only open models review“, „The strongest models,
+  for more of your allowance“), ohne Zahl, weil die Aufstellung aus Firestore kommt;
   Custom zeigt aktiv die gewählten Familien statt der Engine. High Quality (interne ID
   `thorough`) ist Pro-only und zeigt
   ein Pro-Badge neben dem Namen. Rechts in der Namenszeile jeder Preset-Zeile
@@ -2480,11 +2480,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Seitenfarbe, oder darunter bleiben; `SAFARI_BAR_COLOURS` in
   `tests/e2e/test_mobile_navigation.py` bildet die Regel nach und meldet
   „kept from before“. Popover an den Inseln (`.consensus-actions-menu`)
-  liegen darüber. Der einmalige Watches-Hinweis
-  (`#viewSwitchWatches.has-watch-pulse`) erscheint am Handy als ruhiger Punkt
-  (7 px) am Menü-Knopf und am Watches-Reiter der Sidebar, bis Watches geöffnet
-  wurde. Beide verwenden wie der Desktop-Reiter `--watch-hint`, die Tinte: Ein Hinweis
-  wartet auf nichts, also hat er keine eigene Farbe (Orange heißt „wartet auf dich“). Die
+  liegen darüber. Ein Punkt am Menü-Knopf heißt immer, dass etwas wartet oder
+  fertig ist (`data-news`, `tasks.css`); für Neues oder Unentdecktes gibt es keinen. Die
   eingeschalteten Schalter (`--switch-on`, `--switch-on-knob` in `variables.css`)
   verwenden die gemeinsame Palette (`--orbit-*` in `foundation.css`). Bei reduzierter
   Bewegung wechseln Schalter direkt in die neue Position. Die Statusfarben
@@ -3181,11 +3178,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`App.connectMemory`) liest Worte und Stand aus `/api/my/memory/changes`, die Antwort nennt nur
   Kennungen. Diese Datei und der Hinweis (`memory-hint.js`, `App.memoryHint`) sind die
   `later`-Gruppe `memory-notes`, die `agent-memory.js` leise lädt.
-  Seit 2026-10-07 zeigt `App.agentMemory.nudge` Konten ohne „Let Agent update
-  memory“ ab der zweiten fertigen Agent-Antwort in diesem Browser unter
-  höchstens drei Antworten eine Zeile mit „Turn on“/„Not now“
-  (`localStorage` `consensio.memoryHint.v1`: answers/shown/off). Seit
-  2026-10-08 entscheidet nur `agent_settings.memory.hint === true` des fertigen
+  `App.agentMemory.nudge` zeigt Konten ohne „Let Agent update memory“ ab der
+  zweiten fertigen Agent-Antwort in diesem Browser unter höchstens drei
+  Antworten eine Zeile mit „Turn on“/„Not now“ (`localStorage`
+  `consensio.memoryHint.v1`: answers/shown/off), nie zwei zugleich. Wer die
+  Frage im ersten Dialog (`first-run.js`) schon beantwortet hat, sieht sie nicht
+  noch einmal. Es entscheidet nur `agent_settings.memory.hint === true` des fertigen
   Live-Turns (kein Extra-Read; `MemorySnapshot.settings()`: Memory lesbar,
   nicht pausiert, Opt-in aus). `auto === false` allein reichte vorher und
   traf auch bewusst pausierte Konten und Turns mit fehlgeschlagenem Read;
@@ -3547,7 +3545,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Treffer; währenddessen `is-filtering` (kein Add, kein „Delete all“).
     **Leer** (`data-state="empty"`): ein Satz und eine Karte, der
     Agent-Schalter als Hauptweg, „Import from another assistant“ (Chevron)
-    als zweiter, „Write one yourself“ (`#memoryWriteStart`, Plus: öffnet
+    als zweiter, „Write a memory yourself“ (`#memoryWriteStart`, Plus: öffnet
     das Feld an Ort und Stelle) als dritte Zeile derselben Karte; „Use my
     memory“ nur, wenn pausiert. **Pausiert**: `is-paused` am Panel, `#memoryPausedNote`,
     Gruppen gedimmt, aber bedienbar. **Reste:** ein Kurzfeld, das nicht
@@ -5153,8 +5151,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `canShare({url})`), ist seit 2026-11-16 „Share…“ die erste Aktion
   (`#shareSystemBtn`, System-Menü mit dem Link und der Frage als Titel:
   `question` der Pille bzw. `#threadAskText[data-question]`), „Copy link“
-  daneben (`#shareCopyUrlBtn`, gleich breit), „Open page“, „My shared links“
-  und „Watches“ als Links darunter (`.share-modal-actions.is-links`). Das
+  daneben (`#shareCopyUrlBtn`, gleich breit), „Open page“ und „Shared links“
+  als Links darunter (`.share-modal-actions.is-links`). Das
   Schließen des Menüs (`AbortError`) ist kein Fehler; ein anderer kopiert den
   Link. Ohne Teilen-Menü bleibt die Ansicht wie zuvor („Copy“ neben dem Link).
   An Veröffentlichung, Zustimmung und Sperren ändert das nichts.
@@ -9508,8 +9506,8 @@ in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
 
 - Standardmäßig hält `agent-corrections.js` (`App.agentCorrections.create`,
   vor `agent-review.js`) die lokale Lesefassung am Antwortkörper
-  (`body._corrections`). Die Kopfzeile bietet Anzahl und „Jetzt aktualisieren“
-  für alle Änderungen, auf schmalen Flächen „Aktualisieren (2)“ mit der
+  (`body._corrections`). Die Kopfzeile bietet Anzahl und „Jetzt übernehmen“
+  für alle Änderungen, auf schmalen Flächen „2 Korrekturen übernehmen“ mit der
   jeweiligen Anzahl. Die Leiste steht vor dem Aktivitäts-`details` auf
   derselben Zeile. Dessen `summary` zeigt rechts „Details“ mit dem
   aufklappenden Pfeil. In schmalen Spalten bleibt der Text für Screenreader erhalten. Ein Tipp auf die schimmernden Wörter oder Enter bzw.
@@ -14134,7 +14132,7 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   this answer“ nennt die Prüfer, die Zitierzeile „Reviewed by: …“
   (`build_citation`), die Meta-Beschreibung „Reviewed by N AI models · M
   passages noted“. Der Teilen-Dialog sagt seitdem „… the answer, what the
-  checking AIs noted and its sources“. Seit 2026-11-01 nennt eine Agent-Share
+  reviewers noted and its sources“. Seit 2026-11-01 nennt eine Agent-Share
   ihre Prüfer immer (auch neben verglichenen Modellen) und verlinkt „How
   consens.io works →“ auf `/#product`; Consensus-Shares behalten
   `/consensus-engine`. `share_unavailable` heißt „Shared answer“ („This shared
@@ -16999,12 +16997,15 @@ zählen nicht):
   von „allowance“ in Prozent („A Compare run uses about 5%.“, „8% is held
   for a message still running.“, Agent-Absagen „Not enough of today’s
   allowance is left for this step.“).
-- **Hilfe** (`#helpModal`, „Help“): sechs Fragen zum heutigen Produkt (eine
-  Nachricht, die Marken, Watches, Kontingent, Gedächtnis, Daten).
+- **Hilfe** (`#helpModal`, „Help“): neun Fragen zum heutigen Produkt (eine
+  Nachricht, die Marken, Dateien und Bilder, Chats und Projekte, Watches,
+  Gedächtnis, Kontingent, eigene Abos nur mit `plans-only`, Daten). Rahmenlose
+  Zeilen wie in Settings; sie nennt Knöpfe und Orte beim Namen, wer einen
+  umbenennt, ändert sie mit.
 - **Gäste in Settings:** `#settingsGuestNote` unter dem Kopf (app-ui.js
   `syncSettingsGuestNote`, beim Öffnen und bei `consensio:auth-state`) sagt,
   warum Memory und Schlüssel ausgegraut sind; „Log in“ schließt Settings und
-  ruft `App.askToLogIn`. Der Watches-Hinweispunkt erscheint nur für Konten.
+  ruft `App.askToLogIn`.
 - **API-Schlüssel-Test:** `#openrouterFeedback` zeigt ein gezeichnetes Häkchen
   (`.is-valid`, `--agree`) bzw. Kreuz (`.is-invalid`, `--dispute`) mit
   `aria-label`, nie einen Stern; Fehler über `App.userError`.

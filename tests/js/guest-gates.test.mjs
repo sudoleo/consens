@@ -88,36 +88,18 @@ describe("A guest at the composer's doors", () => {
   });
 });
 
-describe("The Watches hint dot", () => {
-  function boot(user) {
-    const timers = [];
-    const harness = loadScripts(["static/js/watch-state.js", "static/js/watch-fields.js", "static/js/watch.js"], {
-      body: '<div class="view-switch"><button id="viewSwitchConsensus"></button><button id="viewSwitchWatches"></button></div>',
+describe("Watches in the sidebar", () => {
+  it("carries no mark of its own: a dot means that something waits", () => {
+    const { window, document } = loadScripts(["static/js/watch-state.js", "static/js/watch-fields.js", "static/js/watch.js"], {
+      body: '<div class="view-switch"><button id="viewSwitchConsensus"></button><button id="viewSwitchWatches" class="view-switch-btn"></button></div>',
       before(window) {
-        window.setTimeout = fn => { timers.push(fn); return timers.length; };
+        window.setTimeout = fn => { fn(); return 1; };
         window.clearTimeout = () => {};
         window.fetch = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
-        window.auth = { currentUser: user };
+        window.auth = { currentUser: { uid: "u1" } };
       }
     });
-    const flush = () => { while (timers.length) timers.shift()(); };
-    return { ...harness, flush };
-  }
-
-  it("never shows for a guest", () => {
-    const { document, flush } = boot(null);
-    flush();
-    expect(document.getElementById("viewSwitchWatches").classList.contains("has-watch-pulse")).toBe(false);
-  });
-
-  it("shows for an account, also one that signs in after the page loaded", () => {
-    const later = boot(null);
-    later.window.auth.currentUser = { uid: "u1" };
-    later.window.dispatchEvent(new later.window.CustomEvent("consensio:auth-state", { detail: { uid: "u1" } }));
-    later.flush();
-    expect(later.document.getElementById("viewSwitchWatches").classList.contains("has-watch-pulse")).toBe(true);
-    const account = boot({ uid: "u2" });
-    account.flush();
-    expect(account.document.getElementById("viewSwitchWatches").classList.contains("has-watch-pulse")).toBe(true);
+    window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: "u1" } }));
+    expect(document.getElementById("viewSwitchWatches").className).toBe("view-switch-btn");
   });
 });

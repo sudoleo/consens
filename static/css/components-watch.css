@@ -86,29 +86,6 @@
 .view-switch-btn.is-active { color: var(--ink); cursor: default; }
 .view-switch-btn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .view-switch-btn svg { width: 15px; height: 15px; flex: 0 0 auto; }
-/* Something new under Watches: a small point beside the word, not an
-   expanding ring (in a still frame a ring reads as a rendering fault). It
-   appears twice and leaves; with reduced motion it simply stays until the
-   page is opened (watch.js removes the class there). */
-#viewSwitchWatches.has-watch-pulse::after {
-  content: "";
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--watch-hint);
-  pointer-events: none;
-  animation: watchSwitchPulse var(--dur-beat) var(--ease-out) 2;
-}
-@keyframes watchSwitchPulse {
-  0% { opacity: 0; transform: scale(.4); }
-  22% { opacity: 1; transform: scale(1.2); }
-  38% { transform: none; }
-  80% { opacity: 1; }
-  100% { opacity: 0; transform: none; }
-}
 /* Dark mode: the chosen half is lifted one tone above the track, never
    pressed below it. */
 .dark-mode .view-switch { background: color-mix(in srgb, var(--ink) 5%, var(--ground)); }
@@ -1499,7 +1476,6 @@ dialog.watch-sheet .wc-level-hint { margin: 10px 0 0; color: var(--ink-3); font-
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #viewSwitchWatches.has-watch-pulse::after { animation: none; }
   .view-switch-thumb { transition: none; }
   #watchDashBody.is-arriving > * { animation: none; }
   .watch-page,
