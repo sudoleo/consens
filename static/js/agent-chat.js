@@ -3972,6 +3972,8 @@
       return false;
     }
     if (registry.list().some(run => run.requestIdentity === requestId)) return false;
+    // Stopped here before a reload: the account's line still names it for a moment (account-line.js).
+    if (stoppedHere(turn)) return false;
     const settings = turn.agent_settings && typeof turn.agent_settings === "object" ? turn.agent_settings : {};
     const selection = settings.selection || {};
     const record = { at: Date.now(), began: Date.parse(turn.created_at) || 0, title: "", followup: false, attachmentMeta: Array.isArray(turn.attachments) ? turn.attachments : [],

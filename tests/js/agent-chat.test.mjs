@@ -6577,6 +6577,15 @@ describe("agent turns that outlive their connection", () => {
     for (const [age, known] of [[0, true], [61_000, false]]) {
       const again = bootFollow({ pages: [], before: window => window.sessionStorage.setItem("agent_stopped_owner", JSON.stringify(kept.map(item => ({ ...item, at: item.at - age })))) });
       expect(Boolean(again.window.App.agentChat.stoppedHere({ id: "d".repeat(32), question: "Question", client_request_id: request }))).toBe(known);
+      if (known) {
+        // Nor is it followed when the account's line names it (account-line.js).
+        await selectAgent(again.window);
+        again.window.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_1" }, { bookmarkId: "b_1", chatId: CHAT, executionMode: "agent", turnId: "", question: "" });
+        again.window.streamSSERequest.mockImplementation(async () => ({ ok: false, status: 409, data: { code: "request_running", recovery_state: "running" } }));
+        expect(await again.window.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_1", after: true,
+          turn: { id: "d".repeat(32), question: "Question", client_request_id: request, agent_settings: {} } })).toBe(false);
+        expect(again.window.App.runRegistry.list()).toEqual([]);
+      }
       again.dom.window.close();
     }
   });
