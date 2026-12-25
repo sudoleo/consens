@@ -225,7 +225,7 @@
       look.agentModel = text(agent.selectedOptions?.[0]);
       // The level beside the model's name, only for a model that has one.
       const effort = document.getElementById("agentReasoningEffort");
-      if (effort?.dataset.available === "true") look.agentEffort = text(effort.selectedOptions?.[0]);
+      if (effort?.dataset.available === "true") look.agentEffort = effort.selectedOptions?.[0]?.dataset.modelLabel || text(effort.selectedOptions?.[0]);
       // The user's own plan behind that model (connect.js): its mark.
       const plan = window.App.connect?.composer?.();
       if (plan) look.plan = { plan: plan.plan, family: plan.family };

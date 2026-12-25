@@ -6794,14 +6794,14 @@ Auto), `run_agent` löst damit auf, die gespeicherte Auswahl und die
 Request-Identität behalten „default“. `/agent/models` meldet je Modell
 `free_default_effort`; `agent-chat.js` (`autoEffort`/`visibleEfforts`/`effortFor`)
 blendet für Nicht-Pro dann „Auto“ aus und wählt Medium. Wo „Auto“ steht, nennt
-der Picker die Stufe, mit der es wirklich läuft („Auto · Max“, im Menü „Auto“
+das Menü die Stufe, mit der es wirklich läuft („Auto · Max“ in der Zeile Nachdenken, in der Liste „Auto“
 mit leisem `.model-picker-option-detail`): `/agent/models` meldet je Modell
 `auto_effort: {pro, free}` aus `agent_client.auto_efforts`, das die Anfrage wie
 `run_agent` auflöst (`_resolve_effort` mit „default“ bzw. `free_default_effort`)
 und mit `running_effort` liest (gesendete Stufe, sonst `default_effort` des
 OpenRouter-Katalogs, „none“ ohne Reasoning; dieselbe Funktion bemisst
 `_answer_reserve`). Nennt der Katalog keine Vorgabe, ist der Wert `null` und
-der Picker schreibt nur „Auto“. `agent-chat.js` `autoLevel`/`effortLabel`
+das Menü schreibt nur „Auto“. Am Feld neben dem Modell steht immer nur „Auto“ (`data-model-label`). `agent-chat.js` `autoLevel`/`effortLabel`
 (auch für die Einstellungskarte, `agent-settings.js`). Ausnahme seit 2026-10-07: das Standard-Chatmodell
 (`default_agent_model_id()`, Render-Env `AGENT_MODEL`, in Prod GPT-6.1 Terra) ist als Chatmodell für
 jede Stufe frei; `/agent/models` meldet es mit `premium: false` und

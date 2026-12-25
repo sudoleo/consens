@@ -461,8 +461,15 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 /* Retry is the one filled button (.btn material, components-input.css); the
    other choices beside it share its height, corners and type size. */
 .agent-answer-error-actions button { padding: 0 14px; border-radius: var(--radius-sm); font-size: var(--font-size-sm); }
+.agent-answer-error-actions[data-quiet] { padding-left: 0; }
+.agent-answer-error-actions[data-quiet] button, .agent-answer-error-actions[data-quiet] button:first-child {
+  padding: 0; border: 0; border-radius: 4px; background: none; box-shadow: none; color: var(--ink-2); font-weight: 400;
+  text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px;
+}
 @media (hover: hover) and (pointer: fine) {
-  .agent-answer-error-actions button:hover, .agent-review-notice button:hover, .agent-progress-review-jump:hover { background: var(--hover); }
+  /* Stronger than the filled first button's hover (components-input.css). */
+  .agent-answer-error-actions[data-quiet] button:is(:hover, :first-child:hover):not(:disabled) { background: none; color: var(--ink); text-decoration-color: currentColor; }
+  .agent-answer-error-actions:not([data-quiet]) button:hover, .agent-review-notice button:hover, .agent-progress-review-jump:hover { background: var(--hover); }
 }
 .agent-answer-error-actions button:focus-visible, .agent-progress-review-jump:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 #agentAnswerResources:empty { display: none; }

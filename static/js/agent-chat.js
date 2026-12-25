@@ -935,8 +935,10 @@
     title.className = "plan-card-title";
     // One box for all of its words: the title is a row of the dot and them.
     title.append(App.connect.title(document.createElement("span"), card.title));
-    const actions = document.createElement("div");
-    actions.className = "plan-card-actions";
+    const [actions, rest] = ["plan-card-actions", "plan-card-actions plan-card-rest"].map(name => Object.assign(document.createElement("div"), { className: name }));
+    // Two ways stand open, any further one behind "More about this". Opened, it stays so while its chat's card changes.
+    const folds = card.actions.length > 2;
+    const opened = folds && host._opened === (openChat() || card.title);
     card.actions.forEach((action, index) => {
       const link = !Array.isArray(action);
       const control = document.createElement(link ? "a" : "button");
@@ -944,12 +946,20 @@
       else { control.type = "button"; control.dataset.action = action[0]; }
       control.className = `connect-btn is-small${index || card.calm ? " is-light" : ""}`;
       control.textContent = link ? action.label : action[1];
-      actions.append(control);
+      (index < 2 ? actions : rest).append(control);
     });
-    if (card.help) {
-      const more = document.createElement("a");
-      Object.assign(more, { className: "connect-link plan-card-help", href: card.help, target: "_blank", rel: "noopener", textContent: "More about this" });
+    if (folds) {
+      const more = Object.assign(document.createElement("button"), { type: "button", className: "connect-link plan-card-help", textContent: "More about this" });
+      const show = open => { rest.hidden = !open; more.setAttribute("aria-expanded", String(open)); };
+      more.setAttribute("aria-controls", rest.id = "planCardRest");
+      more.addEventListener("click", () => { show(rest.hidden); host._opened = rest.hidden ? "" : openChat() || card.title; });
+      show(opened);
       actions.append(more);
+    }
+    if (card.help) {
+      const guide = document.createElement("a");
+      Object.assign(guide, { className: "connect-link plan-card-help", href: card.help, target: "_blank", rel: "noopener", textContent: folds ? "Open the guide" : "More about this" });
+      (folds ? rest : actions).append(guide);
     }
     const body = document.createElement("p");
     body.className = "plan-card-body";
@@ -962,7 +972,7 @@
       now.textContent = card.now;
       body.append(" ", now);
     }
-    host.replaceChildren(title, ...(card.body ? [body] : []), ...(actions.childElementCount ? [actions] : []),
+    host.replaceChildren(title, ...(card.body ? [body] : []), ...(actions.childElementCount ? [actions] : []), ...(folds ? [rest] : []),
       ...(card.offer ? [App.planOffer.draw(card.offer)] : []));
   }
   // Where a used-up allowance has a card, a provider that did not answer has the same one.
@@ -998,6 +1008,8 @@
       }));
     }
     actionsEl.hidden = !actions.length;
+    // Under a stop of one's own no button asks for the eye: a link is enough.
+    actionsEl.toggleAttribute('data-quiet', Boolean(error?.bare));
   }
   // Local reset time for the UTC-day allowance, e.g. "02:00".
   function resetTime() {
@@ -1749,12 +1761,29 @@
     const picked = !nextChat() && catalogStatus === 'ready' ? selection() : null;
     return isPlanId(picked?.model_id) ? App.connectAccess?.early?.(picked.device_id) || null : null;
   }
+  const cardShown = () => {
+    const card = document.getElementById("agentPlanCard");
+    return Boolean(card && !card.hidden && !card.closest("[hidden]") && (openChat() || registry.visible()));
+  };
+  // Today's allowance is empty: said before a message is sent for nothing. It does
+  // not hold Send up, the server knows better than this page.
+  function allowanceNotice() {
+    const picked = catalogStatus === "ready" ? selection() : null;
+    const view = picked && !isPlanId(picked.model_id) ? App.tokenBudget?.view?.() : null;
+    const day = App.tokenBudget?.current?.()?.day;
+    if (view?.state !== "out" || view.stale || (day && day !== new Date().toISOString().slice(0, 10)) || cardShown()) return null;
+    const ready = App.connect?.firstReady();
+    return { message: App.t("Today’s allowance is used up. It is full again at {time}.", { time: resetTime() }),
+      ...(ready ? { action: `turn:${ready.plan}`, label: App.t("Ask {provider}", { provider: App.connect.PROVIDERS[ready.plan].name }) } : { action: "limits", label: "Limits" }) };
+  }
   // What a plan's chat cannot take along is said before it is sent, never
   // left out quietly.
   function planBlocker(picked) {
     const basis = registry.getSelectedConversationIdentity();
     if (App.connect.isDamaged?.(openChat())) return { message: 'A file of this chat is damaged on your computer. You can read or delete it, but not continue it.' };
     const blocker = waitsHere(picked) ? null : App.connect.sendBlocker(picked);
+    // Under an answer that ended at the limit its card says it; else it stands below the field from the start.
+    if (blocker?.limited && !cardShown()) return { ...blocker, field: "" };
     if (blocker) return blocker;
     if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: cannotContinue(basis) };
     const leave = { action: 'choose-model', label: 'Choose another model' };
@@ -1846,6 +1875,8 @@
     } else if (action === 'google-consent') App.agentGoogle?.consent?.(true);
     else if (action === 'google-open') App.agentGoogle?.open?.();
     else if (action === 'reload') { catalogStatus = 'idle'; render(); }
+    else if (action?.startsWith('turn:')) turnTo(action.slice('turn:'.length));
+    else if (action === 'limits') App.usageLimit?.openLimits();
     else if (action === 'retry') retryFailed();
     else if (action?.startsWith('send-with:')) sendWith(action.slice('send-with:'.length));
     else if (action === 'continue') continueWork();
@@ -2074,7 +2105,7 @@
     const agent = selectedMode() === 'agent';
     const running = registry.isExecuting(registry.visible()?.runId);
     // Nothing stands in a guest's way: Send asks for the login (composer-invite.js).
-    const blocker = guest() ? null : running ? agent && movingNotice() : agent ? sendBlocker() || waitNotice() || movingNotice() || App.connectAccess?.offer?.() || approvalNotice() : expectingAgent() ? accessBlocker() : null;
+    const blocker = guest() ? null : running ? agent && movingNotice() : agent ? sendBlocker() || waitNotice() || movingNotice() || App.connectAccess?.offer?.() || approvalNotice() || allowanceNotice() : expectingAgent() ? accessBlocker() : null;
     const notice = document.getElementById('agentComposerNotice');
     const message = document.getElementById('agentComposerMessage');
     const action = document.getElementById('agentComposerAction');
@@ -5182,6 +5213,8 @@
     if (context?.config?.executionMode === "agent" && registry.isExecuting(context.runId)) project(context);
   });
   window.addEventListener('consensio:agent-actions-change', () => { syncPendingReview(); window.updateQuestionInputAccess?.(); });
+  // Used up or full again: the line below the field says so.
+  window.addEventListener('consensio:token-budget', () => syncComposer());
   // Google selection/consent changes (chips, sheet, consent box) change the
   // send blocker, so the notice and Send state must follow immediately.
   window.addEventListener('consensio:agent-google-change', () => { syncComposer(); window.updateQuestionInputAccess?.(); });

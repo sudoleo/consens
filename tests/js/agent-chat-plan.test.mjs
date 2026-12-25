@@ -18,7 +18,7 @@ const DEVICES = [{ id: DEVICE, name: 'MacBook Pro', platform: 'macos', online: t
 let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
-async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 'provider_busy', access = [], before = null } = {}) {
+async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 'provider_busy', access = [], before = null, devices = DEVICES } = {}) {
   const calls = [];
   const streams = [];
   const asked = vi.fn(async options => (agrees && await options.onAgree() ? {} : null));
@@ -35,7 +35,7 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 
       before?.(w);
       w.fetch = vi.fn(async (url, options = {}) => {
         calls.push([options.method || 'GET', String(url)]);
-        const data = url === '/agent/connect' ? { enabled: true, devices: DEVICES }
+        const data = url === '/agent/connect' ? { enabled: true, devices }
           : String(url).endsWith('/chats') ? { chat: { id: CHAT } }
             : url === '/agent/models' ? { default_model_id: 'x', models: [{ id: 'x', label: 'X 3 Pro', provider: 'gemini', reasoning_efforts: ['default'] },
               { id: 'locked', label: 'Dear 9', provider: 'openai', premium: true }] } : {};
@@ -458,6 +458,56 @@ describe('a message on the own plan', () => {
     d.querySelector('#agentPlanCard [data-action="retry"]').click();
     known.arrive();
     await vi.waitFor(() => expect(w.streamSSERequest.mock.calls[2]?.[1].question).toBe('One'));
+  });
+
+  const NOTICE = `<div id="agentComposerNotice" hidden><span id="agentComposerMessage"></span><button id="agentComposerAction"></button></div>`;
+  const notice = d => ({ shown: !d.getElementById('agentComposerNotice').hidden, inField: d.getElementById('agentComposerNotice').hasAttribute('data-in-field'),
+    words: d.getElementById('agentComposerMessage').textContent, action: d.getElementById('agentComposerAction').dataset.action });
+  const used = (left, more) => ({ limit: 100, used: 100 - left, reserved: 0, unknown: 0, remaining: left, day: new Date().toISOString().slice(0, 10), ...more });
+
+  it('says below the field of a new chat that the plan is used up, and turns to the other one on a click', async () => {
+    const spent = { state: 'limited', models: [{ id: 'm1', label: 'M1', efforts: [], default: true }], usage: [{ window: 'five_hour', used: 1, resets_at: new Date(Date.now() + 60000).toISOString() }] };
+    const { w, d } = await boot({ devices: [{ ...DEVICES[0], providers: { claude: spent } }], before: win => win.document.body.insertAdjacentHTML('beforeend', NOTICE) });
+    w.App.agentChat.applyPick(PICK);
+    w.App.agentChat.syncComposer();
+    expect(notice(d)).toMatchObject({ shown: true, inField: false, action: 'turn:consens' });
+    expect(notice(d).words).toMatch(/^Your Claude plan is used up until /);
+    d.getElementById('agentComposerAction').click();
+    w.App.agentChat.act('turn:consens');
+    expect(w.App.agentChat.pick().model_id).toBe('x');
+    expect(w.streamSSERequest).not.toHaveBeenCalled();
+  });
+
+  it('says before a message is sent that today’s allowance is empty, and only then', async () => {
+    const { w, d } = await boot({ before: win => win.document.body.insertAdjacentHTML('beforeend', NOTICE) });
+    const { App } = w;
+    App.agentChat.act('turn:consens');
+    expect(App.agentChat.pick().model_id).toBe('x');
+    App.tokenBudget.apply(used(5, { revision: 1 }));
+    expect(notice(d).shown).toBe(false);
+    App.tokenBudget.apply(used(0, { revision: 2 }));
+    expect(notice(d)).toMatchObject({ shown: true, action: 'turn:claude' });
+    expect(notice(d).words).toMatch(/^Today’s allowance is used up\. It is full again at /);
+    // Yesterday's empty account says nothing about today, and the own plan has nothing to do with it.
+    App.tokenBudget.apply(used(0, { revision: 3, day: '2026-01-01' }), { authoritative: true });
+    expect(notice(d).shown).toBe(false);
+    App.tokenBudget.apply(used(0, { revision: 4 }));
+    App.agentChat.act('turn:claude');
+    App.agentChat.syncComposer();
+    expect(notice(d).shown).toBe(false);
+  });
+
+  it('shows two ways on a card and keeps the others behind “More about this”', async () => {
+    const { w, d, send } = await boot({ turn: { status: 'failed', agent_failure: { code: 'signed_out' } } });
+    await send('One');
+    const [run] = w.App.runRegistry.list();
+    w.App.agentChat.project(run);
+    const card = d.getElementById('agentPlanCard');
+    const more = card.querySelector('[aria-expanded]'), rest = d.getElementById(more.getAttribute('aria-controls'));
+    expect([...card.querySelectorAll('.connect-btn')].filter(button => !button.closest('[hidden]')).map(button => button.textContent)).toEqual(['Show how', 'Try again']);
+    expect([more.textContent, more.getAttribute('aria-expanded'), rest.hidden]).toEqual(['More about this', 'false', true]);
+    more.click();
+    expect([more.getAttribute('aria-expanded'), rest.hidden, rest.querySelector('.connect-btn').textContent]).toEqual(['true', false, 'Choose another model']);
   });
 
   it('shows a card also for an end this page does not know yet', async () => {

@@ -329,11 +329,24 @@ describe('the pick', () => {
     ['signed_out', { state: 'signed_out', models: [model('m1')] }, 'connect:claude'],
     ['outdated', { state: 'error', detail: 'update_required', models: [model('m1')] }, 'connect:claude'],
     ['not_eligible', { state: 'error', detail: 'not_eligible', models: [model('m1')] }, 'choose-model'],
-    ['limited', { state: 'limited', models: [model('m1')], usage: [{ window: 'five_hour', used: 1, resets_at: iso(Date.now() + HOUR) }] }, 'choose-model'],
+    ['limited', { state: 'limited', models: [model('m1')], usage: [{ window: 'five_hour', used: 1, resets_at: iso(Date.now() + HOUR) }] }, 'turn:chatgpt'],
   ])('is held back while it is %s', async (reason, claude, action) => {
     const { connect } = await boot([computer({ providers: { claude, chatgpt: ready() } })]);
     expect(connect.entry('plan:claude:m1').reason).toBe(reason);
     expect(connect.sendBlocker('plan:claude:m1').action).toBe(action);
+  });
+
+  it('says whose plan is empty until when, with the way on that is there', async () => {
+    const HOURS = 3 * HOUR, soon = Date.now() + HOURS;
+    const claude = { state: 'limited', models: [model('m1')], usage: [{ window: 'five_hour', used: 1, resets_at: iso(soon) }] };
+    const both = await boot([computer({ providers: { claude, chatgpt: ready() } })]);
+    const time = new Date(soon).toDateString() === new Date().toDateString() ? both.w.App.format.time(soon) : both.w.App.format.upcoming(soon);
+    expect(both.connect.sendBlocker('plan:claude:m1')).toMatchObject({ limited: true, message: `Your Claude plan is used up until ${time}.`, label: 'Ask ChatGPT' });
+    const alone = await boot([computer({ providers: { claude } })]);
+    expect(alone.connect.sendBlocker('plan:claude:m1')).toMatchObject({ action: 'turn:consens', label: 'Ask a consens model' });
+    // Nothing is offered that is empty as well.
+    alone.w.App.tokenBudget = { view: () => ({ left: 0 }) };
+    expect(alone.connect.sendBlocker('plan:claude:m1').action).toBe('choose-model');
   });
 
   it('is free again once the limit has been refilled', async () => {
@@ -397,7 +410,10 @@ describe('the card of a message that stopped', () => {
   it('offers other ways after a used-up limit, and no retry before it is free', async () => {
     const { connect } = await boot();
     const names = card(connect, 'limit_reached', { resets_at: iso(Date.now() + HOUR) }).actions.map(item => (Array.isArray(item) ? item[0] : item.href));
-    expect(names).toEqual(['https://claude.ai/settings/usage', `send-with:plan:chatgpt:m2#${DEVICE}`, 'ask-consens']);
+    expect(names).toEqual([`send-with:plan:chatgpt:m2#${DEVICE}`, 'ask-consens', 'https://claude.ai/settings/usage']);
+    // Its title is no second "limit reached" beside the answer's own head, and OpenAI's page stands first for ChatGPT.
+    expect(card(connect, 'limit_reached', { resets_at: iso(Date.now() + HOUR) })).toMatchObject({ title: 'Your Claude plan is used up', body: expect.stringMatching(/^It is free again /) });
+    expect(card(connect, 'limit_reached', { plan: 'chatgpt', resets_at: iso(Date.now() + HOUR) }).actions[0].href).toMatch(/chatgpt\.com/);
     expect(card(connect, 'limit_reached', { resets_at: iso(Date.now() - 1) }).actions[0][0]).toBe('retry');
   });
 

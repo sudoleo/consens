@@ -61,7 +61,7 @@
     row.append(words);
     const label = state === "in" ? "" : press(state);
     if (label) {
-      const button = element("button", "connect-btn is-light is-small", t(label));
+      const button = element("button", "connect-btn is-quiet is-small", t(label));
       button.type = "button";
       button.setAttribute("aria-label", `${t(label)}: ${item.name}`);
       button.addEventListener("click", () => begin(device, item, plan));

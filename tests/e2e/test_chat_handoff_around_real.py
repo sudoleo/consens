@@ -186,7 +186,7 @@ def test_what_was_to_go_on_by_itself_does_not_once_the_question_is_asked_elsewhe
     expect(other.locator("#agentPlanCard").get_by_role("button", name=offer)).to_be_visible()
     # Above the new message nothing says any more that it goes on by itself.
     above = page.locator("#threadHistory .plan-card-title")
-    expect(above).to_have_text("Limit erreicht")
+    expect(above).to_have_text("Dein Claude-Abo ist aufgebraucht")
     expect(page.locator("#threadHistory")).not_to_contain_text(coming)
     looks(page, "umgezogen")
     saved(page, first)

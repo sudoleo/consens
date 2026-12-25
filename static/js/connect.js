@@ -313,6 +313,9 @@
     return times.length ? Math.max(...times) : 0;
   }
 
+  // "Used up until …": on the same day the hour says it.
+  const until = time => (new Date(time).toDateString() === new Date().toDateString() ? App.format.time(time) : App.format.upcoming(time));
+
   // The reasons the set-up can end.
   const SETUP = new Set(["signed_out", "signing_in", "not_eligible", "missing", "outdated"]);
 
@@ -326,7 +329,7 @@
     if (provider.state === "limited") {
       const reset = resetOf(provider);
       if (reset && reset <= Date.now()) return null;
-      return { kind: "limited", words: reset ? t("Used up until {time}.", { time: App.format.upcoming(reset) }) : t("Used up for now.") };
+      return { kind: "limited", words: reset ? t("Used up until {time}.", { time: until(reset) }) : t("Used up for now.") };
     }
     if (provider.state === "ready") return null;
     if (provider.state === "installing" || provider.state === "signing_in") {
@@ -578,11 +581,12 @@
       const reset = Date.parse(failure.resets_at || "");
       const free = freeAgain(failure.resets_at, plan, device);
       const next = retry ? continueWith(plan, device) : [other];
-      return { title: "Usage limit reached", tone: "partial",
-        body: free ? t("Your {provider} plan was used up. It is free again now.", vars)
-          : Number.isFinite(reset) ? t("Your {provider} plan is used up. It is free again {time}.", { ...vars, time: App.format.upcoming(reset) })
-            : t("Your {provider} plan is used up for now.", vars),
-        actions: [...(free ? again : []), { href: provider.usage, label: "Manage usage" }, ...next] };
+      const usage = { href: provider.usage, label: "Manage usage" };
+      return { title: t(free ? "Your {provider} plan was used up" : "Your {provider} plan is used up", vars), tone: "partial",
+        body: free ? t("It is free again now.")
+          : Number.isFinite(reset) ? t("It is free again {time}.", { time: App.format.upcoming(reset) }) : t("When it is free again isn’t known yet."),
+        // OpenAI wants the way to its own page first.
+        actions: [...(free ? again : []), ...(plan === "chatgpt" ? [usage, ...next] : [...next, usage])] };
     }
     if (code === "device_offline") {
       return { title: "Your computer isn’t reachable", tone: "partial",
@@ -689,6 +693,17 @@
     return actions;
   }
 
+  // The first model of a plan that can answer now, its own default first.
+  function firstReady(plans = state.allowed, wanted = "") {
+    for (const plan of plans) {
+      const device = deviceFor(plan, wanted);
+      if (!device || blocked(device, plan)) continue;
+      const model = firstModel(device, plan);
+      if (model) return entryOf(device, plan, model);
+    }
+    return null;
+  }
+
   function firstModel(device, plan) {
     const { models } = device.providers[plan];
     return models.find(item => item.first) || models[0];
@@ -707,7 +722,22 @@
     if (SETUP.has(pick.reason) && pick.reason !== "not_eligible") return { message, action: `connect:${pick.plan}`, label: "Show how" };
     if (pick.reason === "update") return { message, action: "connect-update", label: "Show how" };
     if (pick.reason === "unknown") return { field, message, action: "plans-reload", label: "Try again" };
+    if (pick.reason === "limited") return usedUp(pick, field);
     return { field, message, action: "choose-model", label: "Choose another model" };
+  }
+
+  // Whose plan is empty until when, and who can answer meanwhile: the other
+  // plan, else a consens model while today's allowance has something left.
+  function usedUp(pick, field) {
+    const vars = { provider: PROVIDERS[pick.plan].name };
+    const reset = resetOf(pick.device.providers[pick.plan]);
+    const others = state.allowed.filter(plan => plan !== pick.plan);
+    const other = firstReady(others, pick.device_id) || firstReady(others);
+    const way = other ? { action: `turn:${other.plan}`, label: t("Ask {provider}", { provider: PROVIDERS[other.plan].name }) }
+      : App.tokenBudget?.view?.()?.left !== 0 ? { action: "turn:consens", label: "Ask a consens model" }
+        : { action: "choose-model", label: "Choose another model" };
+    return { limited: true, field, message: reset ? t("Your {provider} plan is used up until {time}.", { ...vars, time: until(reset) })
+      : t("Your {provider} plan is used up for now.", vars), ...way };
   }
 
   // --- Chats on the user's computer -------------------------------------------
@@ -1315,15 +1345,6 @@
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     planOf: id => parse(id)?.plan || "", owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
-    // The first model of a plan that can answer now, its own default first.
-    firstReady(plans = state.allowed, wanted = "") {
-      for (const plan of plans) {
-        const device = deviceFor(plan, wanted);
-        if (!device || blocked(device, plan)) continue;
-        const model = firstModel(device, plan);
-        if (model) return entryOf(device, plan, model);
-      }
-      return null;
-    },
+    firstReady,
   };
 })();

@@ -573,7 +573,7 @@
     const snippet = node("div", "memory-snippet connect-command");
     const code = data("code", "", windows ? '& "$HOME\\.local\\bin\\claude.exe"' : "~/.local/bin/claude");
     snippet.append(code);
-    const copy = button("connect-btn is-light is-small", "Copy the line", () => App.copyText(code.textContent, copy));
+    const copy = button("connect-btn is-quiet is-small", "Copy the line", () => App.copyText(code.textContent, copy));
     copy.dataset.focus = "copy-claude";
     box.append(node("p", "connect-lead", windows ? "Claude Code is there. Sign in with it: open PowerShell on the computer and paste this line." : "Claude Code is there. Sign in with it: open Terminal on the computer and paste this line."), snippet, copy);
     return box;
@@ -596,7 +596,7 @@
       } else if (plan === "claude") {
         claude = claudeState();
         if (claude.state === "absent" && claude.detail) { missed = true; note ||= MISSED[claude.detail] || "That didn’t work. Try again."; }
-        rows.append(claudeRowIn(claude, computer().installs ? button("connect-btn is-light is-small", "Install", () => install(flow.device)) : null));
+        rows.append(claudeRowIn(claude, computer().installs ? button("connect-btn is-quiet is-small", "Install", () => install(flow.device)) : null));
         rows.lastChild.querySelector("button")?.setAttribute("data-focus", "install");
       }
       else if (state === "installing") rows.append(planRowIn(plan, "Being set up", spinner()));
@@ -1021,10 +1021,10 @@
     if (signedIn) return openRow(device, plan, tariff);
     if (plan === "claude") {
       return claudeRowIn(provider, device.installs && action(device, "install-claude", "Set up", event => open({ opener: event.currentTarget, plan, device: device.id }),
-        "connect-btn is-light is-small"));
+        "connect-btn is-quiet is-small"));
     }
     const way = label => action(device, "login-chatgpt", label, event => open({ opener: event.currentTarget, plan, device: device.id }),
-      "connect-btn is-light is-small");
+      "connect-btn is-quiet is-small");
     if (state === "installing") return planRowIn(plan, "Being set up", spinner());
     if (state === "signing_in") return planRowIn(plan, "Waiting for your sign-in", way("Open again"));
     if (detail === "not_eligible") return planRowIn(plan, "Not with this account", way("Other account"));

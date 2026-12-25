@@ -1073,7 +1073,8 @@
       const ref = node('span', 'agent-audit-entry');
       const what = item.entry_kind === 'tool' && item.entry_name ? App.agentActivity?.toolName?.(item.entry_name)
         : item.entry_kind === 'step' ? 'Agent step' : null;
-      const kind = what || App.agentWorkLog?.KINDS?.[item.entry_kind] || item.entry_kind;
+      // A file says itself what was worked on.
+      const kind = item.file ? '' : what || App.agentWorkLog?.KINDS?.[item.entry_kind] || item.entry_kind;
       if (kind) ref.append(node('span', '', kind));
       ref.append(node('span', 'agent-audit-entry-seq admin-only', `#${item.entry}`));
       if (item.entry_name) {

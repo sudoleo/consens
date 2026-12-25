@@ -119,10 +119,10 @@ it('says that this device is not allowed yet as over the field of a message, and
   expect(press('Summarize chat')).toBeTruthy();
   expect(calls).toHaveLength(1);
   // Known before the click: nothing goes out only to be refused.
-  known.blocker = { message: 'Allow this device on Mac once.', action: 'approve', label: 'Show number' };
+  known.blocker = { message: 'Allow this device on Mac once.', action: 'approve', label: 'Show code' };
   App.connectContext.draw(host);
   expect(host.textContent).toContain('Allow this device on Mac once.');
-  expect(press('Show number')).toBeTruthy();
+  expect(press('Show code')).toBeTruthy();
   expect(press('Summarize chat')).toBeUndefined();
 });
 

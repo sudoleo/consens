@@ -44,6 +44,7 @@
   "Manage usage": "Nutzung verwalten",
   "Your {provider} plan was used up": "Dein {provider}-Abo war aufgebraucht",
   "It is free again now.": "Jetzt ist es wieder frei.",
+  "Usage limit reached": "Limit erreicht",
   "Your {provider} plan is used up": "Dein {provider}-Abo ist aufgebraucht",
   "It is free again {time}.": "Wieder frei: {time}.",
   "When it is free again isn’t known yet.": "Wann es wieder frei ist, ist noch nicht bekannt.",
@@ -972,15 +973,5 @@
   "Continue in the browser on {computer}.": "Mach im Browser auf {computer} weiter.",
   "The sign-in didn’t work.": "Die Anmeldung hat nicht geklappt.",
   "The sign-in to {tool} didn’t work.": "Die Anmeldung bei {tool} hat nicht geklappt.",
-  "You’re signed in to {tool}. Your next message can use it.": "Du bist bei {tool} angemeldet. Ab deiner nächsten Nachricht lässt es sich nutzen.",
-  "Usage limit reached": "Limit erreicht",
-  "Your {provider} plan was used up. It is free again now.": "Dein {provider}-Abo war aufgebraucht. Jetzt ist es wieder frei.",
-  "Your {provider} plan is used up. It is free again {time}.": "Dein {provider}-Abo ist aufgebraucht. Wieder frei ist es {time}.",
-  "<0>Use your own API keys</0> <1>Compare then runs on your OpenRouter account. The Agent never uses this key.</1>": "<0>Eigene API-Schlüssel nutzen</0> <1>Vergleich läuft dann über dein OpenRouter-Konto. Der Agent nutzt diesen Schlüssel nie.</1>",
-  "Show number": "Zahl zeigen",
-  "Not at {computer} right now? Close this. The question waits there for a week, and you can show the number again above the message field.": "Gerade nicht an {computer}? Mach das hier zu. Die Frage wartet dort eine Woche, und die Zahl holst du über dem Eingabefeld wieder.",
-  "Press Command + Space and search for “Terminal”.": "Drücke Command + Leertaste und suche nach „Terminal“.",
-  "Several devices are waiting. If the device or code differs, press Enter to skip that request.": "Mehrere Geräte warten. Stimmen Gerät oder Code nicht überein? Überspringe die Anfrage mit Enter ohne Eingabe.",
-  "Different device or code? Press Enter without typing to skip it.": "Anderes Gerät oder anderer Code? Drücke nur Enter, um die Anfrage zu überspringen.",
-  "Compare the number on {computer} and confirm it there.": "Vergleiche die Zahl auf {computer} und bestätige dort."
+  "You’re signed in to {tool}. Your next message can use it.": "Du bist bei {tool} angemeldet. Ab deiner nächsten Nachricht lässt es sich nutzen."
 }

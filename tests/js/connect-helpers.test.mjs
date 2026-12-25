@@ -103,6 +103,18 @@ describe("App.connectHelpers", () => {
     expect(first.querySelector(".helper-time").textContent).toBe("1:48");
   });
 
+  it("says a time that is over in words where it is asked for", () => {
+    const { helpers, document, window } = boot();
+    window.App.format = { duration: (ms, how) => `${ms}ms ${how.ended}` };
+    const place = document.createElement("span");
+    const at = ago => new Date(Date.now() - ago).toISOString();
+    const [quick, running] = helpers.read([helper(1, "done", { since: at(60300), ended_at: at(60000) }), helper(2, "running", { since: at(5000) })]);
+    helpers.keepTime(place, quick, MAC, { words: true });
+    expect(place.textContent).toBe("1000ms true");
+    helpers.keepTime(place, running, MAC, { words: true });
+    expect(place.textContent).toBe("0:05");
+  });
+
   it("says of a helper that asks that it waits for the person", () => {
     const { helpers, document } = boot();
     const rows = helpers.create();

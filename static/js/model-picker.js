@@ -578,7 +578,7 @@
     const effort = state.secondarySelect;
     let level = "";
     if (!state.presets && effort) {
-      if (effort.dataset.available === "true") level = effort.selectedOptions[0]?.textContent || "";
+      if (effort.dataset.available === "true") level = effort.selectedOptions[0]?.dataset.modelLabel || effort.selectedOptions[0]?.textContent || "";
       else if (!["ready", "failed"].includes(select.dataset.catalog)) level = window.App.firstFrame?.agentEffort?.() || "";
     }
     // Spoken as it stands, the level right after the name, so speech input
@@ -1142,7 +1142,7 @@
   }
 
   function sideAction(select, state, label, run, key = 'action') {
-    const button = el('button', 'connect-btn is-light is-small model-picker-side-action', label);
+    const button = el('button', 'connect-btn is-quiet is-small model-picker-side-action', label);
     button.type = 'button';
     button.dataset.focusKey = `side-${key}`;
     button.addEventListener('click', event => {
