@@ -969,7 +969,7 @@ export class Runs {
         chat: chatId, workspace: folder, reads, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
         instructions: instructions({
           profile, commands, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
-          helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), remembers: offered?.prompt || "", guide, copy: chat.copy ? "answer" : (run.parent ? this.owner(chatId) : chat).twin && place.path ? "chat" : "",
+          helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : (run.parent ? this.owner(chatId) : chat).twin && place.path ? "chat" : "",
           reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there),
         }),
       };

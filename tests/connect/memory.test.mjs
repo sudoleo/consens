@@ -108,6 +108,18 @@ test("the very next question already waits for the new memory", async (t) => {
   assert.equal(keeper.asked.length, 1);
 });
 
+test("a chat that cannot save anything knows why, and no other is told of it", async (t) => {
+  const { browser, server, drivers, said, folder } = await setup(t, { make: granted });
+  const told = () => Object.values(drivers).flatMap(({ log }) => log).filter(({ instructions }) => instructions).map(({ instructions }) => /memory in consens (for what they|from here)|(temporary) chat: nothing/.exec(instructions)?.slice(1).find(Boolean) || "").at(-1);
+  await said("hi");
+  assert.equal(told(), "");
+  await said("hi", { temporary: true });
+  assert.equal(told(), "temporary");
+  const inFolder = await browser.send(server, "POST /agent", question(await newChat(server), "hi", { model_id: OPUS, consens_memory: true, project: { id: folder, access: "folder" } }));
+  assert.equal(inFolder.status, 200, inFolder.text);
+  await until(() => told() === "for what they");
+});
+
 test("a question on the side, a temporary chat, helpers and several models have no such tool", async (t) => {
   const { server, keeper, drivers, said } = await setup(t);
   const { chat } = await said("hi");

@@ -555,6 +555,30 @@ test("the tool says no where nobody could see its card or its times make no sens
   }
 });
 
+test("the model hears when a task would run and what time it is, and may say how long from now", async (t) => {
+  const { app, server } = await planner(t);
+  const chat = await newChat(server);
+  const prepare = async (args) => {
+    const body = question(chat, "hush", { schedules: true });
+    server.request("POST", "/agent", body);
+    const run = await until(() => { const found = app.runs.running.get(chat); return found?.entry?.door && found.begun !== undefined && found; });
+    const { message } = await callTool(run.entry.door, "tools/call", { name: "prepare_schedule", arguments: args });
+    const { agent_schedule: made } = run.turn;
+    app.runs.stop(chat, body.client_request_id);
+    await until(() => !app.runs.running.has(chat));
+    return { text: message.result.content[0].text, made };
+  };
+  const before = Date.now();
+  const soon = await prepare({ task: "Remind me of the tea", repeat: "once", in_minutes: 30 });
+  const at = Date.parse(soon.made.when.at);
+  assert.ok(at >= before + 30 * 60_000 && at <= Date.now() + 30 * 60_000);
+  const clock = (moment) => new Date(moment).toTimeString().slice(0, 5);
+  assert.ok(soon.text.includes(`would run on ${new Date(at).toLocaleDateString("en-GB", { weekday: "long" })}`) && soon.text.includes(clock(at)), soon.text);
+  assert.match((await prepare({ task: "hi", repeat: "daily", time: "08:00" })).text, /first run would be on \w+[^;]* 08:00; it is /);
+  assert.match((await prepare({ task: "hi", repeat: "once", day: "2020-01-01", time: "08:00" })).text, /This time is over\. It is \w+/);
+  for (const minutes of [0, 1.5, 600_000]) assert.match((await prepare({ task: "hi", repeat: "once", in_minutes: minutes })).text, /cannot be read/);
+});
+
 test("a temporary chat does not have the tool", async (t) => {
   const { app, server } = await planner(t);
   const chat = await newChat(server, { temporary: true });

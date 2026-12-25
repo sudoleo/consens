@@ -856,6 +856,9 @@ Modellaufruf.
 nicht in temporären Chats und Zwischenfragen, nicht bei mehreren Modellen zugleich, Helfern,
 Prüfern und beim Verbessern. Prüfer und Helfer sehen das Werkzeug nicht; beim Verbessern steht es bei
 Claude nur in der Liste, weil sie zum Verlauf gehört, und lehnt jeden Aufruf ab.
+Ein Chat ohne das Werkzeug weiß, warum (`instructions.mjs FORGETS`: Zugriff auf Dateien, temporär, ausgeschaltet).
+Auf „Merk dir …“ sagt die KI dann, wo es geht, statt dass es so etwas nicht gebe. Helfer, Zwischenfragen und
+mehrere Modelle zugleich erfahren davon nichts.
 
 **Fähigkeit.** `hello.consens_memory` und `welcome.consens_memory`; `GET /agent/connect` nennt sie je
 Rechner. Fehlt eine Seite, fehlt nur das Werkzeug, das Gedächtnis wird gelesen wie bisher.
@@ -1138,6 +1141,12 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
   (`static/js/plan-tasks.js`), und erst der Klick darauf legt die Aufgabe an, mit der Kennung des
   Turns als `id`. Das Werkzeug sagt nein in einem geplanten Lauf und wenn die Seite mit der
   Nachricht kein `schedules: true` schickt.
+  Das Modell kennt den Tag, nicht die Uhrzeit. „In einer halben Stunde“ sagt es deshalb als
+  `in_minutes` (nur `once`), und jede Antwort des Werkzeugs nennt die jetzige Zeit und den ersten Lauf.
+  Der Auftrag (`task`) steht im Chat als Nachricht des Nutzers; das sagt die Beschreibung, sonst
+  schreibt das Modell über ihn („Erinnere die Person …“). Haiku liest „Schau um 8 nach, was …“ als
+  „acht nach“ und nimmt 08:04 (mit „8 Uhr“ richtig, Sonnet auch so). Eine deutlichere Beschreibung oder eine
+  Rückfrage des Werkzeugs ändert daran nichts; die Karte zeigt die Uhrzeit vor dem Einplanen.
 - **Bei zwei Computern** gehört eine Aufgabe zu dem, auf dem sie angelegt wurde.
 - **Trennen und Konto löschen:** Mit der Verbindung endet das Recht, etwas zu beginnen. Nach einem
   neuen Verbinden stehen die Aufgaben ausgeschaltet da.
@@ -2249,7 +2258,10 @@ ersten Wort:
 **Zusammenarbeit.** Beide Anbieter arbeiten im selben Ordner. Jeder hat je Chat
 seine eigene Sitzung; dazu bekommt er aus dem lokalen Verlauf nur, was seit
 seiner letzten Antwort in diesem Chat geschah. So übernimmt ChatGPT, wo Claude
-aufgehört hat, und umgekehrt.
+aufgehört hat, und umgekehrt. Dieser Teil steht als `<earlier_in_this_chat>` vor der
+Frage, und die Anweisungen sagen, was er ist (`EARLIER` in `connect/instructions.mjs`).
+Ohne diesen Satz hielt Claude ihn für fremden Text und sagte, die Antwort des anderen
+Modells könne es hier nicht sehen.
 
 ## An echten Projekten arbeiten
 
