@@ -207,7 +207,7 @@ def test_a_busy_chat_puts_it_off_until_its_two_hours_are_over(store):
     while record(store, watch["id"])["status"] == "active":
         run, reason = agent_watches.claim(watch["id"], now=now, db=store.db)
         assert reason == ""
-        agent_watches._refused(watch["id"], {**run, "claimed_at": now}, 409, db=store.db, now=now)
+        agent_watches._refused(watch["id"], run, 409, db=store.db, now=now)
         now, tries = now + agent_watches.BUSY_RETRY, tries + 1
         assert tries < 20
     data = record(store, watch["id"])

@@ -526,7 +526,7 @@ def test_a_busy_run_keeps_its_time_its_count_and_its_end(store, router):
     for _ in range(10):
         run, reason = agent_watches.claim(watch_id, now=at, db=store.db)
         assert reason == "" and run["scheduled_at"] == NOW
-        agent_watches.start_run({**run, "claimed_at": at}, db=store.db, now=at)
+        agent_watches.start_run(run, db=store.db, now=at)
         saved = record(store, watch_id)
         if saved["next_run_at"] == NOW + timedelta(hours=1):
             break
@@ -552,7 +552,7 @@ def test_pausing_during_a_busy_retry_never_skips_the_run_after_the_resume(store,
     watch_id = due_watch(store, next_run_at=NOW)
     router(HTTPException(status_code=409, detail="Turn state conflict"))
     run, _ = agent_watches.claim(watch_id, now=NOW, db=store.db)
-    agent_watches.start_run({**run, "claimed_at": NOW}, db=store.db, now=NOW)
+    agent_watches.start_run(run, db=store.db, now=NOW)
     assert record(store, watch_id)["retry_of"] == NOW
     agent_watches.pause(UID, watch_id, db=store.db, now=NOW + timedelta(minutes=5))
     resumed = agent_watches.resume(UID, watch_id, tier="pro", db=store.db, now=NOW + timedelta(hours=1))

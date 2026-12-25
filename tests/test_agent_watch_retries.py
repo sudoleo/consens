@@ -196,3 +196,24 @@ def test_the_sleeping_scheduler_sees_a_time_set_meanwhile_and_looks_no_oftener(s
     asyncio.run(scenario())
     # At the start, at the wake-up, at its time.
     assert seen == [3]
+
+
+# --- which day it counts for -------------------------------------------------------------------
+
+def test_a_run_that_ends_after_midnight_gives_back_the_day_that_counted_it(store):
+    from app.services.chat_store import _idempotent_turn_id
+    late = datetime(2026, 11, 3, 23, 58, tzinfo=timezone.utc)
+    watch_id = due_watch(store, next_run_at=late)
+    run, _ = agent_watches.claim(watch_id, now=late, db=store.db)
+    days = store.db.collection(agent_watches.DAYS_COLLECTION)
+    days.document("2026-11-04").set({"runs": 7, "accounts": {UID: 3}})
+    turn_id = _idempotent_turn_id(run["chat_id"], run["request_id"])
+    store._turn_ref(UID, run["chat_id"], turn_id).set({
+        "question": TASK, "position": 2, "execution_mode": "agent", "status": "failed", "consensus": "",
+        "agent_failure": {"code": "provider_rate_limited"}})
+    assert agent_watches.turn_ended(UID, run["chat_id"], turn_id, {
+        "watch_id": watch_id, "scheduled_at": late.isoformat(), "request_id": run["request_id"]},
+        db=store.db, now=late + timedelta(minutes=5)) == "again"
+    counted = {day: (data["runs"], data["accounts"][UID]) for day in ("2026-11-03", "2026-11-04")
+               for data in [days.document(day).get().to_dict()]}
+    assert counted == {"2026-11-03": (0, 0), "2026-11-04": (7, 3)}

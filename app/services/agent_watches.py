@@ -1262,13 +1262,16 @@ def _retry_soon(watch_id: str, run: dict, *, db, now: datetime, request_id: str 
     scheduled = run.get("scheduled_at")
     retry = now + BUSY_RETRY
     ref = _ref(db, watch_id)
-    day_ref = _day_ref(db, run.get("claimed_at") if isinstance(run.get("claimed_at"), datetime) else now)
 
     def operation(tx):
-        snapshot, day = ref.get(transaction=tx), day_ref.get(transaction=tx)
+        snapshot = ref.get(transaction=tx)
         data = (snapshot.to_dict() or {}) if snapshot.exists else {}
-        if request_id and (data.get("running") or {}).get("request_id") != request_id:
+        running = data.get("running") if isinstance(data.get("running"), dict) else {}
+        if request_id and running.get("request_id") != request_id:
             return False
+        # The day that counted it: a run may end after midnight.
+        day_ref = _day_ref(db, running["started_at"] if isinstance(running.get("started_at"), datetime) else now)
+        day = day_ref.get(transaction=tx)
         following = data.get("next_run_at")
         # Before the schedule's next time: the same run once more.
         again = (data.get("status") == STATUS_ACTIVE and isinstance(scheduled, datetime)
@@ -1590,9 +1593,7 @@ def settle_lost_runs(*, now: datetime | None = None, db=None) -> int:
                 # The chat's deletion or the next claim ends the Watch.
                 continue
             if turn is None:
-                _retry_soon(watch_id, {"scheduled_at": running.get("scheduled_at"),
-                                       "claimed_at": running.get("started_at")},
-                            db=db, now=now, request_id=request_id)
+                _retry_soon(watch_id, {"scheduled_at": running.get("scheduled_at")}, db=db, now=now, request_id=request_id)
                 settled += 1
                 continue
             over = _over_since(turn)
@@ -1666,7 +1667,7 @@ async def run_tick(*, now: datetime | None = None, db=None) -> int:
         if run is None:
             continue
         try:
-            started += int(await asyncio.to_thread(start_run, {**run, "claimed_at": clock()}, db=db, now=clock()))
+            started += int(await asyncio.to_thread(start_run, run, db=db, now=clock()))
         except Exception as exc:
             # A failure noting a refusal never takes the scheduler loop down.
             _forget(watch_id)
@@ -1736,7 +1737,7 @@ def _again(watch_id: str, turn_id: str, watch_run: dict, *, db, now: datetime) -
     Nobody is there to ask once more, and a daily Watch would lose its day,
     a one-time task its only run, to a minute of a busy provider."""
     try:
-        return _retry_soon(watch_id, {"scheduled_at": datetime.fromisoformat(watch_run["scheduled_at"]), "claimed_at": now},
+        return _retry_soon(watch_id, {"scheduled_at": datetime.fromisoformat(watch_run["scheduled_at"])},
                            db=db, now=now, request_id=watch_run["request_id"], failed_turn=turn_id)
     except Exception as exc:
         logging.warning("Agent watch run not repeated category=%s", safe_exception(exc))
