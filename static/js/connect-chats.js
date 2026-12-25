@@ -93,9 +93,9 @@
       own.cursor = page.has_more ? String(page.next_cursor || "") : "";
       own.status = "ready";
       // What the computer no longer has was deleted there or elsewhere. Only
-      // a complete list can say so.
+      // a complete list can say so, and it names those it could not read now.
       if (!more && !own.cursor) {
-        const gone = item => deviceOf(item) === id && !rows.some(row => row.id === item);
+        const gone = item => deviceOf(item) === id && !rows.some(row => row.id === item) && !page.unread?.includes(item);
         entries().filter(item => gone(item.id)).forEach(item => App.connectKept?.forget(item.id));
         drop(gone);
       }
@@ -175,7 +175,7 @@
   function dress(row) {
     if (!deviceOf(row.dataset.id) && !row.dataset.ownPlan) return false;
     const plan = App.connect.author(row.dataset.id);
-    const away = isAway(row.dataset.id);
+    const away = isAway(row.dataset.id) || App.connect.isDamaged?.(row.dataset.id) === true;
     if (row.classList.contains("is-away") !== away) row.classList.toggle("is-away", away);
     if ((row.dataset.ownPlan || "") === plan) return true;
     row.querySelector(":scope > .plan-chat-mark")?.remove();

@@ -53,7 +53,8 @@ test("a question whose record cannot be read right now is not asked again", asyn
   const whole = fs.readFileSync(file);
   fs.writeFileSync(file, whole.subarray(0, 50));
   assert.equal((await server.ask("POST", "/agent", asked)).status, 500);
-  assert.deepEqual((await conversation(server, chat)).turns, []);
+  const { turns, damaged } = await conversation(server, chat);
+  assert.deepEqual([turns, damaged], [[], 1]);
   fs.writeFileSync(file, whole);
   assert.equal((await server.ask("POST", "/agent", asked)).status, 200);
   assert.equal(drivers.claude.log.length, 1);

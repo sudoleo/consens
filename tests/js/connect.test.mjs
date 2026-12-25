@@ -453,6 +453,30 @@ describe('the chats this browser remembers', () => {
     expect(saved(w).chats[0]).toEqual({ id: id(59), title: 'Chat 59', time: iso(59 * HOUR), plan: 'claude' });
   });
 
+  it('stay in the list, greyed, when their computer cannot read them any more or right now', async () => {
+    let list = page(3);
+    const { w, connect } = await withChats(3);
+    await vi.waitFor(() => expect(w.bookmarksData).toHaveLength(3));
+    const forget = vi.fn();
+    w.App.connectKept = { forget };
+    list = { bookmarks: [{ ...list.bookmarks[0], damaged: true }], unread: [list.bookmarks[1].id], has_more: false };
+    const real = w.fetch.getMockImplementation();
+    w.fetch.mockImplementation(async (url, options) => (String(url).includes('/bookmarks?') ? new Response(JSON.stringify(list)) : real(url, options)));
+    w.App.connectChats.clear();
+    connect.reset();
+    w.bookmarksData = [id(0), id(1), id(2)].map(item => ({ id: item }));
+    connect.setAccess('u1', { claude: true, chatgpt: true });
+    await vi.waitFor(() => expect(forget).toHaveBeenCalled());
+    // Only the third is really gone.
+    expect(forget.mock.calls).toEqual([[id(2)]]);
+    expect([connect.isDamaged(id(0)), connect.isDamaged(id(1))]).toEqual([true, false]);
+    w.App.createModelMark = () => w.document.createElement('i');
+    const row = w.document.createElement('div');
+    row.dataset.id = id(0);
+    w.App.connectChats.dress(row);
+    expect(row.classList.contains('is-away')).toBe(true);
+  });
+
   it('never keeps a temporary chat', async () => {
     const { w, connect } = await withChats(1, { answer: url => (url.endsWith('/chats') ? new Response(JSON.stringify({ chat: { id: CHAT } })) : null) });
     await vi.waitFor(() => expect(saved(w)?.chats).toHaveLength(1));

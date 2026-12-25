@@ -99,6 +99,50 @@ describe("a chat that is loading", () => {
   });
 });
 
+describe("a chat that is not whole any more", () => {
+  function loader(error) {
+    const App = {};
+    const given = { view: null };
+    Function("window", "authState", "auth", "accountDecided", "loadBookmarkConversation", "loadBookmarkDetail", "console", "given",
+      `let bookmarkAsks = 0; ${slice("const chatsWithoutMessages", "function bookmarkChangesOf(")}
+      given.load = loadBookmarkView; given.without = id => chatsWithoutMessages.has(id);`)(
+      { App }, {}, { currentUser: {} }, null, async () => { if (error.now) throw error.now; return { chatId: "c1", turns, damaged: 1 }; },
+      async id => ({ id, chat_id: "c1" }), { warn() {} }, given);
+    return given;
+  }
+
+  it("is told apart from one that only did not load", async () => {
+    const error = { now: Object.assign(new Error("no"), { gone: false }) };
+    const { load, without } = loader(error);
+    expect([(await load("a")).conversationLoadFailed, without("a")]).toEqual([true, false]);
+    error.now.gone = true;
+    expect([(await load("a")).conversationLoadFailed, without("a")]).toEqual([true, true]);
+    error.now = null;
+    expect([await load("a"), without("a")]).toMatchObject([{ conversationLoadFailed: false, damaged: 1 }, false]);
+  });
+
+  it("says that messages are missing when somebody opens it, and not again by itself", async () => {
+    const { open, win } = harness({ a: [{ ...full, damaged: 2 }, { ...full, damaged: 2 }] });
+    win.App.showPopup = vi.fn();
+    await open("a", { unasked: true });
+    expect(win.App.showPopup).not.toHaveBeenCalled();
+    const again = harness({ a: [{ ...full, damaged: 2 }] });
+    again.win.App.showPopup = vi.fn();
+    await again.open("a");
+    expect(again.win.App.showPopup.mock.calls).toEqual([[expect.stringContaining("damaged")]]);
+  });
+
+  it("that cannot be reached says so in words, never in the browser's own", async () => {
+    const { open, win, loadBookmarkView } = harness({ pc_mac_a: [] });
+    win.App.connect = { chat: () => ({ device: "mac" }) };
+    win.App.userError = (error, { fallback }) => (/fetch/.test(error.message) ? "consens.io can’t be reached right now." : fallback);
+    win.App.showPopup = vi.fn();
+    loadBookmarkView.mockRejectedValue(new TypeError("Failed to fetch"));
+    await open("pc_mac_a");
+    expect(win.App.showPopup.mock.calls).toEqual([["consens.io can’t be reached right now."]]);
+  });
+});
+
 describe("a chat back from the view cache", () => {
   // The allowance card (usage-limit.js) is about a question not sent in the
   // view it was refused in; the next chat drawn in its place takes it away.

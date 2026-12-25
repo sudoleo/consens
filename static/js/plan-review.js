@@ -177,7 +177,8 @@
     const { connect } = App;
     const device = connect.devices().find(item => item.id === check.device);
     const allowed = connect.allowed();
-    if (connect.status() !== "ready" || !device?.online || device.updateRequired || !allowed.includes(check.writer)) return {};
+    if (connect.status() !== "ready" || !device?.online || device.updateRequired || !allowed.includes(check.writer)
+      || connect.isDamaged?.(check.key.split(" ")[0])) return {};
     const choice = App.planChecker?.source?.();
     const other = choice === "same" ? check.writer : OTHER[check.writer];
     const usable = allowed.includes(other) && [null, "limited"].includes(connect.blocked(device, check.writer)?.kind ?? null);
@@ -411,7 +412,7 @@
   function refused(error) {
     const { status = 0, code = "" } = error || {};
     if (error?.refused) return true;
-    if (status < 400 || error.unreadable || ["interrupted", "provider_error"].includes(code)) return false;
+    if (status < 400 || error.unreadable || ["interrupted", "provider_error", "program_error"].includes(code)) return false;
     return Boolean(code || (status < 500 && text(record(error.data).error)));
   }
 

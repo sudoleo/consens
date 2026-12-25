@@ -35,6 +35,8 @@ export const FAILURES = {
   too_large: "This is too large.",
   folder_gone: "This folder cannot be used any more.",
   disk_full: "There is no space left on this computer.",
+  chat_damaged: "A file of this chat is damaged. It can still be read, but nothing goes on in it.",
+  program_error: "The program on this computer had a problem.",
   review_unreadable: "The review could not be read.",
   allowance_reached: "The person's daily allowance at consens is used up.",
   not_allowed: "The person did not name this model with @ in this message.",
@@ -369,7 +371,7 @@ export function bookmarkMeta(chat) {
     mode: "Agent", model_label: chat.model_label || "", timestamp: chat.updated_at,
     pinned: Boolean(chat.pinned_at), pinned_at: chat.pinned_at || null, project_id: null, archived: Boolean(chat.archived_at), archived_at: chat.archived_at || null,
     has_consensus: chat.answered === true, model_count: 0, source_count: 0, attachment_count: chat.attachment_count || 0,
-    provider: chat.provider || "", gist: chat.gist || "", project: publicProject(chat),
+    provider: chat.provider || "", gist: chat.gist || "", project: publicProject(chat), ...(chat.damaged ? { damaged: true } : {}),
   };
 }
 

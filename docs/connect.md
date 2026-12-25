@@ -449,7 +449,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 
 - `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider`.
   `query` ist auf 500 Zeichen gekürzt. Eine Seite endet auch vor `limit`, wenn sie zu
-  groß würde (`has_more`), und `pinned` nennt dann nur die zuletzt angehefteten
+  groß würde (`has_more`), und `pinned` nennt dann nur die zuletzt angehefteten.
+  `damaged: true` und `unread` (Kennungen): [Beschädigte Chats](#beschädigte-chats)
 - `GET /bookmarks/{chat}/conversation?cursor&limit&order`: Turns samt `running` (mit
   `created_at`: wer mitliest, zählt ab dem Beginn weiter). Mit `order=newest` endet
   die erste Seite mit dem neuesten Turn, jede weitere enthält die davor (je Seite in
@@ -541,8 +542,30 @@ Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hin
 - *Helfer*: Ihr Warten endet mit der Nachricht, sie arbeiten weiter.
 
 **Lesefehler.** Kann der Rechner eine Datei gerade nicht lesen, antwortet er 500
-`provider_error` und nie „gibt es nicht“. Die Seite darf dieselbe Anfrage mit
+`program_error` und nie „gibt es nicht“. Die Seite darf dieselbe Anfrage mit
 derselben `client_request_id` wiederholen, ohne dass etwas doppelt läuft.
+
+#### Beschädigte Chats
+
+Ein Chat, dessen `chat.json` nicht mehr zu lesen ist, verschwindet nicht aus der Liste
+und hält den Start nicht auf. `Store` baut einen Rest aus dem, was noch da ist
+(`remains`: Titel und Ordner, soweit im Text zu finden, Änderungszeit der Datei, Zahl
+der Turn-Dateien), und schreibt an der Datei nichts.
+
+- `GET /bookmarks` nennt ihn mit `damaged: true`; die Seite graut die Zeile und sagt im
+  Eingabefeld, warum es nicht weitergeht. Gibt die Platte einen Chat nur gerade nicht
+  her, steht seine Kennung in `unread`: Die Seite lässt die Zeile stehen, statt ihn für
+  gelöscht zu halten.
+- Lesen, Dateien holen und löschen gehen, alles andere wird 409 `chat_damaged`. Vor
+  jeder Ablehnung liest das Programm die Datei neu; ist sie wieder heil, gilt sie.
+- `GET …/conversation` lässt unlesbare Turns aus und zählt sie in `damaged`; die Seite
+  sagt das beim Öffnen. Eine Wiederholung derselben Frage bleibt dann 500, nicht 409:
+  Ob sie schon beantwortet ist, weiß niemand mehr.
+- Löschen entfernt den Chatordner. Die Sitzung beim Anbieterprogramm bleibt, weil ihre
+  Kennung mit verloren ist; ein Arbeitsordner mit Inhalt bleibt wie sonst (`folder_kept`).
+
+In consens-Chats gibt es diesen Fall nur als Eintrag, dessen Nachrichten fehlen
+(`firebase.js` `chatsWithoutMessages`): Er bleibt stehen, sagt es und lässt sich löschen.
 
 **Stille.** Kommt vom Anbieterprogramm 30 Minuten lang gar nichts, auch kein
 unsichtbares Zeichen, wird es unterbrochen und nach 5 s beendet (`provider_error`). Ein Befehl,
@@ -853,10 +876,11 @@ Die tägliche Durchsicht (`memory_review.py`) sieht Chats auf dem Rechner weiter
 Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
-not_eligible | model_unavailable | provider_busy | provider_error |
-sandbox_unavailable | busy | cancelled | interrupted | update_required |
+not_eligible | model_unavailable | provider_busy | provider_error | program_error |
+chat_damaged | sandbox_unavailable | busy | cancelled | interrupted | update_required |
 too_large | disk_full | folder_gone | review_unreadable | hold_timeout`, bei einem Helfer von consens auch
-`allowance_reached | not_allowed`. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
+`allowance_reached | not_allowed`. `program_error`: Bei uns ging etwas schief, nicht beim
+Anbieter. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
 Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
@@ -1336,7 +1360,7 @@ Kennung eine neue. Nachholen und Stoppen gehen über die vorhandenen Wege `/live
 Ablehnungen, bevor etwas läuft: 422 `model_unavailable`, 404/409 `answer_unavailable` (Antwort fehlt, läuft noch oder
 ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_large`
 (Antwort über 100.000 Zeichen), 500 `disk_full`. Später zusätzlich `limit_reached`,
-`interrupted` (Programm endete mittendrin), `provider_error` (auch nach 10 Minuten) und
+`interrupted` (Programm endete mittendrin), `program_error`, `provider_error` (auch nach 10 Minuten) und
 `review_unreadable` (die Ausgabe des Prüfers war nicht zu lesen).
 
 - **Eine Prüfung steht nie an und nimmt keiner Frage den Platz.** Es laufen höchstens so

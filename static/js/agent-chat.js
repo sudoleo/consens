@@ -1660,9 +1660,10 @@
   // left out quietly.
   function planBlocker(picked) {
     const basis = registry.getSelectedConversationIdentity();
+    if (App.connect.isDamaged?.(openChat())) return { message: 'A file of this chat is damaged on your computer. You can read or delete it, but not continue it.' };
     const blocker = waitsForComputer(picked) ? null : App.connect.sendBlocker(picked);
     if (blocker) return blocker;
-    if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: 'Reopen this saved chat before continuing.' };
+    if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: cannotContinue(basis) };
     const leave = { action: 'choose-model', label: 'Choose another model' };
     if (App.agentGoogle?.selection?.()) return { message: 'Your own plan can’t read your Google data here.', ...leave };
     const large = (window.pendingAttachments || []).find(file => Number(file?.size) > App.connect.FILE_LIMIT);
@@ -1670,6 +1671,8 @@
     if (!basis && App.chatProjects?.armed?.()) return { message: 'Chats on your own plan can’t be part of a project.', ...leave };
     return null;
   }
+  const cannotContinue = basis => App.bookmarkUi?.withoutMessages?.(basis.bookmarkId)
+    ? 'The messages of this chat are gone, so it can’t be continued. Start a new chat.' : 'Reopen this saved chat before continuing.';
   function sendBlocker() {
     if (!canUse()) return { message: 'Log in to use Agent.' };
     const picked = catalogStatus === 'ready' ? selection() : null;
@@ -1683,7 +1686,7 @@
       return { message: comparisonRequirement('send'), action: 'compare', label: 'Choose models' };
     }
     const basis = registry.getSelectedConversationIdentity();
-    if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: 'Reopen this saved chat before continuing.' };
+    if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: cannotContinue(basis) };
     // Google data needs the chat's consent (agent-google.js owns the rules).
     try {
       const google = App.agentGoogle?.blocker?.();
@@ -4526,7 +4529,7 @@
       App.showPopup?.("This chat stays where it began. Start a new chat for this model."); return;
     }
     if (basis && (!basis.chatId || basis.continuationUnavailable)) {
-      App.showPopup?.("Reopen this saved chat before continuing."); return;
+      App.showPopup?.(cannotContinue(basis)); return;
     }
     if (waits) {
       // A second click while the first is written down is the same message.

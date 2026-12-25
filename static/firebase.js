@@ -3106,6 +3106,8 @@ async function loadBookmarkConversationOnce(bookmarkId, reached = () => true) {
   let running = null;
   // The user's mail, calendar or files are in it: this browser keeps no copy.
   let google = false;
+  // Messages their computer cannot read any more.
+  let damaged = 0;
   let cursor = "";
   // A program from before this order sends the chat from its start, and all of
   // it is read as it always was.
@@ -3121,6 +3123,7 @@ async function loadBookmarkConversationOnce(bookmarkId, reached = () => true) {
     if (SERVER_ID.test(chatId)) window.App.agentMcp?.remember(chatId, data.mcp_servers);
     if (data.running && typeof data.running === "object" && !(fromTheEnd && cursor)) running = data.running;
     if (data.google_data === true) google = true;
+    damaged += Number(data.damaged) || 0;
     const page = (Array.isArray(data.turns) ? data.turns : []).filter(turn => {
       const turnId = String(turn?.id || turn?.turn_id || "");
       if (turnId && seenTurnIds.has(turnId)) return false;
@@ -3139,7 +3142,7 @@ async function loadBookmarkConversationOnce(bookmarkId, reached = () => true) {
     turns = turns.filter(normalizeConversationTurn);
     turns[0] = { ...turns[0], earlier: { chat: bookmarkId, cursor } };
   }
-  return { chatId: chatId || "", turns, running, google };
+  return { chatId: chatId || "", turns, running, google, damaged };
 }
 // The turns before a chat's oldest one here (chat-pages.js), as its view has them.
 async function loadEarlierPage(bookmarkId, cursor) {
@@ -3339,7 +3342,9 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
     if (options.conversationLoadFailed) {
         // Only an Agent chat continues; a saved Consensus chat is read-only,
         // so its message promises no follow-up context.
-        const message = bookmark.mode !== "Agent"
+        const message = chatsWithoutMessages.has(sourceBookmark?.id)
+          ? "The messages of this chat are gone. You can read what is left, or delete the chat."
+          : bookmark.mode !== "Agent"
           ? "Some earlier messages of this chat could not be displayed."
           : authoritativeChatRestored
           ? "Some earlier messages could not be displayed. Follow-ups still use the saved chat context."
@@ -3724,6 +3729,10 @@ function giveViewBack() {
   }
 }
 
+// Chats of consens whose entry is there and whose messages are not: loading
+// again brings nothing back (agent-chat.js says so in the field).
+const chatsWithoutMessages = new Set();
+
 // Detail and transcript of one chat, requested side by side. A transcript
 // that is missing, broken or belongs to another chat falls back to the saved
 // continuation data.
@@ -3737,20 +3746,24 @@ async function loadBookmarkView(bookmarkId) {
   let running = null;
   let conversationLoadFailed = false;
   let google = false;
+  let damaged = 0;
+  chatsWithoutMessages.delete(bookmarkId);
   if (bookmark?.chat_id) {
     // consens keeps nothing of a plan's chat to show in its place.
     if (result.error && window.App?.connect?.chat?.(bookmarkId)) throw result.error;
     if (result.error || String(result.chatId || "") !== String(bookmark.chat_id)) {
       conversationLoadFailed = true;
+      if (result.error?.gone) chatsWithoutMessages.add(bookmarkId);
       console.warn("Could not load full bookmark conversation; using saved continuation data.",
         result.error || new Error("This chat didn’t match its saved conversation."));
     } else {
       turns = result.turns;
       running = result.running || null;
       google = result.google === true;
+      damaged = result.damaged || 0;
     }
   }
-  return { bookmark, turns, conversationLoadFailed, running, asked, google };
+  return { bookmark, turns, conversationLoadFailed, running, asked, google, damaged };
 }
 function bookmarkChangesOf(bookmarkId) { return bookmarkChanges.get(bookmarkId) || 0; }
 // {bookmarkId, turnId}: the message a chat is being opened at (chat-search.js).
@@ -4008,6 +4021,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     hideChatOpening();
     openedBookmarkId = bookmarkId;
     loadSingleBookmarkUI(view.bookmark, view.turns, { conversationLoadFailed: view.conversationLoadFailed, running: view.running, unasked });
+    if (view.damaged && !unasked) window.App?.showPopup?.("Some messages of this chat are damaged on your computer and can’t be shown.");
     // One reads first: on a phone the field rests as the small line, unless
     // this chat's draft stands in it (composer-drafts.js).
     if (!standing) window.App.composer?.collapse?.();
@@ -4076,8 +4090,9 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
       return false;
     }
     console.error("Error opening bookmark:", error);
-    window.App?.showPopup?.(window.App?.connect?.chat?.(bookmarkId) ? error.message
-      : error.gone ? "This chat no longer exists." : "This chat couldn’t be opened. Try again.");
+    const fallback = "This chat couldn’t be opened. Try again.";
+    window.App?.showPopup?.(error.gone && !window.App?.connect?.chat?.(bookmarkId) ? "This chat no longer exists."
+      : window.App?.userError?.(error, { fallback }) || fallback);
     return false;
   } finally {
     row?.classList.remove("is-loading");
@@ -5033,6 +5048,7 @@ window.App.bookmarkUi = Object.freeze({
     if (row) row.dataset.id = id;
   },
   keepAhead: keepBookmarkAhead,
+  withoutMessages: bookmarkId => chatsWithoutMessages.has(bookmarkId),
   // The archive (chat-archive.js).
   unarchive: bookmarkId => unarchiveBookmark(bookmarkId),
   deleteChat: bookmarkId => deleteBookmark(bookmarkId),
