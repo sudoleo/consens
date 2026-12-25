@@ -218,7 +218,10 @@ def flat_agent_prices(request, monkeypatch):
 @pytest.fixture(autouse=True)
 def _fresh_agent_background(monkeypatch):
     """Each test gets its own Agent run registry: a lifespan test drains the
-    process-wide one (shutdown refuses new turns), which must not leak."""
+    process-wide one (shutdown refuses new turns), which must not leak.
+
+    A run that outlives its test would call the next test's fake model, and
+    that test would then count a call it never made."""
     import sys
     from app.services import agent_background as module
     runs = module.AgentBackgroundRuns()
@@ -226,7 +229,9 @@ def _fresh_agent_background(monkeypatch):
     for name in ("app.api.routers.agent", "main"):
         if name in sys.modules and hasattr(sys.modules[name], "agent_background"):
             monkeypatch.setattr(sys.modules[name], "agent_background", runs)
-    return runs
+    yield runs
+    left = [run.turn_id for run in list(runs._runs.values()) if not run.finished.wait(10)]
+    assert not left, "this test ended while its Agent run was still going"
 
 
 @pytest.fixture(autouse=True)

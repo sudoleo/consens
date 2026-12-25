@@ -663,6 +663,7 @@ def test_a_question_from_another_tab_hears_that_this_chat_is_still_answering(api
     assert other.status_code == 409 and other.json()["detail"] == "An answer is already running in this chat."
     assert store.get_turn(UID, chat_id, _turn(store, chat_id)["id"])["question"] == "Hi"
     gate.open.set()
+    _idle(runs)
 
 
 def test_a_duplicate_never_ends_the_running_turn_or_its_buffer(api, runs, live, monkeypatch):

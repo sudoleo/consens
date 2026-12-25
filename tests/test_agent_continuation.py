@@ -9,7 +9,6 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 import pytest
 
-from app.core.openrouter_contract import provider_session_id
 from app.services import agent_sessions, agent_quota
 from app.services.agent_delegation import DelegationLoop
 from app.services.agent_delegation_config import defaults
@@ -303,15 +302,7 @@ def test_failure_before_answer_preserves_question_activity_and_bookmark(api, mon
     recovered = client.post('/agent', json={**payload, 'recover_only': True}, headers=AUTH)
     assert recovered.status_code == 200 and recovered.json()['response'] == ''
     # The step and its one retry after it broke off; recovery adds no call.
-    # A run of an earlier test in this process may still be ending in its
-    # thread; what it calls belongs to another chat, what its helpers and
-    # reviewers call names one that this turn does not have.
-    turn = store._turn_ref(UID, chat, saved['turn']['id'])
-    assert turn.get().exists
-    helpers = {row.id for row in turn.collection('agents').stream()}
-    own = [(session, step) for session, step in calls if session == provider_session_id(UID, chat)
-           or session is None and (step.startswith('completion:') or step.split(':')[1] in helpers)]
-    assert len(own) == 2, calls
+    assert len(calls) == 2, calls
 
 
 def test_recovery_reaps_expired_producer_and_restores_checkpoint_without_paid_retry(api):
