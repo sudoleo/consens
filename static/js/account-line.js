@@ -154,6 +154,7 @@
     if (data.all === true) {
       const here = shown();
       App.runRegistry?.outrun?.("");
+      App.archiveCount?.doubt();
       const news = await App.bookmarkUi.compare(here?.id || "");
       // Not said: this position stands until the comparison worked.
       if (news === null) return false;
@@ -166,8 +167,12 @@
       if (change.kind === "news") noteNews(change.id, change.news);
       else if (change.kind === "projects") App.chatProjects?.renew?.(change.projects);
       else if (change.kind === "place") App.chatProjects?.placedElsewhere?.(change.id, change.project_id);
-      else if (change.kind === "chat" && change.gone) App.bookmarkUi.goneElsewhere(change.id);
-      else if (change.kind === "chat" && change.bookmark) {
+      else if (change.kind === "chat" && change.gone) {
+        App.archiveCount?.heard(change.id, false);
+        App.bookmarkUi.goneElsewhere(change.id);
+      } else if (change.kind === "chat" && change.bookmark) {
+        // Before the list takes it over: whether it stood there tells where it was.
+        App.archiveCount?.heard(change.id, change.bookmark.archived === true);
         App.bookmarkUi.changed(change.bookmark);
         if (looked !== change.id) catchUp(change.id, change.turn);
       }

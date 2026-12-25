@@ -215,6 +215,10 @@
           "note": "App.chatDownload: a chat as a Markdown file, written by the server. Called from the chat menu in firebase.js; saves through App.saveFile (head group)."
         },
         {
+          "file": "static/js/archive-count.js",
+          "note": "App.archiveCount: the number at Archived chats (account menu, Settings). Asked for when a row is looked at; chat-archive.js, account-line.js, settings-phone.js and firebase.js tell it at runtime what changed."
+        },
+        {
           "file": "static/js/chat-archive.js",
           "note": "App.chatArchive: the settled chats (Archived chats in the account menu: search, open, unarchive, delete). Built on App.modalDialog and App.confirm; uses App.bookmarkUi from firebase.js only when called, and firebase.js opens and resets it."
         },

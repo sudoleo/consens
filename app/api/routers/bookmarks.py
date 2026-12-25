@@ -600,6 +600,27 @@ def load_archived_bookmarks(request: Request):
     }
 
 
+@router.get("/bookmarks/archived/count")
+@limiter.limit("30/minute")
+def count_archived_bookmarks(request: Request):
+    """How many settled chats there are (static/js/archive-count.js). An
+    aggregation over the index: Firestore bills one read per thousand
+    entries. Where it fails there is no number: counting documents instead
+    would cost a read for each."""
+    uid = _bookmark_uid(request)
+    try:
+        found = (
+            db_firestore.collection("users").document(uid).collection("bookmarks")
+            .where(filter=FieldFilter(persistence_guard.ARCHIVED_FIELD, "==", True))
+            .count()
+            .get()
+        )
+        return {"status": "success", "count": int(found[0][0].value)}
+    except Exception as exc:
+        logging.error("Error counting archived bookmarks category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="Error loading bookmarks") from exc
+
+
 @router.get("/bookmarks/{bookmark_id}")
 @limiter.limit("30/minute")
 def load_bookmark_detail(request: Request, bookmark_id: str):

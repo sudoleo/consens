@@ -790,7 +790,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
    Module rules for these rows weigh up to three classes, hence the
    !important on what a phone must not inherit from the desktop menu. */
 [data-popover][data-sheet] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"],
-  [role="option"], .attach-menu-item, .attach-menu-toggle, .top-bar-about, .bookmark-menu-item,
+  [role="option"], .attach-menu-item, .attach-menu-toggle, .bookmark-menu-item,
   .agent-files-menu-item, .model-picker-option) {
   --sheet-text-edge: 20px;
   box-sizing: border-box;
@@ -811,7 +811,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 }
 
 [data-popover][data-sheet] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"],
-  [role="option"], .attach-menu-item, .attach-menu-toggle, .top-bar-about, .bookmark-menu-item,
+  [role="option"], .attach-menu-item, .attach-menu-toggle, .bookmark-menu-item,
   .agent-files-menu-item, .model-picker-option):is(:has(> svg:first-child), :has(> .attach-menu-toggle-icon:first-child)) {
   --sheet-text-edge: 62px;
   grid-template-columns: 28px minmax(0, 1fr) auto !important;
@@ -832,9 +832,9 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 
 /* The hairline between two rows of one group. */
 [data-popover][data-sheet] :is([role="menuitem"], [role="menuitemradio"], [role="option"], .attach-menu-item,
-  .attach-menu-toggle, .top-bar-about, .bookmark-menu-item, .agent-files-menu-item,
+  .attach-menu-toggle, .bookmark-menu-item, .agent-files-menu-item,
   .model-picker-option):not([hidden]) ~ :is([role="menuitem"], [role="menuitemradio"], [role="option"],
-  .attach-menu-item, .attach-menu-toggle, .top-bar-about, .bookmark-menu-item, .agent-files-menu-item,
+  .attach-menu-item, .attach-menu-toggle, .bookmark-menu-item, .agent-files-menu-item,
   .model-picker-option) {
   background-image: linear-gradient(var(--line-soft), var(--line-soft));
   background-position: var(--sheet-text-edge) 0;
@@ -849,7 +849,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 }
 
 [data-popover][data-sheet] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"],
-  [role="option"], .attach-menu-item, .attach-menu-toggle, .top-bar-about, .bookmark-menu-item,
+  [role="option"], .attach-menu-item, .attach-menu-toggle, .bookmark-menu-item,
   .agent-files-menu-item, .model-picker-option):active:not(:disabled, [aria-disabled="true"]) {
   background-color: var(--selected);
   transition: none;
@@ -863,7 +863,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 }
 
 [data-popover][data-sheet] :is(.attach-menu-hint, .attach-menu-value, .model-picker-preset-hint,
-  .model-picker-option-description, .model-picker-group-count, .model-picker-requirement, .user-email) {
+  .model-picker-option-description, .model-picker-group-count, .model-picker-requirement) {
   color: var(--ink-3) !important;
   font-size: 15px !important;
   font-weight: var(--font-weight-regular, 400) !important;
@@ -885,19 +885,6 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   font-weight: var(--font-weight-regular, 400) !important;
   letter-spacing: normal !important;
   text-transform: none !important;
-}
-
-/* The account menu: the address is the sheet's quiet heading. */
-[data-popover][data-sheet] .popup-content {
-  padding: 0;
-}
-
-[data-popover][data-sheet] .user-email {
-  display: flex;
-  max-width: none !important;
-  margin: 0 !important;
-  padding: 4px 20px 10px !important;
-  border: 0 !important;
 }
 
 /* A panel, not a list of rows (the allowance, a watch's schedule): its

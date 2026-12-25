@@ -892,25 +892,26 @@ onIdTokenChanged(auth, async (user) => {
     loginContainer.innerHTML = `
       <div class="email-container">
         <button type="button" id="emailIcon" class="email-icon" aria-haspopup="menu" aria-expanded="false" aria-controls="emailPopup" aria-label="Open account menu"></button>
-        <div id="emailPopup" aria-label="Account" class="email-popup" role="menu" hidden>
-          <div class="popup-content" role="none">
-            <span class="user-email" role="none">
-              <span class="user-email-address"></span>
-              <!-- Die Aufloesung zur Farbe am Kuerzel: hier steht der Name der
-                   Stufe. user-tier.js fuellt und blendet ihn (Free: leer). -->
-              <span id="accountTierLabel" class="pro-badge account-tier-label" hidden></span>
-            </span>
-            <!-- A phone does not show this menu: its rows are in Settings
-                 (the overview and Account, settings-phone.js). -->
-            <button type="button" id="sharedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Shared links</span></button>
-            <button type="button" id="archivedChatsButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Archived chats</span></button>
-            <button type="button" id="watchedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Scheduled</span></button>
-            <!-- The landing page for someone signed in: opening consens.io
-                 itself leads into the app (routers/pages.py), and the app
-                 shows no brand to click. "?home" says the page is meant. -->
-            <a id="websiteLink" class="top-bar-about" role="menuitem" tabindex="-1" href="/?home" target="_blank" rel="noopener noreferrer"><span>Website</span></a>
-            <button type="button" id="logoutButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Log out</span></button>
+        <div id="emailPopup" aria-label="Account" class="email-popup" role="menu" popover="manual" hidden>
+          <div class="account-card" role="none" data-i18n-skip>
+            <span id="accountCardMark" class="email-icon" aria-hidden="true"></span>
+            <span class="account-card-name" data-tooltip-overflow></span>
+            <span id="accountTierLabel" class="account-card-plan"></span>
+            <span class="account-card-email" data-tooltip-overflow></span>
           </div>
+          <!-- A phone does not show this menu: its rows are in Settings
+               (the overview and Account, settings-phone.js). -->
+          <div class="bookmark-menu-divider" role="separator"></div>
+          <button type="button" id="archivedChatsButton" class="bookmark-menu-item" role="menuitem" tabindex="-1" data-archive-count><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h18v4H3zM5 8v11h14V8M10 12h4"/></svg><span>Archived chats</span><span class="archive-count" data-i18n-skip></span></button>
+          <button type="button" id="sharedLinksButton" class="bookmark-menu-item" role="menuitem" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"/></svg><span>Shared links</span></button>
+          <button type="button" id="watchedLinksButton" class="bookmark-menu-item" role="menuitem" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Scheduled</span></button>
+          <div class="bookmark-menu-divider" role="separator"></div>
+          <!-- The landing page for someone signed in: opening consens.io
+               itself leads into the app (routers/pages.py), and the app
+               shows no brand to click. "?home" says the page is meant. -->
+          <a id="websiteLink" class="bookmark-menu-item" role="menuitem" tabindex="-1" href="/?home" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/></svg><span>Website</span></a>
+          <div class="bookmark-menu-divider" role="separator"></div>
+          <button type="button" id="logoutButton" class="bookmark-menu-item" role="menuitem" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 5H5v14h5M15.5 8l4 4-4 4M19 12H10"/></svg><span>Log out</span></button>
         </div>
       </div>
     `;
@@ -918,7 +919,11 @@ onIdTokenChanged(auth, async (user) => {
     const emailIcon = document.getElementById("emailIcon");
     const emailPopup = document.getElementById("emailPopup");
     emailIcon.textContent = emailInitial;
-    emailPopup.querySelector(".user-email-address").textContent = user.email;
+    document.getElementById("accountCardMark").textContent = emailInitial;
+    // Ohne Namen steht die Adresse an seiner Stelle, nicht zweimal.
+    emailPopup.querySelector(".account-card-name").textContent = displayName || user.email;
+    emailPopup.querySelector(".account-card-email").textContent = displayName ? user.email : "";
+    emailPopup.querySelector(".account-card").classList.toggle("is-nameless", !displayName);
     // innerHTML hat #emailIcon gerade ersetzt: die Klasse, die die Kontostufe
     // traegt, ist mit dem alten Knoten weg und muss neu gesetzt werden.
     window.App?.accountTier?.render?.();
@@ -941,8 +946,18 @@ onIdTokenChanged(auth, async (user) => {
     }
 
     // One of the app's popovers (App.popover): opening it closes any other
-    // menu or card, and it comes out of the control that opened it.
-    window.App.popover?.register(emailPopup, { close: () => setAccountMenuOpen(false) });
+    // menu or card, and it comes out of the control that opened it. Never a
+    // sheet: a phone has no account row.
+    window.App.popover?.register(emailPopup, { close: () => setAccountMenuOpen(false), sheet: false });
+
+    // In the top layer, as the sidebar would cut off what is wider than it:
+    // over the account row, wherever that stands now.
+    function liftAccountMenu() {
+      const row = emailIcon.closest(".sidebar-account").getBoundingClientRect();
+      emailPopup.style.setProperty("--account-menu-left", `${row.left}px`);
+      emailPopup.style.setProperty("--account-menu-bottom", `${document.documentElement.clientHeight - row.top}px`);
+      emailPopup.showPopover?.();
+    }
 
     function setAccountMenuOpen(isOpen, { opener = null, focus = null } = {}) {
       if ((!emailPopup.hidden) !== isOpen) {
@@ -950,6 +965,10 @@ onIdTokenChanged(auth, async (user) => {
         if (isOpen) window.App.popover?.opened(emailPopup, { trigger: accountMenuOpener });
         else window.App.popover?.closed(emailPopup);
         emailPopup.hidden = !isOpen;
+        if (isOpen) {
+          liftAccountMenu();
+          window.App.archiveCount?.show();
+        } else emailPopup.hidePopover?.();
         emailIcon.setAttribute("aria-expanded", String(isOpen));
         if (accountIdentity) accountIdentity.setAttribute("aria-expanded", String(isOpen));
       }
@@ -4958,6 +4977,7 @@ async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
     ids.forEach(id => settlingBookmarks.delete(id));
   }
   const settled = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
+  window.App.archiveCount?.mark(settled.map(item => item.id), true);
   if (outcome.failed.size) {
     returnSettledBookmarks(entries.filter(item => outcome.failed.has(item.id)), { reopen: openId, since: left, unasked: true });
     window.App?.showPopup?.(window.App.connectArchive?.why([...outcome.failed]) || (ids.length === 1 ? "This chat couldn’t be settled. Try again."
@@ -4994,6 +5014,8 @@ async function undoSettle(entries, options) {
     return;
   }
   const back = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
+  // One deleted meanwhile is not in the archive either.
+  window.App.archiveCount?.mark(entries.filter(item => !outcome.failed.has(item.id)).map(item => item.id), false);
   if (back.length) returnSettledBookmarks(back, { ...options, since });
   if (back.length < entries.length) {
     window.App?.showPopup?.(window.App.connectArchive?.why([...outcome.failed]) || (entries.length === 1 ? "This chat couldn’t be unarchived. Try again."
@@ -5022,6 +5044,7 @@ async function unarchiveBookmark(bookmarkId) {
   const requestUid = auth.currentUser?.uid || null, generation = authState.generation;
   const bookmark = await sendBookmarkArchived(bookmarkId, false);
   if (!isCurrentAuthenticatedUser(requestUid, generation)) return null;
+  window.App.archiveCount?.mark([bookmarkId], false);
   const meta = bookmarkMeta(bookmark);
   returnSettledBookmarks([meta]);
   return meta;

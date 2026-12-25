@@ -82,6 +82,27 @@ describe("archived chats", () => {
     expect(dialog.textContent).toContain("Mini isn’t reachable. Its archived chats are missing here.");
   });
 
+  it("tells the number at the menu what it holds, once every computer has answered", async () => {
+    const harness = boot();
+    const told = [];
+    harness.window.App.archiveCount = Object.fromEntries(["exact", "mark", "doubt", "reset"].map(name =>
+      [name, (...args) => told.push([name, ...args])]));
+    let answered;
+    harness.window.App.connectArchive = { why: () => "",
+      load: show => new Promise(resolve => { answered = () => { show([{ id: "pc_mac_a", title: "On the Mac", archived_at: "2026-11-20T10:00:00Z" }]); resolve([]); }; }) };
+    const dialog = await open(harness);
+    expect(told).toEqual([]);
+    answered();
+    await flush();
+    expect(told).toEqual([["exact", ["b_newest", "pc_mac_a", "b_older"]]]);
+
+    dialog.querySelector('li[data-id="b_older"] [data-action="unarchive"]').click();
+    await flush();
+    expect(told[1]).toEqual(["mark", ["b_older"], false]);
+    harness.window.App.chatArchive.reset();
+    expect(told.at(-1)).toEqual(["reset"]);
+  });
+
   it("finds a chat by its name or its question and says when nothing matches", async () => {
     const harness = await boot();
     const dialog = await open(harness);
