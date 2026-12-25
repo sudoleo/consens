@@ -65,8 +65,11 @@ def test_the_limits_keep_to_their_sheet(browser, phase4_server, view):  # noqa: 
         page.wait_for_timeout(400)
         shot(page, f"schmal-limits-{view[0]}")
         out = page.evaluate("""host => { const sheet = document.querySelector(host).getBoundingClientRect();
-            return [...document.querySelectorAll(`${host} :is(.limit-left, .limit-bar, .limits-manage, .limit-sub)`)].filter(node => node.getBoundingClientRect().right > sheet.right - 8).map(node => node.className); }""", LIMITS)
+            return [...document.querySelectorAll(`${host} :is(.limit-left, .limit-bar, .limits-manage, .limit-sub, .limits-who)`)].filter(node => node.getBoundingClientRect().right > sheet.right - 8).map(node => node.className); }""", LIMITS)
         assert out == []
+        assert min(page.locator(LIMITS).locator(".limit-bar").evaluate_all("els => els.map(el => el.clientWidth)")) >= 48, "a bar one can read"
+        cut = page.locator(LIMITS).locator(":is(.limit-name, .limits-names > b)").evaluate_all("els => els.filter(el => el.scrollWidth > el.parentElement.clientWidth || el.getBoundingClientRect().height > 40).length")
+        assert cut == 0
     finally:
         context.close()
 

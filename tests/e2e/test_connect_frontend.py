@@ -1678,7 +1678,7 @@ def test_settings_name_the_one_way_on(browser, phase4_server):
 def limits(page):
     """The window's lines as one reads them, group by group."""
     return page.evaluate("""() => [...document.querySelectorAll('#sidebarQuota .limits-source')].map(group =>
-      [...group.querySelectorAll('.limits-head b, .limits-about, .limit-name, .limit-left, .limit-sub > span, .limits-watches, .limits-notes > :not(.admin-only)')]
+      [...group.querySelectorAll('.limits-names > *, .limit-name, .limit-left, .limit-sub > span, .limits-old, .limits-manage, .limits-notes')]
         .map(part => part.textContent.trim()))""")
 
 
@@ -1713,7 +1713,8 @@ def test_limits_without_chatgpt_measurements_link_to_usage(browser, phase4_serve
             host = LIMITS
         group = page.locator(host).locator('[data-source^="chatgpt:"]')
         expect(group.locator(".limit-bar")).to_have_count(0)
-        expect(group.locator(".limits-notes")).to_contain_text("ChatGPT-Einstellungen")
+        if view == PHONE:
+            expect(group.locator(".limits-notes")).to_contain_text("ChatGPT-Einstellungen")
         link = group.locator(".limits-manage")
         expect(link).to_have_text("Nutzung ansehen")
         expect(link).to_have_attribute("href", "https://chatgpt.com/settings/usage")
@@ -1771,16 +1772,15 @@ def test_limits_have_one_window(browser, phase4_server, view):
     try:
         open_limits(page)
         window = page.locator(LIMITS)
-        expect(window.locator(".limits-head b")).to_have_text(["consens", "ChatGPT", "Claude"])
-        own, chatgpt, _claude = limits(page)
-        assert own[:4] == ["consens", "Free", "Heute", "61 % übrig"]
-        # ChatGPT says from when it is: only an answer brings a new state.
-        assert re.fullmatch(r"Plus · Stand \d\d:\d\d", chatgpt[1]) and _claude[1] == "Max"
-        assert chatgpt[2:4] == ["5 Stunden", "62 % übrig"]
+        # At one glance: whose, which limit, how much is left. No plan, no
+        # Watches, no money and no time as long as nothing gets tight.
+        assert limits(page) == [["consens", "Heute", "61 %"], ["ChatGPT", "5 Stunden", "62 %", "Woche", "39 %"],
+                                ["Claude", "5 Stunden", "62 %", "Woche", "39 %"]]
+        expect(window.locator(".sidebar-quota-caption")).to_have_text("übrig")
         # The refill is two hours ahead: late in the evening that is tomorrow.
-        assert re.match(r"Wieder voll (um|morgen,) \d\d:\d\d", chatgpt[4])
-        assert chatgpt[5:7] == ["Woche", "39 % übrig"]
-        assert "€" not in window.inner_text()
+        assert re.match(r"Wieder voll (um|morgen,) \d\d:\d\d", window.locator(".limit").nth(1).get_attribute("title"))
+        heights = window.locator(".limit").evaluate_all("els => els.map(el => Math.round(el.getBoundingClientRect().height))")
+        assert len(set(heights)) == 1 and heights[0] <= 32, heights
         link = window.get_by_role("link", name="ChatGPT: Nutzung verwalten")
         expect(link).to_have_attribute("href", re.compile("^https://chatgpt.com/"))
         assert ("POST", f"/connect/d/{MAC}/usage") in computer.calls
@@ -1805,8 +1805,12 @@ def test_limits_warn_only_where_it_gets_tight(browser, phase4_server, view):
         open_limits(page)
         states = page.locator(LIMITS).locator(".limit").evaluate_all("els => els.map(el => el.dataset.state)")
         assert states == ["ok", "ok", "ok", "out", "low"]
-        paces = page.locator(LIMITS).locator(".limit-pace")
-        expect(paces.first).to_have_text(re.compile("^Reicht so bis "))
+        said = page.locator(LIMITS).locator(".limit").evaluate_all("els => els.map(el => el.querySelector('.limit-sub')?.textContent.split(' ').slice(0, 2).join(' ') || '')")
+        assert said == ["", "", "Reicht so", "Wieder voll", said[4]] and said[4] in ("Reicht so", "Wieder voll"), said
+        tones = page.locator(LIMITS).evaluate("""el => { const probe = document.createElement('i'); probe.style.color = 'var(--partial)'; el.append(probe);
+          const amber = getComputedStyle(probe).color; probe.remove();
+          return [...el.querySelectorAll('.limit')].map(line => [...line.querySelectorAll('.limit-left b, .limit-sub span')].filter(part => getComputedStyle(part).color === amber).length); }""")
+        assert tones == [0, 0, 1, 0, 1], "amber stands once in a line that gets tight"
         shot(page, f"limits-knapp-{suffix(view)}")
     finally:
         context.close()
@@ -1829,8 +1833,8 @@ def test_limits_say_from_when_they_are(browser, phase4_server, view):
         else:
             page.evaluate("() => App.sidebarQuota.setOpen(true, { trigger: document.querySelector('.agent-model-picker .model-picker-display') })")
         _own, chatgpt, claude = limits(page)
-        assert re.match(r"Plus · Stand ", chatgpt[1])
-        assert claude[2:4] == ["5 Stunden", "Wieder voll"]
+        assert re.match(r"Stand ", chatgpt[-1]) and re.match(r"Stand ", claude[-1])
+        assert claude[1:3] == ["5 Stunden", "Wieder voll"]
         assert page.locator(LIMITS).locator(".limit").evaluate_all("els => els.map(el => el.dataset.state)") == ["ok", "old", "old", "over", "old"]
         shot(page, f"limits-computer-aus-{suffix(view)}")
     finally:
@@ -1846,7 +1850,7 @@ def test_limits_scroll_inside_a_low_window(browser, phase4_server):
         box = window.bounding_box()
         assert box["y"] >= 8 and box["y"] + box["height"] <= 600
         assert window.evaluate("el => el.scrollHeight > el.clientHeight || el.firstElementChild.getBoundingClientRect().top >= 8")
-        assert [group[1].rsplit(" · ", 1)[0] for group in limits(page)[1:3]] == ["Plus · MacBook Pro", "Plus · Studio-PC"]
+        assert [group[1] for group in limits(page)[1:3]] == ["MacBook Pro", "Studio-PC"]
         shot(page, "limits-1280x600-desktop-hell")
         # Over the chat: the sidebar does not cut it.
         assert page.evaluate("""() => { const box = document.querySelector('#sidebarQuota').getBoundingClientRect();
@@ -1899,6 +1903,32 @@ def test_the_ring_follows_the_model_of_the_next_message(browser, phase4_server):
         context.close()
 
 
+def settings_say_the_rest(page):
+    """The plan, from when a state is, when each limit is full again and the
+    link to manage it: what the window leaves out."""
+    host = page.locator("#settingsQuotaSources")
+    expect(host.locator(".limits-about")).to_have_text(["Free", re.compile(r"^Plus · Stand \d\d:\d\d$"), "Max"])
+    expect(host.locator(".limit-sub")).to_have_count(5)
+    expect(host.locator(".limit-left").first).to_have_text("61 % übrig")
+    expect(host.get_by_role("link", name="ChatGPT: Nutzung verwalten")).to_have_attribute("href", re.compile("^https://chatgpt.com/"))
+    assert "€" not in host.inner_text()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_the_title_of_the_window_leads_to_everything_about_the_limits(browser, phase4_server, view):
+    context, page = open_app(browser, phase4_server, Computer(device()), view)
+    try:
+        open_limits(page)
+        page.keyboard.press("Tab")
+        expect(page.locator("#quotaDetails")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.locator("#settingsQuotaSources .limits-head").first).to_be_in_viewport(timeout=15000)
+        expect(page.locator(LIMITS)).to_have_count(0)
+        settings_say_the_rest(page)
+    finally:
+        context.close()
+
+
 def test_limits_have_a_page_in_the_settings_of_a_phone(browser, phase4_server):
     context, page = open_app(browser, phase4_server, Computer(device()), PHONE)
     try:
@@ -1910,6 +1940,7 @@ def test_limits_have_a_page_in_the_settings_of_a_phone(browser, phase4_server):
         row.click()
         expect(page.locator("#settingsQuotaSources .limits-head b")).to_have_text(["consens", "ChatGPT", "Claude"])
         shot(page, "limits-einstellungen-handy-hell")
+        settings_say_the_rest(page)
     finally:
         context.close()
 

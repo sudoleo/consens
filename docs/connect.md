@@ -3854,11 +3854,17 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   öffnet die Modelle. In der iPhone-App kommt dieselbe Auswahl über
   `nativeModelMenu`, samt der Zeile zur Einrichtung; die App selbst kennt nichts davon.
 - **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
-  am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude, jeweils mit dem
-  Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI). Dasselbe Konto auf zwei
-  Rechnern steht einmal da, mit dem jüngsten gemeldeten Messwert. Ist er älter als 15 Minuten oder
-  der Rechner aus, wird er grau und nennt seine Uhrzeit; bei ChatGPT steht sie immer
-  da, weil nur eine Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
+  am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude. Das Fenster
+  beantwortet auf einen Blick, wo wie viel übrig ist: je Limit eine Zeile mit Balken und
+  Prozent. Worte stehen nur unter einem knappen Limit, und zwar eine Angabe: „Reicht so
+  bis Samstag“, sonst wann es wieder voll ist. Farbe trägt nur dieser eine Wert. Der Name
+  des Abos ist der Link zur Verbrauchsseite des Anbieters. Alles Weitere steht unter
+  Einstellungen › Konto, ein Klick auf den Titel „Limits“ führt hin: Tarif, Stand,
+  „Wieder voll“ für jedes Limit, „Verwalten“ (Vorgabe von OpenAI), Watches, Kosten eines
+  Laufs. Dasselbe Konto auf zwei Rechnern steht einmal da, mit dem jüngsten gemeldeten
+  Messwert. Ist er älter als 15 Minuten oder der Rechner aus, wird er grau und nennt
+  seine Uhrzeit; bei ChatGPT steht sie in den Einstellungen immer da, weil nur eine
+  Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
   (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
   steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
   mindestens ein Zehntel der Dauer vor dem Auffüllen endet.

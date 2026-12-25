@@ -2573,14 +2573,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) und Fenster „Limits“
   (`#sidebarQuota`, `role=dialog`, neben der Seitenleiste im Dokument, weil sie es
   abschneiden würde und am Handy geschlossen `inert` ist). Ein Modell füllt beide Orte:
-  `#quotaSources` und `#settingsQuotaSources` (Settings › Account › Limits). Gezeichnet
+  `#quotaSources` (`drawGlance`: je Limit eine Zeile, Worte nur unter einem knappen) und
+  `#settingsQuotaSources` (`drawSource`: Settings › Account › Limits mit allen Angaben;
+  der Titel des Fensters, `#quotaDetails`, führt dorthin). Gezeichnet
   wird nur bei Änderung (`data-limits`). Erst consens („Heute“ aus `App.tokenBudget`,
-  Watches aus `#watchUsageDisplay`, darunter nur bei Bedarf Kosten eines Laufs, Holds,
+  auf der Seite auch Watches aus `#watchUsageDisplay`, darunter nur bei Bedarf Kosten eines Laufs, Holds,
   Schätzungen, veralteter Stand; Beträge nur `.admin-only`), dann `App.limits.plans()`.
   Der Ring zeigt die Quelle der nächsten Nachricht: das Tageskontingent oder das
   knappste Fenster des gewählten Abos, in einem Satz im `title`/`aria-label`, nie als
   Zahl im Ring. Ampelfarbe nur auf Bogen, Balkenfüllung und Zahl (`--partial` ≤ 25 %,
-  `--dispute` leer). Bus: `App.sidebarQuota.{sync,setOpen(open,{trigger}),showPage}`; die
+  `--dispute` leer). Bus: `App.sidebarQuota.{sync,setOpen(open,{trigger}),openPage,showPage}`; die
   Modellauswahl öffnet es mit ihrem Knopf als `trigger`.
   Plus erbt die Textfarbe der Zeile (`.pro-badge.is-plus`). Für Pro verwenden
   Modellauswahl, Einstellungen und Admin dieselbe Schriftfarbe (`--pro-ink`).
