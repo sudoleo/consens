@@ -114,7 +114,7 @@ VALUES = {
                   "higher/lower by one level",
                   ("default", "none", "minimal", "low", "medium", "high", "xhigh", "max", "higher", "lower")),
     "comparison_lineup": ("reviewers and compare_models: fast (Daily, different labs), balanced (Open Models, "
-                          "open-weight only), thorough (High Quality, strongest, slower, uses more of the allowance)",
+                          "open-weight only), thorough (High Quality, strongest, slower, uses more)",
                           ("fast", "balanced", "thorough")),
     "answer_highlights": ("all, contradictions, concerns, critical, none",
                           ("all", "contradictions", "concerns", "critical", "none")),
