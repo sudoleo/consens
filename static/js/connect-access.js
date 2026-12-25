@@ -97,6 +97,8 @@
       tools: App.connectTools?.read(raw?.tools) ?? null,
       // Whether its chats go on by themselves after a limit (plan-later.js); null where nobody knows.
       goesOn: typeof raw?.later?.auto === "boolean" ? raw.later.auto : null,
+      // How commands go there on each level: {claude: {own, folder, all}, chatgpt}.
+      commands: raw?.commands && typeof raw.commands === "object" ? raw.commands : {},
       // The folder last chosen at the computer, also when it is the same again.
       chosen: { id: text(raw?.chosen?.id), at: raw?.chosen?.at ?? "" },
       folders: list(raw?.folders).slice(0, 50).filter(item => text(item.id)).map(item => ({ id: text(item.id), name: text(item.name) || t("Folder"), place: text(item.place), gone: item.gone === true })),
@@ -176,7 +178,7 @@
     return last;
   }
   function remember(id, level) {
-    last = { ...remembered(), [id]: { access: level.access, id: level.id, name: level.name } };
+    last = { ...remembered(), [id]: { access: level.access, id: level.id, name: level.name, ...(level.auto ? { auto: true } : {}) } };
     try { localStorage.setItem(PICK_KEY, JSON.stringify({ uid: connect.user(), devices: last })); } catch (_) { /* this page remembers it */ }
   }
 
@@ -197,12 +199,58 @@
     // The folder of a project's last chat may be gone by now.
     const lost = once?.along && own.status === "ready" && !own.folders.some(item => item.id === once.level.id && !item.gone);
     const saved = once?.device === id && !lost ? once.level : remembered()[id];
-    const wanted = saved && ORDER.includes(saved.access) ? { access: saved.access, id: text(saved.id), name: text(saved.name) } : { access: "all", id: "", name: "" };
+    const wanted = saved && ORDER.includes(saved.access) ? { access: saved.access, id: text(saved.id), name: text(saved.name), ...(saved.auto === true && wouldAsk(id, saved.access) ? { auto: true } : {}) } : { access: "all", id: "", name: "" };
     if (own.status !== "ready") return saved ? wanted : OWN;
     if (rank(wanted.access) > rank(own.most)) return OWN;
     if (wanted.access !== "folder") return wanted;
     const folder = own.folders.find(item => item.id === wanted.id);
     return folder ? { ...wanted, name: folder.name } : OWN;
+  }
+
+  // --- Full auto --------------------------------------------------------------
+  // Nobody is asked in the chat any more (docs/connect.md "Full Auto"). For a chat that has begun the computer keeps
+  // it; for a new one it is remembered here like the level, and goes with the first message (`project.auto`).
+
+  const planNow = () => connect.planOf(connect.entry(App.agentChat?.pick?.())?.id);
+  // Only where a question could come at all. Not known yet: in a folder there is always one, for pages of the web.
+  const wouldAsk = (id, access) => Boolean(deviceOf(id)?.auto) && (access === "folder" || (access === "own" && lane(id).commands?.[planNow()]?.own === "asks"));
+  const autoWords = plan => t("{provider} runs commands and opens pages in this chat without asking.", { provider: connect.PROVIDERS[plan]?.name || "Claude" });
+
+  // Resolves to "" once it is so, else to why not in words; null where the person took the approval back.
+  async function setAuto(on, { device, chat } = place() || {}) {
+    if (!device) return null;
+    if (!chat) {
+      const now = level(device), { auto, ...rest } = once?.device === device ? once.level : now;
+      if (once?.device === device) once.level = { ...rest, ...(on ? { auto: true } : {}) };
+      else remember(device, { ...rest, auto: on });
+      connect.changed();
+      return "";
+    }
+    if (on && !(await ready(device))) return null;
+    try {
+      const data = await connect.ask(device, "PATCH", `/chats/${connect.chat(chat).chat}/auto`, { on }, { sign: on });
+      const now = connect.learn(chat, data?.project), pick = picks.get(chat);
+      if (pick) picks.set(chat, { ...pick, auto: now?.auto === true });
+      connect.changed();
+      return "";
+    } catch (error) {
+      if (error?.name === "AbortError") return null;
+      return elsewhere(error?.code, device)?.[1] || unproven(device, error?.code)
+        || (error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(device) }) : t("Full auto couldn’t be changed. Try again."));
+    }
+  }
+  // From the menu: what went wrong has no other place there.
+  async function switchAuto(on, { say = false } = {}) {
+    const here = place();
+    const wrong = await setAuto(on, here || undefined);
+    if (wrong) App.toast?.({ message: wrong, tone: "error" });
+    else if (say && on && wrong === "") App.toast?.({ message: autoWords(planNow()) });
+  }
+  // On a question, by the button that answers it with this. The next words that say what holds now are the chat's own.
+  async function autoAt(device, chat, plan) {
+    const wrong = await setAuto(true, { device, chat });
+    if (wrong === "") App.toast?.({ message: autoWords(plan || planNow()), action: { label: t("Undo"), onAction: () => setAuto(false, { device, chat }).then(words => { if (words) App.toast?.({ message: words, tone: "error" }); }) } });
+    return wrong;
   }
 
   // --- A copy of its own ------------------------------------------------------
@@ -277,11 +325,14 @@
     if (!id) return;
     const here = place();
     const chat = here?.device === id ? here.chat : "";
+    // Picked in a chat that has begun, a folder says nothing about whether the next new one asks.
+    const auto = !chat && once?.device === id ? once.level.auto === true : remembered()[id]?.auto === true;
     if (!chat) once = null;
     const has = chat ? connect.project(chat) || OWN : null;
     const next = { access, id: folder?.id || "", name: folder?.name || "" };
     if (access !== "folder" && has) Object.assign(next, { id: has.id, name: has.name });
-    remember(id, access === "folder" ? next : { ...OWN, access });
+    remember(id, { ...(access === "folder" ? next : { ...OWN, access }), auto });
+    if (has?.auto) next.auto = true;
     if (has && access === "folder" && next.id !== has.id) {
       // A chat stays in the folder it began in.
       App.agentChat.anotherChat?.();
@@ -311,15 +362,19 @@
   // person picked for its next message and has not sent is no part of it.
   function like(chat) {
     const device = connect.chat(chat)?.device;
-    const { access, id, name } = connect.project(chat) || OWN;
-    once = device ? { device, level: access === "folder" ? { access, id, name } : { ...OWN, access }, chat: "" } : null;
+    const { access, id, name, auto } = connect.project(chat) || OWN;
+    once = device ? { device, level: { ...(access === "folder" ? { access, id, name } : { ...OWN, access }), ...(auto ? { auto } : {}) }, chat: "" } : null;
     connect.changed();
   }
 
   // A new chat of a project begins in the folder where its last one on a
   // computer works; null: it is in no project any more (chat-projects.js).
   function along(chat) {
-    if (chat && connect.project(chat)?.access === "folder") { like(chat); once.along = true; }
+    if (chat && connect.project(chat)?.access === "folder") {
+      like(chat);
+      // Only the folder is the project's. Whether a new chat asks stays as it was picked.
+      Object.assign(once, { along: true, level: { ...once.level, auto: remembered()[once.device]?.auto === true } });
+    }
     else if (once?.along && !once.chat) { once = null; connect.changed(); }
   }
 
@@ -369,7 +424,7 @@
     }
     const here = place();
     const now = level(id, here?.device === id ? here.chat : "");
-    if (now.access === "own" && !keyed(id)) return null;
+    if (now.access === "own" && !now.auto && !keyed(id)) return null;
     const say = (message, action, label) => ({ message, action, label });
     if (rank(now.access) > rank(own.most)) return say(t("This chat may no longer work there. Choose its access again."), "access", "Choose access");
     if (now.access !== "own" && now.id && own.folders.some(item => item.id === now.id && item.gone)) {
@@ -383,7 +438,9 @@
   // worked in the user's files takes nothing unsigned on any level, so what
   // stands in the field moves to a new chat.
   function without(id) {
-    if (!keyed(id)) return choose("own", null, id);
+    // Without the approval everything that needs one is asked about.
+    once = null;
+    if (!keyed(id)) { remember(id, OWN); return choose("own", null, id); }
     remember(id, OWN);
     App.agentChat.anotherChat?.();
     connect.changed();
@@ -401,13 +458,13 @@
     if (!able(id)) return undefined;
     if (lane(id).status !== "ready") await refresh(id, { force: true });
     const now = level(id, chat);
-    return { id: now.id, access: now.access };
+    return { id: now.id, access: now.access, ...(now.auto ? { auto: true } : {}) };
   }
 
   // The same as far as it is known without asking (connect-outbox.js).
   function known(id, chat) {
     const now = able(id) && (chat ? picks.get(chat) || connect.project(chat) : level(id));
-    return now ? { id: now.id, access: now.access } : undefined;
+    return now ? { id: now.id, access: now.access, ...(now.auto ? { auto: true } : {}) } : undefined;
   }
   // The first message of a new chat waits (connect-outbox.js) and has taken along what was chosen for it: what is
   // chosen from here on is for the next new chat. A level for once holds until another conversation is on the page.
@@ -435,7 +492,7 @@
       if (copies.delete(id)) copies.add(chat);
       if (direct.delete(id)) stays(chat);
     }
-    if (has?.access === project.access && has.id === project.id) return;
+    if (has?.access === project.access && has.id === project.id && Boolean(has.auto) === Boolean(project.auto)) return;
     picks.set(chat, { ...project, name: lane(id).folders.find(item => item.id === project.id)?.name || "" });
   }
 
@@ -575,8 +632,8 @@
   // tell whether its window for that still stands open.
   const undecided = id => t(lane(id).asking === "access" ? "A question is waiting for you on {computer}." : "Choose on {computer} what the AI may work with.", { computer: computer(id) });
 
-  // {device, chat, own, now, granted, copy} of the next message, for the menu (connect-place.js); null outside the
-  // user's own plans. `copy`: whether it works in a copy, or null where that is not to be chosen.
+  // {device, chat, own, now, granted, copy, auto} of the next message, for the menu (connect-place.js); null outside the
+  // user's own plans. `copy`: whether it works in a copy, or null where that is not to be chosen; `auto` the same of Full auto.
   function here() {
     const at = place();
     if (!at) return null;
@@ -584,7 +641,8 @@
     refresh(device);
     const has = chat ? connect.project(chat) : null, now = placed(at);
     return { device, chat, own, now, has, granted: rank(own.most),
-      copy: deviceOf(device)?.copies && now.access === "folder" && !has?.copy ? chosen(copies, device, chat) : null };
+      copy: deviceOf(device)?.copies && now.access === "folder" && !has?.copy ? chosen(copies, device, chat) : null,
+      auto: wouldAsk(device, now.access) || now.auto ? now.auto === true : null, autoNote: autoWords(planNow()) };
   }
 
   // Where the next message works, in words. `open`: a new chat that has no folder yet, an invitation.
@@ -596,7 +654,7 @@
     if (chat ? !picks.has(chat) && !connect.project(chat) : !["ready", "failed"].includes(lane(device).status) && !remembered()[device]) return null;
     const words = wordsOf(device, chat), folder = now.access !== "own" && now.name ? now.id : "";
     const open = now.access === "own" && !chat;
-    return { device, folder, open, sign: apart(device, chat) ? "copy" : now.access === "all" ? "all" : "folder",
+    return { device, folder, open, auto: now.auto === true, sign: apart(device, chat) ? "copy" : now.access === "all" ? "all" : "folder",
       words: open ? t("Choose a folder") : folder && now.access === "all" ? `${now.name} · ${words}` : words };
   }
 
@@ -605,7 +663,7 @@
   function nativeRow() {
     const at = here();
     if (!at) return null;
-    const { device: id, chat, own, now, has, granted, copy } = at;
+    const { device: id, chat, own, now, has, granted, copy, auto } = at;
     const tell = async (what, wanted) => {
       await askThere(id, what, wanted);
       const words = waiting(id, what);
@@ -615,12 +673,15 @@
       disabled: folder.gone, checked: now.access === "folder" && now.id === folder.id, run: () => choose("folder", folder) }));
     const level = (name, access) => ({ title: t(name), identity: ["access", access], checked: now.access === access,
       ...(rank(access) > Math.max(0, granted) ? { detail: t("Confirm it on {computer}.", { computer: computer(id) }), run: () => tell("access", access) } : { run: () => choose(access) }) });
-    return { title: t("Folder"), symbol: "folder", detail: shown()?.words, children: [
+    const switches = [...(copy === null ? [] : [{ title: t("In a copy of its own"), identity: ["access", "copy"], checked: copy, run: () => setCopy(!copy) }]),
+      ...(auto === null ? [] : [{ title: t("Full auto"), identity: ["access", "auto"], checked: auto, run: () => switchAuto(!auto, { say: true }) }])];
+    const said = shown();
+    return { title: t("Folder"), symbol: "folder", detail: said?.auto ? `${said.words} · ${t("Full auto")}` : said?.words, children: [
       ...(chat && own.folders.some(folder => folder.id !== has?.id) && folders.length ? [{ title: t("Another folder starts a new chat."), disabled: true }] : []), ...folders,
       granted < 1 ? { title: t("Choose a folder"), identity: ["access", "folder"], detail: t("Confirm it on {computer}.", { computer: computer(id) }), run: () => tell("access", "folder") }
         : { title: t("You choose new folders on {computer}.", { computer: computer(id) }), disabled: true },
       { section: true, children: [level("No folder", "own"), level("Whole computer", "all")] },
-      ...(copy === null ? [] : [{ section: true, children: [{ title: t("In a copy of its own"), identity: ["access", "copy"], checked: copy, run: () => setCopy(!copy) }] }])] };
+      ...(switches.length ? [{ section: true, children: switches }] : [])] };
   }
 
   // The button that says it and opens the menu. Before the first message it is a choice and stands at the field,
@@ -651,10 +712,10 @@
       button.setAttribute("aria-expanded", "false");
       const arrow = el("span", "chevron");
       arrow.setAttribute("aria-hidden", "true");
-      button.append(el("span", "composer-access-mark"), el("span", "composer-access-name"), arrow);
+      button.append(el("span", "composer-access-mark"), el("span", "composer-access-name"), el("span", "composer-access-auto"), arrow);
       button.addEventListener("click", () => App.connectPlace?.toggle(button));
     }
-    const [mark, name] = button.children;
+    const [mark, name, auto] = button.children;
     const { sign, device, folder, words, open } = now;
     if (mark.dataset.level !== sign) {
       mark.dataset.level = sign;
@@ -665,7 +726,11 @@
     App.connectFolders?.decorate?.(mark, device, folder);
     button.classList.toggle("is-open-choice", open);
     if (name.textContent !== words) name.textContent = words;
-    const said = open ? words : `${t("Chat works in")}: ${words}`;
+    // On its own, so that a long folder name is cut and not this.
+    const free = now.auto ? t("Full auto") : "";
+    auto.hidden = !free;
+    if (auto.textContent !== free) auto.textContent = free;
+    const said = [open ? words : `${t("Chat works in")}: ${words}`, free].filter(Boolean).join(", ");
     if (button.getAttribute("aria-label") !== said) { button.setAttribute("aria-label", said); button.title = said; }
   }
 
@@ -698,7 +763,7 @@
   function card(hold, { shell, status, actions, button, decide, provider, device = place()?.device }) {
     const { access } = hold;
     const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-${access.kind}`, ICONS[access.kind]);
-    given(title).append(...(access.kind === "network" ? around(access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
+    given(title).append(...(access.kind === "network" ? around(access.whole ? "May the project load from the web, starting with {host}?" : access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
       : [t(access.stays ? "May {provider} start this and leave it running?" : access.outside ? "May {provider} run this command outside the folder?" : "May {provider} run this command?", { provider })]));
     if (access.why) alert.append(given(el("p", "agent-ask-request", access.why)));
     if (access.command) {
@@ -712,10 +777,11 @@
       body.append(box);
     }
     const no = button("Don’t allow", "text-link agent-hold-deny", () => decide("deny"));
-    const yes = button(access.kind === "network" ? "Allow for this chat" : "Allow once", "btn agent-hold-continue", () => decide("continue"));
+    const yes = button(access.kind === "network" ? "Allow for this chat" : "Allow once", "btn agent-hold-continue", () => decide(access.whole ? "always" : "continue"));
     // What goes on after the answer is asked about each time.
     if (access.stays) body.append(el("p", "agent-ask-request", "It runs without the usual limits until you stop it."));
-    const always = access.kind === "command" && !access.stays
+    // One quiet choice beside yes and no: everything from here on, or where that cannot be had, this command.
+    const always = hold.auto ? button("Don’t ask again in this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays
       ? button("Always allow in this chat", "text-link agent-hold-always", () => decide("always")) : null;
     if (hold.proof && device) body.append(unprovenNote(device));
     body.append(status(), App.seenOrder(actions(no, always, yes), "(max-width: 640px)"));
@@ -857,7 +923,7 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, waits, follows, going, sent, back, settle,
-    here, shown, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, without, keyed, holdsBack,
+    here, shown, setAuto: switchAuto, autoAt, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },
     ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, dropped: chat => { copies.delete(chat); },

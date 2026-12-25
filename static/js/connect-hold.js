@@ -89,6 +89,8 @@
     const waits = () => { const now = open(reader); return Boolean(now) && App.holdGuard.same(App.holdGuard.seen(now), seen); };
     if (!waits() || reader.deciding) return false;
     const mine = () => reader.hold?.id === hold.id;
+    // Full auto is the chat's, not that of the one beside it who asks. It is on the page now; later another one may be.
+    const main = action === "auto" ? App.agentChat.openChat() : "";
     const sign = hold.proof === true && action !== "deny";
     const tried = Boolean(reader.trouble);
     Object.assign(reader, { deciding: action, trouble: "" });
@@ -99,6 +101,13 @@
         reader.deciding = "";
         reader.redraw();
         return false;
+      }
+      if (action === "auto") {
+        const wrong = await App.connectAccess.autoAt(reader.device, main);
+        reader.deciding = "";
+        if (wrong === "") reader.decided(hold.id); else if (wrong && mine()) reader.trouble = wrong;
+        reader.redraw();
+        return wrong === "";
       }
       await App.withRequestDeadline(async signal => {
         const response = await App.connect.fetch(`/agent/chats/${encodeURIComponent(reader.chat)}/requests/${encodeURIComponent(reader.helper.request)}/hold`,

@@ -41,6 +41,7 @@ OUTSIDE = {**COMMAND, "id": "b00000000005", "access": {**COMMAND["access"], "com
 INSIDE = {**COMMAND, "id": "b00000000006", "access": {**COMMAND["access"], "command": "rm -rf *", "why": "", "folder": "src/pages"}}
 NETWORK = {"id": "b00000000002", "timeout_seconds": 43200, "kind": "access", "proof": True, "access": {"kind": "network", "host": "registry.npmjs.org"}}
 PAGE = {**NETWORK, "id": "b00000000005", "access": {"kind": "network", "host": "developer.mozilla.org", "page": True}}
+LOADS = {**NETWORK, "id": "b00000000007", "access": {"kind": "network", "host": "fonts.gstatic.com", "page": True, "loads": True, "whole": True}}
 PLAIN = {"id": "b00000000003", "timeout_seconds": 43200, "kind": "ask", "ask": "choice", "proof": True, "multiple": False,
          "request": "Soll das Formular auch eine Kopie an den Absender schicken?", "choices": ["Ja", "Nein", "Nur auf Wunsch"], "options": []}
 ROWS = {**PLAIN, "id": "b00000000004", "request": "Welche Seiten soll ich anpassen?", "multiple": True, "choices": ["Start", "Kontakt", "Impressum"],
@@ -57,7 +58,7 @@ class Station(Computer):
     """One computer whose program knows levels. `known`: "allowed", "waiting" or "" for the browser that asks."""
 
     def __init__(self, *devices, most="all", folders=FOLDERS, known="allowed", **more):
-        super().__init__(*([{"access": 1, **item} for item in devices] or [{**device(), "access": 1}]), **more)
+        super().__init__(*([{"access": 1, **item} for item in devices] or [{**device(), "access": 1, "auto": 1}]), **more)
         self.most, self.folders, self.known, self.asking, self.command = most, [dict(item) for item in folders], known, "", ""
         self.key, self.spki, self.name, self.nonces, self.signed, self.unsigned = "", "", "", set(), [], []
         self.others = [{"id": "c" * 32, "name": "Mac, Safari", "state": "allowed", "added_at": _iso(days=-20), "used_at": _iso(hours=-3)}]
@@ -65,6 +66,7 @@ class Station(Computer):
         # None: a program that knows no skills and tools of the user.
         self.tools, self.asked = None, []
         self.ahead, self.answers, self.refuse, self.decisions, self.patches, self.gone = 0, [], {}, [], [], set()
+        self.switched = []
 
     # What the computer keeps
 
@@ -112,7 +114,7 @@ class Station(Computer):
         online = next((item["online"] for item in self.devices if item["id"] == request.url.split("/connect/d/", 1)[1].split("/")[0]), False)
         body = json.loads(request.post_data) if request.post_data and method in ("POST", "PATCH") else {}
         line = f"{method} {path}"
-        if not online or not re.search(r"^/access|/access$|/hold$|/changes/|/notes$|/shorten$|^/chats$|/install$", path):
+        if not online or not re.search(r"^/access|/access$|/auto$|/hold$|/changes/|/notes$|/shorten$|^/chats$|/install$", path):
             return super().reach(route)
         self.calls.append((method, path))
         if line in self.refuse:
@@ -166,6 +168,12 @@ class Station(Computer):
         if path.endswith("/access"):
             self.patches.append(body["access"])
             return _json(route, {"project": {"id": "", "name": "", "access": body["access"], "keyed": True}})
+        if path.endswith("/auto"):
+            refused = self.check(line, body) if body["on"] else None
+            if refused:
+                return _json(route, {"error": "x", **refused}, refused["status"])
+            self.switched.append((body["on"], "proof" in body))
+            return _json(route, {"project": {**FOLDERS[0], "access": "folder", "keyed": True, **({"auto": True} if body["on"] else {})}})
         if path.endswith(("/hold", "/notes", "/shorten")):
             if "proof" in body:
                 refused = self.check(line, body)
@@ -337,6 +345,103 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         assert {name: said[name] for name in ("action", "choice", "choices") if name in said} == {
             "b00000000001": {"action": "continue"}, "b00000000002": {"action": "deny"}, "b00000000005": {"action": "continue"}, "b00000000003": {"action": "choose", "choice": 2},
             "b00000000004": {"action": "choose", "choices": [0, 2]}}[hold["id"]]
+    finally:
+        context.close()
+
+
+def full_auto(page):
+    return page.locator(f'{PLACES} [data-key="auto"]')
+
+
+@VIEWS
+def test_full_auto_is_a_switch_of_the_chat(browser, phase4_server, view):
+    context, page, station = start(browser, phase4_server, view)
+    button = page.locator("#composerAccess")
+    try:
+        # The whole computer asks nothing, so there is nothing to switch.
+        access_menu(page)
+        expect(full_auto(page)).to_have_count(0)
+        page.keyboard.press("Escape")
+        in_folder(page)
+        access_menu(page)
+        expect(full_auto(page)).to_have_attribute("aria-checked", "false")
+        expect(full_auto(page)).to_contain_text("Claude führt in diesem Chat Befehle aus und öffnet Seiten, ohne zu fragen.")
+        full_auto(page).click()
+        expect(full_auto(page)).to_have_attribute("aria-checked", "true")
+        settled(page.locator(PLACES))
+        ends = "node => node.getBoundingClientRect().right"
+        assert full_auto(page).locator(".place-switch").evaluate(ends) == pytest.approx(page.locator(f"{PLACES} .place-check").evaluate(ends), abs=1)
+        picture(page, "3-auto-an", view)
+        page.keyboard.press("Escape")
+        expect(button).to_have_attribute("aria-label", "Chat arbeitet in: website, Full Auto")
+        picture(page, "3b-auto-neu", view)
+        if view[0] < 700:
+            page.set_viewport_size({"width": 320, "height": 640})
+            picture(page, "3d-auto-schmal", view)
+            assert button.locator(".composer-access-name").evaluate("node => node.clientWidth") > 36, "the folder can still be told"
+            assert fits(page)
+            page.set_viewport_size({"width": view[0], "height": view[1]})
+        begin(page)
+        [body] = asked(page)
+        assert body["project"] == {"id": WEBSITE, "access": "folder", "auto": True} and "proof" in body
+        assert not station.switched, "a new chat begins with it"
+        expect(button.locator(".composer-access-auto")).to_be_visible()
+        picture(page, "3c-auto-laufend", view)
+        assert fits(page)
+        # Off at once, and nobody has to be allowed for that.
+        access_menu(page)
+        full_auto(page).click()
+        expect(full_auto(page)).to_have_attribute("aria-checked", "false")
+        page.keyboard.press("Escape")
+        expect(button.locator(".composer-access-auto")).to_be_hidden()
+        assert station.switched == [(False, False)]
+        access_menu(page)
+        full_auto(page).click()
+        expect(full_auto(page)).to_have_attribute("aria-checked", "true")
+        assert station.switched[1:] == [(True, True)]
+    finally:
+        context.close()
+
+
+@VIEWS
+@pytest.mark.parametrize("hold, name", [(COMMAND, "4-letzte-frage"), (LOADS, "4b-projekt-laedt")], ids=["command", "loads"])
+def test_a_question_can_be_the_last_one(browser, phase4_server, view, hold, name):
+    context, page, station = start(browser, phase4_server, view)
+    try:
+        in_folder(page)
+        begin(page)
+        frame(page, "activity", version=1, kind="hold", id=f"hold/hold-{hold['id']}", state="waiting", halt="access", access=hold["access"])
+        frame(page, "hold", hold={**hold, "auto": True, "at": _iso()})
+        card = page.locator("#agentHold .agent-hold-card")
+        expect(card).to_be_visible()
+        picture(page, name, view)
+        assert fits(page)
+        read_as_seen(card)
+        card.get_by_role("button", name="In diesem Chat nicht mehr fragen").click()
+        expect(card).to_have_count(0)
+        assert station.switched == [(True, True)] and not station.decisions
+        expect(page.locator("#composerAccess")).to_have_attribute("aria-label", "Chat arbeitet in: website, Full Auto")
+        expect(page.get_by_text("Claude führt in diesem Chat Befehle aus und öffnet Seiten, ohne zu fragen.")).to_be_visible()
+        picture(page, f"{name}-danach", view)
+        page.get_by_role("button", name="Rückgängig").click()
+        expect(page.locator("#composerAccess")).to_have_attribute("aria-label", "Chat arbeitet in: website")
+        assert station.switched[1:] == [(False, False)]
+    finally:
+        context.close()
+
+
+def test_a_project_loads_from_the_web_after_one_yes(browser, phase4_server):
+    context, page, station = start(browser, phase4_server)
+    try:
+        in_folder(page)
+        begin(page)
+        frame(page, "hold", hold={**LOADS, "at": _iso()})
+        card = page.locator("#agentHold .agent-hold-card")
+        expect(card.locator(".agent-hold-title")).to_have_text("Darf das Projekt etwas aus dem Web laden, zuerst von fonts.gstatic.com?")
+        read_as_seen(card)
+        card.get_by_role("button", name="Für diesen Chat erlauben").click()
+        expect(card).to_have_count(0)
+        assert [said["action"] for said in station.decisions] == ["always"]
     finally:
         context.close()
 

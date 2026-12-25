@@ -3117,6 +3117,15 @@
     hold.deciding = action;
     hold.failed = "";
     renderHold();
+    if (action === "auto") {
+      const wrong = await App.connectAccess.autoAt(planRun(context), context.metadata.chatId, App.connect.planOf(context.config.agentSettings?.model_id));
+      if (wrong === "") holdDone(context, hold);
+      else {
+        undecided(context, hold, wrong || "");
+        renderHold();
+      }
+      return wrong === "";
+    }
     const { response, data } = await postDecision(context, "hold",
       { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}),
         ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}), ...(seen.shown && action !== "deny" ? { shown: seen.shown } : {}) }, { sign: signs });

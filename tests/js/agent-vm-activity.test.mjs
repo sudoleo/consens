@@ -709,6 +709,19 @@ describe("installing and asking for a domain", () => {
       .toBe("Network access · Not allowed after 30 minutes without a decision");
   });
 
+  it("says what a project of the user's computer may load from the web", () => {
+    const { host, activity, app } = setup();
+    app.window.App.connectAccess = { visible: (words) => words };
+    const events = [];
+    const hold = { version: 1, kind: "hold", id: "hold/hold-abc", step_id: "hold", plan: true };
+    activity.receive(events, { ...hold, access: { kind: "network", host: "fonts.example", page: true, loads: true, whole: true }, state: "waiting" });
+    const step = () => { activity.render(host, { running: false, status: "completed", events }); return host.querySelector(".agent-activity-content .agent-hold-step"); };
+    expect(step().querySelector("strong").textContent).toBe("The project asks to load from fonts.example");
+    activity.receive(events, { ...hold, state: "always" });
+    expect(step().querySelector("strong").textContent).toBe("The project asked to load from fonts.example");
+    expect(step().querySelector(".agent-hold-step-state").textContent).toBe("You allowed it for this chat");
+  });
+
   // A step that acts outside the workspace that not every reviewer could
   // check (agent_audit.gate_hold, GATE_UNCHECKED): no reviewer, no reason,
   // yet the run waits for the user like on any pause (filtered out, the

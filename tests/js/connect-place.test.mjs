@@ -10,10 +10,10 @@ const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
 function boot({ own = {}, platform = 'macos', handheld = false, ...more } = {}) {
-  const at = { device: DEVICE, chat: '', has: null, granted: 1, copy: null, now: { access: 'folder', id: FOLDER.id, name: FOLDER.name },
+  const at = { device: DEVICE, chat: '', has: null, granted: 1, copy: null, auto: null, now: { access: 'folder', id: FOLDER.id, name: FOLDER.name },
     own: { folders: [FOLDER, GONE], asking: '', command: '', trouble: '', wanted: '', status: 'ready', most: 'folder', ...own }, ...more };
   let heard;
-  const access = { here: () => at, choose: vi.fn(), setCopy: vi.fn(), askThere: vi.fn(), undecided: () => 'undecided', waiting: (_, what) => (at.own.asking === what ? 'Confirm it on Mac.' : ''), line: (_, what) => `the-line ${what}` };
+  const access = { here: () => at, choose: vi.fn(), setCopy: vi.fn(), setAuto: vi.fn(), askThere: vi.fn(), undecided: () => 'undecided', waiting: (_, what) => (at.own.asking === what ? 'Confirm it on Mac.' : ''), line: (_, what) => `the-line ${what}` };
   const ctx = loadScripts(['static/js/connect-place.js'], {
     before(w) {
       w.Element.prototype.scrollIntoView = () => {};
@@ -66,6 +66,20 @@ describe('the menu of places', () => {
     menu().querySelector('.place-copy').click();
     expect(App.copyText.mock.calls[0][0]).toBe('the-line access');
     expect(boot({ platform: 'windows', own: { asking: 'access', wanted: 'all', command: 'x' } }).menu().textContent).toContain('Open PowerShell on Mac');
+  });
+
+  it('has Full auto as a switch with one sentence, only where it means something', () => {
+    expect(boot().row('auto')).toBe(null);
+    const { at, access, row, heard, menu } = boot({ auto: false, autoNote: 'Claude runs commands without asking.' });
+    expect([row('auto').getAttribute('role'), row('auto').getAttribute('aria-checked'), row('auto').textContent]).toEqual(['switch', 'false', 'Full autoClaude runs commands without asking.']);
+    row('auto').click();
+    expect(access.setAuto).toHaveBeenLastCalledWith(true);
+    expect(menu()).not.toBe(null);
+    at.auto = true;
+    heard();
+    expect(row('auto').getAttribute('aria-checked')).toBe('true');
+    row('auto').click();
+    expect(access.setAuto).toHaveBeenLastCalledWith(false);
   });
 
   it('exchanges no row while nothing in it is new', () => {
