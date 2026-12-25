@@ -221,6 +221,26 @@ def test_a_message_right_after_a_stop_is_answered(page, own):
         answered_once(page, shown_id(page), question)
 
 
+def test_a_stop_ends_a_silent_model_at_once(page):
+    """At consens. The connection to the provider goes with the Stop, not with its next word."""
+    page.locator("#newRunButton").click()
+    pick(page, False)
+    running = """async id => (await (await fetch(`/bookmarks/${id}/conversation?order=newest&limit=20`,
+      { headers: { Authorization: `Bearer ${await auth.currentUser.getIdToken()}` } })).json()).running"""
+    for question, words in (("hush", "consens-030"), ("mute", "")):
+        ask(page, question)
+        page.wait_for_function("() => App.runRegistry.visible()?.metadata.agentTurnId")
+        expect(page.locator("#agentAnswerBody")).to_contain_text(words)
+        chat = shown_id(page)
+        assert page.evaluate(running, chat)["question"] == question
+        # Sooner it would be the second click of a double click on Send.
+        page.wait_for_timeout(500)
+        page.locator("#sendButton").click()
+        page.wait_for_function(f"async chat => (await ({running})(chat)) === null", arg=chat, polling=300, timeout=3000)
+    ask(page, "And now?")
+    answered_once(page, chat, "hush", "mute")
+
+
 @pytest.mark.parametrize("own", (False, True))
 def test_a_message_after_a_stop_that_takes_long_waits_and_can_be_taken_back(page, own):
     page.locator("#newRunButton").click()
@@ -231,6 +251,7 @@ def test_a_message_after_a_stop_that_takes_long_waits_and_can_be_taken_back(page
     row = page.locator("#agentQueue .is-outbox")
     expect(row).to_contain_text("Geht raus, sobald der Chat frei ist")
     expect(page.locator("#threadAsk")).to_contain_text("slow stuck")
+    expect(page.locator("#agentAnswer")).not_to_contain_text("nicht erfolgreich")
     row.locator(".agent-queue-edit").click()
     expect(row).to_have_count(0)
     expect(page.locator("#questionInput")).to_have_value("Not this one")

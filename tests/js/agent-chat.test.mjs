@@ -5880,6 +5880,7 @@ describe("agent turns that outlive their connection", () => {
       field.value = "Two";
       const sending = w.App.agentChat.send();
       await vi.waitFor(() => expect(first).not.toBe(""));
+      w.App.runRegistry.visible().metadata.agentTurnId = "e".repeat(32);
       w.App.runRegistry.cancel(w.App.runRegistry.visible().runId);
       await sending;
     }
@@ -5891,6 +5892,13 @@ describe("agent turns that outlive their connection", () => {
     // Nothing began, so it is not asked for but sent again, under the same identity.
     expect(put.mock.calls).toEqual(waits ? [[CHAT, expect.objectContaining({ id: second, text: "Three", tried: false, busy: true, after: first || true })]] : []);
     expect(w.App.bookmarkUi.restore).toHaveBeenCalledTimes(waits ? 1 : 0);
+    if (stopped) {
+      // The chat stands as the server will save it: stopped, not failed.
+      const [basis] = w.App.bookmarkUi.restore.mock.calls[0];
+      expect(basis.currentTurn).toMatchObject({ question: "Two", error_code: "cancelled" });
+      w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_1" }, basis);
+      expect(d.querySelector("#agentAnswer").textContent).not.toContain("did not finish successfully");
+    }
     dom.window.close();
   });
 

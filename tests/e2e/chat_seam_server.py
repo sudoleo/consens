@@ -4,7 +4,8 @@ words of the question deciding how, as tests/connect/fake_driver.mjs does for th
 of a computer. Never imported by production; the E2E profile rejects live projects.
 
     slow   a word every 200 ms, 60 words      busy   the provider fails
-    hush   the same words at once, then nothing more
+    hush   the same words at once, then nothing more      mute   no answer at all
+    recall says which messages it was told of
     linger takes a second and a half to save its end, stuck ten
 
 The words are long: the agent holds the first of an answer back until it can
@@ -40,13 +41,17 @@ class Provider(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         asked = said([message for message in body["messages"] if message.get("role") == "user"][-1])
+        if re.search(r"\bmute\b", asked):
+            time.sleep(60)
+            return
         self.send_response(400 if re.search(r"\bbusy\b", asked) else 200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         if re.search(r"\bbusy\b", asked):
             return
         slow, hush = re.search(r"\bslow\b", asked), re.search(r"\bhush\b", asked)
-        parts = ["Hello"] + ([f" consens-{i:03}-and-on" for i in range(60)] if slow or hush else []) + [" from consens."]
+        told = [said(message).strip().splitlines()[-1][:80] for message in body["messages"] if message.get("role") == "user" and said(message).strip()][:-1]
+        parts = ([f"Told: {' / '.join(told)}. "] if re.search(r"\brecall\b", asked) else []) + ["Hello"] + ([f" consens-{i:03}-and-on" for i in range(60)] if slow or hush else []) + [" from consens."]
         try:
             for index, part in enumerate(parts):
                 self.event({"content": part})

@@ -708,7 +708,7 @@
         checked: basis.currentTurn?.task_checks });
       const asked = App.connectSeveral?.undecided(basis.currentTurn);
       App.connectSeveral?.renderTurn(document.getElementById("agentAnswer"), asked ? basis.currentTurn : null, picking(basis.currentTurn, basis.chatId));
-      renderAnswer(asked ? "" : basis.consensus || "", failure?.error || (own && failure?.code) ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
+      renderAnswer(asked ? "" : basis.consensus || "", failure?.error || (own && failure?.code) || failure?.code === 'cancelled' ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
         { model: basis.currentTurn?.agent_settings?.model_id, device: planComputer(basis.chatId), past: !endedToday(basis.currentTurn) })
         : (basis.currentTurn?.status === 'failed' ? 'This response did not finish successfully.'
           : wrapUpNotice(basis.currentTurn, { resume: !basis.continuationUnavailable })),
@@ -3740,7 +3740,7 @@
     flushQueue(context, reason);
   }
   const stoppedTurn = (id, question, attachments, begun) => ({
-    id, turn_id: id, question, consensus: "", status: "failed", error_code: "cancelled", mode: "Agent", execution_mode: "agent",
+    id, turn_id: id, question, consensus: "", status: "failed", error_code: "cancelled", agent_failure: { code: "cancelled" }, mode: "Agent", execution_mode: "agent",
     agent_activity: [], attachments: attachments || [],
     created_at: new Date(begun || Date.now()).toISOString(), failed_at: new Date().toISOString(),
   });
