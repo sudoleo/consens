@@ -30,7 +30,7 @@ VAT = "Rechne die Mehrwertsteuer in den Preis ein."
 COMMIT = "Committe die offenen Änderungen, pushe den Branch und öffne einen Pull Request nach main."
 FIX = "Ein Prüfer hat hier einen Einwand."
 TESTS = "Lass die Tests laufen."
-CHECKS = "Im Pull Request #12 sind Checks fehlgeschlagen: test, lint."
+CHECKS = "Im Pull Request #12 sind Checks fehlgeschlagen."
 SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
     {"ask": VAT, "answer": "Der Preis enthält jetzt die Mehrwertsteuer.", "marks": [], "mends": [],
      "files": {"src/price.js": PRICE, "test/price.test.js": "import { price } from '../src/price.js';\nconsole.assert(price(100, 'de') === 119);\n"},
@@ -238,7 +238,7 @@ def test_failed_checks_go_to_the_ai_by_themselves_once_switched_on(browser, serv
         page.evaluate("() => App.connectPanel.rest()")
     github.say(check("test", "FAILURE"), check("lint", "FAILURE"), headRefOid=head)
     ended(page, "Der Test prüfte noch den alten Preis")
-    expect(page.locator("#threadAsk")).to_contain_text("Im Pull Request #12 sind Checks fehlgeschlagen: test, lint.")
+    expect(page.locator("#threadAsk")).to_contain_text("Im Pull Request #12 sind Checks fehlgeschlagen.")
     expect(page.locator("#threadAsk .thread-watch-run")).to_contain_text("Von selbst gesendet")
     snap(page, f"checks-3-von-selbst-{tag}")
     until(lambda: json.loads(next(computer.home.glob("h/accounts/*/check_fixer.json")).read_text(encoding="utf-8"))["orders"][0]["why"] == "same")

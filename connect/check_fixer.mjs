@@ -27,7 +27,6 @@ const SETTLE = 3 * 60_000;
 /** Some checks never report. The failed ones do not wait longer for them. */
 const STUCK = 20 * 60_000;
 const WORDS_CHARS = 1000;
-const NAMES = "{names}";
 /** Of these the pull request itself tells already, or the chat is gone. */
 const SILENT = new Set(["merged", "closed", "gone"]);
 /** Codes of an answer that ended because a right did. */
@@ -78,10 +77,10 @@ export class CheckFixer {
     this.keep();
   }
 
-  /** One for each branch on this computer, whichever chat and folder it is seen from. */
-  idOf({ address, branch }) {
-    const at = hosted(address);
-    return at ? sumOf(`${at.host}/${at.name}\n${branch}`).slice(0, 32) : "";
+  /** One for each branch of a repository or fork on this computer, whichever chat and folder it is seen from. */
+  idOf({ address, source, branch }) {
+    const [at, from] = [hosted(address), hosted(source || address)];
+    return at ? sumOf(`${at.host}/${at.name}\n${from ? `${from.host}/${from.name}` : ""}\n${branch}`).slice(0, 32) : "";
   }
 
   /** As the page shows it, or null where it was never switched on. */
@@ -95,7 +94,7 @@ export class CheckFixer {
   async set(chat, repository, from, right, { number, words, timezone, check }) {
     const known = this.store.get(chat);
     if (!known?.turn_count || known.temporary || known.parent || known.side_of) return "not_possible";
-    if (typeof words !== "string" || !words.includes(NAMES) || words.length > WORDS_CHARS) return "invalid_request";
+    if (typeof words !== "string" || !words.trim() || words.length > WORDS_CHARS) return "invalid_request";
     const pull = await this.pulls.of(from.address, from.branch, from.source, { soon: true });
     if (pull?.state !== "open" || pull.number !== number) return "not_possible";
     const turn = this.last(chat);
@@ -221,10 +220,10 @@ export class CheckFixer {
     // Everything from here to the question is one moment.
     if (this.orders.get(order.id) !== order || !order.on || this.busy(order)) return {};
     if (!this.linked() || !this.rightful(order) || ready()) return {};
-    return this.begin(order, now, checks, logs);
+    return this.begin(order, now, logs);
   }
 
-  async begin(order, now, checks, logs) {
+  async begin(order, now, logs) {
     const { chat, words, timezone, check, device } = order;
     const [reader] = planOf(check?.model_id);
     const before = { tries: order.tries, last: order.last };
@@ -234,7 +233,7 @@ export class CheckFixer {
     this.save(writeJson);
     const { id, access } = publicProject(this.store.get(chat));
     const code = await this.go(chat, {
-      chat_id: chat, client_request_id: request, question: words.replace(NAMES, () => checks.names.map(({ name }) => name).join(", ")), timezone,
+      chat_id: chat, client_request_id: request, question: words, timezone,
       ...this.last(chat).agent_settings.selection, project: { id, access },
       // Whoever is signed in there now was not asked for a check.
       check: reader && this.providers.account(reader) !== order.who[reader] ? undefined : check,

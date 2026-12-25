@@ -127,6 +127,50 @@ test("a worktree, a folder within, one with several repositories, and none", asy
   assert.deepEqual(await new Repository({ git: "", tmp: () => "" }).state(shop), { repositories: [], missing: "git" });
 });
 
+test("a folder within a repository tells only of what was done in it", async (t) => {
+  const { home, shop } = project(t);
+  const repository = asked(t, home);
+  put(path.join(shop, "other", "b.js"), "1\n");
+  git(shop, "add", "other");
+  git(shop, "commit", "-qm", "Etwas daneben");
+  assert.deepEqual((await first(repository, shop)).commits.length, 2);
+  const within = await first(repository, path.join(shop, "src"));
+  assert.deepEqual([within.ahead, within.commits.map(({ title }) => title)], [2, ["Preis anzeigen"]]);
+});
+
+test("only the state that belongs to a folder is read", async (t) => {
+  const { home, shop } = project(t);
+  const repository = asked(t, home);
+  const reads = async (folder) => { const [found] = (await repository.state(folder)).repositories; return Boolean(found) && !found.unreadable; };
+  const other = path.join(home, "other"), state = path.join(shop, ".git");
+  put(path.join(other, "src", "a.js"), "x\n");
+  put(path.join(other, ".git"), `gitdir: ${state}\n`);
+  assert.equal(await reads(other), false);
+  assert.equal(await repository.lines(other, { path: "src/a.js" }), null);
+  assert.equal(await repository.origin(other), null);
+  fs.rmSync(path.join(other, ".git"));
+  git(home, "init", "-q", "-b", "main", other);
+  assert.equal(await reads(other), true);
+  put(path.join(other, ".git", "commondir"), `${state}\n`);
+  assert.equal(await reads(other), false);
+  fs.rmSync(path.join(other, ".git", "commondir"));
+  put(path.join(other, ".git", "objects", "info", "alternates"), `${path.join(state, "objects")}\n`);
+  assert.equal(await reads(other), false);
+  fs.rmSync(path.join(other, ".git", "objects", "info", "alternates"));
+  if (process.platform !== "win32") {
+    fs.rmSync(path.join(other, ".git", "objects", "pack"), { recursive: true, force: true });
+    fs.symlinkSync(path.join(state, "objects", "pack"), path.join(other, ".git", "objects", "pack"));
+    assert.equal(await reads(other), false);
+    fs.rmSync(path.join(other, ".git"), { recursive: true });
+    fs.symlinkSync(state, path.join(other, ".git"));
+    assert.equal(await reads(other), false);
+  }
+  // A submodule's state lies in the repository around it, and says so.
+  git(shop, "-c", "protocol.file.allow=always", "submodule", "add", "-q", path.join(home, "far.git"), "part");
+  assert.equal(await reads(path.join(shop, "part")), true);
+  assert.equal(await reads(shop), true);
+});
+
 test("a moved file, a deleted one, a clash, and a file that holds keys", async (t) => {
   const { home, shop } = project(t);
   const repository = asked(t, home);
@@ -144,6 +188,11 @@ test("a moved file, a deleted one, a clash, and a file that holds keys", async (
   assert.equal(await repository.lines(shop, { path: ".env" }), null);
   assert.equal(await repository.lines(shop, { path: "../far.git/HEAD" }), null);
   assert.equal(await repository.lines(shop, { path: ".git/config" }), null);
+  put(path.join(shop, "infra", ".aws", "config"), "region=x\n");
+  assert.equal((await first(repository, shop)).files.find(({ path: name }) => name === "infra/.aws/config").lines, false);
+  assert.equal(await repository.lines(shop, { path: "infra/.aws/config" }), null);
+  assert.equal(await repository.lines(shop, { path: "infra/config", from: "infra/.aws/config" }), null);
+  fs.rmSync(path.join(shop, "infra"), { recursive: true });
   git(shop, "add", ".");
   git(shop, "commit", "-qm", "mehr");
   git(shop, "switch", "-q", "main");
@@ -191,8 +240,8 @@ export function fakeGh(dir) {
 
 test("the pull request of a branch, asked once at a time, and nothing where nobody is signed in", { skip: process.platform === "win32" }, async (t) => {
   const dir = tempDir(t);
-  let now = 0;
-  const pulls = new Pulls({ tmp: () => dir, program: fakeGh(dir), now: () => now });
+  let now = 0, account = 1;
+  const pulls = new Pulls({ tmp: () => dir, program: fakeGh(dir), now: () => now, account: () => account });
   const address = "git@github.com:a/b.git";
   const times = () => fs.readFileSync(path.join(dir, "asked"), "utf8").trim().split("\n").length;
   assert.equal(await pulls.of(address, "feat/x"), null);
@@ -212,6 +261,10 @@ test("the pull request of a branch, asked once at a time, and nothing where nobo
   assert.equal((await pulls.of(address, "feat/x")).number, 7, "one that does not answer takes nothing away");
   fs.writeFileSync(path.join(dir, "answer.json"), JSON.stringify([{ ...pull, number: 3, isCrossRepository: true, headRepositoryOwner: { login: "Me" } }, { ...pull, number: 4 }]));
   assert.equal((await pulls.of(address, "fix", "https://github.com/me/b")).number, 3, "of a fork, the one that came from it");
+  assert.equal((await pulls.of(address, "fix")).number, 4, "and not the other one's");
+  assert.deepEqual([pulls.kept(address, "fix", "https://github.com/me/b").number, pulls.kept(address, "fix").number, pulls.kept(address, "fix", "https://github.com/you/b")], [3, 4, null]);
+  account = 2;
+  assert.equal(pulls.kept(address, "fix"), null, "somebody else is signed in");
   assert.equal(await pulls.of(address, "--web"), null);
   assert.equal(await new Pulls({ tmp: () => dir, program: "" }).of(address, "feat/x"), null);
 });

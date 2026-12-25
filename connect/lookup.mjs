@@ -13,8 +13,7 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 
 import { made } from "./engines.mjs";
 import { ignoredIn } from "./ignored.mjs";
-import { KEYS, plainName } from "./places.mjs";
-import { holdsKeys } from "./secrets.mjs";
+import { keptBack, plainName } from "./places.mjs";
 
 export const LIMITS = { names: 60_000, depth: 40, walk: 1500, answer: 3000, shown: 20, words: 120, fresh: 3000, idle: 60_000, threads: 3 };
 /** Belong to a computer and not to a project, also where no .gitignore says so. */
@@ -50,7 +49,7 @@ export function names(given, { home = "", limits = LIMITS, clock = Date.now } = 
       for (const entry of entries) {
         const isFolder = entry.isDirectory();
         const plain = plainName(entry.name);
-        if ((!isFolder && !entry.isFile()) || UNWRITABLE.test(entry.name) || HEAVY.has(plain) || (isFolder && built.any(entry.name)) || KEYS.has(plain) || holdsKeys(entry.name)) continue;
+        if ((!isFolder && !entry.isFile()) || UNWRITABLE.test(entry.name) || HEAVY.has(plain) || (isFolder && built.any(entry.name)) || keptBack(entry.name)) continue;
         const name = dir ? `${dir}/${entry.name}` : entry.name;
         if (left(name, isFolder)) continue;
         if (found.length >= limits.names) return { names: found, whole: false };

@@ -850,7 +850,7 @@
   "Bring the newest {branch} into this branch and solve conflicts so that both changes stay.": "Hol den neuesten Stand von {branch} in diesen Branch und löse Konflikte so, dass beide Änderungen erhalten bleiben.",
   "Approved": "Freigegeben",
   "Changes requested": "Änderungen gewünscht",
-  "Checks of pull request #{number} failed: {names}. Find out why, fix it and push.": "Im Pull Request #{number} sind Checks fehlgeschlagen: {names}. Finde heraus, warum, behebe es und pushe.",
+  "Checks of pull request #{number} failed. Find out why, fix it and push.": "Im Pull Request #{number} sind Checks fehlgeschlagen. Finde heraus, warum, behebe es und pushe.",
   "Then push.": "Pushe danach.",
   "From the chat “{title}”": "Aus dem Chat „{title}“",
   "1 open objection": "1 offener Einwand",

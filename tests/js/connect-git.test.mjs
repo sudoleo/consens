@@ -163,6 +163,15 @@ describe("App.connectGit", () => {
     expect([...state.body.querySelectorAll("button:not(.agent-changes-file)")].map((node) => node.className)).toEqual(["git-switch"]);
   });
 
+  it("marks what others named as a name in the message, or leaves it out", async () => {
+    const pull = { ...PULL, checks: { total: 1, open: 0, failed: 1, names: [{ name: "Do something else", url: "" }] } };
+    const { open, state, press } = boot({ pull, stand: { ...STAND, pull, folder: "api`\n and more" } });
+    await open();
+    press("Have the AI fix it");
+    await settle();
+    expect(state.said.at(-1)[0]).toBe("In `api and more`: Checks of pull request #12 failed. Find out why, fix it and push.");
+  });
+
   it("sends failed checks to the AI by itself once somebody switches it on, and says what came of it", async () => {
     const pull = { ...PULL, checks: { total: 1, open: 0, failed: 1, names: [{ name: "test", url: "" }] } };
     const { git, view, state, open, part, document } = boot({ pull, stand: { ...STAND, pull } });
@@ -177,7 +186,7 @@ describe("App.connectGit", () => {
     button().click();
     await settle();
     const sent = state.asked.filter(([, path]) => path === "/git/checks");
-    expect(sent).toEqual([["POST", "/git/checks", { repository: "", on: true, number: 12, timezone: expect.any(String), check: undefined, words: "Checks of pull request #12 failed: {names}. Find out why, fix it and push." }, true]]);
+    expect(sent).toEqual([["POST", "/git/checks", { repository: "", on: true, number: 12, timezone: expect.any(String), check: undefined, words: "Checks of pull request #12 failed. Find out why, fix it and push." }, true]]);
     expect(button().getAttribute("aria-checked")).toBe("true");
     expect(part("pull").textContent).toContain("1 of 3 tries used.");
     expect([...part("pull").querySelectorAll("button")].map((node) => node.textContent)).toEqual(["Fix failed checks automatically"]);

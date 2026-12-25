@@ -857,7 +857,7 @@ export class Api {
     const reviews = this.objections.of(place, found.repositories.map(({ folder, names = new Set() }, index) => ({ folder, names, whole: wholes[index] })), id);
     const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
       const from = one.unreadable ? null : await this.repository.origin(place, one.folder);
-      const pull = from && this.pulls.kept(from.address, from.branch);
+      const pull = from && this.pulls.kept(from.address, from.branch, from.source);
       return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull } : {}), ...(from && this.fixer.shown(from, pull?.number) ? { fixing: this.fixer.shown(from, pull?.number) } : {}) };
     }));
     return json(200, { ...found, repositories });

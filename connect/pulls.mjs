@@ -5,6 +5,7 @@
  * it there is simply no pull request to show. Only ever read.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
@@ -32,6 +33,12 @@ export function hosted(address) {
   if (!host || name.split("/").some((part) => /^\.*$/.test(part)) || name.startsWith("-") || ["gitlab.com", "bitbucket.org", "codeberg.org"].includes(host)) return null;
   return { host: host === "ssh.github.com" ? "github.com" : host, name };
 }
+
+/** Where `gh` notes who is signed in. Only when it changed is of interest: another account may not see what this one saw. */
+const signedIn = (env = process.env) => {
+  const dir = env.GH_CONFIG_DIR || (env.XDG_CONFIG_HOME ? path.join(env.XDG_CONFIG_HOME, "gh") : process.platform === "win32" && env.APPDATA ? path.join(env.APPDATA, "GitHub CLI") : path.join(os.homedir(), ".config", "gh"));
+  return fs.statSync(path.join(dir, "hosts.yml"), { throwIfNoEntry: false })?.mtimeMs || 0;
+};
 
 const link = (value) => {
   try {
@@ -67,13 +74,13 @@ function endOf(log) {
 
 export class Pulls {
   /** `program`: the path of `gh`, "" for none; found by itself where nothing is given. */
-  constructor({ tmp, program = null, fresh = FRESH, now = Date.now }) {
-    Object.assign(this, { tmp, program, fresh, now, known: new Map() });
+  constructor({ tmp, program = null, fresh = FRESH, now = Date.now, account = signedIn }) {
+    Object.assign(this, { tmp, program, fresh, now, signedIn: account, known: new Map() });
   }
 
   /** The branch an open pull request goes into, as far as it is known already: it may be another one than the main one. */
-  into(address, branch) {
-    const pull = this.kept(address, branch);
+  into(address, branch, source) {
+    const pull = this.kept(address, branch, source);
     return pull?.state === "open" ? pull.into : "";
   }
 
@@ -83,17 +90,22 @@ export class Pulls {
     return Boolean(this.program && hosted(address));
   }
 
+  /** Two forks can have a branch of the same name. */
+  key(address, branch, source = address) {
+    const [at, from] = [hosted(address), hosted(source)];
+    return at && [`${at.host}/${at.name}`, from ? `${from.host}/${from.name}` : "", branch, this.signedIn()].join("\n");
+  }
+
   /** What the last answer was, without asking again. */
-  kept(address, branch) {
-    const at = hosted(address);
-    return (at && this.known.get(`${at.host}/${at.name}\n${branch}`)?.pull) || null;
+  kept(address, branch, source) {
+    return this.known.get(this.key(address, branch, source))?.pull || null;
   }
 
   /** The pull request of `branch`, or null for none and wherever nobody can tell. `source`: the fork the branch lies in, where that is another repository. */
   async of(address, branch, source = address, { soon = false } = {}) {
     const at = hosted(address);
     if (!this.asks(address) || !branch || branch.startsWith("-")) return null;
-    const key = `${at.host}/${at.name}\n${branch}`;
+    const key = this.key(address, branch, source);
     const known = this.known.get(key);
     if (known && (known.asking || this.now() - known.at < (soon ? Math.min(SOON, this.fresh) : this.fresh))) return known.asking || known.pull;
     const asking = this.ask(at, branch, hosted(source)).then((pull) => { this.known.set(key, { at: this.now(), pull }); return pull; }, () => { this.known.set(key, { at: this.now(), pull: known?.pull || null }); return known?.pull || null; });
@@ -107,8 +119,9 @@ export class Pulls {
   async sure(address, branch, source = address) {
     const at = hosted(address);
     if (!this.asks(address) || !branch || branch.startsWith("-")) throw Object.assign(new Error("gh"), { code: "gh" });
+    const key = this.key(address, branch, source);
     const pull = await this.ask(at, branch, hosted(source));
-    this.known.set(`${at.host}/${at.name}\n${branch}`, { at: this.now(), pull });
+    this.known.set(key, { at: this.now(), pull });
     return pull;
   }
 

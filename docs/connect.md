@@ -1084,7 +1084,12 @@ Nachricht, sie liegen zu lassen.
 - **Git läuft, das Repository nicht.** Das Programm fragt das Git des Rechners in einem eigenen
   vorübergehenden Repository, das nur auf die Objekte des echten zeigt, mit einer Kopie des
   Index. Einstellungen des Repositorys, die etwas ausführen könnten, gelten dabei nicht. Nichts
-  wird geschrieben, auch keine Sperre und kein Index; ein laufender Commit wird nie gestört. Ein
+  wird geschrieben, auch keine Sperre und kein Index; ein laufender Commit wird nie gestört.
+  Gelesen wird nur, was zum Ordner gehört (`folder.mjs gitOf`): Liegt der Stand woanders, wie bei einem
+  Worktree oder Submodul, muss er diesen Ordner selbst nennen, und die Objekte liegen im Repository
+  selbst. Sonst gilt er als nicht lesbar. In einem Unterordner stehen nur dessen Dateien und Commits.
+  Zeilen zeigt `places.mjs keptBack` weder von Schlüsseldateien noch aus Ordnern wie `.aws`, wie
+  die Dateisuche und die Vorschau. Ein
   Repository mit 50.000 Dateien braucht so rund 0,2 s.
 - **Einwände.** `review` = `{answers, checked, open, total}` gilt für alle Chats im selben Ordner:
   wie viele Antworten eine der gezeigten Dateien änderten, wie viele davon geprüft sind, und die
@@ -1134,7 +1139,8 @@ der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
 
 - `POST /agent/chats/{chat}/git/checks {repository, on, number, words, timezone, check?}`, mit
   Unterschrift → `{fixing}`, und `/git` nennt `fixing` am Repository: `{on, chat, tries, running, why?}`.
-  `words` ist der Text der Nachricht in der Sprache der Seite, mit `{names}` für die Namen der Checks.
+  `words` ist der Text der Nachricht in der Sprache der Seite. Er nennt nur die Nummer: Namen und
+  Ausgabe der Checks stammen von anderen und stehen als Daten daneben (`fixingNote`).
   409 `not_possible` (kein offener Pull Request dieser Nummer, temporärer Chat), `signed_out`, `too_many`.
 - **Der Rechner sieht nach, nie die Seite**, alle zwei Minuten und nur solange etwas eingeschaltet ist.
   Es gibt je Branch auf dem Rechner einen Auftrag, egal aus welchem Chat, Ordner oder Browser. Zwei offene

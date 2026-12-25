@@ -11,9 +11,10 @@ import path from "node:path";
 import { groundNow } from "./gate.mjs";
 import { textOf } from "./difference.mjs";
 import { readJson, writeJson } from "./paths.mjs";
+import { keptBack } from "./places.mjs";
 import { sumOf } from "./proof.mjs";
 import { Reviews, wholeInstructions } from "./review.mjs";
-import { holdsKeys, withoutSecrets } from "./secrets.mjs";
+import { withoutSecrets } from "./secrets.mjs";
 import { readPlain } from "./workspace.mjs";
 import { WorkLog, shortened } from "./worklog.mjs";
 
@@ -135,7 +136,7 @@ export class Whole extends Reviews {
       const lines = room < LEAST ? new Map() : await this.repository.changed(place, repository, some.filter((one) => one.lines && one.added + one.removed <= MOST_LINES), { into }).catch(() => null);
       for (const one of some) {
         const name = one.path;
-        if (holdsKeys(name) || holdsKeys(one.from || "")) { leave(one, "keys"); continue; }
+        if (keptBack(name) || keptBack(one.from || "")) { leave(one, "keys"); continue; }
         if (!lines || one.added + one.removed > MOST_LINES) { leave(one, "large"); continue; }
         if (room < LEAST) { leave(one, "room"); continue; }
         const text = lines.get(name) ?? this.added(place, repository, one);

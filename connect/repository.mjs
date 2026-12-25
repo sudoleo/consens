@@ -15,10 +15,10 @@ import { execFile } from "node:child_process";
 
 import { count, difference, textOf } from "./difference.mjs";
 import { BRANCH, gitOf, headOf, start } from "./folder.mjs";
+import { keptBack } from "./places.mjs";
 import { childEnv } from "./policy.mjs";
 import { stepBack } from "./process.mjs";
 import { plainText } from "./proof.mjs";
-import { holdsKeys } from "./secrets.mjs";
 import { readPlain } from "./workspace.mjs";
 
 const PATIENCE = 20_000;
@@ -84,13 +84,18 @@ const small = (file, most = 64 * 1024) => {
 };
 const parts = (text) => text.split("\0").slice(0, -1);
 
+/** Whether a repository keeps its objects itself. Git would also follow a link, or a list of other places, to what was never given to this chat. */
+function selfContained(common) {
+  const objects = path.join(common, "objects");
+  return !fs.lstatSync(objects).isSymbolicLink() && !fs.existsSync(path.join(objects, "info", "alternates"))
+    && ["", "info", "pack"].every((dir) => fs.lstatSync(path.join(objects, dir), { throwIfNoEntry: false }) === undefined || fs.readdirSync(path.join(objects, dir), { withFileTypes: true }).every((entry) => !entry.isSymbolicLink()));
+}
+
 /** The names a repository has for its commits, read where Git keeps them. */
 class Names {
-  constructor(git) {
-    this.git = git;
-    // A worktree shares all but its own HEAD with the repository it belongs to.
-    const common = small(path.join(git, "commondir")).trim();
-    this.common = common ? path.resolve(git, common) : git;
+  /** Of what `gitOf` found: a worktree shares all but its own HEAD with the repository it belongs to. */
+  constructor({ git, common }) {
+    Object.assign(this, { git, common });
   }
 
   get packed() {
@@ -194,7 +199,7 @@ export class Repository {
   }
 
   /**
-   * How `folder` stands. `into(remote, branch)` may name another branch than the
+   * How `folder` stands. `into(address, branch, source)` may name another branch than the
    * main one that this one goes into. Two that ask at once get the same answer.
    */
   async state(folder, { into = () => "" } = {}) {
@@ -215,8 +220,8 @@ export class Repository {
   /** Does `work(ask, repository)` with a repository of our own that looks at the person's. */
   async inside(folder, work) {
     const found = gitOf(folder, this.home);
-    if (!found) return null;
-    const names = new Names(found.git);
+    if (!found || !selfContained(found.common)) return null;
+    const names = new Names(found);
     const { root, git } = found;
     const own = fs.mkdtempSync(path.join(this.tmp(), "git-"));
     try {
@@ -256,7 +261,7 @@ export class Repository {
     const remotes = [...settings.keys()].map((key) => /^remote\.(.+)\.url$/.exec(key)?.[1]).filter((name) => name && /^[\w./-]+$/.test(name) && !name.includes(".."));
     const said = branch && settings.get(`branch.${branch}.remote`);
     const remote = remotes.includes(said) ? said : remotes.includes("origin") ? "origin" : remotes[0] || "";
-    const main = names.main(remote, into(settings.get("remote.upstream.url") || settings.get(`remote.${remote}.url`) || "", branch));
+    const main = names.main(remote, into(settings.get("remote.upstream.url") || settings.get(`remote.${remote}.url`) || "", branch, settings.get(`remote.${remote}.url`)));
     const other = main && names.commit(main.ref);
     let from = "";
     if (commit && other) from = (await ask("merge-base", commit, other).catch(() => "")).trim();
@@ -304,13 +309,14 @@ export class Repository {
       const order = [...files].sort(([a], [b]) => (a < b ? -1 : 1));
       const between = async (one, two) => (await ask("rev-list", "--left-right", "--count", `${one}...${two}`)).trim().split(/\s+/).map(Number);
       const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
-      const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, "--")) : [];
+      // Of a folder within a repository only what was done in it, as with the files.
+      const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, "--", ...(prefix ? ["."] : []))) : [];
       return {
         branch: plainText(branch, 200), commit: commit.slice(0, 12), into: main?.name && (main.name !== branch || main.remote) ? main.name : "", main: Boolean(main && main.name === branch),
         ahead, behind, unpushed: pushed && commit ? (await between(pushed, commit))[1] : null, remote: Boolean(remote),
         commits: commits.map((line) => ({ id: line.slice(0, line.indexOf(" ")), title: plainText(line.slice(line.indexOf(" ") + 1), TITLE_CHARS) })),
         open: open.size, names: new Set(files.keys()), total: order.length, sum: order.reduce(([a, b], [, { added, removed }]) => [a + added, b + removed], [0, 0]),
-        files: order.slice(0, MOST_FILES).map(([name, { lines = false, ...file }]) => ({ path: name, ...file, lines: lines && !holdsKeys(name) && Boolean(file.added || file.removed), seen: seen(folder, name, from), ...(open.has(name) ? { open: true } : {}), ...(open.get(name) === "u" ? { clash: true } : {}) })),
+        files: order.slice(0, MOST_FILES).map(([name, { lines = false, ...file }]) => ({ path: name, ...file, lines: lines && ![name, file.from || ""].some(keptBack) && Boolean(file.added || file.removed), seen: seen(folder, name, from), ...(open.has(name) ? { open: true } : {}), ...(open.get(name) === "u" ? { clash: true } : {}) })),
       };
     });
   }
@@ -329,7 +335,7 @@ export class Repository {
     const found = this.program && this.within(folder).includes(repository) ? gitOf(path.join(folder, repository), this.home) : null;
     const branch = found && headOf(found.git);
     if (!branch) return null;
-    const names = new Names(found.git);
+    const names = new Names(found);
     const settings = await this.settings(names.common, this.tmp()).catch(() => new Map());
     const remote = settings.has(`remote.${settings.get(`branch.${branch}.remote`)}.url`) ? settings.get(`branch.${branch}.remote`) : "origin";
     const source = settings.get(`remote.${remote}.url`) || "";
@@ -354,7 +360,7 @@ export class Repository {
       const inside = repository ? `${repository}/` : "";
       const kept = await this.inside(place, async (ask, { names: refs }) => {
         if (await ask("status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none")) return null;
-        const known = new Names(other.git), far = refs.tips("remotes");
+        const known = new Names(other), far = refs.tips("remotes");
         const there = new Set([...known.tips("heads"), known.head.commit, known.commit("refs/stash"), ...far]);
         const mine = [...refs.tips("heads"), refs.head.commit, refs.commit("refs/stash")].filter((commit) => commit && !there.has(commit));
         if (mine.length > MOST_TIPS || (mine.length && !far.size) || (mine.length && (await ask("rev-list", "--max-count=1", ...mine, "--not", ...[...far].slice(-MOST_TIPS))).trim())) return null;
@@ -369,7 +375,7 @@ export class Repository {
 
   /** The lines of one of these files, or null where there are none to show. */
   async lines(folder, { repository = "", path: name, from = "" }, { into = () => "" } = {}) {
-    if (!this.program || !this.within(folder).includes(repository) || [name, from].some((one) => holdsKeys(one) || one.split("/").some((part) => part === ".." || part.toLowerCase() === ".git"))) return null;
+    if (!this.program || !this.within(folder).includes(repository) || [name, from].some((one) => keptBack(one) || one.split("/").includes(".."))) return null;
     const place = path.join(folder, repository);
     return this.inside(place, async (ask, about) => {
       const { from: base } = await this.against(ask, about, into);

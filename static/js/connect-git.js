@@ -246,7 +246,7 @@
   // At most two, the likelier one first. What is said to the AI stands in the chat like any other message.
   function waysOf(one) {
     if (one.unreadable || !one.branch) return [];
-    const pull = one.pull?.state === "open" ? one.pull : null, into = pull?.into || one.into, at = one.folder ? t("In {folder}:", { folder: one.folder }) + " " : "";
+    const pull = one.pull?.state === "open" ? one.pull : null, into = pull?.into || one.into, at = App.connectFix.at(one);
     const what = mixed(one) ? "mine" : "all";
     const say = (mine, all, vars) => at + t(what === "mine" ? mine : all, vars);
     const found = [];
@@ -279,8 +279,8 @@
       if (url) Object.assign(node, { href: url, target: "_blank", rel: "noopener noreferrer" });
       return element("li", "", [node]);
     })));
-    const at = one.folder ? t("In {folder}:", { folder: one.folder }) + " " : "";
-    if (!running && pull.checks.failed && !one.fixing?.on) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed: {names}. Find out why, fix it and push.", { number: pull.number, names: names.map(({ name }) => name).join(", ") }))));
+    const at = App.connectFix.at(one);
+    if (!running && pull.checks.failed && !one.fixing?.on) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
     else if (!running && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: pull.into }) + " " + t("Then push."))));
     if (pull.checks.total) parts.push(...App.connectFix.part(now, one, { ask: (step, body) => ask(level.chat, step, body), chat: partsOf(level.chat).chat, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
     return parts;

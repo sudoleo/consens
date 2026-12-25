@@ -53,6 +53,9 @@
     return pull?.state === "open" ? [button, line(said, "git-from"), ...more] : [];
   }
 
+  // The words go out as the person's own: what others named is marked as a name in them, or, as with checks, left out.
+  const at = one => (one.folder ? t("In {folder}:", { folder: "`" + one.folder.replace(/[`\s\p{C}]+/gu, " ").trim().slice(0, 80) + "`" }) + " " : "");
+
   async function set(view, one, on, { ask, again, draw, id }) {
     if (asking.has(id)) return;
     asking.add(id);
@@ -62,10 +65,9 @@
       if (on && !await App.aiConsent.ensure({ certain: true })) return;
       let timezone = "";
       try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) { /* the computer has its own */ }
-      const at = one.folder ? t("In {folder}:", { folder: one.folder }) + " " : "";
       const plan = App.connect.author(view.chat);
       const found = await ask("/checks", { repository: one.folder, on, number: one.pull.number, ...(on ? { timezone, check: App.planChecker?.wish?.(plan, view.device) || undefined,
-        words: at + t("Checks of pull request #{number} failed: {names}. Find out why, fix it and push.", { number: one.pull.number, names: "{names}" }) } : {}) });
+        words: at(one) + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: one.pull.number }) } : {}) });
       one.fixing = read(found.fixing);
     } catch (error) {
       if (error?.name !== "AbortError") refused.set(id, App.connectAccess?.unproven(view.device, error?.code) || t(REFUSED[error?.code] || "Your computer couldn’t do that. Try again."));
@@ -78,5 +80,5 @@
 
   const news = ({ fixing }) => (GAVE_UP.has(fixing?.why) ? t(WHY[fixing.why]) : "");
 
-  App.connectFix = Object.freeze({ read, part, key, news });
+  App.connectFix = Object.freeze({ read, part, key, news, at });
 })();
