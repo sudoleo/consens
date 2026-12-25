@@ -3762,7 +3762,7 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   oder am Rechner gelöscht ist, und alles beim Trennen, Abmelden und Kontowechsel.
 - **Rechner aus oder kein Netz, schreiben:** Eine Nachricht wartet im Browser
   (`connect-outbox.js`, Bereich `outbox`) und steht als Zeile über dem Feld, mit
-  Stift und Kreuz wie jede wartende Nachricht (`App.agentActivity.changeButtons`). Eine je Chat;
+  Stift und Kreuz (`App.agentActivity.changeButtons`). Eine je Chat;
   was danach kommt, hängt sich an (an eine abgelaufene oder abgelehnte nicht: deren Worte
   gehen zurück ins Feld). Es hängt sich nur an, wenn Rechner, Projekt, Modell, Denkstufe und
   Zugriff dieselben sind (`alike`); sonst bleibt es mit einem Satz im Feld. Kommentare zu
@@ -3824,8 +3824,9 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   ausgewählt. Was ein älteres Programm nicht kann, bietet die Seite dort nicht an
   (`App.connect.knows`) oder sagt es in einem Satz. Umbenennen, Anheften, Löschen und
   Download gehen mit jedem Programm.
-- Eine Nachricht, die noch niemand gelesen hat, trägt einen Stift und ein Kreuz: Sie kommt
-  zurück ins Feld, vor das, was dort schon steht, oder verschwindet. Der Rechner entscheidet, ob
+- Eine Nachricht, die noch niemand gelesen hat, lässt sich ändern oder zurücknehmen („Bearbeiten“ und
+  „Entfernen“ in der Zeile unter ihr, sobald die Maus oder der Fokus auf ihr steht; ein Finger tippt
+  sie an): Sie kommt zurück ins Feld, vor das, was dort schon steht, oder verschwindet. Der Rechner entscheidet, ob
   sie noch zu haben war; war sie gelesen, bleibt sie stehen und die Seite sagt es.
 - Projekte von consens nehmen auch Abo-Chats auf, siehe [Projekte von consens](#projekte-von-consens).
 - Eine Antwort lässt sich als öffentliche Seite teilen, siehe [Teilen](#teilen).

@@ -240,9 +240,11 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Automatisiert: `test_agent_github.py`, `agent-github.test.mjs`.
 - [ ] Nachsteuern wie in Claude Code (2026-11-15, jedes Konto, echter
       Lauf): Während der Agent sucht, Text tippen und Enter: das Feld leert
-      sich, über dem Feld „Read before the next step · Send now“; vor dem
-      nächsten Schritt verschwindet die Zeile, die Nachricht steht als Blase
-      rechts unter der Laufzeile, der Agent geht darauf ein, und es kommt
+      sich, die Nachricht steigt in einer ruhigen Bewegung an ihren Platz
+      rechts über der Laufzeile, darunter „Read before the next step · Send
+      now“; mit der Maus darauf stehen dort „Edit · Remove“, am Handy öffnet
+      ein Tipp ihr Menü. Vor dem nächsten Schritt gehen die Worte weich weg,
+      ohne dass etwas springt, der Agent geht darauf ein, und es kommt
       eine Antwort, kein zweiter Turn. Während er die Antwort schreibt:
       Nachricht, dann „Send now“ (oder Strg/⌘+Enter): der Text verschwindet,
       der Agent macht mit der Nachricht weiter. Mit Arbeitsplatz: „Send now“

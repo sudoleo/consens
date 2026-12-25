@@ -9819,19 +9819,25 @@ geht zurück. Nicht abgebrochen werden Zusammenfassungen (`_halt_scope`
 `hurriable`) und nichts nach `answer_fixed`. Anzeige (`agent-activity.js`): Die
 Nachricht steht vom Klick an als Blase in den Live-Zeilen, unter allem, was dort
 steht, und über der Zeile mit dem, was der Lauf gerade tut; was darüber steht, bewegt
-sich nie (`converse`, `view.talk`). Beim Senden steigt sie einmal aus dem Feld an diesen
-Platz (`fly`, nur bis `FRESH_MS` nach `message.sent`; über die eigene Eigenschaft
-`translate`, weil das Gleiten der Zeilen `transform` benutzt). Bis sie gelesen ist, ist sie blasser und trägt
+sich nie (`converse`, `view.talk`). Beim Senden steigt sie einmal die letzten 24 px an diesen
+Platz und blendet dabei ein, in derselben Bewegung, in der die Zeilen darunter Platz machen
+(`fly`, `moveMs`; nur bis `FRESH_MS` nach `message.sent`; über die eigene Eigenschaft
+`translate`, weil das Gleiten der Zeilen `transform` benutzt). In der iPhone-Hülle
+(`nativeChat()`) kommt sie den ganzen Weg aus dem Feld. Bis sie gelesen ist, ist sie blasser und trägt
 nach 400 ms, was mit ihr geschieht, samt „Send now“ (`render({ steering })` aus
-`steeringOf`). Das Aktivitäts-Ereignis `note-<id>` macht dieselbe Blase zur gelesenen
+`steeringOf`). Diese Worte haben ihren Platz von Anfang an, wechseln in einer Überblendung
+(`leaveState`) und lösen keine Bewegung aus (`shown`). Das Aktivitäts-Ereignis `note-<id>` macht dieselbe Blase zur gelesenen
 (`metadata.noteKeys`); was der Agent darauf sagt, erscheint sofort darunter
 (`workUpdate`). Beginnt die Antwort, gehen die Zeilen, und die Blasen stehen in
 `.agent-user-messages` über ihr (`land`; so auch aus der gespeicherten
 `agent_activity`). Eine Zeile in `#agentQueue` über dem Feld bekommt nur, was erst
 nach der Antwort rausgeht (auch Text mit angehängten Dateien) oder dessen Blase beim
 Senden nicht zu sehen ist (`decideRow`, einmal je Nachricht). Solange sie niemand gelesen
-hat, trägt sie an beiden Stellen Stift und Kreuz (`App.agentActivity.changeButtons`,
-`agent-chat.js withdraw`): `DELETE …/notes/{id}` entscheidet, danach geht sie zurück ins
+hat, lässt sie sich ändern und zurücknehmen: an der Blase mit zwei Worten in der Zeile
+darunter („Edit · Remove · Send now“), die Maus oder Tastaturfokus an die Stelle des Zustands
+setzen (`changeView`), für den Finger mit dem Menü einer gesendeten Nachricht
+(`.agent-user-message-menu` → `App.agentChat.messageMenu`); an der Zeile über dem Feld mit
+Stift und Kreuz (`App.agentActivity.changeButtons`). Beides ruft `agent-chat.js withdraw`: `DELETE …/notes/{id}` entscheidet, danach geht sie zurück ins
 Feld (`App.composerDrafts.giveBack`) oder ist weg. Endet der Lauf währenddessen, wartet
 `flushQueue` auf die Antwort. Zurückgenommene stehen als `withdrawn` in
 `consensio.sentNotes.v1`, damit ein zweiter Tab sie nicht sendet. In der aufgeklappten

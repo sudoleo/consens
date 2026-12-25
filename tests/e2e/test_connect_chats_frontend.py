@@ -341,20 +341,28 @@ def test_a_waiting_message_can_be_taken_back_or_changed(browser, phase4_server, 
             page.locator("#sendButton").click()
             expect(waiting.filter(has_text=words).locator(".agent-user-message-state")).to_contain_text("vor dem nächsten Schritt")
 
+        def change(message, action):
+            """The words under it, or on the phone the menu a tap opens."""
+            if view[0] < 700:
+                message.locator(".agent-user-message-menu").tap()
+                page.locator(f'.thread-ask-menu [data-action="{action}"]').tap()
+            else:
+                message.hover()
+                message.locator(f'[data-change="{action}"]').click()
+
         say("Lass die Nebenkosten weg")
         say("Und bitte als Liste mit den Fristen, damit ich sie in den Kalender eintragen kann")
         page.wait_for_timeout(300)
         shot(page, f"wartet-{suffix(view)}")
         first = waiting.filter(has_text="Nebenkosten")
-        first.hover()
-        first.locator(".agent-queue-remove").click()
+        expect(first.locator("[data-change]")).to_have_count(2)
+        change(first, "remove")
         expect(first).to_have_count(0)
         expect(field).to_have_value("")
         # Changed: its words come to those already in the field.
         field.fill("Noch etwas")
         second = waiting.filter(has_text="Fristen")
-        second.hover()
-        second.locator(".agent-queue-edit").click()
+        change(second, "edit")
         expect(second).to_have_count(0)
         expect(field).to_have_value("Und bitte als Liste mit den Fristen, damit ich sie in den Kalender eintragen kann\n\nNoch etwas")
         shot(page, f"geaendert-{suffix(view)}")
@@ -362,9 +370,8 @@ def test_a_waiting_message_can_be_taken_back_or_changed(browser, phase4_server, 
         # Read in the same moment: it stays, and nothing of it comes back.
         say("Zu spät")
         late = waiting.filter(has_text="Zu spät")
-        late.hover()
-        late.locator(".agent-queue-edit").click()
-        expect(late.locator(".agent-queue-edit")).to_have_count(0)
+        change(late, "edit")
+        expect(late.locator("[data-change]")).to_have_count(0)
         expect(late).to_have_count(1)
         expect(field).to_have_value("")
         assert [call[1] for call in computer.asked] == ["Lass die Nebenkosten weg", "Und bitte als Liste mit den Fristen, damit ich sie in den Kalender eintragen kann", "Zu spät"]

@@ -836,7 +836,7 @@ describe("the calm live view", () => {
       const bubble = preview().querySelector(".agent-user-message");
       expect(order(preview)).toEqual(["I’ll compare the three offers.", "Take the savings account too.", status()]);
       expect(bubble.classList.contains("is-waiting")).toBe(true);
-      expect(bubble.querySelector(".agent-user-message-state span").textContent).toBe("Read before the next step");
+      expect(bubble.querySelector(".agent-user-message-label").textContent).toBe("Read before the next step");
       expect(activity.showsMessage(host, 8)).toBe(false);
 
       activity.receive(events, read("completion:1", "Take the savings account too."));
@@ -862,30 +862,45 @@ describe("the calm live view", () => {
       render({ steering: waiting({ items, hurry: { title: "now", keys: "Meta+Enter", run() { sent += 1; } } }) });
       const [one, two] = preview().querySelectorAll(".agent-user-message");
       expect(one.querySelector(".agent-user-message-state")).toBeNull();
-      two.querySelector("button").click();
+      two.querySelector(".agent-queue-now").click();
       expect(sent).toBe(1);
       render({ steering: waiting({ items, label: "Sending now…", hurry: null }) });
-      expect(two.querySelector("button").hidden).toBe(true);
-      expect(two.querySelector("span").textContent).toBe("Sending now…");
+      expect(two.querySelector(".agent-queue-now").hidden).toBe(true);
+      expect(two.querySelector(".agent-user-message-label").textContent).toBe("Sending now…");
       activity.dispose(host);
     });
 
-    it("has its pencil and cross while nobody has read it, one pair for each message", () => {
-      const { activity, events, render, preview, host } = working();
-      const asked = [];
+    it("can be changed and taken back while nobody has read it, each message for itself", () => {
+      const { activity, events, render, preview, host, window } = working();
+      const asked = [], menus = [], toasts = [];
+      window.App.agentChat = { messageMenu: (...given) => menus.push(given) };
+      window.App.toast = given => toasts.push(given.message);
       const items = [{ key: 1, text: "One", change: edit => asked.push(["One", edit]) }, { key: 2, text: "Two", change: edit => asked.push(["Two", edit]) }];
       render({ steering: waiting({ items }) });
       render({ steering: waiting({ items }) });
       const [one, two] = preview().querySelectorAll(".agent-user-message");
-      expect(preview().querySelectorAll(".agent-user-message-change button")).toHaveLength(4);
-      one.querySelector(".agent-queue-edit").click();
-      two.querySelector(".agent-queue-remove").click();
+      const words = node => [...node.querySelectorAll("button[data-change]")].map(button => [button.textContent, button.title]);
+      expect([words(one), words(two)]).toEqual(Array(2).fill([["Edit", "Edit waiting message"], ["Remove", "Remove waiting message"]]));
+      expect(host.querySelector(".agent-queue-edit, .agent-queue-remove")).toBeNull();
+      // In the line under it, before "Send now"; the first one has no such line.
+      expect([...two.querySelector(".agent-user-message-state").children].map(node => node.className))
+        .toEqual(["agent-user-message-change", "agent-user-message-label", "agent-queue-now"]);
+      one.querySelector("[data-change=edit]").click();
+      two.querySelector("[data-change=remove]").click();
       expect(asked).toEqual([["One", true], ["Two", false]]);
-      // Read, it is the user's message like every other.
+      // A finger opens the menu of a sent message on it.
+      one.querySelector(".agent-user-message-menu").click();
+      const [node, text, actions] = menus[0];
+      expect([node, text, actions.map(([icon, name]) => [icon, name])]).toEqual([one, "One", [["edit", "Edit"], ["remove", "Remove"]]]);
+      actions[1][2]();
+      expect(asked.at(-1)).toEqual(["One", false]);
+      // Read, it is the user's message like every other, also for a menu that is still open.
       activity.receive(events, read("completion:1", "One"));
       render({ steering: { ...waiting({ items: items.slice(1) }), keys: { "completion:1/note-abc": 1 } } });
-      expect(one.querySelector(".agent-user-message-change")).toBeNull();
-      expect(two.querySelector(".agent-user-message-change")).not.toBeNull();
+      expect(one.querySelector("button")).toBeNull();
+      expect(words(two)).toHaveLength(2);
+      actions[0][2]();
+      expect([asked.length, toasts]).toEqual([3, ["The agent already has this message."]]);
       activity.dispose(host);
     });
 

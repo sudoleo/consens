@@ -323,7 +323,7 @@ def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view
         shown = [message for _, message, *_ in frames if message is not None]
         assert None not in [message for _, message, *_ in frames[1:]], "from the click on the message is there"
         assert all(later <= earlier for earlier, later in zip(shown, shown[1:])), "it rises to its place and never turns back"
-        assert abs(shown[0] - field_top) <= 60, "out of the field it was typed in"
+        assert shown[0] - shown[-1] <= 25, "the last bit, not across the window"
         assert shown[-1] < field_top - 60, "and up to under the lines"
         assert not any(line for *_, line in frames), "nothing flashes up over the field"
         # The answer takes the lines' place: the message goes up over them in one glide, with the answer under it.
