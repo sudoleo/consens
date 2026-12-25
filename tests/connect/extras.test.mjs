@@ -285,12 +285,17 @@ test("with servers that would have to start once more, a program stays ready for
   await says(served, "hi");
   await says(plain, "hi", { access: "own" });
   app.runs.warmFor = 200;
+  // How long each is to stay, not which goes first: a busy computer takes longer than that between the two.
+  const stays = new Map();
+  const { watchWarm } = app.runs;
+  app.runs.watchWarm = function watch(entry, end) {
+    if (!stays.has(entry.chat)) stays.set(entry.chat, end - Date.now());
+    return watchWarm.call(this, entry, end);
+  };
   await says(served, "hi again");
   await says(plain, "hi again", { access: "own" });
-  assert.deepEqual([app.runs.ready.has(served), app.runs.ready.has(plain)], [true, true]);
-  await until(() => !app.runs.ready.has(plain));
-  assert.ok(app.runs.ready.has(served));
-  await until(() => !app.runs.ready.has(served));
+  assert.ok(stays.get(plain) <= 200 && stays.get(served) > 400, JSON.stringify([...stays.values()]));
+  await until(() => !app.runs.ready.size);
 });
 
 test("a question on the side has none of them, whatever its chat may do", async (t) => {
