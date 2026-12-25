@@ -692,7 +692,8 @@ def next_tick_seconds(*, now: datetime | None = None, scanned_at: datetime | Non
         agent_due = agent_watches.earliest_next_run_at()
     except Exception as exc:
         logging.warning("Next agent watch due time unavailable category=%s", safe_exception(exc))
-        agent_due = None
+        # Not "none is due": looked at again soon, like one that waits.
+        agent_due = now
     if isinstance(agent_due, datetime) and agent_due <= now:
         # Due and waiting for room (one run per account, MAX_PARALLEL_RUNS):
         # a run's end wakes the loop, this is the fallback.

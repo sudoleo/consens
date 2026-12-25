@@ -336,14 +336,17 @@ def validate_schedule(interval, run_time="", weekday="", timezone_name="", day=0
 
 
 def _on_its_days(schedule: dict, *, after: datetime) -> datetime:
-    """The first time after ``after`` on Monday to Friday, or on the day of the
-    month. A month without that day runs on its last one."""
+    """The first time after ``after`` on Monday to Friday, on the day of the
+    month (a month without that day runs on its last one), or on any day.
+    By the calendar: a day the clocks change has no 24 hours."""
     zone = ZoneInfo(schedule["timezone"])
     clock = time(*(int(part) for part in schedule["run_time"].split(":")))
     date = after.astimezone(zone).date()
     while True:
         if schedule["interval"] == "weekdays":
             fits = date.weekday() < 5
+        elif schedule["interval"] != "monthly":
+            fits = True
         else:
             fits = date.day == min(int(schedule.get("run_day") or 1), calendar.monthrange(date.year, date.month)[1])
         moment = datetime.combine(date, clock, tzinfo=zone).astimezone(timezone.utc)
@@ -367,9 +370,7 @@ def next_run(schedule: dict, *, now: datetime, previous: datetime | None = None)
     if interval in TIMED:
         weekday = schedule.get("run_weekday") or ""
         if previous is None and not weekday:
-            return watch_service.next_scheduled_run(
-                "daily", schedule["run_time"], schedule["timezone"], "", now=now,
-                previous_scheduled=now - timedelta(days=1))
+            return _on_its_days(schedule, after=now)
         return watch_service.next_scheduled_run(
             interval, schedule["run_time"], schedule["timezone"], weekday,
             now=now, previous_scheduled=previous)

@@ -114,6 +114,20 @@ def test_daily_runs_at_its_local_time_and_the_short_ones_by_the_hour():
     assert error.value.code == "invalid_run_time"
 
 
+@pytest.mark.parametrize("day", [datetime(2026, 10, 24, 22, 5), datetime(2026, 10, 25, 22, 5), datetime(2026, 10, 26, 22, 5),
+                                 datetime(2027, 3, 27, 22, 5), datetime(2027, 3, 28, 21, 5)])
+@pytest.mark.parametrize("interval", ["daily", "weekly"])
+def test_the_first_run_comes_the_same_evening_also_when_the_clocks_change(day, interval):
+    """October 25 has 25 hours in Berlin, March 28 has 23."""
+    zone, now = ZoneInfo("Europe/Berlin"), day.replace(tzinfo=timezone.utc)
+    here = now.astimezone(zone)
+    schedule = agent_watches.validate_schedule(interval, "23:30", "", "Europe/Berlin")
+    first = agent_watches.next_run(schedule, now=now).astimezone(zone)
+    # Before 23:30 that evening, after it the next one.
+    due = here.date() if (here.hour, here.minute) < (23, 30) else here.date() + timedelta(days=1)
+    assert (first.date(), first.hour, first.minute) == (due, 23, 30)
+
+
 def test_monday_to_friday_leaves_the_weekend_out():
     schedule = agent_watches.validate_schedule("weekdays", "08:00", "monday", "Europe/Berlin")
     assert (schedule["run_weekday"], schedule["run_day"]) == ("", 0)
