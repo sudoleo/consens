@@ -319,7 +319,7 @@
     const state = word && window.App.t(word);
     setAttributeIfChanged(row, "aria-label", word ? window.App.t("{name}. {state}. Open run.", { name, state })
       : window.App.t("{name}. Open run.", { name }));
-    setAttributeIfChanged(row, "title", word ? window.App.t("{state} — open this run", { state }) : window.App.t("Open this run"));
+    setAttributeIfChanged(row, "title", word ? window.App.t("{state} — open this answer", { state }) : window.App.t("Open this answer"));
     const label = row.querySelector(":scope > p");
     // The whole name; the row's own ellipsis cuts it where the space ends.
     if (label) setIfChanged(label, "textContent", String(context.bookmark.title || context.question || "New chat").replace(/\s+/g, " ").trim());

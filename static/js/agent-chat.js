@@ -433,6 +433,27 @@
     if (!selectable(model) || !canUse()) return;
     const value = { model_id: model.model_id || model.id, reasoning_effort: effortFor(model, effort.value),
       ...(model.plan ? { device_id: model.device_id } : {}) };
+    take(model, value);
+  }
+  // What answers once the picker turns to `side`, a plan or "consens": its
+  // model used last in this browser, else its default. Null while none can.
+  function pickOn(side) {
+    const last = App.connect.lastPick(side);
+    const here = chatSide() || "";
+    const known = last && (side === "consens" ? modelOf(last.model_id) : App.connect.entry({ ...last, device_id: here }));
+    if (selectable(known)) return known;
+    if (side !== "consens") return App.connect.firstReady([side], here) || App.connect.firstReady([side]);
+    return catalog?.models.find(item => selectable(item) && item.id === catalog.default_model_id) || catalog?.models.find(selectable) || null;
+  }
+  function turnTo(side) {
+    const model = pickOn(side);
+    if (!model || !canUse()) return;
+    const last = App.connect.lastPick(side);
+    const same = last?.model_id === (model.model_id || model.id);
+    take(model, { model_id: model.model_id || model.id, reasoning_effort: effortFor(model, same ? last.reasoning_effort : "default"),
+      ...(model.plan ? { device_id: model.device_id } : {}) });
+  }
+  function take(model, value) {
     const side = chatSide();
     if (side !== null && side !== (model.device_id || "")) { startElsewhere(value); return; }
     rememberSelection(value);
@@ -2258,7 +2279,8 @@
   function rememberPending(context, body) {
     const uid = context.auth.uid;
     if (!uid) return;
-    const list = readPending(uid).filter(item => item.body.client_request_id !== body.client_request_id);
+    // The next message of a chat takes the place of one that failed there.
+    const list = readPending(uid).filter(item => item.body.client_request_id !== body.client_request_id && !(item.failed && item.body.chat_id === body.chat_id));
     const queue = queueOf(context).map(savedItem);
     list.push({ at: Date.now(), body, title: context.bookmark.title, followup: Boolean(context.basis),
       settings: context.metadata.agentSettings || null, attachmentMeta: context.attachmentMeta || [],
@@ -2279,14 +2301,21 @@
     const rest = list.filter(item => item.body.client_request_id !== context.requestIdentity);
     if (rest.length !== list.length) writePending(uid, rest);
   }
-  function markPendingStop(context) {
+  function markPending(context, mark) {
     const uid = context.auth.uid;
     if (!uid) return;
     const list = readPending(uid);
     const item = list.find(entry => entry.body.client_request_id === context.requestIdentity);
     if (!item) return;
-    item.stop = true;
+    item[mark] = true;
     writePending(uid, list);
+  }
+  // Only a known end clears the record for a reload. Of a message that failed
+  // before anybody said it had arrived, this page alone has the words.
+  function settlePending(context) {
+    const { requestSent, unsent, agentTurnId } = context.metadata;
+    if (context.status === "failed" && requestSent && !unsent && !agentTurnId) markPending(context, "failed");
+    else if (["succeeded", "failed"].includes(context.status)) forgetPending(context);
   }
   // The VM back to how it was before this message (routers/agent.py
   // restore_agent_vm, accounts with the workspace): asked first, since later
@@ -2646,6 +2675,18 @@
       App.showPopup?.("Your waiting message is back in the field: the response ended before it could take it.");
     } else if (context.config.temporary) App.showPopup?.(message);
     else App.toast?.({ message, action: { label: context.bookmark.released ? "New chat" : "Open chat", onAction: () => openChatOf(context) } });
+  }
+  // A message that never arrived, found after a reload: its words are its
+  // chat's draft again. Its files were in the page before.
+  function returnLost({ body, followup, attachmentMeta = [] }, waiting) {
+    const context = { metadata: {}, config: {}, bookmark: { id: body.bookmark_id, released: !followup } };
+    const files = body.file_ids?.length > 0 || waiting.some(item => item.files);
+    // A message of files alone went out under their names (attachments.js).
+    const named = files && body.question === attachmentMeta.map(file => file.name).join(", ");
+    if (App.composerDrafts?.giveBack(context, unpacked([...(named ? [] : [{ text: body.question }]), ...waiting]))) {
+      App.showPopup?.(files ? "Your message didn’t arrive and is back in the field. Please attach its files again." : "Your message didn’t arrive and is back in the field.");
+    } else App.toast?.({ message: App.t("Not sent: “{text}”. It didn’t arrive.", { text: queueStart([{ text: body.question }]) }),
+      action: { label: followup ? "Open chat" : "New chat", onAction: () => openChatOf(context) } });
   }
   function openChatOf(context) {
     // A first message that was not sent has only its run, or not even that.
@@ -3550,7 +3591,7 @@
   function stopOnServer(context) {
     const chatId = context.metadata.chatId;
     if (!context.metadata.requestSent || !chatId) return;
-    markPendingStop(context);
+    markPending(context, "stop");
     const url = `/agent/chats/${encodeURIComponent(chatId)}/requests/${encodeURIComponent(context.requestIdentity)}/stop`;
     const started = Date.now();
     let delay = 1000;
@@ -3714,6 +3755,11 @@
         // a saved turn is shown, and the message goes
         // out after it as it would have; one that is gone says the words.
         const waiting = restoreQueue(record.queue);
+        if (state === "lost") {
+          dropPending(uid, record);
+          returnLost(record, waiting);
+          continue;
+        }
         if (state === "over" || (state === "long over" && !waiting.length)) {
           dropPending(uid, record);
           // A chat whose first message the server does not know is no chat.
@@ -3761,7 +3807,7 @@
   // end, not from sending: a VM run of more than 10 minutes that ended just
   // before the reload counted as long over, and its answer stayed away.
   // "long over": saved, but ended before that; "over": the server has no
-  // answer for it (or refused the request).
+  // answer for it (or refused the request); "lost": it never got the message.
   const RESUME_FRESH_MS = 10 * 60 * 1000;
   async function resumeState(record) {
     let result = null;
@@ -3777,7 +3823,7 @@
       return Date.now() - (Number.isFinite(ended) ? ended : Number(record.at)) < RESUME_FRESH_MS ? "ended" : "long over";
     }
     if (!result || result.status >= 500 || result.status === 429) return "unknown";
-    return "over";
+    return !record.arrived && result.status === 404 && App.errorFields?.(result.data)?.code === "answer_unavailable" ? "lost" : "over";
   }
   function dropPending(uid, record) {
     const list = readPending(uid);
@@ -3837,6 +3883,7 @@
     // A chat with earlier turns: a reload resumes it as the follow-up it
     // is, and its chat opens whole once the answer is saved.
     record.followup = Boolean(basis.currentTurn || basis.historyTurns?.length);
+    record.arrived = true;
     // Kept for a reload of this tab, like a run sent here.
     const kept = readPending(uid).find(item => item.body.client_request_id === requestId);
     // Stopped before a reload: resumePending still has to say so to the run.
@@ -3909,7 +3956,7 @@
       failRun(context, error);
     } finally {
       context.controllers.query = null;
-      if (["succeeded", "failed"].includes(context.status)) forgetPending(context);
+      settlePending(context);
       flushQueue(context);
       if (registry.isAuthCurrent(context)) registry.renderVisible();
       await settleAccount(context);
@@ -4021,6 +4068,7 @@
         if (registry.isAuthCurrent(context) && event.chat_id === context.metadata.chatId) {
           context.metadata.agentTurnId = event.turn_id;
           context.metadata.delegation = !planRun(context);
+          markPending(context, "arrived");
         }
       } },
       quota: { receive(event) {
@@ -4782,9 +4830,8 @@
     } finally {
       context.controllers.query = null;
       App.attachments?.markUploading?.(context.runId, []);
-      // Only a known end clears the record for a reload; Stop and logout
-      // handle theirs in cancelRun, a transport problem keeps it.
-      if (["succeeded", "failed"].includes(context.status)) forgetPending(context);
+      // Stop and logout handle theirs in cancelRun.
+      settlePending(context);
       if (context.status === "failed") askedInVain(context);
       restoreUnsentDraft(context);
       flushQueue(context);
@@ -4799,7 +4846,7 @@
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,
     answering: () => Boolean(registry.visible() && registry.isExecuting(registry.visible().runId)),
-    pick: () => selection(), modelLabel, effortLabel, applyPick,
+    pick: () => selection(), modelLabel, effortLabel, applyPick, pickOn, turnTo,
     // connect-mention.js: the models of consens this account can use.
     consensModels: () => (catalog?.models || []).filter(selectable),
     // connect-setup.js: the first model of a plan just connected, and whether

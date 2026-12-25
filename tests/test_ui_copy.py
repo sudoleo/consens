@@ -70,6 +70,8 @@ SIGN_IN_ELSEWHERE = {
     "Sign in", "Signed in", "Not signed in yet", "Waiting for your sign-in",
     "Sign in again", "The sign-in has expired.", "The sign-in didn’t work. Try again.",
     "You didn’t finish signing in.", "Finish signing in in the window that opened.",
+    "Claude Code is there. Sign in with it: open Terminal on the computer and paste this line.",
+    "Claude Code is there. Sign in with it: open PowerShell on the computer and paste this line.",
     "Opening the sign-in page…", "This server wants you to sign in.",
     "A tool needs more access. Sign in again to allow it.",
     "Update the app to sign in here, or do it in your browser.",

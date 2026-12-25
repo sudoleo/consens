@@ -218,6 +218,8 @@ class Line:
         self.shorten = 0
         # Whether it reads the instructions of a project that come with a message.
         self.guides = 0
+        # Whether it can put Claude Code there when somebody asks for it.
+        self.installs = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

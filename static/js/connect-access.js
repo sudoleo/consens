@@ -364,7 +364,7 @@
     const here = place();
     const now = level(id, here?.device === id ? here.chat : "");
     if (now.access === "own" && !keyed(id)) return null;
-    const say = (words, action, label) => ({ field: words, message: words, action, label });
+    const say = (message, action, label) => ({ message, action, label });
     if (rank(now.access) > rank(own.most)) return say(t("This chat may no longer work there. Choose its access again."), "access", "Choose access");
     if (now.access !== "own" && now.id && own.folders.some(item => item.id === now.id && item.gone)) {
       return say(t("The folder “{folder}” is no longer there.", { folder: now.name }), "access", "Choose access");
@@ -470,7 +470,7 @@
         localStorage.setItem(key, [...days, today].join(" "));
       }
     } catch (_) { return null; }
-    return { message: "Say yes when you’re away, too:", action: "approve-ahead", label: "Allow this device" };
+    return { message: connect.handheld() ? "Approve steps from your phone:" : "Approve steps from here:", action: "approve-ahead", label: "Allow this device" };
   }
   function approveAhead() {
     const here = place();

@@ -395,8 +395,19 @@
     reach().catch(() => {});
   }, true);
 
+  // One page more, for whoever goes through the questions. False once there is
+  // none, or it did not come.
+  async function further() {
+    const mine = rest;
+    if (!mine?.chat || !stands()) return false;
+    try { await window.App.chatPages.older(mine.chat); } catch (_) { return false; }
+    if (rest !== mine) return false;
+    take();
+    return true;
+  }
+
   const followup = {
-    whole, stand, reach, before,
+    whole, stand, reach, before, further,
     // The questions of the turns that are not built, oldest first.
     waitingQuestions: () => (rest && stands() ? rest.turns : []).map(turn => window.App.normalizeQuestionText?.(turn.question) ?? turn.question),
     lastExchange: null, // {question, consensus, turn} der Antwort auf dem Schirm

@@ -2203,6 +2203,7 @@
     who.className = 'agent-user-note-who';
     who.textContent = helper || (agent ? 'Agent' : 'You');
     if (helper) who.dataset.i18nSkip = '';
+    else if (!agent) p.dataset.own = '';
     const words = document.createElement('span');
     words.className = 'agent-user-note-text';
     words.dataset.i18nSkip = '';

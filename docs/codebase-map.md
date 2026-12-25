@@ -2053,9 +2053,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`#drawerLoginButton`, `App.openAuthModal("login")`).
   Die Lupe sitzt mittig in der 22-px-Spalte bei 20 px, der Text im
   Suchfeld beginnt bei 56 px (`test_mobile_navigation.py`).
-- **`feedback-dialog.js`** (`window.App.feedback`, seit 2026-10-15) — der
-  Feedback-Dialog `#feedbackModal`; vorher teils in `app-init.js`, teils als
-  `window.sendFeedback` in `firebase.js`. Gäste sehen statt des Formulars einen
+- **`feedback-dialog.js`** (`window.App.feedback`, `later`: `feedback`, erst nach dem
+  Klick geladen) — der Feedback-Dialog `#feedbackModal`. Gäste sehen statt des Formulars einen
   Login-Hinweis mit `contact@consens.io` (`#feedbackGuestNote`; „Log in“ schließt
   den Dialog und ruft `App.openAuthModal("login", #feedbackButton, "feedback")`).
   Eingeloggt: `POST /feedback` mit ID-Token, Prüfung von `response.ok`, Antwort
@@ -2686,6 +2685,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   nur, wenn nichts exakt passt. Treffer im Text tönt
   `::highlight(settings-search)`. Ein Reiterklick, Pfeiltasten in der Leiste
   oder Escape im Feld beenden die Suche (`exit` → `settingsTabs.activate`);
+  Die Hilfe steht nicht in den Panels: Passt die Suche auf die Wörter von
+  `#settingsHelpRow`, steht am Computer unter den Treffern `#settingsSearchHelp`
+  („Hilfe öffnen“), am Handy die Zeile selbst.
   Enter springt zum ersten Treffer, Buchstaben auf den Reitern landen im Feld;
   `openSettingsModal` leert sie. Tests: `tests/js/settings-search.test.mjs`.
   **Settings am Handy (`static/js/settings-phone.js`, `App.settingsPhone`):**
@@ -5270,7 +5272,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `watchUi.requestWatchList({fresh})` mit höchstens einem gleichzeitigen GET.
   Bei archivierten Consensus-Watches füllt `App.agentWatch.syncSidebar` aus
   der Kontingentabfrage oder der Übersicht (`GET /agent/watches`) die
-  Kontingentzeile (`#watchUsageDisplay`). `agentWatch.resetSession` verwirft beim Abmelden auch ausstehende
+  Kontingentzeile (`#watchUsageDisplay`). Aus derselben Antwort setzt
+  `App.agentWatch.news` `html.has-watch-news`: ein grüner Punkt an „Geplant“ und,
+  solange kein Chat wartet, am Knopf der geschlossenen Seitenleiste
+  (`tasks.css`), wenn ein ungelesener Lauf etwas gefunden hat. Die Übersicht oder
+  der Chat der Watch löscht ihn; bis wohin gesehen wurde, merkt der Browser je
+  Konto (`consensio.watchNews.v1`). `agentWatch.resetSession` verwirft beim Abmelden auch ausstehende
   Antworten und die Daten der Chats. Der erste Blick auf `/app/watches` kommt
   einmal (`firstLook`: Route oder Auth-Zustand, wer zuerst da ist;
   Nachprüfung 2). `window.App.watch.resetAfterLogout()` leert die Seite beim
@@ -7955,7 +7962,7 @@ Ein Stop vor dem ersten Modellaufruf speichert den Turn mit `cancelled`
 ab. Nach dem Stop schreibt jeder der drei Wege an den Turn, woher er kam
 (`AgentRunStore.note_stop`, `STOP_SOURCES`): `stop_source` `stop_button`
 (`…/requests/{id}/stop`, der Stop im Composer), `agents_sidebar`
-(`…/turns/{turn}/stop`, „Stop run“ der Agenten-Leiste, die gleich danach auch
+(`…/turns/{turn}/stop`, „Stop answer“ der Agenten-Leiste, die gleich danach auch
 die Request stoppt; der erste zählt) oder `pause_card` (`…/hold` mit `stop`),
 dazu `stop_requested_at`. Nur an einem laufenden oder schon `cancelled`
 beendeten Turn; ein Fehler beim Schreiben bricht den Stop nicht ab. Der
@@ -8090,7 +8097,7 @@ spätere Nachricht hinausging und scheiterte oder gestoppt wurde
 (`run-registry.js findByBookmarkId`). Eine gescheiterte Folge-Nachricht und eine gestoppte im temporären Chat
 lassen die Basis davor gewählt, auch mit begonnener Prüfung: Ohne Basis begänne
 die nächste Nachricht still einen anderen Chat. Nach dem Absenden liegt `{at, body, title, followup, settings,
-attachmentMeta, stop?, queue?}` in `sessionStorage["agent_pending_runs_<uid>"]` (≤ 4,
+attachmentMeta, stop?, queue?, arrived?, failed?}` in `sessionStorage["agent_pending_runs_<uid>"]` (≤ 4,
 3 h: lange VM-Läufe mit Pause), bis der Tab ein bekanntes Ende gesehen hat
 (Erfolg/gespeicherter Fehler; ein Transportproblem behält ihn); nach einem
 Reload fragt `resumePending` (sobald der Agent-Zugang bekannt ist, seit
@@ -8100,7 +8107,10 @@ vor höchstens 10 min endete (`RESUME_FRESH_MS`, gezählt ab `completed_at`/
 `failed_at` des Turns; bis 2026-10-28 ab dem Absenden, sodass ein über 10 min
 langer VM-Lauf, der kurz vor dem Reload endete, verworfen wurde), bekommt wieder einen
 Run-Context und wird ohne neuen Aufruf verfolgt; einen längst beendeten oder
-dem Server unbekannten Turn verwirft es (`dropPending`). Steht schon ein Lauf oder
+dem Server unbekannten Turn verwirft es (`dropPending`). Kam die Nachricht nie an
+(kein `arrived`, der Server kennt sie nicht), stehen ihre Worte wieder als Entwurf in ihrem Chat
+(`returnLost`); ihre Dateien nicht, darum bittet der Hinweis. Dafür bleibt der Eintrag auch nach
+einem Fehler ohne Bestätigung stehen (`failed`), bis im selben Chat die nächste Nachricht hinausgeht. Steht schon ein Lauf oder
 ein Chat auf dem Schirm, oder wurde seit der Ankunft des Kontos etwas anderes
 gewählt (`arrived`, ein Stand für alle Einträge), läuft er
 im Hintergrund weiter. Das Feld klappt dabei nur zu, wenn nichts darin steht. Für den Chat der Adresse fragen zwei nach demselben Turn,
@@ -12788,8 +12798,9 @@ kommen darunter nach, die markierte Zeile bleibt. Ein Treffer öffnet per
 `#slashMenu` mit eigenen Prompts, den eingeschalteten Skills eines Abo-Chats
 (`App.connectTools.skills`) und Befehlen. Passt nichts, ist das Menü weg und der Text
 eine normale Nachricht („/etc/hosts …“). Ein Skill schreibt nur `/name ` ins Feld. Sein `keydown` läuft in der Capture-Phase
-vor dem Enter von `app-init.js`. Pfeil hoch im leeren Feld holt frühere Fragen
-des Chats zurück (`[data-question]`).
+vor dem Enter von `app-init.js`. Pfeil hoch im leeren Feld holt frühere Nachrichten
+des Chats zurück, auch die in eine laufende Antwort geschriebenen; fehlen ältere auf der Seite,
+lädt `App.followup.further` sie nach.
 
 **Tippen von überall** (`composer-keys.js`, `App.composerKeys`): am Computer
 (feiner Zeiger) landen Buchstaben und Einfügen im Nachrichtenfeld, auch wenn der
@@ -13426,7 +13437,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Der Knopf zieht um (`connect-access.js home`): neuer Chat `.composer-lead` neben „+“, am Handy
   `.hero-greeting`; laufender Chat `.app-top-actions`, am Handy `.app-mobile-header`.
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
-  Fassung, Settings › Connections; `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
+  Fassung, Settings › Connections, „Installieren“ für Claude Code (`install`, am Rechner
+  `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“); `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt; ohne
   `connectSetup.begun()` (gerade hier geladen) fragt `handOver(…, {ask: true})`, bevor es

@@ -1406,6 +1406,7 @@
     if (!page.data && idle(agent)) await others;
     if (token !== page.token) return false;
     page.data = { ...agent, watches: (agent.watches || []).filter(watch => !deleted(watch)) };
+    App.agentWatch?.news?.(page.data.watches, { looked: true });
     return true;
   }
 

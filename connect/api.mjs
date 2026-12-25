@@ -57,8 +57,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, hosting, later, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, hosting, later, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, hosting, later, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, hosting, later, install, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
@@ -89,6 +89,7 @@ export class Api {
       ["PATCH", "/planned/(?<task>[0-9a-f]{32})", this.replan],
       ["POST", "/planned/(?<task>[0-9a-f]{32})/run", this.runPlanned],
       ["DELETE", "/planned/(?<task>[0-9a-f]{32})", this.unplan],
+      ["POST", "/providers/claude/install", this.installClaude],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
@@ -885,6 +886,13 @@ export class Api {
   unplan({ task }) {
     this.planned.delete(task);
     return success({});
+  }
+
+  /** Puts a program on this computer, so only an approved browser asks for it. How it goes, the state of the provider says. */
+  installClaude(asked) {
+    this.access.admit(asked, { always: true });
+    this.install();
+    return json(202, {});
   }
 
   /** The programs that go on after an answer of this chat (hosting.mjs). */

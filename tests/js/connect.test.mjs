@@ -264,6 +264,14 @@ describe('the pick', () => {
     expect(connect.sendBlocker({ model_id: 'plan:claude:m1', device_id: DEVICE })).toMatchObject({ field: 'MacBook Pro isn’t reachable.', action: 'choose-model' });
   });
 
+  it('leaves the field its own words where the user can settle it, and says so below with the way', async () => {
+    const pick = { model_id: 'plan:claude:m1', device_id: DEVICE };
+    const old = (await boot([computer({ update_required: true })])).connect.sendBlocker(pick);
+    expect(old).toEqual({ message: 'The consens app on MacBook Pro is out of date.', action: 'connect-update', label: 'Show how' });
+    const out = (await boot([computer({ providers: { claude: { state: 'signed_out', models: [] } } })])).connect.sendBlocker(pick);
+    expect(out).toEqual({ message: 'Claude is signed out on MacBook Pro.', action: 'connect:claude', label: 'Show how' });
+  });
+
   it('starts the retry when switching into an offline chat, without deferring it on every render', async () => {
     const { w, connect } = await boot([offline()]);
     const timer = vi.spyOn(w, 'setTimeout');

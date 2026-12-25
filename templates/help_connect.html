@@ -149,10 +149,10 @@
           {%- if plans == "both" %}
           <h3>Sign in to your plan</h3>
           <p>For ChatGPT, click the button. You sign in directly with OpenAI. The first time, your computer downloads about 150 MB more for this.</p>
-          <p>For Claude, install <a href="https://code.claude.com/docs/en/setup" rel="noopener">Claude Code</a> on your computer and sign in there with Anthropic. consens notices this by itself.</p>
+          <p>For Claude, click “Install” if Claude Code isn’t on your computer yet, or <a href="https://code.claude.com/docs/en/setup" rel="noopener">install it yourself</a>. Then sign in there with Anthropic. consens notices this by itself.</p>
           {%- elif plans == "claude" %}
           <h3>Sign in to Claude Code</h3>
-          <p>Install <a href="https://code.claude.com/docs/en/setup" rel="noopener">Claude Code</a> on your computer and sign in there with Anthropic. consens notices this by itself.</p>
+          <p>Click “Install” if Claude Code isn’t on your computer yet, or <a href="https://code.claude.com/docs/en/setup" rel="noopener">install it yourself</a>. Then sign in there with Anthropic. consens notices this by itself.</p>
           {%- else %}
           <h3>Sign in to ChatGPT</h3>
           <p>You sign in directly with OpenAI. The first time, your computer downloads about 150 MB more for this.</p>
@@ -269,7 +269,7 @@
             {%- if plans != "chatgpt" %}
             <details>
               <summary>Claude Code is missing</summary>
-              <p id="claude_missing">Install <a href="https://code.claude.com/docs/en/setup" rel="noopener">Claude Code</a> on the connected computer and sign in there. consens notices this by itself.</p>
+              <p id="claude_missing">Go to Settings › Connections, click “Set up” next to Claude and then “Install”. Or <a href="https://code.claude.com/docs/en/setup" rel="noopener">install Claude Code yourself</a> on the connected computer. Then sign in there with Anthropic. consens notices this by itself.</p>
             </details>
             <details>
               <summary>Claude Code is out of date</summary>
@@ -341,7 +341,7 @@
         {%- if plans != "chatgpt" %}
         <details>
           <summary>How does Claude work here?</summary>
-          <p id="claude">Claude answers through Claude Code, which you install on your computer yourself. The consens app gives it your messages and brings the answers back. consens is independent of Anthropic.</p>
+          <p id="claude">Claude answers through Claude Code on your computer. You install it yourself, or the consens app gets it from Anthropic when you click “Install”. The consens app gives it your messages and brings the answers back. consens is independent of Anthropic.</p>
         </details>
         {%- endif %}
         <details>

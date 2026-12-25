@@ -12,6 +12,7 @@ import { changeSettings, privateDir, readJson, writeJson, writePrivate } from ".
 import { commandMode, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { accountKey, maskAccount } from "../text.mjs";
+import { ClaudeInstaller } from "../vendor.mjs";
 import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
 import { ClaudeSession, claudeStatus, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
 import { ChatGPTAccount } from "./siwc.mjs";
@@ -55,14 +56,15 @@ function claudeMarks(home = os.homedir()) {
 
 export class RealClaude {
   constructor({ paths, log = () => {} }) {
-    Object.assign(this, { paths, log, program: null, guard: new Guard() });
+    Object.assign(this, { paths, log, program: null, guard: new Guard(), installer: new ClaudeInstaller({ log }) });
   }
 
   async look() {
     // `pair` runs in the user's own terminal and knows a PATH the service does not get.
     const hint = readJson(this.paths.settings, {})?.claude;
     this.program = await findClaude({ hint });
-    if (!this.program) return { ...EMPTY };
+    // `missed`: why it could not be put here when somebody asked for it (vendor.mjs).
+    if (!this.program) return { ...EMPTY, detail: this.missed || "" };
     if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
     const status = await claudeStatus(this.program.command);
     const models = status.state === "ready" ? await readClaudeModels({ command: this.program.command }) : [];

@@ -12,7 +12,7 @@ import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json
 
-INCOMPLETE_NOTE = "This answer may be incomplete because the run ended early. Everything received has been saved, and you can ask again at any time."
+INCOMPLETE_NOTE = "This answer may be incomplete because it ended early. Everything received has been saved, and you can ask again at any time."
 
 CATALOG = {"default_model_id": "deepseek/deepseek-v4.1-flash", "models": [
     {"id": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash", "reasoning_efforts": ["default", "low", "high", "max"], "reasoning_available": True},

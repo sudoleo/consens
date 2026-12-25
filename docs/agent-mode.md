@@ -647,7 +647,7 @@ endet sie als `failed` mit `audit_unavailable`, der Turn trotzdem
 erfolgreichen Ende noch `required`/`running` sagt, setzt
 `agent_runs.finish_run` auf `failed`; nach Crash oder Reap setzt es seit
 2026-10-29 auch jede Prüferzeile in `waiting`/`running` auf `failed`
-(`run_interrupted`, Notes: „the run was interrupted“). Der Stop des Nutzers während der
+(`run_interrupted`, Notes: „the answer was interrupted“). Der Stop des Nutzers während der
 Prüfung stoppt die Prüfer, nicht die fertige Antwort: die Review endet
 `cancelled`, der Turn `completed` (`_finish_review`), auch wenn der Stop kurz
 vor dem Start der Prüfer kommt (dann setzt `close` die Review). Seit
@@ -6023,7 +6023,7 @@ abgelehnter Text kommt wie bisher ins Eingabefeld zurück (kein Retry).
 rechnet eine Agent-Nachricht auf einem eigenen Thread zu Ende, egal ob der
 Browser noch zuhört: Netz weg, Handy in die Tasche, App gewechselt, Laptop
 zugeklappt, Tab geschlossen oder neu geladen. Antwort, Abrechnung und Bookmark
-speichert der Lauf selbst. Nur der Stop-Knopf (oder „Stop run“ in der
+speichert der Lauf selbst. Nur der Stop-Knopf (oder „Stop answer“ in der
 Agentenleiste) beendet ihn früher; Abmelden oder Kontowechsel nicht.
 
 Der Browser folgt dem Lauf so lange wie möglich:

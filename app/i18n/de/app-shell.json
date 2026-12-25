@@ -12,6 +12,7 @@
   "Scheduled: what runs by itself for you": "Geplant: was für dich von selbst läuft",
   "Watches": "Watches",
   "Scheduled": "Geplant",
+  "A Watch found something": "Eine Watch hat etwas gefunden",
   "Conversation actions": "Chat-Aktionen",
   "New chat": "Neuer Chat",
   "Start a new chat": "Neuen Chat starten",
@@ -194,6 +195,7 @@
   "Permanently delete your account, your chats and all stored data. This can’t be undone.": "Lösche dein Konto, deine Chats und alle gespeicherten Daten endgültig. Das lässt sich nicht rückgängig machen.",
   "Close help": "Hilfe schließen",
   "Help": "Hilfe",
+  "Open help": "Hilfe öffnen",
   "You ask, one AI answers, and AIs from other companies check the answer. You see where they object.": "Du fragst, eine KI antwortet, und KIs anderer Firmen prüfen die Antwort. Du siehst, wo sie Einwände haben.",
   "The model you chose works on your question: it searches the web, reads sources and, where it helps, asks other models for their own answers. Your reviewers, AIs from other companies, follow along and check the finished answer. The line above the answer shows what is happening; open it later to see every step. You choose the model and the reviewers at the message field, and Settings › Agent turns the reviewers off. To see several answers side by side, pick Compare in the (+) menu of a new chat.": "Das Modell deiner Wahl arbeitet an deiner Frage: Es sucht im Web, liest Quellen und holt sich, wo es hilft, eigene Antworten anderer Modelle. Deine Prüfer, KIs anderer Firmen, verfolgen die Arbeit und prüfen die fertige Antwort. Die Zeile über der Antwort zeigt, was gerade passiert; später kannst du dort jeden Schritt ansehen. Modell und Prüfer wählst du am Eingabefeld, ganz ausschalten kannst du die Prüfer unter Einstellungen › Agent. Willst du mehrere Antworten nebeneinander sehen, wähl im (+)-Menü eines neuen Chats „Vergleich“.",
   "They show where a reviewer objects: red where a statement is wrong, dotted where it is doubtful, fainter where something is missing. Open a mark to see who objects and why. If there is a correction, you take it over with “Apply correction” above the answer. No mark means that nobody objected, not that everything is proven. Settings › Display decides what is marked.": "Sie zeigen, wo ein Prüfer etwas einwendet: rot, wo eine Aussage falsch ist, gepunktet, wo sie zweifelhaft ist, und feiner, wo etwas fehlt. Öffne eine Markierung, um zu sehen, wer etwas einwendet und warum. Gibt es eine Korrektur, übernimmst du sie über der Antwort mit „Korrektur übernehmen“. Keine Markierung heißt, dass niemand etwas eingewandt hat, nicht, dass alles bewiesen ist. Was markiert wird, legst du unter Einstellungen › Anzeige fest.",
@@ -229,7 +231,7 @@
   "Enter your question": "Gib deine Frage ein",
   "Log in to start asking questions for free.": "Melde dich an, um kostenlos Fragen zu stellen.",
   "Type your question — confirm your email to run it": "Tippe deine Frage – bestätige deine E-Mail-Adresse, um sie zu starten",
-  "Confirm your email address to start this run": "Bestätige deine E-Mail-Adresse, um deine Frage zu senden",
+  "Confirm your email address to send your question": "Bestätige deine E-Mail-Adresse, um deine Frage zu senden",
   "Log in to send your question. It’s free.": "Melde dich an, um deine Frage zu senden. Es ist kostenlos.",
   "Log in to ask questions or use your own API keys": "Melde dich an, um Fragen zu stellen oder eigene API-Schlüssel zu nutzen",
   "Send message": "Nachricht senden",
@@ -350,7 +352,7 @@
   "Models answering": "Modelle antworten",
   "Running": "Läuft",
   "{name}. {state}. Open run.": "{name}. {state}. Lauf öffnen.",
-  "{state} — open this run": "{state} – diesen Lauf öffnen",
+  "{state} — open this answer": "{state} – diese Antwort öffnen",
   "{0} · not saved": "{0} · nicht gespeichert",
   "Some": "Ein Teil",
   "Less than 1%": "Weniger als 1 %",
@@ -794,5 +796,5 @@
   "Allow audio transcription first.": "Erlaube zuerst die Transkription deiner Aufnahme.",
   "Daily dictation limit reached.": "Das Tageslimit fürs Diktieren ist erreicht.",
   "{name}. Open run.": "{name}. Lauf öffnen.",
-  "Open this run": "Diesen Lauf öffnen"
+  "Open this answer": "Diese Antwort öffnen"
 }

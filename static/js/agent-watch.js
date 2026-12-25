@@ -151,6 +151,27 @@
     target.replaceChildren('Watches: ', strong);
   }
 
+  // That a Watch found something shows at the way to its page, and at the button
+  // of a closed sidebar, until the page (`looked`) or its chat was opened.
+  const NEWS_KEY = 'consensio.watchNews.v1';
+  function news(watches, { looked = false } = {}) {
+    const uid = window.auth?.currentUser?.uid || '';
+    const told = (Array.isArray(watches) ? watches : []).filter(watch => watch.unread).flatMap(watch => [...(watch.looks || []), watch.last_run])
+      .map(run => (['finding', 'needs_you', 'done'].includes(run?.outcome) && Date.parse(run.at)) || 0);
+    const newest = Math.max(0, ...told);
+    let seen = 0;
+    try {
+      if (looked && newest) localStorage.setItem(NEWS_KEY, JSON.stringify({ uid, at: newest }));
+      const known = JSON.parse(localStorage.getItem(NEWS_KEY) || 'null');
+      if (known?.uid === uid) seen = known.at;
+    } catch (_) { /* no storage: it shows again after a reload */ }
+    const shows = !looked && newest > seen;
+    document.documentElement.classList.toggle('has-watch-news', shows);
+    const entry = document.getElementById('viewSwitchWatches');
+    if (shows) entry?.setAttribute('aria-description', App.t('A Watch found something'));
+    else entry?.removeAttribute('aria-description');
+  }
+
   let quotaRead = null;
   function refreshQuota() {
     if (!window.auth?.currentUser) return Promise.resolve(null);
@@ -159,6 +180,7 @@
     const pending = request('/agent/watches').then(data => {
       if (quotaRead !== pending || uid !== window.auth?.currentUser?.uid) return null;
       syncSidebar(data);
+      news(data?.watches);
       return data;
     }).catch(() => null).finally(() => { if (quotaRead === pending) quotaRead = null; });
     quotaRead = pending;
@@ -167,6 +189,7 @@
 
   function resetSession() {
     quotaRead = null;
+    news();
     loading.clear();
     chats.clear();
     seenFor.clear();
@@ -187,7 +210,7 @@
     load(chatId, { force: true }).then(data => {
       for (const watch of (data?.watches || []).filter(item => item.unread)) {
         request(`/agent/watches/${encodeURIComponent(watch.id)}/seen`, { method: 'POST' })
-          .then(() => { watch.unread = false; })
+          .then(() => { watch.unread = false; refreshQuota(); })
           .catch(() => {});
       }
     }).finally(() => setTimeout(() => seenFor.delete(chatId), 30000));
@@ -488,5 +511,5 @@
     load(view.chatId).then(() => { if (shown.has(view)) sync(view); });
   }
 
-  App.agentWatch = { render, load, activeFor, opened, syncSidebar, refreshQuota, resetSession };
+  App.agentWatch = { render, load, activeFor, opened, syncSidebar, refreshQuota, news, resetSession };
 })();

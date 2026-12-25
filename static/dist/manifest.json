@@ -1,5 +1,5 @@
 {
-  "sources": "08a0352a6e6f",
+  "sources": "47c6c6dc25d8",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -732,7 +732,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.66507da79f1d.js",
+      "src": "/static/dist/auth.4e49a617afdd.js",
       "module": false,
       "defer": true
     },
@@ -750,7 +750,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.056ed65a7a57.js",
+      "src": "/static/dist/app.2f566c38d15d.js",
       "module": false,
       "defer": true
     }
@@ -801,17 +801,17 @@
     },
     {
       "name": "settings",
-      "src": "/static/dist/later-settings.7460b0ecaaca.js",
-      "style": "/static/dist/later-settings.c62dd9d37c70.css"
+      "src": "/static/dist/later-settings.3e796ac4046e.js",
+      "style": "/static/dist/later-settings.4ae2801df74b.css"
     },
     {
       "name": "connect-setup",
-      "src": "/static/dist/later-connect-setup.cc53a3a3e074.js",
-      "style": "/static/dist/later-connect-setup.c455498db65e.css"
+      "src": "/static/dist/later-connect-setup.2cfb31ceb87c.js",
+      "style": "/static/dist/later-connect-setup.499d00bd1d55.css"
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.8c9a0b5d62b7.js",
+      "src": "/static/dist/later-watches.be440d09dffc.js",
       "style": "/static/dist/later-watches.26386bddefb3.css"
     },
     {
@@ -889,7 +889,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.07cfb04d139b.css",
+    "app": "/static/dist/app.868c5550e8cb.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"
@@ -897,7 +897,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "0abdd84f51a0",
+      "hash": "543e41ce889d",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1031,6 +1031,7 @@
     "landing.d848933c76c3.css",
     "later-chat-export.a22635657c03.js",
     "later-connect-place.32904d52c022.js",
+    "later-connect-setup.c455498db65e.css",
     "later-connect-setup.2f8d33d42bd2.js",
     "later-connect-setup.8f5a37bc8477.js",
     "later-folder-icons.5f87f30b0f2e.css",

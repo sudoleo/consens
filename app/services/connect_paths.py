@@ -114,6 +114,7 @@ ROUTES = (
     Route("PATCH", "planned/{task}", body="json"),
     Route("POST", "planned/{task}/run", body="json"),
     Route("DELETE", "planned/{task}"),
+    Route("POST", "providers/claude/install", body="json"),
     # Working on real projects. None of these grants anything: that happens at
     # the computer, and it checks each signature itself (connect/access.mjs).
     Route("GET", "access", {"key": _KEY}),
