@@ -2914,6 +2914,31 @@ wurde, steht nicht darin. `view.id` ist eine Datei des Chats mit `kind: "page_vi
 Dateien erscheint: Das Bild bleibt auf dem Computer und geht mit dem Chat. `reason`: `no_browser`, `no_memory`,
 `no_start`, `memory`, `hangs`, `gone`.
 
+### Bilder in der Antwort
+
+Die KI nennt ein Bild dort, wo es hingehört, und es steht dort: `![was es zeigt](shots/a.png)`, eine Datei,
+oder `![…](picture:<Name>)`, ein Bild, das der Chat schon hat. Den Namen einer Aufnahme ihres
+[Browsers](#der-browser-der-ki) nennt ihr das Ergebnis von `look_at_page` und `act_on_page`, den eines früheren Bildes der
+Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTURES`).
+
+- **Beim Schreiben** (`connect/shown.mjs`, `Shown`): Der Text geht durch ihn, bevor er zur Seite geht. Ein angefangenes Bild
+  wartet, bis es vollständig ist. Dann wird die Datei in die Dateien des Chats kopiert (`kind: "vm_file"`, `width`, `height`,
+  `origin: {source: "vm" | "page", path, caption, ref}`), und im Text steht `![Bildtext](picture:<ref>)`; `ref` sind die ersten
+  zwölf Zeichen der Datei-ID. Das Bild bleibt so, wie es da war, auch wenn die Datei morgen eine andere ist. In Code,
+  bei Webadressen und bei allem, was kein Bild ist, bleibt der Text, wie er ist. Höchstens 40 je Antwort.
+- **Welche Dateien.** Ordner des Chats, Mitgegebenes und der temporäre Ordner, auf `all` der ganze Rechner. Was
+  `places.mjs keptBack` zurückhält, bleibt es. Ob es ein Bild ist, sagen die Bytes (`picture_file.mjs`: PNG, JPEG, GIF, WebP,
+  SVG), nie der Name. HEIC, TIFF, BMP, AVIF und alles über 5 MB rechnet auf dem Mac `sips` um.
+- **Der Platz vor dem Bild.** Vor den Wörtern, die es nennen, kommt der Rahmen `resources {files: [Datei]}` mit der Größe
+  (`agent-workspace.js arrived`): Darunter bewegt sich nichts, wenn das Bild da ist. Eine Seite, die ihn nicht kennt, übergeht ihn.
+- **Zwischen zwei Schritten** gesagt, steht ein Bild unter dem Satz: `activity` mit `pictures: [{id, width, height, title}]`.
+  Unter der Antwort erscheint es nur, wenn sie selbst keines im Text hat.
+- **Nebeneinander.** Mehrere auf einer Zeile haben eine Höhe und sind ganz zu sehen, nie beschnitten
+  (`agent-workspace.js markRow`); wo sie zu klein würden, bricht die Zeile um. Für Fotos aus dem Web bleibt die Collage.
+- **Aufnahmen des Browsers** macht `page.mjs sharp` für den Menschen doppelt so fein wie für die KI.
+- **In einem anderen Chat** ([mitgenommen](#ein-gespräch-wechselt-die-seite)) behält die Datei ihre ID, also findet der
+  Name im Text sie auch dort. Teilen und Exportieren lassen Bilder weg.
+
 ### Geänderte Dateien
 
 Eine Antwort der Modelle von consens im Arbeitsplatz hat dieselbe Liste, aus denselben Modulen
@@ -3462,6 +3487,7 @@ Modell mit Anzeigenamen und Kennung des Anbieters. Ändert sich einer der beiden
 Werte, bekommt auch ein fortgesetzter Chat die passende Angabe. Dateien aus
 dem Chatordner erscheinen nach der Antwort am zugehörigen Turn. Die Oberfläche
 erkennt auch bei älteren Chats SVGs am MIME-Typ und zeichnet sie als Bilder.
+Was die KI im Text zeigt, steht [dort](#bilder-in-der-antwort).
 HTML-Dateien bis 2 MiB öffnet sie im isolierten Rahmen für HTML aus Antworten.
 Die Seite erhält den Inhalt im Browser per Nachricht. Die Leitung liefert SVG
 und HTML nur als Download. Einzelne Dateien kann die Oberfläche auf dem

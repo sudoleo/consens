@@ -113,7 +113,7 @@ test("every way a model writes it", (t) => {
     if (caption === null) continue;
     assert.equal(files.length, before + 1, said);
     assert.equal(files.at(-1).file.origin.caption, caption);
-    assert.equal(turn.assistant_response, `![${caption.replace(/([[\]])/g, "\\$1")}](picture:${files.at(-1).file.origin.ref}) end`);
+    assert.equal(turn.assistant_response, `![${caption.replace("[new]", "(new)")}](picture:${files.at(-1).file.origin.ref}) end`);
   }
   assert.ok(folder);
 });

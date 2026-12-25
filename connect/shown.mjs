@@ -168,7 +168,7 @@ export class Shown {
       const caption = found.caption.replace(/\s+/g, " ").trim().slice(0, CAPTION).toWellFormed();
       const file = this.find(found.target.trim(), caption);
       if (file === undefined) continue;
-      said += text.slice(from, index) + place(file, caption.replace(/([\\[\]])/g, "\\$1"));
+      said += text.slice(from, index) + place(file, caption.replace(/\[/g, "(").replace(/\]/g, ")").replace(/\\/g, "\\\\"));
       from = found.end;
     }
     const last = text.slice(from);

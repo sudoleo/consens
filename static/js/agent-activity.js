@@ -1928,6 +1928,17 @@
     return true;
   }
 
+  // The pictures a sentence between two steps showed are a line of their own
+  // under it, live and in the history: its words change in place, they stay.
+  const picturesOf = item => (item.pictures?.length ? [{ id: `${item.id}/pictures`, kind: 'pictures', pictures: item.pictures }] : []);
+  function picturesView(className, { pictures }) {
+    const holder = document.createElement('div');
+    holder.className = className;
+    const row = App.agentWorkspace?.notePictures?.(pictures);
+    if (row) holder.append(row);
+    return holder;
+  }
+
   // Only the pinned plan gets a meter. The history keeps a compact summary.
   // The steps are the model's words and stay untranslated.
   const planStates = { completed: 'Done', in_progress: 'In progress', pending: 'To do' };
@@ -2477,11 +2488,11 @@
     const lastStep = paragraphs.findLastIndex(item => (item.kind === 'vm' || item.kind === 'step')
       && item.id !== 'current-status');
     let start = lastStep;
-    while (start > 0 && paragraphs[start - 1].kind === 'progress' && !paragraphs[start - 1].quiet) start--;
+    while (start > 0 && ['progress', 'pictures'].includes(paragraphs[start - 1].kind) && !paragraphs[start - 1].quiet) start--;
     const waits = paragraphs.findIndex(item => item.kind === 'review'
       || (item.kind === 'hold' && (item.item.state || 'waiting') === 'waiting'));
     const past = paragraphs.slice(0, waits >= 0 ? Math.min(start, waits) : start);
-    const steps = past.filter(item => !['progress', 'user', 'hold'].includes(item.kind));
+    const steps = past.filter(item => !['progress', 'user', 'hold', 'pictures'].includes(item.kind));
     if (steps.length < 2) return null;
     const commands = steps.filter(item => item.kind === 'vm' && item.item.name === 'vm_exec').length;
     const label = commands === steps.length ? (commands === 1 ? 'Ran 1 command' : `Ran ${commands} commands`)
@@ -2854,7 +2865,7 @@
     const paragraphs = events.flatMap(item => item.kind === 'status' && item.status === 'compacted'
       ? [{ id: `step:${item.id}`, text: 'Earlier messages summarized', kind: 'step', status: 'succeeded' }] : isHold.has(item) ? [{id:`hold:${item.id}`, kind:'hold', item}]
       : isProgress.has(item)
-      ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}]
+      ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}, ...picturesOf(item)]
       : isReasoning.has(item) ? [{id:item.id, text:compact(item), kind:'progress'}]
         : isTool.has(item) && item.name === 'update_plan' ? []
         // A page opened for the user stands pinned above the lines (pinPage), not among them.
@@ -2898,6 +2909,8 @@
       // change underneath. The timeline keeps every update in full.
       const aside = paragraphs.find(item => item.id === 'comparison-highlight' || item.id === 'waiting');
       const update = !canUpdate ? '' : workUpdate(view, events, tools, activeTool, plan, aside || still, written);
+      const pictures = update && events.slice(events.findLastIndex(isMessage) + 1).findLast(item => item.pictures?.length);
+      if (pictures) lines.unshift(...picturesOf(pictures));
       if (update) lines.unshift({ id: 'live-update', kind: 'progress', text: update });
       if (running && !saving && !held) {
         let thought = '';
@@ -2991,6 +3004,7 @@
             : item.kind === 'offer' ? offerView()
             : item.kind === 'helpers' ? App.connectHelpers.create()
             : item.kind === 'message' ? messageView(view, item.message)
+            : item.kind === 'pictures' ? picturesView('agent-progress-pictures', item)
             : document.createElement(item.kind === 'progress' ? 'p' : 'div');
           view.previewNodes.set(item.id, p);
           if (item.kind === 'review') {
@@ -3008,7 +3022,7 @@
           else if (item.kind === 'message') arrive(view, p, item.message);
           else reveal(p, { lift: !nativeChat() });
         }
-        if (['review', 'vm', 'hold', 'start', 'offer', 'helpers', 'message'].includes(item.kind)) {
+        if (['review', 'vm', 'hold', 'start', 'offer', 'helpers', 'message', 'pictures'].includes(item.kind)) {
           if (item.kind === 'helpers') App.connectHelpers.update(p, helpers, device);
           if (item.kind === 'message') messageView(view, item.message);
           if (item.kind === 'offer') updateOffer(p, item.state, runId);
@@ -3089,7 +3103,8 @@
     // closed <details>; the app has none.
     view.stepsWaiting = Boolean(App.native) && !running && !view.stepsWanted && !view.details.open && !view.nodes.size;
     const entries = view.stepsWaiting ? [] : events.filter(item => isProgress.has(item) || isReasoning.has(item) || (isTool.has(item)
-      && !(isPlan(item) && item !== firstPlan)) || isHold.has(item) || lettersOf(item));
+      && !(isPlan(item) && item !== firstPlan)) || isHold.has(item) || lettersOf(item))
+      .flatMap(item => (isProgress.has(item) ? [item, ...picturesOf(item)] : [item]));
     for (const item of entries) {
       ids.add(item.id);
       let node = view.nodes.get(item.id);
@@ -3103,7 +3118,7 @@
         node = card;
       }
       if (!node) {
-        node = lettersOf(item) ? lettersView() : item.kind === 'hold' ? holdView('agent-activity-tool agent-hold-step')
+        node = item.kind === 'pictures' ? picturesView('agent-activity-pictures', item) : lettersOf(item) ? lettersView() : item.kind === 'hold' ? holdView('agent-activity-tool agent-hold-step')
           : item.kind === 'tool' && vmTools.has(item.name) ? stepView('agent-activity-tool agent-vm', item)
           : hasPlan(item) ? planView()
           : isMessage(item) ? userNote('agent-activity-update agent-user-note', item)
@@ -3115,7 +3130,8 @@
         view.content.appendChild(node);
         if (item.kind === 'progress' && view.details.open && running) reveal(node);
       }
-      if (lettersOf(item)) updateLetters(node, item.messages);
+      if (item.kind === 'pictures') { /* A picture never changes. */ }
+      else if (lettersOf(item)) updateLetters(node, item.messages);
       else if (item.kind === 'hold') {
         updateHold(node, item);
       } else if (item.kind === "tool" && vmTools.has(item.name)) {

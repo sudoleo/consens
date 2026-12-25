@@ -919,7 +919,7 @@
     "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images", "asked_by", "agent_memory"];
   const PLACE = /^[A-Za-z0-9_]{1,100}$/;
   const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable", "lapsed", "later", "planned"];
-  const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold", "memory"]);
+  const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold", "memory", "resources"]);
 
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
@@ -1046,8 +1046,14 @@
     if (item.kind === "tool" && item.name === "vm_exec") given.unheard = typeof item.output !== "string";
     // A halt reads like one of consens' own agent. There, what nobody decided is "ended".
     // How a wait ended comes without its kind (connect/holds.mjs drop) and adds to what is known.
-    const rest = item.kind !== "hold" ? given
+    const rest = item.kind !== "hold" ? { ...given }
       : { ...given, state: item.state === "over" ? "ended" : item.state, ...(item.halt === undefined || HALTS.includes(item.halt) ? {} : { plan: true }) };
+    // What a sentence between two steps showed (connect/shown.mjs), each a file of the chat.
+    if (item.pictures !== undefined) {
+      const pictures = (Array.isArray(item.pictures) ? item.pictures : []).filter(one => /^[0-9a-f]{32}$/.test(one?.id) && amount(one.width) && amount(one.height))
+        .slice(0, 40).map(({ id, width, height, title }) => ({ id, width, height, title: text(title, 300) }));
+      if (pictures.length) rest.pictures = pictures; else delete rest.pictures;
+    }
     const rerouted = readRerouted(settings?.rerouted);
     return record(settings) ? { ...rest, settings: { ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device, ...(rerouted ? { rerouted } : {}) } } : rest;
   }

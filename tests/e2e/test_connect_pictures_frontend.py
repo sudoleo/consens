@@ -1,0 +1,193 @@
+"""Pictures the AI of a chat on the user's computer names in its answer
+(connect/shown.mjs, docs/connect.md, „Bilder in der Antwort"): they stand where
+the words put them, whole, and nothing below moves when they arrive."""
+import re
+
+import pytest
+from playwright.sync_api import expect
+from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
+    DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, Computer, _iso, _json, ask, device, frame, open_app, phase4_server, pick, shot, suffix, turn)
+
+TURN = "d" * 32
+SITE = """<!doctype html><body style="margin:0;font:18px system-ui;background:%(paper)s;color:%(ink)s">
+<header style="padding:22px 6%%;background:%(bar)s;color:#fff;font-size:24px;font-weight:600">Blumen am Markt</header>
+<h1 style="margin:36px 6%% 8px;font-size:44px;letter-spacing:-.02em">Frisch vom Feld</h1><p style="margin:0 6%% 28px;opacity:.7">Sträuße, die heute Morgen noch auf dem Feld standen.</p>
+<main style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px;padding:0 6%%">
+<div style="background:%(one)s;height:260px;border-radius:16px"></div><div style="background:%(two)s;height:260px;border-radius:16px"></div>
+<div style="background:%(three)s;height:260px;border-radius:16px"></div></main>"""
+OLD = dict(paper="#ffffff", ink="#222", bar="#777", one="#ddd", two="#d5d5d5", three="#ccc")
+NEW = dict(paper="#f6f2ea", ink="#20302b", bar="#23423a", one="#e9b7a0", two="#c8d5b9", three="#f2d6a2")
+NIGHT = dict(paper="#101413", ink="#e9efe9", bar="#1d2b26", one="#5b3a30", two="#38452f", three="#5e4c26")
+
+
+def picture(context, look, width, height):
+    page = context.browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2)
+    page.set_content(SITE % look)
+    data = page.screenshot(type="jpeg", quality=80)
+    page.close()
+    return data, width * 2, height * 2
+
+
+class Shown:
+    """The files of the chat, each with the place its name has in the text."""
+
+    def __init__(self, page, context):
+        self.page, self.files, self.bytes, self.held = page, [], {}, []
+        self.context, self.hold = context, False
+        base = f"**/connect/d/{MAC}/files/*"
+        page.route(base, lambda route: _json(route, {"files": [] if self.hold else self.files}))
+        page.route(f"{base}/*", self.serve)
+
+    def serve(self, route):
+        if self.hold:
+            self.held.append(route)
+            return
+        route.fulfill(body=self.bytes[route.request.url.split("?")[0].rsplit("/", 1)[-1]], content_type="image/jpeg")
+
+    def release(self):
+        self.hold = False
+        for route in self.held:
+            self.serve(route)
+        self.held = []
+
+    def add(self, letter, caption, look, width=1280, height=800):
+        id = letter * 32
+        data, wide, high = picture(self.context, look, width, height)
+        self.bytes[id] = data
+        self.files.append({"id": id, "name": f"{letter}.jpg", "kind": "vm_file", "mime": "image/jpeg", "status": "ready", "turn_id": TURN,
+                           "size": len(data), "width": wide, "height": high, "origin": {"source": "vm", "path": f"shots/{letter}.jpg", "caption": caption, "ref": id[:12]}})
+        return f"![{caption}](picture:{id[:12]})", {"id": id, "width": wide, "height": high, "title": caption}
+
+
+def drawn(page, count):
+    """One loads once it comes near the screen, which a jump past it does not count as."""
+    pictures = page.locator("#agentAnswer .agent-vm-picture:not(.is-step)")
+    expect(pictures).to_have_count(count)
+    for at in range(count):
+        pictures.nth(at).scroll_into_view_if_needed()
+        expect(pictures.nth(at)).not_to_have_class(re.compile("is-loading"))
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
+def test_pictures_stand_where_the_words_put_them(browser, phase4_server, view):
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        shown = Shown(page, context)
+        first, note = shown.add("a", "Die Startseite, wie sie jetzt ist", OLD)
+        before, _ = shown.add("b", "Vorher: grau, ohne Hierarchie", OLD)
+        after, _ = shown.add("c", "Nachher: warme Flächen, die Überschrift führt", NEW)
+        light, _ = shown.add("e", "Handy, hell", NEW, 390, 844)
+        dark, _ = shown.add("f", "Handy, dunkel", NIGHT, 390, 844)
+        table = [shown.add(letter, name, look)[0] for letter, name, look in [("1", "Warm", NEW), ("2", "Dunkel", NIGHT)]]
+        waiting, shown.files = shown.files, []
+        shown.hold = True
+        pick(page, OPUS)
+        ask(page, "Mach die Startseite schöner und zeig mir vorher und nachher.")
+        body = page.evaluate("window.__asked[0].body")
+        frame(page, "accepted", chat_id=body["chat_id"], turn_id=TURN)
+        frame(page, "resources", files=waiting[:1])
+        frame(page, "activity", version=1, id="m1/note", step_id="m1", kind="progress", text="So sieht die Seite gerade aus. Ich ordne sie jetzt neu.", pictures=[note])
+        step = {"version": 1, "id": "c:1/tool", "step_id": "c:1", "kind": "tool", "name": "vm_exec", "command": "npm run build", "started_at": _iso(seconds=-9)}
+        frame(page, "activity", **step, status="running")
+        live = page.locator("#agentAnswerActivity .agent-progress-pictures .agent-vm-picture")
+        expect(live).to_be_visible(timeout=9000)
+        shot(page, f"bilder-1-zwischendurch-laedt-{suffix(view)}")
+        shown.release()
+        shown.hold = True
+        page.wait_for_function("() => document.querySelector('.agent-progress-pictures img')?.naturalWidth > 0")
+        shot(page, f"bilder-1-zwischendurch-{suffix(view)}")
+        frame(page, "activity", **step, status="succeeded", exit_code=0, duration_ms=4000)
+        # Each file is named before the words with its place.
+        frame(page, "resources", files=waiting[1:3])
+        text = f"Die neue Startseite steht.\n\n{before} {after}\n\n"
+        words = f"{text}Die Überschrift trägt jetzt die Seite, die Karten haben Luft."
+        frame(page, "delta", text=words)
+        places = page.locator("#agentAnswerBody .md-picture-line .agent-vm-picture")
+        expect(places).to_have_count(2)
+        below = page.get_by_text("Die Überschrift trägt jetzt")
+        expect(below).to_be_visible()
+        page.wait_for_timeout(500)
+        shot(page, f"bilder-2-platz-{suffix(view)}")
+        spot = below.evaluate("one => one.getBoundingClientRect().top - document.querySelector('#agentAnswerBody').getBoundingClientRect().top")
+        shown.release()
+        drawn(page, 2)
+        assert below.evaluate("one => one.getBoundingClientRect().top - document.querySelector('#agentAnswerBody').getBoundingClientRect().top") == pytest.approx(spot, abs=.5)
+        boxes = [places.nth(at).locator(".agent-vm-picture-open").bounding_box() for at in range(2)]
+        for box in boxes:
+            # Whole: nothing of a picture is cut off.
+            assert box["width"] / box["height"] == pytest.approx(1.6, abs=.02)
+        if view[0] > 700:
+            assert boxes[0]["y"] == pytest.approx(boxes[1]["y"], abs=1) and boxes[0]["height"] == pytest.approx(boxes[1]["height"], abs=1)
+        else:
+            assert boxes[1]["y"] > boxes[0]["y"] + boxes[0]["height"] and boxes[0]["width"] > view[0] * .8
+        shot(page, f"bilder-3-vergleich-{suffix(view)}")
+
+        frame(page, "resources", files=waiting[3:])
+        whole = (f"{words}\n\nAuf dem Handy, hell und dunkel:\n\n{light}\n{dark}\n\n| Richtung | Bild | Wirkung |\n| --- | --- | --- |\n"
+                 f"| Warm | {table[0]} | ruhig, nah |\n| Dunkel | {table[1]} | edel, kühl |\n\nIch würde die warme nehmen.")
+        frame(page, "delta", text=whole[len(words):])
+        shown.files = waiting
+        answer = turn(1, body["question"], whole, "claude", id=TURN, client_request_id=body["client_request_id"], agent_activity=[
+            {"version": 1, "id": "m1/note", "step_id": "m1", "kind": "progress", "text": "So sieht die Seite gerade aus. Ich ordne sie jetzt neu.", "pictures": [note]},
+            {**step, "status": "succeeded", "exit_code": 0, "duration_ms": 4000}])
+        computer.turns[body["chat_id"]] = [answer]
+        frame(page, "final", response=answer["consensus"], turn=answer, chat_id=body["chat_id"], turn_id=TURN, bookmark_meta=computer.chats[0])
+        page.evaluate("window.__end()")
+        # All of them in the text. The one of the sentence in between stays in the history.
+        expect(page.locator("#agentAnswerBody .agent-vm-picture")).to_have_count(6)
+        expect(page.locator("#agentAnswer .agent-answer-pictures .agent-vm-picture")).to_have_count(0)
+        drawn(page, 6)
+        phones = [page.locator("#agentAnswerBody .agent-vm-picture-open").nth(at).bounding_box() for at in (2, 3)]
+        assert phones[0]["y"] == pytest.approx(phones[1]["y"], abs=1), "two phones stand beside each other, also on a phone"
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+        for name, spot in [("handys", page.get_by_text("Auf dem Handy, hell")), ("tabelle", page.locator("#agentAnswerBody table")), ("ende", page.get_by_text("Ich würde die warme"))]:
+            spot.evaluate("one => one.scrollIntoView({ block: 'start' })")
+            page.evaluate("() => window.scrollBy(0, -90)")
+            shot(page, f"bilder-4-{name}-{suffix(view)}")
+
+        places.first.locator(".agent-vm-picture-open").click()
+        large = page.locator("#attachmentViewerBody .attachment-viewer-image")
+        expect(large).to_be_visible()
+        page.wait_for_function("() => document.querySelector('#attachmentViewerBody .attachment-viewer-image')?.naturalWidth === 2560")
+        shot(page, f"bilder-5-gross-{suffix(view)}")
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("Escape")
+        expect(large).to_be_hidden()
+
+        page.reload()
+        page.wait_for_function("() => App.connect?.fresh() === true")
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{body['chat_id']}")
+        expect(page.locator("#agentAnswerBody .agent-vm-picture")).to_have_count(6)
+        page.locator("#agentAnswerActivity summary").first.click()
+        expect(page.locator("#agentAnswerActivity .agent-activity-pictures .agent-vm-picture")).to_be_visible()
+        shot(page, f"bilder-6-verlauf-{suffix(view)}")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_many_pictures_are_all_there(browser, phase4_server, view):
+    chat = "a" * 32
+    computer = Computer(device(), turns={chat: []})
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        shown = Shown(page, context)
+        looks = [OLD, NEW, NIGHT, NEW, OLD]
+        marks = [shown.add(letter, f"Entwurf {at + 1}", looks[at])[0] for at, letter in enumerate("abcef")]
+        computer.turns[chat] = [turn(1, "Zeig mir alle Entwürfe.", f"Fünf Entwürfe:\n\n{' '.join(marks)}\n\nDer zweite ist mein Favorit.", "claude", id=TURN)]
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        places = page.locator("#agentAnswerBody .agent-vm-picture")
+        expect(places).to_have_count(5)
+        places.last.scroll_into_view_if_needed()
+        drawn(page, 5)
+        for at in range(5):
+            box = places.nth(at).locator(".agent-vm-picture-open").bounding_box()
+            assert box["width"] / box["height"] == pytest.approx(1.6, abs=.03) and box["width"] > 200
+        shot(page, f"bilder-7-viele-{suffix(view)}")
+        if view[0] > 700:
+            places.first.hover()
+            expect(places.first.locator(".agent-vm-picture-tools")).to_have_css("opacity", "1")
+            shot(page, f"bilder-8-zeiger-{suffix(view)}")
+    finally:
+        context.close()

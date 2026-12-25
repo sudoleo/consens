@@ -217,6 +217,7 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
 .agent-answer-pictures { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin: 18px 0 -10px; min-width: 0; }
 .agent-answer-pictures[hidden] { display: none; }
 .agent-vm-picture {
+  position: relative;
   --picture-max-height: min(520px, 60vh);
   display: flex; flex-direction: column; width: fit-content; max-width: 100%; margin: 0;
 }
@@ -268,6 +269,14 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
 }
 /* The page as the AI saw it, under its step (agent-activity.js pageView). */
 .agent-vm-picture.is-step { --picture-max-height: 220px; margin-top: var(--space-2); }
+/* What a sentence between two steps showed, under it. */
+.agent-note-pictures { display: flex; }
+.agent-note-pictures .agent-vm-picture.is-step { --picture-max-height: 260px; margin-top: 0; }
+.agent-progress-pictures { margin: var(--space-3) 0 var(--space-4); }
+/* It belongs to the sentence above it: no point of its own on the line. */
+.agent-activity-content > .agent-activity-pictures { margin-top: 0; padding-block: var(--space-2); }
+.agent-activity-content > .agent-activity-pictures::before { display: none; }
+.agent-progress-pictures:empty, .agent-activity-pictures:empty { display: none; }
 /* A picture whose size the store knows (agent_files.picture_size) keeps
    its own place from the first frame: as wide as it will
    be drawn (its own width, the answer's, or what the height limit allows)
@@ -301,6 +310,28 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
   .agent-vm-picture-source:hover { color: var(--ink-2); }
 }
 .agent-vm-picture-source:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+/* The agent's own words for the picture: read whole, not cut like a file name. */
+.agent-vm-picture-caption .agent-file-name.is-said {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
+  padding: 4px 0 0; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.45;
+}
+/* Download and removal, over the picture under the pointer. A finger finds
+   them in the viewer, which a tap opens. */
+.agent-vm-picture-tools {
+  position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; padding: 2px;
+  border-radius: 10px; background: color-mix(in srgb, var(--bg-color) 90%, transparent);
+  opacity: 0; transition: opacity var(--dur-state) var(--ease-out);
+}
+.agent-vm-picture:focus-within > .agent-vm-picture-tools { opacity: 1; }
+.agent-vm-picture.is-failed > .agent-vm-picture-tools { background: none; }
+.agent-vm-picture-tools :is(.agent-files-icon-btn, .agent-files-more) { width: 30px; height: 30px; min-height: 0; color: var(--ink-2); }
+.agent-vm-picture-tools .agent-files-menu-wrap { margin: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .agent-vm-picture:hover > .agent-vm-picture-tools { opacity: 1; }
+  .agent-vm-picture-tools :is(.agent-files-icon-btn, .agent-files-more):hover { color: var(--ink); }
+}
+@media (hover: none) { .agent-vm-picture-tools { display: none; } }
+@media (prefers-reduced-motion: reduce) { .agent-vm-picture-tools { transition: none; } }
 .agent-vm-picture-caption .agent-files-icon-btn, .agent-vm-picture-caption .agent-files-more { width: 32px; height: 32px; color: var(--ink-3); }
 .agent-vm-picture-caption .agent-files-menu-wrap { margin: 0; }
 .agent-vm-picture .agent-files-confirm { margin-top: 8px; }
@@ -310,9 +341,9 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
    holds no picture (yet) takes no room. */
 .md-picture { display: block; max-width: 100%; }
 .md-picture:empty { display: none; }
-.md-picture-line { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin: 18px 0 22px; min-width: 0; }
+.md-picture-line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px 12px; margin: 18px 0 22px; min-width: 0; }
 /* As wide as the line, so a picture of known size measures itself by it. */
-.md-picture-line > .md-picture { align-self: stretch; }
+.md-picture-line > .md-picture { flex: 0 0 100%; }
 /* The last thing in the answer: the name's air as in .agent-answer-pictures. */
 .md-picture-line:last-child { margin-bottom: -10px; }
 .md-picture-line:not(:has(> .md-picture:not(:empty))) { display: none; }
@@ -348,6 +379,27 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
   background: color-mix(in srgb, #000 42%, transparent); color: #fff;
   font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold);
 }
+/* Whole pictures of one height beside each other (agent-workspace.js markRow):
+   each grows by its own ratio from the same height, --row, so the heights stay
+   the same whatever the widths, and a line that would get too small to read
+   breaks. None is drawn larger than it is. */
+:is(.agent-answer-pictures, .agent-note-pictures).is-row { flex-flow: row wrap; gap: 18px 12px; }
+.md-picture-line > .md-picture.is-row { display: contents; }
+.agent-vm-picture[data-row] {
+  --row: 130px; --ratio: calc(var(--picture-width) / var(--picture-height)); --picture-max-height: min(480px, 56vh);
+  flex: var(--ratio) 1 calc(var(--ratio) * var(--row)); min-width: 0;
+}
+.agent-vm-picture[data-row="two"] { --row: 170px; }
+.agent-vm-picture[data-row="many"] { --row: 150px; --picture-max-height: 220px; }
+.agent-vm-picture[data-row].has-size:not([data-gallery-size]) {
+  width: auto;
+  max-width: min(calc(var(--picture-width) * 1px), 100%, calc(var(--picture-max-height) * var(--ratio)));
+}
+/* In a table the column's head says what is shown, and the table scrolls
+   sideways before a picture gets too small to see anything in it. */
+:is(td, th) > .md-picture { width: clamp(150px, 24vw, 300px); margin: 4px 0; }
+:is(td, th) > .md-picture .agent-vm-picture { --picture-max-height: 320px; }
+:is(td, th) > .md-picture .agent-vm-picture-caption { display: none; }
 /* The app shows the picture itself: an image the agent named in its text
    (a file name or VM path, never loadable) leaves no placeholder there
    (markdown-stream.js is-local-ref). */

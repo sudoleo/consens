@@ -4267,6 +4267,11 @@
         // Refresh only the list the event names; both when it names neither.
         // Each side debounces its own GET per chat (300 ms).
         const keys = event && typeof event === 'object' ? event : {};
+        // The user's computer says at once what each file is (connect/shown.mjs).
+        if (App.connect?.chat?.(context.metadata.chatId) && Array.isArray(keys.files)) {
+          App.agentWorkspace?.arrived(context.metadata.chatId, keys.files);
+          return;
+        }
         const files = 'documents' in keys || 'files' in keys;
         const actions = 'actions' in keys || 'gmail_evidence' in keys;
         if (files || !actions) App.agentWorkspace?.refresh(context.metadata.chatId, true);

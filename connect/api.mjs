@@ -17,6 +17,7 @@ import { noSpace } from "./paths.mjs";
 import { namedFile } from "./named.mjs";
 import { Objections } from "./objections.mjs";
 import { validEffort, validModel } from "./policy.mjs";
+import { pictureOf } from "./picture_file.mjs";
 import { plainText, sumOf } from "./proof.mjs";
 import { namedModels } from "./consens_helpers.mjs";
 import { PROVIDERS } from "./providers/index.mjs";
@@ -1138,8 +1139,9 @@ export class Api {
     // It came out of an answer that was carried here.
     const turn = query.get("turn") || "";
     if (turn && !this.carried.takes(id, turn)) return refuse(409, "chat_moved_on");
+    const { width, height } = (turn && pictureOf(body)) || {};
     const file = {
-      id: fileId, name, title: "", mime: typeOf(name), size: body.length, status: "ready", created_at: new Date().toISOString(), kind: "upload", ...(turn ? { turn_id: turn } : {}),
+      id: fileId, name, title: "", mime: typeOf(name), size: body.length, status: "ready", created_at: new Date().toISOString(), kind: "upload", ...(turn ? { turn_id: turn } : {}), ...(width && height ? { width, height } : {}),
     };
     this.store.saveFile(id, file, body);
     if (turn) this.carried.brought(id, turn, file);
