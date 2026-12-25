@@ -65,7 +65,10 @@ export class Branches {
   /** `turnId`: the answer it goes on from, the newest finished one without it. Resolves to the new chat, or throws with a `code`. */
   async make(id, turnId = "") {
     const { store } = this.runs;
+    // What the turns say of their files and what stands in the folder are copied one after the other.
+    await this.runs.undo.settled(store.get(id)?.side_of || id);
     const source = store.get(id);
+    if (!source) no("chat_not_found");
     const main = source.side_of ? store.get(source.side_of) : source;
     if (!main) no("chat_not_found");
     if (main.temporary) no("temporary_chat");

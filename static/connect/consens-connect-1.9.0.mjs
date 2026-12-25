@@ -2926,7 +2926,9 @@ var Branches = class {
   /** `turnId`: the answer it goes on from, the newest finished one without it. Resolves to the new chat, or throws with a `code`. */
   async make(id, turnId2 = "") {
     const { store } = this.runs;
+    await this.runs.undo.settled(store.get(id)?.side_of || id);
     const source = store.get(id);
+    if (!source) no2("chat_not_found");
     const main2 = source.side_of ? store.get(source.side_of) : source;
     if (!main2) no2("chat_not_found");
     if (main2.temporary) no2("temporary_chat");

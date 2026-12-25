@@ -483,6 +483,21 @@ test("in the folder of the answer that was taken a file it changed itself stays,
   assert.deepEqual(how((await step(true)).json), { "b.txt": "changed", "d/a.txt": "back" });
 });
 
+test("a branch made right after the answer was taken has the files as its messages say", async (t) => {
+  const { app, server, step, pick, chat } = await askedSeveral(t);
+  await step(true);
+  const { undo } = app.runs;
+  const { write } = undo;
+  // The files go back in the new folder only a moment later.
+  undo.write = async (...given) => { await sleep(150); return write.apply(undo, given); };
+  assert.equal((await pick()).status, 200);
+  const { json: { chat_id: id } } = await server.ask("POST", `/agent/chats/${chat}/branch`, {});
+  const { files } = (await server.ask("GET", `/bookmarks/${id}/conversation`)).json.turns[0].changes;
+  const { folder } = app.store.get(id);
+  assert.notEqual(folder, app.store.get(chat).folder);
+  assert.deepEqual(files.map((file) => [file.path, Boolean(file.back), fs.existsSync(path.join(folder, file.path))]), [["b.txt", true, false], ["d/a.txt", true, false]]);
+});
+
 test("until the folder is copied for several models nothing in it goes back", async (t) => {
   const { app, server, browser } = await granted(t);
   patient(app);
