@@ -3491,7 +3491,10 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   danach zurück. Das Schreibsymbol am Ordner beginnt dort einen neuen Chat. Der Browser merkt
   sich je Konto die letzten 50 Einträge (Kennung, Titel, Zeit, Anbieter, angeheftet,
   Kennung und Name des Ordners), damit die Liste beim Laden nicht springt und bei
-  ausgeschaltetem Rechner grau stehen bleibt. Abmelden und Trennen löschen sie.
+  ausgeschaltetem Rechner grau stehen bleibt. Abmelden und Trennen löschen sie. Hat ein
+  Browser einen Rechner noch nie erreicht und der ist aus, sagt eine Zeile am Ende der Liste,
+  dass dessen Chats erscheinen, sobald er erreichbar ist (`connect-chats.js` `awayNote`), auch bei
+  einer Suche.
 - **Rechner aus, lesen:** Der Browser behält den Inhalt der 20 zuletzt geöffneten Abo-Chats
   (`connect-kept.js`, `App.deviceStore`, Bereich `planChats`: höchstens 30 Tage, zusammen
   10 Mio. Zeichen, die ältesten gehen zuerst). Beim Öffnen steht dieser Stand sofort da und

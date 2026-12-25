@@ -350,8 +350,8 @@ so auf dem Mac rund 11 min.
 
 Neben anderen Prozessen ist ein Browser langsamer als allein. Ein Test wartet
 deshalb auf den Zustand, den er braucht, nicht auf eine Zeit: auf den offenen
-Dialog, auf das Ende einer Bewegung, auf die 450 ms, in denen ein zweites
-Senden als Doppelklick gilt.
+Dialog, auf das Ende einer Bewegung. Dieselbe Nachricht zweimal innerhalb von
+450 ms gilt als Doppelklick und geht einmal hinaus; andere Worte gehen immer.
 
 ### Warteschlange für Browser- und Rules-Läufe
 

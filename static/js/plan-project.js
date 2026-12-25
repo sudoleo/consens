@@ -60,7 +60,15 @@
     return App.projectInstructions.read(id).catch(() => null);
   }
 
-  async function ask(id, { device, files }) {
+  // The second click of a double click waits for the same answer: a dialog of
+  // its own would close the first as a "Leave out" nobody chose.
+  const asking = new Map();
+  function ask(id, { device, files }) {
+    const key = [id, device, Boolean(files)].join();
+    if (!asking.has(key)) asking.set(key, show(id, { device, files }).finally(() => { asking.delete(key); }));
+    return asking.get(key);
+  }
+  async function show(id, { device, files }) {
     const computer = App.connect.devices().find(item => item.id === device);
     if (computer?.online && !computer.guides) {
       if (memory().told.includes(device)) return;

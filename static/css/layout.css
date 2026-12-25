@@ -1177,13 +1177,17 @@ body.is-watch-view .temporary-chat-button,
 .bookmark.is-undo-pending { display: none !important; }
 /* A search without a match says so, quietly (app-init.js filterBookmarks). */
 .bookmarks-search-empty {
-  margin: 6px 8px 4px;
+  /* Under the names of the chats. */
+  margin: 6px 10px 4px;
   color: var(--ink-3);
   font-size: var(--font-size-xs);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .bookmarks-search-empty[hidden] { display: none; }
+@media (max-width: 640px) { .bookmarks-search-empty { margin-inline: 12px; } }
+/* Apart from the last group. */
+#planChatsAway { margin-top: 14px; }
 
 /* A run holds its place in the list from the start, as a quieter row of the
    same height as a saved one (shell.css .sidebar .bookmark): 2 px more moved

@@ -187,6 +187,32 @@ def test_a_computer_that_is_away_costs_one_quiet_line(browser, phase4_server, vi
 
 
 @VIEWS
+def test_a_browser_that_never_met_the_computer_says_where_its_chats_are(browser, phase4_server, view):
+    computer = Able(online=False)
+    context, page = open_app(browser, phase4_server, computer, view, handheld=view[0] < 700)
+    try:
+        sidebar(page)
+        note = page.locator("#planChatsAway")
+        expect(note).to_have_text("Chats auf MacBook Pro erscheinen, sobald der Computer erreichbar ist.")
+        assert page.evaluate("() => document.getElementById('bookmarksContainer').lastElementChild.id") == "planChatsAway"
+        page.wait_for_timeout(300)
+        shot(page, f"liste-computer-aus-{suffix(view)}")
+        page.locator("#chatSearch").evaluate("(field) => { field.value = 'Kaution'; field.dispatchEvent(new Event('input', { bubbles: true })); }")
+        # Nobody looked there, so the search says it as well.
+        expect(row(page, SAVED[0]["id"])).to_contain_text("Kaution")
+        expect(note).to_be_visible()
+        expect(page.locator("#bookmarksSearchNote")).to_have_count(0)
+        page.locator("#chatSearch").evaluate("(field) => { field.value = ''; field.dispatchEvent(new Event('input', { bubbles: true })); }")
+        expect(note).to_be_visible()
+        computer.devices[0]["online"] = True
+        page.evaluate("() => App.connect.load({ force: true })")
+        expect(row(page, on(LEASE))).to_be_visible()
+        expect(note).to_have_count(0)
+    finally:
+        context.close()
+
+
+@VIEWS
 def test_a_question_on_the_side_stays_beside_the_chat(browser, phase4_server, view):
     computer = Able()
     context, page = open_app(browser, phase4_server, computer, view)

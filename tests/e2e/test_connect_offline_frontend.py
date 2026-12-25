@@ -336,8 +336,6 @@ def test_a_browser_that_stores_nothing_works_as_before(browser, phase4_server):
         expect(page.locator("#questionInput")).to_have_value("Bleibt das?")
         expect(page.locator(WAITING)).to_have_count(0)
         computer.switch(page, True)
-        # Two clicks this close are one (run-registry.js claimStartAction).
-        page.wait_for_timeout(700)
         write(page, "Jetzt")
         page.wait_for_function("() => Boolean(window.__frame)")
         assert [body["question"] for body in computer.begun] == ["Jetzt"]

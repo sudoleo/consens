@@ -4,6 +4,7 @@
  * folder that is thrown away.
  */
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -78,6 +79,66 @@ posix("one that hangs ends with everything it started", async (t) => {
   await until(() => { try { process.kill(Number(here.read("child")), 0); return false; } catch { return true; } });
   const slow = place(t, "#!/bin/bash\nsleep 60\n");
   await assert.rejects(slow.installer({ limit: 300 }).install(), { code: "cancelled" });
+});
+
+/**
+ * The way under Windows as far as it can be walked anywhere else: a process
+ * that takes itself for one there, with a folder of the system whose
+ * PowerShell and taskkill are the test's. Both note how they were called.
+ */
+function windows(t, script) {
+  const home = tempDir(t), root = path.join(home, "Windows"), powershell = path.join(root, "System32", "WindowsPowerShell\\v1.0", "powershell.exe");
+  fs.mkdirSync(path.dirname(powershell), { recursive: true });
+  const tell = `printf '%s\\n' "$@" >`;
+  fs.writeFileSync(powershell, `#!/bin/bash\n${tell} "$USERPROFILE/asked"\nenv > "$USERPROFILE/env"\npwd > "$USERPROFILE/folder"\n${script}\n`, { mode: 0o755 });
+  // As /T does: with everything the process has started.
+  fs.writeFileSync(path.join(root, "System32", "taskkill.exe"), `#!/bin/bash\n${tell} "$USERPROFILE/ended"\nkill -9 $(ps -axo pid=,ppid= | awk -v of="$2" '$2 == of { print $1 }') "$2"\n`, { mode: 0o755 });
+  const page = (name) => new URL(`../../connect/${name}`, import.meta.url).href;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", `
+    Object.defineProperty(process, "platform", { value: "win32" });
+    const fs = await import("node:fs");
+    const { ClaudeInstaller, targetOf } = await import(${JSON.stringify(page("vendor.mjs"))});
+    const home = process.env.USERPROFILE;
+    const installer = new ClaudeInstaller({ home, find: async () => (fs.existsSync(targetOf(home)) ? { command: targetOf(home) } : null) });
+    process.stdin.once("data", () => installer.stop());
+    const code = await installer.install().then(() => "there", (error) => error.code);
+    process.stdout.write(code, () => process.exit(0));
+  `], { env: { PATH: process.env.PATH, SystemRoot: root, USERPROFILE: home, TEMP: fs.realpathSync(home), Anthropic_Api_Key: "secret", ANTHROPIC_API_KEY: "secret" }, stdio: ["pipe", "pipe", "inherit"] });
+  let said = "";
+  child.stdout.on("data", (chunk) => { said += chunk; });
+  const read = (name) => { try { return fs.readFileSync(path.join(home, name), "utf8").trim(); } catch { return ""; } };
+  return { home, root, read, stop: () => child.stdin.write("stop"), result: new Promise((resolve) => { child.on("close", () => resolve(said)); }) };
+}
+
+posix("under Windows it is PowerShell's line of the setup page, by its full path and without the user's keys", async (t) => {
+  const here = windows(t, `mkdir -p "$USERPROFILE/.local/bin"; echo new > "$USERPROFILE/.local/bin/claude.exe"`);
+  assert.equal(await here.result, "there");
+  // The first failure ends the line, and nobody is there to answer a question.
+  assert.deepEqual(here.read("asked").split("\n"), ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; irm ${INSTALLER.win32} | iex`]);
+  assert.ok(INSTALLER.win32.startsWith("https://claude.ai/"));
+  const env = here.read("env");
+  assert.ok(env.includes(`SystemRoot=${here.root}`) && env.includes(`USERPROFILE=${here.home}`));
+  assert.doesNotMatch(env, /secret/);
+  assert.match(here.read("folder"), /\/consens-claude-\w+$/);
+  assert.equal(fs.existsSync(here.read("folder")), false);
+  assert.equal(here.read("ended"), "");
+});
+
+posix("under Windows, too, the reason has a code the page has words for", async (t) => {
+  const full = windows(t, "echo 'There is not enough space on the disk.' >&2; exit 1");
+  const refused = windows(t, "echo 'irm : The remote name could not be resolved' >&2; exit 1");
+  const silent = windows(t, "exit 0");
+  assert.deepEqual(await Promise.all([full.result, refused.result, silent.result]), ["disk_full", "provider_error", "provider_error"]);
+});
+
+posix("under Windows it ends with everything it started", async (t) => {
+  const here = windows(t, `echo $$ > "$USERPROFILE/own"; sleep 60 & echo $! > "$USERPROFILE/child"; wait`);
+  await until(() => here.read("child"));
+  here.stop();
+  assert.equal(await here.result, "cancelled");
+  assert.deepEqual(here.read("ended").split("\n"), ["/pid", here.read("own"), "/T", "/F"]);
+  await until(() => { try { process.kill(Number(here.read("child")), 0); return false; } catch { return true; } });
+  assert.equal(fs.existsSync(here.read("folder")), false);
 });
 
 test("only an approved browser sets it off, and the page sees how it goes", async (t) => {

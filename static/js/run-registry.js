@@ -40,7 +40,7 @@
   let openingAt = 0;
   let projector = null;
   let sequence = 0;
-  let lastStartClaimAt = 0;
+  let lastStart = { at: 0, message: "" };
 
   class RunRegistryError extends Error {
     constructor(code, message) {
@@ -746,12 +746,13 @@
     }, { render: false, eventType: "persistence" });
   }
 
-  // Prevent a second physical click in the same gesture window from turning
-  // the freshly changed send button into an accidental cancel action.
-  function claimStartAction() {
+  // The second click of a double click finds the field emptied, or filled
+  // again by a send that failed at once: neither is a message of its own.
+  // Other words within that time are, as an answer can be there that fast.
+  function claimStartAction(message = "") {
     const now = Date.now();
-    if (now - lastStartClaimAt < 450) return false;
-    lastStartClaimAt = now;
+    if (now - lastStart.at < 450 && (!message || message === lastStart.message)) return false;
+    lastStart = { at: now, message };
     return true;
   }
 

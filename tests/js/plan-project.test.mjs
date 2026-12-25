@@ -92,6 +92,21 @@ describe("instructions of a project in a chat on the computer", () => {
     expect((await say()).project_instructions).toBe(null);
   });
 
+  it("are shown once for two clicks in the same moment, and both wait for the answer", async () => {
+    const { App, state } = await boot();
+    const answers = [];
+    App.confirm = options => { state.asked.push(options); return new Promise(resolve => answers.push(resolve)); };
+    const ask = () => App.planProject.ask(CAR, { device: DEVICE, files: true });
+    let past = 0;
+    const both = [ask(), ask()].map(waiting => waiting.then(() => { past += 1; }));
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect([state.asked.length, past]).toEqual([1, 0]);
+    answers[0](true);
+    await Promise.all(both);
+    expect(await App.planProject.words(CAR, { files: true })).toBe("Prices in euros.");
+  });
+
   it("are shown once before they reach an AI that works in the files, and again only when changed", async () => {
     const { App, state, say } = await boot();
     const ask = () => App.planProject.ask(CAR, { device: DEVICE, files: true });

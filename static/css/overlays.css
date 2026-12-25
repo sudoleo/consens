@@ -1120,6 +1120,11 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
     transition-timing-function: var(--ease-out);
   }
 
+  /* Over a sheet its own height down would be across the sheet's edge. */
+  dialog > .toast-region > .toast:not(.is-shown) {
+    translate: 0 8px;
+  }
+
   .toast[data-sheet-dragging] {
     transition: none;
   }
