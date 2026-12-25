@@ -887,7 +887,8 @@ mit einem eigenen Schlüssel, nie mit der Sitzung der Seite.
   „Nicht aktualisiert“; ein Tippen auf ↻ zeichnet sie neu, ohne Fehler.
   Eine Antwort 200 hebt die Pause auf, 401, 403 und kein Netz setzen keine.
 - **Größen:** Jede Größe führt mit derselben Zahl, den Antworten der
-  letzten 24 Stunden, und darunter den 24 Stunden als Balken: Antworten an
+  letzten 24 Stunden, und darunter Balken, im großen Widget die letzten
+  sieben Tage, sonst die 24 Stunden: Antworten an
   Menschen, fehlgeschlagene als Kappe im Rot der Übereinstimmung, eine
   Stunde ohne beides als feiner Strich, ein Punkt unter der laufenden
   Stunde. Neben der Zahl steht auf dem Home-Bildschirm die Änderung zum
@@ -901,14 +902,17 @@ mit einem eigenen Schlüssel, nie mit der Sitzung der Seite.
   Konten, Watch-Läufe und Modellkosten der letzten 24 Stunden und „Stand
   16:51“ (die Uhrzeit wächst nicht wie „vor 5 Minuten“ und passt in die
   schmale Spalte). Groß: oben „Aktualisiert vor …“, neben der Zahl
-  stärkste Stunde, laufende und fehlgeschlagene Antworten und wie oft das
+  Antworten der sieben Tage, laufende und fehlgeschlagene Antworten und wie oft das
   Tageslimit eines Kontos erreicht war („3× Tageslimit erreicht“, `limited`:
   kein Fehler, deshalb ohne Rot, ohne Balken und kein offener Punkt); sind es
-  vier Zeilen, entfällt die stärkste Stunde. Eine gescheiterte Antwort steht
+  vier Zeilen, entfällt die Wochensumme. Eine gescheiterte Antwort steht
   auch unter den offenen Punkten (`answers_failed`), sonst hieße es darunter
-  „Alles ruhig“. Unter den
-  Balken stehen drei Zeiten in der Uhrzeit des Telefons: vor 24 Stunden,
-  die Mitte und „jetzt“. Darunter die Kennzahlen in zwei Spalten (letzte
+  „Alles ruhig“. Über jedem der sieben Balken steht die Zahl der Antworten,
+  darunter der Wochentag, der letzte ist „heute“ in Tinte (`DayBars`,
+  Kalendertage in Berliner Zeit). Nennt der Server keine Tage
+  (`OpsSnapshot.days` ist nil), zeichnet auch das große Widget die 24
+  Stunden, darunter drei Zeiten in der Uhrzeit des Telefons, und nennt die
+  stärkste Stunde. Darunter die Kennzahlen in zwei Spalten (letzte
   24 Stunden; Konten und Watches, wie sie stehen), die Suche der letzten
   Woche (Impressionen mit Änderung zur Vorwoche, Klicks, Position) und die
   offenen Punkte als ganze Sätze, so viele wie Platz haben, oder „Alles

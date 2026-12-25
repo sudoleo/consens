@@ -2,8 +2,9 @@
 
 ``GET /api/admin/ops-snapshot`` (routers/admin.py, an ops token from
 ops_tokens.py) answers with ``snapshot()``: Agent answers per hour over the
-last 24 hours and their sum over the 24 hours before (``previous_24h``, the
-same definition, so the two compare), accounts, running Watches, model
+last 24 hours, their sum over the 24 hours before (``previous_24h``, the
+same definition, so the two compare) and per day over the last seven
+(``days``), accounts, running Watches, model
 costs, search and what needs the owner (``attention``). The contract is ``schema`` 1, fixed by the fixture
 the iPhone app's tests read
 (ios/ConsensKit/Tests/ConsensKitTests/Fixtures/ops-snapshot/snapshot.json);
@@ -23,7 +24,8 @@ is the last weekly SEO pulse, ``null`` without a usable one (seo_summary).
 
 Reads, all without a composite or collection-group index (those need a
 manual deploy): the day documents of agent_audit_metrics that hold the last
-48 hours (day_span: three, two from 23:00 UTC), two day documents of
+seven days (day_span: eight, seven once the owner's day is ahead of UTC's),
+two day documents of
 spending, a count of the running Watches and a bounded read of
 them (failing and overdue cannot be counted with an index), the shares
 waiting for review, a count of failing Topics and the SEO pulse's document.
@@ -38,7 +40,8 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time as clock_time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from firebase_admin import auth
 from google.cloud.firestore_v1.base_query import FieldFilter
@@ -52,6 +55,9 @@ from app.services.share_snapshots import SHARES_COLLECTION
 
 SCHEMA = 1
 HOURS = 24
+WEEK_DAYS = 7
+# Whose midnight parts the days: the owner's, the only reader of the widget.
+OWNER_ZONE = ZoneInfo("Europe/Berlin")
 HOUR_KINDS = ("chats", "watches", "failed", "limited")
 PEOPLE_FIELDS = ("total", "active_24h", "signups_24h", "signups_7d", "paid")
 # The order the widget lists them in: what is broken before what waits.
@@ -101,6 +107,9 @@ def assemble(*, now: datetime, running: int, days: dict, people: dict, watches_a
     ``answers.hours`` is the current UTC hour and the 23 before it;
     ``answers.previous_24h`` sums the 24 hours before those, bucket for
     bucket, so "more or fewer than the day before" compares like with like.
+    ``answers.days`` is the owner's today, still under way, and the six
+    calendar days before it (week).
+
     An hour without a bucket counts zero. So does every hour from before
     the buckets were counted: a comparison reaching back there compares
     against too little."""
@@ -112,7 +121,8 @@ def assemble(*, now: datetime, running: int, days: dict, people: dict, watches_a
     return {
         "schema": SCHEMA,
         "generated_at": _iso(now),
-        "answers": {"running": _count(running), "hours": hours, "previous_24h": previous},
+        "answers": {"running": _count(running), "hours": hours, "previous_24h": previous,
+                    "days": week(days, now)},
         "people": {key: _count(people.get(key)) for key in PEOPLE_FIELDS},
         "watches": {"active": _count(watches_active)},
         "spend": None if spend_days is None else {"unit": "micro_eur", "last_24h": spend_last_24h(spend_days, now)},
@@ -137,13 +147,31 @@ def _hour_bucket(days: dict, start: datetime) -> dict:
     return {kind: _count(bucket.get(kind)) for kind in HOUR_KINDS}
 
 
-def day_span(now: datetime, *, back: int = HOURS) -> int:
-    """How many UTC days, up to today, hold ``answers.hours`` and the hours
-    of ``previous_24h``: three, two from 23:00 on. ``back=0``: only
-    ``answers.hours``."""
-    hour = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
-    oldest = _hour_starts(hour, back=back)[0]
-    return (hour.date() - oldest.date()).days + 1
+def _day_starts(now: datetime) -> list[datetime]:
+    """The owner's last WEEK_DAYS midnights and the next one, oldest first."""
+    today = now.astimezone(OWNER_ZONE).date()
+    return [datetime.combine(today + timedelta(days=offset), clock_time(), OWNER_ZONE).astimezone(timezone.utc)
+            for offset in range(1 - WEEK_DAYS, 2)]
+
+
+def week(days: dict, now: datetime) -> list[dict]:
+    """``[{day, chats, watches, failed, limited}]``, oldest first. A day has
+    the hours between two midnights: 23 or 25 when the clocks change."""
+    starts = _day_starts(now)
+    rows = []
+    for start, end in zip(starts, starts[1:]):
+        hours = int((end - start).total_seconds() // 3600)
+        buckets = [_hour_bucket(days, start + timedelta(hours=offset)) for offset in range(hours)]
+        rows.append({"day": start.astimezone(OWNER_ZONE).date().isoformat(),
+                     **{kind: sum(bucket[kind] for bucket in buckets) for kind in HOUR_KINDS}})
+    return rows
+
+
+def day_span(now: datetime, *, since: datetime | None = None) -> int:
+    """How many UTC days, up to today, hold everything from ``since`` on, by
+    default all of ``answers``, whose oldest hour is the first of ``days``."""
+    since = since or _day_starts(now)[0]
+    return (now.astimezone(timezone.utc).date() - since.date()).days + 1
 
 
 def answers_failed(days: dict, now: datetime) -> int:
@@ -297,7 +325,7 @@ def read_attention(db, now: datetime, *, seo_status: dict | None = None, days: d
     if seo_status is None:
         seo_status = seo_pulse.SeoPulseService(db).status()
     if days is None:
-        days = _day_documents(db, now, back=0)
+        days = _day_documents(db, now, since=now.astimezone(timezone.utc) - timedelta(hours=HOURS - 1))
     report = seo_status.get("report")
     return {
         "tasks_unhealthy": tasks_unhealthy(task_health_snapshot()),
@@ -310,8 +338,8 @@ def read_attention(db, now: datetime, *, seo_status: dict | None = None, days: d
     }
 
 
-def _day_documents(db, now: datetime, *, back: int = HOURS) -> dict:
-    return agent_audit_metrics.day_documents(db, day_span(now, back=back), today=now.astimezone(timezone.utc).date())
+def _day_documents(db, now: datetime, *, since: datetime | None = None) -> dict:
+    return agent_audit_metrics.day_documents(db, day_span(now, since=since), today=now.astimezone(timezone.utc).date())
 
 
 def _read_accounts(db) -> list[Account]:

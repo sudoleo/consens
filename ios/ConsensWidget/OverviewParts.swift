@@ -173,9 +173,9 @@ struct HourBars: View {
             let peak = snapshot.hourScale
             ZStack(alignment: .topLeading) {
                 ForEach(Array(hours.enumerated()), id: \.offset) { index, hour in
-                    Bar(
-                        hour: hour, peak: peak, width: lane.bar, height: size.height - below, scale: displayScale,
-                        mode: mode
+                    CountBar(
+                        chats: hour.chats, failed: hour.failed, peak: peak, width: lane.bar,
+                        height: size.height - below, scale: displayScale, mode: mode
                     )
                     .frame(width: lane.bar, height: size.height - below, alignment: .bottom)
                     .offset(x: lane.x(index))
@@ -220,41 +220,109 @@ struct HourBars: View {
             (CGFloat(index) * step * scale).rounded() / scale
         }
     }
+}
 
-    private struct Bar: View {
-        let hour: OpsSnapshot.Hour
-        let peak: Int
-        let width: CGFloat
-        let height: CGFloat
-        let scale: CGFloat
-        let mode: WidgetRenderingMode
+/// One bar of a chart: answers in ink, failed turns as a cap, a tick on the
+/// baseline for neither. Any count is at least a few points tall.
+struct CountBar: View {
+    let chats: Int
+    let failed: Int
+    let peak: Int
+    let width: CGFloat
+    let height: CGFloat
+    let scale: CGFloat
+    let mode: WidgetRenderingMode
 
-        var body: some View {
-            let total = hour.chats + hour.failed
-            if total == 0 {
-                Capsule().fill(.tertiary).frame(width: width, height: pixels(HourBars.tick(bar: width)))
-            } else {
-                let floor = max(3, height * 0.1)
-                let tall = pixels(floor + (height - floor) * CGFloat(total) / CGFloat(peak))
-                let cap = hour.failed == 0 ? 0 : pixels(min(tall, max(2, tall * CGFloat(hour.failed) / CGFloat(total))))
-                VStack(spacing: 0) {
-                    Rectangle().fill(Tone.bad.style(mode)).frame(height: cap)
-                    Rectangle().fill(Ink.style(mode)).frame(height: tall - cap).widgetAccentable()
-                }
-                .frame(width: width, height: tall)
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius))
+    var body: some View {
+        let total = chats + failed
+        if total == 0 {
+            Capsule().fill(.tertiary).frame(width: width, height: pixels(HourBars.tick(bar: width)))
+        } else {
+            let floor = max(3, height * 0.1)
+            let tall = pixels(floor + (height - floor) * CGFloat(total) / CGFloat(peak))
+            let cap = failed == 0 ? 0 : pixels(min(tall, max(2, tall * CGFloat(failed) / CGFloat(total))))
+            VStack(spacing: 0) {
+                Rectangle().fill(Tone.bad.style(mode)).frame(height: cap)
+                Rectangle().fill(Ink.style(mode)).frame(height: tall - cap).widgetAccentable()
             }
+            .frame(width: width, height: tall)
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius))
         }
+    }
 
-        private var radius: CGFloat { min(width * 0.45, 3) }
+    private var radius: CGFloat { min(width * 0.45, 3) }
 
-        private func pixels(_ value: CGFloat) -> CGFloat {
-            (value * scale).rounded() / scale
-        }
+    private func pixels(_ value: CGFloat) -> CGFloat {
+        (value * scale).rounded() / scale
     }
 }
 
-/// Under the large chart, so its bars read as a day: the hour it begins
+/// The last seven days of the large widget, one bar each, with its answers
+/// on top and its weekday below: answers to people in ink, failed turns as a
+/// cap in the dispute tone, a day without either as a faint tick. The number
+/// counts the answers alone, as the hero does. Today, still under way, stands
+/// out by its ink.
+struct DayBars: View {
+    let days: [OpsSnapshot.Day]
+    @Environment(\.widgetRenderingMode) private var mode
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.locale) private var locale
+
+    static let bar: CGFloat = 16
+    static let height: CGFloat = 34
+
+    var body: some View {
+        let peak = max(1, days.map { $0.chats + $0.failed }.max() ?? 0)
+        HStack(alignment: .bottom, spacing: 0) {
+            ForEach(Array(days.enumerated()), id: \.offset) { index, day in
+                if index > 0 { Spacer(minLength: 0) }
+                let today = index == days.count - 1
+                let edge: Alignment = today ? .trailing : index == 0 ? .leading : .center
+                VStack(spacing: Space.small) {
+                    VStack(spacing: Space.tight) {
+                        if day.chats > 0 {
+                            Text(OpsFormat.count(day.chats, locale: locale))
+                                .monospacedDigit()
+                                .privacySensitive()
+                                .modifier(OverBar(edge: edge))
+                        }
+                        CountBar(
+                            chats: day.chats, failed: day.failed, peak: peak, width: Self.bar, height: Self.height,
+                            scale: displayScale, mode: mode)
+                    }
+                    Group {
+                        if today { Text("today") } else { Text(day.date, format: Self.weekday(locale)) }
+                    }
+                    .modifier(OverBar(edge: edge))
+                }
+                .frame(width: Self.bar)
+                .foregroundStyle(today ? Ink.style(mode) : AnyShapeStyle(.secondary))
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.caption2)
+        .lineLimit(1)
+    }
+
+    /// A text centred on its bar; one wider than the bar runs over on both
+    /// sides, in the outer columns only inwards, so it keeps the margin.
+    private struct OverBar: ViewModifier {
+        let edge: Alignment
+
+        func body(content: Content) -> some View {
+            // Its own size first: offered the bar's width, the inner frame
+            // would centre a wider text and leave the edge nothing to align.
+            content.frame(minWidth: DayBars.bar).fixedSize().frame(width: DayBars.bar, alignment: edge)
+        }
+    }
+
+    /// The day's date is a date in UTC (`OpsSnapshot.Day`).
+    private static func weekday(_ locale: Locale) -> Date.FormatStyle {
+        Date.FormatStyle(locale: locale, calendar: OpsSnapshot.Day.calendar, timeZone: .gmt).weekday(.abbreviated)
+    }
+}
+
+/// Under the hourly chart, so its bars read as a day: the hour it begins
 /// with, the one in the middle and now, in the phone's time and clock.
 struct HourAxis: View {
     let snapshot: OpsSnapshot
@@ -302,6 +370,21 @@ struct GhostChart: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottomLeading)
         }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The large chart's seven places before there are figures.
+struct GhostDays: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<OpsSnapshot.dayCount, id: \.self) { index in
+                if index > 0 { Spacer(minLength: 0) }
+                Capsule().fill(.quaternary)
+                    .frame(width: DayBars.bar, height: HourBars.tick(bar: DayBars.bar))
+            }
+        }
+        .frame(height: 48, alignment: .bottom)
         .accessibilityHidden(true)
     }
 }

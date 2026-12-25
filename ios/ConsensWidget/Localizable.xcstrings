@@ -41,6 +41,16 @@
         }
       }
     },
+    "%@ in 7 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ in 7 Tagen"
+          }
+        }
+      }
+    },
     "%@ more than the day before" : {
       "localizations" : {
         "de" : {
@@ -787,6 +797,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "jetzt"
+          }
+        }
+      }
+    },
+    "today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "heute"
           }
         }
       }

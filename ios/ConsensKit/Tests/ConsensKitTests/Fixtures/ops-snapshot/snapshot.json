@@ -178,7 +178,58 @@
       "watches": 31,
       "failed": 1,
       "limited": 1
-    }
+    },
+    "days": [
+      {
+        "day": "2026-12-15",
+        "chats": 22,
+        "watches": 30,
+        "failed": 0,
+        "limited": 0
+      },
+      {
+        "day": "2026-12-16",
+        "chats": 27,
+        "watches": 29,
+        "failed": 1,
+        "limited": 0
+      },
+      {
+        "day": "2026-12-17",
+        "chats": 35,
+        "watches": 33,
+        "failed": 0,
+        "limited": 0
+      },
+      {
+        "day": "2026-12-18",
+        "chats": 30,
+        "watches": 31,
+        "failed": 0,
+        "limited": 3
+      },
+      {
+        "day": "2026-12-19",
+        "chats": 26,
+        "watches": 0,
+        "failed": 0,
+        "limited": 0
+      },
+      {
+        "day": "2026-12-20",
+        "chats": 20,
+        "watches": 43,
+        "failed": 2,
+        "limited": 3
+      },
+      {
+        "day": "2026-12-21",
+        "chats": 32,
+        "watches": 22,
+        "failed": 1,
+        "limited": 0
+      }
+    ]
   },
   "people": {
     "total": 412,

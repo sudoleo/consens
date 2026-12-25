@@ -12,6 +12,7 @@ import Foundation
 public struct OpsSnapshot: Equatable, Sendable {
     public static let schema = 1
     public static let hourCount = 24
+    public static let dayCount = 7
 
     public let generatedAt: Date
     /// Agent turns running right now.
@@ -21,6 +22,9 @@ public struct OpsSnapshot: Equatable, Sendable {
     /// The same counts for the 24 hours before `hours`; nil where the
     /// server has none to give.
     public let previous24h: Totals?
+    /// The last seven calendar days, oldest first; the last is today, still
+    /// under way. Nil from a server that has none to give.
+    public let days: [Day]?
     public let people: People
     public let activeWatches: Int
     /// What needs the owner, most important first, as the server ranks it.
@@ -47,6 +51,29 @@ public struct OpsSnapshot: Equatable, Sendable {
             self.watches = watches
             self.failed = failed
             self.limited = limited
+        }
+    }
+
+    /// One calendar day of the owner's, counted as `Hour` counts one hour.
+    public struct Day: Equatable, Sendable {
+        /// Midnight UTC of the date the server names: the date is what
+        /// counts, so read it in UTC (`calendar`), whatever the phone's zone.
+        public let date: Date
+        /// Completed answers to people.
+        public let chats: Int
+        /// Turns that broke.
+        public let failed: Int
+
+        public static let calendar: Calendar = {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .gmt
+            return calendar
+        }()
+
+        public init(date: Date, chats: Int, failed: Int) {
+            self.date = date
+            self.chats = chats
+            self.failed = failed
         }
     }
 
@@ -172,8 +199,8 @@ public struct OpsSnapshot: Equatable, Sendable {
     }
 
     public init(
-        generatedAt: Date, running: Int, hours: [Hour], previous24h: Totals? = nil, people: People,
-        activeWatches: Int, attention: [Attention], spend: Spend? = nil, search: Search? = nil
+        generatedAt: Date, running: Int, hours: [Hour], previous24h: Totals? = nil, days: [Day]? = nil,
+        people: People, activeWatches: Int, attention: [Attention], spend: Spend? = nil, search: Search? = nil
     ) throws(Problem) {
         let weeks = [search?.week, search?.previousWeek].compactMap { $0 }
         let before = previous24h.map { [$0.chats, $0.watches, $0.failed] } ?? []
@@ -188,6 +215,7 @@ public struct OpsSnapshot: Equatable, Sendable {
         self.running = running
         self.hours = hours
         self.previous24h = previous24h
+        self.days = days.flatMap { Self.isWeek($0) ? $0 : nil }
         self.people = people
         self.activeWatches = activeWatches
         self.attention = attention.filter { $0.count > 0 }
@@ -210,6 +238,13 @@ public struct OpsSnapshot: Equatable, Sendable {
         zip(dates, dates.dropFirst()).allSatisfy { $1.timeIntervalSince($0) == 3600 }
     }
 
+    /// Seven days in a row without a negative count; anything else is no
+    /// week to draw.
+    private static func isWeek(_ days: [Day]) -> Bool {
+        days.count == dayCount && days.allSatisfy { $0.chats >= 0 && $0.failed >= 0 }
+            && zip(days, days.dropFirst()).allSatisfy { $1.date.timeIntervalSince($0.date) == 86_400 }
+    }
+
     private struct Version: Decodable {
         let schema: Int
     }
@@ -219,9 +254,10 @@ public struct OpsSnapshot: Equatable, Sendable {
             let running: Int
             let hours: [WireHour]
             let previous24h: Lenient<WireTotals>?
+            let days: Lenient<[WireDay]>?
 
             enum CodingKeys: String, CodingKey {
-                case running, hours
+                case running, hours, days
                 case previous24h = "previous_24h"
             }
         }
@@ -233,6 +269,16 @@ public struct OpsSnapshot: Equatable, Sendable {
             let failed: Int
             /// Missing from a server that still counts these as failed.
             let limited: Int?
+        }
+
+        struct WireDay: Decodable {
+            let day: String
+            let chats: Int
+            let failed: Int
+
+            var value: Day? {
+                Instant.parse(day + "T00:00:00Z").map { Day(date: $0, chats: chats, failed: failed) }
+            }
         }
 
         struct WireTotals: Decodable {
@@ -341,6 +387,7 @@ public struct OpsSnapshot: Equatable, Sendable {
             return try OpsSnapshot(
                 generatedAt: generated, running: answers.running, hours: hours,
                 previous24h: answers.previous24h?.value?.totals,
+                days: answers.days?.value?.compactMap(\.value),
                 people: People(
                     total: people.total, active24h: people.active24h, signups24h: people.signups24h,
                     signups7d: people.signups7d, paid: people.paid),
@@ -378,6 +425,8 @@ extension OpsSnapshot {
     public var watchRuns24h: Int { hours.reduce(0) { $0 + $1.watches } }
     public var failed24h: Int { hours.reduce(0) { $0 + $1.failed } }
     public var limited24h: Int { hours.reduce(0) { $0 + $1.limited } }
+    /// Completed answers to people in the days of `days`; nil without them.
+    public var answers7d: Int? { days.map { $0.reduce(0) { $0 + $1.chats } } }
 
     /// The hero against the 24 hours before; nil without a count of those
     /// or with too little in it.

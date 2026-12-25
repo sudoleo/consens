@@ -14193,8 +14193,10 @@ Leerlauf und ohne Abfrage im Takt.**
   Stunden direkt davor, also 47 bis 24 Stunden vor der laufenden Stunde,
   nach derselben Regel gezählt, damit „mehr oder weniger als am Vortag“
   Gleiches vergleicht; eine Stunde ohne Zähler zählt null, so auch jede
-  Stunde, bevor es die Stundenzähler gab: In den ersten zwei Tagen nach dem
-  Deploy vergleicht das Widget gegen zu wenig);
+  Stunde, bevor es die Stundenzähler gab (21.12.2026)),
+  `answers.days` (sieben Kalendertage, ältester zuerst, der letzte ist heute:
+  `day` und dieselben vier Zähler; Mitternacht in `OWNER_ZONE`
+  Europe/Berlin, `week`);
   `people` (`total`, `active_24h`, `signups_24h`, `signups_7d`, `paid`:
   Firebase-Auth-Konten ohne gesperrte, ohne Admins und ohne Konten ohne
   Anmeldeweg; aktiv heißt letzte Anmeldung oder Token-Erneuerung in den
@@ -14240,7 +14242,7 @@ Leerlauf und ohne Abfrage im Takt.**
   ein Feld entfernt oder umbenennt, braucht `schema: 2`.
 - Lesen und Cache: alles ohne zusammengesetzten oder Collection-Group-Index.
   Je Aufbau: die Tagesdokumente `ops_metrics/agent-audit-{Tag}`, die die
-  letzten 48 Stunden halten (drei, ab 23:00 UTC zwei; `day_span`), zwei
+  sieben Tage halten (acht, nach Mitternacht in Berlin sieben; `day_span`), zwei
   `ops_metrics/spend-{Tag}`, ein `count()` der laufenden Watches, die
   laufenden Watches selbst (höchstens 300, für `failing`/`overdue`), die
   zur Prüfung markierten Seiten (`needs_review == true`, höchstens 500), ein

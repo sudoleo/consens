@@ -17,9 +17,14 @@ extension OpsSnapshot {
             return Hour(
                 start: start, chats: chats[utcHour], watches: watches[utcHour], failed: utcHour == 10 ? 1 : 0)
         }
+        let today = Day.calendar.startOfDay(for: now)
+        let days = [48, 61, 57, 70, 39, 66, 52].enumerated().map { index, chats in
+            Day(date: today - TimeInterval(dayCount - 1 - index) * 86_400, chats: chats, failed: index == 3 ? 3 : 0)
+        }
         // The sample is built to pass the checks it would meet from a server.
         return try! OpsSnapshot(
             generatedAt: now, running: 2, hours: hours, previous24h: Totals(chats: 66, watches: 31, failed: 2),
+            days: days,
             people: People(total: 412, active24h: 17, signups24h: 3, signups7d: 11, paid: 9), activeWatches: 23,
             attention: [Attention(kind: .watchesFailing, count: 1)], spend: Spend(microEuros: 3_870_000),
             search: Search(

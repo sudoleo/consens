@@ -129,6 +129,33 @@ import Testing
         #expect(!snapshot.isIdle)
     }
 
+    @Test func readsTheLastSevenDays() throws {
+        let snapshot = try OpsSnapshot.decode(try OpsFixture.data("snapshot"))
+        let days = try #require(snapshot.days)
+        #expect(days.map(\.chats) == [22, 27, 35, 30, 26, 20, 32] && days.map(\.failed) == [0, 1, 0, 0, 0, 2, 1])
+        #expect(snapshot.answers7d == 192)
+        // Monday, 21 December 2026, whatever the phone's zone.
+        let last = OpsSnapshot.Day.calendar.dateComponents([.year, .month, .day, .weekday], from: days[6].date)
+        #expect(last == DateComponents(year: 2026, month: 12, day: 21, weekday: 2))
+    }
+
+    /// The large widget draws the hours then, as before.
+    @Test(arguments: ["missing", "short", "gap", "negative", "notADate"])
+    func aWeekItCannotReadIsLeftOut(_ breakage: String) throws {
+        var json = try OpsFixture.object("snapshot")
+        var days = json.array("answers.days").compactMap { $0 as? [String: Any] }
+        switch breakage {
+        case "short": days.removeFirst()
+        case "gap": days[0]["day"] = "2026-12-13"
+        case "negative": days[2]["chats"] = -1
+        case "notADate": days[6]["day"] = "today"
+        default: break
+        }
+        json["answers", "days"] = breakage == "missing" ? nil : days
+        let snapshot = try OpsSnapshot.decode(try json.data())
+        #expect(snapshot.days == nil && snapshot.answers7d == nil && snapshot.answers24h == 39)
+    }
+
     /// Meeting the daily limit is neither a failure nor a bar of the chart.
     @Test func theDailyLimitIsNoFailure() throws {
         var json = try OpsFixture.object("quiet")
@@ -200,7 +227,7 @@ import Testing
         let sample = OpsSnapshot.sample(now: now)
         #expect(sample.hours.last?.start == Date(timeIntervalSince1970: 1_797_861_600))
         #expect(sample.answers24h > 0 && !sample.attention.isEmpty)
-        #expect(sample.answersChange != nil)
+        #expect(sample.answersChange != nil && sample.days != nil)
         #expect(sample.spend != nil && sample.search?.impressionsChange != nil)
         #expect(sample.generatedAt == now)
     }

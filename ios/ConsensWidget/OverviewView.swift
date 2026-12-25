@@ -104,7 +104,7 @@ struct MediumOverview: View {
     }
 }
 
-/// Everything at once, read top to bottom: the figure and its hours, the
+/// Everything at once, read top to bottom: the figure and its week, the
 /// other figures, then what needs a look. The height the blocks leave is
 /// shared out between them, so a quiet day spaces out evenly instead of
 /// ending in a gap.
@@ -130,10 +130,14 @@ struct LargeOverview: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, Space.medium)
             Spacer(minLength: Space.medium)
-            VStack(spacing: Space.small) {
-                HourBars(snapshot: snapshot)
-                    .frame(height: 40)
-                HourAxis(snapshot: snapshot)
+            if let days = snapshot.days {
+                DayBars(days: days)
+            } else {
+                VStack(spacing: Space.small) {
+                    HourBars(snapshot: snapshot)
+                        .frame(height: 40)
+                    HourAxis(snapshot: snapshot)
+                }
             }
             Spacer(minLength: Space.medium)
             FigureColumns(figures: figures)
@@ -151,19 +155,25 @@ struct LargeOverview: View {
     }
 }
 
-/// Beside the large figure: when the day peaked, what runs, what failed and
-/// how often someone met the daily limit. Three lines are as high as the
-/// figure; the peak, which the chart shows too, makes room for the others.
+/// Beside the large figure: the answers of the week the chart draws (of a
+/// server without one, when the day peaked), what runs, what failed and how
+/// often someone met the daily limit. Three lines are as high as the figure;
+/// the first, which the chart shows too, makes room for the others.
 struct HourNotes: View {
     let snapshot: OpsSnapshot
     @Environment(\.widgetRenderingMode) private var mode
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .trailing, spacing: Space.tight) {
             let others = [snapshot.running, snapshot.failed24h, snapshot.limited24h].filter { $0 > 0 }.count
-            if others < 3, let peak = snapshot.peakHour {
-                let hour = Text(peak.start, format: .dateTime.hour())
-                Text("Busiest hour: \(hour)")
+            if others < 3 {
+                if let week = snapshot.answers7d {
+                    Text("\(OpsFormat.count(week, locale: locale)) in 7 days").privacySensitive()
+                } else if let peak = snapshot.peakHour {
+                    let hour = Text(peak.start, format: .dateTime.hour())
+                    Text("Busiest hour: \(hour)")
+                }
             }
             if snapshot.running > 0 {
                 Running(count: snapshot.running)
@@ -441,8 +451,7 @@ struct NoticeView: View {
                 }
                 .padding(.top, Space.medium)
                 Spacer(minLength: Space.medium)
-                GhostChart()
-                    .frame(height: 40)
+                GhostDays()
                 Spacer(minLength: Space.medium)
                 GhostColumns()
                 Spacer(minLength: Space.large)

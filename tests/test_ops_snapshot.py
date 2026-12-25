@@ -48,9 +48,15 @@ def stored_inputs(expected):
     bucket(days, "2026-12-20", "14", chats=13)
     bucket(days, "2026-12-19", "23", watches=previous["watches"] - 1)
     bucket(days, "2026-12-20", "00", watches=1, failed=previous["failed"], limited=previous["limited"])
-    # The hour before those and a day the snapshot does not need stay out.
-    bucket(days, "2026-12-19", "14", chats=50)
-    bucket(days, "2026-12-18", "23", chats=900)
+    # Before those only answers.days counts, by the midnights in Berlin
+    # (23:00 UTC); the hour before the first of them stays out.
+    bucket(days, "2026-12-19", "14", chats=6)
+    bucket(days, "2026-12-14", "22", chats=900)
+    bucket(days, "2026-12-14", "23", chats=1)
+    bucket(days, "2026-12-15", "10", chats=21, watches=30)
+    bucket(days, "2026-12-16", "10", chats=27, watches=29, failed=1)
+    bucket(days, "2026-12-17", "10", chats=35, watches=33)
+    bucket(days, "2026-12-18", "10", chats=30, watches=31, limited=3)
     spend = {
         "2026-12-20": {"day": "2026-12-20", "hours": {"14": 999_999, "15": 1_000_000, "23": 210_000}},
         # A measurement below its estimate counts negative, in the hour it came.
@@ -80,9 +86,10 @@ def test_the_assembly_gives_the_iphone_apps_fixture_exactly():
 
 
 @pytest.mark.parametrize(("now", "span"), [
-    (NOW, 3),
-    (datetime(2026, 12, 21, 0, 5, tzinfo=timezone.utc), 3),
-    (datetime(2026, 12, 21, 23, 59, 59, tzinfo=timezone.utc), 2),
+    (NOW, 8),
+    (datetime(2026, 12, 21, 0, 5, tzinfo=timezone.utc), 8),
+    # In Berlin it is the 22nd already.
+    (datetime(2026, 12, 21, 23, 59, 59, tzinfo=timezone.utc), 7),
 ])
 def test_the_comparison_is_the_24_hours_right_before_the_window(now, span):
     days = {}
@@ -100,12 +107,29 @@ def test_the_comparison_is_the_24_hours_right_before_the_window(now, span):
     mark(last + timedelta(hours=1), watches=100)  # the window's first hour
     answers = ops_snapshot.assemble(now=now, running=0, days=days, people={}, watches_active=0,
                                     spend_days={}, seo_status={}, attention={})["answers"]
-    assert list(answers) == ["running", "hours", "previous_24h"]
+    assert list(answers) == ["running", "hours", "previous_24h", "days"]
     assert answers["previous_24h"] == {"chats": 24, "watches": 1, "failed": 1, "limited": 0}
     assert answers["hours"][0]["start"] == (last + timedelta(hours=1)).strftime("%Y-%m-%dT%H:00:00Z")
     assert answers["hours"][0]["watches"] == 100 and answers["hours"][-1]["start"][:13] == now.isoformat()[:13]
-    # Only the days those 48 hours touch are read.
-    assert ops_snapshot.day_span(now) == span == (hour.date() - first.date()).days + 1
+    # Only the days the last seven touch are read.
+    assert ops_snapshot.day_span(now) == span
+
+
+@pytest.mark.parametrize(("now", "changed", "hours"), [
+    (datetime(2027, 3, 30, 12, tzinfo=timezone.utc), "2027-03-28", 23),
+    (datetime(2026, 10, 27, 12, tzinfo=timezone.utc), "2026-10-25", 25),
+])
+def test_the_week_counts_every_hour_once_when_the_clocks_change(now, changed, hours):
+    days = {}
+    for offset in range(24 * 10):
+        moment = now - timedelta(hours=offset)
+        bucket(days, moment.date().isoformat(), f"{moment.hour:02d}", chats=1)
+    week = ops_snapshot.week(days, now)
+    today = now.astimezone(ops_snapshot.OWNER_ZONE)
+    assert [row["day"] for row in week] == [(today.date() - timedelta(days=back)).isoformat() for back in range(6, -1, -1)]
+    counted = {row["day"]: row["chats"] for row in week}
+    assert counted.pop(changed) == hours and counted.pop(week[-1]["day"]) == today.hour + 1
+    assert set(counted.values()) == {24}
 
 
 def test_hours_from_before_the_buckets_count_zero():
@@ -186,9 +210,6 @@ def test_an_answer_that_broke_needs_a_look_the_daily_limit_and_a_watchs_run_do_n
     bucket(days, "2026-12-21", "14", limited=3)
     assert ops_snapshot.answers_failed(days, NOW) == 2
     assert ops_snapshot.answers_failed({}, NOW) == 0
-    # The day documents answers.hours lies in, no more.
-    assert ops_snapshot.day_span(NOW, back=0) == 2
-    assert ops_snapshot.day_span(NOW.replace(hour=23), back=0) == 1
     # Only what the contract names leaves the server.
     answers = ops_snapshot.assemble(now=NOW, running=0, days=days, people={}, watches_active=0,
                                     spend_days={}, seo_status={}, attention={})["answers"]
@@ -390,9 +411,9 @@ def test_the_snapshot_reads_numbers_and_names_no_one(world):
     assert snapshot["answers"]["running"] == 1 and snapshot["answers"]["hours"][-1]["chats"] == 3
     assert snapshot["answers"]["hours"][0]["failed"] == 1
     assert snapshot["answers"]["previous_24h"] == {"chats": 4, "watches": 2, "failed": 0, "limited": 0}
-    # Of the Agent's day documents only the three that hold those 48 hours.
+    # Of the Agent's day documents only the eight that hold the week.
     assert sorted(item for item in world.db.read_ids if item.startswith("agent-audit-")) == [
-        "agent-audit-2026-12-19", "agent-audit-2026-12-20", "agent-audit-2026-12-21"]
+        f"agent-audit-2026-12-{day}" for day in range(14, 22)]
     assert snapshot["people"] == {"total": 1, "active_24h": 1, "signups_24h": 1, "signups_7d": 1, "paid": 1}
     assert snapshot["watches"] == {"active": 2}
     assert snapshot["spend"] == {"unit": "micro_eur", "last_24h": 1200} and snapshot["seo"] is None
@@ -403,7 +424,7 @@ def test_the_snapshot_reads_numbers_and_names_no_one(world):
     for personal in PERSONAL:
         assert personal not in text
 
-    # Every value is a count, a UTC time, a fixed word or empty.
+    # Every value is a count, a day or UTC time, a fixed word or empty.
     def leaves(value):
         if isinstance(value, dict):
             return [leaf for item in value.values() for leaf in leaves(item)]
@@ -413,17 +434,17 @@ def test_the_snapshot_reads_numbers_and_names_no_one(world):
     words = set(ops_snapshot.ATTENTION_KINDS) | {"micro_eur"}
     for leaf in leaves(snapshot):
         assert (leaf is None or isinstance(leaf, (int, float)) or leaf in words
-                or (isinstance(leaf, str) and re.fullmatch(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ", leaf))), leaf
+                or (isinstance(leaf, str) and re.fullmatch(r"20\d\d-\d\d-\d\d(T\d\d:\d\d:\d\dZ)?", leaf))), leaf
 
 
 def test_a_minute_of_refreshes_reads_once_and_the_accounts_every_15_minutes(world):
     first = ops_snapshot.snapshot(world.db, now=NOW)
     reads = world.db.reads
-    # Three Agent day documents, two of spending, the SEO pulse, a count and
+    # Eight Agent day documents, two of spending, the SEO pulse, a count and
     # the two active Watches, the one flagged page, a count of Topics, and the
     # admin and the two paid accounts beside the Auth listing: no collection
     # is scanned.
-    assert reads == 14
+    assert reads == 19
     first["people"]["total"] = 99
     assert ops_snapshot.snapshot(world.db, now=NOW)["people"]["total"] == 1
     assert world.db.reads == reads and world.listings == [1]
