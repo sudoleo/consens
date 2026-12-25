@@ -5386,9 +5386,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ihn nach einem Nein neu. `forget(device, chat)` ruft `connect-chats.js`, wenn
   ein Chat gelöscht wurde.
 - **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
-  resume, remove, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
+  resume, remove, openRun, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
   das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
-  (docs/connect.md, „Über das eigene Abo planen“). `control` gibt dem Blatt
+  (docs/connect.md, „Über das eigene Abo planen“). `openRun(item, run)` öffnet
+  einen beendeten Lauf der Claude-App als Chat („Einen Lauf als Chat öffnen“). `control` gibt dem Blatt
   von `watch-composer.js` die Zeilen „Who does it“ (consens oder ein Abo je
   Computer, dazu das Modell) und „Folder“; ohne Programm mit `schedules: 2`
   fehlen beide. `card` zeichnet, was `prepare_schedule` vorbereitet hat
@@ -13748,6 +13749,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   tragen `brings`, bis etwas danach gefragt ist, dürfen ihre Dateien nachkommen (`brought`), und
   `instructions.mjs` erzählt sie dem Modell. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite),
   Tests: `tests/connect/carried.test.mjs`.
+- `opened.mjs` (`Opened`, `readRun`): ein Lauf einer geplanten Aufgabe der Claude-App als Chat. Liest die
+  Aufzeichnung von Claude Code durch `ClaudeTurn` und `Writer` und legt den Chat mit `Carried.begin` an;
+  `schedules.mjs` (`openable`) sagt, welche Sitzung zu einem Lauf gehört.
+  [Vertrag](connect.md#einen-lauf-als-chat-öffnen), Tests: `tests/connect/opened.test.mjs`.
 - `websearch.mjs`: die Websuche der ChatGPT-Modelle ([Vertrag](connect.md#an-echten-projekten-arbeiten)):
   das Werkzeug `search_web`, seine Anfrage an `/v1/responses` mit der eingebauten Suche und der
   Bericht daraus. `chatgpt.mjs` bietet es Codex an und zeigt es (`ChatGPTTurn.search`).

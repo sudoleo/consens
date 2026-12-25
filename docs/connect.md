@@ -349,11 +349,12 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 2, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
   `schedules`: [Geplante Aufgaben lesen](#geplante-aufgaben-lesen) (1) und [eigene ausführen](#über-das-eigene-abo-planen) (2),
+  [einen Lauf öffnen und eine Aufgabe übernehmen](#einen-lauf-als-chat-öffnen) (3),
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
   `installs`: [Claude Code einrichten](#claude-code-einrichten))
@@ -493,6 +494,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
+- `POST /schedules/open {task, run, title?}` → 201 `{chat_id, bookmark_meta}`: siehe
+  [Einen Lauf als Chat öffnen](#einen-lauf-als-chat-öffnen)
 - `POST /agent/chats/{chat}/later {turn, question, timezone, check?}` → `{later: {at}}`,
   `DELETE …/later?turn=` (nur, was mit dieser Antwort weitergehen sollte), `POST /later {auto, lang}` → `{later: {auto}}`: siehe [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)
 - `GET`/`POST /planned`, `PATCH`/`DELETE /planned/{task}`, `POST /planned/{task}/run`: siehe
@@ -1023,15 +1026,46 @@ in der die Aufgabe entstand.
   Vom Ordner geht nur der Name hinaus. Der Server reicht durch und speichert und protokolliert
   nichts davon.
 - **Fähigkeit.** `hello` trägt `schedules` (1: liest sie, 2: führt auch
-  [eigene](#über-das-eigene-abo-planen) aus), `GET /agent/connect` reicht die Zahl weiter,
+  [eigene](#über-das-eigene-abo-planen) aus, 3: öffnet Läufe und sagt, was zum Übernehmen
+  nötig ist), `GET /agent/connect` reicht die Zahl weiter,
   solange der Rechner verbunden ist. Einem älteren Programm fehlt sie; die Seite bittet dann um
   das Update.
 - **Ist der Rechner aus,** zeigt die Seite den letzten Stand. Er liegt je Konto im Browser
   (`consensio.planSchedules.v1`), ohne die Aufträge, und verschwindet beim Abmelden und Trennen.
-- **Ein Lauf** ist `{at, due, state, text, needs, url}` mit `state`
+- **Ein Lauf** ist `{at, due, state, text, needs, url, id?, opens?}` mit `state`
   `running | done | needs | failed | stopped` oder leer. `due` steht nur an einem Lauf, der
   mehr als 15 Minuten nach seiner Zeit begann (der Rechner schlief). `text` ist der Satz, den
-  die App selbst über den Lauf schrieb.
+  die App selbst über den Lauf schrieb. `opens: true` mit einer `id` steht nur an einem beendeten Lauf
+  der Claude-App, dessen Gespräch Claude Code noch aufbewahrt.
+
+### Einen Lauf als Chat öffnen
+
+Ein Klick auf einen beendeten Lauf der Claude-App öffnet ihn als Chat: die Schritte, was Claude
+sagte und die Antwort, und darunter das Feld zum Weiterschreiben (`connect/opened.mjs`,
+`static/js/plan-tasks.js` `openRun`).
+
+- **Woher.** Die App führt jeden Lauf als Sitzung von Claude Code. Dessen Aufzeichnung
+  (`~/.claude/projects/<Ordner>/<Sitzung>.jsonl`) wird einmal gelesen und durch dieselben zwei
+  Klassen geschickt wie eine laufende Antwort (`ClaudeTurn`, `Writer`), mit der Zeit der jeweiligen
+  Zeile als Uhr. Deshalb sehen die Schritte aus wie bei einem Lauf von hier.
+- **Was eine Frage ist.** Der Auftrag (ohne den Rahmen, den die App um ihn schreibt) und was der
+  Nutzer später in der App selbst schrieb. Meldungen über Hintergrundarbeit sind keine: Was Claude
+  danach sagt, steht als weiterer Absatz unter der Antwort. Zusammenfassungen, Helfer und die
+  Werkzeuge der App für ihre eigene Sitzungsliste (`mcp__ccd_turn__*`) bleiben weg.
+- **Die Sitzung der App bleibt unberührt.** Keine Datei der Claude-App wird geschrieben. Wer hier
+  weiterschreibt, beginnt eine neue Sitzung, und das Gespräch geht als Text mit, wie bei einem, das
+  [die Seite wechselt](#ein-gespräch-wechselt-die-seite).
+- **Derselbe Lauf ist derselbe Chat,** so oft man ihn öffnet. Ging er in der App weiter, ist es
+  ein anderes Gespräch und ein neuer Chat. In der Seitenleiste steht er bei der Zeit des Laufs.
+- **Ordner und Rechte.** Arbeitete der Lauf in einem Ordner, den Chats benutzen dürfen, ist er
+  gewählt. Der Chat verlangt für jede Nachricht die [Unterschrift](#unterschrift), weil Inhalte aus
+  Dateien darin stehen können. Hinaus geht nie ein Pfad des Ordners oder der Aufzeichnung.
+- **Wer darf.** Wie beim Lesen nur ein erlaubter Browser mit Unterschrift. `run_unknown` (404): Den
+  Lauf gibt es nicht mehr, oder er läuft. `run_unreadable` (409): Die Aufzeichnung ergibt kein
+  Gespräch oder ist größer als 64 MB.
+- **Ein Lauf, der abbrach,** öffnet sich auch und nennt den Grund (`limit_reached`, `cancelled`,
+  `interrupted`). Sehr lange Läufe verlieren zuerst die Ausgaben ihrer ersten Schritte, damit jede
+  Nachricht durch die Leitung passt.
 
 ## Über das eigene Abo planen
 

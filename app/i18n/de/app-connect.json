@@ -799,6 +799,8 @@
   "The task was changed before this run could begin.": "Die Aufgabe wurde geändert, bevor dieser Lauf beginnen konnte.",
   "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.": "{computer} konnte das noch nicht speichern. Die Aufgabe läuft vorerst nicht, und consens versucht es weiter.",
   "The task was changed just now. Try again.": "Die Aufgabe wurde gerade geändert. Versuche es noch einmal.",
+  "This run is no longer on {computer}.": "Dieser Lauf ist nicht mehr auf {computer}.",
+  "consens can’t read this run on {computer}.": "consens kann diesen Lauf auf {computer} nicht lesen.",
   "It will not run again. Its chat stays.": "Sie läuft nicht mehr. Ihr Chat bleibt.",
   "Who does it": "Erledigt von",
   "Looks for changes for you, also while your computer is off.": "Achtet für dich auf Neues, auch wenn dein Computer aus ist.",

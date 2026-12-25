@@ -51,7 +51,7 @@
   // until the rest (loadRest) has answered once.
   const page = { token: 0, data: null, restToken: 0, rest: null, archive: [], telegram: null, focus: null, showEnded: false,
     showArchive: false, follow: null, followTries: 0, composer: null, pending: null, detail: null,
-    notify: null, refocus: null, filter: '' };
+    notify: null, refocus: null, filter: '', opening: '' };
   // A Watch the page started runs at once; the page looks again until its
   // first run is there (seconds), then stops (FOLLOW_MAX looks).
   const FOLLOW_DELAYS = [15000, 30000, 60000, 120000];
@@ -1139,11 +1139,43 @@
       const when = el('span', 'wd-find-when', App.format.relative(run.at));
       when.setAttribute('data-i18n-skip', '');
       if (kind !== 'quiet') when.prepend(signDot(kind === 'needs' ? 'needs' : 'failed'));
-      entry.append(copy, when);
+      if (run.id && item.takes) {
+        list.classList.add('has-openers');
+        entry.classList.add('is-opener');
+        entry.append(runOpener(item, run, copy, when));
+      } else entry.append(copy, when);
       list.append(entry);
     }
     box.append(list);
     return box;
+  }
+
+  // The whole row opens the run as a chat. While its computer reads it, a dot breathes where the arrow stands.
+  function runOpener(item, run, copy, when) {
+    const key = 'run-' + run.id;
+    const row = button('wd-find-open', '', async () => {
+      if (page.opening) return;
+      page.opening = key;
+      App.haptic?.('selection');
+      renderDetail({ focus: key });
+      const chat = await App.planTasks.openRun(item, run);
+      page.opening = '';
+      // Whoever closed the task meanwhile is somewhere else by now.
+      if (page.detail?.id !== item.key) return;
+      if (chat) openPlanChat(item, chat);
+      else renderDetail({ focus: key });
+    });
+    const opening = page.opening === key;
+    row.dataset.focusKey = key;
+    row.setAttribute('aria-busy', String(opening));
+    const sign = el('span', 'wd-find-sign');
+    if (opening) sign.append(el('span', 'visually-hidden', App.t('Opening…')));
+    else {
+      sign.setAttribute('aria-hidden', 'true');
+      sign.append(el('span', 'chevron'));
+    }
+    row.append(copy, when, sign);
+    return row;
   }
 
   const flipPlan = (item, key) => value => App.planTasks.set(item, { [key]: value }).then(() => renderDetail({ focus: key }));
@@ -1161,11 +1193,11 @@
     return box;
   }
 
-  function openPlanChat(item) {
+  function openPlanChat(item, chat = App.connect.chatId(item.device, item.chat)) {
     App.planSchedules.look(item);
     draw();
     closeDetail();
-    window.openBookmark?.(App.connect.chatId(item.device, item.chat));
+    window.openBookmark?.(chat);
   }
 
   // A narrow phone lays more than two buttons out in pairs; of an odd number the first has its own line.

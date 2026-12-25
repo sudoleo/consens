@@ -118,6 +118,7 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/projects/{project}/stop", body="json"),
     Route("POST", "usage", body="json"),
     Route("POST", "schedules", body="json"),
+    Route("POST", "schedules/open", body="json"),
     Route("GET", "planned"),
     Route("POST", "planned", body="json"),
     Route("PATCH", "planned/{task}", body="json"),

@@ -103,15 +103,15 @@ export class Carried {
     return [...this.runs.store.chats.values()].find((chat) => chat.carried_by === request) || null;
   }
 
-  /** `signed`: the person's own browser vouches for it, as for a message (access.mjs `enter`). */
-  begin({ request, title, temporary, turns }, signed) {
+  /** `signed`: the person's own browser vouches for it, as for a message (access.mjs `enter`). `more`: what else the chat is from its beginning (opened.mjs). */
+  begin({ request, title, temporary, turns }, signed, more = {}) {
     const { store } = this.runs;
     const known = this.made(request);
     if (known) return known;
     const chat = store.create({ title, temporary });
     try {
       // `fresh`: nothing was asked here yet, so the first message still chooses the folder.
-      return this.add(chat, turns, { carried_by: request, fresh: true, signed });
+      return this.add(chat, turns, { ...more, carried_by: request, fresh: true, signed });
     } catch (error) {
       store.delete(chat.id);
       throw error;
@@ -135,7 +135,7 @@ export class Carried {
     turns.forEach((turn, index) => store.saveTurn({ ...turn, chat_id: chat.id, position: chat.turn_count + index + 1 }));
     const last = turns.at(-1);
     store.save({
-      ...chat, ...more, archived_at: null, updated_at: new Date().toISOString(), turn_count: chat.turn_count + turns.length, turns: [...chat.turns, ...turns.map(({ id }) => id)],
+      ...chat, archived_at: null, updated_at: new Date().toISOString(), ...more, turn_count: chat.turn_count + turns.length, turns: [...chat.turns, ...turns.map(({ id }) => id)],
       query: last.question.slice(0, LISTED_QUESTION).toWellFormed(), model_label: last.agent_settings.label, attachment_count: last.attachments?.length || 0,
       gist: last.status === "completed" ? gistOf(last.assistant_response) : "",
     });

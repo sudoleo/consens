@@ -36,6 +36,9 @@ const CLOUD_AGAIN = 60_000;
 const LATE = 15 * 60_000;
 /** A session that has not finished a turn and was not touched for so long is not at work any more. */
 const QUIET = 30 * 60_000;
+const EFFORT = /^[a-z]{2,10}$/;
+/** What names a session is made into a file's name. */
+const SESSION = /^[\w-]{1,100}$/;
 const OVER_FOR = 7 * 86_400_000;
 
 const text = (value, limit = TEXT_CHARS) => (typeof value === "string" ? plainText(value, limit) : "");
@@ -88,7 +91,7 @@ export class Schedules {
   /** `claude` returns the Claude Code to ask about its cloud, "" while nobody is signed in there. Another home than this user's has nothing to do with this user's environment. */
   constructor({ home = os.homedir(), env = home === os.homedir() ? process.env : {}, platform = process.platform, claude = () => "", clock = Date.now, log = () => {} }) {
     const apps = { darwin: path.join(home, "Library", "Application Support"), win32: env.APPDATA || path.join(home, "AppData", "Roaming") }[platform] || env.XDG_CONFIG_HOME || path.join(home, ".config");
-    Object.assign(this, { claude, clock, log, app: path.join(apps, "Claude"), codex: env.CODEX_HOME || path.join(home, ".codex"), sessions: new Map(), cloud: null });
+    Object.assign(this, { claude, clock, log, app: path.join(apps, "Claude"), codex: env.CODEX_HOME || path.join(home, ".codex"), records: path.join(env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "projects"), sessions: new Map(), cloud: null });
   }
 
   /** `sources` says of each whether it could be read: "ready", "absent" where there is nothing of it here, or "failed". */
@@ -124,7 +127,7 @@ export class Schedules {
     if (!file) return null;
     const known = JSON.parse(fs.readFileSync(file, "utf8"));
     const tasks = list(known?.scheduledTasks).filter(({ id }) => typeof id === "string" && id);
-    const runs = tasks.length ? await this.claudeRuns(path.dirname(file)) : new Map();
+    const runs = tasks.length ? await this.claudeRuns(path.dirname(file), { open: place === "claude-code-sessions" }) : new Map();
     const now = this.clock();
     return tasks.map((task) => {
       const told = typeof task.filePath === "string" ? readSmall(task.filePath) : null;
@@ -149,7 +152,29 @@ export class Schedules {
   }
 
   /** Each run is a session of its own there, which says how it went. id of the task -> runs. */
-  async claudeRuns(dir) {
+  async claudeRuns(dir, { open }) {
+    const runs = new Map(), now = this.clock();
+    const records = new Records(this.records);
+    for (const session of await this.claudeSessions(dir)) {
+      if (!runs.has(session.task)) runs.set(session.task, []);
+      const run = runOf(session, now);
+      // Only what is over is a conversation to read, and only where Claude Code kept its record of it.
+      const opens = open && run.state !== "running" && records.find(session);
+      runs.get(session.task).push(opens ? { ...run, id: idOf("run", session.session), opens: true } : run);
+    }
+    return runs;
+  }
+
+  /** The session behind a run that opens (opened.mjs), or null. `task` and `id` as `read` tells them. */
+  async openable(task, id) {
+    const file = lastChanged(path.join(this.app, "claude-code-sessions"), "scheduled-tasks.json");
+    if (!file) return null;
+    const session = (await this.claudeSessions(path.dirname(file))).find((one) => idOf("claude_app", one.task) === task && idOf("run", one.session) === id);
+    const record = session && runOf(session, this.clock()).state !== "running" && new Records(this.records).find(session);
+    return record ? { ...session, task, file: record } : null;
+  }
+
+  async claudeSessions(dir) {
     const names = (await fs.promises.readdir(dir)).filter((name) => /^local_[\w-]+\.json$/.test(name));
     const files = (await Promise.all(names.map(async (name) => {
       const file = path.join(dir, name);
@@ -158,18 +183,13 @@ export class Schedules {
     }))).filter(({ size }) => size && size <= FILE_BYTES).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, MOST_SESSIONS);
     const before = this.sessions;
     this.sessions = new Map();
-    const runs = new Map();
     for (const { file, mtimeMs, size } of files) {
       const stamp = `${mtimeMs} ${size}`;
       let known = before.get(file);
       if (known?.stamp !== stamp) known = { stamp, session: sessionOf(await fs.promises.readFile(file, "utf8").catch(() => "")) };
       this.sessions.set(file, known);
-      if (!known.session) continue;
-      const { task, ...session } = known.session;
-      if (!runs.has(task)) runs.set(task, []);
-      runs.get(task).push(runOf(session, this.clock()));
     }
-    return runs;
+    return [...this.sessions.values()].map(({ session }) => session).filter(Boolean);
   }
 
   // Claude's cloud --------------------------------------------------------------
@@ -279,6 +299,36 @@ export class Schedules {
   }
 }
 
+/** Claude Code's own records of its sessions, one folder for each it worked in, named after it. */
+class Records {
+  constructor(dir) {
+    this.dir = dir;
+  }
+
+  /** The file of this session, "" where there is none. Looked for everywhere only when it is not where it belongs: a name too long is cut there. */
+  find({ session, cwd }) {
+    if (!session) return "";
+    const name = `${session}.jsonl`, there = path.join(this.dir, cwd.replace(/[^a-zA-Z0-9]/g, "-"), name);
+    if (fs.existsSync(there)) return there;
+    this.all ||= this.look();
+    return this.all.get(name) || "";
+  }
+
+  look() {
+    const found = new Map();
+    for (const dir of names(this.dir)) for (const name of dir.isDirectory() ? names(path.join(this.dir, dir.name)) : []) if (name.isFile()) found.set(name.name, path.join(this.dir, dir.name, name.name));
+    return found;
+  }
+}
+
+const names = (dir) => {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+};
+
 /** The prompt of a SKILL.md, without the lines about it. */
 const bodyOf = (told) => (told === null ? "" : told.replace(/^\ufeff?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, ""));
 
@@ -286,13 +336,14 @@ function sessionOf(told) {
   // The files are large, and most of them are ordinary sessions.
   if (!told.includes('"scheduledTaskId"')) return null;
   try {
-    const { scheduledTaskId: task, createdAt, lastActivityAt, completedTurns, isArchived, postTurnSummary, turnWrapUp } = JSON.parse(told);
+    const { scheduledTaskId: task, createdAt, lastActivityAt, completedTurns, isArchived, postTurnSummary, turnWrapUp, cliSessionId, cwd, model, effort } = JSON.parse(told);
     const at = moment(createdAt);
     if (typeof task !== "string" || !at) return null;
     return {
       task, at, touched: moment(lastActivityAt) || at, finished: completedTurns > 0, settled: isArchived === true, kind: String(postTurnSummary?.status_category || ""),
       // The first is written for the person, the second for a list of sessions.
       text: text(turnWrapUp?.description) || text(postTurnSummary?.status_detail), needs: text(postTurnSummary?.needs_action),
+      session: SESSION.test(cliSessionId) ? cliSessionId : "", cwd: typeof cwd === "string" ? cwd : "", model: text(model, 80), effort: EFFORT.test(effort) ? effort : "", turns: Number(completedTurns) || 0,
     };
   } catch {
     return null;

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { iso } from "../frames.mjs";
+import { iso, modelName } from "../frames.mjs";
 import { Guard, ownProxy } from "../guard.mjs";
 import { changeSettings, privateDir, readJson, writeJson, writePrivate } from "../paths.mjs";
 import { commandMode, validModel } from "../policy.mjs";
@@ -587,6 +587,16 @@ export class Providers {
   offers() {
     return PROVIDERS.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state))
       .flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.states[id].state === "limited" })));
+  }
+
+  /**
+   * The model of this plan that `name` is, "" where it has none. A provider's
+   * other apps name a version ("claude-opus-5-6"), which the plan can have as
+   * the newest of its kind ("opus"). Another version is another model.
+   */
+  entry(id, name) {
+    const { models } = this.states[id], label = name ? modelName(name) : "";
+    return (models.find((entry) => entry.id === name) || models.find((entry) => label && entry.label === label))?.id || "";
   }
 
   label(id, model) {

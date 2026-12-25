@@ -154,6 +154,7 @@
       account_changed: "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.", account_unsure: "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
       signed_out: "Your plan is signed out on {computer}. Sign in there first.", folder_changed: "Another folder is in its place now. Choose the folder again.",
       not_saved: "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.", task_changed: "The task was changed just now. Try again.",
+      run_unknown: "This run is no longer on {computer}.", run_unreadable: "consens can’t read this run on {computer}.",
     };
     return t(WHY[error?.code] || "{computer} didn’t answer. Try again.", where);
   }
@@ -200,6 +201,24 @@
       App.planSchedules.drop(item.device, item.id);
       return true;
     }));
+  }
+
+  // A run of the Claude app as a chat on its computer (connect/opened.mjs). Resolves to the chat's id here, or
+  // null. The same run is the same chat, however often it is opened.
+  async function openRun(item, run) {
+    try {
+      if (!(await App.connectAccess.ready(item.device))) return null;
+      const title = `${item.name.slice(0, 90)} · ${App.format.date(run.at)}`;
+      const { chat_id: id, bookmark_meta: meta } = await App.connect.ask(item.device, "POST", "/schedules/open", { task: item.id, run: run.id, title }, { sign: true });
+      const entry = App.connect.readEntry(meta, item.device);
+      // It stands where the run was, not on top.
+      if (entry) App.bookmarkUi?.addListRows?.([entry]);
+      return App.connect.chatId(item.device, id);
+    } catch (error) {
+      if (error?.name !== "AbortError") App.toast?.({ message: errorText(error, item.device) });
+      if (error?.code === "run_unknown") App.planSchedules.load({ force: true });
+      return null;
+    }
   }
 
   // --- In the dialog: who does it, and where -------------------------------------------
@@ -543,5 +562,5 @@
   }
   App.planSchedules.subscribe(() => shown.forEach(view => (view.card.isConnected ? syncCard(view) : shown.delete(view))));
 
-  App.planTasks = Object.freeze({ card, control, targets, offText, runText, scheduleOf, scheduleText, runNow, pause, resume, remove, set });
+  App.planTasks = Object.freeze({ card, control, targets, offText, runText, scheduleOf, scheduleText, runNow, pause, resume, remove, set, openRun });
 })();

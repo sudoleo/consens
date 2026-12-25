@@ -63,7 +63,9 @@
       enabled: raw.enabled === true, next: moment(raw.next), last: moment(raw.last), over: raw.over === true, folder: text(raw.folder, 120), model: text(raw.model, 80),
       url: link(raw.url), where: ["computer", "cloud", "elsewhere"].includes(raw.where) ? raw.where : "computer",
       runs: list(raw.runs).filter(run => moment(run.at)).slice(0, 10).map(run => ({ at: run.at, due: moment(run.due), state: STATES.has(run.state) ? run.state : "",
-        text: text(run.text), needs: text(run.needs), url: link(run.url) })),
+        text: text(run.text), needs: text(run.needs), url: link(run.url),
+        // Only a run whose conversation the computer still has can be opened as a chat (plan-tasks.js openRun).
+        ...(raw.source === "claude_app" && run.opens === true && /^[0-9a-f]{16}$/.test(run.id) ? { id: run.id } : {}) })),
     };
   }
 
@@ -122,7 +124,7 @@
 
   function changed() {
     const now = JSON.stringify([...lists].map(([id, own]) => [id, own.status, own.tasks, own.sources, own.own, own.zone, own.ownFailed, deviceOf(id)?.online])
-      .concat(devices().map(device => [device.id, device.plans])));
+      .concat(devices().map(device => [device.id, device.plans, device.takes])));
     if (now === known) return;
     known = now;
     listeners.forEach(listener => listener());
@@ -273,6 +275,8 @@
       ...task, key: `plan:${device}:${task.id}`, device, computer: deviceOf(device)?.name || own.name || t("Computer"), zone: own.zone,
       // Its computer is away: what stands here is from then.
       away: task.where !== "cloud" && App.connect?.status?.() === "ready" && !deviceOf(device)?.online,
+      // Its computer can do more with it than tell of it: open a run, hand the task over.
+      takes: Boolean(deviceOf(device)?.takes && deviceOf(device).online),
     })));
   }
 

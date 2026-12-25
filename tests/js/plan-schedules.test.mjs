@@ -68,6 +68,17 @@ describe("scheduled tasks of the plans", () => {
     expect([item.url, item.rhythm.every, item.rhythm.days, item.runs.length, item.runs[0].state, item.runs[0].url]).toEqual(["", "other", [], 1, "", ""]);
   });
 
+  it("opens only a run whose conversation the computer has, and only with a program that can", async () => {
+    const id = "0123456789abcdef";
+    const runs = [{ ...TASK.runs[0], id, opens: true }, { ...TASK.runs[0], id }, { ...TASK.runs[0], id: "../x", opens: true }];
+    const { schedules } = boot({ device: { takes: true }, tasks: [{ ...TASK, runs }, { ...TASK, id: "t2", source: "chatgpt_app", runs }] });
+    await schedules.load();
+    expect(schedules.items().map(item => [item.takes, item.runs.map(run => run.id)])).toEqual([[true, [id, undefined, undefined]], [true, [undefined, undefined, undefined]]]);
+    const before = boot({ tasks: [{ ...TASK, runs }] });
+    await before.schedules.load();
+    expect(before.schedules.items()[0].takes).toBe(false);
+  });
+
   it("shows the last list while the computer is away and none of another account", async () => {
     const stored = { uid: "u1", seen: {}, devices: { d1: { at: Date.now() - 3600_000, name: "Mac", sources: READY, tasks: [TASK] } } };
     const away = boot({ device: { online: false }, stored });

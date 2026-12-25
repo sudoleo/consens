@@ -15,6 +15,7 @@ import { said } from "./guide.mjs";
 import { isKept } from "./kept.mjs";
 import { noSpace } from "./paths.mjs";
 import { namedFile } from "./named.mjs";
+import { Opened } from "./opened.mjs";
 import { Objections } from "./objections.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { plainText, sumOf } from "./proof.mjs";
@@ -33,6 +34,8 @@ import { MAX_FILE, fileName, removeEmptyWorkspace, typeOf } from "./workspace.mj
 export const JSON_LIMIT = 1024 * 1024;
 const KEY = /^[0-9a-f]{32}$/;
 const TOOL = /^[0-9a-f]{12}$/;
+/** A task or a run of another app, as schedules.mjs names them. */
+const RUN = /^[0-9a-f]{16}$/;
 const ACTIONS = ["continue", "always", "deny", "choose", "steer"];
 const REQUEST = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const NOTE = /^[0-9a-f]{12,32}$/;
@@ -68,6 +71,7 @@ export class Api {
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
     this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });
     this.carried = new Carried(runs);
+    this.opened = new Opened({ carried: this.carried, schedules, access, providers, log });
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
     this.takenBack = new Map();
@@ -95,6 +99,7 @@ export class Api {
       ["POST", "/later", this.alwaysLater],
       ["POST", "/usage", this.usage],
       ["POST", "/schedules", this.scheduled],
+      ["POST", "/schedules/open", this.openRun],
       ["GET", "/planned", this.listPlanned],
       ["POST", "/planned", this.plan],
       ["PATCH", "/planned/(?<task>[0-9a-f]{32})", this.replan],
@@ -1051,6 +1056,15 @@ export class Api {
   async scheduled(asked) {
     this.access.admit(asked, { always: true });
     return json(200, await this.schedules.read());
+  }
+
+  /** A run Claude's app did, as a chat (opened.mjs). It holds what an approved browser alone may read, so one has to ask for it. */
+  async openRun(asked) {
+    const { json: { task, run, title = "" } } = asked;
+    if (!RUN.test(task || "") || !RUN.test(run || "") || typeof title !== "string") return refuse(422, "invalid_request");
+    this.access.admit(asked, { always: true });
+    const chat = await this.opened.open({ task, run, title: deriveTitle(title) });
+    return json(201, { status: "success", chat_id: chat.id, bookmark_meta: bookmarkMeta(chat) });
   }
 
   /** What the person had this computer do at set times (planned.mjs): as much theirs to read, on any page, as the chats its runs stand in. */

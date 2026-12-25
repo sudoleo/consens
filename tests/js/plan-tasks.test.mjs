@@ -20,14 +20,15 @@ const task = (extra = {}) => ({
 });
 const done = { at: ago(2), due: ago(2), state: "done", text: "Three issues are open." };
 
-function boot({ tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "" } = {}) {
-  const device = { id: "d1", name: "MacBook", online, schedules: false, plans, access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] } } };
+function boot({ tasks = [], plans = true, online = true, most = "folder", watches = [], ready = true, answer = null, consent = true, stored = null, telegram = { configured: false }, reviewer = "", theirs = null } = {}) {
+  const device = { id: "d1", name: "MacBook", online, schedules: Boolean(theirs), plans, takes: Boolean(theirs), access: 1, providers: { claude: { state: "ready", models: [{ id: "sonnet" }, { id: "opus", first: true }] } } };
   const state = { tasks: structuredClone(tasks), calls: [], tell: () => {} };
   const lane = { status: "ready", most, asking: "", key: { state: "allowed" }, folders: [{ id: "f1", name: "site", place: "~/site", gone: false }, { id: "f2", name: "old", place: "~/old", gone: true }] };
   const ask = vi.fn(async (id, method, path, body, options = {}) => {
     state.calls.push([method, path, body, options.sign === true]);
     const other = await answer?.(method, path, body);
     if (other) return other;
+    if (path === "/schedules") return { tasks: structuredClone(theirs), sources: [] };
     if (method === "GET") return { now: ago(0), zone: ZONE, most: 40, tasks: structuredClone(state.tasks) };
     const known = state.tasks.find(item => path.includes(item.id));
     if (method === "DELETE") { state.tasks = state.tasks.filter(item => item !== known); return {}; }
@@ -63,7 +64,7 @@ function boot({ tasks = [], plans = true, online = true, most = "folder", watche
         },
         connect: {
           PROVIDERS: { claude: { name: "Claude", family: "anthropic" }, chatgpt: { name: "ChatGPT", family: "openai" } }, status: () => "ready", devices: () => [device], allowed: () => ["claude"], user: () => "u1", load: async () => {}, ask,
-          subscribe: listener => { const before = state.tell; state.tell = () => { before(); listener(); }; return () => {}; }, deviceName: () => "MacBook", chatId: (id, chat) => `${id}.${chat}`, handheld: () => false,
+          subscribe: listener => { const before = state.tell; state.tell = () => { before(); listener(); }; return () => {}; }, deviceName: () => "MacBook", chatId: (id, chat) => `${id}.${chat}`, readEntry: (raw, id) => ({ id: `${id}.${raw.id}` }), handheld: () => false,
           chat: id => (id ? { device: "d1", chat: CHAT } : null), project: () => ({ id: "f1", access: "folder" }),
           groups: () => [{ key: "plan:claude#d1", plan: "claude", family: "anthropic", label: "Claude", kind: "", reason: "", models: [model("sonnet", "Sonnet"), model("opus", "Opus")] }],
         },
@@ -405,6 +406,46 @@ describe("tasks of the user's own plan", () => {
     expect([card.querySelector(".agent-watch-start").hidden, text(card.querySelector(".agent-watch-title"))]).toEqual([true, "Planned"]);
     it.App.agentWatch.render(body, { key: "k", proposal: null, chatId: "d1.x", turnId: "b".repeat(32) });
     expect(it.$(".agent-watch-card")).toBeNull();
+  });
+
+  const RUN = "0123456789abcdef";
+  const theirs = (extra = {}) => ({ id: "f".repeat(16), source: "claude_app", name: "Morning news", about: "", prompt: "Read the news.", rhythm: { every: "day", n: 1, times: ["07:15"] }, enabled: true, next: soon, last: ago(2), over: false,
+    folder: "site", model: "claude-opus-5-6", url: "", where: "computer", runs: [{ at: ago(2), due: null, state: "done", text: "Two articles.", needs: "", url: "", id: RUN, opens: true }, { at: ago(26), due: null, state: "done", text: "One.", needs: "", url: "" }], ...extra });
+
+  it("opens a run of the Claude app as a chat, once however often it is pressed", async () => {
+    let done_;
+    const answered = new Promise(resolve => { done_ = resolve; });
+    const it = boot({ theirs: [theirs()], answer: (_method, path) => (path === "/schedules/open" ? answered : null) });
+    it.App.bookmarkUi = { addListRows: vi.fn() };
+    await it.page();
+    await it.opened("f".repeat(16));
+    const panel = it.$("dialog.wd-detail");
+    const rows = () => [...panel.querySelectorAll(".wd-find-open")];
+    expect(rows()).toHaveLength(1);
+    rows()[0].click();
+    expect([rows()[0].getAttribute("aria-busy"), text(rows()[0].querySelector(".wd-find-sign"))]).toEqual(["true", "Opening…"]);
+    rows()[0].click();
+    done_({ chat_id: CHAT, bookmark_meta: { id: CHAT } });
+    await vi.waitFor(() => expect(it.window.openBookmark).toHaveBeenCalledWith(`d1.${CHAT}`));
+    const sent = it.state.calls.filter(([, path]) => path === "/schedules/open");
+    expect(sent).toHaveLength(1);
+    expect(sent[0][3]).toBe(true);
+    expect(sent[0][2]).toMatchObject({ task: "f".repeat(16), run: RUN });
+    expect(sent[0][2].title).toMatch(/^Morning news · /);
+    expect(it.App.bookmarkUi.addListRows).toHaveBeenCalledWith([{ id: `d1.${CHAT}` }]);
+    expect(panel.open).toBe(false);
+  });
+
+  it("says why a run does not open and stays where it was", async () => {
+    const it = boot({ theirs: [theirs()], answer: (_method, path) => { if (path === "/schedules/open") throw Object.assign(new Error("x"), { code: "run_unreadable" }); } });
+    it.App.toast = vi.fn();
+    await it.page();
+    await it.opened("f".repeat(16));
+    const panel = it.$("dialog.wd-detail");
+    panel.querySelector(".wd-find-open").click();
+    await vi.waitFor(() => expect(it.App.toast).toHaveBeenCalledWith({ message: "consens can’t read this run on MacBook." }));
+    await vi.waitFor(() => expect(panel.querySelector(".wd-find-open").getAttribute("aria-busy")).toBe("false"));
+    expect([panel.open, it.window.openBookmark.mock.calls.length]).toEqual([true, 0]);
   });
 
   it("lets the words and times of a card be changed before it begins", async () => {
