@@ -5026,6 +5026,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   aber der Punkt, an dem die Frage oben unter dem Kopf steht (Spalten-Padding
   und Frage-Margin). Kurze Folgefragen lassen den bisherigen Verlauf darüber
   sichtbar. Für sie wird kein zusätzlicher Scrollweg angelegt.
+  Eine Nachricht in den laufenden Lauf (`agent-chat.js steer`) geht über
+  `reach(node)` genauso zum Seitenende, höchstens so weit, dass sie selbst im
+  Bild bleibt; danach läuft nichts mit. `decideRow` ruft es beim ersten Zeichnen
+  einer eben gesendeten Nachricht (`item.goes`). Antwortet `reach` mit `false`
+  (Markierung, Dialog, kein Element im Verlauf, etwa weil die Antwort schon
+  geschrieben wird), bleibt der Chat stehen und die Nachricht wartet als Zeile
+  über dem Eingabefeld.
   Solange die Frage unterhalb ihrer oberen Position steht, folgt `attach("head")`
   dem wachsenden Inhalt bis dorthin. Danach bleibt die Leseposition stehen.
   Die erste Frage steht schon oben. Tippen, Markieren und Scrollen nach oben
@@ -5055,9 +5062,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Öffnen der nativen Eingabe meldet `composer-keyboard.js` über
   `App.chatScroll.writing()` den Tipp, der die Seite nicht erreicht.
   Beim Senden und bei „Latest message“ beginnt die Fahrt mit nativem Editor
-  oder Desktop-Zeiger im ersten Frame und dauert `--dur-layer` (240 bzw.
-  320 ms). Die mobile Web-Eingabe bekommt vor ihrer 420-ms-Fahrt einen Frame
-  für den Umbruch. `closeMenu()` schließt das Handy-Menü schon beim Antippen.
+  oder Desktop-Zeiger im ersten Frame; die mobile Web-Eingabe bekommt vorher
+  einen Frame für den Umbruch. Nach dem Senden dauert sie überall höchstens
+  240 ms (`SEND_MS`), und von weiter oben als einem Bildschirm setzt sie erst
+  120 px vor dem Ziel an (`RUN_UP`), statt am Gelesenen vorbeizurasen. „Latest
+  message“ dauert `--dur-layer` (240 bzw. 320 ms), im mobilen Web 420 ms. `closeMenu()` schließt das Handy-Menü schon beim Antippen.
   Der Knopf erscheint erst, wenn das Ende 500 ms lang mehr als 160 px
   außer Reichweite bleibt (`SHOW_AFTER_MS`, `SHOW_FAR`, `showWhenFar`, seit
   2026-10-28), und geht sofort; so blinkt er nicht, wenn Reasoning-Zeilen die

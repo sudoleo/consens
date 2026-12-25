@@ -176,3 +176,49 @@ def test_a_long_question_of_the_agent_ends_under_the_header_with_the_keyboard_up
         for top, bottom, height in (resting, lifted, down):
             assert header <= top <= header + 60 and height > 160, (resting, lifted, down, header)
         assert down == resting
+
+
+def test_a_message_sent_into_the_run_from_far_up_arrives_above_the_keyboard(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        page.add_style_tag(content=".input-section { --dock-safe: 34px !important; }")
+        page.evaluate("""() => {
+            const run = App.runRegistry.create({question: 'Which route?', config: {executionMode: 'agent'}});
+            App.runRegistry.update(run.runId, r => {
+                r.status = 'running';
+                r.phase = 'answers';
+                r.metadata.activity = [{version: 1, step_id: 'completion:0', id: 'completion:0:call/tool', kind: 'tool', name: 'web_search', status: 'running'}];
+            });
+            App.composer.collapse({force: true});
+        }""")
+        surface(page, "thread")
+        expect(page.locator("#agentAnswerActivity .agent-progress")).to_be_visible()
+        page.evaluate("""async () => {
+            const history = document.querySelector('.thread-history');
+            history.hidden = false;
+            history.innerHTML = '<div class="turn">' + '<p>An earlier answer.</p>'.repeat(90) + '</div>';
+            await new Promise(requestAnimationFrame);
+            dispatchEvent(new CustomEvent('consens-native:keyboard', {detail: {height: 328, duration: 0}}));
+            dispatchEvent(new WheelEvent('wheel', {deltaY: -100}));
+            scrollTo({top: 0, behavior: 'instant'});
+            await new Promise(resolve => setTimeout(resolve, 400));
+        }""")
+        frames = page.evaluate("""async () => {
+            const input = document.getElementById('questionInput'), frames = [];
+            input.value = 'By train only';
+            input.dispatchEvent(new Event('input', {bubbles: true}));
+            const began = performance.now(), from = scrollY;
+            App.agentChat.steer();
+            while (performance.now() - began < 1200) {
+                await new Promise(requestAnimationFrame);
+                const box = document.querySelector('.agent-user-message')?.getBoundingClientRect();
+                frames.push([Math.round(performance.now() - began), scrollY - from, box?.top, box?.bottom,
+                    document.querySelector('.chat-input-container').getBoundingClientRect().top]);
+            }
+            return frames;
+        }""")
+        ways = [(a, b) for a, b in zip(frames, frames[1:]) if abs(b[1] - a[1]) >= .5]
+        assert frames[-1][1] > 1200 and all(b[1] > a[1] for a, b in ways), frames
+        assert ways[-1][1][0] <= 400, "there at once, and still from then on"
+        _, _, top, bottom, field = frames[-1]
+        assert 0 < top and bottom <= field < page.viewport_size["height"] - 328, frames[-1]
+        expect(page.locator("#agentQueue")).to_be_hidden()

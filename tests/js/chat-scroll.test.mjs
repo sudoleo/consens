@@ -102,7 +102,7 @@ describe("conversation scroll", () => {
   // The tap also renders the new run: its first frame comes late. Counted
   // from the tap, 60ms of the 240 were 58% of the way in that one frame.
   it("starts the ride at its beginning however late the first frame comes", () => {
-    const app = boot();
+    const app = boot({ askAt: 700 });
     app.document.documentElement.classList.add("native-chat");
     app.window.App.motion = { ms: () => 240 };
     app.window.App.chatScroll.sent();
@@ -110,12 +110,61 @@ describe("conversation scroll", () => {
     app.tick(1);
     const first = app.window.scrollY;
     expect(first).toBeGreaterThan(0);
-    expect(first).toBeLessThan(2000 * .2);
+    expect(first).toBeLessThan(700 * .2);
     // Later frames keep the clock: the ride takes its time once, no longer.
     app.tick(1);
     expect(app.window.scrollY).toBeGreaterThan(first);
     app.tick(13);
-    expect(app.window.scrollY).toBe(2000);
+    expect(app.window.scrollY).toBe(700);
+    app.dom.window.close();
+  });
+
+  it("sets off just short of the question from further up than one screen, and rides within one", () => {
+    const path = (askAt, desktop) => {
+      const app = boot({ desktop, askAt }), seen = [];
+      app.window.App.chatScroll.sent();
+      for (let i = 0; i < 20; i++) { app.tick(1); seen.push(app.window.scrollY); }
+      app.dom.window.close();
+      return seen;
+    };
+    for (const desktop of [true, false]) {
+      const far = path(2000, desktop), near = path(700, desktop);
+      expect(far.find(Boolean)).toBeGreaterThanOrEqual(1880);
+      expect(near.find(Boolean)).toBeLessThan(200);
+      for (const seen of [far, near]) {
+        expect(seen).toEqual([...seen].sort((a, b) => a - b));
+        expect(seen[17]).toBe(seen.at(-1));
+      }
+      expect([far.at(-1), near.at(-1)]).toEqual([2000, 700]);
+    }
+  });
+
+  it("goes to a message sent into the running answer once, and follows nothing after it", () => {
+    const app = boot({ executing: true, desktop: true });
+    const message = app.document.createElement("p");
+    app.document.querySelector(".container").append(message);
+    let at = 3000;
+    message.getClientRects = () => (at === null ? [] : [{}]);
+    message.getBoundingClientRect = () => ({ top: at - app.window.scrollY });
+    const { reach } = app.window.App.chatScroll;
+    expect(reach(message)).toBe(true);
+    app.tick(16);
+    // The end of the page: the lines under the message stay in view with it.
+    expect(app.window.scrollY).toBe(2400);
+    app.grow(300);
+    app.tick(120);
+    expect([app.window.scrollY, app.document.body.className]).toEqual([2400, ""]);
+    // More under it than a screen holds: the message stays in view.
+    app.scroll(100);
+    at = 2500;
+    reach(message);
+    app.tick(16);
+    expect(app.window.scrollY).toBe(2500);
+    app.scroll(100);
+    at = null;
+    expect([reach(message), reach(null)]).toEqual([false, false]);
+    app.tick(20);
+    expect(app.window.scrollY).toBe(100);
     app.dom.window.close();
   });
 

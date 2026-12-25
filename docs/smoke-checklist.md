@@ -117,6 +117,10 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Namen, ein Klick öffnet ihn dort, das Wort ist getönt. Ein Chat von vor
       der Textsuche wird erst gefunden, nachdem er einmal geöffnet war. Ein
       gelöschter Chat ist auch über seinen Text nicht mehr zu finden.
+- [ ] Beim Lesen weiter oben nachsteuern (iPhone-App und Handy-Web, Tastatur
+      offen): während der Agent arbeitet hochscrollen und eine Nachricht senden →
+      der Chat steht sofort am Ende, die Nachricht über dem Eingabefeld, und
+      danach bewegt sich nichts mehr von selbst.
 - [ ] Mehrere Chats nacheinander am Rechner erledigen (echtes Firestore): auf
       einen Chat zeigen, den Haken links neben „…“ klicken, die Maus liegen
       lassen und weiterklicken → jeder Klick nach dem Zufahren erledigt den
