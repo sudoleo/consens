@@ -400,11 +400,6 @@ import WebKit
         return shell
     }
 
-    private func until(_ condition: () -> Bool) async throws {
-        for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
-        try #require(condition())
-    }
-
     /// A ready page on its chat tab, that takes every tap or none.
     private func tabs(taking: Bool) async throws -> Shell {
         let shell = try await page()

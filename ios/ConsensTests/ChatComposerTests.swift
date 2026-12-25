@@ -129,10 +129,8 @@ import UIKit
         #expect(field.layer.mask == nil)
         try await Task.sleep(for: .milliseconds(120))
         handle.sendActions(for: .touchUpInside)
-        let deadline = ContinuousClock.now + .seconds(10)
-        while field.layer.mask == nil, .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        try await until { field.layer.mask != nil }
         // The fade has the final height. Over a moving field it cuts lines off.
-        #expect(field.layer.mask != nil)
         #expect(field.layer.animationKeys() ?? [] == [])
     }
 

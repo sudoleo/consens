@@ -139,10 +139,4 @@ import WebKit
         }
         Issue.record("no web view")
     }
-
-    private func until(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(20)
-        while !condition(), .now < deadline { try await Task.sleep(for: .milliseconds(20)) }
-        try #require(condition())
-    }
 }

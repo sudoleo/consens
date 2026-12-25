@@ -94,11 +94,7 @@ import Testing
         failing.start()
         #expect(failing.start != nil)
         await failing.select(.history)
-        let deadline = ContinuousClock.now + .seconds(20)
-        while !failing.phase.failed, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        #expect(failing.phase.failed)
+        try await until { failing.phase.failed }
         #expect(failing.start == nil)
         #expect(failing.landing == nil)
     }

@@ -1111,6 +1111,9 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   Tests nutzen den regulären App-Start
   mit `CONSENS_BASE_URL` und brauchen weder einen laufenden Dev-Server noch
   eine Anmeldung.
+- Worauf ein Test in der App wartet, wartet er mit `until`
+  (`ios/ConsensTests/Waiting.swift`), nie mit einer Frist nach der Uhr: Der
+  Simulator der CI hält die App manchmal minutenlang an.
 - `pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_ios_navigation.py,tests/e2e/test_ios_keyboard.py`
   prüft die Gegenrichtung mit der echten Seite und dem Manifest aus
   ConsensKit. Dazu gehören die erste Eingabe, der Wechsel während der

@@ -34,11 +34,10 @@ import UniformTypeIdentifiers
 
         try put("https://example.org/", in: inbox)
         shell.lookForShared()
-        let deadline = ContinuousClock.now + .seconds(5)
         var views: [String] = []
-        while views.isEmpty, .now < deadline {
+        try await until {
             views = try await shell.page.callJavaScript("return views") as? [String] ?? []
-            try await Task.sleep(for: .milliseconds(10))
+            return !views.isEmpty
         }
         #expect(views == ["shared"])
 
