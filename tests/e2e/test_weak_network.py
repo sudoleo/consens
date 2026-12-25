@@ -25,6 +25,7 @@ STATES = ["gone", "restart"]
 READY = "() => window.__consensioAuthState?.known === true && document.querySelector('#agentModelDropdown')?.options.length > 1"
 SETTLED = "() => App.runRegistry.visible() && !App.runRegistry.isExecuting(App.runRegistry.visible().runId)"
 QUESTIONS = "() => [...document.querySelectorAll('.thread-history-question-text, #threadAsk .thread-ask-text')].map(node => node.textContent.trim())"
+ROW, WAITS = "#agentQueue .is-outbox", "Wartet auf die Verbindung"
 ROWS = "words => [...document.querySelectorAll('#bookmarksContainer .bookmark[data-id]')].filter(row => row.innerText.includes(words)).length"
 
 
@@ -183,17 +184,25 @@ def test_a_message_sent_without_a_connection_goes_out_once(page, line, state):
     settled(page)
     line.turn(state)
     send(page, "Second from me")
-    expect(page.locator("#agentAnswerActivity")).to_contain_text("Verbindet neu")
+    if state == "gone":
+        # Nobody there to answer: it waits over the field, and only there.
+        expect(page.locator(ROW)).to_contain_text(WAITS)
+        assert page.evaluate(QUESTIONS) == ["First one"]
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Hello from consens.")
+    else:
+        expect(page.locator("#agentAnswerActivity")).to_contain_text("Verbindet neu")
     page.wait_for_timeout(4000)
     line.turn("open")
+    page.wait_for_function(f"() => JSON.stringify(({QUESTIONS})()) === '[\"First one\",\"Second from me\"]'")
     expect(page.locator("#agentAnswerBody")).to_contain_text("Hello from consens.", timeout=30000)
     settled(page)
+    expect(page.locator(ROW)).to_have_count(0)
     assert page.locator("#questionInput").input_value() == ""
     assert reopened(page) == ["First one", "Second from me"]
 
 
 @pytest.mark.parametrize("state", STATES)
-def test_a_first_message_returns_with_its_file_and_makes_one_chat(page, line, state):
+def test_a_first_message_waits_with_its_file_and_makes_one_chat(page, line, state):
     words = f"Read {uuid.uuid4().hex[:8]}"
     page.locator("#attachFileInput").set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"One line of notes\n" * 2000})
     page.wait_for_function("() => window.pendingAttachments.length === 1 && !App.attachments.isImporting()")
@@ -201,15 +210,13 @@ def test_a_first_message_returns_with_its_file_and_makes_one_chat(page, line, st
     page.on("request", lambda request: line.turn(state) if request.method == "POST" and request.url.endswith("/files") and line.state == "open" and not page.cut else None)
     page.cut = False
     send(page, words)
-    expect(page.locator("#questionInput")).to_have_value(words)
+    expect(page.locator(ROW)).to_contain_text(f"{WAITS}, mit 1 Datei", timeout=15000)
     page.cut = True
-    assert page.evaluate("() => window.pendingAttachments.map(file => file.name)") == ["notes.txt"]
-    expect(page.get_by_text("Deine Nachricht steht wieder im Eingabefeld.").first).to_be_visible()
+    assert page.locator("#questionInput").input_value() == ""
     line.turn("open")
-    page.wait_for_timeout(600)
-    page.locator("#sendButton").click()
     expect(page.locator("#agentAnswerBody")).to_contain_text("Hello from consens.", timeout=30000)
     settled(page)
+    expect(page.locator("#threadAskAttachments")).to_contain_text("notes.txt")
     assert reopened(page) == [words]
     page.wait_for_function(f"words => ({ROWS})(words) > 0", arg=words)
     assert page.evaluate(ROWS, words) == 1

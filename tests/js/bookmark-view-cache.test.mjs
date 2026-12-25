@@ -426,3 +426,28 @@ describe("the detail of a chat asked for twice", () => {
     expect(cache.get("a")).toEqual({ title: "new" });
   });
 });
+
+describe("the chat drawn again from the turns this page has", () => {
+  function restore({ details = new Map(), plan = null, load = async () => { throw new TypeError("Failed to fetch"); } } = {}) {
+    const drawn = vi.fn(), asked = vi.fn(load);
+    const win = { App: { runRegistry: registryDouble(), connect: { chat: () => plan } }, bookmarksData: [{ id: "b1", title: "Its title" }] };
+    const method = slice("async restore(basis) {", "\n  },");
+    const run = Function("window", "bookmarkDetailCache", "loadBookmarkDetail", "loadSingleBookmarkUI", "sessionUid", `return ({ ${method}\n  } }).restore;`)(
+      win, details, asked, drawn, () => "owner");
+    return { run, drawn, asked };
+  }
+  const basis = { bookmarkId: "b1", chatId: "c1", historyTurns: [{ id: "t1" }], currentTurn: { id: "t2" } };
+
+  it("asks nobody for a chat of consens: a message waits because nobody answers", async () => {
+    const { run, drawn, asked } = restore();
+    await run(basis);
+    expect(asked).not.toHaveBeenCalled();
+    expect(drawn).toHaveBeenCalledWith({ id: "b1", title: "Its title", chat_id: "c1", mode: "Agent" }, [{ id: "t1" }, { id: "t2" }], { unasked: true });
+  });
+
+  it("draws a chat of the computer too when that cannot say anything", async () => {
+    const { run, drawn } = restore({ plan: { id: "c1" } });
+    await run(basis);
+    expect(drawn.mock.calls[0][0]).toMatchObject({ id: "b1", chat_id: "c1" });
+  });
+});

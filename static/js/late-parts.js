@@ -7,10 +7,12 @@
   "use strict";
   const App = window.App = window.App || {};
   // Only the newest request of a place is still wanted once the files are in.
-  const newest = new WeakMap();
+  // Per part: the check and the pull request card stand at the same answer.
+  const wanted = {};
   function draw(group, name, place, run) {
     const here = App[name];
     const asked = {};
+    const newest = wanted[name] ||= new WeakMap();
     newest.set(place, asked);
     if (run) App.later?.load(group, { quiet: true }).then(() => { if (App[name] !== here && newest.get(place) === asked) run(); });
   }

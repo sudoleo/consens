@@ -43,6 +43,18 @@ describe("the check of a pasted text and the work log, before their files", () =
     expect(drawn.mock.calls).toEqual([[one, newer], [two, review]]);
   });
 
+  it("keep the check of an answer that has no pull request to show", async () => {
+    const { App, document, arrive } = boot("late-parts.js", '<div id="answer"></div>');
+    const answer = document.getElementById("answer"), review = { passage_check: {} };
+    App.passageCheck.apply(answer, review);
+    App.agentGithub.render(answer, { proposal: null });
+    const drawn = vi.fn();
+    App.passageCheck = { apply: drawn };
+    arrive["passage-check"](true);
+    await settled();
+    expect(drawn.mock.calls).toEqual([[answer, review]]);
+  });
+
   it("do not turn in circles when the files could not come", async () => {
     const { App, document, load, arrive } = boot("late-parts.js", '<div id="log"></div>');
     App.agentWorkLog.render(document.getElementById("log"), { workLog: { on: true } });

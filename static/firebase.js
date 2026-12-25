@@ -5292,8 +5292,13 @@ window.App.bookmarkUi = Object.freeze({
   async restore(basis) {
     const registry = window.App.runRegistry;
     const shownAt = registry.intent();
-    const bookmark = await loadBookmarkDetail(basis.bookmarkId);
-    if (shownAt === registry.intent() && !registry.awaited()) loadSingleBookmarkUI(bookmark, [...(basis.historyTurns || []), basis.currentTurn].filter(Boolean), { unasked: true });
+    const id = basis.bookmarkId, uid = sessionUid();
+    // The turns are the page's own, so nobody is asked: what keeps a message
+    // waiting is often that there is no way to the server.
+    const bookmark = bookmarkDetailCache.get(id)
+      || (window.App.connect?.chat?.(id) && await loadBookmarkDetail(id).catch(() => null))
+      || { ...(window.bookmarksData || []).find(item => item.id === id), id, chat_id: basis.chatId, mode: "Agent" };
+    if (uid === sessionUid() && shownAt === registry.intent() && !registry.awaited()) loadSingleBookmarkUI(bookmark, [...(basis.historyTurns || []), basis.currentTurn].filter(Boolean), { unasked: true });
   },
   gone: bookmarkId => dropGoneBookmark(bookmarkId, { quiet: true }),
   // Another tab or device did it (account-line.js).

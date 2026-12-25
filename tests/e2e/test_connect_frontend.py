@@ -983,7 +983,7 @@ def test_a_provider_that_did_not_answer_has_the_same_card(browser, phase4_server
         page.locator("#questionInput").fill("Welche Wärmepumpe passt zu einem Altbau?")
         page.locator("#sendButton").click()
         expect(card).to_be_visible()
-        expect(card.locator(".plan-card-title")).to_have_text("Dieses Modell ist bei seinem Anbieter gerade nicht verfügbar")
+        expect(card.locator(".plan-card-title")).to_have_text(re.compile("^.+ konnte nicht antworten, weil der Anbieter nicht erreichbar war$"))
         expect(card.get_by_role("button").first).to_have_text(re.compile("^(Mit .* senden|Noch einmal versuchen)$"))
         expect(page.locator("#agentAnswerError")).to_be_hidden()
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
