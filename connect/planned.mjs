@@ -330,6 +330,7 @@ export class Planned {
       if (["installing", "signing_in"].includes(this.providers.states[provider].state)) refuse("signing_in");
     }
     for (const plan of plansOf(order)) await this.providers.fresh(plan);
+    if (task.chat) await this.runs.several.settled(task.chat);
     // Nothing waits from here to the start, so what is checked is what begins.
     const overtaken = this.overtaken({ task: task.id, order, due });
     if (overtaken) refuse(overtaken);

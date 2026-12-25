@@ -41,6 +41,11 @@ export class Several {
     const from = store.get(run.chat);
     const project = runs.projects.where(from);
     const source = !project && runs.made(from.folder) ? from.folder : "";
+    // Until everything is copied nobody may put the folder back to how it was: whether a copy has that is told by the question it came after (`Undo.moved`).
+    run.folder = project || source;
+    run.lies = run.folder && identityOf(run.folder);
+    if (run.folder) await runs.undo.quiet(run.folder);
+    if (run.stopping || run.over) return runs.end(run, { k: "failed", code: run.stopping || "interrupted" });
     // In a project it has no folder at all until it has a copy. `made` is the one that is its alone, and nobody else's may ever be emptied.
     const ours = run.several.map((one) => {
       const made = project ? "" : createWorkspace(files, `${from.title} ${one.label}`);
@@ -51,8 +56,6 @@ export class Several {
     // On the disk before anything is copied: a folder nobody knows of could never go again.
     let kept = runs.saveNow(run);
     const waiting = helpers.until(run, ours);
-    // Until everything is copied nobody may put the project back to how it was.
-    run.folder = project;
     const over = () => Boolean(run.stopping || run.over);
     const copying = Promise.all(ours.map((one) => {
       const { id, request } = one.helper;
@@ -204,6 +207,11 @@ export class Several {
     return (entryOf(turn)?.helpers || []).find(({ id }) => this.answerOf(id)?.agent_settings.model_id === modelId)?.id || "";
   }
 
+  /** Before one of the answers can be taken, by its name or with the next question: the chat then leaves its folder, so nothing may still be written there for it. */
+  async settled(chatId) {
+    if (this.runs.store.get(chatId) && undecided(this.lastOf(chatId))) await this.runs.undo.settled(chatId);
+  }
+
   /** Whether the chat can go on with this answer: only from its last turn, and only with one that is there. */
   offers(chatId, turn, id) {
     return turn.position === this.runs.store.get(chatId).turn_count && [undefined, id].includes(turn.agent_settings.picked)
@@ -259,9 +267,11 @@ export class Several {
     const child = store.get(id);
     if (child) store.keep({ ...child, ...left, sessions: {}, past: sessionsOf(child), ...(child.copy ? { chosen: true } : {}) });
     this.clear(chatId, turn.id, id);
+    const open = folder && chat.folder && folder !== chat.folder ? runs.undo.moved(chatId, chat.folder, folder, position) : [];
     store.keep({
       ...chat, folder, folder_at, proves, sessions, past: sessionsOf(chat), answered: true, provider: turn.provider, model_label: turn.agent_settings.label, gist: gistOf(turn.assistant_response), unseen: null,
     });
+    void runs.undo.again(chatId, open);
     runs.tasks.changed(chatId);
     return turn;
   }

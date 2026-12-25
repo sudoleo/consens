@@ -332,6 +332,8 @@ export class Api {
       const meanwhile = this.store.findTurn(id, turnId(id, request));
       if (meanwhile) return this.repeat(this.store.get(id), meanwhile, question, false);
     }
+    await this.runs.several.settled(id);
+    if (!this.store.get(id)) return missing();
     // The same question may have come a second time and begun while this one asked.
     const meanwhile = this.store.findTurn(id, turnId(id, request));
     if (meanwhile) return this.repeat(chat, meanwhile, question, false);
@@ -444,6 +446,7 @@ export class Api {
       this.runs.stop(id, run.request);
       await run.finished;
     }
+    await this.runs.several.settled(id);
     const turn = this.store.get(id) && !this.runs.running.has(id) && this.store.findTurn(id, turnId);
     if (!turn || !several.offers(id, turn, body.answer)) return gone();
     several.pick(id, turn, body.answer);
