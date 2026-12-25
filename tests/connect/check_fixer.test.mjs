@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 
 import { fixingNote } from "../../connect/check_fixer.mjs";
 import { Pulls } from "../../connect/pulls.mjs";
-import { computer, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+import { computer, granted, held, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: "a@example.invalid", GIT_COMMITTER_NAME: "A", GIT_COMMITTER_EMAIL: "a@example.invalid" };
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: ENV, encoding: "utf8" }).trim();
@@ -141,6 +141,18 @@ test("a planned task in the same chat is no word of the person", { skip }, async
   assert.equal((await one.browser.send(one.server, `POST /planned/${id}/run`, { request: "click" })).status, 202);
   await until(async () => (await one.turns()).find(({ agent_settings: { planned }, status: state }) => planned && state === "completed"));
   assert.equal((await one.shown()).on, true);
+});
+
+test("switched off while a file still goes back in its chat, a try does not begin", { skip }, async (t) => {
+  const one = await setup(t);
+  assert.equal((await one.turn()).status, 200);
+  const waits = held(one.app);
+  one.says({ test: "red" });
+  await waits.reached;
+  assert.equal((await one.turn(false)).status, 200);
+  waits.go();
+  await sleep(200);
+  assert.equal((await one.turns()).length, 1);
 });
 
 test("an answer that goes on once the plan is free again comes first and is no word of the person", { skip }, async (t) => {

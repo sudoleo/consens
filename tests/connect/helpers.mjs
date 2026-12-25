@@ -426,3 +426,13 @@ export const question = (chat, text, more = {}) => {
   requests += 1;
   return { chat_id: chat, bookmark_id: chat, client_request_id: `req-${requests}`, question: text, stream: true, model_id: "plan:claude:opus", reasoning_effort: "default", file_ids: [], ...more };
 };
+
+/** Holds every question where it waits for a file that still goes back in its chat (`several.settled`): `reached`, then `go()`. */
+export function held({ runs: { several } }) {
+  const { settled } = several;
+  let go, reach;
+  const free = new Promise((resolve) => { go = resolve; });
+  const reached = new Promise((resolve) => { reach = resolve; });
+  several.settled = async (chat) => { reach(); await free; return settled.call(several, chat); };
+  return { reached, go };
+}

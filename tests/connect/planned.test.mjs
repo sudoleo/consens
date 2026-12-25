@@ -9,7 +9,7 @@ import { markOf } from "../../connect/guide.mjs";
 import { nextTime, readWhen } from "../../connect/planned.mjs";
 import { Browser } from "./browser.mjs";
 import { callTool } from "./fake_driver.mjs";
-import { FakeServer, computer, granted, newChat, question, sleep, until } from "./helpers.mjs";
+import { FakeServer, computer, granted, held, newChat, question, sleep, until } from "./helpers.mjs";
 import { HOUR, MORNING, OPUS, daily, local, planner } from "./planner.mjs";
 
 process.env.TZ = "Europe/Berlin";
@@ -417,6 +417,26 @@ test("run now begins once per click, also on a paused task, and leaves its times
   await server.ask("PATCH", `/planned/${task.id}`, { enabled: false });
   assert.equal((await run("click-3")).status, 202);
   assert.equal((await only()).enabled, false);
+});
+
+test("paused, changed, deleted or stopped while a file still goes back in its chat, a task does not begin", async (t) => {
+  for (const [how, code] of [["paused", "task_changed"], ["changed", "task_changed"], ["deleted", "task_changed"], ["stopped", "cancelled"]]) {
+    const { app, server, plan, settled, browser, drivers } = await planner(t);
+    const { json: { task } } = await plan({ text: "hi" });
+    const run = (request) => browser.send(server, `POST /planned/${task.id}/run`, { request });
+    await run("click-1");
+    const { chat } = await settled("done");
+    const waits = held(app);
+    const asked = run("click-2");
+    await waits.reached;
+    if (how === "stopped") await server.ask("POST", `/agent/chats/${chat}/requests/click-2/stop`, {});
+    else if (how === "deleted") assert.equal((await server.ask("DELETE", `/planned/${task.id}`)).status, 200);
+    else assert.equal((await (how === "paused" ? server.ask("PATCH", `/planned/${task.id}`, { enabled: false }) : browser.send(server, `PATCH /planned/${task.id}`, { text: "something else" }))).status, 200, how);
+    waits.go();
+    const { json } = await asked;
+    assert.equal(json.code, code, `${how} ${JSON.stringify(json)}`);
+    assert.deepEqual([(await turnsOf(server, chat)).length, drivers.claude.log.length], [1, 1], how);
+  }
 });
 
 test("a Stop that overtakes its own Run now keeps it from starting, and says so", async (t) => {

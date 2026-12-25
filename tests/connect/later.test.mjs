@@ -8,7 +8,7 @@ import { WAITS_LONG } from "../../connect/later.mjs";
 import { writeJson } from "../../connect/paths.mjs";
 
 import { Browser } from "./browser.mjs";
-import { FakeServer, computer, frames, fullDisk, granted, newChat, question, sleep, until } from "./helpers.mjs";
+import { FakeServer, computer, frames, fullDisk, granted, held, newChat, question, sleep, until } from "./helpers.mjs";
 
 const OPUS = "plan:claude:opus", GPT = "plan:chatgpt:gpt-test";
 const last = (result) => result.frames.at(-1);
@@ -646,6 +646,19 @@ test("archived while its question waits in line it is not asked", async (t) => {
     app.runs.next();
     const [, turn] = await until(async () => { const found = await turnsOf(line, chat); return found.length === 2 && app.runs.idle && found; });
     assert.deepEqual([turn.status, turn.agent_failure.code, drivers.claude.log.length, drivers.chatgpt.log.length], ["failed", "cancelled", 0, 0]);
+  }
+});
+
+test("taken back while a file still goes back in its chat, nothing goes on", async (t) => {
+  for (const body of [["DELETE", "later"], ["archive"]]) {
+    const one = await stopped(t, 200);
+    const waits = held(one.app);
+    await one.click();
+    await waits.reached;
+    assert.equal((await (body[0] === "archive" ? one.server.ask("PATCH", `/bookmarks/${one.chat}/archive`, { archived: true }) : one.server.ask("DELETE", `/agent/chats/${one.chat}/later`))).status, 200);
+    waits.go();
+    await sleep(200);
+    assert.deepEqual([(await one.turns()).length, one.drivers.claude.log.length], [1, 0], body[0]);
   }
 });
 
