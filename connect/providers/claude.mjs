@@ -453,7 +453,7 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false }) {
+  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands, commandLimit, patience });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
@@ -466,13 +466,13 @@ export class ClaudeSession {
     privateDir(tmp);
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, hears, delegate: Boolean(tools) })));
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings({ search }) : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, hears, delegate: Boolean(tools) })));
     const gitFile = writeGit({ access, tmp });
     if (promptFile) writePrivate(promptFile, commands && !review ? `${instructions}\n${MOVED}` : instructions);
     // Not in `tmp`, which commands may read, but where the chat's records are.
     const toolsFile = tools ? path.join(home, "claude-tools.json") : "";
     if (tools) writePrivate(toolsFile, JSON.stringify(claudeTools(tools)));
-    const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort, side })
+    const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort, side, search })
       : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads, shorten, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command, args, {
       cwd: workspace,

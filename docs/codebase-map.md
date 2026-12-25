@@ -4045,8 +4045,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     im echten Browser unter der Skript-Policy der App
     `tests/e2e/test_diagram_render.py` (auch Papier, Größe, Neon).
 - **`code-highlight.js`** (seit 2026-11-11) — Syntax-Töne in den Codeblöcken
-  einer Antwort, in `/app` und auf Share-/Watch-Seiten. Exponiert
-  `window.ConsensusCode.{key,render,warm}`. Wie bei Formeln und Diagrammen
+  einer Antwort, in `/app` und auf Share-/Watch-Seiten, und in ganzen Dateien
+  neben dem Chat. Exponiert
+  `window.ConsensusCode.{key,render,warm,languageFor,file}`. Wie bei Formeln und Diagrammen
   macht es die App, ohne Modellaufruf und ohne Zeile im Prompt.
   - **highlight.js** 11.12.0 liegt als ein ES-Modul mit seinen 36 gängigen
     Sprachen unter `static/vendor/highlightjs/<version>/es/` (npm-Paket
@@ -4069,10 +4070,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Aussehen:** `code-highlight.css` (von `style.css` und
     `public-pages.css` importiert), kein eigenes Farbschema: Kommentare im
     Grau (`--ink-3`), was die Sprache selbst sagt (Schlüsselwörter, Literale,
-    Tag-Namen) im stärkeren Schnitt, Zitiertes (Zeichenketten) im Hausgrün,
-    ein Diff in den Ampelfarben. Die Schnitte einer Festbreitenschrift sind
+    Tag-Namen, Selektoren) im stärkeren Schnitt, Werte (Zeichenketten, Zahlen)
+    im Hausgrün, wozu ein Wert gehört (Schlüssel, Attribute, Typen) einen Ton
+    unter der Tinte (`--ink-2`), ein Diff in den Ampelfarben. Die Schnitte einer Festbreitenschrift sind
     gleich breit, also bricht nichts um, wenn die Töne kommen, und weil es
     Variablen sind, braucht dunkel kein zweites Lesen.
+  - **Dateien:** `file(texte, name, {first})` tönt Zeilen, die schon dastehen:
+    die Dateivorschau (`file-viewer.js`, in Teilen zu 200 Zeilen, ab der
+    genannten Zeile) und die Zeilen einer Änderung (`file-diff.js`, je Abschnitt
+    die neue und die alte Seite für sich, damit auch ein mehrzeiliger Kommentar
+    stimmt). `languageFor` nennt die Sprache nach Endung oder Name
+    (`Dockerfile`, `.env.local`), bei einem Skript ohne Endung nach der ersten
+    Zeile; ohne Sprache lädt nichts. Gelesen wird in einem Worker
+    (`code-highlight-worker.js`, ein eigener je Datei, nach 15 s beendet), das
+    Einsetzen läuft in Leerlaufscheiben: 512 KB (11.200 Zeilen, 33.000 Töne)
+    sind auf einem M-Mac nach 0,8 s fertig, ohne ein Bild auszulassen. Über
+    1 Mio. Zeichen bleibt eine Datei ohne Töne, ebenso ein Teil über 60.000
+    Zeichen (eine Zeile gebündelter Code). Ein Teil mit einer Auswahl darin
+    wartet, bis sie aufgehoben ist.
   - **Öffentliche Seiten:** `public_markdown._mark_code_blocks` lässt einem
     geschlossenen Block seine Klasse `language-<name>` nur für die Sprachen in
     `CODE_LANGUAGES`; `page_has_code()` (`app/core/answer_assets.py`) lädt
@@ -4080,7 +4095,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Namen.
   - Tests: `tests/js/markdown-code.test.mjs`,
     `tests/js/code-highlight.test.mjs`, `tests/test_answer_assets.py` und im
-    echten Browser `tests/e2e/test_code_highlight.py`.
+    echten Browser `tests/e2e/test_code_highlight.py` und für Dateien
+    `tests/e2e/test_file_tones_frontend.py`.
 - **`markdown-stream.js`** — Markdown-Rendering (`injectMarkdown`, `morphMarkdown`,
   `renderMarkdownStream`, `keepTextSelection`, ein Parse je Render über
   `renderMarkdownFragment`; jeder Codeblock bekommt seit 2026-10-26 einen
@@ -4362,9 +4378,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gemalt; vorher ein 8,5-px-Buchstabe). **Ein Bauteil für App und öffentliche
   Seiten (seit 2026-10-20, Apple-Audit G9):** `static/css/source-pill.css`,
   importiert von `style.css` und `public-pages.css`, trägt das Site-Icon
-  (abgerundetes Quadrat, Radius = ein Viertel der Seite, Logo auf heller
-  Platte `--site-icon-plate`, dunkel `#e9e9e7`, damit schwarze Marken sichtbar
-  bleiben; `--site-icon-size` 14 px im Text, 20 px am Kopf einer Listenzeile;
+  (abgerundetes Quadrat, Radius = ein Viertel der Seite, das Logo bis an den
+  Rand, ohne Platte, Ring oder Abstand: um ein dunkles Logo stünden sie als
+  Rahmen. Was auf der Seite verschwände, eine rein schwarze oder rein weiße
+  Marke ohne eigenen Grund, nennt `site-icons.js` nach dem Laden
+  (`img[data-mark]`, `/app` und öffentliche Seiten), und es nimmt die Tinte der
+  Seite an. Mehrere Quellen (`.answer-source-sites`) stehen nebeneinander, nicht
+  übereinander. `--site-icon-size` 14 px im Text, 20 px am Kopf einer Listenzeile;
   fehlend der Globus `--globe-mask`) und die Zitat-Pille für `.src-ref`,
   `.source-link` (rohe Modellantworten) und `.share-md a[href^="#src-"]`
   (öffentliche Antwort). Klassen: `.site-icon`, `.src-ref-favicon`,
@@ -4460,7 +4480,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und ob sie eine Vorschau hat; **`file-viewer.js`** (`App.fileViewer`, `later`:
   `file-viewer`) — die Vorschau einer
   Datei neben dem Chat: Präsentationen, Word, Tabellen und PDFs Seite für Seite
-  mit Miniaturen, Code und Text mit Zeilennummern, Markdown gelesen, CSV als
+  mit Miniaturen, Code mit Zeilennummern und Syntax-Tönen, Text, Markdown gelesen, CSV als
   Tabelle. Details unter „Agent-Dateien“, Abschnitt „Vorschau neben dem Chat“.
   Am Handy eine Seite mit Leiste: Schließen links, der Name mittig und in der
   Mitte gekürzt (`nameParts`, die Endung bleibt), rechts Zoom als Glyphe,
@@ -13617,7 +13637,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `file-diff.js` (`App.fileDiff`): wie eine geänderte Datei überall aussieht – Zeichen
   (`typeOf`, `mark`), Zahlen (`stat`) und der Unterschied (`draw`). `changed-files.js` (unter der
   Antwort) und `project-changes.js` (Leiste, mehrere Versuche, Helfer) zeichnen ihre Zeilen damit.
-  Aussehen in `file-diff.css`.
+  Aussehen in `file-diff.css`; Syntax-Töne über `ConsensusCode.file`, farbig nur in geänderten Zeilen.
 - `connect-git.js` (`App.connectGit.{follow, rows, give, of}`, eigene später geladene Gruppe,
   [Vertrag](connect.md#stand-des-projekts)): der Stand des Projekts in Git. `connect-panel.js` lädt sie
   nur, wenn ein Rechner mit `git` in `hello` an einem Projekt arbeitet, und nimmt `rows(view)` in
@@ -13863,6 +13883,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `providers/server_keys.mjs` reicht die Schlüssel, die Codex je Ordner ablegt, von Chat zu Chat. `runs.mjs` fragt mit `chosen` und `ready`; `access.mjs` hält die Ja (`tools`: id und
   `print`) und beendet mit `still`, was sein Ja verloren hat. Tests:
   `tests/connect/{extras,logins}.test.mjs`.
+- `naming.mjs` (das antwortende Abo benennt neben seiner ersten Antwort den Chat, über `Reviews.reader`
+  ohne Werkzeuge; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,

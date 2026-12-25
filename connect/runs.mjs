@@ -124,6 +124,8 @@ export class Runs {
     this.plans = null;
     /** Who sent an answer about failed checks and hears of its end (check_fixer.mjs). */
     this.fixer = null;
+    /** What gives a chat its name (naming.mjs), or null. */
+    this.naming = null;
     /** What is asked right before anything goes to a provider (gate.mjs). */
     this.gate = null;
   }
@@ -1120,6 +1122,7 @@ export class Runs {
     this.saveNow(run);
     const { id } = run.entry.session;
     if (id) this.remember(run.chat, run.provider, { ...this.belongs(run), id, origin: run.origin, memory: run.entry.memory, seen: run.seen, begun: run.turn.position });
+    this.naming?.begun(run);
   }
 
   /** What happened in the chat that the provider's own record does not have, and what to say of an answer that was cut off just before. */
@@ -1498,12 +1501,14 @@ export class Runs {
       this.stop(run.chat, run.request);
       await run.finished;
     }
+    this.naming?.close(chatId);
     this.closeWarm(chatId);
     this.live.forget(chatId);
   }
 
   /** Those in line first, or each stopped one would let the next begin. */
   stopAll(reason = "cancelled") {
+    this.naming?.close();
     for (const run of [...this.running.values()].sort((a, b) => Number(Boolean(b.queued)) - Number(Boolean(a.queued)))) this.stop(run.chat, run.request, reason);
   }
 
@@ -1643,6 +1648,7 @@ export class Runs {
   /** This program is closing: what still runs is recorded as cut off, with the text it has. Resolves when no provider program is left. */
   async shutdown() {
     this.shut = true;
+    this.naming?.close();
     clearTimeout(this.looking);
     // One that is still opening its program belongs to nobody yet: `ask` lets go of it.
     const opening = [...this.running.values()].filter((run) => !run.entry && !run.leave && !run.apart).map((run) => run.finished);

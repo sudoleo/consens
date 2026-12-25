@@ -388,6 +388,8 @@ export async function computer(t, { server, home = tempDir(t), pace = 5, times =
   const device = before?.base === line.base ? before : connected(paths, { base: line.base });
   const app = new App({
     paths, device, drivers,
+    // One more request beside every first question: naming.test.mjs switches it on.
+    naming: false,
     home: userHome, awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, spread: 0, ...times } }, ...options,
   });
   app.runs.mayWarm = async () => true;

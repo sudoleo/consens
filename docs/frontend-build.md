@@ -114,7 +114,7 @@ highlight.js (Syntax-Töne in Codeblöcken, `static/js/code-highlight.js`) kommt
 aus dem npm-Paket `@highlightjs/cdn-assets` und liegt unter
 `static/vendor/highlightjs/<version>/es/highlight.min.js`: ein ES-Modul mit
 den gängigen Sprachen. Bei einem Versionsupdate `ENTRY` in `code-highlight.js`
-anpassen (`tests/js/code-highlight.test.mjs` prüft es gegen `package.json`),
+und den Import in `code-highlight-worker.js` anpassen (`tests/js/code-highlight.test.mjs` prüft es gegen `package.json`),
 das alte Vendor-Verzeichnis entfernen und `tests/e2e/test_code_highlight.py`
 laufen lassen. Kennt die neue Fassung andere Sprachnamen, `CODE_LANGUAGES` in
 `app/services/public_markdown.py` nachziehen.

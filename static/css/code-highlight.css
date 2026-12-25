@@ -1,22 +1,30 @@
 /* ==========================================================================
-   Syntax tones in a code block (code-highlight.js)
+   Syntax tones in code: an answer's block, a file beside the chat and the
+   lines of a changed file (code-highlight.js)
 
    Imported by style.css (/app) and public-pages.css (shared answers and
    Watch pages). The page's own palette and no theme of its own: a comment
    steps back into the grey, what the language itself says (keywords,
-   literals, tag names) is set heavier, and what is quoted (strings) takes
-   the house green. A diff keeps the traffic light: added green, removed red.
+   literals, tag names, selectors) is set heavier, a value (strings, numbers)
+   takes the house green, and what a value belongs to (keys, attributes,
+   types) stands one tone under the ink. A diff keeps the traffic light:
+   added green, removed red.
 
    The weights of a monospace font share one width, so a block does not
    reflow when its tones arrive, and the tones are variables: light and dark
    need no second set.
    ========================================================================== */
 
-pre code :is(.hljs-comment, .hljs-quote, .hljs-meta, .hljs-doctag) { color: var(--ink-3); }
-pre code :is(.hljs-keyword, .hljs-literal, .hljs-selector-tag, .hljs-name, .hljs-section) { font-weight: 600; }
-pre code :is(.hljs-string, .hljs-regexp, .hljs-symbol, .hljs-addition) { color: var(--agree); }
-pre code .hljs-deletion { color: var(--dispute); }
-pre code .hljs-emphasis { font-style: italic; }
-pre code .hljs-strong { font-weight: 600; }
-/* A comment's or string's own parts (a doc tag, an interpolation) keep its tone. */
-pre code :is(.hljs-comment, .hljs-string) * { color: inherit; font-weight: inherit; }
+:is(pre code, .file-diff-text) {
+  & :is(.hljs-comment, .hljs-quote, .hljs-meta, .hljs-doctag) { color: var(--ink-3); }
+  & :is(.hljs-keyword, .hljs-literal, .hljs-name, .hljs-section, .hljs-selector-tag, .hljs-selector-class, .hljs-selector-id) { font-weight: 600; }
+  & :is(.hljs-string, .hljs-number, .hljs-regexp, .hljs-symbol, .hljs-addition) { color: var(--agree); }
+  & :is(.hljs-attr, .hljs-attribute, .hljs-type, .hljs-built_in) { color: var(--ink-2); }
+  & .hljs-deletion { color: var(--dispute); }
+  & .hljs-emphasis { font-style: italic; }
+  & .hljs-strong { font-weight: 600; }
+  /* A comment's or string's own parts (a doc tag, an interpolation) keep its tone. */
+  & :is(.hljs-comment, .hljs-string) * { color: inherit; font-weight: inherit; }
+}
+/* Colour belongs to what changed; the lines around it stay in their grey. */
+.file-diff-line:not(.is-added, .is-removed) .file-diff-text [class^="hljs-"] { color: inherit; }

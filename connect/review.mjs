@@ -318,8 +318,8 @@ export class Reviews {
     return MAKERS[provider].provider_label;
   }
 
-  /** The program of a reviewer: it can touch nothing, and with `close()` its folder goes too. */
-  async reader(chat, { provider, model, effort }, instructions, once = false) {
+  /** The program of a reviewer: it can touch nothing, and with `close()` its folder goes too. `search`: whether it may look on the web (naming.mjs may not). */
+  async reader(chat, { provider, model, effort }, instructions, { once = false, search = true } = {}) {
     const { runs } = this;
     const folder = path.join(runs.tmp(), randomBytes(2).toString("hex"));
     let left;
@@ -330,7 +330,7 @@ export class Reviews {
     try {
       const session = await runs.drivers[provider].open({
         chat, workspace: privateDir(path.join(folder, "empty")), tmp: privateDir(path.join(folder, "t")), home: folder,
-        model, effort, commands: false, session: "", instructions, review: true, once,
+        model, effort, commands: false, session: "", instructions, review: true, once, search,
       });
       return {
         get alive() { return session.alive; },
@@ -360,7 +360,7 @@ export class Reviews {
         if (last || run.stopping || run.over) return last || { k: "failed", code: run.stopping || "interrupted" };
       }
       const { request, instructions } = this.words(run);
-      opening = this.reader(run.chat, run, instructions, request.length > ONCE_FROM);
+      opening = this.reader(run.chat, run, instructions, { once: request.length > ONCE_FROM });
       run.session = await Promise.race([opening, run.halted]) || null;
       if (!run.session || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       // The plan was used up while its program was still opening.

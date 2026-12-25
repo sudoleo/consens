@@ -415,11 +415,11 @@ export function planWindows(limits) {
 /** One running app-server for one chat. */
 export class ChatGPTSession {
   /** `token` resolves to the key of the sign-in, for the searches this program makes. Without it there are none. */
-  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {}, patience }) {
+  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {}, patience, search = true }) {
     Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, log, onIdleLimits, patience, thread: session || "" });
     this.unknown = new Unknown("chatgpt", log);
     // In a folder of the person's and in a review an address could carry away what was read, so nothing but OpenAI's copy of the web is looked at there.
-    this.look = token && !mend ? (asked, more) => searchWeb(asked, { ...more, model, cached: review || access === "folder", token, base: baseUrl }) : null;
+    this.look = token && !mend && search ? (asked, more) => searchWeb(asked, { ...more, model, cached: review || access === "folder", token, base: baseUrl }) : null;
     /** `{ tool, call }` of memory.mjs, for a chat that may change the person's memory. */
     this.memory = review || mend ? null : memory;
     this.resuming = Boolean(session);

@@ -36,6 +36,10 @@
  *
  * Reading a whole branch (connect/whole.mjs), it finds what `FakeDriver.whole` says.
  *
+ * Asked what a chat is about (connect/naming.mjs), it replies what
+ * `FakeDriver.titles(text)` resolves to, or ends as the object that comes from it
+ * says. `FakeDriver.named` has those requests; they are not in `log`.
+ *
  * Mending its answer (connect/mend.mjs), it does what `FakeDriver.mends` says:
  * "" corrects the first finding and says why the others stand, or: stands,
  * garbled, quota, pause, crash.
@@ -116,6 +120,12 @@ export class FakeSession {
       if (this.options.session && !fs.existsSync(record)) return { k: "failed", code: "session_lost" };
       fs.mkdirSync(path.dirname(record), { recursive: true });
       fs.writeFileSync(record, "");
+    }
+    if (this.options.search === false) {
+      this.options.named.push({ ...this.options, text });
+      const said = await this.options.titles(text);
+      if (said.spent) emit({ k: "spent", resets_at: said.resets_at });
+      return typeof said === "string" ? { k: "done", text: said, model: this.options.model, session: this.id } : { k: "failed", ...said };
     }
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
@@ -363,7 +373,7 @@ export class FakeSession {
 
 export class FakeDriver {
   constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
+    Object.assign(this, { id, signedIn, pace, log: [], named: [], forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
   }
 
   async look() {
@@ -383,7 +393,7 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name), whole: (read) => this.whole(read), found: () => this.finds }, this.log); }
+  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name), whole: (read) => this.whole(read), found: () => this.finds, named: this.named, titles: (text) => this.titles(text) }, this.log); }
 
   async login(progress) {
     progress("signing_in");
@@ -395,6 +405,8 @@ export class FakeDriver {
 
   /** What it finds in an answer. */
   finds = FAKE_MARKS;
+
+  async titles() { return '{"title": "The fake topic"}'; }
 
   /** What it finds in a whole branch (connect/whole.mjs). */
   whole() { return []; }

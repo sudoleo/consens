@@ -4813,8 +4813,12 @@ function takeBookmarkChange(bookmark) {
   if (!bookmarksLoaded || !bookmarkWriteAllowed(sessionUid(), id) || undoableBookmarkDeletes.has(id) || settlingBookmarks.has(id)) return;
   if (bookmarksInChange.has(id)) { heldBookmarkChanges.set(id, bookmark); return; }
   const known = (window.bookmarksData || []).find(item => item.id === id);
-  // A new chat of this page's own: its run brings the row (finalizeRun).
-  if (!known && window.App.runRegistry?.list?.().some(run => run.bookmark?.id === id && !run.bookmark.uiReady)) return;
+  // A new chat of this page's own: its run brings the row (finalizeRun). Its
+  // name can come while the first answer is still written.
+  if (!known && window.App.runRegistry?.list?.().some(run => run.bookmark?.id === id && !run.bookmark.uiReady)) {
+    if (bookmark.title_source) applyBookmarkTitle(bookmark, bookmark.title_source);
+    return;
+  }
   if (bookmark.archived === true) {
     // Whoever reads it here goes on reading: the archive opens it as well.
     if (known) takeBookmarksOffList([id]);

@@ -304,23 +304,23 @@ export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort,
  * reviewer into something has no way out. "@file" in the text would otherwise
  * be put into the question by Claude Code itself.
  */
-export function claudeReviewSettings() {
+export function claudeReviewSettings({ search = true } = {}) {
   return {
     permissions: {
       defaultMode: "dontAsk", disableBypassPermissionsMode: "disable",
       blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true,
-      allow: ["WebSearch"], deny: ["Read", "Edit", "Write", "Bash", "WebFetch"],
+      allow: search ? ["WebSearch"] : [], deny: ["Read", "Edit", "Write", "Bash", "WebFetch", ...(search ? [] : ["WebSearch"])],
     },
     ...privateFor(false),
   };
 }
 
 /** `side`: a question on the side (beside.mjs) can do as little, but the person reads along while it is written. */
-export const claudeReviewArgs = ({ settingsFile, promptFile, model, effort, side = false }) => [
+export const claudeReviewArgs = ({ settingsFile, promptFile, model, effort, side = false, search = true }) => [
   "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages", ...(side ? ["--include-partial-messages"] : []),
   "--restricted", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--no-session-persistence",
   "--permission-mode", "dontAsk", "--permission-prompts", "none",
-  "--tools", "WebSearch",
+  "--tools", search ? "WebSearch" : "",
   "--settings", settingsFile,
   "--system-prompt-file", promptFile,
   "--model", model,

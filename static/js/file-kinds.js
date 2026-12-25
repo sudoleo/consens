@@ -14,13 +14,13 @@
     xlsx: ['spreadsheet', 'Excel'], xls: ['spreadsheet', 'Excel'], ods: ['spreadsheet', 'Spreadsheet'],
   };
   const CODE = {
-    py: 'Python', js: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', jsx: 'JavaScript', ts: 'TypeScript',
-    tsx: 'TypeScript', json: 'JSON', ipynb: 'Notebook', html: 'HTML', htm: 'HTML', css: 'CSS', scss: 'CSS',
+    py: 'Python', js: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', jsx: 'JavaScript', ts: 'TypeScript', mts: 'TypeScript', cts: 'TypeScript',
+    tsx: 'TypeScript', json: 'JSON', jsonc: 'JSON', jsonl: 'JSON', ipynb: 'Notebook', html: 'HTML', htm: 'HTML', css: 'CSS', scss: 'CSS', less: 'CSS',
     sh: 'Shell', bash: 'Shell', zsh: 'Shell', ps1: 'PowerShell', sql: 'SQL', yml: 'YAML', yaml: 'YAML',
-    toml: 'TOML', ini: 'INI', cfg: 'INI', xml: 'XML', svg: 'SVG', java: 'Java', kt: 'Kotlin', go: 'Go',
-    rs: 'Rust', c: 'C', h: 'C', cpp: 'C++', cc: 'C++', hpp: 'C++', cs: 'C#', rb: 'Ruby', php: 'PHP',
+    toml: 'TOML', ini: 'INI', cfg: 'INI', conf: 'INI', xml: 'XML', svg: 'SVG', java: 'Java', kt: 'Kotlin', kts: 'Kotlin', go: 'Go',
+    rs: 'Rust', c: 'C', h: 'C', cpp: 'C++', cc: 'C++', hpp: 'C++', hh: 'C++', cs: 'C#', rb: 'Ruby', php: 'PHP',
     swift: 'Swift', r: 'R', lua: 'Lua', pl: 'Perl', dart: 'Dart', scala: 'Scala', vue: 'Vue', svelte: 'Svelte',
-    tex: 'LaTeX', dockerfile: 'Dockerfile', makefile: 'Makefile',
+    tex: 'LaTeX', dockerfile: 'Dockerfile', makefile: 'Makefile', graphql: 'GraphQL', diff: 'Diff', patch: 'Diff',
   };
   const PLAIN = { txt: 'Text', log: 'Log', text: 'Text' };
   // What a page is called: a slide in a presentation, a sheet in a spreadsheet.
