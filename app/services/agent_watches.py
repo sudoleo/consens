@@ -1347,9 +1347,16 @@ def _not_started(watch_id: str, outcome: str, *, db, now: datetime) -> None:
 _TRANSIENT = frozenset({409, 429, 503})
 
 
-def _refused(watch_id: str, run: dict, status: int, *, db, now: datetime) -> None:
+def _storage_passing(exc: BaseException) -> bool:
+    """A start that failed in a short outage of our own storage, which the
+    route answers with a plain 500 (chat_history._raise_store_error)."""
+    from app.services.agent_delegation import _transient_store_error
+    return _transient_store_error(exc) or exc.__cause__ is not None and _transient_store_error(exc.__cause__)
+
+
+def _refused(watch_id: str, run: dict, status: int, *, db, now: datetime, passing: bool = False) -> None:
     logging.info("Agent watch run not started status=%s", status)
-    if status in _TRANSIENT:
+    if passing or status in _TRANSIENT:
         _retry_soon(watch_id, run, db=db, now=now)
     elif status == 404:
         _not_started(watch_id, "chat_gone", db=db, now=now)
@@ -1490,12 +1497,12 @@ def start_run(run: dict, *, db=None, now: datetime | None = None) -> bool:
         if _chat_full(exc):
             return _start_in_new_chat(run, db=db, now=now)
         _forget(watch_id)
-        _refused(watch_id, run, int(exc.status_code or 0), db=db, now=now)
+        _refused(watch_id, run, int(exc.status_code or 0), db=db, now=now, passing=_storage_passing(exc))
         return False
     except Exception as exc:
         _forget(watch_id)
         logging.warning("Agent watch run not started category=%s", safe_exception(exc))
-        _not_started(watch_id, "not_started", db=db, now=now)
+        _refused(watch_id, run, 0, db=db, now=now, passing=_storage_passing(exc))
         return False
     if not isinstance(response, StreamingResponse):
         # A JSON refusal (a duplicate still running, a stopped request), or
@@ -1512,7 +1519,7 @@ def start_run(run: dict, *, db=None, now: datetime | None = None) -> bool:
 
 def _start_in_new_chat(run: dict, *, db, now: datetime) -> bool:
     from app.services.chat_store import ChatNotFound
-    outcome = "not_started"
+    outcome, passing = "not_started", False
     try:
         moved = go_on(run, db=db, now=now)
         if moved is not None:
@@ -1523,8 +1530,11 @@ def _start_in_new_chat(run: dict, *, db, now: datetime) -> bool:
     except Exception as exc:
         # The next run tries again.
         logging.warning("Agent watch not moved to a new chat category=%s", safe_exception(exc))
+        passing = _storage_passing(exc)
     _forget(run["id"])
-    if outcome:
+    if passing:
+        _retry_soon(run["id"], run, db=db, now=now)
+    elif outcome:
         _not_started(run["id"], outcome, db=db, now=now)
     return False
 

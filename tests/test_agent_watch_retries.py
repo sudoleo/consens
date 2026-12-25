@@ -6,6 +6,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from google.api_core.exceptions import DeadlineExceeded, ServiceUnavailable
 
 from app.api.routers import agent
 from app.core import config as cfg
@@ -14,6 +15,7 @@ from app.services.agent_provider_limits import ProviderCooldowns
 from app.services.llm.agent_client import AgentCompletion
 from app.services.llm.engines import _ProviderHTTPStatusError, _ProviderResponseError
 from test_agent_runs import AUTH, UID, api, pending, store  # noqa: F401  (fixtures)
+from test_agent_watch_once import AT, planned
 from test_agent_watches import (  # noqa: F401
     BOOKMARK, NOW, due_watch, outbox_items, proposed_chat, record, router, start, watch_api,
 )
@@ -217,3 +219,54 @@ def test_a_run_that_ends_after_midnight_gives_back_the_day_that_counted_it(store
     counted = {day: (data["runs"], data["accounts"][UID]) for day in ("2026-11-03", "2026-11-04")
                for data in [days.document(day).get().to_dict()]}
     assert counted == {"2026-11-03": (0, 0), "2026-11-04": (7, 3)}
+
+
+# --- a start that fails in our own storage -----------------------------------------------------
+
+def refuse_as_the_route_does(error):
+    from app.api.routers.chat_history import _raise_store_error
+
+    def start_agent_turn(*args, **kwargs):
+        try:
+            raise error
+        except Exception as exc:
+            _raise_store_error(exc, operation="prepare agent turn", uid=UID)
+    return start_agent_turn
+
+
+@pytest.mark.parametrize("outage", [ServiceUnavailable("down"), DeadlineExceeded("late")])
+def test_a_short_storage_outage_puts_a_one_time_task_off_for_two_hours_at_most(store, monkeypatch, outage):
+    monkeypatch.setattr(agent, "start_agent_turn", refuse_as_the_route_does(outage))
+    watch, _chat = planned(store)
+    now, tries = AT, 0
+    while record(store, watch["id"])["status"] == "active" and tries < 20:
+        run, reason = agent_watches.claim(watch["id"], now=now, db=store.db)
+        assert reason == "" and agent_watches.start_run(run, db=store.db, now=now) is False
+        now, tries = now + agent_watches.BUSY_RETRY, tries + 1
+    data = record(store, watch["id"])
+    assert (data["ended"], data["runs"], tries) == ("missed", 0, 13) and data["unread"] is True
+
+
+def test_a_lasting_error_at_the_start_still_ends_it_at_once(store, monkeypatch):
+    monkeypatch.setattr(agent, "start_agent_turn", refuse_as_the_route_does(KeyError("bug")))
+    watch, _chat = planned(store)
+    run, _ = agent_watches.claim(watch["id"], now=AT, db=store.db)
+    assert agent_watches.start_run(run, db=store.db, now=AT) is False
+    assert record(store, watch["id"])["ended"] == "not_started"
+
+
+def test_a_short_outage_while_a_full_chat_goes_on_puts_the_run_off(store, monkeypatch):
+    from fastapi import HTTPException
+
+    def full(*args, **kwargs):
+        raise HTTPException(status_code=403, detail={"error_code": "turn_limit_reached"})
+
+    def down(*args, **kwargs):
+        raise ServiceUnavailable("down")
+    monkeypatch.setattr(agent, "start_agent_turn", full)
+    monkeypatch.setattr(agent_watches, "go_on", down)
+    watch, _chat = planned(store)
+    run, _ = agent_watches.claim(watch["id"], now=AT, db=store.db)
+    assert agent_watches.start_run(run, db=store.db, now=AT) is False
+    data = record(store, watch["id"])
+    assert data["status"] == "active" and data["next_run_at"] == AT + agent_watches.BUSY_RETRY

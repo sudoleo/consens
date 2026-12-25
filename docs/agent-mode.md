@@ -5535,8 +5535,9 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
 - **Kein Nachholen:** Ein Lauf, der mehr als 2 Stunden hinter seiner Zeit
   liegt, wird übersprungen. Ein leeres Tageskonto lässt den Lauf scheitern wie
   jede Nachricht; der nächste versucht es wieder.
-- **Ein beschäftigter Chat** (409), volle Kapazität (503) oder eine
-  Provider-Pause (429): der Lauf kommt in 10 Minuten noch einmal, solange er
+- **Ein beschäftigter Chat** (409), volle Kapazität (503), eine
+  Provider-Pause (429) oder ein kurzer Ausfall der eigenen Datenbank beim Start
+  (500 mit einem vorübergehenden Firestore-Fehler, `_storage_passing`): der Lauf kommt in 10 Minuten noch einmal, solange er
   nicht 2 Stunden zu spät wäre. Ein gelöschter Chat beendet die Watch.
 - Je Konto läuft höchstens ein geplanter Lauf zur Zeit, je Prozess drei.
 - **Weniger Kontext:** Der Lauf liest nur die neuesten
