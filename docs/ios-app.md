@@ -460,7 +460,9 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
 - Für ein Zitat einen Absatz oder einen einfachen Listenpunkt nach links
   ziehen. Erst das Loslassen nach dem Auswahl-Impuls übernimmt die Stelle.
   Zurückziehen hebt die Auswahl auf. Die Tastatur bleibt dabei geschlossen.
-  Für einzelne Wörter die iOS-Auswahl und **Dazu fragen** verwenden. Welche
+  Für einzelne Wörter die iOS-Auswahl und **Dazu fragen** verwenden. Das Feld gehört
+  dann dieser Stelle („Frage zu Stelle 2“): Was man tippt, wird ihr Kommentar, bei
+  der nächsten Stelle beginnt es leer. Welche
   Einträge das Auswahlmenü hat, sagt die Seite mit Titel und Symbol
   (`App.selectionMenu.open(key, {list: true})`); ein neuer braucht keine
   neue App.

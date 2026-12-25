@@ -4945,7 +4945,7 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   }
   .sidebar-search-cancel:focus-visible { outline: var(--focus-ring); outline-offset: -4px; border-radius: var(--radius-xs); }
   /* Searching: the list alone, its end above the keyboard. */
-  .sidebar:has(> .sidebar-head.is-searching) > :is(.sidebar-pinned, .sidebar-settings) { display: none; }
+  .sidebar:has(> .sidebar-head.is-searching) :is(.sidebar-pinned, .sidebar-settings, .sidebar-tasks) { display: none; }
   .sidebar:has(> .sidebar-head.is-searching) > .sidebar-content { padding-bottom: calc(var(--keyboard-inset, 0px) + 24px); }
   /* Room to scroll the last chats above the keyboard while one is renamed. */
   body.keyboard-open .sidebar.active > .sidebar-content { padding-bottom: calc(var(--keyboard-inset, 0px) + 24px); }

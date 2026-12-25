@@ -108,17 +108,46 @@
     // On a failed send restore the words and notes without DOM ranges
     // from a previous rendering of the answer.
     const items = Array.isArray(raw) ? raw : [{ text: raw }];
-    state.items = items.map(({ text, comment }) => ({
-      text: normalize(text), comment: String(comment || "")
+    state.items = items.map(({ text, comment, asked }) => ({
+      text: normalize(text), comment: String(comment || ""), ...(asked ? { asked: true } : {})
     })).filter(item => item.text);
     render();
     return state.text;
   }
 
+  // After "Ask about this" the field belongs to that passage (`asked`): what
+  // is typed there is the comment on it, not a question about all of them.
+  const joined = (...parts) => parts.map(part => part.trim()).filter(Boolean).join("\n");
+  const asked = () => state.items.find(item => item.asked);
+
+  function claim() {
+    const item = state.items.at(-1);
+    // Words that already stand there were not written for this passage.
+    if (!item || item.asked || !window.App.passages?.enabled() || els().input?.value.trim()) return;
+    item.asked = true;
+    render();
+  }
+
+  // What was typed goes to its passage, and the field is free for the next.
+  function settle() {
+    const item = asked(), { input } = els();
+    if (!item || !input?.value.trim()) return;
+    delete item.asked;
+    item.comment = joined(item.comment, input.value);
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    render();
+  }
+
+  // "Passage 2" for the field's hint, 0 while it belongs to none.
+  const askedNumber = () => state.items.findIndex(item => item.asked) + 1;
+
   function add(raw, range) {
     if (!window.App.passages?.enabled()) return setPassages(raw);
     const text = normalize(raw);
     if (!text) return;
+    settle();
+    delete asked()?.asked;
     // Two paragraphs (or two separate words) may have identical content.
     // Reopen only when the selection refers to the same place. A restored
     // draft can have lost its range and may claim it again.
@@ -149,6 +178,7 @@
   }
 
   function apply(items) {
+    items.forEach(item => { if (item.comment) delete item.asked; });
     state.items = items;
     render();
   }
@@ -158,8 +188,8 @@
     return lines.length ? { quote: passages(), lines } : passages();
   }
   function passages() {
-    if (state.items.length < 2 && !state.items[0]?.comment) return state.text;
-    return state.items.map(({ text, comment }) => ({ text, comment }));
+    if (state.items.length < 2 && !state.items[0]?.comment && !asked()) return state.text;
+    return state.items.map(({ text, comment, asked }) => ({ text, comment, ...(asked ? { asked } : {}) }));
   }
 
   function clear() {
@@ -207,8 +237,12 @@
   }
 
   function compose(question) {
-    const own = withLines(question), typed = own.trim();
-    return state.text ? framed(typed, state.items) : own;
+    // A single passage needs no number: the question stands above it.
+    const mine = state.items.length > 1 || state.items[0]?.comment.trim() ? asked() : null;
+    const words = mine ? String(question ?? "").trim() : "";
+    const own = withLines(words ? "" : question), typed = own.trim();
+    if (!state.text) return own;
+    return framed(typed, words ? state.items.map(item => item === mine ? { ...item, comment: joined(item.comment, words) } : item) : state.items);
   }
   function framed(typed, items) {
     if (items.length > 1 || items[0].comment.trim()) {
@@ -281,6 +315,9 @@
   window.App.quote = {
     set,
     add,
+    claim,
+    settle,
+    askedNumber,
     whole,
     apply,
     snapshot,

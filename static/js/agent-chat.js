@@ -2150,7 +2150,9 @@
     // to the agent with the card's answer (steer), or, for a key, into the
     // card's key field. Short enough for a phone beside the reviewers
     // ("Write your next message…" ended mid-word). A new chat has the words of every empty field (App.askPlaceholder).
+    const passage = running ? 0 : App.quote?.askedNumber?.() || 0;
     input.placeholder = blocker?.field ? blocker.field : registry.opening() ? 'Ask a follow-up'
+      : passage ? App.t('Ask about passage {number}', { number: passage })
       : running ? runningPlaceholder(openHold(registry.visible())) : basis?.chatId && !basis.continuationUnavailable
       ? 'Ask a follow-up' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
         : App.askPlaceholder?.() ?? input.placeholder;

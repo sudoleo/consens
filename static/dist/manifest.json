@@ -1,5 +1,5 @@
 {
-  "sources": "d315a0fffe78",
+  "sources": "8417db6cb485",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -762,7 +762,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.da60893d673c.js",
+      "src": "/static/dist/app.e81c0cb831d1.js",
       "module": false,
       "defer": true
     }
@@ -779,7 +779,7 @@
     },
     {
       "name": "selection",
-      "src": "/static/dist/later-selection.b2a1c58b1db1.js",
+      "src": "/static/dist/later-selection.7025cc11bde4.js",
       "style": "/static/dist/later-selection.2e816660c31c.css"
     },
     {
@@ -808,8 +808,8 @@
     },
     {
       "name": "native-passages",
-      "src": "/static/dist/later-native-passages.d17d4efb2d27.js",
-      "style": "/static/dist/later-native-passages.c9f8485adfa9.css"
+      "src": "/static/dist/later-native-passages.cb9c8f9e5eed.js",
+      "style": "/static/dist/later-native-passages.1c87634faeda.css"
     },
     {
       "name": "consensus-menu",
@@ -938,7 +938,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.48bd53109161.css",
+    "app": "/static/dist/app.61ff8e1cc9e7.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.47fe3d5c1ec1.css"
@@ -946,7 +946,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "bf6caed2a741",
+      "hash": "c0f4ea1bc4a8",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1063,10 +1063,10 @@
     }
   },
   "previous_assets": [
-    "app.2da3554387d2.css",
-    "app.bf5428c506c7.css",
+    "app.f147286c80cf.css",
+    "app.48bd53109161.css",
+    "app.da60893d673c.js",
     "app.b05e2c74eb87.js",
-    "app.554a6ef43395.js",
     "auth.c0dd45c65def.js",
     "auth.81e7bafdf9b3.js",
     "demo.e637a2ee71e7.js",
@@ -1091,8 +1091,11 @@
     "later-folder-icons.3417be6536e0.js",
     "later-google.40f2616bbac4.css",
     "later-google.70442cb2dbee.js",
+    "later-native-passages.c9f8485adfa9.css",
+    "later-native-passages.d17d4efb2d27.js",
     "later-project-files.707ea6ddc0ab.js",
     "later-project-view.6edd33580376.js",
+    "later-selection.b2a1c58b1db1.js",
     "later-settings.90dd1541e7e0.css",
     "later-settings.d6acff6e737c.js",
     "later-share.96a7a1675987.js",

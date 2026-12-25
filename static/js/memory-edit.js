@@ -103,7 +103,10 @@
     if (state.selection.reader) window.App?.answerReader?.close({ focus: false });
     if (window.App.passages?.enabled()) window.App.quote.add(state.selection.text, range);
     else window.App.quote.set(state.selection.text);
-    if (!document.querySelector("dialog[open]")) window.App.quote.focusComposer();
+    if (!document.querySelector("dialog[open]")) {
+      window.App.quote.claim();
+      window.App.quote.focusComposer();
+    }
     window.App?.trackAppEvent?.("app_quote_asked", { source: state.selection.kind });
   }
 

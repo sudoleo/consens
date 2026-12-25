@@ -155,6 +155,19 @@ html.native-app .chat-input-container > .composer-quote.has-passages:not([hidden
     font-size: 14px;
     color: var(--ink-2);
   }
+  /* As tall as with a note, so nothing moves once there is one. */
+  &.is-asked {
+    & .passage-note { display: none; }
+    & .composer-quote-text {
+      grid-area: 1 / 2 / span 2 / auto;
+      min-height: 39px;
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      color: var(--ink);
+    }
+  }
   & .passage-edit {
     grid-area: 1 / 1 / span 2 / 3;
     height: calc(100% + 10px);

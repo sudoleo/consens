@@ -10,7 +10,7 @@ function boot(mobile = true) {
   const env = loadScripts(['static/js/mobile-header.js'], {
     body:`<header class="app-mobile-header"><button id="toggleSidebarButton"></button><nav id="viewSwitch"><button class="view-switch-btn">Watches</button></nav>
       <button id="mobileChatTitle"><span class="app-mobile-title-text"></span></button><div id="mobileConversationActions"><button id="mobileNewRunButton"></button></div></header>
-      <aside class="sidebar"><div class="sidebar-head"><button id="newRunButton"></button></div><button id="sidebarToggleInner"></button><div id="mobileSidebarViews"></div><div id="desktopSidebarViews"></div><div class="sidebar-footer-row"></div></aside>
+      <aside class="sidebar"><div class="sidebar-head"><button id="newRunButton"></button></div><button id="sidebarToggleInner"></button><div id="mobileSidebarViews"></div><div class="sidebar-pinned"><div class="sidebar-tasks"></div></div><div id="desktopSidebarViews"></div><div class="sidebar-content"><div id="list"></div></div><div class="sidebar-footer-row"></div></aside>
       <section id="consensusOutput"><div id="consensusAnswerBody">A completed answer.</div>
         <footer id="runProvenance"><span id="before"></span><span id="consensusFooterActions"><button id="action">Share</button><button class="consensus-actions-toggle" aria-label="Citation and copy options"></button></span><span id="after"></span></footer></section>
       <div id="watchDashboard" hidden></div>`,
@@ -39,6 +39,17 @@ describe('mobile action placement', () => {
     expect(document.querySelector('.sidebar-head #newRunButton')).not.toBeNull();
     expect(document.querySelectorAll('#action')).toHaveLength(1);
     expect(actions.hidden).toBe(false);
+  });
+  it('lets Tasks scroll with the list on a phone and puts it back on a desktop', () => {
+    const {document, resize}=boot(false);
+    const row=document.querySelector('.sidebar-tasks');
+    expect(row.parentElement.className).toBe('sidebar-pinned');
+    resize(true);
+    expect(document.querySelector('.sidebar-content').firstElementChild).toBe(row);
+    expect(row.nextElementSibling.id).toBe('list');
+    resize(false);
+    expect(row.parentElement.className).toBe('sidebar-pinned');
+    expect(document.querySelectorAll('.sidebar-tasks')).toHaveLength(1);
   });
   it('keeps the working switch reachable with the desktop sidebar closed', async () => {
     const {document}=boot(false);

@@ -53,6 +53,7 @@
   "Remove the quoted passage": "Zitierte Stelle entfernen",
   "Selected passages": "Markierte Stellen",
   "Add a comment": "Kommentieren",
+  "Ask about passage {number}": "Frage zu Stelle {number}",
   "Optional comment": "Optionaler Kommentar",
   "Comment on passage {number}": "Stelle {number} kommentieren",
   "Show all {count} passages": "Alle {count} Stellen anzeigen",

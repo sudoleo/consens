@@ -6307,7 +6307,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Antwort markierte Abschnitt wandert als sichtbares Zitat über das Eingabefeld
   (`#composerQuote`, gefüllt aus dem Auswahlmenü in `memory-edit.js`) und geht
   beim Senden als Teil der Frage raus. `window.App.quote` =
-  `{set, add, whole, apply, snapshot, both, unpack, draft, join, clear, text, has, withLines, compose, split, format, focusComposer, element}`.
+  `{set, add, claim, settle, askedNumber, whole, apply, snapshot, both, unpack, draft, join, clear, text, has, withLines, compose, split, format, focusComposer, element}`.
   Auch die Anmerkungen zu geänderten Zeilen (`line-notes.js`) gehen durch diese Wege.
   Jede Stelle umfasst bis zu 1200 Zeichen. **`compose(question)` stellt die getippte Frage VORAN** und
   hängt `Quoted from the previous answer:\n„…"` an — Thread-Kopf, Seitentitel und
@@ -6318,7 +6318,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   über `add` den Text mit einem lokalen DOM-Range ab. Es prüft die sichtbare
   Unterhaltung über `App.nativeChat.quoteTarget()` beim Start und Loslassen.
   `native-passages.js` (nachgeladen, nur in der App) und `native-passages.css` teilen sich `#composerQuote`
-  mit dem Web-Feld. Nummern in `.passage-pins` folgen der Textposition
+  mit dem Web-Feld. Nach „Ask about this“ (`claim()` aus `memory-edit.js`) gehört das Eingabefeld
+  der zuletzt gewählten Stelle (`asked`, Platzhalter „Ask about passage {number}“): Das Getippte geht als
+  ihr Kommentar hinaus. Bei der nächsten Stelle und beim Öffnen der Übersicht legt `settle()` es
+  dort ab und leert das Feld. Stand schon vorher Text im Feld oder kommt die Stelle über die
+  Linksgeste, bleibt das Feld die übergreifende Frage. Nummern in `.passage-pins` folgen der Textposition
   unabhängig vom Textfluss. `App.modalDialog` hält die Kommentarübersicht.
   Die eigenen Kommentare stehen mit `↳ [n]` vor dem ersten Zitatmarker,
   die zugehörigen Auszüge als `[n]` dahinter. Fortsetzungen beginnen mit
@@ -13899,6 +13903,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `tasks-page.js` (nachgeladen) zeichnet `#tasksPage` (`/app/tasks`), `tasks-button.js` den Eintrag `#sidebarTasks`
   unter „Neuer Chat“: Zahl der offenen Aufgaben, davor `.spinner`, solange eine arbeitet,
   oder ein Punkt, wenn alle auf den Menschen warten.
+  Am Handy setzt `mobile-header.js` ihn als erste Zeile in `.sidebar-content`: Er scrollt mit dem Verlauf.
   `html.has-tasks` samt `localStorage consensio.planTasks.v1` hält den Eintrag vom ersten
   Bild an an seinem Platz. `watch.js` führt beide Seiten (`PAGES`, `openPage`,
   `App.watch.openTasks`, Ereignis `consensio:view-changed`): `body.is-watch-view` gilt
