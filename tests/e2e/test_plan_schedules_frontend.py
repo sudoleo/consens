@@ -7,12 +7,14 @@ does, and only to a signature it knows.
 """
 import json
 import re
+import subprocess
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
-from test_connect_access import Station
-from test_connect_frontend import DARK, DESKTOP, MAC, PHONE, VIEWS, _iso, _json, device, open_app, phase4_server, shot, suffix  # noqa: F401 - pytest finds the server here
+from test_connect_access import FOLDERS, Station
+from test_connect_frontend import DARK, DESKTOP, MAC, PHONE, VIEWS, _iso, _json, chat_row, device, open_app, phase4_server, shot, suffix  # noqa: F401 - pytest finds the server here
 
 PROMPT = "Geh durch meine Mails seit gestern Abend.\n\nNenn mir, was heute eine Antwort braucht, und schreib für jede einen Entwurf."
 
@@ -99,8 +101,26 @@ class Planner(Station):
         for item in self.devices:
             item.setdefault("schedules", 1)
         self.tasks, self.sources, self.reads = tasks, sources, 0
+        # What POST /schedules/open answers with: a chat, its turns, and the request while it is held.
+        self.opens, self.held, self.hold = None, [], False
+
+    def open_run(self, route):
+        body = json.loads(route.request.post_data)
+        refused = self.check("POST /schedules/open", body)
+        if refused:
+            return _json(route, {"error": "x", **refused}, refused["status"])
+        if not self.opens:
+            return _json(route, {"error": "x", "code": "run_unreadable"}, 409)
+        row, turns = self.opens
+        row["title"] = body["title"]
+        self.turns[row["id"]] = turns
+        if row not in self.chats:
+            self.chats.append(row)
+        return _json(route, {"status": "success", "chat_id": row["id"], "bookmark_meta": row}, 201)
 
     def reach(self, route):
+        if route.request.url.endswith("/schedules/open"):
+            return self.held.append(route) if self.hold else self.open_run(route)
         if not route.request.url.endswith("/schedules"):
             return super().reach(route)
         refused = self.check("POST /schedules", json.loads(route.request.post_data))
@@ -198,6 +218,101 @@ def test_without_watches_the_tasks_alone_make_the_page(browser, phase4_server, v
         expect(plan_rows(page).first).to_be_visible()
         expect(page.locator(".aw-hero")).to_have_count(0)
         shot(page, f"geplant-ohne-watch-{suffix(view)}")
+    finally:
+        context.close()
+
+
+def as_chat(*entries):
+    """The turns the program makes of a record (connect/opened.mjs), with an invented one."""
+    lines = [json.dumps({"timestamp": _iso(hours=-20, minutes=number), **entry}, ensure_ascii=False) for number, entry in enumerate(entries)]
+    root = Path(__file__).resolve().parents[2]
+    script = f"""
+      import {{ readRun }} from {json.dumps((root / "connect" / "opened.mjs").as_uri())};
+      import {{ publicTurn }} from {json.dumps((root / "connect" / "frames.mjs").as_uri())};
+      const run = {{ session: "s", task: "t", at: {int((datetime.now(timezone.utc) - timedelta(hours=20)).timestamp() * 1000)}, cwd: "/home/mia/Dokumente", model: "claude-opus-5-6", effort: "high" }};
+      const turns = await readRun({json.dumps(lines)}, run, {{ known: () => "opus" }});
+      console.log(JSON.stringify(turns.map((turn, index) => publicTurn({{ ...turn, position: index + 1 }}))));
+    """
+    done = subprocess.run(["node", "--input-type=module", "-"], input=script, capture_output=True, encoding="utf-8", check=True, timeout=60)
+    return json.loads(done.stdout)
+
+
+def by_claude(block, stop="tool_use"):
+    return {"type": "assistant", "message": {"id": "m", "model": "claude-opus-5-6", "stop_reason": stop, "content": [block]}}
+
+
+def result(number, words):
+    return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"t{number}", "content": words}]}, "toolUseResult": {"stdout": words, "stderr": ""}}
+
+
+REPORT = """Drei Mails brauchen heute eine Antwort. Die Entwürfe liegen bereit.
+
+- **Hausverwaltung:** will bis 17 Uhr wissen, ob der Handwerker am Montag kommen kann.
+- **Jonas:** fragt, ob ihr am Samstag um 10 oder um 11 Uhr losfahrt.
+- **Zahnarzt:** bietet einen früheren Termin am 4. Januar an."""
+
+
+def morning_run():
+    return as_chat(
+        {"type": "user", "origin": {"kind": "task-notification", "subkind": "scheduled-trigger"},
+         "message": {"content": f'<scheduled-task name="morgen" file="/home/mia/SKILL.md">\nThis is an automated run of a scheduled task.\n\n{PROMPT}\n</scheduled-task>'}},
+        by_claude({"type": "text", "text": "Ich sehe zuerst nach, was seit gestern Abend gekommen ist."}),
+        by_claude({"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls -t Posteingang | head -20"}}), result(1, "hausverwaltung.eml\njonas.eml\nzahnarzt.eml"),
+        by_claude({"type": "tool_use", "id": "t2", "name": "Read", "input": {"file_path": "/home/mia/Dokumente/Posteingang/jonas.eml"}}), result(2, "…"),
+        by_claude({"type": "tool_use", "id": "t3", "name": "Write", "input": {"file_path": "/home/mia/Dokumente/Entwürfe/jonas.txt", "content": "…"}}), result(3, "ok"),
+        by_claude({"type": "text", "text": REPORT}, "end_turn"))
+
+
+@VIEWS
+def test_a_run_of_the_claude_app_opens_as_a_chat_that_goes_on(browser, phase4_server, view):
+    tasks = [{**TASKS[0], "runs": [{**one, **({"id": f"{number:016x}", "opens": True} if number < 3 else {})} for number, one in enumerate(TASKS[0]["runs"])]}]
+    planner = Planner({**device(), "schedules": 3}, tasks=tasks, chats=[chat_row(1, "Eine neuere Frage")])
+    row = chat_row(0xe1, "", timestamp=_iso(hours=-20), provider="claude", project={"id": FOLDERS[0]["id"], "name": FOLDERS[0]["name"], "access": "folder", "keyed": True})
+    planner.opens, planner.hold = (row, morning_run()), True
+    context, page = open_page(browser, phase4_server, planner, view, watches=[])
+    name = suffix(view)
+    try:
+        plan_rows(page).first.locator(".aw-open").click()
+        panel = page.locator("dialog.wd-detail[open]")
+        rows = panel.locator(".wd-find-open")
+        expect(rows).to_have_count(3)
+        shot(page, f"lauf-aufgabe-{name}")
+        before = rows.first.bounding_box()
+        rows.first.click()
+        expect(rows.first).to_have_attribute("aria-busy", "true")
+        assert rows.first.bounding_box() == before, "nothing moves while it opens"
+        page.wait_for_timeout(150)
+        shot(page, f"lauf-oeffnet-{name}")
+        planner.hold = False
+        planner.open_run(planner.held.pop())
+        expect(panel).to_have_count(0)
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Drei Mails brauchen heute eine Antwort.")
+        expect(page.locator("#threadAsk")).to_contain_text("Geh durch meine Mails seit gestern Abend.")
+        assert "scheduled-task" not in page.locator("body").inner_text()
+        assert "POST /schedules/open" in planner.signed
+        # The chat stands where the run was: below the newer one.
+        titles = page.locator("#bookmarksContainer .bookmark").evaluate_all("all => all.map(one => one.textContent.trim())")
+        assert len(titles) == 2 and "Eine neuere Frage" in titles[0] and "Morgenüberblick · " in titles[1]
+        shot(page, f"lauf-chat-{name}")
+    finally:
+        context.close()
+
+
+def test_a_run_that_cannot_be_read_says_so_and_an_older_program_offers_none(browser, phase4_server):
+    tasks = [{**TASKS[0], "runs": [{**TASKS[0]["runs"][0], "id": "0" * 16, "opens": True}]}]
+    planner = Planner({**device(), "schedules": 3}, tasks=tasks)
+    context, page = open_page(browser, phase4_server, planner, watches=[])
+    try:
+        plan_rows(page).first.locator(".aw-open").click()
+        row = page.locator("dialog.wd-detail[open] .wd-find-open")
+        row.click()
+        expect(page.get_by_text("consens kann diesen Lauf auf MacBook Pro nicht lesen.")).to_be_visible()
+        expect(row).to_have_attribute("aria-busy", "false")
+        planner.devices[0]["schedules"] = 2
+        page.reload()
+        plan_rows(page).first.locator(".aw-open").click()
+        expect(page.locator("dialog.wd-detail[open] .wd-find")).to_have_count(1)
+        expect(row).to_have_count(0)
     finally:
         context.close()
 

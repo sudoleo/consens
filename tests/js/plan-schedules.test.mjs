@@ -68,6 +68,17 @@ describe("scheduled tasks of the plans", () => {
     expect([item.url, item.rhythm.every, item.rhythm.days, item.runs.length, item.runs[0].state, item.runs[0].url]).toEqual(["", "other", [], 1, "", ""]);
   });
 
+  it("opens only a run whose conversation the computer has, and only with a program that can", async () => {
+    const id = "0123456789abcdef";
+    const runs = [{ ...TASK.runs[0], id, opens: true }, { ...TASK.runs[0], id }, { ...TASK.runs[0], id: "../x", opens: true }];
+    const { schedules } = boot({ device: { takes: true }, tasks: [{ ...TASK, runs }, { ...TASK, id: "t2", source: "chatgpt_app", runs }] });
+    await schedules.load();
+    expect(schedules.items().map(item => [item.takes, item.runs.map(run => run.id)])).toEqual([[true, [id, undefined, undefined]], [true, [undefined, undefined, undefined]]]);
+    const before = boot({ tasks: [{ ...TASK, runs }] });
+    await before.schedules.load();
+    expect(before.schedules.items()[0].takes).toBe(false);
+  });
+
   it("shows the last list while the computer is away and none of another account", async () => {
     const stored = { uid: "u1", seen: {}, devices: { d1: { at: Date.now() - 3600_000, name: "Mac", sources: READY, tasks: [TASK] } } };
     const away = boot({ device: { online: false }, stored });
@@ -104,6 +115,46 @@ describe("scheduled tasks of the plans", () => {
     const offline = boot({ answer: async () => { throw new Error("gone"); }, plans: ["claude"] });
     await offline.schedules.load();
     expect(offline.schedules.notes().map(note => note.key)).toEqual(["failed:d1"]);
+  });
+
+  it("says that a task runs twice as long as both of it are at work", async () => {
+    const ours = { ...TASK, id: "a".repeat(32), source: "consens", prompt: "SECRET\n  PROMPT", when: { every: "daily", time: "08:00" }, model_id: "plan:claude:opus", runs: [] };
+    const twice = async (tasks, own) => {
+      const { schedules } = boot({ device: { plans: true, takes: true }, plans: ["claude"], answer: async (_id, _method, path) => (path === "/planned" ? { tasks: own } : { tasks, sources: READY }) });
+      await schedules.load();
+      return [schedules.items().filter(item => item.twin).length, schedules.notes().map(({ words }) => words)];
+    };
+    expect(await twice([TASK], [ours])).toEqual([2, ["“Morning news” runs twice, in consens and in the app it comes from. Pause it there."]]);
+    expect(await twice([TASK, { ...TASK, id: "t2" }], [ours])).toEqual([3, ["2 tasks run twice, in consens and in the app they come from. Pause them there."]]);
+    for (const [other, own] of [[{ enabled: false }, {}], [{}, { enabled: false }], [{ prompt: "Another" }, {}], [{ cut: true }, {}], [{ prompt: "" }, { prompt: "" }]]) {
+      expect(await twice([{ ...TASK, ...other }], [{ ...ours, ...own }])).toEqual([0, []]);
+    }
+  });
+
+  it("leads on from chatgpt.com to a task here where the computer can do one, until the account puts that away", async () => {
+    const { window, schedules } = boot();
+    window.App.planTasks = { targets: () => [{ plan: "claude", off: "" }, { plan: "chatgpt", off: "" }] };
+    window.App.watchSheet = { open: vi.fn() };
+    const drawn = vi.fn();
+    schedules.subscribe(drawn);
+    await schedules.load();
+    const [note] = schedules.notes();
+    expect(note).toMatchObject({ key: "chatgpt", words: "Tasks from chatgpt.com can’t be shown here. Create them in consens and you’ll see their results here too.", link: { href: "https://chatgpt.com/" } });
+    const started = () => {};
+    note.action.run(null, started);
+    expect(window.App.watchSheet.open).toHaveBeenCalledWith({ plan: "chatgpt", trigger: null, source: "watch_page", onStarted: started });
+    window.App.planTasks = { targets: () => [{ plan: "chatgpt", off: "Signed out" }] };
+    expect(schedules.notes()[0].words).toBe("What you scheduled on chatgpt.com can only be seen there.");
+    drawn.mockClear();
+    note.dismiss.run();
+    expect([schedules.notes(), drawn.mock.calls.length]).toEqual([[], 1]);
+    // It stays away after signing out, and only for this account.
+    window.localStorage.removeItem(KEY);
+    schedules.reset();
+    expect(schedules.items() && schedules.notes().map(({ key }) => key)).not.toContain("chatgpt");
+    window.App.connect.user = () => "u2";
+    schedules.reset();
+    expect(schedules.items() && schedules.notes().map(({ key }) => key)).toContain("chatgpt");
   });
 
   it("asks for the reader once per run", async () => {

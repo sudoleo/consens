@@ -51,7 +51,7 @@
   // until the rest (loadRest) has answered once.
   const page = { token: 0, data: null, restToken: 0, rest: null, archive: [], telegram: null, focus: null, showEnded: false,
     showArchive: false, follow: null, followTries: 0, composer: null, pending: null, detail: null,
-    notify: null, refocus: null, filter: '' };
+    notify: null, refocus: null, filter: '', opening: '' };
   // A Watch the page started runs at once; the page looks again until its
   // first run is there (seconds), then stops (FOLLOW_MAX looks).
   const FOLLOW_DELAYS = [15000, 30000, 60000, 120000];
@@ -576,18 +576,29 @@
   // What is to do about the computers and their plans, a quiet line each.
   function planNotes(notes) {
     const box = el('div', 'aw-notes');
-    for (const { key, words, action, link } of notes) {
+    for (const { key, words, action, link, dismiss } of notes) {
       const note = el('p', 'aw-note');
       const said = el('span', '', words);
       said.setAttribute('data-i18n-skip', '');
       note.append(said);
-      if (action || link) {
-        const control = action ? button('text-link aw-note-action', action.label, event => action.run(event.currentTarget))
-          : Object.assign(el('a', 'text-link aw-note-action', link.label), { href: link.href, target: '_blank', rel: 'noopener' });
-        control.dataset.key = key;
+      // One control ends the sentence, several have a line of their own.
+      const place = [action, link, dismiss].filter(Boolean).length > 1 ? el('span', 'aw-note-actions') : note;
+      if (place !== note) note.append(place);
+      const add = (control, name) => {
+        control.dataset.key = name;
         control.setAttribute('data-i18n-skip', '');
-        note.append(document.createTextNode(' '), control);
-      }
+        place.append(document.createTextNode(' '), control);
+      };
+      // Beside something to do, the rest is quieter.
+      const second = action ? ' is-quiet' : '';
+      if (action) add(button('text-link aw-note-action', action.label, event => action.run(event.currentTarget, showStarted)), key);
+      if (link) add(Object.assign(el('a', 'text-link aw-note-action' + second, link.label), { href: link.href, target: '_blank', rel: 'noopener' }), action ? key + ':link' : key);
+      if (dismiss) add(button('text-link aw-note-action' + second, dismiss.label, event => {
+        // It goes with its button, so the focus moves on to the next line.
+        event.currentTarget.blur();
+        page.refocus = { selector: '.aw-foot-link[data-key="notify"]' };
+        dismiss.run();
+      }), key + ':dismiss');
       box.append(note);
     }
     return box;
@@ -1139,11 +1150,43 @@
       const when = el('span', 'wd-find-when', App.format.relative(run.at));
       when.setAttribute('data-i18n-skip', '');
       if (kind !== 'quiet') when.prepend(signDot(kind === 'needs' ? 'needs' : 'failed'));
-      entry.append(copy, when);
+      if (run.id && item.takes) {
+        list.classList.add('has-openers');
+        entry.classList.add('is-opener');
+        entry.append(runOpener(item, run, copy, when));
+      } else entry.append(copy, when);
       list.append(entry);
     }
     box.append(list);
     return box;
+  }
+
+  // The whole row opens the run as a chat. While its computer reads it, a dot breathes where the arrow stands.
+  function runOpener(item, run, copy, when) {
+    const key = 'run-' + run.id;
+    const row = button('wd-find-open', '', async () => {
+      if (page.opening) return;
+      page.opening = key;
+      App.haptic?.('selection');
+      renderDetail({ focus: key });
+      const chat = await App.planTasks.openRun(item, run);
+      page.opening = '';
+      // Whoever closed the task meanwhile is somewhere else by now.
+      if (page.detail?.id !== item.key) return;
+      if (chat) openPlanChat(item, chat);
+      else renderDetail({ focus: key });
+    });
+    const opening = page.opening === key;
+    row.dataset.focusKey = key;
+    row.setAttribute('aria-busy', String(opening));
+    const sign = el('span', 'wd-find-sign');
+    if (opening) sign.append(el('span', 'visually-hidden', App.t('Opening…')));
+    else {
+      sign.setAttribute('aria-hidden', 'true');
+      sign.append(el('span', 'chevron'));
+    }
+    row.append(copy, when, sign);
+    return row;
   }
 
   const flipPlan = (item, key) => value => App.planTasks.set(item, { [key]: value }).then(() => renderDetail({ focus: key }));
@@ -1161,11 +1204,11 @@
     return box;
   }
 
-  function openPlanChat(item) {
+  function openPlanChat(item, chat = App.connect.chatId(item.device, item.chat)) {
     App.planSchedules.look(item);
     draw();
     closeDetail();
-    window.openBookmark?.(App.connect.chatId(item.device, item.chat));
+    window.openBookmark?.(chat);
   }
 
   // A narrow phone lays more than two buttons out in pairs; of an odd number the first has its own line.
@@ -1259,12 +1302,24 @@
     // What stands in the way of the buttons stays beside them. The rest scrolls, or a small phone shows little else.
     if (own && !item.away) sections.push(about);
     else foot.append(about);
+    const twice = schedules.twiceText(item) || (item.takes && item.cut && !item.over ? App.t('Its text is too long for consens to take the task over.') : '');
+    if (twice) {
+      const note = el('p', 'wd-plan-note', twice);
+      note.setAttribute('data-i18n-skip', '');
+      about.after(note);
+    }
     if (item.url) {
       const open = el('a', 'wd-button is-primary is-wide', App.t('Open at Claude'));
       Object.assign(open, { href: item.url, target: '_blank', rel: 'noopener' });
       foot.append(open);
     }
     if (own) foot.append(planActions(item));
+    else if (App.planTasks.takeable(item)) {
+      const take = button('wd-button is-wide', App.t('Take over into consens'), () => App.watchSheet.open({ taken: item, task: item.prompt, trigger: take, source: 'watch_page',
+        onStarted: () => renderDetail({ focus: 'take' }) }));
+      take.dataset.focusKey = 'take';
+      foot.append(take);
+    }
     parts.main.replaceChildren(...sections, pairUp(foot));
     if (keep) parts.main.querySelector(`[data-focus-key="${keep}"]`)?.focus({ preventScroll: true });
   }

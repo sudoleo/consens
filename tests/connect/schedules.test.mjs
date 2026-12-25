@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { Schedules } from "../../connect/schedules.mjs";
+import { TASK_CHARS } from "../../connect/planned.mjs";
 import { granted, tempDir } from "./helpers.mjs";
 
 const NOW = Date.parse("2026-12-24T12:00:00+01:00");
@@ -156,4 +157,42 @@ test("only a browser approved at the computer reads them", async (t) => {
   assert.ok(!refused.text.includes("ecret"));
   const read = await server.ask("POST", "/schedules", await browser.sign("POST /schedules", {}));
   assert.deepEqual([read.status, read.json.tasks.map(({ name }) => name)], [200, ["Secret plan"]]);
+});
+
+test("a task says what it is made of in consens: its times, its model and its folder, or that one of them is missing", async (t) => {
+  const { app, server, browser, user, folder } = await granted(t);
+  app.providers.states.claude.models = [{ id: "opus", label: "Claude Opus 5.6" }];
+  const [{ path: place }] = app.access.places;
+  write(user, {
+    [`${APP}/claude-code-sessions/a/o/scheduled-tasks.json`]: { scheduledTasks: [
+      { id: "all", cronExpression: "0 9 */3 * *", enabled: true, model: "claude-opus-5-6", cwd: `${place}${path.sep}` },
+      { id: "none", cronExpression: "*/20 9-17 * * *", enabled: true, model: "claude-opus-4-1", cwd: path.dirname(place) },
+      { id: "bare", fireAt: Date.now() + HOUR, enabled: true, cwd: 7 },
+    ] },
+    ".codex/automations/news/automation.toml": 'id = "news"\nname = "News"\nprompt = "Read."\nstatus = "ACTIVE"\nrrule = "FREQ=WEEKLY;BYDAY=FR;BYHOUR=7;BYMINUTE=0"\n',
+  });
+  const read = await server.ask("POST", "/schedules", await browser.sign("POST /schedules", {}));
+  const [all, none, bare, news] = read.json.tasks;
+  assert.deepEqual([all.when, all.model_id, all.folder_id], [{ every: "days", n: 3, time: "09:00" }, "plan:claude:opus", folder]);
+  assert.deepEqual([none.when, none.model_id, none.folder_id], [null, "", ""]);
+  assert.deepEqual([bare.when.every, bare.model_id, bare.folder_id, bare.folder], ["once", "", "", ""]);
+  assert.deepEqual(news.when, { every: "weekly", time: "07:00", day: 5 });
+  assert.ok(read.json.tasks.every((task) => !("cwd" in task)) && !read.text.includes(place));
+});
+
+test("a prompt that does not fit says that it was cut, and the answer stays within the line", async () => {
+  const home = tempDir();
+  const told = (id, words) => {
+    const file = path.join(home, `.claude/scheduled-tasks/${id}/SKILL.md`);
+    write(home, { [file.slice(home.length + 1)]: `---\nname: ${id}\n---\n${words}` });
+    return { id, cronExpression: "0 9 * * *", enabled: true, filePath: file };
+  };
+  const list = (tasks) => write(home, { [`${APP}/claude-code-sessions/a/o/scheduled-tasks.json`]: { scheduledTasks: tasks } });
+  list([told("fits", "x".repeat(TASK_CHARS)), told("longer", "x".repeat(TASK_CHARS + 1))]);
+  assert.deepEqual((await reader(home).read()).tasks.map(({ prompt, cut }) => [prompt.length, cut]), [[TASK_CHARS, undefined], [TASK_CHARS, true]]);
+  list(Array.from({ length: 60 }, (_, i) => told(`t${i}`, "ü".repeat(TASK_CHARS))));
+  const found = await reader(home).read();
+  assert.ok(Buffer.byteLength(JSON.stringify(found)) < 1024 * 1024);
+  assert.equal(found.tasks[0].cut, undefined);
+  assert.equal(found.tasks.at(-1).cut, true);
 });
