@@ -185,6 +185,20 @@ class AgentBackgroundRuns:
         run.cancel()
         return True
 
+    def closed(self, uid, chat_id, request_id, timeout) -> bool:
+        """Wait for the stopped runs of this chat to save what they have: they
+        hold it until then. False when one is still at it after ``timeout``.
+        A run still answering is not waited for, nor this request's own."""
+        with self._lock:
+            deadline = self._clock() + timeout
+            while any(run.stopped and (run.uid, run.chat_id) == (str(uid), str(chat_id)) and run.request_id != str(request_id)
+                      for run in self._runs.values()):
+                remaining = deadline - self._clock()
+                if remaining <= 0:
+                    return False
+                self._lock.wait(remaining)
+        return True
+
     def stop_chat(self, uid, chat_id) -> int:
         """Cancel every turn of this account's chat that this process runs
         (the chat was deleted, a temporary chat left): at once, not at the

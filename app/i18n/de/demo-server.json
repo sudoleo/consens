@@ -147,6 +147,7 @@
   "Chat pagination unavailable": "Chats lassen sich gerade nicht seitenweise laden",
   "Idempotency conflict": "Konflikt mit einer bereits gesendeten Anfrage",
   "An answer is already running in this chat.": "In diesem Chat läuft schon eine Antwort.",
+  "The stopped answer is still being saved. Try again in a moment.": "Die gestoppte Antwort wird noch gespeichert. Versuch es gleich noch einmal.",
   "Turn state conflict": "Konflikt mit dem Stand der Nachricht",
   "Chat context conflict": "Konflikt mit dem Chatverlauf",
   "Chat context unavailable": "Chatverlauf nicht verfügbar",

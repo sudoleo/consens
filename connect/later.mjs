@@ -37,6 +37,26 @@ const LOOK_AGAIN = 30_000;
 /** A page may have wanted to take it back while this computer was away (plan-later.js leave), and hears a moment after consens that it is there. */
 const SETTLES = 10_000;
 
+/** Nobody may have looked at these plans for hours. */
+export async function askAfresh(providers, plans) {
+  for (const plan of plans) {
+    await providers.seen(plan);
+    await providers.fresh(plan);
+  }
+}
+
+/** Whether an order can go to its plans now, as it was agreed to (agreed.mjs): "", "wait" where that can still come, else why not. */
+export function planState(providers, plans, agreed) {
+  for (const plan of plans) {
+    const state = providers.unready(plan), other = departs(providers, agreed, { plans: [plan] });
+    if (other === "unsure" || (state && !["signed_out", "not_eligible"].includes(state))) return "wait";
+    if (state === "not_eligible") return "failed";
+    if (state || other) return "account";
+  }
+  // Another window is full by now, or all of it has been used since.
+  return plans.some((plan) => providers.usedUp(plan)) ? "limit" : "";
+}
+
 export class Later {
   /** `linked()`: since when consens can be reached, 0 while it cannot and nobody could press Stop. `go(chat, body, right)` asks the question (api.mjs) and resolves to "" or the code of the refusal. */
   constructor({ clock, runs, providers, access, linked, go, file, after = AFTER, waits = WAITS, waitsLong = WAITS_LONG, again = LOOK_AGAIN, settles = SETTLES, log = () => {} }) {
@@ -245,23 +265,13 @@ export class Later {
     const first = this.stopped(chat);
     if (first?.id !== order.turn) return "gone";
     const plans = this.plans(first);
-    for (const plan of plans) {
-      await this.providers.seen(plan);
-      await this.providers.fresh(plan);
-    }
+    await askAfresh(this.providers, plans);
     // Everything from here to the question is one moment.
     const turn = this.stopped(chat);
     if (!this.stands(chat, order)) return "";
     if (turn?.id !== order.turn) return "gone";
-    for (const plan of plans) {
-      const state = this.providers.unready(plan);
-      const other = departs(this.providers, order, { plans: [plan] });
-      if (other === "unsure" || (state && !["signed_out", "not_eligible"].includes(state))) return "wait";
-      if (state === "not_eligible") return "failed";
-      if (state || other) return "account";
-    }
-    // Another window is full by now, or all of it has been used since.
-    if (plans.some((plan) => this.providers.usedUp(plan))) return "limit";
+    const state = planState(this.providers, plans, order);
+    if (state) return state;
     if (!this.rightful(chat, order)) return "access";
     const { selection, several, file_ids: files } = turn.agent_settings;
     const goesOn = !several && resumable(turn);

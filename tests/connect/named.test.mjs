@@ -17,7 +17,7 @@ test("shows a file of the project by the way it was named, and nothing else", as
   const { server, app, browser, project, folder } = await granted(t);
   const chat = await newChat(server), at = `/agent/chats/${chat}/file`;
   const put = (name, text) => { fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true }); fs.writeFileSync(path.join(project, name), text); };
-  for (const [name, text] of Object.entries({ "src/price.js": "one\n", "src/a/index.js": "a\n", "src/b/index.js": "b\n", ".env": "KEY=1\n", "x.bin": "a\0b", "large.txt": "x".repeat(MOST_TEXT + 1) })) put(name, text);
+  for (const [name, text] of Object.entries({ "src/price.js": "one\n", "src/a/index.js": "a\n", "src/b/index.js": "b\n", ".env": "KEY=1\n", "infra/.aws/config": "a\n", "x.bin": "a\0b", "large.txt": "x".repeat(MOST_TEXT + 1) })) put(name, text);
   await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" } }));
   const ask = async (said) => { const { json, status } = await browser.send(server, `POST ${at}`, { path: said }); return json.code || [status, json.path, json.line, json.text]; };
   assert.equal((await server.ask("POST", at, { path: "src/price.js" })).json.code, "proof_required");
@@ -26,7 +26,7 @@ test("shows a file of the project by the way it was named, and nothing else", as
   assert.equal(await ask("index.js"), "file_unclear");
   assert.equal((await ask("b/index.js"))[1], "src/b/index.js");
   for (const said of ["../x", "gone.js", "/etc/hosts", "src", ".git/config"]) assert.equal(await ask(said), "file_gone", said);
-  for (const said of [".env", "x.bin", "large.txt"]) assert.equal(await ask(said), "file_unreadable", said);
+  for (const said of [".env", "infra/.aws/config", "x.bin", "large.txt"]) assert.equal(await ask(said), "file_unreadable", said);
   if (process.platform !== "win32") {
     const outside = path.join(tempDir(t), "secret.txt");
     fs.writeFileSync(outside, "no");

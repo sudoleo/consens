@@ -8,6 +8,7 @@ import { Awake } from "./awake.mjs";
 import { Browser } from "./browser.mjs";
 import { Checks } from "./checks.mjs";
 import { Changes } from "./changes.mjs";
+import { CheckFixer } from "./check_fixer.mjs";
 import { Clock } from "./clock.mjs";
 import { Extras } from "./extras.mjs";
 import { Gate } from "./gate.mjs";
@@ -82,7 +83,7 @@ export class App {
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats.
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, openPage = null }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, openPage = null, fixer = {} }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
@@ -135,9 +136,13 @@ export class App {
     });
     const ours = () => { tmp ||= freshTmp(paths); return tmp; };
     const repository = this.runs.projects.repository = new Repository({ home: this.access.home, tmp: ours, log });
+    const pulls = new Pulls({ tmp: ours, ...hosts.pulls });
+    this.fixer = this.runs.fixer = new CheckFixer({
+      file: path.join(device.dir, "check_fixer.json"), clock: this.clock, runs: this.runs, access: this.access, providers: this.providers, repository, pulls, log, linked: () => !this.downSince, go: (chat, body, right) => this.api.asLater(chat, body, right), ...fixer,
+    });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls: new Pulls({ tmp: ours, ...hosts.pulls }), hosting: this.hosting, later: this.later, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, later: this.later, fixer: this.fixer, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -187,6 +192,7 @@ export class App {
     // What rings needs the providers.
     if (this.runs.shut) return;
     this.planned.recover();
+    this.fixer.recover();
     this.clock.start();
   }
 
@@ -248,6 +254,7 @@ export class App {
     if (reason === "revoked" || reason === "disabled") {
       this.runs.stopAll("device_offline");
       this.later.dropAll();
+      this.fixer.drop();
       for (const { id } of this.running.active) this.running.stop(id, "access");
     }
     this.farewell = reason;

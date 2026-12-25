@@ -24,6 +24,7 @@ import { resumable } from "./resume.mjs";
 import { MOST_ANSWERS, undecided } from "./several.mjs";
 import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
 import { Shortening } from "./shorten.mjs";
+import { Whole } from "./whole.mjs";
 import { Search } from "./search.mjs";
 import { ID, deriveTitle, sessionsOf } from "./store.mjs";
 import { newsOf } from "./tasks.mjs";
@@ -62,15 +63,18 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, fixer, install, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
+    this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });
     this.carried = new Carried(runs);
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
     this.takenBack = new Map();
+    /** How long a message waits here for the end of the answer stopped before it. Longer, it waits in its page (connect-outbox.js). */
+    this.closing = 3000;
     const chat = "([0-9a-f]{32})";
     const part = "([^/]{1,200})";
     this.routes = [
@@ -122,6 +126,8 @@ export class Api {
       ["POST", `/agent/chats/${chat}/git`, this.standing],
       ["POST", `/agent/chats/${chat}/git/lines`, this.standingLines],
       ["POST", `/agent/chats/${chat}/git/pull`, this.pull],
+      ["POST", `/agent/chats/${chat}/git/review`, this.reviewWhole],
+      ["POST", `/agent/chats/${chat}/git/checks`, this.fixChecks],
       ["POST", `/agent/chats/${chat}/find`, this.findFiles],
       ["POST", `/agent/chats/${chat}/file`, this.namedFile],
       ["GET", `/agent/chats/${chat}/projects`, this.shownProjects],
@@ -220,7 +226,10 @@ export class Api {
       this.store.save({ ...chat, archived_at: body.archived ? new Date().toISOString() : null });
       this.runs.tasks.listed(id);
     }
-    if (body.archived) this.later.drop(id);
+    if (body.archived) {
+      this.later.drop(id);
+      this.fixer.drop(id);
+    }
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
 
@@ -312,6 +321,7 @@ export class Api {
 
   async dropChat(id) {
     this.later.drop(id);
+    this.fixer.drop(id);
     await this.runs.release(id);
     if (this.store.damaged.has(id)) {
       // What may go of its folder stood in its file, so all of it stays.
@@ -393,6 +403,14 @@ export class Api {
     if (!this.asSent(id, files, body.attached)) return refuse(409, "file_changed", "An attachment is not the one that was sent.", { recoverable: false });
     const guide = said(body);
     if (!guide.ok) return refuse(422, "invalid_request", "Project instructions are too long");
+    // A stopped answer holds its chat until its provider has ended it. The next message waits for that here.
+    const stopped = this.runs.of(id).filter((run) => run.stopping && run.request !== request);
+    if (stopped.length) {
+      let timer;
+      await Promise.race([Promise.all(stopped.map((run) => run.finished)), new Promise((resolve) => { timer = setTimeout(resolve, this.closing); })]);
+      clearTimeout(timer);
+      if (!this.store.get(id)) return missing();
+    }
     const signedIn = this.providers.now();
     // Signed in a moment ago, perhaps in a terminal: nobody has looked since.
     for (const { provider, model } of models) {
@@ -424,7 +442,7 @@ export class Api {
     const { device, signed, key = device } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: { check: body.check, signed, round: right?.round || 0, device: key }, agreed: right?.agreed,
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, agreed: right?.agreed,
       apart, guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -784,6 +802,7 @@ export class Api {
     const owner = this.runs.owner(id);
     if (run && !this.access.enter(asked, { access: run.place.access, always: keyed(owner) }).signed) this.runs.unsigned(id);
     if (await this.runs.note(id, request, { id: note, text })) {
+      this.fixer.spoken(owner.id);
       if (body.now !== true) return json(200, { status: "added", id: note });
       const now = await this.runs.hurry(id, note);
       return json(200, { status: now ? "added" : "waiting", id: note, now });
@@ -919,11 +938,12 @@ export class Api {
     const place = this.runs.placeOf(id);
     if (!place) return json(200, { repositories: [] });
     const found = await this.repository.state(place, { into: (...of) => this.pulls.into(...of) });
-    const reviews = this.objections.of(place, found.repositories.map(({ folder, names = new Set() }) => ({ folder, names })), id);
+    const wholes = found.repositories.map((one) => (one.files ? this.whole.of(place, one, id) : null));
+    const reviews = this.objections.of(place, found.repositories.map(({ folder, names = new Set() }, index) => ({ folder, names, whole: wholes[index] })), id);
     const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
       const from = one.unreadable ? null : await this.repository.origin(place, one.folder);
-      const pull = from && this.pulls.kept(from.address, from.branch);
-      return { ...one, review: reviews[index], ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull } : {}) };
+      const pull = from && this.pulls.kept(from.address, from.branch, from.source);
+      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull } : {}), ...(from && this.fixer.shown(from, pull?.number) ? { fixing: this.fixer.shown(from, pull?.number) } : {}) };
     }));
     return json(200, { ...found, repositories });
   }
@@ -937,6 +957,25 @@ export class Api {
     return lines ? json(200, lines) : refuse(404, "changes_gone", "These changes are not available any more.");
   }
 
+  /** One of the plans reads all of the branch, on a click. It runs on here, and `/git` tells how far it is. */
+  async reviewWhole(asked, id) {
+    const { json: body } = asked;
+    const signedIn = this.providers.now();
+    const { repository = "", client_request_id: request, reasoning_effort: effort = "default" } = body;
+    const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
+    if (!REQUEST.test(request || "") || typeof repository !== "string") return refuse(422, "invalid_request");
+    if (!provider || !validModel(model) || !(effort === "default" || validEffort(effort))) return refuse(422, "model_unavailable");
+    this.access.admit(asked, { always: true });
+    // It is the work that is read, and the operator can close that.
+    if (!this.checks.depths.includes("work")) return refuse(409, "not_possible", "This cannot be checked right now.");
+    if (this.providers.refusal(provider, model) === "signed_out") await this.providers.seen(provider);
+    const refusal = this.providers.refusal(provider, model) || await this.whole.ask(id, repository, {
+      request, provider, model, label: this.providers.label(provider, model), effort: effort === "default" ? "" : effort, own: ownWords(body.reviewer_instructions),
+      whose: this.runs.gate.chosen(provider, signedIn), into: (...of) => this.pulls.into(...of),
+    });
+    return refusal ? refuse(refusal === "folder_gone" || refusal === "changes_gone" ? 404 : 409, refusal) : json(200, { status: "running" });
+  }
+
   async pull(asked, id) {
     const { json: { repository = "", soon = false } } = asked;
     if (typeof repository !== "string" || typeof soon !== "boolean") return refuse(422, "invalid_request");
@@ -944,6 +983,23 @@ export class Api {
     const place = this.runs.placeOf(id);
     const from = place && await this.repository.origin(place, repository);
     return json(200, { pull: from ? await this.pulls.of(from.address, from.branch, from.source, { soon }) : null });
+  }
+
+  /** Failed checks of this pull request go to the AI of this chat by themselves from now on, or no longer (check_fixer.mjs). It is said now, so it needs now what a message needs. */
+  async fixChecks(asked, id) {
+    const { json: body } = asked;
+    const { repository = "", on, number, words, timezone, check } = body;
+    if (typeof repository !== "string" || typeof on !== "boolean" || !Number.isSafeInteger(number)) return refuse(422, "invalid_request");
+    const { id: folder, access } = publicProject(this.store.get(id));
+    if (on) this.access.place(this.store.get(id), { id: folder, access });
+    const device = this.access.admit(asked, { access, folder, always: true });
+    const place = this.runs.placeOf(id);
+    const from = place && await this.repository.origin(place, repository);
+    if (!from) return refuse(404, "folder_gone", "This folder cannot be used any more.");
+    if (!on) this.fixer.unset(from);
+    const code = on ? await this.fixer.set(id, repository, from, { device, access }, { number, words, check, timezone: typeof timezone === "string" ? timezone : "" }) : "";
+    if (code) return refuse(code === "invalid_request" ? 422 : 409, code, "", { recoverable: false });
+    return json(200, { fixing: this.fixer.shown(from, number) });
   }
 
   /** Names of files and folders where the chat works, for an "@" on the page. The words are in the body, for an address ends up in logs. */

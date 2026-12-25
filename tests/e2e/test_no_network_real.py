@@ -1,0 +1,161 @@
+"""A message sent without network waits over the field and goes out once, in a chat
+at consens as in one on the user's own computer: the world of test_chat_seam_real.py,
+whose browser loses its connection here.
+"""
+import re
+
+import pytest
+from playwright.sync_api import expect
+from test_chat_seam_real import READY, attach, pick, settled, shown_id, world  # noqa: F401 - pytest finds the server here
+from test_connect_checks_real import DESKTOP, ask, open_page, snap
+from test_connect_frontend import DARK, PHONE, suffix
+
+ROW = "#agentQueue .is-outbox"
+WAITS = "Wartet auf die Verbindung"
+STORED = "() => App.deviceStore.area('outbox', { most: 10, days: 7, chars: 30000000, strict: true }).all()"
+# Not the page itself, so that it can be loaded anew.
+API = re.compile(r"/(agent|chats|connect/d/[^/]+)(/|\?|$)")
+VIEWS = pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+SIDES = pytest.mark.parametrize("own", [False, True], ids=["consens", "computer"])
+
+
+@pytest.fixture()
+def view():
+    return DESKTOP
+
+
+@pytest.fixture()
+def page(browser, world, view):  # noqa: F811
+    page = open_page(browser, world[0], view)
+    page.set_default_timeout(15000)
+    page.wait_for_function(READY, timeout=30000)
+    yield page
+    page.context.close()
+
+
+def asked(page):
+    return page.evaluate("""() => [...document.querySelectorAll('#threadHistory .thread-history-question, #threadAsk')]
+      .map(node => (node.querySelector('[data-question]')?.dataset.question || node.querySelector('.thread-ask-bubble')?.innerText || '').trim()).filter(Boolean)""")
+
+
+def tag(own, view):
+    return f"{'computer' if own else 'consens'}-{suffix(view)}"
+
+
+@SIDES
+@VIEWS
+def test_it_waits_for_the_network_and_goes_out_by_itself(page, own, view):
+    pick(page, own)
+    page.context.set_offline(True)
+    ask(page, "How long do eggs take?")
+    row = page.locator(ROW)
+    expect(row).to_contain_text(WAITS, timeout=2000)
+    expect(page.locator("#questionInput")).to_have_value("")
+    assert not shown_id(page), "its chat begins when it goes out"
+    snap(page, f"netz-1-neu-{tag(own, view)}")
+    page.context.set_offline(False)
+    expect(page.locator("#agentAnswerBody")).to_contain_text("Hello", timeout=20000)
+    settled(page)
+    expect(row).to_have_count(0)
+    assert shown_id(page).startswith("pc_") is own
+    assert asked(page) == ["How long do eggs take?"]
+
+    page.context.set_offline(True)
+    ask(page, "And soft ones?")
+    expect(row).to_contain_text(WAITS, timeout=2000)
+    snap(page, f"netz-2-im-chat-{tag(own, view)}")
+    row.get_by_role("button", name="Wartende Nachricht ändern").click()
+    expect(page.locator("#questionInput")).to_have_value("And soft ones?")
+    expect(row).to_have_count(0)
+    page.locator("#questionInput").fill("And hard ones?")
+    page.locator("#sendButton").click()
+    expect(row).to_contain_text("And hard ones?")
+    page.context.set_offline(False)
+    expect(page.locator("#threadAsk")).to_contain_text("And hard ones?", timeout=20000)
+    settled(page)
+    page.wait_for_timeout(1500)
+    assert asked(page) == ["How long do eggs take?", "And hard ones?"]
+    snap(page, f"netz-3-angekommen-{tag(own, view)}")
+
+
+@pytest.mark.parametrize("view", [DARK], ids=suffix)
+def test_the_waiting_row_reads_well_in_the_dark(page, view):
+    pick(page, False)
+    page.context.set_offline(True)
+    ask(page, "How long do eggs take?")
+    expect(page.locator(ROW)).to_contain_text(WAITS, timeout=2000)
+    snap(page, f"netz-1-neu-{tag(False, view)}")
+
+
+@SIDES
+def test_it_outlives_a_reload_and_goes_out_from_one_of_two_tabs(page, own):
+    pick(page, own)
+    ask(page, "One")
+    settled(page)
+    chat = shown_id(page)
+    context, sent = page.context, []
+
+    def note(request):
+        if request.method == "POST" and re.search(r"/(agent|send|turns?|messages?)$", request.url):
+            sent.append(request.post_data_json or {})
+
+    context.on("request", note)
+    # The browser believes it is online: the network leads nowhere.
+    context.route(API, lambda route: route.abort())
+    ask(page, "Two")
+    expect(page.locator(ROW)).to_contain_text(WAITS, timeout=8000)
+    [[key, _]] = page.evaluate(STORED)
+    page.reload(wait_until="domcontentloaded")
+    other = context.new_page()
+    other.goto(page.url, wait_until="domcontentloaded")
+    for tab in (page, other):
+        tab.wait_for_function("id => Boolean(window.App?.connectOutbox?.waiting(id))", arg=key, timeout=20000)
+    context.unroute(API)
+    for tab in (page, other):
+        tab.evaluate("() => window.dispatchEvent(new Event('online'))")
+    # Of the store, not of what a tab last drew. Soon after the network is back, not with the next look by the clock.
+    for _ in range(50):
+        if not page.evaluate(STORED):
+            break
+        page.wait_for_timeout(200)
+    assert page.evaluate(STORED) == []
+    for tab in (page, other):
+        tab.evaluate("id => window.openBookmark(id)", chat)
+        expect(tab.locator("#threadAsk")).to_contain_text("Two", timeout=20000)
+        # The other tab may show the answer as the saved chat, without a run of its own.
+        tab.wait_for_function("() => { const run = App.runRegistry.visible(); return !(run && App.runRegistry.isExecuting(run.runId)); }", timeout=30000)
+        expect(tab.locator("#agentAnswerBody")).to_contain_text("Hello from")
+        assert asked(tab) == ["One", "Two"]
+        expect(tab.locator(ROW)).to_have_count(0)
+    names = {body["client_request_id"] for body in sent if body.get("client_request_id")}
+    assert len(names) == 1, "the same message under the same name"
+    other.close()
+
+
+@SIDES
+def test_a_first_message_with_a_file_is_taken_back_or_arrives_whole(page, own):
+    pick(page, own)
+    page.locator("#questionInput").fill("Look at this")
+    attach(page, "plan.txt")
+    page.context.set_offline(True)
+    page.locator("#sendButton").click()
+    row = page.locator(ROW)
+    expect(row).to_contain_text("Wartet auf die Verbindung, mit 1 Datei")
+    row.get_by_role("button", name="Wartende Nachricht ändern").click()
+    expect(page.locator("#questionInput")).to_have_value("Look at this")
+    assert page.evaluate("() => window.pendingAttachments.map(file => file.name)") == ["plan.txt"]
+    page.wait_for_timeout(700)
+    page.locator("#sendButton").click()
+    expect(row).to_have_count(1)
+    page.context.set_offline(False)
+    settled(page)
+    expect(page.locator("#threadAskAttachments")).to_contain_text("plan.txt")
+    page.wait_for_timeout(700)
+    page.locator("#newRunButton").click()
+    page.context.set_offline(True)
+    ask(page, "Never mind")
+    row.get_by_role("button", name="Wartende Nachricht entfernen").click()
+    expect(row).to_have_count(0)
+    page.context.set_offline(False)
+    page.wait_for_timeout(1500)
+    assert not shown_id(page)

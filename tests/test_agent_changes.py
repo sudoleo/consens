@@ -113,6 +113,8 @@ def disk(monkeypatch, tmp_path):
     monkeypatch.setattr(agent_vm, "backend", vm.backend)
     monkeypatch.setattr(agent_vm, "configured", lambda: True)
     monkeypatch.setattr(agent_vm_tools.VMTools, "prewarm", lambda self, **kwargs: None)
+    # A real Node looks at the folder, and on a busy computer its start alone takes seconds.
+    monkeypatch.setattr(agent_changes, "WAIT_SECONDS", 60)
     monkeypatch.setenv("AGENT_FILES_LOCAL_DIR", str(tmp_path / "objects"))
     return vm
 

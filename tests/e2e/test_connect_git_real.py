@@ -27,10 +27,10 @@ PRICE = """export function price(net, country) {
 }
 """
 VAT = "Rechne die Mehrwertsteuer in den Preis ein."
-COMMIT = "Committe die offenen Änderungen, pushe den Branch und öffne einen Pull Request nach main."
+COMMIT = "Committe die offenen Änderungen, pushe den Branch und öffne einen Pull Request nach `main`."
 FIX = "Ein Prüfer hat hier einen Einwand."
 TESTS = "Lass die Tests laufen."
-CHECKS = "Im Pull Request #12 sind Checks fehlgeschlagen: test, lint."
+CHECKS = "Im Pull Request #12 sind Checks fehlgeschlagen."
 SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
     {"ask": VAT, "answer": "Der Preis enthält jetzt die Mehrwertsteuer.", "marks": [], "mends": [],
      "files": {"src/price.js": PRICE, "test/price.test.js": "import { price } from '../src/price.js';\nconsole.assert(price(100, 'de') === 119);\n"},
@@ -41,13 +41,13 @@ SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
     {"ask": COMMIT, "answer": "Committet, gepusht und als Pull Request #12 geöffnet.", "marks": [], "mends": [],
      "runs": ["git add -A && git commit -qm 'Mehrwertsteuer im Preis' && git push -q -u origin HEAD"]},
     {"ask": CHECKS, "answer": "Der Test prüfte noch den alten Preis.", "marks": [], "mends": [], "files": {"test/price.test.js": "// neu\n"}},
-]}
+], "whole": [{"changed": "src/price.js", "code": 'const vat = country === "de" ? 0.19 : 0;', "kind": "doubtful", "note": "Der Test rechnet mit 19 Prozent, der Warenkorb noch mit 16."}]}
 PULL = {"number": 12, "title": "Mehrwertsteuer im Preis", "url": "https://github.com/rosterei/shop/pull/12", "state": "OPEN", "isDraft": False, "baseRefName": "main", "mergeable": "MERGEABLE",
         "reviewDecision": "", "headRefOid": "a" * 40, "isCrossRepository": False, "updatedAt": "2026-12-25T10:00:00Z"}
 
 
 def check(name, conclusion=""):
-    return {"name": name, "workflowName": "CI", "status": "COMPLETED" if conclusion else "IN_PROGRESS", "conclusion": conclusion, "startedAt": "2026-12-25T10:00:00Z", "detailsUrl": f"https://github.com/rosterei/shop/actions/runs/{name}"}
+    return {"name": name, "workflowName": "CI", "status": "COMPLETED" if conclusion else "IN_PROGRESS", "conclusion": conclusion, "startedAt": "2026-12-25T10:00:00Z", "detailsUrl": f"https://github.com/rosterei/shop/actions/runs/1/job/2"}
 
 
 def git(folder, *args):
@@ -76,7 +76,7 @@ class GitHub:
         self.bin, self.answer = folder / "bin", folder / "pulls.json"
         self.bin.mkdir()
         self.say()
-        (self.bin / "gh").write_text(f"#!/bin/sh\ncat '{self.answer}'\n", encoding="utf-8")
+        (self.bin / "gh").write_text(f"#!/bin/sh\n[ \"$1\" = run ] && printf 'test\\tRun tests\\t2026-12-25T10:00:00Z expected 119 but got 120\\n' || cat '{self.answer}'\n", encoding="utf-8")
         (self.bin / "gh").chmod(0o755)
 
     def say(self, *checks, **pull):
@@ -91,7 +91,7 @@ def served(tmp_path, shop):
     (script / "script.json").write_text(json.dumps(SCRIPT), encoding="utf-8")
     github = GitHub(tmp_path)
     with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all") as (base, log):
-        computer = Computer(base, script, CONSENS_TEST_FOLDER=str(shop), PATH=f"{github.bin}{os.pathsep}{os.environ['PATH']}", **GIT)
+        computer = Computer(base, script, CONSENS_TEST_FOLDER=str(shop), CONSENS_TEST_CHECKS="1", PATH=f"{github.bin}{os.pathsep}{os.environ['PATH']}", **GIT)
         computer.let("review", "mend", "round")
         try:
             yield base, computer, github
@@ -176,6 +176,82 @@ def test_from_the_change_to_the_merged_pull_request(browser, served, shop, view)
     page.context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE, DARK], ids=["desktop", "phone", "dark"])
+def test_a_plan_reads_the_whole_change_on_a_click(browser, served, shop, view):
+    base, computer, _github = served
+    tag = "dunkel" if view is DARK else suffix(view)
+    (shop / "logo.png").write_bytes(b"\x89PNG\0\1")
+    page = begin(browser, base, view, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    git_level = level(page)
+    whole = git_level.locator(".git-whole")
+    press = whole.get_by_role("button", name="Ganze Änderung von Claude prüfen lassen")
+    expect(press).to_be_visible(timeout=10_000)
+    snap(page, f"ganz-1-knopf-{tag}")
+    press.click()
+    expect(whole).to_contain_text("Claude prüft die ganze Änderung…", timeout=10_000)
+    snap(page, f"ganz-2-laeuft-{tag}")
+    page.locator(".connect-panel-back").click()
+    computer.let("whole")
+    waits = page.locator(".connect-panel-row", has_text="Ganze Änderung geprüft · 1 offener Einwand")
+    expect(waits).to_be_visible(timeout=15_000)
+    waits.click()
+    expect(whole).to_contain_text("Ganze Änderung von Claude geprüft")
+    expect(git_level.locator(".git-review")).to_contain_text("price.js · Zeile 2")
+    whole.locator("summary").click()
+    expect(whole).to_contain_text("logo.png")
+    snap(page, f"ganz-3-ergebnis-{tag}")
+    (shop / "README.md").write_text("# Rösterei Nord\n", encoding="utf-8")
+    page.locator(".connect-panel-back").click()
+    expect(waits).to_have_count(0)
+    page.locator("button.connect-panel-row", has_text="feat/mehrwertsteuer").click()
+    expect(whole).to_contain_text("1 Datei seitdem geändert", timeout=10_000)
+    expect(whole.get_by_role("button", name="Noch einmal von Claude prüfen lassen")).to_be_visible()
+    snap(page, f"ganz-4-veraltet-{tag}")
+    git_level.locator(".git-mark").get_by_role("button", name="Von der KI beheben lassen").click()
+    ended(page, "Österreich rechnet jetzt mit 20 Prozent")
+    expect(level(page).locator(".git-review")).to_contain_text("Keine offenen Einwände", timeout=10_000)
+    assert page.failures == []
+    page.context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE, DARK], ids=["desktop", "phone", "dark"])
+def test_failed_checks_go_to_the_ai_by_themselves_once_switched_on(browser, served, shop, view):
+    base, computer, github = served
+    tag = "dunkel" if view is DARK else suffix(view)
+    git(shop, "commit", "--allow-empty", "-qm", "Mehrwertsteuer im Preis")
+    head = git(shop, "rev-parse", "HEAD")
+    github.say(check("test", "SUCCESS"), check("lint", "SUCCESS"), headRefOid=head)
+    page = begin(browser, base, view, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    git_level = level(page)
+    switch = git_level.get_by_role("switch", name="Rote Checks von selbst beheben")
+    expect(switch).to_have_attribute("aria-checked", "false", timeout=10_000)
+    snap(page, f"checks-1-aus-{tag}")
+    switch.click()
+    expect(switch).to_have_attribute("aria-checked", "true", timeout=10_000)
+    expect(git_level.locator(".git-pull")).to_contain_text("auch bei geschlossener Seite")
+    snap(page, f"checks-2-an-{tag}")
+    if view is PHONE:
+        page.evaluate("() => App.connectPanel.rest()")
+    github.say(check("test", "FAILURE"), check("lint", "FAILURE"), headRefOid=head)
+    ended(page, "Der Test prüfte noch den alten Preis")
+    expect(page.locator("#threadAsk")).to_contain_text("Im Pull Request #12 sind Checks fehlgeschlagen.")
+    expect(page.locator("#threadAsk .thread-watch-run")).to_contain_text("Von selbst gesendet")
+    snap(page, f"checks-3-von-selbst-{tag}")
+    until(lambda: json.loads(next(computer.home.glob("h/accounts/*/check_fixer.json")).read_text(encoding="utf-8"))["orders"][0]["why"] == "same")
+    page.reload()
+    git_level = level(page)
+    expect(switch).to_have_attribute("aria-checked", "false", timeout=15_000)
+    expect(git_level.locator(".git-pull")).to_contain_text("ohne neuen Commit noch einmal rot")
+    snap(page, f"checks-4-aufgehoert-{tag}")
+    assert len(computer.turns()) == 2
+    assert page.failures == []
+    page.context.close()
+
+
 def test_the_panel_shows_where_the_project_stands_in_the_dark(browser, served, shop):
     base, _computer, github = served
     git(shop, "commit", "--allow-empty", "-qm", "Ein erster Schritt")
@@ -190,7 +266,7 @@ def test_the_panel_shows_where_the_project_stands_in_the_dark(browser, served, s
     expect(panel).to_contain_text("Pull Request #12")
     snap(page, "git-5-leiste-dunkel")
     git_level = level(page)
-    expect(git_level.locator(".git-review")).to_have_text("Von keinem Prüfer gelesen")
+    expect(git_level.locator(".git-review")).to_contain_text("Von keinem Prüfer gelesen")
     git_level.locator("summary").click()
     expect(git_level.locator(".git-commits")).to_contain_text("Ein erster Schritt")
     snap(page, "git-6-stand-dunkel")

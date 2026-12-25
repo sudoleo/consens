@@ -66,10 +66,10 @@
     const review = raw.review || {};
     return { folder: words(raw.folder), unreadable: raw.unreadable === true, branch: words(raw.branch), into: words(raw.into), main: raw.main === true, ahead: number(raw.ahead), behind: number(raw.behind),
       pushed: Number.isSafeInteger(raw.unpushed), unpushed: number(raw.unpushed), remote: raw.remote === true, asks: raw.asks === true, open: number(raw.open), total: number(raw.total),
-      commits: list(raw.commits).slice(0, 30).map(one => ({ id: words(one.id, 40), title: words(one.title) })), pull: readPull(raw.pull),
+      commits: list(raw.commits).slice(0, 30).map(one => ({ id: words(one.id, 40), title: words(one.title) })), pull: readPull(raw.pull), fixing: App.connectFix.read(raw.fixing),
       files: list(raw.files).slice(0, 300).filter(one => words(one.path, 1000) && ["added", "changed", "deleted"].includes(one.kind)).map(one => ({ path: words(one.path, 1000), from: words(one.from, 1000), kind: one.kind,
         added: number(one.added), removed: number(one.removed), lines: one.lines === true, seen: words(one.seen, 64), uncommitted: one.open === true, clash: one.clash === true })),
-      review: { answers: number(review.answers), checked: number(review.checked), total: number(review.total), open: list(review.open).slice(0, 40).filter(one => words(one.note)).map(readMark) } };
+      review: { answers: number(review.answers), checked: number(review.checked), total: number(review.total), open: list(review.open).slice(0, 60).filter(one => words(one.note)).map(readMark), whole: App.connectWhole.read(review.whole) } };
   }
   const readMark = raw => ({ kind: Object.hasOwn(KINDS, raw.kind) ? raw.kind : "doubtful", note: words(raw.note, 1000), model: words(raw.model, 80), file: words(raw.file, 1000), line: number(raw.line),
     code: words(raw.code, 500), before: raw.before === true, title: words(raw.title, 200) });
@@ -109,6 +109,7 @@
     if (!found) return;
     own.repositories = list(found.repositories).map(readRepository);
     changed(view.chat);
+    App.connectWhole.follow(view, own.repositories, () => { if (now?.chat === view.chat) follow(now, { fresh: true }); });
     await pulls(view, own, still, soon);
   }
 
@@ -146,8 +147,9 @@
   const stateWords = pull => (pull.state === "merged" ? t("Merged") : pull.state === "closed" ? t("Closed") : checksOf(pull) || (pull.draft ? t("Draft") : t("Open")));
   const openWords = one => (one.open ? counted(one.open, "1 file not committed", "{count} files not committed") : one.remote && one.branch && (!one.pushed ? one.ahead : one.unpushed)
     ? (one.pushed ? counted(one.unpushed, "1 commit not pushed", "{count} commits not pushed") : t("Not pushed yet")) : "");
-  const troubleOf = one => (one.pull?.state !== "open" ? "" : one.pull.checks.failed ? checksOf(one.pull) : one.pull.conflict ? t("Conflicts with {branch}", { branch: one.pull.into }) : "");
-  const troubleKey = one => `${one.folder}#${one.pull.number}@${one.pull.commit}:${one.pull.checks.failed}`;
+  // While failed checks go to the AI by themselves, nobody else has to look at them.
+  const troubleOf = one => (one.pull?.state !== "open" ? "" : App.connectFix.news(one) || (one.pull.checks.failed && !one.fixing?.on ? checksOf(one.pull) : "") || (one.pull.conflict ? t("Conflicts with {branch}", { branch: one.pull.into }) : ""));
+  const troubleKey = one => `${one.folder}#${one.pull.number}@${one.pull.commit}:${one.pull.checks.failed}:${App.connectFix.news(one)}`;
   const nameOf = one => [one.folder, one.branch || t("No branch")].filter(Boolean).join(" · ");
 
   function rows(view) {
@@ -158,6 +160,8 @@
       if (one.unreadable) continue;
       const run = from => open(view, one.folder, from);
       work.push({ key: `git:${one.folder}`, glyph: "branch", own: true, words: nameOf(one), tail: openWords(one), arrow: true, run });
+      const checked = App.connectWhole.news(one);
+      if (checked) waits.push({ key: `whole:${one.folder}`, mark: glyph(), own: true, words: [one.folder, checked].filter(Boolean).join(" · "), arrow: true, run });
       if (!one.pull) continue;
       work.push({ key: `pull:${one.folder}`, mark: glyph(), own: true, words: t("Pull request #{number}", { number: one.pull.number }), tail: stateWords(one.pull), run: () => window.open(one.pull.url, "_blank", "noopener") });
       if (troubleOf(one) && !view.running && !seen.has(troubleKey(one))) waits.push({ key: `trouble:${one.folder}`, mark: glyph(), own: true, words: [one.folder, troubleOf(one)].filter(Boolean).join(" · "), arrow: true, run });
@@ -206,8 +210,8 @@
     put("stand", [one.ahead, one.behind, one.into, one.commits, openWords(one), one.total], () => standOf(one));
     const ways = running ? [] : waysOf(one);
     put("ways", [ways.map(({ label, say }) => [label, say]), latest?.id], () => [...ways.map(({ label, say }, index) => action(label, () => tell(say), `connect-btn is-small${index ? " is-quiet" : ""}`))]);
-    put("pull", [one.pull, running], () => (one.pull ? pullOf(one, running) : []));
-    put("review", [one.review, running], () => reviewOf(one, running));
+    put("pull", [one.pull, running, App.connectFix.key(now, one)], () => (one.pull ? pullOf(one, running) : []));
+    put("review", [one.review, running, App.connectWhole.key(now, one)], () => reviewOf(one, running));
     const notes = new Map();
     for (const mark of one.review.open) notes.set(mark.file, [...(notes.get(mark.file) || []), mark]);
     const about = file => (file.clash ? "Conflict" : notes.has(file.path) ? "Objection" : file.uncommitted ? "Not committed" : file.from ? "Moved" : "");
@@ -242,22 +246,23 @@
   // At most two, the likelier one first. What is said to the AI stands in the chat like any other message.
   function waysOf(one) {
     if (one.unreadable || !one.branch) return [];
-    const pull = one.pull?.state === "open" ? one.pull : null, into = pull?.into || one.into, at = one.folder ? t("In {folder}:", { folder: one.folder }) + " " : "";
+    const pull = one.pull?.state === "open" ? one.pull : null, into = pull?.into || one.into;
+    const { at: where, name } = App.connectFix, at = where(one);
     const what = mixed(one) ? "mine" : "all";
     const say = (mine, all, vars) => at + t(what === "mine" ? mine : all, vars);
     const found = [];
     if (one.open) {
       const commit = { label: t("Commit"), say: say("Commit what you changed in this chat and leave the other open files as they are.", "Commit the open changes.") };
       if (pull) found.push({ label: t("Commit and push"), say: say("Commit what you changed in this chat, leave the other open files as they are, and push the branch.", "Commit the open changes and push the branch.") }, commit);
-      else if (one.asks && one.main) found.push(commit, { label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat to a new branch, leave the other open files as they are, push it and open a pull request into {branch}.", "Commit the open changes to a new branch, push it and open a pull request into {branch}.", { branch: into }) });
-      else if (one.asks && into) found.push({ label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat, leave the other open files as they are, push the branch and open a pull request into {branch}.", "Commit the open changes, push the branch and open a pull request into {branch}.", { branch: into }) }, commit);
+      else if (one.asks && one.main) found.push(commit, { label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat to a new branch, leave the other open files as they are, push it and open a pull request into {branch}.", "Commit the open changes to a new branch, push it and open a pull request into {branch}.", { branch: name(into) }) });
+      else if (one.asks && into) found.push({ label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat, leave the other open files as they are, push the branch and open a pull request into {branch}.", "Commit the open changes, push the branch and open a pull request into {branch}.", { branch: name(into) }) }, commit);
       else found.push(commit, ...(one.remote ? [{ label: t("Commit and push"), say: say("Commit what you changed in this chat, leave the other open files as they are, and push the branch.", "Commit the open changes and push the branch.") }] : []));
     } else {
       const push = one.remote && (one.pushed ? one.unpushed : one.ahead);
-      if (!pull && one.asks && into && !one.main && one.ahead && one.pull?.state !== "merged") found.push({ label: t("Open a pull request"), say: at + t("Push the branch and open a pull request into {branch}.", { branch: into }) });
+      if (!pull && one.asks && into && !one.main && one.ahead && one.pull?.state !== "merged") found.push({ label: t("Open a pull request"), say: at + t("Push the branch and open a pull request into {branch}.", { branch: name(into) }) });
       else if (push) found.push({ label: t("Push"), say: at + t("Push the branch.") });
     }
-    if (one.behind && !one.open && !one.main && found.length < 2) found.push({ label: t("Bring in {branch}", { branch: into }), say: at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: into }) });
+    if (one.behind && !one.open && !one.main && found.length < 2) found.push({ label: t("Bring in {branch}", { branch: into }), say: at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: name(into) }) });
     return found;
   }
 
@@ -275,9 +280,10 @@
       if (url) Object.assign(node, { href: url, target: "_blank", rel: "noopener noreferrer" });
       return element("li", "", [node]);
     })));
-    const at = one.folder ? t("In {folder}:", { folder: one.folder }) + " " : "";
-    if (!running && pull.checks.failed) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed: {names}. Find out why, fix it and push.", { number: pull.number, names: names.map(({ name }) => name).join(", ") }))));
-    else if (!running && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: pull.into }) + " " + t("Then push."))));
+    const { at: where, name } = App.connectFix, at = where(one);
+    if (!running && pull.checks.failed && !one.fixing?.on) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
+    else if (!running && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: name(pull.into) }) + " " + t("Then push."))));
+    if (pull.checks.total) parts.push(...App.connectFix.part(now, one, { ask: (step, body) => ask(level.chat, step, body), chat: partsOf(level.chat).chat, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
     return parts;
   }
 
@@ -286,7 +292,7 @@
   const placeOf = mark => (mark.line ? App.lineNotes.place({ path: mark.file, first: mark.line, last: mark.line, before: mark.before }) : mark.file.slice(mark.file.lastIndexOf("/") + 1));
   function markOf(mark, running, where = false) {
     const head = element("div", "agent-audit-note-head", [given(element("span", "agent-audit-kind", [t(KINDS[mark.kind])]))]);
-    if (where) {
+    if (where && mark.file) {
       const place = given(element("code", "git-place", [placeOf(mark)]));
       place.title = mark.file;
       head.append(place);
@@ -297,22 +303,23 @@
     if (!running) node.append(action(t("Have the AI fix it"), () => give([mark])));
     return node;
   }
-  function reviewOf({ review }, running) {
-    const { answers, checked, open: marks, total } = review;
-    if (!answers) return [];
-    const unread = answers - checked;
-    const said = [total ? counted(total, "1 open objection", "{count} open objections") : checked ? t("No open objections") : "",
+  function reviewOf(one, running) {
+    const { answers, checked, open: marks, total, whole } = one.review;
+    // Read as a whole, it no longer matters which answer was read alone. What changed since is said with it.
+    const read = App.connectWhole.over(whole), unread = read ? 0 : answers - checked;
+    const said = [total ? counted(total, "1 open objection", "{count} open objections") : checked || read ? t("No open objections") : "",
       unread ? (checked ? counted(unread, "1 answer not checked", "{count} answers not checked") : t("Not checked by a reviewer")) : ""].filter(Boolean).join(" · ");
-    const head = element("div", "git-review-head", [line(said)]);
+    const head = element("div", "git-review-head", said ? [line(said)] : []);
     if (!running && marks.length > 1) head.append(action(t("Have the AI fix all"), () => give(marks)));
-    return [head, ...marks.map(mark => markOf(mark, running, true))];
+    const whom = element("div", "git-whole", App.connectWhole.part(now, one, { ask: (step, body) => ask(level.chat, step, body), action, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
+    return [...(said ? [head] : []), ...(whom.childElementCount ? [whom] : []), ...marks.map(mark => markOf(mark, running, true))];
   }
 
   // The reviewer can be wrong as well: whether it is right is part of the question.
   function give(marks) {
     const placed = marks.filter(({ line: at, file }) => at && file), loose = marks.filter(mark => !placed.includes(mark));
     const first = marks.length === 1 ? t("A reviewer objects to this. Check it and fix it if it is right.") : t("Reviewers object to these places. Check each one and fix those that are right.");
-    return tell([first, ...loose.map(mark => (mark.file ? `${mark.file}: ${mark.note}` : mark.note)),
+    return tell([first, ...loose.map(mark => (mark.file ? `${App.connectFix.name(mark.file)}: ${mark.note}` : mark.note)),
       App.lineNotes.compose(placed.map(mark => ({ path: mark.file, first: mark.line, last: mark.line, before: mark.before, lines: mark.code ? [[mark.before ? "-" : " ", mark.code]] : [], text: mark.note })))].filter(Boolean).join("\n\n"));
   }
 

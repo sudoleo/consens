@@ -240,7 +240,7 @@ def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, vie
 
     # What somebody is reading never changes under their eyes: they take it over, as at consens.
     computer.let("mend")
-    update = answer.get_by_role("button", name=re.compile("aktualisieren", re.I)).first
+    update = answer.get_by_role("button", name=re.compile("(Jetzt|Korrektur(en)?) übernehmen")).first
     expect(update).to_be_visible(timeout=15000)
     page.wait_for_timeout(800)
     snap(page, f"4a-verbessert-{tag}")
@@ -324,7 +324,7 @@ def test_consens_checks_and_the_answer_is_refined(browser, served, view):
     snap(page, f"consens-3-wird-verfeinert-{tag}")
 
     computer.let("mend")
-    update = answer.get_by_role("button", name=re.compile("aktualisieren", re.I)).first
+    update = answer.get_by_role("button", name=re.compile("(Jetzt|Korrektur(en)?) übernehmen")).first
     expect(update).to_be_visible(timeout=15000)
     page.wait_for_timeout(800)
     snap(page, f"consens-4a-verbessert-{tag}")
@@ -379,7 +379,7 @@ def test_a_reviewer_reads_the_work_once_it_is_done(browser, served, view):
     start(page, view, "work")
     computer.let("review", "mend")
     ask(page, EXPORT)
-    update = answer.get_by_role("button", name=re.compile("aktualisieren", re.I)).first
+    update = answer.get_by_role("button", name=re.compile("(Jetzt|Korrektur(en)?) übernehmen")).first
     expect(update).to_be_visible(timeout=20000)
     update.click()
     expect(body).to_contain_text("test_large_file schlägt noch fehl", timeout=15000)

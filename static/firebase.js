@@ -3892,7 +3892,8 @@ function checkOnceSettled(bookmarkId, view) {
   settle = null;
   if (!view.settling || tried >= SETTLE_MS.length) return;
   const mine = settle = { bookmarkId, tried: tried + 1, timer: setTimeout(async () => {
-    if (activeBookmarkId() === bookmarkId) await checkShownBookmark(bookmarkId, view);
+    // Asked again there meanwhile, a run shows the chat, and more of it.
+    if (activeBookmarkId() === bookmarkId && !window.App.runRegistry.visible()) await checkShownBookmark(bookmarkId, view);
     if (settle === mine) settle = null;
   }, SETTLE_MS[tried]) };
 }

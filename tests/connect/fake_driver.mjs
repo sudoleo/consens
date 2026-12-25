@@ -15,6 +15,7 @@
  *           ["todo", {steps, done}] its plan, ["work", {steps, files}] so many commands, which write these files
  *   After a pause it waits for the helpers it is told of.
  *   recall  says which messages it was told of and which files lie in its folder
+ *   linger  takes a second and a half to end once stopped, stuck ten
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   delegate [{…}]  hands these tasks to helpers and says what came back
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up (with hush: ends once stopped)
@@ -32,6 +33,8 @@
  * marks the first step of the work). Reading along (connect/along.mjs): risky
  * stops the work at "rm -rf build", sourced calls the first step wrong with a
  * source, lame fails in its last round.
+ *
+ * Reading a whole branch (connect/whole.mjs), it finds what `FakeDriver.whole` says.
  *
  * Mending its answer (connect/mend.mjs), it does what `FakeDriver.mends` says:
  * "" corrects the first finding and says why the others stand, or: stands,
@@ -122,7 +125,8 @@ export class FakeSession {
     const [, saves] = /^(save|write|run) \{/.exec(question) || [];
     const hands = saves || /^(?:delegate|use) /.test(question);
     // A reviewer goes by the question alone: the log of the work has words like these as well.
-    const about = this.options.review && !this.options.side && text.startsWith("{") ? JSON.parse(text).question ?? "" : question.split(/\n\n\[(?:Named with @: the person|You are helper |What the person asked for)/)[0];
+    const given = this.options.review && !this.options.side && text.startsWith("{") ? JSON.parse(text) : null;
+    const about = given ? given.question ?? (given.answers || []).map(({ asked }) => asked).join(" ") : question.split(/\n\n\[(?:Named with @: the person|You are helper |What the person asked for)/)[0];
     const wants = (word) => !hands && about.includes(word);
     const failed = (code, more = {}) => ({ k: "failed", code, session: this.id, ...more });
     const limits = (used) => emit({ k: "limits", windows: [{ window: "five_hour", used, resets_at: 1_900_000_000 }] });
@@ -165,6 +169,7 @@ export class FakeSession {
       while (wants("pause") && !this.stopping && this.alive) await sleep(5);
       if (this.stopping) return failed("cancelled");
       await sleep(this.options.pace ?? 200);
+      if (given?.changes) return { k: "done", session: this.id, model: this.options.model, text: JSON.stringify({ marks: this.options.whole(given) }) };
       return { k: "done", session: this.id, model: this.options.model, text: wants("garbled") ? "I like it." : JSON.stringify({ marks: wants("clean") ? [] : [...FAKE_MARKS, ...(wants("misstep") ? [{ entry: 1, kind: "wrong", note: "Nobody asked for that." }, { entry: 99, kind: "doubtful", note: "There is no such step." }] : [])] }) };
     }
     this.asks = (this.asks || 0) + 1;
@@ -315,7 +320,10 @@ export class FakeSession {
     }
     while (wants("hush") && !this.stopping && this.alive && !this.hurried) await sleep(5);
     if (this.hurried) read();
-    if (this.stopping) return failed("cancelled");
+    if (this.stopping) {
+      await sleep(wants("stuck") ? 10_000 : wants("linger") ? 1500 : 0);
+      return failed("cancelled");
+    }
     say(" from the fake plan.");
     limits(0.25);
     emit({ k: "usage", input_tokens: wants("vast") ? 40_000 : 10, output_tokens: 5 });
@@ -373,7 +381,7 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name) }, this.log); }
+  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name), whole: (read) => this.whole(read) }, this.log); }
 
   async login(progress) {
     progress("signing_in");
@@ -382,6 +390,9 @@ export class FakeDriver {
   }
 
   async logout() { this.signedIn = false; }
+
+  /** What it finds in a whole branch (connect/whole.mjs). */
+  whole() { return []; }
 
   forget(folder, sessions = []) { this.forgotten.push(folder); this.sessions.push(...sessions); }
 }

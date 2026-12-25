@@ -19,7 +19,12 @@ test("the branch is read where Git keeps it, also from a folder within and from 
   assert.deepEqual([branchOf(shop, home), branchOf(deep, home)], ["feat/kontakt", "feat/kontakt"]);
   put(path.join(shop, ".git", "worktrees", "beside", "HEAD"), "ref: refs/heads/other\n");
   put(path.join(beside, ".git"), `gitdir: ${path.join(shop, ".git", "worktrees", "beside")}\n`);
+  assert.equal(branchOf(beside, home), "", "the repository does not know this folder");
+  put(path.join(shop, ".git", "worktrees", "beside", "commondir"), "../..\n");
+  put(path.join(shop, ".git", "worktrees", "beside", "gitdir"), `${path.join(beside, ".git")}\n`);
   assert.equal(branchOf(beside, home), "other");
+  put(path.join(shop, ".git", "worktrees", "beside", "commondir"), "../../..\n");
+  assert.equal(branchOf(beside, home), "", "not a worktree of what it shares with");
   put(path.join(shop, ".git", "HEAD"), "0123456789012345678901234567890123456789\n");
   assert.equal(branchOf(shop, home), "", "no branch, but a commit");
   for (const name of ["//Users/me/secret", "/Users/me", "a//b", "a/", "../up", "two words", "a\\b", "C:/x"]) {

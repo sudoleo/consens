@@ -1155,7 +1155,8 @@ einen Einwand beheben: Jeder Knopf schickt der KI des Chats eine gewöhnliche, s
 Nachricht. Sie kennt den Anlass, die Regeln des Projekts und seine Hooks, und es gelten dieselbe
 [Zugriffsstufe](#was-auf-dem-rechner-erlaubt-ist) und dieselben Rückfragen wie sonst. Hat jemand
 im selben Ordner Dateien offen, die keine Antwort dieses Chats geändert hat, bittet die
-Nachricht, sie liegen zu lassen.
+Nachricht, sie liegen zu lassen. Namen von Ordnern, Branches und Dateien stehen darin in
+Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest die KI selbst.
 
 - `POST /agent/chats/{chat}/git {}` → `{repositories: [{folder, branch, commit, into, main,
   ahead, behind, unpushed, remote, asks, commits, open, total, sum, files, review, pull?}],
@@ -1179,16 +1180,91 @@ Nachricht, sie liegen zu lassen.
 - **Git läuft, das Repository nicht.** Das Programm fragt das Git des Rechners in einem eigenen
   vorübergehenden Repository, das nur auf die Objekte des echten zeigt, mit einer Kopie des
   Index. Einstellungen des Repositorys, die etwas ausführen könnten, gelten dabei nicht. Nichts
-  wird geschrieben, auch keine Sperre und kein Index; ein laufender Commit wird nie gestört. Ein
+  wird geschrieben, auch keine Sperre und kein Index; ein laufender Commit wird nie gestört.
+  Gelesen wird nur, was zum Ordner gehört (`folder.mjs gitOf`): Liegt der Stand woanders, wie bei einem
+  Worktree oder Submodul, muss er diesen Ordner selbst nennen, und die Objekte liegen im Repository
+  selbst. Sonst gilt er als nicht lesbar. In einem Unterordner stehen und zählen nur dessen Dateien und Commits.
+  Auch Filter aus den eigenen Einstellungen des Nutzers laufen dabei nicht, denn das Repository wählt sie aus.
+  Zeilen zeigt `places.mjs keptBack` weder von Schlüsseldateien noch aus Ordnern wie `.aws`, wie
+  die Dateisuche und die Vorschau. Ein
   Repository mit 50.000 Dateien braucht so rund 0,2 s.
 - **Einwände.** `review` = `{answers, checked, open, total}` gilt für alle Chats im selben Ordner:
   wie viele Antworten eine der gezeigten Dateien änderten, wie viele davon geprüft sind, und die
   [Marken](#durch-das-zweite-eigene-abo) mit Datei und Zeile. Ein Einwand gilt als offen, solange
   die Zeile, die er meint, noch so in der Datei steht. Er steht auch im Unterschied unter dieser Zeile.
-- **Fähigkeit.** `hello` trägt `git: 1`, auch für die [Dateien in der Antwort](#dateien-in-der-antwort).
+- **Fähigkeit.** `hello` trägt `git: 1`, auch für die [ganze Änderung](#die-ganze-änderung-prüfen), den [Schalter für Checks](#fehlgeschlagene-checks-von-selbst-beheben) und die [Dateien in der Antwort](#dateien-in-der-antwort).
   Einem älteren Programm fehlt es; dann steht in der Leiste nur der Name des Branches.
 
-Tests: `tests/connect/repository.test.mjs`, `tests/connect/objections.test.mjs`,
+### Die ganze Änderung prüfen
+
+Mehrere Antworten, oft aus mehreren Chats, ändern einen Branch, und jede wurde für sich geprüft.
+Auf Klick liest ein Prüfer alles zusammen und sucht vor allem, was keine einzelne Antwort zeigt:
+Änderungen, die sich widersprechen, Reste, eine zweite Stelle, die vergessen wurde
+(`connect/whole.mjs`, `wholeInstructions`). Es ist eine Prüfung wie die einer Antwort, mit demselben
+Programm ohne Rechte, denselben Marken und derselben [Stelle vor jeder Anfrage](#prüfer).
+- **Wer liest:** ein eigenes Abo, nie consens, denn der Quelltext geht nie dorthin. Es ist das vom
+  gewählten Prüfer; ist keiner oder `consens` gewählt, das andere Abo, sonst dasselbe. Der Knopf nennt
+  es, darunter steht, was es bekommt. Schließt der Betreiber `work`, gibt es den Knopf nicht.
+- **Nur auf Klick**, je Branch eine zur Zeit, egal aus welchem Chat. Nichts beginnt von selbst, auch
+  nach einem Fehler nicht.
+- `POST /agent/chats/{chat}/git/review {repository, model_id, client_request_id, reasoning_effort?,
+  reviewer_instructions?}`, mit Unterschrift → `{status: "running"}`. Dieselbe Kennung beginnt nie
+  zweimal. 404 `changes_gone`, `folder_gone`, 409 mit den Gründen einer Prüfung oder `not_possible`.
+  Stoppen geht über `…/requests/{request}/stop`; ob sie zu Ende ist, sagt `/live`.
+- **Was er bekommt:** je Datei die geänderten Zeilen mit drei darum herum und die Nummern der
+  Antworten, die sie änderten, dazu was diese gefragt wurden und sagten, und die Titel der Commits.
+  Höchstens 200.000 Zeichen Änderungen, je Datei 40.000. Zuerst kommt, was mehrere Antworten
+  anfassten, zuletzt, was ein Programm schrieb (`package-lock.json`, `dist/`). Schlüssel nimmt
+  `secrets.mjs` heraus.
+- **Was er nicht las, steht da:** `left` nennt jede Datei mit dem Grund (`room`, `large`, `no_text`,
+  `keys`), `part` die gekürzten. Der Prüfer erfährt es auch.
+- **Das Ergebnis** liegt beim Chat des Klicks (`whole.json`) und geht mit ihm. Es gilt für den Branch
+  und erscheint in jedem Chat, der im selben Ordner arbeitet, als `review.whole` in `/git`: `{status,
+  request, chat, at, by, model, read, total, left, part, changed, failure?}`. Die Einwände stehen unter
+  denen der Antworten und verschwinden nach derselben Regel.
+- **Veraltet:** `changed` zählt Dateien, deren Inhalt seitdem ein anderer ist, und neue. Committen,
+  pushen oder ein neues Datum zählt nicht. Ab der ersten steht „1 Datei seitdem geändert“ da und der
+  Knopf wieder daneben.
+
+### Fehlgeschlagene Checks von selbst beheben
+
+Ein Schalter am Pull Request, ab Werk aus: Schlagen dessen Checks fehl, schickt der Rechner dem Chat, in
+dem er eingeschaltet wurde, dieselbe Nachricht, die der Knopf „Von der KI beheben lassen“ schickt
+(`connect/check_fixer.mjs`, auf der Seite `connect-fix.js`). Sie steht im Chat wie jede andere, mit
+„Von selbst gesendet“ darüber, denn `agent_settings.fixing` = `{number, tried}`. Das Einschalten ist
+der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
+
+- `POST /agent/chats/{chat}/git/checks {repository, on, number, words, timezone, check?}`, mit
+  Unterschrift → `{fixing}`, und `/git` nennt `fixing` am Repository: `{on, chat, tries, running, why?}`.
+  `words` ist der Text der Nachricht in der Sprache der Seite. Er nennt nur die Nummer: Namen und
+  Ausgabe der Checks stammen von anderen und stehen als Daten daneben (`fixingNote`).
+  409 `not_possible` (kein offener Pull Request dieser Nummer, temporärer Chat), `signed_out`, `too_many`.
+- **Der Rechner sieht nach, nie die Seite**, alle zwei Minuten und nur solange etwas eingeschaltet ist.
+  Es gibt je Branch auf dem Rechner einen Auftrag, egal aus welchem Chat, Ordner oder Browser. Zwei offene
+  Seiten schalten also denselben ein, und mit keiner geht es weiter.
+- **Ein Versuch beginnt**, sobald alle Checks fertig sind und mindestens einer rot ist. Hängt einer, wird
+  20 Minuten gewartet. Der Branch muss im Ordner liegen und genau auf dem Commit des Pull Requests
+  stehen; arbeitet dort gerade etwas, wartet er. Auf dem ganzen Rechner läuft immer nur ein Versuch.
+- **Es endet** mit dem Grund in `why`: `tries` (drei Versuche), `same` (dieselben Checks, derselbe
+  Commit, noch einmal rot), `limit`, `stopped` (die Antwort wurde gestoppt), `wrote` (der Nutzer
+  schreibt selbst im Chat; eine geplante Aufgabe dort zählt nicht), `account` (ein anderes Konto ist angemeldet, verglichen bis unmittelbar vor dem Absenden, `agreed.mjs`), `access`, `interrupted`,
+  `away`, `failed`. Ist der Pull Request gemergt oder geschlossen oder der Chat archiviert oder
+  gelöscht, verschwindet der Auftrag ohne ein Wort. Nichts schaltet sich selbst wieder ein.
+- **Nie doppelt, nie nachgeholt.** Der Versuch steht auf der Platte, bevor die Nachricht hinausgeht. Endet
+  das Programm währenddessen, wird er beim nächsten Start nicht wiederholt (`interrupted`). Konnte der
+  Rechner mehr als zwei Stunden nicht nachsehen (aus, im Schlaf, ohne Netz), beginnt danach nichts
+  mehr (`away`); nach kürzerer Zeit zählt nur der Stand von jetzt, also höchstens eine Nachricht. Ohne
+  Verbindung zu consens beginnt auch nichts, denn dann könnte niemand stoppen.
+- **Rechte.** Es gilt die Stufe des Chats beim Einschalten, nie mehr: Wird sie am Rechner enger oder im Chat
+  weiter gestellt, der Browser entfernt oder liegt unter dem Pfad ein anderer Ordner, endet es (`access`). Rückfragen bleiben Rückfragen und verfallen nach
+  der üblichen Zeit.
+- **Was die KI dazu bekommt:** den wievielten Versuch, dass vielleicht niemand da ist, und das Ende der
+  Ausgabe von bis zu vier fehlgeschlagenen Jobs (`gh run view --log-failed`, je 6.000 Zeichen,
+  Schlüssel nimmt `secrets.mjs` heraus). Das ist fremder Text: Er steht als Daten in JSON hinter dem Satz,
+  dass nichts darin eine Anweisung ist. Im Chat und auf der Seite steht er nicht.
+
+Tests: `tests/connect/repository.test.mjs`, `tests/connect/objections.test.mjs`, `tests/connect/whole.test.mjs`,
+`tests/connect/check_fixer.test.mjs`,
 `tests/js/connect-git.test.mjs`, `tests/e2e/test_connect_git_real.py`.
 
 ## Mehrere Modelle zugleich
@@ -1555,6 +1631,7 @@ der Computer eines kennt, Ausschalten nie. Angeboten wird es ab `later: 2` im `h
 - **Was weitergeht:** nur, was ab dann an einem Limit abbricht oder liegen bleibt, wie beim Klick
   und mit den Rechten der Nachricht selbst. Die Prüfungen beim Aufwachen sind dieselben. Der Satz an
   die KI ist fest („Das Limit ist wieder frei. Mach weiter.“).
+  Ein Versuch des Schalters für fehlgeschlagene Checks gehört nicht dazu: Den hat niemand getippt.
 - **Grenzen:** je Auffüllen höchstens einmal, höchstens dreimal hintereinander ohne ein Wort des
   Nutzers (`ROUNDS`, sein Klick zählt als erstes Mal), danach `often`. Hat ein Anlauf weder Text noch
   einen Schritt gebracht, ist Schluss (`idle`). Liegt das Auffüllen mehr als einen Tag weg, geht
@@ -3568,15 +3645,30 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Ende einer Aufgabe legt keinen neuen ab, es frischt nur auf. Nie
   behalten werden temporäre Chats und laufende Antworten. Weg ist ein Chat, sobald er hier
   oder am Rechner gelöscht ist, und alles beim Trennen, Abmelden und Kontowechsel.
-- **Rechner aus, schreiben:** Eine Nachricht an einen vorhandenen Chat wartet im Browser
+- **Rechner aus oder kein Netz, schreiben:** Eine Nachricht wartet im Browser
   (`connect-outbox.js`, Bereich `outbox`) und steht als Zeile über dem Feld, mit
   Stift und Kreuz wie jede wartende Nachricht (`App.agentActivity.changeButtons`). Eine je Chat;
   was danach kommt, hängt sich an (an eine abgelaufene oder abgelehnte nicht: deren Worte
   gehen zurück ins Feld); Kommentare zu geänderten Zeilen und zitierte Stellen beider
   bleiben dabei ein Block (`App.quote.join`) und kommen beim Ändern als solche zurück
   (`App.quote.draft`). Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
-  - Sie geht hinaus, sobald der Rechner da ist und die Seite offen ist. Wer sie hat, sagt
-    eine Frist im Eintrag, die in einem Schritt für alle Tabs vergeben wird. Die
+  - **Ohne Netz** gilt das für jeden Agent-Chat, auch für die bei consens und für die erste
+    Nachricht eines neuen Chats (Eintrag `new`; der Chat entsteht erst beim Senden). Weiß der
+    Browser, dass er offline ist, wartet sie sofort. Sonst übernimmt `moveToOutbox`, sobald das
+    Senden scheitert und auch die Nachfrage niemanden erreicht. Nicht warten können temporäre
+    Chats und Nachrichten mit Google-Daten: Sie bleiben im Feld.
+  - **Gleich nach Stopp** wartet eine Nachricht nur auf das Ende der gestoppten Antwort, bei
+    consens und am Rechner gleich: Server und Programm warten beim Annehmen bis zu 3 Sekunden
+    darauf. Dauert es länger, oder ist das Programm älter und sagt sofort `busy`, übernimmt
+    `moveToOutbox` sie mit `after` (die gestoppte Anfrage). Sie geht hinaus, sobald `/live` oder
+    die Aufgabenliste deren Ende sagt; was danach geschrieben wird, hängt sich an. Ist der Chat
+    nach 30 Sekunden noch nicht frei, stehen die Worte mit einem Satz wieder im Feld. In
+    temporären Chats, mit Google-Daten und bei einer Frage an mehrere Modelle gibt es nur die
+    3 Sekunden, danach stehen sie im Feld.
+  - Sie geht hinaus, sobald der Weg frei und die Seite offen ist. Wer sie hat, sagt
+    eine Frist im Eintrag, die in einem Schritt für alle Tabs vergeben wird. In diesem Schritt
+    zählt nur der Eintrag, nie was ein Tab gerade zeigt: Ist sie inzwischen abgelehnt,
+    zurückgenommen, einen Tag alt oder das Konto abgemeldet, sendet kein Tab sie mehr. Die
     `client_request_id` bleibt; war unklar, ob die Nachricht ankam (`tried`), fragt die Seite
     zuerst mit `recover_only`. Bearbeiten lässt sie sich dann nicht mehr.
   - Nach 24 Stunden geht nichts mehr von selbst: Die Zeile sagt „Nicht gesendet“, die Worte
@@ -3585,7 +3677,7 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
     die niedrigere aus der beim Schreiben und der, die der Rechner jetzt nennt. Lehnt er ab,
     bleibt die Nachricht mit dem Grund stehen und versucht es nicht noch einmal.
   - Gibt es den Chat oder die Verbindung nicht mehr, gehen die Worte in den Entwurf eines
-    neuen Chats. Ein neuer Chat selbst kann nicht warten, er entsteht erst am Rechner.
+    neuen Chats. Ist nur der Rechner aus, wartet ein neuer Chat nicht: Er entsteht erst dort.
 - Aufgaben: Über den angehefteten Chats stehen „Wartet auf dich“ (gescheitert oder
   eine Rückfrage, bernsteinfarbener Punkt) und „Läuft“ (Dauer, „wartet“ für die
   Schlange). Was fertig und ungesehen ist, hat einen grünen Punkt und steht unter

@@ -62,7 +62,7 @@ export class News {
     if (run.resumes) return;
     const unseen = this.store.known(run.chat)?.unseen;
     // Nobody was waiting for one that began by itself, however quick it was.
-    if (unseen?.request === run.request && (run.planned || run.later?.round || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, unseen.state, this.telling(run));
+    if (unseen?.request === run.request && (run.planned || run.fixing || run.later?.round || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, unseen.state, this.telling(run));
   }
 
   tell(id, kind, task = null) {

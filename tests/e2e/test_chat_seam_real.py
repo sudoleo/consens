@@ -3,6 +3,7 @@ person uses them: the built page, the app with its Firestore emulator (its agent
 runs in full, chat_seam_server.py) and the program with its fake plan
 (tests/connect/fake_driver.mjs). No provider is reached.
 """
+import json
 import re
 import subprocess
 
@@ -15,7 +16,8 @@ from tests.e2e_worker import port
 PORT = port(8048)
 # The second word of an answer to "slow", on either side: no answer before it has it.
 SLOW = re.compile(r"Hello (0 1|consens-000)")
-READY = "() => window.App?.connect?.devices?.()[0]?.providers.claude?.state === 'ready'"
+# What the page knows of its plans stays while the computer is away, so both are asked.
+READY = "() => { const one = window.App?.connect?.devices?.()[0]; return one?.online === true && one.providers.claude?.state === 'ready'; }"
 PICK = """own => {
   const select = document.querySelector('#agentModelDropdown');
   select.value = [...select.options].find(option => !option.disabled && (own ? option.value.startsWith('plan:claude') : !option.value.startsWith('plan:'))).value;
@@ -120,8 +122,6 @@ def test_a_stopped_and_a_failed_answer_read_the_same_after_a_reload(page):
         pick(page, own)
         ask(page, "slow one")
         stop(page)
-        # The page has stopped at once; the server closes the turn once the model's next word is there.
-        page.wait_for_timeout(500)
         ask(page, "crash busy")
         settled(page)
         lines = "() => [...document.querySelectorAll('#agentAnswer .agent-activity-title, #threadHistory .agent-activity-title, #threadHistory .agent-review-note')].map(line => line.innerText.replace(/\\d+/g, 'N'))"
@@ -156,7 +156,7 @@ def test_a_stopped_and_a_failed_message_stand_in_the_chat_opened_again(page):
 
 
 def test_a_message_stopped_a_moment_ago_stands_in_its_chat(page):
-    """The server still counts it as running then: it hears the Stop with the model's next word."""
+    """The server still counts it as running then: it takes a moment to save its end."""
     for own in (False, True):
         page.locator("#newRunButton").click()
         pick(page, own)
@@ -165,7 +165,7 @@ def test_a_message_stopped_a_moment_ago_stands_in_its_chat(page):
         other = shown_id(page)
         page.locator("#newRunButton").click()
         pick(page, own)
-        for question in ("slow first", "slow second"):
+        for question in ("slow linger first", "slow second"):
             ask(page, question)
             stop(page)
             chat = shown_id(page)
@@ -174,7 +174,7 @@ def test_a_message_stopped_a_moment_ago_stands_in_its_chat(page):
             expect(page.locator("#threadAsk")).to_contain_text(question)
             assert not page.evaluate("() => App.runRegistry.visible() && App.runRegistry.isExecuting(App.runRegistry.visible().runId)")
             # And once the server has closed it, with every word it had by then.
-            page.wait_for_timeout(1500)
+            page.wait_for_timeout(2000)
             expect(page.locator("#threadAsk")).to_contain_text(question)
             expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
         ask(page, "slow third")
@@ -186,6 +186,100 @@ def test_a_message_stopped_a_moment_ago_stands_in_its_chat(page):
         settled_view = "() => { const run = App.runRegistry.visible(); return !run || !App.runRegistry.isExecuting(run.runId); }"
         page.wait_for_function(settled_view)
         expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
+
+
+ENDS = re.compile("from (consens|the fake plan)[.]")
+TURNS = """async id => {
+  const url = `/bookmarks/${id}/conversation?order=newest&limit=20`, headers = { Authorization: `Bearer ${await auth.currentUser.getIdToken()}` };
+  const data = await (await (id.startsWith('pc_') ? App.connect.fetch(url, { headers }) : fetch(url, { headers }))).json();
+  return data.turns.map(turn => [turn.question, turn.status]).sort();
+}"""
+
+
+def answered_once(page, chat, *stopped):
+    """The message after the Stop has its answer, once, and nobody was sent away."""
+    expect(page.locator("#threadAsk")).to_contain_text("And now?", timeout=30000)
+    expect(page.locator("#agentAnswerBody")).to_contain_text(ENDS, timeout=30000)
+    settled(page)
+    # At consens the reviewers may still be at it: until then the server names it as running.
+    page.wait_for_function(f"async ([chat, turns]) => JSON.stringify(await ({TURNS})(chat)) === turns", polling=500, timeout=20000, arg=[
+        chat, json.dumps(sorted([["And now?", "completed"], *([question, "failed"] for question in stopped)]), separators=(",", ":"))])
+    expect(page.locator("#agentQueue .is-outbox")).to_have_count(0)
+    assert page.locator("#questionInput").input_value() == ""
+    expect(page.locator("#appMain")).not_to_contain_text("Nachricht nicht gesendet")
+
+
+@pytest.mark.parametrize("own", (False, True))
+def test_a_message_right_after_a_stop_is_answered(page, own):
+    for question in ("slow one", "slow linger"):
+        page.locator("#newRunButton").click()
+        pick(page, own)
+        ask(page, question)
+        stop(page)
+        ask(page, "And now?")
+        assert page.locator("#questionInput").input_value() == ""
+        answered_once(page, shown_id(page), question)
+
+
+def test_a_stop_ends_a_silent_model_at_once(page):
+    """At consens. The connection to the provider goes with the Stop, not with its next word."""
+    page.locator("#newRunButton").click()
+    pick(page, False)
+    running = """async id => (await (await fetch(`/bookmarks/${id}/conversation?order=newest&limit=20`,
+      { headers: { Authorization: `Bearer ${await auth.currentUser.getIdToken()}` } })).json()).running"""
+    for question, words in (("hush", "consens-030"), ("mute", "")):
+        ask(page, question)
+        page.wait_for_function("() => App.runRegistry.visible()?.metadata.agentTurnId")
+        expect(page.locator("#agentAnswerBody")).to_contain_text(words)
+        chat = shown_id(page)
+        assert page.evaluate(running, chat)["question"] == question
+        # Sooner it would be the second click of a double click on Send.
+        page.wait_for_timeout(500)
+        page.locator("#sendButton").click()
+        page.wait_for_function(f"async chat => (await ({running})(chat)) === null", arg=chat, polling=300, timeout=3000)
+    ask(page, "And now?")
+    answered_once(page, chat, "hush", "mute")
+
+
+@pytest.mark.parametrize("own", (False, True))
+def test_a_message_after_a_stop_that_takes_long_waits_and_can_be_taken_back(page, own):
+    page.locator("#newRunButton").click()
+    pick(page, own)
+    ask(page, "slow stuck")
+    stop(page)
+    ask(page, "Not this one")
+    row = page.locator("#agentQueue .is-outbox")
+    expect(row).to_contain_text("Geht raus, sobald der Chat frei ist")
+    expect(page.locator("#threadAsk")).to_contain_text("slow stuck")
+    expect(page.locator("#agentAnswer")).not_to_contain_text("nicht erfolgreich")
+    row.locator(".agent-queue-edit").click()
+    expect(row).to_have_count(0)
+    expect(page.locator("#questionInput")).to_have_value("Not this one")
+    ask(page, "And now?")
+    expect(row).to_contain_text("And now?")
+    # It is the browser's, not this page's.
+    chat = shown_id(page)
+    page.reload(wait_until="domcontentloaded")
+    expect(row).to_contain_text("And now?", timeout=20000)
+    answered_once(page, chat, "slow stuck")
+
+
+@pytest.mark.parametrize("own", (False, True))
+def test_the_first_message_of_a_chat_stopped_and_opened_again_at_once(page, own):
+    page.locator("#newRunButton").click()
+    pick(page, own)
+    ask(page, "slow stuck first")
+    stop(page)
+    chat = shown_id(page)
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function(READY, timeout=30000)
+    # It is the stopped one from the start, although the server still saves its end.
+    expect(page.locator("#threadAsk")).to_contain_text("slow stuck first")
+    assert shown_id(page) == chat
+    for _ in range(4):
+        assert not page.evaluate("() => App.runRegistry.visible() && App.runRegistry.isExecuting(App.runRegistry.visible().runId)")
+        page.wait_for_timeout(500)
+    expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW, timeout=20000)
 
 
 def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):

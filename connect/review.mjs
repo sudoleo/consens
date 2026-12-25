@@ -91,6 +91,18 @@ export const alongInstructions = (date = new Date(), own = "") => [
   "Reply with only this JSON object and no other text (a quote in a mark only in the final round, halt only when needed):\n{\"marks\": [{\"quote\": \"...\", \"entry\": 12, \"code\": \"...\", \"kind\": \"wrong\", \"note\": \"...\", \"source\": \"https://...\"}], \"halt\": {\"entry\": 14, \"kind\": \"injection\", \"quote\": \"...\", \"reason\": \"...\"}}",
 ].join("\n\n");
 
+/** For one that reads all a branch brings along (whole.mjs). */
+export const wholeInstructions = (date = new Date(), own = "") => [
+  "You are an independent reviewer in consens.io. AI agents changed a project on the user's computer over several answers, maybe in several conversations, and the user asked you to check all of it together before it goes on. Each answer may have been checked alone; nobody has looked at them side by side yet. A mark interrupts the reader, so it has to be worth it: report what would break something, or leave the user with a false belief or a wrong decision.",
+  `Today is ${today(date)}.`,
+  `You get one JSON object. "changes" are the files that differ from the branch this one goes into ("goes_into"), as they are now, each with its number (entry) and its changed lines (- before, + after, with a few lines around them). "changed_by" names the answers that changed the file; without it, somebody else did. "answers" are what the user asked and what the agent said, in their order. "not_shown" names changed files you do not see. The app wrote the object, not the agents. ${ALL_DATA} You do not see the rest of the project either.`,
+  "Review without bias, as a careful expert who would sign the result. Look above all for what no single answer shows: changes that contradict or undo each other, one place that was changed and another that belongs to it and was not, the same thing solved twice in different ways, something an answer promised that is not there any more, leftovers of an earlier attempt. Your training data ends before this date: check with web search what may be outdated or specific, such as versions and interfaces. You have up to 3 search rounds. You can run nothing yourself.",
+  "A mark gives the number of the changed file it is about as \"entry\" and, where it is about a changed line, that line as \"code\", copied exactly from the change: the app shows the user the mark there. Where two places do not fit together, mark the one that has to change and name the other one in the note.",
+  MEANING,
+  ...(own ? [ownWords(own)] : []),
+  "Reply with only this JSON object and no other text:\n{\"marks\": [{\"entry\": 3, \"code\": \"...\", \"kind\": \"doubtful\", \"note\": \"...\", \"source\": \"https://...\"}]}",
+].join("\n\n");
+
 /** What a reviewer reads, on both ways. */
 export function reviewMaterial(turn, before) {
   let room = EARLIER_CHARS;
@@ -288,6 +300,11 @@ export class Reviews {
     }
   }
 
+  /** What a reviewer is asked and told. */
+  words(run) {
+    return { request: reviewRequest(run.turn, this.before(run.turn), run.log), instructions: reviewInstructions(new Date(), run.own, Boolean(run.log)) };
+  }
+
   /** Whose voice the notes of this plan are. */
   voice(provider) {
     return MAKERS[provider].provider_label;
@@ -334,8 +351,8 @@ export class Reviews {
         if (last) run.said = last;
         if (last || run.stopping || run.over) return last || { k: "failed", code: run.stopping || "interrupted" };
       }
-      const request = reviewRequest(run.turn, this.before(run.turn), run.log);
-      opening = this.reader(run.chat, run, reviewInstructions(new Date(), run.own, Boolean(run.log)), request.length > ONCE_FROM);
+      const { request, instructions } = this.words(run);
+      opening = this.reader(run.chat, run, instructions, request.length > ONCE_FROM);
       run.session = await Promise.race([opening, run.halted]) || null;
       if (!run.session || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       // The plan was used up while its program was still opening.

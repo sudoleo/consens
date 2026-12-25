@@ -893,8 +893,8 @@
       question.classList.toggle("is-watch-run", scheduled);
       const clock = clockOf(sentAt);
       const words = scheduled && clock
-        ? window.App.t(run.plan ? "Scheduled run · {time}" : "Scheduled Watch run · {time}", { time: clock })
-        : window.App.t(run?.plan ? "Scheduled run" : "Scheduled Watch run");
+        ? window.App.t(run.checks ? "Sent by itself · {time}" : run.plan ? "Scheduled run · {time}" : "Scheduled Watch run · {time}", { time: clock })
+        : window.App.t(run?.checks ? "Sent by itself" : run?.plan ? "Scheduled run" : "Scheduled Watch run");
       // Screen readers hear it by its heading ("Your message" otherwise).
       const heading = question.querySelector(":scope > h2.visually-hidden");
       if (heading) heading.textContent = scheduled ? words : window.App.t("Your message");

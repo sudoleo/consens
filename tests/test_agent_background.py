@@ -162,6 +162,78 @@ def test_stop_by_request_cancels_the_run_and_tells_every_follower(api, runs, liv
     assert again.status_code == 200 and again.json() == {"status": "not_running"}
 
 
+def _message(client, chat_id, request_id, question="And now?", bookmark="bm1"):
+    return client.post("/agent", json={"chat_id": chat_id, "question": question, "client_request_id": request_id,
+                                       "bookmark_id": bookmark}, headers=AUTH)
+
+
+@pytest.fixture
+def slow_end(monkeypatch):
+    """A stopped run is held back before it saves its end, until the test lets it."""
+    saved = threading.Event()
+    original = agent.AgentRunStore.finish_run
+
+    def finish_run(self, *args, **kwargs):
+        saved.wait(5)
+        return original(self, *args, **kwargs)
+    monkeypatch.setattr(agent.AgentRunStore, "finish_run", finish_run)
+    return saved
+
+
+def test_a_message_right_after_a_stop_waits_for_the_stopped_answer(api, runs, live, monkeypatch, slow_end):
+    client, store, _ = api
+    gate = Gate(monkeypatch)
+    chat_id, _response = _start(client, "stop-me")
+    assert gate.entered.wait(5)
+    # Still answering: refused at once, as nobody stopped it.
+    began = time.monotonic()
+    assert _message(client, chat_id, "next").status_code == 409
+    assert time.monotonic() - began < 2
+    client.post(f"/agent/chats/{chat_id}/requests/stop-me/stop", headers=AUTH)
+    threading.Timer(0.4, slow_end.set).start()
+    gate.open.set()
+    answer = _message(client, chat_id, "next")
+    assert answer.status_code == 200 and "event: final" in answer.text
+    _idle(runs)
+    turns = store.list_turns(UID, chat_id)["turns"]
+    assert [(turn["question"], turn["status"]) for turn in turns] == [("Hi", "failed"), ("And now?", "completed")]
+    root = store.receipt_ref(UID, chat_id, turns[0]["id"]).get().to_dict()
+    assert root["run_status"] == "cancelled" and "running" not in root["step_states"].values()
+
+
+def test_a_stopped_answer_that_takes_longer_refuses_the_next_message_with_a_code(api, runs, live, monkeypatch, slow_end):
+    client, store, _ = api
+    gate = Gate(monkeypatch)
+    monkeypatch.setattr(agent, "CLOSING_SECONDS", 0.05)
+    chat_id, _response = _start(client, "stop-me")
+    assert gate.entered.wait(5)
+    client.post(f"/agent/chats/{chat_id}/requests/stop-me/stop", headers=AUTH)
+    refused = _message(client, chat_id, "next")
+    assert refused.status_code == 409 and refused.json()["code"] == "closing" and refused.json()["recoverable"] is False
+    # Asked for alone it starts nothing and waits for nobody; nothing of it is there.
+    asked = client.post("/agent", json={"chat_id": chat_id, "question": "And now?", "client_request_id": "next",
+                                        "bookmark_id": "bm1", "recover_only": True}, headers=AUTH)
+    assert asked.status_code == 404
+    assert len(store.list_turns(UID, chat_id)["turns"]) == 1 and gate.calls == 1
+    slow_end.set()
+    _idle(runs)
+    gate.open.set()
+    assert _message(client, chat_id, "next").status_code == 200
+
+
+def test_only_a_stopped_run_of_the_same_chat_is_waited_for(runs):
+    free = threading.Event()
+    for chat, request in (("c", "one"), ("d", "two")):
+        runs.start(uid="u", chat_id=chat, request_id=request, turn_id=request, target=lambda: free.wait(5),
+                   cancel=lambda: None, interrupt=lambda _: None)
+    assert runs.closed("u", "c", "next", 5)
+    runs.stop("u", "c", request_id="one")
+    assert not runs.closed("u", "c", "next", 0.01)
+    assert runs.closed("u", "c", "one", 5) and runs.closed("u", "d", "next", 5) and runs.closed("v", "c", "next", 5)
+    free.set()
+    assert runs.closed("u", "c", "next", 5)
+
+
 def _stored_turn(store, chat_id):
     return store._turn_ref(UID, chat_id, _turn(store, chat_id)["id"]).get().to_dict()
 
