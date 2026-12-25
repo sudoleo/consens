@@ -1464,7 +1464,7 @@ class MailerTests(unittest.TestCase):
             unsubscribe_url="https://consens.io/watch/unsubscribe?token=x",
         )
         rendered = message.as_string()
-        self.assertIn("New check:", rendered)
+        self.assertIn("New look:", rendered)
         self.assertIn("The updated consensus content.", rendered)
         self.assertIn("Nothing moved on evidence", rendered)
 

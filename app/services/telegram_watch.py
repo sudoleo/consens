@@ -411,14 +411,14 @@ def _notification_text(kind: str, watch: dict, result: dict, *, plain: bool = Fa
     elif kind == "paused_error":
         blocks.append("<b>This watch was paused</b>")
         blocks.append(
-            "Three checks in a row could not be completed. Nothing was lost: "
+            "Three looks in a row could not be completed. Nothing was lost: "
             "resume it here or on consens.io and it continues the same history."
         )
     else:
         moved = kind == "change" or bool(result.get("moved"))
-        blocks.append("<b>The answer moved</b>" if moved else "<b>Checked again</b>")
+        blocks.append("<b>The answer moved</b>" if moved else "<b>New look</b>")
         blocks.append("<b>What changed</b>\n" + _escape(
-            delta.get("summary") if moved else "Nothing moved on evidence in this check."
+            delta.get("summary") if moved else "Nothing moved on evidence in this look."
         ))
         why = _why_block(delta) if moved else ""
         if why:
@@ -618,7 +618,7 @@ def _answer_callback(callback_id: str, text: str = "") -> None:
 # What the message itself says after a tap, as its last line: the
 # confirmation sits where the tap was, not in a new message.
 STATUS_PAUSED = "Paused. Resume it here or on consens.io any time."
-STATUS_RESUMED = "Resumed. It checks again on its usual schedule."
+STATUS_RESUMED = "Resumed. It looks again on its usual schedule."
 _STATUS_LINES = (STATUS_PAUSED, STATUS_RESUMED)
 
 
