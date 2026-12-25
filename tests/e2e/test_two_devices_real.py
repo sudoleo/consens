@@ -43,8 +43,10 @@ class World:
         self.reads()
         for _ in range(4):
             page.wait_for_timeout(14000)
-            if not self.reads():
+            reads = self.reads()
+            if not reads:
                 return True
+            print("STILL READ", reads)
         return False
 
 
@@ -113,6 +115,24 @@ def answered(page, question, turns):
                            " && document.querySelectorAll('#threadHistory .thread-history-turn').length === turns; }", arg=[question, turns], timeout=30000)
 
 
+def test_the_helper_entries_of_a_message_cost_the_page_no_reads(desk, world):
+    """The page asks for them every few seconds, until the reviewers are done.
+    What the run itself reads of them is each entry's first save."""
+    begin(desk, "How long do eggs take?")
+    world.rest(desk)
+    asked = []
+    desk.on("response", lambda answer: asked.append(answer.status) if answer.url.endswith("/agents") else None)
+    ask(desk, "slow one")
+    answered(desk, "slow one", 1)
+    reads = world.reads()
+    helpers = reads.pop("agents", 0)
+    desk.wait_for_timeout(12000)
+    after = world.reads()
+    print("READS one device", {**reads, "agents": helpers}, "then", after, "looks", asked)
+    assert asked and set(asked) == {200}
+    assert helpers + after.get("agents", 0) <= 12
+
+
 @pytest.mark.parametrize("own", [False, True], ids=["consens", "computer"])
 def test_the_open_chat_goes_along_with_the_other_device(desk, phone, world, own):
     chat = begin(desk, "How long do eggs take?", own)
@@ -135,6 +155,19 @@ def test_the_open_chat_goes_along_with_the_other_device(desk, phone, world, own)
     ask(phone, "And hard ones?")
     answered(desk, "And hard ones?", 2)
     answered(phone, "And hard ones?", 2)
+
+
+def test_a_chat_opened_while_its_answer_is_reviewed_has_it_once(desk, phone):
+    chat = begin(desk, "How long do eggs take?")
+    show(phone, chat)
+    desk.reload(wait_until="domcontentloaded")
+    desk.wait_for_function("() => window.__consensioAuthState?.known === true && window.openBookmark && App.connect?.devices?.().length")
+    show(desk, chat)
+    for page in (phone, desk):
+        answered(page, "How long do eggs take?", 0)
+        # Also once the review is over and the saved chat takes its place.
+        page.wait_for_timeout(2000)
+        answered(page, "How long do eggs take?", 0)
 
 
 @pytest.mark.parametrize("own", [False, True], ids=["consens", "computer"])
@@ -303,7 +336,7 @@ def test_typed_words_survive_a_session_that_ended_elsewhere(phone, desk):
     phone.locator("#questionInput").fill("nearly done with this thought")
     phone.evaluate("() => window.__switchE2EUser(null)")
     expect(phone.locator("#questionInput")).to_have_value("")
-    expect(phone.locator(".toast-text").first).to_contain_text("dein Text")
+    expect(phone.locator(".toast-text").first).to_contain_text("dein Entwurf")
     phone.evaluate("uid => window.__switchE2EUser(uid)", desk.evaluate("() => auth.currentUser.uid"))
     phone.wait_for_function("id => App.runRegistry.getSelectedConversationIdentity()?.bookmarkId === id", arg=chat)
     expect(phone.locator("#questionInput")).to_have_value("nearly done with this thought")

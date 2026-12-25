@@ -197,24 +197,29 @@ def test_six_models_and_their_review_are_not_held_up_by_a_slow_database(slow_sto
     assert overhead < 4.5, f"the server added {overhead:.2f} s to {models:.1f} s of model time"
 
 
-def test_the_live_reasoning_lines_are_saved_without_queueing_up(slow_store, monkeypatch):
-    """The newest line of each model still reaches its saved session, but
-    lines are written at most every half THINKING_UPDATE_SECONDS for the
-    whole run, all models' lines in one write, never one write per model and
-    line."""
-    lines = []
-    publish = slow_store.publish_agents
+def test_the_live_reasoning_lines_are_shown_without_a_write_of_their_own(slow_store, monkeypatch):
+    """A line goes to the open pages (show_line) and is saved with the
+    session's next status, never by itself: a thinking run would write and
+    read several documents every second and a half."""
+    lines, alone = [], []
+    publish, show = slow_store.publish_agents, slow_store.show_line
 
     def counted(*args, updates, **kwargs):
-        if any("progress_text" in (patch or {}) and "status" not in (patch or {}) for _, patch, _, _ in updates):
-            lines.append(time.monotonic())
+        alone.extend(patch for _, patch, _, _ in updates if "progress_text" in (patch or {}) and "status" not in patch)
         return publish(*args, updates=updates, **kwargs)
 
+    def shown(*args, **kwargs):
+        event = show(*args, **kwargs)
+        lines.append(event)
+        return event
+
     monkeypatch.setattr(slow_store, "publish_agents", counted)
+    monkeypatch.setattr(slow_store, "show_line", shown)
     loop, timeline, events, wall = run_turn(slow_store)
     sessions = slow_store.delegation_view(UID, loop.chat_id, loop.turn_id)["agents"]
     answers = [s for s in sessions if s.get("kind") == "comparison"]
     assert len(answers) == 6 and all(s["status"] == "completed" for s in answers)
     assert all(s.get("progress_text", "").startswith("Checking source") for s in answers)
-    gap = agent_delegation.THINKING_UPDATE_SECONDS / 2
-    assert lines and all(later - earlier >= gap * .9 for earlier, later in zip(lines, lines[1:]))
+    assert lines and all(lines) and not alone
+    sent = {event["id"] for event in events if event and event["type"] == "delegation"}
+    assert {event["id"] for event in lines} <= sent

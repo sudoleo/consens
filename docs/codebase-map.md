@@ -7662,6 +7662,17 @@ Server stehen, und jede liest ihre Dokumente in einem Rundgang:
   die IDs ihrer letzten 8 Updates (`event_ids`, `SESSION_PRIVATE` mit
   `assignment`, nie an den Browser), ein wiederholter Commit findet sich dort
   und bekommt den Stand der Sitzung zurück.
+- **Gedächtnis des Laufs** (`agent_run_memory.py`): Vom Start bis `ENDED_SECONDS` = 120 s nach dem Ende
+  weiß der Prozess, was der Lauf zuletzt geschrieben hat (Sitzungen, Wurzelbeleg, Tageskonto), und liest es
+  nicht zurück. Nur was ein bestätigter Commit enthielt, kommt hinein; nach einem Schreiben mit ungewissem Ausgang
+  liest das nächste die Sitzung nach. Daraus antworten `GET …/agents` (`live_view`), der Kontostand neben einem Lauf
+  (`agent_quota.live_snapshot`, jedes `write_ledger` eines anderen macht ihn ungültig) und der Blick des
+  Watchdogs, wenn eine Transaktion Chat und Wurzel in den letzten `WATCH_SECONDS` geprüft hat. Live-Zeilen
+  gehen nur an die offenen Seiten (`show_line`), gespeichert wird die letzte mit dem nächsten Status. Kennt der
+  Prozess den Lauf nicht (Neustart), antwortet die Datenbank (`delegation_view`); der Reaper zählt dann ab
+  `REAPED_SEQ_FROM`, damit offene Seiten ihn nach den gezeigten Zeilen einordnen. Löschmarke, Chat, `run_token` und Lease
+  liest jede Transaktion weiter selbst; ein gelöschter Chat (`forget`) wird sofort nur noch aus der Datenbank beantwortet.
+  Tests: `tests/test_agent_run_memory.py`.
 
   **Schreibvorgänge je Nachricht (Messung 2026-11-01).** Prod an dem Tag: rund
   15 Agent-Nachrichten, 348 Modellaufrufe, 436 Journal-Updates, 687
@@ -7917,7 +7928,8 @@ werden dabei nicht wiederhergestellt. Aktive Chat-Producer erneuern ihre
 120-Sekunden-Lease, sobald weniger als 60 Sekunden übrig sind (etwa jede Minute,
 bis 2026-11-01 alle 30 Sekunden), atomar mit Account-Lease und Chat-Lock.
 Der Watchdog prüft seit 2026-11-01 alle `WATCH_SECONDS` = 10 Sekunden (vorher
-drei, davor zweimal pro Sekunde; je Blick zwei Lesevorgänge) und toleriert
+drei, davor zweimal pro Sekunde; je Blick zwei Lesevorgänge, keiner neben den
+eigenen Transaktionen des Laufs, siehe „Gedächtnis des Laufs“) und toleriert
 kurze temporäre DB-Ausfälle bis 60 Sekunden. Was dieser Prozess dem Lauf tut,
 erreicht ihn sofort: Stop (`agent_background.stop`), Löschen des Chats
 (`ChatStore.request_chat_deletion` → `agent_background.stop_chat`, vor der
@@ -8179,7 +8191,10 @@ Chat, dessen neuester Turn anderswo läuft (anderer Tab, anderes Gerät; seit
 nur einem laufenden Turn und nur, solange dieser Chat noch offen ist, mit
 denselben Einstellungen im `recover_only`-Body (sonst 409 der
 Request-Identität) und der Chat-Historie darüber (`resume(record, uid,
-{ basis })`); er legt dafür einen Pending-Eintrag an. Das geht ab der ersten
+{ basis })`); er legt dafür einen Pending-Eintrag an. Solange die Prüfer noch
+lesen, hat der Listeneintrag die Antwort schon, und `running` nennt dieselbe
+Nachricht: `firebase.js` gibt ihr deren `client_request_id`, und `cameBefore`
+nimmt sie nicht als Vorgeschichte (sonst stand sie doppelt). Das geht ab der ersten
 Nachricht eines Chats: `routers/agent.py _list_started_chat` schreibt den
 Listeneintrag neben dem beginnenden Lauf (nicht für temporäre Chats und
 Watch-Läufe; nur anlegen, nie ersetzen). Bis 2026-10-26 nahm
@@ -8702,8 +8717,8 @@ ein finaler Abgleich; ein älterer Poll darf einen beendeten Lauf nicht reaktivi
 Läuft die serverseitige Abwicklung nach lokalem Stop noch, setzt die Ansicht
 reparierende Abfragen bis zum terminalen Serverstatus fort. Timer und Schimmer
 bleiben dabei beendet; die Oberfläche benennt ausstehende Modellabschlüsse.
-delegation_view verwendet den Receipt-Snapshot der Lease-Prüfung erneut und spart
-dadurch eine doppelte Dokumentabfrage.
+Solange der Lauf in diesem Prozess arbeitet und kurz danach, beantwortet ihn `live_view` ohne
+Lesezugriff; `token_budget` kommt nur mit, solange er läuft.
 App.createModelMark löst Anbieter/Modelle über
 MODEL_FAMILIES inklusive apiPrefix auf; unbekannte Modelle erhalten ein Initial.
 Die Icons sind 15px groß. Im Composer öffnet das Chatmodellmenü über die
@@ -12847,7 +12862,7 @@ die laufende Antwort an. In der Chatliste selbst gehen ↑ und ↓ von Zeile zu 
 ein Kürzel weiter ein: Esc zählt nur aus dem leeren Feld oder von außerhalb eines
 Felds, wenn es sonst nichts schließt (`App.composerKeys.stops`).
 
-**Palette** (`command-palette.js`, nachgeladen, `#commandPalette`): Befehle, Chatmodelle, eigene
+**Palette** (`command-palette.js`, `#commandPalette`): Befehle, Chatmodelle, eigene
 Prompts und Chats nach Namen aus dem, was die Seite schon hat, im selben Frame;
 die Dateien des Projekts, in dem der offene Chat arbeitet (`App.namedFiles.rows`), und
 Treffer im Text der Chats über einen eigenen Sucher (`App.chatSearch.finder`)
@@ -13985,7 +14000,8 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   kein Text, weder hier noch im Log.
 - **Senden** (`services/push.py`): `tell` hält keinen Lauf auf (drei Threads, höchstens 200
   wartend, sonst fällt die Meldung weg) und liest die Geräte erst beim Verschicken; ein Konto ohne
-  Gerät bleibt 10 min gemerkt. Eine Wiederholung bei 5xx oder ohne Verbindung, 404/410 löscht das Gerät.
+  Gerät bleibt 10 min gemerkt. Was die Geräte gesagt bekamen (Konto, Chat, Ereignis), bleibt zum
+  Zurücknehmen im Speicher, bis jemand es gelesen hat, höchstens einen Tag, und geht mit dem Konto. Eine Wiederholung bei 5xx oder ohne Verbindung, 404/410 löscht das Gerät.
   `web_push.py`: RFC 8291 und 8292 mit `cryptography` und PyJWT, alle Nachrichten gleich lang,
   **nur an die Dienste von Google, Mozilla, Apple und Microsoft**, ohne Weiterleitungen.
   `apns.py`: derselbe Inhalt für die iPhone-App über HTTP/2 ([Schnittstelle](ios-app.md#mitteilungen)).
@@ -14032,10 +14048,11 @@ Leerlauf und ohne Abfrage im Takt.**
   eines kommt oder es verlässt (`place`, denn der hat bei consens keinen Eintrag), `RunSigns` aus den Frames
   eines Agent-Laufs (`running`, `waiting`, `over`; nie temporäre Chats, nie Watch-Läufe, deren Antwort
   kommt mit ihrem Eintrag). Gehalten wird nur der neueste Stand je Chat, mit den Feldern der
-  Seitenleiste und ohne Antworttext, begrenzt je Konto und insgesamt.
+  Seitenleiste und ohne Antworttext, begrenzt je Konto und insgesamt, und höchstens einen Tag
+  (`KEPT_SECONDS`, halbstündlich aufgeräumt von `Sweep`; so steht es in der Datenschutzerklärung).
 - **Position.** `epoch.nummer`. `GET /bookmarks` nennt sie auf der ersten Seite (`changes`, vor ihren
   Reads genommen). Wer wiederkommt, bekommt jeden seither geänderten Chat einmal. Kennt der Prozess
-  die Position nicht (Neustart, zu viel verpasst), sagt er `all`: Die Seite lädt einmal die erste
+  die Position nicht (Neustart, zu viel oder zu lange verpasst), sagt er `all`: Die Seite lädt einmal die erste
   Listenseite und fasst nur an, was abweicht.
 - **Leitung** (`static/js/account-line.js`, `App.accountLine`, nachgeladen, sobald die Liste steht):
   SSE, nur solange jemand hinsieht. Nach einer Minute im Hintergrund gibt sie auf und geht beim
@@ -14046,21 +14063,27 @@ Leerlauf und ohne Abfrage im Takt.**
   Leser zu bewegen und mit seinem Text im Feld. Was mangels Netz nicht zu holen war, wird mit der
   nächsten Verbindung nachgeholt (`mend`). Ein anderswo abgelegter Chat bleibt auf dem Schirm; ein
   gelöschter verlässt ihn, der getippte Text wird zum neuen Chat (`dropGoneBookmark`).
+- **Zwei zugleich.** Es zählt, was zuerst ankommt. Eine zu späte Antwort auf eine Rückfrage sagt das
+  (`holdGuard.late`), eine zu späte Frage geht mit einem Hinweis ins Feld zurück, und die laufende
+  Antwort kommt auf den Schirm (`goAlong` in `agent-chat.js`). Eine Nachricht, die einen Stopp trifft,
+  steht wieder im Feld. Ein geändertes Modell gilt auf dem Gerät, auf dem es gewählt wurde, bis zu
+  dessen nächster Frage. Durchgespielt in `tests/e2e/test_two_hands_real.py`.
 - **Liste.** `bookmarkUi.changed`, `goneElsewhere`, `compare`; was die Seite selbst gerade ändert, wartet
   auf deren Antwort (`changingBookmarks`). Fremde Läufe zeichnet `connect-tasks.js` wie eigene.
 - **Abo-Chats** haben ihre eigene Leitung zum Rechner (`GET /tasks`, [Vertrag](connect.md#viele-aufgaben-gleichzeitig)).
   `connect-tasks.js` übernimmt darüber fremde Fragen, Stops und Antworten im offenen Chat (`bring`) und die
   Listeneinträge (`rows`).
 - **Kosten.** Offen und still: 0 Reads. Eine Frage anderswo: das Mitlaufen des offenen Chats liest dessen
-  neueste Turns und wie jede Seite mit laufendem Agenten seine Hilfseinträge (`…/agents`, der größte
-  Teil), die Liste nichts. Gemessen in `tests/e2e/test_two_devices_real.py` (Zähler in
+  neueste Turns, die Liste und die Hilfseinträge (`…/agents`, aus dem Gedächtnis des Laufs) nichts. Gemessen in `tests/e2e/test_two_devices_real.py` (Zähler in
   `two_devices_server.py`).
 - **Ende der Sitzung.** Endet sie ohne Abmelden in diesem Browser (`endedSession` in `firebase.js`),
-  legt `composerDrafts.setAside` Texte und offenen Chat unter dem Konto in den Speicher der Seite, nie in den des Browsers. Dasselbe
-  Konto bekommt sie binnen eines Tages zurück, solange die Seite nicht neu lädt. Ein Abmelden gilt für alle
+  legt `composerDrafts.setAside` Texte, Zitate, Dateien (ohne die aus Google Drive) und den offenen Chat unter dem
+  Konto in den Speicher der Seite, nie in den des Browsers; `deviceStore.setAside` tut dasselbe mit den Bereichen, die `aside`
+  tragen (Nachrichten, die auf einen Rechner warten). Dasselbe Konto bekommt alles binnen eines Tages zurück, solange die Seite
+  nicht neu lädt; halten mehrere Tabs dasselbe, bringt es der erste zurück. Ein Abmelden gilt für alle
   Tabs des Browsers (`consensio.loggedOut`) und behält nichts.
 - Tests: `tests/test_account_changes.py`, `tests/js/account-line.test.mjs`, `tests/js/composer-drafts.test.mjs`,
-  `tests/connect/tasks.test.mjs`, `tests/e2e/test_two_devices_real.py`.
+  `tests/connect/tasks.test.mjs`, `tests/e2e/test_two_devices_real.py`, `tests/e2e/test_two_hands_real.py`.
 
 ### Das Widget des Inhabers (iPhone, seit 2026-12-21)
 - Wozu: Das Widget der iPhone-App auf Home- und Sperrbildschirm zeigt dem
@@ -14900,7 +14923,8 @@ app/services/
   agent_settings.py          read_settings + prepare_settings_change: aktuelle Einstellungen/Wahl des Kontos lesen (Chatmodell, Reasoning, Vergleichs-Preset der Prüfer, Anzeige; seit 2026-11-01 auch Fakten über consens.io), Vorschlag am Turn (agent_settings_proposal) nach Stufe/Modell geprüft, Prompt-Block AUDIT_PROMPT; schreibt nie eine Einstellung (bis 2026-10-31 auch Agent-Vorlieben, Gruppe PREFERENCES)
   agent_answer_mode.py       Der Agent schreibt die Antwort selbst als letzte Nachricht seiner Tool-Schleife (seit 2026-10-14, kein Schalter): Konstanten für die Streaming-Sperre (ANSWER_HOLD_CHARS), Notiz (NOTE_CHARS), SIDE_TOOLS und WATCH_RUN_TOOLS
   agent_source_evidence.py   Quellenauszüge für die Vergleichsergebnisse des Agenten: Google-Weiterleitungen beim Eintreffen einer Vergleichsantwort durch ihre Seiten ersetzt (resolve_redirects, 3 s), Zitattext + gestützter Satz je Vergleichsantwort, Seitenabruf ohne Suchtext, gepoolte Quellenliste mit Zeichenbudget (nur im Speicher)
-  agent_journal.py           Journal eines Agent-Laufs (seit 2026-10-21): ein Thread schreibt die Sitzungs-Updates je Sitzung in Reihenfolge, alles Fällige in einer Transaktion (publish_agents, seit 10-22), wartende Aufrufer zuerst, ungeschriebene Updates zusammengelegt, Live-Zeilen gedrosselt
+  agent_journal.py           Journal eines Agent-Laufs (seit 2026-10-21): ein Thread schreibt die Sitzungs-Updates je Sitzung in Reihenfolge, alles Fällige in einer Transaktion (publish_agents, seit 10-22), wartende Aufrufer zuerst, ungeschriebene Updates zusammengelegt, Live-Zeilen gedrosselt und nur gezeigt (show_line)
+  agent_run_memory.py        Was dieser Prozess von seinen laufenden Agent-Läufen weiß: Hilfseinträge, Wurzelbeleg und Kontostand ohne Lesezugriff, Rückfall auf die Datenbank nach einem Neustart
   agent_audit.py             Die Prüfer jedes Agent-Laufs (seit 2026-10-25 als Audit, seit 2026-10-31 der eine Modus für jedes Konto): AGENT_SEARCH_ROUNDS des Agenten; AnswerAudit lässt die gewählten Modelle dem Arbeitsprotokoll in Live-Runden folgen (ReviewerSession je Prüfer, round_message, work_goes_on) und die fixierte Antwort in einer Schlussrunde prüfen, je mit eigener Websuche (review_system_prompt, parse_review: quote/entry/kind/note/source, wrong ohne http(s)-Quelle = doubtful), place_marks findet die Zitate (toleranter Locator), legt sie je Satz als Claims zusammen und Befunde zur Arbeit in process; compare_models-Ergebnisse strukturiert (COMPARISON_ENTRY_CHARS, ROUND_TIERS, BRIEF_TOOLS); Fehler kosten nur Marken (Runde, Frist, Stop, Speicherbudget); seit 2026-10-27 Gate-Runden vor Außenwirkung (Gate, open_gate/ready_gate/gate_result/gate_hold, parse_gate); seit 2026-10-29 eigene Cancellation je Live-/Gate-Runde (cut_round, RoundCut), Schlussrunde mit Hedging und Frist (FinalRequest, final_hedge_seconds, FINAL_ROUND_SECONDS), Gate-Frist GATE_SECONDS und gate_trace
   agent_audit_metrics.py     Anonyme Tageszähler der Audit-Turns (seit 2026-10-29, A-M1): capture kopiert am Turn-Ende Zeiten des Arbeitsprotokolls und Holds der Aktivität, ein Daemon-Thread liest den Turn einmal und schreibt ops_metrics/agent-audit-{Tag} als ein Merge aus Increments (turn_counters), Fehler nur geloggt; seit 2026-12-21 je Turn auch hours.{HH} (chats, watches, failed; hour_counters) und day_documents für ops_snapshot; seit 2026-10-30 auch jeder Turn mit Arbeitsplatz (workspace_counters: ws_*, wrap_up); mit findings_to_agent der Korrekturdurchgang (correction_counters: correction, Gründe je Anfrage und Regel, je Agent-Modell)
   agent_final_rounds.py      Schlussrunden der Prüfer je Modell und Endpunkt, über Deploys hinweg (seit 2026-11-15): record/rounds halten je Modell die letzten 50 Schlussrunden (Ende, Sekunden, Endpunkt; nach 14 Tagen zählt eine nicht mehr), slow_endpoints nennt die Endpunkte, die ein Prüfer meidet (Median ab 3 Runden mindestens das 1,75-Fache und 4 s über dem schnellsten Endpunkt des Modells, höchstens 3), seconds die Zeiten ohne sie für die Hedge-Zeit (agent_audit.final_hedge_seconds); load liest ops_metrics/agent-final-rounds einmal je Prozess, save schreibt es nach den Schlussrunden einer Prüfung (liest vorher und führt zusammen), beides in Daemon-Threads, nie in Tests oder mit MOCK_LLM

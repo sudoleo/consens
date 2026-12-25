@@ -11,11 +11,16 @@
 // on sign-out, and another account's records go when somebody signs in.
 // A new area needs neither a listener nor a clean-up of its own.
 //
+// A session that ended without a logout in this browser empties the store as
+// well, for the next person at a shared computer. What an area marks as
+// `aside` then waits in this page's memory, for a day at most, and lies here
+// again once the same account is back.
+//
 // Nothing here throws: with storage blocked or full put() answers false and
 // get() null.
 //
 // Exports: window.App.deviceStore
-//   area(name, { most, days, chars, strict }) -> {
+//   area(name, { most, days, chars, strict, aside }) -> {
 //     get(key), put(key, value),
 //     remove(key),        a key, or what says of a key whether it goes
 //     all(),              [[key, value]], the oldest first
@@ -24,7 +29,9 @@
 //                         tab. Resolves to {before, after}, null if nothing changed.
 //   }
 //   forget()
-//   account()  whose records these are right now, "" for nobody
+//   setAside(uid)  this account's session ended by itself (composer-drafts.js)
+//   holding()      something waits in memory that a reload would lose
+//   account()      whose records these are right now, "" for nobody
 // =====================================================================
 (function () {
   "use strict";
@@ -78,7 +85,9 @@
 
   const sizeOf = value => (typeof value === "string" ? value : JSON.stringify(value)).length;
 
-  function area(name, { most, days, chars = 0, strict = false }) {
+  const asides = new Set();
+  function area(name, { most, days, chars = 0, strict = false, aside = false }) {
+    if (aside) asides.add(name);
     const mine = (keys, key) => keys.filter(found => found[1] === name
       && (key === undefined || (typeof key === "function" ? key(found[2]) : found[2] === key)));
     const alive = (keys, uid, key) => mine(keys, key).filter(item => item[0] === uid && item[3] > Date.now());
@@ -184,11 +193,44 @@
     return next(() => open("readwrite", all => { all.clear(); }));
   }
 
+  let held = null;
+  function setAside(uid) {
+    const kept = held = { uid, at: Date.now(), records: [] };
+    setTimeout(() => { if (held === kept) held = null; }, DAY_MS);
+    // In line before the forget() that the end of the session brings.
+    return next(() => open("readonly", all => {
+      const asked = all.getAllKeys();
+      asked.onsuccess = () => {
+        for (const key of asked.result.filter(item => item[0] === uid && asides.has(item[1]) && item[3] > Date.now())) {
+          const record = all.get(key);
+          record.onsuccess = () => kept.records.push([key, record.result]);
+        }
+      };
+    }));
+  }
+  // Every open tab may hold the same record: the first one brings it back and
+  // says so, or one that wakes later would bring back what was sent meanwhile.
+  function takeBack(uid) {
+    const kept = held;
+    held = null;
+    if (kept?.uid !== uid || Date.now() - kept.at >= DAY_MS) return;
+    next(() => open("readwrite", all => sweep(all, uid, keys => {
+      const there = new Set(keys.map(key => `${key[1]}/${key[2]}`));
+      for (const [key, value] of kept.records) {
+        const back = `${key[1]}/${key[2]}/${key[3]}`;
+        if (there.has(`back/${back}`)) continue;
+        all.put(1, [uid, "back", back, Date.now() + DAY_MS, 0]);
+        if (!there.has(`${key[1]}/${key[2]}`)) all.put(value, key);
+      }
+    })));
+  }
+
   window.addEventListener("consensio:auth-state", () => {
     const uid = account();
+    if (uid) takeBack(uid);
     if (uid) next(() => open("readwrite", all => sweep(all, uid, () => {})));
     else forget();
   });
 
-  App.deviceStore = Object.freeze({ area, forget, account });
+  App.deviceStore = Object.freeze({ area, forget, setAside, holding: () => Boolean(held?.records.length), account });
 })();

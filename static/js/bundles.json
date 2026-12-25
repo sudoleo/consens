@@ -432,6 +432,10 @@
           "note": "App.savedPrompts: the account's texts to use again (list, dialog, local copy). Before the two that offer them."
         },
         {
+          "file": "static/js/command-palette.js",
+          "note": "App.commandPalette: Cmd+K over commands, models, prompts and chats. After chat-search.js, whose finder it uses. Never loaded later: what is typed right after the shortcut would go into the message field, and Enter would send it."
+        },
+        {
           "file": "static/js/composer-slash.js",
           "note": "The \"/\" menu of the message field and arrow up for earlier questions. Its Enter comes before the one of app-init.js."
         },
@@ -684,20 +688,6 @@
         {
           "file": "static/js/tasks-page.js",
           "note": "App.tasksPage: draws App.connectTasks as one list on /app/tasks and follows its changes."
-        }
-      ]
-    },
-    {
-      "name": "command-palette",
-      "note": "Cmd+K (commands.js). It runs with the page at rest, so what is typed right after the shortcut already goes into its field.",
-      "rest": true,
-      "provides": {
-        "commandPalette": { "waits": ["open"] }
-      },
-      "files": [
-        {
-          "file": "static/js/command-palette.js",
-          "note": "App.commandPalette: Cmd+K over commands, models, prompts and chats. After chat-search.js, whose finder it uses."
         }
       ]
     },

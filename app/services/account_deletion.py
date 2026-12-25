@@ -27,6 +27,7 @@ from app.services import (
     user_memory,
     watch_service,
 )
+from app.services.agent_run_memory import agent_run_memory
 from app.services.api_account_cleanup import FirestoreApiAccountCleanup
 from app.services.chat_store import ChatStore
 from app.services.connect_hub import hub
@@ -88,6 +89,7 @@ class FirestoreAccountDeletion:
         ref.set(payload, merge=True)
         invalidate_auth_tombstone_cache(uid, blocked=True)
         account_changes.changes.close(uid)
+        agent_run_memory.forget(uid)
         user_memory.invalidate_profile_snapshots(uid)
         return {**existing, **payload}
 
@@ -267,7 +269,7 @@ class FirestoreAccountDeletion:
 
     def _delete_push_devices(self, uid: str) -> None:
         FirestorePushDevices(self._db).delete_account(uid)
-        push.known(uid)
+        push.forget(uid)
 
     def _delete_ops_tokens(self, uid: str) -> None:
         ops_tokens.delete_for_account(self._db, uid)

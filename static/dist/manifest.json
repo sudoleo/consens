@@ -1,5 +1,5 @@
 {
-  "sources": "8df8b24b3a48",
+  "sources": "ff884e2bf304",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -737,7 +737,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.5461b1f456f7.js",
+      "src": "/static/dist/head.35cd77b4dad1.js",
       "module": false,
       "defer": false
     },
@@ -749,7 +749,7 @@
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.89ade19009fc.js",
+      "src": "/static/dist/firebase.26c6b3f2d9c2.js",
       "module": true,
       "defer": false
     },
@@ -761,7 +761,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.1ecebe498bb8.js",
+      "src": "/static/dist/app.195a617c7632.js",
       "module": false,
       "defer": true
     }
@@ -809,11 +809,6 @@
       "name": "tasks",
       "src": "/static/dist/later-tasks.af552b4aba25.js",
       "style": "/static/dist/later-tasks.2e92c9d989f4.css"
-    },
-    {
-      "name": "command-palette",
-      "src": "/static/dist/later-command-palette.6e270217f2c4.js",
-      "style": "/static/dist/later-command-palette.1ec7d5ba6048.css"
     },
     {
       "name": "github",
@@ -932,7 +927,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.b78ea0776b57.css",
+    "app": "/static/dist/app.81204ca41850.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"

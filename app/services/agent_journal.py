@@ -21,10 +21,10 @@ saves them in order per session:
   session goes first when a batch is full.
 - Statuses of the same session that are still waiting merge into one update
   (``completed`` and the result become one).
-- A live reasoning line replaces the line still waiting; lines are written at
+- A live reasoning line replaces the line still waiting; lines go out at
   most every ``progress_gap`` seconds across the whole run (all sessions'
-  lines together), so they never fill the database queue ahead of a model
-  call's receipt.
+  lines together), to the open pages only (AgentSessionStore.show_line). The
+  last one is saved with its session's next status.
 """
 from __future__ import annotations
 

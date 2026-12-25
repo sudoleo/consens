@@ -656,6 +656,14 @@ describe("App.connectHelpers", () => {
     expect(host.hidden).toBe(true);
   });
 
+  it("an answer that came after another device's says that it did not count", async () => {
+    const { host, press, window } = await asking({ answers: { conversation: running(HOLD), hold: { code: "hold_over" } } });
+    window.App.showPopup = vi.fn();
+    await press("Don’t allow");
+    expect(host.hidden).toBe(true);
+    expect(window.App.showPopup.mock.calls).toEqual([["Too late: this question was already settled."]]);
+  });
+
   it("nothing is sent while this browser is not approved", async () => {
     const { host, state, press, window } = await asking({ answers: { conversation: running(HOLD) } });
     window.App.connectAccess.ready.mockResolvedValue(false);

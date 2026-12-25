@@ -660,6 +660,29 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  it('goes along with the answer another device asked for first, with its own words back in the field', async () => {
+    const { window: w, document: d, dom } = boot();
+    await selectAgent(w);
+    const chatId = 'a'.repeat(32), turn = { id: 'b'.repeat(32), question: 'First', consensus: 'First answer', status: 'completed' };
+    const basis = { bookmarkId: 'saved', chatId, turnId: turn.id, question: 'First', executionMode: 'agent', title: 'Chat', historyTurns: [], currentTurn: turn };
+    w.App.runRegistry.showSavedView({ type: 'bookmark', bookmarkId: 'saved' }, basis);
+    w.App.showPopup = vi.fn();
+    const refresh = vi.fn(async () => { w.App.runRegistry.showSavedView({ type: 'bookmark', bookmarkId: 'saved' }, basis); return true; });
+    w.App.bookmarkUi = { ...w.App.bookmarkUi, refresh };
+    const refused = async data => {
+      w.streamSSERequest.mockResolvedValueOnce({ ok: false, status: 409, streamed: false, data });
+      d.querySelector('#questionInput').value = 'And mine?';
+      await w.App.agentChat.send();
+    };
+    await refused({ detail: 'An answer is already running in this chat.' });
+    await vi.waitFor(() => expect(w.App.showPopup.mock.calls).toEqual([['An answer is already running in this chat. Your message is back in the field.']]));
+    expect(refresh.mock.calls).toEqual([['saved']]);
+    // Refused for a reason of its own: that stays where the answer would stand.
+    await refused({ error: 'You have too many chats.', code: 'bookmark_limit' });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    dom.window.close();
+  });
+
   it('counts each shape of a written answer once, when its text is fixed, and never for a saved one', async () => {
     const { window: w, document: d, dom } = boot();
     await selectAgent(w);
@@ -3884,6 +3907,14 @@ describe("single-model agent chat", () => {
     // Its late frame brings nothing back.
     handlers.hold.receive({ hold });
     expect(host.hidden).toBe(true);
+    // The try before it got lost and may be the one that counted.
+    expect(window.App.showPopup).not.toHaveBeenCalled();
+    // Answered on another device in the same moment: this answer did not count.
+    handlers.hold.receive({ hold: { ...hold, id: "b1b2c3d4e5f6" } });
+    await read(document);
+    host.querySelector(".agent-hold-continue").click();
+    await vi.waitFor(() => expect(host.hidden).toBe(true));
+    expect(window.App.showPopup.mock.calls).toEqual([["Too late: this question was already settled."]]);
     dom.window.close();
   });
 
@@ -6106,6 +6137,25 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  // While the reviewers work, the chat's entry has the answer already and the
+  // transcript names the same message as running.
+  it("shows a message once whose answer is saved while its reviewers still work", async () => {
+    const { window: w, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    w.streamSSERequest.mockImplementation(async (_url, body) => body.recover_only
+      ? { ok: false, status: 409, data: { code: "request_running", recovery_state: "running" } } : new Promise(() => {}));
+    const answered = { turn_id: TURN, question: "First", consensus: "First answer", status: "completed", client_request_id: "req-elsewhere" };
+    w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_agent_chat" }, {
+      bookmarkId: "b_agent_chat", chatId: CHAT, turnId: TURN, question: "First", consensus: "First answer",
+      executionMode: "agent", currentTurn: answered, historyTurns: [], title: "Chat" });
+    expect(await w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_agent_chat",
+      turn: { id: TURN, question: "First", client_request_id: "req-elsewhere", agent_settings: {} } })).toBe(true);
+    const run = w.App.runRegistry.visible();
+    expect(run.requestIdentity).toBe("req-elsewhere");
+    expect(run.historyTurns).toEqual([]);
+    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0].followup).toBe(false);
+    dom.window.close();
+  });
+
   it("follows this tab's running turn after a reload also with the mode switch on Compare", async () => {
     const record = { at: Date.now(), title: "Paused question", followup: false,
       body: { chat_id: CHAT, question: "Paused question", client_request_id: "req-compare", bookmark_id: "b_agent_compare",
@@ -6328,21 +6378,6 @@ describe("agent turns that outlive their connection", () => {
 
   // A record of a turn long over, or one the server no longer knows, took the
   // screen on every reload: the field slid down and back up.
-  it("stands for the first message alone where its saved answer is on screen while its check still runs", async () => {
-    const { window: w, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
-    w.streamSSERequest.mockImplementation(async (_url, body) => body.recover_only
-      ? { ok: false, status: 409, data: { code: "request_running", recovery_state: "running" } } : new Promise(() => {}));
-    w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_agent_chat" }, {
-      bookmarkId: "b_agent_chat", chatId: CHAT, turnId: TURN, question: "First", consensus: "First answer", executionMode: "agent",
-      currentTurn: { turn_id: TURN, question: "First", consensus: "First answer", status: "completed", mode: "Agent" }, historyTurns: [], title: "Chat" });
-    const turn = { id: TURN, question: "First", client_request_id: "req-first", position: 1, created_at: new Date().toISOString(), attachments: [], agent_settings: {} };
-    expect(await w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_agent_chat", turn })).toBe(true);
-    const run = w.App.runRegistry.visible();
-    expect([run.requestIdentity, run.historyTurns, run.basis]).toEqual(["req-first", [], null]);
-    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0]).toMatchObject({ followup: false, title: "Chat" });
-    dom.window.close();
-  });
-
   it("drops a record whose turn is over or unknown and stays on the start screen", async () => {
     for (const [age, answer] of [
       [30 * 60 * 1000, { ok: true, status: 200, data: { turn: { id: TURN, question: "Old", consensus: "Old answer", status: "completed" } } }],

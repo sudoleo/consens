@@ -18,6 +18,7 @@
 //   save()     something about the drafts changed (composer-drafts.js); looked
 //              at once the running change is complete
 //   forget()   the drafts are gone, and their account with them
+//   keepable(file)  whether a file may be kept at all
 // =====================================================================
 (function () {
   "use strict";
@@ -182,5 +183,5 @@
     if ((event.detail?.uid || "") !== (mine?.uid || uidNow())) forget();
   });
 
-  App.draftFiles = Object.freeze({ seed, save, forget });
+  App.draftFiles = Object.freeze({ seed, save, forget, keepable });
 })();

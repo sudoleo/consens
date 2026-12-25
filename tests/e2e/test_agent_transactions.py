@@ -28,6 +28,13 @@ FLAT = AgentModel(input_usd_per_million="1.15", output_usd_per_million="1.15",
                   cache_read_usd_per_million="1.15", cache_write_usd_per_million="1.15")
 
 
+def unlocked(self, _uid, operation, done=None):
+    result = self._transaction(operation)
+    if done is not None:
+        done(result)
+    return result
+
+
 def test_stop_and_first_admission_are_atomic_without_process_lock(monkeypatch):
     assert_safe_e2e_environment()
     db = firestore.Client(project=PROJECT_ID)
@@ -36,7 +43,7 @@ def test_stop_and_first_admission_are_atomic_without_process_lock(monkeypatch):
     model = FLAT
     # Exercise Firestore contention, as on two server processes. The normal
     # per-account Python lock would otherwise serialize these two operations.
-    monkeypatch.setattr(AgentRunStore, '_agent_transaction', lambda self, uid, op: self._transaction(op))
+    monkeypatch.setattr(AgentRunStore, '_agent_transaction', unlocked)
     try:
         for index in range(6):
             chat = store.create_chat(uid, execution_mode='agent')['id']
@@ -313,7 +320,7 @@ def test_a_journal_batch_is_one_transaction_with_its_own_refusals_in_firestore(m
     db = firestore.Client(project=PROJECT_ID)
     uid = "journal-batch-" + uuid.uuid4().hex
     store, model = AgentRunStore(db), FLAT
-    monkeypatch.setattr(AgentRunStore, "_agent_transaction", lambda self, uid, op: self._transaction(op))
+    monkeypatch.setattr(AgentRunStore, '_agent_transaction', unlocked)
     try:
         chat = store.create_chat(uid, execution_mode="agent")["id"]
         turn = store.create_turn(uid, chat, question="Six answers", mode="Agent", deep_search=False,

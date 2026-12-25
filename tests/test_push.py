@@ -352,6 +352,8 @@ def test_an_account_without_a_device_is_read_once(client, db, keys, monkeypatch)
     monkeypatch.setattr(push.devices, "list", lambda uid: reads.append(uid) or listed(uid))
     push.tell(UID, CHAT, push.DONE)
     assert not push.tell(UID, CHAT, push.DONE) and reads == [UID]
+    # Nobody was told, so nothing is remembered to be taken back.
+    assert push.account_changes.changes.news(UID) == {} and not push._told
     # A device that signs on is told of at once.
     service = Service(monkeypatch, 201)
     client.put("/api/my/push/devices", json=browser(), headers=headers())

@@ -15,6 +15,7 @@ from firebase_admin import firestore
 from app.core.observability import record_metric
 from app.services import persistence_guard
 from app.services import agent_quota, agent_budget_config
+from app.services.agent_run_memory import agent_run_memory
 from app.services.agent_costs import USAGE_FIELDS, aggregate_usage, remaining_reservation
 from app.services.agent_runtime import AgentCapacityExceeded
 from app.services.agent_provider_limits import AgentRunInterrupted
@@ -56,6 +57,11 @@ def notes_full(notes):
 # ambiguous commit finds that it was saved (publish_agents).
 SESSION_PRIVATE = frozenset({"assignment", "event_ids"})
 SESSION_EVENT_IDS = 8
+
+
+# An open page may have seen live lines no document knows (show_line). What the
+# reaper of a dead process writes has to come after them for it to count.
+REAPED_SEQ_FROM = 1_000_000
 
 
 def review_tail(turn):
@@ -203,15 +209,19 @@ class AgentSessionStore:
         (agent_journal)."""
         return read_together(refs, tx)
 
-    def _agent_transaction(self, uid, operation):
+    def _agent_transaction(self, uid, operation, done=None):
         # Shared with the pipeline's usage transactions: both write the same
         # token-account document. How long this store's transactions waited
-        # for it and held it (lock_time).
+        # for it and held it (lock_time). ``done`` hears the result while
+        # nobody else of this process writes yet (agent_run_memory).
         asked = time.monotonic()
         with agent_quota.account_lock(uid):
             got = time.monotonic()
             try:
-                return self._transaction(operation)
+                result = self._transaction(operation)
+                if done is not None:
+                    done(result)
+                return result
             finally:
                 self._lock_used(got - asked, time.monotonic() - got)
 
@@ -263,15 +273,34 @@ class AgentSessionStore:
 
         day = agent_quota.period_key(budget_config)
         daily_ref = agent_quota.quota_ref(self.db, uid, day)
-        agent_refs = [self.agent_ref(uid, chat_id, turn_id, agent_id)] if agent_id != "orchestrator" else []
+        memory = agent_run_memory.of(uid, chat_id, turn_id, run_token)
+        # A helper's session as this process saved it last; its writes and
+        # this claim take turns at the account lock.
+        session = memory.session(agent_id) if memory is not None and agent_id != "orchestrator" else None
+        agent_refs = ([self.agent_ref(uid, chat_id, turn_id, agent_id)]
+                      if agent_id != "orchestrator" and session is None else [])
+        # Whether the step was claimed before: its receipt is written with
+        # its state on the root, which keeps the latest steps. Only once
+        # older ones left the root (compact_root) is the receipt asked.
+        first = step == "completion:0"
+        compacted = memory is None or bool((memory.root() or {}).get("compacted_steps"))
+        extra_refs = [active_ref] if first else [receipt_ref] if compacted else []
+        written = {}
+        # The account holds the call's worst-case cost in micro-euros,
+        # whatever kind of call it is (agent_quota.measured_charge).
+        quota_amount = agent_budget_config.micro_eur(reservation[1])
 
         def operation(tx):
-            tombstone, receipt, root, chat, turn, active, daily_snapshot, *agent = self._read_all(tx, (
-                persistence_guard.deletion_ref(self.db, uid), receipt_ref, root_ref, chat_ref, turn_ref,
-                active_ref, daily_ref, *agent_refs))
+            written.clear()
+            tombstone, root, chat, turn, daily_snapshot, *more = self._read_all(tx, (
+                persistence_guard.deletion_ref(self.db, uid), root_ref, chat_ref, turn_ref,
+                daily_ref, *extra_refs, *agent_refs))
             persistence_guard.ensure_account_write_allowed(uid=uid, db=self.db, transaction=tx, snapshot=tombstone)
-            agent = agent[0] if agent else None
-            if receipt.exists:
+            agent = (session if session is not None else more[-1].to_dict()) if agent_id != "orchestrator" else None
+            receipt = root if first else more[0] if compacted else None
+            if receipt is None and (root.to_dict() or {}).get("compacted_steps"):
+                receipt = receipt_ref.get(transaction=tx)
+            if (receipt is not None and receipt.exists) or step in ((root.to_dict() or {}).get("step_states") or {}):
                 return False
             now = datetime.now(timezone.utc)
             data, chat_data, turn_data = root.to_dict() or {}, chat.to_dict() or {}, turn.to_dict() or {}
@@ -283,7 +312,10 @@ class AgentSessionStore:
                     or turn_data.get("execution_mode") != "agent"
                     or (chat_data.get("agent_turn_id") != turn_id and not tail)):
                 raise TurnStatusConflict("Agent turn is no longer runnable")
-            stored_leases = (active.to_dict() or {}).get("leases") or {}
+            # The account's running responses count when one begins. From
+            # then on the root's own lease fences the run; both are written
+            # together (check_delegation, hand_over, finish_run).
+            stored_leases = (more[0].to_dict() or {}).get("leases") or {} if first else {}
             leases = {key: value for key, value in stored_leases.items()
                       if isinstance(value, datetime) and value > now}
             if not root.exists:
@@ -299,8 +331,7 @@ class AgentSessionStore:
                         "reserved_tokens": 0, "reserved_cost": 0}
                 leases[root_ref.id] = data["lease_until"]
             elif (data.get("run_token") != run_token or data.get("run_status") != "running"
-                    or data.get("lease_until", now) <= now or data.get("cancel_requested")
-                    or (root_ref.id not in leases and not tail)):
+                    or data.get("lease_until", now) <= now or data.get("cancel_requested")):
                 if data.get("run_token") == run_token and data.get("cancel_requested"):
                     raise ProviderCancelled("Agent run stopped")
                 raise TurnStatusConflict("Delegation producer is no longer authorized")
@@ -317,14 +348,11 @@ class AgentSessionStore:
                 raise TurnStatusConflict("Previous model step has not succeeded")
             if sum(state == "running" for state in states.values()) >= ROOT_MAX_RUNNING_STEPS:
                 raise AnalysisBudgetExceeded(TECHNICAL_STEP_LIMIT)
-            if agent is not None and (not agent.exists or (agent.to_dict() or {}).get("status") in {"stopped", "failed"}):
+            if agent_id != "orchestrator" and (not agent or agent.get("status") in {"stopped", "failed"}):
                 raise TurnStatusConflict("Worker session is not runnable")
             tokens, cost = reservation
             daily = ledger = daily_snapshot.to_dict() or {}
-            kind = (agent.to_dict() or {}).get("kind") if agent else None
-            # The account holds the call's worst-case cost in micro-euros,
-            # whatever kind of call it is (agent_quota.measured_charge).
-            quota_amount = agent_budget_config.micro_eur(cost)
+            kind = agent.get("kind") if agent else None
             daily = agent_quota.reserve(daily, quota_amount, limit=limit,
                                         overdraft=overdraft if limits.get("account_budget_only") else False)
             if not limits.get("account_budget_only") and (len(states) + data.get("compacted_steps", 0) >= limits["max_calls"] or data["reserved_tokens"] + tokens > limits["max_tokens"]
@@ -363,9 +391,16 @@ class AgentSessionStore:
                 tx.set(active_ref, {"leases": leases})
             # The call is counted in the day's ledger it reserves from, not
             # on the user document (agent_quota.count_claim).
-            agent_quota.write_ledger(tx, self.db, daily_ref, ledger, agent_quota.count_claim(daily))
+            daily = agent_quota.write_ledger(tx, self.db, daily_ref, ledger, agent_quota.count_claim(daily))
+            written.update(root={**data, **patch}, ledger=daily)
             return True
-        return self._agent_transaction(uid, operation)
+
+        def done(claimed):
+            if claimed and memory is not None:
+                memory.saw(written["root"], checked=True)
+                memory.claimed(step, {"quota_day": day, "quota_reserved": quota_amount})
+                agent_run_memory.booked(uid, daily_ref.path, written["ledger"])
+        return self._agent_transaction(uid, operation, done)
 
     def save_review(self, uid, chat_id, turn_id, run_token, review, text, *, chat_fields=None, latest=False):
         """Checkpoint exact text and review state before expensive work.
@@ -555,15 +590,16 @@ class AgentSessionStore:
                 "reserved_tokens": data["reserved_tokens"] + tokens - reserved[0],
                 "reserved_cost": data["reserved_cost"] + cost - reserved[1]}, data)
 
-    def publish_agent(self, uid, chat_id, turn_id, *, run_token, agent_id, patch=None, message=None, event_id=None):
+    def publish_agent(self, uid, chat_id, turn_id, *, run_token, agent_id, patch=None, message=None, event_id=None,
+                      seq_from=0):
         """Atomically mutate a session and append one deduplicated event/message."""
         [result] = self.publish_agents(uid, chat_id, turn_id, run_token=run_token,
-                                       updates=[(agent_id, patch, message, event_id or uuid4().hex)])
+                                       updates=[(agent_id, patch, message, event_id or uuid4().hex)], seq_from=seq_from)
         if isinstance(result, Exception):
             raise result
         return result
 
-    def publish_agents(self, uid, chat_id, turn_id, *, run_token, updates):
+    def publish_agents(self, uid, chat_id, turn_id, *, run_token, updates, seq_from=0):
         """Several session updates of one run in one transaction (agent_journal).
 
         ``updates``: ``(agent_id, patch, message, event_id)`` in the order
@@ -581,32 +617,43 @@ class AgentSessionStore:
         SESSION_EVENT_IDS): a retried id returns the session as that first
         commit left it. No event document of its own, which nothing else
         would read: it would cost a write and a read more per update, a fifth
-        of a message's writes."""
+        of a message's writes. ``seq_from``: the least the sequence numbers of
+        this call may follow on."""
         root_ref = self.receipt_ref(uid, chat_id, turn_id)
-        turn_ref, chat_ref = self._turn_ref(uid, chat_id, turn_id), self._chat_ref(uid, chat_id)
+        chat_ref = self._chat_ref(uid, chat_id)
         agent_refs = [self.agent_ref(uid, chat_id, turn_id, agent_id) for agent_id, *_ in updates]
+        # A session this process saved itself is not read back.
+        memory = agent_run_memory.of(uid, chat_id, turn_id, run_token)
+        known = {agent_id: memory.session(agent_id) for agent_id, *_ in updates} if memory is not None else {}
+        unread = [ref for (agent_id, *_), ref in zip(updates, agent_refs) if known.get(agent_id) is None]
+        written = {}
 
         def event(session, event_id):
-            public = {key: value for key, value in session.items() if key not in SESSION_PRIVATE}
-            return {"type": "delegation", "version": 1, "id": event_id, "seq": session["seq"],
-                    "run_id": root_ref.id, "chat_id": chat_id, "turn_id": turn_id, "agent": public}
+            return self._session_event(session, event_id, uid, chat_id, turn_id)
 
         def operation(tx):
-            tombstone, root, chat, turn, *snapshots = self._read_all(tx, (
-                persistence_guard.deletion_ref(self.db, uid), root_ref, chat_ref, turn_ref, *agent_refs))
+            written.clear()
+            # Not the turn: it only ever goes with its chat (chat_store._purge_chat).
+            tombstone, root, chat, *snapshots = self._read_all(tx, (
+                persistence_guard.deletion_ref(self.db, uid), root_ref, chat_ref, *unread))
             persistence_guard.ensure_account_write_allowed(uid=uid, db=self.db, transaction=tx, snapshot=tombstone)
+            stored = {snapshot.reference.path: snapshot.to_dict() for snapshot in snapshots if snapshot.exists}
             data = root.to_dict() or {}
-            if not chat.exists or not turn.exists or (chat.to_dict() or {}).get("status") != "active":
+            if not chat.exists or (chat.to_dict() or {}).get("status") != "active":
                 raise ChatNotFound("Chat not found")
             if data.get("run_token") != run_token:
                 raise TurnStatusConflict("Agent session is closed")
-            seq, agents, messages = data.get("event_seq", 0), data.get("agent_count", 0), data.get("message_count", 0)
+            # Past the live lines that were only shown (agent_run_memory.line).
+            seq = max(data.get("event_seq", 0), memory.seq if memory is not None else 0, seq_from)
+            agents, messages = data.get("agent_count", 0), data.get("message_count", 0)
+            began = seq
             # Sessions as this call leaves them: one updated twice reads its own first update.
             sessions = {}
             results = []
-            for (agent_id, patch, message, event_id), agent_ref, agent in zip(updates, agent_refs, snapshots):
-                current = sessions[agent_id] if agent_id in sessions else agent.to_dict() if agent.exists else None
+            for (agent_id, patch, message, event_id), agent_ref in zip(updates, agent_refs):
+                current = sessions.get(agent_id) or known.get(agent_id) or stored.get(agent_ref.path)
                 if event_id in (current or {}).get("event_ids", ()):
+                    sessions[agent_id] = current
                     results.append(event(current, event_id))
                     continue
                 try:
@@ -615,7 +662,7 @@ class AgentSessionStore:
                     ending = (patch or {}).get("status") in {"stopped", "failed"}
                     if (data.get("cancel_requested") or data["lease_until"] <= datetime.now(timezone.utc)) and not ending:
                         raise ProviderCancelled("Agent run stopped")
-                    if not data["policy"].get("account_budget_only") and seq + 1 > 1024:
+                    if not data["policy"].get("account_budget_only") and not ending and seq + 1 > 1024:
                         raise AnalysisBudgetExceeded("Agent event limit reached")
                     session = {**(current or {}), **(patch or {}), "id": agent_id, "seq": seq + 1,
                                "updated_at": datetime.now(timezone.utc).isoformat()}
@@ -644,16 +691,49 @@ class AgentSessionStore:
                 tx.set(agent_ref, session)
                 sessions[agent_id] = session
                 results.append(result)
-            if seq != data.get("event_seq", 0):
-                tx.update(root_ref, {"event_seq": seq, "agent_count": agents, "message_count": messages})
+            patch = {"event_seq": seq, "agent_count": agents, "message_count": messages} if seq != began else {}
+            if patch:
+                tx.update(root_ref, patch)
+            written.update(root={**data, **patch}, sessions=sessions)
             return results
-        return self._agent_transaction(uid, operation)
 
-    def check_delegation(self, uid, chat_id, turn_id, run_token):
-        chat = self.get_chat(uid, chat_id)
+        def done(_results):
+            if memory is not None:
+                memory.saw(written["root"], checked=True)
+                memory.saved(written["sessions"])
+        try:
+            return self._agent_transaction(uid, operation, done)
+        except Exception:
+            if memory is not None:
+                memory.unsure()
+            raise
+
+    def show_line(self, uid, chat_id, turn_id, *, run_token, agent_id, patch):
+        """A live line of a session (agent_journal) for the pages that look
+        now, without a write: its event, None where this process has not
+        saved the session itself. A restart ends the run and with it its
+        lines, and a session's next status keeps the last one."""
+        memory = agent_run_memory.of(uid, chat_id, turn_id, run_token)
+        session = memory.line(agent_id, {**patch, "updated_at": datetime.now(timezone.utc).isoformat()}) if memory else None
+        return self._session_event(session, uuid4().hex, uid, chat_id, turn_id) if session else None
+
+    def _session_event(self, session, event_id, uid, chat_id, turn_id):
+        public = {key: value for key, value in session.items() if key not in SESSION_PRIVATE}
+        return {"type": "delegation", "version": 1, "id": event_id, "seq": session["seq"],
+                "run_id": self.receipt_ref(uid, chat_id, turn_id).id, "chat_id": chat_id, "turn_id": turn_id, "agent": public}
+
+    def check_delegation(self, uid, chat_id, turn_id, run_token, *, within=None):
+        """The run may go on, else ProviderCancelled or AgentRunInterrupted;
+        renews its lease in time. ``within``: a transaction of the run that
+        found the chat and the root in order in the last so many seconds is
+        that look, and nothing is read again."""
         ref = self.receipt_ref(uid, chat_id, turn_id)
-        root = ref.get().to_dict() or {}
-        if (chat.get("status") != "active" or root.get("run_token") != run_token
+        memory = agent_run_memory.of(uid, chat_id, turn_id, run_token)
+        root = memory.root(within) if memory is not None and within else None
+        active = root is not None or self.get_chat(uid, chat_id).get("status") == "active"
+        if root is None:
+            root = ref.get().to_dict() or {}
+        if (not active or root.get("run_token") != run_token
                 or root.get("run_status") != "running" or root.get("cancel_requested")):
             raise ProviderCancelled("Agent run stopped")
         # The root as read: the caller takes the user's notes from it.
@@ -666,7 +746,9 @@ class AgentSessionStore:
         # a live lease. A crashed or superseded producer can never resume work.
         chat_ref, active_ref = self._chat_ref(uid, chat_id), self.active_ref(uid)
         turn_ref = self._turn_ref(uid, chat_id, turn_id)
+        renewed = {}
         def operation(tx):
+            renewed.clear()
             tombstone, *snapshots = self._read_all(tx, (persistence_guard.deletion_ref(self.db, uid), ref, chat_ref,
                                                         active_ref, turn_ref))
             persistence_guard.ensure_account_write_allowed(uid=uid, db=self.db, transaction=tx, snapshot=tombstone)
@@ -685,13 +767,17 @@ class AgentSessionStore:
                 raise AgentRunInterrupted("The response lost its active connection to saved chat state. Reopen the saved conversation to see the available results.")
             until = stamp + timedelta(seconds=PRODUCER_LEASE_SECONDS)
             tx.update(ref, {"lease_until": until})
+            renewed.update({**data, "lease_until": until})
             if tail:
                 return
             leases[ref.id] = until
             tx.update(chat_ref, {"agent_lock_until": until})
             tx.set(active_ref, {"leases": leases})
         self._agent_transaction(uid, operation)
-        return root
+        if memory is not None:
+            memory.saw(renewed, checked=True)
+        # As just read: it may hold a message the look before did not.
+        return renewed
 
     def set_hold(self, uid, chat_id, turn_id, hold, *, replaces=None):
         """The run's open hold (a reviewer paused it, agent_audit.AnswerAudit.halt,
@@ -912,14 +998,27 @@ class AgentSessionStore:
             return {"agent": agent.to_dict(), "messages": [s.to_dict() for s in page[:limit]],
                     "has_more": len(page) > limit}
         agents = [s.to_dict() for s in self._turn_ref(uid, chat_id, turn_id).collection("agents").stream()]
+        return self._run_view(agents, root, status=turn["status"], usage=turn.get("agent_usage"))
+
+    def live_view(self, uid, chat_id, turn_id):
+        """delegation_view of a run this process works on or just ended, from
+        its memory (agent_run_memory); None for any other."""
+        memory = agent_run_memory.of(uid, chat_id, turn_id)
+        found = memory.view() if memory is not None else None
+        if not found or not found[1]:
+            return None
+        agents, root, usage = found
+        return self._run_view(agents, root, status="pending", usage=usage)
+
+    def _run_view(self, agents, root, *, status, usage):
         now = datetime.now(timezone.utc)
+        agents = [{key: value for key, value in agent.items() if key not in SESSION_PRIVATE} for agent in agents]
         if root.get("run_status") == "running":
             for agent in agents:
                 if agent.get("status") in {"waiting", "working", "question", "rework"}:
                     agent["duration_ms"] = max(agent.get("duration_ms", 0), self._observed_duration(agent, now))
-        return {"agents": [{k: v for k, v in a.items() if k not in SESSION_PRIVATE} for a in agents],
-                "seq": root.get("event_seq", 0), "status": root.get("run_status", turn["status"]),
-                "usage": root_usage(root) or turn.get("agent_usage")}
+        return {"agents": agents, "seq": root.get("event_seq", 0), "status": root.get("run_status", status),
+                "usage": root_usage(root) or usage}
 
     def _worker_receipt_usage(self, uid, chat_id, turn_id, agent_id):
         usages = []
@@ -1005,7 +1104,7 @@ class AgentSessionStore:
                                           "duration_ms": max(data.get("duration_ms", 0), self._observed_duration(data, observed)),
                                           "duration_incomplete": True,
                                           "ended_at": datetime.now(timezone.utc).isoformat()},
-                                   event_id="reaped-" + snap.id)
+                                   event_id="reaped-" + snap.id, seq_from=REAPED_SEQ_FROM)
         value = AgentCompletion()
         if not deleted:
             self._recover_work(uid, chat_id, turn_id, value)

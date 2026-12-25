@@ -872,6 +872,25 @@ describe("after a reload", () => {
       expect(app.drafts()).toMatchObject({ alpha: "About alpha", new: "A new question" });
     });
 
+    it("gives files and quotes back too, of the chat on screen and of the others", async () => {
+      const app = await boot({ scripts: ["static/js/device-store.js", "static/js/draft-files.js"] });
+      state(app, "owner");
+      app.show("alpha");
+      app.attach();
+      app.window.App.quote.set([{ text: "First", comment: "Why?" }]);
+      const quote = app.window.App.quote.text();
+      app.registry.clearVisible();
+      app.attach();
+      app.window.pendingAttachments.push({ name: "drive.pdf", size: 3, data: "AAA", origin: { source: "google_drive" } });
+      const names = app.files().slice(0, 1);
+      expect(await ended(app)).toBe(true);
+      expect([app.files(), app.window.App.quote.text()]).toEqual([[], ""]);
+      state(app, "owner");
+      expect(app.files()).toEqual(names);
+      app.show("alpha");
+      expect([app.files(), app.window.App.quote.text()]).toEqual([names, quote]);
+    });
+
     it("leads back into the chat, and not over something begun meanwhile", async () => {
       for (const [typed, opened] of [["", 1], ["Something else", 0]]) {
         const app = await boot();

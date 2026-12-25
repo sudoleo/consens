@@ -323,11 +323,10 @@ def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):
     page.locator("#questionInput").fill("")
 
 
-# Each in a window of its own: over the test server's HTTP/1.1 a browser opens six
-# connections at once, and two tabs with their open lines take nearly all of them.
-@pytest.mark.parametrize("own", (False, True))
-def test_a_second_tab_goes_along_with_the_answer_of_the_first(page, world, own):
-    page.locator("#newRunButton").click()
+# One kind of chat per browser: its tabs share six connections to this server
+# (HTTP/1.1), and with a chat still open from before they are all taken.
+@pytest.mark.parametrize("own", (False, True), ids=("consens", "computer"))
+def test_what_a_second_tab_writes_goes_into_the_answer_under_way(page, world, own):
     pick(page, own)
     ask(page, "Two tabs")
     settled(page)
@@ -338,13 +337,17 @@ def test_a_second_tab_goes_along_with_the_answer_of_the_first(page, world, own):
     saved(other, both)
     ask(page, "slow one")
     expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
-    expect(other.locator("#threadAsk")).to_contain_text("slow one")
     expect(other.locator("#agentAnswerBody")).to_contain_text(SLOW)
-    # What is sent there belongs to this answer, or follows it: it is not refused.
-    ask(other, "And this?")
+    with other.expect_response(re.compile("/notes$")) as taken:
+        ask(other, "And this?")
+    assert taken.value.ok
     expect(other.locator("#questionInput")).to_have_value("")
-    settled(page)
-    settled(other)
-    expect(other.locator("#appMain")).to_contain_text("And this?")
     expect(other.locator("#appMain")).not_to_contain_text("läuft schon eine Antwort")
-    other.close()
+    # Read in between, or sent as the next message where there was no step to read it.
+    where = "#agentAnswerBody" if own else "#threadAsk"
+    for tab in (page, other):
+        expect(tab.locator(where)).to_contain_text("And this?", timeout=30000)
+    for tab in (page, other):
+        expect(tab.locator("#agentAnswerBody")).to_contain_text(re.compile(r"from (consens|the fake plan)\."), timeout=30000)
+        # The answer of another tab may stand there as the saved chat, without a run of this page.
+        tab.wait_for_function("() => { const run = App.runRegistry.visible(); return !(run && App.runRegistry.isExecuting(run.runId)); }")

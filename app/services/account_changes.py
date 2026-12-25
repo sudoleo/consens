@@ -8,7 +8,7 @@ database, and nothing is persisted.
 
 The newest state per chat is kept, not a log: a page that comes back names the
 position it heard last and gets each chat that changed since, once. A position
-this process cannot answer for (a restart, too many changes) gets ``all``: the
+this process cannot answer for (a restart, too many changes, a day) gets ``all``: the
 page compares its list with the server's once.
 """
 from __future__ import annotations
@@ -17,6 +17,7 @@ import asyncio
 import json
 import logging
 import secrets
+import sys
 import threading
 import time
 from collections import OrderedDict
@@ -37,6 +38,10 @@ MAX_LINES_PER_ACCOUNT = 16
 KEEPALIVE_SECONDS = 15.0
 CHAT, RUN, PROJECTS, PLACE, NEWS = "chat", "run", "projects", "place", "news"
 MAX_NEWS_PER_ACCOUNT = 40
+# The privacy policy says a day at most (templates/privacy.html): looked
+# through every SWEEP_SECONDS, nothing gets older than both together.
+SWEEP_SECONDS = 1800
+KEPT_SECONDS = 86400 - SWEEP_SECONDS
 # What a sidebar row is made of (routers/bookmarks.py _bookmark_meta).
 LIST_FIELDS = (
     "query", "title", "title_source", "mode", "consensus_model", "timestamp", "pinned", "pinned_at", chat_projects.FIELD,
@@ -44,6 +49,30 @@ LIST_FIELDS = (
 )
 # A write in hand still carries Firestore's "now" (SERVER_TIMESTAMP).
 _ENCODERS = {Sentinel: lambda _: persistence_guard.utcnow().isoformat()}
+
+
+class Sweep:
+    """Calls ``work`` every SWEEP_SECONDS while it says that something is left.
+    Also where nothing happens any more, which a look at the next use misses."""
+
+    def __init__(self, work):
+        self.work, self._armed, self._lock = work, False, threading.Lock()
+
+    def arm(self) -> None:
+        with self._lock:
+            if self._armed:
+                return
+            self._armed = True
+        timer = threading.Timer(SWEEP_SECONDS, self.run)
+        timer.daemon = True
+        timer.start()
+
+    def run(self) -> None:
+        # First: what is added from here on arms the next one itself.
+        with self._lock:
+            self._armed = False
+        if self.work():
+            self.arm()
 
 
 @dataclass(eq=False)
@@ -61,7 +90,8 @@ class Line:
 
 @dataclass
 class Account:
-    # (kind, name) -> (position, JSON text), the newest change last.
+    # (kind, name) -> (position, JSON, when), the newest change last. JSON as
+    # UTF-8: in a string, one emoji makes every letter take four bytes.
     changes: OrderedDict = field(default_factory=OrderedDict)
     bytes: int = 0
     # The newest position that left ``changes``: whoever stands before it
@@ -84,32 +114,63 @@ class AccountChanges:
         self._forgotten = 0
         # uid -> {bookmark id: what a page needs to follow the run}
         self._runs: dict[str, dict] = {}
-        # uid -> {bookmark id: what its devices are being told (push.py)}
+        # uid -> {bookmark id: (what its devices are being told (push.py), when)}
         self._news: OrderedDict[str, OrderedDict] = OrderedDict()
         self._closing = False
+        self._sweep = Sweep(self.forget_old)
+
+    def forget_old(self) -> bool:
+        """Drops what is KEPT_SECONDS old; whether anything is left."""
+        before = time.monotonic() - KEPT_SECONDS
+        with self._lock:
+            for uid, account in list(self._accounts.items()):
+                while account.changes and next(iter(account.changes.values()))[2] <= before:
+                    self._drop_oldest(account)
+                self._drop_empty(uid, account)
+            for uid, news in list(self._news.items()):
+                while news and next(iter(news.values()))[1] <= before:
+                    news.popitem(last=False)
+                if not news:
+                    del self._news[uid]
+            return bool(self._news) or any(account.changes for account in self._accounts.values())
+
+    def _drop_oldest(self, account) -> None:
+        _, (position, dropped, _) = account.changes.popitem(last=False)
+        account.forgotten = position
+        self._count(account, -sys.getsizeof(dropped))
+
+    def _drop_empty(self, uid, account) -> None:
+        if not account.lines and not account.changes:
+            self._forgotten = max(self._forgotten, account.forgotten)
+            self._accounts.pop(uid, None)
 
     # --- Telling -------------------------------------------------------------
 
     def tell(self, uid: str, kind: str, name: str, data: dict) -> None:
-        text = json.dumps({"kind": kind, "id": name, **jsonable_encoder(data, custom_encoder=_ENCODERS)}, ensure_ascii=False)
-        size = len(text.encode("utf-8", "replace"))
+        text = json.dumps({"kind": kind, "id": name, **jsonable_encoder(data, custom_encoder=_ENCODERS)}, ensure_ascii=False).encode("utf-8", "replace")
         with self._lock:
             self._position += 1
             account = self._accounts.setdefault(str(uid), Account(forgotten=self._forgotten))
             self._accounts.move_to_end(str(uid))
             old = account.changes.pop((kind, name), None)
             if old:
-                self._count(account, -len(old[1].encode("utf-8", "replace")))
-            account.changes[(kind, name)] = (self._position, text)
-            self._count(account, size)
+                self._count(account, -sys.getsizeof(old[1]))
+            account.changes[(kind, name)] = (self._position, text, time.monotonic())
+            self._count(account, sys.getsizeof(text))
             while len(account.changes) > self.max_changes or account.bytes > self.max_bytes:
-                _, (position, dropped) = account.changes.popitem(last=False)
-                account.forgotten = position
-                self._count(account, -len(dropped.encode("utf-8", "replace")))
+                self._drop_oldest(account)
             while len(self._accounts) > 1 and (len(self._accounts) > self.max_accounts or self._bytes > self.max_total_bytes):
                 if not self._forget_oldest():
                     break
+            # Only accounts with an open page are left: their oldest changes go too,
+            # from the one longest quiet on. A page that heard them misses
+            # nothing, one that comes back compares once.
+            quiet = iter(self._accounts.values())
+            while self._bytes > self.max_total_bytes and (other := next(quiet)) is not account:
+                while other.changes and self._bytes > self.max_total_bytes:
+                    self._drop_oldest(other)
             lines = list(account.lines)
+        self._sweep.arm()
         for line in lines:
             line.call()
 
@@ -171,7 +232,7 @@ class AccountChanges:
             news = self._news.pop(str(uid), OrderedDict())
             before = news.pop(bookmark_id, "")
             if kind:
-                news[bookmark_id] = kind
+                news[bookmark_id] = (kind, time.monotonic())
                 while len(news) > MAX_NEWS_PER_ACCOUNT:
                     news.popitem(last=False)
             if news:
@@ -183,7 +244,15 @@ class AccountChanges:
 
     def news(self, uid: str) -> dict[str, str]:
         with self._lock:
-            return dict(self._news.get(str(uid), {}))
+            return {name: kind for name, (kind, _) in self._news.get(str(uid), {}).items()}
+
+    def drop_news(self, uid: str, bookmark_id: str) -> None:
+        """The account has no device: nothing to take back from one."""
+        with self._lock:
+            news = self._news.get(str(uid), {})
+            news.pop(bookmark_id, None)
+            if not news:
+                self._news.pop(str(uid), None)
 
     def listening(self, uid: str) -> bool:
         """Whether one of the account's pages is open, or was a minute ago."""
@@ -212,7 +281,7 @@ class AccountChanges:
             if after < forgotten or after > now:
                 return {"cursor": self._cursor(now), "changes": [], "all": True}
             texts = []
-            for at, text in reversed(account.changes.values() if account else ()):
+            for at, text, _ in reversed(account.changes.values() if account else ()):
                 if at <= after:
                     break
                 texts.append(text)
@@ -238,9 +307,7 @@ class AccountChanges:
                 return
             if line in account.lines:
                 account.lines.remove(line)
-            if not account.lines and not account.changes:
-                self._forgotten = max(self._forgotten, account.forgotten)
-                del self._accounts[str(uid)]
+            self._drop_empty(str(uid), account)
 
     async def follow(self, uid: str, cursor: str, *, seconds: float, keepalive: float = KEEPALIVE_SECONDS):
         """Yields what ``since`` returns, first where the page stands and then
@@ -272,6 +339,8 @@ class AccountChanges:
             lines = list(account.lines) if account else []
             for line in lines:
                 line.closed = True
+            while account and account.changes:
+                self._drop_oldest(account)
             self._news.pop(str(uid), None)
         for line in lines:
             line.call()

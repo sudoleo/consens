@@ -34,6 +34,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.services.llm.provider_runtime import AnalysisBudgetExceeded
 from app.services import agent_budget_config
+from app.services.agent_run_memory import agent_run_memory
 
 
 class AgentTokenBudgetExceeded(AnalysisBudgetExceeded):
@@ -131,6 +132,18 @@ def snapshot(db, uid, *, tier=None):
         agent_usage_reconciliation.schedule(db, uid)
     tier = account_tier(uid) if tier is None else agent_budget_config.tier_key(tier)
     return {**public_snapshot(data, day, config, tier), "observed_at": observed_at}
+
+
+def live_snapshot(db, uid):
+    """snapshot for a page that watches a run: the ledger as the run's own
+    last booking left it (agent_run_memory), else read. An estimate that
+    waits for its measurement always takes the full way, which asks for it."""
+    config = agent_budget_config.get_config(db)
+    day = period_key(config)
+    kept = agent_run_memory.ledger(quota_ref(db, uid, day).path)
+    if kept is None or awaits_measurement(kept[0]) or kept[0].get("unknown", 0) > kept[0].get("unknown_released", 0):
+        return snapshot(db, uid)
+    return {**public_snapshot(kept[0], day, config, account_tier(uid)), "observed_at": kept[1]}
 
 
 def public_snapshot(data, period, config, tier, *, now=None, limit=None):
@@ -305,6 +318,7 @@ def write_ledger(tx, db, ref, before, after, *, now=None):
     consens books far fewer, a write that spends nothing (a claim, an
     admission, a release) leaves the counter alone, and nobody reads it in a
     transaction, so a short burst only queues those commits."""
+    agent_run_memory.unbook(ref.path)
     tx.set(ref, after)
     delta = spent_amount(after or {}) - spent_amount(before or {})
     if delta and _counts_spend():

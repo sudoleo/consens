@@ -843,7 +843,9 @@ wechselt zwischen ihnen. Der Agent von consens läuft ganz, nur sein Anbieter is
 `tests/e2e/test_two_devices_real.py` öffnet dasselbe Konto in zwei Browsern und prüft,
 dass der eine ohne Neuladen zeigt, was am anderen geschieht, und dass eine Mitteilung
 genau einmal kommt. `tests/e2e/two_devices_server.py` zählt dabei die Lesezugriffe auf
-Firestore; `READS …` in der Ausgabe nennt sie je Schritt.
+Firestore; `READS …` in der Ausgabe nennt sie je Schritt (`PYTEST_ADDOPTS=-rP` zeigt sie auch bei
+grünen Tests). `tests/e2e/test_two_hands_real.py` bedient denselben Chat auf beiden im
+selben Moment: Es hält eine Anfrage fest, bis das andere Gerät dran war.
 
 ### Schlechtes Netz
 

@@ -574,9 +574,11 @@ def test_provider_error_after_usage_still_records_cost(api, monkeypatch):
     assert len(store.db.documents) == count
     assert totals(store)['calls'] == 2
     turn = store.list_turns(UID, chat_id)["turns"][0]
-    data = client.get(f"/agent/chats/{chat_id}/turns/{turn['id']}/agents", headers=AUTH).json()
-    assert data["token_budget"]["remaining"] == 250000 - 2 * 115
-    assert data["token_budget"]["observed_at"] >= error["token_budget"]["observed_at"]
+    # A finished message changes the allowance no more: its helper entries come without it.
+    assert "token_budget" not in client.get(f"/agent/chats/{chat_id}/turns/{turn['id']}/agents", headers=AUTH).json()
+    now = client.get("/agent/budget", headers=AUTH).json()["token_budget"]
+    assert now["remaining"] == 250000 - 2 * 115
+    assert now["observed_at"] >= error["token_budget"]["observed_at"]
 
 
 def test_quota_failure_returns_current_allowance_and_reservation_reason(api):

@@ -6,7 +6,8 @@ puts in the title it keeps itself (static/js/push-worker.js, docs/ios-app.md).
 
 ``tell`` never holds up a run: a few threads of their own read the account's
 devices and send, and what they cannot keep up with is dropped. Nothing is
-stored and nothing is sent later: a message is news now or not at all. A
+stored and nothing is sent later: a message is news now or not at all. What
+the devices were told stays in memory for a day at most, to take it back. A
 device that somebody looks at stays silent by itself.
 
 Said once also means once for all devices. While one of the account's pages is
@@ -62,8 +63,17 @@ _none = TTLCache(maxsize=4096, ttl=600)
 _none_lock = threading.Lock()
 # (uid, chat) -> what waits for a reader's word, and what the devices were told.
 _held: dict = {}
-_told = TTLCache(maxsize=20000, ttl=TTL_SECONDS[DONE])
+_told = TTLCache(maxsize=20000, ttl=account_changes.KEPT_SECONDS)
 _said_lock = threading.Lock()
+
+
+def _forget_old() -> bool:
+    with _said_lock:
+        _told.expire()
+        return bool(_told)
+
+
+_sweep = account_changes.Sweep(_forget_old)
 
 
 def enabled() -> bool:
@@ -74,6 +84,17 @@ def known(uid: str) -> None:
     """The account's devices changed: whatever was remembered is over."""
     with _none_lock:
         _none.pop(uid, None)
+
+
+def forget(uid: str) -> None:
+    """The account is being deleted."""
+    known(uid)
+    with _said_lock:
+        waiting = [_held.pop(key)[0] for key in list(_held) if key[0] == uid]
+        for key in [key for key in _told if key[0] == uid]:
+            _told.pop(key, None)
+    for timer in waiting:
+        timer.cancel()
 
 
 def tell(uid: str, chat: str, kind: str) -> bool:
@@ -133,6 +154,7 @@ def _begin(uid: str, chat: str, kind: str) -> bool:
     if kind != OVER:
         with _said_lock:
             _told[(uid, chat)] = kind
+        _sweep.arm()
     try:
         _pool.submit(_deliver, uid, chat, kind)
     except RuntimeError:
@@ -150,6 +172,7 @@ def _deliver(uid: str, chat: str, kind: str) -> None:
                 _none[uid] = True
             with _said_lock:
                 _told.pop((uid, chat), None)
+            account_changes.changes.drop_news(uid, chat)
             return
         for key, device in found.items():
             if kind != OVER or _takes_back(device):

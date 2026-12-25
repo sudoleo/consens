@@ -21,6 +21,7 @@ function boot(base, uid = "u1", { remembered = uid, named = null } = {}) {
   contexts.push(app);
   return {
     store: app.window.App.deviceStore,
+    window: app.window,
     auth(next) { Object.assign(state, { known: true, uid: next }); app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state")); },
     settle: () => new Promise(resolve => setTimeout(resolve, 20)),
     keys: () => [...base.records.keys()].map(key => JSON.parse(key).slice(0, 3).join("/")),
@@ -149,5 +150,59 @@ describe("App.deviceStore", () => {
     const { store } = boot({ open() { throw new Error("blocked"); } });
     const area = store.area("one", { most: 9, days: 1 });
     expect([await area.put("a", 1), await area.get("a"), await area.remove("a"), await area.change("a", () => null), await area.all()]).toEqual([false, null, false, null, []]);
+  });
+
+  describe("a session that ended without a logout", () => {
+    const rules = { most: 3, days: 2, aside: true };
+    async function ended(page) {
+      page.store.setAside("u1");
+      page.auth("");
+      await page.settle();
+    }
+
+    it("keeps nothing in the browser and has it again for the same account", async () => {
+      const base = database(), page = boot(base);
+      const waiting = page.store.area("waiting", rules), other = page.store.area("other", { most: 3, days: 2 });
+      await waiting.put("a", "hello");
+      await other.put("b", "not marked");
+      await ended(page);
+      expect(page.keys()).toEqual([]);
+      expect([page.store.holding(), await waiting.all()]).toEqual([true, []]);
+      page.auth("u1");
+      expect(await waiting.all()).toEqual([["a", "hello"]]);
+      expect([await other.get("b"), page.store.holding()]).toEqual([null, false]);
+    });
+
+    it("is over with another account and after a day", async () => {
+      const base = database(), page = boot(base), waiting = page.store.area("waiting", rules);
+      await waiting.put("a", "hello");
+      await ended(page);
+      page.auth("u2");
+      page.auth("u1");
+      expect(await waiting.all()).toEqual([]);
+      await waiting.put("a", "hello");
+      await ended(page);
+      page.window.Date.now = () => Date.now() + 25 * 60 * 60 * 1000;
+      page.auth("u1");
+      expect(await waiting.all()).toEqual([]);
+    });
+
+    it("brings back once what two tabs held, and nothing over what is newer", async () => {
+      const base = database(), one = boot(base), two = boot(base);
+      const [mine, theirs] = [one, two].map(page => page.store.area("waiting", rules));
+      await mine.put("a", "hello");
+      await mine.put("b", "older");
+      await Promise.all([one.store.setAside("u1"), two.store.setAside("u1")]);
+      one.auth("");
+      two.auth("");
+      await one.settle();
+      one.auth("u1");
+      expect((await mine.all()).map(([key]) => key).sort()).toEqual(["a", "b"]);
+      // Sent, and written anew, before the other tab woke.
+      await mine.remove("a");
+      await mine.put("b", "newer");
+      two.auth("u1");
+      expect(await theirs.all()).toEqual([["b", "newer"]]);
+    });
   });
 });

@@ -19,6 +19,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from app.core.observability import safe_exception
 from app.services import persistence_guard, prompt_config
 from app.services import agent_quota
+from app.services.agent_run_memory import agent_run_memory
 from app.services.agent_runtime import AgentCapacityExceeded
 from app.services.agent_sessions import AgentSessionStore, review_tail
 from app.services.chat_store import ChatStore, ChatNotFound, TurnStatusConflict, TURN_PAGE_SIZE_MAX, normalize_turn_sources
@@ -562,26 +563,35 @@ class AgentRunStore(AgentSessionStore, ChatStore):
         # receipt's own, which spares every settlement a second round trip
         # under the account's lock.
         expected_daily = self._expected_daily(uid)
+        # What this process reserved for the step itself is not read back;
+        # the root says whether it is still open (_claim_delegated writes both).
+        memory = agent_run_memory.of(uid, chat_id, turn_id) if step != "completion:0" else None
+        claim = memory.claim(step) if memory is not None else None
+        written = {}
 
         def operation(tx):
+            written.clear()
             # One round trip for all of them (_read_all), the expected ledger
             # day included; the receipt names the day it books into. Chat,
             # turn and the account's running responses only for a final
             # settlement: a step's with final=False (every step of a
             # delegated run) touches none of them.
-            tombstone, receipt, root, *rest = self._read_all(tx, (
-                persistence_guard.deletion_ref(self.db, uid), receipt_ref, root_ref,
+            tombstone, root, *rest = self._read_all(tx, (
+                persistence_guard.deletion_ref(self.db, uid), root_ref,
+                *(() if claim else (receipt_ref,)),
                 *((chat_ref, turn_ref, active_ref) if final else ()),
                 *([expected_daily] if expected_daily is not None else [])))
+            receipt = root if claim else rest.pop(0)
             chat, turn, active = rest[:3] if final else (None, None, None)
             guessed = rest[3:] if final else rest
             persistence_guard.ensure_account_write_allowed(uid=uid, db=self.db, transaction=tx, snapshot=tombstone)
             if not receipt.exists:
                 raise ChatNotFound("Agent receipt not found")
-            if (receipt.to_dict() or {}).get("status") != "running":
-                return False
             root_data = (receipt if step == "completion:0" else root).to_dict() or {}
-            receipt_data = receipt.to_dict() or {}
+            receipt_data = ({**claim, "status": (root_data.get("step_states") or {}).get(step)} if claim
+                            else receipt.to_dict() or {})
+            if receipt_data.get("status") != "running":
+                return False
             daily_ref = (agent_quota.quota_ref(self.db, uid, receipt_data["quota_day"])
                          if receipt_data.get("quota_day") else None)
             if daily_ref is None:
@@ -598,9 +608,10 @@ class AgentRunStore(AgentSessionStore, ChatStore):
             user = user_ref.get(transaction=tx) if daily_ref is None else None
             estimate = None
             if daily_ref:
-                agent_quota.write_ledger(tx, self.db, daily_ref, daily, agent_quota.count_settlement(
+                written["ledger"] = agent_quota.write_ledger(tx, self.db, daily_ref, daily, agent_quota.count_settlement(
                     agent_quota.settle(daily, receipt_data["quota_reserved"], usage,
                                        measurable=bool(completion.generation_id)), usage))
+                written["path"] = daily_ref.path
                 estimate = agent_quota.unknown_estimate(receipt_data["quota_reserved"], usage)
             elif user.exists:
                 ledger = agent_quota.count_settlement({"agent_usage": (user.to_dict() or {}).get("agent_usage")}, usage)
@@ -650,6 +661,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
             delegated = self._delegated_settlement(root_data, step, status, usage)
             if delegated:
                 tx.update(root_ref, delegated)
+                written["root"] = {**root_data, **delegated}
             chat_data = (chat.to_dict() or {}) if final else {}
             if final and chat.exists and turn.exists and chat_data.get("status") == "active":
                 if (turn.to_dict() or {}).get("status") == "pending":
@@ -675,7 +687,16 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                                          "updated_at": firestore.SERVER_TIMESTAMP})
             return True
 
-        return self._agent_transaction(uid, operation)
+        def done(settled):
+            run = agent_run_memory.of(uid, chat_id, turn_id)
+            if run is None:
+                return
+            run.settled(step)
+            if settled and "root" in written:
+                run.saw(written["root"])
+            if settled and "ledger" in written:
+                agent_run_memory.booked(uid, written["path"], written["ledger"])
+        return self._agent_transaction(uid, operation, done)
 
     def service_ref(self, uid, chat_id, turn_id, call):
         """The receipt of one paid call to a service that is no model (book_service)."""
@@ -708,7 +729,8 @@ class AgentRunStore(AgentSessionStore, ChatStore):
             if receipt.exists:
                 return False
             ledger = daily.to_dict()
-            agent_quota.write_ledger(tx, self.db, daily_ref, ledger, agent_quota.book_service(ledger, usage))
+            written.clear()
+            written["ledger"] = agent_quota.write_ledger(tx, self.db, daily_ref, ledger, agent_quota.book_service(ledger, usage))
             tx.set(receipt_ref, {
                 "schema_version": 3, "purpose": "agent", "step": f"service:{call}", "service": service,
                 "operation": operation, "requests": requests, "chat_id": chat_id, "turn_id": turn_id,
@@ -717,11 +739,19 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                 "created_at": firestore.SERVER_TIMESTAMP, "settled_at": firestore.SERVER_TIMESTAMP})
             data = root.to_dict() or {}
             if run_token and data.get("run_token") == run_token:
-                tx.update(root_ref, {"service_usage": aggregate_usage(
-                    [item for item in (data.get("service_usage"), usage) if item])})
+                total = aggregate_usage([item for item in (data.get("service_usage"), usage) if item])
+                tx.update(root_ref, {"service_usage": total})
+                written["root"] = {**data, "service_usage": total}
             return True
 
-        return self._agent_transaction(uid, book)
+        def done(booked):
+            memory = agent_run_memory.of(uid, chat_id, turn_id, run_token)
+            if booked and memory is not None:
+                if "root" in written:
+                    memory.saw(written["root"])
+                agent_run_memory.booked(uid, daily_ref.path, written["ledger"])
+        written = {}
+        return self._agent_transaction(uid, book, done)
 
     def hand_over(self, uid, chat_id, turn_id, *, run_token, completion):
         """The answer is fixed and only its review is left (agent_audit): the
@@ -942,7 +972,11 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                     tx.update(chat_ref, {"agent_lock_until": datetime.now(timezone.utc), "updated_at": firestore.SERVER_TIMESTAMP})
             return True
 
-        return self._agent_transaction(uid, operation)
+        def done(ended):
+            memory = agent_run_memory.of(uid, chat_id, turn_id, run_token)
+            if ended and memory is not None:
+                memory.finished(status, completion.usage)
+        return self._agent_transaction(uid, operation, done)
 
     def release_unclaimed(self, uid, chat_id, turn_id, *, failure=None, expired_only=False):
         """Failures before the provider claim consume neither tokens nor quota."""

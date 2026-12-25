@@ -3080,6 +3080,7 @@
       hold = waitingFor(context, seen);
       if (!hold || hold.deciding) return false;
     }
+    const tried = Boolean(hold.failed);
     hold.deciding = action;
     hold.failed = "";
     renderHold();
@@ -3091,6 +3092,7 @@
     // this decision, and a message with it, was taken.
     if (response && (response.ok || data.code === "not_running" || data.code === "hold_over")) {
       holdDone(context, hold);
+      if (!response.ok) App.holdGuard.late(tried);
       return response.ok;
     }
     // Refused (no room for another message) or lost: the card stays until
@@ -3887,14 +3889,17 @@
         // Its chat stands there without a run: the run goes on in it. Also
         // while nobody can say whether it still runs (the chat's computer is
         // away): what this browser kept of it stays above.
-        const stood = ["running", "unknown"].includes(state) && savedOnScreen(chat) ? registry.getSelectedConversationBasis() : null;
-        const basis = [stood?.currentTurn, ...(stood?.historyTurns || [])].some(turn => turn?.client_request_id === request) ? null : stood;
+        const basis = ["running", "unknown"].includes(state) && savedOnScreen(chat) ? cameBefore(registry.getSelectedConversationBasis(), request) : null;
         // A new chat, or one that is still on its way, was chosen meanwhile.
         const away = registry.awaited() || (intent !== registry.intent() && !registry.visible() && !savedOnScreen(chat));
         resume(record, uid, { basis: basis?.chatId === record.body.chat_id ? basis : null, away });
       }
     }, 0);
   }
+  // The saved chat a run continues, or null where the run's own message stands
+  // in it already: its answer is saved while the reviewers still work.
+  const cameBefore = (saved, request) =>
+    ([saved?.currentTurn, ...(saved?.historyTurns || [])].some(turn => turn?.client_request_id === request) ? null : saved);
   // The saved chat is what the page shows, with no run of its own over it.
   const savedOnScreen = id => !registry.opening() && !registry.visible()
     && registry.getSelectedConversationIdentity()?.bookmarkId === id;
@@ -3999,15 +4004,13 @@
     // asked with ``after`` draws it (connect-outbox.js show).
     if (!after && (state === "ended" || state === "long over")) showSaved(bookmarkId, requestId);
     if (state !== "running") return false;
-    const shown = registry.getSelectedConversationBasis();
+    const saved = registry.getSelectedConversationBasis();
     if (registry.list().some(run => run.requestIdentity === requestId)) return false;
-    record.title = shown.title || turn.question;
-    // A first message whose check still runs has its chat's saved entry
-    // already, and what that shows is this very turn, none before it.
-    const basis = shown.turnId && shown.turnId === turn.id ? null : shown;
+    record.title = saved.title || turn.question;
+    const basis = saved.chatId === chatId ? cameBefore(saved, requestId) : null;
     // A chat with earlier turns: a reload resumes it as the follow-up it
     // is, and its chat opens whole once the answer is saved.
-    record.followup = Boolean(basis?.currentTurn || basis?.historyTurns?.length);
+    record.followup = [saved.currentTurn, ...(saved.historyTurns || [])].some(item => item && item.client_request_id !== requestId);
     record.arrived = true;
     // Kept for a reload of this tab, like a run sent here.
     const kept = readPending(uid).find(item => item.body.client_request_id === requestId);
@@ -4015,7 +4018,7 @@
     if (kept?.stop) return false;
     if (kept?.queue) record.queue = kept.queue;
     writePending(uid, newestPending([...readPending(uid).filter(item => item.body.client_request_id !== requestId), record]));
-    resume(record, uid, { basis: basis?.chatId === chatId ? basis : null, hold: turn.hold });
+    resume(record, uid, { basis, hold: turn.hold });
     return true;
   }
   // `basis`: the saved chat on screen whose newest turn runs elsewhere
@@ -4621,6 +4624,8 @@
       context.metadata.requestSent = false;
       context.metadata.unsent = true;
       context.metadata.recoverable = false;
+      context.metadata.takenElsewhere = Boolean(context.basis?.bookmarkId)
+        && (planRun(context) ? context.consensus.error.same_chat === true : error.status === 409 && !code);
       // "You’re offline. Your message is back in the box." says it already.
       context.consensus.error.message = NOT_SENT_ALREADY_SAYS.has(App.userError.kind(error)) ? reason : `Message not sent. ${reason}`;
       releaseRunRow(context);
@@ -4717,6 +4722,13 @@
       && !document.getElementById("questionInput")?.value.trim();
     if (blank && last) document.getElementById("newRunButton")?.click();
     resume(record, uid, { away: !blank });
+  }
+  // Another device asked first: its answer comes on the screen instead of the
+  // refused message, whose words are back in the field.
+  async function goAlong(context) {
+    if (await App.bookmarkUi?.refresh?.(context.basis.bookmarkId) && !registry.isVisible(context.runId) && registry.isAuthCurrent(context)) {
+      App.showPopup?.("An answer is already running in this chat. Your message is back in the field.");
+    }
   }
   let putAside = false;
   const newBookmark = () => `b_agent_${crypto.randomUUID().replaceAll("-", "")}`;
@@ -5085,6 +5097,7 @@
       restoreUnsentDraft(context);
       flushQueue(context);
       if (registry.isAuthCurrent(context)) registry.renderVisible();
+      if (context.metadata.takenElsewhere) goAlong(context);
       if (context.metadata.requestSent || own) await settleAccount(context);
     }
   }
