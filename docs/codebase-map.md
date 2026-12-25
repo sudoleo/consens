@@ -13803,6 +13803,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Chats (`kind: "page_view"`), die Seite zeichnet sie unter ihrem Schritt (`agent-activity.js pageView`).
   Tests: `tests/connect/{browser,looks}.test.mjs` (der erste mit dem installierten Browser, alles in einer Datei, damit nie zwei
   zugleich laufen), `tests/js/agent-page-view.test.mjs`, `tests/e2e/test_connect_page_frontend.py`, am Protokoll der echten Programme `desktop/tests/pictures.mjs`.
+- Kämpft der Rechner ([Vertrag](connect.md#wenn-der-rechner-kämpft)): `strain.mjs` (Fühler: `reader` liest, `judge` urteilt,
+  `Strain` hält Zustand und Takt), `load.mjs` (`Load`: Speicher je Chat, Projekt und Browser, auf Klick die größten anderen
+  Programme), `relief.mjs` (`Relief`: aufräumen, warten lassen mit `breath` und `air`, letztes Mittel, was die Seite erfährt).
+  Verdrahtet in `app.mjs`; `slots.mjs` fragt `strain`, `claude.mjs` vor jedem Befehl `turn.waits`. Ob eine Seite im Browser
+  der KI benutzt wird, sagt allein `Looks.inUse`. Tests: `tests/connect/{strain,load,relief}.test.mjs` mit gefütterten Werten
+  (`struggles.mjs`); `tests/connect/computer.mjs` spielt mit `CONSENS_TEST_STRAIN` einen Rechner, der kämpft.
 - `engines.mjs` (`made(names)`): welche Ordner neben einem Projekt eine Spiel-Engine oder Bauwerkzeuge selbst füllen
   (`Library`, `Intermediate`, `DerivedData` …). Danach richten sich `changes.mjs`, `lookup.mjs`, `project.mjs` und
   `workspace.mjs`; eine neue Engine ist dort eine Zeile. Tests: `tests/connect/engines.test.mjs`.
@@ -13880,7 +13886,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 **Viele Aufgaben gleichzeitig in der Oberfläche** ([Vertrag und Budget](connect.md#viele-aufgaben-gleichzeitig)):
 
 - `connect-tasks.js` (`App.connectTasks`: `all`, `get`, `groupOf`, `dress`, `line`,
-  `age`, `look`, `stop`, `resume`, `canResume`, `freeAt`, `connected`, `subscribe`) hält je Rechner eine Leitung
+  `age`, `look`, `stop`, `begin`, `resume`, `canResume`, `freeAt`, `connected`, `strain`, `front`, `subscribe`) hält je Rechner eine Leitung
   `GET /connect/d/{device}/tasks` über `App.readEventStream` und legt die Läufe dieser
   Seite aus `App.runRegistry` darüber. Abstand nach einem Abriss 1 bis 60 s, 10 Minuten
   bei 404 (Programm ohne diesen Weg); ein verdeckter Tab gibt die Leitung
@@ -13892,6 +13898,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`
   `done`/`you`, `aria-description`), und `#answerStatus` sagt es Vorleseprogrammen
   einmal an. Der Chat, der gerade offen ist, zählt nicht mit.
+- `connect-strain.js` (`App.connectStrain`: `draw`, `open`; Gruppe `connect-strain`, die `connect-tasks.js` leise lädt, sobald
+  ein Rechner von wenig Speicher berichtet) zeichnet die Zeile über dem Feld und auf `#tasksPage` und die Ansicht `#strainDialog`
+  ([Vertrag](connect.md#wenn-der-rechner-kämpft)). Den Stand hält `connect-tasks.js` (`strain(device)`, `front()`, `begin(id)` für
+  „Trotzdem starten“). Aussehen in `connect-strain.css`. Tests: `tests/js/connect-strain.test.mjs`,
+  `tests/e2e/test_connect_strain_frontend.py`.
 - `plan-later.js` (`App.planLater`: `shown`, `line`, `button`, `order`, `drop`, `always`, `leave`, `row`; Gruppe
   `plan-later`, die `connect.js` leise lädt, sobald ein Computer `later` kann) ergänzt die
   Limit-Karte (`agent-chat.js` `failureNotice`) und die Aufgaben um „Um 14:00 weitermachen“

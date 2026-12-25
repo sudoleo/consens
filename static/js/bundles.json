@@ -1081,6 +1081,19 @@
       ]
     },
     {
+      "name": "connect-strain",
+      "note": "What the user reads of a computer of theirs that runs short of memory. connect-tasks.js loads it quietly with the first word of it.",
+      "provides": {
+        "connectStrain": { "waits": ["open"], "until": { "draw": null } }
+      },
+      "files": [
+        {
+          "file": "static/js/connect-strain.js",
+          "note": "App.connectStrain: the line above the field and on the page Tasks, and the view with who holds the memory. Needs App.connect and App.connectTasks at load, App.connectAccess, App.connectProjects and App.modalDialog at runtime."
+        }
+      ]
+    },
+    {
       "name": "plan-project",
       "note": "A project's instructions on the way to a chat on the user's computer. connect.js and agent-chat.js ask for it when such a chat stands in a project with instructions, chat-projects.js quietly for planned tasks.",
       "provides": {

@@ -71,6 +71,7 @@ const LAST_WORDS = 2000;
 const PLAN_TURNS = 5;
 /** The list searches in it and shows its beginning; the turn holds the whole question. */
 const LISTED_QUESTION = 500;
+const MARKS = 20;
 
 /** Steps that write nowhere in the folder, or say where. After any other one nobody can tell what an answer did. */
 export const NAMED_WORK = new Set([
@@ -115,6 +116,8 @@ export class Runs {
     /** Chat to its provider program that stays ready, the longest unused first. */
     this.ready = new Map();
     this.leaving = new Set();
+    /** The temporary folders of the last programs that ended, by which what they left running is known (relief.mjs). */
+    this.marks = [];
     /** Chats that are being deleted: nothing begins in them any more. */
     this.going = new Set();
     this.known = { at: 0, value: {} };
@@ -126,6 +129,8 @@ export class Runs {
     this.fixer = null;
     /** What is asked right before anything goes to a provider (gate.mjs). */
     this.gate = null;
+    /** What makes room while the computer struggles (relief.mjs). */
+    this.relief = null;
   }
 
   /** No review more. They take no place from an answer, so they have a limit of their own. */
@@ -379,23 +384,40 @@ export class Runs {
       if (run.side) {
         if ([...this.running.values()].filter((one) => one.side && !one.queued).length >= this.slots.most) continue;
       } else if (!this.slots.takes(run.provider, busy.filter((one) => one.provider === run.provider).length)) continue;
-      if (!run.side && !this.slots.left(busy.length, active.length - busy.length)) break;
+      if (!run.side && !this.asked(run) && !this.slots.left(busy.length, active.length - busy.length)) continue;
       // The line can be long; what was true when the question came may not be any more.
       const refusal = this.refused(run.provider, run.turn.agent_settings.model);
       if (refusal) this.end(run, { k: "failed", code: refusal });
       else this.begin(run);
     }
     if (!this.slots.stale) {
+      const { active, busy } = this;
+      const tight = this.slots.tight(busy.length, active.length - busy.length);
       for (const run of this.running.values()) {
-        if (!run.queued || run.lined) continue;
-        run.lined = true;
-        run.writer.queued();
+        if (!run.queued) continue;
+        // One that waits for its provider would wait with all the memory of the world.
+        const short = tight && !run.side && this.slots.takes(run.provider, busy.filter((one) => one.provider === run.provider).length) ? "memory" : "";
+        if (run.short === short) continue;
+        run.short = short;
+        run.writer.queued(short);
+        this.tasks.changed(run.parent?.run.chat || run.chat);
       }
       // A program kept ready for later gives way to a question that is here now.
-      const { active, busy } = this;
-      if (this.running.size > active.length && this.slots.tight(busy.length, active.length - busy.length)) this.closeWarm();
+      if (this.running.size > active.length && tight) this.closeWarm();
     }
     this.lookAgain();
+  }
+
+  /** The person let it, or the answer it helps, begin although memory is short. */
+  asked(run) { return Boolean(run.anyway || run.parent?.run.anyway); }
+
+  /** The person does not want to wait for memory. Returns whether there is such a question; one that has begun meanwhile is none to complain about. */
+  beginAnyway(chatId, request) {
+    const run = this.of(chatId).find((one) => one.request === request);
+    if (!run || run.stopping) return false;
+    run.anyway = true;
+    this.next();
+    return true;
   }
 
   /** Room can appear without anything here ending: the person closes a program, or plugs the computer in. */
@@ -424,7 +446,9 @@ export class Runs {
   /** Every answer begins here: `run.work` does it and ends it. */
   begin(run) {
     run.queued = false;
+    run.short = "";
     run.startedAt = Date.now();
+    this.onBegin?.();
     run.heard = run.startedAt;
     if (!run.apart) this.slots.started();
     if (run.parent) this.helpers.began(run);
@@ -1053,7 +1077,7 @@ export class Runs {
       run.writer.handle(note ? { ...event, ...(note.from ? { text: note.from.text, from_helper: note.from.title } : {}), from_agent: note.fromAgent === true } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works) this.passOnEarly(run);
-    }, { attachments: attached, begin: async () => { await this.gate.settled(provider); return this.strayed(run) || this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null });
+    }, { attachments: attached, begin: async () => { await this.gate.settled(provider); run.sentAt = Date.now(); return this.strayed(run) || this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
@@ -1449,6 +1473,7 @@ export class Runs {
 
   discard(entry) {
     entry.door?.close();
+    if (entry.tmp) this.marks = [...this.marks.filter((tmp) => tmp !== entry.tmp), entry.tmp].slice(-MARKS);
     entry.session.close();
     const gone = Promise.resolve(entry.session.gone).then(() => { this.clear(entry); this.leaving.delete(gone); });
     this.leaving.add(gone);

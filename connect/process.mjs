@@ -47,7 +47,8 @@ export function killTree(pid, signal = "SIGTERM") {
   }
 }
 
-const seconds = (elapsed) => {
+/** What `ps` calls the age of a process, in seconds. */
+export const seconds = (elapsed) => {
   const [days, clock] = elapsed.includes("-") ? elapsed.split("-") : [0, elapsed];
   return clock.split(":").reduce((sum, part) => sum * 60 + Number(part), 0) + Number(days) * 86_400;
 };

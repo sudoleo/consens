@@ -82,6 +82,7 @@ ROUTES = (
     Route("POST", "agent", body="json", answer="stream"),
     Route("GET", "agent/chats/{chat}/live", {"request_id": REQUEST, "after": _NUMBER}),
     Route("POST", "agent/chats/{chat}/requests/{request}/stop", body="json"),
+    Route("POST", "agent/chats/{chat}/requests/{request}/start", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes/{note}/now", body="json"),
     Route("DELETE", "agent/chats/{chat}/requests/{request}/notes/{note}"),
@@ -117,6 +118,9 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/projects/{project}/again", body="json"),
     Route("POST", "agent/chats/{chat}/projects/{project}/stop", body="json"),
     Route("POST", "usage", body="json"),
+    # What holds the computer's memory, and ending what no chat stands for (connect/load.mjs).
+    Route("POST", "load", body="json"),
+    Route("POST", "load/free", body="json"),
     Route("POST", "schedules", body="json"),
     Route("GET", "planned"),
     Route("POST", "planned", body="json"),

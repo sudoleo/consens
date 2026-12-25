@@ -78,7 +78,7 @@
   };
 
   const ENDS = { stopped: "Stopped", ended: "Stopped", unseen: "Stopped, as nobody looked at it", restart: "Stopped with the consens app", access: "Stopped, its access was taken away",
-    memory: "Stopped, it needed too much memory", exposed: "Stopped", port_taken: "Its port is taken", crashed: "Crashed", finished: "Ended", failed: "Did not start" };
+    memory: "Stopped, it needed too much memory", scarce: "Stopped to free up memory", exposed: "Stopped", port_taken: "Its port is taken", crashed: "Crashed", finished: "Ended", failed: "Did not start" };
   function words(chat, project) {
     if (!project) return t("Ended");
     if (project.state === "starting") return t("Starting…");

@@ -74,6 +74,18 @@ export class Tasks {
     this.hosting = null;
     /** Which chats go on by themselves once a plan is free again (later.mjs). */
     this.later = null;
+    /** What the person is told of a computer that struggles (relief.mjs), null while there is nothing to tell. */
+    this.strain = null;
+  }
+
+  /** Every page hears of it, whatever it shows. */
+  strained(strain) {
+    this.strain = strain;
+    for (const follower of this.followers) {
+      follower.strain = true;
+      follower.quick = true;
+      follower.wake?.();
+    }
   }
 
   /** `quick` changes (begun, ended) go out at once, the others at a calm pace. Of a temporary chat no page hears, not even that there is one. */
@@ -104,6 +116,9 @@ export class Tasks {
     }
   }
 
+  /** What an answer in line waits for, where the person can do something about it: "memory", else "". */
+  shortOf(run) { return !inLine(run) ? "" : run.short || (run.helpers || []).map(({ helper }) => this.running.get(helper.id)?.short).find(Boolean) || ""; }
+
   /** null for a chat with nothing to say. A temporary chat is in no list, and a helper's is part of another. */
   describe(id) {
     const chat = this.store.known(id);
@@ -111,8 +126,9 @@ export class Tasks {
     const run = this.running.get(id);
     const shared = { id, title: chat.title, updated_at: chat.updated_at };
     if (run) {
+      const short = this.shortOf(run);
       return {
-        ...shared, state: inLine(run) ? "queued" : "running", request: run.request, provider: run.provider, label: run.turn.agent_settings.label,
+        ...shared, state: inLine(run) ? "queued" : "running", ...(short ? { short } : {}), request: run.request, provider: run.provider, label: run.turn.agent_settings.label,
         since: new Date(run.startedAt).toISOString(), step: inLine(run) ? null : run.step || null, ...(run.said ? { said: run.said } : {}), ...(waits(run) ? { waiting: true } : {}), ...helping(run.turn),
         // Which folder of the person's it works in itself, not in a copy of it: whoever begins there meanwhile can choose a copy.
         ...(run.place?.path && !run.several && !run.side && !chat.twin && !chat.apart ? { works_in: run.place.id } : {}),
@@ -168,20 +184,22 @@ export class Tasks {
       const tasks = this.all();
       tasks.forEach(known);
       const hosted = (this.hosting?.chats || []).filter((chat) => !this.store.known(chat)?.temporary);
-      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], projects: this.projectsOf(hosted) });
+      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], projects: this.projectsOf(hosted), ...(this.strain ? { strain: this.strain } : {}) });
       for (;;) {
-        while (!follower.dirty.size && !follower.projects.size && !follower.left) await this.wait(follower);
+        while (!follower.dirty.size && !follower.projects.size && !follower.strain && !follower.left) await this.wait(follower);
         if (follower.left) return;
         await this.wait(follower, follower.quick ? SETTLE : PACE);
         if (follower.quick) await new Promise((resolve) => { setTimeout(resolve, SETTLE).unref(); });
         const ids = [...follower.dirty];
         follower.dirty.clear();
         follower.quick = false;
+        const { strain } = follower;
+        follower.strain = false;
         const hosts = [...follower.projects];
         follower.projects.clear();
         const rows = [...follower.rows].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
         follower.rows.clear();
-        const change = { tasks: [], gone: [], ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(rows.length ? { rows } : {}) };
+        const change = { tasks: [], gone: [], ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(rows.length ? { rows } : {}), ...(strain ? { strain: this.strain } : {}) };
         for (const id of ids) {
           const task = this.describe(id);
           if (!task) {

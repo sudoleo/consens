@@ -378,6 +378,8 @@ export function connected(paths, more = {}) {
 }
 
 const NOBODY = tempDir();
+/** How the computer that runs the tests is doing is none of their business. */
+export const EASY = { read: async () => ({ total: 32 * 1024 ** 3, free: 16 * 1024 ** 3, warned: 1, swap: 0, load: 0 }) };
 
 /** `userHome` is never the one of whoever runs the tests: what they set up for Claude Code and Codex is none of a test's. */
 export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, slots = 8, userHome = NOBODY, ...options } = {}) {
@@ -388,7 +390,7 @@ export async function computer(t, { server, home = tempDir(t), pace = 5, times =
   const device = before?.base === line.base ? before : connected(paths, { base: line.base });
   const app = new App({
     paths, device, drivers,
-    home: userHome, awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, spread: 0, ...times } }, ...options,
+    home: userHome, awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, spread: 0, ...times } }, strain: EASY, ...options,
   });
   app.runs.mayWarm = async () => true;
   app.runs.slots = roomy(slots);

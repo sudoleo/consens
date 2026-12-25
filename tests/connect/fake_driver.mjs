@@ -49,6 +49,7 @@ import path from "node:path";
 
 import { OwnServers } from "../../connect/servers.mjs";
 
+export const FIRST_PID = 90_000_000;
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export const FAKE_MODELS = {
@@ -80,6 +81,8 @@ export class FakeSession {
     Object.assign(this, { options, log, alive: true, notes: [], stopping: false });
     sessions += 1;
     this.id = options.session || `fake-${sessions}`;
+    /** No process has it. A test that needs one puts it into its own table (struggles.mjs). */
+    this.pid = FIRST_PID + sessions;
     this.servers = new OwnServers(options.servers, options.access);
   }
 

@@ -62,8 +62,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, later, fixer, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, later, fixer, install, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
@@ -95,6 +95,8 @@ export class Api {
       ["DELETE", `/agent/chats/${chat}/later`, this.notLater],
       ["POST", "/later", this.alwaysLater],
       ["POST", "/usage", this.usage],
+      ["POST", "/load", this.shownLoad],
+      ["POST", "/load/free", this.freeLoad],
       ["POST", "/schedules", this.scheduled],
       ["GET", "/planned", this.listPlanned],
       ["POST", "/planned", this.plan],
@@ -104,6 +106,7 @@ export class Api {
       ["POST", "/providers/claude/install", this.installClaude],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
+      ["POST", `/agent/chats/${chat}/requests/${part}/start`, this.startAnyway],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes/${part}/now`, this.hurry],
       ["DELETE", `/agent/chats/${chat}/requests/${part}/notes/${part}`, this.withdraw],
@@ -791,6 +794,25 @@ export class Api {
     // A Stop that overtakes its own question keeps it from starting.
     if (!this.later.halted(id, request) && !this.reviews.halted(id, request) && !this.store.findTurn(id, turnId(id, request))) this.store.stopEarly(id, request);
     return json(200, { status: "not_running" });
+  }
+
+  /** A question that waits for memory begins now, on the person's click. It was asked already, so this grants nothing. */
+  startAnyway(_request, id, request) {
+    return this.runs.beginAnyway(id, request) ? json(200, { status: "started" }) : refuse(404, "not_running", "Request not found");
+  }
+
+  /** What holds the memory. The names of the person's other programs are for an approved browser alone (load.mjs). */
+  async shownLoad(asked) {
+    const { others } = asked.json;
+    if (others === true) this.access.admit(asked, { always: true });
+    return json(200, await this.load.shown({ others: others === true }));
+  }
+
+  /** Ends what no chat stands for. Both are there again as soon as they are needed. */
+  async freeLoad({ json: { kind } }) {
+    if (!["browser", "ready"].includes(kind)) return refuse(422, "invalid_request");
+    await this.load.free(kind);
+    return json(200, { status: "stopped" });
   }
 
   async note(asked, id, request) {

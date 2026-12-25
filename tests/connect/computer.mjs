@@ -12,7 +12,8 @@
  * is let in there at once. Their signatures name the computer as the server
  * does, so it needs CONSENS_TEST_DEVICE as well. CONSENS_TEST_LATER: a chat goes on
  * the moment its plan is free again, and not a minute later. CONSENS_TEST_CHECKS: it
- * looks after failed checks every moment, not every two minutes. CONSENS_TEST_REAL=claude: Claude is
+ * looks after failed checks every moment, not every two minutes. CONSENS_TEST_STRAIN: a file that says
+ * how the computer is doing (struggles.mjs); without it, it is always well. CONSENS_TEST_REAL=claude: Claude is
  * the real Claude Code of whoever is signed in here, through the program in CONSENS_TEST_CLAUDE
  * (test_connect_claude_real.py, by hand only).
  */
@@ -25,6 +26,7 @@ import { readDevice } from "../../connect/pair.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { RealClaude } from "../../connect/providers/index.mjs";
 import { widenPath } from "../../connect/work.mjs";
+import { struggles } from "./struggles.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { ScriptedDriver } from "./scripted.mjs";
 
@@ -50,6 +52,7 @@ const app = new App({
   paths, device: readDevice(paths), home: user,
   drivers, log,
   awake: { hold: () => () => {} },
+  ...struggles(process.env.CONSENS_TEST_STRAIN),
   ...(process.env.CONSENS_TEST_CHECKS ? { fixer: { look: 300, settle: 3000, settles: 0 } } : {}),
   ...(later ? { later: { after: 0, again: 200, settles: 5000 } } : {}),
   // The lock of a running project opens the folder of the runtime, which lies in the real home.

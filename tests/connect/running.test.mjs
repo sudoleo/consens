@@ -28,7 +28,7 @@ function setup(t, options = {}) {
   const file = path.join(home, "running.json");
   const said = [];
   const make = (more = {}) => {
-    const running = new Running({ file, tmp: () => tmp, times: TIMES, log: (event, fields) => said.push([event, fields]), free: async () => Infinity, mains: async () => true, ...options, ...more });
+    const running = new Running({ file, tmp: () => tmp, times: TIMES, log: (event, fields) => said.push([event, fields]), mains: async () => true, ...options, ...more });
     // The person's own shell takes its time and is no part of this.
     running.found = { at: Infinity, path: Promise.resolve(process.env.PATH) };
     t.after(() => running.shutdown());
@@ -143,19 +143,12 @@ for (const [gib, capacity] of [[8, 3], [12, 6]]) {
   });
 }
 
-test("one that takes too much memory ends, and so does the largest when the computer has none left", async (t) => {
+test("one that takes too much memory ends", async (t) => {
   const { folder, running } = setup(t);
   running.largest = 1;
   const { id } = running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "a" });
   await until(() => running.of("c1")[0].code === "memory");
   await running.stop(id);
-  running.largest = Infinity;
-  running.free = async () => 0;
-  const small = running.start({ chat: "c1", command: WAIT, folder, title: "small" });
-  const large = running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "large" });
-  await until(() => running.of("c1").find((one) => one.id === large.id).code === "memory");
-  running.free = async () => Infinity;
-  assert.equal(running.of("c1").find((one) => one.id === small.id).state, "starting");
 });
 
 test("nobody looks for long: it ends, sooner on battery, and never while an answer works or somebody looks", async (t) => {

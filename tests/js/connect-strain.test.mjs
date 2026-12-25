@@ -1,0 +1,190 @@
+/**
+ * What the user reads of a computer of theirs that runs short of memory
+ * (static/js/connect-strain.js, docs/connect.md "Wenn der Rechner kämpft"):
+ * one line that says what is and what was done, and the view behind it.
+ */
+
+import { describe, expect, it, vi } from "vitest";
+
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const MAC = "d".repeat(16);
+const PC = "e".repeat(16);
+const HEX = (number) => number.toString(16).padStart(32, "0");
+const chat = (number, device = MAC) => `pc_${device}_${HEX(number)}`;
+const GB = 1024 ** 3;
+
+function boot({ devices = [{ id: MAC, platform: "macos" }], front = chat(1), key = "allowed", shown = { items: [], others: [] } } = {}) {
+  const state = { devices, front, key, shown, strain: {}, tasks: {}, listeners: [], connect: null, begin: vi.fn(), stop: vi.fn(async () => {}), ready: vi.fn(async () => { state.key = "allowed"; }), refresh: vi.fn(async () => {}) };
+  state.ask = vi.fn(async (_device, _method, path) => (path === "/load" ? (typeof state.shown === "function" ? state.shown() : state.shown) : {}));
+  const { window, document } = loadScripts(["static/js/connect-strain.js"], {
+    body: `<div class="input-section"><div class="chat-input-container"></div></div>
+      <div id="tasksPage" hidden><div class="tasks-head"></div></div>`,
+    before(win) {
+      win.App = {
+        t: (words, vars = {}) => words.replace(/\{(\w+)\}/g, (_all, name) => vars[name]),
+        connect: { devices: () => state.devices, systemOf: (platform) => ({ macos: "mac" })[platform] || platform, deviceName: (id) => (id === MAC ? "MacBook Pro" : "Office PC"),
+          chat: (id) => { const [, device, own] = /^pc_([^_]+)_(.+)$/.exec(id) || []; return own ? { device, chat: own } : null; },
+          chatId: (device, id) => `pc_${device}_${id}`, ask: state.ask, subscribe: (listener) => { state.connect = listener; } },
+        connectTasks: { strain: (device) => state.strain[device] || null, get: (id) => state.tasks[id] || null, front: () => state.front, begin: state.begin, subscribe: (listener) => { state.listeners.push(listener); } },
+        connectAccess: { of: () => ({ key: { state: state.key } }), ready: state.ready, refresh: state.refresh },
+        connectProjects: { stop: state.stop },
+        modalDialog: { bind: (_dialog, options) => { state.closed = options.onClose; }, open: (dialog) => { dialog.setAttribute("open", ""); }, close: (dialog) => { dialog.removeAttribute("open"); state.closed(); } },
+      };
+    },
+  });
+  const say = (strain, tasks) => { Object.assign(state, { strain: strain || {}, ...(tasks ? { tasks } : {}) }); state.listeners.forEach((listener) => listener({})); };
+  const bar = () => { const node = document.querySelector(".input-section .computer-strain"); return node && !node.hidden ? node : null; };
+  const words = () => bar()?.querySelector(".computer-strain-words").textContent || "";
+  const button = (label, from = bar()) => [...from.querySelectorAll("button")].find((one) => !one.hidden && (one.getAttribute("aria-label") === label || one.textContent === label));
+  return { window, document, state, say, bar, words, button };
+}
+const tick = async () => { for (let i = 0; i < 12; i += 1) await Promise.resolve(); };
+const tight = (more = {}) => ({ level: "tight", since: "a", freed: 0, ended: [], ...more });
+
+describe("App.connectStrain, the line", () => {
+  it("says what is and what consens did, and goes by itself", () => {
+    const { say, words, bar } = boot();
+    expect(bar()).toBeNull();
+    say({ [MAC]: tight({ freed: 2.13 * GB }) });
+    expect(words()).toBe("Your Mac is low on memory. consens freed 2.1 GB.");
+    say({ [MAC]: tight() });
+    expect(words()).toBe("Your Mac is low on memory.");
+    say({ [MAC]: tight({ level: "critical", freed: GB, ended: [{ kind: "command", bytes: 9 * GB }] }) });
+    expect(words()).toBe("Your Mac is almost out of memory. consens ended a command that used 9 GB. The answer goes on.");
+    say({ [MAC]: tight({ ended: [{ kind: "command", bytes: GB }, { kind: "project", bytes: 60 * 1024 ** 2 }] }) });
+    expect(words()).toBe("Your Mac is low on memory. consens stopped a project that used 60 MB.");
+    say({});
+    expect(bar()).toBeNull();
+  });
+
+  it("names the computer where several are connected, or where it is no Mac", () => {
+    const { say, words, state } = boot({ devices: [{ id: MAC, platform: "macos" }, { id: PC, platform: "windows" }] });
+    say({ [MAC]: tight() });
+    expect(words()).toBe("MacBook Pro is low on memory.");
+    state.front = chat(1, PC);
+    say({ [MAC]: tight() });
+    expect(words()).toBe("");
+    state.devices = [{ id: PC, platform: "windows" }];
+    say({ [PC]: tight({ level: "critical" }) });
+    expect(words()).toBe("Office PC is almost out of memory.");
+  });
+
+  it("stays away from the start screen and from a chat that works elsewhere", () => {
+    const { say, bar, document, state } = boot();
+    document.body.classList.add("is-hero");
+    say({ [MAC]: tight() });
+    expect(bar()).toBeNull();
+    document.body.classList.remove("is-hero");
+    state.front = "f".repeat(32);
+    say({ [MAC]: tight() });
+    expect(bar()).toBeNull();
+  });
+
+  it("offers a message that waits its start, and cannot be put away meanwhile", () => {
+    const { say, words, button, state } = boot();
+    say({ [MAC]: tight({ freed: GB }) }, { [chat(1)]: { state: "queued", short: "memory" } });
+    expect(words()).toBe("Your Mac is low on memory. This starts as soon as there is room.");
+    expect(button("Hide")).toBeUndefined();
+    button("Start anyway").click();
+    expect(state.begin.mock.calls).toEqual([[chat(1)]]);
+    say({ [MAC]: tight({ freed: GB }) }, { [chat(1)]: { state: "running", short: "" } });
+    expect(button("Start anyway")).toBeUndefined();
+    // In line for another reason: nothing to say of memory.
+    say({}, { [chat(1)]: { state: "queued", short: "" } });
+    expect(words()).toBe("");
+  });
+
+  it("stays away once hidden, until something new is to be said", () => {
+    const { say, bar, button } = boot();
+    say({ [MAC]: tight() });
+    button("Hide").click();
+    expect(bar()).toBeNull();
+    say({ [MAC]: tight({ freed: GB }) });
+    expect(bar()).toBeNull();
+    say({ [MAC]: tight({ level: "critical" }) });
+    expect(bar()).not.toBeNull();
+    button("Hide").click();
+    say({ [MAC]: tight({ since: "b" }) });
+    expect(bar()).not.toBeNull();
+  });
+
+  it("stands on the page Tasks once for each computer that struggles", () => {
+    const { say, document, state } = boot({ devices: [{ id: MAC, platform: "macos" }, { id: PC, platform: "windows" }], front: "" });
+    const page = document.getElementById("tasksPage");
+    page.hidden = false;
+    const lines = () => [...page.querySelectorAll(".computer-strain:not([hidden]) .computer-strain-words")].map((node) => node.textContent);
+    say({ [MAC]: tight(), [PC]: tight() });
+    expect(lines()).toEqual(["MacBook Pro is low on memory.", "Office PC is low on memory."]);
+    say({ [PC]: tight() });
+    expect(lines()).toEqual(["Office PC is low on memory."]);
+    expect(state.ask).not.toHaveBeenCalled();
+  });
+});
+
+describe("App.connectStrain, the view", () => {
+  const ITEMS = [
+    { kind: "chat", id: HEX(1), title: "Tests", request: "r:1", bytes: 3 * GB },
+    { kind: "chat", id: HEX(2), title: "", request: null, bytes: GB },
+    { kind: "project", id: "p1", chat: HEX(1), title: "Shop", bytes: 2 * GB },
+    { kind: "browser", bytes: GB }, { kind: "ready", bytes: 200 * 1024 ** 2 }, { kind: "program", bytes: 90 * 1024 ** 2 }, { kind: "chat", bytes: "much" },
+  ];
+  const OTHERS = [{ name: "Xcode", bytes: 6.4 * GB }, { name: "Safari", bytes: 2 * GB }];
+  const read = (list) => [...list.children].map((row) => [row.querySelector(".strain-name").textContent, row.querySelector(".strain-size").textContent, Boolean(row.querySelector("button"))]);
+
+  async function opened(options) {
+    const made = boot(options);
+    made.say({ [MAC]: tight() });
+    made.button("Details").click();
+    await tick();
+    const dialog = made.document.getElementById("strainDialog");
+    const [own, others] = dialog.querySelectorAll(".strain-list");
+    return { ...made, dialog, own, others };
+  }
+
+  it("asks for the names of other programs with a signature, on the click and not before", async () => {
+    const { state, own, others, dialog } = await opened({ shown: { items: ITEMS, others: OTHERS } });
+    expect(state.ask.mock.calls).toEqual([[MAC, "POST", "/load", { others: true }, { sign: true }]]);
+    expect(read(own)).toEqual([["Tests", "3 GB", true], ["Temporary chat", "1 GB", false], ["Shop", "2 GB", true], ["Browser of the AI", "1 GB", true], ["Ready for your next message", "200 MB", true], ["The consens app", "90 MB", false]]);
+    expect(read(others)).toEqual([["Xcode", "6.4 GB", false], ["Safari", "2 GB", false]]);
+    // Closed, nothing of them is left on the page.
+    state.closed();
+    expect(dialog.textContent).not.toContain("Xcode");
+  });
+
+  it("leaves a device without an allowance with what is consens' own, and asks for one on a click", async () => {
+    const { state, own, others, dialog, button } = await opened({ key: "waiting", shown: { items: ITEMS } });
+    expect(state.refresh).toHaveBeenCalled();
+    expect(state.ready).not.toHaveBeenCalled();
+    expect(state.ask.mock.calls).toEqual([[MAC, "POST", "/load", {}, { sign: false }]]);
+    expect(own.children.length).toBe(6);
+    expect(others.hidden).toBe(true);
+    state.shown = { items: ITEMS, others: OTHERS };
+    button("Show other programs", dialog).click();
+    await tick();
+    expect(state.ready).toHaveBeenCalledWith(MAC);
+    expect(others.children.length).toBe(2);
+    expect(button("Show other programs", dialog)).toBeUndefined();
+  });
+
+  it("stops each thing its own way and looks again", async () => {
+    vi.useFakeTimers();
+    try {
+      const { state, own } = await opened({ shown: { items: ITEMS, others: [] } });
+      state.ask.mockClear();
+      own.children[0].querySelector("button").click();
+      own.children[2].querySelector("button").click();
+      own.children[3].querySelector("button").click();
+      expect(state.ask.mock.calls).toEqual([[MAC, "POST", `/agent/chats/${HEX(1)}/requests/r%3A1/stop`, {}], [MAC, "POST", "/load/free", { kind: "browser" }]]);
+      expect(state.stop.mock.calls).toEqual([[chat(1), "p1"]]);
+      state.shown = { items: [], others: [] };
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(own.children.length).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("says so when the computer does not answer", async () => {
+    const { dialog } = await opened({ shown: () => Promise.reject(new Error("offline")) });
+    expect(dialog.querySelector(".strain-state").textContent).toBe("The computer didn’t answer. Try again in a moment.");
+  });
+});

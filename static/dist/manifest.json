@@ -1,5 +1,5 @@
 {
-  "sources": "73e903a5c728",
+  "sources": "6a930e9e06f8",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -42,6 +42,7 @@
     "static/css/connect-guide.css",
     "static/css/connect-panel.css",
     "static/css/connect-projects.css",
+    "static/css/connect-strain.css",
     "static/css/connect.css",
     "static/css/consensus-engine.css",
     "static/css/demo-action.css",
@@ -183,6 +184,7 @@
     "static/js/connect-search.js",
     "static/js/connect-setup.js",
     "static/js/connect-several.js",
+    "static/js/connect-strain.js",
     "static/js/connect-tasks.js",
     "static/js/connect-tools.js",
     "static/js/connect-undo.js",
@@ -762,7 +764,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.d63b6fa38f89.js",
+      "src": "/static/dist/app.f6c477d62909.js",
       "module": false,
       "defer": true
     }
@@ -818,7 +820,7 @@
     },
     {
       "name": "tasks",
-      "src": "/static/dist/later-tasks.af552b4aba25.js",
+      "src": "/static/dist/later-tasks.65a5359e35c3.js",
       "style": "/static/dist/later-tasks.2e92c9d989f4.css"
     },
     {
@@ -887,12 +889,17 @@
       "src": "/static/dist/later-low-limit.b16afb88d63f.js"
     },
     {
+      "name": "connect-strain",
+      "src": "/static/dist/later-connect-strain.96e6bfecad23.js",
+      "style": "/static/dist/later-connect-strain.f4feec9214cd.css"
+    },
+    {
       "name": "plan-project",
       "src": "/static/dist/later-plan-project.18fb3abc70d2.js"
     },
     {
       "name": "project-view",
-      "src": "/static/dist/later-project-view.aed50323a149.js",
+      "src": "/static/dist/later-project-view.0e35d6b4410c.js",
       "style": "/static/dist/later-project-view.c65c01ef7323.css"
     },
     {
@@ -938,7 +945,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.cc29f66f9807.css",
+    "app": "/static/dist/app.2a8bd9abbfed.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.47fe3d5c1ec1.css"
@@ -946,7 +953,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "a8a24f5e98fb",
+      "hash": "2409d287f316",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -977,6 +984,7 @@
         "static/css/connect-git.css",
         "static/css/connect-panel.css",
         "static/css/connect-projects.css",
+        "static/css/connect-strain.css",
         "static/css/connect.css",
         "static/css/demo-action.css",
         "static/css/diagram.css",
@@ -1063,10 +1071,10 @@
     }
   },
   "previous_assets": [
+    "app.cc29f66f9807.css",
     "app.48bd53109161.css",
-    "app.2da3554387d2.css",
+    "app.d63b6fa38f89.js",
     "app.da60893d673c.js",
-    "app.b05e2c74eb87.js",
     "auth.c0dd45c65def.js",
     "auth.81e7bafdf9b3.js",
     "demo.e637a2ee71e7.js",
@@ -1092,11 +1100,13 @@
     "later-google.40f2616bbac4.css",
     "later-google.70442cb2dbee.js",
     "later-project-files.707ea6ddc0ab.js",
+    "later-project-view.aed50323a149.js",
     "later-project-view.6edd33580376.js",
     "later-settings.90dd1541e7e0.css",
     "later-settings.d6acff6e737c.js",
     "later-share.96a7a1675987.js",
     "later-side-chat.229ab4b8c44d.js",
+    "later-tasks.af552b4aba25.js",
     "later-watches.fc9f760ef754.css",
     "later-watches.8dd5bb7a61e6.js",
     "public.94d3ba3a4a19.css",
