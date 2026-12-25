@@ -83,8 +83,10 @@ const PAGE_TOOLS = ["look_at_page", "act_on_page"];
 const PICTURE_TOOLS = ["create_image"];
 /** And with the person's memory at consens (memory.mjs). */
 const MEMORY_TOOLS = ["update_memory"];
+/** And for tasks at set times (planned_tool.mjs). */
+const SCHEDULE_TOOLS = ["prepare_schedule"];
 /** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
-export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...PICTURE_TOOLS, ...MEMORY_TOOLS];
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...PICTURE_TOOLS, ...MEMORY_TOOLS, ...SCHEDULE_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by

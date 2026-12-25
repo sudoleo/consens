@@ -55,7 +55,8 @@ function looks(pattern, summaries = {}) {
 }
 
 function boot({ watches = [], archive = [], user = true, path = "/app/watches", telegram = null, failList = false,
-  german = false, limit = 5, intervals = ["daily", "weekdays", "weekly", "monthly"], media = [], later = undefined } = {}) {
+  german = false, limit = 5, intervals = ["daily", "weekdays", "weekly", "monthly"], media = [], later = undefined,
+  once = undefined } = {}) {
   // hold: path -> a promise its answer waits for; fail: paths that answer 503.
   const server = { watches, archive, telegram: telegram || { configured: true, connected: false }, calls: [],
     hold: {}, fail: new Set() };
@@ -89,11 +90,11 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
           const one = url.match(/^\/agent\/watches\/(\w+)$/);
           if (url.startsWith("/agent/watches?") || (url === "/agent/watches" && method === "GET")) {
             if (failList) { status = 503; data = { detail: "Watches are unavailable right now. Try again." }; }
-            else data = { watches: server.watches, intervals, active_limit: limit,
-              active_count: server.watches.filter(item => item.status === "active").length };
+            else data = { watches: server.watches, intervals, active_limit: limit, ...(once ? { once } : {}),
+              active_count: server.watches.filter(item => item.status === "active" && item.interval !== "once").length };
           } else if (url === "/agent/watches" && method === "POST") {
             const created = watch({ id: "new1", task: body.task, goal: body.goal, interval: body.interval,
-              run_time: body.run_time, run_weekday: body.run_weekday, chat_id: body.chat_id || "n".repeat(32),
+              run_time: body.run_time, run_weekday: body.run_weekday, run_date: body.run_date, chat_id: body.chat_id || "n".repeat(32),
               next_run_at: new Date().toISOString(), runs: 0, last_run: null });
             server.watches.unshift(created);
             status = 201;
@@ -577,7 +578,8 @@ describe("One Watch's panel (instead of the … menu)", () => {
     await vi.waitFor(() => expect(server.calls).toContainEqual(["PATCH", "/agent/watches/w1", { goal: "It is open" }]));
     await vi.waitFor(() => expect(panel.querySelector('.wd-setting[data-key="goal"] .wd-setting-value').textContent).toBe("It is open"));
     panel.querySelector('.wd-setting[data-key="schedule"] .wd-pill').click();
-    const segments = [...panel.querySelectorAll(".wc-segment")];
+    // A Watch that repeats never becomes a one-time task.
+    const segments = [...panel.querySelectorAll(".wc-segment:not([hidden])")];
     expect(segments.map(segment => segment.getAttribute("aria-disabled"))).toEqual(["true", null, null, null, null, null]);
     panel.querySelector('.wc-segment[data-interval="weekly"]').click();
     panel.querySelector('.wc-day[data-weekday="friday"]').click();
@@ -1497,5 +1499,115 @@ describe("Changing between Chat and Watches", () => {
     tab(document, "chat");
     expect(page.hidden).toBe(true);
     expect(phases(document)).toEqual([]);
+  });
+});
+
+// "Remind me tomorrow at 9" (agent_watches.ONCE).
+describe("One-time tasks", () => {
+  const SLOTS = { active_count: 0, active_limit: 5 };
+  const reminder = (extra = {}) => watch({ id: "one", task: "Remind me to call the dentist.", goal: "", interval: "once",
+    run_time: "09:00", run_date: "2027-02-03", own_chat: true, bookmark_id: "agent_watch_1", runs: 0, last_run: null, ...extra });
+  const over = (ended, extra = {}) => reminder({ status: "done", ended, next_run_at: null, unread: true,
+    last_run: { at: EARLIER, outcome: ended === "ran" ? "finding" : ended, summary: ended === "ran" ? "Call the dentist now." : "" }, ...extra });
+
+  it("are planned in the same dialog, on a day and a minute, with nothing to end", async () => {
+    const { window, document, server } = boot({ once: SLOTS, watches: [watch()] });
+    await window.App.watchDashboard.render();
+    document.getElementById("watchDashNew").click();
+    const sheet = document.querySelector("dialog.watch-sheet");
+    type(window, sheet.querySelector(".wc-task"), "Remind me to call the dentist.");
+    sheet.querySelector(".wc-row-when").click();
+    await vi.waitFor(() => expect(sheet.querySelector('.wc-segment[data-interval="once"]').hidden).toBe(false));
+    sheet.querySelector('.wc-segment[data-interval="once"]').click();
+    const [day, time] = sheet.querySelectorAll("input.wc-time");
+    expect([day.type, time.type]).toEqual(["date", "time"]);
+    // Tomorrow until another day is chosen, and never one that is over.
+    expect(day.value > day.min).toBe(true);
+    day.value = "2099-02-03";
+    day.dispatchEvent(new window.Event("change"));
+    time.value = "09:20";
+    time.dispatchEvent(new window.Event("change"));
+    sheet.querySelector(".wc-done").click();
+    expect(sheet.querySelector(".wc-row-when").textContent).toContain("Tue, Feb 3, 2099 at 09:20");
+    expect(sheet.querySelector(".wc-row-goal").hidden).toBe(true);
+    expect(sheet.querySelector(".wc-start").textContent).toBe("Plan it");
+    // It always tells its result: "only when something changes" would be wrong.
+    expect([sheet.querySelector("h2").textContent, sheet.querySelector(".watch-sheet-lead").textContent]).toEqual(["New task", "It runs once and tells you the result."]);
+    sheet.querySelector(".wc-start").click();
+    await vi.waitFor(() => expect(posted(server)).toMatchObject({ interval: "once", run_date: "2099-02-03", run_time: "09:20", goal: "" }));
+  });
+
+  it("are not offered by a server that does not know them", async () => {
+    const { window, document } = boot({ watches: [watch()] });
+    await window.App.watchDashboard.render();
+    document.getElementById("watchDashNew").click();
+    const sheet = document.querySelector("dialog.watch-sheet");
+    sheet.querySelector(".wc-row-when").click();
+    await settle();
+    expect(sheet.querySelector('.wc-segment[data-interval="once"]').hidden).toBe(true);
+  });
+
+  it("have slots of their own: all Watches in use still leaves one", async () => {
+    const { window, document } = boot({ once: SLOTS, limit: 1, watches: [watch()] });
+    await window.App.watchDashboard.render();
+    document.getElementById("watchDashNew").click();
+    const sheet = document.querySelector("dialog.watch-sheet");
+    await vi.waitFor(() => expect(sheet.querySelector(".wc-error").hidden).toBe(false));
+    type(window, sheet.querySelector(".wc-task"), "Remind me to call the dentist.");
+    expect(sheet.querySelector(".wc-start").disabled).toBe(true);
+    sheet.querySelector('.wc-row-when').click();
+    sheet.querySelector('.wc-segment[data-interval="once"]').click();
+    expect(sheet.querySelector(".wc-error").hidden).toBe(true);
+    expect(sheet.querySelector(".wc-start").disabled).toBe(false);
+  });
+
+  it("stand among what is ahead, get another time and go at once when deleted", async () => {
+    const { window, document, server } = boot({ once: SLOTS, watches: [reminder()] });
+    await window.App.watchDashboard.render();
+    expect(rowOf(document, "one").textContent).toContain("Once");
+    rowOf(document, "one").querySelector(".aw-open").click();
+    const panel = detail(document);
+    expect([...panel.querySelectorAll(".wd-setting")].map(row => row.dataset.key)).toEqual(["schedule", "email", "telegram"]);
+    // No looks to count, nothing to pause, no chat before it ran.
+    expect(panel.querySelector(".wd-activity")).toBeNull();
+    expect([...panel.querySelectorAll(".wd-detail-actions button")].map(button => button.textContent)).toEqual(["Delete task"]);
+    panel.querySelector('.wd-setting[data-key="schedule"] .wd-pill').click();
+    expect(panel.querySelector(".wc-segments").hidden).toBe(true);
+    const [day] = panel.querySelectorAll("input.wc-time");
+    day.value = "2099-05-06";
+    day.dispatchEvent(new window.Event("change"));
+    [...panel.querySelectorAll("button")].find(button => button.textContent === "Save").click();
+    await vi.waitFor(() => expect(server.calls.find(([method]) => method === "PATCH")?.[2]).toMatchObject({ interval: "once", run_date: "2099-05-06" }));
+    await vi.waitFor(() => expect(panel.querySelector('[data-key="schedule"]').textContent).toContain("May 6, 2099"));
+    panel.querySelector('[data-focus-key="end"]').click();
+    await vi.waitFor(() => expect(rowOf(document, "one")).toBeNull());
+    expect(panel.open).toBe(false);
+  });
+
+  it("tell their result like a finding and why there is none", async () => {
+    const { window, document, server } = boot({ once: SLOTS, watches: [over("ran", { runs: 1, looks: [{ at: EARLIER, outcome: "finding", summary: "x" }] }),
+      over("missed", { id: "late" })] });
+    await window.App.watchDashboard.render();
+    expect(rowOf(document, "one").textContent).toContain("Done");
+    expect(rowOf(document, "one").textContent).toContain("Call the dentist now.");
+    expect(rowOf(document, "late").textContent).toContain("It could not start at its time.");
+    expect(rowOf(document, "late").querySelector(".aw-sign.is-unrun")).not.toBeNull();
+    // One that never ran has no chat to open: its panel says it, and it counts as seen.
+    rowOf(document, "late").querySelector(".aw-open").click();
+    expect(detail(document).querySelector(".wd-detail-status").textContent).toBe("Did not run");
+    await vi.waitFor(() => expect(server.calls.some(([, url]) => url === "/agent/watches/late/seen")).toBe(true));
+    expect(window.openBookmark).not.toHaveBeenCalled();
+    window.App.modalDialog.close(detail(document));
+    rowOf(document, "one").querySelector(".aw-open").click();
+    expect(window.openBookmark).toHaveBeenCalledWith("agent_watch_1");
+  });
+
+  it("stay out of the count of the Watches", async () => {
+    const { window, document } = boot({ once: SLOTS, limit: 1, watches: [reminder()] });
+    await window.App.watchDashboard.render();
+    window.App.watchDashboard.addCreated(reminder({ id: "two" }));
+    document.getElementById("watchDashNew").click();
+    await settle();
+    expect(document.querySelector("dialog.watch-sheet .wc-error").hidden).toBe(true);
   });
 });

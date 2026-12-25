@@ -63,6 +63,17 @@ describe('where a request goes', () => {
     expect(await sent({ consens_memory: true }, { temporary: true })).toBeUndefined();
   });
 
+  it('tells a computer that runs tasks at set times that this page can show one, never for a temporary chat', async () => {
+    const made = { ok: true, status: 200, headers: new Headers(), json: async () => ({ chat: { id: CHAT } }) };
+    const sent = async (more, temporary = false) => {
+      const { connect, calls } = await boot([computer(more)], { answer: url => (url.endsWith('/chats') ? made : null) });
+      if (temporary) await connect.startChat(DEVICE, { temporary: true });
+      await connect.fetch('/agent', { method: 'POST', body: JSON.stringify({ chat_id: OWN, question: 'Hi' }) });
+      return JSON.parse(calls.at(-1).options.body).schedules;
+    };
+    expect([await sent({ schedules: 2 }), await sent({ schedules: 1 }), await sent({}), await sent({ schedules: 2 }, true)]).toEqual([true, undefined, undefined, undefined]);
+  });
+
   it.each([
     ['/bookmarks/abc', {}],
     ['/bookmarks/abc/conversation?limit=20', {}],
@@ -178,6 +189,13 @@ describe('where a request goes', () => {
 });
 
 describe('what comes back from a computer', () => {
+  it('knows a run of a schedule and a schedule the AI prepared, and nothing else of either', async () => {
+    const { connect } = await boot();
+    const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });
+    const { turn } = frame('final', { chat_id: CHAT, turn: { id: 't1', consensus: 'Yes', agent_watch: { task: 'x' }, agent_schedule: { text: 'Look', when: { every: 'hourly' }, other: 1 }, agent_settings: { planned: { task: 'x' } } } });
+    expect([turn.agent_watch, turn.agent_settings.watch_run, turn.agent_schedule]).toEqual([{ text: 'Look', when: { every: 'hourly' }, device: DEVICE }, { once: true, plan: true }, undefined]);
+  });
+
   it('keeps what a plan chat has, under this page’s ids, and drops every consens control', async () => {
     const { connect } = await boot();
     const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });

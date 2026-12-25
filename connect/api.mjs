@@ -55,8 +55,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, changes, lookup, hosting, later, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, changes, lookup, hosting, later, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, hosting, later, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, hosting, later, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
@@ -81,6 +81,11 @@ export class Api {
       ["DELETE", `/agent/chats/${chat}/later`, this.notLater],
       ["POST", "/usage", this.usage],
       ["POST", "/schedules", this.scheduled],
+      ["GET", "/planned", this.listPlanned],
+      ["POST", "/planned", this.plan],
+      ["PATCH", "/planned/(?<task>[0-9a-f]{32})", this.replan],
+      ["POST", "/planned/(?<task>[0-9a-f]{32})/run", this.runPlanned],
+      ["DELETE", "/planned/(?<task>[0-9a-f]{32})", this.unplan],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
@@ -349,7 +354,7 @@ export class Api {
     const { device, signed } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true }), place, device, signed, signedIn, later: Boolean(right),
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: Boolean(right),
       apart, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -818,6 +823,39 @@ export class Api {
   async scheduled(asked) {
     this.access.admit(asked, { always: true });
     return json(200, await this.schedules.read());
+  }
+
+  /** What the person had this computer do at set times (planned.mjs): as much theirs to read, on any page, as the chats its runs stand in. */
+  listPlanned() {
+    return json(200, this.planned.list());
+  }
+
+  /** Each of these begins work nobody watches, so an approved browser has to sign for it, on every level. */
+  plan(asked) {
+    const { json: { id, chat = "", proof: _proof, ...given } } = asked;
+    if (!ID.test(id || "") || !(chat === "" || ID.test(chat))) return refuse(422, "invalid_request");
+    const key = this.access.admit(asked, { always: true });
+    return json(201, { task: this.planned.shown(this.planned.create({ ...given, id, chat }, key, (one) => this.asked(one))) });
+  }
+
+  replan(asked) {
+    const { task, json: { proof: _proof, ...given } } = asked;
+    // It only ends something.
+    if (given.enabled === false && Object.keys(given).length === 1) return json(200, { task: this.planned.shown(this.planned.pause(task)) });
+    const key = this.access.admit(asked, { always: true });
+    return json(200, { task: this.planned.shown(this.planned.change(task, given, key, (one) => this.asked(one))) });
+  }
+
+  async runPlanned(asked) {
+    const { task, json: { request } } = asked;
+    if (!REQUEST.test(request || "")) return refuse(422, "invalid_request");
+    const key = this.access.admit(asked, { always: true });
+    return json(202, { task: this.planned.shown(await this.planned.runNow(task, request, key)) });
+  }
+
+  unplan({ task }) {
+    this.planned.delete(task);
+    return success({});
   }
 
   /** The programs that go on after an answer of this chat (hosting.mjs). */

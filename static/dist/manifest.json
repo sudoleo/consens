@@ -1,5 +1,5 @@
 {
-  "sources": "0c250337c586",
+  "sources": "b07d6ad20a01",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -241,6 +241,7 @@
     "static/js/plan-offer.js",
     "static/js/plan-review.js",
     "static/js/plan-schedules.js",
+    "static/js/plan-tasks.js",
     "static/js/popover.js",
     "static/js/project-changes.js",
     "static/js/project-instructions.js",
@@ -746,7 +747,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.791d32d8817f.js",
+      "src": "/static/dist/app.39110b37d5bd.js",
       "module": false,
       "defer": true
     }
@@ -807,8 +808,8 @@
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.2846c281a0da.js",
-      "style": "/static/dist/later-watches.9e8acf73560e.css"
+      "src": "/static/dist/later-watches.8ef79abb204a.js",
+      "style": "/static/dist/later-watches.26386bddefb3.css"
     },
     {
       "name": "google",
@@ -877,7 +878,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.5950bfa883e6.css",
+    "app": "/static/dist/app.7d976df29181.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"
@@ -885,7 +886,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "a7d3138cd9a5",
+      "hash": "185ceeddbeae",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1033,6 +1034,7 @@
     "later-settings.90dd1541e7e0.css",
     "later-settings.d6acff6e737c.js",
     "later-share.96a7a1675987.js",
+    "later-watches.9e8acf73560e.css",
     "later-watches.fc9f760ef754.css",
     "later-watches.faa27a36546b.js",
     "later-watches.911b1f138dc3.js",
