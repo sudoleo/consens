@@ -7,7 +7,7 @@
  * tests/fixtures/connect_marks.json is written by the server's code and holds
  * this file to it (tests/test_connect_marks.py says how to renew it).
  */
-import { cleanUrl, withoutSecrets } from "./secrets.mjs";
+import { REMOVED, cleanUrl, withoutSecrets } from "./secrets.mjs";
 
 const MAX_MARKS = 20;
 const QUOTE_CHARS = 400;
@@ -314,6 +314,33 @@ export function locateQuote(answer, quote) {
   return null;
 }
 
+/**
+ * The answer as a reviewer read it, without its keys: `text`, and `back`, which
+ * takes a place in there to the one in the answer itself. Null where both are
+ * the same.
+ */
+function asRead(answer) {
+  const text = withoutSecrets(answer);
+  if (text === answer) return null;
+  const kept = [];
+  const parts = text.split(REMOVED);
+  let there = 0, here = 0;
+  parts.forEach((part, index) => {
+    // The end of the answer is where the last one stands.
+    const at = index === parts.length - 1 ? answer.length - part.length : Math.max(answer.indexOf(part, here), here);
+    kept.push({ from: there, to: there + part.length, at });
+    there += part.length + REMOVED.length;
+    here = at + part.length;
+  });
+  return {
+    text,
+    back([from, to]) {
+      const first = kept.findLast((part) => part.from <= from), last = kept.find((part) => part.to >= to);
+      return [first.at + Math.min(from, first.to) - first.from, last.at + Math.max(to, last.from) - last.from];
+    },
+  };
+}
+
 // --- Tables -------------------------------------------------------------------
 
 const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
@@ -492,7 +519,21 @@ export function sentenceIndex(answer) {
     const shown = shownSentence(anchors[index]);
     return { anchor: anchors[index], sentence_id: index + 1, anchor_occurrence: anchors.slice(0, index).filter((other) => shownSentence(other) === shown).length };
   };
-  return { spans, name };
+  return { spans, anchors, name };
+}
+
+/** `(anchor, occurrence)`, which name a sentence of the answer as a reviewer read it, to what names it in the answer itself, or null. Null for an answer that went out as it is. */
+export function sentencesNamed(answer) {
+  const read = asRead(answer);
+  if (!read) return null;
+  const [there, here] = [sentenceIndex(read.text), sentenceIndex(answer)];
+  return (anchor, occurrence) => {
+    const index = there.anchors.findIndex((one, at) => one === anchor && there.name(at).anchor_occurrence === occurrence);
+    if (index < 0) return null;
+    const [from, to] = read.back(there.spans[index]);
+    const same = here.spans.findIndex((span) => span[0] < to && from < span[1]);
+    return same < 0 ? null : here.name(same);
+  };
 }
 
 /**
@@ -507,9 +548,14 @@ export function placeMarks(answer, model, marks, work = null) {
   const claims = new Map();
   const unplaced = [];
   const process = [];
+  const read = asRead(answer);
+  const placesIn = (text, quote) => {
+    const found = locateQuote(text, quote);
+    return found ? [found] : quote.includes("|") ? locateCells(text, quote) : [];
+  };
   marks.forEach((mark, at) => {
-    const found = mark.quote && locateQuote(answer, mark.quote);
-    const places = found ? [found] : mark.quote?.includes("|") ? locateCells(answer, mark.quote) : [];
+    let places = read && mark.quote ? placesIn(read.text, mark.quote).map(read.back) : [];
+    if (!places.length && mark.quote) places = placesIn(answer, mark.quote);
     const hits = spans.flatMap(([from, to], index) => places.filter((place) => from < place[1] && place[0] < to).map((place) => ({ index, from, to, place })));
     const item = { model, kind: mark.kind, note: mark.note, ...(mark.source ? { source: mark.source } : {}), ...(mark.entry ? { entry: mark.entry } : {}), mark: at + 1 };
     if (!hits.length || hits.length > MAX_MARK_SENTENCES) {

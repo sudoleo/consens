@@ -3,7 +3,7 @@
  * other input. Only the fields the page draws, in bounded length, stay, and
  * without what signs in somewhere, like the marks of a plan (marks.mjs).
  */
-import { KINDS, keptSource } from "./marks.mjs";
+import { KINDS, keptSource, sentencesNamed } from "./marks.mjs";
 import { withoutSecrets } from "./secrets.mjs";
 
 /** How a review can end. */
@@ -31,8 +31,21 @@ const mark = (given, answer) => ({
   }),
 });
 
+/**
+ * `[claim, what names its sentence]`. Whoever read the answer without its keys
+ * (review.mjs) names a sentence as it stood there: then it is looked for in the
+ * answer itself, and a claim without one has only its words.
+ */
+function placed(claims, answer) {
+  const asGiven = (claim) => ({ anchor: quoted(claim.anchor, 600, answer), sentence_id: count(claim.sentence_id), anchor_occurrence: count(claim.anchor_occurrence) });
+  const named = sentencesNamed(answer);
+  return claims.map((claim) => [claim, named ? named(text(claim.anchor, 600), count(claim.anchor_occurrence) ?? 0) : asGiven(claim)]);
+}
+
 export function foreignReview(given, answer) {
   const { reviewers, claims, unplaced } = object(given);
+  const all = Array.isArray(claims) ? placed(list(claims, CLAIMS), answer) : [];
+  const nowhere = all.filter(([, place]) => !place).flatMap(([{ anchor, dissent }]) => list(dissent, MARKS).map((one) => ({ ...one, quote: anchor })));
   return {
     reviewers: list(reviewers, REVIEWERS).map((reviewer) => ({
       provider: text(reviewer.provider, 40), provider_label: text(reviewer.provider_label, 100),
@@ -41,11 +54,11 @@ export function foreignReview(given, answer) {
       ...(reviewer.failure ? { failure: { code: text(object(reviewer.failure).code, 60), error: said(object(reviewer.failure).error, 400) } } : {}),
     })),
     ...(Array.isArray(claims) ? {
-      claims: list(claims, CLAIMS).map((claim) => ({
-        anchor: quoted(claim.anchor, 600, answer), audit: true, kind: KINDS.includes(claim.kind) ? claim.kind : "doubtful", agree: [],
-        dissent: list(claim.dissent, MARKS).map((one) => mark(one, answer)), ...filled({ sentence_id: count(claim.sentence_id), anchor_occurrence: count(claim.anchor_occurrence) }),
+      claims: all.filter(([, place]) => place).map(([claim, { anchor, sentence_id: id, anchor_occurrence: occurrence }]) => ({
+        anchor, audit: true, kind: KINDS.includes(claim.kind) ? claim.kind : "doubtful", agree: [],
+        dissent: list(claim.dissent, MARKS).map((one) => mark(one, answer)), ...filled({ sentence_id: id, anchor_occurrence: occurrence }),
       })),
-      unplaced: list(unplaced, MARKS).map((one) => mark(one, answer)), process: [],
+      unplaced: [...list(unplaced, MARKS), ...nowhere].map((one) => mark(one, answer)), process: [],
     } : {}),
   };
 }

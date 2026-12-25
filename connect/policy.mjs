@@ -201,7 +201,8 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
         denyRead: [home, "/tmp", "/private/tmp", "/private/var/folders", "/var/tmp", "/private/var/tmp"],
         allowRead: [workspace, tmp, ...reads],
         allowWrite: [tmp],
-        // A command that may leave the sandbox later reads the last one as well.
+        // The rules above for `Edit` hold for commands as well and name these in every folder below; here stands what has to hold without them.
+        // A command that may leave the sandbox later reads the file for git as well.
         denyWrite: [...locked.map((name) => path.join(workspace, name)), path.join(tmp, GIT_CONFIG), ...reads],
       },
       network: {

@@ -1179,7 +1179,8 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
   des Repositorys verlässt den Rechner nicht.
 - **Git läuft, das Repository nicht.** Das Programm fragt das Git des Rechners in einem eigenen
   vorübergehenden Repository, das nur auf die Objekte des echten zeigt, mit einer Kopie des
-  Index. Einstellungen des Repositorys, die etwas ausführen könnten, gelten dabei nicht. Nichts
+  Index. Einstellungen des Repositorys, die etwas ausführen könnten, gelten dabei nicht. In ein Repository
+  innerhalb des Projekts (Submodul oder eigenes `.git`) geht Git dabei nie, es nennt nur dessen Namen. Nichts
   wird geschrieben, auch keine Sperre und kein Index; ein laufender Commit wird nie gestört.
   Gelesen wird nur, was zum Ordner gehört (`folder.mjs gitOf`): Liegt der Stand woanders, wie bei einem
   Worktree oder Submodul, muss er diesen Ordner selbst nennen, und die Objekte liegen im Repository
@@ -1215,7 +1216,8 @@ Programm ohne Rechte, denselben Marken und derselben [Stelle vor jeder Anfrage](
   Antworten, die sie änderten, dazu was diese gefragt wurden und sagten, und die Titel der Commits.
   Höchstens 200.000 Zeichen Änderungen, je Datei 40.000. Zuerst kommt, was mehrere Antworten
   anfassten, zuletzt, was ein Programm schrieb (`package-lock.json`, `dist/`). Schlüssel nimmt
-  `secrets.mjs` heraus.
+  `secrets.mjs` heraus, unmittelbar vor dem Absenden aus jedem Text darin, auch aus Titeln, Namen von
+  Branches und Dateien. Eine Marke nennt die Datei über ihre Nummer und steht deshalb am echten Namen.
 - **Was er nicht las, steht da:** `left` nennt jede Datei mit dem Grund (`room`, `large`, `no_text`,
   `keys`), `part` die gekürzten. Der Prüfer erfährt es auch.
 - **Das Ergebnis** liegt beim Chat des Klicks (`whole.json`) und geht mit ihm. Es gilt für den Branch
@@ -1504,6 +1506,8 @@ Repository des Nutzers.
 geschieht ohne `sure: true`. Es zählt, was das Projekt in diesem Moment hat, nicht, was einmal
 übernommen wurde: Im Projekt kann es seitdem wieder verschwunden sein. Nicht verloren ist, was in der Kopie
 committet und gepusht wurde (`connect/repository.mjs alone`): Ist dort nichts offen, geht sie ohne Rückfrage.
+In ein Repository, das in einem anderen liegt, sieht das Programm dabei nicht hinein: Hat sich in der Kopie an
+einem Stand etwas geändert, fragt es dann in jedem Fall.
 Was Git auslässt, zählt weiter mit. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
 den Dateien, die weg sind. Von selbst löscht das Programm eine solche Kopie nie.
 
@@ -1902,11 +1906,18 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
   - In freiem Text (Titel, Befehle, Ausgaben, Gedanken) endet eine Adresse an Leerzeichen,
     `"`, `<`, `>` und Backtick; `?name=wert` dahinter zählt trotzdem.
   - Nicht erkannt wird ein Geheimnis, das allein im Pfad steht (`/teilen/<Kennung>`) oder
-    unauffällig heißt. Frage, Antwort und früheres Gespräch gehen wörtlich hinaus.
+    unauffällig heißt.
   - Dasselbe gilt für das, was ein Prüfer schreibt, bevor es zur KI, ins Protokoll oder auf die
     Seite kommt: Quelle, Anmerkung, Grund eines Halts und ein Zitat, das nicht in der Antwort
     steht (`marks.mjs readMarks`, `placeMarks`, `rounds.mjs`; für das Ergebnis von consens
     `foreign_review.mjs`). Gesucht wird ein Zitat vorher so, wie der Prüfer es schrieb.
+- **Schlüssel und Passwörter** nimmt der Rechner aus allem heraus, was ein Prüfer liest, auch aus
+  Frage, Antwort, früherem Gespräch und Dateinamen, beim eigenen Abo wie bei consens
+  (`review.mjs reviewMaterial`, `secrets.mjs cleaned`). Der Prüfer liest dort `[removed]`.
+  - Seine Zitate sucht das Programm auch in der Antwort, wie er sie las, und setzt die Marke an die
+    Stelle der echten (`marks.mjs asRead`, für consens `sentencesNamed`). `answer_hash` ist immer
+    der des echten Textes; von consens kommt der des gelesenen zurück.
+  - Nur wer die Antwort schrieb, bekommt sie beim Verbessern wörtlich: Seine Sätze ersetzen die alten.
 - Eine Prüfung nimmt keiner Antwort den Platz und wartet auf keinen. Endet eine Antwort,
   beginnt zuerst, wer ansteht, dann ihre Prüfung. Laufen schon so viele Prüfungen, wie der
   Rechner Antworten fasst, bleibt sie ungeprüft. Ab der dritten Antwort zählt freier
@@ -2284,7 +2295,9 @@ endet (`folder_gone`), und es gibt keine Dateiliste.
 `GIT_FILES` in `connect/policy.mjs`), eine Datei namens `HEAD` und alles in einem Ordner, den Git
 für ein Repository hält, auch ohne den Namen `.git`. Das gilt in jedem Unterordner und zählt
 für den genannten wie für den echten Pfad. Jede Datei, die Claude dort schreiben will, sieht
-das Programm einzeln an (`mayWrite` in `connect/asking.mjs`). Eine Datei mit einem zweiten Namen
+das Programm einzeln an (`mayWrite` in `connect/asking.mjs`); für Befehle in der Sandbox von Claude
+Code gelten dieselben Namen in jeder Tiefe (die `Edit`-Regeln in `claudeSettings`), für gestartete Projekte
+`contained.mjs`. Ein Befehl außerhalb der Sandbox fragt jedes Mal. Eine Datei mit einem zweiten Namen
 (Hardlink) kann zugleich anderswo liegen: Die Dateiwerkzeuge schreiben sie nicht, und ein Befehl,
 der sie nur liest, fragt trotzdem, wo Befehle fragen.
 

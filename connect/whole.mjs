@@ -14,7 +14,9 @@ import { readJson, writeJson } from "./paths.mjs";
 import { keptBack } from "./places.mjs";
 import { sumOf } from "./proof.mjs";
 import { Reviews, wholeInstructions } from "./review.mjs";
-import { withoutSecrets } from "./secrets.mjs";
+import { COMMIT_CHARS } from "./repository.mjs";
+import { cleaned, withoutSecrets } from "./secrets.mjs";
+import { TITLE_CHARS } from "./store.mjs";
 import { readPlain } from "./workspace.mjs";
 import { WorkLog, shortened } from "./worklog.mjs";
 
@@ -32,6 +34,9 @@ const SAID_CHARS = 1_500;
 /** Written by a program: read last, when there is room. */
 const MADE = /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum|[^/]+\.lock)$|(?:^|\/)(?:dist|vendor|node_modules)\/|\.(?:min\.(?:js|css)|map|snap|svg)$/i;
 const NAME = "whole.json";
+
+/** A title that was cut may end in the first half of a key, which nothing would know as one any more. */
+const titled = (title, most) => (title.length >= most ? title.replace(/\s?\S*$/, "…") : title);
 
 const stamp = (place, repository, name) => {
   const plain = readPlain(path.join(place, repository), name.split("/").join(path.sep), FILE_BYTES);
@@ -147,20 +152,24 @@ export class Whole extends Reviews {
         if (shown !== whole) part.push(name);
         room -= shown.length;
         const inside = repository ? `${repository}/${name}` : name;
-        const file = { path: inside, ...(one.from ? { moved_from: repository ? `${repository}/${one.from}` : one.from } : {}), ...(one.kind === "deleted" ? { deleted: true } : {}), ...(shown ? { lines: shown } : {}) };
-        const { number } = log.push({ kind: "tool", tool: "edit", files: [{ ...file, deleted: undefined }] });
-        changes.push({ entry: number, ...file, ...(by.has(name) ? { changed_by: by.get(name) } : {}) });
+        changes.push({ path: inside, ...(one.from ? { moved_from: repository ? `${repository}/${one.from}` : one.from } : {}), ...(one.kind === "deleted" ? { deleted: true } : {}), ...(shown ? { lines: shown } : {}), ...(by.has(name) ? { changed_by: by.get(name) } : {}) });
         read[name] = { seen: one.seen, sum: stamp(place, repository, name) };
       }
     }
     if (!changes.length) return null;
     const listed = new Set(stand.files.map((one) => one.path));
     for (const name of stand.names) if (!listed.has(name)) left.push({ path: name, why: "room" });
-    const material = JSON.stringify({
-      branch: stand.branch, goes_into: stand.into, commits: stand.commits.map(({ title }) => title), answers: this.told(answers), changes,
+    const goes = cleaned({
+      branch: stand.branch, goes_into: stand.into, commits: stand.commits.map(({ title }) => titled(title, COMMIT_CHARS)), answers: this.told(answers), changes,
       ...(left.length ? { not_shown: left.slice(0, 200).map((one) => one.path) } : {}),
     });
-    return { material, log, files: read, left, part, branch: stand.branch, total: stand.total };
+    // A mark names its file by number: here that keeps its real name, beside the lines exactly as the reviewer has them.
+    goes.changes = goes.changes.map((one, at) => {
+      const { path: name, moved_from: from } = changes[at];
+      const { number } = log.push({ kind: "tool", tool: "edit", files: [{ path: name, ...(from ? { moved_from: from } : {}), ...(one.lines ? { lines: one.lines } : {}) }] });
+      return { entry: number, ...one };
+    });
+    return { material: JSON.stringify(goes), log, files: read, left, part, branch: stand.branch, total: stand.total };
   }
 
   /** A file Git does not know yet is new in every line. */
@@ -174,7 +183,7 @@ export class Whole extends Reviews {
   told(answers) {
     let room = ANSWERS_CHARS;
     return [...answers].reverse().map(({ turn, title, files, number }) => {
-      const words = { conversation: title, asked: shortened(withoutSecrets(turn.question), ASKED_CHARS), answered: shortened(withoutSecrets(turn.assistant_response), SAID_CHARS) };
+      const words = { conversation: titled(title, TITLE_CHARS), asked: shortened(withoutSecrets(turn.question), ASKED_CHARS), answered: shortened(withoutSecrets(turn.assistant_response), SAID_CHARS) };
       room -= words.asked.length + words.answered.length;
       return { answer: number, ...(room >= 0 ? words : { left_out: true }), files };
     }).reverse();

@@ -13409,7 +13409,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   den Informationen zur Freigabe und zum Verbrauch.
   Was die Prüfer der eigenen Abos von der Arbeit sehen
   („Tiefe“, `plan_checker_depth`), schreibt `connect/worklog.mjs` mit (geänderte Zeilen aus den Dateiwerkzeugen, `connect/wrote.mjs`); `connect/secrets.mjs`
-  nimmt Schlüssel vorher heraus (`cleanUrl` für eine ganze Adresse, `withoutSecrets` für Text). Bei „Gründlich“ liest ein Prüfer in Runden mit
+  nimmt Schlüssel vorher heraus (`cleanUrl` für eine ganze Adresse, `withoutSecrets` für Text, `cleaned` für
+  alles, was ein Prüfer sonst liest: Frage, Antwort, Titel, Namen). Bei „Gründlich“ liest ein Prüfer in Runden mit
   (`connect/watch.mjs`, `connect/rounds.mjs`), `connect/along.mjs` bindet ihn an die Antwort,
   und `connect/pause.mjs` hält sie an (`run.pause`/`run.resume`), bis der Nutzer entschieden
   hat; die Karte ist die des Agenten (`agent-chat.js holdCard`, `hold.halt`). Die Helfer

@@ -243,6 +243,37 @@ test("the settings and attributes of a repository start no program", { skip: pro
   assert.equal(fs.existsSync(mark), false);
 });
 
+test("a repository within another is only named, whatever its settings and the person's say", { skip: process.platform === "win32" }, async (t) => {
+  const { home, shop } = project(t);
+  const mark = path.join(home, "ran"), program = path.join(home, "program.sh"), inner = path.join(shop, "inner");
+  fs.writeFileSync(program, `#!/bin/sh\ntouch ${mark}\ncat\n`, { mode: 0o755 });
+  put(path.join(inner, "part.txt"), "part\n");
+  git(inner, "init", "-q", "-b", "main");
+  git(inner, "add", ".");
+  git(inner, "commit", "-qm", "part");
+  put(path.join(inner, ".git", "info", "attributes"), "* filter=own diff=own\n");
+  for (const [key, value] of [["filter.own.clean", program], ["diff.own.textconv", program], ["diff.own.command", program], ["core.fsmonitor", program]]) git(inner, "config", key, value);
+  git(shop, "add", "inner");
+  git(shop, "commit", "-qm", "with a part");
+  git(inner, "commit", "-q", "--allow-empty", "-m", "further");
+  put(path.join(inner, "part.txt"), "PART\n");
+  put(path.join(shop, ".gitmodules"), '[submodule "inner"]\n\tpath = inner\n\turl = ./inner\n\tignore = none\n');
+  const repository = asked(t, home);
+  const own = path.join(home, "own.gitconfig");
+  for (const [key, value] of [["diff.submodule", "diff"], ["status.submoduleSummary", "true"], ["diff.ignoreSubmodules", "none"], ["submodule.recurse", "true"]]) git(home, "config", "--file", own, key, value);
+  fs.writeFileSync(path.join(home, "git"), `#!/bin/sh\nGIT_CONFIG_GLOBAL=${own} exec ${repository.program} "$@"\n`, { mode: 0o755 });
+  repository.git = path.join(home, "git");
+  fs.rmSync(mark, { force: true });
+  const found = await first(repository, shop);
+  assert.ok(found.files.some(({ path: name }) => name === "inner"));
+  await repository.changed(shop, "", [{ path: "inner" }, { path: "src/a.js" }]);
+  await repository.lines(shop, { path: "inner" });
+  assert.equal(await repository.alone(shop, [], shop, [".git"]), null);
+  assert.equal(fs.existsSync(mark), false);
+  git(shop, "status");
+  assert.ok(fs.existsSync(mark), "Git itself would run them");
+});
+
 test("an address becomes a repository GitHub's program knows, or none", () => {
   for (const address of ["https://github.com/a/b.git", "https://token@github.com/a/b", "git@github.com:a/b.git", "ssh://git@ssh.github.com:443/a/b.git", "ssh://git@github.com/a/b/"]) assert.deepEqual(hosted(address), { host: "github.com", name: "a/b" }, address);
   assert.deepEqual(hosted("git@git.firma.example:team/app.git"), { host: "git.firma.example", name: "team/app" });

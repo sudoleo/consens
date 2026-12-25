@@ -179,7 +179,7 @@ export class Projects {
   async lost(id) {
     const { folder, project, repositories, left, ...lost } = await this.copies.unsaved(copyOf(this.store.get(id)), () => this.allowed(id));
     if (!lost.git) return lost;
-    const alone = this.repository && repositories.every((name) => name.split(/[/\\]/).length <= 2) ? await this.repository.alone(folder, lost.names, project).catch(() => null) : null;
+    const alone = this.repository ? await this.repository.alone(folder, lost.names, project, repositories).catch(() => null) : null;
     return alone ? { files: alone.left.length + left, names: alone.left, git: false, pushed: alone.branch } : lost;
   }
 

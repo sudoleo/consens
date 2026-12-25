@@ -78,6 +78,42 @@ test("a reviewer reads all of the branch with what each answer was asked, and it
   assert.deepEqual(app.store.turnsAfter(chats[0], 0).map(({ agent_review: review }) => review), [undefined], "no answer counts as checked for it");
 });
 
+test("no text of what goes out holds a key, and the marks still stand at the file and line as they are", async (t) => {
+  const key = (letter) => `sk-ant-api03-${letter.repeat(32)}`;
+  const { server, browser, drivers, shop, chats, folder, stand, ask, ended } = await branch(t);
+  const project = { id: folder, access: "folder" };
+  const chat = await newChat(server);
+  await browser.send(server, "POST /agent", question(chat, `edit ${key("a")}`, { project }));
+  git(shop, "add", ".");
+  git(shop, "commit", "-qm", `use ${key("b")}`);
+  // Cut off as titles are, only the beginning of a key is left of these.
+  await browser.send(server, "POST /agent", question(await newChat(server), `edit ${"wort ".repeat(20)}${key("h")}`, { project }));
+  git(shop, "commit", "--allow-empty", "-qm", `${"wort ".repeat(29)}${key("i")}`);
+  git(shop, "remote", "add", "origin", "https://example.invalid/shop.git");
+  git(shop, "update-ref", `refs/remotes/origin/${key("c")}`, "main");
+  git(shop, "symbolic-ref", "refs/remotes/origin/HEAD", `refs/remotes/origin/${key("c")}`);
+  git(shop, "switch", "-qc", `feat/${key("d")}`);
+  const named = `${key("e")}.txt`;
+  put(path.join(shop, named), `eins\nzwei ${key("f")}\ndrei\n`);
+  put(path.join(shop, `${key("g")}.png`), Buffer.from([0x89, 0x50, 0, 1, 2]));
+  let seen;
+  drivers.chatgpt.whole = ({ changes }) => {
+    seen = changes.find(({ lines = "" }) => lines.includes("+zwei"));
+    return [{ entry: seen.entry, code: "+zwei [removed]", kind: "doubtful", note: "Hier." }, { entry: seen.entry, code: "+drei", kind: "doubtful", note: "Dort." }];
+  };
+  assert.deepEqual((await ask()).json, { status: "running" });
+  await ended();
+  const { text } = drivers.chatgpt.log.at(-1);
+  for (const letter of "abcdefg") assert.ok(!text.includes(key(letter)), letter);
+  assert.ok(!text.includes("sk-ant"));
+  const told = JSON.parse(text);
+  assert.deepEqual([told.branch, told.goes_into, told.commits.at(-1), seen.path, told.not_shown], ["feat/[removed]", "[removed]", "use [removed]", "[removed].txt", ["[removed].png"]]);
+  assert.ok(told.answers.some(({ conversation, asked }) => conversation === "edit [removed]" && asked === "edit [removed]"));
+  const { review: { whole, open } } = await stand(chats[0]);
+  assert.deepEqual([whole.status, whole.changed], ["succeeded", 0]);
+  assert.deepEqual(open.map(({ file, line, note }) => [file, line, note]), [[named, 2, "Hier."], [named, 3, "Dort."]]);
+});
+
 test("whatever changes afterwards shows the result as out of date, committing does not", async (t) => {
   const { shop, stand, ask, ended, drivers } = await branch(t);
   drivers.chatgpt.whole = ({ changes }) => ["price.js", "notes.txt"].map((name) => ({ entry: changes.find((one) => one.path === name).entry, kind: "doubtful", note: name }));

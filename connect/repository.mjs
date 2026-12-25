@@ -7,7 +7,9 @@
  * a copy of its index. A repository can name programs in its settings that Git
  * then runs, and a project somebody unpacked may bring such settings along. So
  * of those only a few plain values are taken over; the person's own settings
- * for all of their Git count as they always do.
+ * for all of their Git count as they always do. A repository within another one
+ * has settings of its own, by which Git would look into it: so it never does,
+ * whoever asks for it (QUIET, DIFF), and such a one is only named.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -32,15 +34,15 @@ const MOST_REPOSITORIES = 12;
 /** New files are counted by reading them, which nobody waits minutes for. */
 const MOST_COUNTED = 200;
 const FILE_BYTES = 1024 * 1024;
-const TITLE_CHARS = 160;
+export const COMMIT_CHARS = 160;
 /** What `diff` compares with where nothing was ever committed. */
 const NOTHING = { sha1: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", sha256: "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321" };
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 /** Values that say how files are written, never what to run. */
 const PLAIN = new Set(["core.autocrlf", "core.eol", "core.safecrlf", "core.filemode", "core.ignorecase", "core.precomposeunicode", "core.symlinks", "core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse", "extensions.objectformat"]);
 /** Asked for by none of our questions, but each could start a program or take ages. */
-const QUIET = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.hooksPath=", "-c", "core.checkStat=minimal", "-c", "core.trustctime=false", "-c", "core.quotePath=false", "-c", "submodule.recurse=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"];
-const DIFF = ["--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=dirty"];
+const QUIET = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.hooksPath=", "-c", "core.checkStat=minimal", "-c", "core.trustctime=false", "-c", "core.quotePath=false", "-c", "submodule.recurse=false", "-c", "status.submoduleSummary=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"];
+const DIFF = ["--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short", "--ignore-submodules=dirty"];
 
 /** Whether calling Git opens a window: on a Mac without Apple's tools `/usr/bin/git` offers to install them. */
 function asksForTools(program) {
@@ -317,7 +319,7 @@ export class Repository {
       return {
         branch: plainText(branch, 200), commit: commit.slice(0, 12), into: main?.name && (main.name !== branch || main.remote) ? main.name : "", main: Boolean(main && main.name === branch),
         ahead, behind, unpushed: pushed && commit ? (await between(pushed, commit))[1] : null, remote: Boolean(remote),
-        commits: commits.map((line) => ({ id: line.slice(0, line.indexOf(" ")), title: plainText(line.slice(line.indexOf(" ") + 1), TITLE_CHARS) })),
+        commits: commits.map((line) => ({ id: line.slice(0, line.indexOf(" ")), title: plainText(line.slice(line.indexOf(" ") + 1), COMMIT_CHARS) })),
         open: open.size, names: new Set(files.keys()), total: order.length, sum: order.reduce(([a, b], [, { added, removed }]) => [a + added, b + removed], [0, 0]),
         files: order.slice(0, MOST_FILES).map(([name, { lines = false, ...file }]) => ({ path: name, ...file, lines: lines && ![name, file.from || ""].some(keptBack) && Boolean(file.added || file.removed), seen: seen(folder, name, from), ...(open.has(name) ? { open: true } : {}), ...(open.get(name) === "u" ? { clash: true } : {}) })),
       };
@@ -351,23 +353,29 @@ export class Repository {
    * was not committed or not pushed, else those of `names`, its changed files,
    * that Git does not keep, and the branch the others are on. What the
    * repository of `original` has, the folder it was copied from, is not lost.
+   * `known` are the repositories of the folder, each as the path of its `.git`:
+   * null as well where one is not looked at here by itself.
    */
-  async alone(folder, names, original) {
+  async alone(folder, names, original, known) {
     if (!this.program) return null;
-    const left = new Set(names);
+    const left = new Set(names), here = this.within(folder);
+    if (known.some((name) => !here.some((repository) => path.join(repository, ".git") === name))) return null;
     let branch = "";
-    for (const repository of this.within(folder)) {
+    for (const repository of here) {
       const place = path.join(folder, repository), other = gitOf(path.join(original, repository), this.home);
       // A worktree or a submodule keeps its commits elsewhere.
       if (!other || !fs.lstatSync(path.join(place, ".git"), { throwIfNoEntry: false })?.isDirectory()) return null;
       const inside = repository ? `${repository}/` : "";
       const kept = await this.inside(place, async (ask, { names: refs }) => {
-        if (await ask("status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none")) return null;
-        const known = new Names(other), far = refs.tips("remotes");
-        const there = new Set([...known.tips("heads"), known.head.commit, known.commit("refs/stash"), ...far]);
+        const listed = parts(await ask("ls-files", "--stage", "-z")).map((line) => [line.slice(0, 6), line.slice(line.indexOf("\t") + 1)]);
+        // What stands in one that Git only names here, nobody has looked at.
+        if (listed.some(([mode]) => mode === "160000")) return null;
+        if (await ask("status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=dirty")) return null;
+        const source = new Names(other), far = refs.tips("remotes");
+        const there = new Set([...source.tips("heads"), source.head.commit, source.commit("refs/stash"), ...far]);
         const mine = [...refs.tips("heads"), refs.head.commit, refs.commit("refs/stash")].filter((commit) => commit && !there.has(commit));
         if (mine.length > MOST_TIPS || (mine.length && !far.size) || (mine.length && (await ask("rev-list", "--max-count=1", ...mine, "--not", ...[...far].slice(-MOST_TIPS))).trim())) return null;
-        return new Set(parts(await ask("ls-files", "-z")));
+        return new Set(listed.map(([, name]) => name));
       });
       if (!kept) return null;
       for (const name of left) if (name.startsWith(inside) && (kept.has(name.slice(inside.length)) || !fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false }))) left.delete(name);

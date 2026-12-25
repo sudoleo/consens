@@ -112,6 +112,13 @@ export function withoutSecrets(text) {
     .replace(BARE, (all, name, value) => (A_WORD.test(value) || (/^[a-z_]+$/i.test(value) && !NAMED_IN_CAPITALS.test(name)) ? all : name + REMOVED));
 }
 
+/** Every text of what is about to go to a second provider, however deep it stands. The names of its fields are this program's own. */
+export function cleaned(value) {
+  if (typeof value === "string") return withoutSecrets(value);
+  if (Array.isArray(value)) return value.map(cleaned);
+  return value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, cleaned(one)])) : value;
+}
+
 const HOLDS_KEYS = String.raw`\.env(?!\.(?:example|sample|template|dist)\b)(?:\.[\w-]+)*|\.npmrc|\.netrc|\.pgpass|\.htpasswd|id_(?:rsa|dsa|ecdsa|ed25519)|[\w.-]+\.(?:pem|key|p12|pfx|keystore|jks|kdbx)|(?:credentials|secrets?)(?:\.[\w-]+)*\.(?:json|ya?ml|toml|ini|txt)|auth\.json|service[-_]?account[\w-]*\.json`;
 const KEY_FILE = new RegExp(`^(?:${HOLDS_KEYS})$`, "i");
 const NAMES_KEY_FILE = new RegExp(`(?:^|[\\s/\\\\"'=:])(?:${HOLDS_KEYS})(?=$|[\\s"'|;&)>,:])`, "i");
