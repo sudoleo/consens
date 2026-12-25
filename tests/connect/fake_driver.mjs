@@ -11,7 +11,8 @@
  *   write {…}, run {…}  the same, once as an agent edits files, once with a command
  *   bring own words  puts "both" into a.txt, the way an agent edits
  *   use [["tool", {…}]…]  uses the helper tools one after the other and reads notes in between
- *           (Codex has `update_memory` from its thread, connect/memory.mjs)
+ *           (Codex has `update_memory` from its thread, connect/memory.mjs); its own steps between them:
+ *           ["todo", {steps, done}] its plan, ["work", {steps, files}] so many commands, which write these files
  *   After a pause it waits for the helpers it is told of.
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   delegate [{…}]  hands these tasks to helpers and says what came back
@@ -213,6 +214,23 @@ export class FakeSession {
           if (this.options.memory?.tool.name === name) {
             const { parts, failed: no } = await this.options.memory.call(input, this.leaving.signal);
             say(`${no ? "REFUSED " : ""}${parts.join("\n--\n")}\n`);
+            continue;
+          }
+          this.own = (this.own || 0) + 1;
+          if (name === "todo") {
+            emit({ k: "plan", id: `plan-${this.own}`, items: input.steps.map((content, i) => ({ content, status: i < input.done ? "completed" : i === input.done ? "in_progress" : "pending" })) });
+            continue;
+          }
+          if (name === "work") {
+            for (let i = 0; i < input.steps && !this.stopping && this.alive; i += 1) {
+              const step = { k: "tool", id: `work-${this.own}-${i}`, name: "command", command: `make part-${i}` };
+              emit({ ...step, state: "running" });
+              if (!(i % 10)) await sleep(this.options.pace ?? 20);
+              emit({ ...step, state: "succeeded", output: "ok", exit_code: 0 });
+              read();
+            }
+            if (this.stopping) return failed("cancelled");
+            for (const [file, content] of Object.entries(input.files || {})) fs.writeFileSync(path.join(this.options.workspace, file), content);
             continue;
           }
           const { message } = await callTool(this.options.tools, "tools/call", { name, arguments: input }, { signal: this.leaving.signal });
