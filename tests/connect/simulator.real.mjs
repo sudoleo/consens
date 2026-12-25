@@ -18,7 +18,8 @@ import { Simulators } from "../../connect/simulator.mjs";
 import { SimulatorTools } from "../../connect/simulator_tool.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const dir = fs.mkdtempSync(path.join(os.homedir(), "Library/Caches/consens-simulator-"));
+// Below /var, a path that simctl takes for one of the device.
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "consens-simulator-"));
 const all = new Simulators({ dir: path.join(dir, "helper"), log: (...said) => console.log("log", ...said) });
 let device = process.argv[2] || "";
 let made = "";

@@ -308,9 +308,11 @@ export class SimulatorTools {
   }
 
   async begin(stage, { id, name, device }) {
-    const dir = privateDir(path.join(this.dir, "logs"));
+    // In the device's own folder: a path such as /tmp or /var is one of the device to simctl, and what the app writes would never arrive in the file of that name here.
+    const { data } = (await this.all.xcode.devices()).find((one) => one.id === device) || {};
+    const dir = data ? path.join(data, "tmp") : privateDir(path.join(this.dir, "logs"));
     // Two files: each stream begins at the start of its own, and in one they would write over each other.
-    const logs = ["out", "err"].map((kind) => ({ file: path.join(dir, `${device}.${kind}`), read: 0 }));
+    const logs = ["out", "err"].map((kind) => ({ file: path.join(dir, `consens-${device}.${kind}`), read: 0 }));
     for (const { file } of logs) fs.writeFileSync(file, "", { mode: 0o600 });
     const env = { SIMCTL_CHILD_NSUnbufferedIO: "YES", SIMCTL_CHILD_OS_ACTIVITY_DT_MODE: "enable" };
     const began = Date.now();

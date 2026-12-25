@@ -102,6 +102,8 @@ def test_the_app_of_an_answer_beside_the_chat(browser, served, phone, view):
         page.locator("[data-tool=home]").tap()
         page.wait_for_timeout(1500)
         shot(page, f"simulator-3-home-{tag}")
+        page.locator("#connectPanel .agent-sidebar-close:visible").last.tap()
+        page.wait_for_timeout(500)
     else:
         tap(page, .5, .632, touch)
         page.wait_for_timeout(900)
@@ -140,5 +142,6 @@ def test_the_app_of_an_answer_beside_the_chat(browser, served, phone, view):
     said = turns(computer)
     if not touch:
         assert "Kakao" in said
+        assert "in the iOS simulator:" in said
         assert "The person used the simulator themselves" in said
     page.context.close()

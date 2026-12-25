@@ -79,8 +79,8 @@ export class Xcode {
     if (!fresh && this.listed && Date.now() - this.listed.at < FRESH) return this.listed.devices;
     const { code, stdout, stderr } = await this.simctl(["list", "-j", "devices", "available"]);
     if (code !== 0) throw new NoSimulator(/license|first launch|runFirstLaunch/i.test(stderr) ? "setup" : "unknown_xcode", stderr.slice(-600));
-    const devices = Object.entries(JSON.parse(stdout).devices).filter(([runtime]) => versionOf(runtime)).flatMap(([runtime, all]) => all.map(({ udid, name, state, deviceTypeIdentifier: type = "" }) => ({
-      id: udid, name, on: state === "Booted", system: versionOf(runtime), type, family: type.includes(".iPad") ? "iPad" : type.includes(".iPhone") || type.includes(".iPod") ? "iPhone" : "",
+    const devices = Object.entries(JSON.parse(stdout).devices).filter(([runtime]) => versionOf(runtime)).flatMap(([runtime, all]) => all.map(({ udid, name, state, dataPath: data = "", deviceTypeIdentifier: type = "" }) => ({
+      id: udid, name, on: state === "Booted", system: versionOf(runtime), type, family: type.includes(".iPad") ? "iPad" : type.includes(".iPhone") || type.includes(".iPod") ? "iPhone" : "", data,
     }))).filter(({ family }) => family).sort((a, b) => Number(b.on) - Number(a.on) || rank(b.system) - rank(a.system));
     this.listed = { at: Date.now(), devices };
     return devices;

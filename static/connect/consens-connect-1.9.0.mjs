@@ -25022,13 +25022,14 @@ var Xcode = class {
     if (!fresh && this.listed && Date.now() - this.listed.at < FRESH3) return this.listed.devices;
     const { code, stdout, stderr } = await this.simctl(["list", "-j", "devices", "available"]);
     if (code !== 0) throw new NoSimulator(/license|first launch|runFirstLaunch/i.test(stderr) ? "setup" : "unknown_xcode", stderr.slice(-600));
-    const devices = Object.entries(JSON.parse(stdout).devices).filter(([runtime]) => versionOf3(runtime)).flatMap(([runtime, all]) => all.map(({ udid, name, state, deviceTypeIdentifier: type = "" }) => ({
+    const devices = Object.entries(JSON.parse(stdout).devices).filter(([runtime]) => versionOf3(runtime)).flatMap(([runtime, all]) => all.map(({ udid, name, state, dataPath: data = "", deviceTypeIdentifier: type = "" }) => ({
       id: udid,
       name,
       on: state === "Booted",
       system: versionOf3(runtime),
       type,
-      family: type.includes(".iPad") ? "iPad" : type.includes(".iPhone") || type.includes(".iPod") ? "iPhone" : ""
+      family: type.includes(".iPad") ? "iPad" : type.includes(".iPhone") || type.includes(".iPod") ? "iPhone" : "",
+      data
     }))).filter(({ family }) => family).sort((a, b) => Number(b.on) - Number(a.on) || rank3(b.system) - rank3(a.system));
     this.listed = { at: Date.now(), devices };
     return devices;
@@ -26030,8 +26031,9 @@ ${devices.slice(0, 30).map((each2) => `- ${each2.name} (iOS ${each2.system})`).j
     return { id, name: flat2(shown || name || path51.basename(file, ".app"), 60) };
   }
   async begin(stage, { id, name, device }) {
-    const dir = privateDir(path51.join(this.dir, "logs"));
-    const logs = ["out", "err"].map((kind) => ({ file: path51.join(dir, `${device}.${kind}`), read: 0 }));
+    const { data } = (await this.all.xcode.devices()).find((one) => one.id === device) || {};
+    const dir = data ? path51.join(data, "tmp") : privateDir(path51.join(this.dir, "logs"));
+    const logs = ["out", "err"].map((kind) => ({ file: path51.join(dir, `consens-${device}.${kind}`), read: 0 }));
     for (const { file } of logs) fs45.writeFileSync(file, "", { mode: 384 });
     const env = { SIMCTL_CHILD_NSUnbufferedIO: "YES", SIMCTL_CHILD_OS_ACTIVITY_DT_MODE: "enable" };
     const began = Date.now();
