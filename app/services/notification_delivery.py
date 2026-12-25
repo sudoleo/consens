@@ -390,6 +390,36 @@ async def _agent_watch_telegram(item: dict, subject: Subject, recipient, *, db, 
 
 
 # ---------------------------------------------------------------------------
+# A task at set times on the user's own computer (planned_news.py)
+# ---------------------------------------------------------------------------
+
+async def _load_planned(item: dict, db, now: datetime) -> Subject:
+    """Its computer is no longer connected: nothing."""
+    from app.services.connect_devices import FirestoreConnectDevices
+    devices = await asyncio.to_thread(FirestoreConnectDevices(db).list, item["uid"])
+    device = next((one for one in devices if one["id"] == item.get("resource_id")), None)
+    if device is None:
+        raise Stop(outbox.SKIPPED, "computer_gone")
+    chat = str((item.get("payload") or {}).get("chat") or "")
+    url = SITE_URL + (f"/app#chat={chat}" if chat.replace("_", "").isalnum() else "/app/watches")
+    return Subject(data={"computer": device["name"], "url": url})
+
+
+async def _planned_words(item: dict, subject: Subject, db) -> dict:
+    return {"said": (item.get("payload") or {}).get("said") or "done", **subject.data,
+            "language": await asyncio.to_thread(account_language.of, item["uid"], db=db)}
+
+
+async def _planned_mail(item: dict, subject: Subject, recipient: str, *, db, now):
+    return mailer.build_planned_message(recipient=recipient, scheduled_url=SITE_URL + "/app/watches",
+                                        **await _planned_words(item, subject, db))
+
+
+async def _planned_telegram(item: dict, subject: Subject, recipient, *, db, now):
+    return telegram_watch.planned_message(**await _planned_words(item, subject, db))
+
+
+# ---------------------------------------------------------------------------
 # One attempt
 # ---------------------------------------------------------------------------
 
@@ -404,6 +434,8 @@ KINDS = {
     outbox.KIND_WATCH_BRIEF: Kind(load=_load_brief, render={EMAIL: _brief_mail}, after_sent=_brief_sent),
     outbox.KIND_AGENT_WATCH: Kind(load=_load_agent_watch, switches=outbox.AGENT_WATCH_CHANNEL_DEFAULTS,
                                   render={EMAIL: _agent_watch_mail, TELEGRAM: _agent_watch_telegram}),
+    # Its switches are kept on the computer, which asks only for what is on.
+    outbox.KIND_PLANNED: Kind(load=_load_planned, render={EMAIL: _planned_mail, TELEGRAM: _planned_telegram}),
 }
 
 

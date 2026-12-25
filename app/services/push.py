@@ -23,19 +23,24 @@ from concurrent.futures import ThreadPoolExecutor
 
 from cachetools import TTLCache
 
+from app.core import i18n
 from app.core.observability import safe_exception
 from app.core.security import db_firestore
-from app.services import apns, live_activity, web_push
+from app.services import account_language, apns, live_activity, web_push
 from app.services.push_devices import APNS, WEB, FirestorePushDevices
 
 DONE, WAITING, FAILED = "done", "waiting", "failed"
 KINDS = frozenset({DONE, WAITING, FAILED})
+# What a task on the user's computer has to tell without a chat to open
+# (planned_news.py): it turned itself off, or its one time passed.
+TASK_KINDS = frozenset({"off", "missed"})
 CHAT_RE = re.compile(r"^[\w-]{1,200}$", re.ASCII)
 # Whoever sent it is still there: an answer within this time is no news.
 SHORT_RUN_SECONDS = 10
 # How long a push service keeps it for a device that is off. A question
 # (at most 40 minutes open) is over by then.
-TTL_SECONDS = {DONE: 86400, FAILED: 86400, WAITING: 1800}
+TTL_SECONDS = {DONE: 86400, FAILED: 86400, WAITING: 1800, "off": 86400, "missed": 86400}
+TASK_WORDS = {"off": "A planned task was switched off.", "missed": "A planned task did not run."}
 RETRY_SECONDS = 2
 MAX_WAITING = 200
 
@@ -59,7 +64,7 @@ def known(uid: str) -> None:
 
 def tell(uid: str, chat: str, kind: str) -> bool:
     """Send this news in the background; whether anything was begun."""
-    if kind not in KINDS or not CHAT_RE.fullmatch(str(chat or "")) or not enabled():
+    if not enabled() or not (kind in TASK_KINDS if not chat else kind in KINDS and CHAT_RE.fullmatch(str(chat))):
         return False
     with _none_lock:
         if uid in _none:
@@ -95,13 +100,13 @@ def _one(uid: str, key: str, device: dict, chat: str, kind: str) -> None:
     transport = device.get("transport")
     outcome = web_push.REFUSED
     try:
-        outcome = _send(transport, key, device, chat, kind)
+        outcome = _send(transport, key, device, chat, kind, uid)
         if outcome == web_push.RETRY:
             time.sleep(RETRY_SECONDS)
             if key not in devices.list(uid):
                 # Signed off, or on for another account, in the meantime.
                 return
-            outcome = _send(transport, key, device, chat, kind)
+            outcome = _send(transport, key, device, chat, kind, uid)
         if outcome == web_push.GONE:
             devices.remove(uid, key)
     except Exception as exc:  # noqa: BLE001 - the account's other devices still get theirs
@@ -109,15 +114,19 @@ def _one(uid: str, key: str, device: dict, chat: str, kind: str) -> None:
     logging.info("Push transport=%s kind=%s outcome=%s", transport if transport in (WEB, APNS) else "unknown", kind, outcome)
 
 
-def _send(transport, key: str, device: dict, chat: str, kind: str) -> str:
+def _send(transport, key: str, device: dict, chat: str, kind: str, uid: str = "") -> str:
     # One waiting message per chat and device. Hashed with the device, so the
     # service cannot tell that two of them hear of the same chat.
     topic = base64.urlsafe_b64encode(hashlib.sha256(f"{key}:{chat}".encode()).digest())[:32].decode("ascii")
     if transport == WEB:
-        message = json.dumps({"kind": kind, "chat": chat}, separators=(",", ":")).encode()
+        # A worker that does not know `task` yet says that something was not finished.
+        said = {"kind": FAILED, "chat": "", "task": kind} if kind in TASK_KINDS else {"kind": kind, "chat": chat}
+        message = json.dumps(said, separators=(",", ":")).encode()
         return web_push.send(device, message, topic=topic, ttl=TTL_SECONDS[kind])
     if transport == APNS:
-        return apns.send(device, kind=kind, chat=chat, topic=topic, ttl=TTL_SECONDS[kind])
+        # The app has no words of its own for these: they come along in the account's language.
+        words = {"words": i18n.t(TASK_WORDS[kind], account_language.of(uid, db=db_firestore))} if kind in TASK_KINDS else {}
+        return apns.send(device, kind=kind, chat=chat, topic=topic, ttl=TTL_SECONDS[kind], **words)
     return web_push.REFUSED
 
 

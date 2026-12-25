@@ -34,7 +34,7 @@ from app.core.security import (
     refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
-from app.services import account_language, agent_apps, agent_memory, agent_quota, connect_access, connect_paths, connect_state, connect_views, image_generation, mailer, persistence_guard, push, user_memory
+from app.services import account_language, agent_apps, agent_memory, agent_quota, connect_access, connect_paths, connect_state, connect_views, image_generation, mailer, persistence_guard, planned_news, push, user_memory
 from app.services.agent_budget_config import micro_eur
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.agent_tools import argument_schema
@@ -711,22 +711,30 @@ async def _welcome(line: Line, providers) -> None:
                      "checks": connect_access.automatic_checks(providers),
                      "check_depths": connect_access.check_depths(),
                      # Nothing is said that nobody would get.
-                     **({"news": True} if push.enabled() else {})})
+                     **({"news": True} if push.enabled() else {}), "planned_news": True})
 
 
 def _news(line: Line, message: dict) -> None:
     """An answer on the computer ended or waits for its user: handed on to
-    their devices (services/push.py), kept nowhere. What it cannot read it
+    their devices (services/push.py), kept nowhere, and of a task at set
+    times also by mail and Telegram (planned_news.py). What it cannot read it
     leaves out, for programs newer than this server."""
     chat, kind = message.get("chat"), message.get("kind")
-    if not isinstance(chat, str) or not _CHAT.fullmatch(chat) or not isinstance(kind, str) or kind not in push.KINDS:
+    task = planned_news.task_of(message)
+    if not isinstance(chat, str) or not isinstance(kind, str):
+        return
+    # Without a chat a task tells of itself (planned_news.py).
+    if not (task and kind in push.TASK_KINDS if chat == "" else _CHAT.fullmatch(chat) and kind in push.KINDS):
         return
     try:
         api_uid_limiter.check(line.device.uid, "connect_news", NEWS_PER_MINUTE)
     except ApiUidRateLimitExceeded:
         return
     # The chat's id as the page has it (static/js/connect.js chatId).
-    push.tell(line.device.uid, f"pc_{line.device.device_id}_{chat}", kind)
+    name = f"pc_{line.device.device_id}_{chat}" if chat else ""
+    push.tell(line.device.uid, name, kind)
+    if task:
+        planned_news.write(line.device.uid, line.device.device_id, name, kind, task)
 
 
 async def _until_over(line: Line, beside: list) -> None:

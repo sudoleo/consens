@@ -411,7 +411,7 @@ def test_the_worker_is_served_for_push_alone(client):
     script = answer.text
     assert '"fetch"' not in script and "caches" not in script and "importScripts" not in script
     words = json.loads(re.search(r"const WORDS = (\{.*\});", script)[1])
-    assert set(words) == {"en", "de"} and set(words["de"]) == push.KINDS
+    assert set(words) == {"en", "de"} and set(words["de"]) == push.KINDS | push.TASK_KINDS
     assert all(words["de"][kind] != words["en"][kind] for kind in push.KINDS)
     # The same bytes for every reader, or each language would look like a new version.
     assert client.get(web_app.PUSH_WORKER_PATH, headers={"Accept-Language": "de"}).text == script
@@ -552,3 +552,16 @@ def test_a_display_that_is_gone_is_told_nothing_more(shown, monkeypatch):
 def test_without_apples_key_nothing_is_followed(shown, client, monkeypatch):
     monkeypatch.delenv("APNS_KEY_ID")
     assert client.put("/api/my/push/live", json=DISPLAY, headers=headers()).status_code == 404
+
+
+def test_a_task_without_a_chat_is_told_in_words_every_device_has(db, keys, apple, monkeypatch):
+    sent = []
+    monkeypatch.setattr(web_push, "send", lambda device, message, **how: sent.append(json.loads(message)) or web_push.SENT)
+    monkeypatch.setattr(apns, "_post", lambda device, message, headers, **how: sent.append(message) or web_push.SENT)
+    monkeypatch.setattr(push.account_language, "of", lambda uid, db: "de")
+    monkeypatch.setattr(push.devices, "list", lambda uid: {"a": {"transport": "web"}, "b": {"transport": "apns"}})
+    assert push.tell(UID, "", "off")
+    assert sent[0] == {"kind": "failed", "chat": "", "task": "off"}
+    assert sent[1]["aps"]["alert"] == {"title": "consens.io", "body": "Eine geplante Aufgabe wurde abgeschaltet."}
+    for chat, kind in ((CHAT, "off"), ("", "done"), ("", "nothing")):
+        assert not push.tell(UID, chat, kind)

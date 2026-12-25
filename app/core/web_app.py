@@ -118,6 +118,8 @@ def push_worker() -> str:
         "done": _t("Your answer is ready.", language),
         "waiting": _t("This chat is waiting for you.", language),
         "failed": _t("The answer couldn’t be completed.", language),
+        "off": _t("A planned task was switched off.", language),
+        "missed": _t("A planned task did not run.", language),
     } for language in ("en", "de")}
     # A function: in a plain replacement a backslash would be an escape.
     text = json.dumps(words, ensure_ascii=False)
