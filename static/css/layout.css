@@ -251,22 +251,6 @@ body.is-sidebar-collapsed .app-nav-float {
   }
 }
 
-/* Die Links des Account-Popups
-   (#emailPopup, firebase.js rendert .top-bar-about-Klassen). */
-.top-bar-about {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  color: var(--text-color);
-  white-space: nowrap;
-  transition: color var(--dur-press) var(--ease-standard);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .top-bar-about:hover {
-    color: var(--text-color);
-  }
-}
-
 /* --------------------------------------------------------------------------
    Oben rechts, auf Höhe der Float-Nav: eine fixierte Gruppe aus dem Schalter
    für einen temporären Chat und den Auth-Buttons (nur ausgeloggt,
@@ -1003,103 +987,126 @@ body.is-watch-view .temporary-chat-button,
   display: inline-block;
 }
 
+/* The account menu (firebase.js): the chat menu's rows (.bookmark-menu-item)
+   under a head like the account's in the macOS settings. It stands in the
+   top layer over the account row (liftAccountMenu), may be wider than the
+   sidebar and never leaves the window. */
 .email-popup {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  left: 0;
-  z-index: 120;
-  min-width: 190px;
-  padding: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: var(--radius-sm);
-  background: #ffffff;
-  color: var(--text-color);
-  box-shadow: 0 16px 38px rgba(20, 22, 25, 0.18), 0 3px 10px rgba(20, 22, 25, 0.1);
+  --popover-origin-x: 28px;
+  position: fixed;
+  inset: auto auto calc(var(--account-menu-bottom, 0px) + 8px) var(--account-menu-left, 12px);
+  box-sizing: border-box;
+  width: min(280px, calc(100vw - var(--account-menu-left, 12px) - 8px));
+  max-height: calc(100dvh - var(--account-menu-bottom, 0px) - 16px);
+  margin: 0;
+  padding: 6px;
+  overflow: hidden auto;
+  color: var(--ink);
+  font-weight: var(--font-weight-regular);
+  text-align: left;
+}
+
+/* Opaque like every menu that lies over running text. */
+#emailPopup.email-popup {
+  background: var(--menu-panel);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .email-popup[hidden] {
   display: none;
 }
 
-.email-popup .popup-content {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-}
-
-/* Die Kopfzeile des Popups traegt zwei Dinge: die
-   Adresse (kuerzt sich) und rechts den Namen der Stufe (kuerzt sich nie). */
-.email-popup .user-email {
-  display: flex;
+.account-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  max-width: 210px;
-  margin: 0 0 8px;
-  padding: 2px 5px 9px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.09);
-  color: var(--text-color);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
+  column-gap: 12px;
+  padding: 8px 10px;
 }
 
-.email-popup .user-email-address {
+.email-popup .account-card > .email-icon {
+  grid-row: 1 / 3;
+  width: 40px;
+  height: 40px;
+  font-size: var(--font-size-base);
+  line-height: 40px;
+  cursor: default;
+}
+
+.account-card > :is(.account-card-name, .account-card-email) {
   min-width: 0;
   overflow: hidden;
+  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.account-tier-label {
-  flex: 0 0 auto;
-  margin-left: auto;
+.account-card-name {
+  align-self: end;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.006em;
 }
 
-/* .pro-badge setzt display:inline-flex und schlaegt damit das
-   hidden-Attribut, das nur aus dem UA-Stylesheet kommt. */
-.account-tier-label[hidden] {
+.account-card-email {
+  grid-column: 2 / 4;
+  align-self: start;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+}
+
+/* No name: the address has the whole line, the plan stands under it. */
+.account-card.is-nameless > .account-card-name {
+  grid-column: 2 / 4;
+}
+
+.account-card.is-nameless > .account-card-plan {
+  grid-area: 2 / 2;
+  align-self: start;
+}
+
+.account-card.is-nameless > .account-card-email {
   display: none;
 }
 
-.email-popup .top-bar-about {
-  align-self: stretch;
-  /* Menueeintraege sind <button>s: UA-Flaeche, -Rand und -Abstand weg. */
-  appearance: none;
-  margin: 0;
-  border: 0;
-  background: transparent;
-  padding: 8px 7px;
-  border-radius: var(--radius-xs);
-  cursor: pointer;
-  text-align: left;
+.account-card-plan {
+  align-self: end;
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+}
+
+.account-card-plan:not(.pro-badge) {
+  color: var(--ink-3);
+}
+
+.email-popup .bookmark-menu-item {
+  box-sizing: border-box;
+  border-radius: 14px;
   text-decoration: none;
 }
 
-.email-popup .top-bar-about:focus-visible {
-  background: var(--hover);
-}
-@media (hover: hover) and (pointer: fine) {
-  .email-popup .top-bar-about:hover {
-    background: var(--hover);
-  }
+.email-popup .bookmark-menu-divider {
+  background: var(--line-soft);
 }
 
-.dark-mode .email-popup {
-  border-color: rgba(255, 255, 255, 0.12);
-  background: #1c1c1c;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42), 0 3px 12px rgba(0, 0, 0, 0.28);
+.email-popup .bookmark-menu-item[data-archive-count] {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
 }
 
-.dark-mode .email-popup .user-email {
-  border-bottom-color: rgba(255, 255, 255, 0.1);
+/* The number at "Archived chats" (archive-count.js), here and in Settings.
+   Its place is the row's end, so nothing moves when it comes; a menu that
+   opens with it shows it at once. */
+.archive-count {
+  opacity: 0;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  transition: opacity var(--dur-state) var(--ease-standard);
 }
 
-.dark-mode .email-popup .top-bar-about:focus-visible {
-  background: var(--hover);
-}
-@media (hover: hover) and (pointer: fine) {
-  .dark-mode .email-popup .top-bar-about:hover {
-    background: var(--hover);
-  }
+.archive-count.is-shown {
+  opacity: 1;
 }
 
 /* Pro bleibt neben dem grauen Free-Kürzel erkennbar. Auf dunklem

@@ -705,6 +705,7 @@
   "Chat settled. You’ll find it in Settings under Account › Archived chats.": "Chat erledigt. Du findest ihn in den Einstellungen unter Konto › Archivierte Chats.",
   "This chat couldn’t be settled. Try again.": "Dieser Chat konnte nicht als erledigt markiert werden. Versuch es noch einmal.",
   "Archived chats": "Archivierte Chats",
+  "Archived chats, {n}": "Archivierte Chats, {n}",
   "Back to the top": "Zurück zum Anfang",
   "GitHub": "GitHub",
   "Search archived chats": "Archivierte Chats durchsuchen",

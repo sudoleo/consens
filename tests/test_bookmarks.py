@@ -1545,6 +1545,31 @@ def test_the_archive_is_owner_bound():
     assert _settle(database, "b1", False).status_code == 404
 
 
+def test_the_archive_is_counted_without_reading_a_chat():
+    """The number at "Archived chats": only this account's settled chats, by
+    an aggregation. Where that fails there is no number, and no list is read
+    in its place."""
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {f"b{index}": {"query": f"Q{index}"} for index in range(1, 5)})
+    _seed_bookmarks(database, {"b9": {"query": "Q"}}, uid="uid-2")
+    _settle(database, "b9", True, uid="uid-2")
+    assert _list_bookmarks(database, "/bookmarks/archived/count").json() == {"status": "success", "count": 0}
+    _settle(database, "b1", True)
+    _settle(database, "b2", True)
+    _settle(database, "b2", False)
+    _settle(database, "b3", True)
+    database.read_log.clear()
+    database.full_document_log.clear()
+
+    assert _list_bookmarks(database, "/bookmarks/archived/count").json()["count"] == 2
+    assert database.read_log == [] and database.full_document_log == []
+
+    with patch("test_chat_history.FakeQuery.count", side_effect=RuntimeError("away")), \
+            patch("test_chat_history.FakeQuery.stream", side_effect=AssertionError("no list for a number")):
+        failed = _list_bookmarks(database, "/bookmarks/archived/count")
+    assert failed.status_code == 500
+
+
 def _cursor(payload):
     return base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
 

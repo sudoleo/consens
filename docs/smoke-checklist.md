@@ -127,7 +127,10 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       ihn, „Unarchive“ bringt ihn angeheftet zurück, der Papierkorb fragt vor dem
       Löschen. Auf Deutsch heißt der Papierkorb und der Menüeintrag „Löschen“. Einen
       erledigten Chat aus dem Archiv öffnen und eine Folgefrage stellen → er
-      steht danach (auch nach Reload) wieder in der Liste.
+      steht danach (auch nach Reload) wieder in der Liste. Die Zahl neben
+      „Archived chats“ (Konto-Menü, am Handy Settings › Account) ist die der
+      Zeilen im Fenster, auch mit Chats auf einem verbundenen Rechner, und
+      ändert sich mit Settle und Unarchive.
 - [ ] Agent-Memory (2026-10-04, echter Provider): Settings → Memory → „Let
       Agent update memory“ an. Im Agent „Ich bin Vegetarierin, merk dir das“ →
       kurze Bestätigung ohne `compare_models`, darunter „Memory updated · Saved: …“.

@@ -675,6 +675,7 @@
   function follow(panelId, options = {}) {
     if (!nodes.body) return;
     syncRoles();
+    if (panelId === "accountSettingsSection") App.archiveCount?.show();
     if (!phone()) return;
     if (options.overview) {
       reset();

@@ -192,24 +192,3 @@
     opacity: 1;
   }
 }
-
-/* --------------------------------------------------------------------------
-   Top-bar & Auth Buttons (logout, account popup)
-   -------------------------------------------------------------------------- */
-
-#emailPopup .top-bar-about,
-#logoutButton {
-  display: inline-flex !important;
-  align-items: center;
-  color: var(--text-color) !important;
-  font-size: var(--font-size-sm);
-  line-height: var(--line-height-heading);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  #emailPopup .top-bar-about:hover,
-  #logoutButton:hover {
-    color: var(--button-bg) !important;
-  }
-}
-

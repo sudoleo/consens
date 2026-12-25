@@ -38,7 +38,6 @@ body:not(.dark-mode) {
 .modal-content,
 .popup,
 .attach-menu,
-#emailPopup,
 .attachment-viewer,
 .sidebar-quota {
   box-shadow: var(--lift);
@@ -47,8 +46,7 @@ body:not(.dark-mode) {
 /* Floating layers are opaque: a translucent menu over streaming text is
    unreadable, and there is no blur to rescue it. */
 .modal-content,
-.attach-menu,
-#emailPopup {
+.attach-menu {
   background: var(--raise);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -3635,7 +3633,6 @@ body.is-hero.agent-mode-enabled .response-section {
 
 /* Shared raised layers: avoid legacy translucent mixes and white gradients
    washing out dark dialogs. The reading canvas and semantic alerts stay put. */
-body #emailPopup,
 body :is(.modal-content, .auth-modal, .feedback-modal, .settings-modal-content,
   .faq-modal, .pro-modal-content, .popup, .attachment-viewer,
   .memory-edit-dialog, .memory-selection-menu, .memory-edit-toast,

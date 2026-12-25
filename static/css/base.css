@@ -94,7 +94,7 @@ a {
 
 /* Inside a menu the ring sits just inside the row, where the menu's own edge
    cannot cut it off. */
-:is(.attach-menu-item, .attach-menu-mode, .bookmark-menu-item, .email-popup .top-bar-about,
+:is(.attach-menu-item, .attach-menu-mode, .bookmark-menu-item,
   .consensus-actions-menu .consensus-copy-icon-btn, .agent-files-menu-item,
   .answer-reader-picker-menu > button, .memory-selection-action, .model-picker-menu button):focus-visible {
   outline: var(--focus-ring);

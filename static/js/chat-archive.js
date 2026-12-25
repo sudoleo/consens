@@ -16,7 +16,8 @@
 // Exports: window.App.chatArchive
 //   open({opener})   the dialog, with the archive loaded afresh
 //   close()
-//   reset()          logout: closes it and forgets the list
+//   reset()          logout: closes it and forgets the list and its number
+//                    (archive-count.js)
 // Call-time dependencies: window.auth, App.modalDialog, App.confirm,
 // App.bookmarkUi (firebase.js: unarchive, deleteChat), window.openBookmark.
 // =====================================================================
@@ -316,7 +317,7 @@
     away = [];
     render();
     // The computers answer beside consens and never hold its archive back.
-    App.connectArchive?.load(more => { if (mine === epoch) { add(more); render(); } })
+    const computers = App.connectArchive?.load(more => { if (mine === epoch) { add(more); render(); } })
       .then(names => { if (mine === epoch) { away = names; render(); } }, () => {});
     try {
       const data = await call("GET", "/bookmarks/archived");
@@ -329,6 +330,8 @@
       failed = true;
     }
     render();
+    await computers;
+    if (mine === epoch && loaded) App.archiveCount?.exact(chats.map(chat => chat.id));
   }
 
   function open({ opener } = {}) {
@@ -354,6 +357,7 @@
 
   function forget(id) {
     chats = chats.filter(chat => chat.id !== id);
+    App.archiveCount?.mark([id], false);
   }
 
   function busy(row, value) {
@@ -408,6 +412,7 @@
     if (!confirmed || !chats.some(item => item.id === id)) return;
     busy([...dialog.querySelectorAll("li[data-id]")].find(item => item.dataset.id === id) || row, true);
     await App.bookmarkUi.deleteChat(id);
+    App.archiveCount?.doubt();
     // deleteBookmark says itself when it failed; the archive as the server
     // keeps it shows whether the chat is gone.
     if (dialog && App.modalDialog?.isOpen?.(dialog) !== false) {
@@ -422,6 +427,7 @@
     loaded = false;
     failed = false;
     notice = "";
+    App.archiveCount?.reset();
   }
 
   App.chatArchive = Object.freeze({ open, close, reset });

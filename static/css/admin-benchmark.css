@@ -250,3 +250,10 @@ table.bm-matrix td.qcat {
         flex-basis: 110px;
     }
 }
+
+.top-bar-about {
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}

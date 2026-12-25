@@ -141,9 +141,9 @@
   }
 
   // Inside an open modal dialog the tooltip lives in that dialog: the page
-  // under it is painted below the top layer.
+  // under it is painted below the top layer. The account menu is there too.
   function host(element) {
-    return element.closest("dialog[open]") || document.body;
+    return element.closest("dialog[open], #emailPopup") || document.body;
   }
 
   // The mark can get another name under a resting pointer: the send button

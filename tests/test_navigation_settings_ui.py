@@ -281,11 +281,10 @@ def test_light_input_is_white_and_account_popup_uses_opaque_surfaces():
 
     assert "body:not(.dark-mode) .chat-input-container" in input_css
     assert "background: #fff" in input_css
-    assert ".email-popup" in layout
-    assert "background: #fff" in layout
-    assert ".dark-mode .email-popup" in layout
-    assert "background: #1c1c1c" in layout
-    assert 'class="email-popup" role="menu" hidden' in firebase
+    popup = layout.split("#emailPopup.email-popup {", 1)[1].split("}", 1)[0]
+    assert "background: var(--menu-panel);" in popup
+    assert "backdrop-filter: none;" in popup
+    assert 'class="email-popup" role="menu" popover="manual" hidden' in firebase
     assert "emailPopup.hidden = !isOpen" in firebase
 
 
@@ -293,16 +292,19 @@ def test_account_menu_is_keyboard_operable():
     firebase = read("static/firebase.js")
 
     assert '<button type="button" id="emailIcon" class="email-icon" aria-haspopup="menu"' in firebase
-    for item in ("sharedLinksButton", "archivedChatsButton", "watchedLinksButton", "logoutButton"):
-        assert f'<button type="button" id="{item}" class="top-bar-about" role="menuitem"' in firebase
+    rows = ("archivedChatsButton", "sharedLinksButton", "watchedLinksButton", "websiteLink", "logoutButton")
+    for item in rows:
+        tag = "a" if item == "websiteLink" else 'button type="button"'
+        assert f'<{tag} id="{item}" class="bookmark-menu-item" role="menuitem" tabindex="-1"' in firebase
     # The one way to the landing page for someone signed in: the app shows no
     # brand to click, and opening consens.io itself leads back into the app.
     # "?home" asks for the page whatever the browser says about the click
     # (tests/test_landing_entry.py).
-    assert '<a id="websiteLink" class="top-bar-about" role="menuitem" tabindex="-1" href="/?home"' in firebase
-    assert firebase.index('id="watchedLinksButton"') < firebase.index('id="websiteLink"') < firebase.index('id="logoutButton"')
+    assert 'id="websiteLink" class="bookmark-menu-item" role="menuitem" tabindex="-1" href="/?home"' in firebase
+    places = [firebase.index(f'id="{item}"') for item in rows]
+    assert places == sorted(places)
     assert '${user.email}</span>' not in firebase
-    assert 'querySelector(".user-email-address").textContent = user.email' in firebase
+    assert 'querySelector(".account-card-name").textContent = displayName || user.email' in firebase
     assert 'e.key === "Escape"' in firebase
     assert 'focus: "opener"' in firebase
 
