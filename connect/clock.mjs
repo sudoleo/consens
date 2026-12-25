@@ -13,7 +13,8 @@
  * the time zone is another one, so times worked out from them count no more.
  *
  * Register with `on` before `start()`. An alarm whose kind nobody knows stays
- * until it is long over.
+ * until it is long over. A dropped one is quiet from then on, also where the
+ * disk does not take that: `drop` says so, and it is written down as soon as it can be.
  */
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
 
@@ -33,7 +34,7 @@ export function zoneNow(env = process.env) {
 
 export class Clock {
   constructor({ file, now = Date.now, zone = zoneNow, look = LOOK, log = () => {} }) {
-    Object.assign(this, { file, now, zone, look, log, kinds: new Map(), alarms: new Map(), running: false });
+    Object.assign(this, { file, now, zone, look, log, kinds: new Map(), alarms: new Map(), running: false, owed: false });
     // Whoever set an alarm knows what it was for and sets it again.
     const known = readJson(file, null, { damaged: null });
     this.known = typeof known?.zone === "string" ? known.zone : "";
@@ -61,14 +62,21 @@ export class Clock {
     this.plan();
   }
 
+  /** Returns whether everything dropped so far is written down. What is not would be back after a restart. */
   drop(id) {
-    if (!this.alarms.delete(id)) return;
+    if (this.alarms.delete(id)) this.owed = true;
+    this.settle();
+    this.plan();
+    return !this.owed;
+  }
+
+  settle() {
+    if (!this.owed) return;
     try {
       this.save(forgetIn);
     } catch (error) {
       this.log("clock_failed", { error: error.code || error.name });
     }
-    this.plan();
   }
 
   get(id) {
@@ -81,6 +89,7 @@ export class Clock {
 
   save(write) {
     write(this.file, { zone: this.seen?.zone || this.known, alarms: [...this.alarms.values()] });
+    this.owed = false;
   }
 
   start() {
@@ -113,6 +122,7 @@ export class Clock {
     this.seen = { at: now, zone };
     // First, or something would ring at a time that counts no more.
     if (turned) for (const [kind, heard] of this.kinds) this.tell(kind, () => heard.turned());
+    this.settle();
     let stuck = false;
     for (const alarm of [...this.alarms.values()].filter(({ at }) => at <= now).sort((a, b) => a.at - b.at)) {
       const { id, kind, at, grace, data } = alarm;

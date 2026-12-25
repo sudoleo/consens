@@ -3011,7 +3011,8 @@ braucht, meldet eine Art mit `clock.on(kind, { ring, missed, turned })` und stel
 `clock.set({ id, kind, at, grace, data })`. Sie übersteht Schlaf und Neustart und klingelt höchstens
 einmal: Vor dem Klingeln verschwindet sie aus der Datei, damit ein Absturz nichts doppelt
 startet. Was mehr als `grace` (sonst 2 Stunden) zu spät käme, wird als verpasst gemeldet, nicht
-nachgeholt. `turned` sagt, dass die Uhr zurückgestellt wurde oder der Computer in einer anderen
+nachgeholt. Was `clock.drop` zurücknimmt, klingelt ab da nicht mehr. Es gibt `false` zurück, solange die
+Platte das nicht annimmt, und schreibt es beim nächsten Blick auf die Uhr nach. `turned` sagt, dass die Uhr zurückgestellt wurde oder der Computer in einer anderen
 Zeitzone steht. Danach rechnet jeder seine Zeiten neu.
 
 **Ein Programm je Installation.** Der Socket ist die Sperre. Wer dort eine Verbindung
