@@ -105,6 +105,7 @@
       access_changed: "Its chat has less access now. Choose the folder again under “Change”.",
       device_unknown: "The browser it was planned with is no longer allowed on {computer}. Resume it here if it is to go on.",
       chat_gone: "Its chat was deleted. If you resume it, it starts a new one.",
+      chat_damaged: "A file of its chat is damaged on {computer}. If you resume it, it starts a new one.",
       account_changed: "{provider} on {computer} may be signed in with another account now. Resume the task if it is to run with that one.",
       account_unsure: "It was unclear which account is signed in to {provider} on {computer}. Resume the task if it is to go on.",
       folder_changed: "Another folder is in its place now. Choose the folder again under “Change”.",
@@ -134,6 +135,7 @@
       program_outdated: "This model needs a newer Claude Code on {computer}.",
       account_changed: "Another account may have been signed in to {provider}.", account_unsure: "It was unclear which account is signed in to {provider}.", folder_changed: "Another folder was in its place.",
       task_changed: "The task was changed before this run could begin.",
+      program_error: "The consens app on {computer} had a problem.", chat_damaged: "A file of its chat was damaged.",
     };
     return t(WHY[run.code] || "It did not finish.", { ...where, time: run.resets ? App.format.dateTime(run.resets) : "" });
   }
@@ -147,7 +149,7 @@
       device_offline: "{computer} isn’t reachable. Try again when it is on.", offline: "{computer} has no connection right now.", busy: "It is still running.", cancelled: "The answer was stopped.", time_over: "This time is over. Choose another one.",
       too_many: "{computer} keeps up to 40 tasks. Delete one first.", access_denied: "{computer} doesn’t allow this access.", folder_unknown: "This folder is no longer allowed on {computer}.",
       folder_gone: "This folder is no longer there.", access_changed: "Its chat has less access now. Choose the folder again.", chat_unsigned: "This chat can’t get more access. Plan the task on the page Scheduled.",
-      chat_gone: "Its chat was deleted.", task_unknown: "This task no longer exists.", disk_full: "{computer} has no space left.",
+      chat_gone: "Its chat was deleted.", chat_damaged: "A file of its chat is damaged on {computer}.", task_unknown: "This task no longer exists.", disk_full: "{computer} has no space left.",
       account_changed: "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.", account_unsure: "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
       signed_out: "Your plan is signed out on {computer}. Sign in there first.", folder_changed: "Another folder is in its place now. Choose the folder again.",
       not_saved: "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.", task_changed: "The task was changed just now. Try again.",

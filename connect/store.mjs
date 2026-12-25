@@ -51,6 +51,36 @@ export function* askedAt(dir, last = Infinity) {
   }
 }
 
+/**
+ * What is left of a chat whose own file cannot be understood any more: its
+ * turns, each in a file of its own, and what the file still shows of its name.
+ * Enough to read it and to delete it; nothing goes on in it.
+ */
+function remains(dir, id) {
+  const file = path.join(dir, "chat.json");
+  let raw = "", at = new Date(0), last = 0, first = null;
+  try {
+    at = fs.statSync(file).mtime;
+    raw = fs.readFileSync(file, "utf8");
+  } catch { /* the turns alone */ }
+  try {
+    for (const name of fs.readdirSync(path.join(dir, "turns"))) if (/^\d{6}\.json$/.test(name)) last = Math.max(last, parseInt(name, 10));
+    first = readJson(path.join(dir, "turns", "000001.json"), null, { damaged: null });
+  } catch { /* no turns, or none that can be read now */ }
+  const still = (name) => {
+    try {
+      return JSON.parse(new RegExp(`"${name}":\\s*("(?:[^"\\\\]|\\\\.)*")`).exec(raw)?.[1] || '""');
+    } catch {
+      return "";
+    }
+  };
+  const question = typeof first?.question === "string" ? first.question : "";
+  // One that belongs to another chat, or was temporary, is in no list as long as the file still says so.
+  const temporary = /"(?:parent|side_of)":|"temporary":\s*true/.test(raw);
+  return { id, damaged: true, temporary, title: still("title") || deriveTitle(question), query: question, created_at: at.toISOString(), updated_at: at.toISOString(),
+    turn_count: last, turns: [], sessions: {}, folder: still("folder") };
+}
+
 /** Chats with a message. Temporary ones and those of helpers are in no list. */
 const own = (chat) => chat.turn_count > 0 && !chat.temporary && !chat.parent;
 const latest = (by) => (a, b) => {
@@ -89,6 +119,8 @@ export class ChatStore {
     this.late = new Map();
     const names = fs.readdirSync(this.dir);
     this.unread = new Set(names.filter((id) => ID.test(id)));
+    /** Of the unread those whose own file is damaged, as `remains`. */
+    this.damaged = new Map();
     this.load();
     this.tidy(names);
   }
@@ -110,15 +142,18 @@ export class ChatStore {
       try {
         this.read(id);
       } catch (error) {
-        this.log("chat_unreadable", { chat: id, error: error.code || error.name });
+        if (!this.damaged.has(id)) this.log("chat_unreadable", { chat: id, error: error.code || error.name });
+        if (error.code === "damaged") this.damaged.set(id, remains(path.join(this.dir, id), id));
       }
     }
   }
 
   read(id) {
     const chat = readJson(path.join(this.dir, id, "chat.json"));
+    if (chat && chat.id !== id) throw Object.assign(new Error("chat"), { code: "damaged" });
     this.unread.delete(id);
-    if (chat?.id === id) this.hold(chat);
+    this.damaged.delete(id);
+    if (chat) this.hold(chat);
   }
 
   path(id, ...rest) {
@@ -128,6 +163,16 @@ export class ChatStore {
   get(id) {
     if (this.unread.has(id)) this.read(id);
     return this.chats.get(id) || null;
+  }
+
+  /** For whatever looks at many chats: a damaged one must not hide the others, so it is null here. A disk that does not answer still throws. */
+  known(id) {
+    try {
+      return this.get(id);
+    } catch (error) {
+      if (this.damaged.has(id)) return null;
+      throw error;
+    }
   }
 
   /** Deleted, which is not the same as unreadable. */
@@ -217,6 +262,8 @@ export class ChatStore {
     const family = this.families.get(this.chats.get(id)?.parent?.chat);
     if (family?.delete(id) && !family.size) this.families.delete(this.chats.get(id).parent.chat);
     this.chats.delete(id);
+    this.unread.delete(id);
+    this.damaged.delete(id);
     for (const file of this.late.keys()) if (file.startsWith(this.path(id) + path.sep)) this.late.delete(file);
     this.onGone?.(id);
     this.remove(id);
@@ -308,7 +355,7 @@ export class ChatStore {
     this.load();
     const by = archived ? "archived_at" : "updated_at";
     const order = latest(by);
-    const listed = [...this.chats.values()].filter((chat) => own(chat) && Boolean(chat.archived_at) === archived).sort(order);
+    const listed = [...this.chats.values()].filter((chat) => own(chat) && Boolean(chat.archived_at) === archived).concat(archived ? [] : [...this.damaged.values()].filter(own)).sort(order);
     let rows = listed;
     if (cursor) {
       const [at, id] = decode(cursor);
@@ -316,7 +363,10 @@ export class ChatStore {
     }
     const page = fitting(rows.slice(0, limit), LIST_BYTES);
     const more = rows.length > page.length;
+    // A disk that does not answer for one of them: it is not gone, only missing here.
+    const unread = [...this.unread].filter((id) => !this.damaged.has(id));
     return {
+      ...(unread.length ? { unread } : {}),
       page, has_more: more, next_cursor: more ? encode([page.at(-1)[by], page.at(-1).id]) : null,
       // Those that do not fit any more still stand in the list itself.
       pinned: cursor ? [] : fitting(listed.filter((chat) => chat.pinned_at).sort((a, b) => (a.pinned_at < b.pinned_at ? 1 : -1)), LIST_BYTES),
@@ -325,12 +375,12 @@ export class ChatStore {
 
   /** `newest`: from the chat's end, each next page holding the turns before; those of one page stay in order. */
   conversation(id, { cursor = "", limit, newest = false }) {
-    const last = this.get(id).turn_count, step = newest ? -1 : 1;
+    const last = (this.damaged.get(id) || this.get(id)).turn_count, step = newest ? -1 : 1;
     const [at] = cursor ? decode(cursor) : [];
     const begin = newest ? last + 1 : 0, end = newest ? 1 : last;
     let position = Number.isInteger(at) && at > 0 ? Math.min(at, last + 1) : begin;
     const turns = [];
-    let room = PAGE_BYTES;
+    let room = PAGE_BYTES, damaged = 0;
     while ((end - position) * step > 0 && turns.length < limit) {
       const next = position + step;
       const turn = this.shown(() => this.turn(id, next));
@@ -339,9 +389,10 @@ export class ChatStore {
       if (turns.length && room < 0) break;
       position = next;
       if (turn) turns.push(turn);
+      else damaged += 1;
     }
     const more = (end - position) * step > 0;
-    return { turns: newest ? turns.reverse() : turns, has_more: more, next_cursor: more ? encode([position]) : null };
+    return { turns: newest ? turns.reverse() : turns, has_more: more, next_cursor: more ? encode([position]) : null, ...(damaged ? { damaged } : {}) };
   }
 
   saveFile(id, file, bytes) {
@@ -374,7 +425,7 @@ export class ChatStore {
 
   /** Temporary chats and those that never got a message, a day after they were last used. A helper's and one on the side go with the chat they belong to. */
   expired(now = Date.now()) {
-    return [...this.chats.values()].filter((chat) => (chat.parent ? this.gone(chat.parent.chat) : (chat.side_of && this.gone(chat.side_of)) || (chat.temporary || !chat.turn_count)
+    return [...this.chats.values(), ...[...this.damaged.values()].filter(({ temporary }) => temporary)].filter((chat) => (chat.parent ? this.gone(chat.parent.chat) : (chat.side_of && this.gone(chat.side_of)) || (chat.temporary || !chat.turn_count)
       && now - Date.parse(chat.updated_at) > TEMPORARY_TTL));
   }
 }

@@ -32,6 +32,7 @@ from google.cloud.firestore_v1.field_path import FieldPath
 
 import app.core.config as cfg
 from app.core.observability import safe_exception
+from app.core.storage_patience import carried
 from app.services import persistence_guard
 from app.services.llm.attachments import normalize_attachment_meta
 from app.services.share_snapshots import (
@@ -1273,7 +1274,7 @@ class ChatStore:
         page so the cursor stays stable.
         """
         ref = self._chat_ref(uid, chat_id)
-        reading = _PAGE_READS.submit(self._list_turn_snapshots,
+        reading = _PAGE_READS.submit(carried(self._list_turn_snapshots),
             uid, chat_id, limit=limit, cursor=cursor, checked=True, newest=newest)
         chat = ref.get()
         if not _is_live_chat(chat):

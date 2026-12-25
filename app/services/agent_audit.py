@@ -149,7 +149,7 @@ QUIET_STEPS = 3
 # its second request already (ComparisonTools.worker_request), a reply cut
 # at its output limit would be cut again.
 MENDABLE_SHAPES = frozenset({"no_json", "cut_json", "broken_json", "no_marks", "tool_calls", "incomplete"})
-PASSING_FAILURES = frozenset({"provider_error", "provider_timeout", "provider_unavailable"})
+PASSING_FAILURES = frozenset({"provider_error", "provider_timeout", "provider_unavailable", "storage_unavailable"})
 REPAIR_NOTE = ("Your previous reply to this round could not be read. Reply with only the JSON object your "
                "instructions describe: no other text and no tool calls.")
 # Time the final rounds need after the answer; the agent's own steps stop

@@ -2,6 +2,7 @@
 import json
 import pytest
 from playwright.sync_api import expect
+from reading_order import read_as_seen
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json
 from test_agent_chat_frontend import CATALOG, _choose_mode, _snapshot
 
@@ -84,6 +85,7 @@ def test_selected_calendar_and_exact_confirmation(browser,phase4_server,width):
         button=card.get_by_role('button',name='Create event',exact=True)
         expect(button).to_be_disabled();assert not confirmed
         _snapshot(page,f'calendar-preview-{width}')
+        read_as_seen(card)
         assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         card.get_by_label('I have reviewed this exact change and its recipients.',exact=True).check()
         button.click()

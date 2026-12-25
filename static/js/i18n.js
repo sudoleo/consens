@@ -193,7 +193,7 @@
   // markup's own marks (translate="no", data-i18n-skip) cover the rest.
   // Rendered Markdown marks itself (markdown-stream.js).
   const CONTENT_REGIONS = [
-    ".bookmark > p", ".thread-ask-text",
+    ".bookmark > p", ".thread-ask-text", ".thread-history-question-text",
   ];
   const SKIP_SELECTOR = [
     "script", "style", "textarea", "pre", "svg", "math", "noscript", "code", "kbd", "samp", "var",

@@ -128,7 +128,7 @@ test("old news is not told later, and a question that was answered is none", () 
   const chats = new Map([["a", { unseen: { state: "done" } }], ["b", {}]]);
   const running = new Map();
   let up = false;
-  const box = new News({ store: chats, running, send: (message) => up && said.push(message) > 0 });
+  const box = new News({ store: { known: (id) => chats.get(id) }, running, send: (message) => up && said.push(message) > 0 });
   box.linked(true);
   box.tell("a", "done");
   box.tell("b", "waiting");
@@ -149,7 +149,7 @@ test("what happens before the server has said what it wants waits, each kind for
   ]) {
     const said = [];
     const chats = new Map(["a", "b", "c"].map((id) => [id, { unseen: { state: "done" } }]));
-    const box = new News({ store: chats, running: new Map(), send: (message) => said.push(message) > 0 });
+    const box = new News({ store: { known: (id) => chats.get(id) }, running: new Map(), send: (message) => said.push(message) > 0 });
     box.tell("a", "done");
     box.tell("b", "done", task);
     box.tell("", "missed", task);

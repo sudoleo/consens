@@ -1812,8 +1812,8 @@ def _outcome(turn: dict) -> tuple[str, dict]:
     return "quiet", {}
 
 
-# A provider that was busy or not reachable: a little later it may answer.
-_PASSING = frozenset({"provider_rate_limited", "provider_unavailable"})
+# A provider that was busy or not reachable, or our own database: a little later it may answer.
+_PASSING = frozenset({"provider_rate_limited", "provider_unavailable", "storage_unavailable"})
 
 
 def _came_to_nothing(turn: dict) -> bool:

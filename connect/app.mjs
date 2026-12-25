@@ -170,7 +170,7 @@ export class App {
     this.runs.recover();
     if (fs.existsSync(this.copies)) this.runs.projects.tidy();
     this.api.branches.tidy();
-    this.running.recover((chat) => Boolean(this.store.get(chat))).catch((error) => this.log("project_recover_failed", { error: error.code || error.name }));
+    this.running.recover((chat) => !this.store.gone(chat)).catch((error) => this.log("project_recover_failed", { error: error.code || error.name }));
     this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
     this.clean();
     this.changes.clean();

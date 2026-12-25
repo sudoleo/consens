@@ -410,3 +410,36 @@ def test_a_message_that_waits_for_the_computer_stays_with_its_chat(browser, phas
         assert page.evaluate("() => App.agentChat.openChat()") == on(COPY)
     finally:
         context.close()
+
+
+class Damaged(Able):
+    """One chat's file cannot be read any more, and one of its two messages neither."""
+
+    def reach(self, route):
+        path = urlsplit(route.request.url).path.split("/", 4)[4]
+        self.chats = [{**chat, "damaged": True} if chat["id"] == LEASE else chat for chat in self.chats]
+        if path == f"bookmarks/{LEASE}/conversation":
+            return _json(route, {"status": "success", "chat_id": LEASE, "turns": TURNS[1:], "has_more": False, "next_cursor": None,
+                                 "running": None, "damaged": 1})
+        return super().reach(route)
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_a_damaged_chat_stays_and_says_so_and_can_be_deleted(browser, phase4_server, view):
+    computer = Damaged()
+    context, page = open_app(browser, phase4_server, computer, view, handheld=view[0] < 700)
+    try:
+        page.wait_for_function("() => (window.bookmarksData || []).length >= 5")
+        lease(page)
+        expect(page.locator("body")).to_contain_text("Einige Nachrichten dieses Chats sind auf deinem Computer beschädigt")
+        expect(page.locator("body")).to_contain_text("Du kannst ihn lesen oder löschen, aber nicht fortsetzen.")
+        expect(page.locator(".plan-check-press, .agent-branch-pill")).to_have_count(0)
+        shot(page, f"beschaedigt-{suffix(view)}")
+        sidebar(page)
+        expect(row(page, on(LEASE))).to_have_class(re.compile(r"\bis-away\b"))
+        shot(page, f"beschaedigt-liste-{suffix(view)}")
+        page.evaluate("id => window.deleteBookmark(id)", on(LEASE))
+        expect(row(page, on(LEASE))).to_have_count(0)
+        assert LEASE not in [chat["id"] for chat in computer.chats]
+    finally:
+        context.close()

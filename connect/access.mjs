@@ -58,6 +58,7 @@ const WORDS = {
   task_changed: "This task was changed meanwhile.",
   not_saved: "This could not be written down on the computer yet.",
   chat_gone: "The chat of this task was deleted.",
+  chat_damaged: "A file of this task’s chat is damaged.",
   offline: "This computer has no connection right now.",
   signing_in: "Somebody is signing in on this computer right now.",
   invalid_request: "invalid_request",

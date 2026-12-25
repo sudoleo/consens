@@ -83,6 +83,18 @@ describe("i18n.js on a German page", () => {
     expect(asked).toBeLessThan(1000);
   });
 
+  it("leaves the reader's questions alone, the newest and the earlier ones", async () => {
+    const { window, document } = germanPage("<main></main>");
+    for (const name of ["thread-ask-text", "thread-history-question-text"]) {
+      const words = document.createElement("div");
+      words.className = name;
+      words.textContent = "New chat";
+      document.querySelector("main").append(words);
+    }
+    await settle(window);
+    expect([...document.querySelectorAll("main > div")].map(node => node.textContent)).toEqual(["New chat", "New chat"]);
+  });
+
   it("translates what a script writes, text and attributes", async () => {
     const { window, document } = germanPage("<main></main>");
     const button = document.createElement("button");

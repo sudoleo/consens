@@ -40,7 +40,7 @@ export class News {
   holds(id, kind) {
     const run = this.running.get(id);
     if (kind === "over") return !run || !waits(run);
-    return kind === "waiting" ? Boolean(run && waits(run)) : !run && this.store.get(id)?.unseen?.state === kind;
+    return kind === "waiting" ? Boolean(run && waits(run)) : !run && this.store.known(id)?.unseen?.state === kind;
   }
 
   /** A question before the person, each of them once, and that it is answered. One of a helper stops the answer it helps, so it is told as that chat's. */
@@ -60,13 +60,13 @@ export class News {
   ended(run) {
     // It goes on by itself, and is told of once that has ended.
     if (run.resumes) return;
-    const unseen = this.store.get(run.chat)?.unseen;
+    const unseen = this.store.known(run.chat)?.unseen;
     // Nobody was waiting for one that began by itself, however quick it was.
     if (unseen?.request === run.request && (run.planned || run.later?.round || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, unseen.state, this.telling(run));
   }
 
   tell(id, kind, task = null) {
-    const chat = this.store.get(id);
+    const chat = this.store.known(id);
     const own = OF_TASKS.includes(kind);
     if (own ? this.planned === false : !chat || (this.able === false && !(task && this.planned))) return;
     if (chat?.temporary || chat?.parent) return;

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
+from reading_order import read_as_seen
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json  # noqa: F401  (fixture)
 from test_agent_chat_frontend import CATALOG, _choose_mode, _detailed_progress, _snapshot
 from test_agent_image_previews import _png
@@ -1622,6 +1623,7 @@ def test_a_reviewers_pause_asks_the_user_above_the_field(browser, phase4_server,
             assert room[0] >= 56 and room[1] <= room[2], room
         page.wait_for_timeout(600)
         _snapshot(page, f"audit-hold-{width}-{shade}")
+        read_as_seen(card)
         if width >= 700 and not dark:
             # A command that unfolds over several lines keeps its chevron on its
             # first line. The calm line shows no command: the switch brings the

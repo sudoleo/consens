@@ -845,6 +845,12 @@ dass der eine ohne Neuladen zeigt, was am anderen geschieht, und dass eine Mitte
 genau einmal kommt. `tests/e2e/two_devices_server.py` zählt dabei die Lesezugriffe auf
 Firestore; `READS …` in der Ausgabe nennt sie je Schritt.
 
+### Schlechtes Netz
+
+`tests/e2e/test_weak_network.py` kappt den Weg zwischen Seite und Server und öffnet ihn
+wieder: kein Netz oder 503 wie bei einem Neustart. Geprüft werden Öffnen, Senden,
+Hochladen, Chatwechsel und Einstellungen; nichts geht verloren, nichts geht doppelt raus.
+
 ### Eigene Abos: Prüfer
 
 `tests/e2e/test_connect_checks_real.py` geht den Weg eines gewählten Prüfers bis zur

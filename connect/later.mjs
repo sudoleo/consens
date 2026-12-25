@@ -80,7 +80,7 @@ export class Later {
 
   /** The turn a chat ends with, if it is one that stopped at a limit. */
   stopped(chat) {
-    const known = this.store.get(chat);
+    const known = this.store.known(chat);
     if (!known || this.runs.running.has(chat) || this.runs.going.has(chat)) return null;
     const turn = this.store.turn(chat, known.turn_count);
     return this.may(known, turn) ? turn : null;
@@ -108,7 +108,7 @@ export class Later {
    * where nothing goes by itself. With what the message was allowed, as with a click.
    */
   ahead(run, turn) {
-    const chat = this.store.get(run.chat);
+    const chat = this.store.known(run.chat);
     if (!this.auto || !run.later || !this.may(chat, turn) || chat.archived_at) return null;
     const { check, signed, round, device } = run.later;
     const at = this.free(turn);
@@ -158,7 +158,7 @@ export class Later {
     if (at <= Date.now()) return "free_again";
     this.keep(chat, this.orderOf(turn, at, { question, timezone, check, who, folder_at, device: right.key, signed: right.signed, round: 1 }));
     // As with a message.
-    const known = this.store.get(chat);
+    const known = this.store.known(chat);
     if (known.archived_at) this.store.keep({ ...known, archived_at: null });
     this.mark(chat, turn, "");
     this.runs.tasks.changed(chat);
@@ -234,7 +234,7 @@ export class Later {
 
   /** Whether nobody took it back: also what the disk did not take of that counts after a restart. */
   stands(chat, order) {
-    return this.at.get(chat) === order && (this.auto || !order.auto) && !this.store.get(chat)?.archived_at;
+    return this.at.get(chat) === order && (this.auto || !order.auto) && !this.store.known(chat)?.archived_at;
   }
 
   /** "" once it goes on or nobody wants it any more, "wait" where that can still come, else why it lapses. */
@@ -265,7 +265,7 @@ export class Later {
     if (!this.rightful(chat, order)) return "access";
     const { selection, several, file_ids: files } = turn.agent_settings;
     const goesOn = !several && resumable(turn);
-    const { id, access } = publicProject(this.store.get(chat));
+    const { id, access } = publicProject(this.store.known(chat));
     if (departs(this.providers, order, { path: access === "own" ? "" : this.access.path(id) })) return "folder";
     const reader = /^plan:(claude|chatgpt):/.exec(order.check?.model_id || "")?.[1];
     const code = await this.go(chat, {
@@ -279,7 +279,7 @@ export class Later {
 
   /** What the click was allowed holds for this chat as it is now. */
   rightful(chat, { device, connection }) {
-    const known = this.store.get(chat);
+    const known = this.store.known(chat);
     const { id, access } = publicProject(known);
     if (connection !== this.access.device || !this.access.still({ access, id: access === "own" ? "" : id, device })) return false;
     return Boolean(device) || !(keyed(known) || above(access, "own"));
@@ -305,7 +305,7 @@ export class Later {
     const { lapsed: before, ...failure } = turn.agent_failure;
     if (!why && !before) return;
     turn.agent_failure = { ...failure, ...(why ? { lapsed: why } : {}) };
-    const known = this.store.get(chat);
+    const known = this.store.known(chat);
     this.store.keep(why ? { ...this.runs.ended(known, turn), updated_at: new Date().toISOString() } : known, turn);
   }
 }

@@ -21,7 +21,7 @@ function busy({ ended = 80 } = {}) {
     chats.set(id(i), { id: id(i), title: TITLE, updated_at: at(i), model_label: "Claude Opus 5.6", unseen: { state: "done", provider: "claude" },
       gist: "Angebot B ist am günstigsten, wenn die Förderung wie beantragt kommt; bei A fehlt der hydraulische Abgleich." });
   }
-  return { chats, running, tasks: new Tasks({ store: { chats, get: (chat) => chats.get(chat) }, running }) };
+  return { chats, running, tasks: new Tasks({ store: { chats, get: (chat) => chats.get(chat), known: (chat) => chats.get(chat), gone: (chat) => !chats.has(chat) }, running }) };
 }
 
 const data = (frame) => JSON.parse(/\ndata: (.*)\n/.exec(frame)[1]);

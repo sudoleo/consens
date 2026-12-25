@@ -211,6 +211,18 @@ describe('a conversation that goes on with a model of the other side', () => {
   });
 });
 
+describe('a chat whose file on the computer is damaged', () => {
+  it('says so instead of taking a message, also while the computer is away', async () => {
+    const { w } = await boot();
+    const id = `pc_${DEVICE}_${CHAT}`;
+    w.App.connect.isDamaged = other => other === id;
+    expect(w.App.agentChat.sendBlocker()).toBeNull();
+    w.App.runRegistry.showSavedView({ type: 'bookmark', bookmarkId: id }, { bookmarkId: id, chatId: id, turnId: 'b'.repeat(32), question: 'One',
+      executionMode: 'agent', currentTurn: { turn_id: 'b'.repeat(32), question: 'One', consensus: 'Answer' } });
+    expect(w.App.agentChat.sendBlocker().message).toContain('damaged on your computer');
+  });
+});
+
 describe('a message to a chat whose computer is away', () => {
   afterEach(() => { DEVICES[0].online = true; });
 

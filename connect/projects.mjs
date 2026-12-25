@@ -135,7 +135,7 @@ export class Projects {
       this.log("copy_failed", { chat: id, error: error.code || error.name });
       const now = this.store.get(id);
       if (now) this.store.keep({ ...now, apart: undefined });
-      return error.code === "project_large" ? "copy_large" : error.code === "folder_gone" ? error.code : noSpace(error) ? "disk_full" : "provider_error";
+      return error.code === "project_large" ? "copy_large" : error.code === "folder_gone" ? error.code : noSpace(error) ? "disk_full" : "program_error";
     }
   }
 
@@ -210,7 +210,7 @@ export class Projects {
       if (["cancelled", "folder_gone"].includes(error.code)) return error.code;
       this.log("copy_failed", { chat: id, error: error.code || error.name });
       if (made) await this.copies.drop(made.id);
-      return error.code === "project_large" ? "too_large" : noSpace(error) ? "disk_full" : "provider_error";
+      return error.code === "project_large" ? "too_large" : noSpace(error) ? "disk_full" : "program_error";
     }
   }
 

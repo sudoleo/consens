@@ -189,7 +189,7 @@
   }
   function sync(answerBody, { turnId = "", eligible = false } = {}) {
     if (!answerBody) return;
-    if (!eligible || !turnId) { ["_sidePill", "_listenPill", "_branchPill"].forEach(key => drop(answerBody, key)); return; }
+    if (!eligible || !turnId || App.connect?.isDamaged?.(visibleChat().bookmarkId)) { ["_sidePill", "_listenPill", "_branchPill"].forEach(key => drop(answerBody, key)); return; }
     const button = place(answerBody, "_branchPill", () => pill("agent-branch-pill", BRANCH_ICON, "Continue in a new chat",
       "Continue from here in a new chat", branch));
     if (button) button._turnId = turnId;

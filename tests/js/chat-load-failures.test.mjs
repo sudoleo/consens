@@ -22,7 +22,7 @@ const page = status => ({ ok: false, status, json: async () => { throw new Synta
 
 describe("the chat list", () => {
   function list(responses) {
-    const { window, document } = loadScripts([], { body: '<div id="bookmarksContainer"></div>' });
+    const { window, document } = loadScripts(["static/js/request-deadline.js"], { body: '<div id="bookmarksContainer"></div>' });
     window.App.chatList = { sync() {} };
     const calls = { error: 0, more: 0, popups: [] };
     window.App.showPopup = text => calls.popups.push(text);
@@ -41,6 +41,7 @@ describe("the chat list", () => {
       const syncActiveBookmark = () => {};
       const upsertBookmarkMeta = item => { const row = document.createElement('div'); row.className = 'bookmark'; row.textContent = item.id; document.getElementById('bookmarksContainer').append(row); };
       const renderBookmarksLoadError = container => { calls.error += 1; container.replaceChildren(); };
+      ${slice("const ANSWER_MS", "// This module runs before the deferred app bundle")}
       ${slice("const BOOKMARK_MIN_NEW_ROWS", "async function loadBookmarkDetail(")}
       return loadBookmarks;
     `)(window, document, fetch, calls, { error() {} });
@@ -87,7 +88,7 @@ describe("the chat list", () => {
 
 describe("an opened chat's messages", () => {
   function conversation(responses, { missing = () => "" } = {}) {
-    const { window } = loadScripts([]);
+    const { window } = loadScripts(["static/js/request-deadline.js"]);
     const remember = vi.fn();
     window.App.agentMcp = { remember };
     const fetch = vi.fn(async () => responses.shift());
@@ -96,6 +97,7 @@ describe("an opened chat's messages", () => {
       const authState = {generation: 1};
       const isCurrentAuthenticatedUser = () => true;
       ${slice("function normalizeConversationTurn(turn) {", "function bookmarkFallbackTurn(")}
+      ${slice("const ANSWER_MS", "// This module runs before the deferred app bundle")}
       ${slice("async function loadConversationPage", "const isChatId =")}
       return loadBookmarkConversation;
     `)(window, fetch, missing);

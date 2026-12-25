@@ -1143,7 +1143,7 @@ iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 `head`, mit E-Mail-Bestätigung und Größenmessung fürs Feld). Darauf folgt
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
-`modal-dialog.js`, `popover.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
+`modal-dialog.js`, `popover.js`, `seen-order.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
 `dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `chat-archive.js` (Archiv erledigter Chats). Danach kommen
 `marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
@@ -1873,6 +1873,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Finger schiebt sie hinab und weg (`App.popover.pull`, wie ihr Kreuz:
     `onExpire` läuft). `success`/`error` rufen beim Erscheinen
     `App.haptic?.(tone)`.
+  - **Reihenfolge am Handy (`seen-order.js`):** `App.seenOrder(reihe, media, schmal)`
+    stellt die Kinder einer Reihe in der Seite so, wie man sie sieht, statt nur per
+    CSS (`order`, `column-reverse`): Vorlesen und Tabulator folgen der Seite. So bei
+    den Karten eigener Abos, im Bestätigungsfenster und in der Alt/Neu-Liste der
+    Google-Karte; `tests/e2e/reading_order.py` prüft jede Karte mit Ja/Nein.
   - **Bestätigung (`confirm-dialog.js`):** `App.confirm({title, body,
     confirmLabel, cancelLabel, danger, list, note, link})` → `Promise<boolean>`; ein
     `#appConfirmDialog`, bei `danger` Fokus auf Cancel. Optional unter dem
@@ -6852,8 +6857,8 @@ Stop direkt vor Dispatch wird als `not_started` abgerechnet. Vergleichsantworten
 werden einzeln checkpointed; eine abgebrochene Antwort bleibt als ungeprüfter
 Text erhalten. Noch laufende gespeicherte Vergleiche werden terminal.
 
-`request-deadline.js` stellt `App.withRequestDeadline` bereit (vor den Agent-
-Modulen in `bundles.json`): 15 Sekunden für Modellauswahl, Budget, Details, Stop,
+`request-deadline.js` stellt `App.withRequestDeadline` bereit (Head-Bundle,
+weil schon `firebase.js` es beim Start braucht): 15 Sekunden für Modellauswahl, Budget, Details, Stop,
 Auth/Chat-Anlage und reine Recovery; der Agent-SSE-Kanal verwendet 45 Sekunden
 ohne empfangene Bytes. `markdown-stream.js` meldet dafür auch Keepalive-Chunks
 über den optionalen `onProgress`-Hook. Abbruch, Auth-Fencing und reine Recovery
@@ -8082,7 +8087,10 @@ POST gar nicht geantwortet (offline gesendet) und kennt den Turn nicht, endet
 das Folgen beim ersten Nein, `follow` wirft `undelivered`, und `send` schickt
 denselben Body einmal neu; `client_request_id` verhindert einen zweiten Turn.
 Geht auch das verloren, kehrt die Nachricht ins Feld zurück
-(`notDispatched`). Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
+(`notDispatched`). Antwortet der Server mit 502 bis 504 ohne Turn (er startet
+gerade neu), schickt `throughRestart` denselben Body bis zu viermal nach
+(`RESTART_WAITS_MS`, zusammen rund 18 s); danach, und bei 500 sofort, kehrt sie
+ebenso ins Feld zurück. Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
 und nicht beim Reload. `app_stream_resumed` zählt nur einen wirklich
 toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
 `deliver(type, data, seq)`; `App.agentLive.sequence()` verwirft schon
@@ -8179,6 +8187,17 @@ Direkte Teilantworten bleiben bei Providerfehlern erhalten. `agent_failure`
 enthält den sicheren Fehlercode und Grund auch im gespeicherten Turn; die UI
 zeigt ihn live und nach Reload. Provider-Timeouts sind von Kontingent-Stopp und
 Nutzerabbruch getrennt, rohe Provider-Fehler werden nicht gespeichert.
+Ein Ausfall unserer Datenbank mitten im Lauf heißt `storage_unavailable` und nie
+wie ein Fehler des Modells (`agent_provider_limits._storage_broke`); dasselbe sagen
+503-Antworten, wenn Tarif oder Tageskonto nicht zu lesen sind.
+`app/core/storage_patience.py` begrenzt, wie lange ein Aufruf der Datenbank es
+weiter versucht: in einer Anfrage rund 8 s (`StoragePatienceMiddleware`, nicht für
+`/admin`), sonst so lange wie der Client von sich aus (1–5 min). Ein Lauf im
+Hintergrund und der Erzeuger eines Streams sind keine Anfrage
+(`awaited(False)`). Wer in einer Anfrage in einen Thread-Pool liest, nimmt
+`carried(job)`, sonst wartet der Pool minutenlang. Steht hinter einem 5xx ein
+Fehler der Datenbank und nennt die Route nur ein Kürzel („Error loading …“),
+setzt `sentence_for` in `main.py` unseren Satz ein.
 Seit 2026-10-15 (Audit A15) haben Ablehnungen, die sich unverändert wiederholen
 würden, eigene Codes statt `provider_error` („Trying again … usually works“):
 `provider_rejected` (HTTP 400/413/422), `conversation_too_long`
@@ -18518,7 +18537,11 @@ fehlgeschlagener `/user_status` (5xx/Netz, seit 2026-11-01 auch 408/425/429:
 lässt den Zugang offen, fragt mit
 wachsender Pause erneut (`firebase.js` `STATUS_RETRY_MS`, sofort bei `online`,
 Rückkehr oder „Try now“ = `App.retryAccountStatus()`) und zeigt im Composer
-„Your account could not be reached. Trying again…“ (`App.agentAccessCheck`);
+„Your account could not be reached. Trying again…“ (`App.agentAccessCheck`).
+Die erste Seite der Chatliste kommt im selben Takt von selbst nach
+(`scheduleFirstBookmarks`); ihr Fehler bleibt stehen, bis die Chats da sind.
+Konto, Liste und geöffnete Chats warten höchstens `ANSWER_MS` auf eine
+Verbindung, die verstummt ist (`inTime`);
 nur eine Ablehnung (4xx) setzt `allowed: false` (Apple-Audit B8). `auth-unavailable`
 löst die Erwartung auf.
 Gespeicherte Vergleichsmodus-Turns: Seit 2026-10-02 führt die Evidenzzeile

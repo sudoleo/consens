@@ -78,7 +78,7 @@ export class Tasks {
 
   /** `quick` changes (begun, ended) go out at once, the others at a calm pace. Of a temporary chat no page hears, not even that there is one. */
   changed(chat, quick = true) {
-    if (this.store.get(chat)?.temporary) return;
+    if (this.store.known(chat)?.temporary) return;
     for (const follower of this.followers) {
       follower.dirty.add(chat);
       follower.quick ||= quick;
@@ -88,7 +88,7 @@ export class Tasks {
 
   /** Its entry in the list is another one, by the hand of one page: the others follow. */
   listed(chat) {
-    const kept = this.store.get(chat);
+    const kept = this.store.known(chat);
     if (!kept || kept.temporary || kept.parent) return;
     for (const follower of this.followers) follower.rows.add(chat);
     this.changed(chat);
@@ -96,7 +96,7 @@ export class Tasks {
 
   /** A running project of this chat stands differently now. */
   hosted(chat) {
-    if (this.store.get(chat)?.temporary) return;
+    if (this.store.known(chat)?.temporary) return;
     for (const follower of this.followers) {
       follower.projects.add(chat);
       follower.quick = true;
@@ -106,7 +106,7 @@ export class Tasks {
 
   /** null for a chat with nothing to say. A temporary chat is in no list, and a helper's is part of another. */
   describe(id) {
-    const chat = this.store.get(id);
+    const chat = this.store.known(id);
     if (!chat || chat.temporary || chat.parent) return null;
     const run = this.running.get(id);
     const shared = { id, title: chat.title, updated_at: chat.updated_at };
@@ -167,7 +167,7 @@ export class Tasks {
     try {
       const tasks = this.all();
       tasks.forEach(known);
-      const hosted = (this.hosting?.chats || []).filter((chat) => !this.store.get(chat)?.temporary);
+      const hosted = (this.hosting?.chats || []).filter((chat) => !this.store.known(chat)?.temporary);
       yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], projects: this.projectsOf(hosted) });
       for (;;) {
         while (!follower.dirty.size && !follower.projects.size && !follower.left) await this.wait(follower);
@@ -179,7 +179,7 @@ export class Tasks {
         follower.quick = false;
         const hosts = [...follower.projects];
         follower.projects.clear();
-        const rows = [...follower.rows].map((id) => this.store.get(id)).filter(Boolean).map(bookmarkMeta);
+        const rows = [...follower.rows].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
         follower.rows.clear();
         const change = { tasks: [], gone: [], ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(rows.length ? { rows } : {}) };
         for (const id of ids) {
@@ -187,7 +187,7 @@ export class Tasks {
           if (!task) {
             sent.delete(id);
             change.gone.push(id);
-            if (!this.store.get(id)) (change.deleted ||= []).push(id);
+            if (this.store.gone(id)) (change.deleted ||= []).push(id);
           } else if (known(task)) {
             // The words stand through many steps, so they go out once.
             (change.steps ||= []).push({ id, step: task.step || null, ...(task.said !== words.get(id) ? { said: task.said } : {}) });

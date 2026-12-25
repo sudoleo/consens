@@ -182,11 +182,12 @@ def test_an_empty_allowance_is_named_as_the_reason(store, told):
     assert "allowance was used up" in text_of(message(outcome="failed", reason="allowance", summary=""))
 
 
-def test_a_busy_provider_puts_it_off_and_it_tells_once_when_the_two_hours_are_over(store, told):
+@pytest.mark.parametrize("code", ["provider_unavailable", "storage_unavailable"])
+def test_a_busy_provider_puts_it_off_and_it_tells_once_when_the_two_hours_are_over(store, told, code):
     """The run began, so it is no start that was refused; still nothing was
     done and the reminder can come."""
     watch, _chat = planned(store)
-    busy = {"status": "failed", "consensus": "", "agent_failure": {"code": "provider_unavailable"}}
+    busy = {"status": "failed", "consensus": "", "agent_failure": {"code": code}}
     now, tries = AT, 1
     while ran(store, watch, now=now, **busy) == "again":
         data = record(store, watch["id"])

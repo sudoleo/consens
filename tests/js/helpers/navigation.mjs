@@ -112,9 +112,9 @@ export function load(address = "/app", server = {}, { behind = "", before = null
     const sessionUid = () => auth.currentUser?.uid || null;
     const BOOKMARK_AHEAD_MS = 5000, bookmarkChanges = new Map();
     ${slice(FIREBASE, 'window.addEventListener("consensio:run-registry-change", event => {', "function publishAuthState(")}
-    ${slice(FIREBASE, "function activeBookmarkId(", "// Detail and transcript of one chat")}
+    ${slice(FIREBASE, "function activeBookmarkId(", "// Chats of consens whose entry is there")}
     let bookmarkAsks = 0;
-    ${slice(FIREBASE, "async function loadBookmarkView(", "function bookmarkChangesOf(")}
+    ${slice(FIREBASE, "const chatsWithoutMessages", "function bookmarkChangesOf(")}
     ${slice(FIREBASE, "function bookmarkChangesOf(", "// A fully loaded list needs")}
     ${slice(FIREBASE, "function leaveDeletedChat(", "function deleteBookmarkWithUndo(")}
     return { leaveDeletedChat, press: loadBookmarkAhead, keepAhead: keepBookmarkAhead, forgetView: id => bookmarkViewCache.delete(id), seen: id => bookmarkViewCache.get(id) };`)(

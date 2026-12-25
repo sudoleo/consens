@@ -49,6 +49,7 @@
         </div>
       </div>`;
     document.body.append(dialog);
+    App.seenOrder?.(dialog.querySelector(".confirm-modal-actions"), "(max-width: 640px)");
     App.modalDialog?.bind(dialog, { onClose: () => answer(false) });
     dialog.addEventListener("click", event => {
       const button = event.target.closest?.("[data-answer]");

@@ -354,9 +354,10 @@ def _free_rate_limit(error, value):
 
 # Failures of a step that its next attempt may not meet: the provider failed
 # or fell silent mid-stream, or its stream ended without a usable result
-# (agent_provider_limits.agent_failure codes). Refusals (4xx), limits, rate
+# (agent_provider_limits.agent_failure codes), or our database did not
+# respond for a moment. Refusals (4xx), limits, rate
 # limits and stops are no such failure.
-PASSING_FAILURE_CODES = frozenset({"provider_error", "provider_timeout"})
+PASSING_FAILURE_CODES = frozenset({"provider_error", "provider_timeout", "storage_unavailable"})
 
 
 def _passing_failure(error, value=None):
@@ -1915,7 +1916,7 @@ class DelegationLoop(AgentLoop):
             # allowance, the turn's limits, a lost run, Google's consent),
             # and so does one of the app's own review call.
             if (registry is not self.registry or tool is None
-                    or agent_failure(exc).get("code") != "provider_error"):
+                    or agent_failure(exc).get("code") not in {"provider_error", "storage_unavailable"}):
                 raise
             logging.warning("Agent tool broke on the app's side tool=%s category=%s", tool.name, safe_exception(exc))
             result = {"error": TOOL_BROKE}

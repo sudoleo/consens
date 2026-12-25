@@ -1752,15 +1752,18 @@
   // left out quietly.
   function planBlocker(picked) {
     const basis = registry.getSelectedConversationIdentity();
+    if (App.connect.isDamaged?.(openChat())) return { message: 'A file of this chat is damaged on your computer. You can read or delete it, but not continue it.' };
     const blocker = waitsForComputer(picked) ? null : App.connect.sendBlocker(picked);
     if (blocker) return blocker;
-    if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: 'Reopen this saved chat before continuing.' };
+    if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: cannotContinue(basis) };
     const leave = { action: 'choose-model', label: 'Choose another model' };
     if (App.agentGoogle?.selection?.()) return { message: 'Your own plan can’t read your Google data here.', ...leave };
     const large = (window.pendingAttachments || []).find(file => Number(file?.size) > App.connect.FILE_LIMIT);
     if (large) return { message: App.t('{name} is too large for your computer. The limit is 5 MB per file.', { name: large.name }) };
     return null;
   }
+  const cannotContinue = basis => App.bookmarkUi?.withoutMessages?.(basis.bookmarkId)
+    ? 'The messages of this chat are gone, so it can’t be continued. Start a new chat.' : 'Reopen this saved chat before continuing.';
   function sendBlocker() {
     if (!canUse()) return { message: 'Log in to use Agent.' };
     const picked = catalogStatus === 'ready' ? selection() : null;
@@ -1774,7 +1777,7 @@
       return { message: comparisonRequirement('send'), action: 'compare', label: 'Choose models' };
     }
     const basis = registry.getSelectedConversationIdentity();
-    if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: 'Reopen this saved chat before continuing.' };
+    if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: cannotContinue(basis) };
     // Google data needs the chat's consent (agent-google.js owns the rules).
     try {
       const google = App.agentGoogle?.blocker?.();
@@ -4502,6 +4505,28 @@
       else registry.update(run.runId, () => {});
     }
   }
+  // A 5xx without a turn: the server did not take the message. 502 and above
+  // come from in front of it or from one that is just starting (a deploy), for
+  // seconds: the same message goes again, its identity keeps it from becoming
+  // two. After that, and at once for a 500, it returns to the field.
+  const RESTART_WAITS_MS = [1500, 3000, 5000, 8000];
+  async function throughRestart(context, body, signal, result) {
+    const untaken = () => result?.streamed === false && result.status >= 500 && !result.data?.turn && !result.data?.saved_answer
+      && !result.data?.recovery_state && !context.metadata.agentTurnId;
+    for (const wait of App.agentChat.RESTART_WAITS_MS) {
+      if (!untaken() || result.status < 502) break;
+      context.metadata.reconnecting = context.metadata.offline = true;
+      registry.update(context.runId, () => {});
+      await new Promise(resolve => {
+        const timer = setTimeout(resolve, wait);
+        signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+      if (signal.aborted || !registry.isAuthCurrent(context)) throw new DOMException("Request cancelled", "AbortError");
+      result = await follow(context, body, signal, { headers: await freshHeaders(context) });
+    }
+    if (untaken()) throw Object.assign(App.httpError(result, result.data, apiError(result.data)), { failure: result.data, notDispatched: true });
+    return result;
+  }
   // The end the server reported (terminal frame, polled frame or saved
   // turn): adopt the answer, or throw its failure for failRun.
   function adopt(context, result) {
@@ -4686,7 +4711,7 @@
       App.showPopup?.("This chat stays where it began. Start a new chat for this model."); return;
     }
     if (basis && (!basis.chatId || basis.continuationUnavailable)) {
-      App.showPopup?.("Reopen this saved chat before continuing."); return;
+      App.showPopup?.(cannotContinue(basis)); return;
     }
     // A new chat for the conversation stands in the same project.
     const guide = own && App.chatProjects?.guiding(away && !basis.temporary ? home || basis.bookmarkId : home);
@@ -4723,7 +4748,11 @@
     const failed = basis?.currentTurn;
     const inPlace = !own && failed?.replaceable === true && question === String(basis.question || "").trim()
       && (retry || !(failed.attachments || []).length);
-    const replaces = own ? "" : inPlace ? basis.turnId : retry?.replaces || "";
+    // Asked again but not taken, its words went back to the field: sent from there, it still takes that place.
+    const shown = registry.visible();
+    const untaken = shown?.status === "failed" && shown.metadata.unsent && basis && shown.metadata.chatId === basis.chatId
+      && question === String(shown.question || "").trim() ? shown.metadata.replaces : "";
+    const replaces = own ? "" : inPlace ? basis.turnId : retry?.replaces || untaken || "";
     if (inPlace) {
       const history = basis.historyTurns || [], last = history.at(-1) || null;
       basis = { ...basis, currentTurn: last, turnId: last?.turn_id || last?.id || "", question: last?.question || "",
@@ -4957,6 +4986,7 @@
           result = await follow(context, body, signal, { headers: await freshHeaders(context) });
         } catch (again) { throw again.undelivered ? Object.assign(again, { notDispatched: true }) : again; }
       }
+      if (!own && !recovery) result = await throughRestart(context, body, signal, result);
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       adopt(context, result);
     } catch (error) {
@@ -4974,7 +5004,7 @@
       if (context.metadata.requestSent || own) await settleAccount(context);
     }
   }
-  App.agentChat = { canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
+  App.agentChat = { RESTART_WAITS_MS, canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
     // Agent's composer is on screen (also while its access is still loading).
     looksAgent,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
