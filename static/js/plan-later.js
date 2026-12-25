@@ -243,7 +243,7 @@
   let coming = [];
   App.connect.subscribe(() => catchUp());
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") askNow(); });
-  window.addEventListener("consensio:computer-back", askNow);
+  window.addEventListener("consensio:computer-changed", askNow);
   catchUp();
   App.connectTasks.subscribe(({ tick, steps } = {}) => {
     if (tick || steps) return;

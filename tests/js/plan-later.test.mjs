@@ -147,7 +147,7 @@ describe("App.planLater", () => {
     // Back while a question still hangs: that one fails, the next one arrives.
     let fail;
     request.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
-    const comes = () => ctx.window.dispatchEvent(new ctx.window.Event("consensio:computer-back"));
+    const comes = () => ctx.window.dispatchEvent(new ctx.window.Event("consensio:computer-changed"));
     comes();
     request.mockResolvedValue({});
     comes();
@@ -166,7 +166,7 @@ describe("App.planLater", () => {
     await vi.advanceTimersByTimeAsync(5 * HOUR);
     expect(request, "the first one and five more").toHaveBeenCalledTimes(6);
     request.mockReset().mockResolvedValue({});
-    ctx.window.dispatchEvent(new ctx.window.Event("consensio:computer-back"));
+    ctx.window.dispatchEvent(new ctx.window.Event("consensio:computer-changed"));
     await vi.advanceTimersByTimeAsync(0);
     expect(request.mock.calls).toEqual([["DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}&moved=1`]]);
     expect(ctx.window.localStorage.getItem("consensio.planLeft.v1")).toContain('"chats":{}');

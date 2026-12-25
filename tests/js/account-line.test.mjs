@@ -172,7 +172,7 @@ describe("App.accountLine", () => {
   it("says that a computer is back, also where the server cannot know whether one is", async () => {
     const { window, lines } = boot();
     const back = vi.fn();
-    window.addEventListener("consensio:computer-back", back);
+    window.addEventListener("consensio:computer-changed", back);
     await settle();
     lines[0].say({ changes: [{ kind: "place", id: "pc_mac_1", project_id: null }] });
     await settle();
@@ -180,9 +180,11 @@ describe("App.accountLine", () => {
     lines[0].say({ changes: [{ kind: "computer", id: "mac" }] });
     await settle();
     expect(back).toHaveBeenCalledTimes(1);
+    expect(back.mock.calls[0][0].detail).toEqual({ known: true });
     lines[0].say({ all: true });
     await settle();
     expect(back).toHaveBeenCalledTimes(2);
+    expect(back.mock.calls[1][0].detail).toEqual({ known: false });
   });
 
   it("belongs to one account: a sign-out ends it, and what was on its way is not taken in", async () => {

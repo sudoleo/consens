@@ -357,7 +357,8 @@ Rechner → Server
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
   `installs`: [Claude Code einrichten](#claude-code-einrichten))
-- `providers {providers}` bei jeder Änderung
+- `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
+  Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
 - `end {id, error?}`
@@ -3629,7 +3630,7 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
   Ist der Rechner nicht erreichbar und ein Weitermachen vorgemerkt, sagt das eine Meldung. Der Browser merkt sich den
   Chat (`consensio.planLeft.v1`) und holt es nach, sobald der Rechner da ist: Der Server sagt den offenen
   Seiten des Kontos, dass er wieder verbunden ist (`computer` auf der [Konto-Leitung](codebase-map.md), `account-line.js` →
-  `consensio:computer-back`), und dessen Programm beginnt erst 10 s danach (`later.mjs SETTLES`). Eine kurze Unterbrechung
+  `consensio:computer-changed`), und dessen Programm beginnt erst 10 s danach (`later.mjs SETTLES`). Eine kurze Unterbrechung
   überbrückt die Seite selbst: Solange sie zu sehen ist, fragt sie nach 3, 6, 12, 24 und 48 s, dann nicht mehr
   (`plan-later.js KNOCKS`); jeder neue Blick auf die Seite beginnt von vorn. Ohne etwas zum Zurücknehmen fragt sie nie. Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
   Feld des neuen Chats (`connect-outbox.js moved`). Kann sie schon angekommen sein, fragt der Browser

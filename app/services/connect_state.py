@@ -194,6 +194,13 @@ def providers_of(value: object) -> dict:
     return result
 
 
+def same_states(before: dict, after: dict) -> bool:
+    """Whether every plan can still be asked, or not, for the same reason."""
+    def states(providers):
+        return {name: (said["state"], said["detail"]) for name, said in providers.items()}
+    return states(before) == states(after)
+
+
 def same_news(before: dict, after: dict) -> bool:
     """Whether ``after`` says nothing new but that it is fresh. ``usage_at``
     moves with every look at the plans and alone is not worth a write."""

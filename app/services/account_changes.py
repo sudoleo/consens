@@ -208,9 +208,10 @@ class AccountChanges:
         (chat_projects.PLAN_FIELD). It has no entry here that would say so."""
         self.tell(uid, PLACE, chat, {"project_id": project_id})
 
-    def computer_back(self, uid: str, device: str) -> None:
-        """One of the user's own computers can be reached again: what an open
-        page has to tell it goes out now (plan-later.js), so none keeps asking."""
+    def computer_changed(self, uid: str, device: str) -> None:
+        """One of the user's own computers can be reached again, or a plan on it
+        can be asked now or no longer: an open page looks at once (connect.js) and
+        says what it has to tell it (plan-later.js), so none keeps asking."""
         self.tell(uid, COMPUTER, device, {})
 
     def run_changed(self, uid: str, bookmark_id: str, run: dict) -> None:

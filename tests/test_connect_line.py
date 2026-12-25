@@ -631,6 +631,26 @@ def test_the_newest_line_of_a_computer_counts(server):
     assert asked.result(5).json() == {"bookmarks": [1]}
 
 
+def test_the_pages_of_its_account_hear_that_a_plan_can_be_asked_now_but_not_every_new_number(server, monkeypatch):
+    told = account_changes.AccountChanges()
+    monkeypatch.setattr(account_changes, "changes", told)
+    computer = server.connected()
+    line = server.hub.get(UID, computer.id)
+
+    def says(state, used):
+        start = told.cursor()
+        computer.send(t="providers", providers={"claude": {"state": state, "usage": [{"window": "five_hour", "used": used, "resets_at": "2026-12-25T20:00:00Z"}]}})
+        until(lambda: [row["used"] for row in line.providers["claude"]["usage"]] == [used] and line.providers["claude"]["state"] == state)
+        time.sleep(0.05)
+        return told.since(UID, start)["changes"], told.since(OTHER, start)["changes"]
+
+    says("absent", 0.1)
+    assert says("ready", 0.2) == ([{"kind": "computer", "id": computer.id}], [])
+    assert says("ready", 0.3) == ([], [])
+    assert says("limited", 1.0) == ([{"kind": "computer", "id": computer.id}], [])
+    computer.close()
+
+
 def test_the_pages_of_its_account_hear_that_a_computer_is_back_and_no_others(server, monkeypatch):
     told = account_changes.AccountChanges()
     monkeypatch.setattr(account_changes, "changes", told)

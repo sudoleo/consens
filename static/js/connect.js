@@ -1308,6 +1308,16 @@
   if (App.planAccess) setTimeout(() => setAccess(App.planAccess.uid, App.planAccess.plans), 0);
   document.addEventListener("visibilitychange", comeBack);
   window.addEventListener("focus", comeBack);
+  // The program is still looking at its plans when its computer is back on the line, and says a moment later what it found.
+  window.addEventListener("consensio:computer-changed", async ({ detail }) => {
+    if (!detail?.known) return;
+    const asked = generation;
+    // What was asked before may not know it yet.
+    if (loading) await loading;
+    if (asked !== generation) return;
+    state.loadedAt = 0;
+    if (document.visibilityState !== "hidden") load({ force: true });
+  });
   // A look that began without network fails after this event.
   window.addEventListener("online", () => { if (loading) loading.then(ok => { if (!ok) comeBack(); }); else comeBack(); });
 

@@ -680,7 +680,7 @@ async def computer_line(websocket: WebSocket):
         await _refuse_line(websocket, refused)
         return
     logging.info("Connect line open device=%s version=%s", device.device_id, version)
-    account_changes.changes.computer_back(device.uid, device.device_id)
+    account_changes.changes.computer_changed(device.uid, device.device_id)
     beside = []
     try:
         await _welcome(line, providers)
@@ -786,7 +786,9 @@ async def _listen(line: Line) -> None:
             said = connect_state.providers_of(message.get("providers"))
             if not connect_state.same_news(line.providers, said):
                 line.unsaved["providers"] = said
-            line.providers = said
+            before, line.providers = line.providers, said
+            if not connect_state.same_states(before, said):
+                account_changes.changes.computer_changed(line.device.uid, line.device.device_id)
         elif kind in {"res", "chunk", "end", "pull"} and not line.receive(message):
             await line.end("protocol")
             return

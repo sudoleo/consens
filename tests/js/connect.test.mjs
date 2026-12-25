@@ -21,6 +21,7 @@ const computer = (more = {}) => ({ id: DEVICE, name: 'MacBook Pro', platform: 'm
 const contexts = [];
 afterEach(() => { contexts.splice(0).forEach(ctx => ctx.window.close()); vi.restoreAllMocks(); });
 
+const settle = w => new Promise(done => { w.setTimeout(done, 20); });
 async function boot(devices = [computer()], { plans = { claude: true, chatgpt: true }, answer, list = {}, pick = null, chats = false } = {}) {
   const calls = [];
   const ctx = loadScripts(['static/js/connect.js', ...(chats ? ['static/js/connect-chats.js'] : [])], {
@@ -664,6 +665,54 @@ describe('what the provider did beside the answer', () => {
     expect(card('program_outdated').body).toContain('claude update');
     expect(ways(card('declined'))).toEqual(['choose-model']);
     expect(ways(card('cut_short', { resumable: true }))).toEqual(['continue', 'choose-model']);
+  });
+});
+
+describe('a computer whose plans change while the page is open', () => {
+  const says = (w, known) => w.dispatchEvent(new w.CustomEvent('consensio:computer-changed', { detail: { known } }));
+  const looks = calls => calls.filter(call => call.url === '/agent/connect').length;
+
+  it('is looked at once more, and what was not there yet can be chosen', async () => {
+    const mac = computer({ providers: { claude: { state: 'absent', models: [], usage: [] } } });
+    const { w, connect, calls } = await boot([mac]);
+    expect(connect.devices()[0].providers.claude.state).toBe('absent');
+    mac.providers.claude = ready();
+    says(w, false);
+    await settle(w);
+    expect(looks(calls)).toBe(0);
+    says(w, true);
+    await vi.waitFor(() => expect(connect.devices()[0].providers.claude.state).toBe('ready'));
+    expect(looks(calls)).toBe(1);
+  });
+
+  it('is asked again after a look that began before the news, and a hidden page waits until it is seen', async () => {
+    let let_go;
+    const held = new Promise(done => { let_go = done; });
+    const mac = computer({ providers: { claude: { state: 'absent', models: [], usage: [] } } });
+    const list = () => JSON.stringify({ enabled: true, providers: ['claude'], devices: [mac] });
+    let hold = false;
+    const { w, d, connect, calls } = await boot([mac], { answer: url => {
+      if (url !== '/agent/connect' || !hold) return null;
+      hold = false;
+      const before = list();
+      return held.then(() => new Response(before));
+    } });
+    hold = true;
+    connect.load({ force: true });
+    mac.providers.claude = ready();
+    says(w, true);
+    let_go();
+    await vi.waitFor(() => expect(connect.devices()[0].providers.claude.state).toBe('ready'));
+    expect(looks(calls)).toBe(2);
+    let seen = 'hidden';
+    Object.defineProperty(d, 'visibilityState', { configurable: true, get: () => seen });
+    mac.providers.claude = { state: 'signed_out', models: [], usage: [] };
+    says(w, true);
+    await settle(w);
+    expect(looks(calls)).toBe(2);
+    seen = 'visible';
+    d.dispatchEvent(new w.Event('visibilitychange'));
+    await vi.waitFor(() => expect(connect.devices()[0].providers.claude.state).toBe('signed_out'));
   });
 });
 

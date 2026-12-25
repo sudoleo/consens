@@ -902,6 +902,15 @@ In `CONNECT_REAL_OUT` liegen danach `result.json` mit den Messwerten, Protokolle
 und Bilder. Die Bilder zeigen den Namen des Rechners: nicht committen. Alles läuft
 auf einem Rechner, der Weg durchs Internet zum Server fehlt in den Zeiten.
 
+**Echtes Claude Code in einem echten Ordner.** `tests/e2e/test_connect_claude_real.py` nimmt für alles
+andere die Nachstellungen der übrigen Tests (Rechner aus `tests/connect/computer.mjs`, ChatGPT, consens-Modelle,
+`gh`) und nur für Claude das Abo dieses Rechners. Es gelten dieselben Grenzen (`CONNECT_REAL_MOST` je Test,
+Abbruch über 80 % eines Limits). In `CONNECT_REAL_OUT` liegen je Test Bilder, Protokolle und die gespeicherten Antworten:
+
+```sh
+CONNECT_REAL=claude CONNECT_REAL_OUT=<Ordner> pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_claude_real.py
+```
+
 ## CI
 
 [`tests.yml`](../.github/workflows/tests.yml) unterscheidet schnelle automatische
