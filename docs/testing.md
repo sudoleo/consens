@@ -835,6 +835,12 @@ der CI mit.
 wechselt zwischen ihnen. Der Agent von consens läuft ganz, nur sein Anbieter ist ersetzt
 (`tests/e2e/chat_seam_server.py`); auf dem Computer antwortet `tests/connect/fake_driver.mjs`.
 
+### Schlechtes Netz
+
+`tests/e2e/test_weak_network.py` kappt den Weg zwischen Seite und Server und öffnet ihn
+wieder: kein Netz oder 503 wie bei einem Neustart. Geprüft werden Öffnen, Senden,
+Hochladen, Chatwechsel und Einstellungen; nichts geht verloren, nichts geht doppelt raus.
+
 ### Eigene Abos: Prüfer
 
 `tests/e2e/test_connect_checks_real.py` geht den Weg eines gewählten Prüfers bis zur

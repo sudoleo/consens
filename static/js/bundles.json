@@ -81,6 +81,10 @@
           "note": "App.chatAddress: /app#chat=<id>. After run-registry.js, which it tells about the chat to open before the first paint; before composer-drafts.js, which then starts with that chat's draft."
         },
         {
+          "file": "static/js/request-deadline.js",
+          "note": "App.withRequestDeadline. In the head: firebase.js bounds the first requests of a start with it."
+        },
+        {
           "file": "static/js/early-requests.js",
           "note": "App.earlyRequests: the first requests of a signed-in start, sent from the head with the account's stored ID token instead of after Firebase's answer. After chat-address.js, which knows the chat to open; firebase.js and user-settings.js take the answers."
         },
@@ -359,7 +363,6 @@
           "note": "App.startProgress: the bar and time left while the workspace starts. Before agent-activity.js and workspace-view.js, which build it."
         },
         "static/js/agent-activity.js",
-        "static/js/request-deadline.js",
         {
           "file": "static/js/agent-live.js",
           "note": "App.agentLive: polling fallback when a network buffers the Agent stream; read by agent-chat.js at send time."

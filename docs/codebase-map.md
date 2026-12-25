@@ -6806,8 +6806,8 @@ Stop direkt vor Dispatch wird als `not_started` abgerechnet. Vergleichsantworten
 werden einzeln checkpointed; eine abgebrochene Antwort bleibt als ungeprüfter
 Text erhalten. Noch laufende gespeicherte Vergleiche werden terminal.
 
-`request-deadline.js` stellt `App.withRequestDeadline` bereit (vor den Agent-
-Modulen in `bundles.json`): 15 Sekunden für Modellauswahl, Budget, Details, Stop,
+`request-deadline.js` stellt `App.withRequestDeadline` bereit (Head-Bundle,
+weil schon `firebase.js` es beim Start braucht): 15 Sekunden für Modellauswahl, Budget, Details, Stop,
 Auth/Chat-Anlage und reine Recovery; der Agent-SSE-Kanal verwendet 45 Sekunden
 ohne empfangene Bytes. `markdown-stream.js` meldet dafür auch Keepalive-Chunks
 über den optionalen `onProgress`-Hook. Abbruch, Auth-Fencing und reine Recovery
@@ -8031,7 +8031,10 @@ POST gar nicht geantwortet (offline gesendet) und kennt den Turn nicht, endet
 das Folgen beim ersten Nein, `follow` wirft `undelivered`, und `send` schickt
 denselben Body einmal neu; `client_request_id` verhindert einen zweiten Turn.
 Geht auch das verloren, kehrt die Nachricht ins Feld zurück
-(`notDispatched`). Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
+(`notDispatched`). Antwortet der Server mit 502 bis 504 ohne Turn (er startet
+gerade neu), schickt `throughRestart` denselben Body bis zu viermal nach
+(`RESTART_WAITS_MS`, zusammen rund 18 s); danach, und bei 500 sofort, kehrt sie
+ebenso ins Feld zurück. Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
 und nicht beim Reload. `app_stream_resumed` zählt nur einen wirklich
 toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
 `deliver(type, data, seq)`; `App.agentLive.sequence()` verwirft schon
@@ -18329,7 +18332,11 @@ fehlgeschlagener `/user_status` (5xx/Netz, seit 2026-11-01 auch 408/425/429:
 lässt den Zugang offen, fragt mit
 wachsender Pause erneut (`firebase.js` `STATUS_RETRY_MS`, sofort bei `online`,
 Rückkehr oder „Try now“ = `App.retryAccountStatus()`) und zeigt im Composer
-„Your account could not be reached. Trying again…“ (`App.agentAccessCheck`);
+„Your account could not be reached. Trying again…“ (`App.agentAccessCheck`).
+Die erste Seite der Chatliste kommt im selben Takt von selbst nach
+(`scheduleFirstBookmarks`); ihr Fehler bleibt stehen, bis die Chats da sind.
+Konto, Liste und geöffnete Chats warten höchstens `ANSWER_MS` auf eine
+Verbindung, die verstummt ist (`inTime`);
 nur eine Ablehnung (4xx) setzt `allowed: false` (Apple-Audit B8). `auth-unavailable`
 löst die Erwartung auf.
 Gespeicherte Vergleichsmodus-Turns: Seit 2026-10-02 führt die Evidenzzeile

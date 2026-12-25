@@ -8,7 +8,7 @@ const ANSWER = '<section id="agentAnswer"><div id="agentAnswerActivity"></div><d
 
 function reply(files) { return { ok: true, json: async () => ({ files }) }; }
 function boot({ files = [], turn = TURN_TWO, body = ANSWER, connect } = {}) {
-  const loaded = loadScripts(['static/js/file-kinds.js', 'static/js/agent-workspace.js'], { body, before(window) {
+  const loaded = loadScripts(['static/js/request-deadline.js', 'static/js/file-kinds.js', 'static/js/agent-workspace.js'], { body, before(window) {
     window.auth = { currentUser: { uid: 'owner', getIdToken: async () => 'token' } };
     window.App = {
       connect, agentChat: { isSelected: () => true }, showPopup: vi.fn(),
@@ -648,6 +648,29 @@ describe('private Agent workspace', () => {
     expect(body.nextElementSibling.querySelector('.agent-vm-picture')).toBeNull();
     window.App.agentWorkspace.demo(null);
     dom.window.close();
+  });
+
+  it('ends an upload on a line that went quiet, later for a bigger file', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      for (const [size, soon, late] of [[10, 29000, 31000], [1000000, 60000, 71000]]) {
+        const { window, dom } = boot({ files: [] });
+        window.setTimeout = setTimeout; window.clearTimeout = clearTimeout;
+        let sent;
+        window.fetch = vi.fn((path, options) => options?.method === 'POST'
+          ? new Promise(() => { sent = options.signal; }) : Promise.resolve(reply([])));
+        const file = { name: 'notes.txt', mime: 'text/plain', size, data: 'e'.repeat(size) };
+        const ended = vi.fn();
+        window.App.agentWorkspace.upload({ metadata: { chatId: CHAT }, consensus: {}, attachments: [file] }, {}, new AbortController().signal).catch(ended);
+        await vi.advanceTimersByTimeAsync(soon);
+        expect(ended).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(late - soon);
+        // Its kind makes it the message's failure, not the file's.
+        expect(ended.mock.calls[0]?.[0]?.name).toBe('TimeoutError');
+        expect(sent.aborted).toBe(true);
+        dom.window.close();
+      }
+    } finally { vi.useRealTimers(); }
   });
 
   it('keeps a failed upload with its reason', async () => {

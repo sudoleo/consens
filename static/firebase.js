@@ -414,7 +414,7 @@ function clearAuthenticatedUiState() {
 // or on "Try now". Only a refusal (4xx) settles it as no Agent; a timeout
 // (408), "too early" (425) or the rate limit (429, /user_status allows
 // 20 a minute) is a moment too.
-const STATUS_RETRY_MS = [2000, 5000, 15000, 30000, 60000];
+const STATUS_RETRY_MS = [2000, 5000, 8000, 15000, 30000, 60000];
 const STATUS_MOMENT = new Set([408, 425, 429]);
 let statusRetry = null;
 
@@ -444,9 +444,49 @@ function scheduleStatusRetry(user, generation, attempt) {
   window.updateQuestionInputAccess?.();
 }
 
-window.App.retryAccountStatus = () => statusRetry?.run();
-window.addEventListener("online", () => statusRetry?.run());
-document.addEventListener("visibilitychange", () => { if (!document.hidden) statusRetry?.run(); });
+// The first page of chats comes back by itself in the same way. It is asked
+// for unseen: the list's error stands until the chats are there.
+let firstBookmarksRetry = null;
+
+function scheduleFirstBookmarks(user, generation, attempt = 0) {
+  window.clearTimeout(firstBookmarksRetry?.timer);
+  const run = async () => {
+    if (firstBookmarksRetry?.run !== run) return;
+    window.clearTimeout(firstBookmarksRetry.timer);
+    firstBookmarksRetry = null;
+    const wanted = () => !bookmarksLoaded && isCurrentAuthenticatedUser(user.uid, generation);
+    if (!wanted()) return;
+    let page = null;
+    try { page = await requestBookmarkPage(await user.getIdToken()); } catch (_) { /* asked again below */ }
+    if (!wanted()) return;
+    const status = page?.response.status;
+    if (page?.response.ok && !bookmarksLoading) bookmarksLoaded = await loadBookmarks({ firstPage: page });
+    else if (status >= 400 && status < 500 && !STATUS_MOMENT.has(status)) return;
+    if (wanted() && !firstBookmarksRetry) scheduleFirstBookmarks(user, generation, attempt + 1);
+  };
+  firstBookmarksRetry = { run, timer: window.setTimeout(run, STATUS_RETRY_MS[Math.min(attempt, STATUS_RETRY_MS.length - 1)]) };
+}
+
+function retryStart() {
+  statusRetry?.run();
+  firstBookmarksRetry?.run();
+}
+
+window.App.retryAccountStatus = retryStart;
+window.addEventListener("online", retryStart);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) retryStart(); });
+
+// A connection that went quiet names no error: without an end the start would
+// wait on it for minutes. Longer than the server waits for its database
+// (storage_patience.py); the body has the same time again.
+const ANSWER_MS = 30000;
+function inTime(ask, read) {
+  return window.App.withRequestDeadline(async (signal, touch) => {
+    const response = await ask(signal);
+    touch();
+    return read(response);
+  }, { timeoutMs: ANSWER_MS });
+}
 
 // This module runs before the deferred app bundle, whose start (app-init.js)
 // sets the tier to Free; user-tier.js, the account mark and the agent modules
@@ -465,20 +505,22 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
   let refused = false;
 
   try {
-    const ask = () => fetch("/user_status", {
+    const ask = signal => fetch("/user_status", {
       method: "GET",
+      signal,
       headers: {
         "Authorization": "Bearer " + token,
         "Content-Type": "application/json"
       }
     });
-    const response = await (window.App.earlyRequests?.take("/user_status", user.uid, ask) ?? ask());
+    const { response, data } = await inTime(
+      signal => window.App.earlyRequests?.take("/user_status", user.uid, () => ask(signal)) ?? ask(signal),
+      async response => ({ response, data: response.ok ? await response.json() : null }));
     if (!isCurrentAuthenticatedUser(user.uid, generation)) return;
 
     // A refusal is an answer; a server or network error is not.
     refused = response.status >= 400 && response.status < 500 && !STATUS_MOMENT.has(response.status);
     if (response.ok) {
-      const data = await response.json();
       await appStarted;
       if (!isCurrentAuthenticatedUser(user.uid, generation)) return;
 
@@ -568,13 +610,15 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
 // Also refreshes the session cookie used when returning to private links.
 async function confirmRegistration(token) {
   try {
-    const res = await fetch("/confirm-registration", {
+    return await inTime(signal => fetch("/confirm-registration", {
       method: "POST",
+      signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id_token: token })
+    }), async res => {
+      if (!res.ok) console.warn("Registration Check Failed:", await res.json());
+      return res.ok;
     });
-    if (!res.ok) console.warn("Registration Check Failed:", await res.json());
-    return res.ok;
   } catch (err) {
     console.error("Error during confirm-registration:", err);
     return false;
@@ -594,6 +638,8 @@ async function loadFirstBookmarks(user, token, generation) {
   if (loaded && isCurrentAuthenticatedUser(user.uid, generation)) {
     bookmarksLoaded = true;
     setTimeout(saveKeptBookmarks, 1000);
+  } else if (isCurrentAuthenticatedUser(user.uid, generation)) {
+    scheduleFirstBookmarks(user, generation);
   }
 }
 
@@ -3058,15 +3104,15 @@ async function loadConversationPage(bookmarkId, { cursor = "", limit, request: {
     + "/conversation?order=newest&limit=" + limit
     + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
   // A chat of the user's own plan is asked for at their computer (connect.js).
-  const request = [path, {
-    headers: { "Authorization": "Bearer " + idToken }
-  }];
-  const ask = () => window.App?.connect?.fetch?.(...request) ?? fetch(...request);
-  const response = await (window.App?.earlyRequests?.take(path, uid, ask) ?? ask());
-  sameAccount();
+  const ask = signal => {
+    const request = [path, { signal, headers: { "Authorization": "Bearer " + idToken } }];
+    return window.App?.connect?.fetch?.(...request) ?? fetch(...request);
+  };
   // A proxy's page in front of a restarting server is no JSON: its status
   // still decides whether the chat is asked again.
-  const data = await window.App.readJson(response);
+  const { response, data } = await inTime(
+    signal => window.App?.earlyRequests?.take(path, uid, () => ask(signal)) ?? ask(signal),
+    async response => ({ response, data: await window.App.readJson(response) }));
   sameAccount();
   if (!response.ok) {
     const error = new Error(data.detail || (window.App?.connect?.chat?.(bookmarkId) && data.error) || "This chat couldn’t be loaded.");
@@ -3470,9 +3516,9 @@ async function requestBookmarkPage(idToken, cursor = null) {
   // 35 statt 30: auf einem grossen Monitor stand der "Load more"-Button
   // sonst dauerhaft unter einer Liste, die ohnehin komplett sichtbar war.
   const path = "/bookmarks?limit=35" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
-  const ask = () => fetch(path, { headers: { "Authorization": "Bearer " + idToken } });
-  const response = await (window.App.earlyRequests?.take(path, authState.uid, ask) ?? ask());
-  return { response, data: await response.json() };
+  const ask = signal => fetch(path, { signal, headers: { "Authorization": "Bearer " + idToken } });
+  return inTime(signal => window.App.earlyRequests?.take(path, authState.uid, () => ask(signal)) ?? ask(signal),
+    async response => ({ response, data: await response.json() }));
 }
 
 // firstPage: the first page as already asked for (loadFirstBookmarks).
@@ -3622,15 +3668,14 @@ async function loadBookmarkDetail(bookmarkId) {
     throw new Error("The account changed while this chat was loading.");
   }
   // A chat of the user's own plan is asked for at their computer (connect.js).
-  const request = ["/bookmarks/" + encodeURIComponent(bookmarkId), {
-    headers: { "Authorization": "Bearer " + idToken }
-  }];
-  const ask = () => window.App?.connect?.fetch?.(...request) ?? fetch(...request);
-  const response = await (window.App?.earlyRequests?.take(request[0], requestUid, ask) ?? ask());
-  if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
-    throw new Error("The account changed while this chat was loading.");
-  }
-  const data = await response.json();
+  const path = "/bookmarks/" + encodeURIComponent(bookmarkId);
+  const ask = signal => {
+    const request = [path, { signal, headers: { "Authorization": "Bearer " + idToken } }];
+    return window.App?.connect?.fetch?.(...request) ?? fetch(...request);
+  };
+  const { response, data } = await inTime(
+    signal => window.App?.earlyRequests?.take(path, requestUid, () => ask(signal)) ?? ask(signal),
+    async response => ({ response, data: await response.json() }));
   if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
     throw new Error("The account changed while this chat was loading.");
   }

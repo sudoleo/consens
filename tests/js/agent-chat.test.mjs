@@ -5758,6 +5758,34 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  // A deploy answers 503 for some seconds, from in front of the server.
+  it.each([
+    ["goes out by itself once the server is back", 503, 2, 3, "succeeded"],
+    ["comes back into the field when the server stays away", 503, 9, 3, "failed"],
+    ["comes back at once when the server itself failed", 500, 9, 1, "failed"],
+  ])("a message a starting server did not take %s", async (_case, status, refusals, posts, end) => {
+    const { window: w, document: d, dom } = bootFollow({ pages: [{ known: false }] });
+    await selectAgent(w);
+    w.App.agentChat.RESTART_WAITS_MS.splice(0, 9, 1, 1);
+    const sent = [], waiting = [];
+    w.streamSSERequest.mockImplementation(async (_url, body, _signal, _handlers, options) => {
+      sent.push(body);
+      waiting.push(w.App.runRegistry.visible().status);
+      options.onResponse({ headers: { get: () => null } });
+      return sent.length <= refusals ? { ok: false, status, streamed: false, data: { error: "Our database isn’t responding right now. Try again in a moment." } }
+        : { ok: true, status: 200, streamed: true, data: finalData("Arrived") };
+    });
+    d.querySelector("#questionInput").value = "Question";
+    await w.App.agentChat.send();
+    const run = w.App.runRegistry.visible();
+    expect(sent).toEqual(Array(posts).fill(sent[0]));
+    expect(waiting).toEqual(Array(posts).fill("running"));
+    expect(run.status).toBe(end);
+    expect(d.querySelector("#questionInput").value).toBe(end === "failed" ? "Question" : "");
+    if (end === "failed") expect(run.consensus.error.message).toContain("Our database isn’t responding");
+    dom.window.close();
+  });
+
   it("never sends a message again that the server answered or the user stopped", async () => {
     for (const stop of [false, true]) {
       const { window: w, document: d, dom } = bootFollow({ pages: [stop ? new TypeError("Failed to fetch") : { known: false }] });

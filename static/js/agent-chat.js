@@ -4348,6 +4348,28 @@
       else registry.update(run.runId, () => {});
     }
   }
+  // A 5xx without a turn: the server did not take the message. 502 and above
+  // come from in front of it or from one that is just starting (a deploy), for
+  // seconds: the same message goes again, its identity keeps it from becoming
+  // two. After that, and at once for a 500, it returns to the field.
+  const RESTART_WAITS_MS = [1500, 3000, 5000, 8000];
+  async function throughRestart(context, body, signal, result) {
+    const untaken = () => result?.streamed === false && result.status >= 500 && !result.data?.turn && !result.data?.saved_answer
+      && !result.data?.recovery_state && !context.metadata.agentTurnId;
+    for (const wait of App.agentChat.RESTART_WAITS_MS) {
+      if (!untaken() || result.status < 502) break;
+      context.metadata.reconnecting = context.metadata.offline = true;
+      registry.update(context.runId, () => {});
+      await new Promise(resolve => {
+        const timer = setTimeout(resolve, wait);
+        signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+      if (signal.aborted || !registry.isAuthCurrent(context)) throw new DOMException("Request cancelled", "AbortError");
+      result = await follow(context, body, signal, { headers: await freshHeaders(context) });
+    }
+    if (untaken()) throw Object.assign(App.httpError(result, result.data, apiError(result.data)), { failure: result.data, notDispatched: true });
+    return result;
+  }
   // The end the server reported (terminal frame, polled frame or saved
   // turn): adopt the answer, or throw its failure for failRun.
   function adopt(context, result) {
@@ -4747,6 +4769,7 @@
           result = await follow(context, body, signal, { headers: await freshHeaders(context) });
         } catch (again) { throw again.undelivered ? Object.assign(again, { notDispatched: true }) : again; }
       }
+      if (!own && !recovery) result = await throughRestart(context, body, signal, result);
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       adopt(context, result);
     } catch (error) {
@@ -4765,7 +4788,7 @@
       if (context.metadata.requestSent || own) await settleAccount(context);
     }
   }
-  App.agentChat = { canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
+  App.agentChat = { RESTART_WAITS_MS, canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
     // Agent's composer is on screen (also while its access is still loading).
     looksAgent,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.

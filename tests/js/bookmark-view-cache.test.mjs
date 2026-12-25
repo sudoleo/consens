@@ -414,7 +414,7 @@ describe("the detail of a chat asked for twice", () => {
     const answers = [];
     const cache = new Map();
     const load = Function("window", "auth", "authState", "isCurrentAuthenticatedUser", "bookmarkChangesOf", "bookmarkDetailCache", "fetch",
-      `let bookmarkAsks = 0, bookmarkDetailAsked = 0; ${slice("async function loadBookmarkDetail(", "// The chat on screen is marked in the list")} return loadBookmarkDetail;`)(
+      `let bookmarkAsks = 0, bookmarkDetailAsked = 0; const inTime = async (ask, read) => read(await ask()); ${slice("async function loadBookmarkDetail(", "// The chat on screen is marked in the list")} return loadBookmarkDetail;`)(
       { App: {} }, { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 }, () => true, () => 0, cache,
       () => new Promise(resolve => answers.push(title => resolve({ ok: true, json: async () => ({ bookmark: { title } }) }))));
     const both = [load("a"), load("a")];
