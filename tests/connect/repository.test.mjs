@@ -135,7 +135,19 @@ test("a folder within a repository tells only of what was done in it", async (t)
   git(shop, "commit", "-qm", "Etwas daneben");
   assert.deepEqual((await first(repository, shop)).commits.length, 2);
   const within = await first(repository, path.join(shop, "src"));
-  assert.deepEqual([within.ahead, within.commits.map(({ title }) => title)], [2, ["Preis anzeigen"]]);
+  assert.deepEqual([within.ahead, within.commits.map(({ title }) => title)], [1, ["Preis anzeigen"]]);
+  git(shop, "push", "-q", "-u", "origin", "feat/preis");
+  put(path.join(shop, "other", "b.js"), "2\n");
+  git(shop, "add", "other");
+  git(shop, "commit", "-qm", "Noch etwas daneben");
+  assert.deepEqual([(await first(repository, shop)).unpushed, (await first(repository, path.join(shop, "src"))).unpushed], [1, 0]);
+  git(shop, "stash", "-q");
+  git(shop, "switch", "-q", "main");
+  put(path.join(shop, "old.txt"), "x\n");
+  git(shop, "commit", "-qam", "Auf dem Hauptbranch");
+  git(shop, "push", "-q");
+  git(shop, "switch", "-q", "feat/preis");
+  assert.deepEqual([(await first(repository, shop)).behind, (await first(repository, path.join(shop, "src"))).behind], [1, 0]);
 });
 
 test("only the state that belongs to a folder is read", async (t) => {
@@ -215,6 +227,19 @@ test("the settings and attributes of a repository start no program", { skip: pro
   const repository = asked(t, home);
   assert.equal((await first(repository, shop)).total, 4);
   await repository.lines(shop, { path: "src/a.js" });
+  assert.equal(fs.existsSync(mark), false);
+  // The person's own settings name such programs too, and a repository can choose among them.
+  for (const key of git(shop, "config", "--local", "--name-only", "--get-regexp", "^(filter|diff|gpg|core\\.(fsmonitor|pager)|log|include)\\.").split("\n")) git(shop, "config", "--unset-all", key);
+  const own = path.join(home, "own.gitconfig");
+  for (const [key, value] of [["filter.own.clean", program], ["filter.own.smudge", program], ["filter.own.required", "true"], ["diff.own.textconv", program], ["diff.own.command", program]]) git(home, "config", "--file", own, key, value);
+  fs.writeFileSync(path.join(home, "git"), `#!/bin/sh\nGIT_CONFIG_GLOBAL=${own} exec ${repository.program} "$@"\n`, { mode: 0o755 });
+  repository.git = path.join(home, "git");
+  put(path.join(shop, "src", "a.js"), "one\ndrei\nthree\n");
+  put(path.join(shop, ".git", "info", "attributes"), "src/a.js filter=own");
+  const found = await first(repository, shop);
+  assert.deepEqual([found.total, found.files.find(({ path: name }) => name === "src/a.js").added], [4, 1]);
+  await repository.lines(shop, { path: "src/a.js" });
+  await repository.changed(shop, "", [{ path: "src/a.js" }]);
   assert.equal(fs.existsSync(mark), false);
 });
 

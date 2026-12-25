@@ -1,5 +1,5 @@
 {
-  "sources": "956de898b0b7",
+  "sources": "fe816d15770d",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -868,7 +868,7 @@
     },
     {
       "name": "connect-git",
-      "src": "/static/dist/later-connect-git.c85cf302d373.js",
+      "src": "/static/dist/later-connect-git.c87cd283a55b.js",
       "style": "/static/dist/later-connect-git.a8e87c124c3a.css"
     },
     {
@@ -1052,6 +1052,7 @@
     "landing.d848933c76c3.css",
     "later-chat-export.a22635657c03.js",
     "later-connect-git.430a0bd5ccfa.css",
+    "later-connect-git.c85cf302d373.js",
     "later-connect-git.39c7faaa8ec8.js",
     "later-connect-place.1afcaf7c26c1.css",
     "later-connect-place.32904d52c022.js",

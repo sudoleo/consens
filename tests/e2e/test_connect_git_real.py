@@ -27,7 +27,7 @@ PRICE = """export function price(net, country) {
 }
 """
 VAT = "Rechne die Mehrwertsteuer in den Preis ein."
-COMMIT = "Committe die offenen Änderungen, pushe den Branch und öffne einen Pull Request nach main."
+COMMIT = "Committe die offenen Änderungen, pushe den Branch und öffne einen Pull Request nach `main`."
 FIX = "Ein Prüfer hat hier einen Einwand."
 TESTS = "Lass die Tests laufen."
 CHECKS = "Im Pull Request #12 sind Checks fehlgeschlagen."

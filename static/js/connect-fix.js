@@ -54,7 +54,8 @@
   }
 
   // The words go out as the person's own: what others named is marked as a name in them, or, as with checks, left out.
-  const at = one => (one.folder ? t("In {folder}:", { folder: "`" + one.folder.replace(/[`\s\p{C}]+/gu, " ").trim().slice(0, 80) + "`" }) + " " : "");
+  const name = text => "`" + text.replace(/[`\s\p{C}]+/gu, " ").trim().slice(0, 80) + "`";
+  const at = one => (one.folder ? t("In {folder}:", { folder: name(one.folder) }) + " " : "");
 
   async function set(view, one, on, { ask, again, draw, id }) {
     if (asking.has(id)) return;
@@ -80,5 +81,5 @@
 
   const news = ({ fixing }) => (GAVE_UP.has(fixing?.why) ? t(WHY[fixing.why]) : "");
 
-  App.connectFix = Object.freeze({ read, part, key, news, at });
+  App.connectFix = Object.freeze({ read, part, key, news, at, name });
 })();

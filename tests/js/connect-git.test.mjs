@@ -81,7 +81,7 @@ describe("App.connectGit", () => {
     await open();
     expect(ways()).toEqual(["Commit and open a pull request", "Commit"]);
     press("Commit and open a pull request");
-    expect(state.said).toEqual([["Commit the open changes, push the branch and open a pull request into main.", "t9"]]);
+    expect(state.said).toEqual([["Commit the open changes, push the branch and open a pull request into `main`.", "t9"]]);
     expect(window.App.connectPanel.rest).toHaveBeenCalled();
   });
 

@@ -241,6 +241,8 @@ export class Repository {
           if (!["ENOENT", "ENOTDIR"].includes(error.code)) throw error;
         }
       }
+      // The person's own settings can name filters as well, and the repository would choose which file goes through one. This place has the last word.
+      fs.appendFileSync(path.join(own, "info", "attributes"), "\n* -filter\n");
       const ask = (...args) => output(this.program, ["-C", folder, ...QUIET, ...args], { cwd: own, env });
       return await work(ask, { root, prefix: path.relative(root, folder).split(path.sep).join("/"), names, settings, branch, commit, nothing: NOTHING[settings.get("extensions.objectformat")] || NOTHING.sha1 });
     } finally {
@@ -307,10 +309,11 @@ export class Repository {
         files.set(name, { kind: "added", added: text ? count("", text).added : 0, removed: 0, lines: text !== null });
       }
       const order = [...files].sort(([a], [b]) => (a < b ? -1 : 1));
-      const between = async (one, two) => (await ask("rev-list", "--left-right", "--count", `${one}...${two}`)).trim().split(/\s+/).map(Number);
-      const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
       // Of a folder within a repository only what was done in it, as with the files.
-      const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, "--", ...(prefix ? ["."] : []))) : [];
+      const here = ["--", ...(prefix ? ["."] : [])];
+      const between = async (one, two) => (await ask("rev-list", "--left-right", "--count", `${one}...${two}`, ...here)).trim().split(/\s+/).map(Number);
+      const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
+      const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, ...here)) : [];
       return {
         branch: plainText(branch, 200), commit: commit.slice(0, 12), into: main?.name && (main.name !== branch || main.remote) ? main.name : "", main: Boolean(main && main.name === branch),
         ahead, behind, unpushed: pushed && commit ? (await between(pushed, commit))[1] : null, remote: Boolean(remote),

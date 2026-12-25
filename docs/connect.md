@@ -1066,7 +1066,8 @@ einen Einwand beheben: Jeder Knopf schickt der KI des Chats eine gewöhnliche, s
 Nachricht. Sie kennt den Anlass, die Regeln des Projekts und seine Hooks, und es gelten dieselbe
 [Zugriffsstufe](#was-auf-dem-rechner-erlaubt-ist) und dieselben Rückfragen wie sonst. Hat jemand
 im selben Ordner Dateien offen, die keine Antwort dieses Chats geändert hat, bittet die
-Nachricht, sie liegen zu lassen.
+Nachricht, sie liegen zu lassen. Namen von Ordnern, Branches und Dateien stehen darin in
+Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest die KI selbst.
 
 - `POST /agent/chats/{chat}/git {}` → `{repositories: [{folder, branch, commit, into, main,
   ahead, behind, unpushed, remote, asks, commits, open, total, sum, files, review, pull?}],
@@ -1093,7 +1094,8 @@ Nachricht, sie liegen zu lassen.
   wird geschrieben, auch keine Sperre und kein Index; ein laufender Commit wird nie gestört.
   Gelesen wird nur, was zum Ordner gehört (`folder.mjs gitOf`): Liegt der Stand woanders, wie bei einem
   Worktree oder Submodul, muss er diesen Ordner selbst nennen, und die Objekte liegen im Repository
-  selbst. Sonst gilt er als nicht lesbar. In einem Unterordner stehen nur dessen Dateien und Commits.
+  selbst. Sonst gilt er als nicht lesbar. In einem Unterordner stehen und zählen nur dessen Dateien und Commits.
+  Auch Filter aus den eigenen Einstellungen des Nutzers laufen dabei nicht, denn das Repository wählt sie aus.
   Zeilen zeigt `places.mjs keptBack` weder von Schlüsseldateien noch aus Ordnern wie `.aws`, wie
   die Dateisuche und die Vorschau. Ein
   Repository mit 50.000 Dateien braucht so rund 0,2 s.
