@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
+import { sumOf } from "../../connect/proof.mjs";
 import { computer, granted, newChat, question } from "./helpers.mjs";
 
 const id = (letter) => letter.repeat(32);
@@ -90,6 +91,55 @@ test("it may do what a new chat may, and only where the person's browser vouches
   assert.equal((await carry(server, body([said("b")], { request: "carry-3", chat, after: last }))).json.code, "proof_required");
   assert.equal((await browser.send(server, "POST /chats/carried", body([said("b")], { request: "carry-3", chat, after: last }))).status, 201);
   assert.deepEqual([app.store.get(chat).signed, app.store.get(chat).keyed], [true, true]);
+});
+
+test("in a chat the person's browser vouches for, a file that came along lies there only once a signed question names it", async (t) => {
+  const { server, app, browser, folder, drivers } = await granted(t);
+  const at = { project: { id: folder, access: "folder" } }, bytes = (text) => Buffer.from(text), told = () => drivers.claude.log.at(-1).text;
+  const [plan, table, other, changed] = ["1", "2", "3", "4"].map(id);
+  const listed = (one, name) => ({ id: one, name, mime: "text/plain", size: 4 });
+  const begin = async (request) => {
+    const { chat_id: chat } = (await browser.send(server, "POST /chats/carried", body([said("a", { attachments: [listed(plan, "plan.txt"), listed(changed, "note.txt")] })], { request }))).json;
+    for (const [one, name, words, turn] of [[plan, "plan.txt", "plan"], [changed, "note.txt", "else"], [table, "table.csv", "1,2", id("a")], [other, "other.md", "more", id("a")]]) {
+      assert.equal((await server.ask("PUT", `/files/${chat}/${one}?name=${name}${turn ? `&turn=${turn}` : ""}`, bytes(words))).status, 200);
+    }
+    return chat;
+  };
+  const sent = { [plan]: { name: "plan.txt", sum: sumOf("plan") }, [table]: { name: "table.csv", sum: sumOf("1,2") }, [changed]: { name: "note.txt", sum: sumOf("note") } };
+
+  const chat = await begin("named");
+  assert.equal((await turns(server, chat))[0].attachments[0].open, undefined);
+  // The same chat once more before anything was asked: it knows no more of these files.
+  const { json: { chat_id: branch } } = await server.ask("POST", `/agent/chats/${chat}/branch`, {});
+  for (const [one, more] of [[chat, at], [branch, {}]]) {
+    assert.equal((await browser.send(server, "POST /agent", question(one, "go on", { ...more, attached: sent }))).frames.at(-1).type, "final");
+    assert.match(told(), /\[attached: plan-111111\.txt, note\.txt\][^]*\[files of this answer: table-222222\.csv\]/);
+    assert.doesNotMatch(told(), /other/);
+    assert.deepEqual(fs.readdirSync(app.store.get(one).folder).sort(), ["plan-111111.txt", "table-222222.csv"]);
+    // Asked with again it is still not the one that was sent.
+    assert.equal((await browser.send(server, "POST /agent", question(one, "again", { ...more, file_ids: [changed], attached: {} }))).json.code, "file_changed");
+    assert.equal((await browser.send(server, "POST /agent", question(one, "again", { ...more, file_ids: [plan], attached: {} }))).frames.at(-1).type, "final");
+  }
+
+  // A page that names none of them, also where the chat works in its own folder.
+  for (const [request, more] of [["none", at], ["own", {}]]) {
+    const quiet = await begin(request);
+    await browser.send(server, "POST /agent", question(quiet, "go on", more));
+    assert.match(told(), /\[attached: plan\.txt, note\.txt\]/);
+    assert.doesNotMatch(told(), /files of this answer/);
+  }
+});
+
+test("what names the computer and the numbers of its sources stay with an answer, also in a branch", async (t) => {
+  const { server } = await computer(t);
+  const names = { reaches: true, folder: "shop", devices: ["Mac-1"], users: ["anna"], roots: [], files: ["src/a.js"] };
+  const { chat_id: chat } = (await carry(server, body([said("a", { place_names: { ...names, more: "x", files: ["src/a.js", 7] }, made_images: 2, sources: [{ id: "S3", url: "https://example.org/a", title: "A" }] }), said("b", { made_images: -1, place_names: "x" })]))).json;
+  const { json: { chat_id: branch } } = await server.ask("POST", `/agent/chats/${chat}/branch`, {});
+  for (const one of [chat, branch]) {
+    const [first, last] = await turns(server, one);
+    assert.deepEqual([first.place_names, first.made_images, first.sources[0].id], [names, 2, "S3"]);
+    assert.deepEqual([last.place_names, last.made_images], [undefined, undefined]);
+  }
 });
 
 test("a temporary chat stays one, and anything malformed is refused whole", async (t) => {

@@ -8,13 +8,19 @@
  * allowed. No provider has seen it, so the first question brings it along
  * (runs.mjs `missed`), as the past of the chat and not as words of this app.
  *
+ * Files that follow say as little as these words where they come from. Where the
+ * person's browser vouches for the chat, they lie in front of an answer only
+ * once a signed question has named their bytes (`vouch`).
+ *
  * The turns keep the ids they had. So when the person goes back to a chat the
  * conversation was carried from, only what is new there is added to it.
  */
+import { keyed } from "./access.mjs";
 import { validModel } from "./policy.mjs";
-import { plainText } from "./proof.mjs";
+import { plainText, sumOf } from "./proof.mjs";
 import { ID, deriveTitle } from "./store.mjs";
 import { gistOf } from "./tasks.mjs";
+import { fileName } from "./workspace.mjs";
 
 /** More than that no model is told at once (instructions.mjs HISTORY_CHARS). */
 export const MOST_TURNS = 100;
@@ -22,6 +28,8 @@ const TEXT_CHARS = 200_000;
 const LISTED_QUESTION = 500;
 const FILES = 10;
 const SOURCES = 50;
+const NAMES = 200;
+const SOURCE = /^S\d{1,5}$/i;
 const PLACE = /^[A-Za-z0-9_]{1,100}$/;
 const REQUEST = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const no = (code) => { throw Object.assign(new Error(code), { code }); };
@@ -34,13 +42,19 @@ const moment = (value, otherwise) => (typeof value === "string" && Number.isFini
 function readSource(raw) {
   try {
     const url = new URL(raw?.url);
-    return ["http:", "https:"].includes(url.protocol) && url.href.length <= 2000 ? { url: url.href, title: short(raw.title, 300) } : null;
+    // The words name a source by its id, and not every source came along.
+    return ["http:", "https:"].includes(url.protocol) && url.href.length <= 2000 ? { ...(SOURCE.test(raw.id) ? { id: raw.id } : {}), url: url.href, title: short(raw.title, 300) } : null;
   } catch {
     return null;
   }
 }
 
-const readFile = (raw) => (record(raw) && ID.test(raw.id) ? { id: raw.id, name: short(raw.name, 200) || "file", mime: short(raw.mime, 100), size: Number.isSafeInteger(raw.size) && raw.size > 0 ? raw.size : 0 } : null);
+const list = (value, most) => (Array.isArray(value) ? value : []).slice(0, most).map((one) => short(one, 300)).filter(Boolean);
+
+/** What of an answer's words names the computer it was written on: kept for the page that shares it (plan-share.js names). */
+const readNames = (raw) => (record(raw) ? { reaches: raw.reaches !== false, folder: short(raw.folder, 300), devices: list(raw.devices, 20), users: list(raw.users, 20), roots: list(raw.roots, 20), files: list(raw.files, NAMES) } : null);
+
+const readFile = (raw) => (record(raw) && ID.test(raw.id) ? { open: true, id: raw.id, name: short(raw.name, 200) || "file", mime: short(raw.mime, 100), size: Number.isSafeInteger(raw.size) && raw.size > 0 ? raw.size : 0 } : null);
 
 /** One message with its answer as this program keeps its own, or null. */
 function readTurn(raw, now) {
@@ -50,13 +64,14 @@ function readTurn(raw, now) {
   const model = validModel(raw.model_id) ? raw.model_id : "";
   const attachments = (Array.isArray(raw.attachments) ? raw.attachments : []).slice(0, FILES).map(readFile).filter(Boolean);
   const sources = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, SOURCES).map(readSource).filter(Boolean);
-  const at = moment(raw.created_at, now);
+  const at = moment(raw.created_at, now), names = readNames(raw.place_names);
   return {
     schema_version: 1, id: raw.id, provider: /^plan:(claude|chatgpt):/.exec(model)?.[1] || "consens", status: raw.status, brings: true, question, mode: "Agent", execution_mode: "agent",
     deep_search: false, selected_models: [model], consensus_model: model, created_at: at, updated_at: at, ...(raw.status === "completed" ? { completed_at: moment(raw.completed_at, at) } : { failed_at: at }),
     client_request_id: raw.id, assistant_response: words(raw.answer), agent_activity: [], agent_reasoning_truncated: false,
     agent_settings: { model_id: model, label: short(raw.label, 80), reasoning_effort: "default", file_ids: attachments.map(({ id }) => id), selection: { model_id: model, reasoning_effort: "default" } },
     ...(attachments.length ? { attachments } : {}), ...(sources.length ? { sources } : {}),
+    ...(Number.isInteger(raw.made_images) && raw.made_images > 0 && raw.made_images < 100 ? { made_images: raw.made_images } : {}), ...(names ? { place_names: names } : {}),
   };
 }
 
@@ -74,6 +89,9 @@ export function readCarried(body) {
   Object.assign(read.at(-1), { carried: { chat: from.chat, entry: from.entry, ...(from.more === true ? { more: true } : {}) } });
   return { request, chat, after, turns: read, title: deriveTitle(typeof body.title === "string" ? body.title : ""), temporary: body.temporary === true };
 }
+
+/** Whether this file of a carried message stays a name: this chat takes only what the person's browser has vouched for (`vouch`). */
+export const left = (chat, { open }) => Boolean(open) && (chat?.signed === true || keyed(chat));
 
 export class Carried {
   constructor(runs) {
@@ -131,7 +149,25 @@ export class Carried {
     const { store } = this.runs;
     const turn = store.findTurn(chat, turnId);
     const known = turn.brought || [];
-    if (!known.some((file) => file.id === id)) store.saveTurn({ ...turn, brought: [...known, { id, name, mime, size }] });
+    if (!known.some((file) => file.id === id)) store.saveTurn({ ...turn, brought: [...known, { open: true, id, name, mime, size }] });
+  }
+
+  /**
+   * `named`: what the person's browser says it sent, `{id: {name, sum}}`, under
+   * the signature of this question. A file it does not name, or that is not
+   * the one it means, stays `open`: a name in the conversation (runs.mjs `lay`).
+   */
+  vouch(chat, named) {
+    const { store } = this.runs;
+    const right = (file) => Object.hasOwn(named, file.id) && store.file(chat, file.id)?.name === fileName(String(named[file.id]?.name)) && sumOf(store.bytes(chat, file.id)) === named[file.id].sum;
+    for (const turn of store.turnsAfter(chat, 0)) {
+      const kept = Object.fromEntries(["attachments", "brought"].filter((key) => turn[key]?.some(({ open }) => open)).map((key) => [key, turn[key].map((file) => {
+        if (!file.open || !right(file)) return file;
+        const { open: _open, ...whole } = file;
+        return whole;
+      })]));
+      if (Object.keys(kept).length) store.saveTurn({ ...turn, ...kept });
+    }
   }
 
   /** Whether a file may still come for this answer: until something was asked after it. */

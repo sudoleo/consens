@@ -7,7 +7,7 @@ import fs from "node:fs";
 
 import { LEVELS, OWN, Refusal, above, keyed, publicProject } from "./access.mjs";
 import { Branches } from "./branch.mjs";
-import { Carried, readCarried } from "./carried.mjs";
+import { Carried, left, readCarried } from "./carried.mjs";
 import { ownWords } from "./checks.mjs";
 import { branchOf, folderIcon, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
@@ -28,7 +28,7 @@ import { Whole } from "./whole.mjs";
 import { Search } from "./search.mjs";
 import { ID, deriveTitle, sessionsOf } from "./store.mjs";
 import { newsOf } from "./tasks.mjs";
-import { MAX_FILE, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
+import { MAX_FILE, fileName, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
 
 export const JSON_LIMIT = 1024 * 1024;
 const KEY = /^[0-9a-f]{32}$/;
@@ -53,8 +53,6 @@ const stale = () => refuse(409, "not_resumable", "This answer has gone on alread
 const broken = () => refuse(409, "chat_damaged", "A file of this chat is damaged. It can still be read, but nothing goes on in it.");
 const missing = () => refuse(404, "chat_not_found", "Chat not found");
 const belongs = () => refuse(409, "helper_chat", "This chat belongs to an answer in another one.");
-
-const fileName = (given) => given.split(/[\\/]/).at(-1).replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200) || "Datei";
 
 const page = (query, standard, most) => {
   const limit = Number(query.get("limit") || standard);
@@ -372,7 +370,7 @@ export class Api {
     if (attached === undefined) return true;
     if (!attached || typeof attached !== "object") return false;
     return files.every((file) => {
-      if (!Object.hasOwn(attached, file.id)) return file.kind !== "upload" || this.store.sent(id, file.id);
+      if (!Object.hasOwn(attached, file.id)) return file.kind !== "upload" || this.store.sent(id, file.id, (one) => !left(this.store.get(id), one));
       const { name, sum } = attached[file.id] || {};
       return typeof name === "string" && fileName(name) === file.name && sum === sumOf(this.store.bytes(id, file.id));
     });
@@ -442,6 +440,7 @@ export class Api {
     // Taken back while this one asked.
     if (right && !right.still()) return refuse(409, "cancelled", "", { recoverable: false });
     const { device, signed, key = device } = right || this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
+    if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
       request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, agreed: right?.agreed,

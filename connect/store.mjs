@@ -315,10 +315,11 @@ export class ChatStore {
     return turn;
   }
 
-  /** Whether a message of this chat came with this file. */
-  sent(id, fileId) {
+  /** Whether a message of this chat came with this file. `counts` asks what the message says of it. */
+  sent(id, fileId, counts = () => true) {
     for (let position = this.get(id)?.turn_count || 0; position > 0; position -= 1) {
-      if (this.shown(() => this.turn(id, position))?.agent_settings?.file_ids?.includes(fileId)) return true;
+      const turn = this.shown(() => this.turn(id, position));
+      if (turn?.agent_settings?.file_ids?.includes(fileId) && (turn.attachments || []).every((file) => file.id !== fileId || counts(file))) return true;
     }
     return false;
   }
