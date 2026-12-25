@@ -42,6 +42,7 @@ from app.services.llm.provider_runtime import (
 KEEP_SECONDS = 60 * 60
 REVIEW_SECONDS = 10 * 60
 REVIEWED_CHARS = 100_000
+SUMMARY_CHARS = 1200
 # What a search may add to a request must still fit the model's window.
 SEARCH_ROOM_TOKENS = 20_000
 # Whose family an answer comes from: "other AIs" are none of its maker's.
@@ -73,10 +74,21 @@ INSTRUCTIONS_BODY = (
     "never to repeat a search, and do not search for stable knowledge.",
     "A mark gives its quote, copied exactly from the answer, a few words up to one sentence, enough that they occur "
     "only once in it.",
-    _MARK_MEANING)
+    _MARK_MEANING,
+    "\"summary\" is your verdict on the answer in one to three sentences of plain text, in the language of the user's "
+    "message: what of it holds, what does not, and what follows from that for the user. Without marks: what you "
+    "checked, and that you have no objection. The app shows it to the user below the answer as a message from you, "
+    "and the agent that wrote the answer can read it.")
 INSTRUCTIONS_REPLY = (
     "Reply with only this JSON object and no other text:\n"
-    '{"marks": [{"quote": "...", "kind": "wrong", "note": "...", "source": "https://..."}]}')
+    '{"marks": [{"quote": "...", "kind": "wrong", "note": "...", "source": "https://..."}], "summary": "..."}')
+
+
+def read_summary(text) -> str:
+    """What a reviewer says to the user about the answer as a whole. "" from
+    one that gave none: its marks count all the same (connect/marks.mjs readSummary)."""
+    data, _ = agent_audit._read_json(text)
+    return agent_audit._text(data.get("summary"), SUMMARY_CHARS) if isinstance(data, dict) else ""
 
 
 def instructions(device_timezone=None, own=None) -> str:
@@ -352,12 +364,13 @@ class ConnectReviews:
 
     def _read(self, review, provider, model, answer, messages, api_key, repository, usage_key):
         """One reviewer, asked once: a failure costs its marks, never the others'."""
-        completion, reserved, marks, error = AgentCompletion(), 0, None, None
+        completion, reserved, marks, error, summary = AgentCompletion(), 0, None, None, ""
         attempted = False
         try:
             review.cancellation.raise_if_cancelled()
             if mock_llm_enabled():
-                marks = agent_audit.parse_review(mock_review_text(json.loads(messages[1]["content"])))
+                text = mock_review_text(json.loads(messages[1]["content"]))
+                marks, summary = agent_audit.parse_review(text), read_summary(text)
             else:
                 searches = agent_audit.REVIEW_SEARCH_ROUNDS
                 model, tools, reserved = fitted(model, messages, searches)
@@ -374,7 +387,7 @@ class ConnectReviews:
                         stream.close()
                 if completion.finish_reason != "stop":
                     raise ModelOutputLimit()
-                marks = agent_audit.parse_review(completion.text)
+                marks, summary = agent_audit.parse_review(completion.text), read_summary(completion.text)
         except Exception as exc:
             error = exc
             if attempted:
@@ -383,7 +396,7 @@ class ConnectReviews:
             completion.record_unstarted(model)
         # First the account, then the page: who sees the result sees what it cost.
         book(repository, review.uid, usage_key, f"review:{provider}", reserved, completion.usage, what="review")
-        self._settle(review, provider, answer, marks=marks, error=error)
+        self._settle(review, provider, answer, marks=marks, summary=summary, error=error)
 
     @staticmethod
     def _failure(review, error) -> dict:
@@ -396,7 +409,7 @@ class ConnectReviews:
         failure = agent_audit.review_failure(error)
         return {"code": failure["code"], "error": failure["error"]}
 
-    def _settle(self, review, provider, answer, *, marks=None, error=None):
+    def _settle(self, review, provider, answer, *, marks=None, summary="", error=None):
         with review.lock:
             state = review.reviewers[provider]
             if error is not None:
@@ -408,7 +421,7 @@ class ConnectReviews:
                 return
             review.marks.append((state["provider_label"], marks, False))
             review.claims, review.unplaced, _ = agent_audit.place_marks(answer, review.marks)
-            state["status"] = "completed"
+            state.update(status="completed", **({"summary": summary} if summary else {}))
 
     def _end(self, review):
         with review.lock:

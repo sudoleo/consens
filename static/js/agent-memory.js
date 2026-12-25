@@ -117,7 +117,8 @@
 
   function place(body, note) {
     const review = body._agentReview?.parentNode && body._agentReview.parentNode === body.parentNode ? body._agentReview : null;
-    const anchor = review || body;
+    const row = review || body;
+    const anchor = row.nextElementSibling?.classList.contains("review-message") ? row.nextElementSibling : row;
     if (anchor.nextElementSibling !== note) anchor.after(note);
   }
 

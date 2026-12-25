@@ -537,7 +537,7 @@
     const { id = "", access = "own" } = App.connect.project(chatId) || {};
     view.proposal = { ...proposal, id: turnId, chat: own.chat, project: { id, access } };
     let anchor = body._agentReview?.parentNode === body.parentNode && body._agentReview || body;
-    while (anchor.nextElementSibling?.classList.contains("agent-memory-note")) anchor = anchor.nextElementSibling;
+    while (anchor.nextElementSibling?.matches(".agent-memory-note, .review-message")) anchor = anchor.nextElementSibling;
     if (anchor.nextElementSibling !== view.card) anchor.after(view.card);
     syncCard(view);
   }

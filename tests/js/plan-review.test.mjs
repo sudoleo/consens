@@ -23,11 +23,11 @@ afterEach(() => { ctx?.dom.window.close(); ctx = null; });
 
 /** `answer(method, path, body)` plays the computer and consens: [status, data], or a Response. */
 async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = true, plans = { claude: true, chatgpt: true },
-  answer = () => [404, { code: 'interrupted' }], budget = 'ok', explained, consent = true, saved, history = false } = {}) {
+  answer = () => [404, { code: 'interrupted' }], budget = 'ok', explained, consent = true, saved, history = false, pass } = {}) {
   const calls = [];
   const state = { answer, providers, online };
-  const settings = new Map([['plan_check_explained', explained]]);
-  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/plan-review.js'], {
+  const settings = new Map([['plan_check_explained', explained], ['findings_to_agent', pass]]);
+  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/composer-quote.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js'], {
     body: `<p id="answerStatus"></p><div class="agent-answer"><div id="body" class="${history ? 'thread-history-answer-body' : ''}"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>`,
     before(w) {
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
@@ -40,7 +40,7 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
         aiConsent: { ensure: vi.fn(async () => consent), refused: data => data?.error_code === 'ai_consent_required' },
         userSettings: { get: name => settings.get(name), set: vi.fn((name, value) => { settings.set(name, value); }), onChange() {} },
         tokenBudget: { view: () => ({ state: budget }), resetInfo: () => ({ clock: '01:00', ms: 60e3 }), fromResponse: vi.fn() },
-        agentReview: { render: vi.fn() }, connectKept: { renew: vi.fn() }, answerCopy: { button: vi.fn() }, agentChat: { render: vi.fn(), pick: () => null, refreshBudget: vi.fn() },
+        chatScroll: { latest: vi.fn() }, copyText: vi.fn(async () => true), connectKept: { renew: vi.fn() }, answerCopy: { button: vi.fn() }, agentChat: { render: vi.fn(), pick: () => null, refreshBudget: vi.fn(), bringOver: vi.fn() },
       };
       w.fetch = async (url, options = {}) => {
         const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
@@ -54,6 +54,8 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
     },
   });
   const { window: w, document: d } = ctx;
+  // How the places are counted is its own; what it draws is not looked at here.
+  w.App.agentReview.render = vi.fn();
   w.App.connect.setAccess('u1', plans);
   await vi.waitFor(() => expect(w.App.connect.status()).toBe('ready'));
   const body = d.getElementById('body');
@@ -64,8 +66,9 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
   draw();
   const row = d.querySelector('.agent-watch-pill-row');
   return { w, d, body, turn, draw, calls, state, settings, row, button: () => row.querySelector('.plan-check-press'),
-    words: () => row.querySelector('.plan-check-words')?.textContent || '', hint: () => d.querySelector('.plan-check-hint')?.textContent || '',
-    running: () => Boolean(row.querySelector('.plan-check-run')) };
+    words: () => (row.querySelector('.plan-check-words') || d.querySelector('.review-message-body[data-state="words"]'))?.textContent || '',
+    said: () => [...d.querySelectorAll('.review-message-voice')].map(voice => [voice.dataset.name, voice.querySelector('.review-message-text').textContent]), hint: () => d.querySelector('.plan-check-hint')?.textContent || '',
+    stop: () => d.querySelector('.plan-check-stop'), running: () => Boolean(d.querySelector('.review-message-body[data-state="running"]')) };
 }
 
 const sent = (calls, method, path) => calls.filter(([m, p]) => m === method && p === path);
@@ -152,7 +155,7 @@ it('writes a check by consens down first, keeps the result with the chat and the
   await vi.waitFor(() => expect(sent(calls, 'GET', `/agent/connect/reviews/${id}`)).not.toHaveLength(0));
   expect(calls.slice(0, 2).map(([method, path]) => [method, path])).toEqual([['PATCH', REVIEW], ['POST', '/agent/connect/reviews']]);
   expect(calls[1][2]).toMatchObject({ review_id: id, written_by: 'chatgpt', request: { answer: ANSWER } });
-  expect(running() && hint() !== '').toBe(true);
+  expect([running(), hint(), button().getAttribute('aria-disabled')]).toEqual([true, '', 'true']);
   expect(turn.agent_review).toBeUndefined();
   expect(settings.get('plan_check_explained')).toBeUndefined();
   ended = true;
@@ -198,7 +201,7 @@ it('lets go of the answer to the click and follows the other plan like any page'
   button().click();
   await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
   expect(cancel).toHaveBeenCalled();
-  expect(sent(calls, 'POST', REVIEW)[0][2]).toEqual({ model_id: 'plan:claude:m', reasoning_effort: 'default', client_request_id: id });
+  expect(sent(calls, 'POST', REVIEW)[0][2]).toEqual({ model_id: 'plan:claude:m', reasoning_effort: 'default', client_request_id: id, tell_agent: true });
 });
 
 it.each([
@@ -259,7 +262,7 @@ it('waits a minute before it calls a check lost that another page may just begin
 
 it('stops at consens, and asks for nothing without a yes to the providers', async () => {
   const stopped = await boot({ saved: review(), answer: () => [200, { review: review() }] });
-  stopped.row.querySelector('.plan-check-stop').click();
+  stopped.stop().click();
   await vi.waitFor(() => expect(sent(stopped.calls, 'POST', '/agent/connect/reviews/r1/stop')).toHaveLength(1));
   ctx.dom.window.close();
   const refused = await boot({ consent: false });
@@ -338,10 +341,10 @@ it.each([
 
 it('tells the computer of a stop as well, for a result that is on its way already', async () => {
   const done = review({ status: 'succeeded', audit: { ...found, feedback: { status: 'live' } } });
-  const { row, calls, turn } = await boot({ saved: review({ audit: { reviewers: [], feedback: { status: 'live' } } }), answer: (method, path) => (method === 'POST' ? [200, {}]
+  const { stop, calls, turn } = await boot({ saved: review({ audit: { reviewers: [], feedback: { status: 'live' } } }), answer: (method, path) => (method === 'POST' ? [200, {}]
     : method === 'DELETE' ? [204] : [200, { review: method === 'GET' && !sent(calls, 'POST', '/agent/connect/reviews/r1/stop').length ? review({ audit: { reviewers: [], feedback: { status: 'live' } } })
       : method === 'GET' ? done : review({ status: 'succeeded', audit: { ...found, feedback: { status: 'done', skipped: 'stopped' } } }) }]) });
-  row.querySelector('.plan-check-stop').click();
+  stop().click();
   await vi.waitFor(() => expect(sent(calls, 'POST', `/connect/d/${DEVICE}/agent/chats/${CHAT}/requests/r1/stop`)).toHaveLength(1));
   await vi.waitFor(() => expect(sent(calls, 'PATCH', REVIEW)).toHaveLength(1), { timeout: 4000 });
   expect(sent(calls, 'PATCH', REVIEW)[0][2]).toMatchObject({ review: { status: 'succeeded' }, stopped: true });
@@ -359,7 +362,7 @@ it('shows and keeps what one reviewer found when the other failed', async () => 
 });
 
 it('lets a stop wait for the start it belongs to', async () => {
-  const { button, state, calls, row, words } = await boot();
+  const { button, state, calls, stop, words } = await boot();
   let begin, id;
   state.answer = (method, path, body) => {
     if (path === REVIEW) { id = body.client_request_id; return new Promise(resolve => { begin = resolve; }); }
@@ -368,11 +371,12 @@ it('lets a stop wait for the start it belongs to', async () => {
   };
   button().click();
   await vi.waitFor(() => expect(begin).toBeDefined());
-  row.querySelector('.plan-check-stop').click();
+  stop().click();
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(calls).toHaveLength(1);
   begin(new Response(new ReadableStream({}), { headers: { 'Content-Type': 'text/event-stream' } }));
-  await vi.waitFor(() => expect(button()?.textContent).toBe('Have Claude check this'));
+  await vi.waitFor(() => expect(button()?.hasAttribute('aria-disabled')).toBe(false));
+  expect(button().textContent).toBe('Have Claude check this');
   expect(calls[1].slice(0, 2)).toEqual(['POST', `/connect/d/${DEVICE}/agent/chats/${CHAT}/requests/${id}/stop`]);
   expect(words()).toBe('');
 });
@@ -406,7 +410,7 @@ it('says the sentence at an older answer with the first click, and sends nothing
   expect(calls).toEqual([]);
   press.click();
   await vi.waitFor(() => expect(running()).toBe(true));
-  expect(hint()).toContain('goes to consens');
+  expect(hint()).toBe('');
 });
 
 it('starts at an older answer with one click once the account knows the sentence', async () => {
@@ -519,4 +523,97 @@ it('lets go of the answers of a chat that left the page', async () => {
   await new Promise(resolve => setTimeout(resolve, 5));
   expect(w.App.planReview.held).toBe(1);
   expect(body.isConnected).toBe(true);
+});
+
+const SAID = 'The year is wrong: it opened in 1889.\n\nThe `rest` holds.';
+const reviewer = (more = {}) => ({ provider: 'anthropic', provider_label: 'Claude', model: { model: 'm', label: 'M' }, status: 'completed', ...more });
+const mark = (more = {}) => ({ model: 'Claude', kind: 'wrong', note: 'It was 1889.', source: 'https://example.org/a', mark: 1, ...more });
+const checked = (more = {}) => review({ source: 'plan', status: 'succeeded', audit: { reviewers: [reviewer({ summary: SAID })],
+  claims: [{ anchor: ANSWER, kind: 'wrong', dissent: [mark()] }], unplaced: [], process: [], ...more } });
+
+it('says what the reviewer says as its own message below the answer, and hands it to the AI with one press', async () => {
+  const { w, d, row, said, button } = await boot({ saved: checked() });
+  const message = d.querySelector('.review-message');
+  expect(row.nextElementSibling).toBe(message);
+  expect([said(), button()]).toEqual([[['Claude', 'The year is wrong: it opened in 1889.The rest holds.']], null]);
+  expect([...message.querySelectorAll('.review-message-text p')].map(p => p.innerHTML)).toEqual(['The year is wrong: it opened in 1889.', 'The <code>rest</code> holds.']);
+  expect([...message.querySelectorAll('.review-message-tool')].map(tool => tool.getAttribute('aria-label'))).toEqual(['Ask about this', 'Copy']);
+  message.querySelector('[data-tool="copy"]').click();
+  expect(w.App.copyText).toHaveBeenCalledWith(`Claude: ${SAID}`);
+});
+
+it('offers to improve only the newest answer, with the words, the open notes and their sources', async () => {
+  const { w, d, body, turn, draw } = await boot({ saved: checked() });
+  const act = () => d.querySelector('.review-message-act');
+  expect(act()).toBeNull();
+  body.id = 'agentAnswerBody';
+  draw();
+  expect(act().textContent).toBe('Have ChatGPT improve it');
+  act().click();
+  const [[words, id]] = w.App.agentChat.bringOver.mock.calls;
+  expect(id).toBe(turn.id);
+  for (const part of ['Claude checked your last answer.', `Claude: The year is wrong`, `“${ANSWER}”: It was 1889. (https://example.org/a)`]) expect(words).toContain(part);
+});
+
+it('has nothing to improve where the reviewer objected to nothing, or everything was mended', async () => {
+  const mended = { status: 'done', counts: { corrected: 1 }, findings: [{ id: 's1', on: 'answer', kind: 'wrong', state: 'corrected', before: ANSWER, after: 'The tower opened in 1889.', notes: [mark()] }] };
+  for (const [audit, since] of [[{ claims: [] }, null], [{ claims: [], feedback: mended }, 'ChatGPT has improved 1 sentence since.']]) {
+    const { d, body, draw } = await boot({ saved: checked(audit) });
+    body.id = 'agentAnswerBody';
+    draw();
+    expect([d.querySelector('.review-message-act'), d.querySelector('.review-message-since')?.textContent ?? null]).toEqual([null, since]);
+    ctx.dom.window.close();
+  }
+});
+
+it('counts the notes where a reviewer said nothing itself, and gives each reviewer its own words', async () => {
+  const { said } = await boot({ saved: review({ status: 'succeeded', audit: { claims: [{ anchor: ANSWER, kind: 'wrong', dissent: [mark({ model: 'Gemini' })] }], unplaced: [], process: [],
+    reviewers: [reviewer({ provider: 'gemini', provider_label: 'Gemini', model: { model: 'g', label: 'Gemini 3' } }), reviewer({ provider: 'qwen', provider_label: 'Qwen', model: { model: 'q', label: 'Qwen 4' } }),
+      reviewer({ summary: 'Holds.', model: { model: 'h', label: 'Haiku' } }), reviewer({ provider: 'x', status: 'failed', summary: 'Never shown.' })] } }) });
+  expect(said()).toEqual([['Gemini 3', '1 note on this answer.'], ['Qwen 4', 'No objections to this answer.'], ['Haiku', 'Holds.']]);
+});
+
+it('draws the words of a reviewer as words', async () => {
+  const { d, said } = await boot({ saved: checked({ reviewers: [reviewer({ summary: '<img src=x onerror=alert(1)> **no**' })] }) });
+  expect(d.querySelector('.review-message img')).toBeNull();
+  expect(said()[0][1]).toBe('<img src=x onerror=alert(1)> **no**');
+});
+
+it('quotes the words with the name of whoever said them', async () => {
+  const { w, d } = await boot({ saved: checked() });
+  expect(w.App.reviewMessage.quoted(d.querySelector('.review-message-text p'), 'The year is wrong')).toBe('Claude: The year is wrong');
+  expect(w.App.reviewMessage.quoted(d.getElementById('body'), 'x')).toBe('x');
+});
+
+it('tells the AI of the chat nothing where the notes stay with the user', async () => {
+  for (const options of [{}, { plans: { chatgpt: true } }]) {
+    const { button, state, calls } = await boot({ ...options, pass: false });
+    state.answer = () => new Promise(() => {});
+    button().click();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0][2]).not.toHaveProperty('tell_agent');
+    ctx.dom.window.close();
+  }
+});
+
+it('brings the place of the message into view with the click, and never by itself', async () => {
+  const { w, body, draw, button, state, running, d } = await boot();
+  body.id = 'agentAnswerBody';
+  draw();
+  state.answer = () => new Promise(() => {});
+  expect(w.App.chatScroll.latest).not.toHaveBeenCalled();
+  button().click();
+  await vi.waitFor(() => expect(running()).toBe(true));
+  expect(w.App.chatScroll.latest).toHaveBeenCalledTimes(1);
+  expect(d.querySelector('.review-message').classList.contains('has-room')).toBe(true);
+  expect(d.querySelector('.review-message').textContent).toContain('Claude is checking the answer…');
+});
+
+it('keeps the room of an older answer as well, and leaves the page where it is', async () => {
+  const { w, d, button, state, running } = await boot({ history: true, explained: true });
+  state.answer = () => new Promise(() => {});
+  button().click();
+  await vi.waitFor(() => expect(running()).toBe(true));
+  expect(d.querySelector('.review-message').className).toBe('review-message keeps-room');
+  expect(w.App.chatScroll.latest).not.toHaveBeenCalled();
 });

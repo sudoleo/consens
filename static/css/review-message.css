@@ -1,0 +1,66 @@
+/* What a reviewer says about an answer (review-message.js): a message of its
+   own below it, on the left like an answer, on the tone of a message and with
+   its maker's logo, so it is taken neither for the answer nor for the user's
+   words. Running and failed it is one line at the same place. */
+.review-message { margin-top: var(--space-3); }
+/* Under the newest answer a press makes room for what the reviewer will say
+   and brings it into view (plan-review.js start): the words arrive in it, and
+   nothing the user reads moves then. The room stays, also after a Stop. An
+   older answer keeps the same room, so that the ones below it hold still. */
+#agentAnswer > .review-message.has-room, .review-message.keeps-room { min-height: 176px; }
+.review-message.keeps-room.is-several { min-height: 280px; }
+.review-message-body {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(100%, 66ch);
+  padding: 12px 16px;
+  border-radius: var(--radius-xl);
+  background: var(--chat-surface);
+  color: var(--ink);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+.review-message p { margin: 0; text-wrap: pretty; }
+.review-message-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.review-message-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.review-message-mark { width: 18px; height: 18px; }
+.review-message-mark :is(img, svg) { width: 16px; height: 16px; }
+.review-message-name { font-weight: var(--font-weight-medium); }
+.review-message-body:not([data-state="said"]) .review-message-name { color: var(--ink-2); font-weight: var(--font-weight-regular); }
+.review-message-body[data-state="running"] .review-message-mark { animation: connect-breathe var(--dur-beat) var(--ease-standard) infinite; }
+.review-message-text { margin-top: 4px; overflow-wrap: anywhere; }
+.review-message-text p + p { margin-top: 6px; }
+.review-message-text code { padding: 1px 4px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 7%, transparent); font-family: var(--font-mono); font-size: 0.92em; }
+.review-message-voice + .review-message-voice { margin-top: 14px; }
+.review-message-body > .review-message-since { margin-top: 6px; color: var(--ink-3); }
+.review-message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 8px 0 -4px -8px; }
+.review-message-actions > .review-message-act { margin: 0 4px 0 8px; }
+.review-message-tools { display: flex; gap: 4px; }
+.review-message-tool {
+  position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.review-message-tool > svg { width: 16px; height: 16px; }
+.review-message-tool::before { content: ""; position: absolute; inset: -6px 0; }
+.review-message-tool:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.review-message-tool:not(.is-copied) .review-message-copied, .review-message-tool.is-copied .review-message-copy { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .review-message-tool:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+}
+/* The next message takes the answer into the history as it stands, message
+   and all: there the notes no longer go to anybody. */
+.thread-history-answer > .review-message .review-message-act { display: none; }
+
+@media (max-width: 640px) {
+  #agentAnswer > .review-message.has-room, .review-message.keeps-room { min-height: 232px; }
+  .review-message.keeps-room.is-several { min-height: 360px; }
+  .review-message-body { font-size: 0.9375rem; }
+  .review-message-act.connect-btn.is-small { padding: 0 12px; font-size: 0.875rem; }
+  .review-message-actions > .review-message-act { margin-right: 0; }
+  .review-message-tools { gap: 0; }
+  .review-message-tool { width: 38px; height: 38px; }
+  .review-message-tool > svg { width: 18px; height: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-message-body[data-state="running"] .review-message-mark { animation: none; }
+}

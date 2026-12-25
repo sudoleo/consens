@@ -78,9 +78,9 @@
 .connect-btn.is-small { width: auto; height: 34px; padding: 0 14px; gap: 7px; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
 .connect-btn.is-small :is(.connect-mark, img) { width: 16px; height: 16px; }
 /* OpenAI's mark is black: white on the dark button of either theme. */
-.connect-btn .connect-mark :is(img, .model-mark) { filter: invert(1); }
+.connect-btn .connect-mark :is(.chatgpt-logo, .model-mark) { filter: invert(1); }
 .connect-btn.is-light .connect-mark :is(img, .model-mark), .dark-mode .connect-btn:not(.is-light) .connect-mark :is(img, .model-mark) { filter: none; }
-.dark-mode .connect-btn.is-light .connect-mark :is(img, .model-mark) { filter: invert(1); }
+.dark-mode .connect-btn.is-light .connect-mark :is(.chatgpt-logo, .model-mark) { filter: invert(1); }
 @media (hover: hover) and (pointer: fine) {
   .connect-btn:hover:not(:disabled) { background: var(--button-bg-hover); }
   .connect-btn:is(.is-light, .is-quiet):hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
@@ -419,6 +419,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .model-picker-plan-title { color: var(--ink); font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); letter-spacing: var(--tracking-tight); line-height: 1.35; }
 .model-picker-status { text-align: left; display: flex; align-items: baseline; gap: 7px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; }
 .model-picker-plan-note { text-align: left; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; text-wrap: pretty; }
+.model-picker-plan-busy { display: inline-flex; align-items: center; gap: 9px; min-height: 36px; }
 .model-picker-side-action { justify-self: start; margin-top: 8px; }
 .model-picker-plan-models { display: grid; gap: 1px; }
 .model-picker-plan-foot { display: grid; gap: 1px; margin-top: auto; padding-top: 6px; }

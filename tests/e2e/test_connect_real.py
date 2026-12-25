@@ -404,7 +404,7 @@ def test_an_own_plan_from_the_pairing_to_the_goodbye(browser, server, tmp_path):
         # Checked by consens' models, which are played here.
         check = page.locator("#agentAnswer").get_by_role("button", name="Von anderen KIs prüfen lassen", exact=True)
         check.click()
-        expect(page.locator("#agentAnswer .plan-check-run")).to_have_text("Antwort wird geprüft…")
+        expect(page.locator("#agentAnswer .review-message-body")).to_contain_text("Antwort wird geprüft…")
         page.wait_for_function("() => ['succeeded', 'partial'].includes(App.runRegistry.visible()?.consensus.completedTurn?.agent_review?.status)"
                                " || Boolean([...document.querySelectorAll('#agentAnswer .agent-evidence-link:not([hidden])')].find(item => item.offsetWidth))", timeout=60000)
         desk.shot("checked")

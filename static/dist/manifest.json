@@ -1,5 +1,5 @@
 {
-  "sources": "d315a0fffe78",
+  "sources": "dedcfcc796e8",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -73,6 +73,7 @@
     "static/css/public-shell.css",
     "static/css/public-tokens.css",
     "static/css/raw-display.css",
+    "static/css/review-message.css",
     "static/css/select.css",
     "static/css/send-glow.css",
     "static/css/settings-memory.css",
@@ -264,6 +265,7 @@
     "static/js/read-aloud.js",
     "static/js/reading-place.js",
     "static/js/request-deadline.js",
+    "static/js/review-message.js",
     "static/js/reviewer-instructions.js",
     "static/js/run-mode.js",
     "static/js/run-notify.js",
@@ -762,7 +764,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.da60893d673c.js",
+      "src": "/static/dist/app.b66095f2eb1f.js",
       "module": false,
       "defer": true
     }
@@ -771,7 +773,7 @@
     {
       "name": "answer-reader",
       "src": "/static/dist/later-answer-reader.2cab46a2976a.js",
-      "style": "/static/dist/later-answer-reader.a40e6c736671.css"
+      "style": "/static/dist/later-answer-reader.4874cc356542.css"
     },
     {
       "name": "diagrams",
@@ -779,7 +781,7 @@
     },
     {
       "name": "selection",
-      "src": "/static/dist/later-selection.b2a1c58b1db1.js",
+      "src": "/static/dist/later-selection.bdaffeca16f2.js",
       "style": "/static/dist/later-selection.2e816660c31c.css"
     },
     {
@@ -843,7 +845,7 @@
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.bff3811e30d9.js",
+      "src": "/static/dist/later-watches.5e4aaa788701.js",
       "style": "/static/dist/later-watches.1157211f1e5a.css"
     },
     {
@@ -867,7 +869,8 @@
     },
     {
       "name": "connect-context",
-      "src": "/static/dist/later-connect-context.9effc84c4720.js"
+      "src": "/static/dist/later-connect-context.883668d96e43.js",
+      "style": "/static/dist/later-connect-context.58748cfa66ad.css"
     },
     {
       "name": "connect-login",
@@ -938,7 +941,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.48bd53109161.css",
+    "app": "/static/dist/app.419ec621e671.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.47fe3d5c1ec1.css"
@@ -946,7 +949,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "bf6caed2a741",
+      "hash": "3d7add320ba2",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -997,6 +1000,7 @@
         "static/css/plan-review.css",
         "static/css/project-changes.css",
         "static/css/raw-display.css",
+        "static/css/review-message.css",
         "static/css/select.css",
         "static/css/send-glow.css",
         "static/css/settings-memory.css",
@@ -1063,10 +1067,10 @@
     }
   },
   "previous_assets": [
+    "app.48bd53109161.css",
     "app.2da3554387d2.css",
-    "app.bf5428c506c7.css",
+    "app.da60893d673c.js",
     "app.b05e2c74eb87.js",
-    "app.554a6ef43395.js",
     "auth.c0dd45c65def.js",
     "auth.81e7bafdf9b3.js",
     "demo.e637a2ee71e7.js",
@@ -1079,7 +1083,9 @@
     "home.7717f6caf246.css",
     "landing.bbd7c1e046e1.css",
     "landing.012784e6ac01.css",
+    "later-answer-reader.a40e6c736671.css",
     "later-chat-export.a22635657c03.js",
+    "later-connect-context.9effc84c4720.js",
     "later-connect-place.1afcaf7c26c1.css",
     "later-connect-place.32904d52c022.js",
     "later-connect-setup.c455498db65e.css",
@@ -1093,11 +1099,13 @@
     "later-google.70442cb2dbee.js",
     "later-project-files.707ea6ddc0ab.js",
     "later-project-view.6edd33580376.js",
+    "later-selection.b2a1c58b1db1.js",
     "later-settings.90dd1541e7e0.css",
     "later-settings.d6acff6e737c.js",
     "later-share.96a7a1675987.js",
     "later-side-chat.229ab4b8c44d.js",
     "later-watches.fc9f760ef754.css",
+    "later-watches.bff3811e30d9.js",
     "later-watches.8dd5bb7a61e6.js",
     "public.94d3ba3a4a19.css",
     "public.0ace56a3c866.css"

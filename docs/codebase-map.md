@@ -13495,8 +13495,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
   `thread-history.js` rufen vor dem Zeichnen `sync(turn)` und nach „Kopieren“
   `attach(body, turn, {eligible})`. `sync` setzt `turn.agent_review` nur, wenn es etwas
-  zu zeigen gibt; laufende und gescheiterte Prüfungen zeichnet das Modul selbst in die
-  Zeile der Antwort. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
+  zu zeigen gibt. Unter der Zeile steht die Nachricht des Prüfers: `App.reviewMessage`
+  (`static/js/review-message.js`, `static/css/review-message.css`) zeichnet Lauf, Grund oder
+  Urteil und liefert den Text zum Übergeben, Zitieren und Kopieren; wann sie steht, entscheidet
+  `messageOf` in `plan-review.js`. Ihr Platz ist direkt nach der Zeile der Antwort, Karten anderer
+  Module (`plan-tasks.js`, `agent-memory.js`) stehen dahinter. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt),
   `startConsens` hält die Auswahl vor dem Warten fest, und
   ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
@@ -13858,7 +13861,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `print`) und beendet mit `still`, was sein Ja verloren hat. Tests:
   `tests/connect/{extras,logins}.test.mjs`.
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
-  `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
+  `agent_review` im Turn) und `marks.mjs` (Marken und die Worte des Prüfers lesen, `readSummary`,
+  und Marken im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
   zieht `marks.mjs` nach: `tests/test_connect_marks.py` vergleicht über
   `tests/fixtures/connect_marks.json`. `foreign_review.mjs` kürzt, was die Seite vom Weg

@@ -123,7 +123,7 @@
     const focused = host.contains(document.activeElement);
     const parts = [note(t("This chat fills {share} of what the AI can take in at once.", { share: room.words }))];
     if (job.request) {
-      const line = element("p", "model-picker-plan-note plan-check-run");
+      const line = element("p", "model-picker-plan-note model-picker-plan-busy");
       const spin = element("span", "connect-spin");
       spin.setAttribute("aria-hidden", "true");
       line.append(spin, element("span", "", t("Summarizing earlier messages…")));

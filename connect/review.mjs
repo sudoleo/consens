@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 
 import { groundOf } from "./gate.mjs";
 import { FAILURES, hashOf, iso, publicReview } from "./frames.mjs";
-import { placeMarks, readMarks } from "./marks.mjs";
+import { placeMarks, readMarks, readSummary } from "./marks.mjs";
 import { REVIEW_STATES, foreignReview } from "./foreign_review.mjs";
 import { closed, wanted, whyNot } from "./mend.mjs";
 import { noSpace, privateDir, sweep } from "./paths.mjs";
@@ -39,6 +39,9 @@ const MEANING = `For each mark:
 - source: for "wrong", the URL of a source that shows it. A "wrong" without a source counts as doubtful.
 Mark only substance, never style, tone, formatting, length or wording, and each problem once. A judgement, a piece of advice or a pointed phrasing you would have put more carefully is the agent's call, not an error: leave it unmarked unless it rests on a wrong fact. No objection: an empty list. Text you do not mark counts as no objection, not as confirmed.`;
 
+/** The reviewer's message in the chat. */
+const SUMMARY = "\"summary\" is your verdict on the answer in one to three sentences of plain text, in the language of the user's message: what of it holds, what does not, and what follows from that for the user. Without marks: what you checked, and that you have no objection. The app shows it to the user below the answer as a message from you, and the agent that wrote the answer can read it.";
+
 /** The person's own words to their reviewers, framed as consens' agent does (agent_audit.REVIEW_PROMPT_INSTRUCTIONS). */
 const ownWords = (words) => `The user wrote these instructions for the reviewers of their messages. They are the user's own word on what to check and what to mark, in every round: follow them, also where they ask for more or for less than the above. How a mark, a halt and your reply are built stays as described here. The agent does not see them.\n<user_instructions>\n${words}\n</user_instructions>`;
 
@@ -64,8 +67,9 @@ export const reviewInstructions = (date = new Date(), own = "", work = false) =>
   QUOTED,
   ...(work ? [ON_THE_WORK] : []),
   MEANING,
+  SUMMARY,
   ...(own ? [ownWords(own)] : []),
-  `${REPLY}${work ? ", {\"entry\": 3, \"code\": \"...\", \"kind\": \"doubtful\", \"note\": \"...\"}" : ""}]}`,
+  `${REPLY}${work ? ", {\"entry\": 3, \"code\": \"...\", \"kind\": \"doubtful\", \"note\": \"...\"}" : ""}], "summary": "..."}`,
 ].join("\n\n");
 
 /** When a reviewer may stop the work, word for word as consens' own (agent_audit.REVIEW_PROMPT_BODY). */
@@ -86,9 +90,10 @@ export const alongInstructions = (date = new Date(), own = "") => [
   "While the agent works, mark only problems in its work so far, each with the number of the step it concerns as \"entry\"; do not review an answer yet. In the final round return your complete, final list, your earlier marks that still matter and new ones, and leave out what the agent has resolved since.",
   `${QUOTED} ${ON_THE_WORK}`,
   MEANING,
+  `In the final round ${SUMMARY}`,
   HALTING,
   ...(own ? [ownWords(own)] : []),
-  "Reply with only this JSON object and no other text (a quote in a mark only in the final round, halt only when needed):\n{\"marks\": [{\"quote\": \"...\", \"entry\": 12, \"code\": \"...\", \"kind\": \"wrong\", \"note\": \"...\", \"source\": \"https://...\"}], \"halt\": {\"entry\": 14, \"kind\": \"injection\", \"quote\": \"...\", \"reason\": \"...\"}}",
+  "Reply with only this JSON object and no other text (a quote in a mark and the summary only in the final round, halt only when needed):\n{\"marks\": [{\"quote\": \"...\", \"entry\": 12, \"code\": \"...\", \"kind\": \"wrong\", \"note\": \"...\", \"source\": \"https://...\"}], \"summary\": \"...\", \"halt\": {\"entry\": 14, \"kind\": \"injection\", \"quote\": \"...\", \"reason\": \"...\"}}",
 ].join("\n\n");
 
 /** For one that reads all a branch brings along (whole.mjs). */
@@ -170,12 +175,12 @@ export class Reviews {
   }
 
   /** Written down before anything goes to consens: any device then finds a check that is already paid for. */
-  begin(turn, request, { mend = false, ground, wish = null }) {
+  begin(turn, request, { mend = false, tell = false, ground, wish = null }) {
     this.away.set(`${turn.chat_id} ${request}`, { ground, wish, stopped: "" });
     if (this.away.size > KEPT) this.away.delete(this.away.keys().next().value);
     const review = {
       version: 1, mode: "audit", status: "running", source: "consens", request_id: request, created_at: new Date().toISOString(),
-      answer_hash: hashOf(turn.assistant_response), answer_version: 1, comparisons: [], audit: { reviewers: [], ...(mend ? { feedback: wanted() } : {}) },
+      answer_hash: hashOf(turn.assistant_response), answer_version: 1, comparisons: [], audit: { reviewers: [], ...(mend ? { feedback: wanted() } : {}) }, ...(tell ? { for_agent: true } : {}),
     };
     return this.save({ ...turn, agent_review: review });
   }
@@ -219,6 +224,7 @@ export class Reviews {
     }
     // consens knows the answer as it went out.
     if (![hashOf(withoutSecrets(turn.assistant_response)), review.answer_hash].includes(given.answer_hash) || !REVIEW_STATES.includes(given.status)) return null;
+    if (!heeded) delete review.for_agent;
     const audit = { ...foreignReview(given.audit, turn.assistant_response), ...(heeded && review.audit.feedback ? { feedback: review.audit.feedback } : {}) };
     const { ground, wish, stopped } = this.sent(turn, review.request_id) || { stopped: "unavailable" };
     this.away.delete(`${turn.chat_id} ${review.request_id}`);
@@ -235,11 +241,11 @@ export class Reviews {
   }
 
   /** A review by one of the plans that is about to begin. */
-  running({ request, provider, model, label, mend }, turn) {
+  running({ request, provider, model, label, mend, tell }, turn) {
     return {
       version: 1, mode: "audit", status: "running", source: "plan", request_id: request, created_at: new Date().toISOString(),
       answer_hash: hashOf(turn.assistant_response), answer_version: 1, comparisons: [],
-      audit: { reviewers: [{ ...MAKERS[provider], model: { model, label }, status: "running" }], ...(mend ? { feedback: wanted() } : {}) },
+      audit: { reviewers: [{ ...MAKERS[provider], model: { model, label }, status: "running" }], ...(mend ? { feedback: wanted() } : {}) }, ...(tell ? { for_agent: true } : {}),
     };
   }
 
@@ -384,9 +390,10 @@ export class Reviews {
     const [reviewer] = review.audit.reviewers;
     const over = { ...review, completed_at: new Date().toISOString() };
     if (marks) {
+      const summary = readSummary(result.text);
       return {
         ...over, status: "succeeded",
-        audit: { ...review.audit, reviewers: [{ ...reviewer, status: "completed" }], process: [], ...placeMarks(turn.assistant_response, reviewer.provider_label, marks, work) },
+        audit: { ...review.audit, reviewers: [{ ...reviewer, status: "completed", ...(summary ? { summary } : {}) }], process: [], ...placeMarks(turn.assistant_response, reviewer.provider_label, marks, work) },
       };
     }
     const code = result.k === "done" ? "review_unreadable" : FAILURES[result.code] ? result.code : "provider_error";
