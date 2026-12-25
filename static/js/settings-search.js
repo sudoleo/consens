@@ -237,6 +237,11 @@
     });
     nodes.body.scrollTop = 0;
     count = App.settingsPhone?.renderHits?.() ?? count;
+    // On a phone Help is a row of the overview, which its own results find.
+    const row = document.getElementById("settingsHelpRow");
+    nodes.help.hidden = Boolean(App.settingsPhone?.active()) || !row
+      || matches(query, [row.textContent, row.dataset.settingsKeywords || ""]) !== EXACT;
+    if (!nodes.help.hidden) count += 1;
     setStatus(count);
     tint(String(query).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word && !FILLERS.has(fold(word, false))));
     return count;
@@ -248,7 +253,7 @@
     searching = false;
     nodes.layout.classList.remove("is-searching");
     nodes.body.querySelectorAll(".is-search-miss").forEach(node => node.classList.remove("is-search-miss"));
-    nodes.empty.hidden = true;
+    nodes.empty.hidden = nodes.help.hidden = true;
     nodes.status.textContent = "";
     untint();
     App.settingsPhone?.renderHits?.();
@@ -271,7 +276,8 @@
     const row = nodes.body.querySelector(".settings-category:not([hidden]) .settings-group > .settings-section:not([hidden], .is-search-miss)");
     const control = row?.querySelector("input:not([type='hidden']), select, textarea, button:not([data-settings-choice], [data-settings-open-page]), [tabindex='0']");
     if (control) control.focus();
-    else row?.scrollIntoView?.({ block: "nearest" });
+    else if (row) row.scrollIntoView?.({ block: "nearest" });
+    else if (!nodes.help.hidden) nodes.help.focus();
   }
 
   function bind() {
@@ -280,9 +286,11 @@
     nodes.layout = document.querySelector(".settings-layout");
     nodes.empty = document.getElementById("settingsSearchEmpty");
     nodes.status = document.getElementById("settingsSearchStatus");
+    nodes.help = document.getElementById("settingsSearchHelp");
     const nav = document.querySelector(".settings-nav");
-    if (!nodes.input || !nodes.body || !nodes.layout || !nodes.empty || !nodes.status || nodes.input.dataset.bound) return;
+    if (!nodes.input || !nodes.body || !nodes.layout || !nodes.empty || !nodes.status || !nodes.help || nodes.input.dataset.bound) return;
     nodes.input.dataset.bound = "true";
+    nodes.help.addEventListener("click", () => document.getElementById("helpButton")?.click());
     nodes.input.addEventListener("input", () => run(nodes.input.value));
     nodes.input.addEventListener("keydown", event => {
       // Enter confirms, Escape drops the word an input method still composes.

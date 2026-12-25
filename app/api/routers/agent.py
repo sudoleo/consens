@@ -624,7 +624,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             if payload.recover_only and existing["status"] == "failed":
                 return _final(uid, payload, store, existing)
             failed = existing["status"] == "failed"
-            return JSONResponse({"error": "This run ended without a saved answer. Send a new message to try again." if failed
+            return JSONResponse({"error": "No answer was saved. Send a new message to try again." if failed
                 else "This request is still running. You can check its saved answer after it finishes.",
                 "code": "answer_unavailable" if failed else "request_running", "recoverable": not failed,
                 "recovery_state": "unavailable" if failed else "running"}, status_code=409)

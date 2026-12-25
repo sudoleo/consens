@@ -374,7 +374,7 @@
     cross.append(strokes); close.append(cross);
     const stop = node("button", "agent-sidebar-stop"); stop.type = "button";
     // A phone's bar has room for the short word only (agent-chat.css).
-    stop.append(node("span", "agent-sidebar-stop-glyph"), node("span", "agent-sidebar-stop-label", "Stop run"),
+    stop.append(node("span", "agent-sidebar-stop-glyph"), node("span", "agent-sidebar-stop-label", "Stop answer"),
       node("span", "agent-sidebar-stop-short", "Stop"));
     stop.firstChild.setAttribute("aria-hidden", "true");
     stop.addEventListener("click", async () => {
@@ -389,11 +389,11 @@
             { method: "POST", headers: { Authorization: `Bearer ${token}` }, signal });
         }, { signal: view.controller.signal });
         if (view.user !== window.auth?.currentUser || view.authGeneration !== App.authState?.generation) return;
-        if (!response.ok) throw App.httpError(response, await App.readJson(response).catch(() => ({})), "The run couldn’t be stopped. Try again.");
+        if (!response.ok) throw App.httpError(response, await App.readJson(response).catch(() => ({})), "The answer couldn’t be stopped. Try again.");
         const run = App.runRegistry?.visible?.();
         if (run?.metadata.chatId === view.chatId && run.metadata.agentTurnId === view.turnId) App.runRegistry.cancel(run.runId);
         load(view);
-      } catch (error) { view.error = App.userError(error, { fallback: "The run couldn’t be stopped. Try again." }); }
+      } catch (error) { view.error = App.userError(error, { fallback: "The answer couldn’t be stopped. Try again." }); }
       finally { stop.disabled = false; if (current === view) render(); }
     });
     close.setAttribute("aria-label", "Close agents sidebar");
@@ -945,7 +945,7 @@
     App.sideLane("activity", panelVisible, sheet);
     const usageEl = sidebar.querySelector(".agent-sidebar-usage");
     setText(usageEl, tokens(view.usage, view.running));
-    setTitle(usageEl, `Total run. ${tokenDescription(view.usage)}`);
+    setTitle(usageEl, `Whole answer. ${tokenDescription(view.usage)}`);
     sidebar.querySelector(".agent-sidebar-stop").hidden = !view.running || view.local;
     setText(sidebar.querySelector(".agent-sidebar-status"), view.error || (view.settling ? "Finishing pending model calls…" : ""));
     const visible = rowsFor(view);

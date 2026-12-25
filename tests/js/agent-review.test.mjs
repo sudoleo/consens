@@ -938,7 +938,7 @@ it('names a reviewer that called a tool or replied empty, never as a provider fa
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
   expect(panel.textContent).toContain('No review from Claude: its reply was empty.');
   expect(panel.textContent).toContain('No review from Gemini: it called a tool instead of giving its review.');
-  expect(panel.textContent).toContain('No review from Grok: the run was interrupted.');
+  expect(panel.textContent).toContain('No review from Grok: the answer was interrupted.');
   dom.window.close();
 });
 // The live run asks for the reveal while its reviewers work (agent-chat.js

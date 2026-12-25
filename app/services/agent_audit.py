@@ -1385,7 +1385,7 @@ def review_failure(error, cancellation=None):
         if getattr(cancellation, "deadline", False):
             return {"code": "no_time",
                     "error": "It was still reviewing when the response reached its time limit, so its marks are missing."}
-        return {"code": "stopped", "error": "The run was stopped."}
+        return {"code": "stopped", "error": "The answer was stopped."}
     failure = agent_failure(error)
     reason = COMPARISON_FAILURES.get(failure.get("code"), "No complete review arrived.")
     return {"code": failure.get("code") or "provider_error",
@@ -1987,7 +1987,7 @@ class ReviewerSession:
             self.loop._terminal(worker, "stopped", "The run ended before the answer was fixed.",
                                 {"code": "run_ended"})
         else:
-            self.loop._terminal(worker, "stopped", "The run was stopped.", {"code": "stopped"})
+            self.loop._terminal(worker, "stopped", "The answer was stopped.", {"code": "stopped"})
 
     # --- Rounds ---------------------------------------------------------------
 

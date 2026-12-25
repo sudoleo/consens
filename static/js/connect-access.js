@@ -460,7 +460,7 @@
         localStorage.setItem(key, [...days, today].join(" "));
       }
     } catch (_) { return null; }
-    return { message: "Say yes when you’re away, too:", action: "approve-ahead", label: "Allow this device" };
+    return { message: connect.handheld() ? "Approve steps from your phone:" : "Approve steps from here:", action: "approve-ahead", label: "Allow this device" };
   }
   function approveAhead() {
     const here = place();

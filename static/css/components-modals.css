@@ -350,8 +350,30 @@
   line-height: var(--line-height-ui);
 }
 
-.settings-search-empty[hidden] {
+.settings-search-empty[hidden],
+.settings-search-help[hidden] {
   display: none;
+}
+
+/* Help is no setting: it stands above those that were found, as a quiet way on. */
+.settings-search-help {
+  align-self: flex-start;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--font-size-ui);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.settings-search-help:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
 }
 
 /* Gefundene Woerter: getoent, ohne Knoten (CSS Custom Highlight API). */

@@ -373,7 +373,7 @@
     window.App.aiConsent?.refused?.(unwrapApiError(data || {}));
     const failedBeforeFanout = context.phase === "prepare";
     context.phase = "failed";
-    context.error = { code: "run_failed", message: String(message || "The run failed.") };
+    context.error = { code: "run_failed", message: String(message || "The answer failed.") };
     context.bookmark.status = "failed";
     if (isUsageLimit(data || {}, message)) {
       updateUsage(context, data || {});
