@@ -5322,11 +5322,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (docs/connect.md, „Geplante Aufgaben lesen“) und fasst sie in Worte. Liest
   jede Antwort als fremd: benannte Felder, gekürzt, nur als Text gezeichnet.
   `attention(item)` sagt, was neu ist, `look(item)` merkt es als gelesen. Der
-  letzte Stand liegt ohne Aufträge in `consensio.planSchedules.v1`;
+  letzte Stand liegt ohne Aufträge, bei den hier angelegten auch ohne die
+  Auszüge der Antworten, in `consensio.planSchedules.v1`;
   `connect-chats.js` löscht ihn mit den übrigen Kopien. Die hier angelegten
   Aufgaben (`source: "consens"`, `readOwn`) kommen aus `GET /planned`, ohne
   Unterschrift und auch in einem nicht erlaubten Browser; `put` und `drop`
-  übernehmen, was der Computer auf einen Klick geantwortet hat.
+  übernehmen, was der Computer auf einen Klick geantwortet hat, `again` fragt
+  ihn nach einem Nein neu. `forget(device, chat)` ruft `connect-chats.js`, wenn
+  ein Chat gelöscht wurde.
 - **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
   resume, remove, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
   das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
@@ -13626,7 +13629,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`accounts/<Konto>/access.json`) und lässt mit `place`, `admit` und `still` Arbeit
   beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,
   ruft `admit`. `places.mjs` (echte Pfade, Sperrliste, `plainName` für jeden Vergleich von
-  Namen), `identity.mjs` (ob ein Ordner noch derselbe ist), `proof.mjs` (Unterschriften,
+  Namen), `identity.mjs` (ob ein Ordner noch derselbe ist), `agreed.mjs` (Konto und Ordner
+  einer Zusage für später: `agree` beim Klick, `departs` vor jedem Beginn), `proof.mjs` (Unterschriften,
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte

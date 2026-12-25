@@ -1000,6 +1000,22 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
   mehr, als der Computer erlaubt. Fällt ein Recht weg (Zugriff, Ordner, Browser, Verbindung) oder
   wird ihr Chat gelöscht, schaltet sie sich sofort ab und nennt den Grund (`off`). Erst ein neuer
   unterschriebener Klick schaltet sie wieder ein.
+- **Konto und Ordner.** Mit dem Klick hält die Aufgabe fest, mit welchem Konto sie läuft und welcher
+  Ordner gemeint ist (`connect/agreed.mjs`), auf dem Computer und nie in einer Antwort. Verglichen
+  wird vor jedem Lauf, nach dem Warten in der Schlange und direkt bevor der Auftrag hinausgeht.
+  | Abweichung | Was geschieht | Wieder an |
+  |---|---|---|
+  | Anderes Konto | `account_changed`, sofort aus | „Fortsetzen“ gilt für das jetzt angemeldete Konto |
+  | Konto unklar | wartet bis zu zwei Stunden, dann aus mit `account_unsure` | „Fortsetzen“ |
+  | Niemand angemeldet | der Lauf scheitert mit `signed_out`, die Aufgabe bleibt an | nach dem Anmelden von selbst, mit demselben Konto |
+  | Anderer Ordner unter demselben Pfad | `folder_changed`, sofort aus | den Ordner neu wählen; auch für denselben schickt die Seite `project.again: true` |
+
+  Ist beim Prüfer ein anderes Konto angemeldet, läuft die Aufgabe ohne ihn (`unchecked`). Eine
+  andere Änderung an einer laufenden Aufgabe ändert Konto und Ordner nicht mit.
+- **Chat gelöscht.** Mit ihm gehen die Auszüge seiner Antworten aus der Liste der letzten Läufe,
+  auf dem Computer sofort, auf einer offenen Seite mit der nächsten Meldung. Zeit und Ausgang der
+  Läufe bleiben. Der Browser speichert von hier angelegten Aufgaben weder Auftrag noch Auszüge:
+  Ist der Computer aus, steht dort „Gelaufen“ statt der Antwort.
 - **Rückfragen.** Was in einem Chat eine Frage wäre, ist hier auch eine: Der Lauf wartet
   sichtbar (`needs`, Mitteilung) und nach 40 Minuten zählt sie als Nein.
 - **Chat.** Alle Läufe einer Aufgabe stehen in einem Chat. Er entsteht mit dem ersten Lauf oder
@@ -1038,7 +1054,7 @@ bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
 - **Trennen und Konto löschen:** Mit der Verbindung endet das Recht, etwas zu beginnen. Nach einem
   neuen Verbinden stehen die Aufgaben ausgeschaltet da.
 
-Tests: `tests/connect/planned.test.mjs`, `tests/connect/planned_told.test.mjs`, `tests/connect/clock.test.mjs`,
+Tests: `tests/connect/planned.test.mjs`, `tests/connect/planned_bound.test.mjs`, `tests/connect/planned_told.test.mjs`, `tests/connect/clock.test.mjs`,
 `tests/js/plan-tasks.test.mjs`, `tests/e2e/test_plan_tasks_frontend.py`.
 
 ## Mehrere Modelle zugleich

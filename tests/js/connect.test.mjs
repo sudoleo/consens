@@ -483,6 +483,15 @@ describe('the chats this browser remembers', () => {
     expect(JSON.stringify(saved(w))).not.toContain('Secret');
   });
 
+  it('take what the page Scheduled says of them along when they are deleted', async () => {
+    const { w } = await withChats(1);
+    await vi.waitFor(() => expect(saved(w)?.chats).toHaveLength(1));
+    w.App.planSchedules = { forget: vi.fn() };
+    w.App.connectChats.forget(id(0));
+    expect(w.bookmarksData).toEqual([]);
+    expect(w.App.planSchedules.forget).toHaveBeenCalledWith(DEVICE, '0'.repeat(32));
+  });
+
   it('are gone after signing out', async () => {
     const { w, connect } = await withChats(2);
     await vi.waitFor(() => expect(saved(w)).not.toBe(null));

@@ -5,7 +5,9 @@
  *
  * A task was signed by an approved browser and never may more than that: what
  * the computer or the chat no longer allows turns it off, with the reason, and
- * only another signed click turns it on again. A run that cannot begin within
+ * only another signed click turns it on again. The same click says whose plan
+ * and which folder it is for (agreed.mjs): with another account, or another
+ * folder in that place, it does not run. A run that cannot begin within
  * two hours of its time is missed and not made up for. One that ended, however
  * it did, is not tried again.
  */
@@ -13,12 +15,14 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 
 import { Refusal, above, publicProject } from "./access.mjs";
+import { agree, departs } from "./agreed.mjs";
 import { GRACE, zoneNow } from "./clock.mjs";
 import { turnId } from "./frames.mjs";
 import { HOLD_SECONDS } from "./holds.mjs";
 import { SOURCES, ownWords } from "./checks.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
 import { plainText } from "./proof.mjs";
+import { UNKNOWN } from "./providers/index.mjs";
 import { OTHER, describe, nextOf, once } from "./rhythm.mjs";
 import { gistOf, waits } from "./tasks.mjs";
 
@@ -34,7 +38,9 @@ const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const ALL_MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 const EVERY = ["once", "hourly", "every_6_hours", "daily", "weekdays", "weekly", "monthly"];
 /** Of these the person has to hear and decide anew. The others may be over by the next time. */
-const RIGHTS = ["access_denied", "access_changed", "device_unknown", "folder_unknown", "folder_needed", "project_fixed", "chat_unsigned", "chat_gone"];
+const RIGHTS = ["access_denied", "access_changed", "device_unknown", "folder_unknown", "folder_needed", "project_fixed", "chat_unsigned", "chat_gone", "account_changed", "account_unsure", "folder_changed"];
+/** These may pass within the time a run has. */
+const PASSING = ["offline", "busy", "signing_in", "account_unsure"];
 const iso = (at) => (Number.isFinite(at) ? new Date(at).toISOString() : null);
 
 /** `when` as the page says it, or null when it says nothing that can be kept. `at` is a moment, everything else goes by this computer's clock. */
@@ -87,6 +93,10 @@ function readCheck(given) {
   return { source, ...said("model_id", id), ...said("reasoning_effort", effort), ...said("depth", depth), ...(mend === true ? { findings_to_agent: true } : {}), ...(ownWords(words) ? { reviewer_instructions: ownWords(words) } : {}) };
 }
 
+/** The plan of its reviewer, "" for one of consens or none. */
+const readerOf = ({ check }) => /^plan:(claude|chatgpt):/.exec(check?.model_id || "")?.[1] || "";
+const plansOf = (task) => [...new Set([task.provider, readerOf(task)].filter(Boolean))];
+
 /** So many answers of the runs before are told with the next one. */
 export const TOLD_RUNS = 5;
 /** What the model gets to know beside the words of the task. */
@@ -107,7 +117,10 @@ export class Planned {
   /** Before the clock starts. What was due while nobody could begin it, or was cut off right then, is told. */
   recover() {
     for (const task of [...this.tasks.values()]) {
-      for (const run of task.runs) if (run.state === "running") this.settle(run);
+      for (const run of task.runs) {
+        if (run.state === "running") this.settle(run);
+        if (this.store.gone(run.chat)) delete run.text;
+      }
       if (!task.enabled) this.clock.drop(`plan:${task.id}`);
       else if (!this.clock.get(`plan:${task.id}`) && !this.clock.get(`plan-wait:${task.id}`)) {
         const at = Date.parse(task.next);
@@ -220,10 +233,11 @@ export class Planned {
       // Paused or deleted while it was looked whether it can begin.
       if (this.tasks.get(id) !== task || !task.enabled) return;
       const code = error instanceof Refusal ? error.code : error.code || "provider_error";
-      if (["offline", "busy", "signing_in"].includes(code)) {
-        if (this.now() - due > GRACE) this.missed(id, due, code);
-        else this.wait(task, due);
-        return;
+      if (PASSING.includes(code)) {
+        const late = this.now() - due > GRACE;
+        if (!late) this.wait(task, due);
+        else if (!RIGHTS.includes(code)) this.missed(id, due, code);
+        if (!late || !RIGHTS.includes(code)) return;
       }
       if (!(error instanceof Refusal)) this.log("planned_failed", { error: code });
       this.note(task, { due, state: "failed", code });
@@ -263,6 +277,7 @@ export class Planned {
       if (["installing", "signing_in"].includes(this.providers.states[task.provider].state)) no("signing_in");
       if (!this.online()) no("offline");
     }
+    for (const plan of plansOf(task)) await this.providers.fresh(plan);
     if (this.tasks.get(task.id) !== task || (due && !task.enabled)) no("task_unknown");
     // Nothing waits between here and the start, so what is checked is what begins.
     this.rights(task, device);
@@ -270,16 +285,22 @@ export class Planned {
     const busy = task.chat && this.runs.refusal(task.chat, request);
     if (busy) no(busy === "device_offline" ? "offline" : "busy");
     const place = this.access.place(this.store.get(task.chat) || {}, task.project);
+    const other = departs(this.providers, task, { plans: [task.provider], path: place.path });
+    if (other === "folder") no("folder_changed");
+    if (other === "unsure") no("account_unsure");
+    // Nobody at all is the provider's to say, and the same one may be back tomorrow.
+    if (other && this.providers.account(task.provider)) no("account_changed");
     const chat = task.chat || this.store.create({ title: task.name }).id;
     task.chat = chat;
     // Whoever pressed "Run now" waits for it, and the first one has nothing to be compared with.
     const quiet = Boolean(due && task.only_news && task.when.every !== "once" && task.runs.some(({ state }) => state === "done"));
     // Asked anew with each run: what the server or the plans no longer allow is left out, and the answer comes all the same.
-    const check = task.check && this.runs.after.read(task.check, task.provider);
+    const reader = readerOf(task);
+    const check = task.check && !(reader && departs(this.providers, task, { plans: [reader] })) ? this.runs.after.read(task.check, task.provider) : null;
     const run = this.note(task, { due, state: "running", request, turn: turnId(chat, request), chat, ...(task.check ? { check: task.check.source } : {}) });
     this.runs.start(chat, {
       request, question: task.text, files: [], provider: task.provider, model: task.model, modelId: task.modelId, effort: task.effort, effortId: task.effortId,
-      label: this.providers.label(task.provider, task.model), place, device, signed: true, signedIn: this.providers.now(), timezone: zoneNow(), check, planned: { task: task.id, due: run.due, fresh: this.freshen(task), quiet },
+      label: this.providers.label(task.provider, task.model), place, device, signed: true, signedIn: this.providers.now(), timezone: zoneNow(), check, agreed: { who: task.who, folder_at: task.folder_at }, planned: { task: task.id, due: run.due, fresh: this.freshen(task), quiet },
     });
     // It stands in the chat with its reason, like any other answer that could not begin.
     const refused = this.providers.refusal(task.provider, task.model);
@@ -319,6 +340,8 @@ export class Planned {
     const mine = task?.runs.find(({ turn }) => turn === run.turn.id);
     if (!mine) return;
     this.settle(mine, run.turn);
+    // While it waited in line or its program opened. That it failed is told already.
+    if (mine.code === "account_changed" && task.enabled) this.turnOff(task, mine.code, { tell: false });
     if (mine.state === "done") {
       if (mine.check && mine.check !== "consens" && !run.turn.agent_review) mine.unchecked = true;
       if (run.nothing) {
@@ -389,11 +412,21 @@ export class Planned {
     else Object.assign(run, turn.error_code === "cancelled" ? { state: "stopped" } : { state: "failed", code: turn.error_code, ...(turn.agent_failure?.resets_at ? { resets_at: turn.agent_failure.resets_at } : {}) });
   }
 
+  /** A chat was deleted: what its answers said goes with it, when they were stays. */
+  forget(chat) {
+    const theirs = [...this.tasks.values()].filter((task) => task.chat === chat || task.runs.some((run) => run.chat === chat));
+    if (!theirs.length) return;
+    for (const run of theirs.flatMap(({ runs }) => runs)) if (run.chat === chat) delete run.text;
+    this.enforce();
+    this.keep();
+  }
+
   // Rights --------------------------------------------------------------------
 
-  turnOff(task, code) {
+  /** `tell` is false where the person hears of it anyway. */
+  turnOff(task, code, { tell = true } = {}) {
     Object.assign(task, { enabled: false, off: code, next: null });
-    if (this.off.push(task) === 1) queueMicrotask(() => this.tellOff());
+    if (tell && this.off.push(task) === 1) queueMicrotask(() => this.tellOff());
     this.clock.drop(`plan:${task.id}`);
     this.clock.drop(`plan-wait:${task.id}`);
   }
@@ -440,22 +473,45 @@ export class Planned {
    * is the approved browser that signed for it. `chat`: the one it was asked
    * for in, where its runs go then.
    */
-  create({ id, chat = "", ...given }, key, asked) {
-    const there = this.tasks.get(id);
-    if (there) return there;
-    if (this.tasks.size >= MOST_PLANNED) throw new Refusal(409, "too_many");
+  async create({ id, chat = "", ...given }, key, asked) {
+    if (this.tasks.has(id)) return this.tasks.get(id);
     const read = this.read(given, asked);
+    const agreed = await this.agreed(read);
+    if (this.tasks.has(id)) return this.tasks.get(id);
+    if (this.tasks.size >= MOST_PLANNED) throw new Refusal(409, "too_many");
     const home = chat && this.store.get(chat);
     if (chat && (!home || home.temporary || home.parent || home.side_of)) throw new Refusal(409, "chat_gone");
     // Throws what is not allowed here.
     this.access.place(home || {}, read.project);
+    this.named(read, agreed);
     const now = iso(this.now());
-    const task = { id, ...read, enabled: true, off: "", key, connection: this.access.device, chat, created_at: now, updated_at: now, last_due: null, next: null, runs: [] };
+    const task = { id, ...read, ...agreed, enabled: true, off: "", key, connection: this.access.device, chat, created_at: now, updated_at: now, last_due: null, next: null, runs: [] };
     this.tasks.set(id, task);
     return this.written(task, null);
   }
 
-  change(id, given, key, asked) {
+  /** Whose plans and which folder a click that was just made is for. */
+  agreed(read) {
+    return agree(this.providers, { plans: plansOf(read), path: this.folderPath(read.project) });
+  }
+
+  folderPath({ id, access }) {
+    return id && access !== "own" ? this.access.path(id) : "";
+  }
+
+  /** What is to run needs somebody whose plan it uses. */
+  named({ provider }, { who }) {
+    if (who[provider] === UNKNOWN) throw new Refusal(409, "account_unsure");
+    if (!who[provider]) throw new Refusal(409, "signed_out");
+  }
+
+  /**
+   * `project.again`: the person chose the folder anew, also if it is the one
+   * from before. Without it the task keeps to the folder it was confirmed for,
+   * and to the account until it is turned on again.
+   */
+  async change(id, given, key, asked) {
+    const now = await this.agreed(this.read(given, asked, this.find(id)));
     const task = this.find(id);
     const before = structuredClone(task);
     const read = this.read(given, asked, task);
@@ -465,10 +521,18 @@ export class Planned {
     this.access.place(this.store.get(chat) || {}, read.project);
     const enabled = given.enabled === undefined ? task.enabled : given.enabled === true;
     if (enabled && read.when.every === "once" && !(Date.parse(read.when.at) > this.now())) throw new Refusal(422, "time_over");
+    const kept = enabled && !task.enabled ? {} : { ...task.who };
+    if (read.provider !== task.provider) delete kept[read.provider];
+    if (given.check !== undefined && readerOf(read) !== read.provider) delete kept[readerOf(read)];
+    const agreed = { who: { ...now.who, ...kept }, folder_at: other || given.project?.again === true ? now.folder_at : task.folder_at };
+    if (enabled) {
+      this.named(read, agreed);
+      if (departs(this.providers, agreed, { path: this.folderPath(read.project) })) throw new Refusal(409, "folder_changed");
+    }
     const same = enabled && before.enabled && JSON.stringify(read.when) === JSON.stringify(before.when);
     // Why it was turned off stands until it is resumed.
     const off = given.enabled === undefined && !enabled ? task.off : "";
-    Object.assign(task, read, { chat, key, connection: this.access.device, enabled, off, updated_at: iso(this.now()) });
+    Object.assign(task, read, agreed, { chat, key, connection: this.access.device, enabled, off, updated_at: iso(this.now()) });
     return this.written(task, before, same);
   }
 
@@ -523,7 +587,16 @@ export class Planned {
     const task = this.find(id);
     if (task.runs.some((run) => run.request === request)) return task;
     if (task.runs[0]?.state === "running") throw new Refusal(409, "busy");
-    await this.begin(task, { device: key, request });
+    try {
+      await this.begin(task, { device: key, request });
+    } catch (error) {
+      // Only another click can help here, and for that the list has to say so.
+      if (["account_changed", "folder_changed"].includes(error.code) && this.tasks.get(id) === task) {
+        this.turnOff(task, error.code, { tell: false });
+        this.keep();
+      }
+      throw error;
+    }
     return task;
   }
 

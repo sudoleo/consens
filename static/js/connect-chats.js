@@ -222,5 +222,12 @@
   begin();
   App.connect?.subscribe?.(refresh);
   App.connectChats = Object.freeze({ dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton,
-    forget(id) { drop(item => item === id); App.connectKept?.forget(id); App.connectOutbox?.gone(id); App.chatList?.sync?.(); } });
+    forget(id) {
+      const own = App.connect.chat(id);
+      drop(item => item === id);
+      App.connectKept?.forget(id);
+      App.connectOutbox?.gone(id);
+      if (own) App.planSchedules?.forget(own.device, own.chat);
+      App.chatList?.sync?.();
+    } });
 })();

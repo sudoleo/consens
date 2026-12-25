@@ -5,8 +5,10 @@
 // "Über das eigene Abo planen"), and those of the providers' own apps, which
 // are changed there ("Geplante Aufgaben lesen").
 //
-// This browser keeps the last list per account, without the prompts, so the
-// page stands at once and still says something while a computer is away.
+// This browser keeps the last list per account, so the page stands at once and
+// still says something while a computer is away. Without the prompts, and of
+// what the tasks made here answered nothing: that is part of their chats, which
+// stay on the computer and can be deleted there.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -108,7 +110,8 @@
     if (!uid) return;
     const saved = {};
     const bare = ({ prompt: _, ...task }) => task;
-    for (const [id, own] of lists) if (own.at || own.ownAt) saved[id] = { at: own.at, name: own.name, sources: own.sources, tasks: own.tasks.map(bare), ownAt: own.ownAt, zone: own.zone, own: own.own.map(bare) };
+    const ours = task => ({ ...bare(task), runs: task.runs.map(({ text: _, ...run }) => run) });
+    for (const [id, own] of lists) if (own.at || own.ownAt) saved[id] = { at: own.at, name: own.name, sources: own.sources, tasks: own.tasks.map(bare), ownAt: own.ownAt, zone: own.zone, own: own.own.map(ours) };
     try {
       if (Object.keys(saved).length) localStorage.setItem(KEY, JSON.stringify({ uid, devices: saved, seen }));
       else localStorage.removeItem(KEY);
@@ -175,6 +178,22 @@
     own.own = own.own.filter(one => one.id !== task);
     keep();
     changed();
+  }
+
+  // A chat that was deleted takes what it said along.
+  function forget(id, chat) {
+    const own = lists.get(id);
+    if (!own?.own.some(task => task.chat === chat)) return;
+    own.changes = (own.changes || 0) + 1;
+    own.own = own.own.map(task => (task.chat === chat ? { ...task, chat: "", unread: false, runs: task.runs.map(run => ({ ...run, text: "" })) } : task));
+    keep();
+    changed();
+  }
+
+  // How a task stands now, after its computer said no to a click.
+  function again(id) {
+    const device = deviceOf(id);
+    if (device?.plans) readOwnOf(device, true)?.then(changed);
   }
 
   async function read(device, force) {
@@ -397,7 +416,7 @@
     return said;
   }
 
-  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, checkText, about, placeOf, rhythmText, modelText, put, drop,
+  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, checkText, about, placeOf, rhythmText, modelText, put, drop, forget, again,
     // The time zone a computer's clock goes by, once it said so.
     zoneOf: device => lists.get(device)?.zone || "",
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },

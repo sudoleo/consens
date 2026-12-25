@@ -201,6 +201,62 @@ describe("tasks of the user's own plan", () => {
     expect([path, sign, body.enabled, body.project, body.when]).toEqual([`/planned/${ID}`, true, true, { id: "f1", access: "folder" }, { every: "daily", time: "08:00" }]);
   });
 
+  it("leaves what an answer said on its computer, and takes it off the page with its chat", async () => {
+    const it = boot({ tasks: [task({ chat: CHAT, runs: [{ ...done, chat: CHAT }] })] });
+    await it.page();
+    expect(text(it.$(".aw-row .aw-text"))).toContain("Three issues are open.");
+    const kept = JSON.parse(it.window.localStorage.getItem("consensio.planSchedules.v1"));
+    expect(kept.devices.d1.own[0].runs[0]).toMatchObject({ state: "done", at: done.at });
+    expect(JSON.stringify(kept)).not.toContain("Three issues");
+    it.App.planSchedules.forget("d1", CHAT);
+    const [item] = it.App.planSchedules.items();
+    expect([item.chat, item.runs[0].text]).toEqual(["", ""]);
+    await vi.waitFor(() => expect(text(it.$(".aw-row .aw-text"))).toBe("Read the open issuesIt ran."));
+  });
+
+  it("says that another account is signed in, and one click goes on with that one", async () => {
+    const it = boot({ tasks: [task({ enabled: false, off: "account_changed", next: null, runs: [{ at: ago(1), due: ago(1), state: "failed", code: "account_changed" }] })] });
+    await it.page();
+    expect(text(it.$(".aw-row.is-new .aw-line"))).toContain("Claude on MacBook may be signed in with another account now. Resume the task if it is to run with that one.");
+    await it.opened(ID);
+    expect(text(it.$(".wd-detail .wd-find-text"))).toBe("Another account may have been signed in to Claude.");
+    it.press(".wd-detail-actions button", "Resume");
+    await vi.waitFor(() => expect(it.sent("PATCH")).toEqual([["PATCH", `/planned/${ID}`, { enabled: true }, true]]));
+    await vi.waitFor(() => expect(it.$$(".wd-detail-actions button").map(text)).toContain("Pause"));
+  });
+
+  it("has a folder that was replaced chosen again, also when it is the same one", async () => {
+    const it = boot({ tasks: [task({ enabled: false, off: "folder_changed", next: null })],
+      answer: async (method, _path, body) => { if (method === "PATCH" && !body.project?.again) throw Object.assign(new Error("no"), { code: "folder_changed" }); } });
+    await it.page();
+    expect(text(it.$(".aw-row.is-new .aw-line"))).toContain("Another folder is in its place now. Choose the folder again under “Change”.");
+    await it.opened(ID);
+    it.press(".wd-detail .wd-pill", "Change");
+    const sheet = it.$("dialog.watch-sheet");
+    sheet.querySelector(".wc-start").click();
+    await vi.waitFor(() => expect(text(sheet)).toContain("Another folder is in its place now. Choose the folder again."));
+    expect(it.sent("PATCH")[0][2].project).toEqual({ id: "f1", access: "folder" });
+    sheet.querySelector(".wc-row-folder").click();
+    sheet.querySelector('[data-key="folder:f1"]').click();
+    sheet.querySelector(".wc-done").click();
+    sheet.querySelector(".wc-start").click();
+    await vi.waitFor(() => expect(it.sent("PATCH")).toHaveLength(2));
+    expect(it.sent("PATCH")[1][2].project).toEqual({ id: "f1", access: "folder", again: true });
+  });
+
+  it("asks the computer how a task stands after it refused to run it", async () => {
+    const it = boot({ tasks: [task()], answer: async (method, path) => {
+      if (!path.endsWith("/run")) return;
+      Object.assign(it.state.tasks[0], { enabled: false, off: "account_changed", next: null });
+      throw Object.assign(new Error("no"), { code: "account_changed" });
+    } });
+    await it.page();
+    await it.opened(ID);
+    it.press(".wd-detail-actions button", "Run now");
+    await vi.waitFor(() => expect(it.$$(".wd-detail-actions button").map(text)).toContain("Resume"));
+    expect(text(it.$(".toast"))).toContain("Another account may be signed in on MacBook now. Resume the task if it is to run with that one.");
+  });
+
   it("lets a reviewer be chosen beside whose limit it uses, and tells of news only if wanted", async () => {
     const it = boot({ tasks: [task()], reviewer: "other" });
     await it.page();

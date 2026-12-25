@@ -1,0 +1,189 @@
+/** What a task keeps of its chat, and to whose plan and which folder it belongs (connect/planned.mjs). */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+
+import { FakeServer, until } from "./helpers.mjs";
+import { HOUR, MORNING, planner } from "./planner.mjs";
+
+process.env.TZ = "Europe/Berlin";
+
+const kept = (app) => fs.readFileSync(app.planned.file, "utf8");
+
+// Its chat ----------------------------------------------------------------------
+
+test("what its runs said goes with their chat, from the list and from the file, and the times stay", async (t) => {
+  const { app, server, plan, go, settled, only } = await planner(t);
+  await plan({ text: "hi there" });
+  go(MORNING);
+  const { chat, runs: [{ text, at }] } = await settled("done");
+  assert.ok(text && kept(app).includes(JSON.stringify(text)));
+  await server.ask("DELETE", `/chats/${chat}`);
+  assert.ok(!kept(app).includes(JSON.stringify(text)), "before anybody asks for the list");
+  const [run] = (await only()).runs;
+  assert.deepEqual([run.state, run.at, run.text, run.chat, run.turn], ["done", at, undefined, "", ""]);
+});
+
+test("the same for a chat that is no longer there when the program starts", async (t) => {
+  const { app, plan, go, settled } = await planner(t);
+  await plan();
+  go(MORNING);
+  const { chat, runs: [{ text }] } = await settled("done");
+  app.store.delete(chat);
+  assert.ok(kept(app).includes(JSON.stringify(text)));
+  app.planned.recover();
+  assert.ok(!kept(app).includes(JSON.stringify(text)));
+});
+
+test("the list says no more of an answer than its chat does to the same page", async (t) => {
+  const { server, plan, go, settled, only, folder } = await planner(t);
+  await plan({ project: { id: folder, access: "folder" } });
+  go(MORNING);
+  const { chat } = await settled("done");
+  const [run] = (await only()).runs;
+  const read = await server.ask("GET", `/bookmarks/${chat}/conversation`);
+  assert.equal(read.status, 200);
+  assert.ok(read.json.turns[0].consensus.startsWith(run.text));
+});
+
+// Whose plan ----------------------------------------------------------------------
+
+/** Who is signed in there: `person.id` is who it is now, "" nobody, null somebody nobody can name. */
+async function signing({ app, drivers }, provider = "claude") {
+  const driver = drivers[provider];
+  const person = { id: "a" };
+  const look = driver.look.bind(driver);
+  driver.marks = () => String(person.id);
+  driver.look = driver.whose = async () => {
+    if (person.id === null) return { state: "error" };
+    return person.id ? { ...await look(), owner: person.id } : { state: "signed_out", detail: "signed_out", account: "", models: [] };
+  };
+  await app.providers.look(provider);
+  return person;
+}
+
+test("a task runs with the plan it was confirmed for, and one click confirms it for the one that is signed in now", async (t) => {
+  const line = await FakeServer.open(t, { greeting: { news: true, planned_news: true } });
+  const setup = await planner(t, { server: line });
+  const { plan, go, only, change, settled, drivers } = setup;
+  const person = await signing(setup);
+  const { json: { task } } = await plan();
+  assert.ok(!("who" in task) && !("folder_at" in task), "that stays on the computer");
+  person.id = "b";
+  go(MORNING);
+  const off = await until(async () => { const found = await only(); return !found.enabled && found; });
+  assert.deepEqual([off.off, off.runs[0].state, off.runs[0].code, off.chat, drivers.claude.log.length], ["account_changed", "failed", "account_changed", "", 0]);
+  await until(() => line.said.some(({ t: about, kind }) => about === "news" && kind === "off"));
+  assert.equal((await change(task.id, { enabled: true })).json.task.off, "");
+  go(MORNING + 24 * HOUR);
+  await settled("done");
+  assert.equal(drivers.claude.log.length, 1);
+});
+
+test("a change of its words confirms no other account, and run now does not either", async (t) => {
+  const setup = await planner(t);
+  const { server, browser, plan, only, change, drivers } = setup;
+  const person = await signing(setup);
+  const { json: { task } } = await plan();
+  person.id = "b";
+  assert.equal((await change(task.id, { text: "hi again", enabled: true })).status, 200);
+  const run = await browser.send(server, `POST /planned/${task.id}/run`, { request: "click-1" });
+  assert.deepEqual([run.status, run.json.code, drivers.claude.log.length], [409, "account_changed", 0]);
+  assert.deepEqual([(await only()).off, (await only()).enabled], ["account_changed", false]);
+});
+
+test("while nobody can say who is signed in it waits, and then asks for a new yes", async (t) => {
+  const setup = await planner(t);
+  const { app, plan, go, only, change, drivers } = setup;
+  const person = await signing(setup);
+  const { json: { task } } = await plan();
+  person.id = null;
+  go(MORNING);
+  await until(() => app.clock.get(`plan-wait:${task.id}`));
+  assert.equal((await only()).enabled, true);
+  go(MORNING + 2 * HOUR + 60_000);
+  const off = await until(async () => { const found = await only(); return !found.enabled && found; });
+  assert.deepEqual([off.off, drivers.claude.log.length], ["account_unsure", 0]);
+  assert.equal((await change(task.id, { enabled: true })).json.code, "account_unsure");
+  person.id = "a";
+  assert.equal((await change(task.id, { enabled: true })).json.task.enabled, true);
+});
+
+test("the same account that signs in again goes on without a word", async (t) => {
+  const setup = await planner(t);
+  const { app, plan, go, settled, only } = setup;
+  const person = await signing(setup);
+  await plan();
+  person.id = "";
+  await app.providers.look("claude");
+  go(MORNING);
+  assert.equal((await settled("failed")).runs[0].code, "signed_out");
+  person.id = "a";
+  await app.providers.look("claude");
+  go(MORNING + 24 * HOUR);
+  await until(async () => (await only()).runs.length === 2);
+  assert.equal((await settled("done")).off, "");
+});
+
+test("who signs in while the run waits in line is not asked, and the task waits for a new yes", async (t) => {
+  for (const [who, code, off] of [["b", "account_changed", "account_changed"], ["", "signed_out", ""]]) {
+    const setup = await planner(t);
+    const { app, plan, go, settled, only, drivers } = setup;
+    const person = await signing(setup);
+    await plan();
+    const { slots } = app.runs;
+    const { takes } = slots;
+    slots.takes = () => false;
+    go(MORNING);
+    await settled("running");
+    person.id = who;
+    slots.takes = takes;
+    app.runs.next();
+    const task = await settled("failed");
+    assert.deepEqual([task.runs[0].code, (await only()).off, task.enabled, drivers.claude.log.length], [code, off, !off, 0]);
+  }
+});
+
+test("a reviewer whose plan is another account's now does not check, and the answer comes all the same", async (t) => {
+  const setup = await planner(t);
+  const { plan, go, settled, drivers } = setup;
+  const person = await signing(setup, "chatgpt");
+  await plan({ check: { source: "other", model_id: "plan:chatgpt:gpt-test" } });
+  person.id = "b";
+  go(MORNING);
+  const { runs: [run] } = await settled("done");
+  assert.deepEqual([run.unchecked, drivers.chatgpt.log.length], [true, 0]);
+});
+
+// Which folder --------------------------------------------------------------------
+
+test("another folder in the place of the chosen one is not worked in until it is chosen again", async (t) => {
+  const { server, browser, plan, go, only, settled, change, folder, project, drivers } = await planner(t);
+  const { json: { task } } = await plan({ project: { id: folder, access: "folder" } });
+  fs.renameSync(project, `${project}-before`);
+  fs.mkdirSync(project);
+  go(MORNING);
+  const off = await until(async () => { const found = await only(); return !found.enabled && found; });
+  assert.deepEqual([off.off, off.runs[0].code, off.chat, drivers.claude.log.length], ["folder_changed", "folder_changed", "", 0]);
+  // Neither resuming it nor another change chooses a folder.
+  assert.equal((await change(task.id, { enabled: true })).json.code, "folder_changed");
+  assert.equal((await change(task.id, { enabled: true, text: "hi again", project: { id: folder, access: "folder" } })).json.code, "folder_changed");
+  assert.equal((await browser.send(server, `POST /planned/${task.id}/run`, { request: "click-1" })).json.code, "folder_changed");
+  const chosen = await change(task.id, { enabled: true, project: { id: folder, access: "folder", again: true } });
+  assert.deepEqual([chosen.status, chosen.json.task.enabled, chosen.json.task.project], [200, true, { id: folder, access: "folder" }]);
+  go(MORNING + 24 * HOUR);
+  await settled("done");
+});
+
+test("a change on the way keeps the folder it was confirmed for, and the same one that is back will do", async (t) => {
+  const { plan, go, settled, change, folder, project } = await planner(t);
+  const { json: { task } } = await plan({ project: { id: folder, access: "folder" } });
+  fs.renameSync(project, `${project}-before`);
+  fs.mkdirSync(project);
+  assert.equal((await change(task.id, { text: "hi again", enabled: true, project: { id: folder, access: "folder" } })).json.code, "folder_changed");
+  fs.rmdirSync(project);
+  fs.renameSync(`${project}-before`, project);
+  assert.equal((await change(task.id, { text: "hi again", enabled: true, project: { id: folder, access: "folder" } })).status, 200);
+  go(MORNING);
+  await settled("done");
+});

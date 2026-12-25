@@ -98,13 +98,16 @@
 
   // Why a task no longer runs, and what helps.
   function offText(item) {
-    const where = { computer: item.computer };
+    const where = { computer: item.computer, provider: App.connect?.PROVIDERS[item.plan]?.name || "" };
     const WHY = {
       access_denied: "{computer} no longer allows this access. Allow it there again, then resume the task.",
       folder_unknown: "This folder is no longer allowed on {computer}. Choose one under “Change”.",
       access_changed: "Its chat has less access now. Choose the folder again under “Change”.",
       device_unknown: "The browser it was planned with is no longer allowed on {computer}. Resume it here if it is to go on.",
       chat_gone: "Its chat was deleted. If you resume it, it starts a new one.",
+      account_changed: "{provider} on {computer} may be signed in with another account now. Resume the task if it is to run with that one.",
+      account_unsure: "It was unclear which account is signed in to {provider} on {computer}. Resume the task if it is to go on.",
+      folder_changed: "Another folder is in its place now. Choose the folder again under “Change”.",
       disk_full: "{computer} has no space left.",
     };
     return t(WHY[item.off] || "It cannot run like this any more. Look at it under “Change”.", where);
@@ -122,6 +125,7 @@
       limit_reached: run.resets ? "Your plan was used up until {time}." : "Your plan was used up.", signed_out: "{provider} was signed out on {computer}.", folder_gone: "Its folder was not there.",
       model_unavailable: "This model is no longer part of your plan.", interrupted: "consens on {computer} stopped while it was running.", disk_full: "{computer} has no space left.",
       not_eligible: "This plan can’t be used here.", hold_timeout: "Nobody decided whether the work goes on.",
+      account_changed: "Another account may have been signed in to {provider}.", account_unsure: "It was unclear which account is signed in to {provider}.", folder_changed: "Another folder was in its place.",
     };
     return t(WHY[run.code] || "It did not finish.", { ...where, time: run.resets ? App.format.dateTime(run.resets) : "" });
   }
@@ -136,6 +140,8 @@
       too_many: "{computer} keeps up to 40 tasks. Delete one first.", access_denied: "{computer} doesn’t allow this access.", folder_unknown: "This folder is no longer allowed on {computer}.",
       folder_gone: "This folder is no longer there.", access_changed: "Its chat has less access now. Choose the folder again.", chat_unsigned: "This chat can’t get more access. Plan the task on the page Scheduled.",
       chat_gone: "Its chat was deleted.", task_unknown: "This task no longer exists.", disk_full: "{computer} has no space left.",
+      account_changed: "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.", account_unsure: "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
+      signed_out: "Your plan is signed out on {computer}. Sign in there first.", folder_changed: "Another folder is in its place now. Choose the folder again.",
     };
     return t(WHY[error?.code] || "{computer} didn’t answer. Try again.", where);
   }
@@ -160,6 +166,8 @@
       return await work();
     } catch (error) {
       if (error?.name !== "AbortError") App.toast?.({ message: errorText(error, item.device) });
+      // What it may no longer do can have turned it off.
+      App.planSchedules.again(item.device);
       return null;
     }
   }
@@ -220,7 +228,7 @@
   function control({ item = null, proposal = null, onChange, row }) {
     // `reader`: who checks the answers, as in the chat a task comes from, else nobody.
     const reader = item ? item.check?.source || "" : proposal ? App.planChecker?.source() || "" : "";
-    const state = { target: "", model: "", effort: "default", project: { ...OWN, name: "" }, reader, picked: false, news: item?.only_news === true, last: null };
+    const state = { target: "", model: "", effort: "default", project: { ...OWN, name: "" }, reader, picked: false, chosen: false, news: item?.only_news === true, last: null };
     const who = row("wc-row-who", "person", "Who does it");
     const folder = row("wc-row-folder", "folder", "Folder");
     const check = row("wc-row-reader", "reader", "Reviewer");
@@ -289,7 +297,7 @@
       const { device, name } = target() || {};
       if (!own) return;
       const list = group(t("Folder"));
-      const pick = (access, id = "", label = "") => () => { state.project = { id, access, name: label }; App.haptic?.("selection"); changed(); };
+      const pick = (access, id = "", label = "") => () => { state.project = { id, access, name: label }; state.chosen = access === "folder"; App.haptic?.("selection"); changed(); };
       const is = (access, id = "") => state.project.access === access && state.project.id === id;
       list.append(choice({ key: "own", mark: icon(NONE, "wc-choice-mark"), name: t("No folder"), chosen: state.project.access === "own", run: pick("own") }));
       const reaches = ["folder", "all"].includes(own.most);
@@ -407,7 +415,7 @@
         const now = target();
         if (!now) throw Object.assign(new Error("gone"), { code: "device_offline" }); // i18n-ignore
         const { id, access } = state.project;
-        const body = { text, when: whenOf(schedule), model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}),
+        const body = { text, when: whenOf(schedule), model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}),
           only_news: state.news, ...(!item || state.picked || now.plan !== item.plan ? { check: state.reader && App.planChecker.wish(now.plan, now.device, state.reader) || null } : {}) };
         // Sent once more after a lost answer it is the same task, and a changed one is another.
         const same = JSON.stringify(body);
