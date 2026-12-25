@@ -573,6 +573,17 @@ def test_a_quiet_run_is_noted_and_mails_nothing(store, monkeypatch):
     assert saved["status"] == "active" and watch_id not in agent_watches._running
 
 
+@pytest.mark.parametrize("code, reason", [("agent_tokens_exhausted", "allowance"), ("agent_token_reservation", "allowance"), ("provider_error", None)])
+def test_a_run_on_an_empty_allowance_says_what_was_missing(store, monkeypatch, code, reason):
+    monkeypatch.setattr("app.services.watch_scheduler.wake_watch_scheduler", lambda: None)
+    outcome, watch_id, _turn = ended_run(store, None, status="failed", agent_failure={"code": code})
+    assert outcome == "failed" and outbox_items(store) == []
+    saved = record(store, watch_id)
+    assert saved["status"] == "active" and saved["next_run_at"] > NOW, "it looks again on schedule, and makes up for nothing"
+    [shown] = agent_watches.list_for(UID, db=store.db)
+    assert shown["last_run"]["outcome"] == "failed" and shown["last_run"].get("reason") == reason
+
+
 def test_a_watch_paused_or_ended_while_its_run_went_on_sends_nothing(store, monkeypatch):
     monkeypatch.setattr("app.services.watch_scheduler.wake_watch_scheduler", lambda: None)
     finding = {"summary": "Registration is open.", "evidence_url": "https://www.ironman.com/im-hamburg",

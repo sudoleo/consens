@@ -1337,6 +1337,9 @@ Für beide gilt:
 - **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da,
   daneben höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
   (Rechner aus), gibt es keinen Knopf.
+- **Ist der gewählte Prüfer leer, steht „Nicht geprüft.“ davor** (`plan-review.js`
+  `wordsFor`), dahinter die Uhrzeit: Wer einen Prüfer gewählt hat, hält eine Antwort ohne
+  Marken sonst für geprüft.
 - **Jede Seite, die den Chat zeigt, folgt der laufenden Prüfung selbst**, auch nach
   Neuladen, Abriss oder am anderen Gerät (`plan-review.js` `follow`): beim eigenen Abo
   über `/live`, sonst über den Turn; bei consens über `GET …/reviews/{id}`, und fehlt sie

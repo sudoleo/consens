@@ -15332,7 +15332,8 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   zusammengesetzter Index), `running` (`request_id`, `started_at`,
   `scheduled_at`; nach 2 h verfallen), `runs`, `last_run` (`at`, `turn_id`,
   `outcome` `quiet|finding|needs_you|done|failed|not_started|chat_gone|already_ran`,
-  `summary`, `evidence_url`), `last_skipped_at`; seit dem Abend von
+  `summary`, `evidence_url`, `reason` `allowance` nur bei leerem
+  Tageskontingent), `last_skipped_at`; seit dem Abend von
   2026-11-03 `unread` (ein Befund, eine Rückfrage oder das Ziel, die der
   Nutzer noch nicht gesehen hat; `seen_at`), `email_enabled`,
   `telegram_enabled` (beide Standard an) und `image` (wie bei den

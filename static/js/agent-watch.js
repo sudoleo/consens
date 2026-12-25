@@ -284,7 +284,8 @@
   function lastRunLine(last) {
     if (!last?.at) return '';
     if (['finding', 'needs_you', 'done'].includes(last.outcome) && last.summary) return last.summary;
-    return last.outcome === 'quiet' ? App.t('Nothing new.') : App.t('The check did not finish.');
+    if (last.outcome === 'quiet') return App.t('Nothing new.');
+    return App.t(last.reason === 'allowance' ? 'The check did not finish: the day’s allowance was used up.' : 'The check did not finish.');
   }
 
   // This card's Watch: the one started from its turn, or the same task in its

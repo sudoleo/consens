@@ -36,6 +36,7 @@
   "Usage limit reached": "Nutzungslimit erreicht",
   "Your {provider} plan was used up. It is free again now.": "Dein {provider}-Abo war aufgebraucht. Jetzt ist es wieder frei.",
   "Your {provider} plan is used up. It is free again {time}.": "Dein {provider}-Abo ist aufgebraucht. Wieder frei ist es {time}.",
+  "Not checked.": "Nicht geprüft.",
   "Continue at {time}": "Um {time} weitermachen",
   "Continue tomorrow at {time}": "Morgen um {time} weitermachen",
   "Continue on {day} at {time}": "Am {day} um {time} weitermachen",

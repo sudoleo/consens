@@ -266,7 +266,8 @@ def serialize(watch_id: str, data: dict) -> dict:
         "runs": int(data.get("runs") or 0),
         "last_run": {"at": last["at"].isoformat() if isinstance(last.get("at"), datetime) else None,
                      "outcome": last.get("outcome") or "", "summary": last.get("summary") or "",
-                     "evidence_url": last.get("evidence_url") or ""} if last else None,
+                     "evidence_url": last.get("evidence_url") or "",
+                     **({"reason": last["reason"]} if last.get("reason") else {})} if last else None,
         "looks": _looks_view(data),
         # A run is going right now (claim noted it, its end has not come yet).
         "looking": _looking(data),
@@ -1315,6 +1316,10 @@ def _review_line(turn: dict) -> dict:
     return {"reviewers": len(reviewers), "issues": len(issues)}
 
 
+# agent_quota.TokenBudgetExceeded.code
+_ALLOWANCE_EMPTY = frozenset({"agent_tokens_exhausted", "agent_token_reservation"})
+
+
 def _outcome(turn: dict) -> tuple[str, dict]:
     """("finding" | "needs_you" | "done" | "quiet" | "failed", details) of a
     run's turn. ``details["pause"]``: the run paused its Watch (pause_watch);
@@ -1335,7 +1340,8 @@ def _outcome(turn: dict) -> tuple[str, dict]:
         # A reviewer halted the run and nobody was there to decide.
         return "needs_you", {"summary": "", "halted": True, "done": None}
     if turn.get("status") == "failed":
-        return "failed", {}
+        # The day's allowance was empty: the page says so, and not only that it failed.
+        return "failed", {"reason": "allowance"} if failure in _ALLOWANCE_EMPTY else {}
     return "quiet", {}
 
 
@@ -1381,7 +1387,8 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
         patch = _pause(tx, db, watch_id, data, now=now) if pauses else {}
         patch.update({"last_run": {"at": now, "turn_id": turn_id, "outcome": outcome,
                                    "summary": _line(details.get("summary"), FINDING_MAX_CHARS),
-                                   "evidence_url": evidence_url},
+                                   "evidence_url": evidence_url,
+                                   **({"reason": details["reason"]} if outcome == "failed" and details.get("reason") else {})},
                       "looks": _with_look(data, _look(outcome, now, details.get("summary") if tells else "")),
                       "updated_at": now})
         if tells:

@@ -174,6 +174,7 @@
     if (firstRunPending(watch)) return App.t('Its first look is under way.');
     if (!last) return App.t('Nothing yet. It looks for the first time {when}.', { when: App.format.upcoming(watch.next_run_at) });
     if (last.outcome === 'quiet') return App.t('Nothing new.');
+    if (last.reason === 'allowance') return App.t('The last look did not finish: the day’s allowance was used up. It tries again on schedule.');
     return App.t('The last look did not finish. It tries again on schedule.');
   }
 
