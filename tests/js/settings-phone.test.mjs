@@ -12,6 +12,8 @@ const BODY = `<dialog id="systemPromptModal" data-presentation="page"><div class
       <nav class="settings-nav"><button data-settings-tab="displaySettingsSection">Display
         <span class="settings-nav-value"></span></button></nav></div>
     <div id="settingsBody"><section id="displaySettingsSection" class="settings-category">
+      <div class="settings-section"><label class="settings-choice-row"><strong>Appearance</strong>
+        <select id="themeSelect"><option value="">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
       <details id="ownKeySettings" data-settings-page><summary>Own key</summary></details>
     </section></div>
   </div></div></dialog><button id="editSystemPromptBtn"></button>`;
@@ -120,13 +122,15 @@ describe("Settings pages under a quick second tap", () => {
     const p = await boot();
     const value = p.document.querySelector(".settings-nav-value");
     expect(value.textContent).toBe("Automatic");
-    p.window.App.theme = { choice: () => p.document.body.classList.contains("dark-mode") ? "dark" : "light" };
+    const select = p.document.getElementById("themeSelect");
+    select.value = "light";
     p.document.body.classList.toggle("is-a");
     await settle();
     expect(value.textContent).toBe("Light");
     p.dialog.removeAttribute("open");
     await settle();
     const frames = vi.spyOn(p.window, "requestAnimationFrame");
+    select.value = "dark";
     p.document.body.classList.add("dark-mode");
     p.document.body.classList.add("keyboard-open");
     await settle();
@@ -134,7 +138,7 @@ describe("Settings pages under a quick second tap", () => {
     expect(value.textContent).toBe("Light");
     await vi.waitFor(() => expect(value.textContent).toBe("Dark"), { timeout: 3000 });
     expect(frames).not.toHaveBeenCalled();
-    p.document.body.classList.remove("dark-mode");
+    select.value = "light";
     p.dialog.setAttribute("open", "");
     await settle();
     expect(value.textContent).toBe("Light");

@@ -87,8 +87,6 @@
         // Brücke: user-tier.js nutzt updateReasoningUI (gehoistete Fn-Decl in initApp).
         window.App.updateReasoningUI = updateReasoningUI;
 
-        const modeToggles = Array.from(document.querySelectorAll(".theme-toggle"));
-
         function applyTheme(theme) {
           const isDark = theme === "dark";
           if (theme === "dark") {
@@ -97,13 +95,6 @@
             document.body.classList.remove("dark-mode");
           }
           window.App.windowColour?.();
-
-          modeToggles.forEach(toggle => {
-            toggle.classList.toggle("is-dark", isDark);
-            toggle.setAttribute("aria-pressed", String(isDark));
-            toggle.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
-            toggle.title = isDark ? "Switch to light mode" : "Switch to dark mode";
-          });
         }
 
         // Markdown-Rendering + SSE-Streaming-Helfer sind nach
@@ -132,22 +123,26 @@
         applyTheme(theme());
         systemDark.addEventListener?.("change", () => { if (!themeChoice()) switchTheme(); });
 
+        const themeSelect = document.getElementById("themeSelect");
         window.App.theme = {
           choice: themeChoice,
           choose(value) {
             writeStored("theme", value || null);
+            if (themeSelect) themeSelect.value = value;
             // The app gives the system's look back first; the page then hears it.
             if (!value) window.App.windowColour?.();
             switchTheme();
           },
-        };
-        modeToggles.forEach(toggle => {
-          toggle.addEventListener("click", () => {
+          flip() {
             // Back to what the system shows is back to following it.
             const next = document.body.classList.contains("dark-mode") ? "light" : "dark";
             window.App.theme.choose(next === (systemDark.matches ? "dark" : "light") ? "" : next);
-          });
-        });
+          },
+        };
+        if (themeSelect) {
+          themeSelect.value = themeChoice();
+          themeSelect.addEventListener("change", () => window.App.theme.choose(themeSelect.value));
+        }
 
         // Agreement bleibt standardmaessig sichtbar. Wer weniger davon lesen
         // will, waehlt eine von drei Stufen, die fuer Live- und archivierte

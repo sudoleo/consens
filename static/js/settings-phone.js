@@ -39,11 +39,6 @@
   const SLOP = 10;
   const UNDER = 0.3;
 
-  const THEMES = [
-    { value: "", label: "Automatic" },
-    { value: "light", label: "Light" },
-    { value: "dark", label: "Dark" },
-  ];
   const CHECK = '<svg class="settings-choice-check" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const GLYPHS = {
     agentGithubSettings: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="is-filled"><path d="M12 2.6a9.6 9.6 0 0 0-3 18.7c.5.1.7-.2.7-.5v-1.7c-2.7.6-3.3-1.2-3.3-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.1-.2-4.4-1.1-4.4-4.8 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.3 4.6-4.4 4.8.3.3.7.9.7 1.8v2.7c0 .3.2.6.7.5A9.6 9.6 0 0 0 12 2.6z"/></svg>',
@@ -156,13 +151,6 @@
       row.setAttribute("aria-haspopup", "menu");
       section.prepend(row);
     });
-    const theme = nodes.body.querySelector(".settings-theme-section");
-    if (theme && !theme.querySelector(":scope > .settings-row")) {
-      const row = makeRow({ name: theme.dataset.label || textOf(theme.querySelector("h4")) });
-      row.dataset.settingsChoice = "theme";
-      row.setAttribute("aria-haspopup", "menu");
-      theme.prepend(row);
-    }
     nodes.body.querySelectorAll("[data-settings-page]").forEach(target => {
       if (rowFor(target)) return;
       const row = makeRow({ name: nameOf(target), glyph: GLYPHS[target.id] || "",
@@ -214,12 +202,8 @@
   // A row's value is an option's short name where its whole one would be
   // cut (data-short); the sheet names it in full.
   function selectValue(select) {
-    const option = select.selectedOptions?.[0];
+    const option = select?.selectedOptions?.[0];
     return option?.dataset.short || textOf(option);
-  }
-
-  function themeName() {
-    return t(THEMES.find(theme => theme.value === (App.theme?.choice() || "")).label);
   }
 
   function preview(field) {
@@ -256,12 +240,8 @@
     if (!nodes.body?.isConnected || !window.document) return;
     clearTimeout(state.resting);
     nodes.body.querySelectorAll(".settings-row[data-settings-choice]").forEach(row => {
-      const id = row.dataset.settingsChoice;
-      if (id === "theme") setRow(row, { value: themeName() });
-      else {
-        const select = document.getElementById(id);
-        if (select) setRow(row, { value: selectValue(select) });
-      }
+      const select = document.getElementById(row.dataset.settingsChoice);
+      if (select) setRow(row, { value: selectValue(select) });
     });
     nodes.body.querySelectorAll(".settings-row[data-settings-open-page]").forEach(row => {
       const id = row.dataset.settingsOpenPage;
@@ -273,7 +253,7 @@
     });
     const values = {
       memorySettingsSection: memoryValue,
-      displaySettingsSection: themeName,
+      displaySettingsSection: () => selectValue(document.getElementById("themeSelect")),
     };
     nodes.nav.querySelectorAll("[data-settings-tab]").forEach(tab => {
       const node = tab.querySelector(".settings-nav-value");
@@ -353,7 +333,7 @@
     }
     const quota = document.getElementById("settingsQuota");
     const quotaRow = quota && rowFor(quota);
-    if (quotaRow) setRow(quotaRow, { value: allowance?.percent || "" });
+    if (quotaRow) setRow(quotaRow, { value: allowance?.percent ? t("{share} left", { share: allowance.percent }) : "" });
   }
 
   // ---- Roles: tabs on a desktop, a list of rows on a phone ----------------
@@ -725,15 +705,6 @@
 
   function choiceOf(row) {
     const id = row.dataset.settingsChoice;
-    if (id === "theme") {
-      return {
-        title: nameOf(row),
-        lead: "",
-        options: THEMES.map(theme => ({ value: theme.value, label: t(theme.label), description: "" })),
-        current: App.theme?.choice() ?? "",
-        pick: value => App.theme?.choose(value),
-      };
-    }
     const select = document.getElementById(id);
     if (!select) return null;
     const options = Array.from(select.options).filter(option => !option.hidden && !option.disabled).map(option => ({

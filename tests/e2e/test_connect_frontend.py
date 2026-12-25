@@ -355,7 +355,8 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
             expect(page.locator("#composerModelPicker")).to_contain_text("Claude-Abo")
         chip = page.locator(".agent-model-picker .model-picker-display")
         expect(chip).to_have_attribute("title", "Opus 5.6 antwortet über dein Claude-Abo auf MacBook Pro")
-        expect(chip).to_have_accessible_name(re.compile("Claude-Abo auf MacBook Pro"))
+        # Hidden on a phone's start it has no name of its own there.
+        expect(chip).to_have_attribute("aria-label", re.compile("Claude-Abo auf MacBook Pro"))
         assert "prüf" not in chip.get_attribute("aria-label")
         shot(page, f"eingabefeld-{suffix(view)}")
         open_models(page)
@@ -1480,7 +1481,7 @@ def test_the_first_message_asks_for_the_same_consent_as_every_other(browser, pha
 
 
 CARDS = {
-    "limit_reached": ("Limit erreicht", ["Nutzung verwalten", "Mit Claude weitermachen", "Mit einem consens-Modell fragen"]),
+    "limit_reached": ("Dein ChatGPT-Abo ist aufgebraucht", ["Nutzung verwalten", "Mit Claude weitermachen", "Mit einem consens-Modell fragen"]),
     "device_offline": ("Dein Computer ist nicht erreichbar", ["Noch einmal versuchen", "Anderes Modell wählen"]),
     "signed_out": ("ChatGPT ist abgemeldet", ["So geht’s", "Noch einmal versuchen", "Anderes Modell wählen"]),
     "account_changed": ("ChatGPT ist jetzt vielleicht mit einem anderen Konto angemeldet", ["Noch einmal versuchen", "Anderes Modell wählen"]),
@@ -1511,6 +1512,12 @@ def test_a_message_that_stopped_says_why(browser, phase4_server, code):
             assert card.locator(".plan-card-title").evaluate("node => node.childNodes.length") == 1
             if actions:
                 expect(card.locator(".connect-btn")).to_have_text(actions)
+                # Two stand open, the others behind one word.
+                expect(card.locator(".connect-btn:visible")).to_have_count(min(2, len(actions)))
+                if len(actions) > 2:
+                    shot(page, f"karte-{code}-zu-{suffix(view)}")
+                    card.get_by_role("button", name="Mehr dazu").click()
+                    expect(card.locator(".connect-btn:visible")).to_have_count(len(actions))
             assert "from the computer" not in card.inner_text()
             shot(page, f"karte-{code}-{suffix(view)}")
             page.wait_for_timeout(1500)

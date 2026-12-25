@@ -557,7 +557,7 @@
     head.append(title, fresh, keep, closer);
 
     const scroll = node("div", "side-chat-scroll");
-    const empty = node("p", "side-chat-empty", "Ask about this chat without interrupting it. It never sees your questions. Gone a day after your last message.");
+    const empty = node("p", "side-chat-empty", "Ask about this chat without interrupting it. Your questions stay out of it and are gone a day after your last message.");
     const failed = node("p", "side-chat-empty");
     const again = node("button", "side-chat-again", "Try again");
     again.type = "button";

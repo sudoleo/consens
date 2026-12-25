@@ -204,8 +204,7 @@ html.raw-display .dark-mode {
   /* Surfaces a control draws inside a larger touch target, or behind its
      chosen half; the button's own box is the surface now, and a second one
      inside it read as two buttons. */
-  html.raw-display :is(.app-mobile-header #authTopActions button, #loginModal .auth-tabs)::before,
-  html.raw-display .theme-toggle::after {
+  html.raw-display :is(.app-mobile-header #authTopActions button, #loginModal .auth-tabs)::before {
     display: none !important;
   }
 

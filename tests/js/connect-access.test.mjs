@@ -749,7 +749,7 @@ describe('a browser that was never allowed there', () => {
     expect(App.connectAccess.early(DEVICE)).toMatchObject({ label: 'Allow this device' });
     shown.key.state = 'waiting';
     await App.connectAccess.refresh(DEVICE, { force: true });
-    for (let look = 0; look < 2; look += 1) expect(App.connectAccess.early(DEVICE)).toMatchObject({ message: 'Allow this device on Mac once.', action: 'approve-ahead', label: 'Show number' });
+    for (let look = 0; look < 2; look += 1) expect(App.connectAccess.early(DEVICE)).toMatchObject({ message: 'Allow this device on Mac once.', action: 'approve-ahead', label: 'Show code' });
     for (const answer of ['unknown', 'allowed']) {
       shown.key.state = answer;
       await App.connectAccess.refresh(DEVICE, { force: true });

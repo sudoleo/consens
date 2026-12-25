@@ -4,7 +4,7 @@
 .plan-check { display: contents; }
 .plan-check > * { order: -1; }
 /* Text like the actions around it; its hit area stays a button's. */
-.plan-check-press.connect-btn.is-light { margin-left: -2px; padding-inline: 0; background: transparent; box-shadow: none; color: var(--ink); }
+.plan-check-press.connect-btn.is-light { margin-left: -2px; padding-inline: 0; background: transparent; color: var(--ink); }
 .plan-check-run { display: inline-flex; align-items: center; gap: 9px; min-height: 36px; color: var(--ink-3); font-size: var(--font-size-sm); }
 .plan-check-stop { color: var(--ink-3); font-size: var(--font-size-sm); }
 .plan-check-stop[aria-disabled] { opacity: 0.45; cursor: default; text-decoration: none; }

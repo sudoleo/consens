@@ -64,8 +64,8 @@ EFFORT_LABELS = {"default": "Auto", "none": "Off", "minimal": "Minimal", "low": 
 # Settings dialog's words (templates/index.html).
 DISPLAY = {
     "answer_highlights": ("consensus_highlights", "Answer highlights", {
-        "all": "All checks", "contradictions": "Contradictions only", "concerns": "Disagreements & issues",
-        "critical": "Critical contradictions", "none": "No highlights"}, "concerns"),
+        "all": "All checks", "contradictions": "Contradictions", "concerns": "Disagreements",
+        "critical": "Critical only", "none": "No highlights"}, "concerns"),
     # "on"/"off" for the model (a live probe sent "false" as text for a
     # boolean); the account keeps a boolean (ACCOUNT_VALUES).
     "claim_counts": ("claim_counts", "Inline claim counts", {"on": "On", "off": "Off"}, "off"),

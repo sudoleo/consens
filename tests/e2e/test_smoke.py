@@ -1388,11 +1388,11 @@ def test_exclude_model_toggles_excluded_class(app_page):
 
 
 def test_theme_toggle(app_page):
-    """Dark/Light-Toggle: body.dark-mode kippt und wird in localStorage
-    persistiert."""
+    """Erscheinungsbild in den Einstellungen: Die Wahl gilt sofort und wird
+    gemerkt, „Automatisch“ vergisst sie wieder."""
     initially_dark = app_page.evaluate("() => document.body.classList.contains('dark-mode')")
 
-    # Ohne Topbar lebt der Theme-Toggle in den Settings; das Zahnrad sitzt in
+    # Die Auswahl steht in den Settings; das Zahnrad sitzt in
     # der Sidebar-Fußzeile und braucht die geöffnete Sidebar. Auf Desktop-
     # Breiten (Push-Modus ab 1100px) ist sie standardmäßig schon offen —
     # nur öffnen, wenn sie tatsächlich zu ist.
@@ -1406,7 +1406,7 @@ def test_theme_toggle(app_page):
     )
     app_page.click("#editSystemPromptBtn")
     app_page.click("#settingsTabDisplay")
-    app_page.click("#mobileModeToggle")
+    app_page.select_option("#themeSelect", "light" if initially_dark else "dark")
     app_page.wait_for_function(
         "(wasDark) => document.body.classList.contains('dark-mode') !== wasDark",
         arg=initially_dark,
@@ -1415,7 +1415,7 @@ def test_theme_toggle(app_page):
     stored = app_page.evaluate("() => localStorage.getItem('theme')")
     assert stored == ('light' if initially_dark else 'dark')
 
-    app_page.click("#mobileModeToggle")
+    app_page.select_option("#themeSelect", "")
     app_page.wait_for_function(
         "(wasDark) => document.body.classList.contains('dark-mode') === wasDark",
         arg=initially_dark,

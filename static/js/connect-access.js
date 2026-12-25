@@ -375,7 +375,7 @@
     if (now.access !== "own" && now.id && own.folders.some(item => item.id === now.id && item.gone)) {
       return say(t("The folder “{folder}” is no longer there.", { folder: now.name }), "access", "Choose access");
     }
-    if (!allowed(id)) return say(t("Allow this device on {computer} once.", { computer: computer(id) }), "approve", own.key.state === "waiting" ? "Show number" : "Allow");
+    if (!allowed(id)) return say(t("Allow this device on {computer} once.", { computer: computer(id) }), "approve", own.key.state === "waiting" ? "Show code" : "Allow");
     return null;
   }
 
@@ -480,7 +480,7 @@
     const key = `${AHEAD_KEY}:${connect.user()}:${id}`;
     if (lane(id).key.state === "waiting") {
       try { localStorage.setItem(key, Array(AHEAD_DAYS).fill("-").join(" ")); } catch (_) { /* no storage: it never stands there */ }
-      return { message: t("Allow this device on {computer} once.", { computer: computer(id) }), action: "approve-ahead", label: "Show number" };
+      return { message: t("Allow this device on {computer} once.", { computer: computer(id) }), action: "approve-ahead", label: "Show code" };
     }
     try {
       const days = (localStorage.getItem(key) || "").split(" ").filter(Boolean), today = new Date().toDateString().replaceAll(" ", "-");
@@ -642,6 +642,7 @@
   function chip() {
     let button = document.getElementById("composerAccess");
     const now = shown(), stand = home(now && place().chat);
+    App.composerStarters?.inFolder(Boolean(now?.folder));
     if (!now || !stand) { button?.remove(); return; }
     if (!button) {
       button = given(el("button", "composer-access"));

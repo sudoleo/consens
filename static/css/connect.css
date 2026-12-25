@@ -74,8 +74,7 @@
 .connect-btn:disabled { opacity: 0.45; cursor: default; }
 .connect-btn :is(.connect-icon, .connect-mark, svg, img) { flex: none; width: 20px; height: 20px; }
 .connect-btn :is(.connect-icon, .connect-mark) { display: grid; place-items: center; }
-.connect-btn.is-light { background: var(--connect-light); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
-.connect-btn.is-quiet { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.connect-btn:is(.is-light, .is-quiet) { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
 .connect-btn.is-small { width: auto; height: 34px; padding: 0 14px; gap: 7px; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
 .connect-btn.is-small :is(.connect-mark, img) { width: 16px; height: 16px; }
 /* OpenAI's mark is black: white on the dark button of either theme. */
@@ -84,8 +83,7 @@
 .dark-mode .connect-btn.is-light .connect-mark :is(img, .model-mark) { filter: invert(1); }
 @media (hover: hover) and (pointer: fine) {
   .connect-btn:hover:not(:disabled) { background: var(--button-bg-hover); }
-  .connect-btn.is-light:hover:not(:disabled) { background: var(--selected); }
-  .connect-btn.is-quiet:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+  .connect-btn:is(.is-light, .is-quiet):hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 }
 @media (pointer: coarse) {
   .connect-btn.is-small { position: relative; height: 40px; padding: 0 16px; font-size: 0.9375rem; }
@@ -118,13 +116,11 @@
    so its surface is opaque. */
 :root {
   --connect-surface: var(--ground);
-  --connect-light: var(--well);
   --connect-stage: linear-gradient(180deg, color-mix(in srgb, var(--ink) 3.5%, var(--ground)), color-mix(in srgb, var(--ink) 7.5%, var(--ground)));
   --connect-stage-foot: color-mix(in srgb, var(--ink) 6.5%, var(--ground));
 }
 .dark-mode {
   --connect-surface: var(--raise);
-  --connect-light: color-mix(in srgb, var(--ink) 4%, var(--raise));
   --connect-stage: linear-gradient(180deg, color-mix(in srgb, var(--ink) 4%, var(--raise)), color-mix(in srgb, var(--ink) 1%, var(--raise)));
   --connect-stage-foot: color-mix(in srgb, var(--ink) 1.5%, var(--raise));
 }
@@ -324,16 +320,20 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .plan-card[data-tone="dispute"] .plan-card-title::before { background: var(--dispute); }
 .plan-card-body { margin: 0; color: var(--ink-2); font-size: var(--font-size-sm); line-height: 1.5; text-wrap: pretty; }
 .plan-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-/* On the card's own tone a light button needs no edge. */
-.plan-card-actions .connect-btn.is-light { box-shadow: none; }
+/* On the card's own tone a light button is the page's. */
+.plan-card .connect-btn.is-light { background: var(--well); }
+@media (hover: hover) and (pointer: fine) {
+  .plan-card .connect-btn.is-light:hover:not(:disabled) { background: var(--selected); }
+}
 /* The own plan, under the line: one way on beside the one that waits. */
 .plan-card-offer { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 .plan-card-offer .connect-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; }
 .plan-card-offer .connect-mark :is(img, .model-mark) { width: 20px; height: 20px; }
 .plan-card-offer p { flex: 1; margin: 0; color: var(--ink); font-size: var(--font-size-sm); line-height: 1.45; text-wrap: pretty; }
-.plan-card-offer .connect-btn.is-light { box-shadow: none; }
-/* In the dark the button and the card are nearly one tone. */
-.dark-mode .plan-card-offer .connect-btn.is-light { box-shadow: inset 0 0 0 1px var(--line); }
+/* In the dark a light button and the card would be nearly one tone. */
+.dark-mode .plan-card .connect-btn.is-light { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.plan-card-rest { margin-top: 0; }
+.plan-card-rest[hidden] { display: none; }
 .plan-card-help { align-self: center; margin-left: 8px; font-size: 13px; line-height: 18px; }
 @media (max-width: 640px) {
   .plan-card { margin-inline: -4px; padding: 16px; }
@@ -530,8 +530,8 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 /* ---- Settings ---- */
 body:not(.viewer-has-plans) .settings-group.plans-only + .settings-group-title { margin-top: 0; }
 body.viewer-has-plans:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group-title:not(.workspace-only) { margin-top: 28px; }
-.connect-settings { --connect-surface: var(--ground); --connect-light: var(--well); display: grid; gap: 22px; margin-top: 16px; }
-.dark-mode .connect-settings { --connect-surface: var(--raise); --connect-light: color-mix(in srgb, var(--ink) 8%, var(--raise)); }
+.connect-settings { --connect-surface: var(--ground); display: grid; gap: 22px; margin-top: 16px; }
+.dark-mode .connect-settings { --connect-surface: var(--raise); }
 .connect-devices { display: grid; gap: 26px; margin: 0; padding: 0; list-style: none; }
 .connect-device-head { display: flex; align-items: center; gap: 12px; padding-left: 2px; }
 .connect-device-words { flex: 1; display: grid; gap: 1px; min-width: 0; }

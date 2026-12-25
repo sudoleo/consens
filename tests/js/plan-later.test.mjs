@@ -60,7 +60,7 @@ describe("App.planLater", () => {
     const { card, state, later, request } = boot();
     state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
     expect(card()).toMatchObject({ title: "Continues at 14:00", body: "Your Claude plan is free again then. The chat continues once, if MacBook is on and connected." });
-    expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
+    expect(names(card())).toEqual(["Don’t continue", "Ask a consens model", "Manage usage"]);
     expect(card().past).toEqual({ title: CARD.title, body: CARD.body });
     expect(later.line(state.task)).toBe("Continues at 14:00");
     expect(later.button(state.task).label).toBe("Take back");
@@ -176,24 +176,24 @@ describe("App.planLater", () => {
     const { card, state, later, ask, refresh, App } = boot({ device: { ahead: true }, goesOn: false });
     expect(names(card()), "not before the first click").not.toContain("Always continue by itself");
     state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
-    expect(names(card())).toEqual(["Don’t continue", "Always continue by itself", "Manage usage"]);
+    expect(names(card())).toEqual(["Don’t continue", "Ask a consens model", "Always continue by itself", "Manage usage"]);
     // By itself only what is free again within a day goes on (later.mjs near).
     state.task = { ...state.task, later: NOON + 24 * HOUR };
     expect(names(card())).toContain("Always continue by itself");
     state.task = { ...state.task, later: NOON + 24 * HOUR + 60000 };
-    expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
+    expect(names(card())).toEqual(["Don’t continue", "Ask a consens model", "Manage usage"]);
     state.task = { ...state.task, later: NOON + 2 * HOUR };
     refresh.mockImplementation(async () => { state.goesOn = true; });
     App.lang = "de";
     await later.always("mac", true);
     expect(ask).toHaveBeenCalledWith("mac", "POST", "/later", { auto: true, lang: "de" }, { sign: true });
     expect(App.toast.mock.calls[0][0].message).toMatch(/MacBook now continue by themselves after a limit/);
-    expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
+    expect(names(card())).toEqual(["Don’t continue", "Ask a consens model", "Manage usage"]);
     for (const [device, goesOn] of [[{ ahead: false }, false], [{ ahead: true }, null]]) {
       ctx.dom.window.close();
       const other = boot({ device, goesOn });
       other.state.task = state.task;
-      expect(names(other.card())).toEqual(["Don’t continue", "Manage usage"]);
+      expect(names(other.card())).toEqual(["Don’t continue", "Ask a consens model", "Manage usage"]);
     }
   });
 
@@ -201,7 +201,7 @@ describe("App.planLater", () => {
     const { card, state, later } = boot({ device: { ahead: true }, goesOn: true });
     state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "", auto: true };
     expect(card()).toMatchObject({ title: "Continues at 14:00", body: "Your Claude plan is free again then. The chat continues by itself, as you set it for MacBook, if that is on and connected." });
-    expect(names(card())).toEqual(["Don’t continue", "Manage usage"]);
+    expect(names(card())).toEqual(["Don’t continue", "Ask a consens model", "Manage usage"]);
     state.task = null;
     expect(card({ lapsed: "often" }).body).toMatch(/^It continued by itself several times/);
     expect(names(card({ lapsed: "idle" }))[0]).toBe("Continue at 14:00");

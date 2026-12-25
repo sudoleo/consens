@@ -118,7 +118,7 @@ Im Chat-Report vom 15.12.2026 scheiterten so 2 von 4 Ember-Nachrichten externer
 Nutzer, eine davon nach 14 bezahlten Suchen; am 16.12. führte OpenRouter die
 Gratis-Variante ohne Endpunkt.
 
-**Auto zeigt seine Stufe.** Im Picker, im (+)-Menü und auf der
+**Auto zeigt seine Stufe.** Im Menü des Pickers, im (+)-Menü und auf der
 Einstellungskarte steht bei „Auto“ die Stufe, mit der die Anfrage für dieses
 Modell und Konto wirklich läuft: „Auto · Max“ (Muse Ember mit Pro), „Auto · Low“
 (GLM, Kimi K3.1 Pro, Qwen: fest eingetragen), „Auto · Off“ (Kimi K2.6, MiMo,
@@ -126,7 +126,8 @@ Modelle, die nur auf Anfrage denken), „Auto · High“ (DeepSeek V4.1 Flash au
 ohne Pro, es bietet kein Medium). Ohne Pro ersetzt Medium „Auto“, wo das Modell
 es anbietet (unten). Quelle ist der Server (`auto_effort: {pro, free}` in
 `/agent/models`), der die Anfrage wie der Lauf auflöst; ohne gesendete Stufe
-gilt `default_effort` aus dem OpenRouter-Katalog. Fehlt der, steht nur „Auto“.
+gilt `default_effort` aus dem OpenRouter-Katalog. Fehlt der, steht nur „Auto“,
+ebenso am Feld neben dem Modellnamen.
 Die Lauf-Zeile unter der Antwort nennt Auto wie bisher nicht.
 
 Muse Ember denkt als Chatmodell unter Auto auf seiner Vorgabe Max
@@ -732,7 +733,7 @@ Prüfung, und Sources. Der Leser zeigt die Anmerkungen nach Stelle in der
 Reihenfolge der Antwort, je Stelle das Zitat einmal und darunter jede
 Anmerkung mit Prüfer und Art, die schwerste zuerst; oben eine Zeile
 „1 wrong · 4 doubtful · 3 incomplete“, danach „On the work“
-(deutsch „Zum Ablauf“; Befunde zur Arbeit mit dem Schritt in den Worten der
+(deutsch „Zur Umsetzung“; Befunde zur Arbeit mit dem Schritt in den Worten der
 Aktivität, etwa „Command“ oder „Agent step“, `App.agentActivity.toolName`;
 `#seq` und Rohname nur für Admins) und zuletzt, wer keinen Einwand hatte
 und wer ohne (Schluss-)Prüfung blieb, gleiche Gründe in einer Zeile (D5).

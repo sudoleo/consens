@@ -3,7 +3,7 @@
 // Connections lists under a computer: its folders, the devices it knows and what other
 // files add to them.
 //
-// The yes is given at the computer. Both sides show the same number, so the
+// The yes is given at the computer. Both sides show the same code, so the
 // user sees that it is this browser that asks.
 (function () {
   "use strict";
@@ -46,32 +46,37 @@
     start.append(where, how);
     const run = el("li");
     const command = given(el("code"));
-    const copy = press("connect-btn is-light is-small", "Copy the command", () => App.copyText(command.textContent, copy));
+    const copy = press("connect-btn is-quiet is-small", "Copy the command", () => App.copyText(command.textContent, copy));
     copy.setAttribute("aria-live", "polite");
-    run.append(el("strong", "", "Paste this command and press Enter"), command, copy);
+    const paste = el("strong");
+    run.append(paste, command, copy);
     const check = el("li");
     const browser = given(el("span", "approve-browser"));
     const skip = given(el("p", "approve-skip"));
-    check.append(el("strong", "", "Compare the device and code"), browser,
-      el("p", "", "If both match, type “y” (“j” in German) and press Enter."), skip);
+    const yes = el("p");
+    check.append(el("strong", "", "Compare the device and code"), browser, yes, skip);
     steps.append(start, run, check);
-    return { steps, where, how, command, browser, skip };
+    return { steps, where, how, paste, command, browser, yes, skip };
   }
 
   function showTerminal(device) {
-    const { where, how, command, browser, skip } = ui.guide;
+    const { where, how, paste, command, browser, yes, skip } = ui.guide;
     const system = connect.systemOf(device?.platform);
     where.textContent = system === "windows" ? t("Open PowerShell on {computer}", { computer: computer() })
       : t("Open Terminal on {computer}", { computer: computer() });
     how.hidden = system === "linux";
-    how.textContent = system === "mac" ? t("Press Command + Space and search for “Terminal”.")
+    how.textContent = system === "mac" ? t("Press Command and Space, then search for “Terminal”.")
       : t("Press the Windows key and search for “PowerShell”.");
+    // The key has the name the set-up uses for it (connect-setup.js).
+    const mac = system === "mac";
+    paste.textContent = mac ? "Paste this command and press Return" : "Paste this command and press Enter";
+    yes.textContent = mac ? "If both match, type “y” (“j” in German) and press Return." : "If both match, type “y” (“j” in German) and press Enter.";
     const line = access.line(call.device, "asks");
     if (command.textContent !== line) command.textContent = line;
     browser.textContent = call.name;
     const other = access.of(call.device)?.devices.some(item => item.state === "waiting" && item.id !== call.id);
-    skip.textContent = other ? t("Several devices are waiting. If the device or code differs, press Enter to skip that request.")
-      : t("Different device or code? Press Enter without typing to skip it.");
+    skip.textContent = other ? t(mac ? "Several devices are waiting. If the device or code differs, press only Return to skip that request." : "Several devices are waiting. If the device or code differs, press only Enter to skip that request.")
+      : t(mac ? "Different device or code? Press only Return to skip the request." : "Different device or code? Press only Enter to skip the request.");
   }
 
   function build() {
@@ -120,7 +125,7 @@
     const beforeCode = call.terminal ? ui.guide.browser : ui.lead;
     if (beforeCode.nextSibling !== ui.code) beforeCode.after(ui.code);
     if (!ui.guide.steps.hidden) showTerminal(device);
-    ui.lead.textContent = t("Compare the number on {computer} and confirm it there.", { computer: computer() });
+    ui.lead.textContent = t("Compare the code on {computer} and confirm it there.", { computer: computer() });
     if (ui.code.textContent !== call.code) ui.code.textContent = call.code;
     const words = call.trouble || (call.status === "over" ? t("{computer} hasn’t allowed it.", { computer: computer() }) : t("Waiting for {computer}", { computer: computer() }));
     if (ui.state.lastChild.textContent !== words) ui.state.lastChild.textContent = words;
@@ -128,11 +133,11 @@
     ui.again.hidden = !over;
     ui.instead.hidden = !call.instead;
     ui.instead.textContent = access.keyed(call.device) ? "Continue in a new chat without it" : "Work in a new folder without it";
-    // A program from before "access" 2 forgets the question after a quarter of an hour.
+    // A program from before "access" 2 forgets the request after a quarter of an hour.
     const stays = device?.access >= 2;
     ui.note.hidden = !waiting || (call.lasting !== false && !stays);
     ui.note.textContent = call.lasting === false ? t("In a private window this lasts until you close it.")
-      : t("Not at {computer} right now? Close this. The question waits there for a week, and you can show the number again above the message field.", { computer: computer() });
+      : t("Not at the computer right now? The request waits a week. You’ll find the code at the message field.");
   }
 
   async function ask() {
@@ -189,7 +194,7 @@
     clearTimeout(timer);
     const { resolve, done, device, status } = call || {};
     call = null;
-    // The way back to the number stands there at once.
+    // The way back to the code stands there at once.
     if (!done && status === "waiting") access.refresh(device, { force: true });
     resolve?.(done === true);
     if (done) document.getElementById("questionInput")?.focus({ preventScroll: true });
@@ -252,7 +257,7 @@
       const words = node("span", "connect-plan-words");
       words.append(node("strong", "", "This device"));
       row.append(App.connectScene.icon("devices", "connect-icon connect-access-icon"), words,
-        action(device, "approve", own.key.state === "waiting" ? "Show number" : "Allow", () => open(device.id).then(rerender), "connect-btn is-light is-small"));
+        action(device, "approve", own.key.state === "waiting" ? "Show code" : "Allow", () => open(device.id).then(rerender), "connect-btn is-quiet is-small"));
       line.append(row);
       result.push(line);
     }

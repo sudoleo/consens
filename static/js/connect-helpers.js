@@ -83,8 +83,10 @@
     }
     if (!clocks.size) { clearInterval(ticker); ticker = 0; }
   }
-  function keepTime(node, helper, device) {
-    say(node, clock(helper, device));
+  // `words`: a time that is over is said, not shown as a clock that stands still.
+  function keepTime(node, helper, device, { words = false } = {}) {
+    const over = words && !works(helper) && helper.since && helper.ended;
+    say(node, over ? App.format.duration(Math.max(1000, helper.ended - helper.since), { ended: true }) : clock(helper, device));
     if (helper.state !== "running") { clocks.delete(node); return; }
     clocks.set(node, { helper, device });
     ticker ||= setInterval(tick, 1000);

@@ -247,8 +247,8 @@ In a single chat you can always choose less, and change this later: consens-conn
   "window.folder": ["In welchem Ordner darf consens arbeiten?", "Which folder may consens work in?"],
   "window.device": ["Dieses Gerät erlauben?", "Allow this device?"],
   "window.device_text": [
-    "{name}\n\nZahl: {code}\n\nEs darf dann deine Chats auf diesem Mac steuern. Erlaube es nur, wenn dort dieselbe Zahl steht.",
-    "{name}\n\nNumber: {code}\n\nIt may then control your chats on this Mac. Allow it only if it shows the same number.",
+    "{name}\n\nCode: {code}\n\nEs darf dann deine Chats auf diesem Mac steuern. Erlaube es nur, wenn dort derselbe Code steht.",
+    "{name}\n\nCode: {code}\n\nIt may then control your chats on this Mac. Allow it only if it shows the same code.",
   ],
   "window.allow": ["Erlauben", "Allow"],
   "window.deny": ["Nicht erlauben", "Don’t allow"],

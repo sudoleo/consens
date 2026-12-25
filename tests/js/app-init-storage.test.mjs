@@ -33,7 +33,7 @@ const APP_MARKUP = `
       <div id="bookmarksContainer"></div>
     </div>
   </aside>
-  <button class="theme-toggle" type="button"></button>
+  <select id="themeSelect"><option value="">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select>
   <button id="reasoningToggle" type="button"></button>
   <button id="feedbackButton" type="button"></button>
   <div id="feedbackModal"><button id="closeFeedbackModal" type="button"></button></div>
@@ -100,7 +100,7 @@ describe("app-init.js mit gesperrtem localStorage", () => {
     expect(document.body.classList.contains("dark-mode")).toBe(true);
     expect(window.demoChipShown).toBe(true);
 
-    document.querySelector(".theme-toggle").click();
+    window.App.theme.flip();
     expect(document.body.classList.contains("dark-mode")).toBe(false);
 
     await settle(window);
@@ -153,14 +153,22 @@ describe("app-init.js mit funktionierendem localStorage", () => {
     const { window, document, errors } = await bootApp({ prefersDark: true });
 
     // Ohne Wahl gilt das System; gemerkt wird nur eine Wahl, die davon abweicht.
-    const toggle = document.querySelector(".theme-toggle");
+    const select = document.getElementById("themeSelect");
+    const choose = value => { select.value = value; select.dispatchEvent(new window.Event("change")); };
     expect(document.body.classList.contains("dark-mode")).toBe(true);
     expect(storedValue(window, "theme")).toBeNull();
-    toggle.click();
-    expect(storedValue(window, "theme")).toBe("light");
-    toggle.click();
+    expect(select.value).toBe("");
+    window.App.theme.flip();
+    expect([storedValue(window, "theme"), select.value]).toEqual(["light", "light"]);
+    window.App.theme.flip();
     expect(document.body.classList.contains("dark-mode")).toBe(true);
-    expect(storedValue(window, "theme")).toBeNull();
+    expect([storedValue(window, "theme"), select.value]).toEqual([null, ""]);
+
+    // Die Auswahl kennt den Weg zurueck zu "Automatisch".
+    choose("light");
+    expect([document.body.classList.contains("dark-mode"), storedValue(window, "theme")]).toEqual([false, "light"]);
+    choose("");
+    expect([document.body.classList.contains("dark-mode"), storedValue(window, "theme")]).toEqual([true, null]);
 
     // Der Gast beginnt eingeklappt; sein Klick oeffnet, und das wird gemerkt.
     document.getElementById("toggleSidebarButton").click();

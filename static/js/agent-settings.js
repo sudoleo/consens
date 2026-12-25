@@ -47,8 +47,8 @@
   const SETTINGS = {
     consensus_preset: ['Reviewers', { fast: 'Daily', balanced: 'Open Models', thorough: 'High Quality', custom: 'Custom' },
       () => App.activeConsensusPresetId?.() || App.userSettings.get('consensus_preset')],
-    consensus_highlights: ['Answer highlights', { all: 'All checks', contradictions: 'Contradictions only',
-      concerns: 'Disagreements & issues', critical: 'Critical contradictions', none: 'No highlights' },
+    consensus_highlights: ['Answer highlights', { all: 'All checks', contradictions: 'Contradictions',
+      concerns: 'Disagreements', critical: 'Critical only', none: 'No highlights' },
     () => App.userSettings.get('consensus_highlights') || 'concerns'],
     claim_counts: ['Inline claim counts', { true: 'On', false: 'Off' }, () => App.userSettings.get('claim_counts') === true],
     auto_apply_corrections: ['Apply corrections automatically', { true: 'On', false: 'Off' },

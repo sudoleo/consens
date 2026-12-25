@@ -62,7 +62,7 @@
     copy.type = "button";
     copy.setAttribute("aria-live", "polite");
     copy.addEventListener("click", () => App.copyText(line.textContent, copy));
-    box.append(given(el("p", "", where === "windows" ? t("Open PowerShell on {computer}, paste this and press Enter:", vars) : t("Open the Terminal app on {computer}, paste this and press Enter:", vars))), line, copy);
+    box.append(given(el("p", "", t(where === "windows" ? "Open PowerShell on {computer}, paste this and press Enter:" : where === "mac" ? "Open the Terminal app on {computer}, paste this and press Return:" : "Open the Terminal app on {computer}, paste this and press Enter:", vars))), line, copy);
     return [box];
   }
 

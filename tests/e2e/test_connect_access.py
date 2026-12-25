@@ -543,16 +543,16 @@ def test_a_browser_is_asked_early_and_once_so_that_nobody_is_stuck_away_from_hom
         hint.get_by_role("button", name="Dieses Gerät erlauben").click()
         dialog = page.locator("#approveDialog")
         expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
-        expect(dialog.locator(".approve-note")).to_contain_text("Die Frage wartet dort eine Woche")
+        expect(dialog.locator(".approve-note")).to_contain_text("Die Anfrage wartet eine Woche.")
         expect(dialog.locator(".approve-instead")).to_be_hidden()
         picture(page, "4d-frueh-geraet", view)
         page.keyboard.press("Escape")
         expect(dialog).to_be_hidden()
-        # Put off for now: the way back to the same number stays until it is answered there.
+        # Put off for now: the way back to the same code stays until it is answered there.
         expect(hint).to_contain_text("Erlaube dieses Gerät einmal auf MacBook Pro.")
         assert fits(page)
         picture(page, "4e-spaeter", view)
-        hint.get_by_role("button", name="Zahl zeigen").click()
+        hint.get_by_role("button", name="Code zeigen").click()
         expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
         page.keyboard.press("Escape")
         # Nothing stood in the way of the message itself.

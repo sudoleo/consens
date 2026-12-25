@@ -1842,7 +1842,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Hinweise (`notices.js`):** `App.toast({message, tone, action, undo,
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
     focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
-    auf dem angedockten Start am Handy das Feld selbst, bei offener Tastatur
+    auf dem angedockten Start am Handy über den Beispielfragen, sonst das Feld selbst, bei offener Tastatur
     über Begrüßung und Prüferzeile, wenn die direkt darüber stehen, Tastatur, Safe
     Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
     Bild für Bild nach `resize`, `consens-native:keyboard` und
@@ -2776,7 +2776,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Abschnitten weiter greifen, und zählen nicht als Suchtext. Eine Auswahl
   öffnet ein Blatt (`App.popover`, `menuitemradio`) mit der Hilfe der
   Einstellung als Satz über den Optionen, das den `<select>` setzt und
-  `change` feuert. Eine Seite trägt oben höchstens einen Satz, wozu sie da ist
+  `change` feuert. So auch „Appearance“ (`#themeSelect`, Automatic/Light/Dark
+  auf jedem Gerät, gebunden an `App.theme` in `app-init.js`; `App.theme.flip()`
+  ist der Befehl aus der Palette). Eine Seite trägt oben höchstens einen Satz, wozu sie da ist
   (`[data-settings-lead]`). Textseiten haben „Save“ (Kontext `settings bar`, dt.
   „Sichern“) in der Leiste: Prüfer-Anweisungen speichern ohnehin selbst,
   Vergleichs-Anweisungen über `saveSystemPrompt` (auf Ebene 2 geht es danach
@@ -6798,14 +6800,14 @@ Auto), `run_agent` löst damit auf, die gespeicherte Auswahl und die
 Request-Identität behalten „default“. `/agent/models` meldet je Modell
 `free_default_effort`; `agent-chat.js` (`autoEffort`/`visibleEfforts`/`effortFor`)
 blendet für Nicht-Pro dann „Auto“ aus und wählt Medium. Wo „Auto“ steht, nennt
-der Picker die Stufe, mit der es wirklich läuft („Auto · Max“, im Menü „Auto“
+das Menü die Stufe, mit der es wirklich läuft („Auto · Max“ in der Zeile Nachdenken, in der Liste „Auto“
 mit leisem `.model-picker-option-detail`): `/agent/models` meldet je Modell
 `auto_effort: {pro, free}` aus `agent_client.auto_efforts`, das die Anfrage wie
 `run_agent` auflöst (`_resolve_effort` mit „default“ bzw. `free_default_effort`)
 und mit `running_effort` liest (gesendete Stufe, sonst `default_effort` des
 OpenRouter-Katalogs, „none“ ohne Reasoning; dieselbe Funktion bemisst
 `_answer_reserve`). Nennt der Katalog keine Vorgabe, ist der Wert `null` und
-der Picker schreibt nur „Auto“. `agent-chat.js` `autoLevel`/`effortLabel`
+das Menü schreibt nur „Auto“. Am Feld neben dem Modell steht immer nur „Auto“ (`data-model-label`). `agent-chat.js` `autoLevel`/`effortLabel`
 (auch für die Einstellungskarte, `agent-settings.js`). Ausnahme seit 2026-10-07: das Standard-Chatmodell
 (`default_agent_model_id()`, Render-Env `AGENT_MODEL`, in Prod GPT-6.1 Terra) ist als Chatmodell für
 jede Stufe frei; `/agent/models` meldet es mit `premium: false` und
@@ -11535,13 +11537,15 @@ Klick füllt nur das Feld (`composer-invite.js`). Ab 641 px Breite und
 `templates/partials/starter_icon.html`. Für persönliche Vorschläge wählt
 `composer-starters.js` lokal ein Themensymbol oder eine Sprechblase.
 Am Handy bleiben die Illustrationen aus `static/icons/ios-suggestions.svg`
-und die Uhr für persönliche Vorschläge. Bei erzwungenen Systemfarben
+und die Uhr für persönliche Vorschläge; Fragen zu einem Ordner behalten ihr Symbol. Bei erzwungenen Systemfarben
 erscheinen die monochromen Symbole.
 `app/services/starter_questions.py::pick_curated()` zieht pro Seitenaufruf
 je eine Frage aus den drei `CURATED_GROUPS` für Reise, Kauf und Arbeit oder
 Lernen (`/app`-Kontext `starters`). Ein Konto
 mit ≥ 3 Chats sieht stattdessen drei aus seinen neuesten Chats vorhergesagte
-(`composer-starters.js`, `POST /api/my/starter-questions`). Sobald
+(`composer-starters.js`, `POST /api/my/starter-questions`). Arbeitet der neue Chat in
+einem Ordner des Nutzers, stehen dort drei feste Fragen zu diesem Ordner
+(`App.composerStarters.inFolder`, gerufen von `connect-access.js`). Sobald
 Text im Feld steht, werden sie per `#questionInput:not(:placeholder-shown)`
 unsichtbar, behalten aber ihren Platz, damit der zentrierte Composer nicht
 springt. Seit 2026-10-16 blenden sie dabei nacheinander aus (140 ms, je

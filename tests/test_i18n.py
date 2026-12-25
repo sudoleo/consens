@@ -629,6 +629,21 @@ def test_a_script_sentence_with_a_context_names_its_entry():
     assert [item.key for item in i18n_tool.script_keys("x.js", source)] == ["watch schedule|In {city} time", "Copy"]
 
 
+def test_what_a_script_hands_to_the_dictionary_is_text_whatever_its_form():
+    """A word and a name in quotes is no prose to the heuristic: the button "Stop “Clean up”" was
+    read aloud in English, and nothing reported it."""
+    keys = lambda source: [item.key for item in i18n_tool.script_keys("x.js", source)]
+
+    assert keys('const label = App.t("Stop “{chat}”", { chat });') == ["Stop “{chat}”"]
+    assert keys('const t = (text, vars) => App.t(text, vars); say(t(on ? "off" : "on", null, "switch"));') == ["switch|off", "switch|on"]
+    assert keys('const { t, words } = window.App; t("year", null, "demo output");') == ["demo output|year"]
+    # Codes it only compares with, other calls inside, and a t() of its own.
+    assert keys('App.t(kind === "on-hold" ? "Waits for you" : of("side-a"));') == ["Waits for you"]
+    assert keys('const t = document.getElementById; t("side-a");') == []
+    # The same form outside App.t.
+    assert keys("return `Update “${name}”`;") == ["Update “{name}”"]
+
+
 def test_the_engine_files_name_the_same_rules():
     """i18n.js mirrors app/core/i18n.py: same tags, attributes and markers."""
     script = (ROOT / "static/js/i18n.js").read_text(encoding="utf-8")

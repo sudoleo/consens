@@ -809,6 +809,15 @@ describe("single-model agent chat", () => {
     return { w, d, dom };
   }
 
+  it('keeps the way on after a stop of one’s own as a quiet link, unlike after a failure', async () => {
+    for (const [code, quiet] of [['cancelled', true], ['provider_unavailable', false]]) {
+      const { d, dom } = await failing(code);
+      const row = d.getElementById('agentAnswerErrorActions');
+      expect([code, row.hidden, row.children[0]?.textContent, row.hasAttribute('data-quiet')]).toEqual([code, false, 'Retry', quiet]);
+      dom.window.close();
+    }
+  });
+
   it.each([
     ['provider_rate_limited', 'DeepSeek V4.1 Flash couldn’t answer because its provider was busy.'],
     ['provider_unavailable', 'DeepSeek V4.1 Flash couldn’t answer because its provider wasn’t reachable.'],

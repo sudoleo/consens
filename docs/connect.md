@@ -1608,6 +1608,8 @@ speichert nichts davon.
   Mit gültiger Unterschrift gehört er zu diesem Browser, auch im Chat ohne Ordner, wo keine nötig
   ist: Wird der Browser entfernt, verfällt der Auftrag. Ohne Unterschrift, also nur in einem
   Chat ohne Ordner, gehört er zum Konto. Dann beendet ihn das Entfernen eines Browsers nicht, sondern nur, was unten steht.
+- **Die anderen Wege bleiben.** Nach dem Klick zeigt die Karte neben „Nicht weitermachen“ weiter
+  das andere Abo, der Rest steht hinter „Mehr dazu“ (`plan-later.js`).
 - **Kein zweiter Versuch.** Ist das Abo wieder leer, steht die Karte mit der neuen Zeit da.
 - **Schläft der Computer, ist er aus oder ohne Leitung**, wartet der Auftrag bis zu 8 Stunden nach
   dem Auffüllen, also eine Nacht. Lag es beim Klick mehr als einen Tag weg, wie beim Wochenlimit,
@@ -2505,8 +2507,8 @@ können die Frage nach Stufe, Ordner oder Werkzeug offen sein. Programme mit `ac
 sie nach 15 Minuten. Damit das nicht erst unterwegs auffällt, bittet die Seite früh darum: über
 dem Feld eines neuen Chats (an höchstens drei Tagen, nach einer Anfrage nie wieder), an jeder
 Rückfrage, die ein Ja mit Unterschrift braucht, und in den Einstellungen unter „Verbindungen“.
-Solange die Anfrage am Computer wartet, steht dort statt „Erlauben“ überall „Zahl zeigen“, über dem
-Feld auch ohne Nachricht: Wer das Fenster wegdrückt, findet dieselbe Zahl wieder. Höchstens drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
+Solange die Anfrage am Computer wartet, steht dort statt „Erlauben“ überall „Code zeigen“, am
+Feld auch ohne Nachricht: Wer das Fenster wegdrückt, findet denselben Code wieder. Höchstens drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
 `declined`). Ohne Fenster steht auch hier der Befehl in `command`: `consens-connect asks`. Der Browser, in dem der Computer verbunden wurde, kann gleich freigegeben werden: `POST
 /agent/connect/pairings` nimmt dafür `key: {spki, name}`, `POST /connect/pair/inspect`
 gibt es dem Programm mit `account` zurück; im Terminal braucht es dafür die
@@ -3774,7 +3776,14 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   schickt.
 - Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Um 14:00 weitermachen“, „Mit Claude weitermachen“
   (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (das Gespräch geht mit,
-  die Frage steht im Eingabefeld, gesendet wird nichts von selbst).
+  die Frage steht im Eingabefeld, gesendet wird nichts von selbst). Jede Karte zeigt höchstens zwei
+  Knöpfe, alles Weitere und die Anleitung stehen hinter „Mehr dazu“ (`renderPlanCard`). „Limit
+  erreicht“ sagt nur der Kopf der Antwort, die Karte sagt, welches Abo und bis wann. Bei ChatGPT steht
+  „Nutzung verwalten“ vorn, weil OpenAI das so verlangt.
+- Dasselbe vor dem Senden: Ist das gewählte Abo leer, steht unter dem Feld „Dein Claude-Abo ist bis 14:00
+  aufgebraucht.“ mit einem Link: zum anderen Abo, wenn es bereit ist, sonst zu einem consens-Modell,
+  solange das Tageskontingent nicht leer ist (`usedUp` in `connect.js`). Der Link wechselt nur
+  die Wahl des Modells, gesendet wird nichts. Unter der Karte im Chat entfällt die Zeile, bis etwas im Feld steht.
 - Von selbst geprüft wird nur mit gewähltem [Prüfer](#prüfer) (`plan-checker.js`), sonst
   je Antwort auf Klick, siehe [Gegenprüfung](#gegenprüfung). Knopf, Verlauf und Gründe
   stehen in `static/js/plan-review.js` und `static/css/plan-review.css`, das Ergebnis
@@ -3987,6 +3996,9 @@ Anbieter öffnet. Von selbst öffnet sich ein Fenster nur einmal, nach dem Wunsc
     verbinden“, bei nur einem offenen Anbieter mit dessen Namen allein. Diese Fassung steht an höchstens drei Kalendertagen (`plan_offer`). Wer den Knopf
     drückt, beginnt neu zu zählen.
   Im Verlauf bleibt nur „Das Tageskontingent war aufgebraucht.“
+  Vor dem Senden steht dasselbe schon unter dem Feld, mit „Mit Claude fragen“ oder „Mit ChatGPT fragen“,
+  wenn ein Abo bereit ist, sonst mit dem Weg zu den Limits (`allowanceNotice` in `agent-chat.js`). Die Zeile
+  hält Senden nicht auf: Ob das Kontingent reicht, entscheidet der Server.
 - **Modellauswahl.** Letzte Zeile nach einem Strich, bis ein Abo verbunden ist.
 - **`/app#connect`.** Der Weg aus Mail, Hilfe und Startseite. Angemeldet geht die
   Einrichtung auf. Gäste melden sich zuerst an, die Adresse bleibt dabei stehen. Ein

@@ -211,7 +211,7 @@
       if (text) window.morphMarkdown(one.body, text);
       else one.body.replaceChildren();
     }
-    if (helper) App.connectHelpers.keepTime(one.time, helper, own.device);
+    if (helper) App.connectHelpers.keepTime(one.time, helper, own.device, { words: true });
     App.connectHelpers.sign(one.sign, own.turn && works(helper) ? "failed" : running && helper?.waiting ? "asking" : helper?.state || "queued");
     App.connectHold?.draw(one.hold, running ? reader : null, { provider: App.connect?.PROVIDERS?.[one.plan]?.name || one.label, focus: one.name });
     // Its words between two steps leave the answer's place: the newest sentence stays over the line, as in a chat with one model.

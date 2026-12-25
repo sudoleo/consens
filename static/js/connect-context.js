@@ -16,7 +16,7 @@
   const headers = async user => ({ Authorization: `Bearer ${await user.getIdToken()}`, "Content-Type": "application/json" });
 
   function button(label, run, key) {
-    const press = element("button", "connect-btn is-light is-small model-picker-side-action", label);
+    const press = element("button", "connect-btn is-quiet is-small model-picker-side-action", label);
     press.type = "button";
     press.dataset.focusKey = key;
     press.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); run(); });

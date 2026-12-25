@@ -57,7 +57,7 @@ words! {
     folder_remote: "Ordner auf Netzlaufwerken gehen nicht. Wähle einen auf diesem {}.", "Folders on network drives don’t work. Choose one on this {}.";
 
     device_title: "Dieses Gerät erlauben?", "Allow this device?";
-    device_text: "Es darf dann auf diesem {} arbeiten. Erlaube es nur, wenn dort dieselbe Zahl steht.", "It may then work on this {}. Allow it only if it shows the same number.";
+    device_text: "Es darf dann auf diesem {} arbeiten. Erlaube es nur, wenn dort derselbe Code steht.", "It may then work on this {}. Allow it only if it shows the same code.";
     allow: "Erlauben", "Allow";
     deny: "Nicht erlauben", "Don’t allow";
 

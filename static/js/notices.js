@@ -84,18 +84,20 @@
       lift = Math.max(lift, window.innerHeight - rect.top + 4);
     }
     // A phone's start docks the field at the foot (composer.css): the line
-    // sits just above the field, over the examples, not on it.
+    // sits above the examples and the note under them, just above the field where that has no room.
     const field = rect && document.body.classList.contains("is-hero") && getComputedStyle(composer).position === "fixed"
       ? composer.querySelector(".chat-input-container")?.getBoundingClientRect() : null;
     if (field?.height && field.top < bottomEdge) {
-      lift = Math.max(lift, window.innerHeight - field.top + 4);
+      const height = 12 + (region.offsetHeight || 48);
+      const greeting = [...document.querySelectorAll(".hero-greeting")].find(one => one.checkVisibility?.({ visibilityProperty: true }));
+      const words = greeting?.getBoundingClientRect();
+      const examples = document.getElementById("composerStarters")?.getBoundingClientRect();
+      const over = examples?.height && examples.top - height >= Math.max(words?.bottom || 0, viewport?.offsetTop || 0);
+      lift = Math.max(lift, window.innerHeight - (over ? examples.top : field.top) + 4);
       // With the keyboard up the start's words and the reviewers under them
       // stand there too: then above them, or above the reviewers alone where
       // the header leaves no more room.
-      const greeting = [...document.querySelectorAll(".hero-greeting")].find(one => one.checkVisibility?.({ visibilityProperty: true }));
-      const words = greeting?.getBoundingClientRect();
-      const height = 12 + (region.offsetHeight || 48);
-      if (words?.height && words.bottom > field.top - height) {
+      if (!over && words?.height && words.bottom > field.top - height) {
         const header = document.querySelector(".app-mobile-header")?.getBoundingClientRect().bottom || 0;
         const free = words.top - height >= Math.max(header, viewport?.offsetTop || 0);
         const row = greeting.querySelector("#composerModelPicker:not([hidden])")?.getBoundingClientRect();

@@ -59,7 +59,7 @@ def stopped(browser, world, view, question):
     }""")
     ask(page, question)
     card = page.locator("#agentPlanCard")
-    expect(card).to_contain_text(re.compile("Limit erreicht|Geht .* weiter"))
+    expect(card).to_contain_text(re.compile("aufgebraucht|Geht .* weiter"))
     # Nothing broke.
     expect(page.locator("#agentAnswerActivity .agent-activity-title")).to_have_text(re.compile("^Limit erreicht"))
     expect(page.locator("#appMain")).not_to_contain_text("Fehlgeschlagen")
@@ -120,11 +120,15 @@ def settings_row(page):
 def test_ordered_ahead_it_goes_on_without_a_click(browser, world):
     page, card = stopped(browser, world, DESKTOP, "refill 3600 build the shed")
     card.get_by_role("button", name=re.compile(r"^(Um|Morgen um) .* weitermachen$")).click()
+    # The other ways stay within reach.
+    expect(card.locator(".connect-btn:visible")).to_have_count(2)
+    card.get_by_role("button", name="Mehr dazu").click()
+    expect(card.get_by_role("button", name="Mit einem consens-Modell fragen")).to_be_visible()
     card.get_by_role("button", name="Immer von selbst weitermachen").click()
     expect(page.locator("body")).to_contain_text("machen nach einem Limit jetzt von selbst weiter")
     expect(card.get_by_role("button", name="Immer von selbst weitermachen")).to_have_count(0)
     card.get_by_role("button", name="Nicht weitermachen").click()
-    expect(card).to_contain_text("Limit erreicht")
+    expect(card).to_contain_text("Dein Claude-Abo ist aufgebraucht")
     page.context.close()
     restart(world[1])
 
@@ -135,7 +139,7 @@ def test_ordered_ahead_it_goes_on_without_a_click(browser, world):
     expect(page.locator("#agentAnswerBody")).to_contain_text("Hello", timeout=40000)
     expect(page.locator("#threadHistory")).to_contain_text("Half of it.")
     expect(page.locator("#appMain")).to_contain_text("Das Limit ist wieder frei. Mach weiter.")
-    expect(page.locator("#threadHistory .agent-review-note")).to_have_text(re.compile(r"^Limit erreicht\. Dein Claude-Abo"))
+    expect(page.locator("#threadHistory .agent-review-note")).to_have_text(re.compile(r"^Dein Claude-Abo (ist|war) aufgebraucht\."))
     snap(page, "von-selbst-danach")
 
     row = settings_row(page)
@@ -207,6 +211,6 @@ def test_a_weekly_limit_names_the_day(browser, world):
     looks(page, "woche-aufgaben")
     page.go_back()
     card.get_by_role("button", name="Nicht weitermachen").click()
-    expect(card).to_contain_text("Limit erreicht")
+    expect(card).to_contain_text("Dein Claude-Abo ist aufgebraucht")
     assert page.failures == []
     page.context.close()

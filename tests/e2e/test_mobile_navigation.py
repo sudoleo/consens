@@ -972,7 +972,8 @@ def test_a_line_at_the_start_covers_neither_the_field_nor_the_reviewers(browser,
             assert line[1] <= other[0] or line[0] >= other[1], (line, other)
         page.evaluate("() => { document.activeElement.blur(); window.__keyboard(820); }")
         page.wait_for_timeout(900)
-        gap = page.evaluate("() => document.querySelector('.chat-input-container').getBoundingClientRect().top - document.querySelector('.toast').getBoundingClientRect().bottom")
+        # Without the keyboard there is room above the examples: it covers none of them.
+        gap = page.evaluate("() => document.querySelector('#composerStarters').getBoundingClientRect().top - document.querySelector('.toast').getBoundingClientRect().bottom")
         assert 0 <= gap <= 16, gap
     finally:
         context.close()
@@ -1130,7 +1131,7 @@ def test_iphone_safari_finds_the_page_colour_at_both_bars(browser, phase4_server
         page.wait_for_function("() => document.body.classList.contains('composer-collapsed')"
             " && !document.body.classList.contains('composer-animating')"
             " && getComputedStyle(document.querySelector('.input-section')).position === 'fixed'")
-        assert page.evaluate("() => !App.letterClouds.state().active")
+        page.wait_for_function("() => App.letterClouds && !App.letterClouds.state().active")
         bars = page.evaluate(SAFARI_BAR_COLOURS)
         assert bars['top'] == bars['page'] and bars['bottom'] == bars['page'], bars
 

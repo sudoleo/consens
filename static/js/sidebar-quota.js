@@ -47,14 +47,8 @@
 
   // A part of the allowance as the reader sees it: "8%", never "<1" as 0.
   function shareOf(value, limit) {
-    if (!(limit > 0)) return "Some";
     var percent = Math.round(value / limit * 100);
-    return percent < 1 ? "Less than 1%" : percent + "%";
-  }
-
-  // "61%" of token-budget.js as the reader's language writes it.
-  function percentOf(view) {
-    return window.App.t("{share}%", { share: view.percent.slice(0, -1) });
+    return percent < 1 ? window.App.t("Less than 1%") : tokens().percentWords(percent);
   }
 
   /* "Watches: 2 / 5" → {value: 2, limit: 5}; null while loading. */
@@ -112,7 +106,7 @@
     }
     var shown = plan ? window.App.limits.ring(plan.plan, plan.device) : {
       share: view.share, state: view.state, pot: view.stale ? "" : "consens", until: Date.now() + view.reset.ms,
-      label: window.App.t("{percent} of today’s allowance left, full again at {time}", { percent: percentOf(view), time: view.reset.clock })
+      label: window.App.t("{percent} of today’s allowance left, full again at {time}", { percent: view.percent, time: view.reset.clock })
         + (view.stale ? " " + window.App.t("(last confirmed value)") : ""),
     };
     setHidden(trigger, false);
@@ -145,8 +139,8 @@
       notes.push(mode === "deep_think" ? window.App.t("A Reasoning run uses about {share}.", { share: share })
         : window.App.t("A Compare run uses about {share}.", { share: share }));
     }
-    if (view.reserved > 0) notes.push(shareOf(view.reserved, view.limit) + " is held for a message still running.");
-    if (view.estimated > 0) notes.push(shareOf(view.estimated, view.limit) + " is an estimate until the exact use is known.");
+    if (view.reserved > 0) notes.push(window.App.t("{share} is held for a message still running.", { share: shareOf(view.reserved, view.limit) }));
+    if (view.estimated > 0) notes.push(window.App.t("{share} is an estimate until the exact use is known.", { share: shareOf(view.estimated, view.limit) }));
     if (view.state === "out") notes.push("Compare and Agent share this allowance; it returns at the reset.");
     if (view.stale) notes.push("Last confirmed value; it refreshes when the connection is back.");
     return { admin: fmt(view.left, unit) + " of " + fmt(view.limit, unit), notes: notes };
@@ -158,7 +152,7 @@
       watches: !watches ? "" : watches.unlimited ? window.App.t("Unlimited")
         : window.App.t("{count} of {limit}", { count: watches.value, limit: watches.limit }) };
     if (!view) return Object.assign(source, { notes: ["Loading your allowance…"], admin: "" });
-    source.rows.push({ id: "today", name: "Today", share: view.share, left: percentOf(view), state: view.state,
+    source.rows.push({ id: "today", name: "Today", share: view.share, left: view.percent, state: view.state,
       full: window.App.t("Full again at {time}", { time: view.reset.clock }), pace: "" });
     return Object.assign(source, notesOf(view));
   }
@@ -437,7 +431,7 @@
     // What is left of today, in the words of a plan's row (connect.js leftOf).
     left: function () {
       var view = window.App.tokenBudget && window.App.tokenBudget.view();
-      return view && !view.stale ? { words: window.App.t("{share} left", { share: percentOf(view) }), full: window.App.t("Full again at {time}", { time: view.reset.clock }) } : null;
+      return view && !view.stale ? { words: window.App.t("{share} left", { share: view.percent }), full: window.App.t("Full again at {time}", { time: view.reset.clock }) } : null;
     },
     // The page in Settings: fresh numbers while it is on screen.
     showPage: function () {

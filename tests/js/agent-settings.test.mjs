@@ -81,7 +81,7 @@ describe("Agent settings card", () => {
     render({ settings: { agent_model: { model_id: "opus", reasoning_effort: "max" },
       consensus_highlights: "none" }, notes: {} });
     expect(rows()).toEqual(["Chat model: Claude Sonnet 5.5 → Claude Opus 4.8", "Reasoning: Medium → Max",
-      "Answer highlights: Disagreements & issues → No highlights"]);
+      "Answer highlights: Disagreements → No highlights"]);
     card().querySelector(".agent-settings-apply").click();
     // The chat model goes through the picker, so an open chat takes it as well.
     expect(window.App.agentChat.applyPick).toHaveBeenCalledWith({ model_id: "opus", reasoning_effort: "max" });

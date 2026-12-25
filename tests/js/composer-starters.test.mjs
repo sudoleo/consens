@@ -85,6 +85,22 @@ describe("the first frame", () => {
   });
 });
 
+describe("a chat in one of the user's folders", () => {
+  it("begins with that folder and goes back to what stood there", async () => {
+    vi.useFakeTimers();
+    const { App, labels, document } = boot();
+    App.composerStarters.inFolder(true);
+    expect(labels()).toEqual(["What is this project?", "What is still open?", "Where are mistakes?"]);
+    expect(document.querySelectorAll('[data-starter="folder"]')).toHaveLength(3);
+    // A prediction that arrives meanwhile waits behind them.
+    App.composerStarters.refresh();
+    await settle();
+    expect(labels()[0]).toBe("What is this project?");
+    App.composerStarters.inFolder(false);
+    expect(labels()).toEqual(PREDICTED.map(item => item.label));
+  });
+});
+
 describe("asking for a prediction", () => {
   it("keeps a short caption for a long question without shortening the inserted text", async () => {
     vi.useFakeTimers();

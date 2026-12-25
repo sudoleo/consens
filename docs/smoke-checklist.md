@@ -1087,10 +1087,10 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Buchstabenwolken, gestreamte Antworten kommen weiter mit dem Licht
       herein; wieder an → die Wolken sind zurück.
 - [ ] Settings → Display → Answer highlights: All / Contradictions /
-      Disagreements & issues / Critical contradictions / None bei 320/390 px und Desktop prüfen. Graue Detail-
+      Disagreements / Critical only / None bei 320/390 px und Desktop prüfen. Graue Detail-
       widersprüche bleiben unter Contradictions sichtbar, graue Emphasis nicht.
       Wechsel gilt sofort und nach Reload auch für archivierte Antworten;
-      Default ohne gespeicherte Wahl: Disagreements & issues. Ausgefilterte Passagen haben
+      Default ohne gespeicherte Wahl: Disagreements. Ausgefilterte Passagen haben
       keine unsichtbaren Tabstopps/Hover-Aktionen; Text, Quellenlinks und
       vollständige Differences bleiben verfügbar. Quellenmarkierungen folgen
       demselben Filter, auch nach spät eintreffenden Prüfergebnissen.

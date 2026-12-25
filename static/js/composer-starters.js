@@ -11,7 +11,8 @@
 // from the first frame (app-bootstrap.js calls seed()), and asks again only
 // once the newest chats changed: firebase.js calls refresh() after the list
 // loaded and after each save. Clicks stay composer-invite.js's
-// (data-starter="predicted").
+// (data-starter="predicted"). In a chat that works in one of the user's
+// folders three fixed questions about it stand there ("folder").
 //
 // Head bundle, before app-bootstrap.js; requests only at runtime
 // (window.auth from firebase.js).
@@ -84,7 +85,7 @@
     return showFullQuestion?.matches && question.length <= 76 ? question : label;
   }
   showFullQuestion?.addEventListener?.("change", () => {
-    row()?.querySelectorAll('[data-starter="predicted"]').forEach(button => {
+    row()?.querySelectorAll('[data-label]').forEach(button => {
       button.lastChild.textContent = caption(button.dataset.question, button.dataset.label);
     });
   });
@@ -107,24 +108,41 @@
     [/\b(gesund|schlaf|sport|kreatin|fitness|health|sleep|exercise|creatine|workout)/iu,
       "M2 12h5l3-8 4 16 3-8h5"],
   ];
-  function suggestionIcon(question) {
+  function suggestionIcon({ question, icon }) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "starter-icon");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("aria-hidden", "true");
     const path = document.createElementNS(svg.namespaceURI, "path");
-    path.setAttribute("d", topics.find(([topic]) => topic.test(question))?.[1]
+    path.setAttribute("d", icon || topics.find(([topic]) => topic.test(question))?.[1]
       || "M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 11.5Z");
     svg.append(path);
     return svg;
   }
 
+  // A new chat in one of the user's folders begins with that folder, not with
+  // a trip or a purchase (connect-access.js says when).
+  const FOLDER = [
+    ["What is this project?", "Look around this folder and tell me briefly what it is about and how it is built.", "M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"],
+    ["What is still open?", "What in this folder is unfinished or marked as open? Sort it by how much it matters.", "M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5"],
+    ["Where are mistakes?", "Look through this folder. Where are the most serious mistakes or weak spots? Don’t change anything yet.", "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l4.5 4.5"],
+  ];
+  let folder = false;
+  let predicted = null;
+  function inFolder(on) {
+    if (on === folder) return;
+    folder = on;
+    show(predicted);
+  }
+  const questionsNow = questions => (folder ? FOLDER.map(([label, question, icon]) => ({ label: App.t(label), question: App.t(question), icon })) : questions);
+
   // Predicted buttons go after the curated ones, which stay in the
   // document, hidden, and come back when the prediction goes.
   function render(target, questions, { animate = false } = {}) {
     if (!target) return;
-    const items = questionsOf(questions);
-    const shown = [...target.querySelectorAll('[data-starter="predicted"]')];
+    predicted = questions;
+    const items = questionsOf(questionsNow(questions));
+    const shown = [...target.querySelectorAll('[data-label]')];
     const same = shown.length === items.length
       && shown.every((button, index) => button.dataset.question === items[index].question
         && button.dataset.label === items[index].label);
@@ -138,11 +156,11 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = "composer-starter";
-      button.dataset.starter = "predicted";
+      button.dataset.starter = item.icon ? "folder" : "predicted";
       button.dataset.question = item.question;
       button.dataset.label = item.label;
       button.setAttribute("data-i18n-skip", "");
-      button.append(suggestionIcon(item.question), caption(item.question, item.label));
+      button.append(suggestionIcon(item), caption(item.question, item.label));
       target.append(button);
       if (!quiet && button.animate) button.animate([{ opacity: 0 }, { opacity: 1 }], { duration: window.App?.motion?.ms?.("state") ?? 200, easing: window.App?.motion?.ease?.("out") ?? "ease-out" });
     });
@@ -265,5 +283,5 @@
     if (record && record.uid !== uid) clear();
   });
 
-  App.composerStarters = Object.freeze({ seed, refresh, clear });
+  App.composerStarters = Object.freeze({ seed, refresh, clear, inFolder });
 })();

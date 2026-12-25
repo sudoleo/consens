@@ -364,7 +364,7 @@ def test_settings_are_grouped_without_changing_control_ids():
         assert f">{category}<" in template
 
     for control_id in (
-        "mobileModeToggle",
+        "themeSelect",
         "runModeSetting",
         "useOwnKeysSwitch",
         "apiSettingsArea",
