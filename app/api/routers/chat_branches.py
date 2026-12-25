@@ -2,7 +2,7 @@
 (app/services/chat_branches.py), and a conversation from the user's own
 computer that goes on here (app/services/carried_chats.py)."""
 from types import SimpleNamespace
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
@@ -51,6 +51,21 @@ class CarriedAttachment(BaseModel):
     size: int = Field(default=0, ge=0)
 
 
+Named = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class PlaceNames(BaseModel):
+    """What names the computer in this answer, as far as its words do (plan-share.js names)."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    # Whether it was written in a chat that works in the user's folders.
+    reaches: bool = True
+    folder: str = Field(default="", max_length=300)
+    devices: list[Named] = Field(default_factory=list, max_length=20)
+    users: list[Named] = Field(default_factory=list, max_length=20)
+    roots: list[Named] = Field(default_factory=list, max_length=20)
+    files: list[Named] = Field(default_factory=list, max_length=200)
+
+
 class CarriedTurn(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     id: str = Field(pattern=ID)
@@ -63,6 +78,8 @@ class CarriedTurn(BaseModel):
     completed_at: str = Field(default="", max_length=40)
     attachments: list[CarriedAttachment] = Field(default_factory=list, max_length=carried_chats.MOST_FILES)
     sources: list[dict] = Field(default_factory=list, max_length=50)
+    made_images: int = Field(default=0, ge=0, lt=100)
+    place_names: PlaceNames | None = None
 
 
 class CarryRequest(BaseModel):

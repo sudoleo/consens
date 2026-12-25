@@ -183,7 +183,7 @@ describe("what the person sees before the click", () => {
     return { open, request, options: open.mock.calls[0]?.[1] };
   }
   it("is exactly what is sent, with the places marked, and nothing leaves before it", async () => {
-    const { request, options } = opened(turn("In /Users/anna/roesterei-shop/cart.js. ![x](picture:p1)", { made_images: 1, agent_review: {}, sources: [{ id: "S1", title: "Docs", url: "https://example.com/d" }] }));
+    const { request, options } = opened(turn("In /Users/anna/roesterei-shop/cart.js. ![x](picture:p1)", { made_images: 1, agent_review: {}, plan_chat: "pc_d1_1", sources: [{ id: "S1", title: "Docs", url: "https://example.com/d" }] }));
     const view = window.document.createElement("div");
     view.append(options.preview());
     expect(request).not.toHaveBeenCalled();
@@ -214,5 +214,51 @@ describe("what the person sees before the click", () => {
   it("is a word where there is no answer yet", () => {
     expect(opened(turn("")).open).not.toHaveBeenCalled();
     expect(App.toast).toHaveBeenCalled();
+  });
+});
+
+describe("an answer whose conversation went on at consens", () => {
+  const steps = { changes: { files: [{ path: "src/shop/cart.js" }, { path: "docs/other/plan.md" }], more: 0 },
+    agent_activity: [{ kind: "tool", name: "command", command: "cd /data/shops && ls /Users/anna" }] };
+  const written = ["In src/shop/cart.js and `shop/cart.js`, beside lib/cart.js.", "```js", "import a from 'lib/cart.js'; // src/shop/cart.js", "```",
+    "On Annas-MacBook-Pro in roesterei-shop: /data/shops/a.txt, anna@example, /Users/anna/x/y.md, /tmp/work/z.txt"].join("\n");
+  // What the other side keeps of it: no steps, no folder, and here another computer.
+  const names = value => { Object.assign(App, { connect: { devices: () => [{ name: "Annas MacBook Pro" }, { name: "Werkstatt" }], project: () => ({ name: "roesterei-shop" }) } }); return App.planShare.names(value); };
+  const moved = (value, more = {}) => ({ id: "t1", question: value.question, consensus: value.consensus, status: "completed", sources: value.sources, answer_origin: "plan",
+    agent_settings: { model_id: "plan:claude:opus", label: "Claude Opus 5.6" }, place_names: JSON.parse(JSON.stringify(names(value))), ...more });
+
+  it("loses the same words as in its own chat, on every further move, too", () => {
+    const own = turn(written, { ...steps, plan_chat: "pc_d1_" + "a".repeat(32) }), there = App.planShare.draft(own, place).body.answer;
+    expect(there).not.toMatch(/anna|roesterei|src|data|work/i);
+    const once = moved(own);
+    expect(App.planShare.draft(once, { devices: ["iMac von Jo"] }).body.answer).toBe(there);
+    expect(App.planShare.draft(moved(once), {}).body.answer).toBe(there);
+    expect(App.planShare.draft(moved({ ...once, plan_chat: "pc_d2_" + "b".repeat(32) }), {}).body.answer).toBe(there);
+  });
+
+  it("takes along only what its words show anyway", () => {
+    const told = names(turn(written, steps));
+    expect(told).toEqual({ reaches: true, folder: "roesterei-shop", devices: ["Annas-MacBook-Pro"], users: ["anna"], roots: ["data"], files: ["src/shop/cart.js"] });
+    expect(names(turn("In shop/cart.js and docs/other/.", steps)).files).toEqual(["…/shop/cart.js", "docs/other/"]);
+    expect(names(turn("All fine.", steps))).toEqual({ reaches: true, folder: "", devices: [], users: [], roots: [], files: [] });
+  });
+
+  it("is cleaned as one of any folder where nothing is known of its chat", () => {
+    expect(App.planShare.draft(moved(turn("In src/shop/cart.js."), { place_names: undefined }), {}).body.answer).toBe("In …/cart.js.");
+    const plain = turn("In src/shop/cart.js.", { agent_settings: { project: undefined } });
+    expect(App.planShare.draft(moved(plain), {}).body.answer).toBe("In src/shop/cart.js.");
+  });
+
+  it("is shown first and then handed in for this answer of this chat", async () => {
+    const open = vi.fn(), request = vi.fn(async () => ({ result_id: "r1" }));
+    window.injectMarkdown = (el, md) => { el.textContent = md; };
+    const given = moved(turn("In /Users/anna/x/a.md."));
+    Object.assign(App, { sharedModal: { open, request } });
+    App.planShare.open(given, { chatId: "c1" });
+    const [, options] = open.mock.calls[0], view = window.document.createElement("div");
+    view.append(options.preview());
+    expect(view.textContent).toMatch(/^The question and this answer become a public page/);
+    await options.prepare(1);
+    expect(request.mock.calls[0].slice(0, 3)).toEqual(["POST", "/agent/chats/c1/turns/t1/share-result", expect.objectContaining({ answer: "In …/a.md." })]);
   });
 });

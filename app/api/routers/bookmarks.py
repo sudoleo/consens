@@ -32,7 +32,7 @@ from app.core.security import (
 from app.core import security
 from app.core.i18n_middleware import request_language
 from app.services.llm.attachments import normalize_attachment_meta
-from app.services import account_changes, chat_export, chat_projects, chat_text_search, persistence_guard, share_snapshots
+from app.services import account_changes, agent_memory, chat_export, chat_projects, chat_text_search, connect_share, persistence_guard, share_snapshots
 from app.services.chat_store import (
     CONSENSUS_MAX_LENGTH,
     TURN_PAGE_SIZE,
@@ -1552,10 +1552,28 @@ def save_bookmark(request: Request, payload: BookmarkModelRequest):
 
 
 AGENT_SHARE_UNAVAILABLE = "This answer can’t be shared any more. Open the chat again and share it from there."
+# For a page that cannot show it first.
+SHARE_NEEDS_PREVIEW = "This answer was written on your computer. Reload the page to see what the link will show, then share it."
 
 
-def prepare_agent_share_result(uid: str, chat_id: str, turn_id: str, *, answer: str | None = None) -> dict:
+def _public_question(store, uid: str, chat_id: str, message: object) -> str | None:
+    """What the page says as the question, None for the whole message. A
+    passage of an answer from the user's own computer is no part of it, and
+    whether the passage is of one is not looked up word by word: any quote
+    stays out in a chat that has such answers."""
+    own = agent_memory.user_words(message)
+    if own == message or not share_snapshots.has_origin_plan(store._chat_ref(uid, chat_id).collection("turns")):
+        return None
+    return own.strip() or agent_memory.QUOTE_ONLY_PREFIX.partition(":")[0] + "."
+
+
+def prepare_agent_share_result(uid: str, chat_id: str, turn_id: str, *, answer: str | None = None,
+                               confirmed: connect_share.PlanShareRequest | None = None) -> dict:
     """The pending share result of one owned, completed Agent answer.
+
+    An answer that came from the user's own computer (share_snapshots.
+    origin_of) is shared as it is there: from the words the user saw and
+    ``confirmed``, else not at all.
 
     Built from the server-written turn alone (share_snapshots.
     build_agent_pending_result). Its ID is stable per turn, so sharing the
@@ -1576,6 +1594,7 @@ def prepare_agent_share_result(uid: str, chat_id: str, turn_id: str, *, answer: 
     settings = turn.get("agent_settings") if isinstance(turn.get("agent_settings"), dict) else {}
     try:
         chat = store._chat_ref(uid, chat_id).get().to_dict() or {}
+        question = _public_question(store, uid, chat_id, turn.get("question"))
     except Exception as exc:
         logging.error("agent share chat read failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=503, detail="Sharing is unavailable right now. Try again.") from exc
@@ -1589,16 +1608,25 @@ def prepare_agent_share_result(uid: str, chat_id: str, turn_id: str, *, answer: 
     # A share outlives its chat (30 days); a temporary chat leaves nothing behind.
     if chat.get("temporary") is True:
         raise HTTPException(status_code=409, detail="Answers in a temporary chat can’t be shared.")
-    payload = share_snapshots.build_agent_pending_result(uid, turn)
+    if own := bool(share_snapshots.origin_of(turn)):
+        if confirmed is None:
+            raise HTTPException(status_code=409, detail=SHARE_NEEDS_PREVIEW)
+        payload = connect_share.build(uid, **confirmed.model_dump())
+    elif confirmed is not None:
+        # consens names itself as the author only of words it has itself.
+        raise HTTPException(status_code=409, detail=AGENT_SHARE_UNAVAILABLE)
+    else:
+        payload = share_snapshots.build_agent_pending_result(uid, turn, question=question)
     if payload is None:
         raise HTTPException(status_code=409, detail="This answer is empty, so there is nothing to share.")
-    # One vote subject per agent turn, however often it is shared.
-    payload["vote_subject_id"] = f"agent:{turn_id}"
+    if own:
+        stable = connect_share.result_id(payload)
+    else:
+        # One vote subject per agent turn, however often it is shared.
+        payload["vote_subject_id"] = f"agent:{turn_id}"
+        stable = share_snapshots.agent_pending_result_id(uid, chat_id, turn_id)
     try:
-        result_id = share_snapshots.save_pending_result(
-            payload, db=db_firestore,
-            result_id=share_snapshots.agent_pending_result_id(uid, chat_id, turn_id),
-        )
+        result_id = share_snapshots.save_pending_result(payload, db=db_firestore, result_id=stable)
     except persistence_guard.AccountDeletionInProgress:
         raise HTTPException(status_code=409, detail="This account is being deleted.") from None
     except Exception as exc:

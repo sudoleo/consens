@@ -5127,7 +5127,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`link-credentials.js`** (`later`: `share`) — `App.linkCredentials {strip, address, fragment}`: ein Text ohne
   die Anmeldedaten in seinen Adressen, nach derselben Regel wie `services/link_credentials.py`.
 - **`plan-share.js`** (`later`: `share`) — was von einer Antwort des eigenen Rechners
-  hinausgeht, mit Vorschau (`App.planShare {draft, open}`, [connect.md](connect.md#teilen)).
+  hinausgeht, mit Vorschau, auch nach einem Seitenwechsel (`App.planShare {draft, names, open}`, [connect.md](connect.md#teilen)).
 - **`share-dialog.js`** (`later`: `share`) — Dialog, Share-Liste und
   `window.App.sharedModal{open,answer,request,close}` (einziger innerer Scrollbereich,
   Background-Scroll-Lock, Escape/Focus-Restore). Esc schließt nur diese
@@ -14233,8 +14233,9 @@ Leerlauf und ohne Abfrage im Takt.**
   genügt.
 - Ein `pending_results`-Dokument (→ `result_id`) baut der Server aus einem
   gespeicherten Turn: eine Agent-Antwort (`/agent/chats/…/share-result`) oder
-  ein gespeicherter Consensus-Chat (`/bookmark/consensus/share-result`). Nur bei Chats auf dem
-  eigenen Rechner kommt der Text aus dem Browser (`/agent/connect/share-result`,
+  ein gespeicherter Consensus-Chat (`/bookmark/consensus/share-result`). Nur bei Antworten vom
+  eigenen Rechner (`share_snapshots.origin_of`) kommt der Text aus dem Browser
+  (`/agent/connect/share-result`, nach einem Seitenwechsel im Körper von `/agent/chats/…/share-result`;
   `answer_origin: "plan"`, [connect.md](connect.md#teilen)); bis
   2026-10-25 legte es auch `/consensus` an.
 - Die Consensus-API publiziert dagegen direkt aus ihrem 30-Tage-Run-Snapshot;

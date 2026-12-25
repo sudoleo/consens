@@ -1,11 +1,11 @@
-"""A public page from a chat on the user's own computer (docs/connect.md
-"Teilen").
+"""A public page from an answer of the user's own computer (docs/connect.md
+"Teilen"), in its chat there or where the conversation went on at consens.
 
-consens has no copy of such a chat, so here the browser hands in what the page
-is to show, and only what the person has seen and confirmed there. Nothing of
-it is taken for true: every field is named, bounded and cleaned here, and the
-public page says that the answer comes from the person's own computer. From the
-pending result on, it is a share like every other.
+The browser hands in what the page is to show, and only what the person has
+seen and confirmed there: what names their computer is taken out before they
+look. Nothing of it is taken for true: every field is named, bounded and
+cleaned here, and the public page says that the answer comes from the person's
+own computer. From the pending result on, it is a share like every other.
 """
 
 from __future__ import annotations
@@ -13,12 +13,37 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.services import share_snapshots as snapshots
 
 MAX_ANSWER_CHARS = snapshots.MAX_CONSENSUS_CHARS
 MAX_QUESTION_CHARS = snapshots.MAX_QUESTION_CHARS
 MAX_SOURCES = snapshots.MAX_SOURCES
+
+
+class SharedSource(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    id: str = Field(default="", max_length=10)
+    title: str = Field(default="", max_length=300)
+    url: str = Field(max_length=2000)
+
+
+class PlanShareRequest(BaseModel):
+    """What the person saw before the click, and no other field."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    answer: str = Field(min_length=1, max_length=MAX_ANSWER_CHARS)
+    sources: list[SharedSource] = Field(default=[], max_length=MAX_SOURCES)
+    plan: Literal["claude", "chatgpt"] | None = None
+    label: str = Field(default="", max_length=120)
+    answered_at: str = Field(default="", max_length=40)
+    pictures: int = Field(default=0, ge=0, lt=100)
 
 
 def _text(value: str) -> str:

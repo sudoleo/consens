@@ -1196,6 +1196,11 @@
           "until": {
             "close": null
           }
+        },
+        "planShare": {
+          "until": {
+            "names": null
+          }
         }
       },
       "files": [
@@ -1203,7 +1208,7 @@
         "static/js/link-credentials.js",
         {
           "file": "static/js/plan-share.js",
-          "note": "App.planShare: what of an answer from the user's computer goes out, shown before the click. Asked for by share-dialog.js."
+          "note": "App.planShare: what of an answer from the user's computer goes out, shown before the click. Asked for by share-dialog.js, and by chat-handoff.js for what a moved answer takes along."
         }
       ]
     },

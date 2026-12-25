@@ -11,7 +11,9 @@
 // What goes along: questions and answers, the newest first where not all fits,
 // who answered, what the user added meanwhile, their files and those an answer
 // made, and the project the chat stands in. What stays: steps,
-// reviews, what an answer changed, what was allowed.
+// reviews, what an answer changed, what was allowed. An answer of the
+// computer stays one of the computer: with it goes what of its words names
+// that computer, so that sharing it leaves the same out (plan-share.js).
 //
 // App.chatHandoff:
 //   carry(context, { to, back, title })  resolves to the chat the message goes
@@ -60,13 +62,16 @@
     const label = settings.several && !settings.picked ? settings.several.map(one => one.label).join(", ") : settings.label || App.agentChat.modelLabel(settings.model_id);
     // What the user added while it was being answered is no step of the work.
     const added = (Array.isArray(turn.agent_activity) ? turn.agent_activity : []).filter(item => item?.from_user && item.text).map(item => String(item.text));
+    const names = turn.plan_chat || turn.answer_origin === "plan" ? App.planShare?.names(turn) : null;
     return { id: idOf(turn), question: cut([String(turn.question), ...added].join("\n\n"), TEXT_CHARS - 10), answer: cut(String(turn.consensus || ""), TEXT_CHARS - 10),
       status: turn.status === "completed" ? "completed" : "failed", label: String(label || "").slice(0, 80), model_id: String(settings.model_id || "").slice(0, 160),
       ...(turn.created_at ? { created_at: String(turn.created_at) } : {}), ...(turn.completed_at ? { completed_at: String(turn.completed_at) } : {}),
       attachments: (turn.attachments || []).filter(file => HEX.test(file?.id)).slice(0, 10)
         .map(({ id, name, mime, size }) => ({ id, name: String(name || "file").slice(0, 200), mime: String(mime || "").slice(0, 100), size: Number(size) || 0 })),
       sources: (Array.isArray(turn.sources) ? turn.sources : []).filter(source => /^https?:/.test(source?.url)).slice(0, 50)
-        .map(({ id, url, title }) => ({ ...(id ? { id: String(id) } : {}), url: String(url), title: String(title || "").slice(0, 300) })) };
+        .map(({ id, url, title }) => ({ ...(id ? { id: String(id) } : {}), url: String(url), title: String(title || "").slice(0, 300) })),
+      ...(turn.made_images > 0 ? { made_images: Math.min(turn.made_images, 99) } : {}),
+      ...(names ? { place_names: names } : {}) };
   }
 
   // The newest that fit, oldest first.
@@ -162,6 +167,9 @@
       return "";
     }
 
+    // For the names below. Without them more is taken out when such an answer is shared.
+    await App.later?.load("share", { quiet: true });
+    if (!asked()) return null;
     const temporary = context.config.temporary === true;
     // Of consens; what the chat works in on the computer stays there.
     const project = context.config.projectId || "";
@@ -226,6 +234,7 @@
     }
     if (meta) App.bookmarkUi.added(meta);
     registry.move(context.runId, { ...basis, key: "", chatId, bookmarkId: entry, title: meta?.title || basis.title, bookmarkMeta: meta });
+    registry.update(context.runId, run => { run.historyTurns = run.historyTurns.map(turn => ({ ...turn, left_chat: turn.left_chat || basis.chatId })); });
     // Back in the chat it once left, that place is no seam any more.
     const home = turn => turn.carried?.chat === chatId || (same && idOf(turn) === same);
     if (!context.historyTurns.some(home)) return;

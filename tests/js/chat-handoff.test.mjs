@@ -59,6 +59,24 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     expect(moved).toEqual([expect.objectContaining({ chatId: "new", bookmarkId: "b_new" })]);
   });
 
+  it("takes along what an answer of the computer says about it, and nothing of the kind with one of consens", async () => {
+    const { carry, sent, context, window } = boot(), { App } = window, told = { reaches: true, folder: "shop" };
+    App.later = { load: vi.fn(async () => { App.planShare = { names: vi.fn(() => told) }; return true; }) };
+    await carry(context([turn(1), turn(2, { plan_chat: BACK, made_images: 2 }), turn(3, { answer_origin: "plan" })]));
+    expect(App.later.load).toHaveBeenCalledWith("share", { quiet: true });
+    expect(sent[0].body.turns.map(one => one.place_names)).toEqual([undefined, told, told]);
+    expect(sent[0].body.turns.map(one => one.made_images)).toEqual([undefined, 2, undefined]);
+    App.later.load = async () => { App.planShare = undefined; return false; };
+    await carry(context([turn(4, { plan_chat: BACK })]));
+    expect(sent[1].body.turns[0]).not.toHaveProperty("place_names");
+  });
+
+  it("knows of its earlier messages which chat they are from", async () => {
+    const { carry, context } = boot(), run = context([turn(1, { left_chat: "c0" }), turn(2)]);
+    await carry(run);
+    expect(run.historyTurns.map(one => one.left_chat)).toEqual(["c0", OLD]);
+  });
+
   it("takes along what the user added while it was being answered, and no other step", async () => {
     const { carry, sent, context } = boot();
     await carry(context([turn(1, { agent_activity: [{ kind: "tool", name: "command", text: "ls" }, { kind: "progress", text: "In euros", from_user: true }, { kind: "progress", text: "Looking" }] })]));

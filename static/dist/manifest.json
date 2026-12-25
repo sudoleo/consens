@@ -1,5 +1,5 @@
 {
-  "sources": "ff884e2bf304",
+  "sources": "29dc2ce87394",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -761,7 +761,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.195a617c7632.js",
+      "src": "/static/dist/app.846d3cf96fb5.js",
       "module": false,
       "defer": true
     }
@@ -914,7 +914,7 @@
     },
     {
       "name": "share",
-      "src": "/static/dist/later-share.232c117106bb.js",
+      "src": "/static/dist/later-share.879bb4a232df.js",
       "style": "/static/dist/later-share.4e5470fcb659.css"
     },
     {
@@ -923,7 +923,7 @@
     },
     {
       "name": "handoff",
-      "src": "/static/dist/later-handoff.c8cedb298f0f.js"
+      "src": "/static/dist/later-handoff.6a50f48fa1f6.js"
     }
   ],
   "styles": {
@@ -1054,8 +1054,8 @@
   "previous_assets": [
     "app.508b52b3570c.css",
     "app.6741e2c73430.css",
+    "app.195a617c7632.js",
     "app.bd91aa8c18ac.js",
-    "app.a481a815ce93.js",
     "auth.234eea5ed62d.js",
     "auth.cf048080de90.js",
     "demo.e637a2ee71e7.js",
@@ -1081,6 +1081,7 @@
     "later-google.40f2616bbac4.css",
     "later-google.0873fd11d8ed.js",
     "later-google.70442cb2dbee.js",
+    "later-handoff.c8cedb298f0f.js",
     "later-memory-notes.cb21f7bbb9e1.js",
     "later-project-files.70687d71f903.css",
     "later-project-files.32435ea54868.js",
@@ -1090,6 +1091,7 @@
     "later-settings.1b6e09ca593b.css",
     "later-settings.90dd1541e7e0.css",
     "later-settings.d6acff6e737c.js",
+    "later-share.232c117106bb.js",
     "later-share.96a7a1675987.js",
     "later-watches.9e8acf73560e.css",
     "later-watches.fc9f760ef754.css",

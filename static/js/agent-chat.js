@@ -751,7 +751,7 @@
       App.answerShare?.button?.(document.getElementById('agentAnswerBody'), {
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId,
         question: basis.currentTurn?.question || basis.question,
-        turn: own ? basis.currentTurn : null,
+        turn: basis.currentTurn,
         eligible: basis.temporary !== true && basis.currentTurn?.status === 'completed'
           && Boolean(String(basis.consensus || '').trim()) });
       App.chatBranch?.button?.(document.getElementById('agentAnswerBody'), { turnId: basis.currentTurn?.id || basis.turnId,
@@ -1575,7 +1575,7 @@
         && context.config.temporary !== true });
     // Share beside it, for every finished answer (share-dialog.js).
     App.answerShare?.button?.(answerBody, { chatId: context.metadata.chatId, turnId: state.completedTurn?.id,
-      question: context.question, turn: own ? state.completedTurn : null,
+      question: context.question, turn: state.completedTurn,
       eligible: context.config.temporary !== true && stands && state.completedTurn?.status === 'completed'
         && Boolean(String(state.text || '').trim()) });
     // The chat goes on from here in a new one (chat-branch.js).

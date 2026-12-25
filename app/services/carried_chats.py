@@ -8,6 +8,9 @@ while nothing has happened there since. Carried is what was said, with the
 name of the model that said it: no steps, no reviews, nothing that acts. The
 model reads it as the past of the chat (AgentRunStore.messages).
 
+An answer that came from there stays one of the user's own computer: what makes
+answers public asks for that (share_snapshots.origin_of).
+
 The turns keep their ids, so a message sent twice, or files that follow, find
 the same ones. Everything fits one commit: a request holds at most 1 MB.
 """
@@ -23,6 +26,7 @@ from app.services.chat_store import (
     CHAT_STATUS_ACTIVE, MAX_TURNS_PER_CHAT, TURN_SCHEMA_VERSION, ChatNotFound, ChatQuotaExceeded, TurnStatusConflict,
     latest_question_preview, normalize_attachment_meta, normalize_title, normalize_turn_sources,
 )
+from app.services.share_snapshots import ORIGIN_PLAN
 
 MOST_TURNS = 100
 # Of one answer (connect/carried.mjs FILES).
@@ -42,7 +46,7 @@ def _moment(value, otherwise):
     return min(found, otherwise) if found.tzinfo else otherwise
 
 
-def _document(turn, position, now):
+def _document(turn, position, now, *, temporary):
     created = _moment(turn.get("created_at"), now)
     ended = _moment(turn.get("completed_at"), created)
     model = " ".join(str(turn.get("model_id") or "").split())
@@ -54,9 +58,15 @@ def _document(turn, position, now):
         "completed_at" if turn["status"] == "completed" else "failed_at": ended,
         "assistant_response": turn["answer"], "sources": normalize_turn_sources(turn.get("sources")), "agent_activity": [],
         "agent_settings": {"model_id": model, "label": " ".join(str(turn.get("label") or "").split()), "reasoning_effort": "default",
-                           "file_ids": [item["id"] for item in attachments if item.get("id")]},
+                           "file_ids": [item["id"] for item in attachments if item.get("id")],
+                           **({"temporary": True} if temporary else {})},
         # Its files may still come, until something is asked after it.
         "brought": True,
+        # Also for a consens model's that comes back from there: these words
+        # come from the user's browser and not from a run of this app.
+        "answer_origin": ORIGIN_PLAN,
+        **({"place_names": turn["place_names"]} if turn.get("place_names") else {}),
+        **({"made_images": turn["made_images"]} if turn.get("made_images") else {}),
         **({"attachments": attachments} if attachments else {}),
     }
 
@@ -86,7 +96,7 @@ def carry(store, uid, *, request, turns, origin, title="", temporary=False, chat
         if count + len(turns) > MAX_TURNS_PER_CHAT:
             raise ChatQuotaExceeded(f"At most {MAX_TURNS_PER_CHAT} turns per chat", error_code="turn_limit_reached")
         for index, turn in enumerate(turns):
-            document = _document(turn, count + index + 1, now)
+            document = _document(turn, count + index + 1, now, temporary=data.get("temporary") is True)
             if turn["id"] == newest:
                 # Where it went on: the page says so there, with the way back.
                 # `more`: not all of it fitted, the beginning stands only there.

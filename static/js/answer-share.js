@@ -20,18 +20,28 @@
   // (watch.js), else after its Copy (answer-copy.js), in the evidence row
   // (Notes · Answers · Sources) or, without one, in the row Copy and Watch
   // stand in under the answer. Call it after App.watch.answerButton.
-  // `question`: the title the system share sheet gives the link. `turn`: an
-  // answer from the user's own computer, with its words (plan-share.js).
-  function ofPlan(turn) {
+  // `question`: the title the system share sheet gives the link. `turn`: the
+  // saved turn. One from the user's own computer, also where the conversation
+  // went on at consens, is shared from its words here (plan-share.js).
+  const ofComputer = turn => (turn?.plan_chat || turn?.answer_origin === "plan" ? turn : null);
+  function shareable(turn) {
     const { connect, connectSeveral } = window.App, chat = turn.plan_chat;
+    if (!chat) return true;
     // Of several models' answers only the one that was taken, and none from a
     // chat that leaves nothing behind.
     return Boolean(connect?.chat?.(chat)) && !connect.isTemporary(chat) && !connect.isAside(chat) && !connectSeveral?.undecided(turn);
   }
-  function syncAnswerShareButton(answerBody, { chatId = "", turnId = "", eligible = false, question = "", turn = null } = {}) {
+  // Right after a conversation has moved its earlier answers are still those
+  // of the chat it came from (chat-handoff.js).
+  function chatOf(turnId) {
+    const turns = window.App.runRegistry?.visible?.()?.historyTurns || [];
+    return turns.find(turn => (turn.turn_id || turn.id) === turnId)?.left_chat || visibleChatId();
+  }
+  function syncAnswerShareButton(answerBody, { chatId = "", turnId = "", eligible = false, question = "", turn: saved = null } = {}) {
     if (!answerBody) return;
+    const turn = ofComputer(saved);
     let button = answerBody._sharePill;
-    if (!eligible || !turnId || (turn && !ofPlan(turn))) {
+    if (!eligible || !turnId || (turn && !shareable(turn))) {
       const row = button?.closest(".agent-watch-pill-row");
       button?.remove();
       if (row && !row.children.length) row.remove();
@@ -46,7 +56,7 @@
       button.title = "Share this answer as a public page";
       button.setAttribute("aria-label", "Share this answer publicly");
       button.addEventListener("click", () => open({
-        chatId: button._chatId || visibleChatId(), turnId: button._turnId,
+        chatId: button._chatId || chatOf(button._turnId), turnId: button._turnId,
         trigger: window.App.answerCopy?.opener?.(button) || button, question: button._question, turn: button._turn
       }));
       answerBody._sharePill = button;

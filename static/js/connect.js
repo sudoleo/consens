@@ -750,6 +750,7 @@
   // account (a token in a body, another chat's settings) travels along.
   const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "project", "own_copy", "check", "schedules"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
+  // `chat`: it came along with a conversation that goes on there (chat-handoff.js).
   const attachments = new Map();
   const ROUTES = [
     { method: "GET", path: /^\/bookmarks\/([^/]+)\/conversation$/, to: id => `/bookmarks/${id}/conversation`, query: true },
@@ -859,9 +860,9 @@
 
   // Remembers a file as this browser has it, for the signature of its message.
   // Resolves the bytes to send.
-  function attached(id, file) {
+  function attached(id, file, chat = "") {
     const bytes = Uint8Array.from(atob(String(file.data || "").split(",").pop()), char => char.charCodeAt(0));
-    if (App.connectKey) attachments.set(id, { name: headerName(file.name || ""), sum: App.connectKey.sum(bytes) });
+    if (App.connectKey) attachments.set(id, { name: headerName(file.name || ""), sum: App.connectKey.sum(bytes), chat });
     return bytes;
   }
 
@@ -870,7 +871,7 @@
   function upload(own, options, base) {
     const file = bodyOf(options);
     const id = file.carried?.id || crypto.randomUUID().replaceAll("-", "");
-    const bytes = attached(id, file);
+    const bytes = attached(id, file, file.carried && own.chat);
     const headers = { ...options.headers, "Content-Type": "application/octet-stream",
       ...(file.carried?.answer ? { "X-File-Turn": file.carried.turn_id } : {}),
       "X-File-Name": encodeURIComponent(headerName(file.name || "")) };
@@ -988,6 +989,7 @@
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
     const { chat, entry, more } = record(raw.carried) ? raw.carried : {};
     if ([chat, entry].every(id => typeof id === "string" && PLACE.test(id))) turn.carried = { chat, entry, more: more === true };
+    if (record(raw.place_names)) turn.place_names = raw.place_names;
     if (settings.check === "consens") turn.agent_settings.check = "consens";
     const rerouted = readRerouted(settings.rerouted), context = readContext(raw.agent_context);
     if (rerouted) turn.agent_settings.rerouted = rerouted;
@@ -1134,19 +1136,21 @@
 
   // {id: {name, sum}} of those among them that this browser attached.
   async function sums(ids) {
-    const known = await Promise.all(ids.filter(id => attachments.has(id)).map(async id => [id, { ...attachments.get(id), sum: await attachments.get(id).sum }]));
+    const known = await Promise.all(ids.filter(id => attachments.has(id)).map(async id => [id, { name: attachments.get(id).name, sum: await attachments.get(id).sum }]));
     return Object.fromEntries(known.filter(([, { sum }]) => sum));
   }
   // What the user saw here goes under the signature with the rest: the
   // question an answer is for, and the files of a message. The computer
   // compares both with what it has. Always sent, also to a program that does
   // not look at it: which one does could only be learned over the same line.
+  // Files of earlier messages lie in front of the answer as well, so they stand beside the new ones.
   async function vouched({ shown, ...body }) {
     if (shown) {
       const sum = await App.connectKey.sum(shown);
       return sum ? { ...body, shown: sum } : body;
     }
-    return body.file_ids?.length && window.crypto?.subtle ? { ...body, attached: await sums(body.file_ids) } : body;
+    const files = [...body.file_ids || [], ...[...attachments].filter(([, file]) => file.chat && file.chat === body.chat_id).map(([id]) => id)];
+    return files.length && window.crypto?.subtle ? { ...body, attached: await sums([...new Set(files)]) } : body;
   }
 
   // A message brings the instructions of its chat's project as they are now:
