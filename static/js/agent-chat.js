@@ -4920,6 +4920,8 @@
       }
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       context.metadata.chatId = chatId;
+      // The entry can be another one by now (chat-handoff.js move, adoptRunId).
+      context.metadata.asks.bookmark_id = context.bookmark.id;
       if (context.attachments.length && !App.agentWorkspace) throw new Error("File uploads are unavailable. Reload and retry.");
       if (!retry) await App.agentWorkspace?.upload(context, headers, signal);
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
