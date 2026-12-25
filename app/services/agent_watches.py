@@ -1300,11 +1300,14 @@ def run_context(watch: dict) -> str:
 def _review_settings(uid: str, db) -> tuple[str, bool, str | None]:
     """Who checks a run's work, whether their findings reach the agent and
     the user's own words to the reviewers: the account's settings, as the
-    composer sends them (one read)."""
+    composer sends them (one read). A passing outage puts the run off
+    (start_run) instead of running it as nobody chose."""
     try:
         from app.services.user_settings import FirestoreUserSettingsRepository
         values, _, _ = FirestoreUserSettingsRepository(db).get(uid)
     except Exception as exc:
+        if _hidden(exc):
+            raise
         logging.info("Agent watch reviewers setting unreadable category=%s", safe_exception(exc))
         values = {}
     value = values.get("reviewers")
@@ -1335,7 +1338,8 @@ def run_models(uid: str, run: dict, db) -> dict:
     in its chat (_chosen_models), as AgentRequest fields. A choice the account
     may no longer make (a Pro model after Pro ended, a model gone from the
     catalog) falls back to the app's default for that part: a refused run
-    would end the Watch's runs instead (_refused)."""
+    would end the Watch's runs instead (_refused). What a short outage hides
+    puts the run off (start_run)."""
     import re
     from app.api.routers import agent as agent_router
     from app.services.agent_comparison import comparison_selection
@@ -1344,6 +1348,8 @@ def run_models(uid: str, run: dict, db) -> dict:
     try:
         chosen = _chosen_models(uid, run, db)
     except Exception as exc:
+        if _hidden(exc):
+            raise
         logging.info("Agent watch run models unreadable category=%s", safe_exception(exc))
         return {}
     fields = {}
@@ -1357,6 +1363,8 @@ def run_models(uid: str, run: dict, db) -> dict:
             agent_router.require_reasoning_access(uid, effort)
             fields.update(model_id=model_id, reasoning_effort=effort)
         except Exception as exc:
+            if _hidden(exc):
+                raise
             logging.info("Agent watch run chat model not allowed category=%s", safe_exception(exc))
     models = chosen.get("comparison_models")
     # An empty choice is "No cross-check": a run nobody checks, as in the chat.
@@ -1367,6 +1375,8 @@ def run_models(uid: str, run: dict, db) -> dict:
             agent_router.require_model_access(uid, list(models.values()))
             fields["comparison_models"] = dict(models)
         except Exception as exc:
+            if _hidden(exc):
+                raise
             logging.info("Agent watch run reviewers not allowed category=%s", safe_exception(exc))
     return fields
 
@@ -1383,7 +1393,8 @@ def _retry_soon(watch_id: str, run: dict, *, db, now: datetime, request_id: str 
     run as running (settle_lost_runs). ``failed_turn``: the turn of a run
     that began and came to nothing (_came_to_nothing), whose place the next
     one takes (AgentRequest.replaces); without a next one nothing is written.
-    Returns whether the run comes again."""
+    Returns whether the run comes again, also when that is noted already: an
+    error may have followed the write (_again)."""
     from app.services.agent_runs import AgentRunStore
     scheduled = run.get("scheduled_at")
     retry = now + BUSY_RETRY
@@ -1393,7 +1404,7 @@ def _retry_soon(watch_id: str, run: dict, *, db, now: datetime, request_id: str 
         data = watch_data(ref.get(transaction=tx))
         running = data.get("running") if isinstance(data.get("running"), dict) else {}
         if request_id and running.get("request_id") != request_id:
-            return False
+            return bool(failed_turn) and isinstance(data.get("retry_of"), datetime) and _with_next(data, "retry_turn") == failed_turn
         # The day that counted it: a run may end after midnight.
         day_ref = _day_ref(db, running["started_at"] if isinstance(running.get("started_at"), datetime) else now)
         day = day_ref.get(transaction=tx)
@@ -1482,6 +1493,11 @@ def _storage_passing(exc: BaseException) -> bool:
     route answers with a plain 500 (chat_history._raise_store_error)."""
     from app.services.agent_delegation import _transient_store_error
     return _transient_store_error(exc) or exc.__cause__ is not None and _transient_store_error(exc.__cause__)
+
+
+def _hidden(exc: BaseException) -> bool:
+    """A choice or a plan that cannot be read right now, which says nothing about it."""
+    return _storage_passing(exc) or getattr(exc, "status_code", None) == 503
 
 
 def _refused(watch_id: str, run: dict, status: int, *, db, now: datetime, passing: bool = False) -> None:
@@ -1779,7 +1795,8 @@ def _over_since(turn: dict) -> datetime | None:
 
 def settle_lost_runs(*, now: datetime | None = None, db=None) -> int:
     """Notes the end of runs whose own process did not: it died, or that one
-    write failed. The turn says what the run found (turn_ended). A process
+    write failed. The turn says what the run found, or that it comes again
+    (turn_ended). A process
     that died before the turn was made leaves a run that never was: it comes
     again like one that met a busy chat. Returns how many it settled."""
     from app.services.agent_runs import AgentRunStore
@@ -1810,9 +1827,10 @@ def settle_lost_runs(*, now: datetime | None = None, db=None) -> int:
             over = _over_since(turn)
             if turn.get("status") not in {"completed", "failed"} or over is None or now - over < LOST_RUN_AFTER:
                 continue
-            turn_ended(uid, chat_id, turn_id, {"watch_id": watch_id, "request_id": request_id},
-                       db=db, now=now, late=True)
-            settled += 1
+            scheduled = running.get("scheduled_at")
+            settled += bool(turn_ended(uid, chat_id, turn_id, {
+                "watch_id": watch_id, "request_id": request_id,
+                "scheduled_at": scheduled.isoformat() if isinstance(scheduled, datetime) else ""}, db=db, now=now, late=True))
         except Exception as exc:
             logging.warning("Agent watch run end not settled category=%s", safe_exception(exc))
     if settled:
@@ -1950,16 +1968,21 @@ def _came_to_nothing(turn: dict) -> bool:
             and ("agent_usage" not in turn or measured_charge(turn["agent_usage"]) == 0))
 
 
-def _again(watch_id: str, turn_id: str, watch_run: dict, *, db, now: datetime) -> bool:
-    """Whether a run that _came_to_nothing comes again soon (_retry_soon).
-    Nobody is there to ask once more, and a daily Watch would lose its day,
-    a one-time task its only run, to a minute of a busy provider."""
+def _again(watch_id: str, turn_id: str, watch_run: dict, *, db, now: datetime) -> bool | None:
+    """Whether a run that _came_to_nothing comes again soon (_retry_soon);
+    None while an outage hides it. Nobody is there to ask once more, and a
+    daily Watch would lose its day, a one-time task its only run, to a minute
+    of a busy provider."""
+    from app.services.agent_delegation import _through_outage
+    if not watch_run.get("scheduled_at"):
+        return False
     try:
-        return _retry_soon(watch_id, {"scheduled_at": datetime.fromisoformat(watch_run["scheduled_at"])},
-                           db=db, now=now, request_id=watch_run["request_id"], failed_turn=turn_id)
+        return _through_outage(lambda: _retry_soon(
+            watch_id, {"scheduled_at": datetime.fromisoformat(watch_run["scheduled_at"])},
+            db=db, now=now, request_id=watch_run["request_id"], failed_turn=turn_id), "watch retry")
     except Exception as exc:
         logging.warning("Agent watch run not repeated category=%s", safe_exception(exc))
-        return False
+        return None if _storage_passing(exc) else False
 
 
 def _excerpt(answer) -> str:
@@ -1983,17 +2006,25 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
     again themselves (take_over) sends nothing: they have the answer in the
     chat, like any other. ``late``: noted
     for a process that did not (settle_lost_runs), so only while the Watch
-    still waits for this run. Returns the outcome."""
+    still waits for this run. Returns the outcome; "" when the database is
+    away for longer than a moment: nothing is concluded from that, the Watch
+    keeps waiting for the run and settle_lost_runs reads its turn."""
+    from app.services.agent_delegation import _through_outage
     from app.services.agent_runs import AgentRunStore
     db = _db(db)
     now = now or utcnow()
     watch_id = watch_run["watch_id"]
     try:
-        turn = AgentRunStore(db).get_turn(uid, chat_id, turn_id)
+        turn = _through_outage(lambda: AgentRunStore(db).get_turn(uid, chat_id, turn_id), "watch turn")
     except Exception as exc:
         logging.warning("Agent watch run turn unreadable category=%s", safe_exception(exc))
-        turn = {"status": "failed"}
-    if not late and _came_to_nothing(turn) and _again(watch_id, turn_id, watch_run, db=db, now=now):
+        turn = None if _storage_passing(exc) else {"status": "failed"}
+    again = None if turn is None else _came_to_nothing(turn) and _again(watch_id, turn_id, watch_run, db=db, now=now)
+    if again is None:
+        if not watch_run.get("asked"):
+            _forget(watch_id)
+        return ""
+    if again:
         _forget(watch_id)
         _wake_scheduler()
         logging.info("Agent watch run comes again")
@@ -2001,12 +2032,16 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
     outcome, details = _outcome(turn)
     ref = _ref(db, watch_id)
     evidence_url = str(details.get("evidence_url") or "")[:URL_MAX_CHARS]
+    noted = {}
 
     def operation(tx):
         data = watch_data(ref.get(transaction=tx))
         if data.get("uid") != uid:
             return None
         running = data.get("running") if isinstance(data.get("running"), dict) else {}
+        if running.get("request_id") != watch_run.get("request_id") and (data.get("last_run") or {}).get("turn_id") == turn_id:
+            # This end is noted: by the attempt before, whose answer was lost, or by another process.
+            return noted.get("result")
         asked = bool(watch_run.get("asked") or running.get("asked"))
         if (late or asked) and running.get("request_id") != watch_run.get("request_id"):
             return None
@@ -2037,8 +2072,9 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
         if running.get("request_id") == watch_run.get("request_id"):
             patch["running"] = None
         _change(tx, db, watch_id, data, patch)
+        noted["result"] = data, said if once and tells and not withdrawn else ""
         if not tells or withdrawn:
-            return data, ""
+            return noted["result"]
         payload = {
             "outcome": said, "reason": unrun, "once": once,
             "task": data.get("task") or "", "goal": data.get("goal") or "",
@@ -2048,10 +2084,10 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
             "goal_reason": _line((details.get("done") or {}).get("reason"), REASON_MAX_CHARS),
             "review": _review_line(turn), "bookmark_id": data.get("bookmark_id") or ""}
         _stage(tx, db, watch_id, data, run_id=turn_id, payload=payload, now=now)
-        return data, said if once else ""
+        return noted["result"]
 
     try:
-        result = watch_service._run_transaction(db, operation)
+        result = _through_outage(lambda: watch_service._run_transaction(db, operation), "watch run end")
     except Exception as exc:
         logging.warning("Agent watch run end not recorded category=%s", safe_exception(exc))
         result = None

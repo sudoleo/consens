@@ -5647,7 +5647,8 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
   jede Nachricht; der nächste versucht es wieder.
 - **Ein beschäftigter Chat** (409), volle Kapazität (503), eine
   Provider-Pause (429) oder ein kurzer Ausfall der eigenen Datenbank beim Start
-  (500 mit einem vorübergehenden Firestore-Fehler, `_storage_passing`): der Lauf kommt in 10 Minuten noch einmal, solange er
+  (500 mit einem vorübergehenden Firestore-Fehler, `_storage_passing`; auch wenn
+  Modellwahl, Prüfer-Einstellung oder Stufe gerade nicht lesbar sind, `_hidden`): der Lauf kommt in 10 Minuten noch einmal, solange er
   nicht 2 Stunden zu spät wäre. Ein gelöschter Chat beendet die Watch.
 - Je Konto läuft höchstens ein geplanter Lauf zur Zeit, je Prozess drei.
 - **Weniger Kontext:** Der Lauf liest nur die neuesten
@@ -5711,7 +5712,13 @@ steht der Fund nur am Turn. Jeder Takt sucht deshalb Läufe, die seit
 `LOST_RUN_AFTER` als laufend vermerkt sind und nicht in diesem Prozess laufen
 (`settle_lost_runs`): Ist der Turn seit derselben Frist zu Ende, holt
 `turn_ended(late=True)` den Vermerk samt Nachrichten nach, nur solange die
-Watch noch auf genau diesen Lauf wartet. Gab es noch keinen Turn, kommt der
+Watch noch auf genau diesen Lauf wartet, und auch der kostenlose nächste Versuch
+(`_again`) gilt dort unter denselben Bedingungen. Auf demselben Weg geht es
+weiter, wenn die Datenbank am Ende eines Laufs länger als ein paar Sekunden weg
+ist: Aus einem Lesefehler wird kein gescheiterter Lauf, `running` bleibt stehen
+und `turn_ended` gibt `""` zurück. Ein Fehler beim Schreiben sagt nicht, dass
+nichts geschrieben ist; der zweite Versuch erkennt den schon vermerkten Lauf und
+meldet nichts doppelt. Gab es noch keinen Turn, kommt der
 Lauf wie bei einem belegten Chat bald noch einmal (`_retry_soon`). Ein Prozess,
 der herunterfährt, nimmt keine fälligen Läufe mehr an.
 
