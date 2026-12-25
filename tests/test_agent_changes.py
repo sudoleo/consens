@@ -292,9 +292,11 @@ def test_what_the_vm_says_is_held_to_its_kinds():
     assert agent_changes.cleaned({"files": "x"}) is None
     found = agent_changes.cleaned({"files": [{"path": "a", "kind": "changed", "added": -1, "removed": True, "rights": ["644", "x"], "undo": "yes"},
                                              {"path": 3, "kind": "added"}, {"path": "b" * 2000, "kind": "added"}, {"path": "c", "kind": "odd"}],
-                                   "more": "9", "lines": [{"lines": [["+", "x"], ["?", "y"], "z"], "from": "<b>"}]})
+                                   "more": "9", "project": "no", "lines": [{"lines": [["+", "x"], ["?", "y"], "z"], "from": "<b>"}]})
     assert found == {"files": [{"path": "a", "kind": "changed", "added": 0, "removed": 0, "lines": True}], "more": 1,
                      "lines": [{"lines": [["+", "x"]], "from": "", "cut": True}]}
+    for project in (True, False):
+        assert agent_changes.cleaned({"files": [{"path": "a", "kind": "added"}], "project": project})["project"] is project
     many = agent_changes.cleaned({"files": [{"path": f"{n}/" + "x" * 900, "kind": "added", "added": 1, "removed": 0} for n in range(200)], "more": 0})
     assert len(json.dumps(many["files"])) < 64_000 and many["more"] == 200 - len(many["files"])
 

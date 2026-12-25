@@ -255,7 +255,7 @@ def _lines(value):
 
 
 def cleaned(value):
-    """``{"files", "more", "partial"?, "lines"}`` as the VM gave it, each part
+    """``{"files", "more", "partial"?, "project"?, "lines"}`` as the VM gave it, each part
     held to its kind: the agent's user could have written anything there."""
     if not isinstance(value, dict) or not isinstance(value.get("files"), list):
         return None
@@ -285,7 +285,8 @@ def cleaned(value):
         lines.append(one)
     if not files:
         return None
-    return {"files": files, "more": more, **({"partial": True} if value.get("partial") is True else {}), "lines": lines}
+    return {"files": files, "more": more, **({"partial": True} if value.get("partial") is True else {}),
+            **({"project": value["project"]} if isinstance(value.get("project"), bool) else {}), "lines": lines}
 
 
 # --- Kept with the chat ---------------------------------------------------------

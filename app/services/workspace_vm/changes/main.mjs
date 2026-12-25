@@ -184,7 +184,7 @@ function finish(job, edited = []) {
   const files = [];
   const lines = [];
   const changed = [];
-  let [more, partial] = [0, false];
+  let [more, partial, project] = [0, false, false];
   for (const { key, folder } of now) {
     const old = job.roots.find((one) => one.key === key);
     // Nobody had the time to look at it before, so nobody can say what is new.
@@ -215,9 +215,11 @@ function finish(job, edited = []) {
     lines.push(...found.files.slice(0, room).map((_, index) => shown[index] || null));
     more += found.more + Math.max(0, found.files.length - room);
     partial ||= found.partial === true;
+    // A repository that was deleted has no .git to be seen by anymore.
+    project ||= Boolean(key) || found.project || Boolean(there && old.repos.some((repo) => found.files.some((file) => file.path.startsWith(repo))));
   }
   if (changed.length) write(path.join(home, "turns", `${job.turn}.json`), changed);
-  return files.length ? { files, more, ...(partial ? { partial } : {}), lines } : null;
+  return files.length ? { files, more, ...(partial ? { partial } : {}), project, lines } : null;
 }
 
 /** The way back needs the versions (undo.mjs); how a message began is over with it. */

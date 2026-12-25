@@ -38,7 +38,7 @@ class Workspace:
                                        for path in body.get("paths") or [file["path"] for file in FILES]]})
 
 
-def opened(browser, server, view):
+def opened(browser, server, view, activity=(), project=None):
     context, page = _real_firebase_page(Screen(browser, server, view, "de", MAC_BROWSER), server, has_touch=view[0] < 700)
     turns, bookmark, calls = [], {}, []
     page.set_viewport_size({"width": view[0], "height": view[1]})
@@ -54,8 +54,9 @@ def opened(browser, server, view):
                 "execution_mode": "agent", "consensus": TEXT, "differences": "", "model_answers": {}, "sources": [],
                 "agent_settings": {"model_id": body["model_id"], "label": "DeepSeek V4.1 Flash"}, "completed_at": "2026-12-25T01:00:00Z",
                 "agent_activity": [{"version": 1, "step_id": "completion:0", "id": "completion:0:c/tool", "kind": "tool", "name": "vm_exec",
-                                    "command": "npm test", "exit_code": 0, "status": "succeeded", "started_at": "2026-12-25T00:59:00Z"}],
-                "changes": {"files": [{**file, "undo": True} for file in FILES], "more": 0}}
+                                    "command": "npm test", "exit_code": 0, "status": "succeeded", "started_at": "2026-12-25T00:59:00Z"}, *activity],
+                "changes": {"files": [{**file, "undo": True} for file in FILES], "more": 0,
+                            **({} if project is None else {"project": project})}}
         turns.append(turn)
         meta = {"id": body["bookmark_id"], "title": body["question"], "query": body["question"], "mode": "Agent", "has_consensus": True}
         final = {"chat_id": CHAT, "turn_id": turn["id"], "response": TEXT, "turn": turn, "bookmark_meta": meta}
@@ -125,10 +126,20 @@ def test_an_earlier_answer_keeps_its_list_and_says_why_nothing_goes_back(browser
         assert page.evaluate("() => Boolean(document.querySelector('#threadHistory .changed-files'))")
         turn_all, note = box.locator(".changed-files-turn"), box.locator(".changed-files-note")
         workspace.refuse = (503, {"code": "workspace_unavailable"})
+        turn_all.scroll_into_view_if_needed()
+        places = "() => [...document.querySelectorAll('.changed-files-item, .changed-files-turn')].map(node => node.getBoundingClientRect().top)"
+        before = page.evaluate(places)
         turn_all.click()
         expect(note).to_have_text("Der Arbeitsplatz ist gerade nicht erreichbar. Versuch es gleich noch einmal.")
         expect(turn_all).to_have_text("Zurücknehmen")
-        picture(page, "4-nicht-erreichbar", view)
+        assert page.evaluate(places) == before, "nothing jumps"
+        # At the end of the list, or above the field where that end cannot be seen.
+        page.wait_for_function("""() => [...document.querySelectorAll('.changed-files-said, .toast.is-shown .toast-text')].some(node => {
+            const { left, top, right, bottom } = node.getBoundingClientRect();
+            return [[left + 2, top + 2], [right - 2, bottom - 2]].every(([x, y]) => node.contains(document.elementFromPoint(x, y)));
+        })""")
+        page.wait_for_timeout(400)
+        shot(page, f"4-nicht-erreichbar-{view[0]}-{view[2]}")
         workspace.refuse = (409, {"code": "folder_busy", "title": "Preise anpassen"})
         turn_all.click()
         expect(note).to_have_text("„Preise anpassen“ arbeitet noch in diesem Ordner. Versuch es danach noch einmal.")
@@ -136,5 +147,30 @@ def test_an_earlier_answer_keeps_its_list_and_says_why_nothing_goes_back(browser
         turn_all.click()
         expect(turn_all).to_have_text("Wiederherstellen")
         assert workspace.asked[-1] == ("a" * 32, {"back": True})
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_who_asked_for_a_file_sees_a_quiet_line(browser, phase4_server, view):  # noqa: F811
+    handed = {"version": 1, "step_id": "completion:1", "id": "completion:1:c/tool", "kind": "tool", "name": "vm_share_file",
+              "path": FILES[0]["path"], "status": "succeeded", "started_at": "2026-12-25T00:59:30Z"}
+    context, page, workspace, box = opened(browser, phase4_server, view, [handed], project=False)
+    try:
+        line = box.locator(".changed-files-title > button")
+        expect(line).to_have_text("2 Dateien geändert")
+        expect(box.locator("button")).to_have_count(1)
+        picture(page, "5-ruhige-zeile", view)
+        top = line.bounding_box()
+        line.click()
+        expect(box.locator(".changed-files-base")).to_have_text([file["path"].split("/")[-1] for file in FILES[1:]])
+        assert line.bounding_box() == top, "nothing jumps"
+        expect(line).to_be_focused()
+        picture(page, "6-geoeffnet", view)
+        box.locator(".changed-files-turn").click()
+        expect(box.locator(".changed-files-kind")).to_have_text(["Zurückgenommen"] * 2)
+        assert workspace.asked == [("a" * 32, {"back": True, "paths": [file["path"] for file in FILES[1:]]})]
+        line.click()
+        expect(box.locator(".changed-files-item")).to_have_count(0)
     finally:
         context.close()

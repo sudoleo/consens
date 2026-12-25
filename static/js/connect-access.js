@@ -744,6 +744,9 @@
     return file => handed.has(nameIn(file)) && names.indexOf(nameIn(file)) === names.lastIndexOf(nameIn(file));
   }
 
+  const GIVING = ["vm_share_file", "create_document", "revise_document"];
+  const gives = turn => (turn.agent_activity || []).some(item => GIVING.includes(item.name) && item.status === "succeeded");
+
   const unreached = (device, error) => (error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(device) }) : t("That didn’t work. Try again."));
 
   // `turn`: a saved answer, of a chat on the user's computer or one that worked in the workspace.
@@ -755,12 +758,21 @@
     if (!turn?.changes || turn.status === "pending") { App.changedFiles.draw(body, null); return; }
     const own = turn.plan_chat ? connect.chat(turn.plan_chat) : null;
     const id = turn.id || turn.turn_id;
-    const undo = turn.changes.files.some(file => file.undo) ? request => App.connectUndo.step(turn, request) : null;
+    const listed = turn.changes.files, handed = handedOver(turn);
+    const mine = [undefined, "own"].includes(turn.agent_settings?.project?.access);
+    // Who asked for a file has it in the answer: what else was written for it
+    // is a line to open. In a project the changed files are the result, and
+    // an older program does not say whether there is one.
+    const quiet = mine && turn.changes.project === false && gives(turn) && !listed.some(file => file.replaced);
+    const files = quiet ? listed.filter(file => !handed(file)) : listed;
+    // "All" is what the list shows; the files in the answer stay.
+    const asked = request => (quiet && !request.paths ? { ...request, paths: files.filter(file => file.undo).map(file => file.path), all: true } : request);
+    const undo = files.some(file => file.undo) ? request => App.connectUndo.step(turn, asked(request)) : null;
     // A new file in a project stands in the answer and lies in the folder: from there it can be taken back.
-    const there = undo && ![undefined, "own"].includes(turn.agent_settings?.project?.access) ? null : handedOver(turn);
+    const there = undo && !mine ? null : handed;
     const read = own ? index => connect.ask(own.device, "GET", `/chats/${own.chat}/turns/${id}/changes/${index}`) : index => App.connectUndo.lines(turn, index);
-    App.changedFiles.draw(body, { key: `${turn.plan_chat || "workspace"}:${id}`, ...turn.changes, there, undo,
-      lines: index => read(index).catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
+    App.changedFiles.draw(body, { key: `${turn.plan_chat || "workspace"}:${id}`, ...turn.changes, files, quiet, there, undo,
+      lines: index => read(listed.indexOf(files[index])).catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
       own: file => App.agentWorkspace.download(turn.plan_chat, { id: file.own, name: file.path.split("/").at(-1) }),
       trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.") : unreached(own?.device, error)) });
   }

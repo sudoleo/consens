@@ -18041,6 +18041,21 @@ function add2(files, folder, edited) {
     }
   }
 }
+function inProject(folder, names3) {
+  const seen = /* @__PURE__ */ new Map();
+  const here = (dir) => {
+    try {
+      return Boolean(fs29.lstatSync(path34.join(folder, dir, ".git")));
+    } catch (error) {
+      return !["ENOENT", "ENOTDIR"].includes(error.code);
+    }
+  };
+  const has = (dir) => {
+    if (!seen.has(dir)) seen.set(dir, here(dir) || dir !== "." && has(path34.dirname(dir)));
+    return seen.get(dir);
+  };
+  return names3.some((name) => has(path34.dirname(name)));
+}
 function compare(job, { limits = LIMITS, over = () => false } = {}) {
   const { before, folder } = job;
   if (!sameFolder(job.at, identityOf(folder))) return null;
@@ -18083,7 +18098,7 @@ function compare(job, { limits = LIMITS, over = () => false } = {}) {
   if (!found.length || !sameFolder(job.at, identityOf(folder))) return null;
   const written2 = write(job, shown.slice(0, LISTED));
   const back3 = keep2(job, sides.slice(0, LISTED), { limits, over });
-  return { files: found.slice(0, LISTED).map((file, index) => ({ ...file, ...written2 ? {} : { lines: false }, ...back3.has(index) ? { undo: true } : {} })), more: Math.max(0, found.length - LISTED), ...partial ? { partial } : {} };
+  return { files: found.slice(0, LISTED).map((file, index) => ({ ...file, ...written2 ? {} : { lines: false }, ...back3.has(index) ? { undo: true } : {} })), more: Math.max(0, found.length - LISTED), ...partial ? { partial } : {}, project: inProject(folder, sides.map(({ name }) => name)) };
 }
 function fixed(job, { name, old, now: now2, unknown }, edited, limits) {
   if ([old, now2].some((file) => file && !file.one)) return "link";

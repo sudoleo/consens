@@ -71,6 +71,12 @@ describe('all files of an answer', () => {
       .toBe('Files that aren’t listed here stay as they are. What commands did outside this folder can’t be taken back.');
   });
 
+  it('says so too when the list names the files itself', async () => {
+    const { w, turn } = boot({ activity: [{ name: 'vm_exec' }], answer: went(true) });
+    expect((await w.App.connectUndo.step(turn, { back: true, paths: ['a.js'], all: true })).said).toBe('What commands did outside this folder can’t be taken back.');
+    expect((await w.App.connectUndo.step(turn, { back: true, paths: ['a.js'] })).said).toBe('');
+  });
+
   it('is asked for once, however often somebody clicks', async () => {
     const { head, asked } = boot({ answer: went(true) });
     for (let i = 0; i < 3; i += 1) head().click();
