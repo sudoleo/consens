@@ -3927,8 +3927,11 @@
   let deferredFollow = null;
   function followRunning(chat = {}) {
     const requestId = typeof chat.turn?.client_request_id === "string" ? chat.turn.client_request_id : "";
-    if (takeovers.has(requestId)) return Promise.resolve(false);
-    const taken = takeRunning(chat, requestId).finally(() => { takeovers.delete(requestId); });
+    // Asked about already: that one gives way while the chat is being opened,
+    // so whoever comes with the opened chat has a look after it.
+    const before = takeovers.get(requestId);
+    const taken = (before ? before.catch(() => {}).then(() => takeRunning(chat, requestId)) : takeRunning(chat, requestId))
+      .finally(() => { if (takeovers.get(requestId) === taken) takeovers.delete(requestId); });
     takeovers.set(requestId, taken);
     return taken;
   }

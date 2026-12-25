@@ -6649,6 +6649,31 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  // A waiting message of this chat has just begun (connect-outbox.js show), and
+  // the reader opens the chat at that moment: the one gives way, the other follows.
+  it("follows a turn whose chat is opened while it is being asked about", async () => {
+    const { window: w, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    const answers = [];
+    w.streamSSERequest.mockImplementation(() => new Promise(resolve => { answers.push(() => resolve(RUNNING)); }));
+    await selectAgent(w);
+    const registry = w.App.runRegistry, { followRunning } = w.App.agentChat;
+    const turn = { id: TURN, question: "Second", client_request_id: "req-a", agent_settings: {} };
+    registry.showSavedView({ type: "bookmark", bookmarkId: "b_a" }, savedBasis("b_a"));
+    const first = followRunning({ chatId: CHAT, bookmarkId: "b_a", turn, after: true });
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    registry.beginOpening("b_a");
+    answers[0]();
+    const second = followRunning({ chatId: CHAT, bookmarkId: "b_a", turn });
+    expect(await first).toBe(false);
+    registry.showSavedView({ type: "bookmark", bookmarkId: "b_a" }, savedBasis("b_a"));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]();
+    expect(await second).toBe(true);
+    expect(registry.visible().requestIdentity).toBe("req-a");
+    expect(registry.visible().historyTurns.map(item => item.question)).toEqual(["First"]);
+    dom.window.close();
+  });
+
   it("goes on in the open chat when nobody else took its running turn over", async () => {
     const { window: w, dom } = bootFollow({
       before: window => window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([pendingOf("req-a", "b_a")])),
