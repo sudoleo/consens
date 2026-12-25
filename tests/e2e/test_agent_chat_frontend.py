@@ -899,8 +899,6 @@ def test_failure_actions_still_work_after_a_follow_up(browser, phase4_server, wi
         expect(page.locator("#sendButton")).to_be_disabled()
         page.locator("#questionInput").fill("The follow-up")
         expect(page.locator("#sendButton")).to_be_enabled()
-        # Two sends within 450 ms count as one gesture (run-registry.js claimStartAction).
-        page.wait_for_timeout(500)
         page.locator("#sendButton").click()
         page.wait_for_function("() => App.runRegistry.visible()?.question === 'The follow-up'")
         retry = page.locator("#agentAnswerErrorActions button[data-action='retry']")

@@ -52,8 +52,6 @@ def page(browser, world):
 
 def settled(page):
     page.wait_for_function("() => App.runRegistry.visible() && !App.runRegistry.isExecuting(App.runRegistry.visible().runId)", timeout=30000)
-    # Two messages this close together are one gesture (run-registry.js claimStartAction).
-    page.wait_for_timeout(500)
 
 
 def attach(page, name):

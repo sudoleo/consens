@@ -656,6 +656,14 @@
     }
   }
 
+  // What the field holds, "" for nothing: two sends of the same are one gesture.
+  function heldMessage() {
+    const words = (document.getElementById("questionInput")?.value || "").trim();
+    const quote = window.App.quote?.snapshot?.() || "";
+    const files = (window.pendingAttachments || []).map(file => file.name);
+    return words || quote || files.length ? JSON.stringify([words, quote, files]) : "";
+  }
+
   // `unasked`: a waiting message goes out by itself (agent-chat.js flushQueue).
   window.sendQuestion = async function ({ unasked = false } = {}) {
     if (window.App.dictation?.busy()) return;
@@ -688,7 +696,7 @@
       window.App.showPopup?.("An attachment is still being added. Send again when it appears.");
       return;
     }
-    if (!registry.claimStartAction()) return;
+    if (!unasked && !registry.claimStartAction(heldMessage())) return;
     // A guest's question is kept and the sign-in opens; it is sent once the
     // session can run it (composer-invite.js).
     if (window.App.composerInvite?.sendAsGuest?.()) return;

@@ -118,9 +118,6 @@ describe("Compare: the one run the browser starts besides Agent", () => {
 
     window.streamSSERequest.mockImplementation(async () => ({ ok: false, status: 502, data: {} }));
     document.getElementById("questionInput").value = "Another";
-    // A second Send right after the first is a double click (claimStartAction).
-    const later = window.Date.now() + 1000;
-    window.Date.now = () => later;
     await window.sendQuestion();
     expect(registry.visible().status).toBe("failed");
     expect(registry.visible().error.message).toBe("All selected model requests failed.");
