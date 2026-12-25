@@ -176,6 +176,32 @@ it("brings earlier questions back with the arrow and never over typed words", ()
   ctx.type("Third?");
 });
 
+it("goes on with the arrow into messages the page has not loaded yet", async () => {
+  const ctx = boot();
+  const asks = [];
+  ctx.App.followup = { waitingQuestions: () => asks, further: vi.fn(async () => (asks.length ? false : Boolean(asks.push("Zeroth?")))) };
+  for (let i = 0; i < 4; i += 1) ctx.press("ArrowUp");
+  await vi.waitFor(() => expect(ctx.field.value).toBe("Zeroth?"));
+  expect(ctx.press("ArrowUp")).toBe(true);
+  await Promise.resolve();
+  expect(ctx.field.value).toBe("Zeroth?");
+  // Typed on while the page was on its way: the words stay.
+  ctx.App.followup.further = async () => { ctx.type("Zeroth? More"); return true; };
+  ctx.press("ArrowUp");
+  await Promise.resolve();
+  expect(ctx.field.value).toBe("Zeroth? More");
+});
+
+it("has the messages written into a running answer too, but not an agent's", () => {
+  const ctx = boot();
+  ctx.document.getElementById("threadAskText").insertAdjacentHTML("afterend", `<p class="agent-user-note" data-own><span>You</span><span class="agent-user-note-text">Only the deposit</span></p>
+    <p class="agent-user-note"><span>Agent</span><span class="agent-user-note-text">On it</span></p>`);
+  ctx.press("ArrowUp");
+  expect(ctx.field.value).toBe("Only the deposit");
+  ctx.press("ArrowUp");
+  expect(ctx.field.value).toBe("Third?");
+});
+
 it("saves a prompt, keeps it for the next visit and forgets it at logout", async () => {
   const made = { id: "sp_2", name: "Mail", text: "Write a mail." };
   const ctx = boot({ answer: (path, { method }) => method === "POST" ? { prompt: made } : { prompts: [PROMPT] } });

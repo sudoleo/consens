@@ -6191,7 +6191,7 @@ describe("agent turns that outlive their connection", () => {
   // it would have; a turn the server no longer knows says what was not sent.
   it("keeps the waiting messages of a turn long over and gives back those of a turn that is gone", async () => {
     const waiting = [{ text: "Danach bitte kürzer", state: "queued" }];
-    const record = { at: Date.now() - 40 * 60 * 1000, title: "Question", followup: false, queue: waiting,
+    const record = { at: Date.now() - 40 * 60 * 1000, title: "Question", followup: false, arrived: true, queue: waiting,
       body: { chat_id: CHAT, question: "Question", client_request_id: "req-late", bookmark_id: "b_late", recover_only: false,
         model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {}, file_ids: [] } };
     let { window: w, dom } = bootFollow({
@@ -6224,6 +6224,49 @@ describe("agent turns that outlive their connection", () => {
     expect(w.document.getElementById("questionInput").value).toBe("Danach bitte kürzer");
     expect(w.App.showPopup).toHaveBeenCalledWith(
       "Your waiting message is back in the field: the response ended before it could take it.");
+    dom.window.close();
+  });
+
+  // What a page knows of a message that never reached the server is all there is of it.
+  const sentRecord = more => ({ at: Date.now(), title: "Question", followup: true, body: { chat_id: CHAT, question: "Bitte kürzer", client_request_id: "req-lost",
+    bookmark_id: "b_lost", recover_only: false, model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {}, file_ids: [] }, ...more });
+  const NEVER = { ok: false, status: 404, data: { error: "x", code: "answer_unavailable" } };
+  it.each([["on screen", "b_lost", "Bitte kürzer\n\nUnd auf Deutsch"], ["that is not open", "", ""]])(
+    "gives the words of a message that never arrived back to its chat %s", async (_, open, inField) => {
+      const { window: w, dom } = bootFollow({
+        before: window => window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([sentRecord({ queue: [{ text: "Und auf Deutsch", state: "queued" }] })])),
+        pages: [{ known: false }] });
+      w.streamSSERequest.mockImplementation(async () => {
+        if (open) w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: open }, { bookmarkId: open, chatId: CHAT, turnId: TURN, question: "One", executionMode: "agent" });
+        return structuredClone(NEVER);
+      });
+      await selectAgent(w);
+      await vi.waitFor(() => expect(w.sessionStorage.getItem("agent_pending_runs_owner")).toBeNull());
+      if (open) expect(w.App.showPopup).toHaveBeenCalledWith("Your message didn’t arrive and is back in the field.");
+      expect(w.document.getElementById("questionInput").value).toBe(inField);
+      expect(w.App.runRegistry.list()).toHaveLength(0);
+      w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_lost" }, { bookmarkId: "b_lost", chatId: CHAT, turnId: TURN, question: "One", executionMode: "agent" });
+      expect(w.document.getElementById("questionInput").value).toBe("Bitte kürzer\n\nUnd auf Deutsch");
+      dom.window.close();
+    });
+
+  it("keeps a message that failed before it was accepted for a reload, until the chat goes on", async () => {
+    const { window: w, dom } = bootFollow({ pages: [{ known: false }] });
+    const records = () => JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner") || "[]").map(item => [item.body.question, item.failed === true]);
+    await selectAgent(w);
+    w.streamSSERequest.mockImplementation(async () => ({ ok: false, status: 409, data: { error: "x", code: "internal" } }));
+    w.document.getElementById("questionInput").value = "One";
+    await w.App.agentChat.send();
+    expect(records()).toEqual([["One", true]]);
+    w.streamSSERequest.mockImplementation(async (_url, _body, _signal, handlers) => {
+      handlers.accepted.receive({ chat_id: CHAT, turn_id: TURN }, "1");
+      return { ok: false, status: 409, data: { error: "x", code: "internal" } };
+    });
+    w.document.getElementById("questionInput").value = "Two";
+    await new Promise(resolve => { setTimeout(resolve, 460); });
+    await w.App.agentChat.send();
+    expect(w.App.runRegistry.list()).toHaveLength(2);
+    expect(records()).toEqual([]);
     dom.window.close();
   });
 

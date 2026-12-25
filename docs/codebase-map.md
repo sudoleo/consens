@@ -8048,7 +8048,7 @@ spätere Nachricht hinausging und scheiterte oder gestoppt wurde
 (`run-registry.js findByBookmarkId`). Eine gescheiterte Folge-Nachricht und eine gestoppte im temporären Chat
 lassen die Basis davor gewählt, auch mit begonnener Prüfung: Ohne Basis begänne
 die nächste Nachricht still einen anderen Chat. Nach dem Absenden liegt `{at, body, title, followup, settings,
-attachmentMeta, stop?, queue?}` in `sessionStorage["agent_pending_runs_<uid>"]` (≤ 4,
+attachmentMeta, stop?, queue?, arrived?, failed?}` in `sessionStorage["agent_pending_runs_<uid>"]` (≤ 4,
 3 h: lange VM-Läufe mit Pause), bis der Tab ein bekanntes Ende gesehen hat
 (Erfolg/gespeicherter Fehler; ein Transportproblem behält ihn); nach einem
 Reload fragt `resumePending` (sobald der Agent-Zugang bekannt ist, seit
@@ -8058,7 +8058,10 @@ vor höchstens 10 min endete (`RESUME_FRESH_MS`, gezählt ab `completed_at`/
 `failed_at` des Turns; bis 2026-10-28 ab dem Absenden, sodass ein über 10 min
 langer VM-Lauf, der kurz vor dem Reload endete, verworfen wurde), bekommt wieder einen
 Run-Context und wird ohne neuen Aufruf verfolgt; einen längst beendeten oder
-dem Server unbekannten Turn verwirft es (`dropPending`). Steht schon ein Lauf oder
+dem Server unbekannten Turn verwirft es (`dropPending`). Kam die Nachricht nie an
+(kein `arrived`, der Server kennt sie nicht), stehen ihre Worte wieder als Entwurf in ihrem Chat
+(`returnLost`); ihre Dateien nicht, darum bittet der Hinweis. Dafür bleibt der Eintrag auch nach
+einem Fehler ohne Bestätigung stehen (`failed`), bis im selben Chat die nächste Nachricht hinausgeht. Steht schon ein Lauf oder
 ein Chat auf dem Schirm, oder wurde seit der Ankunft des Kontos etwas anderes
 gewählt (`arrived`, ein Stand für alle Einträge), läuft er
 im Hintergrund weiter. Das Feld klappt dabei nur zu, wenn nichts darin steht. Für den Chat der Adresse fragen zwei nach demselben Turn,
@@ -12740,8 +12743,9 @@ kommen darunter nach, die markierte Zeile bleibt. Ein Treffer öffnet per
 `#slashMenu` mit eigenen Prompts, den eingeschalteten Skills eines Abo-Chats
 (`App.connectTools.skills`) und Befehlen. Passt nichts, ist das Menü weg und der Text
 eine normale Nachricht („/etc/hosts …“). Ein Skill schreibt nur `/name ` ins Feld. Sein `keydown` läuft in der Capture-Phase
-vor dem Enter von `app-init.js`. Pfeil hoch im leeren Feld holt frühere Fragen
-des Chats zurück (`[data-question]`).
+vor dem Enter von `app-init.js`. Pfeil hoch im leeren Feld holt frühere Nachrichten
+des Chats zurück, auch die in eine laufende Antwort geschriebenen; fehlen ältere auf der Seite,
+lädt `App.followup.further` sie nach.
 
 **Tippen von überall** (`composer-keys.js`, `App.composerKeys`): am Computer
 (feiner Zeiger) landen Buchstaben und Einfügen im Nachrichtenfeld, auch wenn der
