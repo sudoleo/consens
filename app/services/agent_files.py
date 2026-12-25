@@ -309,7 +309,8 @@ class AgentFiles:
         usage = self.quota_ref(uid).get().to_dict() or {}
         _require_room(usage.get("count", 0), usage.get("bytes", 0) + size, MAX_FILES, MAX_STORAGE_BYTES)
 
-    def upload(self, uid, chat_id, item, *, cancellation=None, extra=None, limits=None):
+    def upload(self, uid, chat_id, item, *, cancellation=None, extra=None, limits=None, file_id=None):
+        """``file_id``: the file keeps the id it has where it comes from (carried_chats.py)."""
         self.chats.get_chat(uid, chat_id)
         self.objects
         parsed = parse_attachments({"attachments": [item]}, attachments_allowed=True)[0]
@@ -317,10 +318,10 @@ class AgentFiles:
         if extraction["status"] == "failed":
             raise FileUnavailable(extraction["warnings"][0])
         return self.save(uid, chat_id, raw=parsed["raw"], name=parsed["name"], mime=parsed["mime"],
-                         extraction=extraction, cancellation=cancellation, extra=extra, limits=limits)
+                         extraction=extraction, cancellation=cancellation, extra=extra, limits=limits, file_id=file_id)
 
     def save(self, uid, chat_id, *, raw, name, mime, extraction, extra=None, cancellation=None, limits=None,
-             preview=None):
+             preview=None, file_id=None):
         """Store a file. ``preview``: the PDF the app shows it by (an Office
         file shared from the workspace), kept beside it and counted in the
         account's storage with it."""
@@ -331,7 +332,7 @@ class AgentFiles:
         # Resolve the object store before any metadata or quota exists, so a
         # missing bucket can never leave an orphaned "processing" record.
         self.objects
-        file_id = uuid4().hex
+        file_id = file_id or uuid4().hex
         ref, quota = self.ref(uid, chat_id, file_id), self.quota_ref(uid)
         now = datetime.now(timezone.utc)
         # Key contains only server-derived hashes/IDs; names never become paths.

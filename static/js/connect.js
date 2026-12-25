@@ -105,6 +105,8 @@
       installs: raw.installs >= 1,
       // Whether it can tell how a chat's project stands in Git (connect-git.js).
       git: raw.git >= 1,
+      // Whether a conversation from somewhere else can go on there (chat-handoff.js).
+      carried: raw.carried >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -857,9 +859,10 @@
   // addresses end up in the logs of proxies.
   function upload(own, options, base) {
     const file = bodyOf(options);
-    const id = crypto.randomUUID().replaceAll("-", "");
+    const id = file.carried?.id || crypto.randomUUID().replaceAll("-", "");
     const bytes = attached(id, file);
     const headers = { ...options.headers, "Content-Type": "application/octet-stream",
+      ...(file.carried?.answer ? { "X-File-Turn": file.carried.turn_id } : {}),
       "X-File-Name": encodeURIComponent(headerName(file.name || "")) };
     return { device: own.device, file: id, url: `${base}/files/${own.chat}/${id}`,
       options: { ...options, method: "PUT", headers, body: bytes } };
@@ -873,6 +876,7 @@
   const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
     "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images", "asked_by", "agent_memory"];
+  const PLACE = /^[A-Za-z0-9_]{1,100}$/;
   const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable", "lapsed"];
   const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold", "memory"]);
 
@@ -972,6 +976,8 @@
     turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids"]), ...App.connectSeveral?.read(settings), device_id: device,
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
+    const { chat, entry, more } = record(raw.carried) ? raw.carried : {};
+    if ([chat, entry].every(id => typeof id === "string" && PLACE.test(id))) turn.carried = { chat, entry, more: more === true };
     if (settings.check === "consens") turn.agent_settings.check = "consens";
     const rerouted = readRerouted(settings.rerouted), context = readContext(raw.agent_context);
     if (rerouted) turn.agent_settings.rerouted = rerouted;
@@ -1228,6 +1234,22 @@
     return { ...answer, json: async () => data };
   }
 
+  // A conversation goes on in a chat there (chat-handoff.js). This browser vouches for it where it may.
+  async function carry(device, body, signal) {
+    const token = await user()?.getIdToken();
+    const back = body.chat && chatId(device, body.chat);
+    const raw = await App.withRequestDeadline(stop => App.connectKey.sent({ uid: state.uid, device, line: "POST /chats/carried", body, sign: signs(device, projects.get(back)) },
+      text => fetch(`/connect/d/${encodeURIComponent(device)}/chats/carried`, { method: "POST", signal: stop,
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: text })), { signal, timeoutMs: 60000 });
+    const response = readResponse(raw, device);
+    const data = await response.json();
+    if (response.ok && !back) {
+      if (body.temporary) temporaryChats.add(data.chat_id);
+      App.connectAccess?.began(data.chat_id);
+    }
+    return { response, data };
+  }
+
   // /user_status can answer before this file has run (firebase.js).
   if (App.planAccess) setTimeout(() => setAccess(App.planAccess.uid, App.planAccess.plans), 0);
   document.addEventListener("visibilitychange", comeBack);
@@ -1265,7 +1287,8 @@
     deviceName, version: () => version,
     // Whether the state is recent enough to act on without asking again.
     fresh: () => state.status === "ready" && Date.now() - state.loadedAt < 5000,
-    findIn, archivePage, knows, aside,
+    findIn, archivePage, knows, aside, carry,
+    carries: id => !id || state.devices.some(device => device.id === id && device.carried),
     // Any model of a computer, whether it can answer now or not: what a chat
     // that lives there goes on with.
     firstKnown(id) {

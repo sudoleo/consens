@@ -11,13 +11,13 @@
   const asking = new Set();
 
   // As a sentence says it: the hour today, the day before it otherwise.
-  function at(time, [today, tomorrow, other]) {
+  function at(time, [today, tomorrow, other], vars) {
     const start = value => new Date(value).setHours(0, 0, 0, 0);
     const days = Math.round((start(time) - start(Date.now())) / DAY);
     const clock = App.format.time(time);
-    if (days <= 0) return t(today, { time: clock });
-    if (days === 1) return t(tomorrow, { time: clock });
-    return t(other, { day: days < 7 ? App.format.weekday(time) : App.format.date(time), time: clock });
+    if (days <= 0) return t(today, { ...vars, time: clock });
+    if (days === 1) return t(tomorrow, { ...vars, time: clock });
+    return t(other, { day: days < 7 ? App.format.weekday(time) : App.format.date(time), time: clock, ...vars });
   }
   const offerOf = time => at(time, ["Continue at {time}", "Continue tomorrow at {time}", "Continue on {day} at {time}"]);
   const comingOf = time => at(time, ["Continues at {time}", "Continues tomorrow at {time}", "Continues on {day} at {time}"]);
@@ -92,7 +92,19 @@
     return once(id, own => App.connect.request("DELETE", `/connect/d/${encodeURIComponent(own.device)}/agent/chats/${own.chat}/later`));
   }
 
-  App.planLater = Object.freeze({ shown, line, button, order, drop });
+  // The conversation goes on in another chat (chat-handoff.js): the question
+  // is asked there, so this one does not answer it once more by itself.
+  async function leave(id) {
+    const { later } = App.connectTasks.get(id) || {}, own = App.connect.chat(id);
+    if (!own || !later) return;
+    const gone = await App.connect.request("DELETE", `/connect/d/${encodeURIComponent(own.device)}/agent/chats/${own.chat}/later`).then(() => true, () => false);
+    if (gone) return;
+    App.toast?.({ message: at(later, ["The earlier chat still continues on {computer} at {time}.", "The earlier chat still continues on {computer} tomorrow at {time}.",
+      "The earlier chat still continues on {computer} on {day} at {time}."], { computer: App.connect.chatComputer(id) }),
+    action: { label: t("Open that chat"), onAction: () => window.openBookmark?.(id) } });
+  }
+
+  App.planLater = Object.freeze({ shown, line, button, order, drop, leave });
   // The card can be on the page already, and whether it goes on is said on the tasks' line.
   let known = "";
   let coming = [];

@@ -179,7 +179,7 @@
   function place() {
     const pick = connect.entry(App.agentChat?.pick?.());
     if (!pick?.device_id || !able(pick.device_id)) return null;
-    const chat = App.agentChat?.openChat?.() || "";
+    const chat = App.agentChat?.nextChat?.() || "";
     return { device: pick.device_id, chat: connect.chat(chat)?.device === pick.device_id ? chat : "" };
   }
 

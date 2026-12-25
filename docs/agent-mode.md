@@ -7471,6 +7471,11 @@ also Minuten.
 
 ## Persistenz, Stop und Recovery
 
+Ein Chat kann mit einem Gespräch vom Computer des Nutzers beginnen oder um dessen neue
+Nachrichten wachsen (`carried_chats.py`, [Vertrag](connect.md#ein-gespräch-wechselt-die-seite)). Diese
+Turns tragen `brought: true` und den Namen des Modells, das geantwortet hat, aber kein Arbeitsprotokoll und keine
+Prüfung. Für den Agenten sind sie gewöhnliche frühere Nachrichten.
+
 `accepted` liefert dem Browser die Turn-ID schon während der Budget-Zulassung.
 Stop ist bereits vor dem ersten bezahlten Claim wirksam. Verwaiste Starts ohne
 Receipt werden nach Ablauf ihrer fünfminütigen Chat-Reservierung bei Status/Recovery

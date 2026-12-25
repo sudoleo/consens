@@ -214,13 +214,15 @@
     // text by itself (overflow-anchor) has nothing added to it.
     const end = () => history.getBoundingClientRect().bottom + window.scrollY;
     const before = end(), y = window.scrollY;
-    const built = [];
+    const built = [], taken = [];
     while (rest.turns.length && built.length < count && (!built.length || performance.now() < until)) {
-      built.unshift(followup.buildHistoryTurn(rest.turns.pop()));
+      taken.push(rest.turns.pop());
+      built.unshift(followup.buildHistoryTurn(taken.at(-1)));
     }
     if (!built.length) return;
     stretch.after(...built.map(item => item.node));
     built.forEach(item => item.attached());
+    followup.seams(history, taken);
     // The observer folds a long question only after this frame's layout.
     built.forEach(item => item.fold());
     if (history.querySelector(".is-watch-run")) {
@@ -479,6 +481,35 @@
     isStorableTurn(turnData) {
       return Boolean(turnData?.question && (turnData.consensus
         || (turnData.execution_mode === 'agent' && turnData.status === 'failed')));
+    },
+
+    // Up to here the conversation took place in another chat (chat-handoff.js).
+    // A temporary one is gone with the move.
+    seams(history, turns) {
+      const nodes = new Map(turnNodes(history).map(node => [node.dataset.turnId, node]));
+      for (const turn of turns) {
+        const node = nodes.get(String(turn.turn_id || turn.id || ""));
+        const shown = node?.querySelector(":scope > .thread-seam");
+        if (Boolean(shown) === Boolean(node && turn.carried)) continue;
+        if (shown) shown.remove();
+        else node.append(this.seam(turn.carried, document.body.classList.contains("temporary-chat")));
+      }
+    },
+    seam({ chat, entry, more }, temporary) {
+      const line = document.createElement("p");
+      line.className = "thread-seam";
+      const text = document.createElement("span");
+      const { t, connect } = window.App;
+      const computer = connect?.chat?.(chat) ? connect.chatComputer(chat) : "";
+      text.textContent = computer ? t("Continued from {computer}", { computer }) : t("Continued from consens.io");
+      line.append(text);
+      if (temporary) return line;
+      const open = document.createElement("button");
+      open.type = "button";
+      open.textContent = more ? "Open the beginning" : "Open that chat";
+      open.addEventListener("click", () => window.openBookmark?.(entry));
+      line.append(open);
+      return line;
     },
 
     // One archived turn, built off the page. `attached()` runs what needs the
@@ -1037,6 +1068,7 @@
       }
       history.hidden = !nodes.length && !kept;
       hooks.forEach(attached => attached());
+      this.seams(history, wanted);
       if (rest) {
         rest.turns = wanted.slice(0, from);
         rest.chat = mark?.chat || "";

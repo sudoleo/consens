@@ -352,6 +352,10 @@ _CONSENSUS_ENGINE_MODELS = {
 }
 
 
+# Whose sign stands beside a model of the user's own plan.
+PLANS = {"claude": "Anthropic", "chatgpt": "OpenAI"}
+
+
 def consensus_model_view(consensus_model, model_label=""):
     """Strukturierte Ansicht des Konsens-Modells (Icon + konkretes Modell).
 
@@ -883,6 +887,13 @@ def made_images(data) -> int:
     return count if type(count) is int and 0 < count < 100 else 0
 
 
+def _answered_by(model):
+    """The family beside the model's name. An answer that came along from a
+    chat on the user's own plan (carried_chats.py) names its model as that does."""
+    plan, _, rest = str(model or "").partition(":")
+    return PLANS.get(rest.partition(":")[0], "") if plan == "plan" else model
+
+
 def build_agent_pending_result(uid, turn):
     """The pending result of one completed Agent turn; None without an answer.
 
@@ -918,7 +929,7 @@ def build_agent_pending_result(uid, turn):
     payload = build_pending_result(
         uid, turn.get("question"), text, differences_data, "",
         turn.get("sources") or [], providers, labels,
-        turn.get("consensus_model"), model_responses=responses,
+        _answered_by(turn.get("consensus_model")), model_responses=responses,
     )
     if payload is None:
         return None

@@ -93,6 +93,20 @@ describe("App.connectOutbox", () => {
     expect(page.outbox.takes(pick, CHAT)).toBe(false);
   });
 
+  it("stands in the field of the chat the conversation went on in, and goes out nowhere by itself", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message());
+    await page.outbox.moved(CHAT, "b_agent_new");
+    expect(page.row()).toBeNull();
+    expect(page.seen.back).toEqual([expect.objectContaining({ id: "b_agent_new", text: "And in winter?" })]);
+    mac.online = true;
+    page.tell();
+    await settle(120);
+    expect(mac.asked).toEqual([]);
+    await page.outbox.moved(CHAT, "b_agent_new");
+    expect(page.seen.back).toHaveLength(1);
+  });
+
   it("waits through a reload and goes out once when the computer is back", async () => {
     const base = database(), mac = computer();
     expect(await boot(base, mac).outbox.put(CHAT, message())).toBe(true);

@@ -26,6 +26,7 @@
 //   draw(waiting)         the row (agent-chat.js renderQueue)
 //   drop(chatId)          its chat was deleted here
 //   gone(chatId)          its chat is no longer on the computer
+//   moved(chatId, entry)  the conversation goes on in the chat `entry`
 // =====================================================================
 (function () {
   "use strict";
@@ -274,6 +275,12 @@
     App.showPopup?.(disconnected ? "This computer is no longer connected. Your waiting message is in a new chat."
       : "This chat is no longer on your computer. Your waiting message is in a new chat.");
   }
+  // The conversation went on in another chat (chat-handoff.js): sent now, it
+  // would be answered beside it. It stands in that chat's field.
+  async function moved(id, entry) {
+    const item = rows.has(id) && await change(id, old => (old.tried || leased(old) ? undefined : null));
+    if (item) giveBack(entry, item);
+  }
   // The computer says so: the chat leaves the page, and with it comes gone().
   const vanished = id => { App.bookmarkUi?.gone?.(id); return ""; };
 
@@ -359,5 +366,5 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") load().then(run); });
 
-  App.connectOutbox = Object.freeze({ takes, put, waiting, draw, gone: id => lost(id), drop: id => { if (connect.chat(id)) change(id, () => null); } });
+  App.connectOutbox = Object.freeze({ takes, put, waiting, draw, moved, gone: id => lost(id), drop: id => { if (connect.chat(id)) change(id, () => null); } });
 })();

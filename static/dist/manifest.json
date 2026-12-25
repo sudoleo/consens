@@ -1,5 +1,5 @@
 {
-  "sources": "a7ee32955fd4",
+  "sources": "5d0f2d0569f1",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -134,6 +134,7 @@
     "static/js/chat-archive.js",
     "static/js/chat-branch.js",
     "static/js/chat-download.js",
+    "static/js/chat-handoff.js",
     "static/js/chat-list.js",
     "static/js/chat-pages.js",
     "static/js/chat-projects.js",
@@ -730,7 +731,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.d812a98232ae.js",
+      "src": "/static/dist/head.af2c19a71518.js",
       "module": false,
       "defer": false
     },
@@ -754,7 +755,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.21e08c4a08b3.js",
+      "src": "/static/dist/app.8adad07ab838.js",
       "module": false,
       "defer": true
     }
@@ -776,7 +777,7 @@
     },
     {
       "name": "mention",
-      "src": "/static/dist/later-mention.fba9d35d1628.js",
+      "src": "/static/dist/later-mention.4d224827646e.js",
       "style": "/static/dist/later-mention.c1f359cfcf26.css"
     },
     {
@@ -848,7 +849,7 @@
     },
     {
       "name": "plan-later",
-      "src": "/static/dist/later-plan-later.f1202b6fc158.js"
+      "src": "/static/dist/later-plan-later.c42fe4f48aad.js"
     },
     {
       "name": "low-limit",
@@ -899,10 +900,14 @@
     {
       "name": "side-chat",
       "src": "/static/dist/later-side-chat.229ab4b8c44d.js"
+    },
+    {
+      "name": "handoff",
+      "src": "/static/dist/later-handoff.c8cedb298f0f.js"
     }
   ],
   "styles": {
-    "app": "/static/dist/app.77ee1acfa74c.css",
+    "app": "/static/dist/app.4145e2cf3a77.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"
@@ -910,7 +915,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "914af4ab1c57",
+      "hash": "e101811245c2",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",

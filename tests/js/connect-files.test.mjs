@@ -28,7 +28,7 @@ function boot({ able = true, online = true, chat = "c1", ahead = "", steering = 
           groups: () => [{ kind: "", models: [model("claude", "opus", "Opus 5.6"), model("claude", "sonnet", "Sonnet 5.6")] }, { kind: "", models: [model("chatgpt", "sol", "GPT-5.6 Sol")] }] },
         connectAccess: { folderAhead: () => state.ahead },
         ...more,
-        agentChat: { pick: () => ({ model_id: "plan:claude:opus", device_id: MAC }), looksAgent: () => true, steering: () => steering, consensModels: () => [], openChat: () => state.chat },
+        agentChat: { pick: () => ({ model_id: "plan:claude:opus", device_id: MAC }), looksAgent: () => true, steering: () => steering, consensModels: () => [], nextChat: () => state.chat },
       };
     },
   });
