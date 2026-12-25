@@ -1373,7 +1373,7 @@ def test_what_fails_beside_the_page_costs_only_itself(monkeypatch):
     database = FakeChatDatabase()
     _seed_bookmarks(database, {"b1": {"query": "Q1", "pinned": True}})
     with monkeypatch.context() as broken:
-        broken.setattr(bookmarks_router.chat_projects, "list_projects", lambda *_: 1 / 0)
+        broken.setattr(bookmarks_router.chat_projects, "overview", lambda *_: 1 / 0)
         broken.setattr(bookmarks_router, "FieldFilter", lambda *_: 1 / 0)
         thin = _list_bookmarks(database, "/bookmarks")
     assert _ids(thin) == ["b1"]

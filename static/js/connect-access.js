@@ -188,7 +188,9 @@
   function level(id, chat = "") {
     if (chat) return picks.get(chat) || connect.project(chat) || OWN;
     const own = lane(id);
-    const saved = once?.device === id ? once.level : remembered()[id];
+    // The folder of a project's last chat may be gone by now.
+    const lost = once?.along && own.status === "ready" && !own.folders.some(item => item.id === once.level.id && !item.gone);
+    const saved = once?.device === id && !lost ? once.level : remembered()[id];
     const wanted = saved && ORDER.includes(saved.access) ? { access: saved.access, id: text(saved.id), name: text(saved.name) } : { access: "all", id: "", name: "" };
     if (own.status !== "ready") return saved ? wanted : OWN;
     if (rank(wanted.access) > rank(own.most)) return OWN;
@@ -306,6 +308,13 @@
     const { access, id, name } = connect.project(chat) || OWN;
     once = device ? { device, level: access === "folder" ? { access, id, name } : { ...OWN, access }, chat: "" } : null;
     connect.changed();
+  }
+
+  // A new chat of a project begins in the folder where its last one on a
+  // computer works; null: it is in no project any more (chat-projects.js).
+  function along(chat) {
+    if (chat && connect.project(chat)?.access === "folder") { like(chat); once.along = true; }
+    else if (once?.along && !once.chat) { once = null; connect.changed(); }
   }
 
   // Asks at the computer. What comes of it arrives with the next look (take).
@@ -785,7 +794,7 @@
     const uid = connect.user();
     const mine = [...lanes].filter(([id, own]) => own.key.id && own.key.state !== "unknown" && deviceOf(id)?.online);
     await Promise.allSettled(mine.map(([id, own]) => connect.ask(id, "DELETE", `/access/devices/${own.key.id}`)));
-    try { localStorage.removeItem(PICK_KEY); localStorage.removeItem(DIRECT_KEY); } catch (_) { /* no storage */ }
+    try { localStorage.removeItem(PICK_KEY); localStorage.removeItem(DIRECT_KEY); localStorage.removeItem("consensio.planProject.v1"); } catch (_) { /* no storage */ }
     if (uid) await App.connectKey.forget(uid);
   }
 
@@ -817,7 +826,7 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, going, sent, back, settle,
-    here, shown, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, without, keyed, holdsBack,
+    here, shown, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },
     ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, dropped: chat => { copies.delete(chat); },

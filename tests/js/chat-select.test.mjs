@@ -31,7 +31,7 @@ async function boot({ agreed = true, places = {}, plan = "", knows = true } = {}
         showPopup: vi.fn(), authState: { generation: 1 }, confirm: vi.fn(async () => agreed),
         bookmarkUi: { settleChats: vi.fn(), deleteChats: vi.fn() },
         undoNotice: { show: vi.fn(() => ({ settle() {}, focusAction() {} })) },
-        connect: { chat: (id) => (id === plan ? { device: "mac" } : null), knows: () => knows, devices: () => [{ id: "mac", name: "Mac", online: true }],
+        connect: { chat: (id) => (id === plan ? { device: "mac", chat: `bare-${id}` } : null), knows: () => knows, devices: () => [{ id: "mac", name: "Mac", online: true }],
           fetch: vi.fn(async (path, options) => {
             requests.push([options.method, `mac:${path}`, options.body ? JSON.parse(options.body) : null]);
             return { ok: server.mac !== 503, status: server.mac || 200, json: async () => ({}) };
@@ -41,7 +41,8 @@ async function boot({ agreed = true, places = {}, plan = "", knows = true } = {}
         const body = options.body ? JSON.parse(options.body) : null;
         if (options.method !== "GET") requests.push([options.method, path, body]);
         return { ok: server.status === 200, status: server.status,
-          json: async () => (path === "/bookmarks/bulk" ? server.answer(body) : { bookmarks: [] }) };
+          json: async () => (server.status === 404 ? { error: "Project not found", code: "project_not_found" }
+            : path === "/bookmarks/bulk" ? server.answer(body) : { bookmarks: [] }) };
       });
     },
   });
@@ -107,16 +108,18 @@ describe("selecting chats", () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
-  it("takes chats on the user's own computer along, which move into no project", async () => {
-    const { app, press, picked, document } = await boot({ plan: "b" });
-    const move = () => document.querySelector('.chat-select-action[data-action="move"]');
+  it("moves chats on the user's own computer along, told to consens by their id alone", async () => {
+    const { app, press, picked, document, requests, server } = await boot({ plan: "b" });
     app.chatSelect.start("a");
-    expect(move().disabled).toBe(false);
     press("c", { shiftKey: true });
     expect(picked()).toEqual(["a", "b", "c"]);
-    expect([move().disabled, move().title]).toEqual([true, "Chats on your computer can’t be moved to a project"]);
-    press("b");
-    expect([move().disabled, move().title]).toEqual([false, "Move to project"]);
+    expect(document.querySelector('.chat-select-action[data-action="move"]').disabled).toBe(false);
+    const outcome = await app.chatSelect.send("move", ["a", "b", "c"], CAR);
+    expect(requests).toEqual([["POST", "/projects/plan-chats", { chats: ["bare-b"], project_id: CAR }],
+      ["POST", "/bookmarks/bulk", { action: "move", ids: ["a", "c"], project_id: CAR }]]);
+    expect([...outcome.done].sort()).toEqual(["a", "b", "c"]);
+    server.status = 404;
+    await expect(app.chatSelect.send("move", ["b"], CAR)).rejects.toMatchObject({ status: 404 });
   });
 
   it("sends each chat to where it lives and joins what both say", async () => {

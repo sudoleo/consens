@@ -14,6 +14,7 @@
   const KEY = "consensio.planChats.v1";
   const KEPT = 50;
   const SEARCH_PAGES = 10;
+  const FILED = 100;
 
   // device id -> {status: "idle"|"loading"|"ready"|"failed", cursor, online}
   const lists = new Map();
@@ -45,8 +46,11 @@
     clearTimeout(writing);
     writing = setTimeout(() => {
       if (!uid) return;
+      // Those in a project beside the newest: an old one has to stand there, too.
+      let filed = 0;
       const chats = entries().filter(item => !App.connect.isTemporary(item.id))
-        .sort((a, b) => (App.chatList?.toTime(b.timestamp) || 0) - (App.chatList?.toTime(a.timestamp) || 0)).slice(0, KEPT)
+        .sort((a, b) => (App.chatList?.toTime(b.timestamp) || 0) - (App.chatList?.toTime(a.timestamp) || 0))
+        .filter((item, index) => index < KEPT || (item.project_id && filed++ < FILED))
         .map(item => ({ id: item.id, title: String(item.title || item.query || "").slice(0, 200), time: item.timestamp || null,
           plan: App.connect.author(item.id), ...(item.pinned ? { pinned: item.pinned_at || true } : {}), ...folderOf(item.id) }));
       try {
@@ -61,7 +65,7 @@
     try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_) { /* no storage, or not ours */ }
     if (saved && saved.uid !== account) { clear(); return; }
     const known = new Set(entries().map(item => item.id));
-    const rows = (Array.isArray(saved?.chats) ? saved.chats : []).slice(0, KEPT)
+    const rows = (Array.isArray(saved?.chats) ? saved.chats : []).slice(0, KEPT + FILED)
       .filter(item => deviceOf(item?.id) && typeof item.title === "string" && !known.has(item.id));
     if (!rows.length) return;
     rows.forEach(item => { App.connect.setAuthor(item.id, item.plan); App.connectFolders?.keep(item.id, item.folder); });
@@ -106,7 +110,24 @@
     }
     App.chatList?.sync?.();
     keep();
+    bring();
     return true;
+  }
+
+  // The chats an open project still lacks stand further down in the lists of
+  // the computers. Looked for once each: a computer that is not connected any
+  // more may have them.
+  const sought = new Set();
+  let bringing = false;
+  async function bring() {
+    const wanted = () => (App.chatProjects?.absent?.() || []).filter(chat => !sought.has(chat));
+    if (bringing || !wanted().length || ![...lists.values()].some(own => own.status === "ready")) return;
+    bringing = true;
+    const ids = wanted();
+    try {
+      for (let page = 0; page < SEARCH_PAGES && hasMore() && wanted().length; page += 1) await loadMore();
+      ids.forEach(id => sought.add(id));
+    } finally { bringing = false; }
   }
 
   // Rows that leave the list; a chat that is running or open stays.
@@ -123,6 +144,7 @@
     if (account) {
       const allowed = App.connect.allowed().length > 0;
       lists.clear();
+      sought.clear();
       if (allowed) begin();
       else { drop(id => Boolean(deviceOf(id))); clear(); uid = ""; }
       App.chatList?.sync?.();
@@ -221,6 +243,6 @@
   window.addEventListener("consensio:auth-state", begin);
   begin();
   App.connect?.subscribe?.(refresh);
-  App.connectChats = Object.freeze({ dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton,
+  App.connectChats = Object.freeze({ bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton,
     forget(id) { drop(item => item === id); App.connectKept?.forget(id); App.connectOutbox?.gone(id); App.chatList?.sync?.(); } });
 })();

@@ -75,6 +75,33 @@ describe('what a message carries', () => {
     expect(calls[0].body).not.toHaveProperty('proof');
   });
 
+  it('starts a new chat of a project in the folder of its last one, until it leaves the project', async () => {
+    const { App, shown } = await boot();
+    const last = `pc_${DEVICE}_${'e'.repeat(32)}`;
+    App.connect.learn(last, { access: 'folder', id: FOLDER.id, name: 'website' });
+    App.connectAccess.along(last);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('folder'));
+    App.connectAccess.along(null);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
+    // What the person picks themselves holds.
+    App.connectAccess.along(last);
+    await App.connectAccess.choose('own');
+    App.connectAccess.along(null);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
+    // A folder that is gone by now is no place to begin.
+    await App.connectAccess.choose('all');
+    App.connectAccess.along(last);
+    shown.folders = [];
+    await App.connectAccess.refresh(DEVICE, { force: true });
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
+    // One that worked on the whole computer changes nothing.
+    App.connect.learn(last, { access: 'all', id: '', name: '' });
+    App.connectAccess.along(null);
+    await App.connectAccess.choose('own');
+    App.connectAccess.along(last);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
+  });
+
   it.each([
     ['the whole computer at first', {}, 'all'],
     ['a folder of its own until something is allowed', { most: '' }, 'own'],

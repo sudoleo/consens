@@ -69,6 +69,8 @@
       return body;
     }, { timeoutMs: 30000 });
     if (window.auth?.currentUser?.uid !== user.uid) return;
+    // The server puts a copy of its own chats into the project of the original.
+    if (own(chatId)) App.chatProjects?.join(data.bookmark_meta.id, App.chatProjects.placeOf(chatId));
     App.bookmarkUi?.added?.(data.bookmark_meta);
     App.trackAppEvent?.("app_chat_branched", { kept });
     // Something else was chosen while the server copied, or while the copy

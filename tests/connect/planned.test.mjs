@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { markOf } from "../../connect/guide.mjs";
 import { nextTime, readWhen } from "../../connect/planned.mjs";
 import { Browser } from "./browser.mjs";
 import { callTool } from "./fake_driver.mjs";
@@ -395,6 +396,24 @@ test("a task sent twice is one, a changed one keeps its chat, and another folder
   assert.equal((await change(id, { project: { id: folder, access: "folder" } })).json.task.chat, "");
   for (const body of [{ text: "" }, { when: { every: "daily" } }, { model_id: "openai/gpt" }]) assert.equal((await change(id, body)).status, 422);
   assert.equal((await list())[0].prompt, "hi again");
+});
+
+test("the next run follows the instructions of the project its chat was moved into, and an approved browser has to say so", async (t) => {
+  const { server, plan, only, change, go, settled, drivers } = await planner(t);
+  const { json: { task } } = await plan();
+  assert.equal("guide" in task, false);
+  assert.equal((await change(task.id, { project_instructions: "Prices in euros." })).json.code, "chat_gone");
+  go(MORNING);
+  const { chat, guide } = await settled("done");
+  assert.equal(guide, "");
+  assert.equal((await server.ask("PATCH", `/planned/${task.id}`, { project_instructions: "Prices in euros." })).json.code, "proof_required");
+  assert.equal((await change(task.id, { project_instructions: "x".repeat(8001) })).status, 422);
+  assert.equal((await change(task.id, { project_instructions: "Prices in euros." })).json.task.guide, markOf("Prices in euros."));
+  go(MORNING + 24 * HOUR);
+  await until(async () => (await only()).runs.length === 2 && (await only()).runs[0].state === "done");
+  assert.match(drivers.claude.log.at(-1).instructions, /<project_instructions>\nPrices in euros\.\n/);
+  assert.equal((await only()).chat, chat);
+  assert.equal((await change(task.id, { project_instructions: "" })).json.task.guide, "");
 });
 
 test("a deleted task runs no more and its chat stays", async (t) => {

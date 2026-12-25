@@ -1,5 +1,5 @@
 {
-  "sources": "651aa73e8bbe",
+  "sources": "2b1fc90c6677",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -240,8 +240,10 @@
     "static/js/plan-checker.js",
     "static/js/plan-later.js",
     "static/js/plan-offer.js",
+    "static/js/plan-project.js",
     "static/js/plan-review.js",
     "static/js/plan-schedules.js",
+    "static/js/plan-share.js",
     "static/js/plan-tasks.js",
     "static/js/popover.js",
     "static/js/project-changes.js",
@@ -730,13 +732,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.412d220f883b.js",
+      "src": "/static/dist/auth.66507da79f1d.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.f26183947c3d.js",
+      "src": "/static/dist/firebase.082cba2da834.js",
       "module": true,
       "defer": false
     },
@@ -748,7 +750,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.0e9683839996.js",
+      "src": "/static/dist/app.d397d8cc0f51.js",
       "module": false,
       "defer": true
     }
@@ -845,6 +847,10 @@
       "src": "/static/dist/later-low-limit.b16afb88d63f.js"
     },
     {
+      "name": "plan-project",
+      "src": "/static/dist/later-plan-project.c5669ad30a50.js"
+    },
+    {
       "name": "project-view",
       "src": "/static/dist/later-project-view.aed50323a149.js",
       "style": "/static/dist/later-project-view.c65c01ef7323.css"
@@ -874,7 +880,7 @@
     },
     {
       "name": "share",
-      "src": "/static/dist/later-share.89846cfbdac5.js",
+      "src": "/static/dist/later-share.1053f4f526ec.js",
       "style": "/static/dist/later-share.4e5470fcb659.css"
     },
     {
@@ -883,7 +889,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.4c61c75d0691.css",
+    "app": "/static/dist/app.07cfb04d139b.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"
@@ -891,7 +897,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "eb0545930132",
+      "hash": "0abdd84f51a0",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",

@@ -128,8 +128,8 @@ describe("folders on the user's computers", () => {
   const plan = (number, device = MAC) => `pc_${device}_${number}`;
   const WEB = "1".repeat(12), NOTES = "2".repeat(12);
 
-  async function shelf(chats, { projects = {}, tasks = {}, names = {}, rows, account = [] } = {}) {
-    const state = { projects, picked: [], models: [], pick: `x#${MAC}`, tasks };
+  async function shelf(chats, { projects = {}, tasks = {}, names = {}, rows, account = [], placed = {} } = {}) {
+    const state = { projects, picked: [], along: [], models: [], pick: `x#${MAC}`, tasks };
     const { window, document } = loadScripts(["static/js/sidebar-order.js", "static/js/chat-projects.js", "static/js/connect-folders.js", "static/js/chat-list.js"], {
       body: `<button id="newRunButton"></button><input id="chatSearch"><div id="bookmarksContainer">${(rows || chats.map(({ id }) => id))
         .map((id) => `<div class="bookmark" data-id="${id}"><p>${id}</p></div>`).join("")}</div>`,
@@ -141,14 +141,14 @@ describe("folders on the user's computers", () => {
           connect: { chat: (id) => { const [, device, own] = /^pc_([^_]+)_(.+)$/.exec(id) || []; return own ? { device, chat: own } : null; },
             project: (id) => state.projects[id] || null, deviceName: (id) => (id === MAC ? "Mac" : "PC"),
             entry: (id) => ({ device_id: String(id).split("#")[1] }), firstReady: (plans, device) => ({ model_id: "m", device_id: device }) },
-          connectAccess: { of: (id) => ({ folders: Object.entries(names).map(([key, name]) => ({ id: key, name })) }), choose: (...given) => state.picked.push(given) },
+          connectAccess: { of: (id) => ({ folders: Object.entries(names).map(([key, name]) => ({ id: key, name })) }), choose: (...given) => state.picked.push(given), along: (chat) => state.along.push(chat) },
           connectTasks: { connected: () => true, groupOf: (id) => state.tasks[id] || "", get: () => null, dress() {} },
           agentChat: { pick: () => state.pick, choosePlan: (model) => state.models.push(model.device_id) },
         };
       },
     });
     if (document.readyState === "loading") await new Promise((resolve) => document.addEventListener("DOMContentLoaded", resolve, { once: true }));
-    window.App.chatProjects.adopt(account);
+    window.App.chatProjects.adopt(account, { placed });
     window.App.chatList.sync();
     const seen = () => Array.from(document.getElementById("bookmarksContainer").children)
       .filter((node) => !node.hidden && node.style.display !== "none" && !node.classList.contains("is-folded"))
@@ -191,6 +191,49 @@ describe("folders on the user's computers", () => {
     window.auth.currentUser.uid = "first";
     window.App.chatList.sync();
     expect(seen()).toEqual(["Projects", "One", "Two", "Today", "new", "b", "a"]);
+  });
+
+  it("a new chat of a project begins like its last one on a computer", async () => {
+    const { window, state } = await shelf([{ id: "c", timestamp: ago(0), project_id: "one" }, { id: plan(1), timestamp: ago(2) }, { id: plan(2), timestamp: ago(1) }],
+      { account: [{ id: "one", name: "One" }, { id: "two", name: "Two" }], placed: { 1: "one", 2: "one" } });
+    window.App.chatProjects.arm("one");
+    window.App.chatProjects.disarm();
+    window.App.chatProjects.arm("two");
+    expect(state.along).toEqual([plan(2), null, null]);
+  });
+
+  it("takes a chat into the project it is let go on, also one that stands alone under its date", async () => {
+    const { window, document } = await shelf([{ id: "a", timestamp: ago(0) }, { id: "in", timestamp: ago(1), project_id: "one" }],
+      { account: [{ id: "one", name: "One" }, { id: "two", name: "Two" }] });
+    window.auth = { currentUser: { uid: "first", getIdToken: async () => "token" } };
+    window.App.authState = { generation: 1 };
+    window.App.chatList.endPress ||= () => {};
+    window.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
+    document.getElementById("bookmarksContainer").outerHTML = `<div class="sidebar-content">${document.getElementById("bookmarksContainer").outerHTML}</div>`;
+    window.App.chatList.sync();
+    const port = document.querySelector(".sidebar-content");
+    port.getBoundingClientRect = () => ({ top: 0, bottom: 800, left: 0, right: 260, width: 260, height: 800 });
+    const say = (type, target, at = {}) => target.dispatchEvent(Object.assign(new window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...at }), { isPrimary: true, pointerId: 1, pointerType: "mouse" }));
+    const drag = async (id, over) => {
+      document.elementFromPoint = () => over();
+      say("pointerdown", document.querySelector(`[data-id="${id}"]`), { clientX: 20, clientY: 300 });
+      say("pointermove", document, { clientX: 20, clientY: 200 });
+      say("pointermove", document, { clientX: 20, clientY: 190 });
+      await new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
+      const lit = [...document.querySelectorAll("[data-drop]")].map((node) => node.dataset.projectId);
+      say("pointerup", document, { clientX: 20, clientY: 190 });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(document.querySelectorAll("[data-drop], .sidebar-drag-ghost")).toHaveLength(0);
+      return lit;
+    };
+    const home = (id) => window.bookmarksData.find((item) => item.id === id).project_id ?? null;
+    const row = (id) => () => document.querySelector(`.chat-project[data-project-id="${id}"]`);
+    // Nothing happens where it already is.
+    expect([await drag("in", row("one")), home("in")]).toEqual([[], "one"]);
+    expect([await drag("a", row("two")), home("a")]).toEqual([["two"], "two"]);
+    // A chat of the project stands for it.
+    window.App.chatProjects.arm("one");
+    expect([await drag("a", () => document.querySelector('[data-id="in"]')), home("a")]).toEqual([["one"], "one"]);
   });
 
   it("shows the newest five, the open one with them, and the rest on a click", async () => {

@@ -5144,4 +5144,5 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   background: var(--field); color: var(--ink); font-size: var(--font-size-xs);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .95;
 }
+.sidebar .chat-project[data-drop] { background: var(--selected); color: var(--ink); }
 .sidebar-drop-line { height: 2px; border-radius: 2px; background: var(--ink); z-index: 10002; }

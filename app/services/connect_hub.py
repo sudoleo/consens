@@ -216,6 +216,8 @@ class Line:
         self.later = 0
         # Whether it has a long chat summarized on a click.
         self.shorten = 0
+        # Whether it reads the instructions of a project that come with a message.
+        self.guides = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

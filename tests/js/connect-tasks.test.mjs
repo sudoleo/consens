@@ -62,6 +62,24 @@ describe("App.connectTasks", () => {
     expect(now(asked("queued", "done"))).toBe("running");
   });
 
+  it("marks a closed project while it hides an answer nobody has opened", async () => {
+    const { tasks, streams, document } = boot();
+    await settle();
+    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "done"), said(2, "running")] });
+    const node = document.createElement("div");
+    const row = (number, folded) => Object.assign(document.createElement("div"), { className: folded ? "bookmark is-folded" : "bookmark" });
+    const rows = (...folded) => folded.map((one, index) => { const made = row(index, one); made.dataset.id = chat(index + 1); return made; });
+    tasks.hides(node, rows(true, true));
+    expect(node.querySelector(".task-dot").getAttribute("aria-label")).toBe("Done, not opened yet");
+    // In sight it has its own dot.
+    tasks.hides(node, rows(false, true));
+    expect(node.querySelector(".task-dot")).toBeNull();
+    tasks.hides(node, rows(true, true));
+    streams[0].say({ now: new Date().toISOString(), gone: [HEX(1)] });
+    tasks.hides(node, rows(true, true));
+    expect(node.querySelector(".task-dot")).toBeNull();
+  });
+
   it("groups what the computer says, and moves the list only for a chat that changes its group", async () => {
     const { tasks, streams, state } = boot();
     await settle();

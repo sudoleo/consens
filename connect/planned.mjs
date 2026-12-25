@@ -15,6 +15,7 @@ import path from "node:path";
 import { Refusal, above, publicProject } from "./access.mjs";
 import { GRACE, zoneNow } from "./clock.mjs";
 import { turnId } from "./frames.mjs";
+import { keeps, markOf } from "./guide.mjs";
 import { HOLD_SECONDS } from "./holds.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
 import { plainText } from "./proof.mjs";
@@ -397,6 +398,15 @@ export class Planned {
     return task;
   }
 
+  /** The words of its chat's project as they are now: no message brings them before the next run. */
+  guide(id, words) {
+    const task = this.find(id);
+    const chat = !this.store.gone(task.chat) && this.store.get(task.chat);
+    if (!chat) throw new Refusal(409, "chat_gone");
+    this.store.keep({ ...chat, guide: keeps(chat, words) });
+    return task;
+  }
+
   /** Needs no approved browser: it only ends something. */
   pause(id) {
     const task = this.find(id);
@@ -438,7 +448,7 @@ export class Planned {
     return {
       id: task.id, source: "consens", name: task.name, given: task.given, about: "", prompt: task.text, rhythm: rhythmOf(task.when), when: task.when, enabled: task.enabled, off: task.off || "", next: task.next, last: runs.find(({ state }) => state !== "missed")?.at || null,
       over: task.when.every === "once" && !task.enabled && !task.off && runs.length > 0, folder: name, project: task.project, provider: task.provider, model_id: task.modelId, reasoning_effort: task.effortId, model: this.providers.label(task.provider, task.model),
-      where: "computer", url: "", chat: chat ? task.chat : "", unread: Boolean(chat?.unseen && chat.unseen.turn === task.runs[0]?.turn), runs,
+      where: "computer", url: "", chat: chat ? task.chat : "", ...(chat ? { guide: chat.guide === null ? "unread" : markOf(chat.guide), ...(publicProject(chat).keyed ? { keyed: true } : {}) } : {}), unread: Boolean(chat?.unseen && chat.unseen.turn === task.runs[0]?.turn), runs,
     };
   }
 
