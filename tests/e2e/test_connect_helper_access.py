@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import expect
 from test_connect_access import COMMAND, NETWORK, Station, in_folder, start
 from test_connect_frontend import DARK, DESKTOP, PHONE, _iso, _json, ask, frame, phase4_server, shot, suffix, turn  # noqa: F401
-from test_connect_helpers_frontend import ONE, THREE, helper, told
+from test_connect_helpers_frontend import ONE, THREE, helper, opened, told
 
 TASK = "Bau die Übersicht."
 
@@ -43,9 +43,7 @@ def begin(browser, server, view, shop):
     ask(page, "Bau mir eine Übersicht.")
     frame(page, "accepted", chat_id=page.evaluate("() => window.__asked.at(-1).body.chat_id"), turn_id="t1", status="accepted")
     told(page, [helper(ONE, "Regeln anpassen", "claude", "done"), helper(THREE, "Übersicht bauen", "claude", waiting=bool(shop.hold))])
-    rows = page.locator(".agent-progress .helper-row")
-    expect(rows).to_have_count(2)
-    return context, page, rows
+    return context, page, opened(page, 2)
 
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)

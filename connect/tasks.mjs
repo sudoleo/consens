@@ -23,9 +23,16 @@ const short = (value) => {
   return text.length > WORDS ? `${text.slice(0, WORDS - 1).trimEnd()}…` : text;
 };
 
+/** Source that stands in an answer as it is: a drawing, a page, data. */
+const DRAWN = /<(svg|style|script|head)(?=\s+[\w:-]+\s*=|\s*>\s*(?:<|\n))[\s\S]*?(?:<\/\1\s*>|$)/gi;
+const DATA = /^[{[][ \t]*\n[\s\S]*?\n[}\]];?[ \t]*$/gm;
+const SOURCE = /^(?:<[a-z!?/]|[{}\]]|\[\s*(?:$|["'{[])|"[^"]*"\s*:)/i;
+
 /** What a finished answer begins with, as one plain line for the lists. */
 export function gistOf(answer) {
-  const lines = String(answer || "").slice(0, 4000).replace(/```[\s\S]*?(?:```|$)/g, "\n").split("\n").map((line) => line.trim());
+  // Far enough to find the sentence under a drawing.
+  const lines = String(answer || "").slice(0, 60_000).replace(/```[\s\S]*?(?:```|$)/g, "\n").replace(DRAWN, "\n").replace(DATA, "\n")
+    .split("\n").map((line) => line.trim()).filter((line) => !SOURCE.test(line));
   const said = lines.find((line) => line && !/^(?:#{1,6}\s|\||[-*_=]{3,}$|!\[)/.test(line)) || lines.find((line) => /^#{1,6}\s/.test(line))
     // Only a table or code: its own words then, for an answer never has nothing to say.
     || String(answer || "").slice(0, 4000).replace(/^```.*$/gm, "").replace(/[|`]|-{3,}/g, " ");

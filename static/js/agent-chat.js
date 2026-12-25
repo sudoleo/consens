@@ -688,6 +688,8 @@
     // The demo's message is no message of the user's.
     syncAskEdit(demoView || (context ? registry.isExecuting(context.runId) : basis?.currentTurn?.status === 'pending'));
     if (demoView || !agent || (!context && !basis)) App.connectSeveral?.render(panel, null);
+    // Only a run has its helpers over the field.
+    if (demoView || !agent || !context) App.helperBar?.follow(null);
     if (demoView) { App.connectPanel?.follow(null); return; }
     // With the Google sheet this only re-projects cached state; the
     // connections list loads when the Google entry is first opened.
@@ -1629,6 +1631,8 @@
     App.connectPanel?.follow(own ? { chat: context.metadata.chatId || context.basis?.chatId, key: context.runId, running,
       past: () => [...(context.basis?.historyTurns || []), context.basis?.currentTurn],
       turn: running ? null : state.completedTurn, events: context.metadata.agentActivity } : null);
+    App.helperBar?.follow(own ? { key: context.runId, running, device: planRun(context), events: context.metadata.agentActivity,
+      away: context.metadata.reconnecting === true && context.metadata.offline === true } : null);
   }
   // A refusal's sentence (the server's {error, code}), or one of ours; never
   // the engine's words (App.userError, app-text.js).

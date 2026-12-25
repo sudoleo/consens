@@ -2380,7 +2380,6 @@
       rest.delete(item.id);
       return now ? [now] : [];
     });
-    const helped = events.findIndex(item => helpersOf(item).length);
     for (const message of messages) {
       if (view.placed.has(message.id) || message.row) continue;
       view.placed.add(message.id);
@@ -2390,9 +2389,9 @@
       }
       for (const [id, item] of rest) {
         if (item.current) break;
-        // Read already when this view first sees it: what the agent said and
-        // began since stands under it.
-        if (!message.waits && (id === 'live-update' || (id === 'helpers' && helped > message.at))) continue;
+        // Read already when this view first sees it: what the agent said
+        // since stands under it.
+        if (!message.waits && id === 'live-update') continue;
         rest.delete(id);
         if (id !== 'live-update') { view.talk.push({ id }); above.push(item); continue; }
         clearUpdate(view);
@@ -2808,12 +2807,12 @@
     // it is whole. It gives way to the step's own entry once the call runs.
     const written = running && !activeTool && latest?.status === 'working' && namesStep(latest.tool)
       && !afterLatest.some(item => item.kind === 'tool') ? { name: latest.tool, status: 'running', path: latest.path, lines: latest.lines } : null;
-    // Several models at once show their answers instead of rows.
+    // Several models at once show their answers instead (connect-several.js).
     const helpers = App.connectHelpers?.once(tools.filter(item => item.name === 'delegate').flatMap(helpersOf)) || [];
     const device = settings?.device_id || events.findLast(item => item.settings?.device_id)?.settings.device_id || '';
     // Several helpers can be asked at once, each by a step of its own.
     const step = activeTool?.name === 'delegate' && helpers.length ? { ...activeTool, waiting: busy(helpers) } : activeTool || written;
-    // The start of a workspace has a countdown, every helper a row of its own.
+    // The start of a workspace has a countdown, every helper a clock of its own (helper-bar.js).
     const takesTime = calm && step && step === activeTool && !answerChecks.has(step.name) && !starting(step) && !helpers.length;
     // `computer`: the user's own plan answers there, and it is the one away.
     const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
@@ -2894,7 +2893,7 @@
         : isTool.has(item) && item.name === 'update_plan' ? []
         // A page opened for the user stands pinned above the lines (pinPage), not among them.
         : isTool.has(item) && showsPage(item) ? []
-        // The helpers' rows say what came of the ones before (below).
+        // Who they are and what came of it stands over the field (helper-bar.js).
         : helpersOf(item).length ? (running && item === activeTool ? [{id:'helpers-status', text:stepLabel(step), kind:'step',
           status:item.status, current:!waiting && !reconnecting && !held}] : [])
         : isTool.has(item) && vmTools.has(item.name) ? [{id:`vm:${item.id}`, kind:'vm', item}]
@@ -2955,11 +2954,6 @@
     if (running && !held && !reconnecting && starting(activeTool) && App.startProgress) {
       const at = lines.findIndex(item => item.id === 'calm-status' || item.id === `vm:${activeTool.id}`);
       lines = [...lines.slice(0, at + 1), { id: 'start-progress', kind: 'start', item: activeTool }, ...lines.slice(at + 1)];
-    }
-    // The helpers at work stand over the line that says what the run does now.
-    if (running && helpers.length) {
-      const at = lines.findIndex(item => item.current);
-      lines = [...lines.slice(0, at < 0 ? lines.length : at), { id: 'helpers', kind: 'helpers' }, ...(at < 0 ? [] : lines.slice(at))];
     }
     // With every step in the live lines, the messages stand over them.
     const all = messagesOf(events, steering);
@@ -3027,7 +3021,6 @@
           p = item.kind === 'vm' ? stepView('agent-vm', item.item) : item.kind === 'hold' ? holdView('agent-hold-step')
             : item.kind === 'start' ? startView()
             : item.kind === 'offer' ? offerView()
-            : item.kind === 'helpers' ? App.connectHelpers.create()
             : item.kind === 'message' ? messageView(view, item.message)
             : item.kind === 'pictures' ? picturesView('agent-progress-pictures', item)
             : document.createElement(item.kind === 'progress' ? 'p' : 'div');
@@ -3047,8 +3040,7 @@
           else if (item.kind === 'message') arrive(view, p, item.message);
           else reveal(p, { lift: !nativeChat() });
         }
-        if (['review', 'vm', 'hold', 'start', 'offer', 'helpers', 'message', 'pictures'].includes(item.kind)) {
-          if (item.kind === 'helpers') App.connectHelpers.update(p, helpers, device);
+        if (['review', 'vm', 'hold', 'start', 'offer', 'message', 'pictures'].includes(item.kind)) {
           if (item.kind === 'message') messageView(view, item.message);
           if (item.kind === 'offer') updateOffer(p, item.state, runId);
           if (item.kind === 'vm') updateVm(p, item.item);

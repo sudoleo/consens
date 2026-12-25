@@ -808,9 +808,9 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     & body.is-hero:not(.direct-comparison-active) .input-section:has(> .agent-composer-notice:not([hidden])) > .chat-input-container {
       margin-top: var(--native-above-field, 0px);
     }
-    & .chat-input-container > :is(.attachment-bar, .composer-quote, .composer-lines, .agent-google-chips, .attach-menu),
+    & .chat-input-container > :is(.helper-bar, .attachment-bar, .composer-quote, .composer-lines, .agent-google-chips, .attach-menu),
     & .chat-input-container [data-sheet] { pointer-events: auto; }
-    & .chat-input-container > :is(.attachment-bar, .composer-quote, .composer-lines, .agent-google-chips):not([hidden]) {
+    & .chat-input-container > :is(.helper-bar, .attachment-bar, .composer-quote, .composer-lines, .agent-google-chips):not([hidden]) {
       margin-bottom: 8px;
       border-radius: 16px;
       background: var(--raise);

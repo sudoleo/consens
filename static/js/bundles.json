@@ -480,6 +480,10 @@
           "note": "App.connectHelpers: the helpers of a chat on the user's computer, as rows (drawn by agent-activity.js) and the window a row opens. Asks connect.js, connect-tasks.js, agent-live.js and agent-activity.js at runtime."
         },
         {
+          "file": "static/js/helper-bar.js",
+          "note": "App.helperBar: the helpers of the run on the page, over the message field. agent-chat.js tells it the run; draws with connect-helpers.js and keeps the text in place with chat-scroll.js, all at runtime."
+        },
+        {
           "file": "static/js/connect-several.js",
           "note": "App.connectSeveral: one question to several plan models at once, the choice for the model menu and the answers side by side. Asks connect.js, connect-reader.js and connect-helpers.js at runtime."
         },
