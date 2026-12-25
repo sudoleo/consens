@@ -7,7 +7,7 @@ import test from "node:test";
 import { modelName, Writer } from "../../connect/frames.mjs";
 import { ClaudeTasks, planOf } from "../../connect/plan.mjs";
 import { claudeEnd } from "../../connect/providers/faults.mjs";
-import { ChatGPTSession, chatgptFailure } from "../../connect/providers/chatgpt.mjs";
+import { ChatGPTSession, ChatGPTTurn, chatgptFailure } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession, contextOf } from "../../connect/providers/claude.mjs";
 import { tempDir } from "./helpers.mjs";
 
@@ -169,4 +169,29 @@ test("the page gets a list, a change of model and a wait in the shapes it knows"
   writer.handle({ k: "rerouted", from: "claude-opus-5-6", to: "claude-opus-5-5", why: "unavailable" });
   writer.handle({ k: "rerouted", from: "claude-opus-5-5", to: "claude-opus-5", why: "unavailable" });
   assert.deepEqual(turn.agent_settings.rerouted, { from: "Claude Opus 5.6", to: "Claude Opus 5", why: "unavailable" });
+});
+
+test("what a command writes shows while it runs, now and then and only its end, and is kept with the finished step alone", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const live = [], turn = { agent_activity: [], agent_settings: {}, assistant_response: "" };
+  const writer = new Writer({ turn, record: (type, data) => type === "activity" && data.kind === "tool" && live.push(data) });
+  const run = new ChatGPTTurn({ workspace: "/chat", emit: (event) => writer.handle(event), finish() {}, thread: "", model: "m" });
+  const item = { type: "commandExecution", id: "c1", status: "inProgress", command: "npm test" };
+  const prints = (delta, itemId = "c1") => run.notification("item/commandExecution/outputDelta", { itemId, delta });
+  prints("nobody knows this command", "c9");
+  run.notification("item/started", { item });
+  for (let line = 1; line <= 500; line += 1) prints(`line ${line}\n`);
+  assert.equal(live.length, 1);
+  t.mock.timers.tick(1000);
+  assert.equal(live.length, 2, "five hundred lines are one event");
+  assert.deepEqual([live[1].id, live[1].status, live[1].command], [live[0].id, "running", "npm test"]);
+  assert.match(live[1].output, /^…[^]*line 500\n$/);
+  assert.ok(live[1].output.length < 1600);
+  assert.equal(turn.agent_activity[0].output, undefined);
+  t.mock.timers.tick(60_000);
+  assert.equal(live.length, 2, "nothing new, nothing said");
+  prints("last\n");
+  run.notification("item/completed", { item: { ...item, status: "completed", exitCode: 0, aggregatedOutput: "all of it" } });
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(live.slice(2).map(({ status, output }) => [status, output]), [["succeeded", "all of it"]]);
 });

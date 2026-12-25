@@ -11,6 +11,7 @@ import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { codexPlan } from "../plan.mjs";
 import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
+import { Printing } from "../printing.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
@@ -132,7 +133,7 @@ const STEPS = ["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall
 /** What it says of itself and nobody here has to know. Whatever is neither here nor handled goes into the log by name. */
 const QUIET = new Set([
   "account/updated", "configWarning", "deprecationNotice", "fs/changed", "hook/completed", "hook/started", "item/reasoning/summaryPartAdded", "item/reasoning/textDelta",
-  "item/commandExecution/outputDelta", "item/commandExecution/terminalInteraction", "item/fileChange/outputDelta", "item/fileChange/patchUpdated", "item/mcpToolCall/progress", "item/plan/delta", "mcpServer/startupStatus/updated",
+  "item/commandExecution/terminalInteraction", "item/fileChange/outputDelta", "item/fileChange/patchUpdated", "item/mcpToolCall/progress", "item/plan/delta", "mcpServer/startupStatus/updated",
   "model/safetyBuffering/updated", "model/verification", "modelProvider/authRecoveryCompleted", "modelProvider/authRecoveryStarted", "rawResponseItem/completed", "remoteControl/status/changed", "serverRequest/resolved",
   "skills/changed", "thread/compacted", "thread/name/updated", "thread/readState/changed", "thread/settings/updated", "thread/started", "thread/status/changed", "turn/diff/updated", "turn/moderationMetadata", "warning",
 ]);
@@ -147,10 +148,15 @@ export class ChatGPTTurn {
     this.retries = new Retries({ emit, giveUp, ...patience });
     this.finish = (event) => {
       this.retries.over();
+      this.printing.end();
       finish(event);
     };
     this.answer = new Answer(emit);
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
+    this.printing = new Printing((id, output) => {
+      const { name, state, command } = this.answer.tools.get(id) || {};
+      if (name === "command" && state === "running") emit({ k: "output", id, command, output });
+    });
     this.id = "";
     this.usage = null;
     this.open = "";
@@ -178,7 +184,8 @@ export class ChatGPTTurn {
       this.answer.add(params.delta);
     } else if (method === "item/reasoning/summaryTextDelta") {
       this.emit({ k: "reasoning", id: `${params.itemId}-${params.summaryIndex || 0}`.slice(-100), text: String(params.delta || "") });
-    } else if (method === "thread/tokenUsage/updated") {
+    } else if (method === "item/commandExecution/outputDelta") this.printing.add(params.itemId, params.delta);
+    else if (method === "thread/tokenUsage/updated") {
       this.usage = params.tokenUsage?.last || this.usage;
       this.window = params.tokenUsage?.modelContextWindow || this.window;
     } else if (method === "turn/plan/updated") {
@@ -213,7 +220,10 @@ export class ChatGPTTurn {
       this.steps.add(item.id);
       return;
     }
-    if (method === "item/completed" && STEPS.includes(item.type)) this.steps.delete(item.id);
+    if (method === "item/completed" && STEPS.includes(item.type)) {
+      this.steps.delete(item.id);
+      this.printing.end(item.id);
+    }
     else if (/^item\/(?:started$|agentMessage|reasoning)/.test(method) && item.type !== "userMessage") this.steps.clear();
     else return;
     if (!this.steps.size) this.passOn?.();
