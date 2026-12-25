@@ -4621,6 +4621,11 @@
     if (shown) App.bookmarkUi?.restore?.(context.basis);
     return true;
   }
+  // The user's computer closes an answer stopped here in its own time, and
+  // until then it takes no other message in that chat.
+  const CLOSING_MS = 10000;
+  const stillClosing = context => registry.list().some(run => run.status === "canceled"
+    && run.metadata.chatId === context.metadata.chatId && Date.now() - run.finishedAt < CLOSING_MS);
   // Another device asked first: its answer comes on the screen instead of the
   // refused message, whose words are back in the field.
   async function goAlong(context) {
@@ -4958,6 +4963,11 @@
       try {
         // The user's own computer has its own way back (moveToOutbox).
         result = await follow(context, body, signal, { headers, resend: !own && !recovery });
+        while (own && result.status === 409 && App.errorFields?.(result.data)?.code === "busy" && stillClosing(context)) {
+          await new Promise(resolve => setTimeout(resolve, 300));
+          if (signal.aborted || !registry.isAuthCurrent(context)) return;
+          result = await follow(context, body, signal, { headers });
+        }
       } catch (error) {
         if (!error.undelivered || own || recovery || signal.aborted || !registry.isAuthCurrent(context)) throw error;
         // Lost on the way, and the network is back: the same message once

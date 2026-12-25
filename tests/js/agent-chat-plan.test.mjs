@@ -106,6 +106,47 @@ describe('a message the computer does not take now', () => {
   });
 });
 
+describe('the next message after Stop, while the computer still closes the stopped answer', () => {
+  const PLAN = `pc_${DEVICE}_${CHAT}`;
+  const busy = { ok: false, status: 409, streamed: false, data: { code: 'busy', recoverable: false } };
+  async function stopped() {
+    const page = await boot();
+    const { w, send } = page;
+    w.App.runRegistry.showSavedView({ type: 'bookmark', bookmarkId: PLAN }, { bookmarkId: PLAN, chatId: PLAN, turnId: 'a'.repeat(32), question: 'One', executionMode: 'agent',
+      currentTurn: { turn_id: 'a'.repeat(32), question: 'One', consensus: 'Answer', status: 'completed' } });
+    const real = w.streamSSERequest, sent = [];
+    let refusals = Infinity;
+    w.streamSSERequest = vi.fn((url, body, ...rest) => {
+      sent.push(body.client_request_id);
+      if (body.question === 'slow') return new Promise(() => {});
+      return refusals-- > 0 ? Promise.resolve(busy) : real(url, body, ...rest);
+    });
+    send('slow');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    w.App.runRegistry.cancel(w.App.runRegistry.visible().runId, 'user');
+    sent.length = 0;
+    return { ...page, sent, refuse: count => { refusals = count; } };
+  }
+
+  it('goes out as soon as the computer takes it, as the same message', async () => {
+    const { w, send, sent, refuse } = await stopped();
+    refuse(2);
+    await send('Next');
+    expect(sent).toHaveLength(3);
+    expect(new Set(sent).size).toBe(1);
+    expect(w.App.runRegistry.visible()).toMatchObject({ question: 'Next', status: 'succeeded' });
+  });
+
+  it('comes back once that takes too long', async () => {
+    const { w, send, sent, field } = await stopped();
+    w.App.runRegistry.list().find(run => run.status === 'canceled').finishedAt -= 9500;
+    await send('Next');
+    expect(sent.length).toBeGreaterThan(1);
+    expect(sent.length).toBeLessThan(5);
+    expect(field.value).toBe('Next');
+  });
+});
+
 // The conversation itself is taken along by chat-handoff.js.
 describe('a conversation that goes on with a model of the other side', () => {
   afterEach(() => { delete DEVICES[0].carried; });

@@ -14029,6 +14029,9 @@ Leerlauf und ohne Abfrage im Takt.**
   Antwort kommt auf den Schirm (`goAlong` in `agent-chat.js`). Eine Nachricht, die einen Stopp trifft,
   steht wieder im Feld. Ein geändertes Modell gilt auf dem Gerät, auf dem es gewählt wurde, bis zu
   dessen nächster Frage. Durchgespielt in `tests/e2e/test_two_hands_real.py`.
+- **Stopp und gleich weiter.** Ein Rechner schließt eine gestoppte Antwort in Ruhe ab und lehnt bis dahin jede
+  Nachricht im selben Chat ab (`busy`). Hat diese Seite gestoppt, fragt sie bis zu 10 s mit derselben Kennung nach
+  (`agent-chat.js stillClosing`), statt eine fremde Antwort zu melden.
 - **Liste.** `bookmarkUi.changed`, `goneElsewhere`, `compare`; was die Seite selbst gerade ändert, wartet
   auf deren Antwort (`changingBookmarks`). Fremde Läufe zeichnet `connect-tasks.js` wie eigene.
 - **Abo-Chats** haben ihre eigene Leitung zum Rechner (`GET /tasks`, [Vertrag](connect.md#viele-aufgaben-gleichzeitig)).
