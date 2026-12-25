@@ -1454,9 +1454,11 @@
   const CHECK_DEPTHS = {
     answer: ['Quick', 'Checks only the chat and the answer.'],
     work: ['Normal', 'Also checks commands and file changes at the end.'],
-    along: ['Thorough', 'Checks as work progresses and can pause it if there’s a risk.'],
+    along: ['Thorough', 'Reads along live, tells the AI about mistakes while it works, and pauses it if there’s a risk.'],
   };
-  const depthNote = id => window.App.t(CHECK_DEPTHS[id][1]);
+  // Without "Pass notes to the agent" nothing reaches the AI while it works (connect/along.mjs).
+  const depthNote = id => window.App.t(id === 'along' && window.App.userSettings?.get?.('findings_to_agent') === false
+    ? 'Reads along live and pauses the work if there’s a risk.' : CHECK_DEPTHS[id][1]);
 
   function depthRow(select, state, source) {
     // When choosing a new reviewer, return to that provider without starting it.

@@ -2627,7 +2627,9 @@ der Benutzerordner ist zu, drei Dinge darin sind es nicht, und keines davon läs
   bekannte Namen aus dem `PATH` der Link und die eine Installation dahinter, nie `~/.local`,
   `~/Library` oder `~/.cargo` im Ganzen, denn daneben liegen Anmeldungen. Führt der Weg durch einen
   Ordner, in dem ein Chat arbeiten darf, gilt er nicht: Eine Antwort könnte sonst mit einem Link
-  bestimmen, was die nächste liest.
+  bestimmen, was die nächste liest. Dazu kommt, was die Versionsverwalter selbst sammeln (`stores`: uv,
+  pyenv, nvm, mise, asdf und andere): `venv/bin/python` eines mit uv angelegten Projekts zeigt dorthin,
+  ohne dass der `PATH` davon weiß.
 - Git aus dem Benutzerkonto (`gitIdentity`): Name, E-Mail und die Liste dessen, was der Nutzer nirgends
   committet (`core.excludesFile` oder `~/.config/git/ignore`), als eigene Abschrift. Der Rest von
   `~/.gitconfig` bleibt draußen, dort können Programme stehen.

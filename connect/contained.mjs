@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { GIT_FILES, STEERING_FILES } from "./policy.mjs";
+import { stores } from "./toolchains.mjs";
 
 export const LOCK = "/usr/bin/sandbox-exec";
 
@@ -53,9 +54,9 @@ const text = (value) => JSON.stringify(value);
 /** A folder as a pattern. Upper and lower case are the same file on most disks here. */
 const pattern = (value, loose = false) => value.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&").replace(/"/g, '\\"').replace(/[a-z]/gi, (letter) => (loose ? `[${letter.toLowerCase()}${letter.toUpperCase()}]` : letter));
 
-/** Where the runtimes in PATH lie that are the person's own: the folder of the version, or the program alone where that would open more. */
+/** Where the runtimes in PATH lie that are the person's own: the folder of the version, or the program alone where that would open more. With every version a manager keeps, as a project may use another one than PATH names. */
 export function runtimes(search, home = os.homedir()) {
-  const folders = new Set();
+  const folders = new Set(stores(home));
   const files = new Set();
   const inside = (place) => place.startsWith(`${home}/`);
   for (const dir of String(search || "").split(":").filter((entry) => path.isAbsolute(entry))) {
