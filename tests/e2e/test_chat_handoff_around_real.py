@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 from test_chat_handoff_real import NOTICE, QUESTIONS, SEAM, answer, begin, settled
-from test_chat_seam_real import READY, off, on, page, pick, saved, shown_id  # noqa: F401
+from test_chat_seam_real import READY, off, on, page, pick, saved, shown_id, stop  # noqa: F401
 from test_connect_checks_real import DESKTOP, Computer, ask, empty_account, open_page
 from test_connect_frontend import DARK, PHONE_DARK
 from test_connect_real import serving
@@ -202,6 +202,32 @@ def test_a_message_without_network_is_asked_once_also_when_the_conversation_chan
     asked = [*page.locator(QUESTIONS).all_inner_texts(), page.locator("#threadAsk").inner_text()]
     assert sum("And the horse?" in words for words in [*asked, *left]) == 1
     assert not any("Please recall" in words for words in [*asked, *left])
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["consens", "computer"])
+def test_a_message_that_waits_for_a_stopped_answer_comes_along_and_is_answered_once(page, own):
+    """The stopped answer takes ten seconds to end. After that nothing begins in the chat it was written in."""
+    first = begin(page, own, "Name the horse")
+    ask(page, "slow stuck")
+    stop(page)
+    ask(page, "And the goat?")
+    waits, field = page.locator("#agentQueue .is-outbox"), page.locator("#questionInput")
+    expect(waits).to_contain_text("And the goat?")
+    pick(page, not own)
+    ask(page, "Please recall")
+    settled(page)
+    expect(answer(page)).to_contain_text("Told: Name the horse")
+    expect(field).to_have_value("And the goat?")
+    expect(waits).to_have_count(0)
+    assert shown_id(page) != first
+    page.locator("#sendButton").click()
+    settled(page)
+    expect(page.locator("#threadAsk")).to_contain_text("And the goat?")
+    page.wait_for_timeout(10000)
+    assert page.evaluate(f"async () => (await ({STORED})()).length") == 0
+    saved(page, first)
+    expect(page.locator("#threadAsk")).to_contain_text("slow stuck")
+    expect(page.locator(QUESTIONS)).to_have_count(1)
 
 
 def test_what_was_to_go_on_by_itself_does_not_once_the_question_is_asked_elsewhere(page, browser, world):

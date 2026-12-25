@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { withHistory } from "../../connect/instructions.mjs";
-import { computer, frames, newChat, question, sleep, until } from "./helpers.mjs";
+import { computer, frames, held, newChat, question, sleep, until } from "./helpers.mjs";
 
 const last = (result) => result.frames.at(-1);
 const conversation = async (server, chat) => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json;
@@ -178,6 +178,18 @@ test("a message right after a Stop waits for the stopped answer and is answered 
   assert.equal((await server.ask("POST", "/agent", question(chat, "too soon"))).json.code, "busy");
   await second.finish();
   assert.equal((await conversation(server, chat)).turns.length, 3);
+});
+
+test("the same message that comes twice while a file still goes back in its chat is answered once", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const waits = held(app);
+  const next = question(chat, "hi");
+  const both = [server.ask("POST", "/agent", next), server.ask("POST", "/agent", next)];
+  await waits.reached;
+  waits.go();
+  assert.deepEqual((await Promise.all(both)).map((answer) => answer.json?.code || last(answer).type).sort(), ["final", "request_running"]);
+  assert.deepEqual([(await conversation(server, chat)).turns.length, drivers.claude.log.length], [1, 1]);
 });
 
 test("a chat deleted while a message waits in it for a stopped answer takes no message", async (t) => {
