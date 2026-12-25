@@ -224,6 +224,8 @@ class Line:
         self.git = 0
         # Whether a conversation from somewhere else can go on there.
         self.carried = 0
+        # Whether the browser of a chat's AI can be seen and used from the page.
+        self.browser = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

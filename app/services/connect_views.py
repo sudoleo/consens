@@ -13,6 +13,9 @@ page of a project must never run as consens.io. In the frame of the page that
 host is a third party to the browser, so its cookie is one of the kind that
 belongs to both sites together (``Partitioned``).
 
+The browser of a chat's AI comes over the same line (connect_screens.py). Its
+connection says ``screen`` instead of a port.
+
 A message of the line is one frame: its kind (1 byte), the connection it
 belongs to (4 bytes), what it carries. Each side sends only as much on a
 connection as the other allowed. A computer that says ``packed`` when it opens a
@@ -338,10 +341,13 @@ class ViewLine:
 def _opened(body: bytes) -> dict | None:
     try:
         said = json.loads(body)
-        port, limited = said["port"], said["limited"]
-    except (ValueError, KeyError, TypeError, RecursionError):
+        screen = said.get("screen") is True
+        port, limited = 0 if screen else said["port"], said["limited"]
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return None
-    return {"port": port, "limited": limited is True, "packed": said.get("packed") is True} if type(port) is int and 0 < port < 65536 else None
+    if not screen and not (type(port) is int and 0 < port < 65536):
+        return None
+    return {"port": port, "limited": limited is True, "packed": said.get("packed") is True}
 
 
 class ViewLines:
@@ -393,8 +399,9 @@ class ViewLines:
         self.note(line)
         return self._carried[line.uid][1] > HOUR_BYTES
 
-    async def open(self, view: View, online, *, lasting: bool = False) -> Stream:
-        """A connection to the project behind this view, or Refused: "offline",
+    async def open(self, view: View, online, *, lasting: bool = False, screen: bool = False) -> Stream:
+        """A connection to the project behind this view, with ``screen`` to the
+        browser of a chat, or Refused: "offline",
         "over", "ended", "starting", "refused", "busy" or "much". ``online()``
         says whether the computer is there at all."""
         line, until = self.get(view.uid, view.device_id), time.monotonic() + LINE_SECONDS
@@ -425,6 +432,10 @@ class ViewLines:
             free()
             raise
         stream.free = free
+        if screen is not (said["port"] == 0):
+            # Requests to a project mean nothing to the browser of a chat, nor the other way round.
+            await stream.close()
+            raise Refused("over")
         view.port, view.limited = said["port"], said["limited"]
         return stream
 

@@ -781,6 +781,7 @@
   // `turn`: a saved answer, of a chat on the user's computer or one that worked in the workspace.
   function changes(body, turn) {
     App.connectProjects?.under(body, turn);
+    App.browserPages?.under(body, turn);
     if (body?._logins || turn?.agent_activity?.some(step => step.login)) App.connectLogin?.under(body, turn);
     // From here on the computer alone says it: a copy can be discarded in another window, too.
     if (turn?.status === "completed" && connect.project(turn.plan_chat)?.copy) copies.delete(turn.plan_chat);

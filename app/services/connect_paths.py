@@ -112,6 +112,8 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/find", body="json"),
     Route("POST", "agent/chats/{chat}/file", body="json"),
     Route("GET", "agent/chats/{chat}/projects"),
+    # The browser of the chat, for services/connect_screens.py.
+    Route("POST", "agent/chats/{chat}/browser/open", body="json"),
     Route("POST", "agent/chats/{chat}/projects/{project}/open", body="json"),
     Route("POST", "agent/chats/{chat}/projects/{project}/close", body="json"),
     Route("POST", "agent/chats/{chat}/projects/{project}/again", body="json"),

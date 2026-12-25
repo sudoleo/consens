@@ -1,0 +1,303 @@
+/** The browser beside the chat (connect/screen.mjs) with a real one behind it: its picture, and what the person does in it. */
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { Browser } from "../../connect/browser.mjs";
+import { Page } from "../../connect/page.mjs";
+import { pictureOf } from "../../connect/picture_file.mjs";
+import { Screen, addressOf, commandOf } from "../../connect/screen.mjs";
+import { NOWHERE, html, internet, real } from "./browser_open.mjs";
+import { site } from "./browser_site.mjs";
+import { sleep, tempDir, until } from "./helpers.mjs";
+
+/** A page of consens that looks on, as static/js/browser-view.js speaks. */
+class Watcher {
+  constructor(screen, { sees = true, w = 700, h = 500, dpr = 2, ...more } = {}) {
+    Object.assign(this, { screen, sees, pictures: [], words: [], heard: Buffer.alloc(0) });
+    this.viewer = screen.attach({ write: (bytes) => this.hear(bytes), close: () => { this.cut = true; } });
+    this.say({ k: "size", w, h, dpr, ...more });
+  }
+
+  say(words) {
+    const body = Buffer.from(JSON.stringify(words));
+    const head = Buffer.alloc(4);
+    head.writeUInt32BE(body.length);
+    this.viewer.take(Buffer.concat([head, body]));
+  }
+
+  hear(bytes) {
+    this.heard = Buffer.concat([this.heard, bytes]);
+    while (this.heard.length >= 4 && this.heard.length >= 4 + this.heard.readUInt32BE(0)) {
+      const size = this.heard.readUInt32BE(0);
+      const body = this.heard.subarray(5, 4 + size);
+      if (this.heard.readUInt8(4) === 2) this.words.push(JSON.parse(body));
+      else {
+        const head = body.readUInt16BE(0);
+        const header = JSON.parse(body.subarray(2, 2 + head));
+        this.pictures.push({ ...header, bytes: body.subarray(2 + head), at: performance.now() });
+        if (this.sees) setTimeout(() => this.say({ k: "seen", n: header.n }), 5);
+      }
+      this.heard = this.heard.subarray(4 + size);
+    }
+  }
+
+  last(kind) { return this.words.findLast(({ k }) => k === kind); }
+  get state() { return this.last("state"); }
+  press(x, y) { for (const k of ["down", "up"]) this.say({ k, x, y, b: 0, n: 1 }); }
+  type(text) { for (const one of text) for (const t of ["down", "up"]) this.say({ k: "key", t, key: one, code: "", vk: one.toUpperCase().charCodeAt(0), ...(t === "down" ? { text: one } : {}) }); }
+}
+
+/** The browser of one chat with `pages` as its project and `sites` as the web. */
+async function screen(t, pages, { sites = {}, outside = async () => "" } = {}) {
+  const tmp = tempDir(t);
+  const browser = new Browser({ tmp: () => tmp, room: async () => true });
+  const place = await site(t, pages);
+  const web = Object.fromEntries(await Promise.all(Object.entries(sites).map(async ([name, one]) => [name, await site(t, one)])));
+  const errors = [];
+  const one = new Screen({
+    chat: "c1", log: (_event, { error }) => errors.push(error),
+    open: async (first) => {
+      const page = new Page({ projects: () => [place.project], address: async () => place.project, outside, gate: Object.keys(web).length ? internet(web) : NOWHERE });
+      await page.open(browser, first);
+      return page;
+    },
+  });
+  t.after(async () => {
+    await one.close();
+    await browser.close();
+    assert.deepEqual(errors, []);
+  });
+  return { one, browser, place, value: (words) => one.page.now.run(words) };
+}
+
+const TALL = html(`<button id=b style="position:fixed;top:0;left:0;width:200px;height:80px;background:blue" onclick="this.style.background = this.style.background === 'red' ? 'blue' : 'red'">x</button><input id=i style="position:fixed;top:100px;left:0;width:200px;height:30px"><div style="height:200px"></div>${Array.from({ length: 200 }, (_, i) => `<p>Line ${i} with something new to see while it moves</p>`).join("")}`);
+
+test("the picture is sharp and follows a click at once, and nothing is sent while nothing changes", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": TALL });
+  const watcher = new Watcher(one);
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
+  assert.deepEqual([watcher.state.tabs.map(({ url, web, now }) => [url, web, now]), watcher.state.size], [[[`${place.origin}/`, false, true]], { width: 700, height: 500 }]);
+  await sleep(700);
+  const { width, height } = pictureOf(watcher.pictures.at(-1).bytes);
+  assert.deepEqual([width, height, watcher.pictures.at(-1).s], [1400, 1000, 2]);
+  const quiet = watcher.pictures.length;
+  watcher.press(20, 115);
+  await sleep(1500);
+  assert.ok(watcher.pictures.length - quiet <= 3, `a field with the cursor in it stands still: ${watcher.pictures.length - quiet}`);
+  const took = [];
+  for (let i = 0; i < 12; i += 1) {
+    const { length } = watcher.pictures;
+    const from = performance.now();
+    watcher.press(50, 40);
+    await until(() => watcher.pictures.length > length);
+    took.push(Math.round(watcher.pictures[length].at - from));
+    await sleep(150);
+  }
+  took.sort((a, b) => a - b);
+  t.diagnostic(`from a click to its picture: ${took[6]} ms, at most ${took.at(-1)} ms`);
+  assert.ok(took[6] < 300, String(took));
+  const before = watcher.pictures.length;
+  for (let i = 0; i < 40; i += 1) {
+    watcher.say({ k: "wheel", x: 300, y: 300, dx: 0, dy: 40 });
+    await sleep(16);
+  }
+  const moving = watcher.pictures.length - before;
+  t.diagnostic(`${moving} pictures while it scrolls for 0.65 s`);
+  assert.ok(moving >= 6, String(moving));
+  await sleep(600);
+  assert.equal(watcher.pictures.at(-1).s, 2, "and a sharp one when it stands still");
+  assert.ok(await value("scrollY") > 1000);
+});
+
+test("a line that is slow gets the newest picture and none that is old", real, async (t) => {
+  const { one, place } = await screen(t, { "/": html(`<h1 id=h>0</h1><script>let n = 0; setInterval(() => { h.textContent = ++n; }, 30);</script>`) });
+  const watcher = new Watcher(one, { sees: false });
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.pictures.length === 2);
+  await sleep(400);
+  assert.equal(watcher.pictures.length, 2);
+  watcher.say({ k: "seen", n: 1 });
+  await until(() => watcher.pictures.length === 3);
+  await sleep(200);
+  assert.equal(watcher.pictures.length, 3);
+  // With nobody left the browser draws for nobody.
+  watcher.viewer.end();
+  await sleep(200);
+  assert.equal(one.camera.one, null);
+});
+
+test("the person types, corrects, copies, chooses and answers dialogs as in any browser", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`
+    <style>* { margin: 0 } input, select, button { position: absolute; left: 0; width: 200px; height: 30px }</style>
+    <input id=a style="top:0"><input id=p type=password style="top:40px"><select id=s style="top:80px"><option>One<option>Two<optgroup label=More><option disabled>Three</optgroup></select>
+    <button style="top:120px" onclick="a.value = confirm('Sure?')">Ask</button><p id=t style="position:absolute;top:160px">Some words</p>
+    <script>s.onchange = () => { a.value = s.value; }; onkeydown = (e) => { window.keys = (window.keys || '') + e.key + (e.metaKey ? 'm' : '') + (e.ctrlKey ? 'c' : '') + ' '; }</script>`) });
+  const watcher = new Watcher(one);
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.pictures.length);
+  await sleep(100);
+  watcher.press(20, 10);
+  watcher.type("Hallo");
+  watcher.say({ k: "text", text: " Wörld 你好" });
+  await until(async () => await value("a.value") === "Hallo Wörld 你好");
+  watcher.say({ k: "key", t: "down", key: "a", code: "KeyA", vk: 65, m: 4, mac: true });
+  watcher.say({ k: "copy" });
+  await until(() => watcher.last("copied"));
+  assert.equal(watcher.last("copied").text, "Hallo Wörld 你好");
+  assert.ok((await value("keys")).endsWith(process.platform === "darwin" ? "am " : "ac "), "the page hears the shortcut of its own computer");
+  watcher.words = [];
+  watcher.say({ k: "copy", cut: true });
+  await until(async () => await value("a.value") === "");
+  watcher.press(20, 50);
+  watcher.type("geheim");
+  watcher.words = [];
+  watcher.say({ k: "key", t: "down", key: "a", code: "KeyA", vk: 65, m: 4, mac: true });
+  watcher.say({ k: "copy" });
+  await until(() => watcher.last("copied"));
+  assert.deepEqual([watcher.last("copied").text, await value("p.value")], ["", "geheim"]);
+
+  watcher.press(20, 95);
+  await until(() => watcher.last("list"));
+  const { at, chosen, options } = watcher.last("list");
+  assert.deepEqual([at, chosen, options], [[0, 80, 200, 30], 0, [{ text: "One" }, { text: "Two" }, { text: "Three", off: true, group: "More" }]]);
+  watcher.say({ k: "pick", index: 1 });
+  await until(async () => await value("a.value") === "Two");
+
+  watcher.press(20, 135);
+  await until(() => watcher.state?.dialog);
+  assert.deepEqual([watcher.state.dialog.type, watcher.state.dialog.message], ["confirm", "Sure?"]);
+  watcher.say({ k: "answer", accept: true });
+  await until(() => !watcher.state.dialog);
+  assert.equal(await value("a.value"), "true");
+  watcher.say({ k: "move", x: 20, y: 135 });
+  watcher.say({ k: "move", x: 20, y: 10 });
+  await until(() => watcher.last("cursor")?.cursor === "text");
+});
+
+test("tabs open, change, go back and close, and a page that is not there says so in its tab", real, async (t) => {
+  const sites = { "shop.example": { "/": html(`<a href="/two" style="position:absolute;top:0;left:0;width:200px;height:40px">Two</a>`), "/two": "<!doctype html><title>Two</title>2" } };
+  const { one, place } = await screen(t, { "/": html(`<a href="http://shop.example/" style="position:absolute;top:0;left:0;width:200px;height:40px">Out</a>`) }, { sites });
+  const watcher = new Watcher(one);
+  const tabs = () => watcher.state.tabs.map(({ url, now }) => `${now ? "*" : ""}${url}`);
+  watcher.say({ k: "go", address: `localhost:${place.port}` });
+  await until(() => watcher.state?.tabs[0]?.title);
+  await sleep(200);
+  watcher.press(20, 20);
+  await until(() => tabs().length === 2 && watcher.state.tabs[1].url === "http://shop.example/", 8000);
+  assert.deepEqual(tabs(), [`${place.origin}/`, "*http://shop.example/"], "a project's page stays, and the web opens beside it");
+  await sleep(200);
+  watcher.press(20, 20);
+  await until(() => watcher.state.tabs[1].title === "Two" && watcher.state.back);
+  watcher.say({ k: "back" });
+  await until(() => tabs()[1] === "*http://shop.example/" && watcher.state.forward);
+  watcher.say({ k: "go", address: "http://nowhere.example/", apart: true });
+  await until(() => watcher.state.tabs[2]?.failed === "not_loaded");
+  assert.equal(watcher.state.tabs[2].url, "http://nowhere.example/");
+  watcher.say({ k: "close", id: watcher.state.tabs[2].id });
+  await until(() => watcher.state.tabs.length === 2);
+  watcher.say({ k: "tab", id: watcher.state.tabs[0].id });
+  await until(() => tabs()[0].startsWith("*"));
+  watcher.say({ k: "go", address: "localhost:1" });
+  await until(() => watcher.last("notice"));
+  assert.equal(watcher.last("notice").code, "elsewhere");
+
+  // It ends, keeps its last picture, and opens again where it was.
+  await sleep(300);
+  await one.close();
+  await until(() => watcher.state.past);
+  assert.deepEqual([watcher.state.tabs, watcher.state.past.map(({ url }) => url), watcher.state.code], [[], [`${place.origin}/`, "http://shop.example/"], "idle"]);
+  const later = new Watcher(one);
+  assert.equal(later.pictures[0].past, true);
+  later.say({ k: "again" });
+  await until(() => later.state?.tabs.length === 2 && later.state.tabs[0].now && later.state.tabs.every(({ title }) => title === "Test"), 8000);
+});
+
+test("pages opened for the person stand in tabs of their own, and stay theirs for a while when the line breaks", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html("1"), "/b": html(`<div style="height:300px"></div><input id=i style="display:block;height:40px"><div style="height:900px"></div>`) });
+  // They look on already while the pages open one before the other.
+  const watcher = new Watcher(one, { w: 400, h: 500, touch: true });
+  const page = await one.begin(true);
+  await page.show([`${place.origin}/`, `${place.origin}/b`], false);
+  await until(() => watcher.pictures.length, 3000);
+  await until(() => watcher.state?.tabs.length === 2 && !watcher.state.tabs[1].loads);
+  assert.deepEqual(watcher.state.tabs.map(({ url }) => url.slice(place.origin.length)), ["/", "/b"]);
+  watcher.say({ k: "tab", id: watcher.state.tabs[1].id });
+  await until(() => watcher.state.tabs[1].now && watcher.last("fields")?.list.length === 1);
+  const [x, y] = watcher.last("fields").list[0];
+  assert.ok(y > 100 && y < 160, `where it is on the picture: ${y}`);
+  watcher.press(x + 5, y + 5);
+  await until(async () => await value("document.activeElement.id") === "i");
+  // The keyboard of a phone comes up.
+  watcher.say({ k: "size", w: 400, h: 240, dpr: 2, touch: true });
+  await until(async () => await value("Math.round(visualViewport.height * visualViewport.scale)") === 240);
+  await until(async () => await value("i.getBoundingClientRect().bottom <= visualViewport.offsetTop + visualViewport.height && i.getBoundingClientRect().top >= visualViewport.offsetTop"));
+
+  one.run = { over: false };
+  watcher.press(5, 5);
+  await until(() => watcher.state.hand === "person");
+  let goes = false;
+  one.calm(new AbortController().signal).then(() => { goes = true; });
+  watcher.viewer.end();
+  await sleep(100);
+  assert.deepEqual([one.taken, goes], [true, false]);
+  const again = new Watcher(one, { w: 400, h: 500 });
+  await until(() => again.state?.hand === "person" && again.pictures.length, 3000);
+  // And a second one beside it sees the same, although nothing moves.
+  const beside = new Watcher(one, { w: 400, h: 500 });
+  await until(() => beside.pictures.length, 3000);
+  again.say({ k: "hand" });
+  await until(() => goes);
+  await until(() => again.state.hand === "ai");
+  one.run = null;
+});
+
+test("the AI is told that something stands in a field for secrets, never what", real, async (t) => {
+  const sites = { "bank.example": { "/": html(`<style>input { position: absolute; left: 0; width: 300px; height: 30px; font: 20px monospace }</style><input aria-label=Card autocomplete=cc-number style="top:0"><input aria-label=Password type=password id=p style="top:40px"><input aria-label=City style="top:80px"><button style="position:absolute;top:120px" onclick="p.type='text'">Show</button>`) } };
+  const { one, value } = await screen(t, {}, { sites });
+  const watcher = new Watcher(one);
+  watcher.say({ k: "go", address: "http://bank.example/" });
+  await until(() => watcher.pictures.length > 1);
+  await sleep(200);
+  watcher.press(20, 10);
+  watcher.type("4111111111111111");
+  watcher.press(20, 50);
+  watcher.type("geheim");
+  watcher.press(20, 90);
+  watcher.type("Bonn");
+  watcher.press(10, 130);
+  await until(async () => await value("p.type") === "text");
+  const said = (await one.page.look()).lines.join("\n");
+  assert.match(said, /"Card" \[e\d+\] filled in/);
+  assert.match(said, /"Password" \[e\d+\] filled in/);
+  assert.match(said, /"City" \[e\d+\] value "Bonn"/);
+  assert.doesNotMatch(said, /4111|geheim/);
+  assert.equal(await value("getComputedStyle(document.querySelector('input')).webkitTextSecurity"), "none", "the person sees what they typed");
+  one.page.beside = true;
+  const [, card] = /"Card" \[(e\d+)\]/.exec(said);
+  assert.match((await one.page.act([{ do: "type", ref: card, text: "1" }])).error, /They can do that in this browser, beside the chat/);
+});
+
+test("where the person goes is their own business: nobody asks, the AI does not read of it, and its own rules stay", real, async (t) => {
+  const asked = [];
+  const sites = { "a.example": { "/": html(`<img src="http://b.example/x.png">`) }, "b.example": {} };
+  const { one } = await screen(t, {}, { sites, outside: async (host, { person }) => { asked.push([host, Boolean(person)]); return person ? "" : "the person did not allow it"; } });
+  const watcher = new Watcher(one);
+  watcher.say({ k: "go", address: "http://a.example/" });
+  await until(() => watcher.state?.tabs[0]?.title === "Test" && asked.length === 2);
+  assert.deepEqual(asked, [["a.example", true], ["b.example", true]]);
+  assert.deepEqual(one.page.news().notes, []);
+  assert.match((await one.page.act([{ do: "open", address: "http://a.example/" }])).error, /did not allow it/);
+});
+
+test("what is typed into the line of the browser leads where it would in any other", () => {
+  for (const [typed, address] of [
+    ["example.org", "https://example.org"], ["example.org/a?b=c d", "https://duckduckgo.com/?q=example.org%2Fa%3Fb%3Dc%20d"], ["localhost:3000/x", "http://localhost:3000/x"], ["http://a.b/", "http://a.b/"],
+    ["wetter bonn", "https://duckduckgo.com/?q=wetter%20bonn"], ["3.5", "https://duckduckgo.com/?q=3.5"], ["10.0.0.1", "https://10.0.0.1"], ["javascript:alert(1)", "https://duckduckgo.com/?q=javascript%3Aalert(1)"], [" ", ""],
+  ]) assert.equal(addressOf(typed), address, typed);
+  const [alt, ctrl, meta, shift] = [1, 2, 4, 8];
+  for (const [press, command] of [
+    [{ key: "a", mods: meta, mac: true }, "selectAll"], [{ key: "A", mods: ctrl }, "selectAll"], [{ key: "z", mods: meta | shift, mac: true }, "redo"], [{ key: "ArrowLeft", mods: alt | shift, mac: true }, "moveWordLeftAndModifySelection"],
+    [{ key: "Backspace", mods: ctrl }, "deleteWordBackward"], [{ key: "a", mods: ctrl, mac: true }, ""], [{ key: "a" }, ""], [{ key: "End" }, "moveToEndOfLine"],
+  ]) assert.equal(commandOf(press), command, JSON.stringify(press));
+});

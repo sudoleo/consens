@@ -66,9 +66,10 @@
     return newer.get(raw.id) || 0;
   }
   const shows = new Set();
-  function showsProjects(raw) {
-    if (raw.online === true) shows[raw.projects === true ? "add" : "delete"](raw.id);
-    return shows.has(raw.id);
+  function showed(raw, name) {
+    const key = `${raw.id}:${name}`;
+    if (raw.online === true) shows[raw[name] >= 1 ? "add" : "delete"](key);
+    return shows.has(key);
   }
   function readDevice(raw) {
     if (!text(raw?.id)) return null;
@@ -86,7 +87,7 @@
       files: raw.files === true,
       // Whether its running projects can be looked at from here (connect-projects.js). The server says it
       // while the computer is there; this page remembers it.
-      projects: showsProjects(raw),
+      projects: showed(raw, "projects"),
       // Whether its program knows levels of access (connect-access.js).
       access: Number.isInteger(raw.access) ? raw.access : 0,
       // Whether a chat can work in a copy of its own of a project (connect-copy.js).
@@ -109,6 +110,8 @@
       git: raw.git >= 1,
       // Whether a conversation from somewhere else can go on there (chat-handoff.js).
       carried: raw.carried >= 1,
+      // Whether the browser of a chat's AI can be seen and used from here (browser-view.js).
+      browser: showed(raw, "browser"),
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,

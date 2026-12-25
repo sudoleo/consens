@@ -43,6 +43,7 @@
 /* The panel beside such a chat (connect-panel.js); after the panel it is built on. */
 @import url('./css/connect-panel.css');
 @import url('./css/connect-projects.css');
+@import url('./css/browser-view.css');
 /* Several models of those plans at once (connect-several.js). */
 @import url('./css/several.css');
 @import url('./css/project-changes.css');

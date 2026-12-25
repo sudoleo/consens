@@ -1,0 +1,129 @@
+/* ==========================================================================
+   The browser of the AI on the user's computer beside its chat
+   (browser-view.js). It is the panel of a running project
+   (connect-projects.css) with tabs in the header and an address in the row of
+   tools; the page itself is a picture that keeps coming.
+   ========================================================================== */
+.connect-panel .agent-sidebar-header > h2.is-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.browser-head { display: flex; flex: 1; align-items: center; gap: 2px; min-width: 0; }
+.browser-tabs { display: flex; flex: 0 1 auto; gap: 2px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.browser-tabs::-webkit-scrollbar { display: none; }
+.browser-tab { position: relative; display: flex; flex: 0 1 auto; align-items: center; box-sizing: border-box; width: 184px; min-width: 72px; height: 32px; border-radius: var(--radius-xs); color: var(--ink-3); transition: background-color var(--dur-press) var(--ease-standard); }
+.browser-tab.is-now { flex-shrink: .4; min-width: 104px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.connect-panel .browser-tab-pick { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; height: 100%; min-height: 0; padding: 0 10px; border-radius: inherit; background: none; color: inherit; font-size: var(--font-size-ui); font-weight: 400; text-align: left; }
+.browser-tab-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); }
+.browser-tab-pick > svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.browser-tab.is-loading .browser-tab-title { animation: browser-breath var(--dur-beat) var(--ease-standard) infinite; }
+@keyframes browser-breath { 50% { opacity: .45; } }
+.connect-panel .browser-tab-close, .connect-panel .browser-plus { display: grid; flex: none; place-items: center; padding: 0; background: none; color: var(--ink-3); }
+.connect-panel .browser-tab-close { width: 24px; height: 24px; min-height: 0; margin-right: 4px; border-radius: 6px; }
+.connect-panel .browser-tab-close[hidden] { display: none; }
+.connect-panel .browser-plus { width: 32px; height: 32px; min-height: 0; border-radius: var(--radius-xs); }
+:is(.browser-tab-close, .browser-plus, .browser-project) > svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.browser-tab-close > svg { width: 14px; height: 14px; }
+@media (hover: hover) and (pointer: fine) {
+  .browser-tab:not(.is-now):hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  .connect-panel .browser-tab-pick:hover { background: none; }
+  /* Over the end of the title, so that a tab does not change under the pointer. */
+  .browser-tab:not(.is-now) .browser-tab-close { position: absolute; right: 0; opacity: 0; }
+  .browser-tab:not(.is-now):is(:hover, :focus-within) .browser-tab-close { opacity: 1; }
+  .browser-tab:not(.is-now):is(:hover, :focus-within) .browser-tab-title { mask-image: linear-gradient(to right, #000 calc(100% - 38px), transparent calc(100% - 20px)); }
+}
+
+.browser-view { container: browser / inline-size; }
+.connect-panel-level.has-tabs .project-bar { padding-top: 5px; padding-bottom: 7px; }
+.browser-address { position: relative; flex: 1; min-width: 0; margin: 0 6px; }
+.connect-panel .browser-where { box-sizing: border-box; width: 100%; height: 32px; min-height: 0; margin: 0; padding: 0 12px; border: 0; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: none; color: var(--ink-2); font-size: var(--font-size-ui); text-overflow: ellipsis; }
+.connect-panel .browser-where:focus { outline: none; box-shadow: var(--field-focus-ring); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.connect-panel .browser-where::placeholder { color: var(--ink-3); opacity: 1; }
+/* Whose hand it is stands at the end of the address, where nothing has to make room for it. */
+.browser-works { position: absolute; top: 0; right: 12px; display: flex; align-items: center; gap: 7px; height: 100%; color: var(--ink-3); font-size: var(--font-size-xs); white-space: nowrap; pointer-events: none; }
+.connect-panel .browser-bar .is-works > .browser-where { padding-right: 190px; }
+.connect-panel .browser-bar .is-yours > .browser-where { padding-right: 112px; }
+.browser-works > i { width: 6px; height: 6px; border-radius: 50%; background: var(--agree); }
+.browser-works[hidden], .connect-panel .browser-keyboard { display: none; }
+.connect-panel .browser-hand { position: absolute; top: 3px; right: 3px; bottom: 3px; min-height: 0; padding: 0 12px; border-radius: calc(var(--radius-xs) - 2px); background: var(--ink); color: var(--raise); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); white-space: nowrap; }
+.connect-panel .browser-hand[hidden], .connect-panel .project-tool[hidden] { display: none; }
+@container browser (max-width: 579px) {
+  .browser-works > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .connect-panel .browser-bar .is-works > .browser-where { padding-right: 26px; }
+}
+
+.browser-stage { background: var(--agent-panel-bg); }
+.browser-page { position: absolute; top: 0; display: block; transform-origin: 0 0; background: #fff; touch-action: none; user-select: none; -webkit-touch-callout: none; transition: opacity var(--dur-state) var(--ease-out), filter var(--dur-state) var(--ease-out); }
+.browser-page[hidden] { display: none; }
+.browser-page.is-past { opacity: .42; filter: grayscale(1); pointer-events: none; }
+.is-resizing-project .browser-page { pointer-events: none; }
+/* Takes the keys for the page. 16px, or a phone would zoom in on it. */
+.connect-panel textarea.browser-keys { position: absolute; top: 10%; left: 50%; box-sizing: border-box; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; resize: none; overflow: hidden; pointer-events: none; caret-color: transparent; }
+/* Whose hand it is: an even line around the page while the user has it. */
+.browser-stage::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--agree); opacity: 0; pointer-events: none; transition: opacity var(--dur-state) var(--ease-out); }
+.browser-view.is-yours .browser-stage::after { opacity: 1; }
+
+.browser-skeleton { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; padding: 36px clamp(24px, 9%, 72px); }
+.browser-skeleton[hidden] { display: none; }
+.browser-skeleton > .skeleton { height: 11px; }
+.browser-skeleton > .is-title { width: 46%; height: 24px; margin-bottom: 8px; }
+.browser-skeleton > .is-picture { height: 34%; margin: 10px 0; border-radius: var(--radius-sm); }
+.browser-skeleton > .is-short { width: 62%; }
+
+.browser-stage > .project-strip > span { white-space: normal; text-wrap: pretty; }
+.browser-stage > .project-strip:not(.has-action) { padding: 9px 16px; border-radius: 20px; }
+.browser-stage > .project-strip:not(.has-action) > span { padding-right: 0; }
+.browser-stage .project-say.is-quiet p { text-align: center; }
+.browser-projects { display: grid; justify-items: center; gap: 2px; width: 100%; margin-top: 10px; }
+.connect-panel .browser-project { display: flex; align-items: center; gap: 9px; max-width: 100%; min-height: 36px; padding: 0 12px; border-radius: var(--radius-xs); background: none; color: var(--ink); font-size: var(--font-size-ui); }
+.browser-project > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.browser-ask { position: absolute; inset: 0; display: grid; place-items: start center; padding: 20px; overflow: auto; background: color-mix(in srgb, var(--agent-panel-bg) 55%, transparent); }
+.browser-ask[hidden] { display: none; }
+.browser-ask-box { display: grid; gap: 14px; box-sizing: border-box; width: min(100%, 380px); padding: 18px; border-radius: var(--radius-md, 14px); background: var(--raise); box-shadow: var(--lift); color: var(--ink); font-size: var(--font-size-sm); }
+.browser-ask-box > p { margin: 0; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+.connect-panel .browser-ask-input { box-sizing: border-box; width: 100%; height: 36px; margin: 0; padding: 0 12px; border: 0; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font-size: var(--font-size-ui); }
+.browser-ask-actions { display: flex; justify-content: flex-end; gap: 4px; }
+
+.browser-list { position: absolute; z-index: 1; box-sizing: border-box; max-width: calc(100% - 16px); padding: 5px; overflow: auto; overscroll-behavior: contain; border-radius: var(--radius-sm); background: var(--raise); box-shadow: var(--lift); }
+.connect-panel .browser-list-option { display: block; box-sizing: border-box; width: 100%; min-height: 30px; padding: 5px 10px; overflow: hidden; border-radius: 7px; background: none; color: var(--ink); font-size: var(--font-size-ui); font-weight: 400; line-height: 1.4; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.connect-panel .browser-list-option:focus { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.connect-panel .browser-list-option:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .connect-panel .browser-list-option:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); } }
+.connect-panel .browser-list-option[aria-selected="true"] { font-weight: var(--font-weight-medium); }
+.connect-panel .browser-list-option:disabled { color: var(--ink-3); opacity: .6; }
+.browser-list-group { padding: 8px 10px 3px; color: var(--ink-3); font-size: var(--font-size-xs); }
+
+/* In the chat: the button at the top, and beside the picture of a page among the steps. */
+.connect-panel-button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.connect-panel-button.is-live::after { content: ""; position: absolute; top: 6px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--agree); }
+.browser-opener { width: fit-content; min-height: 28px; margin: 4px 0 0; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .browser-opener:hover { background: none; color: var(--ink); } }
+.browser-opener:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .connect-panel .agent-sidebar-header > .browser-head { min-height: 44px; }
+  .browser-tab { height: 36px; min-width: 88px; }
+  .browser-tab.is-now { min-width: 128px; }
+  .connect-panel .browser-tab-pick { padding: 0 6px 0 12px; font-size: 15px; }
+  .browser-tab:not(.is-now) .browser-tab-close { display: none; }
+  .connect-panel .browser-tab-close { width: 32px; height: 32px; margin-right: 2px; }
+  .connect-panel .browser-plus { width: 40px; height: 40px; }
+  .browser-bar { gap: 0; padding-inline: 4px; }
+  .connect-panel .browser-bar .project-tool { width: 44px; }
+  .connect-panel .browser-keyboard { display: grid; }
+  .connect-panel .project-tool[data-tool="forward"]:disabled { display: none; }
+  .browser-address { margin: 0 2px; }
+  .connect-panel .browser-where { height: 38px; font-size: 16px; }
+  .connect-panel .browser-hand { font-size: 15px; }
+  .connect-panel-level.has-tabs .project-bar { padding-top: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  /* The row of tools stands on the keyboard, not under it (composer-keyboard.js has its height). */
+  body.keyboard-open .browser-view { padding-bottom: max(0px, var(--keyboard-inset, 0px)); }
+  body.keyboard-open .connect-panel-level.has-tabs .browser-bar { padding-bottom: 0; }
+  .connect-panel .browser-list-option { min-height: 44px; font-size: 16px; }
+  .connect-panel .browser-project { min-height: 48px; font-size: 16px; }
+  .connect-panel .browser-ask-input { height: 44px; font-size: 16px; }
+  .browser-opener { min-height: 44px; font-size: 15px; }
+  .connect-panel-button.is-live::after { top: 9px; right: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .browser-tab.is-loading .browser-tab-title { animation: none; opacity: .6; }
+  .browser-page, .browser-stage::after, .browser-tab { transition: none; }
+}

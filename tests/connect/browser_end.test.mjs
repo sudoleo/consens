@@ -104,8 +104,8 @@ async function nothingLeft({ looks: { browser } }, paths) {
 }
 
 for (const model_id of ["plan:claude:opus", "plan:chatgpt:gpt-test"]) {
-  test(`an answer of ${model_id} uses the page of its project, and the page ends with it`, real, async (t) => {
-    const { app, server, chat, paths } = await shop(t);
+  test(`an answer of ${model_id} uses the page of its project, and the page ends once nobody needs it`, real, async (t) => {
+    const { app, server, chat, paths } = await shop(t, { hosts: { browser: { room: async () => true }, looks: { idle: 500 } } });
     const steps = [["look_at_page", {}], ["act_on_page", { steps: [{ do: "click", x: 30, y: 20 }] }]];
     const result = await server.ask("POST", "/agent", question(chat, `use ${JSON.stringify(steps)}`, { model_id }));
     const last = result.frames.at(-1);
@@ -121,25 +121,32 @@ for (const model_id of ["plan:claude:opus", "plan:chatgpt:gpt-test"]) {
   });
 }
 
-test("Stop in the middle of a step, a chat that is deleted and the end of the program leave no browser", real, async (t) => {
-  const { app, server, chat, paths } = await shop(t);
+/** An answer that has its page open and waits. */
+async function waiting(t) {
+  const setup = await shop(t);
+  const { app, server, chat } = setup;
   const waits = `use ${JSON.stringify([["act_on_page", { steps: [{ do: "open" }, { do: "wait", seconds: 10 }] }]])}`;
-  const begin = async (id = chat) => {
-    const body = question(id, waits);
-    const answer = server.request("POST", "/agent", body);
-    await until(() => frames(answer.text()).some(({ type, data }) => type === "activity" && data.name === "browser"));
-    await until(() => app.runs.of(id)[0]?.seat?.page?.now, 15_000);
-    return body.client_request_id;
-  };
-  app.runs.stop(chat, await begin());
+  const body = question(chat, waits);
+  const answer = server.request("POST", "/agent", body);
+  await until(() => frames(answer.text()).some(({ type, data }) => type === "activity" && data.name === "browser"));
+  await until(() => app.runs.of(chat)[0]?.seat?.screen.page?.now, 15_000);
+  return { ...setup, request: body.client_request_id };
+}
+
+test("Stop in the middle of a step leaves the page for the next answer, and a chat that is deleted takes it along", real, async (t) => {
+  const { app, server, chat, paths, request } = await waiting(t);
+  app.runs.stop(chat, request);
   await until(() => !app.runs.of(chat).length);
-  await nothingLeft(app, paths);
+  assert.ok(app.looks.screens.get(chat).page.now);
   const { turns } = (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json;
   assert.equal(turns.at(-1).agent_activity.find(({ name }) => name === "browser").status, "cancelled");
-  await begin();
-  await app.runs.release(chat);
+  await app.api.deleteChat(chat);
   await nothingLeft(app, paths);
-  await begin();
+  assert.equal(app.looks.screens.size, 0);
+});
+
+test("the end of the program leaves no browser", real, async (t) => {
+  const { app, paths } = await waiting(t);
   await app.stop();
   assert.equal(app.looks.browser.running, null);
   assert.ok(!fs.existsSync(paths.tmp) || !profiles(paths).length);

@@ -8,16 +8,13 @@
 (function () {
   "use strict";
   const App = window.App = window.App || {};
-  const { connect, connectProjects: projects, connectPanel: panel } = App;
-  if (!connect || !projects || !panel) return;
+  const { connect, connectProjects: projects, connectPanel: panel, panelWidth: width } = App;
+  if (!connect || !projects || !panel || !width) return;
   const NS = "http://www.w3.org/2000/svg";
   const t = (words, vars) => App.t(words, vars);
   const PHONE = 390;
   // A narrower panel shows the page of a desktop smaller instead of folding it up.
   const DESKTOP = 1100;
-  const WIDTH_KEY = "consensio.projectWidth.v1";
-  // What the chat keeps: at least, and as long as nobody has drawn the edge.
-  const LEAST = 346, CHAT = 420, CHAT_AT_EASE = 480;
   const SLOW_MS = 600, STUCK_MS = 15000;
   const SILENT_MS = 4000;
   // A view that ended by itself comes back by itself, but never in a circle.
@@ -25,7 +22,6 @@
   const TRIES = 4, TRY_MS = 1500;
   const LOOK_MS = 2000;
   const handheld = window.matchMedia?.("(max-width: 640px)");
-  const docked = window.matchMedia?.("(min-width: 1200px)");
   const GLYPHS = {
     back: "M19 12H5M11 6l-6 6 6 6", reload: "M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15",
     point: "M5 4.5l5.6 14 2.1-5.7 5.8-2.1zM13.4 13.4l5.1 5.1", phone: "M8.5 3h7A1.5 1.5 0 0 1 17 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19.5v-15A1.5 1.5 0 0 1 8.5 3zM10.7 18h2.6",
@@ -76,12 +72,12 @@
   function open(chat, id, from = null) {
     if (view?.chat === chat && view.id === id && panel.wake(from)) return;
     const found = projects.find(chat, id);
-    const body = panel.enter(from, { kind: "project", chat, title: found?.title || t("Project"), leave });
+    const body = panel.enter(from, { kind: "project", chat, title: found?.title || t("Project"), leave, head: App.browserView.tabs(chat, { id, title: found?.title || t("Project") }) });
     if (!body) return;
     view = { chat, id, ui: build(), turn: 0, at: { path: "/", title: "", back: false }, phone: false, state: "", retried: 0, tries: 0, news: Date.now() };
     body.append(view.ui.root);
     watcher?.observe(view.ui.stage);
-    widen();
+    width.hold(view.ui.edge);
     begin();
   }
 
@@ -94,7 +90,7 @@
     watcher?.disconnect();
     old.ui.root.remove();
     view = null;
-    widen();
+    width.drop(old.ui.edge);
   }
   // The frame and its grant. What the page in it was doing ends with it.
   function letGo() {
@@ -382,14 +378,15 @@
     const stage = el("div", "project-stage", fit, say, line, pick);
     const edge = el("div", "project-edge");
     edge.setAttribute("aria-hidden", "true");
-    const root = el("div", "project-view", bar, stage, edge, handle());
+    const wide = width.handle();
+    const root = el("div", "project-view", bar, stage, edge, wide);
     root.addEventListener("keydown", event => {
       if (event.key !== "Escape" || !view?.pointing) return;
       event.preventDefault();
       event.stopPropagation();
       point(false);
     });
-    return { root, stage, fit, say, strip: line, pick, where, back, reload, phone, pointer, tab, stop, title: () => project()?.title || t("Project") };
+    return { root, edge: wide, stage, fit, say, strip: line, pick, where, back, reload, phone, pointer, tab, stop, title: () => project()?.title || t("Project") };
   }
 
   function tools() {
@@ -479,56 +476,6 @@
     Object.assign(fit.style, { width: `${page}px`, height: `${height / scale}px`, transform: scale < 1 ? `scale(${scale})` : "", left: `${Math.max(0, (width - page) / 2)}px` });
     stage.classList.toggle("is-phone", page < width);
   }
-
-  const across = () => document.documentElement.clientWidth;
-  const room = () => {
-    const side = document.getElementById("appSidebar")?.getBoundingClientRect();
-    return across() - Math.max(0, side?.right || 0);
-  };
-  const wanted = () => { try { return Number(localStorage.getItem(WIDTH_KEY)) || 0; } catch (_) { return 0; } };
-  const clamp = width => Math.round(Math.max(LEAST, Math.min(room() - CHAT, width)));
-  const ease = () => Math.min(room() - CHAT_AT_EASE, across() * 0.46);
-  function widen(width = wanted() || ease()) {
-    const root = document.documentElement;
-    if (view && docked?.matches) root.style.setProperty("--agent-panel-width", `${clamp(width)}px`);
-    else root.style.removeProperty("--agent-panel-width");
-    if (view) view.ui.root.querySelector(".project-resizer").setAttribute("aria-valuenow", String(clamp(width)));
-  }
-  const keep = width => { try { localStorage.setItem(WIDTH_KEY, String(clamp(width))); } catch (_) { /* for this page then */ } widen(width); };
-
-  function handle() {
-    const node = el("div", "project-resizer");
-    node.tabIndex = 0;
-    node.setAttribute("role", "separator");
-    node.setAttribute("aria-orientation", "vertical");
-    node.setAttribute("aria-label", t("Resize the view"));
-    let drag = null;
-    const finish = event => {
-      if (!drag || event.pointerId !== drag) return;
-      drag = null;
-      document.body.classList.remove("is-resizing-project");
-      keep(across() - event.clientX);
-    };
-    node.addEventListener("pointerdown", event => {
-      if (event.button) return;
-      event.preventDefault();
-      drag = event.pointerId;
-      try { node.setPointerCapture(drag); } catch (_) { /* a made-up event */ }
-      document.body.classList.add("is-resizing-project");
-    });
-    node.addEventListener("pointermove", event => { if (event.pointerId === drag) widen(across() - event.clientX); });
-    for (const name of ["pointerup", "pointercancel"]) node.addEventListener(name, finish);
-    node.addEventListener("dblclick", () => { try { localStorage.removeItem(WIDTH_KEY); } catch (_) { /* no storage */ } widen(); });
-    node.addEventListener("keydown", event => {
-      const step = { ArrowLeft: 40, ArrowRight: -40 }[event.key];
-      if (!step) return;
-      event.preventDefault();
-      keep((wanted() || ease()) + step);
-    });
-    return node;
-  }
-  window.addEventListener("resize", () => { if (view) widen(); });
-  docked?.addEventListener?.("change", () => { if (view) widen(); });
 
   // --- News --------------------------------------------------------------------------------------
 
