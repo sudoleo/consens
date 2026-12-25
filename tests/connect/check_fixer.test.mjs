@@ -63,7 +63,8 @@ test("switched off nothing happens, and switching on needs an approved browser",
 });
 
 test("a failed check becomes an ordinary message with what it said, and a green one ends nothing", { skip }, async (t) => {
-  const one = await setup(t);
+  // Between the try and the push the same checks are still red, however long a commit takes here.
+  const one = await setup(t, { fixer: { settle: 60_000 } });
   assert.deepEqual((await one.turn()).json.fixing, { on: true, chat: one.chat, tries: 0, running: false });
   one.says({ test: "red", lint: "open" });
   await sleep(150);
