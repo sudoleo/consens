@@ -36,6 +36,29 @@ function spec(question, extra = {}) {
 }
 
 describe("App.runRegistry", () => {
+  it("no longer shows a chat by its own run once the chat went on elsewhere", () => {
+    const { registry } = bootRegistry();
+    const answered = (bookmarkId, turn) => {
+      const run = registry.create(spec("Agent", { bookmarkId, config: { executionMode: "agent" } }));
+      run.consensus.completedTurn = { turn_id: turn };
+      registry.setStatus(run.runId, "succeeded");
+      return run;
+    };
+    const left = answered("left", "t1"), other = answered("other", "t2"), shown = answered("shown", "t3");
+    registry.outrun("left", { turn: "t1" });
+    registry.outrun("left", { request: left.requestIdentity, turn: "t9" });
+    registry.outrun("left", {});
+    expect(registry.findByBookmarkId("left")).toBe(left); // its own answer, and one nobody names
+    registry.outrun("left", { request: "elsewhere", turn: "t9" });
+    expect(registry.findByBookmarkId("left")).toBe(null);
+    expect(registry.findByBookmarkId("other")).toBe(other);
+    registry.outrun("");
+    expect(registry.findByBookmarkId("other")).toBe(null);
+    expect(registry.findByBookmarkId("shown")).toBe(shown); // on screen, whoever says it asks again
+    expect(registry.findByBookmarkId("left")).toBe(null);
+    expect(answered("left", "t10")).toBe(registry.findByBookmarkId("left"));
+  });
+
   it("bounds saved Agent snapshots without dropping unsaved or other pipeline results", () => {
     const { registry, dom } = bootRegistry();
     const legacy = registry.create(spec("Legacy"));

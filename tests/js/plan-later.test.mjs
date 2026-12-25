@@ -120,6 +120,29 @@ describe("App.planLater", () => {
     expect(other.request).not.toHaveBeenCalled();
   });
 
+  it("asks a computer that is away every few seconds while the page is looked at, whatever the list of computers says", async () => {
+    vi.useFakeTimers({ now: NOON, toFake: ["Date", "setTimeout", "clearTimeout"] });
+    const { App, later, request } = boot({ device: { online: false } });
+    App.toast = vi.fn();
+    const page = ctx.window.document;
+    let seen = "visible";
+    Object.defineProperty(page, "visibilityState", { get: () => seen });
+    const look = (state) => { seen = state; page.dispatchEvent(new ctx.window.Event("visibilitychange")); };
+    request.mockRejectedValue(Object.assign(new Error("offline"), { status: 503 }));
+    await later.leave(CHAT, { status: "failed", id: TURN, agent_failure: { code: "limit_reached" } });
+    await vi.advanceTimersByTimeAsync(9500);
+    expect(request).toHaveBeenCalledTimes(4);
+    look("hidden");
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(request).toHaveBeenCalledTimes(4);
+    look("visible");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request).toHaveBeenCalledTimes(5);
+    request.mockResolvedValue({});
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(request).toHaveBeenCalledTimes(6);
+  });
+
   it("says nothing of going on where the computer only had no room to write it down, and tells it again", async () => {
     const { App, later, request, state } = boot();
     App.toast = vi.fn();

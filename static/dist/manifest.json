@@ -1,5 +1,5 @@
 {
-  "sources": "0876c565d764",
+  "sources": "c6def7edc810",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -192,6 +192,7 @@
     "static/js/consensus-anchor.js",
     "static/js/consensus-footer.js",
     "static/js/consensus-insights.js",
+    "static/js/consensus-menu.js",
     "static/js/device-store.js",
     "static/js/diagram-draw.js",
     "static/js/diagram-render.js",
@@ -737,7 +738,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.35cd77b4dad1.js",
+      "src": "/static/dist/head.67db6aae410b.js",
       "module": false,
       "defer": false
     },
@@ -761,7 +762,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.fe3fa6b73de3.js",
+      "src": "/static/dist/app.b6c6decf1fa8.js",
       "module": false,
       "defer": true
     }
@@ -806,6 +807,11 @@
       "src": "/static/dist/later-passage-check.de03020f91d7.js"
     },
     {
+      "name": "consensus-menu",
+      "src": "/static/dist/later-consensus-menu.f9f6b8f837f7.js",
+      "style": "/static/dist/later-consensus-menu.9098ca317306.css"
+    },
+    {
       "name": "tasks",
       "src": "/static/dist/later-tasks.af552b4aba25.js",
       "style": "/static/dist/later-tasks.2e92c9d989f4.css"
@@ -837,7 +843,7 @@
     },
     {
       "name": "account-line",
-      "src": "/static/dist/later-account-line.78db6d73ba9b.js"
+      "src": "/static/dist/later-account-line.d6e5e1d57f22.js"
     },
     {
       "name": "google",
@@ -869,7 +875,7 @@
     },
     {
       "name": "plan-later",
-      "src": "/static/dist/later-plan-later.4bc96e99e99c.js"
+      "src": "/static/dist/later-plan-later.461db7ea215f.js"
     },
     {
       "name": "low-limit",
@@ -927,7 +933,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.81204ca41850.css",
+    "app": "/static/dist/app.ac8699112a3b.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.50169dfa55df.css"

@@ -342,6 +342,7 @@
       agent_settings: { selection: { model_id: item.model_id ?? null, reasoning_effort: item.reasoning_effort || "default" }, file_ids: item.fileIds || [],
         ...(item.body ? { comparison_selection: item.body.comparison_models ?? null } : {}) } };
     const news = { id: chat, bookmark: item.body?.bookmark_id || chat, turn };
+    App.runRegistry?.outrun?.(news.bookmark, { request: item.id });
     // A new chat opens here, where its row stood; the other tabs hear of it as of any other.
     if (id === NEW) { tell(); App.agentChat?.begun?.({ ...news, title: (App.lineNotes?.brief(item.text) ?? item.text).slice(0, 120) }); return ""; }
     tell(news);

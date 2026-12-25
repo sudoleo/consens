@@ -735,7 +735,23 @@
     // Nor does a follow-up resumed after a reload (agent-chat.js resume) once
     // saved: it knows none of its chat's earlier turns.
     const whole = last?.status === "succeeded" || (last?.status === "canceled" && !last.basis && last === matches[matches.length - 1]);
-    return whole && !last.metadata?.historyMissing ? last : null;
+    return whole && !last.metadata?.historyMissing && !last.metadata?.outrun ? last : null;
+  }
+
+  // The chat went on without this page (another device, connect-outbox.js), so
+  // no run of it here shows it as it is now. `request`, `turn`: whose answer
+  // that was; one of this page's own changes nothing. Without a chat: the page
+  // was away and cannot tell which. The one on screen is brought up to date
+  // by whoever says so.
+  function outrun(bookmarkId, { request = "", turn = "" } = {}) {
+    const id = cleanId(bookmarkId);
+    if (id && !request && !turn) return;
+    const there = Array.from(runs.values()).filter(context => !id || context.bookmark.id === id);
+    const answer = context => context.consensus?.completedTurn?.turn_id || context.consensus?.completedTurn?.id;
+    if (there.some(context => (request && context.requestIdentity === request) || (turn && answer(context) === turn))) return;
+    there.forEach(context => {
+      if (!EXECUTING.has(context.status) && context.runId !== visibleRunId) context.metadata.outrun = true;
+    });
   }
 
   function list() {
@@ -833,6 +849,7 @@
     activeCount,
     list,
     findByBookmarkId,
+    outrun,
     notePersistence,
     claimStartAction,
     setProjector,

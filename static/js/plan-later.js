@@ -155,7 +155,9 @@
   const LEFT_KEY = "consensio.planLeft.v1";
   // Nothing waits longer there (later.mjs WAITS_LONG), counted from the day it is free again.
   const LEFT_MS = 11 * DAY;
-  let taking = false;
+  // A computer that is back goes on after ten seconds (later.mjs SETTLES), and the page's own lines may ask again only after a minute.
+  const KNOCK_MS = 3000;
+  let taking = false, knocking = 0;
   function left(change) {
     let chats = {};
     try {
@@ -178,7 +180,10 @@
       if (error?.status === 404) return;
       full = error?.code === "disk_full";
     }
-    if (meant) left(chats => { chats[id] = { turn: meant, at: Date.now() }; });
+    if (meant) {
+      left(chats => { chats[id] = { turn: meant, at: Date.now() }; });
+      if (!full) knock();
+    }
     // It does not go on. Only a restart before there is room again would forget that, and `catchUp` says it anew.
     if (full) return;
     const time = known || (App.connectAccess?.of(own.device)?.goesOn && Date.parse(failure?.resets_at || "")) || 0;
@@ -190,24 +195,36 @@
     action: { label: t("Open that chat"), onAction: () => window.openBookmark?.(id) } });
   }
 
-  async function catchUp() {
+  async function catchUp({ knocks = false } = {}) {
     if (taking || !App.connect.user()) return;
     taking = true;
+    // Room on a disk does not come back within seconds.
+    let away = false;
     try {
       for (const [id, { turn }] of Object.entries(left())) {
         const own = App.connect.chat(id);
-        if (own && !online(own.device)) continue;
-        const done = !own || await takeBack(own, turn).then(() => true, error => error?.status === 404);
-        if (done) left(chats => { delete chats[id]; });
+        if (own && !knocks && !online(own.device)) { away = true; continue; }
+        const error = own && await takeBack(own, turn).then(() => null, failed => failed);
+        if (!error || error.status === 404) left(chats => { delete chats[id]; });
+        else if (error.code !== "disk_full") away = true;
       }
     } finally { taking = false; }
+    if (away) knock();
+  }
+
+  function knock() {
+    knocking ||= setTimeout(() => {
+      knocking = 0;
+      if (document.visibilityState !== "hidden") catchUp({ knocks: true });
+    }, KNOCK_MS);
   }
 
   App.planLater = Object.freeze({ shown, line, button, order, drop, always, row, leave });
   // The card can be on the page already, and whether it goes on is said on the tasks' line.
   let known = "";
   let coming = [];
-  App.connect.subscribe(catchUp);
+  App.connect.subscribe(() => catchUp());
+  document.addEventListener("visibilitychange", () => catchUp({ knocks: document.visibilityState !== "hidden" }));
   catchUp();
   App.connectTasks.subscribe(({ tick, steps } = {}) => {
     if (tick || steps) return;

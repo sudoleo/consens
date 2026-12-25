@@ -51,6 +51,6 @@ def test_copy_paths_read_pills_through_the_shared_helper():
     # Agent answer, Copy consensus) reads pills through the helper.
     copy = read("static/js/answer-copy.js")
     assert "App.sourceRefs?.plainText" in copy
-    actions = read("static/js/consensus-actions.js")
-    assert "window.App.answerCopy?.text" in actions
-    assert "window.App.sourceRefs?.urls" in actions
+    menu = read("static/js/consensus-menu.js")
+    assert "window.App.answerCopy?.text" in menu
+    assert "window.App.sourceRefs?.urls" in menu

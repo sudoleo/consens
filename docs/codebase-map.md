@@ -1251,6 +1251,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   fragt deshalb `onScreen(runId)` oder `opening()`, nicht `isVisible`.**
   `whenOpened()` löst sich mit `true`, sobald der gewählte Chat steht, und mit
   `false`, wenn er nicht kommt oder ein anderer gewählt wurde.
+  **Ein Chat, der ohne diese Seite weiterging** (anderes Gerät, wartende Nachricht),
+  wird nicht mehr aus ihrem eigenen Lauf gezeigt: `outrun(id, {request, turn})`
+  (`account-line.js`, `connect-tasks.js`, `connect-outbox.js`) sagt es, und das
+  nächste Öffnen holt den gespeicherten Stand.
   **Welcher Chat gewollt ist, entscheidet eine einzige Zählung:** Jede Absicht
   (Zeile, Zurück/Vor, neuer Chat, Senden) erhöht sie sofort, noch vor der
   ersten Anfrage, und jede späte Antwort, die Ansicht, Feld oder Verlauf ändert,
@@ -2450,7 +2454,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   „…“-Menü `--selected`, über gescrolltem Text trägt sie der `--ground`-Verlauf
   des Kopfs. Share steht mobil
   nicht als Icon in der Pille, sondern als erste Zeile „Share publicly“ im
-  „…“-Menü (`.consensus-menu-share` aus `consensus-actions.js`, nur ≤1099 px
+  „…“-Menü (`.consensus-menu-share` aus `consensus-menu.js`, nur ≤1099 px
   sichtbar; sie fokussiert den Toggle und klickt den echten `#consensusShareButton`,
   damit der Dialog den Fokus dorthin zurückgibt). Der Toggle zeigt in der Insel
   drei Punkte statt des Zitatzeichens und heißt dort „Share, copy and cite“
@@ -4633,7 +4637,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Button-Selektor auszunehmen, entfällt seit `.btn` opt-in ist.)
   **Folgefalle:** wer den Text einer Antwortbox liest, muss `textContent`
   nehmen — `innerText` liefert fuer `display:none` den leeren String. Die
-  Zitations-Modelle in `consensus-actions.js` sind entsprechend umgestellt.
+  Zitations-Modelle in `consensus-menu.js` sind entsprechend umgestellt.
   Seit 2026-08-31 zeigt die Moduswahl **immer die Einstellung fuer die
   naechste Nachricht** (heute `App.runMode`), nie den projizierten Lauf.
   Die Body-Klassen (`agent-mode-enabled` &c.) folgen weiterhin dem Lauf auf
@@ -5215,8 +5219,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `opener` gibt der aufgerufenen Aktion die sichtbare Taste für die
   Fokusrückgabe. Das Menü löst die Aktion der Originalzelle aus. Details
   unter „Die Leiste unter einer Agent-Antwort“.
-- **`consensus-actions.js`** — Copy/Citation/Share-Buttons am Consensus. Das
-  Menü schließt beim Scrollen nur, wenn sich die Seite wirklich bewegt (ein
+- **`consensus-actions.js`** — die Knöpfe „Share“ und „…“ (Cite) am Consensus.
+  Das Menü hinter „…“ (Copy, Citation, am Handy Share) steht in
+  **`consensus-menu.js`** und kommt mit dem ersten Klick (Gruppe
+  `consensus-menu`). Es schließt beim Scrollen nur, wenn sich die Seite wirklich bewegt (ein
   Scroll-Ereignis ohne Bewegung nach dem ersten Tippen in einem geöffneten
   Chat schloss es sofort wieder, 2026-10-25).
 - **`watch-fields.js`** (seit 2026-10-20) —
@@ -8295,7 +8301,7 @@ die Zwischenablage (`ClipboardItem`, sonst ein `copy`-Ereignis über
 `execCommand`, sonst nur Text). Die eine Aufbereitung `App.answerCopy.clean`
 (Badges, Code-Kopierknöpfe raus, Quellen-Pillen als „(domain)“, gezeichnete
 Diagramme als ihre Quelle) nutzt auch „Copy consensus“
-(`consensus-actions.js`, `App.answerCopy.text`); das HTML lässt dazu Bilder des
+(`consensus-menu.js`, `App.answerCopy.text`); das HTML lässt dazu Bilder des
 Arbeitsplatzes, Knöpfe, `aria-hidden`-Teile und alle Attribute außer
 Link-Adressen (nur http/https/mailto), Bildquellen und Tabellenspannen weg,
 der Text die Bildplätze `![…](picture:pN)`. Bei Erfolg wechselt die Glyphe

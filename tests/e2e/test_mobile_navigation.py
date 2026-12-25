@@ -402,7 +402,7 @@ def test_a_new_account_has_no_dot_at_the_menu(browser, phase4_server):
         expect(page.locator('#mobileSidebarViews #viewSwitchWatches')).to_be_visible()
         # Popovers of the islands sit above the fade but never above the
         # open sidebar that covers the islands.
-        page.evaluate("""() => { const probe = document.createElement('span');
+        page.evaluate("""async () => { await App.later.load('consensus-menu'); const probe = document.createElement('span');
           probe.className = 'consensus-actions-menu open'; probe.id = 'menuProbe'; probe.textContent = 'Share publicly';
           document.body.append(probe); }""")
         expect(page.locator('#menuProbe')).to_be_hidden()

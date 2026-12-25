@@ -87,6 +87,7 @@
   async function catchUp(id, turn) {
     const here = shown();
     if (owed?.id === id) owed = null;
+    if (turn) App.runRegistry?.outrun?.(id, { turn, request: requests.get(turn) });
     if (!turn || here?.id !== id || here.executing || here.turn === turn || ours(requests.get(turn))) return;
     if (await App.bookmarkUi?.refresh?.(id) === false) owed = { id, turn };
   }
@@ -133,6 +134,7 @@
       requests.set(turn, change.request);
       if (requests.size > 200) requests.delete(requests.keys().next().value);
     }
+    App.runRegistry?.outrun?.(change.id, { request: change.request, turn });
     if (change.state === "over") runs.delete(change.id);
     else runs.set(change.id, change);
   }
@@ -151,6 +153,7 @@
     let looked = "";
     if (data.all === true) {
       const here = shown();
+      App.runRegistry?.outrun?.("");
       const news = await App.bookmarkUi.compare(here?.id || "");
       // Not said: this position stands until the comparison worked.
       if (news === null) return false;

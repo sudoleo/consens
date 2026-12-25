@@ -1,7 +1,7 @@
 // =====================================================================
 // answer-copy.js
 // Copy under an Agent answer, and the one preparation of an answer for the
-// clipboard (Copy consensus in consensus-actions.js copies through it too).
+// clipboard (Copy consensus in consensus-menu.js copies through it too).
 // Export: window.App.answerCopy {button, opener, clean, text, payload, write}.
 // (write: also what copies one table of an answer, markdown-stream.js.)
 // and window.App.copyText (text, button) for a line of text elsewhere.

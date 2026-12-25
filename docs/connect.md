@@ -3570,8 +3570,8 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
   drüben ist. Das gilt auch, wenn der Computer [von selbst](#im-voraus-für-einen-computer) weitermachen würde und die
   Seite davon nichts weiß: Endete die letzte Antwort an einem Limit, schickt sie immer `DELETE …/later?turn={turn}`.
   Ist der Rechner nicht erreichbar, sagt eine Meldung, dass er trotzdem weitermacht. Der Browser merkt sich den
-  Chat (`consensio.planLeft.v1`) und holt es nach, sobald der Rechner da ist; dessen Programm beginnt dafür erst
-  10 s nach dem Verbinden (`plan-later.js leave`, `later.mjs SETTLES`). Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
+  Chat (`consensio.planLeft.v1`) und holt es nach, sobald der Rechner da ist: Solange die Seite zu sehen ist, fragt sie dafür alle 3 s
+  (`plan-later.js KNOCK_MS`), und dessen Programm beginnt erst 10 s nach dem Verbinden (`later.mjs SETTLES`). Eine Nachricht, die im Browser auf den Rechner wartet, steht danach im
   Feld des neuen Chats (`connect-outbox.js moved`). Kann sie schon angekommen sein, fragt der Browser
   zuerst den Rechner und startet dabei nichts: Ist sie dort, bleibt sie dort, sonst kommt sie ins neue Feld. Eine geplante Aufgabe oder ein Watch bleibt im
   alten Chat und läuft dort weiter.

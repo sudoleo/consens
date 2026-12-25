@@ -106,7 +106,8 @@
   }
 
   // Asked when somebody looks, never in the background; only while a question
-  // stands open at the computer does the page look again by itself.
+  // stands open at the computer, or Send waits for this answer after a failure,
+  // does the page look again by itself.
   function refresh(id, { force = false } = {}) {
     const own = lane(id);
     if (own.loading) return own.loading;
@@ -160,7 +161,8 @@
   function watch() {
     clearTimeout(timer);
     const entering = own => own.tools?.some(item => /open/.test(Object.values(item.logins)));
-    const open = [...lanes].filter(([id, own]) => (own.asking || entering(own) || own.key?.state === "waiting") && deviceOf(id)?.online);
+    const here = place()?.device;
+    const open = [...lanes].filter(([id, own]) => (own.asking || entering(own) || own.key?.state === "waiting" || (own.status === "failed" && id === here)) && deviceOf(id)?.online);
     if (open.length) timer = setTimeout(() => { if (document.visibilityState !== "hidden") open.forEach(([id]) => refresh(id, { force: true })); else watch(); }, open.some(([, own]) => own.asking || entering(own)) ? ASKING_MS : WAITING_MS);
   }
 
@@ -824,6 +826,11 @@
     });
   });
   phone?.addEventListener?.("change", chip);
+  // One that was asked without network fails only after this event.
+  window.addEventListener("online", () => {
+    const here = place();
+    if (here) Promise.resolve(lane(here.device).loading).then(() => { if (lane(here.device).status === "failed") refresh(here.device); });
+  });
   document.addEventListener("visibilitychange", () => {
     const here = document.visibilityState !== "hidden" && place();
     if (here) refresh(here.device);

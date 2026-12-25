@@ -157,6 +157,19 @@ def test_the_open_chat_goes_along_with_the_other_device(desk, phone, world, own)
     answered(phone, "And hard ones?", 2)
 
 
+@pytest.mark.parametrize("own", [False, True], ids=["consens", "computer"])
+def test_a_chat_left_open_elsewhere_and_continued_there_is_up_to_date_when_opened_again(desk, phone, own):
+    """The desk has an answer of its own in that chat, which was the last one when it left."""
+    chat = begin(desk, "How long do eggs take?", own)
+    show(phone, chat)
+    desk.locator("#newRunButton").click()
+    ask(phone, "And hard ones?")
+    answered(phone, "And hard ones?", 1)
+    desk.wait_for_timeout(1500)
+    desk.evaluate("id => { window.openBookmark(id); }", chat)
+    answered(desk, "And hard ones?", 1)
+
+
 def test_a_chat_opened_while_its_answer_is_reviewed_has_it_once(desk, phone):
     chat = begin(desk, "How long do eggs take?")
     show(phone, chat)

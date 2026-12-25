@@ -1,0 +1,334 @@
+// =====================================================================
+// consensus-menu.js
+// The menu behind "…" (Cite) of a finished consensus: copy the answer, copy a
+// citation and, on a phone, share. The button is built by consensus-actions.js;
+// this file comes with the first click on it (bundles.json, "consensus-menu").
+// Dependencies: window.App.{showPopup,trackAppEvent,answerCopy,popover},
+// window.consensusCitationMeta.
+// =====================================================================
+
+(function () {
+  function showPopup(message) {
+    if (window.App && typeof window.App.showPopup === "function") {
+      window.App.showPopup(message);
+    }
+  }
+
+  function trackAppEvent(eventName, eventData = {}) {
+    if (window.App && typeof window.App.trackAppEvent === "function") {
+      window.App.trackAppEvent(eventName, eventData);
+    } else if (typeof window.trackUmamiEvent === "function") {
+      window.trackUmamiEvent(eventName, eventData);
+    }
+  }
+
+  function getIncludedModelNamesForCitation() {
+    const map = (window.App.modelPrefs || []).map(pref => ({
+      boxId: pref.responseId,
+      selectId: pref.selectId,
+      label: pref.citationLabel
+    }));
+
+    const names = [];
+    map.forEach(({ boxId, selectId, label }) => {
+      const box = document.getElementById(boxId);
+      if (!box) return;
+      if (box.classList.contains("excluded")) return;
+
+      const txtEl = box.querySelector(".collapsible-content");
+      // textContent: die Antwortboxen liegen hinter "Compare answers",
+      // und innerText liefert fuer display:none nichts.
+      const txt = txtEl ? txtEl.textContent.trim() : "";
+      if (txt) {
+        const select = document.getElementById(selectId);
+        const modelName = select
+          ? (select.options[select.selectedIndex]?.text || select.value || "")
+          : "";
+        names.push(modelName ? `${label}: ${modelName}` : label);
+      }
+    });
+
+    return names;
+  }
+
+  function buildConsensusCitation() {
+    const meta = window.consensusCitationMeta || {};
+
+    let includedModels = Array.isArray(meta.includedModels) ? meta.includedModels : [];
+    if (!includedModels.length) {
+      includedModels = getIncludedModelNamesForCitation();
+    }
+
+    if (!includedModels.length) {
+      return "";
+    }
+
+    const date = meta.dateISO ? new Date(meta.dateISO) : new Date();
+    const yyyy = date.getFullYear();
+    const mm = String(date.getMonth() + 1).padStart(2, "0");
+    const dd = String(date.getDate()).padStart(2, "0");
+    const dateStr = `${yyyy}-${mm}-${dd}`;
+
+    // Der Composer ist nach dem Senden leer; die gestellte Frage haelt
+    // window.lastQuestion fest.
+    const question = (meta.question || window.lastQuestion || "").trim();
+    const modelsPart = includedModels.join(", ");
+    const consensusSelect = document.getElementById("consensusModelDropdown");
+    const consensusModel = meta.consensusModel
+      || consensusSelect?.options[consensusSelect.selectedIndex]?.text
+      || consensusSelect?.value
+      || "";
+    const cleanUrl = meta.url || window.location.href;
+
+    const parts = [];
+    parts.push(`consens.io. (${dateStr}).`);
+
+    if (question) {
+      parts.push(`Consensus answer to "${question}".`);
+    } else {
+      parts.push("Consensus answer.");
+    }
+
+    parts.push(`Models consulted: ${modelsPart}.`);
+
+    if (consensusModel) {
+      parts.push(`Consensus model: ${consensusModel}.`);
+    }
+
+    const consensusBox = document.getElementById("consensusResponse");
+    const mainPara = window.App.consensusBodyEl(consensusBox);
+    const hrefSet = new Set();
+
+    if (mainPara) {
+      mainPara.querySelectorAll("a[href]").forEach(a => {
+        const href = a.getAttribute("href");
+        if (!href) return;
+        if (href.startsWith("#")) return;
+        hrefSet.add(href);
+      });
+      // Eine gruppierte Quellen-Pille verlinkt nur ihre erste Quelle.
+      mainPara.querySelectorAll(".src-ref").forEach(ref => {
+        (window.App.sourceRefs?.urls(ref) || []).forEach(url => hrefSet.add(url));
+      });
+    }
+
+    const links = Array.from(hrefSet);
+    if (links.length) {
+      parts.push(`Sources: ${links.join(", ")}`);
+    }
+
+    parts.push(`Retrieved from ${cleanUrl}`);
+    return parts.join(" ");
+  }
+
+  let consensusMenuEl = null;
+
+  function closeConsensusActionsMenu() {
+    if (!consensusMenuEl) return;
+    window.App?.popover?.closed(consensusMenuEl);
+    consensusMenuEl.classList.remove("open");
+    document.querySelectorAll(".consensus-actions-wrapper.open").forEach(el => {
+      el.classList.remove("open");
+    });
+    document.querySelectorAll(".consensus-actions-toggle[aria-expanded='true']").forEach(btn => {
+      btn.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function copyText(text, successMessage, eventType) {
+    if (!navigator.clipboard) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      closeConsensusActionsMenu();
+      showPopup(successMessage);
+      trackAppEvent("app_consensus_copied", { type: eventType });
+      return;
+    }
+
+    navigator.clipboard.writeText(text).then(() => {
+      closeConsensusActionsMenu();
+      showPopup(successMessage);
+      trackAppEvent("app_consensus_copied", { type: eventType });
+    }).catch(() => {
+      window.App?.toast?.({ message: "Copy to clipboard failed.", tone: "error" });
+    });
+  }
+
+  function ensureConsensusActionsMenu() {
+    if (consensusMenuEl) return consensusMenuEl;
+
+    const menu = document.createElement("div");
+    menu.id = "consensusActionsMenuGlobal";
+    menu.className = "consensus-actions-menu";
+    menu.setAttribute("role", "menu");
+
+    const copyAnswerBtn = document.createElement("button");
+    copyAnswerBtn.type = "button";
+    copyAnswerBtn.className = "consensus-copy-icon-btn consensus-copy-btn";
+    copyAnswerBtn.setAttribute("role", "menuitem");
+    copyAnswerBtn.innerHTML = `
+      <svg class="menu-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="9" y="9" width="11" height="11" rx="2.5"></rect>
+        <path d="M5 15H4.5A2.5 2.5 0 0 1 2 12.5v-8A2.5 2.5 0 0 1 4.5 2h8A2.5 2.5 0 0 1 15 4.5V5"></path>
+      </svg>
+      <span class="copy-label">Copy consensus</span>
+    `;
+    copyAnswerBtn.title = "Copy consensus answer";
+
+    copyAnswerBtn.addEventListener("click", () => {
+      const consensusBox = document.getElementById("consensusResponse");
+      const mainPara = window.App.consensusBodyEl(consensusBox);
+      // The answer's words without the page's badges and pills, its
+      // diagrams as their source (answer-copy.js, the one preparation).
+      // The .cx-claim spans stay: they carry the answer's own text.
+      const mainText = mainPara ? window.App.answerCopy?.text(mainPara) || "" : "";
+
+      if (!mainText) {
+        closeConsensusActionsMenu();
+        showPopup("No answer to share yet.");
+        return;
+      }
+
+      copyText(mainText, "Consensus copied to clipboard.", "answer");
+    });
+
+    const copyCitationBtn = document.createElement("button");
+    copyCitationBtn.type = "button";
+    copyCitationBtn.className = "consensus-copy-icon-btn consensus-citation-btn";
+    copyCitationBtn.setAttribute("role", "menuitem");
+    copyCitationBtn.innerHTML = `
+      <svg class="menu-item-icon" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+        <path d="M6 17h3l2-4V7H5v6h3zm8 0h3l2-4V7h-6v6h3z"></path>
+      </svg>
+      <span class="copy-label">Copy citation</span>
+    `;
+    copyCitationBtn.title = "Copy consensus citation";
+
+    copyCitationBtn.addEventListener("click", () => {
+      const citation = buildConsensusCitation();
+
+      if (!citation) {
+        closeConsensusActionsMenu();
+        showPopup("No citation available yet.");
+        return;
+      }
+
+      copyText(citation, "Citation copied to clipboard.", "citation");
+    });
+
+    // On a phone the share button has no room in the header island; the
+    // menu lists it first (shown by CSS there only) and hands the click to
+    // the real button, so login checks and the dialog stay in one place.
+    // Focus goes to the toggle first: the dialog returns it there on close.
+    const shareItemBtn = document.createElement("button");
+    shareItemBtn.type = "button";
+    shareItemBtn.className = "consensus-copy-icon-btn consensus-menu-share";
+    shareItemBtn.setAttribute("role", "menuitem");
+    shareItemBtn.innerHTML = `
+      <svg class="menu-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 15V4"></path>
+        <path d="M8.5 7.5 12 4l3.5 3.5"></path>
+        <path d="M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7"></path>
+      </svg>
+      <span class="copy-label">Share publicly</span>
+    `;
+    shareItemBtn.title = "Share this consensus as a public page";
+    shareItemBtn.addEventListener("click", () => {
+      const toggle = document.querySelector(".consensus-actions-toggle[aria-expanded='true']");
+      closeConsensusActionsMenu();
+      toggle?.focus({ preventScroll: true });
+      document.getElementById("consensusShareButton")?.click();
+    });
+
+    menu.appendChild(shareItemBtn);
+    menu.appendChild(copyAnswerBtn);
+    menu.appendChild(copyCitationBtn);
+    document.body.appendChild(menu);
+
+    consensusMenuEl = menu;
+    return menu;
+  }
+
+  const toggleBtn = document.querySelector(".consensus-actions-toggle");
+  const actionsWrapper = toggleBtn?.closest(".consensus-actions-wrapper");
+  if (!actionsWrapper) return;
+
+  const menu = ensureConsensusActionsMenu();
+
+  function closeMenu() {
+    closeConsensusActionsMenu();
+  }
+
+  // One of the app's popovers (App.popover): it closes every other menu,
+  // comes out of "…" and goes back (overlays.css), and the keyboard moves
+  // through it like the account menu.
+  window.App?.popover?.register(menu, { close: () => closeMenu() });
+  window.App?.popover?.menuKeys(menu, {
+    items: () => Array.from(menu.querySelectorAll('[role="menuitem"]'))
+      .filter(item => item.getClientRects().length > 0),
+    close: () => closeMenu(),
+    opener: () => toggleBtn,
+  });
+
+  // The page's position when the menu opened: only a real scroll closes it.
+  let openedAtY = 0;
+  function openMenu({ focusFirst = false } = {}) {
+    closeMenu();
+    openedAtY = window.scrollY;
+
+    window.App?.popover?.opened(menu, { trigger: toggleBtn });
+    menu.style.visibility = "hidden";
+    menu.classList.add("open");
+    actionsWrapper.classList.add("open");
+
+    const rect = toggleBtn.getBoundingClientRect();
+    const menuWidth = menu.offsetWidth || 180;
+
+    const top = rect.bottom + 6;
+    let left = rect.right - menuWidth;
+    left = Math.max(8, left);
+
+    menu.style.top = `${top}px`;
+    menu.style.left = `${left}px`;
+    menu.style.visibility = "visible";
+    toggleBtn.setAttribute("aria-expanded", "true");
+    if (focusFirst) window.App?.popover?.focusItem(menu, null, 0);
+  }
+
+  toggleBtn.addEventListener("click", (evt) => {
+    evt.stopPropagation();
+    const isOpen = menu.classList.contains("open");
+    if (isOpen) {
+      closeMenu();
+    } else {
+      openMenu({ focusFirst: evt.detail === 0 });
+    }
+  });
+
+  document.addEventListener("click", (evt) => {
+    if (!menu.classList.contains("open")) return;
+    if (menu.contains(evt.target) || actionsWrapper.contains(evt.target)) return;
+    closeMenu();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !menu.classList.contains("open")) return;
+    closeMenu();
+    toggleBtn.focus({preventScroll: true});
+  });
+
+  // A scroll event without movement (scroll anchoring settling after an
+  // opened chat's first tap, chat-scroll.js) would otherwise close the
+  // menu the moment it opened.
+  window.addEventListener("scroll", () => {
+    if (menu.classList.contains("open") && Math.abs(window.scrollY - openedAtY) > 2) closeMenu();
+  }, { passive: true });
+
+  window.addEventListener("resize", () => {
+    if (menu.classList.contains("open")) closeMenu();
+  });
+})();

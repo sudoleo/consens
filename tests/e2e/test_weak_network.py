@@ -192,6 +192,11 @@ def test_a_message_sent_without_a_connection_goes_out_once(page, line, state):
     else:
         expect(page.locator("#agentAnswerActivity")).to_contain_text("Verbindet neu")
     page.wait_for_timeout(4000)
+    if state == "gone":
+        # The network is back while the server restarts: that is no answer to the message either.
+        line.turn("restart")
+        page.wait_for_timeout(3000)
+        expect(page.locator(ROW)).to_have_count(1)
     line.turn("open")
     page.wait_for_function(f"() => JSON.stringify(({QUESTIONS})()) === '[\"First one\",\"Second from me\"]'")
     expect(page.locator("#agentAnswerBody")).to_contain_text("Hello from consens.", timeout=30000)

@@ -307,7 +307,7 @@
         },
         {
           "file": "static/js/answer-copy.js",
-          "note": "App.answerCopy: Copy under an Agent answer (first of its actions, Watch and Share follow) and the one preparation of an answer for the clipboard. consensus-actions.js copies through it at click time; uses App.sourceRefs (sources.js)."
+          "note": "App.answerCopy: Copy under an Agent answer (first of its actions, Watch and Share follow) and the one preparation of an answer for the clipboard. consensus-menu.js copies through it at click time; uses App.sourceRefs (sources.js)."
         },
         {
           "file": "static/js/answer-share.js",
@@ -670,6 +670,16 @@
           "file": "static/js/passage-check.js",
           "note": "App.passageCheck: the result card of a pasted text the Agent checked, above the answer. Uses App.claimPopover (consensus-insights.js) and App.agentReview.contextFor; called by agent-chat.js, run-view.js and thread-history.js at runtime."
         }
+      ]
+    },
+    {
+      "name": "consensus-menu",
+      "note": "What the button \"…\" (Cite) of a finished consensus opens. consensus-actions.js builds the button.",
+      "opens": [
+        ".consensus-actions-toggle"
+      ],
+      "files": [
+        "static/js/consensus-menu.js"
       ]
     },
     {

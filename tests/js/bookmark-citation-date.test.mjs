@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { loadScripts, ROOT } from "./helpers/appWindow.mjs";
 
-// Copy citation of a reopened Consensus chat (consensus-actions.js) names the
+// Copy citation of a reopened Consensus chat (consensus-menu.js) names the
 // day of the answer. The bookmark carries only its `timestamp`: the citation
 // read fields it never has and always named today.
 const FIREBASE = readFileSync(path.join(ROOT, "static/firebase.js"), "utf8");

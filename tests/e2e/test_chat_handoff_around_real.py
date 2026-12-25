@@ -15,6 +15,7 @@ from test_chat_seam_real import READY, off, on, page, pick, saved, shown_id  # n
 from test_connect_checks_real import DESKTOP, Computer, ask, empty_account, open_page
 from test_connect_frontend import DARK, PHONE_DARK
 from test_connect_real import serving
+from test_no_network_real import STORED
 from tests.e2e_worker import port
 
 PORT = port(8058)
@@ -158,12 +159,49 @@ def test_ordered_ahead_for_the_computer_and_moved_it_is_answered_once(page, worl
         if away:
             on(world[1])
             page.wait_for_function(READY, timeout=60000)
-        page.wait_for_timeout(5000)
+        page.wait_for_timeout(8000)
+        page.evaluate(always, False)
     saved(page, first)
     expect(page.locator(QUESTIONS)).to_have_count(1)
     expect(page.locator("#threadAsk")).to_contain_text("refill 10 paint it")
-    page.evaluate(always, False)
     assert page.failures == []
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["consens", "computer"])
+@pytest.mark.parametrize("at_once", [False, True], ids=["later", "at-once"])
+def test_a_message_without_network_is_asked_once_also_when_the_conversation_changes_sides(page, own, at_once):
+    """Without network the conversation stays: what waits goes out where it was written, what was to change sides stays in the field."""
+    first = begin(page, own, "Name the cat")
+    waits, field, send = page.locator("#agentQueue .is-outbox"), page.locator("#questionInput"), page.locator("#sendButton")
+    page.context.set_offline(True)
+    ask(page, "And the horse?")
+    expect(waits).to_contain_text("And the horse?")
+    pick(page, not own)
+    field.fill("Please recall")
+    page.wait_for_timeout(1000)
+    # Closed where this page has not read yet what this browser may do on the computer.
+    if own or send.is_enabled():
+        send.click()
+        expect(page.get_by_text("Das Gespräch konnte nicht mitgenommen werden")).to_be_visible()
+    expect(field).to_have_value("Please recall")
+    expect(waits).to_have_count(1)
+    page.context.set_offline(False)
+    if not at_once:
+        expect(page.locator("#threadAsk")).to_contain_text("And the horse?", timeout=20000)
+        settled(page)
+        expect(field).to_have_value("Please recall")
+    expect(send).to_be_enabled(timeout=30000)
+    send.click()
+    expect(answer(page)).to_contain_text("Told: Name the cat", timeout=40000)
+    settled(page)
+    page.wait_for_function(f"async () => !(await ({STORED})()).length", timeout=70000)
+    left = [field.input_value(), page.locator("#agentQueue").inner_text()]
+    assert shown_id(page) != first
+    saved(page, first)
+    page.wait_for_timeout(2500)
+    asked = [*page.locator(QUESTIONS).all_inner_texts(), page.locator("#threadAsk").inner_text()]
+    assert sum("And the horse?" in words for words in [*asked, *left]) == 1
+    assert not any("Please recall" in words for words in [*asked, *left])
 
 
 def test_what_was_to_go_on_by_itself_does_not_once_the_question_is_asked_elsewhere(page, browser, world):

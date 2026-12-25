@@ -119,6 +119,7 @@
       if (!task) continue;
       const before = line.tasks.get(task.id)?.state;
       line.tasks.set(task.id, task);
+      App.runRegistry?.outrun?.(task.id, task);
       gists.set(task.id, task.gist);
       if (task.state === "done" && ["running", "queued", "asking"].includes(before)) App.bookmarkUi?.keepAhead?.(task.id);
     }
@@ -140,6 +141,7 @@
       project_id: null, pinned: false, pinned_at: null, timestamp: new Date(task.since || task.ended || Date.now()).toISOString() }));
     if (rows.length) App.bookmarkUi?.addListRows?.(rows);
     // Back after a while: what ended and was looked at elsewhere is no task any more.
+    if (data.all === true && line.stood) App.runRegistry?.outrun?.("");
     const { id = "" } = data.all === true && line.stood ? onScreen() || {} : {};
     if (App.connect.chat(id)?.device === device && !line.tasks.has(id)) App.bookmarkUi?.refresh?.(id);
     if (data.all === true && line.stood) App.connectChats?.again?.(device);

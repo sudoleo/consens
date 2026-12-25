@@ -24,7 +24,7 @@ function renderedText(window) {
 function boot(answer) {
   const writeText = vi.fn(() => Promise.resolve());
   // The one preparation of an answer for the clipboard (answer-copy.js).
-  const env = loadScripts(['static/js/answer-copy.js', 'static/js/consensus-actions.js'], {
+  const env = loadScripts(['static/js/answer-copy.js', 'static/js/consensus-actions.js', 'static/js/consensus-menu.js'], {
     body: `<style>${DIAGRAM_CSS}</style>
       <div id="consensusResponse"><div class="consensus-main"><h2>Answer</h2>
         <div id="consensusAnswerBody" class="consensus-answer-body">${answer}</div>
@@ -42,7 +42,7 @@ function boot(answer) {
   return { ...env, writeText };
 }
 
-describe('Copy consensus (consensus-actions.js)', () => {
+describe('Copy consensus (consensus-menu.js)', () => {
   it('copies the source of a drawn diagram, which the answer shows as a picture', () => {
     const { document, writeText } = boot(`<p>Before</p>
       <div class="md-diagram is-drawn" data-diagram="k" data-drawn="light">
