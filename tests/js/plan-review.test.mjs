@@ -603,11 +603,12 @@ it('counts the notes where a reviewer said nothing itself, and gives each review
 
 it('shows the beginning of a long text and all of it on a press', async () => {
   const { d } = await boot({ saved: checked() });
-  const words = d.querySelector('.review-message-text'), more = d.querySelector('.review-message-more');
-  expect(more.hidden).toBe(true);
+  const words = d.querySelector('.review-message-text'), long = () => d.querySelector('.review-message-more');
+  expect(long()).toBeNull();
   Object.defineProperties(words, { scrollHeight: { value: 900 }, clientHeight: { value: 200 } });
   resized.find(([node]) => node === words)[1]();
-  expect([more.hidden, more.textContent, more.getAttribute('aria-expanded')]).toEqual([false, 'Show all', 'false']);
+  const more = long();
+  expect([more.textContent, more.getAttribute('aria-expanded')]).toEqual(['Show all', 'false']);
   more.click();
   expect([words.classList.contains('is-folded'), more.textContent, more.getAttribute('aria-expanded')]).toEqual([false, 'Show less', 'true']);
 });
