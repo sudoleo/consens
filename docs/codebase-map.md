@@ -13857,6 +13857,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `providers/server_keys.mjs` reicht die Schlüssel, die Codex je Ordner ablegt, von Chat zu Chat. `runs.mjs` fragt mit `chosen` und `ready`; `access.mjs` hält die Ja (`tools`: id und
   `print`) und beendet mit `still`, was sein Ja verloren hat. Tests:
   `tests/connect/{extras,logins}.test.mjs`.
+- `naming.mjs` (das antwortende Abo benennt neben seiner ersten Antwort den Chat, über `Reviews.reader`
+  ohne Werkzeuge; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,

@@ -49,6 +49,14 @@ async function boot(devices = [computer()], { plans = { claude: true, chatgpt: t
   return { w, d: ctx.document, calls, connect: w.App.connect };
 }
 
+describe('the name of a chat', () => {
+  it('is never one for consens to give, whether its plan or the person named it', async () => {
+    const { connect } = await boot();
+    const read = title_source => connect.readEntry({ id: CHAT, title: 'Heat pump', title_source }, DEVICE).title_source;
+    expect(['generated', 'user', '', undefined, 'x'].map(read)).toEqual(['generated', 'user', 'user', 'user', 'user']);
+  });
+});
+
 describe('where a request goes', () => {
   it('says that the page can show a memory change, to a computer that makes one and not from a chat that keeps nothing', async () => {
     const made = { ok: true, status: 200, headers: new Headers(), json: async () => ({ chat: { id: CHAT } }) };

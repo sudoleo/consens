@@ -1068,7 +1068,9 @@
     gists.set(id, text(raw.gist, 200));
     if (raw.damaged === true) damaged.add(id); else damaged.delete(id);
     learn(id, raw.project);
-    return { id, chat_id: id, title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300), title_source: "user",
+    return { id, chat_id: id, title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300),
+      // Named there (connect/naming.mjs), by the person or by nobody: consens never names it (firebase.js KEPT_TITLE_SOURCES).
+      title_source: raw.title_source === "generated" ? "generated" : "user",
       timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
       pinned: raw.pinned === true, pinned_at: raw.pinned === true ? raw.pinned_at || null : null,
       ...(raw.archived === true ? { archived: true, archived_at: raw.archived_at || null } : {}) };

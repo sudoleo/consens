@@ -21,6 +21,7 @@ import { Looks } from "./looks.mjs";
 import { Lookup } from "./lookup.mjs";
 import { Memory } from "./memory.mjs";
 import { Mender } from "./mend.mjs";
+import { Naming } from "./naming.mjs";
 import { Pictures } from "./pictures.mjs";
 import { Planned } from "./planned.mjs";
 import { PlannedTool } from "./planned_tool.mjs";
@@ -81,9 +82,10 @@ export const beginAccess = (paths, device, level, browser) => whileConnected(pat
 export class App {
   /**
    * `device` = {base, token, name, dir}: where consens is, what identifies
-   * this computer there, and the folder of this account's chats.
+   * this computer there, and the folder of this account's chats. `naming`:
+   * whether chats get a name from the plan (naming.mjs).
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, openPage = null, fixer = {} }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, openPage = null, fixer = {}, naming = true }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
@@ -128,6 +130,7 @@ export class App {
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
+    if (naming) this.runs.naming = new Naming({ runs: this.runs, reviews, providers: this.providers, ...naming });
     const schedules = new Schedules({
       home: this.access.home, log, claude: () => (["ready", "limited"].includes(this.providers.states.claude?.state) && drivers.claude?.program?.command) || "",
     });
@@ -239,6 +242,7 @@ export class App {
       // One that reads along with an answer of the other plan.
       else if (run.check?.provider === "chatgpt") run.watch?.close();
     }
+    this.runs.naming?.close();
     this.runs.closeWarm();
     try {
       return await this.providers.logout();

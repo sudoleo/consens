@@ -842,6 +842,36 @@ Größe nennt; mit `succeeded` lädt die Seite die Dateien des Chats neu. `made_
 Codes: `refused | template | busy | timeout | failed | unavailable | interrupted |
 allowance_reached | limit | calls | storage | cancelled | not_allowed`.
 
+### Wie ein Chat zu seinem Namen kommt
+
+Ein Chat beginnt mit seiner ersten Frage als Namen (`store.deriveTitle`). Daneben benennt ihn das Abo, das
+antwortet, einmal mit 2 bis 6 Wörtern zum Thema (`connect/naming.mjs`), nach den Regeln der Chats von consens
+(`app/services/chat_titles.py`; `tests/test_connect_naming.py` vergleicht über `tests/fixtures/connect_titles.json`
+Wortlaut und Bereinigung). consens erfährt davon nichts: Die Frage geht nur an den Anbieter, der sie ohnehin hat.
+
+- **Was gefragt wird:** die erste Frage, in einem schon laufenden Chat dazu die neueste, je höchstens 1500 Zeichen
+  und ohne Schlüssel (`secrets.mjs`), als Daten. Eine eigene Sitzung ohne jedes Werkzeug, auch ohne Websuche
+  (`Reviews.reader` mit `search: false`), danach ist sie weg.
+- **Womit:** mit dem kleinsten Modell der Liste und seiner niedrigsten Stufe. Bei Claude Haiku, sonst Sonnet, bei
+  ChatGPT nach Namen (Nano, Luna, Mini, Terra), sonst das letzte der Liste. **Es kostet einen kleinen Teil des
+  Abos**, einmal je Chat rund 300 Token Text plus das, was das Anbieterprogramm selbst mitschickt.
+- **Nie auf Kosten der Antwort:** Es beginnt erst, wenn die Antwort arbeitet (`runs.underWay`), eine Anfrage nach
+  der anderen, nimmt keinen Platz in der Reihe und entfällt ohne freien Speicher (`roomForSecond`), bei verbrauchtem
+  Abo oder nach einem Kontowechsel (`gate.mjs`). Nach einer Minute ist Schluss, Stop beendet es mit. Sagt der
+  Anbieter dabei, dass das Abo verbraucht ist, gilt das für alle; dass er überlastet ist, zählt nur bei Antworten.
+- **Was schiefgeht, bleibt still.** Die Frage bleibt der Name, die nächste Frage versucht es noch einmal. Ohne
+  neue Frage wird nichts nachgeholt, auch nicht für alte Chats.
+- **Nie über einen Namen hinweg:** Nur wer `title_source: ""` hat und noch wie seine erste Frage heißt (auch als
+  Abzweigung „… (2)“), bekommt einen. Ein Name des Nutzers bleibt, auch einer, den er währenddessen gab, ebenso
+  der aus consens mitgebrachte und der einer geplanten Aufgabe. Temporäre Chats, Helfer, Nebenfragen, Fragen an
+  mehrere Modelle und Läufe, die von selbst beginnen, fragen nicht.
+- **Gespeichert** als `title_source: "generated"`, `tasks.listed` bringt ihn auf alle offenen Seiten, auch während
+  die Antwort noch läuft. Ordner behalten den Namen, mit dem sie entstanden. Die Seite fragt consens für einen
+  solchen Chat nie nach einem Titel (`firebase.js`).
+
+In den Tests ist es aus (`naming: false`, `tests/connect/helpers.mjs`), `CONSENS_TEST_NAMES=1` schaltet es im
+Test-Rechner ein. Tests: `tests/connect/naming.test.mjs`, `tests/e2e/test_connect_naming_real.py`.
+
 ### Gedächtnis
 
 Die KI eines Chats kann sich selbst etwas im Gedächtnis des Kontos merken, es ändern und löschen,
