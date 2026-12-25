@@ -185,6 +185,18 @@ def shown_allowance(db, uid, *, tier=None):
     return max(0, limit - spent_amount(data)), limit
 
 
+def anything_left(db, uid):
+    """Whether today's allowance is not spent yet, for a small call beside a
+    run: from the run's own last booking (agent_run_memory), else read. What
+    running calls hold for the moment does not count."""
+    config = agent_budget_config.get_config(db)
+    limit = agent_budget_config.limit_for(config, account_tier(uid))
+    ref = quota_ref(db, uid, period_key(config))
+    kept = agent_run_memory.ledger(ref.path)
+    data = kept[0] if kept is not None else ref.get().to_dict() or {}
+    return limit > spent_amount(data)
+
+
 def _previous_day_has_estimates(db, uid, day):
     try:
         today = datetime.strptime(day.split('_')[0], "%Y-%m-%d")

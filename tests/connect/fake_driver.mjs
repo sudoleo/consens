@@ -40,6 +40,11 @@
  * `FakeDriver.titles(text)` resolves to, or ends as the object that comes from it
  * says. `FakeDriver.named` has those requests; they are not in `log`.
  *
+ * What the person writes next (connect/next.mjs) is what stands behind
+ * "suggest: " in the question, nothing without it. Asked for it, it replies what
+ * `FakeDriver.predicts(text)` says (`FakeDriver.predicted` has the requests); Claude
+ * also says it by itself, `FakeDriver.after` ms after every answer but the first of its record.
+ *
  * Mending its answer (connect/mend.mjs), it does what `FakeDriver.mends` says:
  * "" corrects the first finding and says why the others stand, or: stands,
  * garbled, quota, pause, crash.
@@ -51,6 +56,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { PREDICTING } from "../../connect/next.mjs";
 import { OwnServers } from "../../connect/servers.mjs";
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -64,6 +70,8 @@ export const FAKE_MARKS = [
   { quote: "the fake plan", kind: "wrong", note: "There is no such plan.", source: "https://example.org/plans" },
   { quote: "Not in the answer", kind: "incomplete", note: "Something is missing." },
 ];
+
+const SUGGESTED = /suggest: ([^\n]+)/;
 
 let sessions = 0;
 let calls = 0;
@@ -122,8 +130,9 @@ export class FakeSession {
       fs.writeFileSync(record, "");
     }
     if (this.options.search === false) {
-      this.options.named.push({ ...this.options, text });
-      const said = await this.options.titles(text);
+      const next = this.options.instructions === PREDICTING;
+      this.options[next ? "predicted" : "named"].push({ ...this.options, text });
+      const said = await this.options[next ? "predicts" : "titles"](text);
       if (said.spent) emit({ k: "spent", resets_at: said.resets_at });
       return typeof said === "string" ? { k: "done", text: said, model: this.options.model, session: this.id } : { k: "failed", ...said };
     }
@@ -373,7 +382,7 @@ export class FakeSession {
 
 export class FakeDriver {
   constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], named: [], forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
+    Object.assign(this, { id, signedIn, pace, log: [], named: [], predicted: [], after: 5, forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
   }
 
   async look() {
@@ -393,7 +402,20 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name), whole: (read) => this.whole(read), found: () => this.finds, named: this.named, titles: (text) => this.titles(text) }, this.log); }
+  async open(options) {
+    const session = new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name), whole: (read) => this.whole(read), found: () => this.finds, named: this.named, titles: (text) => this.titles(text), predicted: this.predicted, predicts: (text) => this.predicts(text) }, this.log);
+    if (!options.onSuggestion) return session;
+    const ask = session.ask.bind(session);
+    let first = !options.session;
+    session.ask = async (text, ...more) => {
+      const result = await ask(text, ...more);
+      if (first) { first = false; return result; }
+      const said = SUGGESTED.exec(text)?.[1];
+      if (said && result.k === "done") setTimeout(() => session.alive && options.onSuggestion(said), this.after).unref();
+      return result;
+    };
+    return session;
+  }
 
   async login(progress) {
     progress("signing_in");
@@ -407,6 +429,8 @@ export class FakeDriver {
   finds = FAKE_MARKS;
 
   async titles() { return '{"title": "The fake topic"}'; }
+
+  async predicts(text) { return JSON.stringify({ message: SUGGESTED.exec(text.split("<LAST_USER_MESSAGE>").at(-1))?.[1] || "" }); }
 
   /** What it finds in a whole branch (connect/whole.mjs). */
   whole() { return []; }

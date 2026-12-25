@@ -1,5 +1,5 @@
 {
-  "sources": "38032ca7f0cf",
+  "sources": "e2f67d546199",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -150,6 +150,7 @@
     "static/js/composer-invite.js",
     "static/js/composer-keyboard.js",
     "static/js/composer-keys.js",
+    "static/js/composer-next.js",
     "static/js/composer-quote.js",
     "static/js/composer-slash.js",
     "static/js/composer-starters.js",
@@ -739,13 +740,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.fc1c37074312.js",
+      "src": "/static/dist/head.42e2c4c4522a.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.786009e87dbe.js",
+      "src": "/static/dist/auth.622516c593d5.js",
       "module": false,
       "defer": true
     },
@@ -763,7 +764,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.4a63b402c4c6.js",
+      "src": "/static/dist/app.7e88c0acf4f3.js",
       "module": false,
       "defer": true
     }
@@ -939,7 +940,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.ad2605bd2a10.css",
+    "app": "/static/dist/app.3d830ed91757.css",
     "home": "/static/dist/home.34f43201783e.css",
     "landing": "/static/dist/landing.800a0cc9d938.css",
     "public": "/static/dist/public.ebd2b9737045.css"
@@ -947,7 +948,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "a9e1545ae01f",
+      "hash": "be6d0fdcc68b",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1064,18 +1065,18 @@
     }
   },
   "previous_assets": [
+    "app.ad2605bd2a10.css",
     "app.409c76278d15.css",
-    "app.cc29f66f9807.css",
+    "app.4a63b402c4c6.js",
     "app.c73f7f73557e.js",
-    "app.d63b6fa38f89.js",
+    "auth.786009e87dbe.js",
     "auth.c0dd45c65def.js",
-    "auth.81e7bafdf9b3.js",
     "demo.e637a2ee71e7.js",
     "demo.e49145651503.js",
     "firebase.61b58712aa7f.js",
     "firebase.779943f054cc.js",
+    "head.fc1c37074312.js",
     "head.9ce16b1a4ca5.js",
-    "head.44635c62728e.js",
     "home.986cc8d22fa8.css",
     "home.7717f6caf246.css",
     "landing.bbd7c1e046e1.css",

@@ -355,6 +355,72 @@ body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .compos
    stays on the bottom edge: (+) and Send do not move inside it. */
 .chat-input-container.is-morphing { align-content: flex-end; }
 
+/* ---- What the person may write next (composer-next.js) -------------------
+   Grey words on the first line of the empty field, where its hint would
+   stand, and at their end what takes them: the Tab key, or on a touch screen
+   an arrow at the field's edge. Only the arrow takes a touch, anywhere else
+   it is the field that is tapped to write. */
+.next-message {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 1lh;
+  color: var(--ink-3);
+  pointer-events: none;
+  animation: next-message-in var(--dur-state) var(--ease-standard);
+}
+@keyframes next-message-in { from { opacity: 0; } }
+/* The inset leaves room for a letter that begins left of its place, as "j" does. */
+.next-message-text { flex: 0 1 auto; min-width: 0; margin-left: -3px; padding-left: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next-message-take {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.next-message-take svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.next-message-key {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  height: 19px;
+  padding-inline: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: var(--font-weight-regular) 11px/1 system-ui, sans-serif;
+}
+.next-message-key > svg { width: 12px; height: 12px; stroke-width: 1.4; }
+.next-message.is-narrow .next-message-key > span { display: none; }
+.next-message.is-narrow .next-message-key { padding-inline: 4px; }
+.next-message-arrow { display: none; }
+.chat-input-container > .input-field.has-next-message::placeholder { opacity: 0; }
+.chat-input-container.is-dictating > .next-message { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .next-message-take:hover { color: var(--ink-2); }
+}
+@media (hover: none), (pointer: coarse) {
+  .next-message { justify-content: space-between; gap: 6px; }
+  .next-message-key { display: none; }
+  .next-message-arrow { display: block; width: 20px; height: 20px; stroke-width: 1.7; }
+  .next-message-take { color: var(--ink-2); }
+  .next-message-take::after { content: ""; position: absolute; inset: -12px -8px -12px -12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .next-message { animation: none; }
+}
+
 /* ---- Desktop thread: one line while the question fits -------------------
    The field takes the place between the two groups; a second line of text
    (`.is-multiline`, set by the autosizer in composer-autosize.js) returns to the

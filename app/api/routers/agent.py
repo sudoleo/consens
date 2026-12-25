@@ -213,6 +213,10 @@ class AgentRequest(BaseModel):
     # so no message pays a read for it; older pages send none = off. No part
     # of the request's identity either.
     findings_to_agent: bool = False
+    # Whether the page shows the user's likely next message in the empty field
+    # (account setting ``suggest_next``, next_message.py): sent like
+    # ``reviewers``; older pages and a Watch's runs send none = off.
+    suggest_next: bool = False
     # The user's own words to the reviewers (account setting
     # ``reviewer_instructions``, agent_audit.REVIEW_PROMPT_INSTRUCTIONS): sent
     # like ``reviewers``; older pages send none. Only the reviewers' prompt
@@ -890,6 +894,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                          comparison_models=comparisons, agent_preferences=preferences, memory=memory,
                          chat_sources=chat_sources, reviewers=reviewers, temporary=temporary,
                          findings_to_agent=findings_to_agent,
+                         suggest_next=payload.suggest_next,
                          reviewer_instructions=payload.reviewer_instructions if reviewers != "off" else None,
                          watch_run=watch_run, history_summary=history_summary or None, side=beside is not None,
                          asked_again=bool(payload.replaces or payload.resume_turn_id),

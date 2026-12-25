@@ -136,6 +136,11 @@ class UserSettings(_Strict):
     # The Agent's live lines in full, every thought, command and output as
     # it comes (agent-activity.js); None is the calm line.
     detailed_progress: Optional[bool] = None
+    # Whether the empty message field shows what the user will most likely
+    # write next (next_message.py, connect/next.mjs). None is on, False off:
+    # then nothing is asked for it either. Sent with each message
+    # (AgentRequest.suggest_next).
+    suggest_next: Optional[bool] = None
     # Who checks the Agent's work (agent_audit.py): its
     # reviewers in every message, only from its first step in the workspace
     # on, or nobody. None is "always". The browser sends the value with each

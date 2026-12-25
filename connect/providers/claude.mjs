@@ -453,9 +453,9 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true }) {
+  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true, onSuggestion = null }) {
     this.turn = null;
-    Object.assign(this, { workspace, access, commands, commandLimit, patience });
+    Object.assign(this, { workspace, access, commands, commandLimit, patience, onSuggestion });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
     /** Whether anybody asks here again. */
     this.lasts = !review && !mend;
@@ -493,7 +493,7 @@ export class ClaudeSession {
     this.limit = setTimeout(() => this.lines.kill(), accountLimit);
     this.limit.unref();
     const hooks = review || mend ? {} : { ...(commands ? BEFORE_A_COMMAND : {}), ...(hears ? AFTER_A_STEP : {}) };
-    this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...(Object.keys(hooks).length ? { hooks } : {}) } });
+    this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...(Object.keys(hooks).length ? { hooks } : {}), ...(onSuggestion && this.lasts ? { promptSuggestions: true } : {}) } });
   }
 
   /** Whether a command of its runs within its time. Claude Code says nothing meanwhile. */
@@ -511,6 +511,8 @@ export class ClaudeSession {
     else if (event.type === "control_cancel_request") this.asked.get(event.request_id)?.();
     else if (billedToKey(event)) this.refuse();
     else if (this.turn && !this.turn.over) this.turn.message(event);
+    // After the answer, and only where it was asked for: an older Claude Code does not know the wish and says nothing.
+    else if (event.type === "prompt_suggestion") this.onSuggestion?.(String(event.suggestion || ""));
     // Claude Code went to work on its own, for example because a command of the last answer ended. Nobody asked for that.
     else if (["assistant", "stream_event"].includes(event.type) || (event.type === "system" && event.subtype === "init")) this.lines.kill("SIGKILL");
   }

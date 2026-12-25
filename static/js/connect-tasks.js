@@ -92,6 +92,11 @@
 
   function take(device, line, data) {
     if (record(data.projects)) App.connectProjects?.heard(device, data.projects, data.all === true);
+    // What the person may write next in a chat (composer-next.js).
+    for (const raw of Array.isArray(data.suggested) ? data.suggested.slice(0, 20) : []) {
+      const chat = App.connect.chatId(device, raw?.chat);
+      if (chat) App.nextMessage?.heard(chat, text(raw.turn, 64), text(raw.text));
+    }
     // By far the most of what is said: nothing begins, ends or moves with it.
     const some = name => Array.isArray(data[name]) && data[name].length > 0;
     const only = data.all !== true && !["gone", "deleted", "tasks", "rows"].some(some);
@@ -533,7 +538,7 @@
     let timezone = "";
     try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) { /* the computer has its own */ }
     App.connect.ask(own.device, "POST", `/agent/chats/${own.chat}/resume`,
-      { client_request_id: request, turn: task.turn, question: App.t("Continue."), timezone, check: (task.plan && App.planChecker?.wish?.(task.plan, own.device)) || undefined }, { sign: App.connect.signs(id) }).catch(error => {
+      { client_request_id: request, turn: task.turn, question: App.t("Continue."), timezone, ...App.nextMessage?.asked(), check: (task.plan && App.planChecker?.wish?.(task.plan, own.device)) || undefined }, { sign: App.connect.signs(id) }).catch(error => {
       if (lines.get(own.device) !== kept || kept.tasks.get(id) !== begun) return;
       kept.tasks.set(id, task);
       changed();

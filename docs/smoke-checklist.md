@@ -2077,6 +2077,16 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       jedem Neuladen); passen sie inhaltlich und sind sie keine Wiederholung?
       Neuladen zeigt sie sofort ohne Umspringen. Ein neuer Chat ändert sie
       beim nächsten leeren Chat; nach dem Logout stehen wieder die kuratierten.
+- [ ] Die nächste Nachricht: Nach einer Antwort steht im leeren Feld in Grau
+      ein Satz in den eigenen Worten und der eigenen Sprache, dahinter die
+      Taste Tab. Passt er, und bleibt das Feld leer, wo nichts naheliegt?
+      Prüfen mit einem Modell von consens, mit dem Claude-Abo (auch nach der
+      zweiten Antwort, dort sagt es Claude Code selbst) und mit dem
+      ChatGPT-Abo. Tab übernimmt, Strg/⌘+Z nimmt es zurück, der erste
+      Buchstabe und Escape nehmen ihn weg, gesendet wird nichts von selbst.
+      Am iPhone (Safari und App): Ein Tipp auf die Worte öffnet nur die
+      Tastatur, der Pfeil übernimmt den ganzen Satz. VoiceOver nennt
+      Vorschlag und Taste einmal.
 - [ ] Login-Dialog auf echtem iPhone (Safari) und Android (Chrome): Öffnen
       fokussiert kein Feld (Google bleibt sichtbar), Tabs Log in/Sign up,
       „Los“ auf der Tastatur loggt ein, falsches Passwort zeigt „E-mail or

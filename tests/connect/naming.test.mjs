@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { NAMING, readTitle, smallest, titleRequest } from "../../connect/naming.mjs";
+import { smallest } from "../../connect/aside.mjs";
+import { NAMING, readTitle, titleRequest } from "../../connect/naming.mjs";
 import { claudeReviewArgs, claudeReviewSettings } from "../../connect/policy.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { computer, frames, newChat, question, tempDir, until } from "./helpers.mjs";

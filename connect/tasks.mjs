@@ -8,6 +8,7 @@
  * that comes back simply begins again. `projects` has the programs that go on
  * after an answer (hosting.mjs), by chat. `rows` has the chats whose entry in
  * the list a page changed (name, pin, put away), as the list itself names them.
+ * `suggested` has what the person may write next in a chat (next.mjs).
  */
 import { bookmarkMeta, iso } from "./frames.mjs";
 
@@ -15,6 +16,8 @@ const SETTLE = 40;
 /** What a task is doing changes many times a second; nobody reads that fast. */
 const PACE = 400;
 const ENDED_SHOWN = 20;
+/** So many chats are told of again to a page that comes back. The turn of each has it as well. */
+const SUGGESTED = 20;
 const WORDS = 160;
 const SAID = 600;
 
@@ -74,6 +77,8 @@ export class Tasks {
     this.hosting = null;
     /** Which chats go on by themselves once a plan is free again (later.mjs). */
     this.later = null;
+    /** Chat to {chat, turn, text}. */
+    this.suggested = new Map();
   }
 
   /** `quick` changes (begun, ended) go out at once, the others at a calm pace. Of a temporary chat no page hears, not even that there is one. */
@@ -92,6 +97,18 @@ export class Tasks {
     if (!kept || kept.temporary || kept.parent) return;
     for (const follower of this.followers) follower.rows.add(chat);
     this.changed(chat);
+  }
+
+  /** What the person may write next there, for the pages that show the chat. */
+  suggests(one) {
+    this.suggested.delete(one.chat);
+    this.suggested.set(one.chat, one);
+    if (this.suggested.size > SUGGESTED) this.suggested.delete(this.suggested.keys().next().value);
+    for (const follower of this.followers) {
+      follower.suggested.add(one.chat);
+      follower.quick = true;
+      follower.wake?.();
+    }
   }
 
   /** A running project of this chat stands differently now. */
@@ -139,7 +156,7 @@ export class Tasks {
 
   /** `leave` ends the stream for a page that went away while nothing changes. */
   follow() {
-    const follower = { dirty: new Set(), rows: new Set(), projects: new Set(), quick: false, wake: null, left: false };
+    const follower = { dirty: new Set(), rows: new Set(), projects: new Set(), suggested: new Set(), quick: false, wake: null, left: false };
     const stream = this.stream(follower);
     stream.leave = () => {
       follower.left = true;
@@ -168,9 +185,9 @@ export class Tasks {
       const tasks = this.all();
       tasks.forEach(known);
       const hosted = (this.hosting?.chats || []).filter((chat) => !this.store.known(chat)?.temporary);
-      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], projects: this.projectsOf(hosted) });
+      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], projects: this.projectsOf(hosted), ...(this.suggested.size ? { suggested: [...this.suggested.values()] } : {}) });
       for (;;) {
-        while (!follower.dirty.size && !follower.projects.size && !follower.left) await this.wait(follower);
+        while (!follower.dirty.size && !follower.projects.size && !follower.suggested.size && !follower.left) await this.wait(follower);
         if (follower.left) return;
         await this.wait(follower, follower.quick ? SETTLE : PACE);
         if (follower.quick) await new Promise((resolve) => { setTimeout(resolve, SETTLE).unref(); });
@@ -181,7 +198,9 @@ export class Tasks {
         follower.projects.clear();
         const rows = [...follower.rows].map((id) => this.store.known(id)).filter(Boolean).map(bookmarkMeta);
         follower.rows.clear();
-        const change = { tasks: [], gone: [], ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(rows.length ? { rows } : {}) };
+        const suggested = [...follower.suggested].map((id) => this.suggested.get(id)).filter(Boolean);
+        follower.suggested.clear();
+        const change = { tasks: [], gone: [], ...(suggested.length ? { suggested } : {}), ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}), ...(rows.length ? { rows } : {}) };
         for (const id of ids) {
           const task = this.describe(id);
           if (!task) {

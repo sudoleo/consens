@@ -731,6 +731,7 @@ App-Version**.
 | `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
 | `chat-header` | keine eigene Anfrage | keine | `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
 | `chat-menus` | keine Anfrage | keine | `App.nativeChat.menusAhead` liefert alle Menüs vorab, `App.nativeChat.menu` eines beim Öffnen: je einen Einmalschlüssel und die Menühierarchie. |
+| `chat-suggestion` | keine eigene Anfrage | keine | `chat-controls.suggestion` trägt, was als Nächstes geschrieben werden könnte (`composer-next.js`). Die App zeigt es im leeren Feld in Grau; ihr Pfeil sendet die Aktion `suggestion` an `App.nativeChat.receive`, und die Seite setzt es als Entwurf ein. |
 | `chat-voice` | keine eigene Anfrage | keine | `chat-controls.voice` trägt Phase und Schlüssel. Die App reicht die gewählte Aufnahmetaste an `App.nativeChat.receive` weiter. |
 | `launch-dictation` | `{action, account}` | `{completed}` | `status` liest die Wahl, `enable` und `disable` ändern sie, `begin` prüft die einmalige Freigabe |
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |

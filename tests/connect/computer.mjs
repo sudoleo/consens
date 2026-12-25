@@ -13,7 +13,8 @@
  * does, so it needs CONSENS_TEST_DEVICE as well. CONSENS_TEST_LATER: a chat goes on
  * the moment its plan is free again, and not a minute later. CONSENS_TEST_CHECKS: it
  * looks after failed checks every moment, not every two minutes. CONSENS_TEST_NAMES: chats get a name from the plan
- * (connect/naming.mjs). CONSENS_TEST_REAL=claude: Claude is
+ * (connect/naming.mjs). CONSENS_TEST_NEXT: the plan is asked what the person writes next
+ * (connect/next.mjs). CONSENS_TEST_REAL=claude: Claude is
  * the real Claude Code of whoever is signed in here, through the program in CONSENS_TEST_CLAUDE
  * (test_connect_claude_real.py, by hand only).
  */
@@ -29,7 +30,7 @@ import { widenPath } from "../../connect/work.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { ScriptedDriver } from "./scripted.mjs";
 
-const { CONSENS_TEST_BASE: base, CONSENS_TEST_TOKEN: token, CONSENS_TEST_DEVICE: id = "test", CONSENS_TEST_SIGNED_OUT: out = "", CONSENS_TEST_SCRIPT: script = "", CONSENS_TEST_FOLDER: folder = "", CONSENS_TEST_LATER: later = "", CONSENS_TEST_NAMES: names = "", CONSENS_TEST_REAL: real = "", CONSENS_TEST_CLAUDE: claude = "" } = process.env;
+const { CONSENS_TEST_BASE: base, CONSENS_TEST_TOKEN: token, CONSENS_TEST_DEVICE: id = "test", CONSENS_TEST_SIGNED_OUT: out = "", CONSENS_TEST_SCRIPT: script = "", CONSENS_TEST_FOLDER: folder = "", CONSENS_TEST_LATER: later = "", CONSENS_TEST_NAMES: names = "", CONSENS_TEST_NEXT: next = "", CONSENS_TEST_REAL: real = "", CONSENS_TEST_CLAUDE: claude = "" } = process.env;
 if (!base || !token) {
   console.error("CONSENS_TEST_BASE and CONSENS_TEST_TOKEN are needed.");
   process.exit(2);
@@ -48,7 +49,7 @@ if (real === "claude") {
   drivers.claude = new RealClaude({ paths, log });
 }
 const app = new App({
-  paths, device: readDevice(paths), home: user, naming: Boolean(names),
+  paths, device: readDevice(paths), home: user, naming: Boolean(names), suggesting: next ? { room: async () => true } : false,
   drivers, log,
   awake: { hold: () => () => {} },
   ...(process.env.CONSENS_TEST_CHECKS ? { fixer: { look: 300, settle: 3000, settles: 0 } } : {}),

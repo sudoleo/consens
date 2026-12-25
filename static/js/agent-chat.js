@@ -2108,6 +2108,7 @@
     const running = registry.isExecuting(registry.visible()?.runId);
     // Nothing stands in a guest's way: Send asks for the login (composer-invite.js).
     const blocker = guest() ? null : running ? agent && movingNotice() : agent ? sendBlocker() || waitNotice() || movingNotice() || App.connectAccess?.offer?.() || approvalNotice() || allowanceNotice() : expectingAgent() ? accessBlocker() : null;
+    App.nextMessage?.free(agent && !running && !blocker);
     const notice = document.getElementById('agentComposerNotice');
     const message = document.getElementById('agentComposerMessage');
     const action = document.getElementById('agentComposerAction');
@@ -4296,6 +4297,9 @@
         context.metadata.agentReview = event.review;
         registry.update(context.runId, () => {});
       } },
+      suggestion: { receive(event) {
+        if (registry.isAuthCurrent(context) && event.chat_id === context.metadata.chatId) App.nextMessage?.heard("", event.turn_id, event.text);
+      } },
       // A pause for the user, a reviewer's or the agent's own (renderHold),
       // or the pause is over (null). A frame for a pause decided here is late news.
       hold: { receive(event) {
@@ -4797,6 +4801,7 @@
       // unless the account switched it off. Sent only when on: the server reads
       // a message without it as off, as a page from before the default did.
       ...(App.userSettings?.get?.("findings_to_agent") !== false ? { findings_to_agent: true } : {}),
+      ...App.nextMessage?.asked(),
       ...(told ? { reviewer_instructions: told } : {}),
     };
   }

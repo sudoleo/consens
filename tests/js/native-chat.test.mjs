@@ -54,6 +54,22 @@ describe("the iPhone chat editor", () => {
     expect(click).toHaveBeenCalledOnce();
   });
 
+  it("hands the app the next message for a chat's empty field, and its arrow takes it", async () => {
+    const p = await phone();
+    const take = vi.fn();
+    let words = "ja, bau beides";
+    p.window.App.nextMessage = { text: () => words, take };
+    const said = async () => { p.window.dispatchEvent(new p.window.Event("consensio:next-message")); await p.frame(); return p.last().suggestion; };
+    // The start screen has its examples instead.
+    expect(await said()).toBe(null);
+    p.window.App.composer.isStartScreen = () => false;
+    expect(await said()).toBe("ja, bau beides");
+    expect(p.command("suggestion")).toBe(true);
+    expect(take).toHaveBeenCalledOnce();
+    words = "";
+    expect(await said()).toBe(null);
+  });
+
   it("names the model of a chat that is still loading", async () => {
     const p = await phone();
     const { App } = p.window;
