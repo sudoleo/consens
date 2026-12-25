@@ -547,7 +547,9 @@ def test_all_model_failures_end_in_error_without_consensus(browser, phase4_serve
 # /consensus; each finished answer is saved to its run's bookmark.
 RUN_GATE = """() => {
   const included = new Set(["OpenAI", "Mistral"]);
-  // Kept like a click: account settings that arrive later apply what is kept.
+  // Saved like a choice of the user's own: the account's status may still arrive, and it
+  // puts the saved models back.
+  window.App.markConsensusPresetCustom();
   window.App.modelPrefs.forEach(pref => {
     window.App.setModelSelectionState(pref, included.has(pref.key),
       {persist: true, syncCheckbox: true, animate: false});
