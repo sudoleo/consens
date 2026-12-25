@@ -13875,7 +13875,8 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   kein Text, weder hier noch im Log.
 - **Senden** (`services/push.py`): `tell` hält keinen Lauf auf (drei Threads, höchstens 200
   wartend, sonst fällt die Meldung weg) und liest die Geräte erst beim Verschicken; ein Konto ohne
-  Gerät bleibt 10 min gemerkt. Eine Wiederholung bei 5xx oder ohne Verbindung, 404/410 löscht das Gerät.
+  Gerät bleibt 10 min gemerkt. Was die Geräte gesagt bekamen (Konto, Chat, Ereignis), bleibt zum
+  Zurücknehmen im Speicher, bis jemand es gelesen hat, höchstens einen Tag, und geht mit dem Konto. Eine Wiederholung bei 5xx oder ohne Verbindung, 404/410 löscht das Gerät.
   `web_push.py`: RFC 8291 und 8292 mit `cryptography` und PyJWT, alle Nachrichten gleich lang,
   **nur an die Dienste von Google, Mozilla, Apple und Microsoft**, ohne Weiterleitungen.
   `apns.py`: derselbe Inhalt für die iPhone-App über HTTP/2 ([Schnittstelle](ios-app.md#mitteilungen)).
@@ -13921,10 +13922,11 @@ Leerlauf und ohne Abfrage im Takt.**
   Schreiben und Löschen eines Eintrags, `chat_projects` bei Projekten, `RunSigns` aus den Frames
   eines Agent-Laufs (`running`, `waiting`, `over`; nie temporäre Chats, nie Watch-Läufe, deren Antwort
   kommt mit ihrem Eintrag). Gehalten wird nur der neueste Stand je Chat, mit den Feldern der
-  Seitenleiste und ohne Antworttext, begrenzt je Konto und insgesamt.
+  Seitenleiste und ohne Antworttext, begrenzt je Konto und insgesamt, und höchstens einen Tag
+  (`KEPT_SECONDS`, halbstündlich aufgeräumt von `Sweep`; so steht es in der Datenschutzerklärung).
 - **Position.** `epoch.nummer`. `GET /bookmarks` nennt sie auf der ersten Seite (`changes`, vor ihren
   Reads genommen). Wer wiederkommt, bekommt jeden seither geänderten Chat einmal. Kennt der Prozess
-  die Position nicht (Neustart, zu viel verpasst), sagt er `all`: Die Seite lädt einmal die erste
+  die Position nicht (Neustart, zu viel oder zu lange verpasst), sagt er `all`: Die Seite lädt einmal die erste
   Listenseite und fasst nur an, was abweicht.
 - **Leitung** (`static/js/account-line.js`, `App.accountLine`, nachgeladen, sobald die Liste steht):
   SSE, nur solange jemand hinsieht. Nach einer Minute im Hintergrund gibt sie auf und geht beim

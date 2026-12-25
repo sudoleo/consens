@@ -286,6 +286,52 @@ def test_another_page_is_told_all_it_needs_to_follow_a_run(api, monkeypatch, hub
     assert told[0]["turn"]["agent_settings"]["selection"] == {"model_id": None, "reasoning_effort": "high"}
 
 
+def test_nothing_is_kept_longer_than_a_day(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(account_changes, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    assert account_changes.KEPT_SECONDS + account_changes.SWEEP_SECONDS <= 86400
+    changes = AccountChanges()
+    start = changes.cursor()
+    changes.chat_changed(UID, "b_old", {"title": "Eggs"})
+    changes.news_changed(UID, "b_old", "done")
+    now[0] += account_changes.KEPT_SECONDS / 2
+    changes.news_changed(UID, "b_new", "done")
+    assert changes.forget_old() and set(changes.news(UID)) == {"b_old", "b_new"}
+    now[0] += account_changes.KEPT_SECONDS / 2
+    assert changes.forget_old() and changes.news(UID) == {"b_new": "done"}
+    # A page that was away for longer compares its list, once.
+    assert changes.since(UID, start)["all"] is True
+    now[0] += account_changes.KEPT_SECONDS
+    assert not changes.forget_old()
+    assert (changes._accounts, changes._news, changes._bytes) == ({}, {}, 0)
+
+
+def test_the_sweep_goes_on_while_something_is_left(monkeypatch):
+    begun, left = [], [True, False]
+    monkeypatch.setattr(account_changes.threading, "Timer", lambda seconds, work: begun.append((seconds, work)) or SimpleNamespace(start=lambda: None))
+    sweep = account_changes.Sweep(lambda: left.pop(0))
+    sweep.arm()
+    sweep.arm()
+    assert [seconds for seconds, _ in begun] == [account_changes.SWEEP_SECONDS]
+    begun[-1][1]()
+    assert len(begun) == 2
+    begun[-1][1]()
+    assert len(begun) == 2
+
+
+def test_a_deleted_account_leaves_nothing_in_memory(hub, told, monkeypatch):
+    push.tell(UID, "b_told", push.DONE)
+    monkeypatch.setattr(hub, "listening", lambda _uid: True)
+    push.tell(UID, "b_held", push.DONE)
+    push.tell("another", "b_told", push.DONE)
+    hub.chat_changed(UID, "b_told", {"title": "Eggs"})
+    hub.close(UID)
+    push.forget(UID)
+    assert hub.news(UID) == {} and UID not in hub._accounts or not hub._accounts[UID].changes
+    assert [key for key in (*push._told, *push._held) if key[0] == UID] == []
+    assert hub.news("another") == {"b_told": "done"}
+
+
 # --- What the devices are told -----------------------------------------------------
 
 @pytest.fixture

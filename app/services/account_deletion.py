@@ -269,7 +269,7 @@ class FirestoreAccountDeletion:
 
     def _delete_push_devices(self, uid: str) -> None:
         FirestorePushDevices(self._db).delete_account(uid)
-        push.known(uid)
+        push.forget(uid)
 
     def _delete_ops_tokens(self, uid: str) -> None:
         ops_tokens.delete_for_account(self._db, uid)
