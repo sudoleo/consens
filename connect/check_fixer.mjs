@@ -12,6 +12,7 @@
 import { above, publicProject } from "./access.mjs";
 import { GRACE } from "./clock.mjs";
 import { HOLD_SECONDS } from "./holds.mjs";
+import { identityOf, sameFolder } from "./identity.mjs";
 import { askAfresh, planState } from "./later.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
 import { sumOf } from "./proof.mjs";
@@ -111,8 +112,8 @@ export class CheckFixer {
       if (!old) return "too_many";
       this.orders.delete(old.id);
     }
-    const { device, access } = right;
-    const order = { id, on: true, chat, place: this.runs.placeOf(chat), repository, address: from.address, source: from.source, branch: from.branch, number, words, timezone, check, who,
+    const { device, access } = right, place = this.runs.placeOf(chat);
+    const order = { id, on: true, chat, place, folder_at: identityOf(place), repository, address: from.address, source: from.source, branch: from.branch, number, words, timezone, check, who,
       device, access, connection: this.access.device, tries: 0, running: "", last: null, why: "" };
     this.orders.set(id, order);
     try {
@@ -249,10 +250,10 @@ export class CheckFixer {
     return Boolean(this.runs.refusal(chat, "")) || [...this.orders.values()].some(({ running }) => running) || [...this.runs.running.values()].some((run) => !run.review && this.runs.placeOf(run.chat) === place);
   }
 
-  /** What the click was allowed still holds, and the chat has no more than it had then. */
-  rightful({ chat, place, device, access: then, connection }) {
+  /** What the click was allowed still holds, in the same folder and not only one of its name, and the chat has no more than it had then. */
+  rightful({ chat, place, folder_at, device, access: then, connection }) {
     const { id, access } = publicProject(this.store.get(chat));
-    return connection === this.access.device && this.runs.placeOf(chat) === place && !above(access, then) && this.access.still({ access, id, device });
+    return connection === this.access.device && this.runs.placeOf(chat) === place && sameFolder(folder_at, identityOf(place)) && !above(access, then) && this.access.still({ access, id, device });
   }
 
   /** The answer of a try is over (runs.mjs `end`). */

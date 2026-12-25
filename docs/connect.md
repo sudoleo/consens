@@ -1165,7 +1165,7 @@ der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
   mehr (`away`); nach kürzerer Zeit zählt nur der Stand von jetzt, also höchstens eine Nachricht. Ohne
   Verbindung zu consens beginnt auch nichts, denn dann könnte niemand stoppen.
 - **Rechte.** Es gilt die Stufe des Chats beim Einschalten, nie mehr: Wird sie am Rechner enger oder im Chat
-  weiter gestellt oder der Browser entfernt, endet es (`access`). Rückfragen bleiben Rückfragen und verfallen nach
+  weiter gestellt, der Browser entfernt oder liegt unter dem Pfad ein anderer Ordner, endet es (`access`). Rückfragen bleiben Rückfragen und verfallen nach
   der üblichen Zeit.
 - **Was die KI dazu bekommt:** den wievielten Versuch, dass vielleicht niemand da ist, und das Ende der
   Ausgabe von bis zu vier fehlgeschlagenen Jobs (`gh run view --log-failed`, je 6.000 Zeichen,
