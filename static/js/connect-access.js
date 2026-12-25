@@ -238,7 +238,8 @@
     if (!ask || chosen(staying(), id, chat)) return false;
     const other = atWork(id, chat, project);
     if (!other) return false;
-    offered = { key, title: other.title };
+    // A new chat has no name yet: the next new one is not the one that asked.
+    offered = { key, title: other.title, at: chat ? undefined : App.runRegistry?.intent() };
     // Done meanwhile, the other one is no reason to ask anymore.
     watched ||= App.connectTasks.subscribe?.(({ steps } = {}) => { if (offered && !steps) App.agentChat?.syncComposer?.(); });
     return null;
@@ -246,7 +247,7 @@
   // The words at the field (agent-chat.js syncComposer), as long as that chat stands there.
   function offer() {
     const here = offered && place();
-    if (!here || offered.key !== (here.chat || here.device) || !inFolder(placed(here)) || !atWork(here.device, here.chat, placed(here))) return null;
+    if (!here || offered.key !== (here.chat || here.device) || (!here.chat && offered.at !== App.runRegistry?.intent()) || !inFolder(placed(here)) || !atWork(here.device, here.chat, placed(here))) return null;
     return { message: offered.title ? t("“{title}” is working in this folder.", offered) : t("Another chat is working in this folder."),
       action: "own-copy", label: "In a copy of its own", also: { action: "work-direct", label: "Directly in the project" } };
   }
@@ -617,7 +618,7 @@
     if (!button) {
       button = given(el("button", "composer-access"));
       Object.assign(button, { type: "button", id: "composerAccess" });
-      button.setAttribute("aria-haspopup", "menu");
+      button.setAttribute("aria-haspopup", "dialog");
       button.setAttribute("aria-expanded", "false");
       const arrow = el("span", "chevron");
       arrow.setAttribute("aria-hidden", "true");
@@ -734,34 +735,34 @@
   // --- What an answer changed (changed-files.js) ------------------------------------------
 
   // Which files the AI handed over: those stand in the answer already
-  // (agent-workspace.js). It names them without their folder, so of two with
-  // one name nobody knows which one it was.
+  // (agent-workspace.js). A computer names them without their folder, so of two
+  // with one name nobody knows which one it was.
   function handedOver(turn) {
-    const nameIn = file => file.path.split("/").at(-1);
-    const handed = new Set((turn.agent_activity || []).filter(item => item.name === "vm_share_file" && item.status === "succeeded").map(item => item.path));
+    const nameIn = file => String(file.path || "").split("/").at(-1);
+    const handed = new Set((turn.agent_activity || []).filter(item => item.name === "vm_share_file" && item.status === "succeeded").map(nameIn));
     const names = turn.changes.files.map(nameIn);
     return file => handed.has(nameIn(file)) && names.indexOf(nameIn(file)) === names.lastIndexOf(nameIn(file));
   }
 
   const unreached = (device, error) => (error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(device) }) : t("That didn’t work. Try again."));
 
-  // `turn`: a saved answer of a chat on the user's computer, else nothing is drawn.
+  // `turn`: a saved answer, of a chat on the user's computer or one that worked in the workspace.
   function changes(body, turn) {
     App.connectProjects?.under(body, turn);
     // From here on the computer alone says it: a copy can be discarded in another window, too.
     if (turn?.status === "completed" && connect.project(turn.plan_chat)?.copy) copies.delete(turn.plan_chat);
     if (!body || !App.changedFiles) return;
-    const own = turn?.changes && turn.status !== "pending" ? connect.chat(turn.plan_chat) : null;
-    if (!own) { App.changedFiles.draw(body, null); return; }
-    const id = turn.id || turn.turn_id, base = `/chats/${own.chat}/turns/${id}`;
+    if (!turn?.changes || turn.status === "pending") { App.changedFiles.draw(body, null); return; }
+    const own = turn.plan_chat ? connect.chat(turn.plan_chat) : null;
+    const id = turn.id || turn.turn_id;
     const undo = turn.changes.files.some(file => file.undo) ? request => App.connectUndo.step(turn, request) : null;
     // A new file in a project stands in the answer and lies in the folder: from there it can be taken back.
     const there = undo && ![undefined, "own"].includes(turn.agent_settings?.project?.access) ? null : handedOver(turn);
-    App.changedFiles.draw(body, { key: `${turn.plan_chat}:${id}`, ...turn.changes, there, undo,
-      lines: index => connect.ask(own.device, "GET", `${base}/changes/${index}`)
-        .catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
+    const read = own ? index => connect.ask(own.device, "GET", `/chats/${own.chat}/turns/${id}/changes/${index}`) : index => App.connectUndo.lines(turn, index);
+    App.changedFiles.draw(body, { key: `${turn.plan_chat || "workspace"}:${id}`, ...turn.changes, there, undo,
+      lines: index => read(index).catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
       own: file => App.agentWorkspace.download(turn.plan_chat, { id: file.own, name: file.path.split("/").at(-1) }),
-      trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.") : unreached(own.device, error)) });
+      trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.") : unreached(own?.device, error)) });
   }
 
   // --- Wiring -----------------------------------------------------------------------------

@@ -86,7 +86,7 @@
     // anew while the reader types elsewhere must not pull it away.
     focusEdit: false,
     addGroup: null,
-    // "Write one yourself" left the empty start for the groups; closing the
+    // "Write a memory yourself" left the empty start for the groups; closing the
     // add field unused goes back.
     writing: false,
     query: "",
@@ -260,7 +260,7 @@
     if (paused) paused.hidden = !isPaused;
     // Nothing saved yet: one sentence on what memory is for, Agent's switch
     // as the way in and the import beside it. A guest sees the same.
-    // Once something is saved, "Write one yourself" has done its job: a list
+    // Once something is saved, "Write a memory yourself" has done its job: a list
     // emptied later starts over at the start.
     if (state.writing && !isEmptyProfile()) state.writing = false;
     const start = !signedIn || (isEmptyProfile() && !state.writing);

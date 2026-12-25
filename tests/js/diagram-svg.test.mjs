@@ -17,7 +17,7 @@ const ICON = '<svg viewBox="0 0 24 24"><title>Spark</title><path d="M12 2v20M2 1
 
 // jsdom's window has no TextEncoder; every browser the app runs in has one.
 function boot({ before, ...options } = {}) {
-  return loadScripts(["static/js/diagram-render.js"], { ...options, before(page) {
+  return loadScripts(["static/js/diagram-render.js", "static/js/diagram-draw.js"], { ...options, before(page) {
     page.TextEncoder = TextEncoder;
     before?.(page);
   } });

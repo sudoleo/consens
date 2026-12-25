@@ -1383,14 +1383,29 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   Antwort brach, die Sitzung endet dann trotzdem; `rejected` {Befund: Regel aus
   `REJECTIONS`: `missing`, `empty`, `unchanged`, `line_break`, `too_long`,
   `too_short`, `cell_border`, `sentences`, `sentence_end`, `repeats`, `brackets`, `links`,
-  `pictures`, `markdown`, `link_not_found`, `link_unchecked`, `place`}; eine
+  `pictures`, `markdown`, `link_not_found`, `link_unchecked`, `place`};
+  `links` {Befund: Art aus `LINK_FAULTS`} sagt bei der Regel `links`, was für
+  ein Link es war, nie welcher (`link_fault`, bei mehreren neuen der
+  unbekannteste): `dropped` ein eigener fehlt ohne Ersatz, `raw_html`,
+  `other_finding` nannte ein Prüfer für einen anderen Befund, `answer` steht
+  woanders in der Antwort, `run` hat der Lauf gefunden oder geöffnet,
+  `same_site` liegt auf der Seite eines erlaubten Links, sonst `unknown`; eine
   Anfrage, deren korrigierte Sätze alle ihre Stelle verloren (`place`), hat
   den Ausgang `rejected`, nicht `settled`; nur eine `id` als Text nennt
   einen Befund; `again`, wo ein zweiter
   Versuch fällig war und nicht ging: `no_time`, `newer_message`,
   `unavailable`), im App-Eintrag `answer_corrected` (`requests`), als
   Logzeile „Agent correction left findings open“ (Befund-Kennungen, Codes,
-  Länge, Tokens) und in den Tageszählern. Ersetzt werden nur
+  Länge, Tokens) und in den Tageszählern. **Dieselbe Angabe an anderer
+  Stelle** (eine Zahl steht im Text und noch einmal in der Zusammenfassung):
+  Der Eintrag darf in `also` bis zu `ALSO_PLACES` = 2 weitere Stellen nennen,
+  `was` den Wortlaut, `now` den Ersatz (`also_places`). Gilt nur, was genau
+  einmal in der Antwort steht, an einer sicheren Stelle ohne eigenen Befund
+  liegt und als Ganzes die Regeln eines korrigierten Satzes ohne neuen Link
+  hält; was nicht passt, fällt still weg, die Korrektur bleibt. Der Befund
+  trägt sie als `also` [{`before`, `after`}], die Seite zeigt sie in derselben
+  Korrektur. Der Agent nennt die Stelle, die App sucht nicht nach Wörtern.
+  Ersetzt werden nur
   diese Sätze (`corrected_answer`); überlappen sich zwei erweiterte Stellen,
   gilt die des schwereren Befunds (die Reihenfolge von `correctable`), der
   andere bleibt offen. Die korrigierte Antwort wird Version 2
@@ -1436,7 +1451,7 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
 - **Messung:** `agent_audit_metrics` zählt je Tag `findings_to_agent`
   (`turns`, `delivered`, `corrected`, `disputed`, `cut`) und `correction`
   (`correction_counters`: `skipped`, `passes`, `first` und `again` je
-  Ausgang, `not_again`, `rejected` je Regel, `models.<Modell>.settled` bzw.
+  Ausgang, `not_again`, `rejected` je Regel, `links` je Art, `models.<Modell>.settled` bzw.
   `unsettled`), ohne Texte. `scripts/audit_report.py` zeigt das unter
   „Correction pass“, je Agent-Modell aus `feedback.skipped` auch für Turns von
   vor der Spur.
@@ -1465,17 +1480,17 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   Marke, weil sich der Satz noch ändern kann. Sie bleiben darin, bis der
   Durchgang des Agenten durch ist, auch die, deren Anmerkung er nicht nimmt.
   Bei sichtbaren Korrekturen bleibt die Lesefassung stehen, bis der
-  Leser die schimmernde Stelle oder „Jetzt aktualisieren“ für alle Stellen
+  Leser die schimmernde Stelle oder „Jetzt übernehmen“ für alle Stellen
   antippt. Die Markierung folgt den betroffenen Wörtern im Entwurf. Ein
   Tipp übernimmt alle zusammengehörigen Änderungen eines Befunds.
   Ändert sich nur die Adresse einer eindeutig erkannten Quelle, schimmert
   der Quellenchip in seinem üblichen Grau. Der erste Tipp aktualisiert die
   Adresse, der nächste öffnet die Quelle.
-  Bei unsicherer Zuordnung bleibt „Jetzt aktualisieren“ verfügbar.
+  Bei unsicherer Zuordnung bleibt „Jetzt übernehmen“ verfügbar.
   Bei Textkorrekturen erscheint je nach Markierungseinstellung „Falsch“
   blassrot und „Zweifelhaft“ oder „Unvollständig“ gelb. Im dunklen Design
   trägt auch die Schrift die jeweilige Farbe. Auf schmalen Bildschirmen steht
-  die Anzahl im Button „Aktualisieren (2)“. Das Listensymbol rechts öffnet
+  die Anzahl im Button „2 Korrekturen übernehmen“. Das Listensymbol rechts öffnet
   die Aktivität. „Rückgängig“ gilt für den letzten Schritt dieser Ansicht.
   Unter Einstellungen → Agent → Korrekturen automatisch übernehmen
   (`auto_apply_corrections`, Standard aus) kann das Konto die Anzeige auf
@@ -4061,6 +4076,37 @@ Im Arbeitsprotokoll trägt es die Herkunft seiner Aufrufe
 (`agent_work_log.record_data`): `vm`, sobald einer in der VM lief, sonst
 `web`, `google`, `file` oder `agent`, nie Nutzertext.
 
+**Weiter nach einem Abbruch (`agent_resume.py`).** Endete eine Antwort, bevor
+ihre Arbeit fertig war (Neustart, Anbieterfehler, Zeitlimit einer Pause, Stop
+des Nutzers) oder an einem Limit ihrer Nachricht (`agent_wrap_up`), bekommt die
+nächste Nachricht des Chats mehr als den kurzen Arbeitsstand. An seiner Stelle
+steht er um die neuesten Ergebnisse ergänzt, so wie der Agent sie sah
+(`work_state`, aus dem Arbeitsprotokoll, höchstens `STATE_CHARS` = 60.000
+Zeichen, je Ergebnis 12.000 mit gekürzter Mitte), dazu die letzte
+Zusammenfassung des Laufs und die Funde von Helfern, die nicht mehr berichten
+konnten. Brach auch „Weitermachen“ ab, gilt das für bis zu drei Antworten
+hintereinander. Jede spätere Nachricht liest wieder nur den kurzen Stand. Nach
+einem Abbruch nennt der Stand zusätzlich den Plan, die Hintergrundprozesse und
+jeden Aufruf, dessen Ergebnis fehlt („may still have taken effect“). Gelesen
+wird das Protokoll vom Ende her, höchstens 120 Sammeldokumente; ist es nicht
+lesbar, bleibt der kurze Stand.
+
+- **Knopf:** `agent_failure.resumable` steht am Turn, sobald er Werkzeuge
+  aufrief und ein neuer Versuch Sinn hat (`NOT_RESUMABLE`: Stop des Nutzers, zu
+  langes Gespräch, fehlende Datei, Google). Die Seite bietet dann „Continue“
+  statt „Retry“ und schickt „Continue.“ mit `resume_turn_id`, auf Wunsch mit
+  einem anderen Modell („Continue with <Modell>“). Ging der Chat
+  inzwischen weiter (zweiter Klick, zweiter Tab, anderes Gerät), antwortet
+  `POST /agent` mit 409 `not_resumable`, ohne einen Turn anzulegen. Von selbst
+  läuft nichts weiter.
+- **Harter Tod** (SIGKILL, Absturz): `reap_delegation` baut Arbeitsstand,
+  Timeline, Nachrichten des Nutzers und `agent_workspace_used` aus dem
+  Protokoll nach (`AgentSessionStore._recover_work`). Verloren geht höchstens,
+  was in den letzten 5 s noch nicht geschrieben war.
+- **Nachrichten in einen Lauf** stehen als `agent_user_notes` am Turn und im
+  Verlauf jeder späteren Nachricht zwischen Frage und Antwort, in derselben Form
+  wie im Lauf (`USER_NOTE_OPEN`).
+
 **Keine Geheimnisse in der VM.** Kein Befehl bekommt Umgebungsvariablen aus
 dem Backend, `SPRITES_TOKEN` steht nur im Header der Anfragen von
 `agent_vm.py` an `api.sprites.dev` (seit 2026-10-27 auch die Live-Ansicht,
@@ -4566,6 +4612,57 @@ Hinweis an die nächste Nachricht),
 `workspace-view.test.mjs` (Agent-Tab der Einstellungen), `test_user_settings.py` und
 `test_prompt_config.py`.
 
+### Geänderte Dateien
+
+Unter einer Antwort, die im Arbeitsplatz gearbeitet hat, steht, welche Dateien
+sie geändert hat, mit den Zeilen und „Zurücknehmen“: dieselbe Liste, dieselben
+Wörter und dieselben Regeln wie bei einem eigenen Abo
+([Liste](connect.md#geänderte-dateien), [Zurücknehmen](connect.md#zurücknehmen)).
+Hier steht nur, was anders ist. Code: `agent_changes.py`,
+`routers/agent_changes.py`, `workspace_vm/changes/`.
+
+- **Dasselbe Programm.** `workspace_vm/changes/main.mjs` setzt auf `connect/`
+  auf (`changes.mjs`, `undo.mjs`, `ignored.mjs` …), `npm run build` packt beides
+  in `bundle.mjs`. Der Server schickt die Datei mit jedem Aufruf auf der
+  Standardeingabe mit; sie liegt nicht im Arbeitsplatz, zählt nicht zu dessen
+  `VERSION` und braucht keine neue Einrichtung. Sie läuft als Nutzer des
+  Agenten. Nach einer Änderung an `connect/` neu bauen (Test und pre-commit
+  sagen es).
+- **Verglichen werden** der Ordner des Chats (Pfade wie `bericht.md`) und jedes
+  Repository unter `~/repos` (Pfade wie `~/repos/shop/app.py`), auch ohne Git,
+  gleich ob ein Werkzeug oder ein Befehl schrieb. Von Dateien, die Git
+  unverändert kennt, entsteht keine Kopie. Ein Repository, das während der
+  Antwort dazukam, wird mit dem Commit verglichen, mit dem es kam.
+- **Zeit.** Der Blick vorher läuft neben dem Checkpoint, auf den ein ändernder
+  Aufruf ohnehin wartet; länger als 3 s (`WAIT_SECONDS`) wartet keiner, dann hat
+  die Antwort keine Liste. Verglichen wird nach der Antwort, solange die Sperre
+  noch hält. Gemessen gegen die Attrappe mit 0,1 s je Anfrage: Mit einem
+  Checkpoint von 1 s wartet der erste Aufruf 0 bis 7 ms länger, jeder weitere
+  gar nicht, das Ende dauert 0,15 s (leerer Ordner) bis 0,33 s (20 000 Dateien).
+- **Lesen, ohne zu wecken.** Die Liste steht am Turn (`agent_changes`, die Seite
+  bekommt sie als `changes`), die Zeilen im privaten Dateispeicher, hinterlegte
+  Keys maskiert. Das Dokument `changes/{turn}` des Chats nennt sie, damit sie
+  mit dem Chat gehen. Die Versionen für das Zurücknehmen bleiben im
+  Arbeitsplatz (`~/.local/share/consens/changes`, 100 MB je Chat und Ordner).
+- `GET /agent/chats/{chat}/turns/{turn}/changes/{n}` → Zeilen, 404
+  `changes_gone`. `POST /agent/chats/{chat}/turns/{turn}/undo` `{back, paths?}`
+  → `{files: [{path, back, why?}]}`; 404 `undo_gone`, 409 `folder_busy`
+  `{chat, title}` oder `folder_gone`, 503 `workspace_unavailable`. Das weckt den
+  Rechner, ruft kein Modell und zählt nicht als Arbeitsplatz-Zeit.
+- **Nicht unter einer laufenden Antwort:** eine im selben Chat, bei Dateien
+  unter `~/repos` irgendeine, denn diese Ordner teilen sich alle Chats. Wer
+  danach beginnt, wartet, bis die Dateien geschrieben sind.
+- **Gestoppt, abgebrochen, weitergeführt.** Eine gestoppte Antwort hat ihre
+  Liste. Endete der Server mittendrin, holt die nächste Nachricht des Chats sie
+  nach, wenn dazwischen kein anderer Chat im Arbeitsplatz war. Eine
+  weitergeführte Antwort hat ihre eigene, ab dort, wo sie weitermachte.
+- **Das Modell erfährt es** einmal als Tatsache vor der nächsten Nachricht
+  (`news`, Chat-Feld `agent_undone`).
+
+Tests: `tests/test_agent_changes.py` (das Programm auf echten Dateien),
+`tests/connect/workspace_changes.test.mjs`, `tests/js/connect-undo.test.mjs`,
+`tests/e2e/test_workspace_changes_frontend.py`.
+
 ### App im eigenen Browser (seit 2026-11-23)
 
 Was der Agent baut und was einen eigenen Server braucht, öffnet der Nutzer in
@@ -4999,9 +5096,9 @@ wiederholt die App ihn einmal mit leichterer Denkstufe: bewusst zuerst `low`
 Turns, auch für die Antwort. Scheitert auch das, meldet sie `output_limit`
 statt eines Provider-Fehlers und rät zu einer niedrigeren Denkstufe oder einem
 anderen Chatmodell. Lehnt der Provider einen Schritt nach einem Vergleich mit
-429 ab, bevor er etwas erzeugt (kostenlos; OpenAI unter ZDR häufig), versucht
-die App es nach Retry-After (ohne Angabe 3 s, höchstens 10 s, nie kurz vor dem
-harten Stopp) genau einmal erneut (`_answer_attempt`).
+429 ab, bevor er etwas erzeugt (kostenlos; OpenAI unter ZDR häufig), fragt die
+App nach Retry-After oder in wachsenden Abständen erneut, zusammen höchstens
+60 s und nie kurz vor dem harten Stopp (`_answer_attempt`).
 
 Bis 2026-10-15 prüfte `check_contradictions` danach große faktische
 Widersprüche als Hintergrundjob gegen die von den Modellen zitierten Quellen.
@@ -5156,8 +5253,8 @@ seine eigenen Entscheidungen. Direkte Antworten brauchen einen Aufruf statt zwei
   `check_text` standen im Ergebnis die Satzurteile (`passage_check`,
   `checked_text`).
 - Jeder Schritt hat das Antwortbudget samt Denk-Reserve, zeigt Denk-Auszüge und
-  läuft mit Prompt-Cache. Nach einem Vergleich wird ein kostenloser 429 einmal
-  wiederholt, in jedem Turn ein unterwegs abgebrochener Schritt einmal und ein
+  läuft mit Prompt-Cache. Nach einem Vergleich wird ein kostenloser 429 bis zu
+  60 s lang wiederholt, in jedem Turn ein unterwegs abgebrochener Schritt einmal und ein
   ausgedachter einmal leichter.
 - Zugelassen wird jeder Schritt wie ein Steuer-Schritt (Steuer-Budget je
   Such-Segment, `_routing_model`). Das Antwortbudget darüber (`_answer_output`)
@@ -5310,7 +5407,7 @@ Chat-Schritte, keine Warnung und zusammen nur 1.337 bzw. 795 Ausgabetokens samt
 Reasoning. In der App können nur der Provider-Aufruf selbst (bis 180 s ohne
 Fortschritt, dann bricht der Watchdog ab), eine Wiederholung nach einem
 ausgedachten Schritt und `read_source` (bis 60 s je Abruf) minutenlang dauern;
-429 kostet höchstens 10 s.
+ein 429 höchstens 60 s.
 
 **Offene Punkte:**
 
@@ -5373,6 +5470,9 @@ erinnern …“, consens.io könne niemanden benachrichtigen. Das Tool legt
   den Rest des Chats steht), ein optionales Ziel („fertig, wenn …“, ≤ 200),
   das Intervall (`hourly`, `every_6_hours`, `daily`, `weekly`) und für
   daily/weekly Uhrzeit und Wochentag.
+- Mit `interval: "once"` und `run_date` bereitet es eine
+  [einmalige Aufgabe](#einmalige-aufgaben) vor. Liegt ihre Zeit in der Zeitzone
+  des Nutzers schon hinter ihm, lehnt es ab.
 - Es fragt lesend `agent_watches.outlook`: Hat dieser Chat schon eine Watch,
   ist ein Platz frei, welche Intervalle hat die Stufe? Ein zu kurzes Intervall
   wird das kürzeste erlaubte, mit Hinweis an das Modell. Das Modell erhält
@@ -5427,7 +5527,34 @@ nicht.
   (`agent_watch_max_runs_per_account_day`, 500), damit ein Konto nie die Läufe
   aller anderen aufbraucht. Ein Intervall, das die Stufe nicht mehr erlaubt,
   läuft ab dem nächsten Lauf im kürzesten erlaubten.
-- Unter `MOCK_LLM` bereitet „Watch: <Auftrag>“ einen Vorschlag vor.
+- Unter `MOCK_LLM` bereitet „Watch: <Auftrag>“ einen Vorschlag vor und
+  „Once: <Auftrag>“ eine einmalige Aufgabe für morgen.
+
+### Einmalige Aufgaben
+
+„Erinnere mich morgen um 9“ und „schau am 3. Januar noch einmal nach“ sind
+Watches mit `interval: "once"` (`agent_watches.ONCE`), einem Tag (`run_date`),
+einer Uhrzeit auf die Minute und einer Zeitzone. Sie laufen einmal und sind
+danach vorbei:
+
+- **Sie melden sich immer.** Wer sie anlegt, will zu dieser Zeit etwas hören.
+  Meldet der Lauf selbst etwas (`report_finding`), geht das raus, sonst der
+  Anfang seiner Antwort. Scheitert er, startet er nicht oder wäre er mehr als
+  zwei Stunden zu spät, sagt die Nachricht das und trägt den Auftrag in den
+  Worten des Nutzers, ohne einen weiteren Modell-Aufruf. So kommt eine reine
+  Erinnerung in jedem Fall an. Sie geht per Mail und Telegram und, anders als
+  bei einer Watch, auch an die Geräte des Kontos (`push.tell`, nur Art und Chat).
+- **Eigene Plätze**: Free 5, Plus 20, Pro 50 noch ausstehende
+  (`agent_watch_*_once_limit`), in jeder Stufe. Im Dokument der Plätze stehen
+  sie als `once` neben `active`. Ein Chat kann neben seiner Watch beliebig viele
+  davon haben; die Pille unter der Antwort meint weiter nur die Watch.
+- **Sie räumen sich weg**: Der Datensatz geht sieben Tage nach dem Ende
+  (`purge_once`, täglich), einer, den niemand geöffnet hat, nach dreißig. Der
+  Chat bleibt, außer die Aufgabe hatte einen eigenen und lief nie.
+- Ihr Lauf hat nur `report_finding`: Es gibt nichts zu pausieren und kein Ziel
+  (`RUN_ONCE_PROMPT`). Ändern lässt sich die Zeit, nicht der Rhythmus.
+- `GET /agent/watches` nennt ihre Plätze unter `once`, getrennt von `intervals`:
+  Eine ältere offene Seite bietet sie nicht an, statt sie falsch zu zeichnen.
 
 ### Ein geplanter Lauf
 
@@ -5477,7 +5604,8 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
 - **Melden nur mit Beleg:** `report_finding` nimmt nur eine Adresse an, die
   dieser Lauf gesehen hat (ein Suchtreffer dieser Nachricht oder eine
   Adresse in einem ihrer Werkzeugergebnisse), nie eine nur aus dem Chat oder
-  dem eigenen Text. `finish_watch` beendet die Watch, wenn ihr Ziel erreicht
+  dem eigenen Text. Ohne Adresse geht es nur, wenn der Lauf gar keine gesehen
+  hat, etwa bei einer Erinnerung an jedem Montag. `finish_watch` beendet die Watch, wenn ihr Ziel erreicht
   ist. Beide stehen am Turn (`agent_watch_run`).
 - **Ohne Ziel läuft sie weiter:** Eine Watch ohne Ziel (etwa „fasse jede neue
   EZB-Entscheidung zusammen“) hat nichts, das erreicht sein könnte. Ihr Lauf
@@ -5508,6 +5636,9 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
 
 Am Ende des Laufs (`agent_watches.turn_ended`, nach den Prüfern) vermerkt die
 Watch den Lauf (`last_run`: `quiet`, `finding`, `needs_you`, `done`, `failed`).
+Fehlte dem Lauf nur das Tageskontingent, steht `reason: "allowance"` dabei, und
+die Karte und die Watches-Seite sagen es; der nächste Termin gilt unverändert,
+nachgeholt wird nichts.
 Ein Befund, eine Rückfrage oder das Ziel geht als eine Mail über die
 Benachrichtigungs-Outbox (`agent_watch`, `mailer.build_agent_watch_message`):
 was gefunden wurde, die Seite dazu, wie die Prüfer den Lauf sahen, Link zur
@@ -5522,6 +5653,15 @@ steht der Fund nur am Turn. Jeder Takt sucht deshalb Läufe, die seit
 Watch noch auf genau diesen Lauf wartet. Gab es noch keinen Turn, kommt der
 Lauf wie bei einem belegten Chat bald noch einmal (`_retry_soon`). Ein Prozess,
 der herunterfährt, nimmt keine fälligen Läufe mehr an.
+
+Ist der Anbieter des Modells ausgelastet oder nicht erreichbar, wartet ein Lauf
+schon im ersten Schritt bis zu 60 s. Kommt er trotzdem ohne Text und ohne Arbeit
+zu nichts, ist das kein gescheiterter Lauf: Er kommt alle zehn Minuten wieder,
+bis zwei Stunden nach seiner Zeit (`_again`, `LATE_AFTER`), und nimmt im Chat
+den Platz des vorigen Versuchs ein (`retry_turn` → `replaces`). Nur diese beiden
+Gründe (`_PASSING`) zählen dafür, denn sie haben nichts gekostet. Das gilt auch für
+eine einmalige Aufgabe: Erst wenn kein weiterer Versuch mehr passt, endet sie und
+meldet sich.
 
 ### Watch-Seite, Pille, Nachrichten (seit dem Abend von 2026-11-03)
 
@@ -5552,7 +5692,7 @@ fortgesetzte; ihre öffentlichen Seiten bleiben, wie sie zuletzt waren
   Chips darunter: wie oft (ein Popover mit den Intervallen der Stufe,
   Wochentag oder Tag des Monats und Uhrzeit im 24-Stunden-Takt) und „Done when“ (ein Token zum
   Eintippen); ein Satz darunter sagt, was als Nächstes passiert, Return
-  startet. Von der Seite („New Watch“, `watch-sheet.js`) legt es einen eigenen
+  startet. Von der Seite („New“, `watch-sheet.js`) legt es einen eigenen
   Chat an, dessen erster Lauf sofort kommt; von der Pille unter der neuesten
   Antwort öffnet dasselbe Blatt und startet die Watch in diesem Chat. Eine Watch je Chat, deshalb keine Pille unter älteren Antworten und
   keine in temporären Chats.
@@ -5852,17 +5992,23 @@ Enthält das Fehlerereignis bereits einen gespeicherten Turn samt Bookmark,
 übernimmt die Oberfläche beides sofort und zeigt den Fehler weiterhin an.
 
 Unter jedem Abbruch nach dem Absenden (Provider busy, Timeout, verlorene
-Verbindung, gespeicherter Fehl-Turn) steht „Retry“: Es schickt dieselbe Frage
+Verbindung, gespeicherter Fehl-Turn) steht „Continue“, wenn schon Arbeit
+getan war („Weiter nach einem Abbruch“), sonst „Retry“: Es schickt dieselbe Frage
 mit denselben Dateien als neuen Turn in denselben Chat und denselben Bookmark,
-mit neuer Request-Identität und dem *jetzt* gewählten Modell. Bei
-`provider_rate_limited`/`provider_unavailable` steht daneben „Choose another
-model“. Bei `provider_unavailable` hat das Modell beim Anbieter keinen Endpunkt
-mehr (der Server hat einen anderen schon versucht, wo es einen gibt): Dieselbe
-Nachricht scheitert sofort wieder. Statt „Retry“ nennt der Hinweis dann das
-Modell und bietet „Send with <Modell>“ an, das Startmodell oder, wenn das
-selbst ausgefallen ist, Gemini 3.5 Flash-Lite (`fallback_model_id`). Der Klick
-wählt das Modell wie der Picker und schickt die Nachricht neu; still gewechselt
-wird nie. Budget-Absagen behalten ihre eigenen Aktionen; ein vor dem Start
+mit neuer Request-Identität und dem *jetzt* gewählten Modell. Liegt es am
+Anbieter, steht daneben „Send with <Modell>“, nach getaner Arbeit „Continue with
+<Modell>“ (macht mit diesem Modell weiter, die Arbeit bleibt): das Startmodell
+oder, wenn das selbst ausgefallen ist, Gemini 3.5 Flash-Lite
+(`fallback_model_id`), sonst „Choose another model“. Der Klick wählt das Modell wie der Picker und schickt
+die Nachricht neu; still gewechselt wird nie. Wo dieselbe Nachricht beim selben
+Modell wieder scheitern muss (`provider_rejected`, `model_declined`), fehlt
+„Retry“. Ein ausgelasteter oder nicht erreichbarer Anbieter lehnt eine Nachricht
+nie vor dem Start ab: Sie steht im Chat, mit genau diesen Knöpfen.
+
+Hat der gescheiterte oder gestoppte Turn nichts, was bleiben müsste (kein Text,
+keine Arbeit, kein Bild, keine hineingeschriebene Nachricht), tritt der neue an seine Stelle (`replaces`, `chat_store.
+create_turn`): Im Chat und im Verlauf des Modells steht die Frage einmal, auch
+wenn der Nutzer sie selbst noch einmal abschickt. Budget-Absagen behalten ihre eigenen Aktionen; ein vor dem Start
 abgelehnter Text kommt wie bisher ins Eingabefeld zurück (kein Retry).
 
 **Ein Lauf hängt nicht an der Verbindung (seit 2026-10-08).** Der Server
@@ -5976,7 +6122,7 @@ sendet den gesamten Verlauf erneut, die Kosten wachsen quadratisch):
 | Orchestrierungsschritte (`turn_steps`) | 24 | Vor dem 25. Routing-Schritt: Wrap-up (siehe unten). |
 | Zeit (`turn_seconds`) | 15 min | Vor dem nächsten Routing-Schritt: Wrap-up; harter Stopp in `_check` (auch mitten im Schritt, Watcher bricht ab) nach weiteren `TURN_WRAP_UP_SECONDS` = 5 min. Seit 2026-10-08 kommt der Wrap-up früher, wenn bis zum harten Stopp weniger als `ANSWER_RESERVE_SECONDS` der Denkstufe bleibt (max 10 min, high 6 min, low 2,5 min); ebenso endet dann das Warten auf Nachzügler. |
 | Lange VM-Läufe (`vm_turn_steps`, `vm_turn_seconds`) | 200 Schritte, 2 h | Ersetzen `turn_steps` und `turn_seconds`, sobald die VM in der Nachricht einmal lief (`_long_run`, seit 2026-10-26; Wrap-up und harter Stopp wie dort). |
-| Identische Toolcalls (`turn_identical_calls`) | 2 | Gleicher Toolname + gleiche normalisierte JSON-Argumente (bis 2026-10-31 ohne das Anzeigefeld `status_update`): 3. Aufruf wird mit Tool-Fehler abgelehnt, der 4. beendet den Turn per Wrap-up. `wait_agents` ist ausgenommen. |
+| Identische Toolcalls (`turn_identical_calls`) | 2 | Gleicher Toolname + gleiche normalisierte JSON-Argumente (bis 2026-10-31 ohne das Anzeigefeld `status_update`): 3. Aufruf wird mit Tool-Fehler abgelehnt, der 4. beendet den Turn per Wrap-up. Gelang dazwischen ein Schritt, wird er wieder nur abgelehnt, insgesamt höchstens `REPEATS_REFUSED` (4) Mal. `wait_agents` ist ausgenommen. |
 
 Wrap-up: Sind alle Worker geprüft (`_can_wrap_up`), schreibt der Agent die
 Antwort in einem letzten Schritt ohne aufrufbare Tools aus dem, was er hat
@@ -6255,6 +6401,9 @@ Audit der Werkzeugverträge; alles Fakten, keine Verhaltensvorgaben:
 - `_prefetch` startet die Lese-Aufrufe eines Schritts (`CONCURRENT_TOOLS`)
   auch neben Aufrufen anderer Art: Ein Plan-Update neben drei Reads ließ
   sonst alle nacheinander laufen.
+  `vm_read_file` gehört dazu, solange im Schritt davor nichts steht, was
+  eine Datei ändern kann, der Arbeitsplatz schon läuft und der Nutzer nicht
+  dessen Browser hat (`_workspace_reads_now`).
 - Zu lange Argumente: „<tool> did not run: its arguments are longer than the
   N characters one <tool> call takes … send the content in smaller calls“
   (`ArgumentsTooLong`) statt „Tool is not authorized: … at most N
@@ -6314,7 +6463,9 @@ derselbe Fehler in jedem Listeneintrag ist ein Problem („and 9 more like
 it“). Ein Werkzeugfehler geht bis 2000 Zeichen an das Modell (bis
 2026-11-01: 500). Die Schemas gehen flach an den Provider
 (`argument_schema`: jedes `$ref` ausgeschrieben, kein `$defs`, rekursive
-Modelle werden beim Registrieren abgelehnt), und `create_document` /
+Modelle werden beim Registrieren abgelehnt) und ohne das, was ein Feld
+außerhalb von `required` schon sagt (`advertised_schema`: keine Null-Variante,
+kein leerer Vorgabewert; geprüft wird weiter gegen das ganze Modell), und `create_document` /
 `revise_document` schreiben ihre Argumentform in die Beschreibung
 (`argument_shape`, eine Zeile, Optionales mit „?“). Anlass 2026-11-01:
 DeepSeek V4.1 Flash sah die Abschnittsfelder unter `$defs` nicht, riet
@@ -7373,11 +7524,16 @@ nahm nur 0–3 an. Seitdem:
   vor seinem Claim: Der 429 eines Nutzers beendete so den Vierzig-Minuten-Lauf
   eines anderen bei dessen nächstem Schritt, denn wiederholt wurde nur nach
   einem Vergleich und nur bis 10 s. Jetzt wiederholt jeder Turn, der schon
-  einen Schritt geclaimt hat (`self.claimed`), einmal, nach Retry-After bzw.
-  der Sperre, bis `RATE_LIMIT_WAIT_MAX_SECONDS` (60 s) und nur, wenn bis zum
-  harten Stopp genug Zeit bleibt; der zweite Versuch meidet den Endpunkt des
-  ersten. Der erste Schritt einer Nachricht scheitert weiter sofort: Es ist
-  nichts verloren, und der Nutzer nimmt vielleicht lieber ein anderes Modell.
+  einen Schritt geclaimt hat (`self.claimed`), nach Retry-After bzw. der
+  Sperre, zusammen bis `RATE_LIMIT_WAIT_MAX_SECONDS` (60 s) und nur, wenn bis
+  zum harten Stopp genug Zeit bleibt. Ohne Retry-After fragt er in wachsenden
+  Abständen erneut (3, 6, 18, 33 s, `_rate_limit_delay`): In Prod traf ein
+  einziger Versuch nach 3 s dreimal von drei Malen dieselbe Grenze, einer nach
+  60 s nicht. Der Verlauf zeigt dafür eine Zeile. Helfer warten genauso. Der
+  erste Schritt einer Nachricht scheitert sofort: Es ist nichts verloren, und
+  der Nutzer nimmt vielleicht lieber ein anderes Modell. Wer danach „Retry“
+  oder „Continue“ wählt, hat sich für das Modell entschieden; dieser Lauf wartet
+  dann auch im ersten Schritt, ebenso ein Watch-Lauf (`waits_from_start`).
 - *Der Abschluss des Laufs wird wiederholt* (seit 2026-11-10,
   `_finish_run`, `RUN_END_ATTEMPTS`): `finish_run` hatte einen Versuch. Fiel
   er in einen kurzen Firestore-Ausfall, blieb der Turn bis zum Ablauf des

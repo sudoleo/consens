@@ -271,7 +271,7 @@ def test_the_watch_block_says_what_a_watch_does_as_facts():
     with "consens.io cannot notify you")."""
     prompt = agent_watch.AUDIT_PROMPT
     assert "is consens.io's only way to reach the user later" in prompt
-    assert "runs you again on a schedule in this chat" in prompt
+    assert "runs you again in this chat without the user present, on a schedule or once" in prompt
     assert "prepare_watch prepares one as a card below your answer, which only the user starts" in prompt
     assert "in the user's name" in prompt
     assert "never claim the Watch is active" in agent_watch.INSTRUCTIONS["prepared"]

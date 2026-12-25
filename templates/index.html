@@ -1063,7 +1063,7 @@
     <div class="watch-page-inner">
       <header class="wd-head">
         <h1 id="watchDashTitle">Scheduled</h1>
-        <button type="button" id="watchDashNew" class="connect-btn is-quiet is-small" hidden>New Watch</button>
+        <button type="button" id="watchDashNew" class="connect-btn is-quiet is-small" hidden>New</button>
       </header>
       <div id="watchDashBody"></div>
     </div>
@@ -1203,14 +1203,14 @@
               (settings-phone.js). The two that leave the app carry an arrow
               instead of the chevron. -#}
           <div class="settings-side-group" id="settingsSharedGroup" hidden>
-            <button type="button" id="settingsSharedLinksRow" class="settings-side-row"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.8v10.7M8.2 7.4 12 3.8l3.8 3.6"/><path d="M8.6 10.5H7.4A1.9 1.9 0 0 0 5.5 12.4v5.7A1.9 1.9 0 0 0 7.4 20h9.2a1.9 1.9 0 0 0 1.9-1.9v-5.7a1.9 1.9 0 0 0-1.9-1.9h-1.2"/></svg><span class="settings-nav-name">Shared links</span></button>
+            <button type="button" id="settingsSharedLinksRow" class="settings-side-row" data-settings-keywords="teilen share geteilt shared link links öffentlich public"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.8v10.7M8.2 7.4 12 3.8l3.8 3.6"/><path d="M8.6 10.5H7.4A1.9 1.9 0 0 0 5.5 12.4v5.7A1.9 1.9 0 0 0 7.4 20h9.2a1.9 1.9 0 0 0 1.9-1.9v-5.7a1.9 1.9 0 0 0-1.9-1.9h-1.2"/></svg><span class="settings-nav-name">Shared links</span></button>
           </div>
           <div class="settings-side-group">
-            <button type="button" id="settingsHelpRow" class="settings-side-row settings-help-row"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><circle cx="12" cy="16.9" r=".4" class="is-filled"/></svg><span class="settings-nav-name">Help</span></button>
-            <button type="button" id="settingsFeedbackRow" class="settings-side-row"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 5.5h15v10.5h-8.2l-4.3 3.5V16H4.5z"/></svg><span class="settings-nav-name">Send feedback</span></button>
+            <button type="button" id="settingsHelpRow" class="settings-side-row settings-help-row" data-settings-keywords="hilfe help fragen questions faq anleitung guide erklärung watch watches geplant scheduled telegram e-mail email mail projekt projekte project projects ordner folder datei dateien file files foto fotos photo photos bild bilder picture pictures chats suchen search finden find"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><circle cx="12" cy="16.9" r=".4" class="is-filled"/></svg><span class="settings-nav-name">Help</span></button>
+            <button type="button" id="settingsFeedbackRow" class="settings-side-row" data-settings-keywords="feedback fehler bug problem melden report kontakt contact support idee idea wunsch wish"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 5.5h15v10.5h-8.2l-4.3 3.5V16H4.5z"/></svg><span class="settings-nav-name">Send feedback</span></button>
             <a id="settingsWebsiteRow" class="settings-side-row is-external" href="/?home" target="_blank" rel="noopener noreferrer"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/></svg><span class="settings-nav-name">Website</span><svg class="settings-row-external" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8.5 7H17v8.5"/></svg></a>
             {% if repo_url %}
-            <a id="settingsSourceRow" class="settings-side-row is-external" href="{{ repo_url }}" target="_blank" rel="noopener noreferrer"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="is-filled" d="M12 2.6a9.6 9.6 0 0 0-3 18.7c.5.1.7-.2.7-.5v-1.7c-2.7.6-3.3-1.2-3.3-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.1-.2-4.4-1.1-4.4-4.8 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.3 4.6-4.4 4.8.3.3.7.9.7 1.8v2.7c0 .3.2.6.7.5A9.6 9.6 0 0 0 12 2.6z"/></svg><span class="settings-nav-name">GitHub</span><svg class="settings-row-external" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8.5 7H17v8.5"/></svg></a>
+            <a id="settingsSourceRow" class="settings-side-row is-external" data-settings-keywords="github quellcode source code open source" href="{{ repo_url }}" target="_blank" rel="noopener noreferrer"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="is-filled" d="M12 2.6a9.6 9.6 0 0 0-3 18.7c.5.1.7-.2.7-.5v-1.7c-2.7.6-3.3-1.2-3.3-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.1-.2-4.4-1.1-4.4-4.8 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.3 4.6-4.4 4.8.3.3.7.9.7 1.8v2.7c0 .3.2.6.7.5A9.6 9.6 0 0 0 12 2.6z"/></svg><span class="settings-nav-name">GitHub</span><svg class="settings-row-external" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8.5 7H17v8.5"/></svg></a>
             {% endif %}
           </div>
           <nav class="settings-legal" aria-label="Legal">
@@ -1310,7 +1310,7 @@
                 <label for="autoApplyCorrectionsSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Apply corrections automatically</strong>
-                    <small>When off, the text stays in place until you tap a marked passage or Update now. Saved answers include corrections.</small>
+                    <small>When off, the text stays in place until you tap a marked passage or Apply now. Saved answers include corrections.</small>
                   </span>
                   <input type="checkbox" id="autoApplyCorrectionsSwitch">
                 </label>
@@ -1435,7 +1435,7 @@
               <div class="settings-section memory-start-write" data-settings-keywords="schreiben write selbst yourself tippen type hinzufügen add" hidden>
                 <button type="button" class="memory-nav-row" id="memoryWriteStart">
                   <span>
-                    <strong>Write one yourself</strong>
+                    <strong>Write a memory yourself</strong>
                     <small>Start with a sentence about you or your work.</small>
                   </span>
                   <span class="memory-add-plus" aria-hidden="true"></span>
@@ -1778,7 +1778,7 @@
                 <label for="rawDisplaySwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Raw HTML</strong>
-                    <small>Shows the app as plain HTML, in the browser’s own fonts and buttons.</small>
+                    <small data-settings-group-note>Shows the app as plain HTML, in the browser’s own fonts and buttons.</small>
                   </span>
                   <input type="checkbox" id="rawDisplaySwitch">
                 </label>
@@ -2000,103 +2000,111 @@
           <div class="faq-header">
             <h2 id="helpTitle">Help</h2>
           </div>
-          {#- What the product is today: one answer that
-              several models check, Watches, the allowance, memory, data.
-              Six questions, short, in the words the app uses. -#}
           <div class="faq-body">
             <div class="faq-intro">
-              <p>consens.io answers your question with one AI, and AI models from other companies review its work
-                and its answer, so you see where they object.</p>
+              <p>You ask, one AI answers, and AIs from other companies check the answer. You see where they object.</p>
             </div>
 
             <div class="faq-item">
-              <h3>
-                <span class="faq-number">1.</span>
-                What happens when I send a message?
-                <span class="faq-toggle-icon">＋</span>
-              </h3>
+              <h3>What happens when I send a message? <span class="faq-toggle-icon"></span></h3>
               <p>
-                Agent works on your question: it searches, reads sources and, where it helps, asks the models you
-                chose for their own independent answers. The same models are its reviewers: they follow every step
-                and review the finished answer, unless you limit them to the workspace or turn them off (Settings ›
-                Agent › Reviewers). The models come from OpenAI, Anthropic, Google Gemini, Mistral, Grok, DeepSeek,
-                Moonshot AI/Kimi, Z.ai/GLM, Meta Muse, Alibaba Qwen and Xiaomi MiMo. While it works, the line above the answer shows each step;
-                open it later to see what was done. Compare (the answers side by side), files and Reasoning are in the (+)
-                menu next to the message box.
+                The model you chose works on your question: it searches the web, reads sources and, where it
+                helps, asks other models for their own answers. Your reviewers, AIs from other companies, follow
+                along and check the finished answer. The line above the answer shows what is happening; open it
+                later to see every step. You choose the model and the reviewers at the message field, and
+                Settings › Agent turns the reviewers off. To see several answers side by side, pick Compare in
+                the (+) menu of a new chat.
               </p>
             </div>
 
             <div class="faq-item">
-              <h3>
-                <span class="faq-number">2.</span>
-                What do the marks in an answer mean?
-                <span class="faq-toggle-icon">＋</span>
-              </h3>
+              <h3>What do the marks in an answer mean? <span class="faq-toggle-icon"></span></h3>
               <p>
-                Once the answer is written, your reviewers check it sentence by sentence. A mark shows where one of
-                them objects: a red highlight where a statement is wrong, a dotted line where it is doubtful, a
-                fainter one where something is missing. Click a mark to see who said what and why. Unmarked text means no reviewer objected, not
-                that it is proven. Older answers show the earlier check instead: where the model answers differed,
-                with an agreement score. Settings › Display decides what is marked.
+                They show where a reviewer objects: red where a statement is wrong, dotted where it is doubtful,
+                fainter where something is missing. Open a mark to see who objects and why. If there is a
+                correction, you take it over with “Apply correction” above the answer. No mark means that nobody
+                objected, not that everything is proven. Settings › Display decides what is marked.
               </p>
             </div>
 
             <div class="faq-item">
-              <h3>
-                <span class="faq-number">3.</span>
-                What is a Watch?
-                <span class="faq-toggle-icon">＋</span>
-              </h3>
+              <h3>Can I use photos, files and pictures? <span class="faq-toggle-icon"></span></h3>
+              <div class="faq-answer">
+                <p>
+                Yes. With (+) at the message field you add photos, PDF, Word, text and CSV files. You can also
+                ask for a picture: describe what it should show, or add a photo and say what should change.
+                </p>
+                <p class="workspace-only">
+                For documents, tables, websites or a small game, just ask for it. The result stands under the
+                answer, to open and download.
+                </p>
+              </div>
+            </div>
+
+            <div class="faq-item">
+              <h3>Where do I find my chats again? <span class="faq-toggle-icon"></span></h3>
               <p>
-                A Watch lets the Agent keep an eye on something for you: a price, a page, a date, the news. It looks
-                on a schedule (daily or weekly, more often on Plus and Pro) and writes to you by email or Telegram
-                only when it finds something, needs you, or reaches its goal. Start one on Watches at the top or with
-                the eye under an answer.
+                In the sidebar, on every device with your account. The search there also looks inside the
+                chats. A chat’s menu renames, pins, archives or deletes it, and moves it to a project if you
+                want to keep related chats together.
               </p>
             </div>
 
             <div class="faq-item">
-              <h3>
-                <span class="faq-number">4.</span>
-                How much can I use it?
-                <span class="faq-toggle-icon">＋</span>
-              </h3>
+              <h3>What is a Watch? <span class="faq-toggle-icon"></span></h3>
               <p>
-                consens.io is free while it’s being tested. Sending needs an account. Every account has a daily
-                allowance that all messages share; the ring at the bottom of the sidebar shows what’s left and when
-                it resets (midnight UTC). More models, Reasoning and longer answers use more of it. With your own
-                OpenRouter API key (Settings › Connections), Compare runs on your key instead. The Agent doesn’t
-                use that key.
+                A Watch keeps an eye on something for you: a price, a page, a date, the news. It looks daily or
+                weekly, more often on Plus and Pro, and writes to you by email or Telegram only when it finds
+                something, needs you or reaches its goal. Start one under Scheduled in the sidebar, or with the
+                eye under an answer.
               </p>
             </div>
 
             <div class="faq-item">
-              <h3>
-                <span class="faq-number">5.</span>
-                What does consens.io remember?
-                <span class="faq-toggle-icon">＋</span>
-              </h3>
+              <h3>What does consens.io remember? <span class="faq-toggle-icon"></span></h3>
               <p>
-                Your chats are saved to your account, so you can open and continue them. Memory (Settings › Memory)
-                holds what you tell it about yourself and goes with your questions while it’s on; you can edit,
-                pause or delete it. Agent adds details from your messages only if you turn on “Let Agent update
-                memory”.
+                Only what you allow. If you turn on “Let Agent update memory”, it keeps what helps in later
+                chats, such as your diet or your job. You can also write entries yourself. Settings › Memory
+                shows them all; there you edit, pause or delete them.
               </p>
             </div>
 
             <div class="faq-item">
-              <h3>
-                <span class="faq-number">6.</span>
-                What happens to my data?
-                <span class="faq-toggle-icon">＋</span>
-              </h3>
+              <h3>How much can I use it? <span class="faq-toggle-icon"></span></h3>
               <p>
-                Your messages go through OpenRouter to the providers whose models answer them, and only to endpoints
-                that don’t collect prompts for training. Delete a chat from its menu in the sidebar; deleting your account
-                (Settings › Account) removes your chats and everything stored about you. The
-                <a href="/privacy" target="_blank" rel="noopener noreferrer">privacy notice</a> has the details;
-                questions go to <a href="mailto:contact@consens.io">contact@consens.io</a>.
+                consens.io is free while it’s being tested; you only need an account. Every account has a daily
+                allowance that all messages share. Settings › Account shows what is left and when it is full
+                again. More reviewers, longer reasoning and longer answers use more of it. With your own
+                OpenRouter API key (Settings › Connections), Compare runs on your key instead; the Agent doesn’t
+                use it.
               </p>
+            </div>
+
+            <div class="faq-item plans-only">
+              <h3>Can I use my Claude or ChatGPT plan? <span class="faq-toggle-icon"></span></h3>
+              <p>
+                Yes. Your messages then run on your own computer with your plan and use its limits instead of
+                your daily allowance. You connect your Mac or PC once under Settings › Connections. After that
+                you can write from your phone too, as long as the computer is on. These chats stay on your
+                computer; other AIs only check them if you want that.
+              </p>
+            </div>
+
+            <div class="faq-item">
+              <h3>What happens to my data? <span class="faq-toggle-icon"></span></h3>
+              <div class="faq-answer">
+                <p>
+                  Your messages go through OpenRouter to the providers whose models answer them, and only to endpoints
+                  that don’t collect prompts for training. Delete a chat from its menu in the sidebar; deleting your account
+                  (Settings › Account) removes your chats and everything stored about you. The
+                  <a href="/privacy" target="_blank" rel="noopener noreferrer">privacy notice</a> has the details;
+                  questions go to <a href="mailto:contact@consens.io">contact@consens.io</a>.
+                </p>
+                <p>
+                  Which providers these are depends on the models you choose: OpenAI, Anthropic, Google Gemini,
+                  Mistral, Grok, DeepSeek, Moonshot AI/Kimi, Z.ai/GLM, Meta Muse, Alibaba Qwen and Xiaomi MiMo.
+                </p>
+              </div>
             </div>
           </div>
         </div>

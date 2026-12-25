@@ -14,8 +14,6 @@ def test_default_is_sonnet_and_works_from_the_builtin_catalogue(monkeypatch):
     assert AgentModel().model == "anthropic/claude-sonnet-5.5"
     model = agent_model(_metadata=baseline())
     assert model.model == "anthropic/claude-sonnet-5.5" and model.label == "Claude Sonnet 5.5"
-    # The landing page's composer mock shows this name.
-    assert agent_model_label() == "Claude Sonnet 5.5"
 
 
 def test_default_is_listed_once_and_resolves_by_registry_or_openrouter_id(monkeypatch):
@@ -119,6 +117,19 @@ def test_accounts_without_a_pick_start_on_ember_1_1(monkeypatch):
         patch.setattr(metadata, "snapshot", lambda: {key: value for key, value in baseline().items()
                                                      if key != "meta/muse-ember-1.1"})
         assert agent_model_options()["default_model_id"] == operator_default
+
+
+def test_the_first_frame_names_the_model_a_new_account_gets(monkeypatch):
+    import app.core.config as cfg
+    monkeypatch.delenv("AGENT_MODEL", raising=False)
+    monkeypatch.setattr(metadata, "snapshot", baseline)
+    def picked():
+        options = agent_model_options()
+        return next(item["label"] for item in options["models"] if item["id"] == options["default_model_id"])
+    assert agent_model_label() == picked() == "Muse Ember 1.1"
+    # Pro only: a new account gets the operator's default, and so says the page.
+    monkeypatch.setattr(cfg, "PREMIUM_MODELS", [*cfg.PREMIUM_MODELS, cfg.MUSE_EMBER_11_MODEL])
+    assert agent_model_label() == picked() == "Claude Sonnet 5.5"
 
 
 def test_an_unreachable_default_offers_gemini_flash_lite_open_to_every_tier(monkeypatch):

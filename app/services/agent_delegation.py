@@ -66,17 +66,16 @@ TURN_WRAP_UP_SECONDS = 300
 # before the hard stop (answer_time_left).
 ANSWER_RESERVE_SECONDS = {"none": 120, "minimal": 120, "low": 150, "medium": 240,
                           "high": 360, "xhigh": 480, "max": 600}
-# One retry of a rate-limited step after paid work (HTTP 429, nothing billed):
-# after Retry-After, or this pause without one. A
-# provider asking for longer than the cap is not retried, nor is a turn with
-# less than RATE_LIMIT_RETRY_MIN_TURN_SECONDS left before its hard stop.
+# A rate-limited step after paid work is asked again (HTTP 429, nothing
+# billed): after Retry-After, or this pause without one. A provider asking for
+# longer than the cap is not asked again, nor is a turn with less than RATE_LIMIT_RETRY_MIN_TURN_SECONDS left before its hard stop.
 RATE_LIMIT_RETRY_SECONDS = 3
 RATE_LIMIT_RETRY_MAX_SECONDS = 10
 # The same for a turn that already holds work of its own (a step it claimed):
-# it waits out a busy provider this long, one further attempt, where its time
-# allows. A 429 without Retry-After closes the model for 30 s for every run
-# of the process (ProviderCooldowns): without the wait, one user's 429 ended
-# another's forty-minute run at its next step.
+# it waits out a busy provider this long in all, asking again at growing
+# pauses, where its time allows. A 429 without Retry-After closes the model for
+# 30 s for every run of the process (ProviderCooldowns): without the wait, one
+# user's 429 ended another's forty-minute run at its next step.
 RATE_LIMIT_WAIT_MAX_SECONDS = 60
 RATE_LIMIT_RETRY_MIN_TURN_SECONDS = 60
 # A chat model's step that broke off in passing (_passing_failure) before the
@@ -133,6 +132,7 @@ TURN_INVALID_LIMIT = ("The model repeated invalid tool requests without progress
 # missing file), and three of them in a row ended real work as "invalid".
 INVALID_TOOL_ROUNDS = 3
 FAILED_TOOL_ROUNDS = 6
+REPEATS_REFUSED = 4
 TURN_TOOLS_LIMIT = ("The tools this response needed failed several times in a row. "
                     "The available results have been saved; send a follow-up message to continue.")
 # A call that broke on the app's side (storage, a service of ours): the
@@ -203,15 +203,19 @@ RESULT_FROM_BEHIND = "{open} the {tool} call that went on in the background is o
 TOOL_CALLS_PER_STEP = 4
 CALL_OVER_LIMIT = f"Not run: a step runs at most {TOOL_CALLS_PER_STEP} calls."
 # Read-only tools whose calls of one step run at the same time: two page
-# reads took 6.3 s one after the other at the median. Only a step whose calls are all
-# of these: anything that writes, acts in the workspace or the browser, or
-# asks the user keeps the order above. The batch still hands out the results
+# reads took 6.3 s one after the other at the median. Anything that writes,
+# acts in the workspace or the browser, or asks the user keeps the order
+# above. The batch still hands out the results
 # in order and applies its checks to each call; a call it does not run after
 # all (a pause, a limit) still gets the result it read, never "Not run".
 # Not the picture tools: their per-message budgets (agent_web_images) are
 # taken call by call, so two at once could both spend the same room.
 # delegate: a helper only searches and reads (DelegationLoop._helper_tools).
 CONCURRENT_TOOLS = frozenset({"web_search", "read_source", "read_file", "search_chats", "delegate"})
+# A file of the workspace is what the calls before it made of it: its reads
+# run side by side only up to the step's first call that is none of these.
+WORKSPACE_READ = "vm_read_file"
+CHANGES_NO_FILE = CONCURRENT_TOOLS | {WORKSPACE_READ, "update_plan"}
 CALL_AFTER_PAUSE = "Not run: the work was paused before this call; the user let it go on with your next step."
 CALL_AFTER_ASK = "Not run: this step asked the user first. Their answer is in the ask_user result above."
 CALL_AFTER_TAKEOVER = ("Not run: the user had the workspace's browser meanwhile and has handed it back. The page "
@@ -486,8 +490,12 @@ class DelegationLoop(AgentLoop):
                  agent_preferences=None, memory=None, google_data=None, chat_sources=None, workspace_closed=False,
                  reviewers="always", temporary=False, watch_run=None, history_summary=None,
                  findings_to_agent=False, reviewer_instructions=None, side=False, project_instructions="",
-                 mcp_servers=None, **kwargs):
+                 mcp_servers=None, asked_again=False, **kwargs):
         super().__init__(**kwargs)
+        # Whether its first step waits for a busy provider like every later
+        # one (_answer_attempt): the user asked the same model again, or
+        # nobody is there to take another (a Watch's run).
+        self.waits_from_start = asked_again or watch_run is not None
         # What the user wrote for every chat of this chat's project
         # (chat_projects.py), as the agent, its helpers and the reviewers
         # read it; "" outside such a project.
@@ -543,7 +551,8 @@ class DelegationLoop(AgentLoop):
         # chat's history (agent_compaction.is_summary), the agent's own text.
         from app.services.agent_compaction import is_summary, is_work_record
         from app.services.agent_runs import strip_app_context
-        self.answer_conversation = [{"role": message["role"], "content": strip_app_context(message["content"])}
+        self.answer_conversation = [{"role": message["role"], "content": strip_app_context(
+                                        message["content"].removeprefix(USER_NOTE_OPEN + "\n"))}
                                     for message in self.messages if message["role"] in {"user", "assistant"}
                                     and not is_work_record(message["content"]) and not is_summary(message["content"])]
         # Everything up to this message's question; later steps only append.
@@ -662,6 +671,7 @@ class DelegationLoop(AgentLoop):
         # step of this turn, the answer and a wrap-up included, uses that lighter level.
         self.routing_lighter = None
         self.identical_calls = {}
+        self.identical_refused = set()  # Since the last step that got something done.
         # Calls whose first failure was not counted (_forget_identical).
         self.identical_forgiven = set()
         # The run's own size right after its last compaction (_compact).
@@ -1463,6 +1473,7 @@ class DelegationLoop(AgentLoop):
             # above") are no longer in the conversation: a call may run again.
             self.identical_calls.clear()
             self.identical_forgiven.clear()
+            self.identical_refused.clear()
             if self.work_log is not None:
                 # The summary comes next; the user's messages and the kept step
                 # are in the log already, a message the user sent meanwhile not yet.
@@ -1493,7 +1504,11 @@ class DelegationLoop(AgentLoop):
 
         Arguments compare as normalized JSON. The first
         ``turn_identical_calls`` run normally, the next identical one is
-        refused with a tool error, and one more ends the turn.
+        refused with a tool error, and one more ends the turn. Work between
+        the two (a step with a call that succeeded) makes it a refusal again,
+        REPEATS_REFUSED times in all: hours of work do not end because the
+        model looked the same thing up once too often, and a loop that has a
+        working call in it still does.
         """
         limit = self.policy.turn_identical_calls if self.policy.account_budget_only else None
         key = self._identical_key(call) if limit else None
@@ -1502,7 +1517,10 @@ class DelegationLoop(AgentLoop):
         seen = self.identical_calls[key] = self.identical_calls.get(key, 0) + 1
         if seen <= limit:
             return None
-        return "refuse" if seen == limit + 1 else "stop"
+        if key in self.identical_refused or seen > limit + REPEATS_REFUSED:
+            return "stop"
+        self.identical_refused.add(key)
+        return "refuse"
 
     def _forget_identical(self, call):
         """Take back _identical_call's count of ``call`` (run: a call that
@@ -1751,8 +1769,12 @@ class DelegationLoop(AgentLoop):
                         "reason": "No time was left before the answer: the helper stopped before its report."}
             ended = ("The helper was stopped before its report." if worker.state == "stopped"
                      else "The helper failed before its report.")
+            # The cause alone: the failure's own text tells the user to choose
+            # another model, which the agent cannot do for its helper.
+            from app.services.agent_comparison import COMPARISON_FAILURES
+            failure = worker.failure or {}
             return {"helper_id": worker.id, "status": worker.state,
-                    "reason": str((worker.failure or {}).get("error") or ended)[:500]}
+                    "reason": COMPARISON_FAILURES.get(failure.get("code")) or str(failure.get("error") or ended)[:500]}
 
     def _helper_hold(self, worker):
         """A reviewer's halt holds the helpers too: none starts a step or a
@@ -2689,10 +2711,10 @@ class DelegationLoop(AgentLoop):
     def _helper_step(self, worker, messages, registry, *, allow_tools):
         """One step of ``worker`` while it holds one of the run's slots. A 429
         before any output (free), or the cooldown another call's 429 left on
-        the model, waits once and tries again, as the agent's own step does
+        the model, waits and asks again, as long as the agent's own step does
         (_answer_attempt): a helper on the agent's model shares its limits,
         and four of them at once meet them first."""
-        retried = False
+        waited = 0
         while True:
             while not self.slots.acquire(timeout=.2):
                 self._check(worker.cancellation)
@@ -2701,7 +2723,7 @@ class DelegationLoop(AgentLoop):
                 generator = self._step(worker.model, messages, f"agent:{worker.id}:{worker.calls}", registry,
                                        worker.cancellation, worker=worker, completion=self.worker_completion(worker),
                                        searches_enabled=self.web_search is None, allow_tools=allow_tools,
-                                       retry_rate_limit=not retried, check_cooldown=not retried)
+                                       retry_rate_limit=True, check_cooldown=not waited)
                 try:
                     while True:
                         next(generator)
@@ -2716,10 +2738,10 @@ class DelegationLoop(AgentLoop):
                 self.slots.release()
             if cause is None:
                 return value
-            delay = None if retried else self._rate_limit_delay(getattr(cause, "retry_after", None))
+            delay = self._rate_limit_delay(getattr(cause, "retry_after", None), waited)
             if delay is None:
                 raise cause
-            retried = True
+            waited += max(delay, 1)
             logging.warning("Agent helper rate limited model=%s retry_in=%s", worker.model.model, delay)
             self._state(worker, "waiting")
             end = time.monotonic() + delay
@@ -2873,8 +2895,12 @@ class DelegationLoop(AgentLoop):
         the repeat guard will refuse."""
         calls = [call for call in value.tool_calls if call["id"] not in over_limit]
         gate = getattr(value, "gate", None)
-        if (len(calls) < 2 or self.hold is not None or (gate is not None and gate.call_ids)
-                or not any((call.get("function") or {}).get("name") in CONCURRENT_TOOLS for call in calls[1:])):
+        names = [(call.get("function") or {}).get("name") for call in calls]
+        files = next((n for n, name in enumerate(names) if name not in CHANGES_NO_FILE), len(names))
+        if WORKSPACE_READ in names[1:files] and not self._workspace_reads_now():
+            files = 0
+        beside = [name in CONCURRENT_TOOLS or (name == WORKSPACE_READ and n < files) for n, name in enumerate(names)]
+        if len(calls) < 2 or self.hold is not None or (gate is not None and gate.call_ids) or not any(beside[1:]):
             return {}
         reads = sum(1 for call in calls if (call.get("function") or {}).get("name") == "read_source")
         reader = getattr(self.comparison, "reader", None)
@@ -2890,7 +2916,7 @@ class DelegationLoop(AgentLoop):
                 seen[key] = seen.get(key, 0) + 1
                 if seen[key] > limit:
                     continue
-            if (call.get("function") or {}).get("name") not in CONCURRENT_TOOLS:
+            if not beside[position]:
                 continue
             if (call.get("function") or {}).get("name") == "read_source":
                 # The same part of the same page twice (another spelling
@@ -2910,6 +2936,19 @@ class DelegationLoop(AgentLoop):
             if position:
                 started[call["id"]] = self._start_call(value, call)
         return started
+
+    def _workspace_reads_now(self):
+        """Whether a read of the workspace would start at once: not while it
+        is still starting, nor while the user has its browser (the call's own
+        card says so then, _takeover_wait)."""
+        from app.services import agent_workspace
+        if self.vm_tools is None or self.vm_tools.session.state != "ready":
+            return False
+        try:
+            return not agent_workspace.user_has_browser(self.store.db, self.uid)
+        except Exception as exc:
+            logging.info("Agent workspace control unreadable category=%s", safe_exception(exc))
+            return False
 
     def _await_call(self, started, value=None, call=None):
         """The result of a call _start_call started; events keep flowing.
@@ -3073,10 +3112,10 @@ class DelegationLoop(AgentLoop):
         if self.work_log is None or not isinstance(seq, int) or seq < 1:
             return None
         try:
-            found = self.work_log.entries_after(seq - 1)
+            found = self.work_log.heads()[seq - 1:seq]
         except Exception:
             return None
-        return found[0][0].get("step") if found and found[0][0].get("seq") == seq else None
+        return found[0].get("step") if found and found[0].get("seq") == seq else None
 
     def _show_joined(self, hold, details):
         """The open card with a reviewer's halt that joined it: saved, sent
@@ -3565,6 +3604,7 @@ class DelegationLoop(AgentLoop):
             # they ask for here quotes them (agent_settings), their links
             # are theirs.
             self.answer_conversation.append({"role": "user", "content": note["text"]})
+            self.completion.user_notes = [*getattr(self.completion, "user_notes", ()), note["text"]]
             self.outgoing.put_nowait(self.activity({"step_id": step, "id": f"note-{note.get('id')}",
                                                     "kind": "progress", "text": note["text"], "from_user": True}))
         self.replying = self.replying or bool(notes)
@@ -3584,14 +3624,14 @@ class DelegationLoop(AgentLoop):
         return answer_output_limit(self.routing_lighter or self.model)
 
     def _answer_attempt(self, model, messages, index, steps, registry, *, rate_limit=True, **step_args):
-        """One step of the chat model, with one retry.
+        """One step of the chat model, tried again where that may help.
 
-        ``rate_limit`` (a step after a comparison of this message): its
-        answers are paid or under way, a 429 before any output is free (_free_rate_limit), and
-        providers do rate-limit. The retry waits for Retry-After
-        (RATE_LIMIT_RETRY_SECONDS without one) and is skipped when the
-        provider asks for longer than RATE_LIMIT_RETRY_MAX_SECONDS or the
-        turn's hard stop is near. A second 429 ends the turn as before.
+        ``rate_limit`` (a step of a turn that holds work of its own, and the
+        first one of ``waits_from_start``): that work is paid or under way, a 429 before any output is free
+        (_free_rate_limit), and providers do rate-limit. The step waits and
+        asks again until the provider answers or RATE_LIMIT_WAIT_MAX_SECONDS
+        of waiting are used up (_rate_limit_delay); it ends the turn at once
+        when the provider asks for longer or the turn's hard stop is near.
 
         In every turn, a step that broke off in passing before the user saw
         any of its text (_passing_failure: the provider failed or fell silent
@@ -3599,57 +3639,67 @@ class DelegationLoop(AgentLoop):
         declined it, though not a summary request: _filter_stopped) runs
         once more after PASSING_RETRY_SECONDS, on the same conversation:
         without it, one such step threw away the whole turn's paid work.
-        The second attempt avoids the endpoint of the first, where
-        the model has another: what broke one attempt (an outage, a stalled
-        host, a filter) mostly belongs to its endpoint, and the chat's
-        session would send the retry straight back to it.
+        That attempt avoids the endpoint of the first, where the model has
+        another: what broke one attempt (an outage, a stalled host, a filter)
+        mostly belongs to its endpoint, and the chat's session would send the
+        retry straight back to it.
 
         ``step_args`` as for _step."""
-        step = f"completion:{index}"
-        try:
-            value, step = yield from self._past_halts(model, messages, step, steps, registry,
-                                                      retry_rate_limit=rate_limit, retry_passing=True, **step_args)
-        except AgentProviderCooldown as exc:
-            # The process gate refused before any claim: the step index is still free.
-            delay = self._rate_limit_delay(exc.retry_after) if rate_limit else None
-            if delay is None:
-                raise
-            cause, passing, value = exc, False, None
-        else:
-            cause, passing = getattr(value, "rate_limited", None), False
-            if cause is None and getattr(value, "passing_failure", None) is not None:
-                cause, passing = value.passing_failure, True
-            if cause is None:
-                return value
-            delay = self._passing_delay() if passing else self._rate_limit_delay(getattr(cause, "retry_after", None))
-            index = next(steps, None) if delay is not None else None
-            if index is None:
-                if not step_args.get("summary"):
-                    raise cause
-                # A summary without its retry is left out (_summarize).
-                value.summary_failure = cause
-                return value
+        waited, broke_off, busy_step, retry_args = 0, False, None, {}
+        while True:
             step = f"completion:{index}"
-        if passing:
-            logging.warning("Agent step broke off, retrying model=%s category=%s detail=%s retry_in=%s", model.model,
-                            safe_exception(cause), provider_diagnostic(cause), delay)
-            yield self.activity({"step_id": step, "id": "passing_retry", "kind": "progress", "text": PASSING_RETRY_TEXT})
-        else:
-            logging.warning("Agent step rate limited model=%s retry_in=%s", model.model, delay)
-            yield self.activity({"step_id": step, "id": "rate_limit", "kind": "progress",
-                                 "text": "The model's provider is busy right now. Trying again in a few seconds."
-                                 if delay <= RATE_LIMIT_RETRY_MAX_SECONDS else
-                                 "The model's provider is busy right now. Trying again in a moment."})
-        if passing and getattr(value, "published", ""):
-            # It broke off while its answer was showing: that text goes back,
-            # and the next attempt writes the answer anew.
-            yield from self._retract(value)
-        yield from self._pause(delay)
-        # Another endpoint where the model has one: what broke or refused the
-        # first attempt mostly belongs to its endpoint.
-        elsewhere = {"avoid_endpoint": value.endpoint} if getattr(value, "endpoint", "") else {}
-        return (yield from self._past_halts(model, messages, step, steps, registry, check_cooldown=False,
-                                            **step_args, **elsewhere))[0]
+            try:
+                value, step = yield from self._past_halts(model, messages, step, steps, registry,
+                                                          retry_rate_limit=rate_limit, retry_passing=not broke_off,
+                                                          **step_args, **retry_args)
+            except AgentProviderCooldown as exc:
+                # The process gate refused before any claim: the step index is still free.
+                delay = self._rate_limit_delay(exc.retry_after, waited) if rate_limit else None
+                if delay is None:
+                    raise
+                cause, passing, value = exc, False, None
+            else:
+                cause, passing = getattr(value, "rate_limited", None), False
+                if cause is None and getattr(value, "passing_failure", None) is not None:
+                    cause, passing = value.passing_failure, True
+                if cause is None:
+                    return value
+                delay = (self._passing_delay() if passing
+                         else self._rate_limit_delay(getattr(cause, "retry_after", None), waited))
+                index = next(steps, None) if delay is not None else None
+                if index is None:
+                    if not step_args.get("summary"):
+                        raise cause
+                    # A summary without its retry is left out (_summarize).
+                    value.summary_failure = cause
+                    return value
+                step = f"completion:{index}"
+            if passing:
+                broke_off = True
+                logging.warning("Agent step broke off, retrying model=%s category=%s detail=%s retry_in=%s", model.model,
+                                safe_exception(cause), provider_diagnostic(cause), delay)
+                yield self.activity({"step_id": step, "id": "passing_retry", "kind": "progress", "text": PASSING_RETRY_TEXT})
+            else:
+                logging.warning("Agent step rate limited model=%s retry_in=%s waited=%s", model.model, delay, waited)
+                # One line for the whole wait, however often it asks again.
+                busy_step = busy_step or step
+                yield self.activity({"step_id": busy_step, "id": "rate_limit", "kind": "progress",
+                                     "text": "The model's provider is busy right now. Trying again in a few seconds."
+                                     if waited + delay <= RATE_LIMIT_RETRY_MAX_SECONDS else
+                                     "The model's provider is busy right now. Trying again in a moment."})
+                # A Retry-After of 0 counts too, or it would ask without end.
+                waited += max(delay, 1)
+            if passing and getattr(value, "published", ""):
+                # It broke off while its answer was showing: that text goes back,
+                # and the next attempt writes the answer anew.
+                yield from self._retract(value)
+            yield from self._pause(delay)
+            # Past the process gate (the wait covered it), and on another endpoint
+            # where the model has one: what broke or refused the first attempt
+            # mostly belongs to its endpoint.
+            retry_args["check_cooldown"] = False
+            if getattr(value, "endpoint", ""):
+                retry_args["avoid_endpoint"] = value.endpoint
 
     def _past_halts(self, model, messages, step, steps, registry, **step_args):
         """The agent's step (_step), once more after a reviewer's halt or the
@@ -3681,12 +3731,21 @@ class DelegationLoop(AgentLoop):
             return None
         return PASSING_RETRY_SECONDS
 
-    def _rate_limit_delay(self, retry_after):
-        """Seconds to wait before the one answer retry, or None for no retry."""
-        longest = RATE_LIMIT_WAIT_MAX_SECONDS if self.claimed else RATE_LIMIT_RETRY_MAX_SECONDS
-        if type(retry_after) in (int, float) and retry_after > longest:
+    def _rate_limit_delay(self, retry_after, waited=0):
+        """Seconds to wait before a busy provider is asked again, or None for
+        no further attempt. ``waited``: how long this step waited already.
+        Without Retry-After each pause doubles what was waited so far, and the
+        last one takes the rest of the turn's wait."""
+        longest = (RATE_LIMIT_WAIT_MAX_SECONDS if self.claimed or self.waits_from_start
+                   else RATE_LIMIT_RETRY_MAX_SECONDS) - waited
+        if longest <= 0:
             return None
-        delay = retry_after if type(retry_after) in (int, float) and retry_after >= 0 else RATE_LIMIT_RETRY_SECONDS
+        if type(retry_after) in (int, float) and retry_after >= 0:
+            delay = retry_after
+        else:
+            delay = min(max(RATE_LIMIT_RETRY_SECONDS, waited * 2), longest)
+        if delay > longest:
+            return None
         left = self._hard_stop_left()
         if left is not None and left < delay + RATE_LIMIT_RETRY_MIN_TURN_SECONDS:
             return None
@@ -3789,13 +3848,15 @@ class DelegationLoop(AgentLoop):
         # the turn holds work of its own (a step it claimed) a free 429 does
         # too, and the turn waits out a provider's cooldown (_answer_attempt).
         # A message's first step fails at once instead: nothing is lost, and
-        # the user may rather take another model than wait.
+        # the user may rather take another model than wait (waits_from_start:
+        # unless they chose to, or are not there).
+        rate_limit = bool(self.claimed) or self.waits_from_start
         if not self.merged:
             return (yield from self._answer_attempt(model, self.messages, index, steps, registry=self.registry,
-                                                    rate_limit=False, **search))
+                                                    rate_limit=self.waits_from_start, **search))
         args = {**search, "answer_candidate": True, "answer_output": self._answer_output()}
         return (yield from self._answer_attempt(model, self.messages, index, steps, registry=self.registry,
-                                                rate_limit=bool(self.claimed), **args))
+                                                rate_limit=rate_limit, **args))
 
     def _closing_thoughts(self, step, thinking):
         """The step's thinking line once its stream is over, with what it
@@ -4030,15 +4091,18 @@ class DelegationLoop(AgentLoop):
         except Exception as exc:
             logging.warning("Agent answer links not saved category=%s", safe_exception(exc))
 
-    def _keep_record(self):
+    def _keep_record(self, *, unfinished=False):
         """The next message is told what this one did
         (agent_compaction.work_record, "" without a tool call): earlier
         messages reach the agent as question and answer only. Without it
         "Retry" and "Continue" started the work over, and a follow-up that
         did not know a search had run asked the user for what that search
         had found and took its own earlier answer for an unchecked claim."""
-        from app.services.agent_compaction import work_record
-        self.completion.work_record = work_record(self.own_messages(), 0)
+        from app.services.agent_compaction import run_state, work_record
+        # Broken off, it also says where the plan stood and what still runs.
+        processes = getattr(getattr(self.vm_tools, "processes", None), "started", None) or ()
+        state = run_state(self.plan_tools.items if self.plan_tools is not None else (), processes) if unfinished else ""
+        self.completion.work_record = work_record(self.own_messages(), 0, state=state)
 
     def _hand_over(self):
         """The answer is fixed: the chat is free for its next message while
@@ -4107,6 +4171,8 @@ class DelegationLoop(AgentLoop):
             # Which limit, and that the work can go on: facts the
             # answer can pass on, instead of "has reached its limit" alone.
             fact, then = self._limit_fact(reason)
+            # What the user wrote meanwhile: this step is the last to read it.
+            self._take_notes(value.step_id)
             self.messages.append({"role": "user", "content": " ".join(filter(None, (
                 "App rule: this message has reached its limit.", fact,
                 "Write the answer now from what you have, without tool calls.", then)))})
@@ -4518,6 +4584,7 @@ class DelegationLoop(AgentLoop):
                         rejected = getattr(value, "rejected_calls", ())
                         if accepted_tool:
                             self.invalid_tool_rounds = self.failed_tool_rounds = 0
+                            self.identical_refused.clear()
                         elif ran:
                             # Every call that ran failed: the tools' answers,
                             # not the model's mistake in asking.
@@ -4646,7 +4713,7 @@ class DelegationLoop(AgentLoop):
                 # chat deleted meanwhile): else the session would stay open,
                 # its VM time uncharged.
                 self._release_workspace()
-            self._keep_record()
+            self._keep_record(unfinished=status != "succeeded")
             if self.work_log is not None:
                 # The log's last entry, saved before finish_run: a write after
                 # it finds the turn no longer pending (save_work_log).

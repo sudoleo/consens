@@ -126,3 +126,43 @@ describe('what does not work', () => {
     expect([asked, note()]).toEqual([[], undefined]);
   });
 });
+
+describe('what an answer changed in the workspace', () => {
+  function workspace(answer) {
+    const asked = [];
+    ctx = loadScripts(['static/js/file-diff.js', 'static/js/changed-files.js', 'static/js/app-text.js', 'static/js/connect-undo.js'], { body: '<div id="answer"></div>', before(w) {
+      w.App = { runRegistry: { visible: () => null, getSelectedConversationBasis: () => ({ chatId: 'c1' }) } };
+      w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
+      w.fetch = async (path, sent) => { asked.push([path, sent.method || 'GET', sent.body && JSON.parse(sent.body), sent.headers.Authorization]);
+        const [status, body] = answer(path); return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }); };
+    } });
+    ctx.window.App.t = (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]);
+    return { asked, undo: ctx.window.App.connectUndo, w: ctx.window, turn: { id: 't1', changes: { files: [file('a.js'), file('b.js')], more: 0 } } };
+  }
+
+  it('is asked of the server, for the chat on the page', async () => {
+    const { asked, undo, turn } = workspace(path => (path.endsWith('/undo') ? [200, { files: [{ path: 'a.js', back: true }, { path: 'b.js', back: false, why: 'gone' }] }] : [200, { from: '1 1', lines: [['+', 'x']] }]));
+    expect((await undo.lines(turn, 1)).lines).toEqual([['+', 'x']]);
+    expect(await undo.step(turn, { back: true, paths: null })).toEqual({ said: '', stays: { 'b.js': 'The folder isn’t there anymore, or another one is in its place.' } });
+    expect(turn.changes.files.map(({ back }) => back)).toEqual([true, undefined]);
+    expect(asked).toEqual([['/agent/chats/c1/turns/t1/changes/1', 'GET', undefined, 'Bearer token'], ['/agent/chats/c1/turns/t1/undo', 'POST', { back: true }, 'Bearer token']]);
+  });
+
+  it.each([
+    [409, { code: 'folder_busy', title: 'Prices' }, '“Prices” is still working in this folder. Try again after that.'],
+    [409, { code: 'folder_busy', title: '' }, 'A chat is still working in this folder. Try again after that.'],
+    [404, { code: 'undo_gone' }, 'The earlier versions aren’t kept anymore.'],
+    [409, { code: 'folder_gone' }, 'The folder isn’t there anymore, or another one is in its place.'],
+    [503, { code: 'workspace_unavailable' }, 'The workspace is not reachable right now. Try again in a moment.'],
+    [500, {}, 'Something went wrong on our side. Try again in a moment.'],
+  ])('says why nothing went back (%s %o)', async (status, body, words) => {
+    const { undo, turn } = workspace(() => [status, { error: 'x', ...body }]);
+    expect(await undo.step(turn, { back: true, paths: null })).toEqual({ said: words });
+    expect(turn.changes.files.some(({ back }) => back)).toBe(false);
+  });
+
+  it('gives a missing view its code, which the list knows', async () => {
+    const { undo, turn } = workspace(() => [404, { error: 'x', code: 'changes_gone' }]);
+    await expect(undo.lines(turn, 0)).rejects.toMatchObject({ code: 'changes_gone' });
+  });
+});

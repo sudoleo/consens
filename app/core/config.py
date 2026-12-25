@@ -79,6 +79,10 @@ DEFAULT_LIMITS = {
     "agent_watch_free_active_limit": 2,
     "agent_watch_plus_active_limit": 5,
     "agent_watch_pro_active_limit": 20,
+    # One-time tasks still ahead, beside the recurring ones: each costs one run.
+    "agent_watch_free_once_limit": 5,
+    "agent_watch_plus_once_limit": 20,
+    "agent_watch_pro_once_limit": 50,
     "agent_watch_free_min_hours": 24,
     "agent_watch_plus_min_hours": 6,
     "agent_watch_pro_min_hours": 1,
@@ -589,7 +593,7 @@ CONSENSUS_PRESET_DEFINITIONS = [
     {
         "id": "thorough",
         "label": "High Quality",
-        "hint": "The strongest models review, slower and pricier",
+        "hint": "The strongest models, for more of your allowance",
         "pro_only": True,
     },
 ]
@@ -2037,6 +2041,14 @@ def get_agent_watch_active_limit(tier) -> int:
         TIER_FREE: "agent_watch_free_active_limit",
         TIER_PLUS: "agent_watch_plus_active_limit",
         TIER_PRO: "agent_watch_pro_active_limit",
+    }))
+
+
+def get_agent_watch_once_limit(tier) -> int:
+    return max(0, _tier_limit(tier, {
+        TIER_FREE: "agent_watch_free_once_limit",
+        TIER_PLUS: "agent_watch_plus_once_limit",
+        TIER_PRO: "agent_watch_pro_once_limit",
     }))
 
 

@@ -12,7 +12,7 @@ const TEXT_SHOWN = 12_000;
 const STEPS_SHOWN = 40;
 const STEP_CHARS = 300;
 /** Nothing there to go on with, or not wanted by the person. */
-const FINAL = ["cancelled", "too_large", "not_eligible"];
+const FINAL = ["cancelled", "too_large", "not_eligible", "declined"];
 
 const line = (text) => String(text).replace(/\s+/g, " ").trim().slice(0, STEP_CHARS);
 const tools = (turn) => turn.agent_activity.filter((item) => item.kind === "tool");
@@ -30,7 +30,7 @@ function stepOf(item) {
 
 /** The work of an answer in lines, the last ones where there are too many. */
 export function stepsOf(turn, wanted = () => true) {
-  const steps = tools(turn).filter((item) => item.name !== "vm_share_file" && !item.messages && wanted(item));
+  const steps = tools(turn).filter((item) => item.name !== "vm_share_file" && !item.messages && !item.items && wanted(item));
   const left = steps.length - STEPS_SHOWN;
   return [...(left > 0 ? [`(${left} earlier steps)`] : []), ...steps.slice(-STEPS_SHOWN).map(stepOf)].join("\n");
 }

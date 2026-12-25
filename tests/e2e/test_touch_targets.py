@@ -171,7 +171,8 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
         questions = page.locator("#helpModal .faq-question")
         expect(questions.first).to_be_visible()
         # The laid out height: the box on the screen is a hair smaller while the dialog still comes in.
-        heights = questions.evaluate_all("all => all.map(question => question.offsetHeight)")
+        # The question about own plans is hidden from an account that cannot connect one.
+        heights = questions.evaluate_all("all => all.filter(question => !question.closest('.plans-only')).map(question => question.offsetHeight)")
         assert len(heights) > 3 and min(heights) >= 44, heights
     finally:
         context.close()

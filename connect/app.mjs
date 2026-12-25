@@ -8,16 +8,20 @@ import { Awake } from "./awake.mjs";
 import { Browser } from "./browser.mjs";
 import { Checks } from "./checks.mjs";
 import { Changes } from "./changes.mjs";
+import { Clock } from "./clock.mjs";
 import { Extras } from "./extras.mjs";
 import { Gate } from "./gate.mjs";
 import { Hosting } from "./hosting.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
+import { Later } from "./later.mjs";
 import { Looks } from "./looks.mjs";
 import { Lookup } from "./lookup.mjs";
 import { Memory } from "./memory.mjs";
 import { Mender } from "./mend.mjs";
 import { Pictures } from "./pictures.mjs";
+import { Planned } from "./planned.mjs";
+import { PlannedTool } from "./planned_tool.mjs";
 import { besides, decideHere, shownHold } from "./person.mjs";
 import { connectedAs } from "./pair.mjs";
 import { dropTmp, freshTmp, leftTmp, locked, privateDir, sweepUnfinished, writeJson } from "./paths.mjs";
@@ -75,13 +79,14 @@ export class App {
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats.
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {} }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {} }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
+    this.clock = new Clock({ file: path.join(device.dir, "clock.json"), log });
     this.access = accessOf(paths, device, { home, onChange: () => { this.windows?.look(); this.onChange(); }, onLess: () => this.enforce() });
     this.extras = new Extras({ access: this.access, paths, log });
     this.changes = new Changes({ dir: paths.changes, home: this.access.home, kept: (chat) => this.store.path(chat, "changes"), undo: (chat) => this.store.path(chat, "undo"), log });
@@ -89,7 +94,7 @@ export class App {
     this.providers = new Providers({ drivers, paths, log, session: (id, owner) => this.runs.session(id, owner), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
-      access: this.access, extras: this.extras, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access), refused: (id, model) => this.providers.refusal(id, model),
+      access: this.access, extras: this.extras, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access), refused: (id, model) => this.providers.refusal(id, model), freeAgain: (id, said) => this.providers.freeAgain(id, said),
       offers: () => this.providers.offers(), limited: (id) => this.providers.states[id].state === "limited", label: (id, model) => this.providers.label(id, model),
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
       copies: () => new Copies({ dir: this.copies, files: paths.files, log }),
@@ -107,15 +112,22 @@ export class App {
     this.runs.toolbox.parts.push(this.pictures);
     this.memory = this.runs.memory = new Memory(this.runs, device);
     this.runs.toolbox.parts.push(this.memory);
+    this.planned = this.runs.plans = new Planned({
+      file: path.join(device.dir, "planned.json"), clock: this.clock, access: this.access, store: this.store, runs: this.runs, providers: this.providers, online: () => this.link.up && !this.runs.shut, log, ...hosts.planned,
+    });
+    this.runs.toolbox.parts.push(new PlannedTool(this.runs, this.planned));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
     const schedules = new Schedules({
       home: this.access.home, log, claude: () => (["ready", "limited"].includes(this.providers.states.claude?.state) && drivers.claude?.program?.command) || "",
     });
+    this.later = this.runs.later = this.runs.tasks.later = new Later({
+      clock: this.clock, runs: this.runs, providers: this.providers, access: this.access, log, linked: () => !this.downSince, go: (chat, body, right) => this.api.asLater(chat, body, right), ...later,
+    });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, changes: this.changes, lookup: this.lookup, hosting: this.hosting, terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, hosting: this.hosting, later: this.later, terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -162,12 +174,17 @@ export class App {
     this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); }, this.guarded);
     this.link.start();
     await this.providers.start();
+    // What rings needs the providers.
+    if (this.runs.shut) return;
+    this.planned.recover();
+    this.clock.start();
   }
 
   /** What lost its right ends: answers, projects that go on after them, and whoever looks at one. */
   enforce() {
     this.runs.enforce();
     this.hosting.enforce();
+    this.planned.enforce();
   }
 
   welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, news }) {
@@ -188,6 +205,7 @@ export class App {
     // While the line was away nobody could say that the memory changed.
     if (this.memory.able) this.runs.outdated();
     this.runs.refreshProfile();
+    this.planned.linked();
     this.onWelcome({ version, minimum });
   }
 
@@ -211,6 +229,7 @@ export class App {
     this.log("goodbye", { reason });
     if (reason === "revoked" || reason === "disabled") {
       this.runs.stopAll("device_offline");
+      this.later.dropAll();
       for (const { id } of this.running.active) this.running.stop(id, "access");
     }
     this.farewell = reason;
@@ -278,6 +297,7 @@ export class App {
     clearInterval(this.cleaner);
     clearInterval(this.sweeper);
     clearInterval(this.guard);
+    this.clock.stop();
     this.windows?.close();
     this.providers.stop();
     this.views.stop();

@@ -13,13 +13,13 @@ const BODY = `<textarea id="questionInput"></textarea><div id="threadHistory"></
   <div id="agentModelControls"><div class="select-wrapper agent-model-picker"><select id="agentModelDropdown"></select></div>
   <div class="select-wrapper agent-effort-control"><select id="agentReasoningEffort"></select></div><button id="agentModelsRetry" hidden></button></div>
   <section id="agentAnswer" hidden>
-  <div id="agentAnswerActivity"></div><div id="agentAnswerBody"></div><p id="agentAnswerError" hidden></p><button id="agentRecover" hidden></button></section>`;
+  <div id="agentAnswerActivity"></div><div id="agentAnswerBody"></div><p id="agentAnswerError" hidden></p><div id="agentAnswerErrorActions" hidden></div><button id="agentRecover" hidden></button></section>`;
 const CATALOG = { default_model_id: "deepseek/deepseek-v4.1-flash", models: [
   { id: "deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", reasoning_efforts: ["default"], reasoning_available: false }] };
 const CHAT = "a".repeat(32);
 const TURN = "b".repeat(32);
 
-function boot() {
+function boot(catalog = CATALOG) {
   const app = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/composer-drafts.js", "static/js/token-budget.js",
     "static/js/model-picker.js", "static/js/request-deadline.js", "static/js/agent-activity.js", "static/js/agent-chat.js",
     "static/js/run-view.js"], {
@@ -41,7 +41,7 @@ function boot() {
       window.injectMarkdown = (el, markdown) => { el.textContent = markdown; };
       window.fetch = vi.fn(async (url, init) => {
         const target = String(url);
-        if (target.startsWith("/agent/models")) return { ok: true, status: 200, json: async () => structuredClone(CATALOG) };
+        if (target.startsWith("/agent/models")) return { ok: true, status: 200, json: async () => structuredClone(catalog) };
         if (target.endsWith("/stop")) return { ok: true, status: 200, json: async () => ({ status: "stopping" }) };
         return { ok: true, status: 200, json: async () => ({ chat: { id: CHAT } }) };
       });
@@ -93,6 +93,43 @@ describe("a stopped message", () => {
       .toEqual([[TURN, "Gemini Neon please: a pelican", "Half an ans", "failed", "cancelled"]]);
     window.App.runRegistry.cancel(next.runId, "user");
     await second;
+    dom.window.close();
+  });
+
+  // "Check saved answer" stood here until a reload, then "Retry".
+  it("can be sent again at once, as after a reload", async () => {
+    const { window, document, dom } = boot();
+    await stopFirst(window, document);
+    expect(document.getElementById("agentRecover").hidden).toBe(true);
+    const actions = [...document.querySelectorAll("#agentAnswerErrorActions button")];
+    expect(actions.map(button => button.textContent)).toEqual(["Retry"]);
+    actions[0].click();
+    await vi.waitFor(() => expect(window.streamSSERequest).toHaveBeenCalledTimes(2));
+    const body = window.streamSSERequest.mock.calls[1][1];
+    expect([body.question, body.chat_id, body.recover_only ?? false]).toEqual(["Gemini Neon please: a pelican", CHAT, false]);
+    const next = window.App.runRegistry.visible();
+    expect(next.historyTurns.map(turn => turn.id)).toEqual([TURN]);
+    window.App.runRegistry.cancel(next.runId, "user");
+    await new Promise(resolve => setTimeout(resolve, 20));
+    dom.window.close();
+  });
+
+  // Stopped before anything came of it, the server gives its place to the
+  // message asked again (chat_store.replaceable): so does the page.
+  it("is replaced when nothing had come of it", async () => {
+    const { window, document, dom } = boot();
+    window.streamSSERequest = vi.fn((_url, _payload, signal, handlers) => new Promise((_resolve, reject) => {
+      handlers.accepted?.receive?.({ chat_id: CHAT, turn_id: TURN }, "1");
+      signal?.addEventListener("abort", () => reject(new DOMException("Stopped", "AbortError")));
+    }));
+    await stopFirst(window, document);
+    document.querySelector("#agentAnswerErrorActions button").click();
+    await vi.waitFor(() => expect(window.streamSSERequest).toHaveBeenCalledTimes(2));
+    expect(window.streamSSERequest.mock.calls[1][1]).toMatchObject({ chat_id: CHAT, replaces: TURN });
+    const next = window.App.runRegistry.visible();
+    expect(next.historyTurns).toEqual([]);
+    window.App.runRegistry.cancel(next.runId, "user");
+    await new Promise(resolve => setTimeout(resolve, 20));
     dom.window.close();
   });
 
@@ -200,6 +237,81 @@ describe("a follow-up that ended after its review began", () => {
     await followUp(window, document, { temporary: true, end: "stop" });
     expect((await next(window, document)).chat_id).toBe(CHAT);
     expect(start).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+});
+
+/**
+ * A response that broke off with work behind it (agent_failure.resumable,
+ * agent_resume.py): the next message goes on from there, once.
+ */
+describe("a response that broke off after its work began", () => {
+  const FAILURE = { code: "run_interrupted", error: "The server restarted during this response.", resumable: true };
+  const turn = failure => ({ id: TURN, question: "Build it", consensus: "", status: "failed", agent_failure: failure });
+  const show = (window, failure) => window.App.runRegistry.showSavedView({ bookmarkId: "b_agent_1" }, { chatId: CHAT, turnId: TURN,
+    bookmarkId: "b_agent_1", executionMode: "agent", question: "Build it", consensus: "", currentTurn: turn(failure) });
+  const actions = document => [...document.querySelectorAll("#agentAnswerErrorActions button")].map(button => button.textContent);
+
+  function bootWithActions(catalog) {
+    const app = boot(catalog);
+    app.document.getElementById("agentAnswerError").insertAdjacentHTML("afterend", '<div id="agentAnswerErrorActions" hidden></div>');
+    return app;
+  }
+
+  it("offers Continue, which names the response it goes on from", async () => {
+    const { window, document, dom } = bootWithActions();
+    await selectAgent(window);
+    show(window, FAILURE);
+    await vi.waitFor(() => expect(actions(document)).toEqual(["Continue"]));
+    document.querySelector("#agentAnswerErrorActions button").click();
+    await vi.waitFor(() => expect(window.streamSSERequest).toHaveBeenCalledTimes(1));
+    const body = window.streamSSERequest.mock.calls[0][1];
+    expect(body).toMatchObject({ chat_id: CHAT, question: "Continue.", resume_turn_id: TURN, recover_only: false });
+    expect(body).not.toHaveProperty("resume");
+    window.App.runRegistry.cancel(window.App.runRegistry.visible().runId, "user");
+    // The send ends after the run does.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    dom.window.close();
+  });
+
+  // The provider was busy in the middle of the work: another model takes it
+  // over from where it stood, never from the start.
+  it.each(["provider_rate_limited", "provider_unavailable", "provider_rejected"])("goes on with another model after %s", async code => {
+    const second = { id: "gpt-4o", label: "GPT-4o", reasoning_efforts: ["default"], reasoning_available: false };
+    const { window, document, dom } = bootWithActions({ ...CATALOG, fallback_model_id: second.id, models: [...CATALOG.models, second] });
+    await selectAgent(window);
+    show(window, { code, error: "Busy.", resumable: true });
+    const other = () => [...document.querySelectorAll("#agentAnswerErrorActions button")].find(button => button.dataset.action.startsWith("send-with:"));
+    await vi.waitFor(() => expect(other()?.textContent).toBe("Continue with GPT-4o"));
+    expect(actions(document)).toHaveLength(code === "provider_rejected" ? 1 : 2);
+    other().click();
+    await vi.waitFor(() => expect(window.streamSSERequest).toHaveBeenCalledTimes(1));
+    const body = window.streamSSERequest.mock.calls[0][1];
+    expect(body).toMatchObject({ question: "Continue.", resume_turn_id: TURN, model_id: second.id });
+    expect(body).not.toHaveProperty("replaces");
+    window.App.runRegistry.cancel(window.App.runRegistry.visible().runId, "user");
+    await new Promise(resolve => setTimeout(resolve, 50));
+    dom.window.close();
+  });
+
+  it("offers the same message again where nothing was done yet", async () => {
+    const { window, document, dom } = bootWithActions();
+    await selectAgent(window);
+    show(window, { ...FAILURE, resumable: undefined });
+    await vi.waitFor(() => expect(actions(document)).toEqual(["Retry"]));
+    dom.window.close();
+  });
+
+  it("offers nothing once the response has gone on elsewhere", async () => {
+    const { window, document, dom } = bootWithActions();
+    await selectAgent(window);
+    show(window, FAILURE);
+    await vi.waitFor(() => expect(actions(document)).toEqual(["Continue"]));
+    window.streamSSERequest = vi.fn(async () => ({ ok: false, status: 409, streamed: false,
+      data: { code: "not_resumable", error: "This answer has gone on already. Open the chat again to see it.", recoverable: false } }));
+    document.querySelector("#agentAnswerErrorActions button").click();
+    await vi.waitFor(() => expect(document.getElementById("agentAnswerError").textContent).toContain("gone on already"));
+    expect(actions(document)).toEqual([]);
     dom.window.close();
   });
 });

@@ -267,6 +267,8 @@ def list_computers(request: Request):
                    **({"undo": line.undo} if line is not None and line.undo else {}),
                    **({"copies": line.copies} if line is not None and line.copies else {}),
                    **({"schedules": line.schedules} if line is not None and line.schedules else {}),
+                   **({"later": line.later} if line is not None and line.later else {}),
+                   **({"shorten": line.shorten} if line is not None and line.shorten else {}),
                    # Its projects can be looked at from here: the program knows how, and there is a host for them.
                    **({"projects": True} if line is not None and line.projects and agent_apps.host() else {}))
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
@@ -663,6 +665,8 @@ async def computer_line(websocket: WebSocket):
     line.undo = connect_state.undo_of(hello.get("undo"))
     line.copies = connect_state.copies_of(hello.get("copies"))
     line.schedules = connect_state.schedules_of(hello.get("schedules"))
+    line.later = connect_state.later_of(hello.get("later"))
+    line.shorten = connect_state.shorten_of(hello.get("shorten"))
     refused = hub.register(line, since)
     if refused:
         await _refuse_line(websocket, refused)

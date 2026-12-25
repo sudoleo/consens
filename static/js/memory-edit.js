@@ -407,7 +407,7 @@
   // selection that is gone takes the menu with it (unless the finger is on
   // the menu, whose tap ends the selection).
   const SELECTION_SETTLE_MS = 350;
-  let lastPointer = "";
+  let lastPointer = window.App.later?.pointer?.("selection") || (window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "");
   let selectionTimer = 0;
 
   function onSelectionChange() {
@@ -747,6 +747,9 @@
     document.addEventListener("scroll", hideMenu, true);
     window.addEventListener("resize", hideMenu);
     window.addEventListener("consensio:auth-state", handleAuthState);
+    // It may come after the selection it is for (bundles.json "selection").
+    const selected = String(window.getSelection?.() || "");
+    if (selected) setTimeout(() => { if (String(window.getSelection()) === selected) captureSelection(null); }, SELECTION_SETTLE_MS);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);

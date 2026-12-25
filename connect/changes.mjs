@@ -50,13 +50,13 @@ const BUILT = new Set(["build", "dist", "out"]);
 const BUILDS = ["package.json", "pyproject.toml", "setup.py", "Cargo.toml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "composer.json"];
 
 /** One file or link as it stands in a list. `one`: a file without a second name, which may belong to one elsewhere. Rights of a link are none of its own. */
-const entryOf = (stat) => {
+export const entryOf = (stat) => {
   const { size, mtimeMs, ctimeMs, ino, nlink, mode, birthtimeMs } = stat;
   const link = stat.isSymbolicLink();
   return { size, mtimeMs, ino, stamp: `${size} ${mtimeMs} ${ctimeMs} ${ino}`, one: nlink === 1 && !link, mode: link ? null : mode & 0o777, born: birthtimeMs };
 };
 
-const nobody = () => ({ files: new Map(), dirs: new Set(), unseen: new Set(), aside: new Set(), inside: new Set(), whole: true });
+export const nobody = () => ({ files: new Map(), dirs: new Set(), unseen: new Set(), aside: new Set(), inside: new Set(), whole: true });
 
 /**
  * Every plain file of a folder, and every link as such: nobody looks where it leads.
@@ -160,7 +160,7 @@ function readWhole(folder, name, limit) {
 }
 
 const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 32);
-const copyOf = (job, name, { stamp }) => path.join(job.place, hash(`${name}\0${stamp}`));
+export const copyOf = (job, name, { stamp }) => path.join(job.place, hash(`${name}\0${stamp}`));
 const NAME = /^[0-9a-f]{32}$/;
 /** Nothing in a folder that somebody put a link in the place of. */
 const ownDir = (dir) => Boolean(fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory());
@@ -275,10 +275,10 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
   return { files: found.slice(0, LISTED).map((file, index) => ({ ...file, ...(written ? {} : { lines: false }), ...(back.has(index) ? { undo: true } : {}) })), more: Math.max(0, found.length - LISTED), ...(partial ? { partial } : {}) };
 }
 
-/** Why a change is not one that can be taken back, or "". `job.shared` (runs.mjs): with it only what this answer is known to have edited is its own, and not even that where it names the file as well. */
+/** Why a change is not one that can be taken back, or "". `job.open`: the computer is the agent's own, where no file says what it may do. `job.shared` (runs.mjs): with it only what this answer is known to have edited is its own, and not even that where it names the file as well. */
 function fixed(job, { name, old, now, unknown }, edited, limits) {
   if ([old, now].some((file) => file && !file.one)) return "link";
-  if (guarded(name.split(path.sep).join("/"))) return "guarded";
+  if (!job.open && guarded(name.split(path.sep).join("/"))) return "guarded";
   if (job.shared && (job.shared.has(folded(name)) || !edited.has(folded(name)))) return "shared";
   if ([old, now].some((file) => file?.size > limits.whole)) return "large";
   return unknown ? "kept" : "";

@@ -63,6 +63,17 @@ describe('where a request goes', () => {
     expect(await sent({ consens_memory: true }, { temporary: true })).toBeUndefined();
   });
 
+  it('tells a computer that runs tasks at set times that this page can show one, never for a temporary chat', async () => {
+    const made = { ok: true, status: 200, headers: new Headers(), json: async () => ({ chat: { id: CHAT } }) };
+    const sent = async (more, temporary = false) => {
+      const { connect, calls } = await boot([computer(more)], { answer: url => (url.endsWith('/chats') ? made : null) });
+      if (temporary) await connect.startChat(DEVICE, { temporary: true });
+      await connect.fetch('/agent', { method: 'POST', body: JSON.stringify({ chat_id: OWN, question: 'Hi' }) });
+      return JSON.parse(calls.at(-1).options.body).schedules;
+    };
+    expect([await sent({ schedules: 2 }), await sent({ schedules: 1 }), await sent({}), await sent({ schedules: 2 }, true)]).toEqual([true, undefined, undefined, undefined]);
+  });
+
   it.each([
     ['/bookmarks/abc', {}],
     ['/bookmarks/abc/conversation?limit=20', {}],
@@ -88,6 +99,7 @@ describe('where a request goes', () => {
     ['PATCH', `/bookmarks/${OWN}/archive`, `/bookmarks/${CHAT}/archive`],
     ['POST', `/agent/chats/${OWN}/branch`, `/agent/chats/${CHAT}/branch`],
     ['GET', `/agent/chats/${OWN}/side`, `/agent/chats/${CHAT}/side`],
+    ['POST', `/agent/chats/${OWN}/shorten`, `/agent/chats/${CHAT}/shorten`],
     ['POST', `/agent/chats/${OWN}/side`, `/agent/chats/${CHAT}/side`],
     ['DELETE', `/agent/chats/${OWN}/requests/${RUN}/notes/n1`, `/agent/chats/${CHAT}/requests/${RUN}/notes/n1`],
   ])('a plan chat goes to its computer: %s %s', async (method, url, there) => {
@@ -178,6 +190,13 @@ describe('where a request goes', () => {
 });
 
 describe('what comes back from a computer', () => {
+  it('knows a run of a schedule and a schedule the AI prepared, and nothing else of either', async () => {
+    const { connect } = await boot();
+    const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });
+    const { turn } = frame('final', { chat_id: CHAT, turn: { id: 't1', consensus: 'Yes', agent_watch: { task: 'x' }, agent_schedule: { text: 'Look', when: { every: 'hourly' }, other: 1 }, agent_settings: { planned: { task: 'x' } } } });
+    expect([turn.agent_watch, turn.agent_settings.watch_run, turn.agent_schedule]).toEqual([{ text: 'Look', when: { every: 'hourly' }, device: DEVICE }, { once: true, plan: true }, undefined]);
+  });
+
   it('keeps what a plan chat has, under this page’s ids, and drops every consens control', async () => {
     const { connect } = await boot();
     const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });
@@ -492,5 +511,54 @@ describe('the chats this browser remembers', () => {
     contexts.push(ctx);
     expect(ctx.window.App.bookmarkUi.addListRows).not.toHaveBeenCalled();
     expect(ctx.window.localStorage.getItem(KEY)).toBe(null);
+  });
+});
+
+describe('what the provider did beside the answer', () => {
+  const turn = more => ({ chat_id: CHAT, turns: [{ id: 't1', status: 'completed', consensus: 'A', agent_settings: { model_id: 'plan:claude:m1', label: 'M1' }, ...more }] });
+  const read = async (connect, more) => (await (await connect.fetch(`/bookmarks/${OWN}/conversation`)).json(more)).turns[0];
+  const page = more => ({ answer: url => (url.includes('/conversation') ? new Response(JSON.stringify(turn(more))) : null) });
+
+  it('reads how full the chat is and offers to summarize it only where the program can', async () => {
+    const given = page({ agent_context: { used: 142000, window: 200000, extra: 'x' } });
+    for (const [more, can] of [[{ shorten: 1 }, true], [{}, false], [{ shorten: 1, online: false }, false]]) {
+      const { connect, w } = await boot([computer(more)], given);
+      const shown = await read(connect);
+      expect(shown.agent_context).toEqual({ used: 142000, window: 200000 });
+      Object.assign(w.App.agentChat, { shownTurn: () => shown, answering: () => false });
+      expect(connect.room()).toMatchObject({ id: OWN, device: DEVICE, plan: 'claude', can, share: 0.71 });
+      w.App.agentChat.answering = () => true;
+      expect(connect.room().can).toBe(false);
+    }
+  });
+
+  it.each([null, 'full', { used: 5 }, { used: -1, window: 200 }, { used: 1.5, window: 200 }])('shows nothing for %j', async value => {
+    const { connect, w } = await boot([computer({ shorten: 1 })], page({ agent_context: value }));
+    const shown = await read(connect);
+    w.App.agentChat.shownTurn = () => shown;
+    expect([shown.agent_context, connect.room()]).toEqual([undefined, null]);
+  });
+
+  it('takes over which model answered instead, and nothing else of it', async () => {
+    const settings = { model_id: 'plan:claude:m1', rerouted: { from: 'Claude Opus 5.6', to: 'Claude Opus 5.5', why: 'odd', more: 1 } };
+    const { connect } = await boot([computer()], page({ agent_settings: settings, agent_activity: [{ kind: 'status', id: 'a', settings }] }));
+    const shown = await read(connect), wanted = { from: 'Claude Opus 5.6', to: 'Claude Opus 5.5', why: 'unavailable' };
+    expect([shown.agent_settings.rerouted, shown.agent_activity[0].settings.rerouted]).toEqual([wanted, wanted]);
+  });
+
+  it('says how long a command has been quiet only if the program passes on what it writes', async () => {
+    const step = { kind: 'tool', id: 'c', name: 'vm_exec', status: 'running' };
+    const { connect } = await boot([computer()], page({ agent_activity: [step, { ...step, output: '' }, { ...step, name: 'vm_read_file' }] }));
+    expect((await read(connect)).agent_activity.map(item => item.unheard)).toEqual([true, false, undefined]);
+  });
+
+  it('has a way out for each new reason an answer ends with', async () => {
+    const { connect } = await boot();
+    const card = (code, more = {}) => connect.card({ code, plan: 'claude', device_name: 'Mac', ...more }, { device: DEVICE });
+    const ways = view => view.actions.map(item => item[0]);
+    expect(ways(card('program_outdated'))).toEqual(['retry', 'choose-model']);
+    expect(card('program_outdated').body).toContain('claude update');
+    expect(ways(card('declined'))).toEqual(['choose-model']);
+    expect(ways(card('cut_short', { resumable: true }))).toEqual(['continue', 'choose-model']);
   });
 });

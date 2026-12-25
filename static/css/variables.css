@@ -36,9 +36,7 @@
   --ink-3: #5e5e5e;
   --pro-ink: #4e535a;
 
-  /* Something to discover, nothing that waits: no colour of its own. The
-     arrow's three colours live in foundation.css. */
-  --watch-hint: var(--ink);
+  /* The arrow's three colours live in foundation.css. */
   --switch-on: color-mix(in srgb, var(--orbit-light) 7%, var(--orbit-disc));
   --switch-on-knob: #fff;
   --switch-off: color-mix(in srgb, var(--ink) 16%, transparent);
@@ -211,7 +209,6 @@
   --ink-2: var(--ink-3);
   --ink-3: #a1a1a1;
   --pro-ink: #c4c8ce;
-  --watch-hint: var(--ink);
   --switch-on: color-mix(in srgb, var(--orbit-light) 20%, var(--orbit-disc));
   --switch-on-knob: var(--orbit-arrow);
   --switch-off: color-mix(in srgb, var(--ink) 16%, transparent);

@@ -697,9 +697,9 @@ def test_update_memory_shows_a_list_of_changes_with_an_op_in_schema_and_descript
     assert f"Arguments: {{changes: [{CHANGE_FORM}]}}" in function["description"]
     assert ("add takes text and group, update takes id with text, group or both, delete takes id"
             in function["description"])
-    # group is a closed list for the model, null allowed: "no group yet".
-    assert item["properties"]["group"]["anyOf"] == [
-        {"type": "string", "enum": list(agent_memory.GROUPS)}, {"type": "null"}]
+    # group is a closed list for the model; a memory without one leaves it out.
+    group = item["properties"]["group"]
+    assert group["type"] == "string" and group["enum"] == list(agent_memory.GROUPS) and "default" not in group
 
 
 def test_a_changes_object_is_refused_with_the_expected_form():

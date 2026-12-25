@@ -85,10 +85,10 @@ export class RealClaude {
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, side, mend, copy, hears, once }) {
+  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, side, mend, copy, hears, once, plan, shorten }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, side, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, servers, once });
+    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, side, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, servers, once, plan, shorten, log: this.log });
   }
 
   /**
@@ -521,10 +521,24 @@ export class Providers {
       this.set(id, { state: "ready", detail: "" });
     } else if (result.code === "limit_reached") {
       this.usedUpAt[id] = Date.now();
-      this.freeAt[id] = result.resets_at ? result.resets_at * 1000 : Date.now() + 30 * 60_000;
+      this.freeAt[id] = (this.freeAgain(id, result.resets_at) || Date.now() / 1000 + 30 * 60) * 1000;
       this.set(id, { state: "limited", detail: "limit_reached" });
       this.freeLater(id);
     } else if (["signed_out", "not_eligible"].includes(result.code)) this.refresh(id);
+  }
+
+  /** When the full windows end, in ms. */
+  fullUntil(id) {
+    return this.states[id].usage.filter(({ used }) => used >= 1).map(({ resets_at: at }) => Date.parse(at) || 0).filter((at) => at > Date.now());
+  }
+
+  /**
+   * When a plan that refused is free again, in seconds, or null where nobody
+   * knows: as it `said` itself, and not before the last of its full windows.
+   * A refusal can come without a time, or name the first of two.
+   */
+  freeAgain(id, said) {
+    return Math.ceil(Math.max((said || 0) * 1000, ...this.fullUntil(id)) / 1000) || null;
   }
 
   /** null, or why this plan cannot be used. A used-up one may be tried: only the provider knows when it is free. */
@@ -541,8 +555,7 @@ export class Providers {
    * hides a limit and ends none.
    */
   spentUntil(id) {
-    const full = this.states[id].usage.filter(({ used }) => used >= 1).map(({ resets_at: at }) => Date.parse(at) || 0);
-    const until = Math.max(this.freeAt[id] || 0, ...full);
+    const until = Math.max(this.freeAt[id] || 0, ...this.fullUntil(id));
     return until > Date.now() ? until : 0;
   }
 

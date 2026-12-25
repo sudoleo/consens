@@ -128,9 +128,9 @@ class VmStartProcessArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     command: str = Field(min_length=1, max_length=20_000, description="Shell command, run by bash in the background.")
     cwd: str = Field(default="", max_length=1024, description="Working directory, absolute or relative to this "
-                     "chat's folder; default that folder.")
+                     "chat's folder, the default.")
     max_seconds: int = Field(default=DEFAULT_SECONDS, ge=10, le=MAX_SECONDS,
-                             description=f"The process is ended after this long (default {DEFAULT_SECONDS // 60} minutes).")
+                             description="The process is ended after this long.")
 
 
 class VmProcessOutputArgs(BaseModel):
@@ -149,7 +149,7 @@ class VmShowAppArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     id: str = Field(pattern=ID, description="The background process that serves it (vm_start_process).")
     port: int = Field(ge=1024, le=65535, description="The port it listens on, on localhost.")
-    path: str = Field(default="/", max_length=500, description="Where it opens: a path of the app, default /.")
+    path: str = Field(default="/", max_length=500, description="Where it opens: a path of the app.")
     title: str = Field(default="", max_length=60, description="What the card calls it, in a few words.")
 
 
@@ -552,7 +552,8 @@ class ProcessTools:
         if code == 4:
             raise ValueError(at_cap(text, self.vm.loop.chat_id))
         if code != 0:
-            raise ValueError("The background process could not be started.")
+            raise ValueError("The background process could not be started and nothing runs. The same command with "
+                             "vm_exec shows what it prints.")
         with session._lock:
             session.reserved += seconds
         self.started.add(process_id)

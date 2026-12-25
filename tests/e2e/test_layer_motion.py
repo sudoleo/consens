@@ -110,6 +110,7 @@ def test_phone_menu_and_confirmation_keep_their_contents(phone):
 
 
 def test_reader_and_preview_retain_text_through_exit(phone):
+    assert phone.evaluate("App.later.load('answer-reader')")
     assert phone.evaluate("""() => {
       App.answerReader.openContext({key:'notes', question:'Review', sections:['sources'], answers:[],
         renderPanel: () => { const p = document.createElement('p'); p.dataset.i18nSkip=''; p.textContent='Review notes'; return p; }

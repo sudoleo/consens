@@ -1,0 +1,78 @@
+"""Nearly used up, said once and in time (static/js/low-limit.js): for today's
+allowance and for a window of the user's own plan alike, and in the model menu
+before a question goes to several models at once."""
+import re
+
+import pytest
+from playwright.sync_api import expect
+from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
+    DARK, LIMITS, MENU, OPUS, SOL, Computer, device, open_app, open_models, phase4_server, pick, provider, shot)
+
+WIDE, PHONE, SMALL, PHONE_DARK = (1440, 900, "light"), (390, 844, "light"), (320, 568, "light"), (390, 844, "dark")
+TOAST = "#appToasts .toast"
+
+
+def named(view):
+    return f"{view[0]}-{view[2]}"
+
+
+def spend(page, left):
+    page.evaluate("""left => { const day = App.tokenBudget.current();
+        App.tokenBudget.apply({ ...day, used: Math.round(day.limit * (1 - left)), estimated: 0, reserved: 0, remaining: Math.round(day.limit * left), revision: (day.revision || 0) + 1 }); }""", left)
+
+
+@pytest.mark.parametrize("view", [WIDE, DARK, PHONE, PHONE_DARK, SMALL], ids=named)
+def test_a_plan_that_runs_low_is_said_once(browser, phase4_server, view):
+    computer = Computer(device(claude=provider("claude", used=(0.92, 0.5))))
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        pick(page, SOL)
+        expect(page.locator(TOAST)).to_have_count(0)
+        pick(page, OPUS)
+        toast = page.locator(TOAST)
+        expect(toast).to_contain_text(re.compile(r"Dein Claude-Abo hat noch 8 % vom Fünf-Stunden-Limit übrig\. Wieder voll um \d\d:\d\d\."))
+        shot(page, f"knapp-abo-{named(view)}")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        toast.get_by_role("button", name="Limits").click()
+        # A phone has them as a page of its settings.
+        expect(page.locator("#settingsQuotaSources" if view[0] < 700 else LIMITS).locator(".limit").first).to_be_visible()
+        # The same page once more: it has been said.
+        page.reload()
+        page.wait_for_function("() => App.connect?.fresh() === true")
+        pick(page, OPUS)
+        page.wait_for_function("() => App.later.ready('low-limit')")
+        page.wait_for_timeout(300)
+        expect(page.locator(TOAST)).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_todays_allowance_is_said_the_same_way(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(device()), WIDE)
+    try:
+        spend(page, 0.3)
+        page.wait_for_timeout(200)
+        expect(page.locator(TOAST)).to_have_count(0)
+        spend(page, 0.09)
+        expect(page.locator(TOAST)).to_contain_text(re.compile(r"9 % .*wieder voll um \d\d:\d\d", re.I))
+        shot(page, "knapp-consens-1440-light")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [WIDE, PHONE_DARK, SMALL], ids=named)
+def test_several_models_say_how_little_is_left(browser, phase4_server, view):
+    computer = Computer(device(claude=provider("claude", used=(0.82, 0.5))))
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        pick(page, OPUS)
+        open_models(page)
+        menu = page.locator(MENU)
+        menu.locator('[data-focus-key="level:models"]').click()
+        note = menu.locator(".model-picker-plan-foot .model-picker-plan-note")
+        expect(note).to_have_count(0)
+        menu.get_by_role("switch", name="Mehrere gleichzeitig fragen").click()
+        expect(note).to_have_text("Dein Claude-Abo hat noch 18 % vom Fünf-Stunden-Limit übrig. Jedes Modell verbraucht davon.")
+        shot(page, f"knapp-mehrere-{named(view)}")
+    finally:
+        context.close()

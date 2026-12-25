@@ -1188,7 +1188,7 @@ def delete_chat_vm(uid, chat_id, record, *, factory=None, store=None):
         raise VMUnavailable("delete: no provider configured")
     try:
         if name == workspace_name(uid) and vm.exists(name):
-            from app.services import agent_vm_processes, agent_workspace
+            from app.services import agent_changes, agent_vm_processes, agent_workspace
             # Under the setup lock like every start of the computer: after a
             # new VERSION its setup.sh never runs beside a message's start,
             # the browser's warm-up or the live view.
@@ -1207,6 +1207,7 @@ def delete_chat_vm(uid, chat_id, record, *, factory=None, store=None):
             if isinstance(folder, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", folder):
                 vm.delete_path(name, chat_dir(chat_id, folder))
             vm.delete_path(name, chat_dir(chat_id))
+            vm.delete_path(name, agent_changes.versions_dir(chat_id))
             vm.delete_path(name, f"{LEGACY_CHATS_DIR}/{chat_dir(chat_id).rsplit('/', 1)[1]}", agent=False)
         vm.delete(vm_name(uid, chat_id))
     finally:

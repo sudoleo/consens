@@ -167,7 +167,8 @@
   // A span of time, the one way the app writes it: "23s", "3m 7s",
   // "1h 2m 5s". `minutes: true` drops the seconds and rounds up to at
   // least a minute ("5h 12m", "1m") for what lies ahead (a reset).
-  function duration(ms, { minutes: minutePrecision = false } = {}) {
+  // `ended: true` says a full minute without its zeros ("1m", "2h").
+  function duration(ms, { minutes: minutePrecision = false, ended = false } = {}) {
     const value = Number(ms);
     if (!Number.isFinite(value)) return "";
     if (minutePrecision) {
@@ -180,6 +181,7 @@
     const seconds = Math.floor(Math.max(0, value) / SECOND);
     const hours = Math.floor(seconds / 3600);
     const mins = Math.floor(seconds / 60) % 60;
+    if (ended && seconds >= 60 && seconds % 60 === 0) return duration(seconds * SECOND, { minutes: true });
     return (hours ? hours + SAY.h + " " : "") + (mins || hours ? mins + SAY.m + " " : "") + (seconds % 60) + SAY.s;
   }
 

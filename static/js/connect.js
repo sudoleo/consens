@@ -93,6 +93,12 @@
       copies: raw.copies >= 1,
       // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
       schedules: raw.schedules >= 1,
+      // Whether a chat that stopped at a limit goes on there once the plan is free again (plan-later.js).
+      later: raw.later >= 1,
+      // Whether it keeps and runs tasks of the user's own (plan-tasks.js).
+      plans: raw.schedules >= 2,
+      // Whether it has a long chat summarized on a click (connect-context.js).
+      shorten: raw.shorten >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -156,6 +162,7 @@
       state.reviewers = record(data?.reviewers) ? data.reviewers : {};
       state.status = "ready";
       state.loadedAt = Date.now();
+      if (state.devices.some(device => device.later)) App.later?.load("plan-later", { quiet: true });
       return true;
     }, () => {
       if (asked === generation && state.status !== "ready") state.status = "failed";
@@ -592,6 +599,18 @@
           : t("The consens app on {computer} stopped in the middle. It is unclear how far it got, so nothing starts again by itself.", vars),
         actions: [...(retry ? [["continue", "Continue"]] : []), other] };
     }
+    if (code === "program_outdated") {
+      return { title: "This model needs a newer Claude Code", tone: "partial",
+        body: t("Open a terminal on {computer} and run “claude update”. Then try again.", vars), actions: [...again, other] };
+    }
+    if (code === "declined") {
+      return { title: t("{provider} declined to go on", vars), tone: "partial",
+        body: t("The safeguards of {provider} stopped this answer. They are sometimes wrong. Put your message differently or choose another model.", vars), actions: [other] };
+    }
+    if (code === "cut_short") {
+      return { title: "The answer got too long", tone: "partial",
+        body: failure.resumable === true ? t("{provider} stopped in the middle. “Continue” picks up from there.", vars) : t("{provider} stopped in the middle.", vars), actions: [...again, other] };
+    }
     const simple = {
       model_unavailable: ["This model isn’t available in your plan", [other]],
       provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
@@ -706,7 +725,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "project", "own_copy", "check"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "project", "own_copy", "check", "schedules"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   const attachments = new Map();
   const ROUTES = [
@@ -718,6 +737,7 @@
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/branch$/, to: id => `/agent/chats/${id}/branch`, body: ["turn_id"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/side$/, to: id => `/agent/chats/${id}/side` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/side$/, to: id => `/agent/chats/${id}/side`, body: ["fresh"] },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/shorten$/, to: id => `/agent/chats/${id}/shorten`, body: ["client_request_id", "model_id"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/live$/, to: id => `/agent/chats/${id}/live`, query: true },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/turns\/([^/]+)\/pick$/, to: (id, turn) => `/agent/chats/${id}/turns/${turn}/pick`, body: ["answer", "checks"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/stop$/, to: (id, run) => `/agent/chats/${id}/requests/${run}/stop` },
@@ -767,7 +787,11 @@
       // Looking for an answer begins nothing: it carries no level.
       if (sent.recover_only) { delete sent.project; delete sent.own_copy; }
       // Only this page knows a temporary chat and one on the side; the server decides about the rest.
-      else if (!temporaryChats.has(body.chat_id) && state.devices.find(item => item.id === own.device)?.consensMemory) sent.consens_memory = true;
+      else if (!temporaryChats.has(body.chat_id)) {
+        const device = state.devices.find(item => item.id === own.device);
+        if (device?.consensMemory) sent.consens_memory = true;
+        if (device?.plans) sent.schedules = true;
+      }
       return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: !sent.recover_only && signs(own.device, { ...projects.get(body.chat_id), ...sent.project }),
         options: { ...options, body: JSON.stringify(sent) } };
     }
@@ -837,7 +861,7 @@
   const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
     "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images", "asked_by", "agent_memory"];
-  const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable"];
+  const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable", "lapsed"];
   const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold", "memory"]);
 
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -904,6 +928,28 @@
     return null;
   }
 
+  // How full the chat was after an answer, in the model's own measure.
+  function readContext(raw) {
+    if (!record(raw) || !amount(raw.used) || !amount(raw.window)) return null;
+    return { used: Math.min(raw.used, raw.window), window: raw.window, ...(raw.shortened === true ? { shortened: true } : {}) };
+  }
+
+  // Another model answered than the one that was chosen, and why.
+  function readRerouted(raw) {
+    return record(raw) && text(raw.to, 80) ? { from: text(raw.from, 80), to: text(raw.to, 80), why: raw.why === "declined" ? "declined" : "unavailable" } : null;
+  }
+
+  // The chat on the page and how full it is, or null where its program does not
+  // say. `can`: its program summarizes it on a click, and nothing runs there now.
+  function room() {
+    const turn = App.agentChat?.shownTurn?.();
+    const own = chat(turn?.plan_chat), context = turn?.agent_context;
+    if (!own || !context) return null;
+    const share = context.used / context.window;
+    return { ...own, id: turn.plan_chat, plan: planOfTurn(turn.agent_settings?.model_id), turn, share, words: percent(share),
+      can: turn.status === "completed" && !App.agentChat.answering?.() && state.devices.some(item => item.id === own.device && item.online && item.shorten) };
+  }
+
   function readTurn(raw, device, chatId) {
     if (!record(raw)) return null;
     // `plan_chat`: where a check of this answer is asked for (plan-review.js).
@@ -915,10 +961,15 @@
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
     if (settings.check === "consens") turn.agent_settings.check = "consens";
+    const rerouted = readRerouted(settings.rerouted), context = readContext(raw.agent_context);
+    if (rerouted) turn.agent_settings.rerouted = rerouted;
+    if (context) turn.agent_context = context;
     const project = readProject(settings.project), changes = readChanges(raw.changes), hold = readHold(raw.hold, device);
     if (project) turn.agent_settings.project = project;
     if (changes) turn.changes = changes;
     if (hold) turn.hold = hold;
+    if (record(settings.planned)) turn.agent_settings.watch_run = { once: true, plan: true };
+    if (record(raw.agent_schedule)) turn.agent_watch = { ...only(raw.agent_schedule, ["text", "when", "zone", "model_id", "reasoning_effort"]), device };
     if (record(raw.agent_failure)) {
       turn.agent_failure = readFailure(raw.agent_failure, device, planOfTurn(turn.agent_settings.model_id));
     }
@@ -928,11 +979,14 @@
 
   function readActivity(item, device) {
     const { settings, ...given } = item;
+    // Only a program that passes the output on knows how long a command has been quiet.
+    if (item.kind === "tool" && item.name === "vm_exec") given.unheard = typeof item.output !== "string";
     // A halt reads like one of consens' own agent. There, what nobody decided is "ended".
     // How a wait ended comes without its kind (connect/holds.mjs drop) and adds to what is known.
     const rest = item.kind !== "hold" ? given
       : { ...given, state: item.state === "over" ? "ended" : item.state, ...(item.halt === undefined || HALTS.includes(item.halt) ? {} : { plan: true }) };
-    return record(settings) ? { ...rest, settings: { ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device } } : rest;
+    const rerouted = readRerouted(settings?.rerouted);
+    return record(settings) ? { ...rest, settings: { ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device, ...(rerouted ? { rerouted } : {}) } } : rest;
   }
 
   function learn(id, raw) {
@@ -978,6 +1032,7 @@
       return file;
     });
     if (raw.order === "newest") data.order = "newest";
+    if (typeof raw.shortening === "string") data.shortening = true;
     if (raw.chat_id) data.chat_id = chatId(device, raw.chat_id);
     if (record(raw.chat)) {
       data.chat = { id: chatId(device, raw.chat.id) };
@@ -1161,7 +1216,7 @@
   const handheld = () => /iPhone|iPad|iPod|Android/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
 
   App.connect = {
-    handheld, PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    handheld, PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, room, readContext, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
     load, request, ask, inUse,

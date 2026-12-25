@@ -46,7 +46,6 @@ details.is-disclosing {
    turns the same way; a component sets only its size and colour.
    -------------------------------------------------------------------------- */
 .spinner,
-.bookmark-pending-spinner,
 .memory-edit-submit.is-busy::before,
 .memory-sheet-primary.is-busy::before {
   box-sizing: border-box;
@@ -57,7 +56,6 @@ details.is-disclosing {
 }
 
 .spinner { color: var(--ink-3); }
-.bookmark-pending-spinner { color: var(--sidebar-text-muted); }
 
 @keyframes spinner-turn {
   to { transform: rotate(360deg); }
@@ -93,8 +91,7 @@ details.is-disclosing {
     transition: none !important;
   }
 
-  :is(.spinner, .bookmark-pending-spinner,
-    .memory-edit-submit.is-busy::before) {
+  :is(.spinner, .memory-edit-submit.is-busy::before) {
     animation-duration: calc(var(--dur-spin) * 3);
   }
 }

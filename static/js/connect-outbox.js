@@ -215,7 +215,8 @@
       const sums = await connect.sums(fileIds);
       const plan = connect.planOf(item.model_id);
       const typed = App.quote?.split?.(item.text).typed ?? item.text;
-      const named = App.connectMention?.named(typed, device) || [], images = App.connectMention?.images(typed, device) === true;
+      const mentions = typed.includes("@") && App.connectMention;
+      const named = mentions && await mentions.named(typed, device) || [], images = mentions && await mentions.images(typed, device) === true;
       const check = App.planChecker?.wish?.(plan, device);
       const body = () => {
         const project = levelOf(id, item);

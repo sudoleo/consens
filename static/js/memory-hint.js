@@ -5,7 +5,8 @@
   const App = window.App;
   // A quiet hint for accounts that have not let Agent update memory yet: from
   // the second finished answer in this browser, under at most three answers,
-  // until switched on or dismissed. One click turns on "Let Agent update
+  // until switched on or dismissed. The first-run dialog asks the same, so its
+  // answer counts here too (first-run.js). One click turns on "Let Agent update
   // memory"; it stays opt-in. Whether the hint fits comes from the turn's own
   // settings, so no extra read: only an explicit `memory.hint === true` (memory
   // readable, in use, opt-in off). `auto === false` alone is no reason: it is
@@ -40,6 +41,8 @@
       saveHintState(state);
     }
     if (state.off || state.answers < HINT_FROM_ANSWER || state.shown >= HINT_MAX_SHOWN) return;
+    // One question at a time: an earlier answer of this chat still asks.
+    if (document.querySelector('.agent-memory-hint')) return;
     saveHintState({ ...state, shown: state.shown + 1 });
     window.App?.trackAppEvent?.('app_memory_hint', { action: 'shown' });
 

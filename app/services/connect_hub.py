@@ -55,7 +55,7 @@ MOST_LINES = 300
 ERROR_CODES = frozenset({
     "device_offline", "signed_out", "limit_reached", "not_eligible", "model_unavailable", "provider_busy",
     "provider_error", "sandbox_unavailable", "busy", "cancelled", "interrupted", "update_required", "too_large",
-    "disk_full", "folder_gone",
+    "disk_full", "folder_gone", "program_outdated", "declined", "cut_short",
 })
 
 
@@ -212,6 +212,10 @@ class Line:
         self.copies = 0
         # Whether it reads the scheduled tasks of Claude and ChatGPT there.
         self.schedules = 0
+        # Whether a chat that stopped at a limit goes on there once the plan is free again.
+        self.later = 0
+        # Whether it has a long chat summarized on a click.
+        self.shorten = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

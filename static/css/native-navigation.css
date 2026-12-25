@@ -531,60 +531,6 @@ html.native-app {
       }
     }
   }
-  html.native-tabs-ready #helpModal[data-presentation="page"] {
-    & .faq-body { padding-inline: 16px; }
-    & .faq-intro {
-      margin: 0 4px 20px;
-      padding: 0;
-      border: 0;
-      background: none;
-    }
-    & .faq-intro p { font-size: 16px; line-height: 1.4; color: var(--ink-3); }
-    & .faq-item {
-      margin: 0;
-      border: 0;
-      border-radius: 0;
-      background: var(--ground);
-    }
-    & .faq-intro + .faq-item { border-radius: 20px 20px 0 0; }
-    & .faq-item:last-child { border-radius: 0 0 20px 20px; }
-    & .faq-item + .faq-item::before {
-      content: "";
-      display: block;
-      height: 1px;
-      margin-left: 16px;
-      background: var(--line-soft);
-    }
-    & .faq-number { display: none; }
-    & .faq-question {
-      grid-template-columns: minmax(0, 1fr) auto;
-      min-height: 56px;
-      padding: 14px 16px;
-      font-size: 17px;
-      font-weight: var(--font-weight-regular);
-      line-height: 1.35;
-      color: var(--ink);
-    }
-    & .faq-question:active { background: var(--hover); }
-    & .faq-question:focus-visible { outline-offset: -4px; }
-    & .faq-question[aria-expanded=true] .faq-toggle-icon { transform: none; }
-    & .faq-item > :is(p, .faq-answer) {
-      padding: 0 16px 16px;
-      color: var(--ink-3);
-      font-size: 16px;
-      line-height: 1.5;
-    }
-  }
-  html.native-tabs-ready #helpModal[data-presentation="page"] .faq-toggle-icon {
-    width: 16px;
-    height: 16px;
-    font-size: 0;
-    background: var(--ink-3);
-    -webkit-mask: var(--chevron-mask) center / contain no-repeat;
-    mask: var(--chevron-mask) center / contain no-repeat;
-    transform: rotate(-90deg);
-    transition: transform var(--dur-state) var(--ease-out);
-  }
   html.native-tabs body:is(.is-hero, .direct-comparison-preview, .is-watch-view, .is-sidebar-over) > .toast-region {
     bottom: max(calc(var(--toast-lift, 0px) + 8px), calc(var(--native-foot) + 16px));
   }

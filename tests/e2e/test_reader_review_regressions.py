@@ -57,6 +57,7 @@ def select_answer_text(page):
         document.addEventListener('scroll', settle, true);
         settle();
       });
+      element.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse'}));
       const range = document.createRange();
       range.setStart(element.firstChild,0); range.setEnd(element.firstChild,80);
       const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);

@@ -87,11 +87,11 @@ def test_each_tier_has_its_shortest_interval_and_its_slots():
 
 def test_daily_runs_at_its_local_time_and_the_short_ones_by_the_hour():
     schedule = agent_watches.validate_schedule("daily", "", "", "Europe/Berlin")
-    assert schedule == {"interval": "daily", "run_time": "08:00", "run_weekday": "", "run_day": 0, "timezone": "Europe/Berlin"}
+    assert schedule == {"interval": "daily", "run_time": "08:00", "run_weekday": "", "run_day": 0, "run_date": "", "timezone": "Europe/Berlin"}
     # 12:00 UTC is 13:00 in Berlin: the next 08:00 there is tomorrow, 07:00 UTC.
     assert agent_watches.next_run(schedule, now=NOW) == datetime(2026, 11, 4, 7, 0, tzinfo=timezone.utc)
     hourly = agent_watches.validate_schedule("hourly", "09:30", "monday", "")
-    assert hourly == {"interval": "hourly", "run_time": "", "run_weekday": "", "run_day": 0, "timezone": "UTC"}
+    assert hourly == {"interval": "hourly", "run_time": "", "run_weekday": "", "run_day": 0, "run_date": "", "timezone": "UTC"}
     assert agent_watches.next_run(hourly, now=NOW) == NOW + timedelta(hours=1)
     # From a run that was due long ago: the next slot after now, not a backlog.
     assert agent_watches.next_run(hourly, now=NOW, previous=NOW - timedelta(hours=5, minutes=30)) == NOW + timedelta(minutes=30)
@@ -469,6 +469,54 @@ def test_a_busy_chat_tries_again_soon_and_a_deleted_one_ends_the_watch(store, ro
     assert agent_watches.start_run(run, db=store.db, now=NOW) is False
 
 
+FAILED_AT_ONCE = {"status": "failed", "consensus": "", "agent_failure": {"code": "provider_rate_limited", "error": "Busy."}}
+
+
+def _ended_run(store, turn, **fields):
+    """A claimed run whose turn ended with ``turn``: (watch id, its turn, outcome)."""
+    from app.services.chat_store import _idempotent_turn_id
+    watch_id = due_watch(store, next_run_at=NOW, **fields)
+    run, _ = agent_watches.claim(watch_id, now=NOW, db=store.db)
+    turn_id = _idempotent_turn_id(run["chat_id"], run["request_id"])
+    store._turn_ref(UID, run["chat_id"], turn_id).set({"question": TASK, "position": 2, "execution_mode": "agent",
+                                                       "client_request_id": run["request_id"], **turn})
+    watch_run = {"watch_id": watch_id, "scheduled_at": run["scheduled_at"].isoformat(), "request_id": run["request_id"]}
+    return watch_id, turn_id, agent_watches.turn_ended(UID, run["chat_id"], turn_id, watch_run, db=store.db, now=NOW)
+
+
+def test_a_run_whose_provider_was_busy_comes_again_and_takes_its_place(store, router):
+    """Nobody is there to ask again: a daily Watch lost its day to one
+    refused request."""
+    watch_id, turn_id, outcome = _ended_run(store, FAILED_AT_ONCE)
+    saved = record(store, watch_id)
+    assert outcome == "again" and saved["running"] is None and saved["runs"] == 0 and not saved.get("last_run")
+    assert saved["next_run_at"] == NOW + agent_watches.BUSY_RETRY and saved["retry_of"] == NOW
+    run, _ = agent_watches.claim(watch_id, now=NOW + agent_watches.BUSY_RETRY, db=store.db)
+    started = router(HTTPException(status_code=409, detail="Turn state conflict"))
+    agent_watches.start_run(run, db=store.db, now=NOW + agent_watches.BUSY_RETRY)
+    assert [payload.replaces for _uid, payload, _run in started.calls] == [turn_id]
+
+
+@pytest.mark.parametrize("turn", [
+    {**FAILED_AT_ONCE, "agent_failure": {"code": "provider_rejected", "error": "No."}},
+    {**FAILED_AT_ONCE, "agent_work_record": "[work]"},
+    {**FAILED_AT_ONCE, "consensus": "Half an answer"}])
+def test_a_run_that_failed_otherwise_or_did_something_is_noted_as_failed(store, turn):
+    watch_id, _turn, outcome = _ended_run(store, turn)
+    assert outcome == "failed" and record(store, watch_id)["last_run"]["outcome"] == "failed"
+
+
+def test_a_run_stops_coming_again_two_hours_after_its_time(store):
+    watch_id, turn_id, _ = _ended_run(store, FAILED_AT_ONCE)
+    at = NOW + agent_watches.LATE_AFTER
+    store.db.collection(agent_watches.COLLECTION).document(watch_id).update({"next_run_at": at})
+    run, _ = agent_watches.claim(watch_id, now=at, db=store.db)
+    outcome = agent_watches.turn_ended(UID, run["chat_id"], turn_id, {
+        "watch_id": watch_id, "scheduled_at": run["scheduled_at"].isoformat(), "request_id": run["request_id"]}, db=store.db, now=at)
+    saved = record(store, watch_id)
+    assert outcome == "failed" and saved["last_run"]["outcome"] == "failed" and saved["next_run_at"] > at + agent_watches.BUSY_RETRY
+
+
 def test_a_busy_run_keeps_its_time_its_count_and_its_end(store, router):
     """A retry counts neither as a run nor as its own late start: else
     retries would never end, and an hourly Watch would move 10 min a time."""
@@ -571,6 +619,17 @@ def test_a_quiet_run_is_noted_and_mails_nothing(store, monkeypatch):
     saved = record(store, watch_id)
     assert saved["running"] is None and saved["last_run"]["outcome"] == "quiet" and saved["last_run"]["turn_id"] == turn_id
     assert saved["status"] == "active" and watch_id not in agent_watches._running
+
+
+@pytest.mark.parametrize("code, reason", [("agent_tokens_exhausted", "allowance"), ("agent_token_reservation", "allowance"), ("provider_error", None)])
+def test_a_run_on_an_empty_allowance_says_what_was_missing(store, monkeypatch, code, reason):
+    monkeypatch.setattr("app.services.watch_scheduler.wake_watch_scheduler", lambda: None)
+    outcome, watch_id, _turn = ended_run(store, None, status="failed", agent_failure={"code": code})
+    assert outcome == "failed" and outbox_items(store) == []
+    saved = record(store, watch_id)
+    assert saved["status"] == "active" and saved["next_run_at"] > NOW, "it looks again on schedule, and makes up for nothing"
+    [shown] = agent_watches.list_for(UID, db=store.db)
+    assert shown["last_run"]["outcome"] == "failed" and shown["last_run"].get("reason") == reason
 
 
 def test_a_watch_paused_or_ended_while_its_run_went_on_sends_nothing(store, monkeypatch):

@@ -138,6 +138,20 @@ describe("selected RunContext projection", () => {
     expect(turn.querySelector('.thread-history-footer').hidden).toBe(true);
     dom.window.close();
   });
+  it("names a run that was saved without an answer Failed in its row, not Completed", () => {
+    const { registry, window, document, dom } = boot();
+    window.App.t ||= text => text;
+    for (const [question, status, word] of [["fine", "completed", "Completed"], ["busy", "failed", "Failed"]]) {
+      const run = createRunning(registry, question);
+      run.consensus.completedTurn = { id: question, status };
+      registry.setStatus(run.runId, "succeeded");
+      window.App.runView.ensureRunRow(run);
+      const row = document.querySelector(`.run-entry[data-run-id="${run.runId}"]`);
+      expect(row.querySelector(".run-entry-status").textContent).toBe(word);
+      expect(row.classList.contains("run-status-failed")).toBe(status === "failed");
+    }
+    dom.window.close();
+  });
   it("preserves waiting model animations and finished answers while the others stream", () => {
     const { registry, window, document, dom } = boot();
     window.spinnerHTML = '<span class="thinking-wrap"><span class="thinking typing-indicator"></span></span>';

@@ -9,9 +9,9 @@ export const clip = (value, limit = TOOL_TEXT) => {
 };
 
 /** The end of a command's output says how it went, so that is the part kept. */
-const tail = (value) => {
+export const tail = (value, limit = TOOL_TEXT) => {
   const text = typeof value === "string" ? value : "";
-  return text.length > TOOL_TEXT ? `…${text.slice(-TOOL_TEXT)}` : text;
+  return text.length > limit ? `…${text.slice(-limit)}` : text;
 };
 
 export function webSources(entries) {

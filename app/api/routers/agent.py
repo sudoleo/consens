@@ -22,7 +22,7 @@ from app.core.security import (
 from app.api.routers.chat_history import _chat_uid, _raise_store_error
 from app.api.routers.bookmarks import _bookmark_meta, _running_agent_turn, prepare_agent_share_result
 from app.services import chat_projects, chat_text_search, persistence_guard, prompt_config
-from app.services import agent_quota, agent_secrets, agent_vm, push
+from app.services import agent_changes, agent_quota, agent_secrets, agent_vm, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository, MemorySnapshot
 from app.services.agent_comparison import AgentPreferences, comparison_selection
 from app.services.agent_runs import AgentRunStore, get_agent_turn_context
@@ -226,6 +226,16 @@ class AgentRequest(BaseModel):
     # project when it is first written (_save_bookmark). No part of the
     # request's identity.
     project_id: str | None = Field(default=None, pattern=r"^p_[A-Za-z0-9]{12}$")
+    # "Retry" under a message that failed: that turn. With nothing in it to
+    # keep, this one stands in its place (chat_store.create_turn), and the run
+    # waits for a busy provider from its first step on
+    # (DelegationLoop.asked_again). No part of the request's identity.
+    replaces: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
+    # "Continue" under a response that broke off: the turn it goes on from.
+    # Refused once the chat has gone on (a second click, tab or device), so
+    # the work is not picked up twice. Its run waits for a busy provider like
+    # one that was asked again. No part of the request's identity.
+    resume_turn_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
 
     @field_validator("timezone")
     @classmethod
@@ -274,8 +284,7 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
         return _bookmark_meta(payload.bookmark_id, existing.to_dict())
     if existing.exists and (existing.to_dict() or {}).get("agent_turn_position", 0) > turn["position"]:
         return _bookmark_meta(payload.bookmark_id, existing.to_dict())
-    def chat_guard(tx):
-        snapshot = store._chat_ref(uid, payload.chat_id).get(transaction=tx)
+    def chat_guard(_tx, snapshot):
         if not snapshot.exists or (snapshot.to_dict() or {}).get("status") != "active":
             raise ChatNotFound("Chat not found")
     patch = {
@@ -295,6 +304,7 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
     patch.update(extra or {})
     bookmark = persistence_guard.write_bookmark(
         uid=uid, db=db_firestore, doc_ref=ref, transaction_guard=chat_guard,
+        guarded_ref=store._chat_ref(uid, payload.chat_id),
         current_guard=lambda current: not current or (not started and
             current.get("chat_id") == payload.chat_id and current.get("agent_turn_position", 0) <= turn["position"]),
         patch=patch)
@@ -342,12 +352,18 @@ def _temporary(turn):
     return (turn.get("agent_settings") or {}).get("temporary") is True
 
 
+def _repeats(turn):
+    """The turn is a run of a recurring Watch; a one-time task always tells
+    the user how it went (agent_watches.turn_ended)."""
+    watch_run = (turn.get("agent_settings") or {}).get("watch_run")
+    return bool(watch_run) and not (isinstance(watch_run, dict) and watch_run.get("once"))
+
+
 def _quiet_watch_run(turn):
     """A Watch's scheduled run that found nothing for the user (agent_watches.py):
     its chat keeps its place in the sidebar. A pause is mailed like a finding."""
-    settings = turn.get("agent_settings") or {}
     run = turn.get("agent_watch_run") if isinstance(turn.get("agent_watch_run"), dict) else {}
-    return bool(settings.get("watch_run")) and not (run.get("finding") or run.get("done") or run.get("pause"))
+    return _repeats(turn) and not (run.get("finding") or run.get("done") or run.get("pause"))
 
 
 def _watch_history_chars():
@@ -433,7 +449,7 @@ def _save_interrupted(uid, payload, store, turn_id):
         try:
             # A Watch's failed run moves nothing in the sidebar either.
             turn["bookmark_meta"] = _save_bookmark(uid, payload, store, turn,
-                                                   quiet=bool((turn.get("agent_settings") or {}).get("watch_run")))
+                                                   quiet=_repeats(turn))
             _index_text(uid, payload, store, turn)
         except Exception as exc:
             logging.warning("Interrupted Agent bookmark unavailable category=%s", safe_exception(exc))
@@ -546,11 +562,14 @@ def _read_or_none(read):
         return None
 
 
-def _first_history_page(read):
+def _first_history_page(read, replaced=None):
     """The history page read beside the turn's creation, None when that read
-    failed: messages then reads it itself."""
+    failed: messages then reads it itself. ``replaced``: the failed turn the
+    new one took the place of, still in a page read before."""
     try:
-        return read.result()
+        page = read.result()
+        kept = [snapshot for snapshot in page["snapshots"] if snapshot.id != replaced]
+        return {**page, "snapshots": kept, "replaced": page.get("replaced", 0) + len(page["snapshots"]) - len(kept)}
     except Exception as exc:
         logging.warning("Agent history read ahead unavailable category=%s", safe_exception(exc))
         return None
@@ -632,6 +651,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         if payload.recover_only:
             return JSONResponse({"error": "No saved answer is available for this request.",
                 "code": "answer_unavailable", "recoverable": False}, status_code=404)
+        if payload.resume_turn_id and (chat_data or {}).get("agent_turn_id") != payload.resume_turn_id:
+            return JSONResponse({"error": "This answer has gone on already. Open the chat again to see it.",
+                                 "code": "not_resumable", "recoverable": False}, status_code=409)
         # A new message of the account goes to the AI providers: only with its
         # consent. A Watch's run was set up from a chat that had it.
         if watch_run is None:
@@ -714,9 +736,14 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             if not payload.google_data_consent:
                 raise HTTPException(422, "This chat contains Google information. Review and enable Google model-sharing consent before sending.")
             model = restricted_model(model)
-        # After the route is set: a chat with Google data waits only for a 429
-        # on its own zero-retention route (ProviderCooldowns.key).
-        provider_cooldowns.check(model, key or "")
+        if watch_run:
+            # A busy provider: the Watch comes again in a few minutes
+            # (agent_watches._refused). A message of the user's begins and the
+            # run's own gate ends or holds it, so its question and files stand
+            # in the chat with the ways to ask again.
+            # After the route is set: a chat with Google data waits only for a
+            # 429 on its own zero-retention route (ProviderCooldowns.key).
+            provider_cooldowns.check(model, key or "")
         if google_data:
             def mark_google(tx):
                 files.guard(uid, payload.chat_id, tx)
@@ -759,6 +786,10 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         restored = (chat_data.get("agent_vm") or {}).get("restored") if preferences.vm == "on" else None
         if isinstance(restored, dict) and not restored.get("told"):
             app_context += "\n" + agent_vm.VM_RESTORED_NOTE
+        # What the user took back of the files its answers changed, once too.
+        undone = chat_data.get(agent_changes.UNDONE) if preferences.vm == "on" else None
+        if undone:
+            app_context += "\n" + agent_changes.news(undone)
         # The user works in the workspace's browser or just did (browser_turn),
         # and where it is logged in (agent_workspace.sign_ins).
         browser, signed_in = reads["workspace"].result() if preferences.vm == "on" else (None, [])
@@ -805,7 +836,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             selected_models=[model.model], consensus_model=model.model,
             client_request_id=payload.client_request_id, execution_mode="agent", attachments=file_meta,
             agent_settings=agent_settings,
-            app_context=app_context, sweep=False, read_back=False,
+            app_context=app_context, sweep=False, read_back=False, replaces=payload.replaces,
         )
         if turn["status"] == "completed":
             lease.release()
@@ -820,11 +851,13 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             google_data, model = True, restricted_model(model)
         if isinstance(restored, dict) and not restored.get("told"):
             _vm_restore_told(store, uid, payload.chat_id)
+        if undone:
+            agent_changes.told(store, uid, payload.chat_id, undone)
         chat_sources = []
         # A long history is summarized in the run's first step (agent_compaction "Summaries").
         history_summary = {}
         messages = store.messages(uid, payload.chat_id, turn, model=model, config=config, sources=chat_sources,
-                                  context=app_context, first_page=_first_history_page(reads["history"]) if watch_run is None else None,
+                                  context=app_context, first_page=_first_history_page(reads["history"], turn.get("replaced")) if watch_run is None else None,
                                   history_chars=_watch_history_chars() if watch_run else None,
                                   summary=history_summary, corrected=turn.get("chat_answer_corrected"),
                                   before=beside.turns if beside else None)
@@ -847,6 +880,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                          findings_to_agent=findings_to_agent,
                          reviewer_instructions=payload.reviewer_instructions if reviewers != "off" else None,
                          watch_run=watch_run, history_summary=history_summary or None, side=beside is not None,
+                         asked_again=bool(payload.replaces or payload.resume_turn_id),
                          workspace_closed=preferences.vm == "on" and workspace_closed(chat_data, browser),
                          project_instructions=reads["project"].result(),
                          mock_answer="Agent test answer: " + payload.question if mock_llm_enabled() else None)
@@ -860,6 +894,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             # before a call needs it (agent_workspace.provision).
             from app.services import agent_workspace
             agent_workspace.provision(store, uid)
+        # Whether "tomorrow at 9" is still ahead (agent_watch.WatchTools).
+        loop.timezone = payload.timezone
         if loop.comparison is not None:
             loop.comparison.auditor.allowance = _read_or_none(reads["allowance"])
             # The reviewers count "today" in the device's zone, as the agent does.
@@ -988,6 +1024,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             interrupted = _save_interrupted(uid, payload, store, turn["id"])
             if interrupted is not None:
                 pending = interrupted["status"] == "pending"
+                if (interrupted.get("agent_failure") or {}).get("resumable"):
+                    failure["resumable"] = True
                 failure["recoverable"] = True
                 failure["recovery_state"] = "running" if pending else "saved"
                 # A temporary chat's answer has no sidebar entry, but is saved

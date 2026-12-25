@@ -1217,7 +1217,7 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Ziele auf dem Telefon ≥ 44 px.
 - [ ] Leeres Gedächtnis: ein Satz und eine Karte mit drei Zeilen gleicher
       Kante, „Let Agent update memory“, „Import from another assistant“ (›)
-      und „Write one yourself“ (+, öffnet das Feld in „Who you are“; Escape
+      und „Write a memory yourself“ (+, öffnet das Feld in „Who you are“; Escape
       ohne Text führt zurück). Die Schalterzeilen oben und unten gleich weit
       vom Text, die Haarlinien beginnen an der Textkante.
 - [ ] Bearbeiten an Ort und Stelle: Text anklicken, Enter speichert, Escape
@@ -1459,13 +1459,25 @@ Server.
       sagt „Say in a sentence …“), erst mit eigenen Worten dahinter. Ein Satz, „Done when“ als Token, „How often“ zeigt nur
       die Intervalle der Stufe (die anderen mit Schloss und Satz), Uhrzeiten
       im 24-Stunden-Takt; Return legt einen eigenen Chat an, dessen erster
-      Blick gleich kommt. Mit Zeilen: „New Watch“ oben rechts öffnet das Blatt.
+      Blick gleich kommt. Mit Zeilen: „New“ oben rechts öffnet das Blatt.
       Ein Befund steht unter „New“ mit einem grünen Punkt, ein Klick öffnet den
       Chat, danach steht die Watch unter „Today“ oder „Upcoming“. Jede andere
       Zeile öffnet ihr Panel: Pause/Resume, „Done when“ und „How often“ (auch
       Montag bis Freitag und monatlich) ändern, Email/Telegram schalten, End
       Watch fragt erst. Unten Notifications, „Ended“ und „Earlier Watches“.
       Hell und dunkel; auf dem Handy kein seitliches Scrollen.
+- [ ] Einmalige Aufgabe: im Zeitplan „Once“ wählen, Tag und Uhrzeit setzen. Der
+      Kopf heißt dann „New task“, das Ende fehlt. Sie steht unter der nächsten
+      Zeit, meldet sich danach in jedem Fall und steht mit Ergebnis unter
+      „New“; vor dem Lauf lässt sie sich verschieben und löschen.
+- [ ] Aufgabe des eigenen Abos (echter Rechner, `schedules: 2`): unter „Who does
+      it“ Claude oder ChatGPT wählen, dazu Ordner und Zeitplan. Zur Zeit läuft
+      sie auf dem Rechner, auch ohne offene Seite, und ihr Chat trägt über der
+      Aufgabe „Scheduled run“. Panel: jetzt ausführen, pausieren, ändern,
+      löschen. Deckel zur geplanten Zeit zu: innerhalb von zwei Stunden wird sie
+      nachgeholt, später steht „Missed“ da. Ordner am Rechner entziehen: sie
+      läuft nicht mehr und nennt den Grund. In einem Abo-Chat „mach das jeden
+      Montag um 9“: es erscheint eine Karte, und erst ihr Knopf plant etwas.
 - [ ] Geplante Aufgaben aus den Abos (echter Rechner mit Claude- oder
       ChatGPT-App): stehen auf der Seite zwischen den Watches, mit dem
       Zeitplan, den die App nennt, und der nächsten Zeit. Das Panel zeigt die
@@ -2542,8 +2554,9 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
   der Lease kann derselbe gespeicherte Zwischenstand ohne Modellaufruf geöffnet werden.
 - [ ] Nach einem Agent-Abbruch (z. B. „model is busy“) steht „Retry“ unter dem
   Fehler: Klick schickt dieselbe Frage im selben Chat erneut, ohne das
-  Eingabefeld anzufassen; die Sidebar zeigt weiter genau eine Zeile.
-  Bei „busy“ öffnet „Choose another model“ die Modellwahl.
+  Eingabefeld anzufassen; die Sidebar zeigt weiter genau eine Zeile, der Chat
+  auch nach dem Neuladen genau eine Frage. Bei „busy“ schickt „Send with
+  <Modell>“ sie mit dem genannten Modell, das danach im Modell-Chip steht.
 - [ ] Überlappende Modell-Icons oberhalb der Antwort zeigen die richtigen Anbieter,
   auch Kimi, GLM und Muse. Mehrere Aufrufe desselben Modells bleiben in Activity
   einzeln sichtbar. Denkfortschritt bleibt kurz und als Zusammenfassung/Auszug

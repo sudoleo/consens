@@ -218,7 +218,7 @@ def test_where_a_chat_works_has_its_own_button(browser, phase4_server, view):
         rows = menu.locator(".place-row")
         # A phone cannot show the window for a new folder, so it offers none.
         expect(rows).to_have_count(5 if phone else 6)
-        expect(menu.locator('[aria-checked="true"]')).to_have_text(re.compile("Ganzer Computer"))
+        expect(menu.locator('[aria-current="true"]')).to_have_text(re.compile("Ganzer Computer"))
         picture(page, "1-ort", view)
         menu.locator(f'[data-key="folder:{WEBSITE}"]').click()
         expect(menu).to_have_count(0)
@@ -640,7 +640,7 @@ def test_more_is_given_at_the_computer_alone(browser, phase4_server, view):
         assert fits(page)
         shot(page, f"5-warten-{view[0]}")
         station.most, station.asking = "all", ""
-        expect(menu.locator('[data-key="all"]')).to_have_attribute("aria-checked", "true", timeout=6000)
+        expect(menu.locator('[data-key="all"]')).to_have_attribute("aria-current", "true", timeout=6000)
         station.refuse["POST /access/ask"] = (409, {"code": "declined"})
         if view is DESKTOP:
             menu.locator('[data-key="choose"]').click()

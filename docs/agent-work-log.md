@@ -66,6 +66,7 @@ Modelle von `compare_models` und die Seitenabrufe der App für `read_source`
 ```
 
 - `seq`: fortlaufend je Turn, vergeben unter einer Sperre, auch bei Workern.
+- `call`: bei `tool` die ID des Aufrufs, zu dem das Ergebnis gehört.
 - `data`: woher der Inhalt stammt (`user`, `web`, `file`, `google`, `memory`,
   `agent` für Modellausgaben, `vm` für das, was die eigene VM des Agenten
   zurückgab, `app`). Inhalt aus `web`, `file`, `google`, `agent` und `vm` ist
@@ -106,7 +107,9 @@ Modelle von `compare_models` und die Seitenabrufe der App für `read_source`
   vollem Stapel oder am Laufende sofort): auf den 687 Einträgen vom
   2026-11-01 202 statt 627 Schreibvorgänge, und 30 Tage später ebenso viel
   weniger Löschungen. Die Ansicht (nur Admins, 3 s Abfrage) sieht Einträge so
-  bis zu 5 s später; die Prüfer lesen das Protokoll im Speicher.
+  bis zu 5 s später; die Prüfer lesen das Protokoll im Speicher. Dort
+  bleibt es bis zum Ende des Laufs ganz; gespeicherte Einträge außer den letzten
+  40 (`RAW_ENTRIES`) liegen gepackt.
   Ein Schreib-Thread speichert geordnet, bis zu 50 Einträge je Transaktion
   (`AgentSessionStore.save_work_log`), ohne die Kontosperre, auf die
   Modellaufrufe warten. Die Transaktion liest weder den Root-Beleg noch
@@ -290,6 +293,10 @@ Agent-Panel.
   gescheiterten Runden in Folge wartet der Prüfer 60 s vor der nächsten, bei
   jedem weiteren Fehlschlag doppelt so lange (`FAILURE_PAUSE_SECONDS`). Er
   hört nie ganz auf zu folgen; eine gelungene Runde setzt die Zählung zurück.
+  Lehnte der Anbieter die Runde als Fortsetzung ab (`provider_rejected`),
+  geht das Gespräch nicht mit: Die nächste Runde beginnt ein neues mit dem
+  Anfang des Laufs und den bisherigen Befunden, denn dasselbe Gespräch würde
+  er wieder ablehnen, auch in der Schlussrunde.
 - Ein Rate-Limit (429) eines Prüfers kostet nur seine Runde: Es sperrt das
   Modell nicht für den Agenten (`ProviderCooldowns` zählt Prüfer-Schritte
   nicht), auch wenn Agent und Prüfer dasselbe Modell nutzen.

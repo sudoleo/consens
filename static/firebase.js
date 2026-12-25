@@ -2390,14 +2390,6 @@ function bookmarkIdForQuestion(question) {
 window.App = window.App || {};
 window.App.bookmarkSession = {
   activeId: null,
-  pending: null,
-
-  begin(question, { followup = false } = {}) {
-    if (!followup || !this.activeId) {
-      this.activeId = bookmarkIdForQuestion(question) || null;
-    }
-    return this.activeId;
-  },
 
   restore(bookmarkId) {
     const value = String(bookmarkId || "").trim();
@@ -2409,93 +2401,7 @@ window.App.bookmarkSession = {
     return this.activeId;
   },
 
-  // A run gets a local sidebar row immediately. It deliberately stays out of
-  // bookmarksData until the server returns real metadata: the outline is a
-  // promise that a bookmark is being created, not a usable saved result.
-  setRunActive(isActive, question = "") {
-    if (isActive) {
-      if (!auth.currentUser) return;
-      if (!this.activeId) this.begin(question);
-      const bookmarkId = this.activeId;
-      if (!bookmarkId) return;
-
-      if (!this.pending || this.pending.id !== bookmarkId) {
-        const initialMeta = window.bookmarksData?.find(item => item.id === bookmarkId) || null;
-        if (this.pending?.finishTimer) clearTimeout(this.pending.finishTimer);
-        this.pending = {
-          id: bookmarkId,
-          question: bookmarkDisplayTitle(initialMeta) || String(question || "").trim(),
-          initialMeta,
-          latestMeta: null,
-          runActive: true,
-          writes: 0,
-          finishTimer: null
-        };
-      } else {
-        this.pending.runActive = true;
-        if (this.pending.finishTimer) clearTimeout(this.pending.finishTimer);
-        this.pending.finishTimer = null;
-      }
-      ensurePendingBookmarkDOM(this.pending);
-      return;
-    }
-
-    if (!this.pending) return;
-    this.pending.runActive = false;
-    this.schedulePendingFinish();
-  },
-
-  noteWriteStarted(bookmarkId) {
-    if (this.pending?.id !== bookmarkId) return;
-    this.pending.writes += 1;
-    if (this.pending.finishTimer) clearTimeout(this.pending.finishTimer);
-    this.pending.finishTimer = null;
-  },
-
-  noteWriteFinished(bookmarkId) {
-    if (this.pending?.id !== bookmarkId) return;
-    this.pending.writes = Math.max(0, this.pending.writes - 1);
-    this.schedulePendingFinish();
-  },
-
-  noteSavedMeta(meta) {
-    if (!meta?.id || this.pending?.id !== meta.id) return false;
-    this.pending.latestMeta = meta;
-    this.pending.question = bookmarkDisplayTitle(meta) || this.pending.question;
-    ensurePendingBookmarkDOM(this.pending);
-    return true;
-  },
-
-  // Model fan-out hands directly into auto-consensus. The zero-delay fence
-  // lets that synchronous hand-off claim the same pending row before it can
-  // briefly turn into a clickable bookmark between the two phases.
-  schedulePendingFinish() {
-    if (!this.pending || this.pending.runActive || this.pending.writes > 0) return;
-    if (this.pending.finishTimer) clearTimeout(this.pending.finishTimer);
-    const pendingId = this.pending.id;
-    this.pending.finishTimer = setTimeout(() => {
-      if (this.pending?.id === pendingId) this.finishPending();
-    }, 0);
-  },
-
-  finishPending() {
-    const pending = this.pending;
-    if (!pending || pending.runActive || pending.writes > 0) return;
-    if (pending.finishTimer) clearTimeout(pending.finishTimer);
-    this.pending = null;
-    const readyMeta = pending.latestMeta
-      || window.bookmarksData?.find(item => item.id === pending.id)
-      || pending.initialMeta;
-    if (readyMeta) replacePendingBookmarkWithReady(readyMeta);
-    else document.querySelector(`.bookmark.is-pending[data-id="${pending.id}"]`)?.remove();
-  },
-
   reset() {
-    const pending = this.pending;
-    if (pending?.finishTimer) clearTimeout(pending.finishTimer);
-    this.pending = null;
-    if (pending?.initialMeta) replacePendingBookmarkWithReady(pending.initialMeta);
-    else document.querySelector(`.bookmark.is-pending[data-id="${pending?.id || ""}"]`)?.remove();
     this.activeId = null;
   }
 };
@@ -2584,8 +2490,6 @@ function upsertBookmarkMeta(bookmark, {
       context.bookmark.title = bookmarkDisplayTitle(meta) || context.bookmark.title;
       if (writeType === "consensus") context.persistence.consensusWrite = true;
     }, { render: false, eventType: "persistence" });
-  } else {
-    window.App.bookmarkSession?.noteSavedMeta?.(meta);
   }
   if (!window.bookmarksData) window.bookmarksData = [];
   const existingIndex = page ? (page.positions.get(meta.id) ?? -1)
@@ -2655,7 +2559,6 @@ function applyBookmarkTitle(named, source = "generated") {
   // basis: a follow-up sent next takes its name from there and would show
   // the old one in the sidebar while it ran.
   window.App.runRegistry?.retitle?.(named.id, title, { source });
-  window.App.bookmarkSession?.noteSavedMeta?.({ ...(entry || bookmarkMeta(named)), title, title_source: source });
   // The name settles in place of the question instead of switching.
   for (const label of document.querySelectorAll(`.bookmark[data-id="${named.id}"] > p`)) {
     if (label.textContent === bookmarkLabelText(title)) continue;
@@ -2701,8 +2604,6 @@ function enqueueBookmarkWrite(
       context.persistence.pendingWrites += 1;
       context.bookmark.writes += 1;
     }, { render: false, eventType: "persistence" });
-  } else {
-    window.App.bookmarkSession?.noteWriteStarted?.(bookmarkId);
   }
   // Generation fences decide whether an operation may start or update UI, but
   // the server resource is owned by uid+bookmarkId across login generations.
@@ -2729,8 +2630,6 @@ function enqueueBookmarkWrite(
         context.bookmark.writes = Math.max(0, context.bookmark.writes - 1);
       }, { render: false, eventType: "persistence" });
       window.App.bookmarkUi?.finalizeRun?.(window.App.runRegistry.get(runId));
-    } else {
-      window.App.bookmarkSession?.noteWriteFinished?.(bookmarkId);
     }
   });
 }
@@ -3639,8 +3538,6 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       const kept = [...(container?.children || [])].filter(node => window.App?.connect?.chat?.(node.dataset.id));
       if (container && !keptBookmarks) container.replaceChildren(...(skeleton ? [skeleton] : []), ...kept);
       container?.querySelector(".bookmarks-load-error")?.remove();
-      // A metadata refresh must not make an in-flight bookmark disappear.
-      ensurePendingBookmarkDOM(window.App.bookmarkSession?.pending);
       restoreRegistryRunRows();
     }
     let extraPages = 0, more = false;
@@ -5154,38 +5051,6 @@ window.addEventListener("consensio:run-registry-change", event => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && undoableBookmarkDeletes.size) settleUndoableBookmarkDeletes();
 });
-
-function ensurePendingBookmarkDOM(pending) {
-  const container = document.getElementById("bookmarksContainer");
-  if (!container || !pending?.id) return;
-  let row = document.querySelector(`.bookmark[data-id="${pending.id}"]`);
-  if (!row) {
-    row = document.createElement("div");
-    row.className = "bookmark";
-    row.dataset.id = pending.id;
-    container.prepend(row);
-  }
-
-  row.className = "bookmark is-pending";
-  row.setAttribute("role", "status");
-  row.setAttribute("aria-live", "polite");
-  row.setAttribute("aria-disabled", "true");
-  row.setAttribute(
-    "aria-label",
-    `Saving the chat ${pending.question || "for this question"}. It opens once the answer is ready.`
-  );
-  row.title = "This chat is being saved and opens once the answer is ready.";
-  row.replaceChildren();
-
-  const label = document.createElement("p");
-  label.textContent = bookmarkLabelText(pending.question || "New chat");
-
-  const spinner = document.createElement("span");
-  spinner.className = "bookmark-pending-spinner";
-  spinner.setAttribute("aria-hidden", "true");
-
-  row.append(label, spinner);
-}
 
 function replacePendingBookmarkWithReady(bookmark, runId = null) {
   if (!bookmark?.id) return;

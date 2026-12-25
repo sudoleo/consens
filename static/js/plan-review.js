@@ -70,6 +70,7 @@
       findings: list(raw.findings).map(item => ({ id: text(item.id), on: item.on === "work" ? "work" : "answer", kind: kind(item.kind), voices: count(item.voices) || 1, hard: item.hard === true,
         state: FINDING_STATES.includes(item.state) ? item.state : "open",
         ...filled({ delivered: text(item.delivered), before: text(item.before), after: text(item.after), reason: text(item.reason) }),
+        ...(list(item.also).length ? { also: list(item.also).map(other => ({ before: text(other.before), after: text(other.after) })) } : {}),
         notes: list(item.notes).map(readMark) })),
       counts: Object.fromEntries(["delivered", "corrected", "disputed", "cut"].map(name => [name, count(counts[name]) || 0])) };
   }
@@ -225,7 +226,9 @@
   // Why it stopped, and when a way is open again.
   function wordsFor(check) {
     const { limited, full } = ways(check);
-    return [limited && check.problem?.code === "limit_reached" ? "" : problemWords(check), limited ? limitWords(limited.plan, limited.at) : "",
+    // A chosen reviewer was to read it, and there was nothing left for that.
+    const missed = (limited || full) && App.planChecker?.source?.() && check.problem?.code !== "cancelled";
+    return [missed ? t("Not checked.") : "", limited && check.problem?.code === "limit_reached" ? "" : problemWords(check), limited ? limitWords(limited.plan, limited.at) : "",
       full ? t("From {time} you can have other AIs check this answer.", { time: full }) : ""].filter(Boolean).join(" ");
   }
 

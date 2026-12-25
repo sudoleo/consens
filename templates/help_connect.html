@@ -219,7 +219,7 @@
         </details>
         <details>
           <summary>Usage limit reached</summary>
-          <p id="limit_reached">{% if plans == "both" %}Your plan is used up for now. The message says when it’s full again. Until then you can go on with your other plan, if it is ready on the same computer, or ask a consens model.{% elif plans == "claude" %}Your Claude plan is used up for now. The message says when it’s full again. Until then you can ask a consens model.{% else %}Your ChatGPT plan is used up for now. The message says when it’s full again. Until then you can ask a consens model.{% endif %}</p>
+          <p id="limit_reached">{% if plans == "both" %}Your plan is used up for now. The message says when it’s full again. With one click the chat continues once at that time, if your computer is on. Until then you can go on with your other plan, if it is ready on the same computer, or ask a consens model.{% elif plans == "claude" %}Your Claude plan is used up for now. The message says when it’s full again. With one click the chat continues once at that time, if your computer is on. Until then you can ask a consens model.{% else %}Your ChatGPT plan is used up for now. The message says when it’s full again. With one click the chat continues once at that time, if your computer is on. Until then you can ask a consens model.{% endif %}</p>
         </details>
         <details>
           <summary>The answer was interrupted</summary>
@@ -260,7 +260,7 @@
             </details>
             <details>
               <summary>This model isn’t available in your plan</summary>
-              <p id="model_unavailable">Pick another one in the model menu.</p>
+              <p id="model_unavailable">{% if plans == "chatgpt" %}<span id="program_outdated"></span>{% endif %}Pick another one in the model menu.</p>
             </details>
             <details>
               {% if plans == "both" %}<summary>This message is too large for Claude or ChatGPT</summary>{% elif plans == "claude" %}<summary>This message is too large for Claude</summary>{% else %}<summary>This message is too large for ChatGPT</summary>{% endif %}
@@ -273,7 +273,7 @@
             </details>
             <details>
               <summary>Claude Code is out of date</summary>
-              <p id="claude_outdated">Open a terminal on the connected computer and run <code>claude update</code>.</p>
+              <p id="claude_outdated"><span id="program_outdated"></span>Open a terminal on the connected computer and run <code>claude update</code>.</p>
             </details>
             {%- endif %}
             <details>
@@ -299,6 +299,14 @@
             <details>
               <summary>The answer couldn’t start</summary>
               <p id="sandbox_unavailable">consens couldn’t make sure that the AI stays within this chat’s access, so nothing was run. Ask a consens model instead.</p>
+            </details>
+            <details>
+              {% if plans == "both" %}<summary>Claude or ChatGPT declined to go on</summary>{% elif plans == "claude" %}<summary>Claude declined to go on</summary>{% else %}<summary>ChatGPT declined to go on</summary>{% endif %}
+              <p id="declined">The safeguards of the provider stopped the answer. They are sometimes wrong. Put your message differently or choose another model.</p>
+            </details>
+            <details>
+              <summary>The answer got too long</summary>
+              <p id="cut_short">The provider stopped in the middle. Click “Continue” and it goes on from there.</p>
             </details>
             <details>
               <summary>Your own plans aren’t available right now</summary>

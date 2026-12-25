@@ -27,7 +27,6 @@
     ["#appSidebar", ".active", "body", "is-sidebar-over"],
     ["#appSidebar", ".is-dragging", "body", "is-sidebar-dragged"],
     ["#watchDashboard", ".is-empty", "body", "is-watch-page-empty"],
-    ["#viewSwitchWatches", ".has-watch-pulse", "body", "has-watch-hint"],
     ["body", ".is-hero:not(.keyboard-open)", "html", "is-start-at-rest"],
     ["body", ".dark-mode", "html", "is-dark"],
   ];

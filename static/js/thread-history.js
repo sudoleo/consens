@@ -824,7 +824,8 @@
     // A Watch's run that found nothing (no finding, no end, no pause) and finished.
     quietWatchRun(turnData) {
       const run = turnData?.agent_watch_run;
-      return Boolean(turnData?.agent_settings?.watch_run) && turnData.status === "completed"
+      const scheduled = turnData?.agent_settings?.watch_run;
+      return Boolean(scheduled) && !scheduled.once && turnData.status === "completed"
         && !(run && (run.finding || run.done || run.pause));
     },
 
@@ -834,7 +835,8 @@
     // run; it then puts the chat's days in order again (syncThread).
     markWatchRun(question, turnData) {
       if (!question) return;
-      const scheduled = Boolean(turnData?.agent_settings?.watch_run);
+      const run = turnData?.agent_settings?.watch_run;
+      const scheduled = Boolean(run);
       const sentAt = turnTime(turnData);
       const live = question.id === "threadAsk";
       // A streamed word projects the live turn again: only a change does work.
@@ -849,8 +851,8 @@
       question.classList.toggle("is-watch-run", scheduled);
       const clock = clockOf(sentAt);
       const words = scheduled && clock
-        ? window.App.t("Scheduled Watch run · {time}", { time: clock })
-        : window.App.t("Scheduled Watch run");
+        ? window.App.t(run.plan ? "Scheduled run · {time}" : "Scheduled Watch run · {time}", { time: clock })
+        : window.App.t(run?.plan ? "Scheduled run" : "Scheduled Watch run");
       // Screen readers hear it by its heading ("Your message" otherwise).
       const heading = question.querySelector(":scope > h2.visually-hidden");
       if (heading) heading.textContent = scheduled ? words : window.App.t("Your message");

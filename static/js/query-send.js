@@ -796,7 +796,7 @@
     }
     if (button.disabled) button.disabled = false;
     if (button.getAttribute("aria-disabled") !== "false") button.setAttribute("aria-disabled", "false");
-    const title = window.App.t(steer ? steer.title : running ? "Cancel this run" : "Send question");
+    const title = window.App.t(steer ? steer.title : running ? "Stop answer" : "Send question");
     if (button.title !== title) button.title = title;
     if (button.getAttribute("aria-label") !== title) button.setAttribute("aria-label", title);
   }

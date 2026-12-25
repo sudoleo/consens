@@ -11,6 +11,7 @@ import json
 import pytest
 
 from app.services import agent_runs
+from app.services.agent_compaction import WORK_RECORD_CLOSE
 from app.services.agent_tools import ReadOnlyTool, ToolRegistry
 from app.services.llm.agent_client import measured_usage
 from agent_reviewers import without_reviewers
@@ -105,7 +106,9 @@ def test_a_turn_that_still_breaks_off_leaves_its_work_for_retry(store):
     messages = store.messages(UID, loop.chat_id, retry)
     position = next(i for i, m in enumerate(messages) if m.get("content") == agent_runs.FAILED_TURN_RESUME)
     assert messages[position]["role"] == "assistant"
-    assert messages[position + 1]["content"] == record
+    # The record, with what the call returned.
+    state = messages[position + 1]["content"]
+    assert state.startswith(record.removesuffix(WORK_RECORD_CLOSE)) and '{"text": "Noted."}' in state
 
 
 def test_a_failed_turn_without_calls_keeps_its_plain_note(store):

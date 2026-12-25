@@ -34,7 +34,9 @@ describe('the menu of places', () => {
   it('shows every choice at once and marks the one that holds', () => {
     const { menu, row, access, button } = boot();
     expect([...menu().querySelectorAll('.place-row')].map(node => node.dataset.key)).toEqual([`folder:${FOLDER.id}`, `folder:${GONE.id}`, 'choose', 'own', 'all']);
-    expect([...menu().querySelectorAll('[aria-checked="true"]')].map(node => node.dataset.key)).toEqual([`folder:${FOLDER.id}`]);
+    // Hints and a line to copy stand between the rows, which no menu may hold.
+    expect([menu().getAttribute('role'), menu().querySelectorAll('[role^="menuitem"]').length]).toEqual(['dialog', 0]);
+    expect([...menu().querySelectorAll('[aria-current="true"]')].map(node => node.dataset.key)).toEqual([`folder:${FOLDER.id}`]);
     expect(row(`folder:${GONE.id}`).disabled).toBe(true);
     row(`folder:${FOLDER.id}`).click();
     expect(access.choose).toHaveBeenCalledWith('folder', FOLDER);
@@ -74,13 +76,13 @@ describe('the menu of places', () => {
     at.now = { access: 'own', id: '', name: '' };
     heard();
     expect(row('own')).not.toBe(before);
-    expect(row('own').getAttribute('aria-checked')).toBe('true');
+    expect(row('own').getAttribute('aria-current')).toBe('true');
   });
 
   it('has a switch for a copy only where that is to be chosen', () => {
     expect(boot().row('copy')).toBe(null);
     const { row, access } = boot({ copy: false });
-    expect([row('copy').getAttribute('role'), row('copy').getAttribute('aria-checked')]).toEqual(['menuitemcheckbox', 'false']);
+    expect([row('copy').getAttribute('role'), row('copy').getAttribute('aria-checked')]).toEqual(['switch', 'false']);
     row('copy').click();
     expect(access.setCopy).toHaveBeenCalledWith(true);
   });

@@ -77,6 +77,7 @@ body.agent-sidebar-open .several { --several-width: 100%; }
 /* --- The choice in the model menu --------------------------------------------- */
 .model-picker-several { display: flex; align-items: center; min-height: 36px; padding: 0 4px 0 10px; border-radius: var(--radius-xs); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; }
 .model-picker-several .model-picker-option-label { flex: 1; text-align: left; }
+.model-picker-several + .model-picker-plan-note { padding: 2px 10px 4px; }
 .model-picker-display-mark:has(> :nth-child(2)) { display: flex; gap: 3px; width: auto; }
 @media (hover: hover) and (pointer: fine) {
   .model-picker-several:hover { background: var(--hover); }

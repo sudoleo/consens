@@ -14,6 +14,9 @@
     "Next to the files stands all the rest of the page may know until then:",
     "  opens     selectors whose click waits for the group",
     "  paths     addresses whose page it is; there it loads at once",
+    "  when      a selector: where the page matches it, the group loads after the first picture",
+    "  wakes     [event, selector] pairs that load it as well; the event goes on",
+    "  rest      true: it runs by itself once the page has come to rest",
     "  markup    the id of a <dialog> in index.html that nothing else opens.",
     "  provides  its App.* names: `waits` are functions that load the group first",
     "            and answer with a promise, `until` what others answer meanwhile.",
@@ -240,8 +243,12 @@
           "note": "App.later: loads the groups under \"later\" when they are first wanted and stands in for their App.* names until then. After app-core.js, before every file that may ask."
         },
         {
-          "file": "static/js/feedback-dialog.js",
-          "note": "App.feedback: the Send feedback dialog (guest hint, inline status, POST /feedback). Uses App.modalDialog, window.auth and App.openAuthModal at call time."
+          "file": "static/js/late-parts.js",
+          "note": "App.passageCheck and App.agentWorkLog until their files are there: they load them only where there is something to show."
+        },
+        {
+          "file": "static/js/answer-reader-gate.js",
+          "note": "App.readerGate: which saved questions have model answers and their button; App.answerReader until the reader is there. Before every file that renders answers."
         },
         {
           "file": "static/js/reading-place.js",
@@ -260,7 +267,7 @@
         },
         {
           "file": "static/js/diagram-render.js",
-          "note": "ConsensusDiagram: a ```mermaid block of an answer as its diagram (Mermaid from static/vendor/mermaid, imported when an answer first holds one). markdown-stream.js asks it at runtime; attachments.js enlarges a drawing."
+          "note": "ConsensusDiagram: a ```mermaid block of an answer as its diagram: its place, its size and what was drawn (diagram-draw.js draws). markdown-stream.js asks it at runtime; attachments.js enlarges a drawing."
         },
         {
           "file": "static/js/code-highlight.js",
@@ -284,12 +291,7 @@
           "file": "static/js/file-kinds.js",
           "note": "App.fileKinds: what a file is called and whether it has a preview. The cards under an answer and attachments.js ask it at runtime; file-viewer.js when it loads."
         },
-        {
-          "file": "static/js/image-zoom.js",
-          "note": "App.imageZoom: pinch, double tap and keys zoom a picture in its preview. attachments.js attaches it to the picture of its viewer at runtime."
-        },
         "static/js/attachments.js",
-        "static/js/model-answer-reader.js",
         "static/js/agent-mode.js",
         {
           "file": "static/js/consensus-footer.js",
@@ -321,7 +323,6 @@
           "note": "Moves the existing Share/Cite controls and the view switch after consensus-actions.js has built them."
         },
         "static/js/user-tier.js",
-        "static/js/memory-edit.js",
         {
           "file": "static/js/composer-quote.js",
           "note": "Collects selected text for both send paths and splits the quoted context from the question for display."
@@ -359,10 +360,6 @@
           "file": "static/js/agent-live.js",
           "note": "App.agentLive: polling fallback when a network buffers the Agent stream; read by agent-chat.js at send time."
         },
-        {
-          "file": "static/js/agent-work-log.js",
-          "note": "App.agentWorkLog: the work log section of the activity sidebar (admins, audit mode); called by agent-delegation.js at render time."
-        },
         "static/js/agent-delegation.js",
         {
           "file": "static/js/text-bands.js",
@@ -370,10 +367,6 @@
         },
         "static/js/agent-corrections.js",
         "static/js/agent-review.js",
-        {
-          "file": "static/js/passage-check.js",
-          "note": "App.passageCheck: the result card of a pasted text the Agent checked, above the answer. Uses App.claimPopover (consensus-insights.js) and App.agentReview.contextFor; called by agent-chat.js, run-view.js and thread-history.js at runtime."
-        },
         "static/js/agent-memory.js",
         {
           "file": "static/js/agent-watch.js",
@@ -496,14 +489,6 @@
           "note": "App.connectPanel: the panel beside a chat on the user's computer: what waits, the folder, the changes, the helpers. agent-chat.js tells it the chat on the page; connect-helpers.js opens a helper in it. Uses App.sideLane (agent-delegation.js), connect-access.js, connect-several.js and project-changes.js at runtime; subscribes to App.connect at load."
         },
         {
-          "file": "static/js/connect-files.js",
-          "note": "App.connectFiles: finds files of the folder a chat on the user's computer works in, for the \"@\" of connect-mention.js, and marks their paths in the message field. Asks agent-chat.js, connect.js and connect-access.js at runtime."
-        },
-        {
-          "file": "static/js/connect-mention.js",
-          "note": "App.connectMention: \"@\" in the field of a chat on the user's computer lists the files of its folder and the models of their plans. Asks agent-chat.js and connect.js at runtime; needs App.popover once it opens."
-        },
-        {
           "file": "static/js/tasks-page.js",
           "note": "The page Tasks (/app/tasks) and its way in in the sidebar. Draws App.connectTasks; watch.js puts it in the chat's place (App.watch.openTasks)."
         },
@@ -581,10 +566,6 @@
           "note": "App.appUpdate: loads a newer deploy while the page is idle and unseen, then reopens the saved chat (window.openBookmark, consensio:auth-state)."
         },
         {
-          "file": "static/js/letter-clouds.js",
-          "note": "App.letterClouds: the galaxy of letters behind the empty start screen. Self-contained; follows body.is-hero and stops outside it."
-        },
-        {
           "file": "static/js/tooltip.js",
           "note": "App.tooltip: the one tooltip (title and data-tooltip; pointer, keyboard, tap on a mark). app-init.js calls init() last."
         },
@@ -597,6 +578,108 @@
     }
   ],
   "later": [
+    {
+      "name": "answer-reader",
+      "note": "The reader for model answers, differences and sources. Opened by a click; a comparison on screen loads it by itself (answer-reader-gate.js).",
+      "standIn": {"file": "static/js/answer-reader-gate.js", "names": ["answerReader"]},
+      "files": [
+        "static/js/model-answer-reader.js"
+      ]
+    },
+    {
+      "name": "diagrams",
+      "note": "Drawing the diagrams and pictures of an answer. diagram-render.js keeps their places and asks for it with the first one.",
+      "files": [
+        {"file": "static/js/diagram-draw.js", "note": "window.ConsensusDiagramDrawing: Mermaid (static/vendor/mermaid) and SVG sources as images. Needs ConsensusDiagram.parts at load."}
+      ]
+    },
+    {
+      "name": "selection",
+      "note": "The menu of a selected passage and the dialogs behind it. It listens to the page, so it also comes by itself.",
+      "rest": true,
+      "wakes": [["pointerdown", "#consensusAnswerBody, #agentAnswerBody, .thread-history-answer, .response-section, .answer-reader-body, .thread-ask-text, .thread-history-question, #questionInput"]],
+      "provides": {"selectionMenu": {"waits": ["open"], "until": {"choose": null}}},
+      "files": [
+        "static/js/memory-edit.js"
+      ]
+    },
+    {
+      "name": "mention",
+      "note": "\"@\" in the message field of a chat on the user's computer.",
+      "rest": true,
+      "wakes": [["input", "#questionInput"]],
+      "provides": {"connectMention": {"waits": ["named", "images", "picture"]}},
+      "files": [
+        {
+          "file": "static/js/connect-files.js",
+          "note": "App.connectFiles: finds files of the folder a chat on the user's computer works in, for the \"@\" of connect-mention.js, and marks their paths in the message field. Asks agent-chat.js, connect.js and connect-access.js at runtime."
+        },
+        {
+          "file": "static/js/connect-mention.js",
+          "note": "App.connectMention: \"@\" in the field of a chat on the user's computer lists the files of its folder and the models of their plans. Asks agent-chat.js and connect.js at runtime; needs App.popover once it opens."
+        }
+      ]
+    },
+    {
+      "name": "letter-clouds",
+      "note": "The galaxy of letters behind the empty start screen. In a chat it waits until the page rests.",
+      "when": "body.is-hero",
+      "rest": true,
+      "files": [
+        {
+          "file": "static/js/letter-clouds.js",
+          "note": "App.letterClouds: the galaxy of letters behind the empty start screen. Self-contained; follows body.is-hero and stops outside it."
+        }
+      ]
+    },
+    {
+      "name": "picture-viewer",
+      "note": "The preview dialog of a file and the zoom of its picture. attachments.js opens it.",
+      "markup": "attachmentViewerModal",
+      "provides": {"attachmentViewer": {"waits": ["open"], "until": {"close": null}}},
+      "files": [
+        {
+          "file": "static/js/image-zoom.js",
+          "note": "App.imageZoom: pinch, double tap and keys zoom a picture in its preview. attachments.js attaches it to the picture of its viewer at runtime."
+        },
+        {"file": "static/js/attachment-viewer.js", "note": "App.attachmentViewer. Uses App.imageZoom, App.modalDialog, App.attachments, App.agentWorkspace and App.fileViewer at runtime."}
+      ]
+    },
+    {
+      "name": "feedback",
+      "note": "Send feedback in the sidebar's foot and in Settings.",
+      "markup": "feedbackModal",
+      "opens": ["#feedbackButton"],
+      "provides": {"feedback": {"waits": ["open"]}},
+      "files": [
+        {
+          "file": "static/js/feedback-dialog.js",
+          "note": "App.feedback: the Send feedback dialog (guest hint, inline status, POST /feedback). Uses App.modalDialog, window.auth and App.openAuthModal at call time."
+        }
+      ]
+    },
+    {
+      "name": "passage-check",
+      "note": "The card of a pasted text that was checked, in saved chats (late-parts.js).",
+      "standIn": {"file": "static/js/late-parts.js", "names": ["passageCheck"]},
+      "files": [
+        {
+          "file": "static/js/passage-check.js",
+          "note": "App.passageCheck: the result card of a pasted text the Agent checked, above the answer. Uses App.claimPopover (consensus-insights.js) and App.agentReview.contextFor; called by agent-chat.js, run-view.js and thread-history.js at runtime."
+        }
+      ]
+    },
+    {
+      "name": "work-log",
+      "note": "The work log in the activity sidebar, for admins (late-parts.js).",
+      "standIn": {"file": "static/js/late-parts.js", "names": ["agentWorkLog"]},
+      "files": [
+        {
+          "file": "static/js/agent-work-log.js",
+          "note": "App.agentWorkLog: the work log section of the activity sidebar (admins, audit mode); called by agent-delegation.js at render time."
+        }
+      ]
+    },
     {
       "name": "settings",
       "note": "Everything only the Settings dialog shows. App.openSettings (app-ui.js) and the button wait for it.",
@@ -716,6 +799,11 @@
             "open"
           ]
         },
+        "planTasks": {
+          "waits": [
+            "card"
+          ]
+        },
         "watchDashboard": {
           "waits": [
             "render",
@@ -741,7 +829,11 @@
         },
         {
           "file": "static/js/plan-schedules.js",
-          "note": "App.planSchedules: the scheduled tasks of Claude and ChatGPT on the user's computers, their words and what this browser keeps of them. Before watch-dashboard.js, which draws them; asks App.connect, connect-access.js and connect-setup.js at runtime."
+          "note": "App.planSchedules: the scheduled tasks of Claude and ChatGPT on the user's computers, their words and what this browser keeps of them. Before plan-tasks.js and watch-dashboard.js, which draws them; asks App.connect, connect-access.js and connect-setup.js at runtime."
+        },
+        {
+          "file": "static/js/plan-tasks.js",
+          "note": "App.planTasks: tasks the user's own plan does at set times on their computer: who and where in the sheet (watch-composer.js), the card an AI prepared (agent-watch.js), run, pause, change and delete for watch-dashboard.js. After plan-schedules.js, which it subscribes to at load; the others at runtime."
         },
         {
           "file": "static/js/watch-dashboard.js",
@@ -843,6 +935,20 @@
       ]
     },
     {
+      "name": "connect-context",
+      "note": "App.connectContext: how full a chat of an own plan is and having it summarized, a level of the model menu (model-picker.js).",
+      "provides": {
+        "connectContext": {
+          "waits": [
+            "draw"
+          ]
+        }
+      },
+      "files": [
+        "static/js/connect-context.js"
+      ]
+    },
+    {
       "name": "connect-place",
       "note": "App.connectPlace: the menu in which the user picks the folder a chat of an own plan works in. connect-access.js has its button.",
       "opens": [
@@ -863,6 +969,32 @@
         {
           "file": "static/js/connect-place.js",
           "note": "App.connectPlace. Needs App.connect and App.connectAccess at load; popover.js, connect-folders.js and answer-copy.js at runtime."
+        }
+      ]
+    },
+    {
+      "name": "plan-later",
+      "note": "What a chat says and offers that stopped at a plan's limit: go on once it is free again. connect.js loads it quietly where a computer can do that.",
+      "provides": {
+        "planLater": { "waits": ["order", "drop"], "until": { "shown": null, "line": "", "button": null } }
+      },
+      "files": [
+        {
+          "file": "static/js/plan-later.js",
+          "note": "App.planLater: the words, the button on the card (agent-chat.js) and in Tasks (tasks-page.js), and the order itself. Asks connect.js, connect-tasks.js and agent-chat.js at runtime."
+        }
+      ]
+    },
+    {
+      "name": "low-limit",
+      "note": "The one line that says that the allowance or a plan is nearly used up. sidebar-quota.js asks for it with the ring's numbers.",
+      "provides": {
+        "lowLimit": { "until": { "tell": null } }
+      },
+      "files": [
+        {
+          "file": "static/js/low-limit.js",
+          "note": "App.lowLimit: once per window, as a toast. Uses App.toast, App.usageLimit and App.t at runtime."
         }
       ]
     },
@@ -897,7 +1029,7 @@
       "name": "project-files",
       "note": "What an AI changed in the user's projects: taking back what an answer changed (changed-files.js has the buttons), the files that are only in a copy, and a chat's own copy (connect-several.js and connect-panel.js ask for them).",
       "provides": {
-        "connectUndo": { "waits": ["step"] },
+        "connectUndo": { "waits": ["step", "lines"] },
         "projectChanges": { "waits": ["draw", "follow"], "until": { "clear": null } },
         "connectCopy": { "waits": ["follow", "drop"] }
       },

@@ -30,18 +30,23 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
 - **Nichts wird umgangen:** keine fremde Client-ID, kein nachgebauter Client,
   keine privaten Endpunkte, kein Kontowechsel bei leerem Limit, kein Teilen
   eines Abos zwischen Personen, keine automatische Wiederholung nach „Limit
-  erreicht“ oder „nicht berechtigt“.
+  erreicht“ oder „nicht berechtigt“. Nach einem leeren Limit geht ein Chat nur weiter, wenn
+  der Nutzer genau das für diesen einen Chat beauftragt hat: ein Klick, eine Nachricht, nach
+  der Zeit, die der Anbieter selbst nennt, mit demselben Abo
+  ([Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)).
 - **Kein stiller Wechsel der Kasse.** Eine Nachricht an ein Abo-Modell läuft
   nie von selbst über das consens-Kontingent und umgekehrt. Für die Gegenprüfung
   gilt dasselbe: Knopf und Wahl nennen, wer prüft und wessen Limit das kostet, und ist
   dieser Weg gerade zu, springt kein anderer ein. Ein consens-Modell hilft nur, wenn der
   Nutzer es in dieser Nachricht mit @ genannt hat; von selbst kann der Agent keines rufen.
 
-Quellen (gelesen am 2026-12-22):
+Quellen (gelesen am 2026-12-25):
 [Claude Code, Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
 [Agent SDK, Overview](https://code.claude.com/docs/en/agent-sdk/overview),
 [Use the Claude Agent SDK with your Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
 (`claude -p` und Programme Dritter zählen zu den Limits des Abos),
+[Claude Code, Errors](https://code.claude.com/docs/en/errors)
+(Claude Code bietet das Weitermachen nach dem Auffüllen selbst an),
 [ChatGPT plan usage for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source),
 [Preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations),
 [UI/UX guidelines](https://developers.openai.com/siwc/ui-ux-guidelines).
@@ -339,10 +344,12 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 2, later?: 1, shorten?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
-  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie))
+  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
+  `schedules`: [Geplante Aufgaben lesen](#geplante-aufgaben-lesen) (1) und [eigene ausführen](#über-das-eigene-abo-planen) (2),
+  `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -472,8 +479,14 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `GET /tasks` → SSE mit `tasks`, `POST /chats/{chat}/seen {turn}` → 200: siehe
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
+- `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
+  `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
+- `POST /agent/chats/{chat}/later {turn, question, timezone, check?}` → `{later: {at}}`,
+  `DELETE …/later`: siehe [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)
+- `GET`/`POST /planned`, `PATCH`/`DELETE /planned/{task}`, `POST /planned/{task}/run`: siehe
+  [Über das eigene Abo planen](#über-das-eigene-abo-planen)
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
 - `POST /agent/chats/{chat}/turns/{turn}/review`: [Gegenprüfung](#gegenprüfung)
 - `GET /files/{chat}` → `{files: [...]}`, Dateien wie bei
@@ -855,11 +868,13 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
-too_large | disk_full | folder_gone | review_unreadable | hold_timeout`, bei einem Helfer von consens auch
+too_large | disk_full | folder_gone | review_unreadable | hold_timeout |
+program_outdated | declined | cut_short`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed`. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
 Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
-Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
+Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der
+Anbieter es nennt oder seine vollen Fenster es sagen; sind mehrere voll, das Ende des letzten. Es gilt für
 das Abo auch dann, wenn die Antwort selbst durch Stop endet (`run.said`); eine zweite, deren
 Anbieterprogramm noch öffnet, endet ohne Frage mit demselben Code (`run.spent`). Texte
 schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
@@ -900,7 +915,7 @@ geändert hat oder die neu sind, in der Form von `GET /bookmarks`; ältere Progr
 
 `Task` = `{id, title, updated_at, state: running | queued | done | failed, provider,
 label}`, dazu solange es läuft oder ansteht `{request, since, step, said}`, danach `{turn,
-request, gist, code, resets_at, resumable, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
+request, gist, code, resets_at, resumable, later, lapsed, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
 ihre Worte macht, `said` ist der Anfang dessen, was das Modell zuletzt zwischen zwei Schritten gesagt hat
 (höchstens 600 Zeichen). Daraus nimmt die Seite denselben Satz wie im Chat (`sentenceOf`), er steht in der
 Zeile vor dem Schritt; ohne ihn, auch bei älteren Programmen, steht dort der Schritt. `gist` ist die erste einfache Zeile der Antwort. Eine Frage an
@@ -909,7 +924,7 @@ sofort hinaus, Schritte höchstens alle 400 ms. Der Text einer Antwort steht nie
 temporäre Chats auch nicht. Wer neu verbindet, bekommt wieder alles.
 
 `done` und `failed` bleiben, bis jemand die Antwort ansieht: `POST /chats/{chat}/seen`
-mit der `turn` aus `/tasks` nimmt sie auf allen Geräten weg. Eine Seite, die im selben Chat noch
+mit der `turn` aus `/tasks` nimmt sie auf allen Geräten weg. Was `later` trägt, bleibt bis dahin stehen. Eine Seite, die im selben Chat noch
 eine ältere Antwort zeigt, ändert nichts. Ein Stop ist keine Neuigkeit. Ein Tab, den
 eine Minute niemand ansieht, gibt seine Leitung zurück. Sind Mitteilungen an und läuft
 noch etwas, behält er sie bis zum Ende der letzten Aufgabe: `run-notify.js` meldet es auch
@@ -953,7 +968,8 @@ in der die Aufgabe entstand.
   [Unterschrift](#unterschrift), weil Aufträge und Ergebnisse so vertraulich sind wie der Verlauf.
   Vom Ordner geht nur der Name hinaus. Der Server reicht durch und speichert und protokolliert
   nichts davon.
-- **Fähigkeit.** `hello` trägt `schedules: 1`, `GET /agent/connect` reicht die Zahl weiter,
+- **Fähigkeit.** `hello` trägt `schedules` (1: liest sie, 2: führt auch
+  [eigene](#über-das-eigene-abo-planen) aus), `GET /agent/connect` reicht die Zahl weiter,
   solange der Rechner verbunden ist. Einem älteren Programm fehlt sie; die Seite bittet dann um
   das Update.
 - **Ist der Rechner aus,** zeigt die Seite den letzten Stand. Er liegt je Konto im Browser
@@ -962,6 +978,68 @@ in der die Aufgabe entstand.
   `running | done | needs | failed | stopped` oder leer. `due` steht nur an einem Lauf, der
   mehr als 15 Minuten nach seiner Zeit begann (der Rechner schlief). `text` ist der Satz, den
   die App selbst über den Lauf schrieb.
+
+## Über das eigene Abo planen
+
+Der Nutzer legt eine Aufgabe an, die sein Computer zu festen Zeiten mit seinem Claude- oder
+ChatGPT-Abo erledigt, auch in einem Projektordner. Das Programm bewahrt sie auf und beginnt jeden
+Lauf selbst (`connect/planned.mjs`, `planned.json` im Ordner des Kontos), nach der Uhr dieses
+Computers ([Weckzeiten](#das-programm-im-einzelnen)). consens reicht nur Anlegen, Ändern und
+Anzeigen durch, speichert keine Aufgabe und startet keinen Lauf.
+
+**Bei den Anbietern.** Ein Lauf ist das offizielle, unveränderte Programm des Anbieters auf dem
+Computer des Nutzers, mit dessen eigener Anmeldung, zu einer Zeit, die der Nutzer gewählt hat.
+Er zählt auf das Abo wie eine getippte Nachricht. Nach einem erreichten Limit wird nichts
+wiederholt und nichts über eine andere Kasse bezahlt. Nachgelesen am 25.12.2026:
+[Claude Code, Rechtliches](https://code.claude.com/docs/en/legal-and-compliance) (das
+unveränderte Claude Code mit dem eigenen Abo),
+[ohne Oberfläche](https://code.claude.com/docs/en/headless) und
+[geplante Aufgaben](https://code.claude.com/docs/en/desktop-scheduled-tasks) (Läufe nach
+Zeitplan auf dem eigenen Computer),
+[Codex im ChatGPT-Abo](https://help.openai.com/en/articles/11369540).
+
+**Schnittstelle.** `when` ist `{every: once|hourly|every_6_hours|daily|weekdays|weekly|monthly,
+time, day, at}` mit `time` `HH:MM`, `day` 1–7 (Montag zuerst) oder 1–31 und `at` als Zeitpunkt nur
+bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
+
+| Route | Wofür | Unterschrift |
+|---|---|---|
+| `GET /planned` | `{now, zone, most, tasks}` in der Form von `POST /schedules`, `source: "consens"` | nein |
+| `POST /planned` | anlegen: `{id, text, when, model_id, reasoning_effort, project, name?, chat?}`; dieselbe `id` legt nie zweimal an | ja |
+| `PATCH /planned/{task}` | ändern oder fortsetzen; genau `{enabled: false}` hält nur an | ja, außer zum Anhalten |
+| `POST /planned/{task}/run` | jetzt laufen lassen, `{request}` einmal je Klick | ja |
+| `DELETE /planned/{task}` | löschen, der Chat bleibt | nein |
+
+- **Rechte.** Jeder Klick, nach dem etwas laufen kann, braucht die
+  [Unterschrift](#unterschrift) eines erlaubten Browsers, auch ohne Ordner. Eine Aufgabe darf nie
+  mehr, als der Computer erlaubt. Fällt ein Recht weg (Zugriff, Ordner, Browser, Verbindung) oder
+  wird ihr Chat gelöscht, schaltet sie sich sofort ab und nennt den Grund (`off`). Erst ein neuer
+  unterschriebener Klick schaltet sie wieder ein.
+- **Rückfragen.** Was in einem Chat eine Frage wäre, ist hier auch eine: Der Lauf wartet
+  sichtbar (`needs`, Mitteilung) und nach 40 Minuten zählt sie als Nein.
+- **Chat.** Alle Läufe einer Aufgabe stehen in einem Chat. Er entsteht mit dem ersten Lauf oder
+  ist der, in dem die Aufgabe vorbereitet wurde. Ein anderer Ordner beginnt einen neuen. War auch
+  die Antwort davor ein Lauf derselben Aufgabe, beginnt die Sitzung beim Anbieter frisch, und nur
+  die letzten fünf Antworten gehen mit. So kostet eine tägliche Aufgabe nach Wochen nicht mehr
+  als am ersten Tag.
+- **Zu spät.** Fehlt nur kurz die Verbindung, die Anmeldung oder ein freier Chat, versucht es das
+  Programm alle 20 Sekunden wieder. Nach zwei Stunden gilt der Lauf als `missed` und wird nicht
+  nachgeholt. Schlief der Computer über mehrere Termine, läuft höchstens der letzte. Ein Lauf, der
+  begonnen hat, wird nie von selbst wiederholt.
+- **Ein Lauf** ist `{at, due, state, code, text, resets_at, chat, turn}`, `state`
+  `running | needs | done | failed | stopped | missed`. Der Turn trägt
+  `agent_settings.planned = {task, due}`.
+- **Vorbereiten im Chat.** `prepare_schedule` (`connect/planned_tool.mjs`) legt nichts an: Es
+  schreibt `agent_schedule` in den Turn, die Seite zeichnet daraus eine Karte
+  (`static/js/plan-tasks.js`), und erst der Klick darauf legt die Aufgabe an, mit der Kennung des
+  Turns als `id`. Das Werkzeug sagt nein in einem geplanten Lauf und wenn die Seite mit der
+  Nachricht kein `schedules: true` schickt.
+- **Bei zwei Computern** gehört eine Aufgabe zu dem, auf dem sie angelegt wurde.
+- **Trennen und Konto löschen:** Mit der Verbindung endet das Recht, etwas zu beginnen. Nach einem
+  neuen Verbinden stehen die Aufgaben ausgeschaltet da.
+
+Tests: `tests/connect/planned.test.mjs`, `tests/connect/clock.test.mjs`,
+`tests/js/plan-tasks.test.mjs`, `tests/e2e/test_plan_tasks_frontend.py`.
 
 ## Mehrere Modelle zugleich
 
@@ -1247,7 +1325,8 @@ Anbieters, eine Stunde ohne Leitung (im Ruhezustand läuft sie nicht). **Von sel
 schon begonnen (`turn.begun`: das erste Zeichen von Arbeit nach der Frage), trägt ihr Fehler
 `resumable: true`, und die Seite bietet „Weitermachen“ statt „Erneut versuchen“: auf der Karte
 im Chat und in `/app/tasks` je Zeile, ab zweien auch für alle zusammen. Bei leerem Limit
-erscheint der Knopf, sobald das Abo wieder frei ist. Ein eigener Stopp ist kein Abbruch.
+erscheint der Knopf, sobald das Abo wieder frei ist; bis dahin steht dort
+[„Um 14:00 weitermachen“](#weitermachen-sobald-es-wieder-geht). Ein eigener Stopp ist kein Abbruch.
 
 - **Zwei Wege, ein Ergebnis:** aus dem Chat `POST /agent` mit `resume: true, turn` und dem gewählten
   Modell, aus der Übersicht `POST /agent/chats/{chat}/resume` `{client_request_id, question,
@@ -1269,6 +1348,38 @@ erscheint der Knopf, sobald das Abo wieder frei ist. Ein eigener Stopp ist kein 
   Verarbeitet das Programm des Helfers den Stopp noch, wartet der Aufruf darauf.
   Dazu gehören auch Helfer aus mehreren Abbrüchen hintereinander (`turn.resumed`). Eine
   gewöhnliche neue Nachricht erbt keine Helfer.
+
+### Weitermachen, sobald es wieder geht
+
+Endet ein Chat an einem leeren Limit und ist bekannt, wann es sich auffüllt, bieten die Karte im
+Chat und die Zeile in `/app/tasks` „Um 14:00 weitermachen“ an. **Der Klick ist der Auftrag, genau
+einmal.** Ihn führt das Programm auf dem Computer aus (`connect/later.mjs`, Weckzeit in
+`connect/clock.mjs`), auch bei geschlossener Seite. consens.io reicht den Klick durch und
+speichert nichts davon.
+
+- **Wann:** eine Minute nach der Zeit, die der Anbieter nennt. Sind mehrere Fenster voll, zählt das
+  letzte (`providers.freeAgain`); bei mehreren Modellen das Abo, das zuletzt frei wird. Ohne
+  bekannte Zeit kommt `reset_unknown`, ist sie vorbei `free_again` (409).
+- **Was:** Hatte die Antwort begonnen, geht sie weiter wie oben, sonst wird dieselbe Frage mit
+  denselben Dateien und Modellen gestellt. @-Modelle von consens, Bilder und Änderungen am
+  Gedächtnis sind nicht dabei: Die gibt der Server je Nachricht frei.
+- **Nur wenn alles noch stimmt:** derselbe letzte Turn, dieselbe Verbindung, dasselbe angemeldete
+  Konto, der Zugriff des Chats und das Gerät, das geklickt hat, noch erlaubt. Der Klick selbst
+  braucht, was eine Nachricht in diesem Chat braucht, auch die Unterschrift. Ist beim Prüfer
+  ein anderes Konto angemeldet, entfällt nur die Prüfung.
+- **Kein zweiter Versuch.** Ist das Abo wieder leer, steht die Karte mit der neuen Zeit da.
+- **Schläft der Computer, ist er aus oder ohne Leitung**, wartet der Auftrag bis zu 8 Stunden nach
+  dem Auffüllen, also eine Nacht. Danach verfällt er. Das Programm hält den Computer dafür nicht wach.
+- **Er endet** mit „Nicht weitermachen“, mit jeder neuen Nachricht im Chat, beim Archivieren, beim
+  Löschen und beim Trennen des Computers.
+- **Zu sehen** ist er als `later` in `/tasks` („Geht um 14:00 weiter“, unter „Als Nächstes“).
+  Verfällt er, tragen `agent_failure` und `/tasks` den Grund in `lapsed`: `late | account | access |
+  limit | failed`. Ende und Verfall gibt es als Mitteilung, auch wenn die Antwort kurz war.
+- Temporäre Chats, Helfer und Chats am Rand haben ihn nicht. Ohne `later` im `hello` bietet die
+  Seite nichts davon an.
+
+Seite: `static/js/plan-later.js`. Tests: `tests/connect/later.test.mjs`,
+`tests/js/plan-later.test.mjs`, `tests/e2e/test_connect_later_real.py`.
 
 ## Gegenprüfung
 
@@ -1296,6 +1407,9 @@ Für beide gilt:
 - **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da,
   daneben höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
   (Rechner aus), gibt es keinen Knopf.
+- **Ist der gewählte Prüfer leer, steht „Nicht geprüft.“ davor** (`plan-review.js`
+  `wordsFor`), dahinter die Uhrzeit: Wer einen Prüfer gewählt hat, hält eine Antwort ohne
+  Marken sonst für geprüft.
 - **Jede Seite, die den Chat zeigt, folgt der laufenden Prüfung selbst**, auch nach
   Neuladen, Abriss oder am anderen Gerät (`plan-review.js` `follow`): beim eigenen Abo
   über `/live`, sonst über den Turn; bei consens über `GET …/reviews/{id}`, und fehlt sie
@@ -2418,6 +2532,10 @@ Dateien erscheint: Das Bild bleibt auf dem Computer und geht mit dem Chat. `reas
 
 ### Geänderte Dateien
 
+Eine Antwort der Modelle von consens im Arbeitsplatz hat dieselbe Liste, aus denselben Modulen
+([agent-mode.md](agent-mode.md#geänderte-dateien)); nach einer Änderung an `connect/` gehört
+`node scripts/build_workspace.mjs` dazu.
+
 `turn.changes`, auf jeder Stufe, für den Ordner, in dem der Chat arbeitet. Fehlt, wenn
 sich dort nichts geändert hat:
 
@@ -2561,6 +2679,38 @@ Programm deshalb einmal eine neue Sitzung und gibt ihr den Chat aus dem eigenen 
 während einer Antwort ergänzt hat, bis 200.000 Zeichen. Was davor
 liegt, fehlt, und das steht dabei, damit das Modell den Rest nicht für den ganzen Chat hält.
 
+**Wie voll der Chat ist**, steht nach jeder fertigen Antwort im Turn: `agent_context: {used,
+window}` in Tokens. Codex meldet beides von selbst (`thread/tokenUsage/updated`), Claude Code
+auf Nachfrage (`get_context_usage` mit `detail: "summary"`, kein Aufruf bei Anthropic, höchstens
+1 s). `window` ist, womit das Programm wirklich rechnet; `modelUsage.contextWindow` von Claude Code
+nennt eine größere Zahl. Sagt ein Programm nichts, fehlt das Feld.
+
+**Zusammenfassen auf Wunsch** (`connect/shorten.mjs`): `POST /agent/chats/{chat}/shorten` nimmt die
+Sitzung, in der die letzte Antwort steht, und lässt sie vom Anbieterprogramm selbst
+zusammenfassen, Claude Code mit `/compact`, Codex mit `thread/compact/start`. Was in consens
+steht, bleibt Wort für Wort. Der Strom hat `accepted` und `final {turn_id, context}` oder `error
+{code}`; `context` steht danach mit `shortened: true` als `agent_context` am letzten Turn.
+
+- Es kostet vom Kontingent und beginnt nur auf einen Klick, nie von selbst.
+- Das wartende Programm geht vorher zu, denn zwei dürfen nicht in dieselbe Sitzung schreiben. Das
+  neue bekommt dieselben Werkzeuge und Anweisungen: Dann liest der Anbieter den Chat aus seinem
+  Zwischenspeicher (gemessen: die Anfrage beginnt gleich). Wartet keines, genügen die
+  Rechte des Chats.
+- Claude Code nimmt `/compact` nur ohne `--disable-slash-commands`. Der Schalter fehlt allein in
+  diesem Prozess, und der bekommt nichts als dieses eine Wort. Fragen des Menschen, die mit „/“
+  beginnen, gehen nie dorthin.
+- Währenddessen antwortet `POST /agent` mit `busy`, die Seite schickt die Nachricht danach.
+  Die Unterhaltung trägt so lange `shortening: <client_request_id>`; ein zweiter Klick folgt dem
+  ersten Lauf. Stop, Löschen, weniger Zugriff und das Ende des Programms brechen ihn ab,
+  die Sitzung ist dann wie vorher.
+- Auf der Seite steht der Füllstand als Zeile „Dieser Chat“ im Modell-Menü, in Prozent, dahinter der
+  Knopf (`static/js/connect-context.js`, erst mit dem Menü geladen). Den Knopf gibt es nur, wenn
+  der Computer `shorten` meldet, online ist und im Chat gerade nichts läuft. Reißt der Strom, fragt die
+  Seite die Unterhaltung, bis `shortening` weg ist.
+- 409 `nothing_to_shorten`, wenn keine Sitzung die letzte Antwort enthält (neuer, abgezweigter
+  oder gerade gewechselter Chat). `not_shortened`: Das Programm konnte es nicht, der Chat
+  geht weiter wie er war.
+
 ### Was gerade geschieht
 
 Bis eine Datei von einigen hundert Zeilen geschrieben ist, vergeht eine Minute, und die
@@ -2577,6 +2727,44 @@ zusieht (nicht im gespeicherten Turn):
   Dateiname und Zeilenzahl.
 - Der Satz vor einem Schritt wird zur Notiz, sobald er zu Ende ist: Codex kennzeichnet ihn
   mit `phase: "commentary"`. Folgt nichts mehr, war er die Antwort.
+
+**Die laufende Ausgabe eines Befehls** (`connect/printing.mjs`): Codex schickt sie Stück für Stück
+(`item/commandExecution/outputDelta`). Davon geht das Ende, bis 1.500 Zeichen, als `output` am laufenden
+Schritt hinaus, erst nach 1 s, bei langen Befehlen immer seltener, höchstens alle 10 s. Auch das ist nur für den,
+der zusieht. Claude Code sagt von einem laufenden Befehl nichts; die Seite nennt dort die Laufzeit
+und behauptet nicht, es komme keine Ausgabe.
+
+**Der Anbieter antwortet nicht** (`connect/providers/retries.mjs`). Beide Programme fragen von selbst
+noch einmal, minutenlang und zum Teil ohne ein Wort. Dauert es länger als einen Moment (ab dem
+zweiten Versuch, einer Pause von 2 s oder 45 s Stille nach der Anfrage), kommt `{kind: "status", id:
+"…/retry", status: "retrying"}`, und sobald es weitergeht `"working"`. Nach 10 Minuten endet die
+Antwort mit `provider_busy` und lässt sich fortsetzen.
+
+**Pläne** (`connect/plan.mjs`): Die Aufgabenliste von Claude Code (`TaskCreate`, `TaskUpdate`) und der
+Plan von Codex (`turn/plan/updated`) kommen als dieselbe Aktivität wie der Plan des consens-Agenten:
+`{kind: "tool", name: "update_plan", items: [{content, status}]}`, höchstens 20 Schritte zu 200 Zeichen.
+Die Liste von Claude Code gehört zur Sitzung und geht über mehrere Fragen; ein neuer Prozess
+bekommt sie aus den letzten fünf Turns. Anders als beim consens-Agenten können mehrere Schritte zugleich
+`in_progress` sein. Was das Modell neben seiner Liste schreibt, wird zur Notiz, sobald es weiterschreibt und noch
+etwas offen ist; ist alles erledigt oder kommt nichts mehr, bleibt es die Antwort. Unter den Aufgaben und
+beim Weitermachen zählt die Liste nicht als Schritt, sie ändert keine Datei (`NAMED_WORK`), und in einer
+langen Antwort fällt sie nie weg.
+
+**Ein anderes Modell als gewählt** nimmt der Anbieter, wenn das gewählte im Plan fehlt oder seine
+Schutzregeln greifen (`model_fallback`, `model_refusal_fallback`, `model/rerouted`). Der Turn sagt es in
+`agent_settings.rerouted {from, to, why: "unavailable" | "declined"}`, auch nach dem Ende.
+
+**Was das Programm nicht kennt**, stört keine Antwort: Unbekannte Meldungen und Felder werden
+überlesen, ein unbekannter Grund macht aus einer fertigen Antwort keinen Fehler. Im Protokoll auf dem Rechner
+steht je Art einmal `unknown_event {provider, kind, name}`, nie ein Inhalt (`connect/unknown.mjs`).
+
+**Warum eine Antwort endet** (`connect/providers/faults.mjs`, `chatgptFailure`): Neben den bekannten Gründen
+`program_outdated` (das Modell braucht ein neueres Claude Code; für Codex bleibt es
+`update_required`, denn das bringt consens mit), `declined` (die Schutzregeln des Anbieters, nicht
+fortsetzbar) und `cut_short` (zu lang geworden, fortsetzbar).
+
+**Fragen, auf die Codex nicht wartet** (`delivery: "async"`): Das Werkzeug dafür ist abgeschaltet, weil
+niemand antworten könnte. Kommt trotzdem eine, steht sie am Ende der Antwort.
 
 ## Laufende Projekte
 
@@ -2912,6 +3100,14 @@ Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Endet der Aufseher,
 die Fassung unter ihm. Nur während eine Antwort
 läuft, hält das Programm den Computer wach.
 
+**Weckzeiten** (`connect/clock.mjs`, `clock.json` im Ordner des Kontos): Wer im Programm eine
+braucht, meldet eine Art mit `clock.on(kind, { ring, missed, turned })` und stellt sie mit
+`clock.set({ id, kind, at, grace, data })`. Sie übersteht Schlaf und Neustart und klingelt höchstens
+einmal: Vor dem Klingeln verschwindet sie aus der Datei, damit ein Absturz nichts doppelt
+startet. Was mehr als `grace` (sonst 2 Stunden) zu spät käme, wird als verpasst gemeldet, nicht
+nachgeholt. `turned` sagt, dass die Uhr zurückgestellt wurde oder der Computer in einer anderen
+Zeitzone steht. Danach rechnet jeder seine Zeiten neu.
+
 **Ein Programm je Installation.** Der Socket ist die Sperre. Wer dort eine Verbindung
 annimmt, behält den Platz, auch wenn er gerade nicht antwortet; nur ein Socket, hinter dem
 niemand mehr ist, wird ersetzt. Ohne diese Sperre beginnt nichts.
@@ -2952,13 +3148,14 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   verschicken kann, und bei älteren Servern. Ältere Programme sagen nichts: Dann gibt es für
   diese Chats keine Mitteilung, sonst ändert sich nichts.
 - Je Rückfrage einmal `waiting`, am Ende einmal `done` oder `failed`. Ein Stop des Nutzers ist
-  keine Nachricht, ein Ende innerhalb von 10 s auch nicht: Wer gefragt hat, ist noch da.
+  keine Nachricht, ein Ende innerhalb von 10 s auch nicht: Wer gefragt hat, ist noch da. Ein
+  geplanter Lauf meldet sich, so kurz er auch war.
 - Helfer und die Antworten mehrerer Modelle melden nichts Eigenes. Die Rückfrage eines Helfers
   zählt für den Chat, dem er hilft. Temporäre Chats melden nichts.
 - Ist die Leitung gerade weg, merkt sich das Programm die Meldung im Speicher und schickt sie
   nach dem nächsten `welcome`, höchstens 10 Minuten später und nur, wenn sie noch stimmt (die
-  Frage steht noch offen, die Antwort hat noch niemand gesehen). Ist der Computer aus, kommt
-  nichts.
+  Frage steht noch offen, die Antwort hat noch niemand gesehen). Dasselbe gilt für das, was
+  gleich nach dem Start geschieht. Ist der Computer aus, kommt nichts.
 
 Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
 `tests/connect/news.test.mjs`, `tests/test_connect_line.py`.
@@ -2968,8 +3165,9 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
 - Modellauswahl, sobald ein Abo verbunden ist: ein Fenster, zwei Spalten. Links
   Claude, ChatGPT und consens als Zeichen, rechts sofort die Modelle, dazu Denkstufe
   und das knappste Limit („39 % übrig“, öffnet die Übersicht „Limits“). Der Kopf nennt Abo und Rechner („Läuft auf MacBook Pro“). Ein
-  Klick öffnet, der zweite wählt. Hinter dem consens-Zeichen steht die bisherige
-  Auswahl samt Prüfern. Vor dem ersten Abo bleibt die Auswahl einspaltig und endet
+  Klick öffnet, der zweite wählt. Hinter dem consens-Zeichen stehen
+  dieselben Zeilen: was es nutzt (das Kontingent bei consens), Modell, Denkstufe, Prüfer
+  und was heute übrig ist. Vor dem ersten Abo bleibt die Auswahl einspaltig und endet
   mit einer Zeile, die zur Einrichtung führt (siehe [„Der Einstieg“](#der-einstieg)).
   Ist der Rechner aus, bleiben die Modelle sichtbar, grau, mit dem Grund. Ist nur eines
   von zwei Abos verbunden, steht beim anderen „Claude verbinden“ bzw. „ChatGPT
@@ -2978,6 +3176,11 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   Ankreuzen, über beide Abos hinweg; der Knopf am Feld zeigt dann „2 Modelle“. Es gilt für
   eine Nachricht. Die Antworten stehen als Spalten, auf schmalem Raum hinter Reitern, je mit
   „Damit weiter“. Der Klick wirkt sofort und nimmt sich zurück, wenn der Rechner ablehnt.
+  Hat das Abo höchstens ein Viertel seines knappsten Limits übrig, sagt es ein Satz
+  unter dem Schalter: Was eine Antwort kostet, weiß vorher niemand, deshalb keine Zahl.
+- **Fast leer** heißt höchstens 10 % im Topf der nächsten Nachricht: Eine Meldung nennt
+  Rest und Uhrzeit, einmal je Fenster, beim Tageskontingent von consens genauso
+  (`static/js/low-limit.js`). Danach sagt es der Ring.
 - `model_id` = `plan:<provider>:<model>`. **Ein Chat bleibt, wo er begonnen hat:**
   Abo-Chats auf dem Rechner, alle anderen bei consens. Wer in einem Chat zur
   anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher. Was im Feld
@@ -3063,7 +3266,7 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   jeder anderen Nachricht; `/connect/d/…` prüft sie nicht.
 - Links zur Anleitung (`/help/connect#<Code>`) stehen nur da, wenn der Server `help`
   schickt.
-- Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Mit Claude weitermachen“
+- Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Um 14:00 weitermachen“, „Mit Claude weitermachen“
   (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (neuer Chat,
   die Frage steht im Eingabefeld, gesendet wird nichts von selbst).
 - Von selbst geprüft wird nur mit gewähltem [Prüfer](#prüfer) (`plan-checker.js`), sonst

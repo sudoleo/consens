@@ -35,7 +35,7 @@ STOP_MARKER_SECONDS = 600.0
 MAX_STOP_MARKERS = 1024
 SHUTDOWN_SETTLE_SECONDS = 8.0
 SHUTDOWN_REASON = ("The server restarted during this response. "
-                   "Everything received up to that point has been saved; send the message again to continue.")
+                   "Everything done up to that point has been saved.")
 
 
 def shutdown_grace_seconds() -> float:

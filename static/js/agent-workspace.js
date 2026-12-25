@@ -55,7 +55,7 @@
   };
   let chat = '', owner = '', turn = '', data = null, error = '', generation = 0, controller = null;
   let lastStart = -Infinity, timer = null, retryTimer = null, inflight = null, waiting = null, rendered = '';
-  let revision = 0, retried = false, connection = 0;
+  let revision = 0, retried = false, connection = 0, away = false;
   // A newer list than `data` is on its way: a file it lacks may be in that one.
   let stale = true;
   // The demo's files (static/demo.js, demo()): fileId -> file with its
@@ -775,7 +775,7 @@
   async function changeMade(chatId, file) {
     const blob = await madeFile(chatId, file);
     App.attachments.add([blob], 'made_picture');
-    App.connectMention?.picture(chatId);
+    await App.connectMention?.picture(chatId);
     App.quote?.focusComposer?.();
   }
   async function madeFile(chatId, file) {
@@ -1269,11 +1269,15 @@
       if (readable.length) resources.append(partialNotice(readable));
       if (error && (selected.size || turnInfo.shared || historyRows().some(row => row._sharedFile))) {
         // One retry covers the whole list, including earlier answers.
+        // A computer that is off brings them by itself when it is back.
         const notice = node('p', 'agent-files-error');
-        notice.append(node('span', '', 'Files couldn’t load'), ' · ');
-        const retry = node('button', 'text-link', 'Retry'); retry.type = 'button';
-        retry.addEventListener('click', () => refresh(chatId, true));
-        notice.append(retry);
+        if (away) notice.append(node('span', '', App.t('The files appear once {computer} is reachable again.', { computer: App.connect.chatComputer(chatId) })));
+        else {
+          notice.append(node('span', '', 'Files couldn’t load'), ' · ');
+          const retry = node('button', 'text-link', 'Retry'); retry.type = 'button';
+          retry.addEventListener('click', () => refresh(chatId, true));
+          notice.append(retry);
+        }
         resources.append(notice);
       }
       turnResources(resources, chatId, files, turnInfo.id, 'answer', true,
@@ -1304,6 +1308,7 @@
         return;
       }
       error = App.userError(failure, { fallback: 'Try again.' }); revision++;
+      away = failure.code === 'device_offline';
     }
     project();
   }

@@ -75,7 +75,7 @@ describe("a signed-in start", () => {
       const resetLoadedRunAfterLogout = nothing, clearLocalProviderKeys = nothing, forgetStored = nothing,
         clearAccountMenuDocumentListener = nothing, setBookmarksAccess = nothing, closeAuthModal = nothing,
         hideEmailVerificationGate = nothing, trackAppEvent = nothing, publishAuthState = nothing,
-        ensurePendingBookmarkDOM = nothing, saveKeptBookmarks = nothing, restoreRegistryRunRows = nothing, renderBookmarksLoadMore = nothing,
+        saveKeptBookmarks = nothing, restoreRegistryRunRows = nothing, renderBookmarksLoadMore = nothing,
         syncActiveBookmark = nothing, followAccount = nothing;
       const endedSession = { onPurpose: () => true, note: nothing, signedIn: nothing };
       const renderBookmarksLoadError = () => { calls.errors += 1; };

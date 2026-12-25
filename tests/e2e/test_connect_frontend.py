@@ -368,6 +368,13 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         expect(menu.get_by_role("option").first).to_have_text("GPT-5.6 Sol")
         expect(menu.locator(".model-picker-plan-title")).to_have_text("Nutzt dein ChatGPT-Abo")
         shot(page, f"menue-chatgpt-{suffix(view)}")
+        side(page, "Modelle von consens").click()
+        expect(menu.locator(".model-picker-plan-title")).to_have_text("Nutzt dein Kontingent bei consens")
+        # The same rows as on a plan's side: who answers, and who checks.
+        rows = menu.locator(".model-picker-plan-rows")
+        expect(rows).to_contain_text("Modell")
+        expect(rows).to_contain_text("Prüfer")
+        shot(page, f"menue-consens-{suffix(view)}")
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:
         context.close()
@@ -450,7 +457,7 @@ def test_without_a_plan_the_menu_is_the_known_one(browser, phase4_server):
     menu = page.locator(MENU)
     try:
         open_models(page)
-        expect(menu).to_have_attribute("role", "menu")
+        expect(menu).to_have_attribute("role", "dialog")
         assert menu.evaluate("el => [...el.classList].sort().join()") == "is-open,model-picker-menu"
         assert menu.evaluate("el => [...el.children].map(row => row.className.split(' ').pop())") == [
             "model-picker-section-label", "model-picker-level-option", "model-picker-level-option",
@@ -1384,7 +1391,7 @@ def test_the_first_message_asks_for_the_same_consent_as_every_other(browser, pha
 
 
 CARDS = {
-    "limit_reached": ("Nutzungslimit erreicht", ["Nutzung verwalten", "Mit Claude weitermachen", "Mit einem consens-Modell fragen"]),
+    "limit_reached": ("Limit erreicht", ["Nutzung verwalten", "Mit Claude weitermachen", "Mit einem consens-Modell fragen"]),
     "device_offline": ("Dein Computer ist nicht erreichbar", ["Noch einmal versuchen", "Anderes Modell wählen"]),
     "signed_out": ("ChatGPT ist abgemeldet", ["So geht’s", "Noch einmal versuchen", "Anderes Modell wählen"]),
     "not_eligible": ("Dieses ChatGPT-Abo lässt sich hier nicht nutzen", ["Anderes Modell wählen"]),
@@ -1501,6 +1508,7 @@ def test_settings_show_the_computers_and_their_plans(browser, phase4_server, vie
         options = page.get_by_role("menu")
         expect(options.get_by_role("menuitem")).to_have_text(["Umbenennen", "Trennen"])
         expect(options).to_contain_text("Version 1.0.0")
+        expect(options).to_have_accessible_description("Version 1.0.0")
         page.wait_for_timeout(500)
         shot(page, f"einstellungen-menue-{suffix(view)}")
         options.get_by_role("menuitem", name="Umbenennen").click()

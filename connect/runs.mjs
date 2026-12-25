@@ -20,6 +20,7 @@ import { Helpers, MOST_HELPERS } from "./helpers.mjs";
 import { Holds } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
+import { TOLD_RUNS, plannedNote } from "./planned.mjs";
 import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
@@ -58,18 +59,22 @@ const TOOLS_OF_CODEX = "search_web";
 export const STOP_LIMIT = 15_000;
 /** How long a program that was told to end may take before its folder is looked at anyway. */
 const LAST_WORDS = 2000;
+/** How far back a list of tasks still counts. */
+const PLAN_TURNS = 5;
 /** The list searches in it and shows its beginning; the turn holds the whole question. */
 const LISTED_QUESTION = 500;
 
 /** Steps that write nowhere in the folder, or say where. After any other one nobody can tell what an answer did. */
 export const NAMED_WORK = new Set([
   TOOLS.write, TOOLS.edit, TOOLS.read, TOOLS.view, TOOLS.search, TOOLS.fetch, TOOLS.browse,
-  "vm_share_file", "delegate", "ask_several", "helper_messages", "create_image", MEMORY_TOOL,
+  "vm_share_file", "delegate", "ask_several", "helper_messages", "create_image", "update_plan", MEMORY_TOOL, "prepare_schedule",
 ]);
 /** The others: a command, a program that goes on, a tool of the person's, and one this program does not know. */
 export const UNNAMED_WORK = new Set([TOOLS.command, TOOLS.own, "start_project", "other"]);
 /** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
+/** What a provider program says before its model has begun with the question. */
+const BEFORE = ["status", "unstarted", "retry", "rerouted"];
 
 export class Runs {
   /**
@@ -80,8 +85,8 @@ export class Runs {
    * of a project (projects.mjs).
    * `send` reaches the server (consens_helpers.mjs, news.mjs).
    */
-  constructor({ store, live, drivers, files, tmp, access, extras, changes, profile = async () => ({}), commands = () => "", awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused = () => null, offers, limited, label, copies, send }) {
-    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence, slots, refused });
+  constructor({ store, live, drivers, files, tmp, access, extras, changes, profile = async () => ({}), commands = () => "", awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused = () => null, freeAgain = (_id, said) => said, offers, limited, label, copies, send }) {
+    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence, slots, refused, freeAgain });
     /** Chat to run, those in line (`queued`) included, in the order they came. */
     this.running = new Map();
     this.tasks = new Tasks({ store, running: this.running });
@@ -104,6 +109,8 @@ export class Runs {
     this.known = { at: 0, value: {} };
     /** What happens with an answer once it stands (checks.mjs). */
     this.after = null;
+    /** Whose runs begin at set times and who hears of their end (planned.mjs). */
+    this.plans = null;
     /** What is asked right before anything goes to a provider (gate.mjs). */
     this.gate = null;
   }
@@ -213,11 +220,12 @@ export class Runs {
     if (this.going.has(chat)) return "cancelled";
     if (this.stopped.has(`${chat} ${request}`)) return "cancelled";
     const full = key === chat ? [...this.running.values()].filter((run) => !run.parent && !run.review).length >= MOST_TASKS : this.full;
-    return this.running.has(key) || full ? "busy" : null;
+    // Its record is being summarized (shorten.mjs), and two programs must not write into it.
+    return this.running.has(key) || (key === chat && this.running.has(`shorten ${chat}`)) || full ? "busy" : null;
   }
 
-  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "" }) {
+  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. `later`: nobody is there who waits for it (later.mjs). */
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", later = false, planned = null, schedules = false }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
@@ -241,6 +249,7 @@ export class Runs {
       ...(several ? { several: several.map((one) => ({ model_id: one.modelId, label: one.label, reasoning_effort: one.effortId })) } : {}),
       // The page that sees this answer end has consens check it.
       ...(check?.source === "consens" && !several ? { check: "consens" } : {}),
+      ...(planned ? { planned: { task: planned.task, due: planned.due } } : {}),
     };
     const turn = {
       schema_version: 1, id: turnId(chatId, request), chat_id: chatId, provider, position, status: "pending", question,
@@ -256,6 +265,7 @@ export class Runs {
       ...(files.length ? { attachments: files.map(({ id, name, mime, size }) => ({ name, mime, size, id })) } : {}),
     };
     this.store.saveTurn(turn);
+    if (!parent) this.later?.drop(chatId);
     chat = {
       ...chat, archived_at: null, ...(apart ? { apart: true } : {}), ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
       model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider, unseen: null,
@@ -263,7 +273,7 @@ export class Runs {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => { live.record(type, data); if (type === "activity") this.step(run, data); } });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, schedules };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run.holds = new Holds({
@@ -867,6 +877,7 @@ export class Runs {
     // Without its record the work would begin again from the start, on files it has changed already.
     if (words && known?.begun !== turn.position) return { k: "failed", code: "interrupted" };
     let { missed, cut } = words ? { missed: [], cut: "" } : this.missed(run, known);
+    if (run.planned?.fresh) [missed, cut] = [missed.slice(-TOLD_RUNS), ""];
     // Asked a second time, the provider took its time before.
     this.intact(run);
     const where = this.lay(run, folder, missed);
@@ -920,8 +931,10 @@ export class Runs {
           reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there),
         }),
       };
+      // Summarizing the chat opens it with all of it, or the provider would read everything anew.
+      entry.beside = { servers, tools: door && { url: door.url, token: door.token } };
       const opening = this.drivers[provider].open({
-        ...entry.opened, servers, tmp, session: known?.id || "", tools: door && { url: door.url, token: door.token },
+        ...entry.opened, ...entry.beside, tmp, session: known?.id || "", plan: known ? this.planned(chatId, turn.position) : [],
         memory: provider === "chatgpt" && offered ? { tool: offered.tool, call: (input, gone) => this.memory.call(entry, MEMORY_TOOL, input, gone) } : null,
         // A final usage notice can share the stdout chunk with turn/completed,
         // before the promise continuation keeps the session ready.
@@ -969,7 +982,7 @@ export class Runs {
     const news = may && !words && !this.known.stale ? memoryNews(this.known.value, entry.told) : "";
     run.tells = news ? versionOf(this.known.value) : null;
     if (news) this.carries(run);
-    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}`;
+    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : plannedNote(run.planned)}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     const carried = new Map([...missed.flatMap((one) => one.attachments || []), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
@@ -986,7 +999,7 @@ export class Runs {
       this.after?.heard(run, event);
       if (CAME.includes(event.k)) run.came = true;
       if (event.k === "wrote") return;
-      const works = !["status", "unstarted"].includes(event.k);
+      const works = !BEFORE.includes(event.k);
       if (works) this.underWay(run);
       run.writer.handle(note ? { ...event, ...(note.from ? { text: note.from.text, from_helper: note.from.title } : {}), from_agent: note.fromAgent === true } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
@@ -1048,6 +1061,11 @@ export class Runs {
     // Whatever was missing before stood in front of its question.
     const held = known?.begun === last.position;
     return { missed: held ? [] : earlier, cut: cutOff(last, { held, helpers: this.helpers.recall(run, held) }) };
+  }
+
+  /** The list a session was at last, for a program that takes it up again: Claude Code only says what changes in it. */
+  planned(chat, before) {
+    return this.earlier(chat, Math.max(0, before - PLAN_TURNS), before).flatMap(({ agent_activity: steps = [] }) => steps).findLast(({ name, items }) => name === "update_plan" && items)?.items || [];
   }
 
   earlier(chat, after, before) {
@@ -1139,7 +1157,8 @@ export class Runs {
     if (run.changing) this.changes.drop(run.changing);
     // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
     try {
-      this.conclude(run, result);
+      const dated = result.code === "limit_reached" && !run.apart && this.current(run);
+      this.conclude(run, dated ? { ...result, resets_at: this.freeAgain(run.provider, result.resets_at) } : result);
     } catch (error) {
       this.log("end_failed", { chat: run.chat, error: error?.code || error?.name });
       run.live.record("error", { error: FAILURES.provider_error, code: "provider_error", recoverable: false });
@@ -1152,6 +1171,7 @@ export class Runs {
     if (run.helpers.length) this.helpers.stop(run, resumable(run.turn) ? "interrupted" : "cancelled");
     if (run.named.length || run.images || run.memory) this.consens.over(run.request);
     run.entry?.door?.forget();
+    if (run.planned) this.plans?.ended(run);
     this.news.ended(run);
     this.told(run);
     if (run.apart) this.next();
@@ -1223,7 +1243,8 @@ export class Runs {
   }
 
   /** The plan is used up: whoever is about to ask the provider, for the first time or once more, hears so instead of asking in vain. */
-  giveUp(provider, { code, resets_at }) {
+  giveUp(provider, { code, resets_at: said }) {
+    const resets_at = this.freeAgain(provider, said);
     const result = { k: "failed", code, resets_at };
     for (const run of [...this.running.values()]) {
       // One that is still preparing the folders asks this plan a moment later.
@@ -1247,7 +1268,7 @@ export class Runs {
     if (record) chat = { ...chat, sessions: { ...chat.sessions, [run.provider]: { ...record, seen: turn.position } } };
     let failure = result.k === "done" ? null : result;
     if (run.missing) this.kept.after(run.chat, turn);
-    let saved = this.close(chat, turn, failure);
+    let saved = this.close(chat, turn, failure, result.context);
     if (!failure) this.after?.concluding(run, turn);
     const error = this.store.keep(saved, turn);
     if (error) {
@@ -1262,9 +1283,10 @@ export class Runs {
   }
 
   /** Marks the turn as over and returns the chat as it is afterwards. */
-  close(chat, turn, failure) {
+  close(chat, turn, failure, context = null) {
     const now = new Date().toISOString();
     turn.updated_at = now;
+    if (failure === null && context) turn.agent_context = context;
     delete turn.stopped;
     delete turn.named;
     // Those of an answer that broke off can go on with it.
@@ -1293,7 +1315,7 @@ export class Runs {
     const failure = turn.status === "failed" ? { code: turn.error_code } : null;
     // A Stop is no news to the person who pressed it, and a helper's end is told by the answer it helps.
     const unseen = failure?.code === "cancelled" || chat.parent ? null
-      : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}) } : {}) };
+      : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}), ...(turn.agent_failure.lapsed ? { lapsed: turn.agent_failure.lapsed } : {}) } : {}) };
     return { ...chat, updated_at: turn.updated_at, archived_at: null, running: 0, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
   }
 

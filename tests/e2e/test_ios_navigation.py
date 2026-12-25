@@ -1003,7 +1003,7 @@ def test_native_review_keeps_the_paragraph_in_place_on_update_and_undo(browser, 
         surface(page, "thread")
         body = page.locator("#agentAnswerBody")
         bar = page.locator("#agentAnswer .agent-corrections")
-        update = bar.get_by_role("button", name="Aktualisieren (1)")
+        update = bar.get_by_role("button", name="Korrektur übernehmen")
         expect(update).to_be_visible()
         expect(body).to_contain_text("18 euros")
         body.evaluate("""el => {

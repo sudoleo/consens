@@ -328,7 +328,7 @@ export class Storm {
     const { luck } = this;
     const here = () => luck.one(this.chats.filter((chat) => !chat.deleted));
     const kinds = {
-      chat: 1, send: 8, double: 2, note: 4, stop: 2, decide: 3, second: 2, rename: 1, upload: 1, remove: 1, resume: 3, review: 2, side: 1, branch: 1, several: 1, files: 3, undo: 5, apart: 4, take: 4, team: 5, tell: 6,
+      chat: 1, send: 8, double: 2, note: 4, stop: 2, decide: 3, second: 2, rename: 1, upload: 1, remove: 1, resume: 3, review: 2, side: 1, branch: 1, several: 1, files: 3, undo: 5, apart: 4, take: 4, team: 5, tell: 6, long: 4,
       cut: 4, half: 1, lag: 1, kill: 2, killAt: 4, close: 1, freeze: 1, full: 1, clock: 1, ...(this.real ? { deploy: 1, crash: 1 } : {}),
     };
     const all = Object.entries(kinds).flatMap(([name, times]) => Array(times).fill(name));
@@ -359,6 +359,25 @@ export class Storm {
         message.team = each;
         message.text = `use ${JSON.stringify([["delegate", { tasks, up_to: 6, together: true }], ["message_helper", { helper: 3, message: `slow w${word}a` }], ["message_helper", { helper: 3, message: `w${word}b` }], ["wait_for_helpers", {}], ["message_helper", { helper: 4, message: `w${word}c` }], ["wait_for_helpers", {}]])}`;
         this.later(() => this.settle(message));
+      },
+      // Hours of work in short: more steps than an answer keeps, a plan that moves on, files, helpers at two places, and the person writes in between.
+      long: () => {
+        const chat = here();
+        if (!chat || chat.side) return;
+        const message = this.message(chat, "");
+        const { word } = message;
+        const parts = luck.one([4, 8, 12]);
+        const steps = Array.from({ length: parts }, (_, i) => `Part ${i + 1}`);
+        const helper = (i) => ["delegate", { tasks: [{ title: `t${i}`, task: `${luck.one(["slow", "think", "crash"])} h${word}${i}` }] }];
+        message.team = 2;
+        message.steps = steps;
+        message.wrote = Object.fromEntries(steps.map((_, i) => [`l${word.slice(1)}-${i}.txt`, `l${word.slice(1)}-${i}.txt as ${word}`]));
+        const work = steps.flatMap((_, i) => [["todo", { steps, done: i }], ["work", { steps: luck.one([5, 40, 80]), files: Object.fromEntries([Object.entries(message.wrote)[i]]) }], ...(i === 1 || i === parts - 2 ? [helper(i === 1 ? 0 : 1)] : [])]);
+        message.text = `use ${JSON.stringify([...work, ["todo", { steps, done: parts }]])}`;
+        message.notes = Array.from({ length: 3 }, () => ({ id: luck.hex(12), text: `n${luck.hex(10)}`, state: "sent" }));
+        this.later(() => this.settle(message));
+        const waits = message.notes.map(() => luck.below(400));
+        message.notes.forEach((note, i) => this.later(async () => { await sleep(waits[i]); await this.writes(message, note); }));
       },
       // The person writes to a helper, at work or over, and the page sends it twice.
       tell: () => {
@@ -437,11 +456,7 @@ export class Storm {
         if (!message) return;
         const note = { id: luck.hex(12), text: `n${luck.hex(10)}`, state: "sent" };
         message.notes.push(note);
-        this.later(async () => {
-          const answer = await this.sure("POST", `/agent/chats/${message.chat.id}/requests/${message.request}/notes`, { text: note.text, note_id: note.id });
-          // What a full disk did not take, a crash takes along.
-          note.state = answer.status !== 200 ? "not taken" : this.wasFull ? "perhaps" : "taken";
-        });
+        this.later(() => this.writes(message, note));
       },
       stop: () => {
         const message = luck.one(this.running);
@@ -559,6 +574,13 @@ export class Storm {
     this.row.push(kind);
     this.log(kind);
     act();
+  }
+
+  /** The person writes to an answer at work. */
+  async writes(message, note) {
+    const answer = await this.sure("POST", `/agent/chats/${message.chat.id}/requests/${message.request}/notes`, { text: note.text, note_id: note.id });
+    // What a full disk did not take, a crash takes along.
+    note.state = answer.status !== 200 ? "not taken" : this.wasFull ? "perhaps" : "taken";
   }
 
   /** One click on "take over", or on taking that back. */
@@ -771,6 +793,7 @@ export class Storm {
     if (turn.status === "completed" && !message.models) assert.equal(count, 1, `${label} has an answer nobody gave`);
     if (message.stopped) assert.ok(turn.status === "completed" || ["cancelled", "interrupted"].includes(turn.error_code) || turn.error_code, label);
     for (const item of turn.agent_activity) assert.ok(!["running", "waiting"].includes(item.status) && item.state !== "waiting", `${label}: ${item.id} still runs`);
+    if (message.steps) this.checkPlan(message, turn, label);
     for (const note of message.notes) {
       const read = turn.agent_activity.filter((item) => item.from_user && item.text === note.text).length;
       const unread = (turn.unread_notes || []).filter(({ id }) => id === note.id).length;
@@ -788,6 +811,16 @@ export class Storm {
       assert.deepEqual(plain(shown), plain(turn), `${label}: the page saw another end than the disk has`);
       if (tab.polled !== undefined && !message.models && !review) assert.equal(tab.polled, turn.assistant_response, `${label}: a page that polled has other words`);
     }
+  }
+
+  /** The plan the page shows is the newest one, whatever else an answer no longer keeps. */
+  checkPlan(message, turn, label) {
+    const plans = turn.agent_activity.filter((item) => item.name === "update_plan").map(({ items }) => items);
+    const done = plans.map((items) => items.filter(({ status }) => status === "completed").length);
+    assert.ok(plans.every((items) => items.map(({ content }) => content).join() === message.steps.join()), `${label}: a plan lacks a step`);
+    assert.deepEqual(done, done.map((_, i) => i), `${label}: a plan is missing`);
+    if (turn.status === "completed") assert.equal(done.at(-1), message.steps.length, `${label}: the plan of an answer that is done`);
+    this.planned = (this.planned || 0) + plans.length;
   }
 
   folder(id) { return path.join(this.home, "accounts", "a".repeat(24), "chats", id); }
@@ -843,7 +876,7 @@ export async function weather(seed, options) {
   for (const pid of orphans) process.kill(pid, "SIGKILL");
   if (!error && orphans.length) error = new Error(`${orphans.length} processes of a provider outlived the program`);
   if (!error && storm.closed !== 0) error = new Error("the program did not close when told to");
-  return { seed, row: storm.row, deaths: storm.deaths, sent: storm.messages.filter(({ state: at }) => at === "arrived").length, compared: storm.compared || 0, woken: storm.woken || 0, passed: storm.passed || 0, taken: storm.taken || 0, home: storm.home, leftovers: storm.leftovers(), state, error };
+  return { seed, row: storm.row, deaths: storm.deaths, sent: storm.messages.filter(({ state: at }) => at === "arrived").length, compared: storm.compared || 0, woken: storm.woken || 0, passed: storm.passed || 0, planned: storm.planned || 0, taken: storm.taken || 0, home: storm.home, leftovers: storm.leftovers(), state, error };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
@@ -852,7 +885,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const list = Array.from({ length: given("seeds", 20) }, (_, i) => from + i);
   const failed = [];
   const left = {};
-  const sum = { messages: 0, deaths: 0, files: 0, taken: 0, woken: 0, passed: 0 };
+  const sum = { messages: 0, deaths: 0, files: 0, taken: 0, woken: 0, passed: 0, planned: 0 };
   const keep = process.argv.includes("--keep");
   const work = async () => {
     for (let seed = list.shift(); seed !== undefined; seed = list.shift()) {
@@ -864,6 +897,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
       sum.taken += found.taken;
       sum.woken += found.woken;
       sum.passed += found.passed;
+      sum.planned += found.planned;
       if (!found.error) { process.stdout.write("."); continue; }
       failed.push(seed);
       console.log(`\nseed ${seed}: ${found.error.message}${found.error instanceof assert.AssertionError ? "" : `\n${found.error.stack}`}\n  ${found.row.join(" ")}`);
@@ -871,6 +905,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     }
   };
   await Promise.all(Array.from({ length: given("at", 4) }, work));
-  console.log(`\n${sum.messages} messages, ${sum.deaths} ends of the program, ${sum.files} files compared, ${sum.taken} taken over, ${sum.woken} times a helper went on, ${sum.passed} messages between helpers\n${failed.length} failed: ${failed.join(" ")}\nleft behind: ${JSON.stringify(left)}`);
+  console.log(`\n${sum.messages} messages, ${sum.deaths} ends of the program, ${sum.files} files compared, ${sum.taken} taken over, ${sum.woken} times a helper went on, ${sum.passed} messages between helpers, ${sum.planned} plans\n${failed.length} failed: ${failed.join(" ")}\nleft behind: ${JSON.stringify(left)}`);
   process.exit(failed.length ? 1 : 0);
 }

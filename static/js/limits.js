@@ -15,6 +15,8 @@
   const ORDER = ["chatgpt", "claude"];
 
   const stateOf = share => (share <= 0 ? "out" : share <= 0.25 ? "low" : "ok");
+  // So little that it is said once, unasked (low-limit.js).
+  const scarce = share => share > 0 && share <= 0.1;
 
   // When a window runs empty if the use goes on as it did since it began, or
   // 0 when there is nothing to warn of. `left`: the share left at `at`.
@@ -114,9 +116,10 @@
     const row = (found ? rowsOf(found, plan, at, old, now) : []).filter(item => !item.over).sort((a, b) => a.share - b.share)[0];
     if (!row) return { share: null, state: "old", label: t("Nothing is known yet about the limits of your {provider} plan.", { provider }) };
     const vars = { provider, share: row.left };
-    return { share: row.share, state: row.state, label: row.id === "five_hour" ? t("Your {provider} plan has {share} of its five-hour limit left.", vars)
+    const until = Date.parse(App.connect.usage(found, plan).find(item => item.window === row.id).resetsAt);
+    return { share: row.share, state: row.state, pot: `${plan}:${row.id}`, until, full: row.full, label: row.id === "five_hour" ? t("Your {provider} plan has {share} of its five-hour limit left.", vars)
       : t("Your {provider} plan has {share} of its weekly limit left.", vars) };
   }
 
-  App.limits = Object.freeze({ pace, paceWords, stateOf, plans, ring, LENGTH });
+  App.limits = Object.freeze({ pace, paceWords, stateOf, scarce, plans, ring, LENGTH });
 })();

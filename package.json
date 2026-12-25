@@ -4,8 +4,8 @@
   "type": "module",
   "description": "Build and test toolchain for the classic-script frontend in static/.",
   "scripts": {
-    "build": "node scripts/build_frontend.mjs",
-    "build:check": "node scripts/build_frontend.mjs --check",
+    "build": "node scripts/build_frontend.mjs && node scripts/build_workspace.mjs",
+    "build:check": "node scripts/build_frontend.mjs --check && node scripts/build_workspace.mjs --check",
     "build:connect": "node scripts/build_connect.mjs",
     "test": "vitest run",
     "test:connect": "node --import ./tests/connect/no_fsync.mjs --test --test-force-exit \"tests/connect/*.test.mjs\"",

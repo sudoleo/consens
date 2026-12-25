@@ -213,8 +213,9 @@ def test_a_place_is_per_customer_not_per_address():
     assert client_of({b"cf-connecting-ip": b"not an address"}, None) == "not an address"
 
 
-def test_a_big_body_that_does_not_arrive_gives_its_place_back(monkeypatch):
-    monkeypatch.setattr(request_limits, "BIG_BODY_SECONDS", 0.05)
+@pytest.mark.parametrize("limit, size", [("BIG_BODY_SECONDS", 5 * 1024 * 1024), ("SMALL_BODY_SECONDS", 2000)])
+def test_a_body_that_does_not_arrive_ends_and_gives_its_place_back(monkeypatch, limit, size):
+    monkeypatch.setattr(request_limits, limit, 0.05)
     places = BigBodies()
     sent = []
 
@@ -229,7 +230,7 @@ def test_a_big_body_that_does_not_arrive_gives_its_place_back(monkeypatch):
             raise AssertionError("an unfinished body must not reach the app")
 
         scope = {"type": "http", "method": "POST", "path": "/ask_openai", "client": ("203.0.113.9", 1),
-                 "headers": [(b"content-length", str(5 * 1024 * 1024).encode())]}
+                 "headers": [(b"content-length", str(size).encode())]}
         await RequestBodyLimitMiddleware(inner, places=places)(scope, receive, send)
 
     asyncio.run(scenario())

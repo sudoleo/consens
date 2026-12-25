@@ -668,7 +668,8 @@
   // the review carries `audit.feedback`, and every placed mark the id of its
   // finding (`finding`). After the review the agent takes each solid finding
   // once: it corrects the sentence (state "corrected": the answer's next
-  // version, `before` and `after`, no mark any more) or says why it stands
+  // version, `before` and `after`, `also` [{before, after}] for other places
+  // that said the same, no mark any more) or says why it stands
   // ("disputed": the mark stays, with its `reason`). Without the setting
   // there is no `feedback`, and nothing here changes a thing.
   function findingsOf(audit) {
@@ -1279,10 +1280,11 @@
   }
   function correctedPassage(finding, audit, expanded) {
     const passage = node('section', 'agent-audit-passage agent-audit-corrected');
-    const [before, after] = [plainWords(finding.before), plainWords(finding.after)];
-    const line = before && after ? changeLine(before, after) : null;
-    if (line) passage.append(line);
-    else {
+    // `also`: other places that said the same and changed with the sentence.
+    for (const place of [finding, ...(Array.isArray(finding.also) ? finding.also : [])]) {
+      const [before, after] = [plainWords(place?.before), plainWords(place?.after)];
+      const line = before && after ? changeLine(before, after) : null;
+      if (line) { passage.append(line); continue; }
       const change = node('div', 'agent-audit-change');
       for (const [tag, cls, text] of [['del', 'agent-audit-before', before], ['ins', 'agent-audit-after', after]]) {
         if (!text) continue;

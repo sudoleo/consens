@@ -586,3 +586,40 @@ def test_the_runs_closing_write_is_tried_again_through_a_short_outage(store, mon
     with pytest.raises(ValueError):
         list(other.run())
     assert len(attempts) == 1
+
+
+@pytest.mark.parametrize("stuck", [False, True])
+def test_a_repeat_with_work_in_between_is_refused_and_the_response_goes_on(store, stuck):
+    """The same call a third and a fourth time, hours apart: refused each
+    time; only a repeat right after its refusal, or one too often, is
+    standing still."""
+    from app.services.agent_delegation import REPEATS_REFUSED
+    script = Script()
+    loop = chat_loop(store, script)
+    seen = with_probe(loop, [{"text": "ok"}])
+    rounds = 2 + REPEATS_REFUSED + stuck
+    loop.factory = planned(script, [*(step for n in range(rounds) for step in (
+        [("probe", {"path": "a"})], [("probe", {"path": f"other-{n}"})])), None])
+    list(loop.run())
+    assert (getattr(loop.completion, "wrap_up", None) or {}).get("reason") == ("repeat" if stuck else None)
+    assert seen.count("a") == 2 and len(seen) == 2 + rounds - stuck
+
+
+def test_a_message_sent_as_the_limit_is_reached_is_read_by_the_closing_step(store):
+    script = Script()
+    loop = chat_loop(store, script)
+    with_probe(loop, [{"text": "ok"}])
+    refused = planned(script, [[("probe", {"other": n})] for n in range(3)])
+    requests = []
+
+    class Recorded(refused):
+        def stream(self, **kwargs):
+            requests.append([message["content"] for message in kwargs["messages"]])
+            if len(requests) == 3:
+                loop.receive({"user_notes": [{"id": "n1", "text": "Name the source too."}]})
+            yield from super().stream(**kwargs)
+    loop.factory = Recorded
+    list(loop.run())
+    assert loop.completion.wrap_up["reason"] == "invalid"
+    closing = requests[-1][-2:]
+    assert closing[0].endswith("Name the source too.") and closing[1].startswith("App rule:")

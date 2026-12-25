@@ -47,7 +47,10 @@ function keep(dir, turn, version, sure = false) {
   const file = path.join(dir, `${turn}.${version.sum}`);
   if (sure) {
     const there = fs.lstatSync(file, { throwIfNoEntry: false });
-    if (!there || sumOf(fs.readFileSync(file)) !== version.sum) writePrivate(file, version.bytes);
+    if (!there || sumOf(fs.readFileSync(file)) !== version.sum) return void writePrivate(file, version.bytes);
+    // Whoever kept it first may not have waited for the disk.
+    const handle = fs.openSync(file, "r+");
+    try { fs.fsyncSync(handle); } finally { fs.closeSync(handle); }
     return;
   }
   try {

@@ -1,7 +1,13 @@
 <section id="ct-page" class="ct-piece ct-route" aria-label="Sunday Ride · Morgenrot">
   <div class="ct-banner">
-    <img src="{{ asset_url('/static/landing/lake-carezza.jpg') }}" loading="lazy" decoding="async" alt="" class="ct-scenery" width="1080" height="720">
-    <img src="{{ asset_url('/static/landing/stelvio-road.jpg') }}" loading="lazy" decoding="async" alt="" class="ct-scenery" width="1280" height="720" hidden>
+    <picture>
+      <source media="(max-width: 720px)" type="image/avif" srcset="{{ asset_url('/static/landing/lake-carezza-720.avif') }}">
+      <img src="{{ asset_url('/static/landing/lake-carezza.jpg') }}" loading="lazy" decoding="async" alt="" class="ct-scenery" width="1080" height="720">
+    </picture>
+    <picture>
+      <source media="(max-width: 720px)" type="image/avif" srcset="{{ asset_url('/static/landing/stelvio-road-720.avif') }}">
+      <img src="{{ asset_url('/static/landing/stelvio-road.jpg') }}" loading="lazy" decoding="async" alt="" class="ct-scenery" width="1280" height="720" hidden>
+    </picture>
     <div class="ct-topline">
       <div class="ct-brand" data-i18n-skip>
         <svg viewBox="0 0 42 27" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7">
