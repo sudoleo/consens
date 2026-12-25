@@ -1,24 +1,28 @@
-/* The files an answer changed (changed-files.js): rows with a hairline
-   between them on the page itself. Colour only on the counts and on the
-   lines of a difference. */
-.changed-files { min-width: 0; margin: 26px 0 10px; font-size: var(--font-size-sm); line-height: 1.45; }
-.changed-files-head { display: flex; align-items: center; gap: 10px; min-height: 32px; padding-bottom: 8px; }
-.changed-files .changed-files-title { margin: 0; color: var(--ink); font-size: inherit; font-weight: 600; letter-spacing: -0.006em; }
-.changed-files .changed-files-title:has(> .changed-files-quiet) { font-weight: inherit; }
-.changed-files-quiet {
-  display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; border-radius: var(--radius-xs);
-  background: transparent; color: var(--ink-3); font: inherit; cursor: pointer;
-}
+/* The files an answer changed (changed-files.js): one line on the page
+   itself, and under it their rows. Colour only on the counts and on the lines
+   of a difference. */
+.changed-files { min-width: 0; margin: 22px 0 8px; font-size: var(--font-size-sm); line-height: 1.45; }
+.changed-files-head { display: flex; align-items: center; gap: 16px; }
+.changed-files .changed-files-heading { flex: 1; min-width: 0; margin: 0; color: var(--ink); font-size: inherit; font-weight: 400; line-height: inherit; letter-spacing: -0.006em; }
+.changed-files-title { font-weight: 600; }
+.changed-files.is-quiet .changed-files-title { color: var(--ink-3); font-weight: 400; }
+.changed-files-standing { flex: none; color: var(--ink-3); font-size: 12.5px; }
+.changed-files-standing:empty { display: none; }
 .changed-files [aria-busy="true"] { opacity: 0.55; cursor: progress; }
 :is(.changed-files-mark, .changed-files-more) { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.changed-files .changed-files-list { margin: 0; padding: 0; border-bottom: 1px solid var(--line-soft); list-style: none; }
-.changed-files .changed-files-item { margin: 0; border-top: 1px solid var(--line-soft); }
+.changed-files .changed-files-list { margin: 0; padding: 2px 0 4px; list-style: none; }
+.changed-files .changed-files-item { margin: 0; }
+/* A single file: the row is the line, its mark opens the difference beside the name. */
+.changed-files-item.is-only { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center; }
+.changed-files-item.is-only > :not(.changed-files-file, .changed-files-turn) { grid-column: 1 / -1; min-width: 0; }
+.changed-files-item.is-only .changed-files-name { flex: 0 1 auto; }
+.changed-files-item.is-only .file-diff-stat { min-width: 0; }
 .changed-files-file {
-  display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 46px; padding: 0; border: 0;
+  display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 34px; padding: 0; border: 0;
   background: transparent; color: var(--ink); font: inherit; text-align: left;
 }
 button.changed-files-file { cursor: pointer; }
-.changed-files-mark { width: 18px; height: 18px; color: var(--ink-3); }
+.changed-files-mark { width: 17px; height: 17px; color: var(--ink-3); }
 .changed-files-name { display: flex; flex: 1; align-items: baseline; gap: 8px; min-width: 0; }
 .changed-files-base { flex: 0 1 auto; min-width: 40px; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .changed-files-folder { flex: 0 1000 auto; min-width: 0; overflow: hidden; color: var(--ink-3); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
@@ -33,28 +37,33 @@ button.changed-files-file { cursor: pointer; }
 .changed-files .changed-files-note { margin: 10px 0 0; color: var(--ink-3); text-wrap: pretty; }
 .changed-files .changed-files-words { margin: 0; padding: 0 0 10px; color: var(--ink-3); text-wrap: pretty; }
 .changed-files .changed-files-own { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0; padding: 0 0 8px; color: var(--ink-2); text-wrap: pretty; }
-.changed-files .changed-files-stays { padding: 0 0 12px 30px; }
-.changed-files .changed-files-one { padding-left: 30px; }
+.changed-files .changed-files-stays { padding: 0 0 12px 29px; }
+.changed-files .changed-files-one { padding-left: 29px; }
 .changed-files .line-mark { background: var(--ground); }
 .changed-files-turn { flex: none; margin-left: auto; }
-.changed-files-item.is-back :is(.changed-files-base, .file-diff-stat > *) { color: var(--ink-3); }
+.changed-files-turn[hidden] { display: none; }
+:is(.changed-files-item, .changed-files-head).is-back :is(.changed-files-base, .file-diff-stat > *) { color: var(--ink-3); }
 .changed-files button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 @media (hover: hover) and (pointer: fine) {
-  :is(.changed-files-all, .changed-files-quiet):hover { color: var(--ink); }
+  .changed-files-all:hover { color: var(--ink); }
   button.changed-files-file:hover :is(.changed-files-mark, .changed-files-more) { color: var(--ink); }
 }
 @media (max-width: 640px) {
   .changed-files { font-size: 0.9375rem; }
-  .changed-files-file { min-height: 52px; }
-  :is(.changed-files-all, .changed-files-quiet) { min-height: 44px; }
+  .changed-files-head { gap: 8px; }
+  .changed-files-head .file-diff-stat { gap: 5px; }
+  /* Beside the way back there is no room for it, and that button says it, too. */
+  .changed-files-head.can-turn .changed-files-standing, .changed-files-head.is-back .file-fold-room { display: none; }
+  .changed-files-file { min-height: 48px; }
+  .changed-files-all { min-height: 44px; }
   .changed-files-name { flex-direction: column; gap: 0; }
   .changed-files-name > span { max-width: 100%; }
   .changed-files-folder { flex-shrink: 0; }
   .changed-files-file.is-told { flex-wrap: wrap; row-gap: 0; padding: 5px 0; }
-  .changed-files-file.is-told > .changed-files-kind { order: 1; flex-basis: 100%; padding-left: 30px; }
+  .changed-files-file.is-told > .changed-files-kind { order: 1; box-sizing: border-box; flex-basis: 100%; padding-left: 29px; }
   :is(.changed-files-own > .text-link, .changed-files-turn) { min-height: 44px; }
   .changed-files-file .file-diff-stat { min-width: 0; }
 }
 /* Beside "Taken back" the counts would leave no room for the name. */
-@media (max-width: 380px) { .changed-files-item.is-back .file-diff-stat, .changed-files-head.can-turn .file-diff-stat { display: none; } }
+@media (max-width: 380px) { .changed-files-item.is-back .file-diff-stat, .changed-files-head.can-turn .file-fold-room { display: none; } }
 @media (prefers-reduced-motion: reduce) { .changed-files-more { transition: none; } }

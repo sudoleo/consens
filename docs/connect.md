@@ -2941,11 +2941,21 @@ Eine Verknüpfung steht als solche da, ohne Zeilen; wohin sie führt, sieht niem
 Dateien da, die die KI nach ihren Schritten bearbeitet hat, und die Seite sagt, dass etwas fehlen kann.
 `project`: Mindestens eine der Dateien liegt in einem Ordner mit `.git`; ältere Programme sagen es nicht.
 
-**Zugeklappt** („3 Dateien geändert“, ein Klick öffnet die Liste) steht sie da, wenn die Antwort selbst
+**Unter der Antwort steht eine Zeile** („4 Dateien geändert +275 −10“ und „Zurücknehmen“). Ein Klick
+öffnet die Liste darunter, der nächste schließt sie; so bleibt sie je Antwort, solange die Seite offen
+ist. Eine einzelne Datei ist selbst die Zeile. Zugeklappt verschwindet nichts, was jemand wissen muss:
+Dateien, in denen etwas vom Nutzer fehlt (`replaced`) oder die beim Zurücknehmen blieben, stehen auch
+dann da, ebenso, was der Klick zu sagen hat. „Zurückgenommen“ und „Anmerkung“ nennt die Zeile (am Handy
+nur, wo Platz ist). Dasselbe gilt für die Dateien mehrerer Antworten nebeneinander, eines Helfers und
+für die, die noch nicht im Projekt sind (dort stehen Überschneidungen und alles, was die KI nicht
+übernehmen darf, immer da). In der Leiste am Chat ist die Liste das, was jemand geöffnet hat: Dort
+klappt nichts zu.
+
+**Zurückhaltend** (grau, ohne Zahlen, „Zurücknehmen“ erst geöffnet) ist die Zeile, wenn die Antwort selbst
 Dateien oder ein Dokument herausgibt, der Chat in seinem eigenen Ordner arbeitet und `project` `false`
 ist. Dateien, die schon in der Antwort stehen, fehlen dann in der Liste und in ihrer Zahl, und
 „Zurücknehmen“ lässt sie, wie sie sind; bleibt keine übrig, entfällt sie. Mit einer Datei, in der etwas
-vom Nutzer fehlt (`replaced`), ist sie immer offen.
+vom Nutzer fehlt (`replaced`), ist sie wie jede andere.
 
 **Die Liste zeigt, was sich im Ordner während der Antwort geändert hat**, gleich durch wen: auch,
 was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat (`connect/changes.mjs`).

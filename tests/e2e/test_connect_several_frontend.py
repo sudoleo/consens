@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    CHATS, DARK, DESKTOP, MAC, MENU, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, _json, ask, device, frame, open_app, open_models, phase4_server, pick, shot, side, suffix, turn)
+    CHATS, DARK, DESKTOP, MAC, MENU, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, _json, ask, device, frame, open_app, open_models, phase4_server, pick, shot, side, suffix, turn, unfold)
 
 ONE, TWO = (f"{number:032x}" for number in (0xf1, 0xf2))
 ASKED = 0xfa
@@ -235,6 +235,7 @@ def test_each_answer_shows_what_it_changed_in_the_project(browser, phase4_server
         columns = page.locator(".several-answer")
         expect(columns.nth(0).locator(".agent-changes-title")).to_have_text("2 Dateien geändert")
         expect(columns.nth(1).locator(".agent-changes-title")).to_have_text("1 Datei geändert")
+        unfold(columns.nth(0))
         columns.nth(0).locator(".agent-changes-file").first.click()
         expect(columns.nth(0).locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
         expect(columns.get_by_role("button", name="übernehmen")).to_have_count(0)
@@ -285,8 +286,8 @@ def test_what_the_taken_answer_changed_waits_for_the_agent(browser, phase4_serve
         shot(page, f"mehrere-uebernehmen-{suffix(view)}")
         # The panel says it first, and leads to the same files.
         page.locator("#connectPanelButton.is-asking").click()
-        page.get_by_role("button", name="2 Dateien noch nicht im Projekt").click()
         panel = page.locator("#connectPanel")
+        panel.get_by_role("button", name="2 Dateien noch nicht im Projekt").click()
         panel.locator(".agent-changes-file").first.click()
         expect(panel.locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
         expect(panel.get_by_role("button", name="Ins Projekt übernehmen")).to_be_visible()

@@ -5,7 +5,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 from test_connect_access import FILES, WEBSITE, FOLDERS, Station, open_saved
-from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, device, frame, open_app, phase4_server, pick, settled, turn  # noqa: F401 - pytest finds the server here
+from test_connect_frontend import MAC, OPUS, _iso, _json, chat_row, device, frame, open_app, phase4_server, pick, settled, turn, unfold  # noqa: F401 - pytest finds the server here
 from test_connect_tasks_frontend import TASKS, task
 from test_connect_undo_frontend import VIEWS, WIDTHS, picture
 
@@ -184,14 +184,17 @@ def test_the_project_gets_the_files_and_gives_them_back(browser, phase4_server, 
     context, page, station, box = opened(browser, phase4_server, view, LACKS, commits=2)
     try:
         expect(box.locator(".agent-changes-title")).to_have_text("3 Dateien noch nicht im Projekt")
-        expect(box.locator(".agent-changes-item")).to_have_count(0)
+        rows, line = box.locator(".agent-changes-item:visible"), box.locator(".file-fold")
+        expect(rows).to_have_count(0)
         expect(box).to_contain_text("2 Commits bleiben in der Kopie.")
         box.scroll_into_view_if_needed()
         fits(page)
         picture(page, "4-noch-nicht", view)
-        box.get_by_role("button", name="Dateien anzeigen").click()
-        expect(box.locator(".agent-changes-item")).to_have_count(3)
-        box.get_by_role("button", name="Dateien ausblenden").click()
+        line.click()
+        expect(rows).to_have_count(3)
+        picture(page, "4b-dateien", view)
+        line.click()
+        expect(rows).to_have_count(0)
         box.get_by_role("button", name="Ins Projekt übernehmen").click()
         expect(box).to_contain_text("3 Dateien sind jetzt im Projekt.")
         back = box.get_by_role("button", name="Übernahme zurücknehmen")

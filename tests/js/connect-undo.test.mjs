@@ -20,6 +20,7 @@ function boot({ files = [file('a.js'), file('b.js')], more = 0, activity = [], a
   const draw = () => w.App.changedFiles.draw(d.getElementById('answer'), { key: 'k', ...turn.changes, lines: vi.fn(async () => ({ from: '1 1', lines: [['+', 'x']] })),
     trouble: () => 'Trouble', undo: request => w.App.connectUndo.step(turn, request) });
   draw();
+  d.querySelector('.file-fold')?.click(); // the rows are what these look at
   const all = selector => [...d.querySelectorAll(selector)];
   return { d, w, asked, turn, draw, all, head: () => d.querySelector('.changed-files-turn'), kinds: () => all('.changed-files-item').map(row => row.querySelector('.changed-files-kind')?.textContent || ''),
     stays: () => all('.changed-files-stays').map(node => [node.closest('li').querySelector('.changed-files-base').textContent, node.textContent]), note: () => d.querySelector('.changed-files-note')?.textContent };

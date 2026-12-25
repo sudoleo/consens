@@ -18,7 +18,7 @@ from playwright.sync_api import expect
 from test_connect_checks_real import ask, empty_account
 from test_connect_claude_real import LONG, OUT, RealComputer, begin, picture
 from test_connect_claude_real import pytestmark as only_by_hand
-from test_connect_frontend import DESKTOP, MENU, PHONE, open_models
+from test_connect_frontend import DESKTOP, MENU, PHONE, open_models, unfold
 from test_connect_git_real import GIT, git
 from test_connect_real import serving, until
 
@@ -329,6 +329,7 @@ def test_wrong_code_gets_notes_at_the_right_lines(browser, world, shop):
     told(review)
     page.wait_for_timeout(1500)
     picture(page, computer, "2-geprueft")
+    unfold(page)
     row = page.locator(".changed-files-item", has_text="discount.js").first
     row.locator(".changed-files-file").click()
     picture(page, computer, "3-zeile")
@@ -436,6 +437,7 @@ def test_a_claude_gives_a_part_to_another_one(browser, world, shop):
     picture(page, computer, "3-helfer-offen")
     page.keyboard.press("Escape")
     changed = page.locator(".changed-files").last
+    unfold(changed)
     print("CHANGED", changed.inner_text())
     expect(changed).to_contain_text("tax.js")
     expect(changed).to_contain_text("README.md")
@@ -616,6 +618,7 @@ def test_a_project_with_thousands_of_files_stays_quick(browser, world, shop):
     ask(page, "Häng an README.md die Zeile „Ende“ an. Kurz antworten.")
     page.wait_for_timeout(1000)
     timed("change", lambda: ended(page, computer, "5-geaendert"))
+    unfold(page)
     expect(page.locator(".changed-files").last).to_contain_text("README.md")
     expect(level).to_contain_text("302 Dateien geändert seit main")
     took["longest tasks"] = sorted(page.evaluate("() => window.__long"))[-5:]

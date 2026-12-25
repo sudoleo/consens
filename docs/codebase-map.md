@@ -13611,7 +13611,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Computer noch zu entscheiden ist (`connectAccess.undecided`); das offene Fenster sieht
   dafür weiter nach.
 - `file-diff.js` (`App.fileDiff`): wie eine geänderte Datei überall aussieht – Zeichen
-  (`typeOf`, `mark`), Zahlen (`stat`) und der Unterschied (`draw`). `changed-files.js` (unter der
+  (`typeOf`, `mark`), Zahlen (`stat`), der Unterschied (`draw`) und die Zeile, die eine Liste
+  öffnet (`fold`: `aria-expanded`, Bewegung über `App.disclosure.panel`, `fill(open)` sagt, was auch
+  zugeklappt dasteht). `changed-files.js` (unter der
   Antwort) und `project-changes.js` (Leiste, mehrere Versuche, Helfer) zeichnen ihre Zeilen damit.
   Aussehen in `file-diff.css`.
 - `connect-git.js` (`App.connectGit.{follow, rows, give, of}`, eigene später geladene Gruppe,
@@ -13632,7 +13634,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Zeile im `fileViewer`; `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem
   Rechner (`connect/named.mjs`). `connect-files.js` ist dagegen das `@` im Eingabefeld.
 - `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
-  Zeilen, der Unterschied je Datei erst beim Aufklappen. Ohne Ansicht (`lines: false`, oder
+  eine Zeile, die ihre Zeilen öffnet, eine einzelne Datei als diese Zeile selbst; was offen ist, merkt
+  sich die Seite je `view.key`. Zeilen entstehen erst beim Öffnen, der Unterschied je Datei erst beim
+  Aufklappen. Ohne Ansicht (`lines: false`, oder
   `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Mit `view.undo` hat die
   Liste „Zurücknehmen“ und „Wiederherstellen“, für alles oben, je Datei in ihrer offenen Zeile;
   die Anfrage und die Sätze dazu stehen in `connect-undo.js` (`App.connectUndo.step`, in der später geladenen
@@ -13643,7 +13647,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
   (`there`), entfällt die Liste, außer in einem Projekt, wo sie sich zurücknehmen lassen.
-  Mit `view.quiet` ist sie eine Zeile, die sie öffnet; wann, entscheidet `connectAccess.changes`
+  Mit `view.quiet` hält sich die Zeile zurück; wann, entscheidet `connectAccess.changes`
   ([Regel](connect.md#geänderte-dateien)). Was ein Klick zu sagen hat, steht am Ende der Liste und,
   wenn das nicht zu sehen ist, zusätzlich als `App.toast`: Dafür verschiebt sich nichts.
 - `line-notes.js` (`App.lineNotes`): Anmerkungen zu geänderten Zeilen
@@ -13966,8 +13970,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
   Aussehen in `connect-panel.css`.
 - `project-changes.js` (`App.projectChanges`): geänderte Dateien mit ihrem Unterschied. `draw(host,
-  spec)` zeichnet nur, was es bekommt; `follow(host, {chat, bring})` holt die Änderungen einer
-  Kopie (Fenster und Spalten mehrerer Modelle) und bietet mit `bring` „Ins Projekt übernehmen“ an.
+  spec)` zeichnet nur, was es bekommt; mit `fold` steht die Liste zugeklappt in einer Zeile, und
+  Dateien, zu denen jemand etwas entscheiden muss, bleiben darunter sichtbar. `follow(host, {chat,
+  bring, apart})` holt die Änderungen einer Kopie (Fenster und Spalten mehrerer Modelle), bietet mit
+  `bring` „Ins Projekt übernehmen“ an und lässt die Liste mit `apart` offen, wo sie der ganze Inhalt ist.
   Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`), unter der
   neuesten eines Chats mit eigener Kopie `body._apart`, beide von `App.answerTail` beachtet. Es sieht nach
   jeder späteren Antwort des Chats neu nach. Aussehen in `project-changes.css`.

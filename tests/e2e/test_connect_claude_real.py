@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 from test_connect_checks_real import Computer, ask, empty_account, open_page, whole
-from test_connect_frontend import DESKTOP, PHONE
+from test_connect_frontend import DESKTOP, PHONE, unfold
 from test_connect_git_real import GIT, GitHub, git, shop  # noqa: F401 - the fixture
 from test_connect_real import KIND, MOST, MOST_USED, Program, lines, serving, until
 
@@ -132,6 +132,7 @@ def test_a_change_is_checked_refined_committed_and_taken_back(browser, world, sh
     picture(page, computer, "2-geprueft")
     assert "0.2" in (shop / "src/price.js").read_text(encoding="utf-8") or "20" in (shop / "src/price.js").read_text(encoding="utf-8")
     assert computer.turns()[0]["agent_review"]["status"] in ("succeeded", "partial"), computer.turns()[0]["agent_review"]
+    unfold(page)
     row = page.locator(".changed-files-item", has_text="price.js").first
     row.locator(".changed-files-file").click()
     picture(page, computer, "3-aenderung")

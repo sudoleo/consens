@@ -31,22 +31,22 @@ async function boot({ found = {}, answer = () => ({ files: [] }), ready = true, 
   const all = selector => [...host.querySelectorAll(selector)];
   const link = name => all('button').find(node => node.textContent === name);
   return { d, w, App: w.App, host, spec, asked, bring, state, all, link, action: () => host.querySelector('.agent-changes-action'),
-    rows: () => all('.agent-changes-base').map(node => node.textContent), said: () => all('.copy-foot .agent-changes-why').map(node => node.textContent), title: () => host.querySelector('.agent-changes-title')?.textContent };
+    rows: () => all('.agent-changes-base').filter(node => !node.closest('[hidden]')).map(node => node.textContent), said: () => all('.copy-foot .agent-changes-why').map(node => node.textContent), title: () => host.querySelector('.agent-changes-title')?.textContent };
 }
 const refuse = (code, data) => () => { throw Object.assign(new Error('no'), { code, data }); };
 
 describe('under the newest answer', () => {
   it('says how much the project lacks, and names at once only what needs a look', async () => {
-    const { rows, title, action, link, all } = await boot({ found: { files: [file('a.js'), file('b.js', { replaces: true }), file('c.js', { open: 'clash' })], commits: 2 } });
+    const { rows, title, action, all, host } = await boot({ found: { files: [file('a.js'), file('b.js', { replaces: true }), file('c.js', { open: 'clash' })], commits: 2 } });
     expect(title()).toBe('3 files not in your project yet');
     expect(rows()).toEqual(['b.js', 'c.js']);
     expect(all('.agent-changes-kind').map(node => node.textContent)).toEqual(['Replaces changes in the project', 'Also changed in the project']);
     expect(action().textContent).toBe('Bring into the project');
     expect(all('.copy-foot .agent-changes-why').map(node => node.textContent)).toEqual(['2 commits stay in the copy.']);
-    link('Show files').click();
-    expect(rows()).toEqual(['a.js', 'b.js', 'c.js']);
-    expect(ctx.document.activeElement.textContent).not.toBe('Show files');
-    link('Hide files').click();
+    const line = host.querySelector('.file-fold');
+    line.click();
+    expect([rows(), line.getAttribute('aria-expanded')]).toEqual([['a.js', 'b.js', 'c.js'], 'true']);
+    line.click();
     expect(rows()).toEqual(['b.js', 'c.js']);
   });
 
@@ -142,6 +142,7 @@ describe('into the project', () => {
 
   it('of an answer that was taken goes the same way, into the copy where the chat has one', async () => {
     const one = await boot({ own: false, project: {}, found: { files: [file('a.js')] } });
+    one.host.querySelector('.file-fold').click();
     expect([one.action().textContent, one.rows(), one.link('Discard the copy')]).toEqual(['Bring into the project', ['a.js'], undefined]);
     one.action().click();
     await settle();

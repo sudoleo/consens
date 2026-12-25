@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 from test_agent_chat_frontend import _choose_mode
 from test_agent_limit_notice_frontend import CHAT, _routes
 from test_connect_access import DIFF, FILES
-from test_connect_frontend import MAC_BROWSER, Screen, _json, _real_firebase_page, phase4_server, shot  # noqa: F401  (fixture)
+from test_connect_frontend import MAC_BROWSER, Screen, _json, _real_firebase_page, phase4_server, shot, unfold  # noqa: F401  (fixture)
 
 SIZES = [(1440, 900), (390, 844), (320, 568)]
 VIEWS = pytest.mark.parametrize("view", [(*size, look) for size in SIZES for look in ("light", "dark")], ids=lambda view: f"{view[0]}-{view[2]}")
@@ -91,7 +91,9 @@ def test_the_list_opens_and_goes_back(browser, phase4_server, view):  # noqa: F8
     page.on("pageerror", lambda error: errors.append(str(error)))
     try:
         expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert")
+        expect(box.locator(".changed-files-item")).to_have_count(0)
         picture(page, "1-liste", view)
+        unfold(box)
         rows = box.locator(".changed-files-item")
         rows.first.locator(".changed-files-file").click()
         expect(rows.first.locator(".file-diff")).to_contain_text("Schreib uns")
@@ -127,6 +129,8 @@ def test_an_earlier_answer_keeps_its_list_and_says_why_nothing_goes_back(browser
         turn_all, note = box.locator(".changed-files-turn"), box.locator(".changed-files-note")
         workspace.refuse = (503, {"code": "workspace_unavailable"})
         turn_all.scroll_into_view_if_needed()
+        unfold(box)
+        turn_all.scroll_into_view_if_needed()
         places = "() => [...document.querySelectorAll('.changed-files-item, .changed-files-turn')].map(node => node.getBoundingClientRect().top)"
         before = page.evaluate(places)
         turn_all.click()
@@ -157,20 +161,23 @@ def test_who_asked_for_a_file_sees_a_quiet_line(browser, phase4_server, view):  
               "path": FILES[0]["path"], "status": "succeeded", "started_at": "2026-12-25T00:59:30Z"}
     context, page, workspace, box = opened(browser, phase4_server, view, [handed], project=False)
     try:
-        line = box.locator(".changed-files-title > button")
+        line = box.locator(".file-fold")
         expect(line).to_have_text("2 Dateien geändert")
-        expect(box.locator("button")).to_have_count(1)
+        expect(box.locator("button:visible")).to_have_count(1)
         picture(page, "5-ruhige-zeile", view)
-        top = line.bounding_box()
+        place = lambda: [line.bounding_box()[side] for side in ("x", "y", "height")]  # noqa: E731
+        before = place()
         line.click()
         expect(box.locator(".changed-files-base")).to_have_text([file["path"].split("/")[-1] for file in FILES[1:]])
-        assert line.bounding_box() == top, "nothing jumps"
+        assert place() == before, "nothing jumps"
         expect(line).to_be_focused()
         picture(page, "6-geoeffnet", view)
         box.locator(".changed-files-turn").click()
         expect(box.locator(".changed-files-kind")).to_have_text(["Zurückgenommen"] * 2)
         assert workspace.asked == [("a" * 32, {"back": True, "paths": [file["path"] for file in FILES[1:]]})]
+        # Closed, the line still says what became of them, and the way there again stays.
         line.click()
-        expect(box.locator(".changed-files-item")).to_have_count(0)
+        expect(box.locator(".changed-files-item:visible")).to_have_count(0)
+        expect(box.locator(".changed-files-turn")).to_have_text("Wiederherstellen")
     finally:
         context.close()

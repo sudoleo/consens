@@ -45,12 +45,13 @@
 
   // `spec`: `answer`, the chat whose copy it is, `chat`, the one on the page,
   // `own`, whether that copy is its own, and `bring()`, which asks its AI to
-  // combine what clashes. Resolves once it is on the page, and rejects when the
+  // combine what clashes, `apart`, that the panel has it as a level of its own,
+  // where nothing is folded. Resolves once it is on the page, and rejects when the
   // computer could not be asked.
   async function follow(host, spec) {
     const uid = App.connect.user();
     let list = host._copy;
-    if (!list) list = host._copy = { host, foot: element("div", "copy-foot"), said: [], stays: {}, whole: false, busy: false, turn: 0 };
+    if (!list) list = host._copy = { host, foot: element("div", "copy-foot"), said: [], stays: {}, busy: false, turn: 0 };
     list.spec = spec;
     lists.add(list);
     const turn = ++list.turn;
@@ -72,15 +73,13 @@
       return;
     }
     const { device, chat } = partsOf(spec.answer);
-    const plain = file => !file.open && !file.replaces && !stays[file.path];
-    // The answer above names its files already: what stands here at once is what needs a look.
-    const folded = spec.own && !list.whole && all.some(plain);
     const ready = all.filter(file => !file.open).length, clash = all.some(file => file.open === "clash");
     const into = App.connect.project(spec.chat)?.copy && !spec.own ? "Bring into the copy" : "Bring into the project";
     list.taken = taken;
-    footOf(list, { folds: spec.own && all.some(plain), folded, taken, commits: found.commits });
+    footOf(list, { taken, commits: found.commits });
     App.projectChanges.draw(host, {
-      files: all.map(file => ({ ...file, ...(stays[file.path] ? { stays: stays[file.path] } : {}), ...(folded && plain(file) ? { hidden: true } : {}) })),
+      files: all.map(file => ({ ...file, ...(stays[file.path] ? { stays: stays[file.path] } : {}) })),
+      fold: spec.apart ? "" : spec.answer,
       title: counted(all.length, "1 file not in your project yet", "{count} files not in your project yet"),
       action: ready ? { label: into, run: () => take(list) } : clash ? { label: "Have the AI combine them", run: () => list.spec.bring() } : null,
       look: file => App.connect.ask(device, "POST", `/agent/chats/${chat}/changes/look`, { path: file.path }),
@@ -88,7 +87,7 @@
     });
   }
 
-  function footOf(list, { folds, folded, taken, commits }) {
+  function footOf(list, { taken, commits }) {
     const held = list.foot.contains(document.activeElement) ? document.activeElement.dataset.focus : "";
     const link = (key, label, run) => {
       const node = given(element("button", "text-link", [t(label)]));
@@ -102,7 +101,6 @@
     // A commit never comes along, only the files do.
     const git = Number.isSafeInteger(commits) && commits > 0 ? [given(element("p", "agent-changes-why", [counted(commits, "1 commit stays in the copy.", "{count} commits stay in the copy.")]))] : [];
     const links = [
-      ...(folds ? [link("fold", folded ? "Show files" : "Hide files", () => { list.whole = folded; render(list); })] : []),
       ...(taken ? [link("back", "Take the files out of the project again", node => busy(list, node, () => back(list)))] : []),
       ...(list.spec.own ? [link("drop", "Discard the copy", node => busy(list, node, () => drop(list.spec.chat, list)))] : []),
     ];

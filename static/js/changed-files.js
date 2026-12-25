@@ -1,12 +1,14 @@
-// App.changedFiles: the files an answer changed, as rows under it; a row opens
-// what changed in its file. It knows no route and no chat: whoever has such a
-// list gives it with the ways to more of it.
+// App.changedFiles: the files an answer changed, as one line under it that
+// opens their rows; a row opens what changed in its file. A single file is the
+// line itself. Closed, the line still shows the files that need a look and what
+// a click had to say. It knows no route and no chat: whoever has such a list
+// gives it with the ways to more of it.
 //
 //   draw(anchor, view)   under `anchor`, the answer's text; null takes it away
 //   view: {key (also where comments on its lines belong, line-notes.js), files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?, ends?,
 //          replaced? (what somebody else had changed there is gone), own? (the whole version before can be had)}], more, partial?,
 //          notes? {key, has(path), under(box, path)} (what reviewers say about a file, connect-git.js),
-//          quiet? (the files are not what was asked for: one line that opens the list),
+//          quiet? (the files are not what was asked for: the line stands back, and its way back is in it),
 //          there(file) -> whether the answer itself shows this file (optional),
 //          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut}, or of null when
 //          there is no such view anymore: the file stays as its name,
@@ -21,9 +23,12 @@
   "use strict";
   const App = window.App = window.App || {};
   const t = (text, vars) => App.t(text, vars);
-  // So many rows stand at once; one more row than that is no reason to hide any.
-  const FIRST = 6;
+  // So many rows open at once; one more row than that is no reason to hide any.
+  const FIRST = 12;
   const PARTIAL = "This folder is too large to check every file.";
+  // The lists somebody opened, as long as the page is there: an answer is drawn
+  // again when it moves into the history or its chat is opened once more.
+  const opened = new Set();
   let ids = 0;
 
   function el(tag, className, words = "") {
@@ -64,7 +69,9 @@
   // The review often ends when the files are on the page already, one of them maybe open: nothing in it is drawn again.
   function word(view, file, row, box) {
     const noted = Boolean(view.notes?.has(file.path));
-    const said = why(file, view.notes) || (file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : "");
+    // A row of several stands under "files changed"; a file that is the line itself has to say it.
+    const alone = view.files.length === 1 && !view.more && !view.quiet && !file.added && !file.removed ? "Changed" : "";
+    const said = why(file, view.notes) || (file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : alone);
     row.classList.toggle("is-told", (file.replaced === true || noted) && !file.back);
     row.querySelector(".changed-files-kind")?.remove();
     if (said) row.querySelector(".changed-files-name").after(el("span", "changed-files-kind", said));
@@ -73,10 +80,10 @@
     view.notes?.under(box, file.path);
   }
 
-  function item(view, state, file, index) {
-    const node = el("li", `changed-files-item is-${file.kind}`);
+  function item(view, state, file, index, tag = "li") {
+    const node = el(tag, `changed-files-item is-${file.kind}`);
     const shows = file.lines && state.lines.get(index) !== null; // null: asked for, and gone
-    // With a single file the button above the list is about it.
+    // With a single file the button in the line is about it.
     const turns = Boolean(view.undo && file.undo && view.files.length > 1);
     const opens = shows || Boolean(file.own) || turns;
     const row = el(opens ? "button" : "div", "changed-files-file");
@@ -128,8 +135,11 @@
       }
       if (!data && !file.own && !turns) {
         const held = row === document.activeElement;
-        const plain = item(view, state, file, index);
+        const plain = item(view, state, file, index, tag);
+        // The way back stands beside a file that is the line itself.
+        plain.append(...node.querySelectorAll(":scope > .changed-files-turn"));
         node.replaceWith(plain);
+        state.nodes.set(index, plain);
         if (held) { plain.tabIndex = -1; plain.focus({ preventScroll: true }); }
         return;
       }
@@ -223,62 +233,111 @@
   // Only new files, and the answer shows them all: a second list says nothing new.
   const told = view => Boolean(view.there) && !view.more && view.files.every(file => file.kind === "added" && view.there(file));
 
+  // Closed, a file still shows itself when something of the user is gone in it
+  // or when it did not go back.
+  const needsLook = (file, state) => Boolean((file.replaced && !file.back) || state.stays[file.path]);
+
+  // What the line says of all its files, so that nobody has to open it for that.
+  function standing(view) {
+    const back = view.files.filter(file => file.back).length;
+    if (back) return back === view.files.length && !view.more ? t("Taken back") : t("{count} taken back", { count: back });
+    return view.files.some(file => view.notes?.has(file.path)) ? t("Note") : "";
+  }
+  function stand(state) {
+    if (state.standing) state.standing.textContent = standing(state.view);
+  }
+
   function fill(box, view, state) {
     const { files } = view;
     const count = files.length + view.more;
-    const head = el("div", "changed-files-head");
-    const title = given(el("h4", "changed-files-title", count === 1 ? t("1 file changed") : t("{count} files changed", { count })));
-    title.id = `changed-files-${++ids}`;
-    box.setAttribute("aria-labelledby", title.id);
-    head.append(title);
-    if (view.quiet) {
-      const toggle = el("button", "changed-files-quiet", title.textContent);
-      toggle.type = "button";
-      toggle.append(App.fileDiff.mark("more", "changed-files-more"));
-      toggle.setAttribute("aria-expanded", String(Boolean(state.shown)));
-      toggle.addEventListener("click", () => {
-        state.shown = !state.shown;
-        fill(box, view, state);
-        box.querySelector(".changed-files-quiet").focus({ preventScroll: true });
-      });
-      title.replaceChildren(toggle);
-      if (!state.shown) { box.replaceChildren(head); return; }
-    }
-    const sum = name => files.reduce((all, file) => all + file[name], 0);
-    if (!view.more) head.append(App.fileDiff.stat({ added: sum("added"), removed: sum("removed") }));
+    const words = count === 1 ? t("1 file changed") : t("{count} files changed", { count });
     const all = turnAll(view, state);
-    head.classList.toggle("can-turn", Boolean(all));
-    if (all) head.append(all);
-    const list = el("ul", "changed-files-list");
-    list.setAttribute("role", "list");
-    const whole = state.whole || files.length <= FIRST + 1;
-    // What the user would miss comes first, or it could stand among those nobody opens.
-    const order = [...files.keys()].sort((a, b) => Number(files[b].replaced === true) - Number(files[a].replaced === true));
-    const rows = from => order.slice(from, whole || from ? undefined : FIRST).map(index => item(view, state, files[index], index));
-    list.append(...rows(0));
+    state.nodes = new Map();
+    state.standing = null;
     const rest = [];
-    if (!whole) {
-      const more = given(el("button", "changed-files-all", t("Show all {count} files", { count: files.length })));
-      more.type = "button";
-      more.addEventListener("click", () => {
-        state.whole = true;
-        list.append(...rows(FIRST));
-        const next = list.children[FIRST];
-        more.remove();
-        const target = next.querySelector("button") || next;
-        if (target === next) next.tabIndex = -1;
-        target.focus({ preventScroll: true });
-      });
-      rest.push(more);
-    }
-    if (view.more) rest.push(given(el("p", "changed-files-note", view.more === 1 ? t("One more file was changed.") : t("{count} more files were changed.", { count: view.more }))));
-    if (view.partial) rest.push(given(el("p", "changed-files-note", t(PARTIAL))));
     if (state.said) {
       const said = given(el("p", "changed-files-note changed-files-said", state.said));
       said.setAttribute("role", "status");
       rest.push(said);
     }
-    box.replaceChildren(head, list, ...rest);
+    box.classList.toggle("is-quiet", Boolean(view.quiet));
+    const named = id => { box.setAttribute("aria-labelledby", id); return id; };
+
+    if (count === 1 && !view.quiet) {
+      const title = given(el("h4", "changed-files-title visually-hidden", words));
+      title.id = named(`changed-files-${++ids}`);
+      const only = item(view, state, files[0], 0, "div");
+      only.classList.add("is-only");
+      state.nodes.set(0, only);
+      if (all) only.querySelector(".changed-files-file").after(all);
+      if (view.partial) rest.unshift(given(el("p", "changed-files-note", t(PARTIAL))));
+      box.replaceChildren(title, only, ...rest);
+      return;
+    }
+
+    const head = el("div", "changed-files-head");
+    const title = given(el("span", "changed-files-title", words));
+    title.id = named(`changed-files-${++ids}`);
+    const parts = [title];
+    const sum = name => files.reduce((total, file) => total + file[name], 0);
+    // A sum over part of the files would be wrong.
+    if (!view.more && !view.quiet) parts.push(App.fileDiff.stat({ added: sum("added"), removed: sum("removed") }));
+    parts.push(state.standing = given(el("span", "changed-files-standing")));
+    stand(state);
+    head.classList.toggle("is-back", files.every(file => file.back));
+
+    const body = el("div", "changed-files-body");
+    const list = el("ul", "changed-files-list");
+    list.setAttribute("role", "list");
+    // What the user would miss comes first, or it could stand among those nobody opens.
+    const order = [...files.keys()].sort((a, b) => Number(files[b].replaced === true) - Number(files[a].replaced === true));
+    // Rows are made when somebody wants to see them: a chat may have many such lists.
+    const rows = wanted => {
+      const missing = wanted.filter(index => !state.nodes.has(index));
+      for (const index of missing) state.nodes.set(index, item(view, state, files[index], index));
+      if (missing.length) list.replaceChildren(...order.filter(index => state.nodes.has(index)).map(index => state.nodes.get(index)));
+      const seen = new Set(wanted);
+      for (const [index, node] of state.nodes) node.hidden = !seen.has(index);
+    };
+    const under = [];
+    const reach = () => (state.whole || files.length <= FIRST + 1 ? files.length : FIRST);
+    if (reach() < files.length) {
+      const more = given(el("button", "changed-files-all", t("Show all {count} files", { count: files.length })));
+      more.type = "button";
+      more.addEventListener("click", () => {
+        state.whole = true;
+        rows(order);
+        more.remove();
+        under.splice(under.indexOf(more), 1);
+        const next = state.nodes.get(order[FIRST]);
+        const target = next.querySelector("button") || next;
+        if (target === next) next.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      });
+      under.push(more);
+    }
+    if (view.more) under.push(given(el("p", "changed-files-note", view.more === 1 ? t("One more file was changed.") : t("{count} more files were changed.", { count: view.more }))));
+    if (view.partial) under.push(given(el("p", "changed-files-note", t(PARTIAL))));
+    body.append(list, ...under);
+
+    const turnable = () => { if (all && view.quiet) all.hidden = !opened.has(view.key) && !files.some(file => file.back); };
+    const toggle = App.fileDiff.fold(parts, { body, open: opened.has(view.key), fill(open) {
+      const look = order.filter(index => needsLook(files[index], state)).slice(0, FIRST);
+      rows(open ? order.slice(0, reach()) : look);
+      for (const node of under) node.hidden = !open;
+      return open || look.length > 0;
+    }, flipped(open) {
+      if (open) opened.add(view.key); else opened.delete(view.key);
+      turnable();
+    } });
+    toggle.dataset.focus = "fold";
+    const heading = el("h4", "changed-files-heading");
+    heading.append(toggle);
+    head.append(heading);
+    head.classList.toggle("can-turn", Boolean(all));
+    if (all) head.append(all);
+    turnable();
+    box.replaceChildren(head, body, ...rest);
   }
 
   const signatureOf = view => JSON.stringify([view.files, view.more, view.partial, view.quiet]);
@@ -297,7 +356,10 @@
       state.open.clear();
       Object.assign(state, { stays: {}, said: "" });
       fill(state.box, view, state);
-    } else if (state.noted !== view.notes?.key) state.box.querySelectorAll(".changed-files-item").forEach(node => node._word(view));
+    } else if (state.noted !== view.notes?.key) {
+      state.nodes.forEach(node => node._word(view));
+      stand(state);
+    }
     state.noted = view.notes?.key;
     anchor._changedFiles = state;
     const above = App.answerTail?.(anchor) || anchor; // the box itself once it stands

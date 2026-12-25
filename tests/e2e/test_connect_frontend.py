@@ -258,6 +258,15 @@ def shot(page, name):
     page.screenshot(path=str(Path(folder) / f"{name}.png"))
 
 
+def unfold(place):
+    """Opens the lists of changed files in `place`; a single file is the line itself."""
+    place.locator(".file-fold, .is-only").first.wait_for()
+    closed = place.locator('.file-fold[aria-expanded="false"]:visible')
+    while closed.count():
+        closed.first.click()
+    expect(place.locator("[data-disclosing]")).to_have_count(0)
+
+
 def suffix(view):
     return f"{'handy' if view[0] < 700 else 'desktop'}-{'dunkel' if view[2] == 'dark' else 'hell'}"
 

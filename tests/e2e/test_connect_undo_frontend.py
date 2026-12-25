@@ -5,7 +5,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 from test_connect_access import FILES, WEBSITE, Station, open_saved, start
-from test_connect_frontend import MAC, _json, chat_row, phase4_server, shot, turn  # noqa: F401 - pytest finds the server here
+from test_connect_frontend import MAC, _json, chat_row, phase4_server, shot, turn, unfold  # noqa: F401 - pytest finds the server here
 
 SIZES = [(1440, 900), (390, 844), (320, 568)]
 VIEWS = pytest.mark.parametrize("view", [(*size, look) for size in SIZES for look in ("light", "dark")], ids=lambda view: f"{view[0]}-{view[2]}")
@@ -67,6 +67,7 @@ def test_an_answer_goes_back_and_comes_again(browser, phase4_server, view):  # n
         expect(turn_all).to_have_text("Zurücknehmen")
         fits(page)
         picture(page, "1-zurueck", view)
+        unfold(box)
         rows = box.locator(".changed-files-item")
         before = [rows.nth(n).bounding_box() for n in range(3)]
         turn_all.click()
@@ -90,6 +91,7 @@ def test_one_file_and_why_one_stays(browser, phase4_server, view):  # noqa: F811
     context, page, station, box = opened(browser, phase4_server, view)
     station.stays = {FILES[1]["path"]: "changed"}
     try:
+        unfold(box)
         rows = box.locator(".changed-files-item")
         # The picture has no lines to show, but a way back.
         rows.nth(2).locator(".changed-files-file").click()
@@ -102,6 +104,57 @@ def test_one_file_and_why_one_stays(browser, phase4_server, view):  # noqa: F811
         expect(box.locator(".changed-files-turn")).to_have_text("Wiederherstellen")
         fits(page)
         picture(page, "4-eine-bleibt", view)
+    finally:
+        context.close()
+
+
+@WIDTHS
+def test_the_line_says_closed_what_somebody_has_to_know(browser, phase4_server, view):  # noqa: F811
+    files = [CHANGED[0], {**CHANGED[1], "replaced": True}, CHANGED[2]]
+    context, page, station, box = opened(browser, phase4_server, view, files)
+    station.stays = {FILES[0]["path"]: "changed"}
+    try:
+        line, rows = box.locator(".file-fold"), box.locator(".changed-files-item:visible")
+        expect(line).to_have_attribute("aria-expanded", "false")
+        expect(rows).to_have_count(1)
+        expect(rows).to_contain_text("Andere Änderung ersetzt")
+        fits(page)
+        picture(page, "6-zu-mit-hinweis", view)
+        # Taken back while it is closed: what stayed shows itself, the line keeps its place.
+        top = line.bounding_box()["y"]
+        box.locator(".changed-files-turn").click()
+        expect(rows).to_have_count(1)
+        expect(rows).to_contain_text("Sie wurde seitdem noch einmal geändert und bleibt deshalb, wie sie ist.")
+        if view[0] > 640:
+            expect(box.locator(".changed-files-standing")).to_have_text("2 zurückgenommen")
+        assert line.bounding_box()["y"] == top, "nothing above the list moves"
+        fits(page)
+        line.focus()
+        page.keyboard.press("Enter")
+        expect(rows).to_have_count(3)
+        expect(line).to_have_attribute("aria-expanded", "true")
+        assert line.bounding_box()["y"] == top
+    finally:
+        context.close()
+
+
+@WIDTHS
+def test_a_list_closed_at_the_end_of_the_page_glides(browser, phase4_server, view):  # noqa: F811
+    """Folding shortens the page under a reader at its end; the line must not jump there in one frame."""
+    files = [{"path": f"src/{number}.js", "kind": "changed", "added": 1, "removed": 0, "lines": True} for number in range(12)]
+    context, page, _, box = opened(browser, phase4_server, view, files)
+    try:
+        page.set_viewport_size({"width": view[0], "height": 520})
+        unfold(box)
+        page.mouse.move(view[0] / 2, 200)
+        page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+        page.wait_for_function("() => window.scrollY > 40")
+        page.wait_for_timeout(300)
+        jumped = page.evaluate("""() => { const line = document.querySelector('.file-fold'), top = () => line.getBoundingClientRect().top, before = top();
+            line.click(); return Math.abs(top() - before); }""")
+        assert jumped < 2, jumped
+        expect(box.locator("[data-disclosing]")).to_have_count(0)
+        expect(box.locator(".changed-files-item:visible")).to_have_count(0)
     finally:
         context.close()
 
