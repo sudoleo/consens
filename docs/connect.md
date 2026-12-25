@@ -867,7 +867,8 @@ Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached 
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
 too_large | disk_full | folder_gone | review_unreadable | hold_timeout`, bei einem Helfer von consens auch
-`allowance_reached | not_allowed`. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
+`allowance_reached | not_allowed`, bei vorher Bestelltem auch `account_changed` (jetzt ist vielleicht ein anderes
+Konto angemeldet, gesendet wurde nichts). `folder_gone`: Der Ordner war bei der Frage noch gut, beim
 Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der
