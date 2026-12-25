@@ -23,6 +23,7 @@
   // Failed checks somebody has looked at: repository, pull request and commit.
   const seen = new Set();
   let now = null;
+  let unable = false;
   // The open level: { chat, repository, body, parts }
   let level = null;
 
@@ -90,7 +91,8 @@
   function follow(view, { fresh = false } = {}) {
     const other = now?.chat !== view.chat;
     now = view;
-    if (!able(view)) return;
+    unable = !able(view);
+    if (unable) return;
     let own = stateOf(view.chat);
     if (!own) chats.set(view.chat, own = { of: folderOf(view.chat), repositories: null, at: 0 });
     if (own.asking || (!fresh && !other && Date.now() - own.at < FRESH_MS)) { own.again ||= Boolean(own.asking && fresh); return; }
@@ -99,6 +101,11 @@
       if (own.again && now?.chat === view.chat) { own.again = false; follow(now, { fresh: true }); }
     });
   }
+
+  // Opened before the computer was there or had said that this browser may ask.
+  App.connect.subscribe?.(() => setTimeout(() => {
+    if (unable && now && App.connectPanel?.chat() === now.chat && able(now)) follow(now);
+  }));
 
   async function look(view, own, soon) {
     const uid = App.connect.user();

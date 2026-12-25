@@ -137,8 +137,10 @@
     if (now?.chat === view.chat) draw();
   }
   // Only a project of the person's stands anywhere in Git; its rows are connect-git.js. The files an answer names (named-files.js) come with it.
+  let gitUnknown = false;
   function askGit(fresh) {
-    if (now && App.connect.devices().some(device => device.id === now.device && device.git))
+    gitUnknown = Boolean(now) && !App.connect.devices().some(device => device.id === now.device && device.git);
+    if (now && !gitUnknown)
       App.later.load("connect-git", { quiet: true }).then(there => { if (there && now) App.connectGit.follow(now, { fresh }); });
   }
   function folderOf(chat) {
@@ -572,6 +574,7 @@
   App.connect?.subscribe?.(() => setTimeout(() => {
     if (!window.document || !now) return;
     if (!placeOf(now.chat) && !asking.has(now.chat)) askPlace(now);
+    if (gitUnknown) askGit();
     draw();
   }));
 

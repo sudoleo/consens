@@ -18,14 +18,14 @@ const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise((r
 const WHOLE = { status: "succeeded", request: "r1", chat: "1".repeat(32), by: "Anthropic", read: 1, total: 1, left: [], part: [], changed: 0 };
 
 function boot({ stand = STAND, pull = null, able = true, allowed = true, changes = [FILE.path], checker = "", author = "claude", blocked = {}, depths = ["work"] } = {}) {
-  const state = { stand, pull, asked: [], said: [], body: null, git: able, live: { known: true, done: false }, refuse: null };
+  const state = { stand, pull, asked: [], said: [], body: null, git: able, allowed, tell: null, live: { known: true, done: false }, refuse: null };
   const { window, document } = loadScripts(["static/js/line-notes.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-whole.js", "static/js/connect-fix.js", "static/js/connect-git.js"], {
     body: '<div id="panel"></div>',
     before(win) {
       win.open = vi.fn();
       win.App = {
         t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]),
-        connect: { user: () => "one", chat: (id) => { const [, device, chat] = id.split("_"); return { device, chat }; }, project: () => ({ access: "folder", id: "1".repeat(12) }), devices: () => [{ id: MAC, online: true, git: state.git }], depths: () => depths, allowed: () => ["claude", "chatgpt"], PROVIDERS: { claude: { name: "Claude" }, chatgpt: { name: "ChatGPT" } }, planOf: () => "claude", author: () => author, blocked: (_, plan) => blocked[plan] || null,
+        connect: { subscribe: (listener) => { state.tell = listener; }, user: () => "one", chat: (id) => { const [, device, chat] = id.split("_"); return { device, chat }; }, project: () => ({ access: "folder", id: "1".repeat(12) }), devices: () => [{ id: MAC, online: true, git: state.git }], depths: () => depths, allowed: () => ["claude", "chatgpt"], PROVIDERS: { claude: { name: "Claude" }, chatgpt: { name: "ChatGPT" } }, planOf: () => "claude", author: () => author, blocked: (_, plan) => blocked[plan] || null,
           ask: vi.fn(async (device, method, path, body, options) => {
             if (method === "GET") return state.live;
             state.asked.push([method, path.slice(path.search(/\/(git|requests)/)), body, options?.sign]);
@@ -36,8 +36,8 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
         // Which plan is there for a check, and which one wrote.
         planChecker: { source: () => checker, modelOf: (_, plan) => `plan:${plan}:one` },
         aiConsent: { ensure: async () => true },
-        connectAccess: { of: () => ({ key: { state: allowed ? "allowed" : "none" } }), unproven: () => "" },
-        connectPanel: { refresh: vi.fn(), isOpen: () => true, rest: vi.fn(), enter: (_, spec) => { state.title = spec.title; state.body = win.document.createElement("div"); win.document.getElementById("panel").replaceChildren(state.body); return state.body; } },
+        connectAccess: { of: () => ({ key: { state: state.allowed ? "allowed" : "none" } }), unproven: () => "" },
+        connectPanel: { chat: () => CHAT, refresh: vi.fn(), isOpen: () => true, rest: vi.fn(), enter: (_, spec) => { state.title = spec.title; state.body = win.document.createElement("div"); win.document.getElementById("panel").replaceChildren(state.body); return state.body; } },
         agentChat: { bringOver: (text, turn) => { state.said.push([text, turn]); } },
       };
     },
@@ -59,6 +59,21 @@ describe("App.connectGit", () => {
       expect(state.asked).toEqual([]);
       expect(git.rows(view)).toBeNull();
     }
+  });
+
+  it("asks as soon as the computer has said that this browser may, however early it was opened", async () => {
+    const { git, view, state } = boot({ allowed: false });
+    git.follow(view);
+    state.tell();
+    await settle();
+    expect(state.asked).toEqual([]);
+    state.allowed = true;
+    state.tell();
+    await settle();
+    expect(state.asked.map(([, path]) => path)).toEqual(["/git", "/git/pull"]);
+    state.tell();
+    await settle();
+    expect(state.asked).toHaveLength(2);
   });
 
   it("says in the panel what is open, and what of a pull request waits until somebody looked at it", async () => {
