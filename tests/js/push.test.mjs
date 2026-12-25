@@ -119,7 +119,7 @@ describe("the one switch", () => {
     expect(app.calls.subscribed[0].userVisibleOnly).toBe(true);
     expect(app.calls.subscribed[0].applicationServerKey).toHaveLength(65);
     expect(app.calls.requests).toEqual([{ method: "PUT", url: "/api/my/push/devices", who: "Bearer token-u1",
-      body: { transport: "web", endpoint: "https://fcm.googleapis.com/fcm/send/1", keys: { p256dh: "p", auth: "a" } } }]);
+      body: { transport: "web", endpoint: "https://fcm.googleapis.com/fcm/send/1", keys: { p256dh: "p", auth: "a" }, over: true } }]);
     expect(app.App.push.active()).toBe(true);
     expect(app.kept.get("titles")).toEqual({ c1: "Price of gold" });
     expect(app.kept.get("lang")).toBe("de");
@@ -196,7 +196,7 @@ describe("where it can be done", () => {
 });
 
 describe("the next pages", () => {
-  const record = (more = {}) => ({ uid: "u1", id: "1", endpoint: "https://known", at: Date.now(), ...more });
+  const record = (more = {}) => ({ uid: "u1", id: "1", endpoint: "https://known", over: true, at: Date.now(), ...more });
 
   it("ask the server nothing while the entry is fresh", async () => {
     const app = await signedOn({ subscribed: ["https://known", null], storage: { [PREF]: "on", [RECORD]: record() } });
@@ -204,7 +204,7 @@ describe("the next pages", () => {
     expect(app.App.push.active()).toBe(true);
   });
 
-  it.each([["the entry is a week old", { at: Date.now() - 8 * 86400000 }], ["the browser changed its address", { endpoint: "https://old" }]])("tell it again when %s", async (_, more) => {
+  it.each([["the entry is a week old", { at: Date.now() - 8 * 86400000 }], ["the browser changed its address", { endpoint: "https://old" }], ["the server does not know that notifications can go again", { over: undefined }]])("tell it again when %s", async (_, more) => {
     const app = await signedOn({ subscribed: ["https://known", null], storage: { [PREF]: "on", [RECORD]: record(more) } });
     expect(app.calls.requests).toMatchObject([{ method: "PUT", body: { endpoint: "https://known" } }]);
   });
@@ -314,6 +314,22 @@ describe("with the open tab", () => {
     app.said({ type: "consens-open-chat", chat: "a b" });
     app.said({ type: "else", chat: "c8" });
     expect(app.calls.opened).toEqual(["c9"]);
+  });
+
+  it("keeps the chat of a notification for after the sign-in", async () => {
+    const app = await signedOn();
+    const kept = [];
+    app.window.App.chatAddress = { afterSignIn: chat => kept.push(chat) };
+    app.window.App.authState = { known: true, uid: "" };
+    app.said({ type: "consens-open-chat", chat: "c9" });
+    expect([kept, app.calls.opened]).toEqual([["c9"], []]);
+  });
+
+  it("hands on what was read on another device", async () => {
+    const app = await signedOn();
+    app.window.dispatchEvent(new app.window.CustomEvent("consensio:news-over", { detail: { chat: "c1" } }));
+    await settle();
+    expect(app.calls.posted).toEqual([{ type: "over", chat: "c1" }]);
   });
 
   it("closes what was said of the chat that is now in front", async () => {

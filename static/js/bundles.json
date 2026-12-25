@@ -750,6 +750,26 @@
       ]
     },
     {
+      "name": "account-line",
+      "note": "Hears what the account's other tabs and devices do with its chats. firebase.js loads it once the list stands.",
+      "provides": {
+        "accountLine": {
+          "until": {
+            "begin": null,
+            "end": null,
+            "stopRun": null,
+            "elsewhere": []
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/account-line.js",
+          "note": "App.accountLine: the line GET /api/my/changes and what a page does with its words. Uses App.bookmarkUi (firebase.js), App.chatProjects, App.agentChat.followRunning and App.runRegistry; connect-tasks.js draws the runs elsewhere."
+        }
+      ]
+    },
+    {
       "name": "google",
       "note": "Gmail, Calendar and Drive as sources of a chat. google-gate.js loads it where an account, a chat or a draft has something to do with Google.",
       "standIn": {

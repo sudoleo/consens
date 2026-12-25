@@ -26,6 +26,8 @@
 //                     is on screen counts, not the address it comes back to.
 //                     returning(false): a page was opened before that step
 //                     arrived, which a browser may drop for the new entry
+//   afterSignIn(id)   a chat asked for while nobody is signed in (a tap on a
+//                     notification): it opens once somebody is
 // =====================================================================
 (function () {
   "use strict";
@@ -247,22 +249,47 @@
       if (window.__consensioAuthState?.known) { begin(); return; }
     }
     begun = true;
-    if (state?.known && !state.uid) { giveUp(); return; }
+    if (state?.known && !state.uid) { afterSignIn(expected); giveUp(); return; }
     const id = expected;
     expected = "";
     if (!left(id) && await window.openBookmark?.(id, { quiet: true, unasked: true }) === false && shown() === "") { giveUp(); return; }
     settled = true;
     sync();
   }
+  // Only the id is kept, in this tab: a chat of somebody else stays closed for
+  // whoever signs in. In the store because Google's sign-in may leave the page.
+  const WANTED_KEY = "consensio.chatAfterSignIn";
+  const WANTED_MS = 60 * 60 * 1000;
+  function afterSignIn(id) {
+    if (!ID.test(id || "")) return;
+    try { window.sessionStorage.setItem(WANTED_KEY, JSON.stringify({ id, at: Date.now() })); } catch (_) { /* private mode */ }
+  }
+  function openWanted() {
+    if (!loaded || !window.__consensioAuthState?.uid) return;
+    let wanted = null;
+    try {
+      wanted = JSON.parse(window.sessionStorage.getItem(WANTED_KEY) || "null");
+      window.sessionStorage.removeItem(WANTED_KEY);
+    } catch (_) { return; }
+    // A question typed before signing in, or another chat, comes first.
+    if (!wanted || !(Date.now() - wanted.at < WANTED_MS) || !inChat() || expected || shown() !== ""
+      || document.getElementById("questionInput")?.value.trim()) return;
+    window.openBookmark?.(wanted.id, { quiet: true, unasked: true });
+  }
+  window.addEventListener("consensio:auth-state", () => setTimeout(openWanted, 0));
+
   let loaded = false, begun = false;
-  if (inChat() && read() && !expected) write("", true);
+  if (inChat() && read() && !expected) {
+    afterSignIn(read());
+    write("", true);
+  }
   if (expected) {
     registry().beginOpening(expected);
     window.addEventListener("consensio:auth-state", () => setTimeout(begin, 0));
     window.addEventListener("consensio:auth-unavailable", giveUp);
-    // The page's modules are there and app-init.js has run.
-    document.addEventListener("DOMContentLoaded", () => setTimeout(() => { loaded = true; begin(); }, 0));
   }
+  // The page's modules are there and app-init.js has run.
+  document.addEventListener("DOMContentLoaded", () => setTimeout(() => { loaded = true; begin(); openWanted(); }, 0));
 
   // ---- A tab of its own ---------------------------------------------------------
 
@@ -286,5 +313,5 @@
     sync(options);
   }
 
-  App.chatAddress = Object.freeze({ expected: () => expected, of, sync: syncEntry, openTab, returning: (on = true) => { comesBack = on; } });
+  App.chatAddress = Object.freeze({ expected: () => expected, of, sync: syncEntry, openTab, afterSignIn, returning: (on = true) => { comesBack = on; } });
 })();

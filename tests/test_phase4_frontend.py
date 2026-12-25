@@ -57,7 +57,7 @@ def test_bookmark_writes_and_views_are_bound_to_auth_and_intent_generations():
     shown_check = section(firebase, "async function checkShownBookmark(", "window.openBookmark =")
     assert "!(latest?.asked > fresh.asked)" in shown_check
     assert "isCurrentAuthenticatedUser(uid, generation)" in shown_check
-    assert "if (!stillShown || fresh.conversationLoadFailed || fresh.outdated) return;" in shown_check
+    assert "if (!stillShown || fresh.conversationLoadFailed || fresh.outdated) return" in shown_check
 
 
 def test_bookmark_save_failures_are_visible_and_deduplicated():

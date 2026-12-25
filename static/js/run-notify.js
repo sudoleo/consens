@@ -228,6 +228,7 @@
       changed();
       return;
     }
+    note.chat = run.bookmark?.id || "";
     shown.set(run.runId, note);
     note.onclick = () => {
       window.focus();
@@ -272,7 +273,7 @@
     const now = new Map((App.connectTasks?.all?.() || []).map(task => [task.id, task]));
     for (const [id, was] of [...tasks]) {
       const task = now.get(id);
-      const state = { done: "ready", failed: "failed" }[task?.state];
+      const state = { done: "ready", failed: "failed", asking: "asking" }[task?.state];
       if (state && !was.run && !task.run && ["running", "queued"].includes(was.state) && document.hidden && enabled()) {
         notify({ runId: id, requestIdentity: task.request, bookmark: { id, title: task.title } }, state);
       }
@@ -355,6 +356,10 @@
   document.addEventListener("visibilitychange", backInFront);
   window.addEventListener("focus", renderSwitch);
   window.addEventListener("consensio:push-permission", changed);
+  // Read or answered on another device (account-line.js).
+  window.addEventListener("consensio:news-over", event => {
+    shown.forEach(note => { if (note.chat === event.detail.chat) note.close(); });
+  });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();
 

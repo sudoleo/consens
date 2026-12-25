@@ -96,17 +96,28 @@ describe("a session that ended", () => {
     const source = readFileSync(path.join(ROOT, "static/firebase.js"), "utf8");
     const start = source.indexOf("const endedSession = {");
     const toast = vi.fn();
-    const endedSession = Function("window", `${source.slice(start, source.indexOf("async function openLogoutConfirm()", start))}\nreturn endedSession;`)({ App: { toast } });
+    const stored = new Map();
+    const localStorage = { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
+    const endedSession = Function("window", "localStorage", "forgetStored", "LEFT_KEY", `${source.slice(start, source.indexOf("async function openLogoutConfirm()", start))}\nreturn endedSession;`)(
+      { App: { toast } }, localStorage, key => stored.delete(key), "left");
     // The page's first word about a guest is no end of a session.
     endedSession.note(null);
-    endedSession.leaving = true;
+    endedSession.leave();
     endedSession.note("uid-1");
     expect(toast).not.toHaveBeenCalled();
     endedSession.note("uid-1");
     expect(toast).toHaveBeenCalledWith({ message: "Your session has ended. Log in again.", tone: "error" });
+    endedSession.note("uid-1", true);
+    expect(toast).toHaveBeenLastCalledWith({ message: "Your session has ended. Log in again, and what you typed is back.", tone: "error" });
+    // The logout of this browser holds in its other tabs too, until somebody logs in.
+    expect(endedSession.onPurpose()).toBe(true);
+    endedSession.stay();
+    expect(endedSession.onPurpose()).toBe(false);
+    localStorage.getItem = () => { throw new Error("blocked"); };
+    expect(endedSession.onPurpose()).toBe(true);
     // Every way out of the page's own says so before it signs out.
     const ways = [...source.matchAll(/^.*\bsignOut\(auth\).*$/gm)].map(match => source.slice(match.index - 80, match.index));
     expect(ways.length).toBe(4);
-    expect(ways.filter(before => before.includes("endedSession.leaving = true;"))).toHaveLength(3);
+    expect(ways.filter(before => before.includes("endedSession.leave();"))).toHaveLength(3);
   });
 });

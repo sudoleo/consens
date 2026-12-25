@@ -149,12 +149,13 @@
     }
     subscription ||= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
     const record = readRecord();
-    if (!(record?.uid === uid && record.endpoint === subscription.endpoint && Date.now() - record.at < RENEW_MS)) {
+    // `over`: the worker takes a notification away again (push.py).
+    if (!(record?.over && record.uid === uid && record.endpoint === subscription.endpoint && Date.now() - record.at < RENEW_MS)) {
       const { endpoint, keys } = subscription.toJSON();
-      const { id } = await request("PUT", "devices", { transport: "web", endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } });
+      const { id } = await request("PUT", "devices", { transport: "web", endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth }, over: true });
       // Whoever logged out meanwhile has cleared this already.
       if (uidNow() !== uid) { await forget(); return false; }
-      writeRecord({ uid, id, endpoint, at: Date.now() });
+      writeRecord({ uid, id, endpoint, over: true, at: Date.now() });
     }
     on = true;
     saveTitles();
@@ -194,6 +195,11 @@
     registered().then(found => found?.active?.postMessage({ type: "tell", chat, kind })).catch(() => {});
   }
 
+  // Read or answered on another device: also what a hidden page is about to say.
+  window.addEventListener("consensio:news-over", event => {
+    if (on) registered().then(found => found?.active?.postMessage({ type: "over", chat: event.detail.chat })).catch(() => {});
+  });
+
   // --- The page and what was said --------------------------------------------------
   function chatInFront() {
     if (document.hidden || document.body?.classList.contains("is-watch-view")) return "";
@@ -212,7 +218,8 @@
 
   function openChat(chat) {
     if (!/^[\w-]{1,200}$/.test(chat || "") || chat === chatInFront()) return;
-    if (window.openBookmark) window.openBookmark(chat);
+    if (App.authState?.known && !App.authState.uid) App.chatAddress?.afterSignIn(chat);
+    else if (window.openBookmark) window.openBookmark(chat);
     else window.location.hash = `chat=${chat}`;
   }
 

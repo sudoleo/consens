@@ -834,6 +834,13 @@ der CI mit.
 wechselt zwischen ihnen. Der Agent von consens läuft ganz, nur sein Anbieter ist ersetzt
 (`tests/e2e/chat_seam_server.py`); auf dem Computer antwortet `tests/connect/fake_driver.mjs`.
 
+### Ein Konto auf zwei Geräten
+
+`tests/e2e/test_two_devices_real.py` öffnet dasselbe Konto in zwei Browsern und prüft,
+dass der eine ohne Neuladen zeigt, was am anderen geschieht, und dass eine Mitteilung
+genau einmal kommt. `tests/e2e/two_devices_server.py` zählt dabei die Lesezugriffe auf
+Firestore; `READS …` in der Ausgabe nennt sie je Schritt.
+
 ### Eigene Abos: Prüfer
 
 `tests/e2e/test_connect_checks_real.py` geht den Weg eines gewählten Prüfers bis zur

@@ -683,6 +683,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `connect_images.py` | `/connect/images`: Bilder, die ein verbundener Rechner für einen Chat machen lässt, mit dessen Token ([`docs/connect.md`](connect.md#bilder)). |
 | `connect_memory.py` | `POST /connect/memory`: Änderungen am Gedächtnis, die die KI eines Chats auf einem verbundenen Rechner macht, mit dessen Token ([`docs/connect.md`](connect.md#gedächtnis)). |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
+| `account_changes.py` | `GET /api/my/changes?after=&wait=`: was andere Tabs und Geräte des Kontos an seinen Chats ändern, als SSE oder mit `wait=1` als eine JSON-Antwort bis 50 s; `POST /api/my/changes/seen {chat}`: jemand hat diesen Chat vor sich. Beide nur mit `Authorization`. Siehe §4 „Ein Konto auf mehreren Geräten“ |
 | `push.py` | Mitteilungen bei geschlossener App: `PUT /api/my/push/devices` (Browser oder iPhone-App), `DELETE /api/my/push/devices/{id}`, nur mit `Authorization`; `GET /push-worker.js` (Service Worker, `no-cache`, CSP `default-src 'none'`). Siehe §4 „Mitteilungen“ |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
 | `memory_import.py` | `POST /api/my/memory/import/preview` und `POST /api/my/memory/import` (seit 2026-12-10): Erinnerungen aus eingefügtem Text oder aus der Gedächtnisnotiz, Vorschau ohne Schreiben, dann eine Änderung (`source="import"`), optional mit Leeren der Notiz. Firebase-Auth wie `users.py`, Vorschau hinter `require_ai_consent`. Siehe §3 „Gedächtnis als ein Profil“, **Import aus Text**. |
@@ -1292,7 +1293,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Chat der Registry schon vor dem ersten Bild als „öffnend“; `app-bootstrap.js`
   malt dann den Thread mit Platzhaltern statt der Startseite, und das Feld bekommt
   den Entwurf dieses Chats. Klappt es nicht (abgemeldet, anderes Konto, Chat
-  weg), kommt ohne Meldung die Startseite, die Adresse ist sauber. Ein Lauf eines
+  weg), kommt ohne Meldung die Startseite, die Adresse ist sauber. War nur niemand
+  angemeldet (Tipp auf eine Mitteilung), merkt sich der Tab die ID eine Stunde
+  und öffnet den Chat nach dem Anmelden, außer es steht schon Text im Feld
+  (`afterSignIn`, auch für `push.js`). Ein Lauf eines
   anderen Chats, den das Neuladen wieder aufnimmt, läuft im Hintergrund weiter
   (`registry.create({background: true})`). Mittelklick und Cmd/Strg-Klick auf eine
   Chatzeile öffnen einen eigenen Tab. `#q=`, `#connect` und `#signin=` fasst das
@@ -1344,7 +1348,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   zusammen bis 200.000 Zeichen, die neuesten zuerst und nie gekürzt.
   Geschrieben wird beim Chatwechsel und beim Verlassen sofort, beim Tippen
   400 ms später. Ein anderes oder kein Konto verwirft den Eintrag, auch den
-  Entwurf, der schon im ersten Bild stand. Eine Nachricht vor ihrem Request
+  Entwurf, der schon im ersten Bild stand; endete die Sitzung anderswo, wartet er bei `setAside`
+  (§4 „Ein Konto auf mehreren Geräten“). Eine Nachricht vor ihrem Request
   (`metadata.unsent`, etwa beim Hochladen) zählt als Entwurf ihres Chats und
   geht mit `rememberPending` in den Lauf-Eintrag über. Chats, die noch kein
   Server kennt, legen ihre Worte unter „neu“ ab. Nicht gespeichert wird,
@@ -1354,7 +1359,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, lift, land, files, addFiles, current, save, forget, drop, waiting, mcp, setMcp}`:
+  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, lift, land, files, addFiles, current, save, setAside, forget, drop, waiting, mcp, setMcp}`:
   `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
   steht, sonst in seinen Entwurf, immer vor neuerem Text), `lift()` nimmt alles
@@ -13788,6 +13793,13 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   `failed`, außer nach einem Stop). Nichts bei temporären Chats, bei Watch-Läufen (die mailen
   selbst) und bei einem Ende unter 10 s. Abo-Chats: `news` über die Leitung
   ([Vertrag](connect.md#mitteilungen)).
+- **Einmal für alle Geräte.** Hat das Konto eine offene Seite (`account_changes.listening`), wartet
+  eine Meldung 2,5 s. Die Seiten hören sie über ihre Leitung als `news`; steht der Chat dort vor
+  jemandem (sichtbar, im Fokus, in der letzten Minute berührt), sagt die Seite `seen`, und kein Gerät
+  meldet sich. Kommt das Wort später oder ist die Rückfrage beantwortet, nimmt `push.over` weg, was
+  schon hinausging: `kind: "over"` an Browser, die sich mit `over: true` angemeldet haben, nie an
+  Safari (dort erscheint jede Nachricht als Banner; die Meldung geht beim nächsten Blick in die App).
+  Die iPhone-App räumt beim Öffnen des Chats auf.
 - **Was hinausgeht.** Nur `{"kind", "chat"}`, die Chat-ID wie in `/app#chat=<id>`. Kein Titel,
   kein Text, weder hier noch im Log.
 - **Senden** (`services/push.py`): `tell` hält keinen Lauf auf (drei Threads, höchstens 200
@@ -13827,6 +13839,45 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   `tests/js/push.test.mjs`, `tests/js/push-worker.test.mjs`, `tests/js/native-push.test.mjs`,
   `tests/js/native-live.test.mjs`,
   `tests/e2e/test_push_frontend.py`, `NoticesTests.swift`.
+
+### Ein Konto auf mehreren Geräten
+
+Der Chat auf dem Schirm läuft mit, wenn ein anderer Tab oder ein anderes Gerät darin fragt, stoppt,
+antwortet oder ihn umbenennt, anheftet, verschiebt, ablegt oder löscht. **Ohne Datenbank-Reads im
+Leerlauf und ohne Abfrage im Takt.**
+
+- **Wer meldet** (`services/account_changes.py`, ein Prozess): `persistence_guard` bei jedem
+  Schreiben und Löschen eines Eintrags, `chat_projects` bei Projekten, `RunSigns` aus den Frames
+  eines Agent-Laufs (`running`, `waiting`, `over`; nie temporäre Chats, nie Watch-Läufe, deren Antwort
+  kommt mit ihrem Eintrag). Gehalten wird nur der neueste Stand je Chat, mit den Feldern der
+  Seitenleiste und ohne Antworttext, begrenzt je Konto und insgesamt.
+- **Position.** `epoch.nummer`. `GET /bookmarks` nennt sie auf der ersten Seite (`changes`, vor ihren
+  Reads genommen). Wer wiederkommt, bekommt jeden seither geänderten Chat einmal. Kennt der Prozess
+  die Position nicht (Neustart, zu viel verpasst), sagt er `all`: Die Seite lädt einmal die erste
+  Listenseite und fasst nur an, was abweicht.
+- **Leitung** (`static/js/account-line.js`, `App.accountLine`, nachgeladen, sobald die Liste steht):
+  SSE, nur solange jemand hinsieht. Nach einer Minute im Hintergrund gibt sie auf und geht beim
+  nächsten Blick von ihrer Position aus weiter, auch nach Schlaf, Netzwechsel oder Deploy. Kommt 6 s
+  lang kein erstes Wort, hält das Netz Streams zurück: Dann 30 min einzelne Antworten (`wait=1`).
+- **Der offene Chat.** Ein fremder Lauf geht über `App.agentChat.followRunning` (derselbe Weg wie beim
+  Öffnen eines laufenden Chats), eine verpasste Antwort über `bookmarkUi.refresh`, beides ohne den
+  Leser zu bewegen und mit seinem Text im Feld. Was mangels Netz nicht zu holen war, wird mit der
+  nächsten Verbindung nachgeholt (`mend`). Ein anderswo abgelegter Chat bleibt auf dem Schirm; ein
+  gelöschter verlässt ihn, der getippte Text wird zum neuen Chat (`dropGoneBookmark`).
+- **Liste.** `bookmarkUi.changed`, `goneElsewhere`, `compare`; was die Seite selbst gerade ändert, wartet
+  auf deren Antwort (`changingBookmarks`). Fremde Läufe zeichnet `connect-tasks.js` wie eigene.
+- **Abo-Chats** haben ihre eigene Leitung zum Rechner (`GET /tasks`, [Vertrag](connect.md#viele-aufgaben-gleichzeitig)).
+  `connect-tasks.js` übernimmt darüber fremde Fragen, Stops und Antworten im offenen Chat (`bring`) und die
+  Listeneinträge (`rows`).
+- **Kosten.** Offen und still: 0 Reads. Eine Frage anderswo: das Mitlaufen des offenen Chats liest dessen
+  neueste Turns, die Liste nichts. Gemessen in `tests/e2e/test_two_devices_real.py` (Zähler in
+  `two_devices_server.py`).
+- **Ende der Sitzung.** Endet sie ohne Abmelden in diesem Browser (`endedSession` in `firebase.js`),
+  legt `composerDrafts.setAside` Texte und offenen Chat unter dem Konto in den sessionStorage. Dasselbe
+  Konto bekommt sie binnen eines Tages zurück, niemand sonst erfährt davon. Ein Abmelden gilt für alle
+  Tabs des Browsers (`consensio.loggedOut`) und behält nichts.
+- Tests: `tests/test_account_changes.py`, `tests/js/account-line.test.mjs`, `tests/js/composer-drafts.test.mjs`,
+  `tests/connect/tasks.test.mjs`, `tests/e2e/test_two_devices_real.py`.
 
 ### Das Widget des Inhabers (iPhone, seit 2026-12-21)
 - Wozu: Das Widget der iPhone-App auf Home- und Sperrbildschirm zeigt dem
@@ -14634,7 +14685,8 @@ app/services/
   agent_memory.py            Agent-Memory: Einzel-Erinnerungen mit Gruppe (ein Dokument), Umzug der Kurzfelder (migrate_profile), Verlauf (list_changes), Opt-in-Fence, update_memory ohne Belegzitat (AuditMemoryChange; seit 2026-10-28 im Audit, seit 2026-10-31 überall, evidence_matches/user_words nur noch für Einstellungen und Links), Secret-Prüfung, Undo-Log, Prompt-Fakten AUDIT_MEMORY_*
   connect_access.py          Schalter der eigenen Abos (CONNECT_*), offene Anbieter je Konto
   connect_devices.py         Kopplungscodes und Rechner-Tokens cns_dev_ (nur SHA-256), höchstens 5 Rechner und 3 offene Codes je Konto, delete_for_account
-  push.py                    Mitteilungen: was ein Lauf meldet (RunNews), Verschicken nebenher (tell), enabled/known
+  push.py                    Mitteilungen: was ein Lauf meldet (RunNews), Verschicken nebenher (tell), Zurücknehmen (over), enabled/known
+  account_changes.py         Leitung zu den offenen Seiten eines Kontos: neuester Stand je Chat und Lauf nur im Speicher (changes), RunSigns je Agent-Lauf
   push_devices.py            Angemeldete Geräte je Konto, höchstens 10; eine Adresse gehört einem Konto; delete_account
   web_push.py                Web Push nach RFC 8291/8292, Positivliste der Dienste
   apns.py                    Dieselbe Meldung an die iPhone-App über Apples Dienst (HTTP/2, ES256)
