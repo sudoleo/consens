@@ -19,7 +19,7 @@ from typing import Callable
 
 from app.core import i18n
 from app.core.observability import safe_exception
-from app.services.chat_titles import title_model
+from app.services.chat_titles import title_model, without_edges
 from app.services.llm.consensus_engine import query_engine_json
 from app.services.llm.credentials import openrouter_api_key, resolve_developer_api_keys
 from app.services.llm.mock_llm import mock_llm_enabled
@@ -136,7 +136,6 @@ Return JSON: {{"questions": [{{"label": "...", "question": "..."}}]}}
 </RECENT_CONVERSATIONS>"""
 
 _SPACE_RE = re.compile(r"\s+")
-_EDGE_RE = re.compile(r"^[\s\"'`“”„‘’«»*#_\-–—:]+|[\s\"'`“”„‘’«»*#_\-–—:.!?;,]+$")
 _COMPARE_RE = re.compile(r"[\W_]+", re.UNICODE)
 
 
@@ -186,7 +185,7 @@ def _conversation_lines(history: list[dict]) -> str:
 
 
 def _clean_label(value) -> str:
-    text = _EDGE_RE.sub("", _plain(value)).strip()
+    text = without_edges(_plain(value))
     if len(text) < 3 or len(text) > LABEL_MAX_LENGTH:
         return ""
     return text + "?"

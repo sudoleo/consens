@@ -726,6 +726,17 @@ test(".gitignore is read as git reads it", { skip: spawnSync("git", ["--version"
   assert.deepEqual(all.filter(ignored).sort(), wanted);
 });
 
+test("a rule with many stars says the same and is answered at once", () => {
+  const says = (rule, name) => ignoring((file) => (file === ".gitignore" ? rule : ""))(name);
+  for (const [rule, name, wanted] of [
+    ["*a*b*c*d*", "xaxbxcxd", true], ["*a*b*c*d*", "xaxbxdxc", false], ["*a*b*c*d*.js", "abcd.js/x", true],
+    ["a/**/b/**/c/**/d/*", "a/b/x/c/d/e", true], ["a/**/b/**/c/**/d/*", "a/b/x/c/e", false], ["/*?*?*?*[!x]", "abcx", false],
+  ]) assert.equal(says(rule, name), wanted, `${rule} ${name}`);
+  const started = performance.now();
+  assert.equal(says("*a*a*a*a*a*a*a*b", "a".repeat(250)), false);
+  assert.ok(performance.now() - started < 1000);
+});
+
 /** A disk that fails for what `hit` names, with nothing else wrong: `ways` are the calls that fail. */
 function badDisk(t, hit, ways = ["readdir", "lstat"]) {
   const real = Object.fromEntries(ways.map((way) => [way, fs.promises[way]]));

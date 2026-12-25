@@ -50,13 +50,14 @@ def _page(browser, body, width='680px', viewport=None, init=None, now=None):
                 + f'<link rel="preload" href="{FONT}" as="font" type="font/woff2" crossorigin>'
                 + '<link rel="stylesheet" href="/static/css/diagram.css">'
                 + '<script defer src="/static/js/diagram-render.js"></script>'
+                + '<script defer src="/static/js/diagram-draw.js"></script>'
                 + f'</head><body style="margin:0"><main style="width:{width}">{body}</main></body></html>'))
             return
         file = ROOT / path.lstrip('/')
         if path == FONT:
             route.fulfill(body=file.read_bytes(), content_type='font/woff2')
             return
-        if path.startswith(('/static/vendor/mermaid/', '/static/js/diagram-render.js', '/static/css/diagram.css')) and file.is_file():
+        if path.startswith(('/static/vendor/mermaid/', '/static/js/diagram-render.js', '/static/js/diagram-draw.js', '/static/css/diagram.css')) and file.is_file():
             if '/vendor/' in path:
                 requested.append(path.split('/dist/', 1)[1])
             route.fulfill(body=file.read_bytes(),
@@ -474,5 +475,5 @@ def test_markup_that_is_not_one_svg_stays_the_code_the_model_wrote(browser):
 
 def test_the_entry_is_the_pinned_copy():
     assert f'/static/vendor/mermaid/{PIN}/dist/mermaid.esm.min.mjs' in (
-        ROOT / 'static/js/diagram-render.js').read_text(encoding='utf-8')
+        ROOT / 'static/js/diagram-draw.js').read_text(encoding='utf-8')
     assert (ROOT / f'static/vendor/mermaid/{PIN}/LICENSE').is_file()

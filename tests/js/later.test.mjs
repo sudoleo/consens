@@ -241,6 +241,61 @@ describe("a surface that is not there yet", () => {
     expect(asked).toEqual(["/surface.js"]);
   });
 
+  const alone = more => ({ name: "surface", scripts: ["/surface.js"], styles: [], opens: [], paths: [], provides: {}, ...more });
+
+  it("comes at once where the page shows what it is for", async () => {
+    const { App, asked } = boot({ body: '<main class="start"></main>', groups: [alone({ when: ".start" }), alone({ name: "other", scripts: ["/other.js"], when: ".chat" })] });
+    await vi.waitFor(() => expect(App.later.ready("surface")).toBe(true));
+    expect(asked).toEqual(["/surface.js"]);
+  });
+
+  it("tells the group which pointer woke it", async () => {
+    const { App, document, window } = boot({ body: '<p id="answer"></p>', groups: [alone({ wakes: [["pointerdown", "#answer"]] })] });
+    expect(App.later.pointer("surface")).toBe("");
+    document.getElementById("answer").dispatchEvent(Object.assign(new window.Event("pointerdown", { bubbles: true }), { pointerType: "touch" }));
+    expect(App.later.pointer("surface")).toBe("touch");
+    await vi.waitFor(() => expect(App.later.ready("surface")).toBe(true));
+  });
+
+  it("brings the menu of a passage from wherever a passage can be marked", () => {
+    const places = [...code("static/js/memory-edit.js").match(/function sourceForNode[\s\S]*?\n  \}/)[0].matchAll(/closest\("([^"]+)"\)/g)]
+      .flatMap(([, list]) => list.split(",").map(place => place.trim()));
+    expect(places.length).toBeGreaterThan(4);
+    const [[, wakes]] = bundles.later.find(group => group.name === "selection").wakes;
+    // The page's own places by another name: the box of an answer, and the column the boxes stand in.
+    const known = { "#agentAnswerBody": ".agent-answer-body", ".response-box .collapsible-content": ".response-section" };
+    for (const place of places) expect(wakes.split(", "), place).toContain(known[place] || place);
+  });
+
+  it("comes with the event that shows it will be wanted, which goes on", async () => {
+    const { App, document, window, asked } = boot({ body: '<textarea id="field"></textarea><input id="other">', groups: [alone({ wakes: [["input", "#field"]] })] });
+    const seen = vi.fn();
+    document.getElementById("field").addEventListener("input", seen);
+    const type = id => document.getElementById(id).dispatchEvent(new window.Event("input", { bubbles: true, cancelable: true }));
+    type("other");
+    expect(asked).toEqual([]);
+    type("field");
+    type("field");
+    expect(seen).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(App.later.ready("surface")).toBe(true));
+    expect(asked).toEqual(["/surface.js"]);
+  });
+
+  it("runs by itself once the page rests, also where data is saved, when nothing opens it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { window, App } = boot({ groups: [alone({ rest: true }), alone({ name: "other", scripts: ["/other.js"] })] });
+      Object.defineProperty(window.navigator, "connection", { value: { saveData: true } });
+      window.dispatchEvent(new window.Event("load"));
+      window.requestIdleCallback = run => run();
+      expect(App.later.ready("surface")).toBe(false);
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(App.later.ready("surface")).toBe(true);
+      expect(App.later.ready("other")).toBe(false);
+      expect(window.fetch).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("is ready where the page has no such group", async () => {
     const { App } = boot({ groups: [] });
     expect(App.later.ready("surface")).toBe(true);

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import re
+from itertools import chain
 
 from firebase_admin import firestore
 
@@ -57,15 +58,26 @@ def _live(data):
     return bool(data) and data.get("status") == CHAT_STATUS_ACTIVE and data.get("execution_mode") == "agent"
 
 
-def _turns(store, uid, chat_id):
-    """Every turn of the chat as stored, oldest first."""
-    cursor, found = "", []
+# A turn keeps its activity next to its answer, up to about a megabyte.
+TURNS_AT_ONCE = 20
+
+
+def _turns(store, uid, chat_id, through=None):
+    """The finished turns of the chat, oldest first and a few at a time: a
+    long chat as a whole is more than the server may hold. ``through``: none
+    past this position."""
+    cursor = ""
     while True:
-        page = store._list_turn_snapshots(uid, chat_id, limit=TURN_PAGE_SIZE_MAX, cursor=cursor)
-        found.extend((snapshot.id, snapshot.to_dict() or {}) for snapshot in page["snapshots"])
+        page = store._list_turn_snapshots(uid, chat_id, limit=TURNS_AT_ONCE, cursor=cursor)
+        for snapshot in page["snapshots"]:
+            turn = snapshot.to_dict() or {}
+            if through is not None and turn["position"] > through:
+                return
+            if in_history(turn):
+                yield snapshot.id, turn
         cursor = page["next_cursor"] or ""
         if not cursor:
-            return found
+            return
 
 
 def next_title(title):
@@ -103,7 +115,8 @@ def _copied(turn, position, source_chat, through):
 
 
 def _write_all(store, uid, chat_id, writes, sources):
-    """``(ref, document)`` pairs into the new chat, in as many commits as they need."""
+    """``(ref, document)`` pairs into the new chat, in as many commits as they
+    need; ``writes`` may still be read from the other chat meanwhile."""
     chat_ref = store._chat_ref(uid, chat_id)
 
     def commit(batch, *, first):
@@ -111,21 +124,20 @@ def _write_all(store, uid, chat_id, writes, sources):
             persistence_guard.ensure_account_write_allowed(uid=uid, db=store.db, transaction=tx)
             if not _live(chat_ref.get(transaction=tx).to_dict()):
                 raise ChatNotFound("Chat not found")
-            if first:
-                # A Google turn may have arrived while reading the source.
-                # Its rules must apply from the first copied message on.
-                google, servers = False, []
-                for source in sources:
-                    data = store._chat_ref(uid, source).get(transaction=tx).to_dict()
-                    if not _live(data):
-                        raise ChatNotFound("Chat not found")
-                    google = google or bool(data.get("google_data"))
-                    if len(sources) == 1:
-                        servers = branch_servers(data)
-                if google:
-                    tx.update(chat_ref, {"google_data": True})
-                elif servers:
-                    tx.update(chat_ref, {"mcp_servers": servers})
+            # A Google turn may have arrived while reading the source. Its
+            # rules must apply from the first copied message on.
+            google, servers = False, []
+            for source in sources:
+                data = store._chat_ref(uid, source).get(transaction=tx).to_dict()
+                if not _live(data):
+                    raise ChatNotFound("Chat not found")
+                google = google or bool(data.get("google_data"))
+                if len(sources) == 1:
+                    servers = branch_servers(data)
+            if google:
+                tx.update(chat_ref, {"google_data": True, **({} if first else {"mcp_servers": firestore.DELETE_FIELD})})
+            elif servers and first:
+                tx.update(chat_ref, {"mcp_servers": servers})
             for ref, document in batch:
                 tx.set(ref, document)
         store._transaction(operation)
@@ -142,13 +154,12 @@ def _write_all(store, uid, chat_id, writes, sources):
         commit(batch, first=first)
 
 
-def _attached(store, uid, source_chat, target_chat, turns):
+def _attached(store, uid, source_chat, target_chat, turn_ids, sent):
     """The files and documents of the copied messages, as records of the new
     chat over the same stored bytes (``linked``, agent_files.delete): a
     branch takes nothing of the account's storage. They end where the
-    original's end: with their 30 days, or with the chat they were made in."""
-    turn_ids = {turn_id for turn_id, _ in turns}
-    sent = {file_id for _, turn in turns for file_id in (turn.get("agent_settings") or {}).get("file_ids") or []}
+    original's end: with their 30 days, or with the chat they were made in.
+    ``sent``: the ids of the files these messages brought along."""
     source, target = store._chat_ref(uid, source_chat), store._chat_ref(uid, target_chat)
     writes, documents = [], {}
     for snapshot in source.collection("files").stream():
@@ -185,17 +196,19 @@ def branch(store, uid, chat_id, turn_id=None):
     side_of = data.get("side_of")
     if data.get("temporary") is True and not side_of:
         raise TurnStatusConflict("A temporary chat is not kept")
-    own = _turns(store, uid, chat_id)
+    last = None
     if turn_id is not None:
-        chosen = next((turn for found, turn in own if found == turn_id), None)
-        if chosen is None:
+        chosen = store._turn_ref(uid, chat_id, turn_id).get().to_dict()
+        if not chosen:
             raise ChatNotFound("Turn not found")
         if not in_history(chosen):
             raise TurnStatusConflict("This answer is still being written")
-        own = [(found, turn) for found, turn in own if turn["position"] <= chosen["position"]]
-    own = [(found, turn) for found, turn in own if in_history(turn)]
-    if not own:
+        last = chosen["position"]
+    own = _turns(store, uid, chat_id, last)
+    first = next(own, None)
+    if first is None:
         raise ChatNotFound("Turn not found")
+    own = chain([first], own)
     parts, title = [(chat_id, own)], data.get("title")
     if side_of:
         parent = store._chat_ref(uid, side_of).get().to_dict() or {}
@@ -203,27 +216,33 @@ def branch(store, uid, chat_id, turn_id=None):
             raise ChatNotFound("Chat not found")
         if parent.get("temporary") is True:
             raise TurnStatusConflict("A temporary chat is not kept")
-        # As much of the other chat as the newest side question knew.
+        # As much of the other chat as the newest side question knew. A side
+        # chat is short.
+        own = list(own)
         known = max((int(((turn.get("agent_settings") or {}).get("side") or {}).get("position") or 0) for _, turn in own))
-        before = [(found, turn) for found, turn in _turns(store, uid, side_of)
-                  if turn["position"] <= known and in_history(turn)]
-        parts, title = [(side_of, before), *parts], parent.get("title")
+        parts, title = [(side_of, _turns(store, uid, side_of, known)), (chat_id, own)], parent.get("title")
 
     created = store.create_chat(uid, title=next_title(title), execution_mode="agent")
     new_id = created["id"]
     try:
-        writes, position, newest = [], 0, None
-        for source_chat, turns in parts:
-            offset, positions = position, [turn["position"] for _, turn in turns]
+        position, newest = 0, None
 
-            def through(old, offset=offset, positions=positions):
-                return offset + sum(1 for item in positions if type(old) is int and item <= old)
-            for found, turn in turns:
-                position += 1
-                newest = (found, turn)
-                writes.append((store._turn_ref(uid, new_id, found), _copied(turn, position, source_chat, through)))
-            writes.extend(_attached(store, uid, source_chat, new_id, turns))
-        _write_all(store, uid, new_id, writes, [source for source, _ in parts])
+        def copies():
+            nonlocal position, newest
+            for source_chat, turns in parts:
+                offset, positions, turn_ids, sent = position, [], set(), set()
+
+                def through(old, offset=offset, positions=positions):
+                    return offset + sum(1 for item in positions if type(old) is int and item <= old)
+                for found, turn in turns:
+                    position += 1
+                    newest = (found, turn["question"])
+                    positions.append(turn["position"])
+                    turn_ids.add(found)
+                    sent.update((turn.get("agent_settings") or {}).get("file_ids") or [])
+                    yield store._turn_ref(uid, new_id, found), _copied(turn, position, source_chat, through)
+                yield from _attached(store, uid, source_chat, new_id, turn_ids, sent)
+        _write_all(store, uid, new_id, copies(), [source for source, _ in parts])
 
         def finish(tx):
             persistence_guard.ensure_account_write_allowed(uid=uid, db=store.db, transaction=tx)
@@ -231,7 +250,7 @@ def branch(store, uid, chat_id, turn_id=None):
             if not _live(ref.get(transaction=tx).to_dict()):
                 raise ChatNotFound("Chat not found")
             tx.update(ref, {
-                "turn_count": position, "latest_question": latest_question_preview(newest[1]["question"]),
+                "turn_count": position, "latest_question": latest_question_preview(newest[1]),
                 "updated_at": firestore.SERVER_TIMESTAMP, "agent_turn_id": newest[0],
                 **({"agent_selection": data["agent_selection"]} if data.get("agent_selection") else {}),
             })

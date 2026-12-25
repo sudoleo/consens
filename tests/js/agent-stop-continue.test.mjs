@@ -13,7 +13,7 @@ const BODY = `<textarea id="questionInput"></textarea><div id="threadHistory"></
   <div id="agentModelControls"><div class="select-wrapper agent-model-picker"><select id="agentModelDropdown"></select></div>
   <div class="select-wrapper agent-effort-control"><select id="agentReasoningEffort"></select></div><button id="agentModelsRetry" hidden></button></div>
   <section id="agentAnswer" hidden>
-  <div id="agentAnswerActivity"></div><div id="agentAnswerBody"></div><p id="agentAnswerError" hidden></p><button id="agentRecover" hidden></button></section>`;
+  <div id="agentAnswerActivity"></div><div id="agentAnswerBody"></div><p id="agentAnswerError" hidden></p><div id="agentAnswerErrorActions" hidden></div><button id="agentRecover" hidden></button></section>`;
 const CATALOG = { default_model_id: "deepseek/deepseek-v4.1-flash", models: [
   { id: "deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", reasoning_efforts: ["default"], reasoning_available: false }] };
 const CHAT = "a".repeat(32);
@@ -93,6 +93,24 @@ describe("a stopped message", () => {
       .toEqual([[TURN, "Gemini Neon please: a pelican", "Half an ans", "failed", "cancelled"]]);
     window.App.runRegistry.cancel(next.runId, "user");
     await second;
+    dom.window.close();
+  });
+
+  // "Check saved answer" stood here until a reload, then "Retry".
+  it("can be sent again at once, as after a reload", async () => {
+    const { window, document, dom } = boot();
+    await stopFirst(window, document);
+    expect(document.getElementById("agentRecover").hidden).toBe(true);
+    const actions = [...document.querySelectorAll("#agentAnswerErrorActions button")];
+    expect(actions.map(button => button.textContent)).toEqual(["Retry"]);
+    actions[0].click();
+    await vi.waitFor(() => expect(window.streamSSERequest).toHaveBeenCalledTimes(2));
+    const body = window.streamSSERequest.mock.calls[1][1];
+    expect([body.question, body.chat_id, body.recover_only ?? false]).toEqual(["Gemini Neon please: a pelican", CHAT, false]);
+    const next = window.App.runRegistry.visible();
+    expect(next.historyTurns.map(turn => turn.id)).toEqual([TURN]);
+    window.App.runRegistry.cancel(next.runId, "user");
+    await new Promise(resolve => setTimeout(resolve, 20));
     dom.window.close();
   });
 

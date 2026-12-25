@@ -230,6 +230,8 @@ def test_every_covering_layer_holds_the_page(browser, phase4_server):
     try:
         locked = "() => getComputedStyle(document.documentElement).overflowY === 'hidden'"
         assert not page.evaluate(locked)
+        # The dialog of the memory comes with the menu that opens it.
+        assert page.evaluate("App.later.load('selection')")
         layers = {
             "dialog": ("App.modalDialog.open(document.getElementById('helpModal'))",
                        "App.modalDialog.close(document.getElementById('helpModal'))"),

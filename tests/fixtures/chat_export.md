@@ -33,3 +33,23 @@ and `[S2]` stays.
 *2026-12-21 23:59*
 
 And back?
+
+## Question
+
+*2026-12-22 08:00*
+
+Until when?
+
+Quoted from the previous answer:
+
+> Eat in Trastevere.
+>
+> Or take the train.
+
+## Question
+
+*2026-12-22 08:01*
+
+Please comment on this passage from the previous answer:
+
+> Take the night train.

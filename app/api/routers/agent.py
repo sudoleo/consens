@@ -273,8 +273,7 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
         return _bookmark_meta(payload.bookmark_id, existing.to_dict())
     if existing.exists and (existing.to_dict() or {}).get("agent_turn_position", 0) > turn["position"]:
         return _bookmark_meta(payload.bookmark_id, existing.to_dict())
-    def chat_guard(tx):
-        snapshot = store._chat_ref(uid, payload.chat_id).get(transaction=tx)
+    def chat_guard(_tx, snapshot):
         if not snapshot.exists or (snapshot.to_dict() or {}).get("status") != "active":
             raise ChatNotFound("Chat not found")
     patch = {
@@ -294,6 +293,7 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
     patch.update(extra or {})
     bookmark = persistence_guard.write_bookmark(
         uid=uid, db=db_firestore, doc_ref=ref, transaction_guard=chat_guard,
+        guarded_ref=store._chat_ref(uid, payload.chat_id),
         current_guard=lambda current: not current or (not started and
             current.get("chat_id") == payload.chat_id and current.get("agent_turn_position", 0) <= turn["position"]),
         patch=patch)

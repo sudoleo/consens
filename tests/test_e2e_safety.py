@@ -43,6 +43,8 @@ def test_each_process_of_a_parallel_run_has_a_demo_project_and_ports_of_its_own(
         if not worker:
             assert (own["PROJECT_ID"], own["port"](8031)) == (E2E_PROJECT_ID, 8031)
     assert len(seen) == 4 * 7 and 8085 not in seen
+    # Another run beside this one takes 8131, 8231 ... for itself.
+    assert not [port for port in seen if isinstance(port, int) and 8100 <= port < 9000]
 
 
 @pytest.mark.parametrize(

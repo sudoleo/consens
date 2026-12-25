@@ -8,7 +8,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 // tested in a real browser (tests/e2e/test_diagram_render.py). These are the
 // parts around the drawing.
 function boot(body) {
-  return loadScripts(["static/js/diagram-render.js"], { body });
+  return loadScripts(["static/js/diagram-render.js", "static/js/diagram-draw.js"], { body });
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -52,7 +52,7 @@ describe("ConsensusDiagram", () => {
 
   it("says its own words in the page's language, inside an answer nothing translates", async () => {
     const german = { "Open diagram": "Diagramm öffnen", Diagram: "Diagramm" };
-    const { window, document } = loadScripts(["static/js/diagram-render.js"], {
+    const { window, document } = loadScripts(["static/js/diagram-render.js", "static/js/diagram-draw.js"], {
       body: '<div data-i18n-skip><pre><code class="language-mermaid">pie\n  "a": 1\n</code></pre></div>',
       before(page) { page.App = { t: text => german[text] || text, attachments: { openStored() {} } }; },
     });
@@ -64,7 +64,7 @@ describe("ConsensusDiagram", () => {
 
   it("counts a diagram of an answer being written once, by Mermaid's name for it", async () => {
     const events = [];
-    const { window } = loadScripts(["static/js/diagram-render.js"], {
+    const { window } = loadScripts(["static/js/diagram-render.js", "static/js/diagram-draw.js"], {
       before(page) { page.trackUmamiEvent = (name, data) => events.push([name, { ...data }]); },
     });
     const { request, settled } = window.ConsensusDiagram;
@@ -97,7 +97,7 @@ describe("ConsensusDiagram", () => {
 
   it("refuses an image shape however its YAML spells the key, and only that", async () => {
     const events = [];
-    const { window } = loadScripts(["static/js/diagram-render.js"], {
+    const { window } = loadScripts(["static/js/diagram-render.js", "static/js/diagram-draw.js"], {
       before(page) { page.trackUmamiEvent = (name, data) => events.push(data.outcome); },
     });
     const outcome = async source => {
@@ -125,7 +125,7 @@ describe("ConsensusDiagram", () => {
 
   it("imports the Mermaid folder package.json pins", () => {
     const pins = JSON.parse(readFileSync("package.json", "utf8")).devDependencies;
-    const source = readFileSync("static/js/diagram-render.js", "utf8");
+    const source = readFileSync("static/js/diagram-draw.js", "utf8");
     expect(source).toContain(`"/static/vendor/mermaid/${pins.mermaid}/dist/mermaid.esm.min.mjs"`);
   });
 });

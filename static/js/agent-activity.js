@@ -273,8 +273,8 @@
     return Math.max(0, end - start - waited);
   }
   // "23s", "3m 7s": the one way the app writes a span (App.format).
-  function durationText(ms) {
-    return App.format.duration(ms);
+  function durationText(ms, ended = false) {
+    return App.format.duration(ms, { ended });
   }
   // One word for what a run does now, the same in the activity's head, the
   // chat list (run-view.js) and the tab title (tab-status.js). A run's
@@ -318,7 +318,7 @@
     // Its time not known (yet): what it is, never the verb without its number.
     if (!Number.isFinite(ms) && ready && !now) return { verb: HEAD_VERBS.readyUntimed, gap: '', time: '' };
     if (!Number.isFinite(ms)) return { verb: now ? PHASE_WORDS[now] : statuses[status] || 'Activity', gap: '', time: '' };
-    const time = durationText(ms);
+    const time = durationText(ms, !now);
     if (now) return { verb: HEAD_VERBS[now], gap: now === 'working' ? ' ' : ' · ', time };
     const settled = status === 'failed' ? 'failed' : statuses[status] === statuses.cancelled ? 'cancelled'
       : ready ? 'ready' : 'succeeded';

@@ -1154,6 +1154,13 @@ ersten Klick, nach dem Start schon im Voraus in den Zwischenspeicher. Ihre
 `App.*`-Namen gibt es trotzdem von Anfang an, mit den Funktionen und Antworten
 aus `provides`; `waits`-Funktionen liefern ein Promise. Settings öffnet man aus
 Skripten mit `await App.openSettings(section)`, nie per Klick auf den Knopf.
+Drei Dateien im Start halten nur den Platz für nachgeladene:
+`answer-reader-gate.js` (`App.readerGate`: Knopf „Compare answers“ unter jeder
+gespeicherten Frage; vertritt `App.answerReader`, bis `model-answer-reader.js` da
+ist), `late-parts.js` (vertritt `App.passageCheck` und `App.agentWorkLog`, die
+fast nie etwas zu zeigen haben) und `diagram-render.js` (Platz und Größe einer
+Zeichnung; `diagram-draw.js` zeichnet). Das Markier-Menü und die Buchstabenwolken
+laufen von selbst, sobald die Seite ruht (`rest`).
 Klickt ein Skript doch einen Knopf aus `opens` und macht danach weiter, fragt es
 vorher `App.later.before(knopf)`: Auf einen Knopf können mehrere Gruppen warten.
 Vertrag und Vorgehen: [`frontend-build.md`](frontend-build.md) „Was nicht zum
@@ -3819,6 +3826,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Antwort erscheint als Diagramm, ein SVG (seit 2026-11-20) als Bild, in
   `/app` und auf Share-/Watch-Seiten.
   Exponiert `window.ConsensusDiagram.{key,isSvg,request,settled,warm,render}`.
+  Wie gezeichnet wird (Mermaid, Säubern, Bild), steht in `diagram-draw.js`
+  (`window.ConsensusDiagramDrawing`), in `/app` die Gruppe `diagrams`.
   - **SVG-Bilder (seit 2026-11-20, Max: SVGs „nativ“ als Bilder):** Ein SVG ist
     ein ` ```svg `-Block, ein ` ```xml `-Block oder einer ohne Sprache, dessen
     Code ein `<svg>`-Element ist (`isSvg`: davor nur BOM, XML-Deklaration,
@@ -3882,7 +3891,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Bytes: `agent-workspace.js` (`isPicture`, `showPicture`) liest den Text und
     übergibt ihn `ConsensusDiagram.paint(img, source)`, das in jedes `<img>`
     zeichnet und es beim Themenwechsel neu zeichnet (`img[data-svg-drawn]`);
-    der Bildbetrachter (`attachments.js` `storedPicture`) zeichnet sie ebenso,
+    der Bildbetrachter (`attachment-viewer.js` `storedPicture`) zeichnet sie ebenso,
     als Zeichnung (`fitPicture(…, true)`), mit Download und Entfernen.
   - **Mermaid** 12.3.0 liegt als ES-Module unter
     `static/vendor/mermaid/<version>/dist/` und wird per `import()` geholt, wenn
@@ -4448,12 +4457,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Seite folgt dem Finger und wird durchsichtig. Ihre Leiste
   (components-attachment-viewer.css): Schließen links, Name mittig, Sichern
   rechts als Glyphe. Einziger Aufrufer: der Anhang-Viewer
-  (`attachments.js` `zoomable`, Rahmen `#attachmentViewerBody`). Die
+  (`attachment-viewer.js` `zoomable`, Rahmen `#attachmentViewerBody`). Die
   Dokument-Vorschau (`file-viewer.js`) zeigt keine Bilder und hat ihr eigenes
   Zoom-Menü. Tests: `tests/js/image-zoom.test.mjs`,
   `tests/js/composer-attachments.test.mjs`,
   `tests/e2e/test_agent_inline_pictures_frontend.py` (Strg+Rad, CDP-Pinch,
   Doppeltipp, Wischen).
+- **`attachment-viewer.js`** (`App.attachmentViewer.open/close`) — die Vorschau
+  einer Datei; nachgeladen, geöffnet über `attachments.js`.
 - **`attachments.js`** — Attachment-UI/Payload (ab Plus), inklusive Bild-Paste im
   Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
@@ -9736,7 +9747,7 @@ Minuten), Aktivität `agent-activity.js`
 2026-10-31 in jedem Chat-Lauf jedes Kontos): `DelegationLoop.work_log`
 (`agent_work_log.WorkLog`) hält live
 fest, was der Agent sieht und tut; die Prüfer lesen es aus dem Speicher
-(`last`, `entries_after`, `wait_for`, `wake`). Die Hooks:
+(`last`, `entries_after`, `each`, `heads`, `wait_for`, `wake`). Die Hooks:
 `run` (start, end), `_step` (`context`: das Gespräch des Akteurs nach
 Position samt Verlauf, dazu was nur die Anfrage trägt; `step` im finally nach
 der Abrechnung), `_execute` (`tool`, nicht für `app_registry`), `_retract`,
@@ -11480,8 +11491,8 @@ Antwortleser inline mit Modellstatus und startet weder Consensus noch
 Differences/Claims.
 
 ### Gemeinsamer Modellantwort-Leser
-`static/js/model-answer-reader.js` wird in `bundles.json` nach den Attachments
-und vor `agent-mode.js` geladen. `window.App.answerReader` stellt `project`,
+`static/js/model-answer-reader.js` ist die Gruppe `answer-reader` unter `later`; bis
+sie da ist, antwortet `answer-reader-gate.js`. `window.App.answerReader` stellt `project`,
 `openLive`, `toggleLive`, `isLiveOpen`, `registerTurn`, `canOpenStored`,
 `openStored`, `showDirectBookmark`, `syncPreview`, `directSummary`, `close` und `reset` bereit. `run-view.js` projiziert ausgewaehlte
 RunContexts explizit; ein auf die alten Response-Boxen begrenzter Observer
@@ -17131,7 +17142,7 @@ zählen nicht):
   2026-10-25 entfallen.
 - **`window.App.bookmarkSession`** (definiert in `firebase.js`) spiegelt nur die
   Bookmark-Dokument-ID der sichtbaren Unterhaltung. Im Multi-Run-Pfad gehören
-  ID, Pending-/Save-Zähler und Fehler zu `RunContext.bookmark`/
+  ID, Speicherstand und Fehler zu `RunContext.bookmark`/
   `RunContext.persistence`; alle Save-Aufrufe müssen `runId` und Bookmark-ID
   explizit tragen. „New comparison“ ändert die Projektion, nicht diese
   Hintergrund-Persistenz; Logout verwirft alle Contexts.
@@ -17975,7 +17986,7 @@ geteilt wird eine Seite nicht.
   sonst „Page“) und `outsideLoads` (wie viele Dateien die Seite woanders
   anfragt: Skripte, Stylesheets, Bilder, Rahmen) und öffnet
   `App.attachments.openStored({htmlSource, outside, …})`.
-  `attachments.js` `showWrittenPage` zeigt sie auf der Bühne des Betrachters
+  `attachment-viewer.js` `showWrittenPage` zeigt sie auf der Bühne des Betrachters
   (ein Dialog über dem Chat, im Chat bewegt sich nichts): `pageFrame` mit
   `src` = `WRITTEN_PAGE`, nach `load` `postMessage` an das Fenster dieses
   Rahmens (Ziel `'*'`, weil sein Origin keine Adresse ist), darunter

@@ -77,7 +77,7 @@ describe("activity clock", () => {
     activity.render(edge, { running: true, elapsedMs: 59000, status: "running", events: [] });
     expect(edge.querySelector(".agent-activity-time").dataset.unit).toBe("seconds");
     activity.render(edge, { running: false, elapsedMs: 60400, status: "succeeded", events: [] });
-    expect(edge.querySelector(".agent-activity-title").textContent).toBe("Thought for 1m 0s");
+    expect(edge.querySelector(".agent-activity-title").textContent).toBe("Thought for 1m");
     expect(edge.querySelector(".agent-activity-time").dataset.unit).toBe("minutes");
     activity.dispose(short);
     activity.dispose(edge);

@@ -106,7 +106,9 @@ Modelle von `compare_models` und die Seitenabrufe der App für `read_source`
   vollem Stapel oder am Laufende sofort): auf den 687 Einträgen vom
   2026-11-01 202 statt 627 Schreibvorgänge, und 30 Tage später ebenso viel
   weniger Löschungen. Die Ansicht (nur Admins, 3 s Abfrage) sieht Einträge so
-  bis zu 5 s später; die Prüfer lesen das Protokoll im Speicher.
+  bis zu 5 s später; die Prüfer lesen das Protokoll im Speicher. Dort
+  bleibt es bis zum Ende des Laufs ganz; gespeicherte Einträge außer den letzten
+  40 (`RAW_ENTRIES`) liegen gepackt.
   Ein Schreib-Thread speichert geordnet, bis zu 50 Einträge je Transaktion
   (`AgentSessionStore.save_work_log`), ohne die Kontosperre, auf die
   Modellaufrufe warten. Die Transaktion liest weder den Root-Beleg noch

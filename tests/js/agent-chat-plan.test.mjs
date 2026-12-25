@@ -251,6 +251,15 @@ describe('a message on the own plan', () => {
     await vi.waitFor(() => expect(w.streamSSERequest.mock.calls[2]?.[1].question).toBe('One'));
   });
 
+  it('shows a card also for an end this page does not know yet', async () => {
+    const { w, d, send } = await boot({ turn: { status: 'failed', agent_failure: { code: 'moon_in_the_way' } } });
+    await send('One');
+    w.App.agentChat.project(w.App.runRegistry.list()[0]);
+    const card = d.getElementById('agentPlanCard');
+    expect(card.textContent).toContain('Claude couldn’t finish this answer');
+    expect(card.querySelector('[data-action="retry"]')).not.toBeNull();
+  });
+
   it('says over an answer that failed what it says after a reload', async () => {
     const turn = { status: 'failed', agent_failure: { code: 'provider_error' }, agent_duration_ms: 3000 };
     const { w, d, send } = await boot({ turn });

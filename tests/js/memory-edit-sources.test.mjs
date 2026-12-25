@@ -9,10 +9,10 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
-function boot(body) {
+function boot(body, more = {}) {
   const ctx = loadScripts(["static/js/memory-edit.js"], { body: body + '<textarea id="questionInput"></textarea>', before(window) {
     window.auth = { currentUser: null };
-    window.App = { t: key => key, quote: { set() {}, focusComposer() {} } };
+    window.App = { t: key => key, quote: { set() {}, focusComposer() {} }, ...more };
     window.Range.prototype.getBoundingClientRect = () => ({ left: 10, top: 10, bottom: 20, right: 60, width: 50, height: 10 });
   } });
   ctx.window.document.dispatchEvent(new ctx.window.Event("DOMContentLoaded"));
@@ -38,6 +38,17 @@ it.each([
   const menu = ctx.document.getElementById("memorySelectionMenu");
   expect(menu.hidden).toBe(false);
   expect(menu.querySelector('[data-selection-action="ask"]').hidden).toBe(false);
+});
+
+it("comes for a finger's selection too when it arrived after the finger", async () => {
+  const ctx = boot('<div id="agentAnswerBody"><p id="text">A current agent statement.</p></div>', { later: { pointer: () => "touch" } });
+  // Loaded to the end: from here on only the finger's selection can bring it.
+  await vi.waitFor(() => expect(ctx.document.readyState).toBe("complete"));
+  const range = ctx.document.createRange();
+  range.selectNodeContents(ctx.document.getElementById("text"));
+  ctx.window.getSelection().addRange(range);
+  ctx.document.dispatchEvent(new ctx.window.Event("selectionchange"));
+  await vi.waitFor(() => expect(ctx.document.getElementById("memorySelectionMenu").hidden).toBe(false));
 });
 
 it("leaves answer selections to UIKit while keeping the web question field usable", () => {

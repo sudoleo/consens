@@ -166,6 +166,16 @@ describe('a copy of its own', () => {
     expect(App.connectAccess.offer()).toBe(null);
   });
 
+  it('is not asked in the next new chat for the message of the one before', async () => {
+    const { App, asks } = await inFolder();
+    let stands = 1;
+    App.runRegistry = { intent: () => stands };
+    expect(asks()).toBe(null);
+    expect(App.connectAccess.offer()).not.toBe(null);
+    stands++;
+    expect(App.connectAccess.offer()).toBe(null);
+  });
+
   it('is no question anymore once the other chat is done', async () => {
     const tasks = [there];
     const { App, asks } = await inFolder({ tasks });

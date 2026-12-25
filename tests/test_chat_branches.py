@@ -40,6 +40,10 @@ def chat(store, *answers, title="Trip to Rome", **fields):
     return chat_id, turns
 
 
+def chat_store_turns(store, chat_id):
+    return [turn for _, turn in chat_branches._turns(store, UID, chat_id)]
+
+
 def said(store, chat_id):
     return [(turn["question"], turn["consensus"]) for turn in store.list_turn_details(UID, chat_id)["turns"]]
 
@@ -357,6 +361,37 @@ def test_branch_carries_google_mark_when_data_arrives_during_copy(store, monkeyp
     made, _ = chat_branches.branch(store, UID, source)
     assert said(store, made["id"])[-1] == ("Mail", "Private words")
     assert store._chat_ref(UID, made["id"]).get().to_dict().get("google_data")
+
+
+def test_a_long_chat_is_copied_a_few_messages_at_a_time(store, monkeypatch):
+    source, _ = chat(store, *((f"Q{index}", f"A{index}") for index in range(25)))
+    monkeypatch.setenv("CHAT_CURSOR_SECRET", "a-secret-for-the-cursors")
+    monkeypatch.setattr(chat_branches, "TURNS_AT_ONCE", 4)
+    monkeypatch.setattr(chat_branches, "COPY_WRITES", 3)
+    read, written, held = [], [], []
+    copied, transaction = chat_branches._copied, store._transaction
+
+    def reading(turn, *args):
+        read.append(1)
+        return copied(turn, *args)
+
+    def committing(operation):
+        if read:
+            written.append(1)
+            held.append(len(read) - 3 * (len(written) - 1))
+            if len(written) == 5:
+                store._chat_ref(UID, source).update({"google_data": True})
+        return transaction(operation)
+
+    monkeypatch.setattr(chat_branches, "_copied", reading)
+    monkeypatch.setattr(store, "_transaction", committing)
+    made, _ = chat_branches.branch(store, UID, source)
+    assert max(held) <= 4
+    copy = chat_store_turns(store, made["id"])
+    assert [turn["question"] for turn in copy] == [f"Q{index}" for index in range(25)]
+    assert [turn["position"] for turn in copy] == list(range(1, 26))
+    # The mark that came while the copy was under way is there as well.
+    assert store._chat_ref(UID, made["id"]).get().to_dict()["google_data"] is True
 
 
 def test_side_question_checks_google_mark_after_reading_the_parent(client, monkeypatch):

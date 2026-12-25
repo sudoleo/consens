@@ -238,7 +238,8 @@
     if (!ask || chosen(staying(), id, chat)) return false;
     const other = atWork(id, chat, project);
     if (!other) return false;
-    offered = { key, title: other.title };
+    // A new chat has no name yet: the next new one is not the one that asked.
+    offered = { key, title: other.title, at: chat ? undefined : App.runRegistry?.intent() };
     // Done meanwhile, the other one is no reason to ask anymore.
     watched ||= App.connectTasks.subscribe?.(({ steps } = {}) => { if (offered && !steps) App.agentChat?.syncComposer?.(); });
     return null;
@@ -246,7 +247,7 @@
   // The words at the field (agent-chat.js syncComposer), as long as that chat stands there.
   function offer() {
     const here = offered && place();
-    if (!here || offered.key !== (here.chat || here.device) || !inFolder(placed(here)) || !atWork(here.device, here.chat, placed(here))) return null;
+    if (!here || offered.key !== (here.chat || here.device) || (!here.chat && offered.at !== App.runRegistry?.intent()) || !inFolder(placed(here)) || !atWork(here.device, here.chat, placed(here))) return null;
     return { message: offered.title ? t("“{title}” is working in this folder.", offered) : t("Another chat is working in this folder."),
       action: "own-copy", label: "In a copy of its own", also: { action: "work-direct", label: "Directly in the project" } };
   }

@@ -146,6 +146,26 @@
     return element.closest("dialog[open]") || document.body;
   }
 
+  // The mark can get another name under a resting pointer: the send button
+  // after a run ends. The line follows, and the browser's own stays away.
+  const renamed = window.MutationObserver ? new MutationObserver(() => {
+    const element = target;
+    if (!element) return;
+    park(element);
+    renamed.takeRecords();
+    if (!tip?.classList.contains("visible")) return;
+    const text = textOf(element);
+    if (!text) return hide();
+    if (text === tip.textContent) return;
+    tip.textContent = text;
+    place(element);
+  }) : null;
+
+  function aim(element) {
+    target = element;
+    renamed?.observe(element, { attributes: true, attributeFilter: ["title", "data-tooltip"] });
+  }
+
   function show(element) {
     const text = textOf(element);
     if (!text || !element.isConnected) return;
@@ -157,7 +177,7 @@
     if (!place(element)) return;
     node.removeAttribute("aria-hidden");
     node.classList.add("visible");
-    target = element;
+    if (target !== element) aim(element);
     const described = (element.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
     if (!described.includes(node.id)) element.setAttribute("aria-describedby", [...described, node.id].join(" "));
   }
@@ -165,6 +185,7 @@
   function hide() {
     window.clearTimeout(timer);
     timer = 0;
+    renamed?.disconnect();
     if (!target && !tip?.classList.contains("visible")) return;
     if (target) {
       const described = (target.getAttribute("aria-describedby") || "").split(/\s+/)
@@ -190,7 +211,7 @@
     if (!element || element === target) return;
     if (target) hide();
     park(element);
-    target = element;
+    aim(element);
     schedule(element, Date.now() - lastHiddenAt < CHAIN_MS ? 0 : REST_MS);
   }
 
@@ -207,7 +228,7 @@
     try { keyboard = element.matches(":focus-visible"); } catch (_) { keyboard = false; }
     if (!keyboard) return;
     hide();
-    target = element;
+    aim(element);
     schedule(element, REST_MS);
   }
 

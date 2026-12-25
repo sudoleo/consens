@@ -3073,10 +3073,10 @@ class DelegationLoop(AgentLoop):
         if self.work_log is None or not isinstance(seq, int) or seq < 1:
             return None
         try:
-            found = self.work_log.entries_after(seq - 1)
+            found = self.work_log.heads()[seq - 1:seq]
         except Exception:
             return None
-        return found[0][0].get("step") if found and found[0][0].get("seq") == seq else None
+        return found[0].get("step") if found and found[0].get("seq") == seq else None
 
     def _show_joined(self, hold, details):
         """The open card with a reviewer's halt that joined it: saved, sent

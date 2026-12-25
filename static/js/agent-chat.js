@@ -605,7 +605,7 @@
     }
     const recover = document.getElementById("agentRecover");
     if (recover) {
-      recover.hidden = !agent || !["failed", "canceled"].includes(context?.status) || !context?.metadata.requestSent || context.metadata.recoverable === false;
+      recover.hidden = !agent || !["failed", "canceled"].includes(context?.status) || !context?.metadata.requestSent || context.metadata.recoverable === false || stoppedByHand(context);
       recover.disabled = Boolean(context?.metadata.recovering);
       recover.textContent = context?.metadata.recovering ? 'Checking saved answer…'
         : context?.metadata.recoveryState === 'running' ? 'Check run status'
@@ -904,7 +904,7 @@
       errorEl.setAttribute('role', error?.calm ? 'status' : 'alert');
     }
     if (!actionsEl) return;
-    const actions = text ? error.actions || [] : [];
+    const actions = text || error?.bare ? error.actions || [] : [];
     const signature = JSON.stringify(actions);
     if (actionsEl.dataset.signature !== signature) {
       actionsEl.dataset.signature = signature;
@@ -961,7 +961,13 @@
     const actions = retry && !repeats ? [['retry', 'Retry']] : [];
     // A refused request names the way out itself: another chat model.
     if (['provider_rate_limited', 'provider_unavailable', 'provider_rejected', 'model_declined'].includes(code)) actions.push(['choose-model', 'Choose another model']);
-    return { text: note ?? (failure?.error || failure?.message || ''), actions };
+    // A computer newer than this page can name an end it does not know yet.
+    if (!failure?.error && code && code !== 'cancelled' && (device || isPlanId(model))) {
+      const card = App.connect?.card?.({ ...failure, code: 'provider_error', plan: failure.plan || App.connect.planOf(model) }, { retry, device });
+      if (card) return { card };
+    }
+    // The head says that it was stopped: only the way on is missing.
+    return { text: note ?? (failure?.error || failure?.message || ''), actions, bare: code === 'cancelled' };
   }
   // The chat model is not reachable at its provider (provider_unavailable:
   // no endpoint left, after the server's own retry on another one where the
@@ -1314,12 +1320,15 @@
       return node;
     },
   };
+  // Stopped by the person, the turn is saved in its chat (keepStoppedChat):
+  // it can be sent again at once, as after a reload.
+  const stoppedByHand = context => context?.status === "canceled" && Boolean(context.metadata.stoppedTurn) && !context.config.several;
   function project(context) {
     renderShell();
     const framed = projectFrame(context);
     const state = context.consensus;
     const running = registry.isExecuting(context.runId);
-    const failure = state.error || state.completedTurn?.agent_failure;
+    const failure = state.error || state.completedTurn?.agent_failure || (stoppedByHand(context) ? { code: "cancelled" } : null);
     // A run on the user's own plan: nothing of consens is offered on it.
     const own = Boolean(planRun(context));
     if (own && !running) App.planReview?.sync(state.completedTurn);
@@ -1789,7 +1798,7 @@
         else return retryFailed();
       });
     }
-    if (context?.config.executionMode === 'agent' && ['failed', 'canceled'].includes(context.status)) {
+    if (context?.config.executionMode === 'agent' && ['failed', 'canceled'].includes(context.status) && !stoppedByHand(context)) {
       return send(null, { retry: {
         runId: context.runId, question: context.question, basis: context.basis,
         temporaryToken: context.metadata.temporaryToken || "",
@@ -1811,6 +1820,9 @@
       question: basis.question, basis, chatId: basis.chatId, bookmarkId: basis.bookmarkId,
       fileIds: turn.agent_settings?.file_ids || [], attachmentMeta: turn.attachments || [],
       googleSelection: null, googleDataConsent: App.agentGoogle?.consent?.() === true,
+      // Stopped on this page, it still knows what the message went out with.
+      ...(stoppedByHand(context) ? { fileIds: context.metadata.fileIds || [], googleSelection: context.config.googleSelection || null,
+        googleDataConsent: context.config.googleDataConsent === true, mcpServers: context.config.mcpServers } : {}),
     } });
   }
   // The chat's next message, in the reader's words: what the answer they took
@@ -4677,9 +4689,10 @@
       context.consensus.status = "streaming";
       registry.update(context.runId, () => {});
       // What a quote says names nobody.
-      const mentions = own && !context.config.several && !retry?.resume && App.connectMention;
       const typed = App.quote?.split?.(question).typed ?? question;
-      const named = mentions ? mentions.named(typed, own.device_id) : [];
+      const mentions = own && !context.config.several && !retry?.resume && typed.includes("@") && App.connectMention;
+      const named = mentions && await mentions.named(typed, own.device_id) || [];
+      const images = mentions && await mentions.images(typed, own.device_id);
       const body = {
         chat_id: chatId, question, client_request_id: context.requestIdentity,
         bookmark_id: context.bookmark.id,
@@ -4688,7 +4701,7 @@
         reasoning_effort: settings.reasoning_effort || "default",
         ...(context.config.several ? { models: context.config.several.map(({ model_id, reasoning_effort }) => ({ model_id, reasoning_effort })) } : {}),
         ...(named.length ? { consens_models: named } : {}),
-        ...(mentions && mentions.images(typed, own.device_id) ? { consens_images: true } : {}),
+        ...(images ? { consens_images: true } : {}),
         comparison_models: context.config.comparisonModels,
         file_ids: context.metadata.fileIds || [],
         google_selection: context.config.googleSelection || null,
