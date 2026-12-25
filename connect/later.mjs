@@ -12,7 +12,8 @@
  * in a row at most, and no more once a try got nothing done.
  */
 import { above, keyed, publicProject } from "./access.mjs";
-import { readJson, writeJson } from "./paths.mjs";
+import { agree, departs } from "./agreed.mjs";
+import { forgetIn, readJson, writeJson } from "./paths.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { resumable } from "./resume.mjs";
 import { helping } from "./tasks.mjs";
@@ -44,6 +45,8 @@ export class Later {
     this.lang = lang === "de" ? "de" : "en";
     /** Chat to its order while that is looked at: it stands in no file any more. */
     this.at = new Map();
+    /** Chat to what stands for a click that is still looked at. It is gone once somebody takes it back. */
+    this.asking = new Map();
     clock.on(KIND, {
       ring: ({ id, data }) => this.ring(id.slice(PREFIX.length), data),
       missed: ({ id, data }) => this.lapse(id.slice(PREFIX.length), data, "late"),
@@ -55,11 +58,18 @@ export class Later {
     return this.at.get(chat) || this.clock.get(PREFIX + chat)?.data || null;
   }
 
-  /** Turned off, what it would have done by itself is not done either. What was clicked stays. */
+  /** The answer it is to go on with, also while the click is still looked at. */
+  turnOf(chat) {
+    return (this.of(chat) || this.asking.get(chat))?.turn || "";
+  }
+
+  /** Turned off, what it would have done by itself is not done either, also where that cannot be written down. What was clicked stays. */
   order(auto, lang) {
-    writeJson(this.file, { auto, lang });
+    if (auto) writeJson(this.file, { auto, lang });
     Object.assign(this, { auto, lang });
-    if (!auto) for (const chat of this.chats) if (this.of(chat).auto) this.drop(chat);
+    if (auto) return;
+    for (const chat of this.chats) if (this.of(chat).auto) this.drop(chat);
+    forgetIn(this.file, { auto, lang });
   }
 
   get chats() {
@@ -96,8 +106,9 @@ export class Later {
    * where nothing goes by itself. With what the message was allowed, as with a click.
    */
   ahead(run, turn) {
-    if (!this.auto || !run.later || !this.may(this.store.get(run.chat), turn)) return null;
-    const { check, signed, round } = run.later;
+    const chat = this.store.get(run.chat);
+    if (!this.auto || !run.later || !this.may(chat, turn) || chat.archived_at) return null;
+    const { check, signed, round, device } = run.later;
     const at = this.free(turn);
     if (!this.near(at)) return null;
     if (round && !turn.assistant_response.trim() && !turn.agent_activity.some(({ kind }) => kind === "tool")) return { lapsed: "idle" };
@@ -105,7 +116,7 @@ export class Later {
     const plans = this.asked(turn, check);
     const who = Object.fromEntries(plans.map((plan) => [plan, this.providers.same(plan, run.signedIn)]));
     if (this.plans(turn).some((plan) => !who[plan] || who[plan] === UNKNOWN)) return null;
-    return this.orderOf(turn, at, { question: say("later.go_on", this.lang), timezone: run.timezone, check, who, device: run.device, signed, round: round + 1, auto: true });
+    return this.orderOf(turn, at, { question: say("later.go_on", this.lang), timezone: run.timezone, check, who, folder_at: run.at, device, signed, round: round + 1, auto: true });
   }
 
   /** Nobody expects today's work to begin again by itself days from now. */
@@ -125,21 +136,28 @@ export class Later {
     };
   }
 
-  /** Writes the order down. `right` is what the click was allowed: `{ place, device, signed }`. Returns "" or why there is none. */
+  /**
+   * Writes the order down. `right` is what the click was allowed: `{ place, signed, key }`.
+   * With a valid signature it belongs to that browser, also where none is needed.
+   * Returns "" or why there is none.
+   */
   async set(chat, turnId, right, { question, timezone, check }) {
     const first = this.stopped(chat);
     if (first?.id !== turnId) return "not_resumable";
     const plans = this.asked(first, check);
-    const signedIn = this.providers.now();
-    const who = Object.fromEntries(await Promise.all(plans.map(async (plan) => [plan, await this.providers.chosen(plan, signedIn)])));
+    const asked = this.asking.get(chat) || { turn: turnId };
+    this.asking.set(chat, asked);
+    const { who, folder_at } = await agree(this.providers, { plans, path: right.place.path });
     const turn = this.stopped(chat);
-    if (turn?.id !== turnId) return "not_resumable";
+    if (this.asking.get(chat) !== asked || turn?.id !== turnId) return "not_resumable";
     if (this.plans(turn).some((plan) => !who[plan] || who[plan] === UNKNOWN)) return "signed_out";
     const at = this.free(turn);
     if (!at) return "reset_unknown";
     if (at <= Date.now()) return "free_again";
-    const { device, signed } = right;
-    this.keep(chat, this.orderOf(turn, at, { question, timezone, check, who, device, signed, round: 1 }));
+    this.keep(chat, this.orderOf(turn, at, { question, timezone, check, who, folder_at, device: right.key, signed: right.signed, round: 1 }));
+    // As with a message.
+    const known = this.store.get(chat);
+    if (known.archived_at) this.store.keep({ ...known, archived_at: null });
     this.mark(chat, turn, "");
     this.runs.tasks.changed(chat);
     return "";
@@ -149,16 +167,18 @@ export class Later {
     this.clock.set({ id: PREFIX + chat, kind: KIND, at, grace: Math.max(0, order.until - at), data: order });
   }
 
-  /** The person takes it back, or something else happens in the chat. Returns whether there was one. */
+  /** The person takes it back, or something else happens in the chat. Returns whether that is written down (clock.mjs `drop`). */
   drop(chat) {
-    if (!this.of(chat)) return false;
+    const there = this.of(chat);
+    this.asking.delete(chat);
     this.at.delete(chat);
-    this.clock.drop(PREFIX + chat);
-    this.runs.tasks.changed(chat);
-    return true;
+    const kept = this.clock.drop(PREFIX + chat);
+    if (there) this.runs.tasks.changed(chat);
+    return kept;
   }
 
   dropAll() {
+    this.asking.clear();
     for (const chat of this.chats) this.drop(chat);
   }
 
@@ -183,6 +203,7 @@ export class Later {
       }
     }
     this.at.delete(chat);
+    if (!left) this.runs.tasks.changed(chat);
     if (left === "limit" && this.auto) left = this.renew(chat, order);
     if (left && left !== "wait") this.lapse(chat, order, left);
   }
@@ -202,8 +223,14 @@ export class Later {
     return "";
   }
 
-  /** "" once it goes on, "wait" where that can still come, else why it lapses. */
+  /** Whether nobody took it back: also what the disk did not take of that counts after a restart. */
+  stands(chat, order) {
+    return this.at.get(chat) === order && (this.auto || !order.auto) && !this.store.get(chat)?.archived_at;
+  }
+
+  /** "" once it goes on or nobody wants it any more, "wait" where that can still come, else why it lapses. */
   async begin(chat, order) {
+    if (!this.stands(chat, order)) return "";
     const since = this.linked();
     if (!since || Date.now() - since < this.settles) return "wait";
     const first = this.stopped(chat);
@@ -215,12 +242,14 @@ export class Later {
     }
     // Everything from here to the question is one moment.
     const turn = this.stopped(chat);
-    if (this.at.get(chat) !== order || turn?.id !== order.turn) return "gone";
+    if (!this.stands(chat, order)) return "";
+    if (turn?.id !== order.turn) return "gone";
     for (const plan of plans) {
       const state = this.providers.unready(plan);
-      if (this.providers.account(plan) === UNKNOWN || (state && !["signed_out", "not_eligible"].includes(state))) return "wait";
+      const other = departs(this.providers, order, { plans: [plan] });
+      if (other === "unsure" || (state && !["signed_out", "not_eligible"].includes(state))) return "wait";
       if (state === "not_eligible") return "failed";
-      if (state || this.providers.account(plan) !== order.who[plan]) return "account";
+      if (state || other) return "account";
     }
     // Another window is full by now, or all of it has been used since.
     if (plans.some((plan) => this.providers.usedUp(plan))) return "limit";
@@ -228,13 +257,14 @@ export class Later {
     const { selection, several, file_ids: files } = turn.agent_settings;
     const goesOn = !several && resumable(turn);
     const { id, access } = publicProject(this.store.get(chat));
+    if (departs(this.providers, order, { path: access === "own" ? "" : this.access.path(id) })) return "folder";
     const reader = /^plan:(claude|chatgpt):/.exec(order.check?.model_id || "")?.[1];
     const code = await this.go(chat, {
       chat_id: chat, client_request_id: `later-${turn.id}`, question: goesOn ? order.question : turn.question, timezone: order.timezone,
       ...(goesOn ? { resume: true, turn: turn.id } : { file_ids: files }), ...selection, ...(several ? { models: several } : {}), project: { id, access },
       // Whoever is signed in there now was not asked for a check.
-      check: reader && this.providers.account(reader) !== order.who[reader] ? undefined : order.check,
-    }, { device: order.device, signed: order.signed, round: order.round });
+      check: reader && departs(this.providers, order, { plans: [reader] }) ? undefined : order.check,
+    }, { device: order.device, signed: order.signed, round: order.round, agreed: { who: order.who, folder_at: order.folder_at }, still: () => this.stands(chat, order) });
     return code === "busy" ? "wait" : code && "failed";
   }
 

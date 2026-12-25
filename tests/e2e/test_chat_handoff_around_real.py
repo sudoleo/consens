@@ -87,6 +87,8 @@ def test_the_new_chat_stands_in_the_same_project_with_its_instructions(page, bro
     page.on("request", lambda request: sent.append(json.loads(request.post_data)) if request.method == "POST" and re.search(r"/connect/d/[^/]+/agent$", request.url) else None)
     pick(page, True)
     ask(page, "And with children?")
+    # The first message in a project loads what looks after its instructions; until then the answer before is on the page.
+    page.wait_for_function("() => App.runRegistry.visible()?.question === 'And with children?'")
     settled(page)
     second = shown_id(page)
     assert second.startswith("pc_") and place(page, second) == italy

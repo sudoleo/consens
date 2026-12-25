@@ -120,6 +120,19 @@ describe("App.planLater", () => {
     expect(other.request).not.toHaveBeenCalled();
   });
 
+  it("says nothing of going on where the computer only had no room to write it down, and tells it again", async () => {
+    const { App, later, request, state } = boot();
+    App.toast = vi.fn();
+    state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
+    request.mockRejectedValueOnce(Object.assign(new Error("full"), { status: 500, code: "disk_full" }));
+    await later.leave(CHAT, { status: "failed", id: TURN, agent_failure: { code: "limit_reached" } });
+    expect(App.toast).not.toHaveBeenCalled();
+    request.mockClear();
+    state.changedListener();
+    await vi.waitFor(() => expect(ctx.window.localStorage.getItem("consensio.planLeft.v1")).toContain('"chats":{}'));
+    expect(request.mock.calls).toEqual([["DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}`]]);
+  });
+
   it("reads the chat on the page anew once it went on or did not, and no other", () => {
     const { state, App } = boot();
     App.agentChat = { openChat: () => CHAT };
@@ -208,6 +221,7 @@ describe("App.planLater", () => {
     expect(card({ lapsed: "account", resets_at: iso(-1) }).actions).toEqual(CARD.actions);
     expect(card({ lapsed: "made up", resets_at: iso(-1) })).toBeNull();
     expect(later.line({ state: "failed", lapsed: "access", device: "mac" })).toBe("It didn’t continue, because this chat’s access on MacBook has changed.");
+    expect(later.line({ state: "failed", lapsed: "folder", device: "mac" })).toBe("It didn’t continue, because this chat’s folder on MacBook was moved, deleted or replaced.");
     expect(later.line({ state: "failed", lapsed: "" })).toBe("");
   });
 
