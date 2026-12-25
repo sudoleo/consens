@@ -2483,7 +2483,7 @@ Programm vergleicht es mit dem, was es hat, und nimmt die Anfrage sonst nicht:
 | Feld | Bei | Inhalt | Passt es nicht |
 |---|---|---|---|
 | `shown` | `…/hold`, alles außer `deny` | `hex(SHA-256(JSON.stringify(hold)))` über die Rückfrage, wie sie ankam | 409 `hold_changed`, sie wartet weiter |
-| `attached` | `POST /agent` mit `file_ids` | `{Datei-ID: {name, sum}}`, `sum = hex(SHA-256(Bytes))`, für jede Datei, die dieser Browser geschickt hat | 409 `file_changed`, nichts beginnt |
+| `attached` | `POST /agent` mit Dateien | `{Datei-ID: {name, sum}}`, `sum = hex(SHA-256(Bytes))`, für jede Datei, die dieser Browser geschickt hat, auch zu [mitgenommenen Nachrichten](#ein-gespräch-wechselt-die-seite) dieses Chats | 409 `file_changed`, nichts beginnt; eine mitgenommene bleibt draußen |
 
 Eine Datei, die `attached` nicht nennt, muss schon zu einer Nachricht dieses Chats gehören
 (noch einmal gefragt nach dem Neuladen) oder von der KI stammen. Die Seite schickt beide
@@ -3559,6 +3559,10 @@ die Nachricht geht dorthin (`static/js/chat-handoff.js`, `agent-chat.js moving`)
 bleibt unberührt. Unter der letzten übernommenen Antwort steht leise „Weitergeführt von
 MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt für die Karten bei leerem Limit.
 
+- **Die Herkunft bleibt.** Eine Antwort vom Computer steht bei consens mit `answer_origin: "plan"` und wird dort
+  [geteilt wie an ihrem alten Ort](#teilen), auch in Abzweigungen und nach jedem weiteren Wechsel. Damit die Bereinigung
+  dasselbe findet, trägt sie `place_names {reaches, folder, devices, users, roots, files}`: was vom Ordner, vom Computer
+  und von berührten Dateien in ihrem Text steht, sonst nichts (`plan-share.js names`).
 - **Was mitgeht:** Fragen samt dem, was der Nutzer während der Antwort ergänzt hat, fertige oder abgebrochene Antworten, wer geantwortet hat, Zeiten,
   Quellen, Anhänge und Dateien, die eine Antwort erstellt hat. Die Turns behalten ihre Kennungen.
   **Was bleibt:** Schritte, Prüfungen und ihre Anmerkungen, geänderte Zeilen, alles Erlaubte.
@@ -3573,6 +3577,9 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
 - **Rechte:** Es entsteht nie mehr, als ein neuer Chat ohnehin hätte. Der Browser unterschreibt
   `POST /chats/carried` wie eine Nachricht. Ohne Unterschrift arbeitet der Chat nur in seinem
   eigenen Ordner; mit ihr gilt die erste Nachricht als erste des Chats und wählt Ordner und Stufe (`fresh`).
+- **Dateien, die mitkommen,** liegen in einem Chat mit Unterschrift erst vor der KI, wenn eine unterschriebene
+  Frage sie mit Prüfsumme nennt ([`attached`](#unterschrift)). Bis dahin tragen sie am Turn `open`
+  (`carried.mjs vouch`); eine nicht genannte bleibt draußen, von einem Anhang bleibt der Name.
 - **Projekte:** Zu consens gehen aus einem Chat mit `folder` oder `all` nur die Worte und die
   Anhänge, nie Dateien des Ordners oder Ergebnisse.
 - **Projekt der Seitenleiste:** Ein neuer Chat steht im selben [Projekt von consens](#projekte-von-consens)
@@ -3810,7 +3817,13 @@ Worten weiter, bis jemand die neuen gesehen hat.
 dieselbe öffentliche Seite wie bei einem Chat von consens, auch wenn der Rechner aus ist. Bei mehreren
 Modellen zugleich gibt es den Knopf erst, wenn eine Antwort gewählt ist, in temporären und Nebenchats nicht.
 
-**Vor dem Klick.** consens hat den Text nicht, also baut ihn der Browser (`static/js/plan-share.js`), und
+**Nach einem Seitenwechsel** gilt für eine Antwort vom Computer dasselbe. Der Server entscheidet
+das an einer Stelle (`share_snapshots.origin_of`): `POST /agent/chats/{chat}/turns/{turn}/share-result` verlangt für sie
+die bestätigten Worte im Körper, dieselben Felder wie unten, und lehnt sonst mit 409 ab. Für eine Antwort von consens nimmt
+er keine an. Ein Zitat in einer späteren Frage bleibt aus dem Geteilten, sobald der Chat eine Antwort vom Computer hat.
+Fehlen `place_names`, zählt der Chat als einer mit Ordner.
+
+**Vor dem Klick.** Der Text kann verraten, was auf dem Computer liegt, also baut ihn der Browser (`static/js/plan-share.js`), und
 der Dialog zeigt genau das, was gesendet wird. Vorher geht nichts hinaus, auch kein Vorbereiten.
 Gesendet werden Frage, Antwort, öffentliche Quellen, Abo, Modellname, Zeit und die Zahl der gemachten
 Bilder, sonst nichts vom Turn: keine Kennung von Chat oder Rechner, keine Schritte, Befehle,

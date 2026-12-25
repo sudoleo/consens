@@ -737,9 +737,9 @@
     return prepare;
   }
 
-  // `turn`: an answer from the user's own computer, which only this page has.
+  // `turn`: an answer from the user's own computer, shown before it goes out.
   function shareAgentAnswer({ chatId, turnId, trigger, question, turn } = {}) {
-    if (turn) { window.App.planShare.open(turn, { trigger }); return; }
+    if (turn) { window.App.planShare.open(turn, { trigger, chatId }); return; }
     openShareDialog("confirm", { trigger, prepare: prepareAgentAnswer(chatId, turnId), title: question });
   }
 

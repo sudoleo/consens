@@ -410,7 +410,7 @@ export function publicTurn(turn) {
   return {
     ...shown, consensus: turn.assistant_response, model_answers: {},
     ...(turn.agent_review ? { agent_review: publicReview(turn) } : {}),
-    ...(attachments ? { attachments: attachments.map(({ placed: _placed, ...file }) => file) } : {}),
+    ...(attachments ? { attachments: attachments.map(({ placed: _placed, open: _open, ...file }) => file) } : {}),
   };
 }
 

@@ -640,6 +640,11 @@ def turn_detail(turn_id: object, data: object, model_answers: dict[str, dict]) -
         # Up to here the conversation took place somewhere else (carried_chats.py).
         if isinstance(source.get("carried"), dict):
             result["carried"] = source["carried"]
+        # It was written on the user's own computer (share_snapshots.origin_of),
+        # and what names that computer in its words, for the page that shares it.
+        for field in ("answer_origin", "place_names"):
+            if source.get(field):
+                result[field] = source[field]
     if "consensus" in source:
         if source.get("execution_mode") != "agent":
             result["consensus"] = _bounded_text(

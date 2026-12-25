@@ -4,10 +4,8 @@ same daily limit, revocation and moderation as every other share."""
 from __future__ import annotations
 
 import logging
-from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import JSONResponse
 
 from app.api.routers import connect
@@ -20,31 +18,9 @@ from app.services.connect_relay import HEADERS
 router = APIRouter()
 
 
-class SharedSource(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    id: str = Field(default="", max_length=10)
-    title: str = Field(default="", max_length=300)
-    url: str = Field(max_length=2000)
-
-
-class PlanShareRequest(BaseModel):
-    """What the person saw before the click, and no other field."""
-
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    question: str = Field(min_length=1, max_length=connect_share.MAX_QUESTION_CHARS)
-    answer: str = Field(min_length=1, max_length=connect_share.MAX_ANSWER_CHARS)
-    sources: list[SharedSource] = Field(default=[], max_length=connect_share.MAX_SOURCES)
-    plan: Literal["claude", "chatgpt"] | None = None
-    label: str = Field(default="", max_length=120)
-    answered_at: str = Field(default="", max_length=40)
-    pictures: int = Field(default=0, ge=0, lt=100)
-
-
 @router.post("/agent/connect/share-result")
 @limiter.limit("10/minute")
-def prepare_plan_share(request: Request, body: PlanShareRequest):
+def prepare_plan_share(request: Request, body: connect_share.PlanShareRequest):
     uid, _ = _allowed(request)
     _throttle(uid, "connect_share", 40, window_seconds=3600)
     try:

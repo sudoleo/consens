@@ -1,9 +1,12 @@
-// App.planShare: a public page from an answer that only the user's computer
-// has (docs/connect.md "Teilen"). consens knows none of its words, so this
-// page draws up what goes out, shows exactly that, and hands it in with the
-// click and not before (share-dialog.js asks for `prepare`).
+// App.planShare: a public page from an answer of the user's own computer
+// (docs/connect.md "Teilen"), in its chat there or where the conversation went
+// on at consens. Such words name what is on that computer, so this page draws
+// up what goes out, shows exactly that, and hands it in with the click and not
+// before (share-dialog.js asks for `prepare`).
 //   draft(turn, {devices, folder})   what would go out, or null without an answer
-//   open(turn, {trigger})            the dialog with the preview
+//   names(turn)                      what draft() has to know where the turn goes
+//                                    on without its steps (chat-handoff.js)
+//   open(turn, {trigger, chatId})    the dialog with the preview
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -190,15 +193,47 @@
   const spellings = name => [name, name.replace(/['’]/g, "").replace(/\s+/g, "-"), name.replace(/['’]/g, "").replace(/\s+/g, "")];
   const strings = (turn, key) => (turn.agent_activity || []).map(item => item?.[key]).filter(value => typeof value === "string");
 
-  function knowing(turn, question, { devices = [], folder = "" }) {
-    const asked = question.toLowerCase(), said = value => asked.includes(value.toLowerCase());
+  // The rest of a turn says it, or, after the conversation has moved, its
+  // `place_names`. Without those the chat may have worked in any folder.
+  function placeOf(turn, { devices = [], folder = "" }) {
+    const told = turn.place_names && typeof turn.place_names === "object" ? turn.place_names : {};
+    const list = key => (Array.isArray(told[key]) ? told[key] : []).filter(value => typeof value === "string" && value);
     const files = [...(turn.changes?.files || []).map(file => file.path), ...strings(turn, "path")].filter(Boolean);
     const outer = [...files.filter(path => path.startsWith("/")), ...strings(turn, "command").flatMap(command => Array.from(command.matchAll(/\bcd\s+["']?(\/[^\s"';&]+)/g), found => found[1]))];
-    const inner = files.filter(path => !/^([/~]|[A-Za-z]:)/.test(path)).map(path => path.replace(/\\/g, "/"));
+    const inner = [...files.filter(path => !/^([/~]|[A-Za-z]:)/.test(path)).map(path => path.replace(/\\/g, "/")), ...list("files")];
+    const roots = [...outer.map(path => path.split("/")[1]).filter(root => root && !/^(usr|bin|sbin|etc|dev|opt|lib\d*|proc|sys|var|System|Library|Applications)$/.test(root)), ...list("roots")];
+    const users = [...Array.from([turn.consensus, ...files, ...strings(turn, "command")].join("\n").matchAll(/(?:\/(?:Users|home)\/|[A-Za-z]:[\\/]Users[\\/])([^\s\\/"'`<>|:]+)/g), found => found[1]), ...list("users")]
+      .filter(user => !/^(shared|public|default|user|runner|ubuntu|admin)$/i.test(user));
+    return { inner, roots: [...new Set(roots)], users: [...new Set(users)], devices: [...new Set([...devices, ...list("devices")])],
+      folder: typeof told.folder === "string" && told.folder ? told.folder : folder,
+      reaches: typeof told.reaches === "boolean" ? told.reaches : ["folder", "all"].includes(turn.agent_settings?.project?.access) || (turn.answer_origin === "plan" && !turn.plan_chat) };
+  }
+
+  // Only what the words of this answer show anyway: the rest of a path, other
+  // files and other names stay behind.
+  function names(turn, where) {
+    const place = placeOf(turn, where), all = [turn.question, turn.consensus, ...(turn.sources || []).map(source => source?.title)].join("\n");
+    const text = `${all}\n${unescaped(all).replace(/\\/g, "/")}`, lower = text.toLowerCase(), shown = value => lower.includes(value.toLowerCase());
+    const short = (values, most) => [...new Set(values)].filter(value => value.length <= 300).slice(0, most);
+    const pieces = place.inner.flatMap(file => {
+      const parts = file.split("/"), found = [];
+      const from = parts.findIndex((_, index) => text.includes(parts.slice(index).join("/")));
+      if (from === 0) return [file];
+      if (from > 0 && from < parts.length - 1) found.push(`…/${parts.slice(from).join("/")}`);
+      const to = parts.findLastIndex((_, index) => index > 0 && text.includes(`${parts.slice(0, index).join("/")}/`));
+      if (to > 0) found.push(`${parts.slice(0, to).join("/")}/`);
+      return found;
+    });
+    return { reaches: place.reaches, folder: shown(place.folder) && place.folder.length <= 300 ? place.folder : "",
+      devices: short(place.devices.filter(name => !COMMON.test(name.trim())).flatMap(name => spellings(name.trim())).filter(shown), 20),
+      users: short(place.users.filter(shown), 20), roots: short(place.roots.filter(root => shown(`/${root}/`)), 20), files: short(pieces, 200) };
+  }
+
+  function knowing(turn, question, where) {
+    const asked = question.toLowerCase(), said = value => asked.includes(value.toLowerCase());
+    const { inner, roots, devices, folder, reaches, ...place } = placeOf(turn, where);
     const dirs = new Set(inner.flatMap(path => path.split("/").slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join("/"))));
-    const roots = [...new Set(outer.map(path => path.split("/")[1]).filter(root => root && !/^(usr|bin|sbin|etc|dev|opt|lib\d*|proc|sys|var|System|Library|Applications)$/.test(root)))];
-    const users = [...new Set(Array.from([turn.consensus, ...files, ...strings(turn, "command")].join("\n").matchAll(/(?:\/(?:Users|home)\/|[A-Za-z]:[\\/]Users[\\/])([^\s\\/"'`<>|:]+)/g), found => found[1]))]
-      .filter(user => !/^(shared|public|default|user|runner|ubuntu|admin)$/i.test(user) && !said(user));
+    const users = place.users.filter(user => !said(user));
     const names = folder && !said(folder) ? [folder.toLowerCase()] : [];
     // A name as a whole word: {what stands before it}{name}.
     const START = "(^|[^\\p{L}\\p{N}_])", END = "(?![\\p{L}\\p{N}_])";
@@ -216,7 +251,7 @@
       }
     }
     for (const user of users) add(user.length > 4 ? word(user) : `${START}(${escaped(user)})(?=@)`, "gu");
-    return { said, names, dirs, roots, patterns, reaches: ["folder", "all"].includes(turn.agent_settings?.project?.access),
+    return { said, names, dirs, roots, patterns, reaches,
       inner: path => inner.some(file => file === path || file.endsWith(`/${path}`) || `/${path}`.endsWith(`/${file}`)), closed: new Set() };
   }
 
@@ -267,7 +302,7 @@
     return nodes.length > 0;
   }
 
-  function preview({ body, shown, asking, signsIn, pictures, checked }) {
+  function preview({ body, shown, asking, signsIn, pictures, checked }, moved) {
     const view = document.createDocumentFragment();
     const page = el("div", "plan-share-page");
     page.tabIndex = 0;
@@ -293,20 +328,28 @@
     const notes = [(gaps || asked) && t("“…” stands where the answer named a path, a folder or your computer."),
       signsIn && t("Passwords and access keys in links are left out."),
       pictures && t("Pictures stay in the chat."), checked && t("What the checking AIs noted stays in the chat.")].filter(Boolean);
-    view.append(el("p", "", t("The question and this answer go to consens.io and become a public page. Anyone with the link can read it until you stop sharing it.")),
+    view.append(el("p", "", t(moved ? "The question and this answer become a public page. Anyone with the link can read it until you stop sharing it."
+      : "The question and this answer go to consens.io and become a public page. Anyone with the link can read it until you stop sharing it.")),
       page, ...(notes.length ? [el("p", "plan-share-notes", notes.join(" "))] : []));
     return view;
   }
 
-  function open(turn, { trigger } = {}) {
-    const connect = App.connect, chat = turn?.plan_chat;
-    const made = turn && draft(turn, { devices: (connect?.devices?.() || []).map(device => device.name),
-      folder: turn.agent_settings?.project?.name || connect?.project?.(chat)?.name || "" });
-    if (!made) return App.toast?.({ message: t("This answer isn’t finished yet. Share it once it is.") });
-    const prepare = async epoch => (await App.sharedModal.request("POST", "/agent/connect/share-result", made.body, epoch)).result_id;
-    prepare.forget = () => true;
-    return App.sharedModal.open("confirm", { trigger, prepare, title: made.body.question, preview: () => preview(made) });
+  // What this page knows of the computer besides the turn.
+  function here(turn) {
+    const connect = App.connect;
+    return { devices: (connect?.devices?.() || []).map(device => device.name),
+      folder: turn.agent_settings?.project?.name || connect?.project?.(turn.plan_chat)?.name || "" };
   }
 
-  App.planShare = Object.freeze({ draft, open });
+  function open(turn, { trigger, chatId } = {}) {
+    const made = turn && draft(turn, here(turn));
+    if (!made) return App.toast?.({ message: t("This answer isn’t finished yet. Share it once it is.") });
+    const path = turn.plan_chat ? "/agent/connect/share-result"
+      : `/agent/chats/${encodeURIComponent(chatId)}/turns/${encodeURIComponent(turn.id || turn.turn_id)}/share-result`;
+    const prepare = async epoch => (await App.sharedModal.request("POST", path, made.body, epoch)).result_id;
+    prepare.forget = () => true;
+    return App.sharedModal.open("confirm", { trigger, prepare, title: made.body.question, preview: () => preview(made, !turn.plan_chat) });
+  }
+
+  App.planShare = Object.freeze({ draft, names: turn => names(turn, here(turn)), open });
 })();

@@ -464,6 +464,20 @@ describe('the signature', () => {
     expect(await later.App.connect.sums([one, two, 'f'.repeat(32)])).toEqual({ ...attached, ['f'.repeat(32)]: { name: 'c.txt', sum: sumOf('late') } });
   });
 
+  it('covers the files that came along with a conversation, in that chat alone', async () => {
+    const { App, calls } = await boot({ answer: path => (path.includes('/files/') ? [200, { file: { id: path.split('/').at(-1) } }] : null) });
+    const bring = (id, answer) => App.connect.fetch(`/agent/chats/${OWN}/files`, { method: 'POST', body: JSON.stringify({ name: `${id[0]}.txt`, data: Buffer.from(id).toString('base64'), carried: { id, turn_id: 'a'.repeat(32), answer } }) });
+    const [given, made] = ['1', '2'].map(letter => letter.repeat(32));
+    await bring(given, false);
+    await bring(made, true);
+    calls.length = 0;
+    await App.connect.fetch('/agent', message());
+    expect(calls[0].body.attached).toEqual({ [given]: { name: '1.txt', sum: sumOf(given) }, [made]: { name: '2.txt', sum: sumOf(made) } });
+    expect(await signedWell(App, calls[0])).toBe(true);
+    await App.connect.fetch('/agent', message({ chat_id: OWN.slice(0, -1) + 'd' }));
+    expect(calls[1].body).not.toHaveProperty('attached');
+  });
+
   it('is for no file under another id than the one it was sent under', async () => {
     const { App } = await boot({ answer: path => (path.startsWith('/files/') ? [200, { file: { id: 'e'.repeat(32) } }] : null) });
     const response = await App.connect.fetch(`/agent/chats/${OWN}/files`, { method: 'POST', body: JSON.stringify({ name: 'a.txt', data: 'aGVsbG8=' }) });

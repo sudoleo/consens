@@ -7526,7 +7526,7 @@ also Minuten.
 
 Ein Chat kann mit einem Gespräch vom Computer des Nutzers beginnen oder um dessen neue
 Nachrichten wachsen (`carried_chats.py`, [Vertrag](connect.md#ein-gespräch-wechselt-die-seite)). Diese
-Turns tragen `brought: true` und den Namen des Modells, das geantwortet hat, aber kein Arbeitsprotokoll und keine
+Turns tragen `brought: true`, ihre Herkunft (`answer_origin`, [Teilen](connect.md#teilen)) und den Namen des Modells, das geantwortet hat, aber kein Arbeitsprotokoll und keine
 Prüfung. Für den Agenten sind sie gewöhnliche frühere Nachrichten.
 
 `accepted` liefert dem Browser die Turn-ID schon während der Budget-Zulassung.

@@ -201,6 +201,26 @@ describe("Share under an Agent answer", () => {
     dom.window.close();
   });
 
+  it("shares an answer from the user's computer from its words, and one the chat has just brought along from the chat it is of", async () => {
+    const { window, document, dom, calls } = agentApp();
+    await vi.waitFor(() => expect(document.getElementById("agentModelDropdown").disabled).toBe(false));
+    const { App } = window, open = vi.fn(), current = agentTurn("d", "And now?");
+    App.planShare = { open };
+    App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "webb" }, { bookmarkId: "webb", chatId: CHAT, turnId: current.turn_id, question: current.question,
+      consensus: current.consensus, executionMode: "agent", currentTurn: current, historyTurns: [] });
+    const theirs = agentTurn("b", "Where is it?", { answer_origin: "plan" }), ours = agentTurn("c", "And before?", { left_chat: "e".repeat(32) });
+    App.followup.renderStoredTurns([theirs, ours]);
+    const pills = [...document.querySelectorAll("#threadHistory .agent-share-pill")];
+    pills[0].click();
+    expect(open).toHaveBeenCalledWith(theirs, expect.objectContaining({ chatId: CHAT }));
+    expect(calls.some(call => call.path.endsWith("/share-result"))).toBe(false);
+    App.runRegistry = { ...App.runRegistry, visible: () => ({ metadata: { chatId: `pc_1_${CHAT}` }, historyTurns: [theirs, ours] }) };
+    pills[1].click();
+    await vi.waitFor(() => expect(calls.filter(call => call.path.endsWith("/share-result")).map(call => call.path))
+      .toEqual([`/agent/chats/${"e".repeat(32)}/turns/${"c".repeat(32)}/share-result`]));
+    dom.window.close();
+  });
+
   // Where the browser has a share sheet (a phone: WhatsApp, Mail, Notes),
   // the public link goes there first, with the question as its title.
   it("offers the system's share sheet first beside Copy link, where there is one", async () => {

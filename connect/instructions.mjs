@@ -208,7 +208,7 @@ export function told(turns) {
     const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
     const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
     const names = (files = []) => files.map((file) => file.placed || file.name).join(", ");
-    const files = names(turn.attachments), brought = names(turn.brought);
+    const files = names(turn.attachments), brought = names(turn.brought?.filter((file) => file.placed || !file.open));
     const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}${brought ? `\n[files of this answer: ${brought}]` : ""}${backWords(turn)}${turn.carried ? CARRIED : ""}`;
     if (part.length > room) break;
     room -= part.length;

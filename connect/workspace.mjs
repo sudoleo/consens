@@ -200,6 +200,8 @@ const TYPES = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", zip: "application/zip",
 };
+/** The name of a file as this program keeps it, from the one a browser says. */
+export const fileName = (given) => given.split(/[\\/]/).at(-1).replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200) || "Datei";
 export const typeOf = (name) => TYPES[path.extname(name).slice(1).toLowerCase()] || "application/octet-stream";
 
 const samePlace = (a, b) => a.dev === b.dev && a.ino === b.ino;

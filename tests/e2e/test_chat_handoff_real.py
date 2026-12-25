@@ -168,6 +168,73 @@ def test_two_presses_and_a_computer_that_goes_away_make_one_chat_or_none(page, w
         page.wait_for_function(READY, timeout=60000)
 
 
+PLACE = "/Users/erika/kunde-mueller/src/pay.js on 192.168.0.12"
+SHARE = """async ([chat, turn, body]) => { const token = await window.auth.currentUser.getIdToken();
+  const response = await fetch(`/agent/chats/${chat}/turns/${turn}/share-result`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    ...(body ? { body: JSON.stringify(body) } : {}) }); return response.status; }"""
+
+
+def test_an_answer_from_the_computer_is_shared_the_same_way_after_the_move(page):
+    begin(page, False, f"Look at {PLACE}")
+    pick(page, True)
+    ask(page, "Please recall")
+    settled(page)
+    expect(answer(page)).to_contain_text("kunde-mueller")
+    pick(page, False)
+    ask(page, "Thanks")
+    settled(page)
+    pill = page.locator("#threadHistory .thread-history-turn").nth(1).locator(".agent-share-pill")
+    dialog = page.locator("#shareModal[open]")
+    # Right after the move and when the chat is opened again: the same words, the same link.
+    links = []
+    for again in (False, True):
+        if again:
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_function(READY, timeout=30000)
+            expect(page.locator(QUESTIONS)).to_have_count(2, timeout=20000)
+        for width, height in ((390, 844), (1440, 900)) if again else ((1440, 900),):
+            page.set_viewport_size({"width": width, "height": height})
+            page.wait_for_timeout(300)
+            pill.scroll_into_view_if_needed()
+            pill.click()
+            expect(dialog.locator(".plan-share-question")).to_have_text("Please recall")
+            shown = dialog.locator(".plan-share-answer")
+            expect(shown).to_contain_text("Told: Look at …/pay.js on ….")
+            assert not re.search("erika|mueller|192.168", dialog.inner_text(), re.I)
+            page.wait_for_timeout(400)
+            if again:
+                snap(page, f"teilen-nach-umzug-{width}")
+            if (width, again) == (390, True):
+                page.keyboard.press("Escape")
+                expect(dialog).to_have_count(0)
+        dialog.locator("#shareConfirmBtn").click()
+        expect(dialog.locator("#shareUrlInput")).to_have_value(re.compile("/s/"))
+        links.append(dialog.locator("#shareUrlInput").input_value())
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+    assert links[0] == links[1]
+    text = page.evaluate("path => fetch(path).then(response => response.text())", "/s/" + links[0].split("/s/")[1])
+    assert "not by consens.io" in text or "nicht bei consens.io" in text
+    assert "/pay.js" in text and not re.search("erika|mueller|192.168", text, re.I) and '"author"' not in text
+    # A page that shows nothing first gets no link.
+    chat, turn = page.evaluate("() => { const run = App.runRegistry.getSelectedConversationBasis(); return [run.chatId, run.historyTurns[1].turn_id || run.historyTurns[1].id]; }")
+    assert page.evaluate(SHARE, [chat, turn, None]) == 409
+
+
+def test_an_answer_of_consens_stays_one_right_after_the_move(page):
+    begin(page, False, "How long do eggs take?")
+    pick(page, True)
+    ask(page, "Thanks")
+    settled(page)
+    page.locator("#threadHistory .agent-share-pill").first.click()
+    dialog = page.locator("#shareModal[open]")
+    expect(dialog.locator("#shareConfirmBtn")).to_be_enabled()
+    expect(dialog.locator("#shareDialogError")).to_be_hidden()
+    expect(dialog.locator(".plan-share-page")).to_have_count(0)
+    dialog.locator("#shareConfirmBtn").click()
+    expect(dialog.locator("#shareUrlInput")).to_have_value(re.compile("/s/"))
+
+
 def test_a_chat_of_a_computer_that_is_away_goes_on_at_consens(page, world):
     begin(page, True, "Name the cat")
     off(world[1])

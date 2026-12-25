@@ -13,6 +13,7 @@ import { FAILURES, TOOLS, Writer, errorFrame, finalFrame, iso, turnId } from "./
 import { OWN, above, keyed, publicProject } from "./access.mjs";
 import { departs } from "./agreed.mjs";
 import { Beside } from "./beside.mjs";
+import { left } from "./carried.mjs";
 import { fixingNote } from "./check_fixer.mjs";
 import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
 import { picturesNote } from "./pictures.mjs";
@@ -706,8 +707,8 @@ export class Runs {
    */
   lay(run, folder, missed) {
     if (run.side) return "";
-    const files = [...missed.flatMap(filesOf), ...run.turn.attachments || []];
-    const chat = this.store.get(run.chat);
+    const chat = this.store.get(run.chat), owner = this.owner(run.chat);
+    const files = [...missed.flatMap(filesOf).filter((file) => !left(owner, file)), ...run.turn.attachments || []];
     // Not what is there right now: a project that is gone in this moment is still not this program's to write in.
     const theirs = Boolean(run.place.path || chat.copy);
     const desk = theirs && files.length ? this.workspace(this.owner(run.chat).id) : folder;

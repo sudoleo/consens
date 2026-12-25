@@ -1,5 +1,5 @@
 {
-  "sources": "c6def7edc810",
+  "sources": "2b1802e96f51",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -762,7 +762,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.b6c6decf1fa8.js",
+      "src": "/static/dist/app.f964af8db69f.js",
       "module": false,
       "defer": true
     }
@@ -920,7 +920,7 @@
     },
     {
       "name": "share",
-      "src": "/static/dist/later-share.232c117106bb.js",
+      "src": "/static/dist/later-share.879bb4a232df.js",
       "style": "/static/dist/later-share.4e5470fcb659.css"
     },
     {
@@ -929,7 +929,7 @@
     },
     {
       "name": "handoff",
-      "src": "/static/dist/later-handoff.c8cedb298f0f.js"
+      "src": "/static/dist/later-handoff.6a50f48fa1f6.js"
     }
   ],
   "styles": {

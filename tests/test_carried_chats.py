@@ -5,7 +5,7 @@ import base64
 import pytest
 from fastapi import HTTPException
 
-from app.api.routers import agent_files as file_routes, chat_branches as routes
+from app.api.routers import agent_files as file_routes, bookmarks, chat_branches as routes
 from app.services import agent_files, chat_branches, chat_projects, share_snapshots
 from test_agent_work_log import Objects
 from test_agent_runs import AUTH, UID, api, pending, store  # noqa: F401  (fixtures)
@@ -72,12 +72,83 @@ def test_a_new_chat_joins_the_project_of_the_one_it_came_from(client):
     assert carry(http, body(turn("a"), project_id="../x")).status_code == 422
 
 
-def test_a_shared_answer_from_there_names_its_model_as_people_know_it(client):
+PLACES = {"reaches": True, "folder": "", "devices": ["Annas-MacBook"], "users": ["anna"], "roots": [], "files": ["src/pay.js"]}
+WRITTEN = "It is in /Users/anna/shop/src/pay.js on Annas-MacBook. [S1]"
+CONFIRMED = {"question": "question a", "answer": "It is in …/pay.js on ….", "sources": [], "plan": "claude", "label": "Claude Opus"}
+
+
+@pytest.fixture
+def shared(client, monkeypatch):
+    """Prepares an answer for its public page, and shows what the page would say."""
     http, store = client
-    chat_id = carry(http, body(turn("a"))).json()["chat_id"]
-    shared = share_snapshots.build_agent_pending_result(UID, store.get_turn(UID, chat_id, "a" * 32))
-    shown = share_snapshots.consensus_model_view(shared["consensus_model"], shared["answer_model_label"])
-    assert (shown["provider"], shown["model"], "plan:" in str(shown)) == ("Anthropic", "Claude Opus", False)
+    http.app.include_router(bookmarks.router)
+    for module in (bookmarks, share_snapshots):
+        monkeypatch.setattr(module, "db_firestore", store.db)
+    monkeypatch.setattr(bookmarks, "verify_user_token", lambda token: UID)
+
+    def prepare(chat_id, turn_id, confirmed=None):
+        answer = http.post(f"/agent/chats/{chat_id}/turns/{turn_id}/share-result", headers=AUTH, **({"json": confirmed} if confirmed else {}))
+        if answer.status_code != 200:
+            return answer.status_code, answer.json()["detail"]
+        return 200, share_snapshots.get_pending_result(UID, answer.json()["result_id"], db=store.db)
+    return http, store, prepare
+
+
+def test_an_answer_from_the_computer_is_shared_as_it_is_there(shared):
+    http, store, prepare = shared
+    source = {"id": "S1", "url": "http://fritz.box/plans", "title": "Router"}
+    chat_id = carry(http, body(turn("a", answer=WRITTEN, sources=[source], place_names=PLACES, made_images=2))).json()["chat_id"]
+    kept = store.get_turn(UID, chat_id, "a" * 32)
+    assert (kept["answer_origin"], kept["place_names"], kept["made_images"]) == ("plan", PLACES, 2)
+    branched, turn_id = chat_branches.branch(store, UID, chat_id, "a" * 32)
+    assert store.get_turn(UID, branched["id"], turn_id)["place_names"] == PLACES
+    for chat, one in ((chat_id, "a" * 32), (branched["id"], turn_id)):
+        # A page that cannot show it first gets no link, and nothing is kept for one.
+        assert prepare(chat, one) == (409, bookmarks.SHARE_NEEDS_PREVIEW)
+        status, page = prepare(chat, one, CONFIRMED)
+        assert (status, page["consensus_md"], page["answer_origin"], page["sources"]) == (200, CONFIRMED["answer"], "plan", [])
+        assert "anna" not in str({name: value for name, value in page.items() if name != "owner_uid"}).lower()
+        view = share_snapshots.consensus_model_view(page["consensus_model"], page["answer_model_label"])
+        assert (view["provider"], view["model"]) == ("Anthropic", "Claude Opus")
+    assert share_snapshots.build_agent_pending_result(UID, kept) is None
+
+
+def test_the_entry_of_such_a_chat_offers_no_other_way(shared):
+    http, store, _ = shared
+    given = body(turn("a", answer=WRITTEN), bookmark_id="b_agent_new")
+    assert carry(http, given).status_code == 201
+    answer = http.post("/bookmark/consensus/share-result", headers=AUTH, json={"bookmarkId": "b_agent_new"})
+    assert (answer.status_code, answer.json()["detail"]) == (409, bookmarks.SHARE_NEEDS_PREVIEW)
+
+
+def test_what_comes_back_from_the_computer_is_never_an_answer_of_consens(shared):
+    http, store, prepare = shared
+    chat_id = carry(http, body(turn("a", model_id="anthropic/claude-haiku", label="Claude Haiku"), turn("b", model_id="", label=""))).json()["chat_id"]
+    for letter in "ab":
+        assert prepare(chat_id, letter * 32)[0] == 409
+        assert prepare(chat_id, letter * 32, {**CONFIRMED, "plan": None})[1]["answer_origin"] == "plan"
+
+
+def test_a_passage_of_it_in_a_later_question_stays_in_the_chat(shared):
+    http, store, prepare = shared
+    chat_id = carry(http, body(turn("a", answer=WRITTEN))).json()["chat_id"]
+    quote = f"“{WRITTEN}”"
+    plain, only = [answered(store, chat_id, question, "Because.") for question in
+                   (f"Why there?\n\nQuoted from the previous answer:\n{quote}", f"Please comment on this passage from the previous answer:\n{quote}")]
+    for one, asked in ((plain, "Why there?"), (only, "Please comment on this passage from the previous answer.")):
+        status, page = prepare(chat_id, one)
+        assert (status, page["question"], page["consensus_md"], "answer_origin" in page) == (200, asked, "Because.", False)
+    # consens names itself the author only of what it wrote.
+    assert prepare(chat_id, plain, CONFIRMED)[0] == 409
+    home, turns = chat(store, ("Why?\n\nQuoted from the previous answer:\n“First”", "Second"))
+    assert "First" in prepare(home, turns[-1])[1]["question"], "a chat without such an answer says all of it"
+
+
+def test_a_temporary_conversation_says_so_with_each_of_its_messages(shared):
+    http, store, prepare = shared
+    chat_id = carry(http, body(turn("a"), temporary=True)).json()["chat_id"]
+    assert store.get_turn(UID, chat_id, "a" * 32)["agent_settings"]["temporary"] is True
+    assert prepare(chat_id, "a" * 32, CONFIRMED)[0] == 409
 
 
 def test_back_in_its_chat_only_what_is_new_is_added_and_never_over_something_newer(client):

@@ -663,7 +663,7 @@
         window.App.watch?.answerButton?.(answerBody, { question: turnData.question, history: true, eligible: false });
         // Its Share pill shares this turn's answer; the chat is the one on
         // screen when it is pressed (share-dialog.js).
-        window.App.answerShare?.button?.(answerBody, { turnId: turnId || "", question: turnData.question, turn: turnData.plan_chat ? turnData : null,
+        window.App.answerShare?.button?.(answerBody, { turnId: turnId || "", question: turnData.question, turn: turnData,
           eligible: finished && (!turnData.agent_settings?.device_id || Boolean(turnData.plan_chat)) && turnData.agent_settings?.temporary !== true });
         const branches = finished && (!turnData.agent_settings?.device_id
           || (turnData.plan_chat && window.App.chatBranch?.copies?.(turnData.plan_chat, turnData))) && turnData.agent_settings?.temporary !== true;

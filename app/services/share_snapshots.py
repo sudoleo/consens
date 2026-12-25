@@ -702,6 +702,20 @@ AGENT_ANSWER_MODE = "agent"
 ORIGIN_PLAN = "plan"
 
 
+def origin_of(turn):
+    """ORIGIN_PLAN for an answer from the person's own computer, also where the
+    conversation went on at consens (carried_chats.py) or in a branch of it.
+    Everything that makes an answer public asks here: such a page shows only
+    the words its author saw and confirmed."""
+    model = str(turn.get("consensus_model") or "")
+    return ORIGIN_PLAN if turn.get("answer_origin") == ORIGIN_PLAN or model.startswith("plan:") else ""
+
+
+def has_origin_plan(turns):
+    """Whether a chat's turns hold such an answer."""
+    return any(True for _ in _where(turns, "answer_origin", "==", ORIGIN_PLAN).limit(1).stream())
+
+
 # The reviewers' notes a share carries: the kinds of
 # agent_audit.KINDS, most serious first, and bounds on what the page shows.
 REVIEW_KINDS = ("wrong", "doubtful", "incomplete")
@@ -903,15 +917,11 @@ def made_images(data) -> int:
     return count if type(count) is int and 0 < count < 100 else 0
 
 
-def _answered_by(model):
-    """The family beside the model's name. An answer that came along from a
-    chat on the user's own plan (carried_chats.py) names its model as that does."""
-    plan, _, rest = str(model or "").partition(":")
-    return PLANS.get(rest.partition(":")[0], "") if plan == "plan" else model
-
-
-def build_agent_pending_result(uid, turn):
-    """The pending result of one completed Agent turn; None without an answer.
+def build_agent_pending_result(uid, turn, *, question=None):
+    """The pending result of one completed Agent turn; None without an answer
+    and for one from the person's own computer (origin_of): that one is built
+    from what they confirmed (connect_share.py). ``question``: its public
+    wording where that is not the whole message.
 
     Everything comes from the server-written turn: the question, the agent's
     answer, the sources it and its comparison models cited, and the
@@ -921,7 +931,7 @@ def build_agent_pending_result(uid, turn):
     and the page leaves them out.
     """
     if (not isinstance(turn, dict) or turn.get("execution_mode") != "agent"
-            or turn.get("status") != "completed"):
+            or turn.get("status") != "completed" or origin_of(turn)):
         return None
     text = turn.get("consensus") if isinstance(turn.get("consensus"), str) else ""
     comparison, check = _agent_share_basis(turn.get("agent_review"), text)
@@ -943,9 +953,9 @@ def build_agent_pending_result(uid, turn):
     if check and check.get("status") in {"succeeded", "partial"}:
         differences_data = check.get("differences_data")
     payload = build_pending_result(
-        uid, turn.get("question"), text, differences_data, "",
+        uid, turn.get("question") if question is None else question, text, differences_data, "",
         turn.get("sources") or [], providers, labels,
-        _answered_by(turn.get("consensus_model")), model_responses=responses,
+        turn.get("consensus_model"), model_responses=responses,
     )
     if payload is None:
         return None

@@ -22,7 +22,7 @@ from app.core.security import (
 )
 from app.api.routers.chat_history import _chat_uid, _raise_store_error
 from app.api.routers.bookmarks import _bookmark_meta, _running_agent_turn, prepare_agent_share_result
-from app.services import chat_projects, chat_text_search, persistence_guard, prompt_config
+from app.services import chat_projects, chat_text_search, connect_share, persistence_guard, prompt_config
 from app.services import agent_changes, agent_quota, agent_secrets, agent_vm, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository, MemorySnapshot
 from app.services.agent_comparison import AgentPreferences, comparison_selection
@@ -1284,16 +1284,19 @@ def stop_agent_run(request: Request, chat_id: str, turn_id: str):
 
 @router.post("/agent/chats/{chat_id}/turns/{turn_id}/share-result")
 @limiter.limit("10/minute")
-def prepare_agent_share(request: Request, chat_id: str, turn_id: str):
+def prepare_agent_share(request: Request, chat_id: str, turn_id: str,
+                        confirmed: connect_share.PlanShareRequest | None = None):
     """The pending share result of one finished Agent answer (Share under it).
 
     Any answer of the chat, not only its latest; ``POST /api/share`` then
     publishes it like a Consensus result. Sharing needs no Agent quota.
+    ``confirmed``: the words of an answer that came from the user's own
+    computer, as the page showed them.
     """
     uid = _chat_uid(request)
     if not re.fullmatch(r"[0-9a-f]{32}", chat_id) or not re.fullmatch(r"[0-9a-f]{32}", turn_id):
         raise HTTPException(status_code=404, detail="This chat no longer exists.")
-    return JSONResponse(prepare_agent_share_result(uid, chat_id, turn_id),
+    return JSONResponse(prepare_agent_share_result(uid, chat_id, turn_id, confirmed=confirmed),
                         headers={"Cache-Control": "private, no-store"})
 
 

@@ -69,7 +69,7 @@ const OPEN = {
   "POST /agent/chats/:id/find": "names of files where the chat works",
   "POST /agent/chats/:id/projects/:id/close": "ends",
   "POST /agent/chats/:id/projects/:id/stop": "ends",
-  "PUT /files/:id/:id": "read only once a message names it, and that says which bytes it means",
+  "PUT /files/:id/:id": "read only once a message names it, and that says which bytes it means; in a chat the browser vouches for this goes for files of carried messages, too (carried.test.mjs)",
   "POST /access/ask": "a question on the computer's own screen",
   "DELETE /access/devices/:id": "takes away",
   "DELETE /access/folders/:id": "takes away",
