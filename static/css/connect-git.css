@@ -22,6 +22,10 @@
 :is(.git-pull, .git-mark) > button.text-link { justify-self: start; margin-top: 6px; }
 .git-review { display: grid; gap: 16px; }
 .git-review-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; }
+.git-whole { display: grid; justify-items: start; gap: 6px; }
+.git-whole > :is(.git-review-head, .git-fold) { width: 100%; }
+.git-whole .connect-spin { display: inline-block; margin-right: 8px; vertical-align: -0.15em; }
+.git-commits small { flex: none; color: var(--ink-3); font-size: var(--font-size-xs); }
 .git-place { color: var(--ink-3); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
 .git-from { font-size: var(--font-size-xs); color: var(--ink-3); }
 .git-mark .agent-audit-text { font-size: var(--font-size-ui); }
@@ -41,5 +45,5 @@
 @media (max-width: 640px) {
   .connect-panel-scroll[data-kind="git"] { font-size: 0.9375rem; }
   .git-ways > .connect-btn { min-height: 44px; }
-  :is(.git-pull, .git-mark, .git-review-head) button.text-link { min-height: 44px; }
+  :is(.git-pull, .git-mark, .git-review-head, .git-whole) button.text-link { min-height: 44px; }
 }

@@ -41,7 +41,7 @@ SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
     {"ask": COMMIT, "answer": "Committet, gepusht und als Pull Request #12 geöffnet.", "marks": [], "mends": [],
      "runs": ["git add -A && git commit -qm 'Mehrwertsteuer im Preis' && git push -q -u origin HEAD"]},
     {"ask": CHECKS, "answer": "Der Test prüfte noch den alten Preis.", "marks": [], "mends": [], "files": {"test/price.test.js": "// neu\n"}},
-]}
+], "whole": [{"changed": "src/price.js", "code": 'const vat = country === "de" ? 0.19 : 0;', "kind": "doubtful", "note": "Der Test rechnet mit 19 Prozent, der Warenkorb noch mit 16."}]}
 PULL = {"number": 12, "title": "Mehrwertsteuer im Preis", "url": "https://github.com/rosterei/shop/pull/12", "state": "OPEN", "isDraft": False, "baseRefName": "main", "mergeable": "MERGEABLE",
         "reviewDecision": "", "headRefOid": "a" * 40, "isCrossRepository": False, "updatedAt": "2026-12-25T10:00:00Z"}
 
@@ -176,6 +176,46 @@ def test_from_the_change_to_the_merged_pull_request(browser, served, shop, view)
     page.context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE, DARK], ids=["desktop", "phone", "dark"])
+def test_a_plan_reads_the_whole_change_on_a_click(browser, served, shop, view):
+    base, computer, _github = served
+    tag = "dunkel" if view is DARK else suffix(view)
+    (shop / "logo.png").write_bytes(b"\x89PNG\0\1")
+    page = begin(browser, base, view, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    git_level = level(page)
+    whole = git_level.locator(".git-whole")
+    press = whole.get_by_role("button", name="Ganze Änderung von Claude prüfen lassen")
+    expect(press).to_be_visible(timeout=10_000)
+    snap(page, f"ganz-1-knopf-{tag}")
+    press.click()
+    expect(whole).to_contain_text("Claude prüft die ganze Änderung…", timeout=10_000)
+    snap(page, f"ganz-2-laeuft-{tag}")
+    page.locator(".connect-panel-back").click()
+    computer.let("whole")
+    waits = page.locator(".connect-panel-row", has_text="Ganze Änderung geprüft · 1 offener Einwand")
+    expect(waits).to_be_visible(timeout=15_000)
+    waits.click()
+    expect(whole).to_contain_text("Ganze Änderung von Claude geprüft")
+    expect(git_level.locator(".git-review")).to_contain_text("price.js · Zeile 2")
+    whole.locator("summary").click()
+    expect(whole).to_contain_text("logo.png")
+    snap(page, f"ganz-3-ergebnis-{tag}")
+    (shop / "README.md").write_text("# Rösterei Nord\n", encoding="utf-8")
+    page.locator(".connect-panel-back").click()
+    expect(waits).to_have_count(0)
+    page.locator("button.connect-panel-row", has_text="feat/mehrwertsteuer").click()
+    expect(whole).to_contain_text("1 Datei seitdem geändert", timeout=10_000)
+    expect(whole.get_by_role("button", name="Noch einmal von Claude prüfen lassen")).to_be_visible()
+    snap(page, f"ganz-4-veraltet-{tag}")
+    git_level.locator(".git-mark").get_by_role("button", name="Von der KI beheben lassen").click()
+    ended(page, "Österreich rechnet jetzt mit 20 Prozent")
+    expect(level(page).locator(".git-review")).to_contain_text("Keine offenen Einwände", timeout=10_000)
+    assert page.failures == []
+    page.context.close()
+
+
 def test_the_panel_shows_where_the_project_stands_in_the_dark(browser, served, shop):
     base, _computer, github = served
     git(shop, "commit", "--allow-empty", "-qm", "Ein erster Schritt")
@@ -190,7 +230,7 @@ def test_the_panel_shows_where_the_project_stands_in_the_dark(browser, served, s
     expect(panel).to_contain_text("Pull Request #12")
     snap(page, "git-5-leiste-dunkel")
     git_level = level(page)
-    expect(git_level.locator(".git-review")).to_have_text("Von keinem Prüfer gelesen")
+    expect(git_level.locator(".git-review")).to_contain_text("Von keinem Prüfer gelesen")
     git_level.locator("summary").click()
     expect(git_level.locator(".git-commits")).to_contain_text("Ein erster Schritt")
     snap(page, "git-6-stand-dunkel")

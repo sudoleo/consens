@@ -136,6 +136,33 @@ class Names {
   }
 }
 
+/** Git's own text of several changed files, taken apart: `@@ line 12` and then the lines, for a line's number is counted from there (worklog.mjs `lineOf`). */
+export function patched(text) {
+  const found = new Map(), lines = text.split("\n");
+  let name = "", old = "";
+  for (let at = 0; at < lines.length; at += 1) {
+    const line = lines[at];
+    const [, was, now] = /^(?:--- (.+?)|\+\+\+ (.+?))\t?\r?$/.exec(line) || [];
+    if (line.startsWith("diff --git ")) name = old = "";
+    else if (was) old = was === "/dev/null" ? "" : was.slice(2);
+    else if (now) name = now === "/dev/null" ? old : now.slice(2);
+    const [, before, start, after] = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line) || [];
+    if (!start || !name) continue;
+    let gone = Number(before ?? 1), here = Number(after ?? 1);
+    const marked = [`@@ line ${start}`];
+    // By their number: a changed line can look like a header.
+    while ((gone > 0 || here > 0) && at + 1 < lines.length) {
+      const one = lines[at += 1];
+      if (one.startsWith("\\")) continue;
+      if (!one.startsWith("+")) gone -= 1;
+      if (!one.startsWith("-")) here -= 1;
+      marked.push(one.replace(/\r$/, "") || " ");
+    }
+    found.set(name, [found.get(name), ...marked].filter(Boolean).join("\n"));
+  }
+  return found;
+}
+
 /** Changes whenever the lines of a file may have: its counts can stay the same. */
 function seen(folder, name, from) {
   const at = fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false });
@@ -285,6 +312,15 @@ export class Repository {
         open: open.size, names: new Set(files.keys()), total: order.length, sum: order.reduce(([a, b], [, { added, removed }]) => [a + added, b + removed], [0, 0]),
         files: order.slice(0, MOST_FILES).map(([name, { lines = false, ...file }]) => ({ path: name, ...file, lines: lines && !holdsKeys(name) && Boolean(file.added || file.removed), seen: seen(folder, name, from), ...(open.has(name) ? { open: true } : {}), ...(open.get(name) === "u" ? { clash: true } : {}) })),
       };
+    });
+  }
+
+  /** The changed lines of `files` (as `state` gives them) with a few around them, as `Map(path -> text)`: all of them in one question. One Git does not know yet, or that is no text, is missing. */
+  async changed(folder, repository, files, { into = () => "" } = {}) {
+    if (!files.length) return new Map();
+    return this.inside(path.join(folder, repository), async (ask, about) => {
+      const { from } = await this.against(ask, about, into);
+      return patched(await ask("diff", ...DIFF, "-p", "-U3", "-M", "-z", "--src-prefix=a/", "--dst-prefix=b/", "--relative", from, "--", ...files.flatMap((one) => [one.from, one.path]).filter(Boolean).map((name) => `:(literal)${name}`)));
     });
   }
 

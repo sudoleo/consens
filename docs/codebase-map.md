@@ -13440,6 +13440,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Zeile stellt. Was zu tun ist, geht mit `App.agentChat.bringOver` als Nachricht an die KI.
   Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend), `pulls.mjs` (`gh`),
   `objections.mjs` (Marken der Prüfer über alle Chats eines Ordners). Aussehen in `connect-git.css`.
+  `connect-whole.js` (`App.connectWhole`, dieselbe Gruppe) lässt den ganzen Branch prüfen
+  ([Vertrag](connect.md#die-ganze-änderung-prüfen), `connect/whole.mjs` auf `review.mjs`).
 - `named-files.js` (`App.namedFiles.{fileOf, mark, rows}`, dieselbe Gruppe,
   [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer
   Zeile im `fileViewer`; `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem

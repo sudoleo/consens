@@ -15,19 +15,26 @@ const STAND = { folder: "", branch: "feat/vat", into: "main", main: false, ahead
 const PULL = { number: 12, title: "VAT", url: "https://github.com/a/b/pull/12", state: "open", into: "main", commit: "abc", checks: { total: 2, open: 0, failed: 0, names: [] } };
 const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setTimeout(resolve)); };
 
-function boot({ stand = STAND, pull = null, able = true, allowed = true, changes = [FILE.path] } = {}) {
-  const state = { stand, pull, asked: [], said: [], body: null, git: able };
-  const { window, document } = loadScripts(["static/js/line-notes.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-git.js"], {
+const WHOLE = { status: "succeeded", request: "r1", chat: "1".repeat(32), by: "Anthropic", read: 1, total: 1, left: [], part: [], changed: 0 };
+
+function boot({ stand = STAND, pull = null, able = true, allowed = true, changes = [FILE.path], checker = "", author = "claude", blocked = {}, depths = ["work"] } = {}) {
+  const state = { stand, pull, asked: [], said: [], body: null, git: able, live: { known: true, done: false }, refuse: null };
+  const { window, document } = loadScripts(["static/js/line-notes.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-whole.js", "static/js/connect-git.js"], {
     body: '<div id="panel"></div>',
     before(win) {
       win.open = vi.fn();
       win.App = {
         t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]),
-        connect: { user: () => "one", chat: (id) => { const [, device, chat] = id.split("_"); return { device, chat }; }, project: () => ({ access: "folder", id: "1".repeat(12) }), devices: () => [{ id: MAC, online: true, git: state.git }],
+        connect: { user: () => "one", chat: (id) => { const [, device, chat] = id.split("_"); return { device, chat }; }, project: () => ({ access: "folder", id: "1".repeat(12) }), devices: () => [{ id: MAC, online: true, git: state.git }], depths: () => depths, allowed: () => ["claude", "chatgpt"], PROVIDERS: { claude: { name: "Claude" }, chatgpt: { name: "ChatGPT" } }, planOf: () => "claude", author: () => author, blocked: (_, plan) => blocked[plan] || null,
           ask: vi.fn(async (device, method, path, body, options) => {
-            state.asked.push([method, path.slice(path.indexOf("/git")), body, options.sign]);
+            if (method === "GET") return state.live;
+            state.asked.push([method, path.slice(path.search(/\/(git|requests)/)), body, options?.sign]);
+            if (path.endsWith("/review") && state.refuse) throw state.refuse;
             return path.endsWith("/pull") ? { pull: state.pull } : path.endsWith("/lines") ? { lines: [["+", "one"], ["+", "const vat = 0;"]], from: 1 } : { repositories: [state.stand].flat() };
           }) },
+        // Which plan is there for a check, and which one wrote.
+        planChecker: { source: () => checker, modelOf: (_, plan) => `plan:${plan}:one` },
+        aiConsent: { ensure: async () => true },
         connectAccess: { of: () => ({ key: { state: allowed ? "allowed" : "none" } }) },
         connectPanel: { refresh: vi.fn(), isOpen: () => true, rest: vi.fn(), enter: (_, spec) => { state.title = spec.title; state.body = win.document.createElement("div"); win.document.getElementById("panel").replaceChildren(state.body); return state.body; } },
         agentChat: { bringOver: (text, turn) => { state.said.push([text, turn]); } },
@@ -109,6 +116,44 @@ describe("App.connectGit", () => {
     const [said] = state.said[0];
     expect(said).toMatch(/^Reviewers object to these places\./);
     for (const words of ["No test.", "src/price.js", "const vat = 0;", MARK.note]) expect(said).toContain(words);
+  });
+
+  it("has a plan read the whole change on a click, the one that checks or the one that did not write", async () => {
+    const label = async (more) => { const env = boot(more); await env.open(); return [...env.part("review").querySelectorAll("button")].map((node) => node.textContent); };
+    expect(await label({})).toEqual(["Have ChatGPT check the whole change"]);
+    expect(await label({ author: "chatgpt" })).toEqual(["Have Claude check the whole change"]);
+    expect(await label({ checker: "consens" })).toEqual(["Have ChatGPT check the whole change"]);
+    expect(await label({ checker: "same" })).toEqual(["Have Claude check the whole change"]);
+    expect(await label({ blocked: { chatgpt: { kind: "signed_out" } } })).toEqual(["Have Claude check the whole change"]);
+    expect(await label({ checker: "other", blocked: { chatgpt: { kind: "limited", words: "Later." } } })).toEqual([]);
+    expect(await label({ depths: [] })).toEqual([]);
+    const { open, state, press, part, git, view } = boot();
+    await open();
+    state.stand = { ...STAND, review: { ...STAND.review, whole: { ...WHOLE, status: "running", by: "OpenAI" } } };
+    press("Have ChatGPT check the whole change");
+    await settle();
+    const [asked] = state.asked.filter(([, path]) => path === "/git/review");
+    expect(asked).toEqual(["POST", "/git/review", { repository: "", model_id: "plan:chatgpt:one", client_request_id: asked[2].client_request_id }, true]);
+    expect(part("review").textContent).toContain("ChatGPT is checking the whole change…");
+    press("Stop");
+    expect(state.asked.at(-1).slice(0, 2)).toEqual(["POST", "/requests/r1/stop"]);
+    state.stand = { ...STAND, review: { ...STAND.review, total: 1, open: [MARK], whole: { ...WHOLE, request: asked[2].client_request_id } } };
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(git.rows(view).waits).toEqual([]);
+    expect(part("review").textContent).toContain("Whole change checked by Claude");
+  });
+
+  it("says what a check of the whole change did not read, and when it is out of date", async () => {
+    const at = async (whole, review = {}) => { const env = boot({ stand: { ...STAND, review: { answers: 3, checked: 1, open: [], total: 0, ...review, whole: { ...WHOLE, ...whole } } } }); await env.open(); return env; };
+    const good = await at({});
+    expect(good.part("review").textContent).toBe("No open objectionsWhole change checked by Claude");
+    const old = await at({ changed: 2, read: 4, total: 6, left: [{ path: "a.csv", why: "large" }, { path: "b", why: "<b>" }], part: ["c.js"] });
+    expect(old.part("review").querySelector(".git-whole .git-line").textContent).toBe("Whole change checked by Claude · 2 files changed since");
+    expect([...old.part("review").querySelectorAll("li")].map((node) => node.textContent)).toEqual(["a.csvToo large", "bNo room left", "c.jsPartly read"]);
+    expect([...old.part("review").querySelectorAll("button")].map((node) => node.textContent)).toEqual(["Have ChatGPT check it again"]);
+    const failed = await at({ status: "failed", failure: { code: "interrupted" } });
+    expect(failed.part("review").textContent).toContain("The check was interrupted.Have ChatGPT check the whole change");
   });
 
   it("offers nothing while the AI works", async () => {

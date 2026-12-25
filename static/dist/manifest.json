@@ -1,5 +1,5 @@
 {
-  "sources": "2e3a5e752029",
+  "sources": "d7a00cf5b8b3",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -179,6 +179,7 @@
     "static/js/connect-tasks.js",
     "static/js/connect-tools.js",
     "static/js/connect-undo.js",
+    "static/js/connect-whole.js",
     "static/js/connect.js",
     "static/js/consensus-actions.js",
     "static/js/consensus-anchor.js",
@@ -791,8 +792,8 @@
     },
     {
       "name": "connect-git",
-      "src": "/static/dist/later-connect-git.39c7faaa8ec8.js",
-      "style": "/static/dist/later-connect-git.430a0bd5ccfa.css"
+      "src": "/static/dist/later-connect-git.9029e0987679.js",
+      "style": "/static/dist/later-connect-git.7b258c1b5842.css"
     },
     {
       "name": "folder-icons",
@@ -828,7 +829,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.ddddbc54b281.css",
+    "app": "/static/dist/app.ca878e9c7fae.css",
     "home": "/static/dist/home.530da7b5bb9e.css",
     "landing": "/static/dist/landing.a0f17d149f59.css",
     "public": "/static/dist/public.81671985da38.css"
@@ -836,7 +837,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "b047a1abde39",
+      "hash": "b166bd12884f",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",

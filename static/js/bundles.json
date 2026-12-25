@@ -872,6 +872,10 @@
       },
       "files": [
         {
+          "file": "static/js/connect-whole.js",
+          "note": "App.connectWhole: one of the user's plans reads all of a branch, on a click. connect-git.js draws it and is the only one that uses it."
+        },
+        {
           "file": "static/js/connect-git.js",
           "note": "App.connectGit: the branch, the pull request with its checks, the state of the reviews and every changed file, one level down in the panel. Needs App.connect, App.connectPanel, App.lineNotes and App.agentChat at runtime; project-changes.js draws its files."
         },

@@ -1007,10 +1007,41 @@ Nachricht, sie liegen zu lassen.
   wie viele Antworten eine der gezeigten Dateien änderten, wie viele davon geprüft sind, und die
   [Marken](#durch-das-zweite-eigene-abo) mit Datei und Zeile. Ein Einwand gilt als offen, solange
   die Zeile, die er meint, noch so in der Datei steht. Er steht auch im Unterschied unter dieser Zeile.
-- **Fähigkeit.** `hello` trägt `git: 1`, auch für die [Dateien in der Antwort](#dateien-in-der-antwort).
+- **Fähigkeit.** `hello` trägt `git: 1`, auch für die [ganze Änderung](#die-ganze-änderung-prüfen) und die [Dateien in der Antwort](#dateien-in-der-antwort).
   Einem älteren Programm fehlt es; dann steht in der Leiste nur der Name des Branches.
 
-Tests: `tests/connect/repository.test.mjs`, `tests/connect/objections.test.mjs`,
+### Die ganze Änderung prüfen
+
+Mehrere Antworten, oft aus mehreren Chats, ändern einen Branch, und jede wurde für sich geprüft.
+Auf Klick liest ein Prüfer alles zusammen und sucht vor allem, was keine einzelne Antwort zeigt:
+Änderungen, die sich widersprechen, Reste, eine zweite Stelle, die vergessen wurde
+(`connect/whole.mjs`, `wholeInstructions`). Es ist eine Prüfung wie die einer Antwort, mit demselben
+Programm ohne Rechte, denselben Marken und derselben [Stelle vor jeder Anfrage](#prüfer).
+- **Wer liest:** ein eigenes Abo, nie consens, denn der Quelltext geht nie dorthin. Es ist das vom
+  gewählten Prüfer; ist keiner oder `consens` gewählt, das andere Abo, sonst dasselbe. Der Knopf nennt
+  es, darunter steht, was es bekommt. Schließt der Betreiber `work`, gibt es den Knopf nicht.
+- **Nur auf Klick**, je Branch eine zur Zeit, egal aus welchem Chat. Nichts beginnt von selbst, auch
+  nach einem Fehler nicht.
+- `POST /agent/chats/{chat}/git/review {repository, model_id, client_request_id, reasoning_effort?,
+  reviewer_instructions?}`, mit Unterschrift → `{status: "running"}`. Dieselbe Kennung beginnt nie
+  zweimal. 404 `changes_gone`, `folder_gone`, 409 mit den Gründen einer Prüfung oder `not_possible`.
+  Stoppen geht über `…/requests/{request}/stop`; ob sie zu Ende ist, sagt `/live`.
+- **Was er bekommt:** je Datei die geänderten Zeilen mit drei darum herum und die Nummern der
+  Antworten, die sie änderten, dazu was diese gefragt wurden und sagten, und die Titel der Commits.
+  Höchstens 200.000 Zeichen Änderungen, je Datei 40.000. Zuerst kommt, was mehrere Antworten
+  anfassten, zuletzt, was ein Programm schrieb (`package-lock.json`, `dist/`). Schlüssel nimmt
+  `secrets.mjs` heraus.
+- **Was er nicht las, steht da:** `left` nennt jede Datei mit dem Grund (`room`, `large`, `no_text`,
+  `keys`), `part` die gekürzten. Der Prüfer erfährt es auch.
+- **Das Ergebnis** liegt beim Chat des Klicks (`whole.json`) und geht mit ihm. Es gilt für den Branch
+  und erscheint in jedem Chat, der im selben Ordner arbeitet, als `review.whole` in `/git`: `{status,
+  request, chat, at, by, model, read, total, left, part, changed, failure?}`. Die Einwände stehen unter
+  denen der Antworten und verschwinden nach derselben Regel.
+- **Veraltet:** `changed` zählt Dateien, deren Inhalt seitdem ein anderer ist, und neue. Committen,
+  pushen oder ein neues Datum zählt nicht. Ab der ersten steht „1 Datei seitdem geändert“ da und der
+  Knopf wieder daneben.
+
+Tests: `tests/connect/repository.test.mjs`, `tests/connect/objections.test.mjs`, `tests/connect/whole.test.mjs`,
 `tests/js/connect-git.test.mjs`, `tests/e2e/test_connect_git_real.py`.
 
 ## Mehrere Modelle zugleich
