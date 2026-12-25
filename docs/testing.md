@@ -340,8 +340,8 @@ Tests mit dem Marker `tempo` messen Zeit und laufen danach allein.
 
 Die Browser-Prozesse teilen sich einen Firestore-Emulator, aber keine Daten:
 `tests/e2e_worker.py` gibt jedem ein eigenes Demo-Projekt
-(`demo-consensio-e2e-w<N>`) und verschiebt jeden festen Port um 100 je Prozess;
-das erste Hundert (8131, 8133) bleibt für einen zweiten Lauf daneben frei.
+(`demo-consensio-e2e-w<N>`) und verschiebt jeden festen Port in den Bereich ab 9100, um 100 je Prozess;
+81xx bis 89xx bleiben für weitere Läufe daneben frei.
 Neue Fixtures nehmen Projekt und Port von dort. Die ganze Browser-Suite dauert
 so auf dem Mac rund 11 min.
 
