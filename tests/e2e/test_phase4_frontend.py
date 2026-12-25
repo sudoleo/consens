@@ -255,6 +255,7 @@ def test_compare_stream_keeps_model_loading_nodes(browser, phase4_server):
     still waiting keeps its loading node, nothing is rebuilt per chunk."""
     context, page = _real_firebase_page(browser, phase4_server)
     try:
+        assert page.evaluate("App.later.load('answer-reader')")
         page.evaluate('''() => {
           const registry = window.App.runRegistry;
           const run = registry.create({question:'Streaming question', config:{agentMode:false,
