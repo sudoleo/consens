@@ -383,6 +383,7 @@
   "Log in to update consens on your computer.": "Melde dich an, um consens auf deinem Computer zu aktualisieren.",
   "Continue all": "Mit allen weitermachen",
   "Continue “{chat}”": "Mit „{chat}“ weitermachen",
+  "Stop “{chat}”": "„{chat}“ stoppen",
   "1 file not in your project yet": "1 Datei noch nicht im Projekt",
   "{count} files not in your project yet": "{count} Dateien noch nicht im Projekt",
   "Your project has other changes at the same place. The AI has to combine them.": "In deinem Projekt wurde an derselben Stelle etwas anderes geändert. Die KI muss beides zusammenführen.",

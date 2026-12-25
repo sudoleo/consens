@@ -448,6 +448,10 @@ def looks_like_text(text: str) -> bool:
     # screen reader read it in English, and nothing reported it.
     if re.fullmatch(r"[A-Z][a-z’']{2,}(?: [a-z’']+)* · \{\w+\}", text.strip()):
         return True
+    # A verb and the name it is about ("Update “{name}”"), said to nobody but
+    # a card or a screen reader.
+    if re.match(r"[A-Z][a-z’']+(?: [a-z’']+)* “\{\w+\}”", text.strip()):
+        return True
     # A lowercase phrase around a number or a value ("of {total} checked
     # statements", " of 1 statement") is a piece of a sentence, not a class list.
     if (re.search(r"\{[^{}]*\}|\d", text) and len(re.findall(r"[A-Za-z’']{2,}", plain)) >= 2
@@ -637,13 +641,11 @@ def _chains(tokens: list[Token]) -> list[tuple[int, str]]:
 _T_CALL = re.compile(r"(^|\.)App\.t$")
 
 
-def _t_context(tokens: list[Token], index: int, callee: str) -> str:
+def _t_context(tokens: list[Token], opening: int) -> str:
     """App.t("…", params, "watch schedule"): the context its first argument is
     looked up under, so the key names that entry ("watch schedule|…")."""
-    if not index or not _T_CALL.search(callee) or tokens[index - 1].value != "(":
-        return ""
     depth = commas = 0
-    for position in range(index + 1, len(tokens)):
+    for position in range(opening + 1, len(tokens)):
         token = tokens[position]
         if token.kind != "punct":
             continue
@@ -661,6 +663,42 @@ def _t_context(tokens: list[Token], index: int, callee: str) -> str:
                     return rest[0].value
                 return ""
     return ""
+
+
+# A module's own name for App.t: `const t = (text, vars) => App.t(text, vars)`,
+# `const { t, format } = window.App`.
+_T_ALIAS = re.compile(r"\bt\s*=\s*(?:\([^()]*\)\s*=>\s*)?(?:window\.)?App\??\.t\b|\{[^{}]*\bt\b[^{}]*\}\s*=\s*(?:window\.)?App\b")
+
+
+def _translates(callee: str, alias: bool) -> bool:
+    return bool(_T_CALL.search(callee)) or (alias and callee == "t")
+
+
+def _marked(tokens: list[Token], alias: bool) -> dict[int, str]:
+    """The strings in the first argument of App.t, each with its context: a
+    script that asks for a translation says itself that this is text, whatever
+    its form ("Stop “{chat}”" is one word and a value). Not a string it
+    compares with, and not one that goes into a call of its own."""
+    found: dict[int, str] = {}
+    for index, token in enumerate(tokens):
+        if token.kind != "punct" or token.value != "(":
+            continue
+        if not _translates(_callee(tokens, index), alias):
+            continue
+        depth = 0
+        for position in range(index + 1, _close(tokens, index)):
+            current = tokens[position]
+            if current.kind == "punct":
+                if current.value in "([{":
+                    depth += 1
+                elif current.value in ")]}":
+                    depth -= 1
+                elif current.value == "," and not depth:
+                    break
+            elif current.kind in {"string", "template"} and not depth and not any(
+                    item.kind == "punct" and item.value in "=+" for item in (tokens[position - 1], tokens[position + 1])):
+                found[position] = _t_context(tokens, index)
+    return found
 
 
 _ERROR_CALL = re.compile(r"(^|\.)Error$")
@@ -683,6 +721,7 @@ def script_keys(relative: str, source: str | None = None) -> list[Found]:
     # German words of App.format).
     ignored = {number for number, line in enumerate(source.splitlines(), 1) if "i18n-ignore" in line}
     tokens = [token for token in tokenize(source) if not (token.line in ignored and token.kind in {"string", "template"})]
+    marked = _marked(tokens, bool(_T_ALIAS.search(source)))
     found: list[Found] = []
     calls: list[str] = []
     for index, token in enumerate(tokens):
@@ -713,8 +752,11 @@ def script_keys(relative: str, source: str | None = None) -> list[Found]:
                 previous is not None and previous.kind == "name" and previous.value in {"case", "in", "typeof", "import", "from"}):
             continue
         text = token.value if token.kind == "string" else _template_text(token)
-        prefix = _t_context(tokens, index, context)
-        for key in _keys_of_text(text):
+        prefix = marked.get(index, "")
+        keys = _keys_of_text(text)
+        if not keys and index in marked and _letters_outside_placeholders(text):
+            keys = [i18n.normalize(_unique_placeholders(text))]
+        for key in keys:
             found.append(Found(f"{prefix}|{key}" if prefix else key, relative, token.line))
     for line, text in _chains(tokens):
         for key in _keys_of_text(text):

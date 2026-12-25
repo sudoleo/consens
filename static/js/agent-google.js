@@ -646,8 +646,8 @@
     }
     const before = preview.before || {}, after = preview.after || {};
     const name = after.summary || before.summary || 'event';
-    if (preview.operation === 'Create event') return `Create “${name}”${after.start ? ` on ${when(after.start)}` : ''}`;
-    if (after.start && valueText(before.start) !== valueText(after.start)) return `Move “${before.summary || name}” to ${when(after.start)}`;
+    if (preview.operation === 'Create event') return after.start ? App.t('Create “{name}” on {day}', {name, day: when(after.start)}) : `Create “${name}”`;
+    if (after.start && valueText(before.start) !== valueText(after.start)) return App.t('Move “{name}” to {day}', {name: before.summary || name, day: when(after.start)});
     return `Update “${name}”`;
   }
   function field(list, label, content) {
