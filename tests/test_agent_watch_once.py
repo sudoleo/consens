@@ -96,6 +96,27 @@ def test_every_plan_may_plan_one_beside_the_chats_watch_with_a_limit_of_its_own(
     assert watch["id"] not in slots(store)["once"] and recurring["id"] in slots(store)["active"]
 
 
+def test_an_open_page_from_before_makes_no_rhythm_of_it(store):
+    """It takes the proposal for a daily one and sends no day."""
+    chat_id, turn_id = proposed_chat(store, proposal=ONCE)
+    with pytest.raises(agent_watches.AgentWatchError) as error:
+        start(store, chat_id, turn_id, interval="daily", run_time="09:00", weekday="", day=0)
+    assert (error.value.code, error.value.status) == ("page_outdated", 409) and "Reload" in str(error.value)
+    assert slots(store) == {} and agent_watches.list_for(UID, db=store.db) == []
+    # A page that knows such tasks says that the user chose the rhythm.
+    watch = start(store, chat_id, turn_id, interval="daily", run_time="09:00", weekday="", day=0, date="")
+    assert (watch["interval"], watch["run_date"], watch["next_run_at"]) == ("daily", "", AT.isoformat())
+
+
+def test_a_changed_plan_from_an_older_page_leaves_it_what_it_is(store):
+    watch, _chat = planned(store)
+    with pytest.raises(agent_watches.AgentWatchError):
+        agent_watches.update(UID, watch["id"], tier="pro", interval="daily", run_time="09:00", weekday="", day=0,
+                             timezone_name="Europe/Berlin", db=store.db, now=NOW)
+    data = record(store, watch["id"])
+    assert (data["interval"], data["next_run_at"]) == ("once", AT)
+
+
 def test_from_the_page_its_chat_waits_for_its_time_and_goes_when_it_is_ended_before(store, monkeypatch):
     from app.services import watch_scheduler
     monkeypatch.setattr(watch_scheduler, "wake_watch_scheduler", lambda: None)

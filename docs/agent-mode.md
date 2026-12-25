@@ -5578,6 +5578,9 @@ danach vorbei:
   (`RUN_ONCE_PROMPT`). Ändern lässt sich die Zeit, nicht der Rhythmus.
 - `GET /agent/watches` nennt ihre Plätze unter `once`, getrennt von `intervals`:
   Eine ältere offene Seite bietet sie nicht an, statt sie falsch zu zeichnen.
+  Einen einmaligen Vorschlag im Chat zeigt sie als täglichen; ihr Start wird mit
+  `page_outdated` abgelehnt und bittet ums Neuladen. Macht der Nutzer auf der
+  heutigen Seite selbst einen Rhythmus daraus, schickt sie `run_date: ""` mit.
 
 ### Ein voller Chat
 

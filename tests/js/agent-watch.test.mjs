@@ -442,6 +442,22 @@ describe("A one-time task's card", () => {
     expect(window.App.agentWatch.activeFor(CHAT).id).toBe("w9");
   });
 
+  it("says so when the user makes a rhythm of it, and names no day for what always was one", async () => {
+    // Without that the server takes the page for one from before one-time tasks.
+    for (const [proposal, day] of [[ONCE, { run_date: "" }], [{ ...ONCE, interval: "weekly", run_date: "" }, {}]]) {
+      const { render, card, server } = boot({ once: SLOTS });
+      render({ proposal });
+      await settle();
+      card().querySelector(".agent-watch-change").click();
+      card().querySelector('[data-interval="daily"]').click();
+      card().querySelector(".agent-watch-start").click();
+      await settle();
+      const { body } = server.calls.find(call => call.method === "POST");
+      expect(body.interval).toBe("daily");
+      expect("run_date" in body ? { run_date: body.run_date } : {}).toEqual(day);
+    }
+  });
+
   it("says when a failed run comes again, while that lies ahead and a Watch of the chat is active", async () => {
     const at = minutes => new Date(Date.now() + minutes * 60000).toISOString();
     const watch = { id: "w1", chat_id: CHAT, turn_id: "t1", task: TASK, status: "active", interval: "once", next_run_at: at(10) };

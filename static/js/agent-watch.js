@@ -474,7 +474,9 @@
       run_time: timed ? view.choice.run_time || DEFAULT_TIME : '',
       run_weekday: view.choice.interval === 'weekly' ? view.choice.run_weekday : '',
       run_day: view.choice.interval === 'monthly' ? view.choice.run_day : 0, timezone: timezone(),
-      ...(once ? { run_date: view.choice.run_date } : {}) };
+      // Prepared to run once, chosen as a rhythm: said with an empty day, as
+      // the server refuses it from a page that does not know one-time tasks.
+      ...(once || isOnce(view.proposal) ? { run_date: once ? view.choice.run_date : '' } : {}) };
     view.busy = true;
     view.message = '';
     sync(view);

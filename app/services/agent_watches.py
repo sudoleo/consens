@@ -561,6 +561,8 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
 
     * ``turn_id``: the Watch the agent prepared on that turn (``agent_watch``);
       its task and goal come from the saved proposal, never from the request.
+      One prepared to run once becomes a rhythm only for a page that says so
+      with an empty ``date``: an older one shows it as a daily Watch.
     * ``chat_id`` with ``task``: the user's own words (the Watch pill under an
       answer, the sheet) in that chat.
     * ``task`` alone: "New Watch" on the Watches page opens a chat of its own;
@@ -619,6 +621,8 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
         else:
             proposal = (turn.to_dict() or {}).get("agent_watch") if turn is not None and turn.exists else None
             proposal = proposal if isinstance(proposal, dict) else {}
+            if proposal.get("interval") == ONCE and interval not in {None, ONCE} and date is None:
+                raise AgentWatchError("page_outdated", "consens.io was updated. Reload the page to go on.", status=409)
         watch_task = _line(proposal.get("task"), TASK_MAX_CHARS)
         if len(watch_task) < TASK_MIN_CHARS:
             raise AgentWatchError("no_proposal", "This answer has no Watch to start.", status=404)
