@@ -384,7 +384,7 @@ def test_a_thought_only_wrap_up_answer_is_written_again_with_lighter_reasoning(s
     if lighter is None and finish == "length":
         with pytest.raises(ModelOutputLimit):
             list(loop.run())
-        assert saved(store, loop)["agent_failure"] == {"code": "output_limit", "error": TURN_OUTPUT_LIMIT}
+        assert saved(store, loop)["agent_failure"] == {"code": "output_limit", "error": TURN_OUTPUT_LIMIT, "resumable": True}
         # No answer, so nothing to review.
         assert len(wrap_up) == 1 and loop.comparison.versions == []
         return

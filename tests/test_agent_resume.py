@@ -304,3 +304,17 @@ def test_a_second_click_on_continue_starts_nothing(api):  # noqa: F811
     second = client.post("/agent", json={**body, "client_request_id": "second"}, headers=AUTH)
     assert second.status_code == 409 and second.json()["code"] == "not_resumable"
     assert len(calls) == 1 and len(store.db.turns(UID, chat_id)) == 2
+
+
+def test_the_last_summary_is_found_behind_many_newer_results(store, workshop, monkeypatch):
+    """Newer results alone fill the room; the goal and the decisions stand
+    in the summary further back in the log."""
+    loop = interrupted(store)
+    summary = {"seq": 1, "actor": "agent", "kind": "context", "content": f"{RUN_SUMMARY_OPEN}\nGoal: the parser."}
+    newer = [result(n, n, f"c{n}", "vm_exec", {"stdout": f"<{n}>" + "z" * 11_000}) for n in range(2, 32)]
+    pages = [(newer[15:], True), (newer[:15], True), ([summary], True), ([], False)]
+    asked = []
+    monkeypatch.setattr(type(store), "work_log_tail", lambda self, *a, before=None, chunks: (asked.append(before), pages[len(asked) - 1])[1])
+    state = store.work_state(UID, loop.chat_id, loop.turn_id, "RECORD\n" + WORK_RECORD_CLOSE, 40_000)
+    assert "Goal: the parser." in state and "<31>" in state
+    assert asked == [None, 17, 2], "and no page behind it"

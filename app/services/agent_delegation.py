@@ -4143,6 +4143,8 @@ class DelegationLoop(AgentLoop):
             # Which limit, and that the work can go on: facts the
             # answer can pass on, instead of "has reached its limit" alone.
             fact, then = self._limit_fact(reason)
+            # What the user wrote meanwhile: this step is the last to read it.
+            self._take_notes(value.step_id)
             self.messages.append({"role": "user", "content": " ".join(filter(None, (
                 "App rule: this message has reached its limit.", fact,
                 "Write the answer now from what you have, without tool calls.", then)))})

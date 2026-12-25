@@ -260,12 +260,9 @@ def work_state(entries, record, room, *, objects=None):
     return "\n".join([body, *parts, agent_compaction.WORK_RECORD_CLOSE])
 
 
-def enough(entries, room):
-    """Whether these newest entries of a log already fill ``room``: read
-    further back only for the run's last summary."""
-    size, summary = 0, False
-    for entry in entries:
-        summary = summary or (entry.get("content") or "").startswith(agent_compaction.RUN_SUMMARY_OPEN)
-        if entry.get("kind") == "tool" and entry.get("name") not in LINE_ONLY:
-            size += min(entry.get("chars") or 0, RESULT_CHARS)
-    return summary or size >= room * 2
+def summarized(entries):
+    """Whether the run's last summary is among these newest entries of its
+    log. It holds the goal and the decisions of all that came before, so it
+    is looked for (TAIL_PAGES) even where newer results fill the room."""
+    return any((entry.get("content") or "").startswith(agent_compaction.RUN_SUMMARY_OPEN)
+               for entry in entries if entry.get("kind") == "context")

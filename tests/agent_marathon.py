@@ -50,7 +50,7 @@ class Marathon:
         self.store, self.vm, self.dies_at = store, fake_vm, dies_at
         self.requests, self.times, self.commands, self.notes, self.kinds = [], [], [], [], {}
         self.broken, self.plan, self.left = 0, [], None
-        self.helped = self.halted = 0
+        self.helped = self.halted = self.wrong = 0
         self.summaries = self.summarized_at = 0
         monkeypatch.setattr(agent_delegation, "PASSING_RETRY_SECONDS", 0)
         monkeypatch.setattr(agent_delegation, "RATE_LIMIT_RETRY_SECONDS", 0)
@@ -114,12 +114,17 @@ class Marathon:
             self.loop.receive({"user_notes": self.notes[-10:]})
         if self.luck.random() < .03 and self.loop.request_hold(HALT):
             self.halted += 1
+        before = self.kinds.get("wrong", 0) + self.kinds.get("unknown", 0)
         completion.tool_calls = [self.call(f"c{turn}_{n}", turn) for n in range(self.luck.choice([1, 1, 1, 2, 3, 4]))]
+        refused = self.kinds.get("wrong", 0) + self.kinds.get("unknown", 0) - before
+        self.wrong = self.wrong + 1 if refused == len(completion.tool_calls) else 0
         completion.finish_reason = "tool_calls"
 
     def call(self, key, turn):
         luck = self.luck
         kind = luck.choice(["run"] * 6 + ["read"] * 4 + ["write"] * 3 + ["edit"] * 2 + ["plan", "process", "wrong", "unknown", "delegate"])
+        if self.wrong == 2 and kind in {"wrong", "unknown"}:
+            kind = "run"  # The third step in a row ends a response, by design.
         self.kinds[kind] = self.kinds.get(kind, 0) + 1
         path = f"src/part{luck.randint(1, 12)}.py"
         if kind == "run":

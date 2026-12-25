@@ -461,7 +461,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
             for _ in range(agent_resume.TAIL_PAGES):
                 page, more = self.work_log_tail(uid, chat_id, turn_id, before=before, chunks=agent_resume.TAIL_PAGE_CHUNKS)
                 entries = [*page, *entries]
-                if not more or agent_resume.enough(entries, room):
+                if not more or agent_resume.summarized(page):
                     break
                 before = page[0]["seq"]
             return agent_resume.work_state(entries, record, room)
