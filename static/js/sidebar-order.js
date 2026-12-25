@@ -35,6 +35,8 @@
   }
 
   function blocks(scope, units) {
+    // As it is shown: a folder's chats stand together, whatever was written between them.
+    lists.set(scope, units.flatMap(unit => unit.ids));
     if (units.length < 2) return;
     units.forEach((unit, index) => targets.set(unit.node, { scope, units, index }));
   }

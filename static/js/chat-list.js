@@ -1,8 +1,9 @@
 // =====================================================================
 // chat-list.js
 // App.chatList: the order of the chats in the sidebar. The account's
-// projects come first under "Projects" (chat-projects.js). Consecutive
-// chats in a computer's folder share a heading within their date. Pinned
+// projects come first under "Projects" (chat-projects.js). The chats in a
+// computer's folder share one heading within their date, where the newest of
+// them stands. Pinned
 // chats follow under "Pinned"; the others newest first under quiet date
 // headings: Today, Yesterday, Previous 7 days, Previous 30 days, then the
 // month, then the year.
@@ -128,6 +129,21 @@
     return heading;
   }
 
+  // Where each folder stands, by the chat it stands for; `over`: a pointer is
+  // on the list, and a folder that would move up waits until it has left.
+  let spots = new Map(), over = false, waits = false;
+  function place(folders) {
+    const stood = spots;
+    spots = new Map();
+    waits = false;
+    for (const folder of folders) {
+      const before = over && folder.rows.find(row => row.dataset.id === stood.get(folder.key));
+      folder.at = before || folder.rows[0];
+      waits ||= folder.at !== folder.rows[0];
+      spots.set(folder.key, folder.at.dataset.id);
+    }
+  }
+
   function sync() {
     // A closed window (a test's) still delivers its last observations.
     const container = window.document?.getElementById("bookmarksContainer");
@@ -137,7 +153,7 @@
     // What waits for the person or runs stands above, wherever it belongs: a
     // closed project would hide it. It goes back there afterwards.
     const tasks = App.connectTasks?.connected() ? App.connectTasks : null;
-    let regrouped = false;
+    let regrouped = waits && !over;
     const children = [...container.children];
     const rows = children.filter(isRow);
 
@@ -192,6 +208,7 @@
     }
     for (const section of dates) order?.sort(section.group.key, section.rows);
     const folders = App.connectFolders?.group(dates) || [];
+    place(folders);
     const inFolder = new Set(folders.flatMap(folder => folder.rows));
     const others = dated.filter(row => !inFolder.has(row));
     const bySince = (a, b) => (tasks.get(b.dataset.id)?.since || 0) - (tasks.get(a.dataset.id)?.since || 0);
@@ -268,7 +285,7 @@
       const end = !more && open ? folder.rows.findLast(row => !row.classList.contains("is-folded") && isShown(row)) : null;
       for (const row of folder.rows) setClass(row, "folder-end", row === end);
       setClass(node, "folder-end", !end && !more);
-      blocks.set(folder.rows[0], { node, rows: folder.rows, more });
+      blocks.set(folder.at, { node, rows: folder.rows, more });
     }
 
     // The chats on the user's own computers (connect-chats.js) load in
@@ -416,6 +433,8 @@
           || (record.target.parentElement === container && isRow(record.target) && record.type === "attributes"))) sync();
     });
     observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+    container.addEventListener("pointerenter", event => { over = event.pointerType !== "touch"; });
+    container.addEventListener("pointerleave", () => { over = false; if (waits) sync(); });
     // The list can already end inside the scrollport while the drawer
     // is offscreen. Opening it need not change the intersection at all.
     const sidebar = container.closest(".sidebar");

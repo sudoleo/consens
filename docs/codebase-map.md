@@ -13498,15 +13498,18 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Tests: `tests/js/connect-kept.test.mjs`, `tests/e2e/test_connect_offline_frontend.py`.
 - `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner oder auf das
   Netz wartet oder auf das Ende einer gestoppten Antwort (`after`), für Chats am Rechner und
-  bei consens gleich.
+  bei consens gleich. Jeder neue Chat hat einen eigenen Eintrag (`new:<Kennung>`), jeder Eintrag
+  sein Konto und dessen Anmeldung.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
-  `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()`/`draw()`. Fällt der
+  `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()` (eine Liste) und `draw()`. Fällt der
   Rechner oder das Netz erst beim Senden aus, übernimmt `moveToOutbox`. War sie die erste
   eines Chats, öffnet `agentChat.begun` ihn. Regeln: `docs/connect.md` „Oberfläche“. Tests:
-  `tests/js/connect-outbox.test.mjs`, `tests/e2e/test_no_network_real.py`.
+  `tests/js/connect-outbox.test.mjs`, `tests/e2e/test_no_network_real.py`,
+  `tests/e2e/test_connect_outbox_frontend.py`.
 - `connect-folders.js` (`App.connectFolders`): die Ordner auf den Rechnern in der
-  Seitenleiste. `group(dates)` fasst direkt aufeinanderfolgende Chats desselben Arbeitsordners
-  je Zeitabschnitt zusammen. Kopf (`.chat-project.connect-folder`), Chats (`.folder-chat`) und
+  Seitenleiste. `group(dates)` fasst die Chats desselben Arbeitsordners je Zeitabschnitt zu
+  einem Block zusammen, der an der Stelle seines neuesten Chats steht. Rückt er dafür nach oben, wartet
+  `chat-list.js` (`place`), solange ein Mauszeiger auf der Liste liegt. Kopf (`.chat-project.connect-folder`), Chats (`.folder-chat`) und
   ggf. „Alle anzeigen“ bleiben direkte Kinder von `#bookmarksContainer`. Die Blöcke merken ihren
   Zustand in `consensio.closedFolders.v1`. `decorate` fordert beim ersten Ordner die Gruppe
   `folder-icons` über `App.later` an. `folder-icons.js` (`App.folderIcons`) liest beim Laden und
