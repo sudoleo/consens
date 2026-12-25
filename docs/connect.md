@@ -3744,8 +3744,9 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   mit den unmittelbar benachbarten Chats desselben Ordners. Der Browser merkt sich pro Konto
   die Reihenfolge nach dem Verschieben. Ein Ordner zeigt bei mehr als sechs Chats die ersten
   fünf und den offenen Chat, den Rest hinter
-  „Alle 9 Chats anzeigen“. Was läuft, wartet oder angeheftet ist, steht oben und kehrt
-  danach zurück. Das Schreibsymbol am Ordner beginnt dort einen neuen Chat. Der Browser merkt
+  „Alle 9 Chats anzeigen“. Angeheftetes steht oben. Ob ein Chat läuft, wartet oder fertig ist, sagt
+  seine Zeile selbst; er bleibt dabei in seinem Ordner, Projekt oder Datum. Nur eine neue
+  Nachricht bringt ihn beim Senden einmal an den Anfang seiner Gruppe. Das Schreibsymbol am Ordner beginnt dort einen neuen Chat. Der Browser merkt
   sich je Konto die letzten 50 Einträge (Kennung, Titel, Zeit, Anbieter, angeheftet,
   Kennung und Name des Ordners), damit die Liste beim Laden nicht springt und bei
   ausgeschaltetem Rechner grau stehen bleibt. Abmelden und Trennen löschen sie. Hat ein
@@ -3806,11 +3807,15 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
     gewählt wird, gilt für den nächsten neuen Chat.
   - Gibt es den Chat oder die Verbindung nicht mehr, gehen die Worte in den Entwurf eines
     neuen Chats. Ist nur der Rechner aus, wartet ein neuer Chat nicht: Er entsteht erst dort.
-- Aufgaben: Über den angehefteten Chats stehen „Wartet auf dich“ (gescheitert oder
-  eine Rückfrage, bernsteinfarbener Punkt) und „Läuft“ (Dauer, „wartet“ für die
-  Schlange). Was fertig und ungesehen ist, hat einen grünen Punkt und steht unter
-  seinem Datum; ein zugeklapptes Projekt oder ein Ordner, der so einen Chat verdeckt, trägt den
-  Punkt selbst (`connect-tasks.js hides`). `/app/tasks` zeigt alles auf einer Seite mit dem Schritt, der gerade
+- Aufgaben: In der Seitenleiste bleibt jeder Chat an seinem Platz, und seine Zeile zeigt den
+  Stand: Ring und Dauer, solange er läuft, „wartet“ in der Schlange, ein bernsteinfarbener
+  Punkt, wenn er dich braucht (gescheitert oder eine Rückfrage), ein grüner, wenn er fertig
+  und ungesehen ist. Beginn und Ende einer Antwort bewegen nichts. Beim Senden rückt der Chat
+  einmal an den Anfang seines Projekts, seines Ordners oder von „Heute“, auch wenn ein
+  anderes Gerät ihn schickt; Angeheftetes bleibt stehen, und solange die Maus auf der Liste
+  liegt, wartet die Bewegung. Verdeckt ein zugeklapptes Projekt oder ein Ordner solche Chats,
+  trägt er selbst ein Zeichen: zuerst, was dich braucht, dann Fertiges, dann den Ring
+  (`connect-tasks.js hides`). `/app/tasks` zeigt alles auf einer Seite mit dem Schritt, der gerade
   läuft; der Eintrag dorthin steht nur bei Konten mit verbundenem Rechner. Eine Frage
   steht mit dem Klick auf Senden darin, bevor der Rechner geantwortet hat. Die Grenze
   von zwei gleichzeitigen Läufen gilt nur für Antworten, die consens bezahlt.

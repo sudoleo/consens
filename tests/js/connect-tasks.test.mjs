@@ -62,22 +62,32 @@ describe("App.connectTasks", () => {
     expect(now(asked("queued", "done"))).toBe("running");
   });
 
-  it("marks a closed project while it hides an answer nobody has opened", async () => {
+  it("says on a closed project what the chats in it do, first what the person would look for first", async () => {
     const { tasks, streams, document } = boot();
     await settle();
     streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "done"), said(2, "running")] });
     const node = document.createElement("div");
     const row = (number, folded) => Object.assign(document.createElement("div"), { className: folded ? "bookmark is-folded" : "bookmark" });
     const rows = (...folded) => folded.map((one, index) => { const made = row(index, one); made.dataset.id = chat(index + 1); return made; });
-    tasks.hides(node, rows(true, true));
-    expect(node.querySelector(".task-dot").getAttribute("aria-label")).toBe("Done, not opened yet");
-    // In sight it has its own dot.
-    tasks.hides(node, rows(false, true));
-    expect(node.querySelector(".task-dot")).toBeNull();
-    tasks.hides(node, rows(true, true));
-    streams[0].say({ now: new Date().toISOString(), gone: [HEX(1)] });
-    tasks.hides(node, rows(true, true));
-    expect(node.querySelector(".task-dot")).toBeNull();
+    const sign = (...folded) => {
+      tasks.hides(node, rows(...folded));
+      const dot = node.querySelector(".task-dot");
+      return dot && [dot.getAttribute("aria-label"), dot.classList.contains("spinner")];
+    };
+    expect(sign(true, true)).toEqual(["Done, not opened yet", false]);
+    // In sight a chat has its own sign.
+    expect(sign(false, true)).toEqual(["Running", true]);
+    expect(sign(false, false)).toBeNull();
+    streams[0].say({ tasks: [said(2, "running", { waiting: true })] });
+    expect(sign(true, true)).toEqual(["Waiting for you", false]);
+    streams[0].say({ gone: [HEX(1), HEX(2)] });
+    expect(sign(true, true)).toBeNull();
+    // Without a computer the row of a run says it itself.
+    const own = row(5, true);
+    own.dataset.id = "own";
+    own.classList.add("is-pending");
+    tasks.hides(node, [own]);
+    expect(node.querySelector(".task-dot").getAttribute("aria-label")).toBe("Running");
   });
 
   it("says beside a chat when it goes on: the hour today, the day after that", async () => {
@@ -94,12 +104,11 @@ describe("App.connectTasks", () => {
     expect([tasks.get(chat(1)).auto, tasks.get(chat(2)).planned]).toEqual([true, true]);
   });
 
-  it("groups what the computer says, and moves the list only for a chat that changes its group", async () => {
+  it("draws the list only when a task changes how it stands, not for its steps", async () => {
     const { tasks, streams, state } = boot();
     await settle();
     expect(streams.map((stream) => stream.url)).toEqual([`/connect/d/${MAC}/tasks`]);
     streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "running"), said(2, "queued"), said(3, "failed"), said(4, "done")] });
-    expect([1, 2, 3, 4, 5].map((number) => tasks.groupOf(chat(number)))).toEqual(["running", "running", "you", "", ""]);
     const synced = state.sync.mock.calls.length;
     const heard = vi.fn();
     tasks.subscribe(heard);
@@ -172,11 +181,24 @@ describe("App.connectTasks", () => {
     expect([ran(0), ran(59), ran(61), ran(200), tasks.age({ since: 0 })]).toEqual(["", "", "1 min", "3 min", ""]);
   });
 
-  it("puts a task that waits for the person where they look, also when one of its helpers asks", async () => {
+  it("knows a message sent on another page once, from the first time it is heard, and none of its own", async () => {
+    const { tasks, streams } = boot();
+    await settle();
+    const since = new Date().toISOString();
+    streams[0].say({ all: true, tasks: [said(1, "running", { since })] });
+    const first = tasks.sentAt(chat(1));
+    expect(first).toBeGreaterThan(0);
+    streams[0].say({ tasks: [said(1, "running", { since: new Date(Date.now() + 5000).toISOString() })] });
+    expect(tasks.sentAt(chat(1))).toBe(first);
+    expect(tasks.sentAt(chat(9))).toBe(0);
+    streams[0].say({ tasks: [said(1, "done")] });
+    expect(tasks.sentAt(chat(1))).toBe(0);
+  });
+
+  it("says that a task waits for the person, also when one of its helpers asks", async () => {
     const { tasks, streams } = boot();
     await settle();
     streams[0].say({ all: true, tasks: [said(1, "running", { waiting: true }), said(2, "queued", { waiting: true })] });
-    expect([1, 2].map((number) => tasks.groupOf(chat(number)))).toEqual(["you", "running"]);
     expect(tasks.line(tasks.get(chat(1)))).toBe("Waiting for you");
   });
 

@@ -10425,9 +10425,13 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   und der Zeilenattribute. `sync()` verwirft die eigenen Mutationen vor der
   Fokusrückgabe, bewegt nur Knoten am falschen Platz
   und gibt einer bewegten fokussierten Zeile den Fokus zurück. Jede Zeile behält
-  die Zeit, mit der sie in die Liste kam (`data-list-time`): ein Follow-up
-  speichert mit neuer Zeit, der Chat bleibt bis zum nächsten Laden stehen; ein
-  Lauf ohne gespeicherten Chat ist neu (oben). Eine Gruppe ohne sichtbare Zeile
+  die Zeit, mit der sie in die Liste kam (`data-list-time`); wann eine Antwort endet
+  oder gespeichert wird, bewegt sie nicht. Nur eine neue Nachricht hebt sie, einmal, beim
+  Senden: `sentAt(row)` ist das Spätere aus `data-sent-at` (Lauf dieser Seite,
+  `run-view.js ensureRunRow`) und `App.connectTasks.sentAt(id)` (andere Seite, anderes Gerät).
+  Sie kommt an den Anfang ihres Projekts, ihres Ordnerblocks oder ihres Datums, ihr alter
+  Platz aus dem Ziehen gilt nicht mehr (`sidebarOrder.release`), der Block bleibt, wo er stand
+  (`data-stood-at`), Angeheftetes auch. Liegt ein Mauszeiger auf der Liste, wartet das. Eine Gruppe ohne sichtbare Zeile
   (Suche, Undo) blendet ihre Überschrift aus. `loadBookmarks` legt `pinned` vor
   die Seite und ruft `sync()` vor dem Einblenden, damit Überschriften mit ihren
   Zeilen kommen. Das Zeilenmenü beginnt mit Pin/Unpin (`pinBookmark`: sofort
@@ -10443,8 +10447,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   unter `consensio.sidebarOrder.v1.<uid>` nur Kennungen. `chat-list.js` ordnet beim Aufbau die bekannten
   Einträge ein, neue erhalten ihren zeitlichen Platz. Ziehen oder Alt+Umschalt+Pfeil verschiebt Projekte,
   Ordnerblöcke und freie Chats im jeweiligen Zeitabschnitt sowie die Chats innerhalb eines Projekts,
-  eines Ordnerblocks oder der angehefteten Chats. Suchergebnisse und laufende Aufgaben behalten
-  ihre Reihenfolge. Die Dateizugriffe und die gespeicherte Projektzuordnung ändern sich dabei nie.
+  eines Ordnerblocks oder der angehefteten Chats. Suchergebnisse behalten ihre Reihenfolge. Eine neue
+  Nachricht hebt den Platz auf, den ihr Chat so bekam (`release`). Die Dateizugriffe und die gespeicherte Projektzuordnung ändern sich dabei nie.
   Die eine Ausnahme: Ein Chat, der auf einem Projekt oder einem seiner Chats losgelassen wird, zieht
   dorthin um (`roomAt`, `[data-drop]` hebt das Projekt hervor), mit demselben Undo wie über das Menü.
 - **Chatliste: Projekte (seit 2026-11-19, Entwurf Fable).** `static/js/chat-projects.js`
@@ -13883,16 +13887,18 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 
 **Viele Aufgaben gleichzeitig in der Oberfläche** ([Vertrag und Budget](connect.md#viele-aufgaben-gleichzeitig)):
 
-- `connect-tasks.js` (`App.connectTasks`: `all`, `get`, `groupOf`, `dress`, `line`,
+- `connect-tasks.js` (`App.connectTasks`: `all`, `get`, `sentAt`, `dress`, `line`,
   `age`, `look`, `stop`, `resume`, `canResume`, `freeAt`, `connected`, `subscribe`) hält je Rechner eine Leitung
   `GET /connect/d/{device}/tasks` über `App.readEventStream` und legt die Läufe dieser
   Seite aus `App.runRegistry` darüber. Abstand nach einem Abriss 1 bis 60 s, 10 Minuten
   bei 404 (Programm ohne diesen Weg); ein verdeckter Tab gibt die Leitung
   nach einer Minute zurück, bis jemand hinsieht, auch wenn der Rechner wiederkommt; sind Mitteilungen an, erst nach der letzten Aufgabe. Steht genau die beendete Antwort auf dem
   Schirm (Turn oder Anfrage), meldet `look` sie als gesehen.
-- `chat-list.js` fragt `groupOf` nach den Gruppen über „Pinned“ und merkt sich die
-  Gruppe an der Zeile (`data-place`); nur ein Wechsel bewegt Zeilen (FLIP). `dress`
-  schreibt `data-task`, `.task-time` (ganze Minuten, in der ersten nichts) und `.task-dot`.
+- `chat-list.js` fragt `sentAt`, wann eine andere Seite eine Nachricht schickte (0 für eigene
+  Läufe und fürs Weitermachen), und hebt den Chat dann einmal; der Stand einer Aufgabe bewegt nie eine Zeile. `dress`
+  schreibt `data-task`, `.task-time` (ganze Minuten, in der ersten nichts) und `.task-dot`
+  (`data-state`; als Ring, solange er läuft, dann anstelle des Anbieterzeichens). `hides` gibt einem
+  zugeklappten Projekt oder Ordner das Zeichen dessen, was er verdeckt.
   Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`
   `done`/`you`, `aria-description`), und `#answerStatus` sagt es Vorleseprogrammen
   einmal an. Der Chat, der gerade offen ist, zählt nicht mit.

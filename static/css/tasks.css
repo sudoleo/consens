@@ -1,8 +1,9 @@
 /* ==========================================================================
    Many tasks at once (docs/connect.md): the page Tasks (/app/tasks,
    tasks-page.js), its way in, and what a chat's row in the sidebar shows
-   while it works, waits or has news (connect-tasks.js). Colour stands on
-   the dot alone: amber waits for the person, green is done and not opened.
+   while it works, waits or has news (connect-tasks.js). A ring turns while
+   it works, on its own row or on the project or folder that hides it. Colour
+   stands on the dot alone: amber waits for the person, green is done and not opened.
    ========================================================================== */
 
 /* --- The way in ----------------------------------------------------------- */
@@ -66,11 +67,21 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
   transition: background-color var(--dur-press) var(--ease-standard);
 }
 .sidebar .bookmark:is([data-task="running"], [data-task="queued"]) > p { flex: 1; min-width: 0; }
-/* The number says that it works; a name that breathes beside it is one sign too many. */
+/* The ring says that it works; a name that breathes beside it is one sign too many. */
 .sidebar .bookmark[data-task].is-pending > p { animation: none; color: inherit; }
 .sidebar .bookmark > .task-time {
   display: block; flex: none;
   color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+/* A name in a folder may take two lines (connect-access.css). It keeps its
+   width whatever comes to stand beside it, or the rows below would move. */
+.sidebar .bookmark.folder-chat { --row-end: 34px; --beside: 54px; padding-right: var(--row-end) !important; }
+.sidebar .bookmark.folder-chat > .task-time { position: absolute; top: 50%; right: var(--row-end); transform: translateY(-50%); }
+.sidebar .bookmark.folder-chat[data-beside="long"] { --beside: 96px; }
+.sidebar .bookmark.folder-chat.run-entry:not([data-task]) { --beside: 80px; }
+.sidebar .bookmark.folder-chat:is([data-beside], .run-entry:not([data-task])) > p {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--beside) - 18px), transparent calc(100% - var(--beside)));
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--beside) - 18px), transparent calc(100% - var(--beside)));
 }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) { padding-right: 34px; color: var(--ink); }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > p { font-weight: var(--font-weight-medium); }
@@ -79,16 +90,22 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
   width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%;
   background: var(--partial-dot);
 }
-.sidebar :is(.bookmark[data-task="done"], .chat-project) > .task-dot { background: var(--agree); }
-.sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > .plan-chat-mark { display: none; }
+.sidebar .task-dot[data-state="done"] { background: var(--agree); }
+/* The ring is as wide as the sign it stands for (.plan-chat-mark). */
+.sidebar :is(.bookmark, .chat-project) > .task-dot.spinner { right: 12px; width: 12px; height: 12px; margin-top: -6px; background: none; }
+.sidebar .bookmark:is([data-task="running"], [data-task="done"], [data-task="failed"], [data-task="asking"]) > .plan-chat-mark { display: none; }
 .sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-menu-button:focus-visible)) > .task-dot { opacity: 0; }
 @media (hover: hover) and (pointer: fine) {
-  .sidebar :is(.bookmark:not(.run-entry), .chat-project):hover > .task-dot { opacity: 0; }
+  .sidebar :is(.bookmark:not(.run-entry), .chat-project):hover > .task-dot,
+  .sidebar .chat-project:is(:focus-within, .has-menu) > .task-dot { opacity: 0; }
 }
 @media (hover: none) {
   .sidebar .bookmark:is([data-task], [data-own-plan]) { --row-end: 40px; padding-right: var(--row-end); }
+  .sidebar .bookmark.folder-chat { --row-end: 44px; }
   .sidebar :is(.bookmark, .chat-project) > .task-dot { right: 18px; }
   .sidebar .connect-folder > .task-dot { right: 52px; }
+  .sidebar :is(.bookmark, .chat-project) > .task-dot.spinner { right: 16px; }
+  .sidebar .connect-folder > .task-dot.spinner { right: 50px; }
 }
 
 /* --- The page ----------------------------------------------------------------- */

@@ -128,8 +128,8 @@ describe("folders on the user's computers", () => {
   const plan = (number, device = MAC) => `pc_${device}_${number}`;
   const WEB = "1".repeat(12), NOTES = "2".repeat(12);
 
-  async function shelf(chats, { projects = {}, tasks = {}, names = {}, rows, account = [], placed = {} } = {}) {
-    const state = { projects, picked: [], along: [], models: [], pick: `x#${MAC}`, tasks };
+  async function shelf(chats, { projects = {}, sent = {}, names = {}, rows, account = [], placed = {} } = {}) {
+    const state = { projects, picked: [], along: [], models: [], pick: `x#${MAC}`, sent };
     const { window, document } = loadScripts(["static/js/sidebar-order.js", "static/js/chat-projects.js", "static/js/connect-folders.js", "static/js/chat-list.js"], {
       body: `<button id="newRunButton"></button><input id="chatSearch"><div id="bookmarksContainer">${(rows || chats.map(({ id }) => id))
         .map((id) => `<div class="bookmark" data-id="${id}"><p>${id}</p></div>`).join("")}</div>`,
@@ -142,7 +142,7 @@ describe("folders on the user's computers", () => {
             project: (id) => state.projects[id] || null, deviceName: (id) => (id === MAC ? "Mac" : "PC"),
             entry: (id) => ({ device_id: String(id).split("#")[1] }), firstReady: (plans, device) => ({ model_id: "m", device_id: device }) },
           connectAccess: { of: (id) => ({ folders: Object.entries(names).map(([key, name]) => ({ id: key, name })) }), choose: (...given) => state.picked.push(given), along: (chat) => state.along.push(chat) },
-          connectTasks: { connected: () => true, groupOf: (id) => state.tasks[id] || "", get: () => null, dress() {} },
+          connectTasks: { sentAt: (id) => state.sent[id] || 0, dress() {} },
           agentChat: { pick: () => state.pick, choosePlan: (model) => state.models.push(model.device_id) },
         };
       },
@@ -248,13 +248,84 @@ describe("folders on the user's computers", () => {
     expect(seen()).toEqual(first(9));
   });
 
-  it("does not leave an empty folder while a chat runs or is pinned", async () => {
-    const { seen, state, window } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(2), timestamp: ago(0), pinned: true }],
-      { projects: { [plan(1)]: inFolder(WEB, "website"), [plan(2)]: inFolder(NOTES, "notizen") }, tasks: { [plan(1)]: "running" } });
-    expect(seen()).toEqual(["Running", plan(1), "Pinned", plan(2)]);
-    state.tasks = {};
-    window.App.chatList.sync();
+  it("does not leave an empty folder while a chat is pinned", async () => {
+    const { seen } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(2), timestamp: ago(0), pinned: true }],
+      { projects: { [plan(1)]: inFolder(WEB, "website"), [plan(2)]: inFolder(NOTES, "notizen") } });
     expect(seen()).toEqual(["Pinned", plan(2), "Today", "website", plan(1)]);
+  });
+
+  describe("a new message", () => {
+    const at = (seconds) => NOW - 60_000 - seconds * 1000;
+    // Sent on another page (connect-tasks.js) or by a run of this one (run-view.js): both say when.
+    const ways = [["elsewhere", ({ state }, id, time) => { state.sent[id] = time; }],
+      ["here", ({ document }, id, time) => { document.querySelector(`.bookmark[data-id="${id}"]`).dataset.sentAt = String(time); }]];
+
+    it.each(ways)("raises its chat once, inside its folder or project, and the end of its answer moves nothing (%s)", async (_, send) => {
+      const made = await shelf([{ id: "plain", timestamp: at(0) }, { id: plan(1), timestamp: at(1) }, { id: plan(2), timestamp: at(2) }, { id: "p1", timestamp: at(3), project_id: "one" },
+        { id: "p2", timestamp: at(4), project_id: "one" }, { id: "last", timestamp: at(5) }],
+      { projects: { [plan(1)]: inFolder(WEB, "website"), [plan(2)]: inFolder(WEB, "website") }, account: [{ id: "one", name: "Umzug" }] });
+      const { window, state, seen, document } = made;
+      if (!seen().includes("p1")) document.querySelector('[data-project-id="one"] .chat-project-toggle').click();
+      expect(seen()).toEqual(["Projects", "Umzug", "p1", "p2", "Today", "plain", "website", plan(1), plan(2), "last"]);
+      send(made, plan(2), NOW - 3000);
+      send(made, "p2", NOW - 2000);
+      window.App.chatList.sync();
+      const raised = ["Projects", "Umzug", "p2", "p1", "Today", "plain", "website", plan(2), plan(1), "last"];
+      expect(seen()).toEqual(raised);
+      // Over, and saved with the time of its end.
+      state.sent = {};
+      window.bookmarksData.forEach((meta) => { if ([plan(2), "p2"].includes(meta.id)) meta.timestamp = NOW; });
+      window.App.chatList.sync();
+      expect(seen()).toEqual(raised);
+      send(made, "last", NOW - 1000);
+      window.App.chatList.sync();
+      expect(seen()).toEqual(["Projects", "Umzug", "p2", "p1", "Today", "last", "plain", "website", plan(2), plan(1)]);
+    });
+
+    it("brings a chat from an older date to Today, with a folder of its own there, which then stays", async () => {
+      const made = await shelf([{ id: "plain", timestamp: at(0) }, { id: plan(1), timestamp: ago(3) }, { id: plan(2), timestamp: ago(3) }],
+        { projects: { [plan(1)]: inFolder(WEB, "website"), [plan(2)]: inFolder(WEB, "website") } });
+      const { window, state, seen } = made;
+      expect(seen()).toEqual(["Today", "plain", "Previous 7 days", "website", plan(1), plan(2)]);
+      state.sent = { [plan(2)]: NOW - 5000 };
+      window.App.chatList.sync();
+      const now = ["Today", "website", plan(2), "plain", "Previous 7 days", "website", plan(1)];
+      expect(seen()).toEqual(now);
+      window.App.chatList.sync();
+      expect(seen()).toEqual(now);
+      state.sent = { [plan(2)]: NOW - 5000, plain: NOW - 4000 };
+      window.App.chatList.sync();
+      state.sent = { [plan(2)]: NOW - 3000 };
+      window.App.chatList.sync();
+      expect(seen()).toEqual(["Today", "plain", "website", plan(2), "Previous 7 days", "website", plan(1)]);
+    });
+
+    it("leaves a pinned chat where the person put it, and waits while a pointer is on the list", async () => {
+      const { window, document, state, seen } = await shelf([{ id: "pin1", timestamp: at(0), pinned: true, pinned_at: at(0) }, { id: "pin2", timestamp: at(1), pinned: true, pinned_at: at(1) },
+        { id: "a", timestamp: at(2) }, { id: "b", timestamp: at(3) }]);
+      const list = document.getElementById("bookmarksContainer");
+      const pointer = (type) => list.dispatchEvent(Object.assign(new window.Event(type), { pointerType: "mouse" }));
+      pointer("pointerenter");
+      state.sent = { pin2: NOW - 1000, b: NOW - 1000 };
+      window.App.chatList.sync();
+      expect(seen()).toEqual(["Pinned", "pin1", "pin2", "Today", "a", "b"]);
+      pointer("pointerleave");
+      expect(seen()).toEqual(["Pinned", "pin1", "pin2", "Today", "b", "a"]);
+    });
+
+    it("comes before an order made by hand, and an order made by hand comes before it", async () => {
+      const { window, document, state, seen } = await shelf(["a", "b", "c"].map((id, index) => ({ id, timestamp: at(index) })));
+      const up = (id) => document.querySelector(`[data-id="${id}"]`).dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, shiftKey: true, bubbles: true }));
+      up("b");
+      expect(seen()).toEqual(["Today", "b", "a", "c"]);
+      state.sent = { c: NOW - 1000 };
+      window.App.chatList.sync();
+      expect(seen()).toEqual(["Today", "c", "b", "a"]);
+      up("b");
+      expect(seen()).toEqual(["Today", "b", "c", "a"]);
+      window.App.chatList.sync();
+      expect(seen()).toEqual(["Today", "b", "c", "a"]);
+    });
   });
 
   it("closes to one row, remembers it, and opens for a search", async () => {
