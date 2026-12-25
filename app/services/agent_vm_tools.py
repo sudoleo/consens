@@ -248,9 +248,9 @@ class VmExecArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     command: str = Field(min_length=1, max_length=20_000, description="Shell command, run by bash with your login environment.")
     cwd: str = Field(default="", max_length=1024, description="Working directory, absolute or relative to this "
-                     "chat's folder; default that folder.")
+                     "chat's folder, the default.")
     timeout_seconds: int = Field(default=EXEC_TIMEOUT_DEFAULT, ge=1, le=EXEC_TIMEOUT_MAX, description=(
-        f"After this long the command is stopped ({EXEC_TIMEOUT_DEFAULT} unless given, at most {EXEC_TIMEOUT_MAX}). "
+        f"After this long the command is stopped, at most {EXEC_TIMEOUT_MAX}. "
         "What needs longer, or keeps running like a server, runs with vm_start_process."))
 
 
@@ -266,23 +266,21 @@ class VmWriteFileArgs(BaseModel):
     path: str = Field(min_length=1, max_length=1024)
     content: str = Field(max_length=WRITE_CHARS)
     append: bool = Field(default=False, description=(
-        "true: add content to the end of the file instead of replacing it (a file too long for one call is "
-        "written in parts)."))
+        "true: add content to the end of the file, for one too long for one call."))
 
 
 class VmEditFileArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     path: str = Field(min_length=1, max_length=1024)
-    old_string: str = Field(min_length=1, max_length=WRITE_CHARS, description="Exact text to replace, "
-                            "including whitespace and indentation; it must occur exactly once unless replace_all.")
+    old_string: str = Field(min_length=1, max_length=WRITE_CHARS, description="Including its whitespace "
+                            "and indentation.")
     new_string: str = Field(max_length=WRITE_CHARS, description="The text that replaces it.")
     replace_all: bool = Field(default=False, description="Replace every occurrence of old_string.")
 
 
 class VmInstallPackagesArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    packages: list[str] = Field(min_length=1, max_length=MAX_PACKAGES, description="Ubuntu package names for apt, "
-                                "like ffmpeg or libpq-dev.")
+    packages: list[str] = Field(min_length=1, max_length=MAX_PACKAGES, description="Such as ffmpeg or libpq-dev.")
 
 
 class VmViewImageArgs(BaseModel):

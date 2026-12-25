@@ -6340,7 +6340,9 @@ derselbe Fehler in jedem Listeneintrag ist ein Problem („and 9 more like
 it“). Ein Werkzeugfehler geht bis 2000 Zeichen an das Modell (bis
 2026-11-01: 500). Die Schemas gehen flach an den Provider
 (`argument_schema`: jedes `$ref` ausgeschrieben, kein `$defs`, rekursive
-Modelle werden beim Registrieren abgelehnt), und `create_document` /
+Modelle werden beim Registrieren abgelehnt) und ohne das, was ein Feld
+außerhalb von `required` schon sagt (`advertised_schema`: keine Null-Variante,
+kein leerer Vorgabewert; geprüft wird weiter gegen das ganze Modell), und `create_document` /
 `revise_document` schreiben ihre Argumentform in die Beschreibung
 (`argument_shape`, eine Zeile, Optionales mit „?“). Anlass 2026-11-01:
 DeepSeek V4.1 Flash sah die Abschnittsfelder unter `$defs` nicht, riet

@@ -501,7 +501,8 @@ class WebImageTools:
         query = " ".join(args.query.split())
         with self.lock:
             if self.searches >= SEARCHES_PER_MESSAGE:
-                raise ValueError(f"No more than {SEARCHES_PER_MESSAGE} picture searches per message.")
+                raise ValueError(f"No more than {SEARCHES_PER_MESSAGE} picture searches per message. find_pictures still "
+                                 "looks at addresses you name.")
             self.searches += 1
         cancellation.raise_if_cancelled()
         try:
