@@ -546,11 +546,7 @@ def sweep_after(store, uid, chat_id, recover):
     after the reaper (``recover``, which ends an expired run as it should
     end) and beside the rest of the route's work."""
     def sweep():
-        try:
-            recover.result()
-        except Exception:
-            # The route takes the reaper's failure itself.
-            pass
+        recover.result()
         store.sweep_abandoned_turns(uid, chat_id)
     return _TURN_READS.submit(carried(sweep))
 

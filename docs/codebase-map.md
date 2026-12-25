@@ -7739,7 +7739,10 @@ OpenRouter-Katalogs, 2–3 s je Nachricht:
   Aktivität und Review der früheren Turns) und die Dateiliste
   (`AgentFiles.list(checked=True)`, `FileContext.preload`). Jedes Ergebnis wird
   dort abgeholt, wo der Read früher stand; ein Fehler bricht die Anfrage also
-  an derselben Stelle ab. `sweep_abandoned_turns`, das einen Turn als
+  an derselben Stelle ab. Nur das Aufräumen abgestürzter Läufe bricht nichts ab:
+  Ein Lauf, der sich gerade nicht beenden lässt, bleibt mit seiner Reservierung
+  als laufend stehen, zählt weiter mit, und der nächste Blick versucht es noch
+  einmal (`recover_allowance`). `sweep_abandoned_turns`, das einen Turn als
   `abandoned` beenden kann, startet erst nach den Prüfungen der Route und nach
   dem Reaper (`sweep_after`, Gegenprüfung 2026-11-01). Ein `recover_only`
   liest nur seinen Turn.
@@ -8138,8 +8141,9 @@ nichts: Auch die mit `@` genannten Modelle sucht `send` davor (`requestSent` ste
 erst direkt vor der Anfrage), und die Worte gehen zurück ins Feld.
 Die nächste Nachricht darf sofort folgen: `POST /agent` wartet vor seinen Reads bis zu
 `CLOSING_SECONDS` = 3 s auf gestoppte Läufe dieses Chats (`agent_background.closed`; das
-Programm in `connect/api.mjs ask`), nie auf einen, der noch antwortet. Dauert es länger,
-kommt 409 `closing` (Programm: `busy`), und `moveToOutbox` legt sie mit `after` in die
+Programm in `connect/api.mjs ask`), nie auf einen, der noch antwortet. Es warten höchstens
+`MAX_WAITING` = 20 Anfragen zugleich und eine je Konto, denn jede hält einen Thread. Dauert es länger
+oder ist kein Platz, kommt 409 `closing` (Programm: `busy`), und `moveToOutbox` legt sie mit `after` in die
 Warteschlange der Seite (`docs/connect.md` „Oberfläche“). Wird der Chat nach einem Wechsel wieder geöffnet, kommt er vom Server oder
 Rechner: Eine frühere Antwort dieser Seite steht nicht mehr für ihn, sobald eine
 spätere Nachricht hinausging und scheiterte oder gestoppt wurde

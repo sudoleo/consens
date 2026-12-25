@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from firebase_admin import firestore
 
-from app.core.observability import record_metric
+from app.core.observability import record_metric, safe_exception
 from app.services import persistence_guard
 from app.services import agent_quota, agent_budget_config
 from app.services.agent_run_memory import agent_run_memory

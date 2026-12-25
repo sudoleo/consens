@@ -234,6 +234,43 @@ def test_only_a_stopped_run_of_the_same_chat_is_waited_for(runs):
     assert runs.closed("u", "c", "next", 5)
 
 
+def test_few_requests_wait_at_once_and_one_of_each_account(runs, monkeypatch):
+    """The others hear at once that the answer still ends, so no thread is held."""
+    from app.services import agent_background as background
+    monkeypatch.setattr(background, "MAX_WAITING", 2)
+    free = threading.Event()
+    for uid, chat in (("u", "c"), ("u", "d"), ("v", "c"), ("w", "c")):
+        runs.start(uid=uid, chat_id=chat, request_id=chat, turn_id=chat, target=lambda: free.wait(5),
+                   cancel=lambda: None, interrupt=lambda _: None)
+        runs.stop(uid, chat, request_id=chat)
+    ends = {}
+
+    def wait(uid):
+        ends[uid] = runs.closed(uid, "c", "next", 5)
+    waiting = []
+    for uid in ("u", "v"):
+        waiting.append(threading.Thread(target=wait, args=(uid,)))
+        waiting[-1].start()
+        if uid == "u":
+            until = time.monotonic() + 2
+            while not runs._waiting and time.monotonic() < until:
+                time.sleep(.005)
+            began = time.monotonic()
+            # The account's second one, while there is room for another account.
+            assert not runs.closed("u", "d", "next", 5) and time.monotonic() - began < 1
+    until = time.monotonic() + 2
+    while len(runs._waiting) < 2 and time.monotonic() < until:
+        time.sleep(.005)
+    began = time.monotonic()
+    assert not runs.closed("w", "c", "next", 5) and time.monotonic() - began < 1
+    # Who has nothing to wait for needs no place.
+    assert runs.closed("x", "c", "next", 5)
+    free.set()
+    for thread in waiting:
+        thread.join(5)
+    assert ends == {"u": True, "v": True} and not runs._waiting and runs.closed("w", "c", "next", 5)
+
+
 def _stored_turn(store, chat_id):
     return store._turn_ref(UID, chat_id, _turn(store, chat_id)["id"]).get().to_dict()
 

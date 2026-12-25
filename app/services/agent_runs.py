@@ -19,6 +19,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from app.core.observability import safe_exception
 from app.services import persistence_guard, prompt_config
 from app.services import agent_quota
+from app.services.error_alerts import report_server_exception
 from app.services.agent_run_memory import agent_run_memory
 from app.services.agent_runtime import AgentCapacityExceeded
 from app.services.agent_sessions import AgentSessionStore, review_tail
@@ -236,22 +237,35 @@ class AgentRunStore(AgentSessionStore, ChatStore):
         return self._agent_transaction(uid, operation)
 
     def recover_allowance(self, uid):
+        """Ends the account's runs whose process died. Returns how many runs
+        it found, so a caller may skip asking again for a while when there is
+        none. Never raises: a run that cannot be ended now stays running with
+        its reservation until the next look, and nothing else waits for it."""
+        def failed(exc):
+            logging.warning("Agent run not recovered category=%s", safe_exception(exc))
+            report_server_exception(exc, where="agent.recover_allowance", phase="recovery")
         # Expired roots can outlive the owner's active lease map. Query their
         # durable run state, including when the user never reopens that bookmark.
         roots = self.db.collection('users').document(uid).collection('llm_calls').where(
             filter=FieldFilter('run_status', '==', 'running')).where(
-            filter=FieldFilter('policy.delegation', '==', True)).limit(20).stream()
+            filter=FieldFilter('policy.delegation', '==', True)).limit(20)
         now = datetime.now(timezone.utc)
         running = 0
-        for snapshot in roots:
-            running += 1
-            root = snapshot.to_dict() or {}
-            lease = root.get('lease_until')
-            if (isinstance(lease, datetime) and lease <= now and (root.get('policy') or {}).get('delegation')
-                    and root.get('chat_id') and root.get('turn_id')):
-                self.reap_delegation(uid, root['chat_id'], root['turn_id'])
-        # Whether any delegation root is still running (the caller may then
-        # skip asking again for a while when there is none).
+        try:
+            for snapshot in roots.stream():
+                running += 1
+                root = snapshot.to_dict() or {}
+                lease = root.get('lease_until')
+                if (isinstance(lease, datetime) and lease <= now and (root.get('policy') or {}).get('delegation')
+                        and root.get('chat_id') and root.get('turn_id')):
+                    try:
+                        self.reap_delegation(uid, root['chat_id'], root['turn_id'])
+                    except Exception as exc:
+                        failed(exc)
+        except Exception as exc:
+            # Unread, so there may be one.
+            failed(exc)
+            return max(running, 1)
         return running
 
     def active_ref(self, uid):

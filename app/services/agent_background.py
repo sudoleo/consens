@@ -35,6 +35,8 @@ from app.core import storage_patience
 
 STOP_MARKER_SECONDS = 600.0
 MAX_STOP_MARKERS = 1024
+# Requests that wait in ``closed`` at once, of the server's 160 threads.
+MAX_WAITING = 20
 SHUTDOWN_SETTLE_SECONDS = 8.0
 SHUTDOWN_REASON = ("The server restarted during this response. "
                    "Everything done up to that point has been saved.")
@@ -92,6 +94,8 @@ class AgentBackgroundRuns:
         self._lock = threading.Condition()
         self._runs: dict[tuple, BackgroundRun] = {}
         self._stops: OrderedDict[tuple, float] = OrderedDict()
+        # The accounts with a request in ``closed``.
+        self._waiting: set[str] = set()
         self._shutdown_at: float | None = None
         self._grace = 0.0
 
@@ -188,16 +192,30 @@ class AgentBackgroundRuns:
     def closed(self, uid, chat_id, request_id, timeout) -> bool:
         """Wait for the stopped runs of this chat to save what they have: they
         hold it until then. False when one is still at it after ``timeout``.
-        A run still answering is not waited for, nor this request's own."""
+        A run still answering is not waited for, nor this request's own.
+        Each wait holds a server thread, so one request per account waits and
+        MAX_WAITING in all: any other hears False at once, and its page waits."""
+        uid, chat_id, request_id = str(uid), str(chat_id), str(request_id)
+
+        def ending():
+            return any(run.stopped and (run.uid, run.chat_id) == (uid, chat_id) and run.request_id != request_id
+                       for run in self._runs.values())
         with self._lock:
-            deadline = self._clock() + timeout
-            while any(run.stopped and (run.uid, run.chat_id) == (str(uid), str(chat_id)) and run.request_id != str(request_id)
-                      for run in self._runs.values()):
-                remaining = deadline - self._clock()
-                if remaining <= 0:
-                    return False
-                self._lock.wait(remaining)
-        return True
+            if not ending():
+                return True
+            if uid in self._waiting or len(self._waiting) >= MAX_WAITING:
+                return False
+            self._waiting.add(uid)
+            try:
+                deadline = self._clock() + timeout
+                while ending():
+                    remaining = deadline - self._clock()
+                    if remaining <= 0:
+                        return False
+                    self._lock.wait(remaining)
+                return True
+            finally:
+                self._waiting.discard(uid)
 
     def stop_chat(self, uid, chat_id) -> int:
         """Cancel every turn of this account's chat that this process runs

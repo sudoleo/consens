@@ -1361,8 +1361,11 @@ _TRANSIENT = frozenset({409, 429, 503})
 def _storage_passing(exc: BaseException) -> bool:
     """A start that failed in a short outage of our own storage, which the
     route answers with a plain 500 (chat_history._raise_store_error)."""
+    from google.api_core.exceptions import ResourceExhausted
     from app.services.agent_delegation import _transient_store_error
-    return _transient_store_error(exc) or exc.__cause__ is not None and _transient_store_error(exc.__cause__)
+    # Firestore's own client asks again after ResourceExhausted too.
+    return any(isinstance(error, ResourceExhausted) or _transient_store_error(error)
+               for error in (exc, exc.__cause__) if error is not None)
 
 
 def _refused(watch_id: str, run: dict, status: int, *, db, now: datetime, passing: bool = False) -> None:

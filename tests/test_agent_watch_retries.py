@@ -435,3 +435,27 @@ def test_the_failed_message_says_when_its_run_comes_again(scheduled):
     scheduled.run()
     [failed] = scheduled.turns()
     assert datetime.fromisoformat(failed["agent_watch_again"]) == scheduled.saved()["next_run_at"]
+
+
+# --- what else of the account is in its way ----------------------------------------------------
+
+@pytest.mark.parametrize("broken", ["read_work_log", "reap_delegation"])
+def test_a_dead_run_in_another_chat_does_not_end_a_one_time_task(scheduled, store, monkeypatch, broken):
+    from test_agent_quota_recovery import dead_run, unreadable
+    dead_run(store)
+    scheduled.watch().answers()
+    monkeypatch.setattr(type(store), broken, unreadable)
+    assert scheduled.run() and scheduled.saved()["ended"] == "ran"
+
+
+def test_a_storage_that_has_no_room_for_a_moment_puts_a_one_time_task_off(scheduled, monkeypatch):
+    from google.api_core.exceptions import ResourceExhausted
+
+    def full(*args, **kwargs):
+        raise ResourceExhausted("later")
+    scheduled.watch().answers()
+    with monkeypatch.context() as patch:
+        patch.setattr(agent.AgentRunStore, "chat_and_turn", full)
+        assert not scheduled.run()
+    assert scheduled.saved()["status"] == "active" and scheduled.saved()["retry_of"]
+    assert scheduled.run() and scheduled.saved()["ended"] == "ran"
