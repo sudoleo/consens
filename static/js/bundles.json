@@ -240,10 +240,6 @@
           "note": "App.later: loads the groups under \"later\" when they are first wanted and stands in for their App.* names until then. After app-core.js, before every file that may ask."
         },
         {
-          "file": "static/js/feedback-dialog.js",
-          "note": "App.feedback: the Send feedback dialog (guest hint, inline status, POST /feedback). Uses App.modalDialog, window.auth and App.openAuthModal at call time."
-        },
-        {
           "file": "static/js/reading-place.js",
           "note": "App.readingPlace: a chat opens again where it was being read, also after a reload. chat-scroll.js opened() takes the place; firebase.js openBookmark and watch.js say when the chat is left or covered."
         },
@@ -890,6 +886,22 @@
         {
           "file": "static/js/connect-copy.js",
           "note": "App.connectCopy: what a copy has that the project lacks, bringing it over, taking that back, discarding the copy. Uses the two above."
+        }
+      ]
+    },
+    {
+      "name": "feedback",
+      "note": "The Send feedback dialog, only wanted by a click on its button.",
+      "opens": [
+        "#feedbackButton"
+      ],
+      "provides": {
+        "feedback": { "waits": ["open", "send"] }
+      },
+      "files": [
+        {
+          "file": "static/js/feedback-dialog.js",
+          "note": "App.feedback: guest hint, inline status, POST /feedback. Uses App.modalDialog, window.auth and App.openAuthModal at call time."
         }
       ]
     },

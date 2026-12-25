@@ -1,5 +1,5 @@
 {
-  "sources": "b5e1cfe9ddbf",
+  "sources": "1a9028ee9704",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -740,7 +740,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.df8abb872b22.js",
+      "src": "/static/dist/app.0f83108e861f.js",
       "module": false,
       "defer": true
     }
@@ -795,6 +795,10 @@
       "name": "project-files",
       "src": "/static/dist/later-project-files.32435ea54868.js",
       "style": "/static/dist/later-project-files.70687d71f903.css"
+    },
+    {
+      "name": "feedback",
+      "src": "/static/dist/later-feedback.166f80347bb3.js"
     },
     {
       "name": "chat-export",
@@ -946,8 +950,8 @@
   "previous_assets": [
     "app.56a1dcfccc0b.css",
     "app.b1e2266e915b.css",
+    "app.df8abb872b22.js",
     "app.5b1744bbb251.js",
-    "app.beea071e6f6d.js",
     "auth.3fffd31552f8.js",
     "auth.234eea5ed62d.js",
     "demo.e49145651503.js",

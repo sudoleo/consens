@@ -2044,9 +2044,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`#drawerLoginButton`, `App.openAuthModal("login")`).
   Die Lupe sitzt mittig in der 22-px-Spalte bei 20 px, der Text im
   Suchfeld beginnt bei 56 px (`test_mobile_navigation.py`).
-- **`feedback-dialog.js`** (`window.App.feedback`, seit 2026-10-15) — der
-  Feedback-Dialog `#feedbackModal`; vorher teils in `app-init.js`, teils als
-  `window.sendFeedback` in `firebase.js`. Gäste sehen statt des Formulars einen
+- **`feedback-dialog.js`** (`window.App.feedback`, `later`: `feedback`, erst nach dem
+  Klick geladen) — der Feedback-Dialog `#feedbackModal`. Gäste sehen statt des Formulars einen
   Login-Hinweis mit `contact@consens.io` (`#feedbackGuestNote`; „Log in“ schließt
   den Dialog und ruft `App.openAuthModal("login", #feedbackButton, "feedback")`).
   Eingeloggt: `POST /feedback` mit ID-Token, Prüfung von `response.ok`, Antwort
