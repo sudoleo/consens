@@ -1810,6 +1810,12 @@ ersten Wort:
   Modellliste (ein Hin- und Rückweg, höchstens alle paar Minuten) und beim ersten
   Start nach dem Laden einmalig 1,5 s Prüfung durch macOS. Die Zeit des Modells ist
   erst mit einer echten Anmeldung messbar.
+- Was Seite, Server und Leitung dazutun, misst `tests/e2e/test_connect_pace_real.py` an der
+  Attrappe, alles auf einem Rechner, also ohne den Weg durchs Netz (2026-12-25): Klick bis zur
+  Anfrage 31–73 ms, erstes Wort bis auf den Bildschirm 12–51 ms, danach üblich 84–118 ms (die
+  Schrift läuft absichtlich etwas nach, `stream-reveal.js`), letztes Wort bis „fertig“ 21–29 ms,
+  Stop 15 ms, Neuladen bis Antwort und Rechner dastehen 143 ms. Ein Chat mit 3 MB Verlauf
+  geht kalt nach 0,2 s (Claude) und 0,3 s (Codex) hinaus.
 - Die 4,7 s von Codex mit persönlicher Konfiguration waren 0,9 s Warten auf
   MCP-Server und 3,4 s Denken auf der Stufe `xhigh`; beides gibt es hier nicht.
 
