@@ -1,6 +1,7 @@
 /**
  * Skills on this computer: folders with a SKILL.md, as Claude Code and Codex
- * keep them. `print` is the hash of everything in one, so a yes to it holds for
+ * keep them, and commands, which are one file each that only the person calls.
+ * `print` is the hash of everything in one, so a yes to it holds for
  * exactly that. An answer reads a copy with this very content (`keepSkill`), for
  * the folder of a project can change while it works.
  */
@@ -19,9 +20,19 @@ const LEFT_OUT = new Set([".DS_Store", ".git", "__pycache__"]);
 export const SKILL_FILE = "SKILL.md";
 /** Also what is typed after "/". */
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,63}$/u;
+const MOST_COMMANDS = 300;
+const COMMAND_DEPTH = 3;
+const COMMAND_BYTES = 256 * 1024;
 
-/** The files as `{name, file, runs, stamp}`. Links are followed, in a project only to what lies in it (`within`). Throws where it is too much or something cannot be read. */
+const stampOf = (stat) => [stat.dev, stat.ino, stat.size, stat.mode, stat.mtimeNs, stat.ctimeNs].join(" ");
+
+/** The files as `{name, file, runs, stamp}`, of a command the one it is, under the name a skill has it. Links are followed, in a project only to what lies in it (`within`). Throws where it is too much or something cannot be read. */
 function filesOf(root, within) {
+  const whole = fs.statSync(root, { bigint: true });
+  if (whole.isFile()) {
+    if (whole.size > COMMAND_BYTES) throw new Error("large");
+    return [{ name: SKILL_FILE, file: root, runs: false, stamp: stampOf(whole) }];
+  }
   const files = [];
   let bytes = 0;
   const walk = (dir, name, depth) => {
@@ -36,7 +47,7 @@ function filesOf(root, within) {
       else {
         bytes += Number(stat.size);
         if (!stat.isFile() || files.length >= MOST_FILES || bytes > MOST_BYTES) throw new Error("large");
-        files.push({ name: called, file, runs: (stat.mode & 0o100n) !== 0n, stamp: [stat.dev, stat.ino, stat.size, stat.mode, stat.mtimeNs, stat.ctimeNs].join(" ") });
+        files.push({ name: called, file, runs: (stat.mode & 0o100n) !== 0n, stamp: stampOf(stat) });
       }
     }
   };
@@ -118,10 +129,44 @@ export function readSkills(folder, within = "") {
   });
 }
 
+/** The first line that says something, where a command has no description of its own. */
+const firstLine = (text) => text.replace(/^\ufeff?---[ \t]*\r?\n.*?\r?\n---[ \t]*(?:\r?\n|$)/s, "").split(/\r?\n/).map((line) => line.replace(/^#+\s*/, "").trim()).find(Boolean) || "";
+
+/** Every command in a folder of them, in the form of a skill. One that lies deeper is called "folder:name", as Claude Code calls it. */
+export function readCommands(folder, within = "") {
+  const found = [];
+  const walk = (dir, before, depth) => {
+    let names = [];
+    try {
+      if (within && !lies(within, fs.realpathSync(dir))) return;
+      names = fs.readdirSync(dir).sort();
+    } catch { /* none */ }
+    for (const name of names) {
+      const file = path.join(dir, name);
+      const own = name.replace(/\.md$/i, "");
+      if (!NAME.test(own) || found.length >= MOST_COMMANDS) continue;
+      try {
+        if (within && !lies(within, fs.realpathSync(file))) continue;
+        const stat = fs.statSync(file);
+        if (stat.isDirectory()) {
+          if (depth < COMMAND_DEPTH) walk(file, `${before}${own}:`, depth + 1);
+        } else if (own !== name && stat.isFile()) {
+          const text = headOf(file);
+          found.push({ name: `${before}${own}`, about: frontmatter(text).description || firstLine(text).slice(0, 300), called: true, print: printed(file, within), dir: file, within });
+        }
+      } catch { /* cannot be read, or is far too large */ }
+    }
+  };
+  walk(folder, "", 1);
+  return found;
+}
+
 /** Where the copy of a skill lies below `root`, "" when it could not be made with that content. Looked at anew each time: an answer may have written into it. */
 export function keepSkill({ name, dir, within, print }, root) {
   const place = path.join(root, print.slice(0, 32));
-  const copy = path.join(place, name);
+  // The ":" of a command cannot be in the name of a folder everywhere.
+  const called = name.replaceAll(":", "-");
+  const copy = path.join(place, called);
   const good = (folder) => {
     try {
       return printOf(filesOf(folder, folder)) === print;
@@ -133,11 +178,11 @@ export function keepSkill({ name, dir, within, print }, root) {
   const fresh = path.join(privateDir(root), `.${randomBytes(6).toString("hex")}`);
   try {
     for (const one of filesOf(dir, within)) {
-      const file = path.join(fresh, name, one.name);
+      const file = path.join(fresh, called, one.name);
       privateDir(path.dirname(file));
       fs.writeFileSync(file, fs.readFileSync(one.file), { mode: one.runs ? 0o700 : 0o600 });
     }
-    if (!good(path.join(fresh, name))) return "";
+    if (!good(path.join(fresh, called))) return "";
     sweep(place);
     replace(fresh, place);
     return copy;

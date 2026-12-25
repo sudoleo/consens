@@ -49,6 +49,7 @@ const WORDS = {
   folder_needed: "This chat began without a folder. Start a new one for it.",
   chat_unsigned: "This chat has messages without a confirmation. Start a new one for more access.",
   tool_unknown: "This is not on the computer any more.",
+  login_unavailable: "Nobody can log in there from here.",
   busy: "A question is already open at the computer.",
   declined: "This was declined at the computer.",
   invalid_request: "invalid_request",

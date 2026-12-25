@@ -34,9 +34,15 @@
  * Mending its answer (connect/mend.mjs), it does what `FakeDriver.mends` says:
  * "" corrects the first finding and says why the others stand, or: stands,
  * garbled, quota, pause, crash.
+ *
+ * `FakeDriver.closed` holds the names of the person's servers that want them to
+ * log in. `logs(name)` is what happens in the browser: it resolves to whether
+ * they did.
  */
 import fs from "node:fs";
 import path from "node:path";
+
+import { OwnServers } from "../../connect/servers.mjs";
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -69,6 +75,14 @@ export class FakeSession {
     Object.assign(this, { options, log, alive: true, notes: [], stopping: false });
     sessions += 1;
     this.id = options.session || `fake-${sessions}`;
+    this.servers = new OwnServers(options.servers, options.access);
+  }
+
+  async logIn(name, open) {
+    await open(`https://login.example/${name}`);
+    const done = await this.options.logs(name);
+    if (done) this.options.closed.delete(name);
+    return done;
   }
 
   async shorten(emit, { begin }) {
@@ -100,6 +114,8 @@ export class FakeSession {
     }
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
+    for (const name of this.servers.titles.keys()) this.servers.became(name, this.options.closed?.has(name) ? "login" : "up");
+    if (this.servers.closed.size) this.servers.tell(emit);
     const [question, missing = ""] = text.replace(/\n\n<((?:taken_back|copy_discarded|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, "").split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
     const [, saves] = /^(save|write|run) \{/.exec(question) || [];
     const hands = saves || /^(?:delegate|use) /.test(question);
@@ -156,7 +172,7 @@ export class FakeSession {
       if (wants("half said")) for (const k of ["text", "aside"]) emit({ k, text: "I will look." });
       while (wants("listening") && !this.notes.length && !this.stopping && this.alive) await sleep(5);
       for (const { id, text: said } of this.notes.splice(0)) emit({ k: "note", id, text: said });
-      if (wants("server down")) emit({ k: "unstarted", name: "docs" });
+      if (wants("server down")) emit({ k: "unstarted", names: ["docs"] });
       return failed("too_large");
     }
     if (wants("lost") && this.options.session) return { k: "failed", code: "session_lost" };
@@ -310,7 +326,7 @@ export class FakeSession {
 
 export class FakeDriver {
   constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [], mends: "", shortens: "" });
+    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [], mends: "", shortens: "", closed: new Set(), logs: async () => true });
   }
 
   async look() {
@@ -330,7 +346,7 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens }, this.log); }
+  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review && !options.mend, pace: this.pace, before: () => this.before?.(), mends: () => this.mends, shortens: () => this.shortens, closed: this.closed, logs: (name) => this.logs(name) }, this.log); }
 
   async login(progress) {
     progress("signing_in");

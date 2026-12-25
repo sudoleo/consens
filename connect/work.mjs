@@ -93,7 +93,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   };
 
   app = new App({
-    paths, device, log, windows: hasScreen() && !appSetUp(paths),
+    paths, device, log, openPage, windows: hasScreen() && !appSetUp(paths),
     drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
       updater.settle();

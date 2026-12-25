@@ -12,6 +12,7 @@ import { Extras } from "./extras.mjs";
 import { Gate } from "./gate.mjs";
 import { Hosting } from "./hosting.mjs";
 import { Link } from "./link.mjs";
+import { loginThrough } from "./logins.mjs";
 import { LiveRuns } from "./live.mjs";
 import { Looks } from "./looks.mjs";
 import { Lookup } from "./lookup.mjs";
@@ -75,7 +76,7 @@ export class App {
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats.
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {} }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, openPage = null }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
@@ -83,7 +84,11 @@ export class App {
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
     this.access = accessOf(paths, device, { home, onChange: () => { this.windows?.look(); this.onChange(); }, onLess: () => this.enforce() });
-    this.extras = new Extras({ access: this.access, paths, log });
+    this.extras = new Extras({ access: this.access, paths, log, logins: {
+      openPage,
+      enter: loginThrough({ drivers, model: (id) => this.providers.states[id].models?.[0]?.id, tmp: () => { tmp ||= freshTmp(paths); return tmp; } }),
+      ...hosts.logins,
+    } });
     this.changes = new Changes({ dir: paths.changes, home: this.access.home, kept: (chat) => this.store.path(chat, "changes"), undo: (chat) => this.store.path(chat, "undo"), log });
     this.lookup = new Lookup({ home: this.access.home, log });
     this.providers = new Providers({ drivers, paths, log, session: (id, owner) => this.runs.session(id, owner), onChange: () => this.changed() });

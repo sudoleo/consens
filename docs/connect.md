@@ -2317,10 +2317,11 @@ einschalten, die am ganzen Computer arbeiten (`connect/extras.mjs`). Zu Beginn i
 |---|---|---|
 | Skills des Nutzers | `~/.claude/skills` | `~/.codex/skills`, `~/.agents/skills` |
 | Werkzeuge (MCP) des Nutzers | `~/.claude.json` | `~/.codex/config.toml` |
-| eines freigegebenen Ordners | `.claude/skills`, `.mcp.json` | `.agents/skills`, `.codex/skills`, `.codex/config.toml` |
+| „/“-Befehle des Nutzers | `~/.claude/commands` | `~/.codex/prompts` |
+| eines freigegebenen Ordners | `.claude/skills`, `.claude/commands`, `.mcp.json` | `.agents/skills`, `.codex/skills`, `.codex/config.toml` |
 
-`CLAUDE_CONFIG_DIR` und `CODEX_HOME` gelten, wenn sie gesetzt sind. Plugins, Hooks und
-Slash-Befehle bleiben immer aus. Gelesen wird nur, geändert nie etwas.
+`CLAUDE_CONFIG_DIR` und `CODEX_HOME` gelten, wenn sie gesetzt sind. Plugins und Hooks
+bleiben immer aus. Gelesen wird nur, geändert nie etwas.
 
 - **Nur auf `all`**, für die Antwort des Chats und ihre Helfer mit derselben Stufe. Prüfer,
   Nebenfragen und Korrekturen bekommen nichts davon. Was aus einem Ordner stammt, gilt nur in
@@ -2348,6 +2349,11 @@ Slash-Befehle bleiben immer aus. Gelesen wird nur, geändert nie etwas.
   `~/.consens/skills/<print>/<Name>` ab und nennt dem Modell Name, Beschreibung und Datei. So gilt auch während
   der Antwort, was eingeschaltet wurde. Kopien von Ausgeschaltetem gehen mit dem nächsten Start.
   Höchstens 2000 Dateien und 50 MB; aus einem Projekt führt kein Link hinaus.
+- **„/“-Befehle sind Skills, die nur der Nutzer aufruft** (`readCommands`): eine Datei je Befehl, derselbe Schalter,
+  dasselbe Ja für genau diesen Text, dieselbe geprüfte Kopie und dieselbe Auswahl hinter „/“. Einer in einem
+  Unterordner heißt `ordner:name`, wie in Claude Code; heißt ein Skill gleich, zählt der Skill. Claude Code und Codex führen
+  sie nicht selbst aus: Das Modell liest die Datei und setzt ein, was hinter dem Namen steht (`$ARGUMENTS`, `$1`). Ein Befehl
+  in der Datei (`` !`…` ``) läuft deshalb nicht vorab, sondern wie jeder andere des Modells. Höchstens 300, je 256 KB.
 - Codex behält die Anweisungen, mit denen ein Faden begann. Ändern sich die eingeschalteten
   Skills, beginnt für den Chat deshalb ein neuer, mit dem Verlauf davor.
 - **Aufrufe** laufen wie jede andere Aktion auf `all`: ohne Rückfrage. Will ein Server selbst etwas vom Nutzer wissen
@@ -2356,13 +2362,28 @@ Slash-Befehle bleiben immer aus. Gelesen wird nur, geändert nie etwas.
   der die Arbeit sieht, liest sie wie bei einem Befehl.
 - **Startet ein Server nicht**, geht die Antwort weiter, und in der Aktivität steht eine Zeile
   (`own_tool`, `status: "failed"`, ohne `tool`). Gewartet wird höchstens 15 s
-  (`START_WAIT`), auf alle zugleich. Eine Anmeldung, die Claude Code oder Codex für einen Server
-  bei sich verwahrt, hat das andere Programm nicht; dort startet er dann nicht.
+  (`START_WAIT`), auf alle zugleich.
+- **Will ein Server eine Anmeldung (OAuth)**, steht das in derselben Zeile (`login`: Kennung des Eintrags), unter der
+  letzten Antwort und in den Einstellungen, dort mit dem Knopf „Anmelden“ (`connect/logins.mjs`, `static/js/connect-login.js`).
+  - `POST /access/tools/{id}/login {provider}`, signiert wie das Öffnen eines Ordners, denn es öffnet eine Seite auf
+    einem Bildschirm. Nur für Eingeschaltetes. Das Programm startet dafür den Anbieter ein zweites Mal, allein mit diesem Server und ohne
+    Frage an ein Modell, und lässt ihn anmelden, wie er es selbst tut: Claude Code über `mcp_authenticate` und
+    `mcp_status`, Codex über `mcpServer/oauth/login` und `mcpServer/oauthLogin/completed`. Es öffnet die Seite im Browser
+    dieses Computers. Vom Handy geht es also am Computer weiter, und so steht es dort.
+  - Die Seite erfährt über `logins` je Eintrag in `GET /access` nur `needed`, `opening`, `open`, `failed` oder `in`, nie Adresse oder Schlüssel.
+    Fehlt `logins`, kann das Programm es nicht. Solange etwas offen ist, fragt sie alle zwei Sekunden nach.
+  - Der Schlüssel liegt, wo Claude Code oder Codex ihn verwahrt, unter Name und Adresse des Servers. Wer dort schon
+    angemeldet ist, ist es hier auch. Beide Anbieter haben je eine eigene Anmeldung. Hat Codex keinen Speicher des Systems, legt es
+    eine Datei in seinen Ordner; weil hier jeder Chat einen eigenen hat, nimmt das Programm sie von Chat zu Chat mit
+    (`connect/providers/server_keys.mjs`, abgelegt unter `~/.consens/chatgpt/servers.json`).
+  - Nach der Anmeldung öffnet die nächste Frage des Chats das Programm des Anbieters neu, mit dem Verlauf (`Logins.mark`).
+    Die Seite bleibt zehn Minuten offen, ein neuer Klick beginnt von vorn.
 - Heißt etwas in zwei Quellen gleich, bekommt der zweite Server `_2`. Der Name `consens` ist vergeben.
 
 Gemessen am 2026-12-23 auf dem Mac mit Claude Code 2.1.355 und Codex 0.179.0 gegen
 nachgestellte Schnittstellen und einen Ordner voller Köder: Beim Modell kam nur an, was
-eingeschaltet war.
+eingeschaltet war. Die Anmeldung ist am 2026-12-25 mit denselben Fassungen gegen einen nachgestellten Server geprüft: Seite
+offen nach 0,8 s (Claude Code) und 6 s (Codex), danach war er in einem anderen Chat verbunden.
 
 ### Der Browser der KI
 

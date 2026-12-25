@@ -13420,7 +13420,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Die Freigabe erfolgt am Rechner. Das Modul zeichnet auch die Zeilen Ordner und Erlaubte Geräte in
   Settings › Connections, dahinter die von `connect-tools.js` (`App.connectTools`): eigene Skills
   und Werkzeuge an diesem Computer (`row`) und die Skills für `/` im Eingabefeld (`skills`,
-  gelesen von `composer-slash.js`). `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
+  gelesen von `composer-slash.js`). Meldet ein eingeschaltetes Werkzeug unter `logins`, dass sein
+  Server eine Anmeldung braucht, lädt es `connect-login.js` nach (`App.connectLogin`, `later`:
+  `connect-login`): `of` ist der Knopf in der Zeile des Werkzeugs, `under(body, turn)` der unter der
+  Antwort, in der es fehlte. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
   mit und lässt ihn bei 422 weg. Schließt jemand das Fenster, ohne die Zeile kopiert zu
   haben, verwirft `callOff` den Code am Server; eine kopierte kann noch unterwegs sein.
   Neben der Zeile steht die Zahl aus Code und Schlüssel (`connectKey.number`), die auch
@@ -13624,12 +13627,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:
   `tests/connect/{access,changes,holds,levels,terminal}.test.mjs`.
-- `extras.mjs`: Skills und MCP-Server, die der Nutzer für Claude Code oder Codex eingerichtet
+- `extras.mjs`: Skills, `/`-Befehle und MCP-Server, die der Nutzer für Claude Code oder Codex eingerichtet
   hat, einzeln eingeschaltet und nur auf `all` ([Vertrag](connect.md#eigene-skills-und-werkzeuge)).
-  `skills.mjs` liest und kopiert Skills, `servers.mjs` liest beide Konfigurationen, übersetzt sie
-  für das andere Programm und hält je Sitzung fest, welcher Server nicht startete (`OwnServers`), `toml.mjs`
-  liest TOML. `runs.mjs` fragt mit `chosen` und `ready`; `access.mjs` hält die Ja (`tools`: id und
-  `print`) und beendet mit `still`, was sein Ja verloren hat. Tests: `tests/connect/extras.test.mjs`.
+  `skills.mjs` liest und kopiert Skills und Befehle, `servers.mjs` liest beide Konfigurationen, übersetzt sie
+  für das andere Programm und hält je Sitzung fest, welcher Server nicht startete oder eine Anmeldung
+  will (`OwnServers`), `toml.mjs` liest TOML. `logins.mjs` führt eine Anmeldung: Das Programm des
+  Anbieters nennt die Seite, `openPage` (`app.mjs`, `desktop.mjs`) öffnet sie an diesem Computer;
+  `providers/server_keys.mjs` reicht die Schlüssel, die Codex je Ordner ablegt, von Chat zu Chat. `runs.mjs` fragt mit `chosen` und `ready`; `access.mjs` hält die Ja (`tools`: id und
+  `print`) und beendet mit `still`, was sein Ja verloren hat. Tests:
+  `tests/connect/{extras,logins}.test.mjs`.
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,

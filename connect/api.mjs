@@ -15,6 +15,7 @@ import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { plainText, sumOf } from "./proof.mjs";
 import { namedModels } from "./consens_helpers.mjs";
+import { PROVIDERS } from "./providers/index.mjs";
 import { resumable } from "./resume.mjs";
 import { MOST_ANSWERS, undecided } from "./several.mjs";
 import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
@@ -118,6 +119,7 @@ export class Api {
       ["DELETE", "/access/devices/(?<key>[0-9a-f]{32})", this.removeDevice],
       ["DELETE", "/access/folders/(?<folder>[0-9a-f]{12})", this.removeFolder],
       ["DELETE", "/access/tools/(?<tool>[0-9a-f]{12})", this.removeTool],
+      ["POST", "/access/tools/(?<tool>[0-9a-f]{12})/login", this.logInTool],
       ["PATCH", `/chats/${chat}/access`, this.lower],
       ["POST", `/agent/chats/${chat}/requests/${part}/hold`, this.decide],
       ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines],
@@ -737,6 +739,14 @@ export class Api {
   removeTool({ tool }) {
     this.access.dropTool(tool);
     return success({});
+  }
+
+  /** The page to log in opens on somebody's screen, as in `openFolder`. */
+  logInTool(asked) {
+    this.access.admit(asked, { always: true });
+    if (!PROVIDERS.includes(asked.json.provider)) return refuse(422, "invalid_request");
+    this.extras.logIn(asked.tool, asked.json.provider);
+    return json(202, { state: "opening" });
   }
 
   /** Down only, and from anywhere: taking something away needs no proof. */

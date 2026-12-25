@@ -15,7 +15,8 @@ import { createHash } from "node:crypto";
 
 import { Refusal } from "./access.mjs";
 import { plainText } from "./proof.mjs";
-import { SKILL_FILE, keepSkill, readSkills, tidySkills } from "./skills.mjs";
+import { Logins } from "./logins.mjs";
+import { SKILL_FILE, keepSkill, readCommands, readSkills, tidySkills } from "./skills.mjs";
 import { readClaudeServers, readCodexServers, serverFor, serverWords } from "./servers.mjs";
 
 const SHOWN = 300;
@@ -31,12 +32,14 @@ const plainName = (name) => name.replace(/[^\w-]/g, "_").slice(0, 40) || "server
 
 export class Extras {
   /** `env` fills in what an entry only names. Another home than this user's has nothing to do with this user's environment. */
-  constructor({ access, paths, home = access.home, env = home === os.homedir() ? process.env : {}, log = () => {} }) {
+  constructor({ access, paths, home = access.home, env = home === os.homedir() ? process.env : {}, log = () => {}, logins = {} }) {
     Object.assign(this, { access, env, log, copies: paths.skills });
+    /** Where the person is logged in at their servers (logins.mjs). */
+    this.logins = new Logins({ configFor: (provider, entry) => serverFor(provider, entry.form, { env, workspace: home }), log, ...logins });
     const claude = env.CLAUDE_CONFIG_DIR || path.join(home, ".claude");
-    this.claude = { skills: path.join(claude, "skills"), servers: env.CLAUDE_CONFIG_DIR ? path.join(claude, ".claude.json") : path.join(home, ".claude.json") };
+    this.claude = { skills: path.join(claude, "skills"), commands: path.join(claude, "commands"), servers: env.CLAUDE_CONFIG_DIR ? path.join(claude, ".claude.json") : path.join(home, ".claude.json") };
     const codex = env.CODEX_HOME || path.join(home, ".codex");
-    this.codex = { skills: [path.join(codex, "skills"), path.join(home, ".agents", "skills")], servers: path.join(codex, "config.toml") };
+    this.codex = { skills: [path.join(codex, "skills"), path.join(home, ".agents", "skills")], commands: path.join(codex, "prompts"), servers: path.join(codex, "config.toml") };
   }
 
   /** Everything set up for the user, and for `folders` (`{id, path}` as in access.mjs). */
@@ -44,6 +47,8 @@ export class Extras {
     const found = [
       ...this.named("skill", "claude", readSkills(this.claude.skills)),
       ...this.codex.skills.flatMap((dir) => this.named("skill", "codex", readSkills(dir))),
+      ...this.named("skill", "claude", readCommands(this.claude.commands)),
+      ...this.named("skill", "codex", readCommands(this.codex.commands)),
       ...this.named("server", "claude", readClaudeServers(this.claude.servers)),
       ...this.named("server", "codex", readCodexServers(this.codex.servers)),
       ...folders.flatMap((folder) => {
@@ -51,16 +56,17 @@ export class Extras {
         return [
           ...this.named("skill", "claude", readSkills(inside(".claude", "skills"), folder.path), folder),
           ...[inside(".agents", "skills"), inside(".codex", "skills")].flatMap((dir) => this.named("skill", "codex", readSkills(dir, folder.path), folder)),
+          ...this.named("skill", "claude", readCommands(inside(".claude", "commands"), folder.path), folder),
           ...this.named("server", "claude", [...readClaudeServers(this.claude.servers, folder.path), ...readClaudeServers(inside(".mcp.json"))], folder),
           ...this.named("server", "codex", readCodexServers(inside(".codex", "config.toml")), folder),
         ];
       }),
     ];
-    // The same thing in two places is one, and one switch.
+    // The same thing in two places is one, and one switch. Of a skill and a command with one name the skill counts, as in Claude Code.
     const seen = new Set();
-    return found.filter(({ kind, name, print, folder }) => {
+    return found.filter(({ id, kind, name, print, folder }) => {
       const one = JSON.stringify([kind, name, print, folder]);
-      return !seen.has(one) && seen.add(one);
+      return !seen.has(one) && !seen.has(id) && seen.add(one) && seen.add(id);
     });
   }
 
@@ -79,9 +85,10 @@ export class Extras {
   /** For the page: what it is called, what it is, where it comes from and whether it is on. */
   shown() {
     if (this.access.most !== "all") return [];
-    return this.all.slice(0, SHOWN).map(({ id, kind, name, source, folder, on, providers }) => ({
-      id, kind, name: plainText(name, 80), source, folder, on, ...(providers?.length === 1 ? { only: providers[0] } : {}),
-    }));
+    return this.all.slice(0, SHOWN).map((entry) => {
+      const { id, kind, name, source, folder, on, providers } = entry;
+      return { id, kind, name: plainText(name, 80), source, folder, on, ...(providers?.length === 1 ? { only: providers[0] } : {}), ...(on && kind === "server" ? { logins: this.logins.shown(entry) } : {}) };
+    });
   }
 
   /** The same for the person at the computer, with what a yes to it would let happen. */
@@ -109,7 +116,7 @@ export class Extras {
   /**
    * What an answer of `provider` may use: only with everything open to it, and
    * nothing is read as long as nothing is switched on. `key` changes with every
-   * part, `taught` with the skills alone.
+   * part and once the person has logged in at a server, `taught` with the skills alone.
    */
   chosen({ access, provider, folder = "", id = "" }) {
     if (access !== "all" || !this.access.tools.length) return NOTHING;
@@ -117,7 +124,7 @@ export class Extras {
     if (!entries.length) return NOTHING;
     const prints = (list) => hash(list.map((one) => [one.id, one.print]), 16);
     const skills = entries.filter(({ kind }) => kind === "skill");
-    return { key: prints(entries), taught: skills.length ? prints(skills) : "", used: entries.map((entry) => ({ id: entry.id, print: entry.print })), entries };
+    return { key: `${prints(entries)}${this.logins.mark(entries, provider)}`, taught: skills.length ? prints(skills) : "", used: entries.map((entry) => ({ id: entry.id, print: entry.print })), entries };
   }
 
   /** The same, ready for the provider program. A server without `config` cannot start as things are, which the person hears like of any other that did not. */
@@ -135,7 +142,7 @@ export class Extras {
       let name = plain;
       for (let i = 2; names.has(name.toLowerCase()); i += 1) name = `${plain}_${i}`;
       names.add(name.toLowerCase());
-      servers.push({ name, title: plainText(entry.name, 80), config: serverFor(provider, entry.form, { env: this.env, workspace }) });
+      servers.push({ id: entry.id, name, title: plainText(entry.name, 80), config: serverFor(provider, entry.form, { env: this.env, workspace }), became: (state) => this.logins.heard(entry, provider, state, name) });
     }
     return { skills, servers };
   }
@@ -147,6 +154,13 @@ export class Extras {
       this.log("skill_failed", { error: error.code || error.name });
       return "";
     }
+  }
+
+  /** From the page: the person is to log in at one of their servers, at this computer. */
+  logIn(id, provider) {
+    const entry = this.find(id);
+    if (!entry?.on) throw new Refusal(404, "tool_unknown");
+    if (!this.logins.begin(entry, provider)) throw new Refusal(409, "login_unavailable");
   }
 
   /** Copies of what is switched off by now. */

@@ -475,6 +475,7 @@ export class ChatGPTSession {
     this.heard = Date.now();
     if (message.method === "item/started" && message.params?.item?.type === "fileChange") this.patches.set(message.params.item.id, message.params.item.changes || []);
     if (message.method === "mcpServer/startupStatus/updated") this.server(message.params || {});
+    if (message.method === "mcpServer/oauthLogin/completed") this.loggedIn?.(message.params?.success === true);
     if (message.id !== undefined && message.method) this.serve(message);
     else if (message.method === "serverRequest/resolved") this.asked.get(message.params?.requestId)?.();
     else if (message.id !== undefined) {
@@ -494,12 +495,27 @@ export class ChatGPTSession {
   }
 
   /** One that is slow may be known to have failed only while the answer is written. */
-  server({ name, status }) {
-    if (!["ready", "failed", "cancelled"].includes(status)) return;
+  async server({ name, status, threadId }) {
+    if (!["ready", "failed", "cancelled"].includes(status) || !this.servers.titles.has(name)) return;
+    // Why it failed is a sentence for people. Codex says it as a word when asked.
+    const state = status === "ready" ? "up" : status === "failed" && await this.closed(name, threadId) ? "login" : "down";
+    this.servers.became(name, state);
     this.servers.heard(name);
-    if (status === "ready") return;
-    this.servers.failed([name]);
-    if (this.turn) this.servers.tell(this.turn.emit);
+    if (state !== "up" && this.turn) this.servers.tell(this.turn.emit);
+  }
+
+  async closed(name, threadId = this.thread) {
+    const { data } = await this.request("mcpServerStatus/list", { serverName: name, threadId, detail: "toolsAndAuthOnly" }).catch(() => ({}));
+    return Array.isArray(data) && data.some((one) => one?.name === name && one.runtimeStatus === "authenticationRequired");
+  }
+
+  /** As ClaudeSession.logIn: Codex says which page, waits for the browser and keeps the key. */
+  async logIn(name, open) {
+    await this.ready;
+    const done = new Promise((resolve) => { this.loggedIn = resolve; });
+    const { authorizationUrl } = await this.request("mcpServer/oauth/login", { name, threadId: this.thread });
+    await open(authorizationUrl);
+    return done;
   }
 
   /** Codex asks and waits, without a limit of its own. */
