@@ -52,7 +52,7 @@ export function foreignReview(given, answer) {
       model: { model: text(object(reviewer.model).model, 200), label: text(object(reviewer.model).label, 100) },
       status: ENDS.includes(reviewer.status) ? reviewer.status : "failed",
       ...(reviewer.failure ? { failure: { code: text(object(reviewer.failure).code, 60), error: said(object(reviewer.failure).error, 400) } } : {}),
-      ...filled({ summary: said(reviewer.summary, 1300) }),
+      ...filled({ summary: said(reviewer.summary, 20_000) }),
     })),
     ...(Array.isArray(claims) ? {
       claims: all.filter(([, place]) => place).map(([claim, { anchor, sentence_id: id, anchor_occurrence: occurrence }]) => ({

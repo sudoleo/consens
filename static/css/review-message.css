@@ -29,8 +29,20 @@
 .review-message-body:not([data-state="said"]) .review-message-name { color: var(--ink-2); font-weight: var(--font-weight-regular); }
 .review-message-body[data-state="running"] .review-message-mark { animation: connect-breathe var(--dur-beat) var(--ease-standard) infinite; }
 .review-message-text { margin-top: 4px; overflow-wrap: anywhere; }
-.review-message-text p + p { margin-top: 6px; }
-.review-message-text code { padding: 1px 4px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 7%, transparent); font-family: var(--font-mono); font-size: 0.92em; }
+.review-message-text > :first-child { margin-top: 0; }
+.review-message-text > :last-child { margin-bottom: 0; }
+.review-message-text :is(p, ul, ol, pre, blockquote, table) { margin: 8px 0 0; }
+.review-message-text :is(h1, h2, h3, h4, h5, h6) { margin: 14px 0 0; font-size: inherit; font-weight: 600; line-height: inherit; }
+.review-message-text :is(ul, ol) { padding-left: 20px; }
+.review-message-text li + li { margin-top: 4px; }
+.review-message-text li > :is(p, ul, ol) { margin-top: 4px; }
+.review-message-text li > p:first-child { margin-top: 0; }
+.review-message-text :not(pre) > code { padding: 1px 4px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 7%, transparent); font-family: var(--font-mono); font-size: 0.92em; }
+.review-message-text.is-folded { max-height: 15em; overflow: hidden; }
+.review-message-text.is-cut { -webkit-mask-image: linear-gradient(#000 calc(100% - 3em), transparent); mask-image: linear-gradient(#000 calc(100% - 3em), transparent); }
+.review-message-more { min-height: 32px; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit; cursor: pointer; }
+.review-message-more[hidden] { display: none; }
+.review-message-more:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 .review-message-voice + .review-message-voice { margin-top: 14px; }
 .review-message-body > .review-message-since { margin-top: 6px; color: var(--ink-3); }
 .review-message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 8px 0 -4px -8px; }
@@ -45,6 +57,7 @@
 .review-message-tool:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .review-message-tool:not(.is-copied) .review-message-copied, .review-message-tool.is-copied .review-message-copy { display: none; }
 @media (hover: hover) and (pointer: fine) {
+  .review-message-more:hover { color: var(--ink); }
   .review-message-tool:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
 }
 /* The next message takes the answer into the history as it stands, message

@@ -1158,6 +1158,8 @@
       list.append(entry);
     }
     box.append(list);
+    const closed = App.planSchedules.closedText(item);
+    if (closed) box.append(data('p', 'wd-plan-note', closed));
     return box;
   }
 

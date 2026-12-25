@@ -19,7 +19,8 @@ const found = { reviewers: [{ provider: 'gemini', provider_label: 'Gemini', mode
   claims: [{ anchor: ANSWER, audit: true, kind: 'wrong', agree: [], dissent: [{ model: 'Gemini', kind: 'wrong', note: 'It was 1889.', mark: 1 }] }], unplaced: [], process: [] };
 
 let ctx;
-afterEach(() => { ctx?.dom.window.close(); ctx = null; });
+const resized = [];
+afterEach(() => { ctx?.dom.window.close(); ctx = null; resized.length = 0; });
 
 /** `answer(method, path, body)` plays the computer and consens: [status, data], or a Response. */
 async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = true, plans = { claude: true, chatgpt: true },
@@ -33,6 +34,12 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
       w.crypto.randomUUID ??= () => 'r1';
       w.Response = Response;
+      w.renderMarkdownFragment = vi.fn(text => {
+        const drawn = w.document.createDocumentFragment();
+        for (const line of text.split(/\n+/)) drawn.append(Object.assign(w.document.createElement('p'), { textContent: line }));
+        return drawn;
+      });
+      w.ResizeObserver = class { constructor(seen) { this.seen = seen; } observe(node) { resized.push([node, this.seen]); } };
       w.DEFAULT_CONSENSUS_PRESET = 'fast';
       w.App = {
         activeConsensusPresetId: () => 'fast',
@@ -535,8 +542,9 @@ it('says what the reviewer says as its own message below the answer, and hands i
   const { w, d, row, said, button } = await boot({ saved: checked() });
   const message = d.querySelector('.review-message');
   expect(row.nextElementSibling).toBe(message);
-  expect([said(), button()]).toEqual([[['Claude', 'The year is wrong: it opened in 1889.The rest holds.']], null]);
-  expect([...message.querySelectorAll('.review-message-text p')].map(p => p.innerHTML)).toEqual(['The year is wrong: it opened in 1889.', 'The <code>rest</code> holds.']);
+  expect([said(), button()]).toEqual([[['Claude', 'The year is wrong: it opened in 1889.The `rest` holds.']], null]);
+  // The answer's own renderer, with its sanitizer.
+  expect(w.renderMarkdownFragment).toHaveBeenCalledWith(SAID);
   expect([...message.querySelectorAll('.review-message-tool')].map(tool => tool.getAttribute('aria-label'))).toEqual(['Ask about this', 'Copy']);
   message.querySelector('[data-tool="copy"]').click();
   expect(w.App.copyText).toHaveBeenCalledWith(`Claude: ${SAID}`);
@@ -548,16 +556,36 @@ it('offers to improve only the newest answer, with the words, the open notes and
   expect(act()).toBeNull();
   body.id = 'agentAnswerBody';
   draw();
-  expect(act().textContent).toBe('Have ChatGPT improve it');
+  expect(act().textContent).toBe('Give the feedback to ChatGPT');
   act().click();
   const [[words, id]] = w.App.agentChat.bringOver.mock.calls;
   expect(id).toBe(turn.id);
   for (const part of ['Claude checked your last answer.', `Claude: The year is wrong`, `“${ANSWER}”: It was 1889. (https://example.org/a)`]) expect(words).toContain(part);
 });
 
-it('has nothing to improve where the reviewer objected to nothing, or everything was mended', async () => {
+it('says no note twice: where the reviewer lists all it found, its own words are enough', async () => {
+  const handed = async summary => {
+    const { w, d, body, draw } = await boot({ saved: checked({ reviewers: [reviewer({ summary })] }) });
+    body.id = 'agentAnswerBody';
+    draw();
+    d.querySelector('.review-message-act').click();
+    return w.App.agentChat.bringOver.mock.calls[0][0];
+  };
+  expect(await handed('Not yet.\n\n1. **The year** is wrong.\n   - It was in 1889.')).not.toContain('It was 1889.');
+  expect(await handed('Not yet, the year is wrong.')).toContain('It was 1889.');
+});
+
+it('passes on what a reviewer objects to in words alone', async () => {
+  const { w, d, body, draw } = await boot({ saved: checked({ claims: [] }) });
+  body.id = 'agentAnswerBody';
+  draw();
+  d.querySelector('.review-message-act').click();
+  expect(w.App.agentChat.bringOver.mock.calls[0][0]).toContain('Claude: The year is wrong');
+});
+
+it('has nothing to pass on where the reviewer said nothing itself, or everything was mended', async () => {
   const mended = { status: 'done', counts: { corrected: 1 }, findings: [{ id: 's1', on: 'answer', kind: 'wrong', state: 'corrected', before: ANSWER, after: 'The tower opened in 1889.', notes: [mark()] }] };
-  for (const [audit, since] of [[{ claims: [] }, null], [{ claims: [], feedback: mended }, 'ChatGPT has improved 1 sentence since.']]) {
+  for (const [audit, since] of [[{ claims: [], reviewers: [reviewer()] }, null], [{ claims: [], feedback: mended }, 'ChatGPT has improved 1 sentence since.']]) {
     const { d, body, draw } = await boot({ saved: checked(audit) });
     body.id = 'agentAnswerBody';
     draw();
@@ -573,10 +601,15 @@ it('counts the notes where a reviewer said nothing itself, and gives each review
   expect(said()).toEqual([['Gemini 3', '1 note on this answer.'], ['Qwen 4', 'No objections to this answer.'], ['Haiku', 'Holds.']]);
 });
 
-it('draws the words of a reviewer as words', async () => {
-  const { d, said } = await boot({ saved: checked({ reviewers: [reviewer({ summary: '<img src=x onerror=alert(1)> **no**' })] }) });
-  expect(d.querySelector('.review-message img')).toBeNull();
-  expect(said()[0][1]).toBe('<img src=x onerror=alert(1)> **no**');
+it('shows the beginning of a long text and all of it on a press', async () => {
+  const { d } = await boot({ saved: checked() });
+  const words = d.querySelector('.review-message-text'), more = d.querySelector('.review-message-more');
+  expect(more.hidden).toBe(true);
+  Object.defineProperties(words, { scrollHeight: { value: 900 }, clientHeight: { value: 200 } });
+  resized.find(([node]) => node === words)[1]();
+  expect([more.hidden, more.textContent, more.getAttribute('aria-expanded')]).toEqual([false, 'Show all', 'false']);
+  more.click();
+  expect([words.classList.contains('is-folded'), more.textContent, more.getAttribute('aria-expanded')]).toEqual([false, 'Show less', 'true']);
 });
 
 it('quotes the words with the name of whoever said them', async () => {

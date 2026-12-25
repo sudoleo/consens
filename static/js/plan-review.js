@@ -326,9 +326,9 @@
   // One press gives the notes to the AI the next message goes to. Only under
   // the newest answer: that is the one it would go on from.
   function actOf({ body, check, turn }) {
-    if (body.id !== "agentAnswerBody" || !App.reviewMessage.standing(check.review).open || !App.connect.allowed().includes(check.writer)) return null;
+    if (body.id !== "agentAnswerBody" || !App.reviewMessage.worthPassing(check.review) || !App.connect.allowed().includes(check.writer)) return null;
     const next = App.connect.planOf(App.agentChat?.pick?.()?.model_id) || check.writer;
-    return { label: t("Have {provider} improve it", { provider: nameOf(next) }),
+    return { label: t("Give the feedback to {provider}", { provider: nameOf(next) }),
       press: () => App.agentChat.bringOver(App.reviewMessage.handover(check.review), turn.id || turn.turn_id) };
   }
 

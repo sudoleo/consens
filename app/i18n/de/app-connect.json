@@ -347,7 +347,7 @@
   "{count} notes on this answer.": "{count} Anmerkungen zu dieser Antwort.",
   "{provider} has improved 1 sentence since.": "{provider} hat danach 1 Satz verbessert.",
   "{provider} has improved {count} sentences since.": "{provider} hat danach {count} Sätze verbessert.",
-  "Have {provider} improve it": "Von {provider} verbessern lassen",
+  "Give the feedback to {provider}": "Feedback an {provider} geben",
   "{reviewer} checked your last answer. Go through the notes, improve the answer where they are right, and tell me where you see it differently.": "{reviewer} hat deine letzte Antwort geprüft. Geh die Anmerkungen durch, verbessere die Antwort, wo sie stimmen, und sag mir, wo du es anders siehst.",
   "Several AIs checked your last answer. Go through the notes, improve the answer where they are right, and tell me where you see it differently.": "Mehrere KIs haben deine letzte Antwort geprüft. Geh die Anmerkungen durch, verbessere die Antwort, wo sie stimmen, und sag mir, wo du es anders siehst.",
   "The chat up to this answer goes to consens for this. The check uses your daily allowance.": "Der Chat bis zu dieser Antwort geht dafür an consens. Die Prüfung nutzt dein Tageskontingent.",
@@ -1012,5 +1012,8 @@
   "This task runs twice, in consens and in the ChatGPT app. Pause it there.": "Diese Aufgabe läuft doppelt, in consens und in der ChatGPT-App. Pausiere sie dort.",
   "“{name}” runs twice, in consens and in the app it comes from. Pause it there.": "„{name}“ läuft doppelt, in consens und in der App, aus der sie kommt. Pausiere sie dort.",
   "{count} tasks run twice, in consens and in the app they come from. Pause them there.": "{count} Aufgaben laufen doppelt, in consens und in der App, aus der sie kommen. Pausiere sie dort.",
-  "Its text is too long for consens to take the task over.": "Ihr Text ist zu lang, um sie in consens zu übernehmen."
+  "Its text is too long for consens to take the task over.": "Ihr Text ist zu lang, um sie in consens zu übernehmen.",
+  "What Cowork did can only be read in the Claude app.": "Was Cowork gemacht hat, lässt sich nur in der Claude-App lesen.",
+  "Runs without an arrow can’t be opened: Claude Code no longer has their conversation.": "Läufe ohne Pfeil lassen sich nicht öffnen: Claude Code hat ihr Gespräch nicht mehr.",
+  "These runs can’t be opened: Claude Code no longer has their conversation.": "Diese Läufe lassen sich nicht öffnen: Claude Code hat ihr Gespräch nicht mehr."
 }

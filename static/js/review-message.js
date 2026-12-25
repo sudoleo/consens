@@ -9,6 +9,7 @@
 //   voices(review)        [{name, plan | model, text}] of the reviewers that ended
 //   text(review)          the same as one text
 //   standing(review)      {open, improved}: places still open, sentences corrected
+//   worthPassing(review)  whether there is anything in it for the AI of the chat
 //   handover(review)      the message to the AI of the chat
 //   quoted(node, text)    words marked at `node`, with the name of the reviewer
 //                         that said them: the AI would take them for its own
@@ -18,7 +19,7 @@
   const t = (text, vars) => App.t(text, vars);
   const PLANS = { anthropic: "claude", openai: "chatgpt" };
   const COPIED_MS = 1600;
-  const MAX_CHARS = 6000;
+  const MAX_CHARS = 30000;
   const GLYPHS = {
     copy: '<path class="review-message-copy" d="M10.5 8h8A2.5 2.5 0 0 1 21 10.5v8a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 8 18.5v-8A2.5 2.5 0 0 1 10.5 8ZM15.5 5.5A2.5 2.5 0 0 0 13 3H5.5A2.5 2.5 0 0 0 3 5.5V13a2.5 2.5 0 0 0 2.5 2.5"/><path class="review-message-copied" d="M5 12.5l4.5 4.5L19 7"/>',
     ask: '<path d="M9 6.5 4 11.5l5 5"/><path d="M4.5 11.5h9.25a6 6 0 0 1 6 6v.75"/>',
@@ -64,6 +65,20 @@
 
   const asText = review => voices(review).map(({ name, text }) => `${name}: ${text}`).join("\n\n");
 
+  // A reviewer can object in words alone, with no place in the answer. Once all
+  // was improved, its words are about an answer that is gone.
+  function worthPassing(review) {
+    const { open, improved } = standing(review);
+    return Boolean(open || (!improved && review.audit.reviewers.some(({ status, summary }) => status === "completed" && summary)));
+  }
+
+  // A reviewer lists its marks in its own words as well (connect/review.mjs).
+  // Only one that lists fewer than it made leaves the rest to its marks.
+  function listsAll(review, label, notes) {
+    const { summary = "" } = review.audit.reviewers.find(reviewer => (reviewer.provider_label || reviewer.provider) === label) || {};
+    return (summary.match(/^(?:\d+[.)]|[-*])\s/gm) || []).length >= notes;
+  }
+
   // It stands on its own: an older program tells its AI nothing of a check,
   // and whoever keeps the notes to themselves sends them here in person.
   function handover(review) {
@@ -71,8 +86,9 @@
     const typed = said.length === 1
       ? t("{reviewer} checked your last answer. Go through the notes, improve the answer where they are right, and tell me where you see it differently.", { reviewer: said[0].name })
       : t("Several AIs checked your last answer. Go through the notes, improve the answer where they are right, and tell me where you see it differently.");
-    const notes = standing(review).places.flatMap(({ quote, marks }) => marks.map(mark =>
-      `${quote ? `${t("“{quote}”", { quote })}: ` : ""}${mark.note}${mark.source ? ` (${mark.source})` : ""}`));
+    const open = standing(review).places.flatMap(({ quote, marks }) => marks.map(mark => ({ ...mark, quote })));
+    const notes = open.filter(({ model }) => !listsAll(review, model, open.filter(mark => mark.model === model).length))
+      .map(({ quote, note, source }) => `${quote ? `${t("“{quote}”", { quote })}: ` : ""}${note}${source ? ` (${source})` : ""}`);
     return App.quote.frame(typed, [asText(review), ...notes].join("\n\n"), MAX_CHARS);
   }
 
@@ -97,13 +113,31 @@
   }
   const familyOf = plan => plan && App.connect.PROVIDERS[plan].family;
 
-  // `code` as a model writes it in a sentence; everything else is its plain words.
-  function fill(element, text) {
-    for (const part of text.split(/(`[^`\n]+`)/)) {
-      if (!part) continue;
-      element.append(/^`[^`\n]+`$/.test(part) ? node("code", "", part.slice(1, -1)) : part);
-    }
-    return element;
+  // About a large piece of work there is a lot to say. It stands there with its
+  // beginning, so that the answers below keep their place, and opens on a press.
+  function folded(words) {
+    const more = node("button", "review-message-more", t("Show all"));
+    more.type = "button";
+    more.hidden = true;
+    more.setAttribute("aria-expanded", "false");
+    more.addEventListener("click", () => {
+      const open = more.getAttribute("aria-expanded") !== "true";
+      App.chatScroll?.letGo?.();
+      more.setAttribute("aria-expanded", String(open));
+      more.textContent = open ? t("Show less") : t("Show all");
+      words.classList.toggle("is-folded", !open);
+      if (!open) words.closest(".review-message")?.scrollIntoView({ block: "nearest" });
+    });
+    words.classList.add("is-folded");
+    // What is hidden cannot be reached with Tab either, so a field inside opens it.
+    words.addEventListener("focusin", () => { if (words.classList.contains("is-folded") && !more.hidden) more.click(); });
+    new ResizeObserver(() => {
+      if (!words.classList.contains("is-folded")) return;
+      const long = words.scrollHeight > words.clientHeight + 4;
+      more.hidden = !long;
+      words.classList.toggle("is-cut", long);
+    }).observe(words);
+    return more;
   }
 
   function tool(kind, label, press) {
@@ -133,8 +167,9 @@
       const voice = node("div", "review-message-voice");
       voice.dataset.name = name;
       const words = given(node("div", "review-message-text"));
-      words.append(...text.split(/\n+/).filter(Boolean).map(line => fill(node("p"), line)));
-      voice.append(head(name, familyOf(plan) || model), words);
+      // The answer's own renderer: its sanitizer, and nothing loads by itself.
+      words.append(window.renderMarkdownFragment(text));
+      voice.append(head(name, familyOf(plan) || model), words, folded(words));
       return voice;
     });
     // What was said is about the answer as it stood then.
@@ -179,5 +214,5 @@
 
   const create = () => node("div", "review-message");
 
-  App.reviewMessage = { create, show, voices, standing, handover, quoted, text: asText };
+  App.reviewMessage = { create, show, voices, standing, worthPassing, handover, quoted, text: asText };
 })();

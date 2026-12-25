@@ -131,6 +131,37 @@ describe("scheduled tasks of the plans", () => {
     }
   });
 
+  it("knows a task it took over by where it came from, whatever its words are now", async () => {
+    const id = "0123456789abcdef";
+    const ours = { ...TASK, id: "a".repeat(32), source: "consens", prompt: "Changed", taken: id, when: { every: "daily", time: "08:00" }, model_id: "plan:claude:opus", runs: [] };
+    const seen = async (other = {}, own = {}) => {
+      const { schedules } = boot({ device: { plans: true, takes: true }, plans: ["claude"], answer: async (_id, _method, path) => (path === "/planned" ? { tasks: [{ ...ours, ...own }] } : { tasks: [{ ...TASK, id, ...other }], sources: READY }) });
+      await schedules.load();
+      const theirs = schedules.items().find(item => item.source !== "consens");
+      return [theirs.taken, Boolean(theirs.twin), schedules.notes().length];
+    };
+    expect(await seen()).toEqual([true, true, 1]);
+    // Paused over there it runs once, and is still not offered again.
+    expect(await seen({ enabled: false })).toEqual([true, false, 0]);
+    expect(await seen({}, { taken: "fedcba9876543210" })).toEqual([false, false, 0]);
+  });
+
+  it("says why a run cannot be opened, where others can", async () => {
+    const id = "0123456789abcdef", [run] = TASK.runs;
+    const said = async (task, device = { takes: true }) => {
+      const { schedules } = boot({ device, tasks: [{ ...TASK, source: "claude_app", ...task }] });
+      await schedules.load();
+      return schedules.closedText(schedules.items()[0]);
+    };
+    expect(await said({ runs: [{ ...run, id, opens: true }] })).toBe("");
+    expect(await said({ runs: [{ ...run, id, opens: true }, run] })).toMatch(/^Runs without an arrow/);
+    expect(await said({ runs: [run] })).toMatch(/^These runs/);
+    expect(await said({ runs: [{ ...run, state: "running" }] })).toBe("");
+    expect(await said({ source: "claude_cowork", runs: [run] })).toMatch(/Cowork/);
+    expect(await said({ source: "claude_cloud", runs: [run] })).toBe("");
+    expect(await said({ runs: [run] }, {})).toBe("");
+  });
+
   it("leads on from chatgpt.com to a task here where the computer can do one, until the account puts that away", async () => {
     const { window, schedules } = boot();
     window.App.planTasks = { targets: () => [{ plan: "claude", off: "" }, { plan: "chatgpt", off: "" }] };

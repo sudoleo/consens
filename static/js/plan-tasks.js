@@ -226,7 +226,7 @@
   // --- Taking over a task of the Claude or ChatGPT app -------------------------------------
 
   // A task whose words are not all here, or that runs here already, is not offered. Neither is one whose plan nobody could run here.
-  const takeable = item => item.source !== "consens" && item.takes && Boolean(item.prompt) && !item.cut && !item.over && !item.twin
+  const takeable = item => item.source !== "consens" && item.takes && Boolean(item.prompt) && !item.cut && !item.over && !item.twin && !item.taken
     && targets().some(({ device, plan, off }) => device === item.device && plan === item.plan && !off);
 
   // consens changes nothing in the other app, so the user has to end it there.
@@ -486,7 +486,7 @@
         const now = target();
         if (!now) throw Object.assign(new Error("gone"), { code: "device_offline" }); // i18n-ignore
         const { id, access } = state.project;
-        const body = { ...(taken ? { name: taken.name } : {}), text, when: whenOf(schedule), model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}),
+        const body = { ...(taken ? { name: taken.name, taken: taken.id } : {}), text, when: whenOf(schedule), model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}),
           only_news: state.news, ...(!item || state.picked || now.plan !== item.plan ? { check: state.reader && App.planChecker.wish(now.plan, now.device, state.reader) || null } : {}) };
         // Sent once more after a lost answer it is the same task, and a changed one is another.
         const same = JSON.stringify(body);

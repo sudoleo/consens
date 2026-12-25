@@ -135,7 +135,8 @@ def read(answer, text):
 
 SUMMARIES = [
     json.dumps({"marks": [], "summary": " Die Angaben zur\n Höhe stimmen. "}, ensure_ascii=False),
-    json.dumps({"summary": "Eins 😀. " * 200, "marks": []}, ensure_ascii=False),
+    json.dumps({"summary": "Eins 😀. " * 2600, "marks": []}, ensure_ascii=False),
+    json.dumps({"marks": [], "summary": "Zwei Dinge:  \r\n\r\n\r\n\r\n- `a.js`: fehlt\n  - auch hier\n- der Rest stimmt\n"}, ensure_ascii=False),
     '```json\n{"marks": [], "summary": "Das Jahr stimmt.",}\n```', '{"marks": [], "summary": "Er sagt "nur" 330 m."}',
     '{"marks": []}', '{"marks": [], "summary": ["Nein"]}', '{"marks": [], "summary": null}', '[]', '', 'Alles gut.', '{"summary": "Ohne Marken."}',
 ]

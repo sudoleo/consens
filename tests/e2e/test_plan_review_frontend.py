@@ -27,6 +27,21 @@ WRONG = "Eine Fußbodenheizung ist dafür Pflicht."
 NOTE = "Große Heizkörper reichen oft auch. Entscheidend ist, dass das Heizwasser höchstens etwa 55 Grad warm sein muss."
 SAID = ("Die Luft-Wasser-Wärmepumpe passt, und die Heizlast solltest du wirklich berechnen lassen. Falsch ist, dass du eine "
         "Fußbodenheizung brauchst: Oft genügen größere Heizkörper. Kläre das, bevor du den Umbau planst.")
+MUCH = """Beide Funktionen sind im Code vorhanden. **Die Markierung versagt aber gerade dann, wenn du den Text änderst**, und das wolltest du ja können. Übernimm die Änderung erst, wenn Punkt 1 behoben ist.
+
+1. **Doppelte Läufe werden nur bei gleichem Text erkannt** (`static/js/plan-schedules.js`, `twins()`).
+   - **Problem:** Verglichen wird nur der Auftragstext. Nach einer Textänderung fehlt die Markierung, und die Aufgabe wird erneut zum Übernehmen angeboten.
+   - **Beleg:** Der Test prüft die Markierung nur mit unverändertem Text.
+   - **Richtig wäre:** beim Übernehmen die Herkunft speichern und den Doppellauf daran erkennen.
+
+2. **Nicht jeder fertige Lauf lässt sich öffnen** (`connect/schedules.mjs`, `claudeRuns()` und `openable()`).
+   - **Problem:** Es gehen nur Läufe mit vorhandener Aufzeichnung. Die übrigen erscheinen ohne Begründung.
+   - **Richtig wäre:** die Einschränkung in der Oberfläche nennen.
+
+3. **Eine Änderung war nicht verlangt** (`static/js/plan-schedules.js`, `chatgptNote()` und `hide()`).
+   - **Problem:** Der Hinweis zu chatgpt.com wurde umgebaut, und die Antwort erwähnt es nicht.
+
+**Nicht prüfbar:** Ob alle Tests grün sind, konnte ich nicht bestätigen."""
 CLEAR = "Ich habe die Angaben zur Wärmepumpe, zur Fußbodenheizung und zur Heizlast geprüft und habe keinen Einwand."
 HINT = "Der Chat bis zu dieser Antwort geht dafür an consens. Die Prüfung nutzt dein Tageskontingent."
 OTHERS, CLAUDE = "Von anderen KIs prüfen lassen", "Von Claude prüfen lassen"
@@ -37,10 +52,10 @@ SEEK = ("deepseek", "DeepSeek", {"model": "deepseek/deepseek-v4.1-flash", "label
 OPUS = ("anthropic", "Anthropic", {"model": "opus", "label": "Claude Opus 5.6"})
 
 
-def audit(who, found=True, status="completed", **failure):
+def audit(who, found=True, status="completed", said=SAID, **failure):
     """What the reviewers found, placed by the server's own code."""
     reviewers = [{"provider": key, "provider_label": label, "model": model, "status": status,
-                  **({"summary": SAID if found and not index else CLEAR} if status == "completed" else {}),
+                  **({"summary": said if found and not index else CLEAR} if status == "completed" else {}),
                   **({"failure": failure} if failure else {})} for index, (key, label, model) in enumerate(who)]
     if status != "completed":
         return {"reviewers": reviewers}
@@ -460,7 +475,7 @@ def test_what_the_reviewer_says_is_a_message_the_chat_goes_on_from(browser, phas
         open_chat(page)
         expect(said.locator(".review-message-voice")).to_have_text(f"Claude{SAID}")
 
-        said.get_by_role("button", name="Von ChatGPT verbessern lassen").click()
+        said.get_by_role("button", name="Feedback an ChatGPT geben").click()
         words, quote = bubble(page)
         expect(words).to_contain_text("Claude hat deine letzte Antwort geprüft.")
         expect(quote).to_contain_text(f"Claude: {SAID}")
@@ -470,5 +485,38 @@ def test_what_the_reviewer_says_is_a_message_the_chat_goes_on_from(browser, phas
         expect(older).to_contain_text(SAID)
         expect(older.locator(".review-message-act")).to_be_hidden()
         shot(page, f"12-weitergegeben-{suffix(view)}")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_long_verdict_stands_folded_and_goes_on_whole(browser, phase4_server, view):  # noqa: F811
+    computer = Checks(device())
+    computer.keep(computer.turn, computer.review("succeeded", "plan", "r" * 32, audit((OPUS,), said=MUCH)))
+    context, page = open_app(browser, phase4_server, computer, view)
+    said = page.locator("#agentAnswer .review-message-body")
+    try:
+        open_chat(page)
+        words, more = said.locator(".review-message-text"), said.locator(".review-message-more")
+        expect(more).to_have_text("Alles zeigen")
+        expect(words.locator("ol > li")).to_have_count(3)
+        folded = words.bounding_box()["height"]
+        assert folded < 330
+        # What to do with it is in reach without opening it.
+        act = said.get_by_role("button", name="Feedback an ChatGPT geben")
+        expect(act).to_be_visible()
+        shot(page, f"13-lang-zu-{suffix(view)}")
+        more.click()
+        expect(more).to_have_text("Weniger anzeigen")
+        assert words.bounding_box()["height"] > folded * 1.5
+        assert words.evaluate("node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= innerWidth")
+        shot(page, f"13-lang-offen-{suffix(view)}")
+        more.click()
+        expect(words).to_have_class("review-message-text is-folded is-cut")
+        act.click()
+        _, quote = bubble(page)
+        for part in ("Doppelte Läufe werden nur bei gleichem Text erkannt", "Richtig wäre", "Nicht prüfbar"):
+            expect(quote).to_contain_text(part)
+        expect(quote).not_to_contain_text(NOTE)
     finally:
         context.close()

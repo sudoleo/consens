@@ -78,7 +78,7 @@ class Doer(Planner):
             if refused:
                 return _json(route, {"error": "x", **refused}, refused["status"])
         if path == "/planned":
-            known = own(0, body.get("name") or body["text"].split("\n")[0], body["when"], id=body["id"], prompt=body["text"], project=body["project"], only_news=body.get("only_news", False), check=body.get("check"), folder="website" if body["project"]["id"] else "", chat=body.get("chat", ""))
+            known = own(0, body.get("name") or body["text"].split("\n")[0], body["when"], id=body["id"], prompt=body["text"], project=body["project"], only_news=body.get("only_news", False), check=body.get("check"), taken=body.get("taken", ""), folder="website" if body["project"]["id"] else "", chat=body.get("chat", ""))
             self.own.append(known)
         elif path.endswith("/run"):
             known["runs"] = [{**ran("running"), "due": None}, *known["runs"]]
@@ -231,6 +231,7 @@ def test_a_task_of_the_claude_app_is_taken_over(browser, phase4_server, view):
         plan_rows(page).locator(".aw-open").click()
         panel = page.locator("dialog.wd-detail[open]")
         take = panel.get_by_role("button", name="In consens übernehmen")
+        expect(panel).to_contain_text("Diese Läufe lassen sich nicht öffnen: Claude Code hat ihr Gespräch nicht mehr.")
         shot(page, f"ueber-aufgabe-{name}")
         assert panel.evaluate(FITS)
         take.click()
@@ -252,8 +253,8 @@ def test_a_task_of_the_claude_app_is_taken_over(browser, phase4_server, view):
         expect(take).to_have_count(0)
         shot(page, f"ueber-fertig-{name}")
         [(method, path, body)] = doer.asked_for
-        assert (method, path, body["name"], body["text"], body["when"], body["model_id"], body["project"]) == (
-            "POST", "/planned", THIRD["name"], THIRD["prompt"], THIRD["when"], OPUS, {"id": FOLDERS[0]["id"], "access": "folder"})
+        assert (method, path, body["taken"], body["name"], body["text"], body["when"], body["model_id"], body["project"]) == (
+            "POST", "/planned", THIRD["id"], THIRD["name"], THIRD["prompt"], THIRD["when"], OPUS, {"id": FOLDERS[0]["id"], "access": "folder"})
         page.keyboard.press("Escape")
         expect(plan_rows(page)).to_have_count(2)
         expect(page.locator(".aw-note", has_text="läuft doppelt")).to_be_visible()

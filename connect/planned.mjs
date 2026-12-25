@@ -594,15 +594,17 @@ export class Planned {
   /**
    * Makes a task, once for each `id`, however often the page sends it. `key`
    * is the approved browser that signed for it. `chat`: the one it was asked
-   * for in, where its runs go then.
+   * for in, where its runs go then. `taken`: the task of another app it was
+   * made from (schedules.mjs).
    */
-  async create({ id, chat = "", ...given }, key, asked) {
+  async create({ id, chat = "", taken = "", ...given }, key, asked) {
     const there = () => {
       const task = this.tasks.get(id);
       if (task?.leaving) throw new Refusal(500, "not_saved");
       return task;
     };
     if (there()) return there();
+    if (taken && !/^[0-9a-f]{16}$/.test(taken)) throw new Refusal(422, "invalid_request");
     const read = this.read(given, asked);
     const agreed = await this.agreed(read);
     if (there()) return there();
@@ -616,7 +618,7 @@ export class Planned {
     const now = iso(this.now());
     const { name, given: called, only_news, mail, telegram } = read;
     const task = {
-      id, order: versionOf({ ...read, ...agreed }), name, given: called, only_news, mail, telegram, enabled: true, off: "", key, connection: this.access.device, chat, created_at: now, updated_at: now,
+      id, order: versionOf({ ...read, ...agreed }), name, given: called, only_news, mail, telegram, enabled: true, off: "", key, connection: this.access.device, chat, created_at: now, updated_at: now, ...(taken ? { taken } : {}),
       last_due: null, next: iso(nextTime(read.when, this.now())), waits: null, runs: [],
     };
     this.tasks.set(id, task);
@@ -761,7 +763,7 @@ export class Planned {
     const { name = "" } = order.project.id ? this.folderOf(order.project.id) : {};
     const runs = task.runs.map(({ id: _id, request: _request, ...run }, index) => ({ ...run, ...(!index && live && waits(live) ? { state: "needs" } : {}), ...(run.chat && this.store.gone(run.chat) ? { chat: "", turn: "" } : {}) }));
     return {
-      id: task.id, source: "consens", name: task.name, given: task.given, about: "", prompt: order.text, rhythm: rhythmOf(order.when), when: order.when, enabled: task.enabled, off: task.unsaved ? "not_saved" : task.off || "", next: task.next, last: runs.find(({ state }) => state !== "missed")?.at || null,
+      id: task.id, source: "consens", name: task.name, given: task.given, taken: task.taken || "", about: "", prompt: order.text, rhythm: rhythmOf(order.when), when: order.when, enabled: task.enabled, off: task.unsaved ? "not_saved" : task.off || "", next: task.next, last: runs.find(({ state }) => state !== "missed")?.at || null,
       over: order.when.every === "once" && !task.enabled && !task.off && runs.length > 0, folder: name, project: order.project, provider: order.provider, model_id: order.modelId, reasoning_effort: order.effortId, model: this.providers.label(order.provider, order.model),
       check: order.check && this.reviewer(order), only_news: task.only_news === true, ...this.wants(task),
       where: "computer", url: "", chat: chat ? task.chat : "", ...(chat ? { guide: chat.guide === null ? "unread" : markOf(chat.guide), ...(publicProject(chat).keyed ? { keyed: true } : {}) } : {}), unread: Boolean(chat?.unseen && chat.unseen.turn === task.runs[0]?.turn), runs,

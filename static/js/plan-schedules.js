@@ -89,7 +89,7 @@
     const { id = "", access = "own" } = raw.project || {};
     const runs = list(raw.runs).filter(run => moment(run.at)).slice(0, 10);
     return { ...task, plan, prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, PROMPT_MAX) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
-      unread: raw.unread === true, project: { id: text(id, 64), access: ["folder", "all"].includes(access) ? access : "own" }, model_id: text(raw.model_id, 200), reasoning_effort: text(raw.reasoning_effort, 40),
+      taken: /^[0-9a-f]{16}$/.test(raw.taken) ? raw.taken : "", unread: raw.unread === true, project: { id: text(id, 64), access: ["folder", "all"].includes(access) ? access : "own" }, model_id: text(raw.model_id, 200), reasoning_effort: text(raw.reasoning_effort, 40),
       // Beside a run that began when it was to, its time says nothing.
       only_news: raw.only_news === true, mail: raw.mail === true, telegram: raw.telegram === true,
       check: ["other", "same", "consens"].includes(raw.check?.source) ? { source: raw.check.source, model: text(raw.check.model, 80) } : null,
@@ -292,12 +292,20 @@
     }))));
   }
 
-  // The same words at work here and in another app: `twin` is the other one of each.
+  // The same task at work here and in another app: taken over from there, or in
+  // the same words. `twin` is the other one of each, `taken` says of one in
+  // another app that it was taken over, at work or not.
   function twins(all) {
-    const words = item => (item.enabled && !item.over && !item.cut ? item.prompt.replace(/\s+/g, " ").trim() : "");
-    const ours = new Map(all.filter(item => item.source === "consens" && words(item)).map(item => [words(item), item]));
-    for (const item of all.filter(foreign)) {
-      const own = words(item) && ours.get(words(item));
+    const works = item => item.enabled && !item.over;
+    const words = item => (item.cut ? "" : item.prompt.replace(/\s+/g, " ").trim());
+    const ours = all.filter(item => item.source === "consens");
+    const others = all.filter(foreign);
+    // Two computers can have a task of the same name, and one may be taken over to the other.
+    const from = (own, item) => own.taken === item.id && (own.device === item.device || !others.some(({ id, device }) => id === item.id && device === own.device));
+    for (const item of others) {
+      const made = ours.filter(own => from(own, item));
+      item.taken = made.length > 0;
+      const own = works(item) && (made.find(works) || (words(item) && ours.find(one => works(one) && words(one) === words(item))));
       if (!own) continue;
       item.twin = own.key;
       own.twin ||= item.key;
@@ -329,6 +337,14 @@
     if (!newest(item) || seen[item.key] === newest(item)) return;
     seen[item.key] = newest(item);
     keep();
+  }
+
+  // Why a run that is over cannot be read as a chat here, where others can.
+  function closedText(item) {
+    if (!item.takes || !item.runs.some(run => run.state !== "running" && !run.id)) return "";
+    if (item.source === "claude_cowork") return t("What Cowork did can only be read in the Claude app.");
+    if (item.source !== "claude_app") return "";
+    return item.runs.some(run => run.id) ? t("Runs without an arrow can’t be opened: Claude Code no longer has their conversation.") : t("These runs can’t be opened: Claude Code no longer has their conversation.");
   }
 
   const placeOf = item => (item.where === "cloud" ? t("Claude’s cloud") : t(SOURCES[item.source].place));
@@ -473,7 +489,7 @@
     return said;
   }
 
-  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, checkText, about, twiceText, placeOf, rhythmText, modelText, put, drop, forget, again,
+  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, checkText, about, twiceText, closedText, placeOf, rhythmText, modelText, put, drop, forget, again,
     // The time zone a computer's clock goes by, once it said so.
     zoneOf: device => lists.get(device)?.zone || "",
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },

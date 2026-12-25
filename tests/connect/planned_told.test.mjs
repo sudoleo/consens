@@ -62,6 +62,15 @@ test("consens as the reviewer stands in the turn for the page that opens the cha
   assert.equal(task.runs[0].unchecked, undefined);
 });
 
+test("a task taken over from another app keeps where it came from, also once it is changed", async (t) => {
+  const { plan, change } = await planner(t);
+  const taken = "0123456789abcdef";
+  const { json: { task } } = await plan({ taken });
+  assert.equal(task.taken, taken);
+  assert.equal((await change(task.id, { text: "something else" })).json.task.taken, taken);
+  assert.equal((await plan({ taken: "../x" })).status, 422);
+});
+
 test("another plan for the task takes its reviewer away unless one comes along, and what is no reviewer is refused", async (t) => {
   const { plan, change } = await planner(t);
   const { json: { task } } = await plan({ check: { source: "other", model_id: CHATGPT } });

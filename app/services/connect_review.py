@@ -13,6 +13,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 import json
 import logging
+import re
 import threading
 import time
 
@@ -42,7 +43,7 @@ from app.services.llm.provider_runtime import (
 KEEP_SECONDS = 60 * 60
 REVIEW_SECONDS = 10 * 60
 REVIEWED_CHARS = 100_000
-SUMMARY_CHARS = 1200
+SUMMARY_CHARS = 20_000
 # What a search may add to a request must still fit the model's window.
 SEARCH_ROOM_TOKENS = 20_000
 # Whose family an answer comes from: "other AIs" are none of its maker's.
@@ -75,10 +76,12 @@ INSTRUCTIONS_BODY = (
     "A mark gives its quote, copied exactly from the answer, a few words up to one sentence, enough that they occur "
     "only once in it.",
     _MARK_MEANING,
-    "\"summary\" is your verdict on the answer in one to three sentences of plain text, in the language of the user's "
-    "message: what of it holds, what does not, and what follows from that for the user. Without marks: what you "
-    "checked, and that you have no objection. The app shows it to the user below the answer as a message from you, "
-    "and the agent that wrote the answer can read it.")
+    "\"summary\" is your message about the answer, for the user and for the agent that wrote it, in Markdown and in the "
+    "language of the user's message. First your verdict in one to three sentences: what of the answer holds, what does "
+    "not, and what follows from that for the user. Then every problem you found as a list, those of your marks "
+    "included, the most severe first, each with its place (the passage, or the file and the line or function), what is "
+    "wrong there, what shows it, and what would be right. Without problems: the verdict alone, with what you checked. "
+    "The user reads it below the answer, and the agent goes back over its work with it.")
 INSTRUCTIONS_REPLY = (
     "Reply with only this JSON object and no other text:\n"
     '{"marks": [{"quote": "...", "kind": "wrong", "note": "...", "source": "https://..."}], "summary": "..."}')
@@ -88,7 +91,12 @@ def read_summary(text) -> str:
     """What a reviewer says to the user about the answer as a whole. "" from
     one that gave none: its marks count all the same (connect/marks.mjs readSummary)."""
     data, _ = agent_audit._read_json(text)
-    return agent_audit._text(data.get("summary"), SUMMARY_CHARS) if isinstance(data, dict) else ""
+    summary = data.get("summary") if isinstance(data, dict) else None
+    if not isinstance(summary, str):
+        return ""
+    # Its lines are Markdown and stay lines.
+    summary = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+(?=\n|$)", "", re.sub(r"\r\n?", "\n", summary))).strip()
+    return summary if len(summary) <= SUMMARY_CHARS else summary[:SUMMARY_CHARS - 1].rstrip() + "…"
 
 
 def instructions(device_timezone=None, own=None) -> str:

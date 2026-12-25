@@ -1089,6 +1089,8 @@ sagte und die Antwort, und darunter das Feld zum Weiterschreiben (`connect/opene
   [die Seite wechselt](#ein-gespräch-wechselt-die-seite).
 - **Derselbe Lauf ist derselbe Chat,** so oft man ihn öffnet. Ging er in der App weiter, ist es
   ein anderes Gespräch und ein neuer Chat. In der Seitenleiste steht er bei der Zeit des Laufs.
+- **Was sich nicht öffnet, sagt warum:** ein Satz unter den Läufen (`closedText`), wenn Claude Code
+  das Gespräch nicht mehr hat oder die Aufgabe aus Cowork ist.
 - **Ordner und Rechte.** Arbeitete der Lauf in einem Ordner, den Chats benutzen dürfen, ist er
   gewählt. Der Chat verlangt für jede Nachricht die [Unterschrift](#unterschrift), weil Inhalte aus
   Dateien darin stehen können. Hinaus geht nie ein Pfad des Ordners oder der Aufzeichnung.
@@ -1119,9 +1121,11 @@ Dafür trägt jede Aufgabe in `POST /schedules` neben dem, was die Seite anzeigt
   erst danach. Ein fehlendes Modell und ein nicht freigegebener Ordner stehen als Satz im Blatt.
   Eine Aufgabe mit `cut` lässt sich nicht übernehmen, und ihr Panel sagt es.
 - **Die alte läuft weiter.** Keine Datei der Claude- oder ChatGPT-App wird geschrieben. Nach dem
-  Speichern sagt ein Satz, dass sie dort noch anzuhalten ist. Solange beide eingeschaltet sind und
-  denselben Auftrag haben, steht das auch in beiden Panels und unter der Liste (`twins` in
-  `plan-schedules.js`, verglichen ohne Leerraum).
+  Speichern sagt ein Satz, dass sie dort noch anzuhalten ist. Die neue Aufgabe merkt
+  sich die Kennung der alten (`taken`), auch wenn der Auftrag dabei geändert wird. Solange beide
+  eingeschaltet sind, steht das auch in beiden Panels und unter der Liste (`twins` in
+  `plan-schedules.js`; ohne `taken` zählt derselbe Auftrag, verglichen ohne Leerraum). Solange es die
+  neue gibt, wird die alte nicht noch einmal zum Übernehmen angeboten.
 
 ## Über das eigene Abo planen
 
@@ -1151,7 +1155,7 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
 | Route | Wofür | Unterschrift |
 |---|---|---|
 | `GET /planned` | `{now, zone, most, tasks}` in der Form von `POST /schedules`, `source: "consens"` | nein |
-| `POST /planned` | anlegen: `{id, text, when, model_id, reasoning_effort, project, name?, chat?, check?, only_news?, mail?, telegram?}`; dieselbe `id` legt nie zweimal an | ja |
+| `POST /planned` | anlegen: `{id, text, when, model_id, reasoning_effort, project, name?, chat?, taken?, check?, only_news?, mail?, telegram?}`; dieselbe `id` legt nie zweimal an | ja |
 | `PATCH /planned/{task}` | ändern oder fortsetzen; genau `{enabled: false}` hält nur an; genau `{project_instructions}` legt die [Anweisungen des Projekts](#projekte-von-consens) an den Chat der Aufgabe, 409 `chat_gone` ohne Chat | ja, außer zum Anhalten |
 | `POST /planned/{task}/run` | jetzt laufen lassen, `{request}` einmal je Klick; bei `once` ist das ihr einer Lauf | ja |
 | `DELETE /planned/{task}` | löschen, der Chat bleibt | nein |
@@ -1841,8 +1845,11 @@ answer_version, versions, comparisons, created_at, completed_at?, audit}`, dazu 
 
 ### Die Nachricht des Prüfers
 
-Jeder Prüfer sagt in ein bis drei Sätzen, was er von der Antwort hält: das Feld `summary` seiner
-Ausgabe, in der Sprache des Chats und ohne zweiten Modellaufruf. Die Seite zeigt das als eigene
+Jeder Prüfer sagt, was er von der Antwort hält: das Feld `summary` seiner Ausgabe, in der Sprache des
+Chats und ohne zweiten Modellaufruf. Zuerst sein Urteil in wenigen Sätzen,
+dann jeder Fehler, der schwerste zuerst, mit Stelle, Beleg und dem, was richtig wäre (Markdown, höchstens
+20.000 Zeichen). **Nutzer und KI bekommen denselben Text**: Was die KI zu tun bekommt, steht dem Nutzer
+offen. Ein langer Text steht mit seinem Anfang da und geht mit „Alles zeigen“ auf. Die Seite zeigt das als eigene
 Nachricht direkt unter der geprüften Antwort (`static/js/review-message.js`), mit Logo und Namen
 des Prüfers, auf jedem Gerät und nach jedem Neuladen gleich, denn sie wird aus `agent_review`
 gezeichnet.
@@ -1856,10 +1863,10 @@ gezeichnet.
   Marken: „2 Anmerkungen zu dieser Antwort.“ Eine Prüfung scheitert nie an diesem Feld.
 - **Bei consens** prüfen mehrere: Jeder fertige Prüfer spricht mit eigenem Namen in derselben
   Nachricht.
-- **Weiter geht es mit einem Klick:** „Von {provider} verbessern lassen“ sendet die Worte des
+- **Weiter geht es mit einem Klick:** „Feedback an {provider} geben“ sendet die Worte des
   Prüfers und die offenen Anmerkungen als sichtbare Nachricht des Nutzers (`handover`,
-  `App.agentChat.bringOver`). Den Knopf gibt es nur unter der neuesten Antwort und nur mit offenen
-  Anmerkungen. Die Nachricht enthält alles selbst, damit es auch mit älteren Programmen geht.
+  `App.agentChat.bringOver`). Den Knopf gibt es nur unter der neuesten Antwort, solange Anmerkungen offen
+  sind oder der Prüfer etwas in eigenen Worten sagt. Die Nachricht enthält alles selbst, damit es auch mit älteren Programmen geht.
 - **Zitieren und kopieren** wie bei einer Antwort. Ein Zitat trägt den Namen des Prüfers
   („Claude: …“): Die KI hielte die Worte sonst für ihre eigenen.
 - **Die KI des Chats liest mit:** Ihre nächste Nachricht bekommt Urteil und offene Anmerkungen als

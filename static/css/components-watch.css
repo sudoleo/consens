@@ -828,6 +828,7 @@ dialog.wd-detail .wd-settings.is-facts .wd-setting { min-height: 36px; margin: 0
 .wd-settings.is-facts .wd-setting-label { flex: none; }
 .wd-settings.is-facts .wd-setting-value { text-align: right; font-size: var(--font-size-sm); }
 .wd-settings + .wd-plan-note, .wd-prompt + .wd-plan-note { margin-top: 14px; }
+.wd-finds-list + .wd-plan-note { margin-top: 8px; }
 .wd-plan-note { margin: 0; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.5; text-wrap: pretty; }
 .wd-prompt-title { display: flex; align-items: center; min-height: 36px; color: var(--ink); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; list-style: none; }
 .wd-prompt-title::-webkit-details-marker { display: none; }
