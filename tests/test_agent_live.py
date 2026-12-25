@@ -282,6 +282,21 @@ def test_byte_totals_stay_exact_through_drops_and_evictions():
         assert buffers._total <= 20000 or len(indexed) == 1
 
 
+def test_the_caps_hold_for_text_with_wide_characters():
+    """An emoji makes every character of its frame four bytes wide."""
+    import tracemalloc
+    buffers = AgentLiveBuffers(max_bytes=400_000)
+    run = buffers.open("u", "c", "r")
+    tracemalloc.start()
+    try:
+        for index in range(600):
+            buffers.record(run, "activity", {"text": f"{index} \U0001f642 " + "x" * 1000})
+        held = tracemalloc.get_traced_memory()[0]
+    finally:
+        tracemalloc.stop()
+    assert 300_000 < run.bytes <= 400_000 and held < 480_000
+
+
 def test_frames_are_valid_json_even_with_nan_or_lone_surrogates():
     buffers = AgentLiveBuffers()
     run = buffers.open("u", "c", "r")

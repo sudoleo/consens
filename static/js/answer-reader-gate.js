@@ -63,19 +63,20 @@
   }
 
   // ---- Until then ------------------------------------------------------------
-  // `shows` is what the page has on screen for the reader to take over, `asked`
-  // what somebody wants opened. Leaving the chat gives up both.
-  let shows = null, asked = null;
+  // `shows` is what the page has on screen for the reader to take over (or
+  // only its preview on the start screen), `asked` what somebody wants opened.
+  // Leaving the chat gives up both.
+  let shows = null, previews = false, asked = null;
   async function load(quiet) {
     if (!await App.later?.load("answer-reader", { quiet }) || App.answerReader === standIn) return;
     const show = shows, open = asked;
-    shows = asked = null;
+    leave();
     show?.();
     open?.();
   }
-  function show(run) { shows = run; load(true); }
+  function show(run, preview = false) { shows = run; previews = preview; load(true); }
   function open(run) { asked = run; load(false); return true; }
-  function leave() { shows = asked = null; }
+  function leave() { shows = asked = null; previews = false; }
 
   const standIn = {
     registerTurn, canOpenStored,
@@ -86,8 +87,9 @@
     reset: leave,
     close() { asked = null; },
     syncPreview(agent, models) {
-      if (agent || !document.body.classList.contains("is-hero") || App.runRegistry?.visible?.()) shows = null;
-      else show(() => App.answerReader.syncPreview(agent, models));
+      // A comparison on screen keeps its place: the composer asks for the preview with every change.
+      if (agent || !document.body.classList.contains("is-hero") || App.runRegistry?.visible?.()) { if (previews) shows = null; }
+      else show(() => App.answerReader.syncPreview(agent, models), true);
     },
     project(context) { if (context) show(() => App.answerReader.project(context)); },
     showDirectBookmark(bookmark) { show(() => App.answerReader.showDirectBookmark(bookmark)); },

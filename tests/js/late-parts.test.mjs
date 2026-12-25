@@ -54,7 +54,7 @@ describe("the check of a pasted text and the work log, before their files", () =
 
 describe("the reader for model answers, before its files", () => {
   const PAGE = '<div class="response-section"></div><article id="turn"><div id="tabs"><button class="consensus-tab"><span data-tab="sources"></span></button></div></article>';
-  const reader = () => ({ project: vi.fn(), openStored: vi.fn(), openLive: vi.fn(), showDirectBookmark: vi.fn() });
+  const reader = () => ({ project: vi.fn(), syncPreview: vi.fn(), openStored: vi.fn(), openLive: vi.fn(), showDirectBookmark: vi.fn() });
   const saved = { question: "Which one?", turn_id: "t1", model_answers: { openai: "This one.", gemini: "The other." } };
 
   it("puts the button under a saved question at once and opens with the click", async () => {
@@ -87,6 +87,32 @@ describe("the reader for model answers, before its files", () => {
     await settled();
     expect(there.showDirectBookmark).not.toHaveBeenCalled();
     expect(there.project.mock.calls).toEqual([[context]]);
+  });
+
+  it("keeps the comparison while the composer asks for the preview again and again", async () => {
+    const { App, document, arrive } = boot("answer-reader-gate.js", PAGE);
+    document.body.classList.add("is-hero");
+    App.answerReader.syncPreview(false, []);
+    App.runRegistry = { visible: () => context };
+    const context = { runId: "r1" };
+    App.answerReader.project(context);
+    App.answerReader.syncPreview(false, []);
+    const there = App.answerReader = reader();
+    arrive["answer-reader"](true);
+    await settled();
+    expect(there.project.mock.calls).toEqual([[context]]);
+    expect(there.syncPreview).not.toHaveBeenCalled();
+  });
+
+  it("gives up a preview once an answer of the agent stands there", async () => {
+    const { App, document, arrive } = boot("answer-reader-gate.js", PAGE);
+    document.body.classList.add("is-hero");
+    App.answerReader.syncPreview(false, []);
+    App.answerReader.syncPreview(true, []);
+    const there = App.answerReader = reader();
+    arrive["answer-reader"](true);
+    await settled();
+    expect(there.syncPreview).not.toHaveBeenCalled();
   });
 
   it("is there from the start for somebody who compares", () => {
