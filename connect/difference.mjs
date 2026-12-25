@@ -228,7 +228,9 @@ export function difference(before, after) {
   const found = stretches(...numbered(old, now));
   let from = 1;
   let shown = 0;
+  let more = false;
   for (const [index, [a0, a1, b0, b1]] of found.entries()) {
+    if ((more = lines.length >= MAX_LINES)) break;
     const start = Math.max(shown, a0 - CONTEXT);
     if (!index) from = start + 1;
     else if (start > shown) lines.push(["@", `${start + 1} ${b0 - (a0 - start) + 1}`]);
@@ -237,9 +239,8 @@ export function difference(before, after) {
     for (let i = b0; i < b1; i += 1) put("+", now[i]);
     shown = Math.min(old.length, a1 + CONTEXT, found[index + 1]?.[0] ?? Infinity);
     for (let i = a1; i < shown; i += 1) put(" ", old[i]);
-    if (lines.length >= MAX_LINES) break;
   }
-  return { lines: lines.slice(0, MAX_LINES), from, cut: long || lines.length > MAX_LINES };
+  return { lines: lines.slice(0, MAX_LINES), from, cut: long || more || lines.length > MAX_LINES };
 }
 
 /**
