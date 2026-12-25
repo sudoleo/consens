@@ -1828,7 +1828,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     über Begrüßung und Prüferzeile, wenn die direkt darüber stehen, Tastatur, Safe
     Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
     Bild für Bild nach `resize`, `consens-native:keyboard` und
-    `consensio:field-room` und wenn sich die Größe des Felds ändert), immer nur eine, weitere warten (eine mit Aktion
+    `consensio:field-room` und wenn sich die Größe des Felds ändert, am Handy
+    ebenso mit einem Blatt, das unter ihr aufgeht oder höher wird), immer nur eine, weitere warten (eine mit Aktion
     verdrängt sofort, die vorige wird „expired“; Ersetzen — Aktion oder
     gleicher `key` — schaltet die Warteschlange nicht weiter), `role=status`,
     Dauer nach Wortzahl (3–10 s, mit Aktion ≥ 5 s), Fehler (`tone: "error"`,
