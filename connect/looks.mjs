@@ -72,8 +72,8 @@ function onTheWeb(address) {
 const nameIn = (line) => /"((?:[^"\\]|\\.)*)"/.exec(line)?.[1] || "";
 
 export class Looks {
-  constructor(runs, running, browser, { idle = IDLE, kept = KEPT, comesUp = COMES_UP, proxied = ownProxy(), make = (options) => new Page(options) } = {}) {
-    Object.assign(this, { runs, running, browser, idle, kept, comesUp, proxied, make, beside: false });
+  constructor(runs, running, browser, { idle = IDLE, kept = KEPT, back, comesUp = COMES_UP, proxied = ownProxy(), make = (options) => new Page(options) } = {}) {
+    Object.assign(this, { runs, running, browser, idle, kept, back, comesUp, proxied, make, beside: false });
     /** One for each chat that has or had a page. */
     this.screens = new Map();
   }
@@ -87,7 +87,7 @@ export class Looks {
   screen(chat) {
     let screen = this.screens.get(chat);
     if (!screen) {
-      screen = new Screen({ chat, open: (web) => this.begin(screen, web), rests: () => this.rests(screen), log: (event, more) => this.runs.log(event, more) });
+      screen = new Screen({ chat, back: this.back, open: (web) => this.begin(screen, web), rests: () => this.rests(screen), log: (event, more) => this.runs.log(event, more) });
       this.screens.set(chat, screen);
       const past = [...this.screens.values()].filter((one) => one !== screen && !one.page && !one.opening && !one.viewers.size && !one.works);
       for (const one of past.slice(0, Math.max(0, past.length - MOST_PAST))) this.screens.delete(one.chat);

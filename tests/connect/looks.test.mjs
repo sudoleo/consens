@@ -11,7 +11,7 @@ import { sleep, until } from "./helpers.mjs";
 const PICTURE = Buffer.from("a picture").toString("base64");
 
 /** One answer, a project that is up and a page that remembers what was asked of it. */
-function place({ access = "own", projects = [{ id: "a", title: "Shop", state: "up", port: 5173, origin: "http://localhost:5173" }], commands = "contained", says = () => ({ action: "continue" }), idle = 60_000, proxied = false, page = {}, ready = async () => {} } = {}) {
+function place({ access = "own", projects = [{ id: "a", title: "Shop", state: "up", port: 5173, origin: "http://localhost:5173" }], commands = "contained", says = () => ({ action: "continue" }), idle = 60_000, back, proxied = false, page = {}, ready = async () => {} } = {}) {
   const entry = { chat: "c1", provider: "claude", place: { access } };
   const events = [];
   const files = [];
@@ -38,7 +38,7 @@ function place({ access = "own", projects = [{ id: "a", title: "Shop", state: "u
     return one;
   };
   const running = { of: () => projects, address: async () => null, ready };
-  const looks = new Looks(runs, running, { close: async () => {} }, { idle, proxied, make });
+  const looks = new Looks(runs, running, { close: async () => {} }, { idle, back, proxied, make });
   const call = (name, input = {}, gone = new AbortController().signal) => looks.call(entry, name, input, gone);
   return { looks, run, entry, events, files, asked, pages, projects, call, log };
 }
@@ -198,7 +198,7 @@ test("in a folder of the person's a website needs a yes of its own, and one the 
 const looksOn = (looks) => looks.screen("c1").attach({ write() {}, close() {} });
 
 test("what the person does in the browser makes the AI wait until it is given back, and nothing goes past them", async () => {
-  const { call, looks, pages, run } = place();
+  const { call, looks, pages, run } = place({ back: 20 });
   await call("look_at_page");
   const viewer = looksOn(looks);
   const screen = looks.screen("c1");

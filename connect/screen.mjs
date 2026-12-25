@@ -23,7 +23,7 @@ const MOST_HEARD = 1024 * 1024;
 /** So many pictures are on their way to one viewer. Another one waits until one of them was seen, and is then the newest. */
 const FLYING = 2;
 /** From this many changes within `span` on, something moves, and then more pictures count for more than sharp ones. */
-const MOTION = { changes: 4, span: 200, scrolled: 250, quiet: 120 };
+const MOTION = { changes: 4, span: 200, scrolled: 250, quiet: 120, settled: 400 };
 /** Between two pictures, while somebody does something and while nobody does. */
 const PACE = { busy: 33, idle: 200, awake: 2000 };
 /** The line of an account carries 3 GB an hour (connect_views.py HOUR_BYTES), and a film would use them up. */
@@ -168,7 +168,7 @@ class Viewer {
 /** Makes the pictures: sharp ones as long as little changes, and those of the browser's own film while something moves. */
 class Camera {
   constructor(screen) {
-    Object.assign(this, { screen, one: null, changes: [], before: "", sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
+    Object.assign(this, { screen, one: null, changes: [], before: "", large: "", same: null, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
   }
 
   /** Follows the window that counts, as long as somebody looks. */
@@ -178,9 +178,11 @@ class Camera {
     if (one === this.one) return;
     const last = this.one;
     this.one = one;
-    this.before = "";
+    this.before = this.large = "";
+    this.same = null;
     this.changes = [];
     clearTimeout(this.timer);
+    clearTimeout(this.check);
     if (last && !last.over) last.send("Page.stopScreencast").catch(() => {});
     if (!one) return;
     await one.send("Page.bringToFront").catch(() => {});
@@ -189,20 +191,32 @@ class Camera {
   }
 
   /** The browser drew something new. */
-  frame(one, { data, sessionId }) {
+  frame(one, { data, sessionId, metadata }) {
     // Later than at once, so that it draws no more of them than are needed.
     setTimeout(() => { if (!one.over) one.send("Page.screencastFrameAck", { sessionId }).catch(() => {}); }, PACE.busy / 2).unref?.();
-    // Taking a picture makes it draw the same once more.
-    if (one !== this.one || data === this.before) return;
-    this.before = data;
+    if (one !== this.one) return;
+    // For a sharp picture it draws the page once more, enlarged, so each is compared with the last of its size.
+    const enlarged = metadata.deviceWidth > this.screen.page.dimensions.width;
+    if (enlarged) {
+      if (data === this.large) return;
+      Object.assign(this, { large: data, before: "" });
+    } else {
+      if (data === this.before) return;
+      this.before = data;
+    }
+    // A busy browser leaves frames out, the last one too. So it is looked at once more when all is quiet.
+    clearTimeout(this.check);
+    this.check = setTimeout(() => this.still(0), MOTION.settled);
+    this.check.unref?.();
     const now = Date.now();
     this.changes = [...this.changes.filter((at) => now - at < MOTION.span), now];
-    if (this.changes.length < MOTION.changes && now - this.screen.scrolled > MOTION.scrolled) {
+    if (enlarged || this.changes.length < MOTION.changes && now - this.screen.scrolled > MOTION.scrolled) {
       this.still(0);
       return;
     }
     if (now - this.sent >= this.pace(now)) {
       const { width, height } = this.screen.page.dimensions;
+      this.same = null;
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
     }
     this.still(MOTION.quiet);
@@ -240,7 +254,11 @@ class Camera {
     try {
       const picture = await one.still({ width, height, scale, quality });
       if (one === this.one) {
-        this.deliver({ w: width, h: height, s: scale }, picture);
+        // Taking one draws the page again, which may only look like a change.
+        if (!this.same?.equals(picture)) {
+          this.same = picture;
+          this.deliver({ w: width, h: height, s: scale }, picture);
+        }
         screen.pictured(picture, { w: width, h: height });
       }
     } catch (error) {
@@ -256,6 +274,7 @@ class Camera {
     this.sent = Date.now();
     for (const viewer of this.screen.viewers) {
       if (!viewer.ready) {
+        this.same = null;
         this.due = true;
         continue;
       }
@@ -271,8 +290,8 @@ export class Screen {
    * web pages or the one for projects. `rests()` hears that nobody looks any
    * more.
    */
-  constructor({ chat, open, rests = () => {}, log = () => {}, platform = process.platform }) {
-    Object.assign(this, { chat, open, rests, log, platform, page: null, run: null, viewers: new Set(), taken: false, touched: false, moved: false, last: 0, scrolled: 0, waiting: new Set(), past: null, code: "", picture: null, address: "", lines: [] });
+  constructor({ chat, open, rests = () => {}, log = () => {}, back = BACK, platform = process.platform }) {
+    Object.assign(this, { chat, open, rests, log, back, platform, page: null, run: null, viewers: new Set(), taken: false, touched: false, moved: false, last: 0, scrolled: 0, waiting: new Set(), past: null, code: "", picture: null, address: "", lines: [] });
     this.camera = new Camera(this);
     this.line = Promise.resolve();
   }
@@ -319,6 +338,7 @@ export class Screen {
     this.seen = true;
     clearTimeout(this.timer);
     this.tell();
+    this.camera.same = null;
     this.camera.follow().then(() => this.camera.still(0), () => {});
     if (this.picture && !this.page) viewer.show({ ...this.picture.size, past: true }, this.picture.bytes);
     return viewer;
@@ -329,9 +349,9 @@ export class Screen {
     if (this.leader === viewer) this.leader = [...this.viewers].at(-1);
     if (!this.viewers.size) {
       if (this.taken) {
-        clearTimeout(this.back);
-        this.back = setTimeout(() => { if (!this.viewers.size) this.free(); }, BACK);
-        this.back.unref?.();
+        clearTimeout(this.leaving);
+        this.leaving = setTimeout(() => { if (!this.viewers.size) this.free(); }, this.back);
+        this.leaving.unref?.();
       }
       this.rests();
     } else this.fit();
@@ -537,7 +557,7 @@ export class Screen {
   send(method, params) {
     const now = this.page?.now;
     if (!now || now.over || now.dialog) return;
-    now.send(method, params).catch((error) => {
+    this.sent = now.send(method, params).catch((error) => {
       if (error.code === "late" && !now.over && !now.dialog) this.page?.hangs(now).catch(() => {});
     });
   }
@@ -584,6 +604,8 @@ export class Screen {
       this.acts();
       this.send("Input.insertText", { text: String(said.text ?? "").slice(0, MOST_TEXT) });
     } else if (said.k === "copy") {
+      // The key that selected it may still be on its way.
+      await this.sent;
       const found = await Promise.all([...now.worlds].map((contextId) => now.send("Runtime.evaluate", { expression: SELECTED, contextId, returnByValue: true }, 2000).then(({ result }) => result.value, () => "")));
       const text = String(found.find(Boolean) || "").slice(0, MOST_TEXT);
       viewer.say({ k: "copied", text });

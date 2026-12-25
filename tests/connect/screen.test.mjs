@@ -70,6 +70,13 @@ async function screen(t, pages, { sites = {}, outside = async () => "" } = {}) {
   return { one, browser, place, value: (words) => one.page.now.run(words) };
 }
 
+/** How far two pictures are apart at most, of 255. The browser does not draw the same page to the last bit twice. */
+const APART = (one, other) => `(async () => {
+  const points = async (bytes) => { const one = new Image(); one.src = "data:image/jpeg;base64," + bytes; await one.decode(); const pen = Object.assign(document.createElement("canvas"), { width: one.width, height: one.height }).getContext("2d"); pen.drawImage(one, 0, 0); return pen.getImageData(0, 0, one.width, one.height).data; };
+  const [a, b] = await Promise.all([points("${one.toString("base64")}"), points("${other.toString("base64")}")]);
+  return a.length === b.length ? a.reduce((most, value, i) => Math.max(most, Math.abs(value - b[i])), 0) : 255;
+})()`;
+
 const TALL = html(`<button id=b style="position:fixed;top:0;left:0;width:200px;height:80px;background:blue" onclick="this.style.background = this.style.background === 'red' ? 'blue' : 'red'">x</button><input id=i style="position:fixed;top:100px;left:0;width:200px;height:30px"><div style="height:200px"></div>${Array.from({ length: 200 }, (_, i) => `<p>Line ${i} with something new to see while it moves</p>`).join("")}`);
 
 test("the picture is sharp and follows a click at once, and nothing is sent while nothing changes", real, async (t) => {
@@ -81,6 +88,9 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   await sleep(700);
   const { width, height } = pictureOf(watcher.pictures.at(-1).bytes);
   assert.deepEqual([width, height, watcher.pictures.at(-1).s], [1400, 1000, 2]);
+  const now = () => one.page.now.still({ width: 700, height: 500, scale: 2, quality: 80 });
+  const stale = async () => value(APART(watcher.pictures.at(-1).bytes, await now()));
+  assert.ok(await stale() < 30, "the page as it is now");
   const quiet = watcher.pictures.length;
   watcher.press(20, 115);
   await sleep(1500);
@@ -107,7 +117,29 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   assert.ok(moving >= 6, String(moving));
   await sleep(600);
   assert.equal(watcher.pictures.at(-1).s, 2, "and a sharp one when it stands still");
+  assert.ok(await stale() < 30);
   assert.ok(await value("scrollY") > 1000);
+});
+
+test("the AI looks at the page and the person still sees it whole", real, async (t) => {
+  const corners = html(`<b id=n style="position:fixed;top:0;left:0">0</b><i style="position:fixed;right:0;bottom:0;width:40px;height:40px;background:red"></i><script>setInterval(() => { n.textContent = Date.now(); }, 40)</script>`);
+  for (const dpr of [1, 2]) {
+    const { one, place, value } = await screen(t, { "/": corners });
+    const watcher = new Watcher(one, { dpr });
+    watcher.say({ k: "go", address: place.origin });
+    await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
+    for (let i = 0; i < 6; i += 1) {
+      await one.page.look();
+      await sleep(30);
+    }
+    await sleep(300);
+    const seen = [];
+    for (const { bytes } of watcher.pictures.slice(1)) {
+      seen.push(await value(`(async () => { const one = new Image(); one.src = "data:image/jpeg;base64,${bytes.toString("base64")}"; await one.decode(); const by = one.width / 700; const canvas = document.createElement("canvas"); Object.assign(canvas, { width: one.width, height: one.height }); const pen = canvas.getContext("2d"); pen.drawImage(one, 0, 0); const [red, green] = pen.getImageData(680 * by, 480 * by, 1, 1).data; return red > 200 && green < 60; })()`));
+    }
+    assert.ok(seen.length > 6, String(seen.length));
+    assert.deepEqual(seen.filter((whole) => !whole), [], `${dpr}: ${seen.filter((whole) => !whole).length} of ${seen.length} show another part of the page`);
+  }
 });
 
 test("a line that is slow gets the newest picture and none that is old", real, async (t) => {
@@ -257,8 +289,8 @@ test("the AI is told that something stands in a field for secrets, never what", 
   const { one, value } = await screen(t, {}, { sites });
   const watcher = new Watcher(one);
   watcher.say({ k: "go", address: "http://bank.example/" });
-  await until(() => watcher.pictures.length > 1);
-  await sleep(200);
+  await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
+  await sleep(300);
   watcher.press(20, 10);
   watcher.type("4111111111111111");
   watcher.press(20, 50);

@@ -465,17 +465,30 @@ class Window {
     return outline({ frame, inside: (node) => frames.get(node) || null, mark, secret });
   }
 
-  async picture() {
-    const { data } = await this.send("Page.captureScreenshot", { format: "jpeg", quality: QUALITY });
-    return data;
+  /**
+   * One picture at a time. For a sharp one the browser enlarges the page, and
+   * what another one finds then is what it puts back: the page would stay
+   * enlarged for whoever watches. `part` says which part of the page it shows,
+   * asked only when it is its turn.
+   */
+  capture(quality, part = async () => null) {
+    const taken = (this.capturing || Promise.resolve()).then(async () => {
+      const clip = await part();
+      return (await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...(clip ? { clip } : {}) })).data;
+    });
+    this.capturing = taken.catch(() => {});
+    return taken;
   }
+
+  picture() { return this.capture(QUALITY); }
 
   /** The same for the person's eyes, with twice the points: small letters are blurred on their screen else. "" where the page is no longer as it was. */
   async sharp({ width, height }) {
     try {
-      const { cssVisualViewport: { pageX: x, pageY: y } } = await this.send("Page.getLayoutMetrics");
-      const { data } = await this.send("Page.captureScreenshot", { format: "jpeg", quality: SHARP_QUALITY, clip: { x, y, width, height, scale: 2 } });
-      return data;
+      return await this.capture(SHARP_QUALITY, async () => {
+        const { cssVisualViewport: { pageX: x, pageY: y } } = await this.send("Page.getLayoutMetrics");
+        return { x, y, width, height, scale: 2 };
+      });
     } catch {
       return "";
     }
@@ -483,11 +496,12 @@ class Window {
 
   /** What the page looks like now, for whoever watches: `scale` points for each of its own. */
   async still({ width, height, scale, quality }) {
-    // As narrow as a phone, a page made for desktops alone stands there smaller, and its own points with it (`zoom`).
-    const { cssVisualViewport: { pageX: x, pageY: y, scale: zoom } } = await this.send("Page.getLayoutMetrics");
-    this.zoom = zoom || 1;
-    const { data } = await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...(scale > 1 ? { clip: { x, y, width: width / this.zoom, height: height / this.zoom, scale: scale * this.zoom } } : {}) });
-    return Buffer.from(data, "base64");
+    return Buffer.from(await this.capture(quality, async () => {
+      // As narrow as a phone, a page made for desktops alone stands there smaller, and its own points with it (`zoom`).
+      const { cssVisualViewport: { pageX: x, pageY: y, scale: zoom } } = await this.send("Page.getLayoutMetrics");
+      this.zoom = zoom || 1;
+      return scale > 1 ? { x, y, width: width / this.zoom, height: height / this.zoom, scale: scale * this.zoom } : null;
+    }), "base64");
   }
 }
 
