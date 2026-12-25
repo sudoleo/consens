@@ -155,6 +155,13 @@
   function scheduleTitle() {
     if (!titleFrame) titleFrame = requestAnimationFrame(syncTitle);
   }
+  // The app's header is told in a frame of its own, which may come before the
+  // one above: it would show the name of the chat before.
+  window.App.settleChatTitle = () => {
+    if (!titleFrame) return;
+    cancelAnimationFrame(titleFrame);
+    syncTitle();
+  };
   title?.addEventListener('click', () => {
     window.scrollTo({ top: 0, behavior: window.App?.scrollBehavior?.() || 'smooth' });
   });

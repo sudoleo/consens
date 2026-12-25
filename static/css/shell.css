@@ -2475,6 +2475,12 @@ body.chat-opening:not(.is-hero) :is(.agent-queue, .agent-hold) {
   margin-top: 38px;
 }
 
+/* Most chats are there sooner than an eye has taken in a skeleton: next to
+   the question it would only flash. */
+.thread-opening .thread-ask + .answer-skeleton {
+  animation-delay: var(--dur-layer);
+}
+
 /* The turns of a long chat that are not built yet (thread-history.js), about
    as tall as they will be. Never what the browser holds the page by. */
 .thread-earlier {

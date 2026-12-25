@@ -3759,10 +3759,9 @@ function syncActiveBookmark(bookmarkId = window.App.runRegistry?.opening?.() || 
 }
 window.addEventListener("consensio:run-registry-change", () => syncActiveBookmark());
 
-// While a chat loads, or is built under the closing phone menu, the thread
-// already shows it: its question and a quiet answer skeleton. The view of the
-// chat before is only hidden (body.chat-opening), so a failed load gives it
-// back unchanged.
+// While a chat loads, the thread already shows it: its question and, once that
+// takes a while, a quiet answer skeleton. The view of the chat before is only
+// hidden (body.chat-opening), so a failed load gives it back unchanged.
 function showChatOpening(bookmarkId) {
   const column = document.querySelector(".container");
   if (!column) return;
@@ -4108,10 +4107,8 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     if (!reached) return false;
   }
   const underMenu = window.innerWidth < 1100 && Boolean(document.querySelector(".sidebar.active"));
-  // The tap is answered at once: the phone menu closes and the row is
-  // marked before anything loads.
   const fromWatches = document.body.classList.contains("is-watch-view");
-  if (!unasked) window.App.chatScroll?.closeMenu?.();
+  const closeMenu = () => { if (!unasked) window.App.chatScroll?.closeMenu?.(); };
   window.App.readingPlace?.leaving(bookmarkId);
   if (!unasked) window.App.watch?.leave?.();
   syncActiveBookmark(bookmarkId);
@@ -4163,12 +4160,12 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     // load is never cached, so its row still loads it again.
     const onScreen = openedBookmarkId === bookmarkId && activeBookmarkId() === bookmarkId
       && !document.querySelector(".container > .thread-opening");
-    // Building a long chat takes longer than a frame: the phone menu starts
-    // to leave first. The skeleton under it, else the chat before would show
-    // once more. Without that menu nothing waits.
-    if (!onScreen && underMenu) {
+    // Building a long chat takes longer than a frame: the marked row answers
+    // the tap, and the phone menu leaves once the chat stands under it whole
+    // (`show`). Left sooner, it would uncover a skeleton for a few frames.
+    if (onScreen) closeMenu();
+    else if (underMenu) {
       registry.beginOpening(bookmarkId);
-      showChatOpening(bookmarkId);
       await nextPaint();
       if (!viewIsCurrent()) return undefined;
       // Its answer may have come in that frame (keepBookmarkAhead).
@@ -4190,6 +4187,8 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     row?.classList.add("is-loading");
     showChatOpening(bookmarkId);
   }
+  // Nobody knows how long this one takes: the menu leaves at once.
+  closeMenu();
   try {
     const view = await takeBookmarkView(bookmarkId);
     if (!viewIsCurrent()) return undefined;

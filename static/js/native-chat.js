@@ -292,6 +292,7 @@
   }
 
   function snapshot() {
+    App.settleChatTitle?.();
     const title = byId("mobileChatTitle");
     const model = modelSelect()?._customModelPicker?.displayButton;
     const view = surface();

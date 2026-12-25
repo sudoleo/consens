@@ -237,6 +237,14 @@ sucht sie im Fenster):
   dem Finger folgen, und nur dann nimmt ein Zug nach unten die Tastatur mit
   (`keyboardDismissMode`). Hinter der Seite liegt `Ground`
   (`underPageBackgroundColor`, Fenster), nie Schwarz.
+- **Ein gesperrter Chat rutscht nicht weiter.** Legt sich der Verlauf (oder
+  ein anderes Blatt) über den Chat, sperrt die Seite ihr Scrollen
+  (`html.is-held`). Der Schwung der `WKScrollView` läuft trotzdem weiter, auf
+  dem Gerät auch ohne Ende, und solange nimmt iOS jeden Tipp in der Seite als
+  „Schwung anhalten“: Keine Zeile öffnet sich. Ein Skript kann ihn nicht
+  beenden. `GlideStop` (`WebViewHost.swift`) hält ihn an, beim nächsten
+  Schritt des Schwungs nach der Sperre und wenn die Seite `covered` meldet.
+  `testAPageHeldInItsGlideStandsAndTakesTaps` prüft das.
 - **Kein Zoom, keine Link-Vorschau, keine Zurück-Geste:**
   `webViewMagnificationGestures(.disabled)`, `webViewLinkPreviews(.disabled)`,
   `webViewBackForwardNavigationGestures(.disabled)`; der Wisch vom linken

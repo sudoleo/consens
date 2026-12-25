@@ -10326,8 +10326,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   projiziert den exakten Zwischen-/Endstand dieses Contexts zurück. Nur Logout
   beziehungsweise ein Auth-Reset cancelt und verwirft alle Runs.
 - **Chat öffnen (`firebase.js` `openBookmark`, seit 2026-10-20, Apple-Audit
-  D2):** Das Antippen antwortet sofort: Handy-Menü zu
-  (`App.chatScroll.closeMenu`), Zeile markiert (`syncActiveBookmark` setzt
+  D2):** Das Antippen antwortet sofort: Die Zeile ist markiert (`syncActiveBookmark` setzt
   `.bookmark.is-active` + `aria-current` für den Chat auf dem Schirm, nachgeführt
   bei jedem Registry-Ereignis und neuen Zeilen). Ein Chat aus dem Speicher
   (`bookmarkViewCache`, die letzten 10 geöffneten, LRU; jeder Save über
@@ -10360,10 +10359,12 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   bleiben sie auch: Das Zeichnen eines Chats rührt das Eingabefeld nie an, es
   gehört `composer-drafts.js`. Für Agent-Chats leert `renderSavedResponses` die
   alten Vergleichsfelder. Nur die Agent-Ansicht rendert die Antwort.
-  Liegt das Handy-Menü noch darüber, zeigt `showChatOpening` auch bei einem
-  gemerkten Chat zuerst sein Skelett, und der Chat entsteht nach dem nächsten
-  Bild (`nextPaint`): Das Menü geht zu, bevor ein langer Chat gebaut wird.
-  Sonst zeigt `showChatOpening` sofort Frage (aus der Listen-Meta) und
+  Liegt das Handy-Menü darüber, entsteht ein gemerkter Chat nach dem nächsten
+  Bild (`nextPaint`, darin die markierte Zeile) fertig unter dem Menü, und erst
+  dann geht es zu (`App.chatScroll.opened`): Früher zu, deckte es für ein paar
+  Bilder ein Skelett auf. Muss der Chat geladen werden, geht das Menü sofort
+  zu, und `showChatOpening` zeigt die Frage (aus der Listen-Meta), an ihrem
+  endgültigen Platz, und erst nach `--dur-layer`
   `.answer-skeleton` (`.thread-opening`, `body.chat-opening` blendet den
   vorigen Chat nur aus; ein Fehler gibt ihn unverändert zurück), und
   `loadBookmarkView` lädt Detail (`/bookmarks/{id}`) und Transkript

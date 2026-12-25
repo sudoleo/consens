@@ -100,6 +100,26 @@ import XCTest
             XCTAssertTrue(app.buttons["navigation.history"].wait(for: \.isSelected, toEqual: true, timeout: 5))
         }
 
+        /// While the page glides, iOS takes a tap for the one that stops it. So a
+        /// page that History covers and holds has to stand, not only look still.
+        @MainActor func testAPageHeldInItsGlideStandsAndTakesTaps() throws {
+            continueAfterFailure = false
+            let server = try serveInput(navigation: true, gliding: true)
+            defer { server.cancel() }
+            let port = try XCTUnwrap(server.port)
+            let app = XCUIApplication()
+            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            app.launch()
+            XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
+            app.swipeUp(velocity: .fast)
+            let row = app.buttons["Row"]
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            let stands = app.staticTexts["Stands"]
+            XCTAssertTrue(stands.waitForExistence(timeout: 5), app.staticTexts.firstMatch.label)
+            tapCenter(of: row, in: app)
+            XCTAssertTrue(app.buttons["Opened"].waitForExistence(timeout: 3))
+        }
+
         @MainActor func testTheLastStartStandsAndTakesATabBeforeTheServerAnswers() throws {
             continueAfterFailure = false
             let answers = Mutex(true)
@@ -344,7 +364,7 @@ import XCTest
         // simulator, production data or extra launch paths in the app.
         private func serveInput(
             navigation: Bool = false, nativeEditor: Bool = false, selection: Bool = false, start: Bool = false,
-            available: @escaping @Sendable () -> Bool = { true }
+            gliding: Bool = false, available: @escaping @Sendable () -> Bool = { true }
         ) throws
             -> NWListener
         {
@@ -387,6 +407,31 @@ import XCTest
                               if (key === opened && action === 'ask') document.getElementById('dismiss').textContent = 'Quoted';
                             }
                           }};
+                        }
+                        if (\(gliding)) {
+                          document.body.style.minHeight = '3000vh';
+                          // Opens by itself: XCTest waits for a glide to end before it taps.
+                          document.addEventListener('touchend', () => setTimeout(() => {
+                            if (document.querySelector('#row')) return;
+                            document.documentElement.style.overflow = 'hidden';
+                            const row = document.createElement('button');
+                            row.id = 'row';
+                            row.textContent = 'Row';
+                            row.style.cssText = 'position:fixed;inset:200px 20px auto;height:200px;font-size:24px';
+                            row.onclick = () => { row.textContent = 'Opened'; };
+                            document.body.append(row);
+                            // A few frames for the hold to reach the app.
+                            setTimeout(() => {
+                              const at = scrollY;
+                              setTimeout(() => {
+                                const slid = Math.round(Math.abs(scrollY - at));
+                                const said = document.createElement('p');
+                                said.textContent = slid < 2 ? 'Stands' : 'Slid ' + slid;
+                                said.style.cssText = 'position:fixed;top:500px;left:20px';
+                                document.body.append(said);
+                              }, 500);
+                            }, 100);
+                          }, 150), {passive:true});
                         }
                         if (\(navigation)) {
                           const show = tab => window.webkit.messageHandlers.consens.postMessage({

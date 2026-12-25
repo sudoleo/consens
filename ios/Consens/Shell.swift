@@ -76,6 +76,7 @@ final class Shell {
     @ObservationIgnored private var ends: [ContinuousClock.Instant] = []
     @ObservationIgnored private var uncovering: Task<Void, Never>?
     @ObservationIgnored private weak var webView: WKWebView?
+    @ObservationIgnored private var glide: GlideStop?
     @ObservationIgnored private var selectionMenu: SelectionMenu?
     @ObservationIgnored private var haptics: Haptics?
     @ObservationIgnored private var keyboard: KeyboardRelay?
@@ -287,6 +288,7 @@ final class Shell {
         let selection = SelectionMenu(shell: self)
         selectionMenu = WebViewTuning.apply(to: webView, selection: selection) ? selection : nil
         if phase == .ready { selectionMenu?.activate() }
+        glide = GlideStop(webView.scrollView)
         haptics = Haptics(view: webView)
         chat.haptics = haptics
         keyboard = KeyboardRelay(
@@ -621,6 +623,7 @@ final class Shell {
             let another = chat.controls?.chat != state.chat
             if another || state.surface != .thread { endFind() }
             chat.accept(state)
+            if state.surface == .covered { glide?.stop() }
             if another { chatSeen() }
             pageSpoke()
             return .done(completed: true)
