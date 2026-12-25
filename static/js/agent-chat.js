@@ -638,7 +638,8 @@
       const asked = App.connectSeveral?.undecided(basis.currentTurn);
       App.connectSeveral?.renderTurn(document.getElementById("agentAnswer"), asked ? basis.currentTurn : null, picking(basis.currentTurn, basis.chatId));
       renderAnswer(asked ? "" : basis.consensus || "", failure?.error || (own && failure?.code) ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
-        { model: basis.currentTurn?.agent_settings?.model_id, device: planComputer(basis.chatId), past: !endedToday(basis.currentTurn) })
+        { model: basis.currentTurn?.agent_settings?.model_id, device: planComputer(basis.chatId), past: !endedToday(basis.currentTurn),
+          again: App.agentWatch?.again?.(basis.chatId, basis.currentTurn?.agent_watch_again) })
         : (basis.currentTurn?.status === 'failed' ? 'This response did not finish successfully.'
           : wrapUpNotice(basis.currentTurn, { resume: !basis.continuationUnavailable })),
         { owner: `${basis.chatId}:${basis.turnId}`, review: basis.currentTurn?.agent_review });
@@ -924,7 +925,7 @@
   const BOOKMARK_FAILURES = new Set(['bookmark_count_limit', 'bookmark_storage_limit', 'bookmark_too_large', 'bookmark_unavailable']);
   // Budget refusals carry a stable code; show a plain next step in the
   // reader's unit, the allowance, never ledger terms.
-  function failureNotice(failure, review, text, { retry = true, model = null, device = "", unsent = false, kept = false, past = false } = {}) {
+  function failureNotice(failure, review, text, { retry = true, model = null, device = "", unsent = false, kept = false, past = false, again = '' } = {}) {
     const code = failure?.code || failure?.error_code;
     if (device || isPlanId(model)) {
       const card = App.connect?.card?.({ ...failure, plan: failure?.plan || App.connect.planOf(model) },
@@ -966,7 +967,8 @@
       const other = retry ? replacementModel(model) : null;
       actions.push(other ? [`send-with:${other.id}`, `Send with ${other.label}`] : ['choose-model', 'Choose another model']);
     }
-    return { text: note ?? (failure?.error || failure?.message || ''), actions };
+    const said = note ?? (failure?.error || failure?.message || '');
+    return { text: again ? `${said} ${again}` : said, actions };
   }
   // Also read days later in the reopened chat: what happened, no "now".
   function providerNotice(code, failedId) {

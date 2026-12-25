@@ -1,5 +1,5 @@
 {
-  "sources": "cdeeae0ddbd1",
+  "sources": "ec00422a1d76",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -741,7 +741,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.30b59882f127.js",
+      "src": "/static/dist/app.ef9176390224.js",
       "module": false,
       "defer": true
     }
@@ -947,8 +947,8 @@
   "previous_assets": [
     "app.b52cba912c22.css",
     "app.4067e4b2ebd5.css",
+    "app.30b59882f127.js",
     "app.0b2f2b035e20.js",
-    "app.aeb7c61a1672.js",
     "auth.cf048080de90.js",
     "auth.b058da3b3ae3.js",
     "demo.e49145651503.js",

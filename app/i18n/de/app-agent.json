@@ -221,6 +221,7 @@
   "The model used its whole output allowance on reasoning before writing. Writing the answer again with lighter reasoning.": "Das Modell hat seine ganze Ausgabe fürs Nachdenken verbraucht, bevor es schrieb. Es schreibt die Antwort noch einmal mit weniger Denkaufwand.",
   "The model used its whole output allowance on reasoning before choosing its next step. Trying again with lighter reasoning.": "Das Modell hat seine ganze Ausgabe fürs Nachdenken verbraucht, bevor es seinen nächsten Schritt wählte. Neuer Versuch mit weniger Denkaufwand.",
   "Choose another model": "Anderes Modell wählen",
+  "The next try starts by itself at {time}.": "Der nächste Versuch startet um {time} von selbst.",
   "{label} couldn’t answer because its provider was busy.": "{label} konnte nicht antworten, weil der Anbieter ausgelastet war.",
   "{label} couldn’t answer because its provider wasn’t reachable.": "{label} konnte nicht antworten, weil der Anbieter nicht erreichbar war.",
   "The model": "Das Modell",

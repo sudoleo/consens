@@ -5609,6 +5609,24 @@ bis zwei Stunden nach seiner Zeit (`_again`, `LATE_AFTER`), und nimmt im Chat
 den Platz des vorigen Versuchs ein (`retry_turn` → `replaces`). Nur diese beiden
 Gründe (`_PASSING`) zählen dafür, und nur, wenn der Versuch nachweislich nichts
 gekostet hat (`_came_to_nothing`: der Verbrauch am Turn ist gemessen und null).
+Am gescheiterten Turn steht die Zeit des nächsten Versuchs (`agent_watch_again`);
+der Fehlerhinweis nennt sie, solange sie bevorsteht und der Chat eine aktive
+Watch hat (`agent-watch.js` `again`).
+
+Fragt der Nutzer den gescheiterten Lauf vorher selbst noch einmal („Retry“,
+„Send with …“), ist seine Nachricht dieser Lauf, damit eine einmalige Aufgabe
+genau einmal erledigt wird. Der neue Turn trägt dann `asked_watch_run`
+(`create_turn`, nur bei derselben Frage), und `take_over` macht ihn zum
+laufenden Lauf der Watch: Der Wiederholungstermin entfällt, eine
+wiederkehrende Watch behält ihre reguläre Zeit. Sein Ende ist das des Laufs
+(`turn_ended`), nur ohne Mail und Mitteilung, denn die Antwort steht vor dem
+Nutzer. Scheitert auch er am Anbieter, ohne etwas zu kosten, versucht es die
+Watch weiter, bis zwei Stunden nach der ursprünglichen Zeit; scheitert er
+anders, ist die einmalige Aufgabe vorbei. Ist die Watch im selben Moment
+fällig, liest ihr Lauf vor dem Start, wer zuletzt gefragt hat (`_last_attempt`),
+und überlässt ihn dem Nutzer (`_leave_to`); die Transaktion, die den Turn
+anlegt, weist den Lauf ebenfalls ab, wenn sein Platz schon vergeben ist. Eine
+andere Frage am selben Platz ändert an der Watch nichts.
 
 ### Watch-Seite, Pille, Nachrichten (seit dem Abend von 2026-11-03)
 

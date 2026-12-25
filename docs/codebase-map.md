@@ -15263,7 +15263,10 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   `question`, `goals`, `interval`; ob er gestartet wurde, steht nur in
   `agent_watches`). Ein geplanter Lauf trägt `agent_settings.watch_run`
   (`watch_id`, `scheduled_at`, `request_id`, `goal`) und, wenn er meldet oder
-  endet, `agent_watch_run` (`finding`, `done`).
+  endet, `agent_watch_run` (`finding`, `done`). Kommt er nach einem Fehlschlag
+  von selbst wieder, steht die Zeit in `agent_watch_again`; die Nachricht, mit
+  der ihn der Nutzer selbst noch einmal gefragt hat, trägt `asked_watch_run`
+  (`watch_id`, `scheduled_at`; `agent_watches.take_over`).
   Seit 2026-10-17 kann er `agent_settings_proposal` tragen (`settings` in
   Kontoform, `notes`; siehe §3 „Agent-Einstellungen“; übernommen wird nur
   über die Karte nach `users/{uid}/settings/app`).

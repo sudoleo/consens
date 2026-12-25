@@ -42,9 +42,6 @@ def scheduled(watch_api, monkeypatch, woken):
     monkeypatch.setattr(agent_delegation, "PASSING_RETRY_SECONDS", 0)
     monkeypatch.setattr(agent_delegation, "RATE_LIMIT_RETRY_SECONDS", 0)
     monkeypatch.setattr(agent_delegation, "RATE_LIMIT_WAIT_MAX_SECONDS", 0)
-    gate = ProviderCooldowns()
-    monkeypatch.setattr(agent, "provider_cooldowns", gate)
-    monkeypatch.setattr(agent_loop, "provider_cooldowns", gate)
     agent_watches._running.clear()
     chat_id = client.post("/chats", json={"execution_mode": "agent"}, headers=AUTH).json()["chat"]["id"]
     good = AgentCompletion.stream
@@ -61,6 +58,11 @@ def scheduled(watch_api, monkeypatch, woken):
             return self
 
         def answers(self, error=None):
+            """From now on; what the model did before is long past."""
+            gate = ProviderCooldowns()
+            monkeypatch.setattr(agent, "provider_cooldowns", gate)
+            monkeypatch.setattr(agent_loop, "provider_cooldowns", gate)
+
             def stream(completion, **kwargs):
                 self.sent.append(kwargs)
                 if error is not None:
@@ -270,3 +272,166 @@ def test_a_short_outage_while_a_full_chat_goes_on_puts_the_run_off(store, monkey
     assert agent_watches.start_run(run, db=store.db, now=AT) is False
     data = record(store, watch["id"])
     assert data["status"] == "active" and data["next_run_at"] == AT + agent_watches.BUSY_RETRY
+
+
+# --- the user asks the failed run again ---------------------------------------------------------
+
+BUSY = _ProviderHTTPStatusError(429)
+
+
+def answered(scheduled):
+    return [turn["status"] for turn in scheduled.turns()]
+
+
+def test_the_users_retry_is_the_run_of_a_one_time_task(scheduled, store):
+    scheduled.watch().answers(BUSY)
+    assert scheduled.run()
+    [failed] = scheduled.turns()
+    scheduled.answers()
+    assert "event: final" in scheduled.retry(failed).text
+    sent = len(scheduled.sent)
+    saved = scheduled.saved()
+    [turn] = scheduled.turns()
+    assert (saved["status"], saved["ended"], saved["running"], saved["runs"]) == ("done", "ran", None, 1)
+    assert saved["last_run"]["turn_id"] == turn["id"] and saved["last_run"]["outcome"] == "finding"
+    # They have the answer in the chat: no message about it.
+    assert not outbox_items(store) and not saved.get("unread")
+    assert not scheduled.run() and len(scheduled.sent) == sent and answered(scheduled) == ["completed"]
+
+
+def test_the_watch_finds_a_retry_it_was_not_told_of(scheduled, monkeypatch):
+    """The take-over is lost (a short outage, the Watch's own attempt on its
+    way): its next attempt reads who asked."""
+    monkeypatch.setattr(agent_watches, "take_over", lambda *args, **kwargs: False)
+    scheduled.watch().answers(BUSY)
+    scheduled.run()
+    [failed] = scheduled.turns()
+    scheduled.answers()
+    scheduled.retry(failed)
+    assert scheduled.saved()["status"] == "active"
+    before = len(scheduled.sent)
+    scheduled.run()
+    assert (scheduled.saved()["ended"], len(scheduled.sent), answered(scheduled)) == ("ran", before, ["completed"])
+
+
+def test_a_retry_that_still_runs_when_the_watch_is_due_keeps_the_run(scheduled, store, monkeypatch):
+    """Also when nobody told the Watch: it hands the run over and starts nothing."""
+    monkeypatch.setattr(agent_watches, "take_over", lambda *args, **kwargs: False)
+    scheduled.watch().answers(BUSY)
+    scheduled.run()
+    [failed] = scheduled.turns()
+    seen = []
+
+    def due_meanwhile(self, **kwargs):
+        scheduled.ref.update({"next_run_at": datetime.now(timezone.utc) - timedelta(seconds=1)})
+        run, reason = agent_watches.claim(ID, now=datetime.now(timezone.utc), db=store.db, tier="pro")
+        assert reason == "" and agent_watches.start_run(run, db=store.db) is False
+        seen.append(record(store, ID)["running"])
+        yield from good(self, **kwargs)
+    scheduled.answers()
+    good = AgentCompletion.stream
+    monkeypatch.setattr(AgentCompletion, "stream", due_meanwhile)
+    before = len(scheduled.sent)
+    assert "event: final" in scheduled.retry(failed).text
+    assert seen[0]["request_id"] == "retry" and seen[0]["asked"] is True
+    assert (scheduled.saved()["ended"], scheduled.saved()["running"], len(scheduled.sent)) == ("ran", None, before + 1)
+
+
+def test_a_retry_that_meets_the_same_busy_provider_leaves_the_task_to_the_watch(scheduled, store):
+    scheduled.watch().answers(BUSY)
+    scheduled.run()
+    first = scheduled.saved()["retry_of"]
+    [failed] = scheduled.turns()
+    scheduled.retry(failed)
+    saved = scheduled.saved()
+    [again] = scheduled.turns()
+    # Still the run of its first time, so its two hours do not start anew.
+    assert (saved["status"], saved["running"], saved["retry_turn"], saved["retry_of"], saved["runs"]) == (
+        "active", None, again["id"], first, 0)
+    scheduled.answers()
+    assert scheduled.run()
+    assert answered(scheduled) == ["completed"] and scheduled.saved()["ended"] == "ran" and len(outbox_items(store)) == 2
+
+
+def test_a_retry_that_fails_otherwise_ends_the_task(scheduled, store):
+    scheduled.watch().answers(BUSY)
+    scheduled.run()
+    [failed] = scheduled.turns()
+    scheduled.answers(_ProviderHTTPStatusError(400))
+    scheduled.retry(failed)
+    assert (scheduled.saved()["ended"], scheduled.saved()["last_run"]["outcome"]) == ("failed", "failed")
+    before = len(scheduled.sent)
+    assert not scheduled.run() and len(scheduled.sent) == before
+
+
+def test_a_retry_that_never_began_leaves_the_task_to_the_watch(scheduled, monkeypatch):
+    from app.services.agent_background import agent_background
+    scheduled.watch().answers(BUSY)
+    scheduled.run()
+    [failed] = scheduled.turns()
+    scheduled.answers()
+    with monkeypatch.context() as patch:
+        def refuse(**kwargs):
+            raise RuntimeError("no thread")
+        patch.setattr(agent_background, "start", refuse)
+        try:
+            scheduled.retry(failed)
+        except RuntimeError:
+            pass
+    assert scheduled.saved()["status"] == "active"
+    assert scheduled.run() and scheduled.saved()["ended"] == "ran"
+
+
+def test_the_users_retry_is_the_run_of_a_repeating_watch_and_its_next_time_stands(scheduled, store):
+    following = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(hours=20)
+    run_time = following.strftime("%H:%M")
+    scheduled.watch(interval="daily", run_date="", run_time=run_time).answers(BUSY)
+    scheduled.run()
+    regular = scheduled.saved()["regular_run_at"]
+    [failed] = scheduled.turns()
+    scheduled.answers()
+    scheduled.retry(failed)
+    saved = scheduled.saved()
+    assert (saved["status"], saved["next_run_at"], saved["running"], saved["runs"]) == ("active", regular, None, 1)
+    assert saved.get("retry_of") is None and saved["last_run"]["outcome"] == "finding" and not outbox_items(store)
+    # The next regular run is a run of its own, whatever became of this one.
+    assert scheduled.run() and answered(scheduled) == ["completed", "completed"]
+
+
+def test_a_new_question_in_the_place_of_a_failed_run_is_not_its_run(scheduled):
+    scheduled.watch().answers(BUSY)
+    scheduled.run()
+    [failed] = scheduled.turns()
+    scheduled.answers()
+    scheduled.retry(failed, question="What is the weather like?")
+    assert scheduled.saved()["retry_of"] and answered(scheduled) == ["failed", "completed"]
+    assert scheduled.run() and scheduled.saved()["ended"] == "ran"
+
+
+def test_a_run_never_takes_the_place_of_one_that_was_asked_again(store):
+    """The last word in the transaction that makes the message: whoever
+    comes second finds the place taken."""
+    from app.services.chat_store import AnswerStillRunning
+    chat_id = store.create_chat(UID, execution_mode="agent")["id"]
+    settings = {"watch_run": {"watch_id": ID, "scheduled_at": NOW.isoformat()}}
+
+    def ask(request, **fields):
+        turn = store.create_turn(UID, chat_id, question=TASK, mode="Agent", deep_search=False, selected_models=["m"],
+                                 consensus_model="m", client_request_id=request, execution_mode="agent", **fields)
+        store._turn_ref(UID, chat_id, turn["id"]).update({"status": "failed"})
+        store._chat_ref(UID, chat_id).update({"agent_lock_until": None})
+        return turn
+    failed = ask("watch.1", agent_settings=settings)
+    asked = ask("retry", agent_settings={}, replaces=failed["id"])
+    assert asked["asked_watch_run"] == settings["watch_run"]
+    with pytest.raises(AnswerStillRunning):
+        ask("watch.2", agent_settings=settings, replaces=failed["id"])
+    # Asked once more, the newest message stands for the run.
+    assert ask("retry2", agent_settings={}, replaces=asked["id"])["asked_watch_run"] == settings["watch_run"]
+
+
+def test_the_failed_message_says_when_its_run_comes_again(scheduled):
+    scheduled.watch().answers(BUSY)
+    scheduled.run()
+    [failed] = scheduled.turns()
+    assert datetime.fromisoformat(failed["agent_watch_again"]) == scheduled.saved()["next_run_at"]

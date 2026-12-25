@@ -850,6 +850,21 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  it('says at a failed scheduled run when it comes again, as long as that lies ahead', async () => {
+    const at = minutes => new Date(Date.now() + minutes * 60000).toISOString();
+    for (const [again, said] of [[at(10), ' The next try starts by itself.'], [undefined, '']]) {
+      const {window:w,document:d,dom} = boot({ catalog: { ...CATALOG, fallback_model_id: 'gpt-4o' } });
+      d.body.insertAdjacentHTML('beforeend', '<div id="agentAnswerErrorActions" hidden></div><div id="bookmarksContainer"></div>');
+      await selectAgent(w);
+      w.App.agentWatch = { ...w.App.agentWatch, render: vi.fn(), opened: vi.fn(),
+        again: vi.fn((chat, time) => (chat === 'a'.repeat(32) && time ? 'The next try starts by itself.' : '')) };
+      w.App.runRegistry.showSavedView({ bookmarkId: 'saved' }, savedFailure({ agent_watch_again: again }));
+      w.App.agentChat.render();
+      expect(noticeOf(d)).toEqual([`DeepSeek V4.1 Flash couldn’t answer because its provider was busy.${said}`, 'Retry', 'Send with GPT-4o']);
+      dom.window.close();
+    }
+  });
+
   it('does the same for the same words typed again, never for others or for a failed answer with content', async () => {
     const plain = { attachments: [] };
     for (const [basis, typed, history, replaces] of [
