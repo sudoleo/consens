@@ -242,7 +242,17 @@ export class Storm {
     throw new Error(`no certain answer to ${method} ${target}`);
   }
 
-  /** The same with the browser's signature. The computer says what time it is there. */
+  /** Reads until it has all of it: a line that is made anew, as after a jump of the clock, says nothing about what is there. */
+  async read(target) {
+    for (const end = Date.now() + 15_000; Date.now() < end;) {
+      const answer = await this.ask("GET", target);
+      if (answer.status && answer.status < 500 && answer.whole !== false) return answer;
+      await sleep(20);
+    }
+    throw new Error(`no whole answer to ${target}`);
+  }
+
+  /** As `sure`, with the browser's signature. The computer says what time it is there. */
   async signed(target, body) {
     let at;
     for (let i = 0; i < 60; i += 1) {
@@ -300,6 +310,8 @@ export class Storm {
     for (let i = 0; message.state !== "arrived" && !refused; i += 1) {
       if (i > 80) throw new Error(`never settled: ${message.word} ${JSON.stringify(message.tabs.at(-1))}`);
       const tried = message.tabs.length > 0;
+      // It is there and at work: its end counts, however long that takes. `calm` knows when it is too long.
+      if (message.tabs.at(-1)?.code === "request_running") i = 0;
       const tab = await this.send(message, tried ? { recover_only: true } : {});
       if (message.state === "arrived" || message.chat.deleted) break;
       if (tab.code === "chat_not_found") refused = true;
@@ -563,7 +575,7 @@ export class Storm {
 
   /** One click on "take over", or on taking that back. */
   async takes(chat, back, some = 1) {
-    const { body } = await this.ask("GET", `/agent/chats/${chat.id}/changes`);
+    const { body } = await this.read(`/agent/chats/${chat.id}/changes`);
     if (!body?.files) return null;
     if (back) return body.taken ? this.signed(`/agent/chats/${chat.id}/copy/back`, { take: body.taken.id }) : null;
     return this.signed(`/agent/chats/${chat.id}/copy/take`, some || !body.files.length ? {} : { paths: [body.files[0].path] });
@@ -661,7 +673,7 @@ export class Storm {
     assert.equal(state.late, 0, "something is still to be written");
     assert.ok(state.exchanges <= 1, `${state.exchanges} open exchanges`);
     for (const chat of this.chats) {
-      const found = await this.ask("GET", `/bookmarks/${chat.id}/conversation?limit=100`);
+      const found = await this.read(`/bookmarks/${chat.id}/conversation?limit=100`);
       if (chat.side && found.status === 404) continue;
       if (chat.deleted) {
         assert.equal(found.status, 404, "a deleted chat is there");
@@ -691,7 +703,10 @@ export class Storm {
       if (!chat.side) this.checkFiles(chat, turns);
       if (chat.project) await this.checkCopy(chat);
       if (chat.title) assert.equal(JSON.parse(fs.readFileSync(path.join(this.folder(chat.id), "chat.json"), "utf8")).title, chat.title);
-      for (const [id, bytes] of chat.files || []) assert.ok((await this.ask("GET", `/files/${chat.id}/${id}`)).bytes.equals(bytes), "a file is not what was sent");
+      for (const [id, bytes] of chat.files || []) {
+        const answer = await this.read(`/files/${chat.id}/${id}`);
+        assert.ok(answer.bytes.equals(bytes), `a file is not what was sent: ${answer.bytes.length} of ${bytes.length} bytes, ${answer.status} ${answer.error ?? "whole"}`);
+      }
     }
     if (this.failure) throw this.failure;
     return state;
@@ -709,7 +724,7 @@ export class Storm {
     // A full disk takes no chat, and a helper without one never began.
     for (const helper of helpers) assert.ok(helper.id || helper.code === "disk_full", `${label}: a helper without a chat says ${helper.code || helper.state}`);
     for (const id of new Set(helpers.map((helper) => helper.id).filter(Boolean))) {
-      const { body, status, text: said } = await this.ask("GET", `/bookmarks/${id}/conversation?limit=100`);
+      const { body, status, text: said } = await this.read(`/bookmarks/${id}/conversation?limit=100`);
       assert.equal(status, 200, `${label}: the chat of a helper that is ${JSON.stringify(helpers.filter((one) => one.id === id).map(({ state, code }) => [state, code]))} is gone: ${said.slice(0, 200)}`);
       assert.equal(body?.running ?? null, null, `${label}: a helper runs for ever`);
       const requests = body.turns.map((one) => one.client_request_id);

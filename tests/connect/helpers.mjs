@@ -175,7 +175,7 @@ export class FakeServer {
       // Only so that a hang ends: many answers one after the other take their time, most of all with the coarse timers of Windows.
       await until(() => exchange.done || exchange.socket.readyState > 1, limit);
       const text = exchange.text();
-      return { status: exchange.status, type: exchange.type, error: exchange.error, bytes: Buffer.concat(exchange.parts), text, json: exchange.type === "application/json" && exchange.done ? JSON.parse(text) : null, frames: frames(text) };
+      return { status: exchange.status, type: exchange.type, error: exchange.error, whole: exchange.done === true, bytes: Buffer.concat(exchange.parts), text, json: exchange.type === "application/json" && exchange.done ? JSON.parse(text) : null, frames: frames(text) };
     };
     this.open.set(id, exchange);
     this.tell({ t: "req", id, method, path: address, query: Object.fromEntries(new URLSearchParams(search)), type: bytes.length ? type : "", length: bytes.length });
