@@ -721,8 +721,8 @@
   // copy does. A follow-up that failed or was stopped knows just itself and
   // never stands for the chat. Did it reach the server, it is a turn there,
   // and the answer before it is no longer the chat's last either. A stopped
-  // first message is the whole chat, and there is no saved copy of it until
-  // the server has closed its turn.
+  // first message is the whole chat, and its saved copy names it as running
+  // until the server has closed its turn.
   function findByBookmarkId(bookmarkId) {
     const id = cleanId(bookmarkId);
     if (!id) return null;

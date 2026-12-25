@@ -5862,6 +5862,38 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  it.each([
+    ["the server says that it still ends", { code: "closing" }, false, true],
+    ["the Stop has not arrived yet", {}, true, true],
+    ["another answer runs, which nobody stopped", {}, false, false],
+  ])("lets a message wait after a Stop where %s", async (_, refusal, stopped, waits) => {
+    const { window: w, document: d, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    await selectAgent(w);
+    const put = vi.fn(async () => true), saved = { bookmarkId: "b_1", chatId: CHAT, turnId: TURN, question: "One", executionMode: "agent", currentTurn: { turn_id: TURN, question: "One", consensus: "Answer" } };
+    w.App.connectOutbox = { takes: () => false, put, waiting: () => null };
+    w.App.bookmarkUi = { ...w.App.bookmarkUi, restore: vi.fn() };
+    w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_1" }, saved);
+    const field = d.querySelector("#questionInput");
+    let first = "";
+    if (stopped) {
+      w.streamSSERequest.mockImplementation((_url, body, signal) => { first = body.client_request_id; return new Promise((_, reject) => signal.addEventListener("abort", () => reject(Object.assign(new Error("gone"), { name: "AbortError" })))); });
+      field.value = "Two";
+      const sending = w.App.agentChat.send();
+      await vi.waitFor(() => expect(first).not.toBe(""));
+      w.App.runRegistry.cancel(w.App.runRegistry.visible().runId);
+      await sending;
+    }
+    let second = "";
+    w.streamSSERequest.mockImplementation(async (_url, body) => { second = body.client_request_id; return { ok: false, status: 409, streamed: false, data: { error: "Busy", ...refusal } }; });
+    field.value = "Three";
+    await w.App.agentChat.send();
+    expect(field.value).toBe(waits ? "" : "Three");
+    // Nothing began, so it is not asked for but sent again, under the same identity.
+    expect(put.mock.calls).toEqual(waits ? [[CHAT, expect.objectContaining({ id: second, text: "Three", tried: false, busy: true, after: first || true })]] : []);
+    expect(w.App.bookmarkUi.restore).toHaveBeenCalledTimes(waits ? 1 : 0);
+    dom.window.close();
+  });
+
   it("goes on with a first message that waited where it was written, and beside what stands there by now", async () => {
     for (const busy of [false, true]) {
       const { window: w, document: d, dom } = bootFollow({ pages: [{ known: true, done: true, last_seq: 1, events: [{ seq: 1, type: "final", data: finalData("Arrived") }] }] });
@@ -6519,6 +6551,26 @@ describe("agent turns that outlive their connection", () => {
       error_code: "cancelled", execution_mode: "agent", created_at: "2026-12-01T10:00:00.000Z", attachments: [{ name: "plan.txt" }] });
     expect([stoppedHere(turn("req-runs")), stoppedHere(turn("req-other")), stoppedHere(null)]).toEqual([null, null, null]);
     dom.window.close();
+  });
+
+  it("still knows it after a reload once the Stop has arrived, for a minute", async () => {
+    const { window: w, document: d, dom, stops } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    await selectAgent(w);
+    w.streamSSERequest.mockImplementation((_url, _body, signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(Object.assign(new Error("gone"), { name: "AbortError" })))));
+    d.querySelector("#questionInput").value = "Question";
+    const sending = w.App.agentChat.send();
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalled());
+    const request = w.App.runRegistry.visible().requestIdentity;
+    w.App.runRegistry.cancel(w.App.runRegistry.visible().runId);
+    await sending;
+    await vi.waitFor(() => expect([stops.length, w.sessionStorage.getItem("agent_pending_runs_owner")]).toEqual([1, null]));
+    const kept = JSON.parse(w.sessionStorage.getItem("agent_stopped_owner"));
+    dom.window.close();
+    for (const [age, known] of [[0, true], [61_000, false]]) {
+      const again = bootFollow({ pages: [], before: window => window.sessionStorage.setItem("agent_stopped_owner", JSON.stringify(kept.map(item => ({ ...item, at: item.at - age })))) });
+      expect(Boolean(again.window.App.agentChat.stoppedHere({ id: "d".repeat(32), question: "Question", client_request_id: request }))).toBe(known);
+      again.dom.window.close();
+    }
   });
 
   const pendingOf = (id, bookmark, followup = true) => ({ at: Date.now(), title: "Chat", followup,

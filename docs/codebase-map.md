@@ -8104,14 +8104,20 @@ Run-Zeile wird sofort die gespeicherte Zeile des Chats mit Menü
 Chat dort noch fehlt), Löschen geht ohne Reload. Ein temporärer Chat beginnt
 nach dem Stop seiner ersten Nachricht neu, ein Stop vor dem Absenden behält
 nichts: Auch die mit `@` genannten Modelle sucht `send` davor (`requestSent` steht
-erst direkt vor der Anfrage), und die Worte gehen zurück ins Feld. Wird der Chat nach einem Wechsel wieder geöffnet, kommt er vom Server oder
+erst direkt vor der Anfrage), und die Worte gehen zurück ins Feld.
+Die nächste Nachricht darf sofort folgen: `POST /agent` wartet vor seinen Reads bis zu
+`CLOSING_SECONDS` = 3 s auf gestoppte Läufe dieses Chats (`agent_background.closed`; das
+Programm in `connect/api.mjs ask`), nie auf einen, der noch antwortet. Dauert es länger,
+kommt 409 `closing` (Programm: `busy`), und `moveToOutbox` legt sie mit `after` in die
+Warteschlange der Seite (`docs/connect.md` „Oberfläche“). Wird der Chat nach einem Wechsel wieder geöffnet, kommt er vom Server oder
 Rechner: Eine frühere Antwort dieser Seite steht nicht mehr für ihn, sobald eine
 spätere Nachricht hinausging und scheiterte oder gestoppt wurde
 (`run-registry.js findByBookmarkId`). Eine gestoppte erste Nachricht zeigt weiter ihr
-Lauf, denn der Server legt ihren Chat erst mit dem Ende des Turns an. Bis dahin (das
-nächste Wort des Modells) nennt der Server auch eine gestoppte Folge-Nachricht noch
+Lauf. Bis der Turn gespeichert ist (der Stop trennt die Verbindung zum Anbieter sofort, danach werden Abrechnung, Text und
+Schritte gespeichert) nennt der Server auch eine gestoppte Folge-Nachricht noch
 `running`: `App.agentChat.stoppedHere` erkennt sie an ihrer Kennung, nach einem Reload am
-`stop` im Pending-Eintrag, und `loadBookmarkView` hängt sie als gestoppten Turn an
+`stop` im Pending-Eintrag und, sobald der Stop angekommen ist, eine Minute lang an
+`sessionStorage["agent_stopped_<uid>"]`, und `loadBookmarkView` hängt sie als gestoppten Turn an
 (`settling`). Diese Ansicht wird nicht gemerkt; `checkOnceSettled` fragt bis zu fünfmal
 (0,3 bis 6 s Abstand) nach dem gespeicherten Stand, solange der Chat auf dem Schirm ist. Eine gescheiterte Folge-Nachricht und eine gestoppte im temporären Chat
 lassen die Basis davor gewählt, auch mit begonnener Prüfung: Ohne Basis begänne
@@ -13443,7 +13449,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Prüfung (`plan-review.js` → `renew`) schreiben ihn neu.
   Tests: `tests/js/connect-kept.test.mjs`, `tests/e2e/test_connect_offline_frontend.py`.
 - `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner oder auf das
-  Netz wartet, für Chats am Rechner und bei consens gleich.
+  Netz wartet oder auf das Ende einer gestoppten Antwort (`after`), für Chats am Rechner und
+  bei consens gleich.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
   `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()`/`draw()`. Fällt der
   Rechner oder das Netz erst beim Senden aus, übernimmt `moveToOutbox`. War sie die erste
@@ -14882,7 +14889,7 @@ app/services/
   usage_repository.py        Run-Belege auf dem Tageskonto (admission/authorize_operation/reserve/consume/release/book_operation/get_run/context-target-binding)
   run_metering.py            OperationBooking: Meter um eine Pipeline-Operation binden, Summe genau einmal buchen
   agent_quota.py             Gemeinsames UTC-Tageskonto in Mikro-Euro (Agent-Reserve/Settle, Pipeline-Admission/Holds/Buchung, account_tier); write_ledger ist der einzige Schreibweg eines Tageskontos und addiert die Änderung von spent_amount in derselben Transaktion auf ops_metrics/spend-{Tag} (seit 2026-12-21)
-  agent_background.py        Agent-Turns auf eigenem Thread statt an der Verbindung (start/stop per Request oder Turn, Stop-vor-Start-Marke, Drain bei SIGTERM, run_loop für Entscheidungen im Prozess)
+  agent_background.py        Agent-Turns auf eigenem Thread statt an der Verbindung (start/stop per Request oder Turn, Stop-vor-Start-Marke, `closed` wartet auf das Ende gestoppter Läufe eines Chats, Drain bei SIGTERM, run_loop für Entscheidungen im Prozess)
   agent_live.py              Prozesslokale Frames je laufendem Turn (SSE-Tail für POST /agent, JSON für /live, reset bei Fensterverlust)
   agent_warmup.py            Vorwärmen beim Serverstart: baut einmal den Lauf einer ersten Nachricht (Module, Tokenizer, Werkzeug-Schemas, Katalog, HTTP-Client), ohne Datenbank und Modellaufruf
   agent_budget_config.py     Admin-Konfiguration des Kontos: tier_limits, run_estimates, Revision/Reset

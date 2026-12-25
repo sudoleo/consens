@@ -587,6 +587,16 @@ describe("a chat whose last message was stopped here a moment ago", () => {
     expect(ctx.asked).toHaveLength(asked);
   });
 
+  it("is not drawn over the answer to the message sent right after it", async () => {
+    const ctx = await opened(running());
+    const run = ctx.registry.create({ question: "And now?", bookmarkId: "a", config: { executionMode: "agent" } });
+    ctx.registry.setStatus(run.runId, "succeeded");
+    ctx.server.a = closed("Hello and more");
+    await later(20_000);
+    expect(ctx.registry.visible()).toBe(run);
+    expect(ctx.drawn).toHaveLength(1);
+  });
+
   it("is asked for a few times only, and no longer once it is left", async () => {
     const ctx = await opened(running());
     await later(60_000);

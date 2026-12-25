@@ -17,9 +17,10 @@ const settle = (ms = 60) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** The computer: what it was asked, begun once per request id. */
 function computer() {
-  const it = { online: false, deleted: false, project: { id: "", access: "own" }, begun: [], asked: [], files: [], made: [], listed: true, answer: null };
+  const it = { online: false, deleted: false, project: { id: "", access: "own" }, begun: [], asked: [], looked: [], ending: false, files: [], made: [], listed: true, answer: null };
   it.consens = async (url, body) => {
     const said = (status, data = {}) => new Response(JSON.stringify(data), { status });
+    if (url.includes("/live?")) { it.looked.push(url); return said(200, it.ending ? { known: true, done: false } : { known: true, done: true }); }
     if (url === "/chats") { it.made.push(body); return said(200, { chat: { id: HERE } }); }
     if (url.endsWith("/files")) { it.files.push(body); return said(200, { file: { id: `f${it.files.length}`, name: body.name } }); }
     const { status, code, detail } = it.post(body);
@@ -46,7 +47,7 @@ function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}
     window.AbortController = AbortController;
     Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => mac.net !== false });
     // What consens itself is asked, begun once per request as well.
-    window.fetch = async (url, options) => { if (mac.net === false) throw new TypeError("Failed to fetch"); return mac.consens(url, JSON.parse(options.body)); };
+    window.fetch = async (url, options) => { if (mac.net === false) throw new TypeError("Failed to fetch"); return mac.consens(url, options.body && JSON.parse(options.body)); };
     window.BroadcastChannel = class {
       constructor() { bus.push(this); }
       postMessage(data) { bus.filter(other => other !== this).forEach(other => setTimeout(() => other.onmessage?.({ data: structuredClone(data) }))); }
@@ -563,6 +564,76 @@ describe("App.connectOutbox", () => {
     await settle(100);
     expect(mac.asked).toEqual([]);
     expect(page.row()).toMatchObject({ label: "Not sent", editable: true });
+  });
+});
+
+describe("App.connectOutbox after a Stop", () => {
+  const busy = { id: "r2", busy: true, after: "r1" };
+  const waiting = page => page.window.App.connectOutbox.waiting(HERE);
+
+  it("goes out once when the stopped answer has ended, from one of two tabs, and can be taken back until then", async () => {
+    const base = database(), mac = computer(), bus = [];
+    mac.ending = true;
+    await boot(base, mac, { bus }).outbox.put(HERE, plain("Other one", busy));
+    // The page was opened again, twice.
+    const pages = [boot(base, mac, { bus }), boot(base, mac, { bus })];
+    for (const page of pages) { page.seen.open = HERE; page.tell({ account: true }); }
+    await settle(120);
+    expect(mac.looked.at(-1)).toMatch(new RegExp(`^/agent/chats/${HERE}/live\\?request_id=r1&`));
+    for (const page of pages) expect(waiting(page)).toMatchObject({ text: "Other one", label: "Waits until it can be sent", editable: true, sending: false });
+    expect(mac.asked).toEqual([]);
+    mac.ending = false;
+    await vi.waitFor(() => expect(mac.begun).toHaveLength(1), { timeout: 3000 });
+    await settle(1200);
+    expect(mac.asked).toEqual([expect.objectContaining({ client_request_id: "r2", question: "Other one" })]);
+    for (const page of pages) expect([waiting(page), page.seen.followed.length]).toEqual([null, 1]);
+  });
+
+  it("is joined by what is written after it, and by nothing once it is on its way", async () => {
+    const mac = computer(), page = boot(database(), mac), own = { model_id: "ember" };
+    mac.ending = true;
+    await page.outbox.put(HERE, plain("Other one", busy));
+    expect([page.outbox.takes(own, HERE), page.outbox.takes(own, ""), page.outbox.takes(pick, HERE)]).toEqual([true, false, false]);
+    await page.outbox.put(HERE, plain("And this"));
+    expect(waiting(page).text).toBe("Other one\n\nAnd this");
+    mac.ending = false;
+    await vi.waitFor(() => expect(mac.begun.map(body => body.question)).toEqual(["Other one\n\nAnd this"]), { timeout: 3000 });
+    await vi.waitFor(() => expect(waiting(page)).toBeNull());
+    expect(page.outbox.takes(own, HERE)).toBe(false);
+  });
+
+  it.each(["does not end", "is refused again and again"])("returns to the field with a word where the stopped answer %s", async how => {
+    const mac = computer(), base = database(), page = boot(base, mac);
+    if (how === "does not end") mac.ending = true;
+    else mac.answer = () => ({ status: 409, code: "closing" });
+    await page.outbox.put(HERE, plain("Other one", busy));
+    await settle(120);
+    expect(waiting(page)).toMatchObject({ label: "Waits until it can be sent", editable: true });
+    age(base, 31 / 3600);
+    page.window.document.dispatchEvent(new page.window.Event("visibilitychange"));
+    await vi.waitFor(() => expect(page.seen.back).toEqual([expect.objectContaining({ id: "b_1", text: "Other one" })]), { timeout: 3000 });
+    expect(page.seen.popups).toEqual(["The stopped answer hasn’t ended yet. Your message is back in the field."]);
+    expect([base.records.size, mac.begun.length, waiting(page)]).toEqual([0, 0, null]);
+  });
+
+  it("waits for the chat on a computer too, also where its program is an older one that only says busy", async () => {
+    const mac = Object.assign(computer(), { online: true }), base = database(), page = boot(base, mac);
+    let busyFor = 1;
+    mac.answer = () => (busyFor-- > 0 ? { status: 409, code: "busy" } : null);
+    await page.outbox.put(CHAT, message("Other one", busy));
+    await settle(120);
+    expect(page.row()).toMatchObject({ label: "Waits until it can be sent", editable: true });
+    await vi.waitFor(() => expect(mac.begun).toHaveLength(1), { timeout: 3000 });
+    expect([mac.asked.length, mac.looked.length]).toEqual([2, 0]);
+  });
+
+  it("is asked for first where the line broke as it went out", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    mac.answer = body => { mac.answer = null; mac.begun.push(body); throw new TypeError("Failed to fetch"); };
+    await page.outbox.put(HERE, plain("Other one", busy));
+    await vi.waitFor(() => expect(waiting(page)).toBeNull(), { timeout: 3000 });
+    expect(mac.asked.map(body => body.recover_only === true)).toEqual([false, true]);
+    expect(mac.begun).toHaveLength(1);
   });
 });
 

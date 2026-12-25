@@ -1,7 +1,8 @@
 // =====================================================================
 // connect-outbox.js
 // App.connectOutbox: a message that cannot go out right now, because this
-// browser has no network or the chat's computer is away. It waits in this
+// browser has no network, the chat's computer is away or the answer stopped
+// before it has not ended yet. It waits in this
 // browser (App.deviceStore), stands over the field where it can be changed or
 // taken back, and goes out once: as soon as the way is free and this page is
 // open. It is the same for chats at consens and on the user's computer.
@@ -17,6 +18,10 @@
 // A message older than a day stays as a draft: nothing old starts by itself.
 // It goes out with the same rules as any other: the user's consent, this
 // browser's signature, and never more access than the chat has by then.
+//
+// `after` marks one that waits for a stopped answer (its request, or true): a
+// matter of seconds. It goes out as soon as that has ended, and where it takes
+// too long its words return to the field and say why.
 //
 // One message waits per chat, and one for a new chat; what is sent after it
 // joins it. One that no longer goes by itself is not woken by that: its words
@@ -42,6 +47,11 @@
   const LEASE_MS = 30000;
   const RETRY_MS = 5000;
   const RETRY_MOST_MS = 60000;
+  // For the end of a stopped answer.
+  const AFTER_RETRY_MS = 1000;
+  const AFTER_MOST_MS = 30000;
+  // Past every frame: only whether it has ended is asked.
+  const AFTER_ALL = 1000000;
   const NEW = "new";
   const RANK = ["own", "folder", "all"];
   const ANSWER_IS_THERE = new Set(["request_running", "request_conflict"]);
@@ -80,7 +90,7 @@
     const had = rows.size;
     rows = new Map(all.filter(([id, item]) => (onPlan(item) ? connect.allowed().length && (id === NEW || connect.chat(id)) : item.body)).map(([id, item]) => [id,
       { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, stopped: item.stopped || "",
-        plan: onPlan(item), bookmark: item.body?.bookmark_id || id, busy: item.busy === true,
+        plan: onPlan(item), bookmark: item.body?.bookmark_id || id, busy: item.busy === true, after: item.after || "",
         pick: { model_id: item.model_id, device_id: onPlan(item) ? connect.chat(id)?.device || item.device || "" : "" } }]));
     if (had || rows.size) redraw();
   }
@@ -101,6 +111,9 @@
   // still the user's choice. Without network nothing else would go out either.
   function takes(pick, chatId) {
     if ((window.pendingAttachments || []).some(file => file.origin) || (!chatId && App.temporaryChat?.armed?.())) return false;
+    // What is written next must not overtake it.
+    const before = rows.get(chatId);
+    if (before?.after && !before.stopped && !before.tried && !leased(before) && before.plan === onPlan(pick || {})) return true;
     if (!onPlan(pick || {})) return offline();
     const found = connect.entry(pick);
     if (!found || App.connectSeveral?.on?.() || connect.isTemporary(chatId)) return false;
@@ -249,7 +262,7 @@
       if (fresh) {
         if (!(await mine({}))) return await leave();
         const made = await begin(item, device, headers);
-        if (!made.chat) return await refused(made, release, item, device);
+        if (!made.chat) return await refused(id, made, release, item, device);
         ({ chat } = made);
         if (!(await mine({ chat }))) return await leave();
       }
@@ -265,7 +278,7 @@
         const response = await (plan ? connect.fetch(url, init) : fetch(url, init));
         const data = await response.json().catch(() => ({}));
         if (deleted(plan, response.status, data?.code)) return vanished(id, plan);
-        if (!response.ok || !data?.file?.id) return await refused({ status: response.status, ...refusalOf(response, data, plan) }, release, item, device);
+        if (!response.ok || !data?.file?.id) return await refused(id, { status: response.status, ...refusalOf(response, data, plan) }, release, item, device);
         fileIds.push(data.file.id);
         meta.push(data.file);
       }
@@ -293,7 +306,7 @@
       }
       if (result.ok || ANSWER_IS_THERE.has(result.code) || result.code === "answer_unavailable") return await arrived(id, { ...item, fileIds, meta }, chat);
       if (deleted(plan, result.status, result.code)) return vanished(id, plan);
-      return await refused(result, release, item, device);
+      return await refused(id, result, release, item, device);
     } catch (_) {
       await release({});
       return "again";
@@ -302,12 +315,22 @@
   const deleted = (plan, status, code) => (plan ? code === "chat_not_found" : status === 404 && code !== "answer_unavailable");
 
   // A refusal says that nothing began. Without one nobody knows: it stays `tried`.
-  async function refused({ status, code, said }, release, item, device) {
+  async function refused(id, { status, code, said }, release, item, device) {
     const certain = status >= 400 && status < 500;
     // Another answer runs in this chat: consens says so without a code.
-    if (["busy", "provider_busy"].includes(code) || status === 429 || (!device && status === 409 && !code)) { await release({ tried: false, busy: true }); return "again"; }
+    if (item.after && ["busy", "closing", ""].includes(code) && status === 409 && Date.now() - item.at >= AFTER_MOST_MS) return tooLong(id, item);
+    if (["busy", "provider_busy", "closing"].includes(code) || status === 429 || (!device && status === 409 && !code)) { await release({ tried: false, busy: true }); return "again"; }
     if (!certain) { await release({}); return "again"; }
     await release({ tried: false, stopped: (device ? words(code, item, device) : said) || t("Not sent") });
+    return "";
+  }
+
+  // The stopped answer does not end. Nothing began, so the words are free again.
+  async function tooLong(id, { id: key }) {
+    const item = await change(id, old => (old.id !== key || (leased(old) && old.by !== tab) ? undefined : null));
+    if (!item) return "";
+    giveBack(id, item);
+    App.showPopup?.("The stopped answer hasn’t ended yet. Your message is back in the field.");
     return "";
   }
 
@@ -367,6 +390,20 @@
   const works = (id, row) => (row.plan && ["running", "queued", "asking"].includes(App.connectTasks?.get?.(id)?.state))
     || (App.runRegistry?.list?.() || []).some(run => run.bookmark?.id === row.bookmark && App.runRegistry.isExecuting(run.runId));
 
+  // The stopped answer still saves its end. consens is asked before the message
+  // goes out: while it is on its way it cannot be taken back.
+  async function ends(id, { after, plan }) {
+    if (plan || typeof after !== "string") return false;
+    const controller = new AbortController();
+    const patience = setTimeout(() => controller.abort(), 5000);
+    try {
+      const token = await window.auth?.currentUser?.getIdToken();
+      const response = await fetch(`/agent/chats/${id}/live?request_id=${encodeURIComponent(after)}&after=${AFTER_ALL}`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
+      const { known, done } = response.ok ? await response.json() : {};
+      return known === true && !done;
+    } catch (_) { return true; } finally { clearTimeout(patience); }
+  }
+
   async function run() {
     if (!rows.size) return;
     if (running) { again = true; return; }
@@ -377,14 +414,20 @@
       const known = new Set(connect.devices().map(device => device.id));
       for (const [id, row] of [...rows]) {
         if (row.plan && connect.status() === "ready" && !known.has(row.pick.device_id)) await lost(id, { disconnected: true });
-        else if (due(id, row)) later = await deliver(id) === "again" || later;
+        else if (due(id, row)) {
+          if (row.after && !row.tried && await ends(id, row)) {
+            if (Date.now() - row.at >= AFTER_MOST_MS) await tooLong(id, row); else later = true;
+          } else later = await deliver(id) === "again" || later;
+        }
         // Another page has it, or had it when it closed. Of an answer at consens nobody says here when it ends.
-        else if (leased(row) || (!row.plan && !row.stopped && !offline() && works(id, row))) later = true;
+        else if (row.after && !row.stopped && !row.tried && !leased(row) && !offline() && works(id, row) && Date.now() - row.at >= AFTER_MOST_MS) await tooLong(id, row);
+        else if (leased(row) || ((!row.plan || row.after) && !row.stopped && !offline() && works(id, row))) later = true;
       }
     } finally { running = false; }
     if (later) {
-      timer = setTimeout(run, delay);
-      delay = Math.min(RETRY_MOST_MS, delay * 2);
+      const soon = [...rows.values()].some(row => row.after && !row.stopped && !leased(row));
+      timer = setTimeout(run, soon ? AFTER_RETRY_MS : delay);
+      if (!soon) delay = Math.min(RETRY_MOST_MS, delay * 2);
     } else delay = RETRY_MS;
     if (again) { again = false; if (!later) run(); }
   }

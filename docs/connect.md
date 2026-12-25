@@ -3517,6 +3517,14 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
     Browser, dass er offline ist, wartet sie sofort. Sonst übernimmt `moveToOutbox`, sobald das
     Senden scheitert und auch die Nachfrage niemanden erreicht. Nicht warten können temporäre
     Chats und Nachrichten mit Google-Daten: Sie bleiben im Feld.
+  - **Gleich nach Stopp** wartet eine Nachricht nur auf das Ende der gestoppten Antwort, bei
+    consens und am Rechner gleich: Server und Programm warten beim Annehmen bis zu 3 Sekunden
+    darauf. Dauert es länger, oder ist das Programm älter und sagt sofort `busy`, übernimmt
+    `moveToOutbox` sie mit `after` (die gestoppte Anfrage). Sie geht hinaus, sobald `/live` oder
+    die Aufgabenliste deren Ende sagt; was danach geschrieben wird, hängt sich an. Ist der Chat
+    nach 30 Sekunden noch nicht frei, stehen die Worte mit einem Satz wieder im Feld. In
+    temporären Chats, mit Google-Daten und bei einer Frage an mehrere Modelle gibt es nur die
+    3 Sekunden, danach stehen sie im Feld.
   - Sie geht hinaus, sobald der Weg frei und die Seite offen ist. Wer sie hat, sagt
     eine Frist im Eintrag, die in einem Schritt für alle Tabs vergeben wird. In diesem Schritt
     zählt nur der Eintrag, nie was ein Tab gerade zeigt: Ist sie inzwischen abgelehnt,

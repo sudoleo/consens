@@ -3671,6 +3671,20 @@
   // retried (backoff, and at once when the network returns) until the server
   // answered, and stays in the pending record so a reload delivers it too.
   const STOP_RETRY_MAX_MS = 10 * 60 * 1000;
+  // The requests this tab has stopped, also after a reload: for a moment longer
+  // than the Stop needs to arrive, the server still names them as running.
+  const STOPPED_MS = 60 * 1000;
+  const stoppedKey = uid => `agent_stopped_${uid}`;
+  function stoppedRequests(uid) {
+    try {
+      const list = JSON.parse(sessionStorage.getItem(stoppedKey(uid)) || '[]');
+      return Array.isArray(list) ? list.filter(item => Date.now() - Number(item?.at) < STOPPED_MS) : [];
+    } catch (_) { return []; }
+  }
+  function noteStopped(context) {
+    const uid = context.auth.uid;
+    try { sessionStorage.setItem(stoppedKey(uid), JSON.stringify([...stoppedRequests(uid), { id: context.requestIdentity, at: Date.now() }])); } catch (_) { /* private mode */ }
+  }
   function stopOnServer(context) {
     const chatId = context.metadata.chatId;
     if (!context.metadata.requestSent || !chatId) return;
@@ -3719,6 +3733,7 @@
     // leaves it running to its saved answer.
     if (reason === "user" && context.metadata.requestSent) {
       stopOnServer(context);
+      noteStopped(context);
       keepStoppedChat(context);
     } else forgetPending(context);
     restoreUnsentDraft(context);
@@ -3730,14 +3745,15 @@
     created_at: new Date(begun || Date.now()).toISOString(), failed_at: new Date().toISOString(),
   });
   // The turn a chat's transcript names as running, as it will be saved, where
-  // it was stopped on this page or before its reload: the server closes it
-  // only with the model's next word, and the chat may be opened before
+  // it was stopped on this page or before its reload: the server saves its end
+  // a moment after the Stop, and the chat may be opened before
   // (firebase.js loadBookmarkView). Null for any other.
   function stoppedHere(running) {
     const request = running?.client_request_id, uid = window.auth?.currentUser?.uid;
     if (!request || !uid) return null;
     const run = registry.list().find(item => item.requestIdentity === request);
-    if (run ? run.status !== "canceled" : !readPending(uid).some(item => item.stop && item.body.client_request_id === request)) return null;
+    if (run ? run.status !== "canceled" : !stoppedRequests(uid).some(item => item.id === request)
+      && !readPending(uid).some(item => item.stop && item.body.client_request_id === request)) return null;
     return run?.metadata.stoppedTurn || stoppedTurn(String(running.id), running.question, running.attachments, running.created_at);
   }
   // A stopped message that reached the server is a turn of its chat there,
@@ -4604,16 +4620,29 @@
   // A message like this is stored whole: nothing of it is bound to this page.
   const canWait = (context, files) => Boolean(App.connectOutbox) && !context.config.temporary && !context.config.several
     && !context.config.googleSelection && !context.config.googleDataConsent && !files.some(file => file.origin);
+  // Refused because the answer stopped before it still holds its chat, at
+  // consens or on the user's computer. A server that has not heard of the Stop
+  // yet, or a program from before it waited for one, only says that an answer
+  // runs: then it counts whether one of this chat was stopped here. The
+  // request that was stopped, or true where another page stopped it.
+  const closing = (context, code, status) => {
+    if (code !== 'closing' && (planRun(context) ? code !== 'busy' : code || status !== 409)) return false;
+    const { chatId } = context.metadata;
+    return registry.list().filter(run => run !== context && run.metadata.chatId === chatId && run.status === 'canceled').at(-1)?.requestIdentity
+      || readPending(context.auth.uid).find(item => item.stop && item.body.chat_id === chatId)?.body.client_request_id || code === 'closing';
+  };
   // The computer went away before this message of an existing chat could begin,
   // or the network before anybody could answer it: it waits for the way back,
-  // under the same identity in case it did arrive.
+  // under the same identity in case it did arrive. Or an answer that was
+  // stopped has not ended yet: it goes out right after that.
   async function moveToOutbox(context, error, files) {
     const code = App.errorFields?.(error.failure)?.code || error.code;
     const own = planRun(context), { basis, metadata } = context;
     const lost = error.undelivered || (!metadata.requestSent && ["offline", "unreachable", "timeout"].includes(App.userError.kind(error)));
     // What goes along into the new chat is not part of a message that waits.
     if (context.config.away && !metadata.chatId) return false;
-    if (!(lost || (own && code === "device_offline" && basis?.bookmarkId)) || !canWait(context, files)
+    const after = !lost && metadata.requestSent && Boolean(basis?.bookmarkId) && closing(context, code, error.status);
+    if (!(lost || after || (own && code === "device_offline" && basis?.bookmarkId)) || !canWait(context, files)
       || metadata.agentTurnId || context.consensus.streamText || !registry.isAuthCurrent(context)) return false;
     const { model_id, reasoning_effort } = context.config.agentSettings;
     // Its files are there already, or not one of them is known to be.
@@ -4621,7 +4650,7 @@
     const { projectId, mcpServers } = context.config;
     const first = basis?.bookmarkId ? {} : { ...(metadata.chatId ? { chat: metadata.chatId } : {}), ...(projectId ? { project_id: projectId } : {}), ...(mcpServers ? { servers: mcpServers } : {}) };
     if (!(await App.connectOutbox.put(basis?.bookmarkId ? metadata.chatId : "", { id: context.requestIdentity, text: context.question, files, model_id, reasoning_effort: reasoning_effort || "default",
-      timezone: deviceTimezone(), tried: metadata.requestSent === true, ...first,
+      timezone: deviceTimezone(), tried: metadata.requestSent === true && !after, ...(after ? { after, busy: true } : {}), ...first,
       ...(own ? { device: own, project: context.config.planProject, ...(context.config.ownCopy ? { own_copy: true } : {}) } : { body: metadata.asks }),
       ...(stored ? { fileIds, meta: context.attachmentMeta } : {}) }))) return false;
     if (!registry.isAuthCurrent(context)) return true;

@@ -667,6 +667,7 @@
   "Waits for the connection, with 1 file": "Wartet auf die Verbindung, mit 1 Datei",
   "Waits for the connection, with {count} files": "Wartet auf die Verbindung, mit {count} Dateien",
   "Waits until it can be sent": "Geht raus, sobald der Chat frei ist",
+  "The stopped answer hasn’t ended yet. Your message is back in the field.": "Die gestoppte Antwort ist noch nicht zu Ende. Deine Nachricht steht wieder im Eingabefeld.",
   "This chat no longer exists. Your waiting message is in a new chat.": "Diesen Chat gibt es nicht mehr. Deine wartende Nachricht steht in einem neuen Chat.",
   "This message can’t wait without a connection. It stays in the field.": "Diese Nachricht kann nicht auf die Verbindung warten. Sie bleibt im Feld.",
   "Not sent": "Nicht gesendet",
