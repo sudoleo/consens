@@ -316,6 +316,32 @@ describe("a load at a chat's address", () => {
     expect(ctx.at()).toBe("/app");
   });
 
+  it.each([["the session ran out", true], ["a guest", false]])("%s: the chat of a notification opens after the sign-in", async (_, signedIn) => {
+    const ctx = load("/app#chat=b1", { signedIn });
+    await later(0);
+    await ctx.ready(null);
+    expect([ctx.at(), ctx.opened]).toEqual(["/app", []]);
+    ctx.auth("u1");
+    await later();
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b1", "b1"]);
+    // Once, not after every sign-in.
+    ctx.document.getElementById("newRunButton").click();
+    ctx.auth(null);
+    ctx.auth("u1");
+    await later();
+    expect([ctx.at(), ctx.opened.length]).toEqual(["/app", 1]);
+  });
+
+  it("a question typed before the sign-in comes before the chat of a notification", async () => {
+    const ctx = load("/app", { signedIn: false });
+    await ctx.ready(null);
+    ctx.window.App.chatAddress.afterSignIn("b1");
+    ctx.document.getElementById("questionInput").value = "What now?";
+    ctx.auth("u1");
+    await later();
+    expect([ctx.at(), ctx.opened]).toEqual(["/app", []]);
+  });
+
   it("something chosen before it could open ends it for good", async () => {
     const ctx = load("/app#chat=b1");
     await later(0);

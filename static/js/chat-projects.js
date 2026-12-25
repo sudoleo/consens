@@ -17,6 +17,8 @@
 // the computer is off and once it is connected anew.
 //
 // Exports: window.App.chatProjects
+//   renew(list, {placed})  the list as another tab or device left it
+//   placedElsewhere(chat, project)  the same of a computer's chat, by its bare id
 //   adopt(list, {placed})  the first page's projects (firebase.js), and where
 //                        the chats of the user's computers stand; resolves
 //                        once the open projects' chats are in, or soon after
@@ -228,12 +230,20 @@
     const generation = App.authState?.generation;
     const token = await user.getIdToken(false);
     if (stale(user, generation)) throw Object.assign(new Error("Account changed"), { stale: true });
-    const response = await fetch(path, {
-      method,
-      headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
-      ...(body ? { body: JSON.stringify(body), keepalive: path === "/projects/plan-chats" } : {}),
-    });
-    const data = await response.json().catch(() => ({}));
+    const changes = method !== "GET" && path.startsWith("/projects");
+    if (changes) changing += 1;
+    let response, data;
+    try {
+      response = await fetch(path, {
+        method,
+        headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
+        ...(body ? { body: JSON.stringify(body), keepalive: path === "/projects/plan-chats" } : {}),
+      });
+      data = await response.json().catch(() => ({}));
+    } finally {
+      // After whoever asked has taken the answer over.
+      if (changes) setTimeout(() => { changing -= 1; if (renewed) renew(renewed); });
+    }
     if (stale(user, generation)) throw Object.assign(new Error("Account changed"), { stale: true });
     if (!response.ok) {
       // main.py's refusal ({error, code}); the sentence comes in the reader's language.
@@ -474,8 +484,7 @@
   // `kept`: the projects as this browser saw them last, before anybody can ask.
   function adopt(list, { kept = false, placed: chats = null } = {}) {
     projects = clean(list);
-    placed = new Map([...Object.entries(chats || {}), ...filing].filter(([, project]) => project));
-    (window.bookmarksData || []).forEach(item => { if (bare(item?.id)) item.project_id = placeFor(item.id); });
+    replace(chats || {});
     loaded.clear();
     if (kept) return Promise.resolve();
     heard = true;
@@ -489,6 +498,39 @@
       Promise.allSettled(first),
       new Promise(resolve => window.setTimeout(resolve, FIRST_PAINT_WAIT_MS)),
     ]);
+  }
+
+  // The projects as another tab or device left them (account-line.js). What
+  // this page is changing itself comes first.
+  let changing = 0;
+  let renewed = null;
+  function renew(list, { placed: chats = null } = {}) {
+    if (chats) { heard = true; replace(chats); }
+    renewed = changing ? list : null;
+    if (changing) return;
+    const before = JSON.stringify(projects);
+    projects = clean(list).filter(project => find(project.id) || !pendingDeletes.has(project.id))
+      .map(project => Object.assign(find(project.id) || {}, project));
+    if (JSON.stringify(projects) === before) return;
+    projects.forEach(project => { if (rows.has(project.id)) rowFor(project); });
+    keepScroll(sync);
+    syncHero();
+  }
+  // Where the server says the chats of the computers stand. One this page is
+  // filing right now stands where it goes.
+  function replace(chats) {
+    placed = new Map([...Object.entries(chats), ...filing].filter(([, project]) => project));
+    (window.bookmarksData || []).forEach(item => { if (bare(item?.id)) item.project_id = placeFor(item.id); });
+  }
+  function placedElsewhere(chat, projectId) {
+    if (filing.has(chat) || (placed.get(chat) || null) === (projectId || null)) return;
+    const entry = (window.bookmarksData || []).find(item => bare(item?.id) === chat);
+    if (entry) put(entry, projectId || null);
+    else if (projectId) placed.set(chat, projectId);
+    else placed.delete(chat);
+    keepScroll(sync);
+    // It may be too old for the list this page has.
+    if (projectId && !entry) App.connectChats?.bring();
   }
 
   function toggle(id) {
@@ -541,6 +583,7 @@
     softly(entries.map(entry => document.querySelector(
       `#bookmarksContainer .bookmark:not(.run-entry, .is-folded)[data-id="${cssValue(entry.id)}"]`)).filter(Boolean));
     let failed, why = "";
+    const settled = App.bookmarkUi?.changing?.(entries.map(entry => entry.id));
     try {
       ({ failed, why = "" } = await sendMove(entries.map(entry => entry.id), projectId));
     } catch (error) {
@@ -550,6 +593,8 @@
         apply(entries, entry => before.get(entry.id));
         return false;
       }
+    } finally {
+      settled?.();
     }
     const moved = entries.filter(entry => !failed.has(entry.id));
     if (failed.size) {
@@ -1090,7 +1135,7 @@
   }
 
   App.chatProjects = Object.freeze({
-    syncHeading, collapsed: () => folded, adopt, hasChats: id => loaded.has(id), ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
+    syncHeading, collapsed: () => folded, adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
     placeOf: placeFor, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard, shownOf, moreFor,
     showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, glyph, motion: Object.freeze({ fold, softly }), arm, disarm, settle: settleDeletes, reset, icons: ICONS,
   });

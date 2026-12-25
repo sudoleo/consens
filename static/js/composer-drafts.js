@@ -12,6 +12,12 @@
 // they belong to, and the files with them (draft-files.js). Quotes and tool
 // choices stay in memory, all of a temporary chat's draft too, and a guest's
 // question has its own place (app-bootstrap.js).
+//
+// A session that ended without a logout in this browser (a login that ran out,
+// a password changed elsewhere) takes the words off the screen, but not from
+// their writer: they wait in this page's memory until the same account is back
+// (setAside), never in the browser's store, which the next person at a shared
+// computer could read. Another account, a day, or a reload ends that.
 
 (function () {
   "use strict";
@@ -28,6 +34,7 @@
   const STORE_KEY = "consensio.composerDrafts.v1";
   const MAX_STORED_CHARS = 200000;
   const SAVE_AFTER_MS = 400;
+  const ASIDE_MS = 24 * 60 * 60 * 1000;
 
   // The drafts of the chats that are not on screen, oldest first:
   // key -> { text, quote, tray, mcp, temporary, secret }.
@@ -227,10 +234,8 @@
     window.renderAttachmentChips();
   }
 
-  function save() {
-    App.draftFiles?.save();
-    const uid = uidNow();
-    if (!uid) { write(null); return; }
+  // The words of every draft, [chat, text] each, the oldest first.
+  function words() {
     const runs = App.runRegistry?.list?.() || [];
     const lost = lostKeys(runs);
     const texts = new Map();
@@ -255,7 +260,43 @@
       left -= text.length;
       return true;
     }).slice(0, MAX_DRAFTS);
-    stored = write(list.length ? { uid, drafts: list.reverse() } : null) && list.length === texts.size;
+    return { list: list.reverse(), whole: list.length === texts.size };
+  }
+
+  function save() {
+    App.draftFiles?.save();
+    const uid = uidNow();
+    if (!uid) { write(null); return; }
+    const { list, whole } = words();
+    stored = write(list.length ? { uid, drafts: list } : null) && whole;
+  }
+
+  // Before the page of an ended session is cleared (firebase.js). Whether
+  // there were words to keep.
+  let aside = null;
+  function setAside() {
+    if (!account) return false;
+    const { list } = words();
+    const chat = isNew(owner) || owner.temporary ? "" : owner.key;
+    if (!list.length && !chat) return false;
+    const kept = aside = { uid: account, at: Date.now(), chat, drafts: list };
+    setTimeout(() => { if (aside === kept) aside = null; }, ASIDE_MS);
+    return list.length > 0;
+  }
+
+  // The same account is back: its words are drafts again, and it stands in the
+  // chat it was in, unless something else was begun meanwhile.
+  function takeBack(uid) {
+    const kept = aside;
+    if (uid || !(Date.now() - kept?.at < ASIDE_MS)) aside = null;
+    if (!uid || kept?.uid !== uid || !(Date.now() - kept.at < ASIDE_MS)) return;
+    follow();
+    for (const [key, text] of kept.drafts) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, { text }));
+    if (typed().trim() || !isNew(owner)) return;
+    const waiting = drafts.get(owner.key);
+    drafts.delete(owner.key);
+    if (waiting) put(waiting);
+    else if (kept.chat) window.openBookmark?.(kept.chat, { quiet: true, unasked: true });
   }
 
   function read() {
@@ -288,7 +329,9 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
   window.addEventListener("consensio:auth-state", event => {
     if (account && event.detail?.uid !== account) forget();
+    const back = !account;
     account = event.detail?.uid || "";
+    if (back || !account) takeBack(account);
     save();
   });
 
@@ -349,11 +392,12 @@
     addFiles,
     current: () => owner.key,
     save,
+    setAside,
     forget,
     // A deleted chat's draft goes with it.
     drop: key => { forgetDraft(key); save(); },
     // Something waits that a reload would lose (app-update.js).
-    waiting: () => Boolean(mcp) || [...drafts.values()].some(draft =>
+    waiting: () => Boolean(mcp || aside) || [...drafts.values()].some(draft =>
       !stored || draft.quote || draft.tray || draft.mcp || draft.temporary || draft.secret),
   });
 })();

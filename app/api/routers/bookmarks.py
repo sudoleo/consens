@@ -31,7 +31,7 @@ from app.core.security import (
 from app.core import security
 from app.core.i18n_middleware import request_language
 from app.services.llm.attachments import normalize_attachment_meta
-from app.services import chat_export, chat_projects, chat_text_search, persistence_guard, share_snapshots
+from app.services import account_changes, chat_export, chat_projects, chat_text_search, persistence_guard, share_snapshots
 from app.services.chat_store import (
     CONSENSUS_MAX_LENGTH,
     TURN_PAGE_SIZE,
@@ -318,11 +318,7 @@ def _bookmark_uid(request: Request):
 
 
 # What the sidebar list projects; see persistence_guard.BOOKMARK_LIST_SUMMARY_FIELD.
-_BOOKMARK_LIST_FIELDS = [
-    "query", "title", "title_source", "mode", "consensus_model", "timestamp", "pinned", "pinned_at", chat_projects.FIELD,
-    persistence_guard.ARCHIVED_FIELD, persistence_guard.ARCHIVED_AT_FIELD,
-    persistence_guard.BOOKMARK_LIST_SUMMARY_FIELD,
-]
+_BOOKMARK_LIST_FIELDS = list(account_changes.LIST_FIELDS)
 
 # Pinned chats lead the sidebar list whatever their age, so the first page
 # brings them along instead of leaving an old one on a later page. Pinning has
@@ -437,13 +433,13 @@ def _sort_time(value):
 
 def _account_projects(uid):
     """The account's projects for the first page, and which chats of the
-    user's own computers stand in them; the list without them beats no list
-    (the chats still come, among the others)."""
+    user's own computers stand in them; None where nobody can say. The list
+    without them beats no list, and a page keeps those it knows."""
     try:
         return chat_projects.overview(db_firestore, uid)
     except Exception as exc:
         logging.warning("Projects unavailable category=%s", safe_exception(exc))
-        return [], {}
+        return None
 
 
 # The pinned chats and the projects, read beside the first page: one after
@@ -523,6 +519,8 @@ def load_bookmarks(
                 "timestamp": timestamp,
                 FieldPath.document_id(): cursor_id,
             })
+        # Taken before the reads: what changes during them is told afterwards.
+        position = {} if cursor else {"changes": account_changes.changes.cursor()}
         reads = {} if cursor else _first_page_reads(uid, bookmarks_ref)
         docs = list(query_ref.limit(limit + 1).stream())
         has_more = len(docs) > limit
@@ -534,14 +532,15 @@ def load_bookmarks(
         bookmarks = _bookmark_list_rows(bookmarks_ref, _active(page))
         next_cursor = _encode_bookmark_cursor(page[-1]) if has_more and page else None
         first = {name: read.result() for name, read in reads.items()}
-        if "projects" in first:
-            first["projects"], first["plan_chats"] = first["projects"]
+        if overview := first.pop("projects", None):
+            first["projects"], first["plan_chats"] = overview
         return {
             "status": "success",
             "bookmarks": bookmarks,
             "next_cursor": next_cursor,
             "has_more": has_more,
             "pinned": [],
+            **position,
             **first,
         }
     except HTTPException:

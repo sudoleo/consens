@@ -194,7 +194,10 @@ export class Api {
   archive({ json: body }, id) {
     if (typeof body.archived !== "boolean") return refuse(422, "invalid_request");
     const chat = this.store.get(id);
-    if (Boolean(chat.archived_at) !== body.archived) this.store.save({ ...chat, archived_at: body.archived ? new Date().toISOString() : null });
+    if (Boolean(chat.archived_at) !== body.archived) {
+      this.store.save({ ...chat, archived_at: body.archived ? new Date().toISOString() : null });
+      this.runs.tasks.listed(id);
+    }
     if (body.archived) this.later.drop(id);
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
@@ -219,13 +222,14 @@ export class Api {
     const title = deriveTitle(typeof body.title === "string" ? body.title : "");
     if (!title) return refuse(400, "invalid_request", "A chat needs a name.");
     this.store.save({ ...this.store.get(id), title, title_source: "user" });
-    this.runs.tasks.changed(id);
+    this.runs.tasks.listed(id);
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
 
   pin({ json: body }, id) {
     if (typeof body.pinned !== "boolean") return refuse(422, "invalid_request");
     this.store.save({ ...this.store.get(id), pinned_at: body.pinned ? new Date().toISOString() : null });
+    this.runs.tasks.listed(id);
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
 

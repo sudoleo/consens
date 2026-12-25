@@ -159,22 +159,33 @@ def _change(db, uid: str, change):
 
 
 def _change_all(db, uid: str, change):
+    from app.services import account_changes
     doc = ref(db, uid)
+    told = {}
 
     def operation(transaction):
         persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=transaction)
         snapshot = persistence_guard._get(doc, transaction)
         data = snapshot.to_dict() if snapshot.exists else {}
-        projects = _entries(data)
+        projects, before = _entries(data), _entries(data)
         plan_chats = _plan_chats(data, projects)
+        placed = dict(plan_chats)
         result = change(projects, plan_chats, transaction)
+        # A project that is gone says it for its chats, too.
+        moved = {chat: plan_chats.get(chat) for chat in {**placed, **plan_chats} if placed.get(chat) != plan_chats.get(chat)}
         kept = {entry["id"] for entry in projects}
         plan_chats = {chat: project for chat, project in plan_chats.items() if project in kept}
         persistence_guard._set(transaction, doc, {"projects": projects, "updated_at": _now(),
                                                   **({PLAN_FIELD: plan_chats} if plan_chats else {})})
+        told.update(projects=projects if projects != before else None, moved=moved)
         return result
 
-    return persistence_guard._run_transaction(db, operation)
+    result = persistence_guard._run_transaction(db, operation)
+    if told["projects"] is not None:
+        account_changes.changes.projects_changed(uid, told["projects"])
+    for chat, project_id in told["moved"].items():
+        account_changes.changes.place_changed(uid, chat, project_id)
+    return result
 
 
 def create(db, uid: str, name: str) -> dict:

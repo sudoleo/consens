@@ -74,11 +74,27 @@
       worksIn: text(raw.works_in, 12) };
   }
 
+  const working = task => ["running", "queued", "asking"].includes(task?.state);
+  const ours = request => Boolean(request) && Boolean(App.runRegistry?.list?.().some(run => run.requestIdentity === request));
+  // The chat on screen goes on with what another page asked in it, or takes
+  // the answer that page has heard. Once for each: the chat then follows by itself.
+  let brought = "";
+  function bring() {
+    const { id = "", turn = "" } = onScreen() || {};
+    const own = id ? App.connect?.chat?.(id) : null;
+    const task = own && lines.get(own.device)?.tasks.get(id);
+    if (!task || ours(task.request) || (!working(task) && (!task.turn || task.turn === turn))) return;
+    const what = `${id} ${task.request} ${working(task) ? "" : task.turn}`;
+    if (what === brought) return;
+    brought = what;
+    App.bookmarkUi?.refresh?.(id);
+  }
+
   function take(device, line, data) {
     if (record(data.projects)) App.connectProjects?.heard(device, data.projects, data.all === true);
     // By far the most of what is said: nothing begins, ends or moves with it.
     const some = name => Array.isArray(data[name]) && data[name].length > 0;
-    const only = data.all !== true && !["gone", "deleted", "tasks"].some(some);
+    const only = data.all !== true && !["gone", "deleted", "tasks", "rows"].some(some);
     if (data.all === true) {
       line.tasks.clear();
       const now = Date.parse(data.now || "");
@@ -86,11 +102,18 @@
     }
     for (const raw of Array.isArray(data.gone) ? data.gone : []) {
       const id = App.connect.chatId(device, raw);
+      // Stopped by another page.
+      if (working(line.tasks.get(id)) && !ours(line.tasks.get(id).request) && onScreen()?.id === id) App.bookmarkUi?.refresh?.(id);
       // Gone while it worked: stopped, so there is no answer to speak of.
       if (["running", "queued"].includes(line.tasks.get(id)?.state)) gists.set(id, "");
       line.tasks.delete(id);
     }
     for (const raw of Array.isArray(data.deleted) ? data.deleted : []) App.connectChats?.forget?.(App.connect.chatId(device, raw));
+    // Named, pinned or settled on another page. An older program does not say so.
+    for (const raw of Array.isArray(data.rows) ? data.rows : []) {
+      const entry = App.connect.readEntry(raw, device);
+      if (entry) App.bookmarkUi?.changed?.(entry);
+    }
     for (const raw of Array.isArray(data.tasks) ? data.tasks : []) {
       const task = readTask(raw, device, line.offset);
       if (!task) continue;
@@ -116,6 +139,12 @@
       id: task.id, chat_id: task.id, title: task.title, query: task.title, title_source: "user", mode: "Agent", execution_mode: "agent",
       project_id: null, pinned: false, pinned_at: null, timestamp: new Date(task.since || task.ended || Date.now()).toISOString() }));
     if (rows.length) App.bookmarkUi?.addListRows?.(rows);
+    // Back after a while: what ended and was looked at elsewhere is no task any more.
+    const { id = "" } = data.all === true && line.stood ? onScreen() || {} : {};
+    if (App.connect.chat(id)?.device === device && !line.tasks.has(id)) App.bookmarkUi?.refresh?.(id);
+    if (data.all === true && line.stood) App.connectChats?.again?.(device);
+    line.stood = true;
+    bring();
     look();
     changed();
   }
@@ -176,7 +205,7 @@
   }
 
   // Whoever wants to hear of the end (run-notify.js) keeps the line until then.
-  const awaited = () => Boolean(App.runNotify?.enabled?.()) && working();
+  const awaited = () => Boolean(App.runNotify?.enabled?.()) && busy();
   function rest() {
     if (resting || awaited()) return;
     resting = true;
@@ -248,11 +277,19 @@
       said: App.agentActivity?.newestSentence?.(events) || "" };
   }
 
+  // A consens chat that runs on another page or device (account-line.js).
+  function fromElsewhere({ id, state, turn }) {
+    const meta = (window.bookmarksData || []).find(item => item?.id === id);
+    return { id, device: "", state: state === "waiting" ? "asking" : "running", title: String(meta?.title || turn?.question || "").slice(0, 300),
+      plan: "", label: "", since: Date.parse(turn?.created_at || "") || Date.now(), ended: 0, code: "", gist: "", resets_at: "", step: null, said: "" };
+  }
+
   // The tasks by chat. A run of this page comes before what its computer said
   // last: it knows of the click before the computer does.
   function all() {
     if (view) return view;
     view = new Map();
+    for (const run of App.accountLine?.elsewhere?.() || []) view.set(run.id, fromElsewhere(run));
     if (!connected()) return view;
     for (const line of lines.values()) for (const task of line.tasks.values()) view.set(task.id, task);
     for (const run of App.runRegistry?.list?.() || []) {
@@ -269,7 +306,7 @@
     return view;
   }
 
-  const working = () => [...all().values()].some(task => ["running", "queued", "asking"].includes(task.state));
+  const busy = () => [...all().values()].some(working);
 
   // Which group of the list a chat stands in: "you", "running", or "" for its date.
   function groupOf(id) {
@@ -292,7 +329,7 @@
       tell();
     }
     if (away) rest();
-    if (working()) ticker ||= setInterval(tick, TICK_MS);
+    if (busy()) ticker ||= setInterval(tick, TICK_MS);
     else {
       clearInterval(ticker);
       ticker = 0;
@@ -452,6 +489,7 @@
     if (!task) return;
     if (task.run) { App.runRegistry.cancel(task.run, "user"); return; }
     const own = App.connect.chat(id);
+    if (!own) App.accountLine?.stopRun(id);
     if (!own || !task.request) return;
     const kept = lines.get(own.device);
     kept?.tasks.delete(id);
@@ -500,6 +538,7 @@
   window.addEventListener("focus", wake);
   window.addEventListener("online", wake);
   window.addEventListener("consensio:run-registry-change", runsChanged);
+  window.addEventListener("consensio:runs-elsewhere", () => changed());
   App.connectTasks = Object.freeze({ all: () => [...all().values()], get: id => all().get(id) || null, groupOf,
     // An answer of this chat that is not the one to `request`: begun in another tab or on another device.
     another: (id, request) => [...lines.values()].some(({ tasks }) => {

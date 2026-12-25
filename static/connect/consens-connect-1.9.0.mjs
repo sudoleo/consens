@@ -1616,6 +1616,13 @@ var Tasks = class {
       follower.wake?.();
     }
   }
+  /** Its entry in the list is another one, by the hand of one page: the others follow. */
+  listed(chat) {
+    const kept = this.store.get(chat);
+    if (!kept || kept.temporary || kept.parent) return;
+    for (const follower of this.followers) follower.rows.add(chat);
+    this.changed(chat);
+  }
   /** A running project of this chat stands differently now. */
   hosted(chat) {
     if (this.store.get(chat)?.temporary) return;
@@ -1664,7 +1671,7 @@ var Tasks = class {
   }
   /** `leave` ends the stream for a page that went away while nothing changes. */
   follow() {
-    const follower = { dirty: /* @__PURE__ */ new Set(), projects: /* @__PURE__ */ new Set(), quick: false, wake: null, left: false };
+    const follower = { dirty: /* @__PURE__ */ new Set(), rows: /* @__PURE__ */ new Set(), projects: /* @__PURE__ */ new Set(), quick: false, wake: null, left: false };
     const stream = this.stream(follower);
     stream.leave = () => {
       follower.left = true;
@@ -1708,7 +1715,9 @@ data: ${JSON.stringify(data)}
         follower.quick = false;
         const hosts = [...follower.projects];
         follower.projects.clear();
-        const change = { tasks: [], gone: [], ...hosts.length ? { projects: this.projectsOf(hosts) } : {} };
+        const rows = [...follower.rows].map((id) => this.store.get(id)).filter(Boolean).map(bookmarkMeta);
+        follower.rows.clear();
+        const change = { tasks: [], gone: [], ...hosts.length ? { projects: this.projectsOf(hosts) } : {}, ...rows.length ? { rows } : {} };
         for (const id of ids) {
           const task = this.describe(id);
           if (!task) {
@@ -12693,14 +12702,20 @@ var News = class {
   }
   holds(id, kind) {
     const run2 = this.running.get(id);
+    if (kind === "over") return !run2 || !waits(run2);
     return kind === "waiting" ? Boolean(run2 && waits(run2)) : !run2 && this.store.get(id)?.unseen?.state === kind;
   }
-  /** A question before the person, each of them once. One of a helper stops the answer it helps, so it is told as that chat's. */
+  /** A question before the person, each of them once, and that it is answered. One of a helper stops the answer it helps, so it is told as that chat's. */
   asks(run2) {
     const id = run2.holds.hold?.id;
-    if (!id || this.told.get(run2) === id) return;
+    const chat = run2.parent?.run.chat || run2.chat;
+    if (!id) {
+      if (this.told.delete(run2) && this.holds(chat, "over")) this.tell(chat, "over");
+      return;
+    }
+    if (this.told.get(run2) === id) return;
     this.told.set(run2, id);
-    this.tell(run2.parent?.run.chat || run2.chat, "waiting");
+    this.tell(chat, "waiting");
   }
   /** `unseen` is what the chat has to tell (runs.mjs close): nothing after a Stop and nothing in a helper's chat. */
   ended(run2) {
@@ -16127,7 +16142,10 @@ var Api = class {
   archive({ json: body }, id) {
     if (typeof body.archived !== "boolean") return refuse(422, "invalid_request");
     const chat = this.store.get(id);
-    if (Boolean(chat.archived_at) !== body.archived) this.store.save({ ...chat, archived_at: body.archived ? (/* @__PURE__ */ new Date()).toISOString() : null });
+    if (Boolean(chat.archived_at) !== body.archived) {
+      this.store.save({ ...chat, archived_at: body.archived ? (/* @__PURE__ */ new Date()).toISOString() : null });
+      this.runs.tasks.listed(id);
+    }
     if (body.archived) this.later.drop(id);
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
@@ -16158,12 +16176,13 @@ var Api = class {
     const title = deriveTitle(typeof body.title === "string" ? body.title : "");
     if (!title) return refuse(400, "invalid_request", "A chat needs a name.");
     this.store.save({ ...this.store.get(id), title, title_source: "user" });
-    this.runs.tasks.changed(id);
+    this.runs.tasks.listed(id);
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
   pin({ json: body }, id) {
     if (typeof body.pinned !== "boolean") return refuse(422, "invalid_request");
     this.store.save({ ...this.store.get(id), pinned_at: body.pinned ? (/* @__PURE__ */ new Date()).toISOString() : null });
+    this.runs.tasks.listed(id);
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
   create({ json: body }) {

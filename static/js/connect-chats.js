@@ -243,6 +243,7 @@
   window.addEventListener("consensio:auth-state", begin);
   begin();
   App.connect?.subscribe?.(refresh);
-  App.connectChats = Object.freeze({ bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton,
+  // `again`: this page did not hear of the computer for a while (connect-tasks.js).
+  App.connectChats = Object.freeze({ again: id => { if (lists.has(id)) load(id); }, bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton,
     forget(id) { drop(item => item === id); App.connectKept?.forget(id); App.connectOutbox?.gone(id); App.chatList?.sync?.(); } });
 })();

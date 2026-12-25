@@ -1377,7 +1377,9 @@ def test_what_fails_beside_the_page_costs_only_itself(monkeypatch):
         broken.setattr(bookmarks_router, "FieldFilter", lambda *_: 1 / 0)
         thin = _list_bookmarks(database, "/bookmarks")
     assert _ids(thin) == ["b1"]
-    assert thin.json()["pinned"] == [] and thin.json()["projects"] == []
+    assert thin.json()["pinned"] == []
+    # "No projects" would take them off every page of the account.
+    assert not {"projects", "plan_chats"} & set(thin.json())
 
     _reads_of_the_list(monkeypatch, page_error=RuntimeError("Firestore is away"))
     failed = _list_bookmarks(database, "/bookmarks")

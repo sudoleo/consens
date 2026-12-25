@@ -82,6 +82,23 @@ describe("a computer's chat in a project", () => {
     expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "a", "Yesterday", "b"]);
   });
 
+  it("follows a move made on another device, and one this page is making comes first", async () => {
+    const { App, state, layout, window } = await boot();
+    App.chatProjects.placedElsewhere(LEASE, MOVE);
+    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "a", "Yesterday", "b"]);
+    App.chatProjects.placedElsewhere(LEASE, null);
+    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "New chat", "Today", "a", "Yesterday", "b"]);
+    const moving = App.chatProjects.move(on(TRIP), MOVE);
+    App.chatProjects.placedElsewhere(TRIP, TAX);
+    await moving;
+    expect(App.chatProjects.placed()).toEqual({ [TRIP]: MOVE });
+    // After a deploy the page compares its whole list once.
+    App.chatProjects.renew(PROJECTS, { placed: { [LEASE]: MOVE } });
+    App.chatList.sync();
+    expect(window.bookmarksData.map(item => item.project_id)).toEqual([MOVE, null]);
+    expect(state.requests).toHaveLength(1);
+  });
+
   it("goes back when consens refuses the move, with the reason it gave", async () => {
     const { App, state, layout } = await boot({ status: { "/projects/plan-chats": 409 } });
     expect(await App.chatProjects.move(on(LEASE), MOVE)).toBe(false);

@@ -76,7 +76,8 @@ describe("a signed-in start", () => {
         clearAccountMenuDocumentListener = nothing, setBookmarksAccess = nothing, closeAuthModal = nothing,
         hideEmailVerificationGate = nothing, trackAppEvent = nothing, publishAuthState = nothing,
         saveKeptBookmarks = nothing, restoreRegistryRunRows = nothing, renderBookmarksLoadMore = nothing,
-        syncActiveBookmark = nothing;
+        syncActiveBookmark = nothing, followAccount = nothing;
+      const endedSession = { onPurpose: () => true, note: nothing, signedIn: nothing };
       const renderBookmarksLoadError = () => { calls.errors += 1; };
       const upsertBookmarkMeta = item => {
         const row = document.createElement("div");

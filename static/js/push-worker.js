@@ -2,7 +2,8 @@
 // served as /push-worker.js for /app alone. It only shows messages: no fetch
 // handler, no cache, so no page ever comes from here instead of the server.
 //
-// The server says which chat and what happened (`done`, `waiting`, `failed`),
+// The server says which chat and what happened (`done`, `waiting`, `failed`, or
+// `over`: read or answered on another device, so what stands here goes),
 // nothing else (app/services/push.py). The chat's title comes from this
 // device: the page keeps the titles of its list in IndexedDB. Without one
 // the notification only says what happened.
@@ -78,8 +79,18 @@
     for (const note of await self.registration.getNotifications({ tag: `consens-chat-${chat}` })) note.close();
   }
 
+  // chat -> when it was over.
+  const over = new Map();
+  async function isOver(chat, pushed) {
+    over.set(chat, Date.now());
+    // A push without a notification costs a browser's trust in the site.
+    if (pushed && !await watched()) await show(chat, "done", { quiet: true });
+    await close(chat);
+  }
+
   async function arrived(message) {
     const chat = CHAT.test(message?.chat || "") ? message.chat : "";
+    if (chat && message.kind === "over") return isOver(chat, true);
     const kind = Object.hasOwn(WORDS.en, message?.kind || "") ? message.kind : "done";
     const before = await saidBefore(chat, kind, "server");
     await remember(chat, kind, "server");
@@ -101,9 +112,10 @@
     const news = `${kind} ${chat}`;
     if (waiting.has(news)) return;
     waiting.add(news);
+    const began = Date.now();
     try {
       await new Promise(resolve => setTimeout(resolve, WAIT_MS));
-      if (await saidBefore(chat, kind, "page") || await watched()) return;
+      if (over.get(chat) >= began || await saidBefore(chat, kind, "page") || await watched()) return;
       await remember(chat, kind, "page");
       await show(chat, kind);
     } finally { waiting.delete(news); }
@@ -132,6 +144,7 @@
   });
   self.addEventListener("message", event => {
     if (event.data?.type === "tell") event.waitUntil(tell(event.data));
+    if (event.data?.type === "over" && CHAT.test(event.data.chat || "")) event.waitUntil(isOver(event.data.chat, false));
   });
   self.addEventListener("notificationclick", event => {
     event.notification.close();

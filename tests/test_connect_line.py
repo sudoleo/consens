@@ -896,6 +896,7 @@ def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(serve
     monkeypatch.setattr(push, "enabled", lambda: True)
     told = []
     monkeypatch.setattr(push, "tell", lambda *news: told.append(news))
+    monkeypatch.setattr(push, "over", lambda *news: told.append((*news, "over")))
     computer = server.connected()
     assert computer.welcome["news"] is True
     # What this server cannot read ends no line: a newer program may say more.
@@ -904,6 +905,10 @@ def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(serve
     computer.send(t="news", chat=CHAT, kind="waiting", title=MARKER)
     until(lambda: told)
     assert told == [(UID, f"pc_{computer.id}_{CHAT}", "waiting")]
+    # The question is answered there.
+    computer.send(t="news", chat=CHAT, kind="over")
+    until(lambda: len(told) == 2)
+    assert told.pop() == (UID, f"pc_{computer.id}_{CHAT}", "over")
     assert CHAT not in caplog.text and MARKER not in caplog.text
     kept = repr(server.db.documents)
     assert computer.id in kept and CHAT not in kept and MARKER not in kept

@@ -247,8 +247,8 @@ test("a question nobody answers stands as waiting, and the person hears of it an
   assert.equal((await decide("continue")).status, 403, "a yes needs an approved browser as in any chat");
   assert.equal((await decide("deny")).status, 200);
   await settled("done");
-  await until(() => news().length === 2);
-  assert.deepEqual(news(), ["waiting", "done"]);
+  await until(() => news().length === 3);
+  assert.deepEqual(news(), ["waiting", "over", "done"]);
 });
 
 test("after a restart a run that was cut off is told, and its time is not made up for", async (t) => {

@@ -1259,7 +1259,7 @@
     // Chats on a computer: `chat(id)` tells one from its id.
     chat, chatId, fetch: planFetch,
     // What this browser attached, for a message that waits longer than the page is open (connect-outbox.js).
-    sums, attached(id, { name, sum, ...file }) { if (sum) attachments.set(id, { name, sum }); else if (!attachments.has(id) && file.data) attached(id, { name, ...file }); }, stream, startChat, chatPage, chatComputer,
+    sums, attached(id, { name, sum, ...file }) { if (sum) attachments.set(id, { name, sum }); else if (!attachments.has(id) && file.data) attached(id, { name, ...file }); }, stream, startChat, chatPage, readEntry, chatComputer,
     deviceName, version: () => version,
     // Whether the state is recent enough to act on without asking again.
     fresh: () => state.status === "ready" && Date.now() - state.loadedAt < 5000,
