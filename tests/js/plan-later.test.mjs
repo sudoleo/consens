@@ -79,11 +79,12 @@ describe("App.planLater", () => {
     App.toast = vi.fn();
     await later.leave(CHAT);
     expect(request).not.toHaveBeenCalled();
-    await later.leave(CHAT, { status: "completed", id: TURN });
-    expect(request).not.toHaveBeenCalled();
-    // Ordered ahead: the page may not have heard of it yet.
-    await later.leave(CHAT, { status: "failed", id: TURN, agent_failure: { code: "limit_reached" } });
-    expect(request).toHaveBeenLastCalledWith("DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}`);
+    // A switch may be on there that the page has not heard of (check_fixer.mjs left), and what was ordered ahead as well.
+    for (const last of [{ status: "completed", id: TURN }, { status: "failed", id: TURN, agent_failure: { code: "limit_reached" } }]) {
+      request.mockClear();
+      await later.leave(CHAT, last);
+      expect(request.mock.calls).toEqual([["DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}&moved=1`]]);
+    }
     state.task = { id: CHAT, state: "later", later: NOON + 2 * HOUR, lapsed: "" };
     await later.leave(CHAT);
     expect(request).toHaveBeenLastCalledWith("DELETE", "/connect/d/mac/agent/chats/1/later");
@@ -112,12 +113,25 @@ describe("App.planLater", () => {
 
     const back = boot({ kept });
     await vi.waitFor(() => expect(ctx.window.localStorage.getItem("consensio.planLeft.v1")).toContain('"chats":{}'));
-    expect(back.request.mock.calls).toEqual([["DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}`]]);
+    expect(back.request.mock.calls).toEqual([["DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}&moved=1`]]);
     // Somebody else on this browser takes back nothing.
     ctx.dom.window.close();
     const other = boot({ kept: kept.replace("u1", "u2") });
     other.state.changedListener();
     expect(other.request).not.toHaveBeenCalled();
+  });
+
+  it("tells a computer that was away that the conversation left, also where nothing was to go on", async () => {
+    const { App, later, request, state } = boot({ device: { online: false } });
+    App.toast = vi.fn();
+    request.mockRejectedValueOnce(Object.assign(new Error("offline"), { status: 503 }));
+    await later.leave(CHAT, { status: "completed", id: TURN });
+    expect(App.toast).not.toHaveBeenCalled();
+    request.mockClear();
+    App.connect.devices = () => [{ id: "mac", online: true }];
+    state.changedListener();
+    await vi.waitFor(() => expect(ctx.window.localStorage.getItem("consensio.planLeft.v1")).toContain('"chats":{}'));
+    expect(request.mock.calls).toEqual([["DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}&moved=1`]]);
   });
 
   it("says nothing of going on where the computer only had no room to write it down, and tells it again", async () => {
@@ -130,7 +144,7 @@ describe("App.planLater", () => {
     request.mockClear();
     state.changedListener();
     await vi.waitFor(() => expect(ctx.window.localStorage.getItem("consensio.planLeft.v1")).toContain('"chats":{}'));
-    expect(request.mock.calls).toEqual([["DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}`]]);
+    expect(request.mock.calls).toEqual([["DELETE", `/connect/d/mac/agent/chats/1/later?turn=${TURN}&moved=1`]]);
   });
 
   it("reads the chat on the page anew once it went on or did not, and no other", () => {

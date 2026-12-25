@@ -196,6 +196,10 @@ describe("App.connectGit", () => {
     await settle();
     expect(git.rows(view).waits.map(({ words }) => words)).toEqual(["Off after 3 tries. The checks still fail."]);
     expect(button().getAttribute("aria-checked")).toBe("false");
+    state.stand = { ...state.stand, fixing: { ...order, on: false, why: "moved" } };
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(part("pull").textContent).toContain("Off, because you continued this conversation in another chat.");
     state.stand = { ...state.stand, fixing: { ...order, on: false, why: "<b>" } };
     git.follow(view, { fresh: true });
     await settle();
@@ -211,6 +215,10 @@ describe("App.connectGit", () => {
     await settle();
     expect(part("pull").textContent).toContain("Log in to your plan on this computer first.");
     expect(part("pull").querySelector(".git-switch").getAttribute("aria-checked")).toBe("false");
+    state.refuse = Object.assign(new Error("no"), { code: "undecided" });
+    part("pull").querySelector(".git-switch").click();
+    await settle();
+    expect(part("pull").textContent).toContain("Choose one of the answers in this chat first.");
   });
 
   it("believes no address and no number of a computer", async () => {

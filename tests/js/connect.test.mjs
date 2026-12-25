@@ -197,6 +197,10 @@ describe('what comes back from a computer', () => {
     expect([turn.agent_watch, turn.agent_settings.watch_run, turn.agent_schedule]).toEqual([{ text: 'Look', when: { every: 'hourly' }, device: DEVICE }, { once: true, plan: true }, undefined]);
     const own = frame('final', { chat_id: CHAT, turn: { id: 't2', consensus: 'Yes', agent_settings: { fixing: { number: 7, tried: 1 } } } }).turn;
     expect(own.agent_settings.watch_run).toEqual({ once: true, plan: true, checks: true });
+    expect(own.agent_settings).not.toHaveProperty('chosen');
+    const chosen = { model_id: 'plan:claude:m2', reasoning_effort: 'high' };
+    expect(frame('final', { chat_id: CHAT, turn: { id: 't3', consensus: 'Yes', agent_settings: { model_id: 'plan:claude:m1', planned: { task: 'x' }, chosen: { ...chosen, other: 1 } } } }).turn.agent_settings.chosen)
+      .toEqual({ ...chosen, device_id: DEVICE });
   });
 
   it('keeps what a plan chat has, under this page’s ids, and drops every consens control', async () => {

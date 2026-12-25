@@ -52,7 +52,8 @@
   // Where the next message's settings come from: this session's pick for
   // the chat (also one made while a response runs: it is for the next
   // message, the running one keeps its own), the running turn, the settings
-  // an opened chat was saved with, the account's own pick (account setting
+  // an opened chat was saved with (`chosen` where something ran there by
+  // itself since, connect/spoken.mjs), the account's own pick (account setting
   // "agent_model") or the catalog default.
   function preferredSource() {
     const context = registry.visible();
@@ -61,7 +62,7 @@
     const saved = context?.consensus.completedTurn?.agent_settings || context?.metadata.agentSettings
       || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn?.agent_settings;
     if (context && registry.isExecuting(context.runId)) return { value: context.config.agentSettings || saved, source: "run" };
-    if (saved) return { value: saved, source: "chat" };
+    if (saved) return { value: saved.chosen || saved, source: "chat" };
     const preferred = App.userSettings.get("agent_model");
     if (preferred) return { value: preferred, source: "account" };
     return { value: { model_id: catalog?.default_model_id, reasoning_effort: "default" }, source: "default" };
@@ -3739,6 +3740,7 @@
     // Only the person's Stop ends the turn; a logout or account switch
     // leaves it running to its saved answer.
     if (reason === "user" && context.metadata.requestSent) {
+      context.metadata.stoppedAt = Date.now();
       stopOnServer(context);
       noteStopped(context);
       keepStoppedChat(context);
@@ -4662,12 +4664,13 @@
   // Refused because the answer stopped before it still holds its chat, at
   // consens or on the user's computer. A server that has not heard of the Stop
   // yet, or a program from before it waited for one, only says that an answer
-  // runs: then it counts whether one of this chat was stopped here. The
-  // request that was stopped, or true where another page stopped it.
+  // runs: then it counts whether one of this chat was stopped here just now.
+  // After longer it is another answer that runs, perhaps one that began by
+  // itself. The request that was stopped, or true where another page stopped it.
   const closing = (context, code, status) => {
     if (code !== 'closing' && (planRun(context) ? code !== 'busy' : code || status !== 409)) return false;
     const { chatId } = context.metadata;
-    return registry.list().filter(run => run !== context && run.metadata.chatId === chatId && run.status === 'canceled').at(-1)?.requestIdentity
+    return registry.list().filter(run => run !== context && run.metadata.chatId === chatId && run.status === 'canceled' && Date.now() - run.metadata.stoppedAt < STOPPED_MS).at(-1)?.requestIdentity
       || readPending(context.auth.uid).find(item => item.stop && item.body.chat_id === chatId)?.body.client_request_id || code === 'closing';
   };
   // The computer went away before this message of an existing chat could begin,

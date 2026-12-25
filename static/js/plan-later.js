@@ -148,10 +148,11 @@
   // --- The conversation went on elsewhere -----------------------------------------
 
   // It goes on in another chat (chat-handoff.js) and is answered there, so this
-  // one answers nothing by itself any more. Where it stopped at a limit, that can
-  // be coming without a click and without this page knowing, so it is taken back
-  // in any case; from a computer that is away as soon as it is there. `turn` is
-  // the answer that was meant: what is ordered in the old chat afterwards stays.
+  // one answers nothing by itself any more: neither after a limit nor to failed
+  // checks (check_fixer.mjs left). Both can be coming without this page knowing,
+  // so it is taken back in any case; from a computer that is away as soon as it is
+  // there. `turn` is the answer that was meant: what the person does in the old
+  // chat afterwards stays.
   const LEFT_KEY = "consensio.planLeft.v1";
   // Nothing waits longer there (later.mjs WAITS_LONG), counted from the day it is free again.
   const LEFT_MS = 11 * DAY;
@@ -165,14 +166,14 @@
     } catch (_) { /* no storage: this page alone tried */ }
     return chats;
   }
-  const takeBack = (own, turn) => App.connect.request("DELETE", `/connect/d/${encodeURIComponent(own.device)}/agent/chats/${own.chat}/later${turn ? `?turn=${turn}` : ""}`);
+  const takeBack = (own, turn) => App.connect.request("DELETE", `/connect/d/${encodeURIComponent(own.device)}/agent/chats/${own.chat}/later${turn ? `?turn=${turn}&moved=1` : ""}`);
   const online = id => App.connect.devices().some(item => item.id === id && item.online);
 
   async function leave(id, turn) {
     const failure = turn?.status === "failed" ? { code: turn.error_code, ...turn.agent_failure } : null;
     const known = App.connectTasks.get(id)?.later || Date.parse(failure?.later || "") || 0;
     const own = App.connect.chat(id), meant = String(turn?.turn_id || turn?.id || "");
-    if (!own || !(known || failure?.code === "limit_reached")) return;
+    if (!own || !(known || meant)) return;
     let full = false;
     try { await takeBack(own, meant); return; } catch (error) {
       if (error?.status === 404) return;

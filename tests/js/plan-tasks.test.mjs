@@ -278,6 +278,8 @@ describe("tasks of the user's own plan", () => {
     expect(said({ state: "missed", code: "signing_in" })).toBe("Missed: Claude on MacBook wasn’t ready in time.");
     expect(said({ state: "missed", code: "disk_full" })).toBe("Missed: MacBook had no space left.");
     expect(said({ state: "missed", code: "not_saved" })).toBe("Missed: MacBook couldn’t save anything.");
+    expect(said({ state: "missed", code: "undecided" })).toBe("Missed: first choose one of the answers in its chat.");
+    expect(said({ state: "missed", code: "goes_on" })).toBe("Missed: an answer in its chat was still to continue after a limit.");
     expect(said({ state: "missed", code: "asleep" })).toBe("Missed: MacBook was off or asleep.");
     expect(said({ state: "failed", code: "task_changed" })).toBe("The task was changed before this run could begin.");
   });

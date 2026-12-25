@@ -191,6 +191,17 @@ describe('a conversation that goes on with a model of the other side', () => {
     for (const field of ['resume', 'resume_turn_id', 'replaces']) expect(asked).not.toHaveProperty(field);
   });
 
+  it('offers the model the person asked last where something began by itself since', async () => {
+    const { models } = DEVICES[0].providers.claude, other = { model_id: 'plan:claude:m2', device_id: DEVICE };
+    models.push({ id: 'm2', label: 'M2', efforts: [] });
+    try {
+      const { w } = await opened({}, { agent_settings: { ...PICK, reasoning_effort: 'default', chosen: { ...other, reasoning_effort: 'default' } } });
+      expect(w.App.agentChat.pick()).toMatchObject(other);
+      w.App.agentChat.choosePlan(PICK);
+      expect(w.App.agentChat.pick(), 'their click is newer').toMatchObject(PICK);
+    } finally { models.pop(); }
+  });
+
   it('keeps what only its own computer can do on its own side', async () => {
     const { w, d, streams } = await opened();
     pick(d, w, 'x');

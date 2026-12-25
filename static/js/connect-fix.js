@@ -18,6 +18,7 @@
     limit: "Off, because the limit of your plan is reached.",
     stopped: "Off, because you stopped the answer.",
     wrote: "Off, because you wrote in the chat yourself.",
+    moved: "Off, because you continued this conversation in another chat.",
     away: "Off, because your computer was away for more than 2 hours.",
     interrupted: "Off, because a try was interrupted.",
     account: "Off, because another account is logged in now.",
@@ -25,7 +26,7 @@
     failed: "Off, because a try didn’t work.",
   };
   const GAVE_UP = new Set(["tries", "same"]);
-  const REFUSED = { signed_out: "Log in to your plan on this computer first.", too_many: "This is on for too many pull requests already.", not_possible: "This isn’t possible for this chat." };
+  const REFUSED = { signed_out: "Log in to your plan on this computer first.", undecided: "Choose one of the answers in this chat first.", too_many: "This is on for too many pull requests already.", not_possible: "This isn’t possible for this chat." };
   const refused = new Map();
   const asking = new Set();
   const keyOf = (view, one) => `${view.chat} ${one.folder}#${one.pull?.number}`;

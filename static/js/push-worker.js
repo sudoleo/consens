@@ -20,7 +20,7 @@
   const PATH = "/app", SCHEDULED = "/app/watches";
   const ICON = "/static/brand/icon-192.png";
   const CHAT = /^[\w-]{1,200}$/;
-  const KINDS = ["done", "waiting", "failed"], TASKS = ["off", "missed"];
+  const KINDS = ["done", "waiting", "failed"], TASKS = ["off", "missed", "undecided", "goes_on"];
   // How long the page's word waits for the server's, and for how long the
   // two are the same news.
   const WAIT_MS = 6000;
