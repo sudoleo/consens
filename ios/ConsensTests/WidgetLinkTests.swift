@@ -22,10 +22,7 @@ import Testing
         shell.follow(try #require(URL(string: "consens://admin")))
         // The cover lifts once the page has committed and Shell.coverLimit
         // has passed, as for a page outside a window, which paints nothing.
-        let deadline = ContinuousClock.now + .seconds(20)
-        while shell.phase == .covered, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(100))
-        }
+        try await until { shell.phase != .covered }
         #expect(shell.phase == .ready)
         #expect(shell.page.url == config.origin.appending(path: "admin"))
         #expect(server.paths.contains("/admin"))
@@ -46,12 +43,6 @@ import Testing
         shell.retry()
         try await until { shell.phase == .ready }
         #expect(shell.page.url == Entrance.chat("b_agent_1").address(at: config))
-    }
-
-    private func until(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(20)
-        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
-        #expect(condition())
     }
 }
 

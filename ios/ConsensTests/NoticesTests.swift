@@ -47,8 +47,7 @@ import UserNotifications
         let phone = PhoneNotices(allowed: .granted)
         phone.shown = [("1", "chat-1"), ("2", "other"), ("3", "chat-1")]
         Notices(system: phone).seen("chat-1")
-        let deadline = ContinuousClock.now + .seconds(5)
-        while phone.shown.count > 1, .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        try await until { phone.shown.count <= 1 }
         #expect(phone.shown.map(\.id) == ["2"])
     }
 
@@ -62,11 +61,7 @@ import UserNotifications
         #expect(shell.phase == .covered)
         shell.enter(.chat("chat-1"))
         #expect(shell.start == nil)
-        let deadline = ContinuousClock.now + .seconds(5)
-        while shell.page.url?.fragment() != "chat=chat-1", .now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(shell.page.url?.fragment() == "chat=chat-1")
+        try await until { shell.page.url?.fragment() == "chat=chat-1" }
     }
 }
 

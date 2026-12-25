@@ -58,12 +58,12 @@ import Testing
     }
 
     private func entered(_ shell: Shell, count: Int) async throws -> [String] {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while true {
-            let questions =
+        var questions: [String] = []
+        try await until {
+            questions =
                 try await shell.page.callJavaScript("return entered.map(entry => entry.question)") as? [String] ?? []
-            if questions.count >= count || .now > deadline { return questions }
-            try await Task.sleep(for: .milliseconds(10))
+            return questions.count >= count
         }
+        return questions
     }
 }
