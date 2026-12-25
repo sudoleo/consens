@@ -13945,8 +13945,8 @@ Leerlauf und ohne Abfrage im Takt.**
 - **Liste.** `bookmarkUi.changed`, `goneElsewhere`, `compare`; was die Seite selbst gerade ändert, wartet
   auf deren Antwort (`changingBookmarks`). Fremde Läufe zeichnet `connect-tasks.js` wie eigene.
 - **Abo-Chats** haben ihre eigene Leitung zum Rechner (`GET /tasks`, [Vertrag](connect.md#viele-aufgaben-gleichzeitig)).
-  `connect-tasks.js` übernimmt darüber fremde Fragen, Stops und Antworten im offenen Chat (`bring`, bis zu dreimal
-  im Abstand von 3 s, solange der Chat ihnen noch nicht folgt) und die Listeneinträge (`rows`).
+  `connect-tasks.js` übernimmt darüber fremde Fragen, Stops und Antworten im offenen Chat (`bring`) und die
+  Listeneinträge (`rows`).
 - **Kosten.** Offen und still: 0 Reads. Eine Frage anderswo: das Mitlaufen des offenen Chats liest dessen
   neueste Turns, die Liste und die Hilfseinträge (`…/agents`, aus dem Gedächtnis des Laufs) nichts. Gemessen in `tests/e2e/test_two_devices_real.py` (Zähler in
   `two_devices_server.py`).

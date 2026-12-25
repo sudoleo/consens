@@ -49,24 +49,6 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 const said = (number, state, more = {}) => ({ id: HEX(number), title: `Task ${number}`, state, provider: "claude", ...more });
 
 describe("App.connectTasks", () => {
-  it("asks again for the chat on screen when another page's answer did not come with the first look, three times at most", async () => {
-    vi.useFakeTimers();
-    const { window, state, streams } = boot({ shown: chat(1) });
-    const refresh = window.App.bookmarkUi.refresh = vi.fn(async () => false);
-    await settle();
-    streams[0].say({ all: true, tasks: [said(1, "running", { request: "r1" })] });
-    expect(refresh.mock.calls).toEqual([[chat(1)]]);
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(refresh).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(60000);
-    expect(refresh).toHaveBeenCalledTimes(3);
-    // Followed, it needs no other look.
-    streams[0].say({ tasks: [said(1, "running", { request: "r2" })] });
-    state.runs.push({ runId: "x", requestIdentity: "r2", status: "running", bookmark: { id: chat(1) }, config: {}, metadata: {} });
-    await vi.advanceTimersByTimeAsync(60000);
-    expect(refresh).toHaveBeenCalledTimes(4);
-  });
-
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
