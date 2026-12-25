@@ -52,10 +52,10 @@ from app.services.share_snapshots import SHARES_COLLECTION
 
 SCHEMA = 1
 HOURS = 24
-HOUR_KINDS = ("chats", "watches", "failed")
+HOUR_KINDS = ("chats", "watches", "failed", "limited")
 PEOPLE_FIELDS = ("total", "active_24h", "signups_24h", "signups_7d", "paid")
 # The order the widget lists them in: what is broken before what waits.
-ATTENTION_KINDS = ("tasks_unhealthy", "watches_failing", "watches_overdue", "reported_pages",
+ATTENTION_KINDS = ("tasks_unhealthy", "answers_failed", "watches_failing", "watches_overdue", "reported_pages",
                    "topics_failing", "seo_pulse_failed")
 SNAPSHOT_SECONDS = 60
 PEOPLE_SECONDS = 15 * 60
@@ -127,18 +127,32 @@ def _hour_starts(hour: datetime, *, back: int = 0) -> list[datetime]:
     return [hour - timedelta(hours=back + offset) for offset in range(HOURS - 1, -1, -1)]
 
 
-def _hour_bucket(days: dict, start: datetime) -> dict:
+def _stored_hour(days: dict, start: datetime) -> dict:
     bucket = ((days.get(start.date().isoformat()) or {}).get("hours") or {}).get(f"{start.hour:02d}")
-    bucket = bucket if isinstance(bucket, dict) else {}
+    return bucket if isinstance(bucket, dict) else {}
+
+
+def _hour_bucket(days: dict, start: datetime) -> dict:
+    bucket = _stored_hour(days, start)
     return {kind: _count(bucket.get(kind)) for kind in HOUR_KINDS}
 
 
-def day_span(now: datetime) -> int:
+def day_span(now: datetime, *, back: int = HOURS) -> int:
     """How many UTC days, up to today, hold ``answers.hours`` and the hours
-    of ``previous_24h``: three, two from 23:00 on."""
+    of ``previous_24h``: three, two from 23:00 on. ``back=0``: only
+    ``answers.hours``."""
     hour = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
-    oldest = _hour_starts(hour, back=HOURS)[0]
+    oldest = _hour_starts(hour, back=back)[0]
     return (hour.date() - oldest.date()).days + 1
+
+
+def answers_failed(days: dict, now: datetime) -> int:
+    """Turns of people that broke in ``answers.hours``. A Watch's failed run
+    is left to ``watches_failing``, which forgets it with the next good look:
+    counted here too, one fault would be two things to check."""
+    hour = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    buckets = [_stored_hour(days, start) for start in _hour_starts(hour)]
+    return sum(max(0, _count(bucket.get("failed")) - _count(bucket.get("watch_failed"))) for bucket in buckets)
 
 
 def spend_last_24h(spend_days: dict, now: datetime) -> int:
@@ -263,10 +277,11 @@ def _active_watches(db):
         filter=FieldFilter("status", "in", [agent_watches.STATUS_ACTIVE, agent_watches.STATUS_PLANNED]))
 
 
-def read_attention(db, now: datetime, *, seo_status: dict | None = None) -> dict:
+def read_attention(db, now: datetime, *, seo_status: dict | None = None, days: dict | None = None) -> dict:
     """A count per attention kind, read now (the admin's Overview asks this
     uncached, so a reviewed page leaves its list at once). ``seo_status``:
-    the SEO pulse's, when the caller read it already."""
+    the SEO pulse's, ``days``: agent_audit_metrics' day documents, when the
+    caller read them already."""
     failing = overdue = 0
     for snapshot in _active_watches(db).limit(agent_watches.ADMIN_LIST_LIMIT).stream():
         data = agent_watches.watch_data(snapshot)
@@ -281,15 +296,22 @@ def read_attention(db, now: datetime, *, seo_status: dict | None = None) -> dict
         .where(filter=FieldFilter("last_run_status", "==", "failed")))
     if seo_status is None:
         seo_status = seo_pulse.SeoPulseService(db).status()
+    if days is None:
+        days = _day_documents(db, now, back=0)
     report = seo_status.get("report")
     return {
         "tasks_unhealthy": tasks_unhealthy(task_health_snapshot()),
+        "answers_failed": answers_failed(days, now),
         "watches_failing": failing,
         "watches_overdue": overdue,
         "reported_pages": reported,
         "topics_failing": failing_topics,
         "seo_pulse_failed": 1 if isinstance(report, dict) and report.get("error") else 0,
     }
+
+
+def _day_documents(db, now: datetime, *, back: int = HOURS) -> dict:
+    return agent_audit_metrics.day_documents(db, day_span(now, back=back), today=now.astimezone(timezone.utc).date())
 
 
 def _read_accounts(db) -> list[Account]:
@@ -326,17 +348,18 @@ def _read_spend(db, now: datetime) -> dict | None:
 def _read(db, now: datetime) -> dict:
     # One read of the SEO pulse's document for ``seo`` and its attention kind.
     seo_status = seo_pulse.SeoPulseService(db).status()
+    days = _day_documents(db, now)
     return assemble(
         now=now,
         # Turns running in this process: production runs a single instance
         # (agent_background.py), so this is all of them.
         running=agent_background.active(),
-        days=agent_audit_metrics.day_documents(db, day_span(now), today=now.astimezone(timezone.utc).date()),
+        days=days,
         people=people_stats(_accounts(db), now=now),
         watches_active=_aggregate_count(_active_watches(db)),
         spend_days=_read_spend(db, now),
         seo_status=seo_status,
-        attention=read_attention(db, now, seo_status=seo_status),
+        attention=read_attention(db, now, seo_status=seo_status, days=days),
     )
 
 

@@ -196,7 +196,7 @@ def test_a_failed_run_says_so_with_the_task_itself(store, told):
 
 def test_an_empty_allowance_is_named_as_the_reason(store, told):
     watch, _chat = planned(store)
-    assert ran(store, watch, status="failed", agent_failure={"code": sorted(agent_watches._ALLOWANCE_EMPTY)[0]}) == "failed"
+    assert ran(store, watch, status="failed", agent_failure={"code": sorted(agent_watches.ALLOWANCE_CODES)[0]}) == "failed"
     data = record(store, watch["id"])
     assert (data["status"], data["ended"]) == ("done", "allowance")
     assert {item["payload"]["reason"] for item in outbox_items(store)} == {"allowance"}

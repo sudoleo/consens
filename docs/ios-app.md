@@ -901,7 +901,12 @@ mit einem eigenen Schlüssel, nie mit der Sitzung der Seite.
   Konten, Watch-Läufe und Modellkosten der letzten 24 Stunden und „Stand
   16:51“ (die Uhrzeit wächst nicht wie „vor 5 Minuten“ und passt in die
   schmale Spalte). Groß: oben „Aktualisiert vor …“, neben der Zahl
-  stärkste Stunde, laufende und fehlgeschlagene Antworten. Unter den
+  stärkste Stunde, laufende und fehlgeschlagene Antworten und wie oft das
+  Tageslimit eines Kontos erreicht war („3× Tageslimit erreicht“, `limited`:
+  kein Fehler, deshalb ohne Rot, ohne Balken und kein offener Punkt); sind es
+  vier Zeilen, entfällt die stärkste Stunde. Eine gescheiterte Antwort steht
+  auch unter den offenen Punkten (`answers_failed`), sonst hieße es darunter
+  „Alles ruhig“. Unter den
   Balken stehen drei Zeiten in der Uhrzeit des Telefons: vor 24 Stunden,
   die Mitte und „jetzt“. Darunter die Kennzahlen in zwei Spalten (letzte
   24 Stunden; Konten und Watches, wie sie stehen), die Suche der letzten

@@ -112,15 +112,19 @@ def test_one_merge_of_increments_per_turn_without_account_or_text():
     ({"status": "completed"}, "chat", {"chats": 1}),
     ({"status": "completed"}, "watch", {"watches": 1}),
     ({"status": "failed", "error_code": "agent_failed"}, "chat", {"failed": 1}),
-    ({"status": "failed", "error_code": "agent_failed"}, "watch", {"failed": 1}),
+    ({"status": "failed", "error_code": "agent_failed"}, "watch", {"failed": 1, "watch_failed": 1}),
+    ({"status": "failed", "error_code": "agent_failed", "agent_failure": {"code": "agent_tokens_exhausted"}},
+     "chat", {"limited": 1}),
+    ({"status": "failed", "error_code": "agent_failed", "agent_failure": {"code": "agent_token_reservation"}},
+     "watch", {"limited": 1}),
     ({"status": "failed", "error_code": "cancelled"}, "chat", None),
     (None, "chat", None),
     ({"status": "pending"}, "watch", None),
 ])
 def test_the_widget_hour_counts_completed_chats_and_watch_runs_and_failures(status, origin, expected):
     """In the UTC hour the turn ended, in that day's document: what the
-    owner's iPhone widget draws (ops_snapshot.py). A cancelled or deleted
-    turn counts in no hour."""
+    owner's iPhone widget draws (ops_snapshot.py). A turn the daily allowance
+    ended is no failure; a cancelled or deleted one counts in no hour."""
     ended = datetime(2026, 12, 20, 23, 59, 59, tzinfo=timezone(timedelta(hours=1)))
     counters = metrics.turn_counters(status, {"ended_at": ended, "entries": [], "origin": origin})
     assert counters.get("hours") == (None if expected is None else {"22": expected})

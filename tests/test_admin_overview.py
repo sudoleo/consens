@@ -37,6 +37,11 @@ def test_the_last_two_weeks_come_oldest_first_with_empty_days():
         "agent-audit-2026-10-29": {"turns": {"completed": 19, "cancelled": 1}},
         # A counter that is not a number is not a turn.
         "agent-audit-2026-11-01": {"turns": {"completed": 2, "odd": "x", "flag": True}},
+        # What the daily allowance ended did not fail.
+        "agent-audit-2026-11-05": {"turns": {"completed": 5, "failed": 4},
+                                   "failures": {"turn": {"agent_tokens_exhausted": 2, "agent_token_reservation": 1,
+                                                         "provider_error": 1}}},
+        "agent-audit-2026-11-06": {"turns": {"failed": 3}, "failures": {"turn": {"agent_tokens_exhausted": 3}}},
     })
     days = metrics.recent_days(db, today=date(2026, 11, 11))
 
@@ -46,6 +51,8 @@ def test_the_last_two_weeks_come_oldest_first_with_empty_days():
     assert days[-1]["turns"] == {"completed": 3, "failed": 1}
     assert days[3]["turns"] == {"completed": 2}
     assert days[1]["turns"] == {}
+    assert days[7]["turns"] == {"completed": 5, "failed": 1, "limited": 3}
+    assert days[8]["turns"] == {"limited": 3}
 
 
 @pytest.fixture

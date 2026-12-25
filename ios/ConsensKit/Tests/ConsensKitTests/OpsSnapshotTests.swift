@@ -18,7 +18,11 @@ import Testing
         #expect(snapshot.previous24h == .init(chats: 33, watches: 31, failed: 1))
         #expect(snapshot.people == .init(total: 412, active24h: 17, signups24h: 3, signups7d: 11, paid: 9))
         #expect(snapshot.activeWatches == 23)
-        #expect(snapshot.attention == [.init(kind: .watchesFailing, count: 2), .init(kind: .reportedPages, count: 1)])
+        #expect(
+            snapshot.attention == [
+                .init(kind: .answersFailed, count: 2), .init(kind: .watchesFailing, count: 2),
+                .init(kind: .reportedPages, count: 1),
+            ])
         #expect(snapshot.spend == .init(microEuros: 4_210_000))
         #expect(
             snapshot.search
@@ -117,11 +121,28 @@ import Testing
         #expect(snapshot.answers24h == 39)
         #expect(snapshot.watchRuns24h == 34)
         #expect(snapshot.failed24h == 2)
+        #expect(snapshot.limited24h == 2)
         #expect(snapshot.peakHour?.start == Date(timeIntervalSince1970: 1_797_850_800))
         #expect(snapshot.peakHour?.chats == 6)
         #expect(snapshot.hourScale == 6)
-        #expect(snapshot.attentionCount == 3)
+        #expect(snapshot.attentionCount == 5)
         #expect(!snapshot.isIdle)
+    }
+
+    /// Meeting the daily limit is neither a failure nor a bar of the chart.
+    @Test func theDailyLimitIsNoFailure() throws {
+        var json = try OpsFixture.object("quiet")
+        json["answers.hours", 4, "limited"] = 3
+        let snapshot = try OpsSnapshot.decode(try json.data())
+        #expect(snapshot.limited24h == 3 && snapshot.failed24h == 0 && snapshot.hourScale == 1)
+        #expect(!snapshot.isIdle)
+    }
+
+    @Test func aServerThatDoesNotCountTheLimitStillReads() throws {
+        var json = try OpsFixture.object("snapshot")
+        for index in 0..<OpsSnapshot.hourCount { json["answers.hours", index, "limited"] = nil }
+        let snapshot = try OpsSnapshot.decode(try json.data())
+        #expect(snapshot.limited24h == 0 && snapshot.failed24h == 2)
     }
 
     @Test func aQuietDayIsIdleAndDrawsFlat() throws {

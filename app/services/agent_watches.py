@@ -63,6 +63,7 @@ from app.core.observability import record_metric, safe_exception
 from app.core.security import db_firestore
 from app.services import notification_outbox as outbox
 from app.services import persistence_guard, watch_service
+from app.services.agent_quota import ALLOWANCE_CODES
 from app.services.review_places import places_of
 
 COLLECTION = "agent_watches"
@@ -1973,10 +1974,6 @@ def _review_line(turn: dict) -> dict:
             "issues": len(places_of(audit))}
 
 
-# agent_quota.TokenBudgetExceeded.code
-_ALLOWANCE_EMPTY = frozenset({"agent_tokens_exhausted", "agent_token_reservation"})
-
-
 def _outcome(turn: dict) -> tuple[str, dict]:
     """("finding" | "needs_you" | "done" | "quiet" | "failed", details) of a
     run's turn. ``details["pause"]``: the run paused its Watch (pause_watch);
@@ -1998,7 +1995,7 @@ def _outcome(turn: dict) -> tuple[str, dict]:
         return "needs_you", {"summary": "", "halted": True, "done": None}
     if turn.get("status") == "failed":
         # The day's allowance was empty: the page says so, and not only that it failed.
-        return "failed", {"reason": "allowance"} if failure in _ALLOWANCE_EMPTY else {}
+        return "failed", {"reason": "allowance"} if failure in ALLOWANCE_CODES else {}
     return "quiet", {}
 
 

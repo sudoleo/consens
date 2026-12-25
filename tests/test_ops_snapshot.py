@@ -40,14 +40,14 @@ def stored_inputs(expected):
     for row in expected["answers"]["hours"]:
         # A kind without a turn has no field: Firestore increments write none.
         bucket(days, row["start"][:10], row["start"][11:13],
-               **{kind: row[kind] for kind in ("chats", "watches", "failed") if row[kind]})
+               **{kind: row[kind] for kind in ("chats", "watches", "failed", "limited") if row[kind]})
     # The 24 hours before the window (19 Dec 15:00 to 20 Dec 14:00), spread
     # over both of its ends and across midnight.
     previous = expected["answers"]["previous_24h"]
     bucket(days, "2026-12-19", "15", chats=previous["chats"] - 13)
     bucket(days, "2026-12-20", "14", chats=13)
     bucket(days, "2026-12-19", "23", watches=previous["watches"] - 1)
-    bucket(days, "2026-12-20", "00", watches=1, failed=previous["failed"])
+    bucket(days, "2026-12-20", "00", watches=1, failed=previous["failed"], limited=previous["limited"])
     # The hour before those and a day the snapshot does not need stay out.
     bucket(days, "2026-12-19", "14", chats=50)
     bucket(days, "2026-12-18", "23", chats=900)
@@ -72,7 +72,7 @@ def test_the_assembly_gives_the_iphone_apps_fixture_exactly():
     expected = fixture()
     days, spend, seo = stored_inputs(expected)
     people = dict(expected["people"])
-    attention = {"watches_failing": 2, "reported_pages": 1, "watches_overdue": 0, "a_kind_from_later": 3}
+    attention = {"answers_failed": 2, "watches_failing": 2, "reported_pages": 1, "watches_overdue": 0, "a_kind_from_later": 3}
     snapshot = ops_snapshot.assemble(now=NOW, running=2, days=days, people=people, watches_active=23,
                                      spend_days=spend, seo_status=seo, attention=attention)
     # Field for field and in the fixture's order.
@@ -101,7 +101,7 @@ def test_the_comparison_is_the_24_hours_right_before_the_window(now, span):
     answers = ops_snapshot.assemble(now=now, running=0, days=days, people={}, watches_active=0,
                                     spend_days={}, seo_status={}, attention={})["answers"]
     assert list(answers) == ["running", "hours", "previous_24h"]
-    assert answers["previous_24h"] == {"chats": 24, "watches": 1, "failed": 1}
+    assert answers["previous_24h"] == {"chats": 24, "watches": 1, "failed": 1, "limited": 0}
     assert answers["hours"][0]["start"] == (last + timedelta(hours=1)).strftime("%Y-%m-%dT%H:00:00Z")
     assert answers["hours"][0]["watches"] == 100 and answers["hours"][-1]["start"][:13] == now.isoformat()[:13]
     # Only the days those 48 hours touch are read.
@@ -115,7 +115,7 @@ def test_hours_from_before_the_buckets_count_zero():
     days["2026-12-21"]["hours"]["13"] = "not a bucket"
     answers = ops_snapshot.assemble(now=NOW, running=0, days=days, people={}, watches_active=0,
                                     spend_days={}, seo_status={}, attention={})["answers"]
-    assert answers["previous_24h"] == {"chats": 0, "watches": 0, "failed": 0}
+    assert answers["previous_24h"] == {"chats": 0, "watches": 0, "failed": 0, "limited": 0}
     assert [row["chats"] for row in answers["hours"]] == [0] * 23 + [3]
 
 
@@ -175,6 +175,30 @@ def test_the_admin_page_words_every_kind_the_server_counts_in_its_order():
     block = source[source.index("const ATTENTION_KINDS = {"):]
     block = block[:block.index("};")]
     assert re.findall(r"^\s+(\w+): \[", block, re.M) == list(ops_snapshot.ATTENTION_KINDS)
+
+
+def test_an_answer_that_broke_needs_a_look_the_daily_limit_and_a_watchs_run_do_not():
+    days = {}
+    bucket(days, "2026-12-20", "14", failed=9)  # before the window
+    bucket(days, "2026-12-20", "15", failed=1, limited=4)
+    # A Watch's failed run is watches_failing's to report.
+    bucket(days, "2026-12-21", "09", failed=3, watch_failed=2)
+    bucket(days, "2026-12-21", "14", limited=3)
+    assert ops_snapshot.answers_failed(days, NOW) == 2
+    assert ops_snapshot.answers_failed({}, NOW) == 0
+    # The day documents answers.hours lies in, no more.
+    assert ops_snapshot.day_span(NOW, back=0) == 2
+    assert ops_snapshot.day_span(NOW.replace(hour=23), back=0) == 1
+    # Only what the contract names leaves the server.
+    answers = ops_snapshot.assemble(now=NOW, running=0, days=days, people={}, watches_active=0,
+                                    spend_days={}, seo_status={}, attention={})["answers"]
+    assert answers["hours"][0] == {"start": "2026-12-20T15:00:00Z", "chats": 0, "watches": 0, "failed": 1, "limited": 4}
+
+
+def test_the_overview_reads_the_failed_answers_itself(world):
+    assert ops_snapshot.read_attention(world.db, NOW)["answers_failed"] == 1
+    assert sorted(item for item in world.db.read_ids if item.startswith("agent-audit-")) == [
+        "agent-audit-2026-12-20", "agent-audit-2026-12-21"]
 
 
 def test_unhealthy_tasks_are_the_failed_restarting_and_degraded_ones():
@@ -365,7 +389,7 @@ def test_the_snapshot_reads_numbers_and_names_no_one(world):
     snapshot = ops_snapshot.snapshot(world.db, now=NOW)
     assert snapshot["answers"]["running"] == 1 and snapshot["answers"]["hours"][-1]["chats"] == 3
     assert snapshot["answers"]["hours"][0]["failed"] == 1
-    assert snapshot["answers"]["previous_24h"] == {"chats": 4, "watches": 2, "failed": 0}
+    assert snapshot["answers"]["previous_24h"] == {"chats": 4, "watches": 2, "failed": 0, "limited": 0}
     # Of the Agent's day documents only the three that hold those 48 hours.
     assert sorted(item for item in world.db.read_ids if item.startswith("agent-audit-")) == [
         "agent-audit-2026-12-19", "agent-audit-2026-12-20", "agent-audit-2026-12-21"]
@@ -373,8 +397,8 @@ def test_the_snapshot_reads_numbers_and_names_no_one(world):
     assert snapshot["watches"] == {"active": 2}
     assert snapshot["spend"] == {"unit": "micro_eur", "last_24h": 1200} and snapshot["seo"] is None
     assert snapshot["attention"] == [{"kind": kind, "count": 1} for kind in (
-        "tasks_unhealthy", "watches_failing", "watches_overdue", "reported_pages", "topics_failing",
-        "seo_pulse_failed")]
+        "tasks_unhealthy", "answers_failed", "watches_failing", "watches_overdue", "reported_pages",
+        "topics_failing", "seo_pulse_failed")]
     text = json.dumps(snapshot)
     for personal in PERSONAL:
         assert personal not in text

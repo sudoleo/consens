@@ -151,14 +151,17 @@ struct LargeOverview: View {
     }
 }
 
-/// Beside the large figure: when the day peaked, what runs, what failed.
+/// Beside the large figure: when the day peaked, what runs, what failed and
+/// how often someone met the daily limit. Three lines are as high as the
+/// figure; the peak, which the chart shows too, makes room for the others.
 struct HourNotes: View {
     let snapshot: OpsSnapshot
     @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
         VStack(alignment: .trailing, spacing: Space.tight) {
-            if let peak = snapshot.peakHour {
+            let others = [snapshot.running, snapshot.failed24h, snapshot.limited24h].filter { $0 > 0 }.count
+            if others < 3, let peak = snapshot.peakHour {
                 let hour = Text(peak.start, format: .dateTime.hour())
                 Text("Busiest hour: \(hour)")
             }
@@ -169,6 +172,13 @@ struct HourNotes: View {
                 HStack(spacing: Space.small) {
                     Circle().fill(Tone.bad.style(mode)).frame(width: 6, height: 6)
                     if snapshot.failed24h == 1 { Text("1 failed") } else { Text("\(snapshot.failed24h) failed") }
+                }
+            }
+            if snapshot.limited24h > 0 {
+                if snapshot.limited24h == 1 {
+                    Text("Daily limit hit once")
+                } else {
+                    Text("Daily limit hit \(snapshot.limited24h) times")
                 }
             }
         }

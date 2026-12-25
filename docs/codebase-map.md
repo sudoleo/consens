@@ -14186,8 +14186,10 @@ Leerlauf und ohne Abfrage im Takt.**
   Produktion hat eine Instanz), `answers.hours` (genau 24 Stunden, älteste
   zuerst, die letzte ist die laufende UTC-Stunde: `chats` fertige Antworten
   auf eine Nachricht, `watches` fertige Läufe einer Watch, `failed`
-  gescheiterte beider Arten; abgebrochene und gelöschte zählen nicht),
-  `answers.previous_24h` (`chats`, `watches`, `failed` als Summen der 24
+  gescheiterte beider Arten, `limited` Turns beider Arten, die am leeren
+  Tageskonto endeten (`agent_quota.ALLOWANCE_CODES`): Das Limit wirkt, nichts
+  ist kaputt; abgebrochene und gelöschte zählen nicht),
+  `answers.previous_24h` (dieselben vier als Summen der 24
   Stunden direkt davor, also 47 bis 24 Stunden vor der laufenden Stunde,
   nach derselben Regel gezählt, damit „mehr oder weniger als am Vortag“
   Gleiches vergleicht; eine Stunde ohne Zähler zählt null, so auch jede
@@ -14200,7 +14202,9 @@ Leerlauf und ohne Abfrage im Takt.**
   `watches.active`; `spend` und `seo` (unten); `attention` als
   `[{kind, count}]`, nur Zahlen über null, in fester Reihenfolge:
   `tasks_unhealthy` (Hintergrund-Tasks in `failed`, `restarting` oder
-  `degraded`, `background_tasks.UNHEALTHY_STATES`), `watches_failing`
+  `degraded`, `background_tasks.UNHEALTHY_STATES`), `answers_failed`
+  (gescheiterte Antworten an Menschen in `answers.hours`, ohne Limit und ohne
+  Watch-Läufe: die meldet `watches_failing`), `watches_failing`
   (laufende Watches, deren letzter Blick `failed`, `not_started` oder
   `cannot_run` war), `watches_overdue` (laufend, gerade kein Blick, nächster
   Lauf mehr als `LATE_AFTER` plus eine Stunde, also drei Stunden, vorbei),
@@ -14976,7 +14980,7 @@ app/services/
   agent_journal.py           Journal eines Agent-Laufs (seit 2026-10-21): ein Thread schreibt die Sitzungs-Updates je Sitzung in Reihenfolge, alles Fällige in einer Transaktion (publish_agents, seit 10-22), wartende Aufrufer zuerst, ungeschriebene Updates zusammengelegt, Live-Zeilen gedrosselt und nur gezeigt (show_line)
   agent_run_memory.py        Was dieser Prozess von seinen laufenden Agent-Läufen weiß: Hilfseinträge, Wurzelbeleg und Kontostand ohne Lesezugriff, Rückfall auf die Datenbank nach einem Neustart
   agent_audit.py             Die Prüfer jedes Agent-Laufs (seit 2026-10-25 als Audit, seit 2026-10-31 der eine Modus für jedes Konto): AGENT_SEARCH_ROUNDS des Agenten; AnswerAudit lässt die gewählten Modelle dem Arbeitsprotokoll in Live-Runden folgen (ReviewerSession je Prüfer, round_message, work_goes_on) und die fixierte Antwort in einer Schlussrunde prüfen, je mit eigener Websuche (review_system_prompt, parse_review: quote/entry/kind/note/source, wrong ohne http(s)-Quelle = doubtful), place_marks findet die Zitate (toleranter Locator), legt sie je Satz als Claims zusammen und Befunde zur Arbeit in process; compare_models-Ergebnisse strukturiert (COMPARISON_ENTRY_CHARS, ROUND_TIERS, BRIEF_TOOLS); Fehler kosten nur Marken (Runde, Frist, Stop, Speicherbudget); seit 2026-10-27 Gate-Runden vor Außenwirkung (Gate, open_gate/ready_gate/gate_result/gate_hold, parse_gate); seit 2026-10-29 eigene Cancellation je Live-/Gate-Runde (cut_round, RoundCut), Schlussrunde mit Hedging und Frist (FinalRequest, final_hedge_seconds, FINAL_ROUND_SECONDS), Gate-Frist GATE_SECONDS und gate_trace
-  agent_audit_metrics.py     Anonyme Tageszähler der Audit-Turns (seit 2026-10-29, A-M1): capture kopiert am Turn-Ende Zeiten des Arbeitsprotokolls und Holds der Aktivität, ein Daemon-Thread liest den Turn einmal und schreibt ops_metrics/agent-audit-{Tag} als ein Merge aus Increments (turn_counters), Fehler nur geloggt; seit 2026-12-21 je Turn auch hours.{HH} (chats, watches, failed; hour_counters) und day_documents für ops_snapshot; seit 2026-10-30 auch jeder Turn mit Arbeitsplatz (workspace_counters: ws_*, wrap_up); mit findings_to_agent der Korrekturdurchgang (correction_counters: correction, Gründe je Anfrage und Regel, je Agent-Modell)
+  agent_audit_metrics.py     Anonyme Tageszähler der Audit-Turns (seit 2026-10-29, A-M1): capture kopiert am Turn-Ende Zeiten des Arbeitsprotokolls und Holds der Aktivität, ein Daemon-Thread liest den Turn einmal und schreibt ops_metrics/agent-audit-{Tag} als ein Merge aus Increments (turn_counters), Fehler nur geloggt; seit 2026-12-21 je Turn auch hours.{HH} (chats, watches, failed, watch_failed, limited; hour_counters) und day_documents für ops_snapshot; seit 2026-10-30 auch jeder Turn mit Arbeitsplatz (workspace_counters: ws_*, wrap_up); mit findings_to_agent der Korrekturdurchgang (correction_counters: correction, Gründe je Anfrage und Regel, je Agent-Modell)
   agent_final_rounds.py      Schlussrunden der Prüfer je Modell und Endpunkt, über Deploys hinweg (seit 2026-11-15): record/rounds halten je Modell die letzten 50 Schlussrunden (Ende, Sekunden, Endpunkt; nach 14 Tagen zählt eine nicht mehr), slow_endpoints nennt die Endpunkte, die ein Prüfer meidet (Median ab 3 Runden mindestens das 1,75-Fache und 4 s über dem schnellsten Endpunkt des Modells, höchstens 3), seconds die Zeiten ohne sie für die Hedge-Zeit (agent_audit.final_hedge_seconds); load liest ops_metrics/agent-final-rounds einmal je Prozess, save schreibt es nach den Schlussrunden einer Prüfung (liest vorher und führt zusammen), beides in Daemon-Threads, nie in Tests oder mit MOCK_LLM
   agent_gate.py              Vorab-Prüfung (2026-10-27 bis 2026-11-04): outward erkannte nach Werkzeug und typisierten Argumenten die Aufrufe, die erst nach dem Go aller Prüfer liefen (zuletzt request_domain; update_memory mit Fremdinhalt im Blick bis 2026-11-02); seit dem offenen Netz des Arbeitsplatzes keiner mehr, das Gate selbst (agent_audit.open_gate, DelegationLoop._gate_wait) bleibt
   agent_ask.py               ask_user (seit 2026-10-29): der Agent übergibt dem Nutzer den Browser (browser, Fortsetzung bei Rückgabe), bittet um einen Key (secret: Name, der Wert geht über POST .../secret an die Werkbank, agent_secrets.py) oder fragt vor einem Schritt in seinem Namen (confirm), seit 2026-10-30 auch mit 2–4 Antworten als Knöpfen (choices → choice, chosen()); hold(), requested(), ANSWERS, TAKEOVER_TIMEOUT; AskTools neben dem Browser in VMTools.tools() (VMTools.browser_tools: nach handed_back liefert ask das Bild bzw. die Seite mit, BrowserTools.look; Protokoll-Herkunft web); der Ablauf in DelegationLoop._ask_wait/_takeover_wait/_user_hold/_handed_back
@@ -15695,9 +15699,10 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   `failures.{turn|reviewer|review}.{code}`), seit 2026-10-30 dazu `wrap_up.{grund}`
   und je Turn mit Arbeitsplatz `ws_turns`, `ws_steps`,
   `ws_active_s`, `ws_first_call_s.{browser|vm}`, `ws_first_result_s`,
-  `ws_failures.{code}`; seit 2026-12-21 `hours.{HH}.{chats|watches|failed}`
+  `ws_failures.{code}`; seit 2026-12-21 `hours.{HH}.{chats|watches|failed|watch_failed|limited}`
   (die UTC-Stunde, in der der Turn endete, im selben Merge: fertige Antworten
-  auf eine Nachricht, fertige Watch-Läufe, gescheiterte beider Arten; für das
+  auf eine Nachricht, fertige Watch-Läufe, gescheiterte beider Arten, davon
+  die einer Watch, am leeren Tageskonto beendete; für das
   Widget, `ops_snapshot.py`); ohne UID, Chat, Turn oder Text;
   übersteht das Löschen der Chats. Nur Server (Rules deny-all), kein Index.
 - `ops_metrics/spend-{YYYY-MM-DD}` (seit 2026-12-21) — was alle Konten
@@ -16375,10 +16380,12 @@ dort (`SECTION_PAGES`: `#seo`/`#shares` → Pages, `#api` → Accounts,
 weiter auf `/admin#seo`). **Overview** (Startseite) baut sich aus dem, was die
 anderen Seiten ohnehin laden, plus `GET /api/admin/overview`
 (`agent_audit_metrics.recent_days`: Agent-Turns je Status der letzten 14
-UTC-Tage aus `ops_metrics/agent-audit-{Tag}`, ein Read je Tag; dazu
+UTC-Tage aus `ops_metrics/agent-audit-{Tag}`, ein Read je Tag, am Tageslimit
+beendete als `limited` neben `failed`; dazu
 `attention`, frisch gelesen über `ops_snapshot.read_attention`): „Needs you“
 ist die Liste des Servers, dieselbe wie im iPhone-Widget (§4 „Das Widget des
-Inhabers“): Hintergrund-Tasks, die einen Blick brauchen, laufende
+Inhabers“): Hintergrund-Tasks, die einen Blick brauchen, in den letzten 24
+Stunden gescheiterte Antworten, laufende
 Agent-Watches, deren letzter Blick fehlschlug oder die überfällig sind,
 ungeprüfte gemeldete Seiten, scheiternde Topics, ein fehlgeschlagener
 SEO-Puls; eine Art, die die Seite nicht kennt, lässt sie aus. Dazu Teile,

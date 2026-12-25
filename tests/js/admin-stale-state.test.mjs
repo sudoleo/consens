@@ -105,13 +105,14 @@ describe("Needs you", () => {
 
     it("says what the server counted, in its order, and leaves out kinds it does not know", async () => {
         const window = bootOverview("return { agent_days: [], attention: ["
-            + "{ kind: 'tasks_unhealthy', count: 2 }, { kind: 'watches_failing', count: 1 },"
+            + "{ kind: 'tasks_unhealthy', count: 2 }, { kind: 'answers_failed', count: 1 }, { kind: 'watches_failing', count: 1 },"
             + "{ kind: 'watches_overdue', count: 3 }, { kind: 'reported_pages', count: 1 },"
             + "{ kind: 'topics_failing', count: 2 }, { kind: 'seo_pulse_failed', count: 1 },"
             + "{ kind: 'a_kind_from_later', count: 5 }] };");
         await window.loadOverview();
         expect(items(window)).toEqual([
             "2 background tasks need a look",
+            "1 answer failed in the last 24 hours",
             "The last look of 1 Watch failedOpen",
             "3 Watches are overdueOpen",
             "1 reported page waits for reviewOpen",
@@ -123,6 +124,14 @@ describe("Needs you", () => {
         // The menu counts a Watch both failing and overdue once, by the server's flags.
         window.setWatches([{ failing: true, overdue: true }, { overdue: true }, { failing: false }]);
         expect(window.document.querySelector('[data-count="watches"]').textContent).toBe("2");
+    });
+
+    it("counts what met the daily limit apart from what failed", async () => {
+        const window = bootOverview("return { agent_days: [{ day: '2026-12-24', turns: { completed: 4, limited: 2 } },"
+            + "{ day: '2026-12-25', turns: { completed: 5, failed: 1, limited: 3 } }], attention: [] };");
+        await window.loadOverview();
+        expect(window.document.getElementById("overviewAgentNote").textContent)
+            .toBe("15 in 14 days · 1 failed · 5 at the daily limit");
     });
 
     it("says when it could not ask instead of claiming nothing needs you", async () => {
