@@ -169,7 +169,7 @@ def test_a_chat_of_a_computer_that_is_away_goes_on_at_consens(page, world):
     begin(page, True, "Name the cat")
     off(world[1])
     try:
-        page.wait_for_function("() => App.connect.devices()[0].status !== 'online'", timeout=30000)
+        page.wait_for_function("() => App.connect.devices()[0].online === false", timeout=30000)
         pick(page, False)
         ask(page, "Please recall")
         settled(page)
