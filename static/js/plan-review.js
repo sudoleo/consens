@@ -363,6 +363,20 @@
     }
   }
 
+  // With its first notes Copy moves into their row; what stood beside it comes along.
+  function bringAlong(body) {
+    let last = body._copyPill;
+    for (const pill of ["_sharePill", "_branchPill", "_listenPill", "_sidePill"].map(key => body[key])) {
+      if (!last || !pill) continue;
+      const left = pill.parentElement;
+      if (left !== last.parentElement) {
+        last.after(pill);
+        if (left?.matches(".agent-watch-pill-row:empty")) left.remove();
+      }
+      last = pill;
+    }
+  }
+
   // A check moved on: its answer is drawn again wherever it stands.
   function redraw(check, { reveal = false } = {}) {
     each(view => {
@@ -378,6 +392,7 @@
       App.agentReview?.render(body, turn.agent_review, { sources: turn.sources, events: turn.agent_activity, key: turn.id || turn.turn_id,
         question: turn.question, reveal, ended: true });
       App.answerCopy?.button(body, { eligible: true });
+      bringAlong(body);
       place(view);
       // The pressed button is gone: the keyboard stays where it was.
       if (held && !row()?.contains(document.activeElement)) {
