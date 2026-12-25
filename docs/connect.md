@@ -877,10 +877,10 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
-chat_damaged | sandbox_unavailable | busy | cancelled | interrupted | update_required |
+sandbox_unavailable | busy | cancelled | interrupted | update_required |
 too_large | disk_full | folder_gone | review_unreadable | hold_timeout`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed`. `program_error`: Bei uns ging etwas schief, nicht beim
-Anbieter. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
+Anbieter; ein älterer Server gibt ihn als `provider_error` weiter. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
 Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
