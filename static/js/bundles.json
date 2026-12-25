@@ -597,7 +597,7 @@
       "name": "selection",
       "note": "The menu of a selected passage and the dialogs behind it. It listens to the page, so it also comes by itself.",
       "rest": true,
-      "wakes": [["pointerdown", "#consensusAnswerBody, .agent-answer-body, .thread-history-answer, .response-section, .thread-ask-text, .thread-history-question, #questionInput"]],
+      "wakes": [["pointerdown", "#consensusAnswerBody, .agent-answer-body, .thread-history-answer, .response-section, .answer-reader-body, .thread-ask-text, .thread-history-question, #questionInput"]],
       "provides": {"selectionMenu": {"waits": ["open"], "until": {"choose": null}}},
       "files": [
         "static/js/memory-edit.js"
