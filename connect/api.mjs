@@ -15,6 +15,7 @@ import { said } from "./guide.mjs";
 import { isKept } from "./kept.mjs";
 import { noSpace } from "./paths.mjs";
 import { namedFile } from "./named.mjs";
+import { Opened } from "./opened.mjs";
 import { Objections } from "./objections.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { pictureOf } from "./picture_file.mjs";
@@ -34,6 +35,8 @@ import { MAX_FILE, fileName, removeEmptyWorkspace, typeOf } from "./workspace.mj
 export const JSON_LIMIT = 1024 * 1024;
 const KEY = /^[0-9a-f]{32}$/;
 const TOOL = /^[0-9a-f]{12}$/;
+/** A task or a run of another app, as schedules.mjs names them. */
+const RUN = /^[0-9a-f]{16}$/;
 const ACTIONS = ["continue", "always", "deny", "choose", "steer"];
 const REQUEST = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const NOTE = /^[0-9a-f]{12,32}$/;
@@ -69,6 +72,7 @@ export class Api {
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
     this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });
     this.carried = new Carried(runs);
+    this.opened = new Opened({ carried: this.carried, schedules, access, providers, log });
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
     this.takenBack = new Map();
@@ -96,6 +100,7 @@ export class Api {
       ["POST", "/later", this.alwaysLater],
       ["POST", "/usage", this.usage],
       ["POST", "/schedules", this.scheduled],
+      ["POST", "/schedules/open", this.openRun],
       ["GET", "/planned", this.listPlanned],
       ["POST", "/planned", this.plan],
       ["PATCH", "/planned/(?<task>[0-9a-f]{32})", this.replan],
@@ -725,7 +730,7 @@ export class Api {
     if (ends) {
       // Its own Stop may not have come through, or only after this.
       if (ours && body.stopped === true) this.reviews.halted(id, request);
-      const heeded = !given || !ours || !turn.agent_review.audit.feedback || this.heeded(asked, id);
+      const heeded = !given || !ours || !(turn.agent_review.audit.feedback || turn.agent_review.for_agent) || this.heeded(asked, id);
       const ended = ours && this.reviews.finish(turn, given, code, heeded);
       return ended ? reviewed(ended) : refuse(409, "answer_unavailable", "This check does not belong to the answer.");
     }
@@ -734,7 +739,7 @@ export class Api {
     if (closed) return closed;
     const under = (ours && this.reviews.sent(turn, request)) || this.checks.atConsens(turn, typeof automatic === "boolean" ? automatic : turn.agent_settings.check === "consens");
     if (under.stopped || this.runs.gate.refused(under)) return refuse(409, this.runs.shut ? "device_offline" : "cancelled");
-    const begun = ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true && this.heeded(asked, id), ...under });
+    const begun = ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true && this.heeded(asked, id), tell: body.tell_agent === true && this.heeded(asked, id), ...under });
     return reviewed(begun, { request: reviewMaterial(turn, this.reviews.before(turn)) });
   }
 
@@ -758,7 +763,7 @@ export class Api {
     if (refusal) return refuse(409, refusal);
     const live = this.reviews.start(turn, {
       // Whoever is signed in now is who the person asks, also where somebody else wrote the answer.
-      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true && this.heeded(asked, id), own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
+      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true && this.heeded(asked, id), tell: body.tell_agent === true && this.heeded(asked, id), own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
@@ -1056,6 +1061,15 @@ export class Api {
   async scheduled(asked) {
     this.access.admit(asked, { always: true });
     return json(200, await this.schedules.read());
+  }
+
+  /** A run Claude's app did, as a chat (opened.mjs). It holds what an approved browser alone may read, so one has to ask for it. */
+  async openRun(asked) {
+    const { json: { task, run, title = "" } } = asked;
+    if (!RUN.test(task || "") || !RUN.test(run || "") || typeof title !== "string") return refuse(422, "invalid_request");
+    this.access.admit(asked, { always: true });
+    const chat = await this.opened.open({ task, run, title: deriveTitle(title) });
+    return json(201, { status: "success", chat_id: chat.id, bookmark_meta: bookmarkMeta(chat) });
   }
 
   /** What the person had this computer do at set times (planned.mjs): as much theirs to read, on any page, as the chats its runs stand in. */

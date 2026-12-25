@@ -60,6 +60,8 @@ export const FAKE_MODELS = {
   chatgpt: [{ id: "gpt-test", label: "GPT Test", efforts: ["low", "medium"], default: true }],
 };
 
+/** What the reviewer says to a question with "verdict" in it. */
+export const FAKE_VERDICT = "The greeting is right, the plan is not. Leave it out.";
 export const FAKE_MARKS = [
   { quote: "the fake plan", kind: "wrong", note: "There is no such plan.", source: "https://example.org/plans" },
   { quote: "Not in the answer", kind: "incomplete", note: "Something is missing." },
@@ -180,7 +182,7 @@ export class FakeSession {
       if (this.stopping) return failed("cancelled");
       await sleep(this.options.pace ?? 200);
       if (given?.changes) return { k: "done", session: this.id, model: this.options.model, text: JSON.stringify({ marks: this.options.whole(given) }) };
-      return { k: "done", session: this.id, model: this.options.model, text: wants("garbled") ? "I like it." : JSON.stringify({ marks: wants("clean") ? [] : [...this.options.found(), ...(wants("misstep") ? [{ entry: 1, kind: "wrong", note: "Nobody asked for that." }, { entry: 99, kind: "doubtful", note: "There is no such step." }] : [])] }) };
+      return { k: "done", session: this.id, model: this.options.model, text: wants("garbled") ? "I like it." : JSON.stringify({ marks: wants("clean") ? [] : [...this.options.found(), ...(wants("misstep") ? [{ entry: 1, kind: "wrong", note: "Nobody asked for that." }, { entry: 99, kind: "doubtful", note: "There is no such step." }] : [])], ...(wants("verdict") ? { summary: FAKE_VERDICT } : {}) }) };
     }
     this.asks = (this.asks || 0) + 1;
     if (wants("overfull") && (this.options.session || this.asks > 1 || wants("always"))) {

@@ -25,6 +25,9 @@ ANSWER = ("Für die meisten Altbauten passt eine **Luft-Wasser-Wärmepumpe**. Si
           "Eine Fußbodenheizung ist dafür Pflicht. Lass vor dem Kauf die Heizlast für jeden Raum berechnen.")
 WRONG = "Eine Fußbodenheizung ist dafür Pflicht."
 NOTE = "Große Heizkörper reichen oft auch. Entscheidend ist, dass das Heizwasser höchstens etwa 55 Grad warm sein muss."
+SAID = ("Die Luft-Wasser-Wärmepumpe passt, und die Heizlast solltest du wirklich berechnen lassen. Falsch ist, dass du eine "
+        "Fußbodenheizung brauchst: Oft genügen größere Heizkörper. Kläre das, bevor du den Umbau planst.")
+CLEAR = "Ich habe die Angaben zur Wärmepumpe, zur Fußbodenheizung und zur Heizlast geprüft und habe keinen Einwand."
 HINT = "Der Chat bis zu dieser Antwort geht dafür an consens. Die Prüfung nutzt dein Tageskontingent."
 OTHERS, CLAUDE = "Von anderen KIs prüfen lassen", "Von Claude prüfen lassen"
 CHAT = chat_row(1, "Wärmepumpe im Altbau", provider="chatgpt", timestamp=_iso(minutes=-1))
@@ -37,7 +40,8 @@ OPUS = ("anthropic", "Anthropic", {"model": "opus", "label": "Claude Opus 5.6"})
 def audit(who, found=True, status="completed", **failure):
     """What the reviewers found, placed by the server's own code."""
     reviewers = [{"provider": key, "provider_label": label, "model": model, "status": status,
-                  **({"failure": failure} if failure else {})} for key, label, model in who]
+                  **({"summary": SAID if found and not index else CLEAR} if status == "completed" else {}),
+                  **({"failure": failure} if failure else {})} for index, (key, label, model) in enumerate(who)]
     if status != "completed":
         return {"reviewers": reviewers}
     marks = [[{"quote": WRONG, "kind": "wrong", "note": NOTE, "source": "https://example.org/heizung"}] if found and not index else []
@@ -165,11 +169,17 @@ def assert_still(before, now):
     assert now["mine"] == pytest.approx(before["mine"], abs=1)
 
 
+def assert_in_view(page, element):
+    """Clear of the field below and of the header above."""
+    box, field = element.bounding_box(), page.locator("#agentComposer, .question-container, #questionInput").last.bounding_box()
+    assert box["y"] > 40 and box["y"] + box["height"] <= field["y"] + 2, (box, field)
+
+
 @VIEWS
 def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device(), access=("chatgpt",), turns=2)
     context, page = open_app(browser, phase4_server, computer, view)
-    line, hint = page.locator("#agentAnswer .plan-check-run"), page.locator(".plan-check-hint")
+    said, hint = page.locator("#agentAnswer .review-message-body"), page.locator(".plan-check-hint")
     try:
         seen = leaks(page)
         open_chat(page)
@@ -178,12 +188,13 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         expect(hint).to_have_text(HINT)
         shot(page, f"1-knopf-{suffix(view)}")
         assert not computer.asked
-        before = places(page)
         with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
             press(page, OTHERS).click()
-        expect(line).to_have_text("Antwort wird geprüft…")
-        expect(hint).to_have_text(HINT)
-        expect(press(page, "Stoppen")).to_be_visible()
+        # The one move of the page: whoever pressed sees where the reviewers will speak.
+        expect(said).to_have_text("Antwort wird geprüft…Stoppen")
+        expect(hint).to_have_count(0)
+        page.wait_for_timeout(900)
+        assert_in_view(page, said)
         shot(page, f"2-laeuft-{suffix(view)}")
         during = places(page)
         [asked] = computer.asked
@@ -194,7 +205,7 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         page.reload()
         page.wait_for_function("() => App.connect?.fresh() === true")
         open_chat(page)
-        expect(line).to_have_text("Antwort wird geprüft…")
+        expect(said).to_have_text("Antwort wird geprüft…Stoppen")
         resumed = places(page)
         page.evaluate("""() => {
           window.answerTops = [];
@@ -208,7 +219,11 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         computer.end()
         notes = page.locator('#agentAnswer .agent-evidence-link[data-section="differences"]')
         expect(notes).to_have_accessible_name(re.compile("Anmerkung"))
-        expect(line).to_have_count(0)
+        # Each of them in its own words, below the answer.
+        voices = page.locator("#agentAnswer .review-message-voice")
+        expect(voices).to_have_count(2)
+        expect(voices.nth(0)).to_have_text(f"Claude Haiku 5.5{SAID}")
+        expect(voices.nth(1)).to_have_text(f"DeepSeek V4.1 Flash{CLEAR}")
         expect(hint).to_have_count(0)
         mark = page.locator("#agentAnswerBody .cx-claim")
         expect(mark).to_have_text(WRONG)
@@ -216,8 +231,8 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         after = places(page)
         tops = page.evaluate("() => { cancelAnimationFrame(nextSample); return answerTops; }")
         assert max(tops) - min(tops) <= 1
-        for now in (during, resumed, after):
-            assert_still(before, now)
+        assert during["mine"] == pytest.approx(during["copy"], abs=1), "the pressed button keeps its place"
+        assert_still(resumed, after)
         shot(page, f"3-ergebnis-{suffix(view)}")
         mark.click()
         expect(page.get_by_text(NOTE)).to_be_visible()
@@ -240,7 +255,7 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         page.wait_for_function("() => App.connect?.fresh() === true")
         open_chat(page)
         expect(mark).to_have_text(WRONG)
-        assert_still(before, places(page))
+        expect(voices).to_have_count(2)
         # The older answer still offers it; the sentence is known by now.
         expect(page.get_by_role("button", name=OTHERS)).to_have_count(1)
         expect(hint).to_have_count(0)
@@ -254,7 +269,6 @@ def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4
     context, page = open_app(browser, phase4_server, computer, view)
     try:
         open_chat(page)
-        before = places(page)
         older = page.locator(".thread-history-turn").first
         press_old = older.get_by_role("button", name=OTHERS, exact=True)
         expect(older.locator(".plan-check-hint")).to_have_count(0)
@@ -266,18 +280,22 @@ def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4
         shot(page, f"10-aeltere-antwort-{suffix(view)}")
         with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
             press_old.click()
-        expect(older.locator(".plan-check-run")).to_have_text("Antwort wird geprüft…")
-        expect(older.locator(".plan-check-hint")).to_have_text(HINT)
+        said = older.locator(".review-message-body")
+        expect(said).to_have_text("Antwort wird geprüft…Stoppen")
         assert len(computer.asked) == 1
         # The same notice also disappears from the latest answer when the
         # first check finishes elsewhere in the chat.
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        page.wait_for_timeout(300)
+        reading = places(page)
         computer.end()
-        expect(older.locator(".plan-check-run")).to_have_count(0)
+        expect(said).to_contain_text(SAID)
+        expect(said.locator(".review-message-act")).to_have_count(0)
         expect(page.locator(".plan-check-hint")).to_have_count(0)
         assert older.evaluate("""node => node.querySelector(".agent-share-pill").parentElement === node.querySelector(".agent-copy-pill").parentElement
           && !node.querySelector(".agent-watch-pill-row")"""), "the notes, Copy and Share stand in one row"
-        assert_still(before, places(page))
+        page.wait_for_timeout(500)
+        assert_still(reading, places(page))
     finally:
         context.close()
 
@@ -293,9 +311,12 @@ def test_the_other_plan_checks_and_finds_nothing(browser, phase4_server, view): 
         shot(page, f"5-zweites-abo-{suffix(view)}")
         with page.expect_response(lambda response: response.url.endswith("/review")):
             press(page, CLAUDE).click()
-        expect(page.locator(".plan-check-run")).to_have_text("Antwort wird geprüft…")
+        said = page.locator("#agentAnswer .review-message-body")
+        expect(said).to_have_text("Claude prüft die Antwort…Stoppen")
         computer.end(found=False, who=(OPUS,))
-        # Said once, in the head over the answer.
+        expect(said.locator(".review-message-voice")).to_have_text(f"Claude{CLEAR}")
+        expect(said.get_by_role("button")).to_have_count(2)
+        # Counted once, in the head over the answer.
         words = page.locator("#agentAnswer").get_by_text(re.compile("^keine Einwände$", re.I))
         expect(words).to_have_count(1)
         expect(words).to_be_visible()
@@ -326,7 +347,7 @@ def test_the_check_leaves_copy_and_branch_their_place_on_the_narrowest_phone(bro
 def test_a_used_up_plan_says_when_and_offers_the_other_way_by_name(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device())
     context, page = open_app(browser, phase4_server, computer, view)
-    words = page.locator("#agentAnswer .plan-check-words")
+    words = page.locator("#agentAnswer .review-message-body")
     try:
         open_chat(page)
         computer.devices[0]["providers"].update(used_up())
@@ -353,7 +374,7 @@ def test_an_empty_allowance_says_when_instead_of_a_button(browser, phase4_server
         # The last of it went on something else meanwhile.
         computer.refuse = ({"error": "x", "error_code": "token_budget_exhausted", "token_budget": empty}, 403)
         press(page, OTHERS).click()
-        expect(page.locator("#agentAnswer .plan-check-words")).to_have_text(re.compile(r"^Ab \d\d:\d\d kannst du diese Antwort von anderen KIs prüfen lassen\.$"))
+        expect(page.locator("#agentAnswer .review-message-body")).to_have_text(re.compile(r"^Ab \d\d:\d\d kannst du diese Antwort von anderen KIs prüfen lassen\.$"))
         expect(press(page, OTHERS)).to_have_count(0)
         expect(page.locator(".plan-check-hint")).to_have_count(0)
         assert "agent_review" not in computer.turn, "nothing stays written down for a check that never ran"
@@ -366,7 +387,7 @@ def test_an_empty_allowance_says_when_instead_of_a_button(browser, phase4_server
 def test_stop_and_failure_leave_the_answer_and_a_new_click(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device())
     context, page = open_app(browser, phase4_server, computer, view, language="en")
-    words = page.locator("#agentAnswer .plan-check-words")
+    words = page.locator("#agentAnswer .review-message-body")
     try:
         open_chat(page)
         # By keyboard: it stays in the row while the buttons come and go.
@@ -380,7 +401,7 @@ def test_stop_and_failure_leave_the_answer_and_a_new_click(browser, phase4_serve
 
         with page.expect_response(lambda response: response.url.endswith("/review")):
             press(page, "Have Claude check this").click()
-        expect(page.locator(".plan-check-run")).to_be_visible()
+        expect(words).to_have_text("Claude is checking the answer…Stop")
         computer.end("failed", who=(OPUS,), code="review_unreadable", error="x")
         expect(words).to_have_text("The check didn’t work.")
         expect(page.locator("#answerStatus")).to_have_text("The check didn’t work.")
@@ -391,5 +412,63 @@ def test_stop_and_failure_leave_the_answer_and_a_new_click(browser, phase4_serve
         computer.devices[0]["online"] = False
         page.evaluate("() => App.connect.load({ force: true })")
         expect(page.locator("#agentAnswer .plan-check-press")).to_have_count(0)
+    finally:
+        context.close()
+
+
+def bubble(page):
+    """The newest message of the user, its words and what it quotes."""
+    ask = page.locator("#threadAsk .thread-ask-text")
+    return ask.locator(".thread-ask-paragraph").first, ask.locator(".thread-ask-quote")
+
+
+@VIEWS
+def test_what_the_reviewer_says_is_a_message_the_chat_goes_on_from(browser, phase4_server, view):  # noqa: F811
+    computer = Checks(device())
+    context, page = open_app(browser, phase4_server, computer, view)
+    said = page.locator("#agentAnswer .review-message-body")
+    try:
+        open_chat(page)
+        press(page, CLAUDE).click()
+        expect(said).to_have_text("Claude prüft die Antwort…Stoppen")
+        page.wait_for_timeout(900)
+        assert_in_view(page, said)
+        waiting = places(page)
+        computer.end(who=(OPUS,))
+        expect(said.locator(".review-message-voice")).to_have_text(f"Claude{SAID}")
+        page.wait_for_timeout(1200)
+        assert_still(waiting, places(page))
+        assert_in_view(page, said.locator(".review-message-voice"))
+        shot(page, f"11-nachricht-{suffix(view)}")
+
+        # Quoted, it names who said it.
+        said.get_by_role("button", name="Dazu fragen").click()
+        expect(page.locator("#composerQuoteText")).to_contain_text(f"Claude: {SAID[:40]}")
+        page.locator("#composerQuoteRemove").click()
+        # As a finger marks it: the press wakes the menu, and no mouseup comes.
+        said.locator("p").first.evaluate("""node => {
+          node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", isPrimary: true }));
+          getSelection().selectAllChildren(node);
+        }""")
+        page.locator("#memorySelectionMenu").get_by_role("button", name="Dazu fragen").click()
+        expect(page.locator("#composerQuoteText")).to_have_text(f"Claude: {SAID}")
+        page.locator("#composerQuoteRemove").click()
+
+        # It is part of the chat, whatever page opens that.
+        page.reload()
+        page.wait_for_function("() => App.connect?.fresh() === true")
+        open_chat(page)
+        expect(said.locator(".review-message-voice")).to_have_text(f"Claude{SAID}")
+
+        said.get_by_role("button", name="Von ChatGPT verbessern lassen").click()
+        words, quote = bubble(page)
+        expect(words).to_contain_text("Claude hat deine letzte Antwort geprüft.")
+        expect(quote).to_contain_text(f"Claude: {SAID}")
+        expect(quote).to_contain_text(NOTE)
+        # Up in the history it still stands, with nothing left to hand over.
+        older = page.locator(".thread-history-turn .review-message-body")
+        expect(older).to_contain_text(SAID)
+        expect(older.locator(".review-message-act")).to_be_hidden()
+        shot(page, f"12-weitergegeben-{suffix(view)}")
     finally:
         context.close()

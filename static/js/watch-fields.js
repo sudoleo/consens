@@ -57,6 +57,8 @@
     if (watch?.interval === "once") {
       return named(App.t("{day} at {time}", { day: runDay(watch.run_date), time: watch.run_time || "" }, "watch schedule"), watch, own);
     }
+    // Only the user's own plan has this one (plan-tasks.js).
+    if (watch?.interval === "days") return named(App.t("Every {n} days at {time}", { n: watch.run_every, time: watch.run_time || "" }), watch, own);
     const interval = ["daily", "weekdays", "monthly"].includes(watch?.interval) ? watch.interval : "weekly";
     const words = SCHEDULES[interval];
     const weekday = interval === "weekly" && WEEKDAYS.includes(watch?.run_weekday) ? App.t(capitalize(watch.run_weekday)) : "";
@@ -74,8 +76,8 @@
 
   // The short word for each interval (one "watch schedule" context: German
   // "Täglich", not the preset's "Alltag").
-  const INTERVALS = { once: "Once", hourly: "Hourly", every_6_hours: "6 hours", daily: "Daily", weekdays: "Weekdays", weekly: "Weekly", monthly: "Monthly" };
-  const intervalLabel = value => (INTERVALS[value] ? App.t(INTERVALS[value], null, "watch schedule") : "");
+  const INTERVALS = { once: "Once", hourly: "Hourly", every_6_hours: "6 hours", daily: "Daily", days: "{n} days", weekdays: "Weekdays", weekly: "Weekly", monthly: "Monthly" };
+  const intervalLabel = (value, n = 2) => (INTERVALS[value] ? App.t(INTERVALS[value], { n }, "watch schedule") : "");
   const weekdayToday = (now = new Date()) => WEEKDAYS[(now.getDay() + 6) % 7];
 
   // Why a one-time task has no result, by its `ended` (agent_watches.py).

@@ -1026,7 +1026,7 @@ export class Runs {
     const own = words ? [] : (turn.attachments || []).filter((file) => file.placed);
     const asked = own.length ? `${turn.question}\n\n[Attached files in ${where}: ${own.map((file) => file.placed).join(", ")}]` : turn.question;
     const last = turn.position > 1 && !words && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
-    const question = [followUp(last, (known?.seen || 0) >= turn.position - 1), asked].filter(Boolean).join("\n\n");
+    const question = [followUp(last, (known?.seen || 0) >= turn.position - 1, turn.question), asked].filter(Boolean).join("\n\n");
     const undone = words ? "" : this.undo.news(chatId, known?.seen || 0);
     const moved = words || run.side || run.parent ? "" : this.projects.news(chatId, known);
     const helped = run.parent ? (entry.door ? this.helpers.together.roster(run) : "") : run.side || run.several ? "" : this.helpers.standingWish(run);

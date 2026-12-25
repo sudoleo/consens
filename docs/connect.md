@@ -349,11 +349,12 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 2, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, browser?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, browser?: 1, simulator?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
   `schedules`: [Geplante Aufgaben lesen](#geplante-aufgaben-lesen) (1) und [eigene ausführen](#über-das-eigene-abo-planen) (2),
+  [einen Lauf öffnen](#einen-lauf-als-chat-öffnen) und [eine Aufgabe übernehmen](#eine-aufgabe-übernehmen) (3),
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
   `installs`: [Claude Code einrichten](#claude-code-einrichten),
@@ -496,6 +497,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
 - `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
   [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
+- `POST /schedules/open {task, run, title?}` → 201 `{chat_id, bookmark_meta}`: siehe
+  [Einen Lauf als Chat öffnen](#einen-lauf-als-chat-öffnen)
 - `POST /agent/chats/{chat}/later {turn, question, timezone, check?}` → `{later: {at}}`,
   `DELETE …/later?turn=` (nur, was mit dieser Antwort weitergehen sollte), `POST /later {auto, lang}` → `{later: {auto}}`: siehe [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht)
 - `GET`/`POST /planned`, `PATCH`/`DELETE /planned/{task}`, `POST /planned/{task}/run`: siehe
@@ -1044,7 +1047,9 @@ in der die Aufgabe entstand.
 | `chatgpt_app` | Aufgaben der ChatGPT-App | `~/.codex/automations/*/automation.toml`, Termine und Läufe aus `~/.codex/sqlite/codex.db` (nur lesend geöffnet) |
 
 - **Nicht lesbar** sind Aufgaben, die auf chatgpt.com angelegt wurden: Dafür gibt es keinen
-  offiziellen Weg. Unter der Liste sagt das ein Satz mit einem Link dorthin.
+  offiziellen Weg. Unter der Liste sagt das ein Satz mit einem Link dorthin. Kann ein Rechner
+  [eigene Aufgaben](#über-das-eigene-abo-planen) mit ChatGPT ausführen, bietet er stattdessen an, sie hier
+  anzulegen, und lässt sich ausblenden (`consensio.chatgptNote.v1` in diesem Browser, je Konto).
 - **Kein Modell, kein Kontingent.** Die Cloud von Claude antwortet über das offizielle,
   unveränderte Claude Code mit dessen eigener Anmeldung, höchstens einmal je Minute und mit
   15 s Frist. Private Adressen des Anbieters ruft das Programm nicht auf.
@@ -1056,15 +1061,70 @@ in der die Aufgabe entstand.
   Vom Ordner geht nur der Name hinaus. Der Server reicht durch und speichert und protokolliert
   nichts davon.
 - **Fähigkeit.** `hello` trägt `schedules` (1: liest sie, 2: führt auch
-  [eigene](#über-das-eigene-abo-planen) aus), `GET /agent/connect` reicht die Zahl weiter,
+  [eigene](#über-das-eigene-abo-planen) aus, 3: öffnet Läufe und sagt, was zum Übernehmen
+  nötig ist), `GET /agent/connect` reicht die Zahl weiter,
   solange der Rechner verbunden ist. Einem älteren Programm fehlt sie; die Seite bittet dann um
   das Update.
 - **Ist der Rechner aus,** zeigt die Seite den letzten Stand. Er liegt je Konto im Browser
   (`consensio.planSchedules.v1`), ohne die Aufträge, und verschwindet beim Abmelden und Trennen.
-- **Ein Lauf** ist `{at, due, state, text, needs, url}` mit `state`
+- **Ein Lauf** ist `{at, due, state, text, needs, url, id?, opens?}` mit `state`
   `running | done | needs | failed | stopped` oder leer. `due` steht nur an einem Lauf, der
   mehr als 15 Minuten nach seiner Zeit begann (der Rechner schlief). `text` ist der Satz, den
-  die App selbst über den Lauf schrieb.
+  die App selbst über den Lauf schrieb. `opens: true` mit einer `id` steht nur an einem beendeten Lauf
+  der Claude-App, dessen Gespräch Claude Code noch aufbewahrt.
+
+### Einen Lauf als Chat öffnen
+
+Ein Klick auf einen beendeten Lauf der Claude-App öffnet ihn als Chat: die Schritte, was Claude
+sagte und die Antwort, und darunter das Feld zum Weiterschreiben (`connect/opened.mjs`,
+`static/js/plan-tasks.js` `openRun`).
+
+- **Woher.** Die App führt jeden Lauf als Sitzung von Claude Code. Dessen Aufzeichnung
+  (`~/.claude/projects/<Ordner>/<Sitzung>.jsonl`) wird einmal gelesen und durch dieselben zwei
+  Klassen geschickt wie eine laufende Antwort (`ClaudeTurn`, `Writer`), mit der Zeit der jeweiligen
+  Zeile als Uhr. Deshalb sehen die Schritte aus wie bei einem Lauf von hier.
+- **Was eine Frage ist.** Der Auftrag (ohne den Rahmen, den die App um ihn schreibt) und was der
+  Nutzer später in der App selbst schrieb. Meldungen über Hintergrundarbeit sind keine: Was Claude
+  danach sagt, steht als weiterer Absatz unter der Antwort. Zusammenfassungen, Helfer und die
+  Werkzeuge der App für ihre eigene Sitzungsliste (`mcp__ccd_turn__*`) bleiben weg.
+- **Die Sitzung der App bleibt unberührt.** Keine Datei der Claude-App wird geschrieben. Wer hier
+  weiterschreibt, beginnt eine neue Sitzung, und das Gespräch geht als Text mit, wie bei einem, das
+  [die Seite wechselt](#ein-gespräch-wechselt-die-seite).
+- **Derselbe Lauf ist derselbe Chat,** so oft man ihn öffnet. Ging er in der App weiter, ist es
+  ein anderes Gespräch und ein neuer Chat. In der Seitenleiste steht er bei der Zeit des Laufs.
+- **Ordner und Rechte.** Arbeitete der Lauf in einem Ordner, den Chats benutzen dürfen, ist er
+  gewählt. Der Chat verlangt für jede Nachricht die [Unterschrift](#unterschrift), weil Inhalte aus
+  Dateien darin stehen können. Hinaus geht nie ein Pfad des Ordners oder der Aufzeichnung.
+- **Wer darf.** Wie beim Lesen nur ein erlaubter Browser mit Unterschrift. `run_unknown` (404): Den
+  Lauf gibt es nicht mehr, oder er läuft. `run_unreadable` (409): Die Aufzeichnung ergibt kein
+  Gespräch oder ist größer als 64 MB.
+- **Ein Lauf, der abbrach,** öffnet sich auch und nennt den Grund (`limit_reached`, `cancelled`,
+  `interrupted`). Sehr lange Läufe verlieren zuerst die Ausgaben ihrer ersten Schritte, damit jede
+  Nachricht durch die Leitung passt.
+
+### Eine Aufgabe übernehmen
+
+Eine Aufgabe der anderen Apps lässt sich hier nicht ändern. „In consens übernehmen“ öffnet
+stattdessen das Blatt für [eigene Aufgaben](#über-das-eigene-abo-planen), ausgefüllt mit Name, Auftrag,
+Zeitplan, Modell und Ordner (`static/js/plan-tasks.js` `control({taken})`). Der Nutzer sieht es
+durch und bestätigt. Angelegt wird sie mit `POST /planned` wie jede andere.
+
+Dafür trägt jede Aufgabe in `POST /schedules` neben dem, was die Seite anzeigt:
+
+| Feld | Was |
+|---|---|
+| `when` | der Zeitplan in der Form von `POST /planned`, oder `null`. Gesetzt ist er nur, wenn er genau dieselben Zeiten ergibt (`planned.mjs` `whenFrom`); der 31. eines Monats etwa nicht, weil cron kurze Monate auslässt und consens deren letzten Tag nimmt |
+| `model_id` | der Eintrag des Abos für dieses Modell (`plan:claude:opus`), leer, wenn es ihn nicht hat. Eine andere Version gilt als anderes Modell |
+| `folder_id` | die Kennung des Ordners, wenn Chats darin arbeiten dürfen, sonst leer. Der Pfad bleibt auf dem Computer |
+| `cut` | `true`, wenn der Auftrag gekürzt wurde: über 16.000 Zeichen oder weil alle zusammen nicht in eine Antwort passten |
+
+- **Nichts ändert sich still.** Fehlt der Zeitplan, steht dort „Zeit wählen“, und das Blatt startet
+  erst danach. Ein fehlendes Modell und ein nicht freigegebener Ordner stehen als Satz im Blatt.
+  Eine Aufgabe mit `cut` lässt sich nicht übernehmen, und ihr Panel sagt es.
+- **Die alte läuft weiter.** Keine Datei der Claude- oder ChatGPT-App wird geschrieben. Nach dem
+  Speichern sagt ein Satz, dass sie dort noch anzuhalten ist. Solange beide eingeschaltet sind und
+  denselben Auftrag haben, steht das auch in beiden Panels und unter der Liste (`twins` in
+  `plan-schedules.js`, verglichen ohne Leerraum).
 
 ## Über das eigene Abo planen
 
@@ -1085,9 +1145,11 @@ unveränderte Claude Code mit dem eigenen Abo),
 Zeitplan auf dem eigenen Computer),
 [Codex im ChatGPT-Abo](https://help.openai.com/en/articles/11369540).
 
-**Schnittstelle.** `when` ist `{every: once|hourly|every_6_hours|daily|weekdays|weekly|monthly,
-time, day, at}` mit `time` `HH:MM`, `day` 1–7 (Montag zuerst) oder 1–31 und `at` als Zeitpunkt nur
-bei `once`. Ein Monat ohne den Tag nimmt seinen letzten.
+**Schnittstelle.** `when` ist `{every: once|hourly|every_6_hours|daily|days|weekdays|weekly|monthly,
+time, day, n, at}` mit `time` `HH:MM`, `day` 1–7 (Montag zuerst) oder 1–31 und `at` als Zeitpunkt nur
+bei `once`. Ein Monat ohne den Tag nimmt seinen letzten. `days` ist jeder `n`-te Tag
+(2–10), jeden Monat neu ab dem 1. gezählt, wie `*/n` bei cron. Es gibt ihn ab `schedules: 3`. Ein Auftrag hat
+höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort passt (409 `tasks_full`).
 
 | Route | Wofür | Unterschrift |
 |---|---|---|
@@ -1730,8 +1792,8 @@ Seite: `static/js/plan-later.js`. Tests: `tests/connect/later.test.mjs`,
 
 Eine Antwort aus einem Abo-Chat liest ein Modell gegen: auf Klick, oder von selbst,
 wenn der Nutzer einen [Prüfer](#prüfer) gewählt hat. Es gibt zwei Wege und einen Platz für den Knopf: in der Zeile mit „Kopieren“, dort, wo danach
-das Ergebnis steht, damit vom Knopf über „Antwort wird geprüft…“ bis zum Ergebnis
-nichts springt.
+die Zahl der Anmerkungen steht. Was der Prüfer sagt, steht als [seine Nachricht](#die-nachricht-des-prüfers)
+unter der Antwort.
 
 | | Zweites eigenes Abo | Modelle von consens |
 |---|---|---|
@@ -1750,8 +1812,8 @@ Für beide gilt:
 - Die geprüfte Antwort ist für den Prüfer Daten, nie Anweisung.
 - Ohne Befund steht im Kopf über der Antwort „keine Einwände“, auch am Handy in
   Worten, und nirgends ein zweites Mal; mit Befund dort „1 Anmerkung offen“.
-- **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da,
-  daneben höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
+- **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da, und
+  wo die Nachricht des Prüfers stünde, höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
   (Rechner aus), gibt es keinen Knopf.
 - **Ist der gewählte Prüfer leer, steht „Nicht geprüft.“ davor** (`plan-review.js`
   `wordsFor`), dahinter die Uhrzeit: Wer einen Prüfer gewählt hat, hält eine Antwort ohne
@@ -1772,16 +1834,52 @@ answer_version, versions, comparisons, created_at, completed_at?, audit}`, dazu 
   über consens: Einige Prüfer wurden fertig, andere nicht
 - `source`: `plan | consens`
 - `audit`: `{reviewers: [{provider, provider_label, model: {model, label}, status,
-  failure?}], claims, unplaced, process}`. `failure` = `{code, error, resets_at?}`.
+  summary?, failure?}], claims, unplaced, process}`. `summary` sind die eigenen Worte des
+  Prüfers, reiner Text bis 1.200 Zeichen. `failure` = `{code, error, resets_at?}`.
   `claims` und `unplaced` gibt es, sobald ein Prüfer fertig ist; beide leer heißt:
   nichts zu beanstanden.
+- `for_agent: true`: Die KI des Chats erfährt mit der nächsten Nachricht, was die Prüfung ergab
 - `versions` (der geprüfte Text) steht nicht in der Datei, das Programm ergänzt ihn
   bei der Ausgabe. Solange die Oberfläche bei consens abholt, ergänzt sie ihn selbst.
+
+### Die Nachricht des Prüfers
+
+Jeder Prüfer sagt in ein bis drei Sätzen, was er von der Antwort hält: das Feld `summary` seiner
+Ausgabe, in der Sprache des Chats und ohne zweiten Modellaufruf. Die Seite zeigt das als eigene
+Nachricht direkt unter der geprüften Antwort (`static/js/review-message.js`), mit Logo und Namen
+des Prüfers, auf jedem Gerät und nach jedem Neuladen gleich, denn sie wird aus `agent_review`
+gezeichnet.
+
+- **Ein Platz für alles:** „ChatGPT prüft die Antwort…“ mit „Stoppen“, dann die Worte des Prüfers
+  oder der Grund, warum es keine gibt. Nach einem Klick hält die Seite den Platz dafür frei
+  (`has-room`) und bringt ihn einmal ins Bild; danach bewegt sich nichts mehr, und von selbst
+  öffnet sich nichts. Mit [Verfeinern](#verfeinern) spricht bis zum Ende die Zeile der Antwort,
+  die Nachricht kommt danach und nennt darunter, wie viele Sätze verbessert wurden.
+- **Fehlt `summary`** (ältere Programme, ein Modell, das das Feld auslässt), zählt die Seite die
+  Marken: „2 Anmerkungen zu dieser Antwort.“ Eine Prüfung scheitert nie an diesem Feld.
+- **Bei consens** prüfen mehrere: Jeder fertige Prüfer spricht mit eigenem Namen in derselben
+  Nachricht.
+- **Weiter geht es mit einem Klick:** „Von {provider} verbessern lassen“ sendet die Worte des
+  Prüfers und die offenen Anmerkungen als sichtbare Nachricht des Nutzers (`handover`,
+  `App.agentChat.bringOver`). Den Knopf gibt es nur unter der neuesten Antwort und nur mit offenen
+  Anmerkungen. Die Nachricht enthält alles selbst, damit es auch mit älteren Programmen geht.
+- **Zitieren und kopieren** wie bei einer Antwort. Ein Zitat trägt den Namen des Prüfers
+  („Claude: …“): Die KI hielte die Worte sonst für ihre eigenen.
+- **Die KI des Chats liest mit:** Ihre nächste Nachricht bekommt Urteil und offene Anmerkungen als
+  Daten eines anderen Modells vorangestellt (`corrections.mjs` `followUp`), auch nach einem Klick.
+  Steht der Text schon in der Nachricht des Nutzers, wird er nicht wiederholt. Dafür schickt die
+  Seite `tell_agent: true` mit, solange „Anmerkungen an den Agenten“ eingeschaltet ist
+  (`findings_to_agent`); der Rechner hält `for_agent` nur fest, wenn die Anfrage so viel darf wie
+  eine Nachricht („Unterschrift“, `api.mjs` `heeded`). Das gilt für die letzte Antwort; Worte zu einer älteren kommen als Zitat
+  mit. Beginnt eine neue Sitzung, steht das Urteil im erzählten Verlauf (`instructions.mjs`).
+
+Tests: `tests/connect/{marks,review,corrections}.test.mjs`, `tests/js/plan-review.test.mjs`,
+`tests/e2e/test_plan_review_frontend.py`.
 
 ### Durch das zweite eigene Abo
 
 `POST /agent/chats/{chat}/turns/{turn}/review
-{model_id: "plan:<provider>:<model>", reasoning_effort, client_request_id}` → SSE:
+{model_id: "plan:<provider>:<model>", reasoning_effort, client_request_id, tell_agent?}` → SSE:
 - `accepted {chat_id, turn_id, review}`, sobald die Prüfung auf der Platte steht
 - `final {chat_id, turn_id, review}` oder
   `error {code, error, resets_at?, chat_id, turn_id, review}`
@@ -1836,14 +1934,14 @@ Nur beim ersten Mal steht unter dem Knopf „Der Chat bis zu dieser Antwort geht
 an consens. Die Prüfung nutzt dein Tageskontingent.“ („The chat up to this answer goes
 to consens for this. The check uses your daily allowance.“). Er steht immer da, bevor
 etwas hinausgeht: unter der neuesten Antwort von selbst, an einer älteren mit dem ersten
-Klick, der noch nichts sendet; erst der zweite startet. Der Satz bleibt während
-dieser Prüfung stehen und kommt nach der ersten fertigen nie wieder; gemerkt wird das am
+Klick, der noch nichts sendet; erst der zweite startet. Während der Prüfung steht dort die
+Nachricht des Prüfers, und nach der ersten fertigen kommt der Satz nie wieder; gemerkt wird das am
 Konto (`plan_check_explained`). Ist das
 Kontingent leer, steht statt des Knopfs „Ab {time} kannst du diese Antwort von anderen
 KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.“).
 
 1. **Beim Chat vormerken:** `PATCH /agent/chats/{chat}/turns/{turn}/review {request_id,
-   automatic, findings_to_agent?}` → `{chat_id, turn_id, review, request}`. `automatic` sagt,
+   automatic, findings_to_agent?, tell_agent?}` → `{chat_id, turn_id, review, request}`. `automatic` sagt,
    ob die Prüfung von selbst beginnt oder jemand geklickt hat; fehlt es, gilt eine Antwort mit
    dem Prüfer `consens` als von selbst geprüft. Danach richtet sich, [was offen sein
    muss](#prüfer). Der Rechner legt die Prüfung als `running`
@@ -2194,7 +2292,7 @@ erste `PATCH` und das mit dem Ergebnis sie auch. Ohne sie stehen die Anmerkungen
   Seite den Stopp consens und dem Rechner (`Reviews.halted`) und mit dem Ergebnis noch einmal
   (`stopped: true`), falls der Rechner gerade nicht erreichbar war.
 - Die nächste Nachricht an dasselbe Abo sagt der Sitzung als Daten, welche Sätze ersetzt
-  wurden, und welche Anmerkungen offen sind (`open_findings_context`).
+  wurden, was der Prüfer sagte und welche Anmerkungen offen sind (`open_findings_context`).
 
 `audit.feedback` = `{status: "live" | "checking" | "done", skipped?, findings, counts}`
 wie im Agent. `skipped`: `newer_message | stopped | no_time | limit_reached | unreadable |
@@ -4394,7 +4492,7 @@ zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für Ch
   Quellen gehen vom Computer an den anderen Anbieter, auf Klick oder nach jeder Antwort,
   wenn der Nutzer das andere Abo als Prüfer gewählt hat. Prüft das antwortende Abo selbst,
   bleibt alles bei diesem Anbieter. Beim Verfeinern gehen die Anmerkungen an das Abo, das
-  geantwortet hat. In den Tiefen `work` und `along` gehört die Aufzeichnung der Arbeit
+  geantwortet hat, ebenso Urteil und offene Anmerkungen mit der nächsten Nachricht. In den Tiefen `work` und `along` gehört die Aufzeichnung der Arbeit
   dazu („Tiefe“), beim Klick nie.
 - `tests/connect/privacy.test.mjs` hält jedes Feld, das ein Prüfer bekommt, gegen die Worte in
   `templates/privacy.html`; ein neues Feld braucht dort einen Satz.

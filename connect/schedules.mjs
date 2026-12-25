@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 
 import { childEnv } from "./policy.mjs";
 import { JsonLines } from "./process.mjs";
+import { TASK_CHARS, whenFrom } from "./planned.mjs";
 import { plainText } from "./proof.mjs";
 import { OTHER, cron, once, rrule } from "./rhythm.mjs";
 import { frontmatter } from "./skills.mjs";
@@ -27,8 +28,8 @@ const MOST_RUNS = 10;
 const MOST_SESSIONS = 400;
 const NAME_CHARS = 120;
 const TEXT_CHARS = 400;
-/** All prompts together have to fit into one answer over the line. */
-const PROMPT_CHARS = 8000;
+/** One answer over the line holds 1 MiB (api.mjs). What is left beside everything else is for the prompts. */
+const ANSWER_BYTES = 900_000;
 const FILE_BYTES = 4 * 1024 * 1024;
 const CLOUD_LIMIT = 15_000;
 const CLOUD_AGAIN = 60_000;
@@ -36,11 +37,15 @@ const CLOUD_AGAIN = 60_000;
 const LATE = 15 * 60_000;
 /** A session that has not finished a turn and was not touched for so long is not at work any more. */
 const QUIET = 30 * 60_000;
+const EFFORT = /^[a-z]{2,10}$/;
+/** What names a session is made into a file's name. */
+const SESSION = /^[\w-]{1,100}$/;
 const OVER_FOR = 7 * 86_400_000;
 
 const text = (value, limit = TEXT_CHARS) => (typeof value === "string" ? plainText(value, limit) : "");
 /** Several lines of somebody's own words. The one sign without a width that is kept joins emojis. */
-const long = (value) => (typeof value === "string" ? value.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu, (sign) => ("\n\t\u200d".includes(sign) ? sign : "")).trim().slice(0, PROMPT_CHARS).toWellFormed() : "");
+const long = (value) => (typeof value === "string" ? value.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu, (sign) => ("\n\t\u200d".includes(sign) ? sign : "")).trim() : "");
+const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
 const record = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const list = (value) => (Array.isArray(value) ? value.filter(record) : []);
 /** A moment as any of them writes it: milliseconds, seconds or a date. */
@@ -56,6 +61,18 @@ const words = (name) => {
   return /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(plain) ? plain[0].toUpperCase() + plain.slice(1).replace(/[-_]/g, " ") : plain;
 };
 const folderName = (place) => (typeof place === "string" && place ? text(path.basename(place), NAME_CHARS) : "");
+const single = (at, now) => ({ rhythm: once(at), next: at > now ? at : null });
+const onceAt = (at, now) => (at > now ? { every: "once", at: iso(at) } : null);
+/** The prompts as far as they fit. One that had to be cut says so: it is no longer what the task does. */
+function fitting(tasks) {
+  let room = ANSWER_BYTES - bytes(tasks.map((task) => ({ ...task, prompt: "" })));
+  return tasks.map((task) => {
+    const some = [TASK_CHARS, TEXT_CHARS].map((most) => task.prompt.slice(0, most).toWellFormed());
+    const prompt = some.find((words) => bytes(words) <= room) ?? "";
+    room -= bytes(prompt);
+    return { ...task, prompt, ...(prompt.length < task.prompt.length ? { cut: true } : {}) };
+  });
+}
 const newestFirst = (runs) => runs.sort((a, b) => b.at.localeCompare(a.at)).slice(0, MOST_RUNS);
 
 function readSmall(file) {
@@ -85,10 +102,10 @@ function lastChanged(parent, name) {
 }
 
 export class Schedules {
-  /** `claude` returns the Claude Code to ask about its cloud, "" while nobody is signed in there. Another home than this user's has nothing to do with this user's environment. */
-  constructor({ home = os.homedir(), env = home === os.homedir() ? process.env : {}, platform = process.platform, claude = () => "", clock = Date.now, log = () => {} }) {
+  /** `here` says of the model and the folder of a task what they are called in consens (app.mjs). `claude` returns the Claude Code to ask about its cloud, "" while nobody is signed in there. Another home than this user's has nothing to do with this user's environment. */
+  constructor({ home = os.homedir(), env = home === os.homedir() ? process.env : {}, platform = process.platform, claude = () => "", here = () => ({}), clock = Date.now, log = () => {} }) {
     const apps = { darwin: path.join(home, "Library", "Application Support"), win32: env.APPDATA || path.join(home, "AppData", "Roaming") }[platform] || env.XDG_CONFIG_HOME || path.join(home, ".config");
-    Object.assign(this, { claude, clock, log, app: path.join(apps, "Claude"), codex: env.CODEX_HOME || path.join(home, ".codex"), sessions: new Map(), cloud: null });
+    Object.assign(this, { claude, here, clock, log, app: path.join(apps, "Claude"), codex: env.CODEX_HOME || path.join(home, ".codex"), records: path.join(env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "projects"), sessions: new Map(), cloud: null });
   }
 
   /** `sources` says of each whether it could be read: "ready", "absent" where there is nothing of it here, or "failed". */
@@ -103,14 +120,16 @@ export class Schedules {
     const tasks = found.flatMap(({ tasks: some }) => some).filter((task) => !task.over || now - Date.parse(task.last || task.rhythm.times[0] || 0) < OVER_FOR);
     return {
       now: iso(now), zone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-      sources: found.map(({ source, state }) => ({ id: source, state })), tasks: tasks.slice(0, MOST_TASKS), more: tasks.length > MOST_TASKS,
+      sources: found.map(({ source, state }) => ({ id: source, state })), tasks: fitting(tasks.slice(0, MOST_TASKS)), more: tasks.length > MOST_TASKS,
     };
   }
 
   async from(source, look) {
     try {
       const tasks = await look();
-      return { source, state: tasks ? "ready" : "absent", tasks: (tasks || []).map((task) => ({ ...task, id: idOf(source, task.id), source })) };
+      const plan = source === "chatgpt_app" ? "chatgpt" : "claude";
+      // The folder stays here as a path: the page gets its name and, where consens may work in it, what it is called there.
+      return { source, state: tasks ? "ready" : "absent", tasks: (tasks || []).map(({ cwd = "", ...task }) => ({ ...task, id: idOf(source, task.id), source, folder: folderName(cwd), ...this.here({ plan, model: task.model, cwd: typeof cwd === "string" ? cwd : "" }) })) };
     } catch (error) {
       this.log("schedules_failed", { source, error: error.code || error.name });
       return { source, state: "failed", tasks: [] };
@@ -124,7 +143,7 @@ export class Schedules {
     if (!file) return null;
     const known = JSON.parse(fs.readFileSync(file, "utf8"));
     const tasks = list(known?.scheduledTasks).filter(({ id }) => typeof id === "string" && id);
-    const runs = tasks.length ? await this.claudeRuns(path.dirname(file)) : new Map();
+    const runs = tasks.length ? await this.claudeRuns(path.dirname(file), { open: place === "claude-code-sessions" }) : new Map();
     const now = this.clock();
     return tasks.map((task) => {
       const told = typeof task.filePath === "string" ? readSmall(task.filePath) : null;
@@ -132,7 +151,7 @@ export class Schedules {
       const at = moment(task.fireAt);
       const last = moment(task.lastRunAt);
       const due = moment(task.lastScheduledFor);
-      const { rhythm, next } = at ? { rhythm: once(at), next: at > now ? at : null } : cron(task.cronExpression, { now });
+      const { rhythm, next, rule } = at ? single(at, now) : cron(task.cronExpression, { now });
       const enabled = task.enabled !== false;
       const own = newestFirst(runs.get(task.id) || []);
       // Only of the last run does the app say what time it was for.
@@ -141,15 +160,37 @@ export class Schedules {
       if (newest) newest.due = late;
       else if (last && (!own[0] || last > Date.parse(own[0].at))) own.unshift({ at: iso(last), due: late, state: "", text: "", needs: "", url: "" });
       return {
-        id: task.id, name: words(head.name || task.id), about: text(head.description), prompt: long(bodyOf(told)), rhythm, enabled,
-        next: enabled ? iso(next) : null, last: iso(last) || own[0]?.at || null, over: Boolean(at && (last || at < now - OVER_FOR)), folder: folderName(task.cwd),
+        id: task.id, name: words(head.name || task.id), about: text(head.description), prompt: long(bodyOf(told)), rhythm, when: at ? onceAt(at, now) : whenFrom(rule), enabled,
+        next: enabled ? iso(next) : null, last: iso(last) || own[0]?.at || null, over: Boolean(at && (last || at < now - OVER_FOR)), cwd: task.cwd,
         model: text(task.model, 80), url: "", where: task.place ? "elsewhere" : "computer", runs: own.slice(0, MOST_RUNS),
       };
     });
   }
 
   /** Each run is a session of its own there, which says how it went. id of the task -> runs. */
-  async claudeRuns(dir) {
+  async claudeRuns(dir, { open }) {
+    const runs = new Map(), now = this.clock();
+    const records = new Records(this.records);
+    for (const session of await this.claudeSessions(dir)) {
+      if (!runs.has(session.task)) runs.set(session.task, []);
+      const run = runOf(session, now);
+      // Only what is over is a conversation to read, and only where Claude Code kept its record of it.
+      const opens = open && run.state !== "running" && records.find(session);
+      runs.get(session.task).push(opens ? { ...run, id: idOf("run", session.session), opens: true } : run);
+    }
+    return runs;
+  }
+
+  /** The session behind a run that opens (opened.mjs), or null. `task` and `id` as `read` tells them. */
+  async openable(task, id) {
+    const file = lastChanged(path.join(this.app, "claude-code-sessions"), "scheduled-tasks.json");
+    if (!file) return null;
+    const session = (await this.claudeSessions(path.dirname(file))).find((one) => idOf("claude_app", one.task) === task && idOf("run", one.session) === id);
+    const record = session && runOf(session, this.clock()).state !== "running" && new Records(this.records).find(session);
+    return record ? { ...session, task, file: record } : null;
+  }
+
+  async claudeSessions(dir) {
     const names = (await fs.promises.readdir(dir)).filter((name) => /^local_[\w-]+\.json$/.test(name));
     const files = (await Promise.all(names.map(async (name) => {
       const file = path.join(dir, name);
@@ -158,18 +199,13 @@ export class Schedules {
     }))).filter(({ size }) => size && size <= FILE_BYTES).sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, MOST_SESSIONS);
     const before = this.sessions;
     this.sessions = new Map();
-    const runs = new Map();
     for (const { file, mtimeMs, size } of files) {
       const stamp = `${mtimeMs} ${size}`;
       let known = before.get(file);
       if (known?.stamp !== stamp) known = { stamp, session: sessionOf(await fs.promises.readFile(file, "utf8").catch(() => "")) };
       this.sessions.set(file, known);
-      if (!known.session) continue;
-      const { task, ...session } = known.session;
-      if (!runs.has(task)) runs.set(task, []);
-      runs.get(task).push(runOf(session, this.clock()));
     }
-    return runs;
+    return [...this.sessions.values()].map(({ session }) => session).filter(Boolean);
   }
 
   // Claude's cloud --------------------------------------------------------------
@@ -205,7 +241,7 @@ export class Schedules {
   cloudTask(trigger, found) {
     const now = this.clock();
     const at = moment(trigger.run_once_at);
-    const told = at ? { rhythm: once(at), next: at > now ? at : null } : trigger.cron_expression ? cron(trigger.cron_expression, { now, zone: "UTC" }) : { rhythm: { ...OTHER, every: "event" }, next: null };
+    const told = at ? single(at, now) : trigger.cron_expression ? cron(trigger.cron_expression, { now, zone: "UTC" }) : { rhythm: { ...OTHER, every: "event" }, next: null };
     const runs = newestFirst(found.map((run) => {
       const began = moment(run.created_at ?? run.started_at ?? run.fired_at);
       return began ? { at: iso(began), due: null, state: stateOf(run.status), text: text(run.title), needs: "", url: claudeLink(run.url ?? run.link) || sessionLink(run.id) } : null;
@@ -213,8 +249,8 @@ export class Schedules {
     const enabled = trigger.enabled !== false;
     const last = moment(trigger.last_fired_at ?? trigger.last_run_at);
     return {
-      id: trigger.id, name: words(trigger.name || trigger.id), about: "", prompt: long(promptIn(trigger)), rhythm: told.rhythm, enabled,
-      next: enabled ? iso(moment(trigger.next_run_at) || told.next) : null, last: runs[0]?.at || iso(last), over: Boolean(at && !enabled), folder: "", model: text(modelIn(trigger), 80),
+      id: trigger.id, name: words(trigger.name || trigger.id), about: "", prompt: long(promptIn(trigger)), rhythm: told.rhythm, when: at ? onceAt(at, now) : whenFrom(told.rule), enabled,
+      next: enabled ? iso(moment(trigger.next_run_at) || told.next) : null, last: runs[0]?.at || iso(last), over: Boolean(at && !enabled), model: text(modelIn(trigger), 80),
       url: /^[\w-]{1,100}$/.test(trigger.id) ? `https://claude.ai/code/routines/${trigger.id}` : "", where: "cloud", runs,
     };
   }
@@ -238,14 +274,14 @@ export class Schedules {
       }
       const id = typeof task.id === "string" && task.id ? task.id : entry.name;
       const row = known.tasks.get(id) || {};
-      const { rhythm, next } = rrule(task.rrule, { now });
+      const { rhythm, next, rule } = rrule(task.rrule, { now });
       const enabled = task.status !== "PAUSED";
       const due = moment(row.next_run_at) || next;
       const runs = newestFirst(known.runs.get(id) || []);
       tasks.push({
-        id, name: words(task.name || id), about: "", prompt: long(task.prompt), rhythm: rhythm.every === "once" ? once(due ?? NaN) : rhythm, enabled,
+        id, name: words(task.name || id), about: "", prompt: long(task.prompt), rhythm: rhythm.every === "once" ? once(due ?? NaN) : rhythm, when: rhythm.every === "once" ? onceAt(due, now) : whenFrom(rule), enabled,
         next: enabled ? iso(due) : null, last: iso(moment(row.last_run_at)) || runs[0]?.at || null, over: false,
-        folder: folderName(Array.isArray(task.cwds) ? task.cwds[0] : ""), model: text(task.model, 80), url: "", where: "computer", runs,
+        cwd: Array.isArray(task.cwds) ? task.cwds[0] : "", model: text(task.model, 80), url: "", where: "computer", runs,
       });
     }
     return tasks;
@@ -279,6 +315,36 @@ export class Schedules {
   }
 }
 
+/** Claude Code's own records of its sessions, one folder for each it worked in, named after it. */
+class Records {
+  constructor(dir) {
+    this.dir = dir;
+  }
+
+  /** The file of this session, "" where there is none. Looked for everywhere only when it is not where it belongs: a name too long is cut there. */
+  find({ session, cwd }) {
+    if (!session) return "";
+    const name = `${session}.jsonl`, there = path.join(this.dir, cwd.replace(/[^a-zA-Z0-9]/g, "-"), name);
+    if (fs.existsSync(there)) return there;
+    this.all ||= this.look();
+    return this.all.get(name) || "";
+  }
+
+  look() {
+    const found = new Map();
+    for (const dir of names(this.dir)) for (const name of dir.isDirectory() ? names(path.join(this.dir, dir.name)) : []) if (name.isFile()) found.set(name.name, path.join(this.dir, dir.name, name.name));
+    return found;
+  }
+}
+
+const names = (dir) => {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+};
+
 /** The prompt of a SKILL.md, without the lines about it. */
 const bodyOf = (told) => (told === null ? "" : told.replace(/^\ufeff?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, ""));
 
@@ -286,13 +352,14 @@ function sessionOf(told) {
   // The files are large, and most of them are ordinary sessions.
   if (!told.includes('"scheduledTaskId"')) return null;
   try {
-    const { scheduledTaskId: task, createdAt, lastActivityAt, completedTurns, isArchived, postTurnSummary, turnWrapUp } = JSON.parse(told);
+    const { scheduledTaskId: task, createdAt, lastActivityAt, completedTurns, isArchived, postTurnSummary, turnWrapUp, cliSessionId, cwd, model, effort } = JSON.parse(told);
     const at = moment(createdAt);
     if (typeof task !== "string" || !at) return null;
     return {
       task, at, touched: moment(lastActivityAt) || at, finished: completedTurns > 0, settled: isArchived === true, kind: String(postTurnSummary?.status_category || ""),
       // The first is written for the person, the second for a list of sessions.
       text: text(turnWrapUp?.description) || text(postTurnSummary?.status_detail), needs: text(postTurnSummary?.needs_action),
+      session: SESSION.test(cliSessionId) ? cliSessionId : "", cwd: typeof cwd === "string" ? cwd : "", model: text(model, 80), effort: EFFORT.test(effort) ? effort : "", turns: Number(completedTurns) || 0,
     };
   } catch {
     return null;

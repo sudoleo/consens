@@ -77,7 +77,7 @@ export function within(outer, inner) {
   return way === "" || (way !== ".." && !way.startsWith(`..${path.sep}`) && !path.isAbsolute(way));
 }
 
-const samePath = (a, b) => fold(a) === fold(b);
+export const samePath = (a, b) => fold(a) === fold(b);
 
 /** The real path of a folder, or "" when there is none. */
 export function realFolder(folder) {

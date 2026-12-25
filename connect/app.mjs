@@ -30,6 +30,7 @@ import { PlannedTool } from "./planned_tool.mjs";
 import { besides, decideHere, shownHold } from "./person.mjs";
 import { connectedAs } from "./pair.mjs";
 import { dropTmp, freshTmp, leftTmp, locked, privateDir, sweepUnfinished, writeJson } from "./paths.mjs";
+import { samePath } from "./places.mjs";
 import { endStrays } from "./process.mjs";
 import { Copies } from "./project.mjs";
 import { ProjectTools } from "./projects_tool.mjs";
@@ -140,6 +141,10 @@ export class App {
     if (naming) this.runs.naming = new Naming({ runs: this.runs, reviews, providers: this.providers, ...naming });
     const schedules = new Schedules({
       home: this.access.home, log, claude: () => (["ready", "limited"].includes(this.providers.states.claude?.state) && drivers.claude?.program?.command) || "",
+      here: ({ plan, model, cwd }) => {
+        const entry = this.providers.entry(plan, model);
+        return { model_id: entry && `plan:${plan}:${entry}`, folder_id: (cwd && this.access.places.find((place) => samePath(place.path, path.resolve(cwd)))?.id) || "" };
+      },
     });
     this.later = this.runs.later = this.runs.tasks.later = new Later({
       file: path.join(device.dir, "later.json"), clock: this.clock, runs: this.runs, providers: this.providers, access: this.access, log, linked: () => (this.downSince ? 0 : this.upSince), go: (chat, body, right) => this.api.asLater(chat, body, right), ...later,

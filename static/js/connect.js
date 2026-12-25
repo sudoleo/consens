@@ -100,6 +100,9 @@
       ahead: raw.later >= 2,
       // Whether it keeps and runs tasks of the user's own (plan-tasks.js).
       plans: raw.schedules >= 2,
+      // Whether a run of Claude's app opens there as a chat, and whether it says what it takes to make its task
+      // one of the user's own (plan-schedules.js).
+      takes: raw.schedules >= 3,
       // Whether it has a long chat summarized on a click (connect-context.js).
       shorten: raw.shorten >= 1,
       // Whether a message can bring the instructions of the chat's project (plan-project.js).

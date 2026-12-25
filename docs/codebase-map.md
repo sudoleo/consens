@@ -5407,15 +5407,20 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Aufgaben (`source: "consens"`, `readOwn`) kommen aus `GET /planned`, ohne
   Unterschrift und auch in einem nicht erlaubten Browser; `put` und `drop`
   übernehmen, was der Computer auf einen Klick geantwortet hat, `again` fragt
-  ihn nach einem Nein neu. `forget(device, chat)` ruft `connect-chats.js`, wenn
+  ihn nach einem Nein neu. Eine fremde Aufgabe trägt `when`, `model_id`,
+  `folder_id` und `cut` zum Übernehmen; `twin` steht an beiden, wenn derselbe
+  Auftrag hier und dort eingeschaltet ist (`twiceText`). `forget(device, chat)` ruft `connect-chats.js`, wenn
   ein Chat gelöscht wurde.
 - **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
-  resume, remove, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
+  resume, remove, openRun, takeable, takenText, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
   das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
-  (docs/connect.md, „Über das eigene Abo planen“). `control` gibt dem Blatt
+  (docs/connect.md, „Über das eigene Abo planen“). `openRun(item, run)` öffnet
+  einen beendeten Lauf der Claude-App als Chat („Einen Lauf als Chat öffnen“). `control` gibt dem Blatt
   von `watch-composer.js` die Zeilen „Who does it“ (consens oder ein Abo je
   Computer, dazu das Modell) und „Folder“; ohne Programm mit `schedules: 2`
-  fehlen beide. `card` zeichnet, was `prepare_schedule` vorbereitet hat
+  fehlen beide. Mit `taken` füllt es das Blatt aus einer Aufgabe der Claude- oder
+  ChatGPT-App („Eine Aufgabe übernehmen“) und sagt mit `told()`, was nicht so
+  bleiben kann. `card` zeichnet, was `prepare_schedule` vorbereitet hat
   (`agent-watch.js` `render` reicht es weiter).
 - **`watch-composer.js`** (seit 2026-11-04) — `App.watchComposer.create({
   mode: 'hero'|'sheet', chatId, task, source, onStarted})`:
@@ -5439,7 +5444,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Angaben einen freien Platz melden, und `reset()` vergisst das volle Konto
   bis zum nächsten Lesen. Gast: `watchUi.requireAccount` mit dem
   Satz. `schedulePicker({schedule, allowed, precise, onChange})` ist der eine
-  Zeitwähler für Feld, Blatt, Panel und Chatkarte. Ohne `allowed` (die Angaben
+  Zeitwähler für Feld, Blatt, Panel und Chatkarte. Alle n Tage (`days`) gibt es
+  nur beim eigenen Abo (`PLAN_ORDER`). Ohne `allowed` (die Angaben
   des Kontos sind noch nicht da) bietet er `EVERY_PLAN`, was der Server jeder
   Stufe erlaubt, und nennt keinen Tarif;
   Wochentage kommen aus `App.format.weekday`.
@@ -13525,8 +13531,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
   `thread-history.js` rufen vor dem Zeichnen `sync(turn)` und nach „Kopieren“
   `attach(body, turn, {eligible})`. `sync` setzt `turn.agent_review` nur, wenn es etwas
-  zu zeigen gibt; laufende und gescheiterte Prüfungen zeichnet das Modul selbst in die
-  Zeile der Antwort. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
+  zu zeigen gibt. Unter der Zeile steht die Nachricht des Prüfers: `App.reviewMessage`
+  (`static/js/review-message.js`, `static/css/review-message.css`) zeichnet Lauf, Grund oder
+  Urteil und liefert den Text zum Übergeben, Zitieren und Kopieren; wann sie steht, entscheidet
+  `messageOf` in `plan-review.js`. Ihr Platz ist direkt nach der Zeile der Antwort, Karten anderer
+  Module (`plan-tasks.js`, `agent-memory.js`) stehen dahinter. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt),
   `startConsens` hält die Auswahl vor dem Warten fest, und
   ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
@@ -13778,6 +13787,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   tragen `brings`, bis etwas danach gefragt ist, dürfen ihre Dateien nachkommen (`brought`), und
   `instructions.mjs` erzählt sie dem Modell. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite),
   Tests: `tests/connect/carried.test.mjs`.
+- `opened.mjs` (`Opened`, `readRun`): ein Lauf einer geplanten Aufgabe der Claude-App als Chat. Liest die
+  Aufzeichnung von Claude Code durch `ClaudeTurn` und `Writer` und legt den Chat mit `Carried.begin` an;
+  `schedules.mjs` (`openable`) sagt, welche Sitzung zu einem Lauf gehört.
+  [Vertrag](connect.md#einen-lauf-als-chat-öffnen), Tests: `tests/connect/opened.test.mjs`.
 - `websearch.mjs`: die Websuche der ChatGPT-Modelle ([Vertrag](connect.md#an-echten-projekten-arbeiten)):
   das Werkzeug `search_web`, seine Anfrage an `/v1/responses` mit der eingebauten Suche und der
   Bericht daraus. `chatgpt.mjs` bietet es Codex an und zeigt es (`ChatGPTTurn.search`).
@@ -13844,7 +13857,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `planned.mjs` (Aufgaben des eigenen Abos, [Vertrag](connect.md#über-das-eigene-abo-planen)): Eine Aufgabe ist eine
   unveränderliche Fassung (`order`), ihr Termin steht in derselben Datei. Ob ein Lauf noch gilt, sagt allein
   `overtaken`; `runs.mjs` `strayed` fragt es direkt vor dem Absenden, neben Konto und Ordner. `clock.mjs` hält die
-  Weckzeiten. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
+  Weckzeiten. `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
+  Zeiten; `schedules.mjs` nennt ihn zum [Übernehmen](connect.md#eine-aufgabe-übernehmen), Modell und Ordner fügt
+  `app.mjs` (`here`) hinzu. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
 - Was von selbst beginnt (`planned.mjs`, `check_fixer.mjs`, eine Runde von `later.mjs`), trägt am Lauf `unprompted`
   ([Vertrag](connect.md#was-von-selbst-beginnt)): Wer in `runs.mjs` bei einer Nachricht etwas wählt, zurücknimmt oder am Chat
   ändert, fragt danach. Ob es beginnen darf, sagt `Runs.open(chat)`; `spoken.mjs` sagt, welcher Turn das Wort des Nutzers war
@@ -13897,7 +13912,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `naming.mjs` (das antwortende Abo benennt neben seiner ersten Antwort den Chat, über `Reviews.reader`
   ohne Werkzeuge; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
-  `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
+  `agent_review` im Turn) und `marks.mjs` (Marken und die Worte des Prüfers lesen, `readSummary`,
+  und Marken im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
   zieht `marks.mjs` nach: `tests/test_connect_marks.py` vergleicht über
   `tests/fixtures/connect_marks.json`. `foreign_review.mjs` kürzt, was die Seite vom Weg
