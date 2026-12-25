@@ -16,11 +16,11 @@
   // model registry (marks); names of products are not translated.
   const PROVIDERS = Object.freeze({
     claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", usage: "https://claude.ai/settings/usage",
-      title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", join: "Connect a Claude plan" }),
+      title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", turn: "Switch to Claude", join: "Connect a Claude plan" }),
     chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", usage: "https://chatgpt.com/settings/usage",
       // `using`: the words OpenAI asks for wherever its models answer on a
       // plan. Claude's say the same in the same shape.
-      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", join: "Connect a ChatGPT plan" }),
+      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", turn: "Switch to ChatGPT", join: "Connect a ChatGPT plan" }),
   });
   const ORDER = Object.keys(PROVIDERS);
   // Stands where a plan does for a helper that runs at consens.
@@ -93,6 +93,8 @@
       copies: raw.copies >= 1,
       // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
       schedules: raw.schedules >= 1,
+      // Whether it can put Claude Code there when somebody asks for it (connect-setup.js).
+      installs: raw.installs >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -233,23 +235,27 @@
   // --- The pick -------------------------------------------------------------
 
   // {uid, device: {provider: id}, label: {model_id: words}, efforts: {model_id:
-  // [level]}}: which computer a plan was last used on in this browser, and what
-  // its model is called and can do while the list has not come yet. The account setting holds the model alone.
+  // [level]}, last: {provider or "consens": pick}}: which computer a plan was last used on in this browser, and what
+  // its model is called and can do while the list has not come yet. The account setting holds the model alone,
+  // of one side; `last` is what the way back to another one offers.
   function remembered() {
     try {
       const saved = JSON.parse(localStorage.getItem(PICK_KEY) || "null");
-      if (saved && saved.uid === state.uid) return { uid: saved.uid, device: { ...saved.device }, label: { ...saved.label }, efforts: { ...saved.efforts } };
+      if (saved && saved.uid === state.uid) return { uid: saved.uid, device: { ...saved.device }, label: { ...saved.label }, efforts: { ...saved.efforts }, last: { ...saved.last } };
     } catch (_) { /* no storage, or not ours */ }
-    return { uid: state.uid, device: {}, label: {}, efforts: {} };
+    return { uid: state.uid, device: {}, label: {}, efforts: {}, last: {} };
   }
 
   function remember(value) {
     const found = entry(value);
-    if (!found?.device) return;
+    if (!state.allowed.length || (!found?.device && parse(value?.model_id))) return;
     const saved = remembered();
-    saved.device[found.plan] = found.device.id;
-    saved.label = { [found.model_id]: found.label };
-    saved.efforts = { [found.model_id]: found.reasoning_efforts };
+    saved.last[found?.plan || "consens"] = { model_id: value.model_id, reasoning_effort: value.reasoning_effort };
+    if (found) {
+      saved.device[found.plan] = found.device.id;
+      saved.label = { [found.model_id]: found.label };
+      saved.efforts = { [found.model_id]: found.reasoning_efforts };
+    }
     try { localStorage.setItem(PICK_KEY, JSON.stringify(saved)); } catch (_) { /* no storage */ }
   }
 
@@ -1195,7 +1201,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", owns, entry, remember, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
+    planOf: id => parse(id)?.plan || "", owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
     // The first model of a plan that can answer now, its own default first.
     firstReady(plans = state.allowed, wanted = "") {
       for (const plan of plans) {

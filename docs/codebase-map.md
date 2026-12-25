@@ -2671,6 +2671,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   nur, wenn nichts exakt passt. Treffer im Text tönt
   `::highlight(settings-search)`. Ein Reiterklick, Pfeiltasten in der Leiste
   oder Escape im Feld beenden die Suche (`exit` → `settingsTabs.activate`);
+  Die Hilfe steht nicht in den Panels: Passt die Suche auf die Wörter von
+  `#settingsHelpRow`, steht am Computer unter den Treffern `#settingsSearchHelp`
+  („Hilfe öffnen“), am Handy die Zeile selbst.
   Enter springt zum ersten Treffer, Buchstaben auf den Reitern landen im Feld;
   `openSettingsModal` leert sie. Tests: `tests/js/settings-search.test.mjs`.
   **Settings am Handy (`static/js/settings-phone.js`, `App.settingsPhone`):**
@@ -7910,7 +7913,7 @@ Ein Stop vor dem ersten Modellaufruf speichert den Turn mit `cancelled`
 ab. Nach dem Stop schreibt jeder der drei Wege an den Turn, woher er kam
 (`AgentRunStore.note_stop`, `STOP_SOURCES`): `stop_source` `stop_button`
 (`…/requests/{id}/stop`, der Stop im Composer), `agents_sidebar`
-(`…/turns/{turn}/stop`, „Stop run“ der Agenten-Leiste, die gleich danach auch
+(`…/turns/{turn}/stop`, „Stop answer“ der Agenten-Leiste, die gleich danach auch
 die Request stoppt; der erste zählt) oder `pause_card` (`…/hold` mit `stop`),
 dazu `stop_requested_at`. Nur an einem laufenden oder schon `cancelled`
 beendeten Turn; ein Fehler beim Schreiben bricht den Stop nicht ab. Der
@@ -13375,7 +13378,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Der Knopf zieht um (`connect-access.js home`): neuer Chat `.composer-lead` neben „+“, am Handy
   `.hero-greeting`; laufender Chat `.app-top-actions`, am Handy `.app-mobile-header`.
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
-  Fassung, Settings › Connections; `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
+  Fassung, Settings › Connections, „Installieren“ für Claude Code (`install`, am Rechner
+  `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“); `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt; ohne
   `connectSetup.begun()` (gerade hier geladen) fragt `handOver(…, {ask: true})`, bevor es

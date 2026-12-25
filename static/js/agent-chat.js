@@ -433,6 +433,27 @@
     if (!selectable(model) || !canUse()) return;
     const value = { model_id: model.model_id || model.id, reasoning_effort: effortFor(model, effort.value),
       ...(model.plan ? { device_id: model.device_id } : {}) };
+    take(model, value);
+  }
+  // What answers once the picker turns to `side`, a plan or "consens": its
+  // model used last in this browser, else its default. Null while none can.
+  function pickOn(side) {
+    const last = App.connect.lastPick(side);
+    const here = chatSide() || "";
+    const known = last && (side === "consens" ? modelOf(last.model_id) : App.connect.entry({ ...last, device_id: here }));
+    if (selectable(known)) return known;
+    if (side !== "consens") return App.connect.firstReady([side], here) || App.connect.firstReady([side]);
+    return catalog?.models.find(item => selectable(item) && item.id === catalog.default_model_id) || catalog?.models.find(selectable) || null;
+  }
+  function turnTo(side) {
+    const model = pickOn(side);
+    if (!model || !canUse()) return;
+    const last = App.connect.lastPick(side);
+    const same = last?.model_id === (model.model_id || model.id);
+    take(model, { model_id: model.model_id || model.id, reasoning_effort: effortFor(model, same ? last.reasoning_effort : "default"),
+      ...(model.plan ? { device_id: model.device_id } : {}) });
+  }
+  function take(model, value) {
     const side = chatSide();
     if (side !== null && side !== (model.device_id || "")) { startElsewhere(value); return; }
     rememberSelection(value);
@@ -4753,7 +4774,7 @@
     // Agent's composer is on screen (also while its access is still loading).
     looksAgent,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
-    pick: () => selection(), modelLabel, effortLabel, applyPick,
+    pick: () => selection(), modelLabel, effortLabel, applyPick, pickOn, turnTo,
     // connect-mention.js: the models of consens this account can use.
     consensModels: () => (catalog?.models || []).filter(selectable),
     // connect-setup.js: the first model of a plan just connected, and whether
