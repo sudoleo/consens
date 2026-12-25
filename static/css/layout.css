@@ -1155,6 +1155,7 @@ body.is-watch-view .temporary-chat-button,
 #usageDisplay br { display: none; }
 
 #bookmarksContainer {
+  position: relative;
   margin-top: 2px;
 }
 .bookmarks-load-error {

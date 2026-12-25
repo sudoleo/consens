@@ -5079,8 +5079,8 @@ function insertBookmarkRowSoftly(row) {
     if (!height) return;
     const style = getComputedStyle(row);
     row.animate([
-      { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", overflow: "hidden" },
-      { height: `${height}px`, opacity: 1, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, overflow: "hidden" }
+      { height: "0px", minHeight: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", overflow: "hidden" },
+      { height: `${height}px`, minHeight: "0px", opacity: 1, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, overflow: "hidden" }
     ], { duration: window.App?.motion?.ms?.("state") ?? 200, easing: window.App?.motion?.ease?.("out") ?? "cubic-bezier(.22, 1, .36, 1)" });
   });
 }

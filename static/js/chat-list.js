@@ -181,6 +181,7 @@
       raised.push(row);
       regrouped = true;
     }
+    const glide = regrouped ? App.sidebarGlide?.begin({ lifted: raised }) : null;
     const projects = App.chatProjects?.ordered?.() || [];
     order?.sort("projects", projects, project => project.id);
     const known = new Set(projects.map(project => project.id));
@@ -354,7 +355,7 @@
     for (const node of children) {
       if (isRow(node)) continue;
       if (isProjectNode(node)) {
-        if (!wantedProjects.has(node)) staleProjects.push(node);
+        if (!wantedProjects.has(node) && !node.classList.contains("is-folding")) staleProjects.push(node);
         continue;
       }
       if (node.classList.contains(HEADING)) {
@@ -390,7 +391,6 @@
     // Only what is out of place moves. Moving a node takes focus from it,
     // so the focused row (its "…" after Pin) gets it back.
     const active = document.activeElement;
-    const glide = regrouped ? glideFrom(container) : null;
     let moved = false;
     desired.forEach((node, index) => {
       const current = container.children[index] || null;
@@ -401,35 +401,11 @@
     // This pass covered all pending row changes and the headings it just
     // wrote. Focus handlers below can enqueue fresh changes of their own.
     observer?.takeRecords();
-    if (moved) glide?.();
+    glide?.();
     watchMore();
     if (moved && active && active !== document.activeElement && active.isConnected && container.contains(active)) {
       active.focus({ preventScroll: true });
     }
-  }
-
-  // A chat with a new message glides to its new place, and the rows it passes
-  // make room; what is out of sight simply stands there.
-  function glideFrom(container) {
-    const box = container.closest(".sidebar-content")?.getBoundingClientRect();
-    if (!box?.height || App.motion?.reduced?.() || document.hidden) return null;
-    const inSight = rect => rect.height && rect.bottom > box.top && rect.top < box.bottom;
-    const before = new Map();
-    for (const node of container.children) {
-      const rect = node.getBoundingClientRect();
-      if (inSight(rect)) before.set(node, rect.top);
-      else if (before.size) break;
-    }
-    return () => {
-      const moves = [];
-      for (const [node, top] of before) {
-        const rect = node.isConnected ? node.getBoundingClientRect() : null;
-        const by = rect?.height ? top - rect.top : 0;
-        if (Math.abs(by) >= 1) moves.push([node, by]);
-      }
-      const options = { duration: App.motion?.ms?.("layer") ?? 320, easing: App.motion?.ease?.("out") || "ease-out" };
-      for (const [node, by] of moves) node.animate?.([{ transform: `translateY(${by}px)` }, { transform: "none" }], options);
-    };
   }
 
   let observer = null;

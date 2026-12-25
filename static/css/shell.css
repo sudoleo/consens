@@ -4651,7 +4651,10 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 
 .sidebar .bookmark.in-project { padding-left: 40px; }
 /* A closed project's chats; a search shows them by itself (chat-list.js). */
-.sidebar .bookmark.is-folded { display: none !important; }
+.sidebar .bookmark.is-folded:not(.is-folding) { display: none !important; }
+/* Those just closed, until the rows below have covered them (sidebar-glide.js). */
+.sidebar .is-folding { position: absolute !important; min-height: 0 !important; margin: 0 !important; pointer-events: none; }
+.sidebar .chat-project.is-folding[hidden] { display: grid; }
 .chat-project-empty {
   display: block; width: 100%; margin: 0 0 1px; padding: 6px 8px 6px 40px; border: 0; border-radius: var(--radius-xs);
   background: transparent; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs);

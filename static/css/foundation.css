@@ -34,6 +34,9 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  /* A whole column of rows on its way: --ease-standard would take a fifth of
+     it in a single frame. */
+  --ease-glide: cubic-bezier(0.3, 0.1, 0.2, 1);
   --ease-linear: linear;
   --dur-press: 120ms;
   --dur-state: 200ms;
