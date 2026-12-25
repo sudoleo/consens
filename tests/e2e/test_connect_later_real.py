@@ -37,12 +37,10 @@ def world(tmp_path_factory):
         empty_account()
 
 
-def looks(page, name, open_again=None):
+def looks(page, name):
     for width, height, scheme in (DARK, PHONE_DARK, (320, 568, "light")):
         page.set_viewport_size({"width": width, "height": height})
         page.emulate_media(color_scheme=scheme)
-        if open_again:
-            open_again()
         page.wait_for_timeout(300)
         assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), width
         snap(page, f"{name}-{width}-{scheme}")
@@ -110,8 +108,12 @@ def restart(computer, pause=0):
 
 def settings_row(page):
     page.evaluate("App.openSettings('connectionsSettingsSection')")
-    row = page.get_by_role("button", name=re.compile("^Nach einem Limit weitermachen"))
+    if page.viewport_size["width"] < 700:
+        # On a phone the computers have a page of their own.
+        page.locator('[data-settings-open-page="ownPlansSettings"]').click()
+    row = page.get_by_role("button", name=re.compile("^Nach einem Limit weiter"))
     expect(row).to_be_visible(timeout=15000)
+    row.click()
     return row
 
 
@@ -136,20 +138,33 @@ def test_ordered_ahead_it_goes_on_without_a_click(browser, world):
     expect(page.locator("#threadHistory .agent-review-note")).to_have_text(re.compile(r"^Nutzungslimit erreicht\. Dein Claude-Abo"))
     snap(page, "von-selbst-danach")
 
-    def opened():
-        row = settings_row(page)
-        if row.get_attribute("aria-expanded") != "true":
-            row.click()
-        page.get_by_role("button", name=re.compile("^Ausschalten")).last.scroll_into_view_if_needed()
-
     row = settings_row(page)
     expect(row).to_contain_text("Von selbst")
-    looks(page, "von-selbst-einstellung", opened)
-    opened()
+    snap(page, "von-selbst-einstellung-1280-light")
     page.get_by_role("button", name=re.compile("^Ausschalten")).last.click()
     expect(row).to_contain_text("Nur auf Klick")
     assert page.failures == []
     page.context.close()
+
+    for view in (PHONE_DARK, (320, 568, "light")):
+        page = open_page(browser, world[0], view)
+        expect(settings_row(page)).to_contain_text("Nur auf Klick")
+        page.get_by_role("button", name=re.compile("^Einschalten")).last.scroll_into_view_if_needed()
+        # No word of its name breaks in the middle.
+        assert page.evaluate("""() => {
+          const name = [...document.querySelectorAll('#ownPlansSettings *')].find(one => !one.children.length && one.textContent.trim() === 'Nach einem Limit weiter');
+          const word = document.createRange();
+          return [...name.firstChild.data.matchAll(/\\S+/g)].every(({ 0: part, index }) => {
+            word.setStart(name.firstChild, index);
+            word.setEnd(name.firstChild, index + part.length);
+            return word.getClientRects().length === 1;
+          });
+        }"""), view
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), view
+        snap(page, f"von-selbst-einstellung-{view[0]}-{view[2]}")
+        assert page.failures == []
+        page.context.close()
+    restart(world[1])
 
 
 def test_it_can_be_taken_back_in_the_chat_and_in_the_list(browser, world):

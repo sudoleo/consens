@@ -13671,7 +13671,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `plan-later`, die `connect.js` leise lädt, sobald ein Computer `later` kann) ergänzt die
   Limit-Karte (`agent-chat.js` `failureNotice`) und die Aufgaben um „Um 14:00 weitermachen“
   ([Vertrag](connect.md#weitermachen-sobald-es-wieder-geht)). So ein Chat hat in `connect-tasks.js`
-  den Zustand `later`. `row` ist die Zeile „Nach einem Limit weitermachen“ in Einstellungen ›
+  den Zustand `later`. `row` ist die Zeile „Nach einem Limit weiter“ in Einstellungen ›
   Verbindungen (`connect-approve.js` `rows`), `always` schaltet das um. Geht er weiter, während er offen ist, liest die Seite ihn neu und folgt ihm.
 - `tasks-page.js` zeichnet `#tasksPage` (`/app/tasks`) und den Eintrag `#sidebarTasks`
   unter „Neuer Chat“: Zahl der offenen Aufgaben, davor `.spinner`, solange eine arbeitet,

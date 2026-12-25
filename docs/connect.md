@@ -1315,7 +1315,7 @@ speichert nichts davon.
 
 #### Im Voraus für einen Computer
 
-„Nach einem Limit weitermachen“ steht in den Einstellungen unter Verbindungen am Computer und nach
+„Nach einem Limit weiter“ steht in den Einstellungen unter Verbindungen am Computer und nach
 dem ersten Klick an der Karte. **Ab Werk aus.** Das Programm merkt es sich in `later.json` neben
 den Chats und meldet es in `GET /access` als `later: {auto}`; consens.io speichert nichts davon.
 `POST /later` schaltet um. Einschalten braucht die Unterschrift eines freigegebenen Geräts, sobald
