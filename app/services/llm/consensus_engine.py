@@ -1490,9 +1490,22 @@ _INVISIBLE_CHARS = set("\u00ad\u200b\u200c\u200d\u2060\ufeff")
 # Typographic variants that never change meaning: hyphen/dash forms. Numbers,
 # units, signs, negations and every word stay significant.
 _DASH_CHARS = set("‐‑‒–—−")
-_ELLIPSIS_EDGE_RE = re.compile(r"^(?:\.{3}|…)\s*|\s*(?:\.{3}|…)$")
 FUZZY_MATCH_MIN_CHARS = 15
 FUZZY_MATCH_MIN_RATIO = 0.6
+
+
+def _without_edge_ellipsis(text: str) -> str:
+    """Without one ellipsis at the start and one at the end, and the space
+    between it and the words. No pattern: "spaces, then an ellipsis at the
+    end" is searched anew from every space of a long gap."""
+    for mark in ("...", "…"):
+        if text.startswith(mark):
+            text = text[len(mark):].lstrip()
+            break
+    for mark in ("...", "…"):
+        if text.endswith(mark):
+            return text[:-len(mark)].rstrip()
+    return text
 
 
 def _normalize_with_offsets(text: str):
@@ -1523,7 +1536,7 @@ def _normalize_with_offsets(text: str):
 
 
 def _normalize_needle(text: str) -> str:
-    norm, _ = _normalize_with_offsets(_ELLIPSIS_EDGE_RE.sub("", str(text or "")))
+    norm, _ = _normalize_with_offsets(_without_edge_ellipsis(str(text or "")))
     return norm
 
 
@@ -1646,7 +1659,7 @@ def _formatted_quote_finder():
         if key not in prepared:
             prepared[key] = project(text)
         haystack, offsets = prepared[key]
-        normalized, _ = project(_ELLIPSIS_EDGE_RE.sub("", str(needle)))
+        normalized, _ = project(_without_edge_ellipsis(str(needle)))
         index = haystack.find(normalized) if normalized else -1
         if index < 0:
             return None
@@ -1747,7 +1760,7 @@ def _quote_miss(needle: str, texts: list) -> dict:
     texts = [t for t in texts if t]
     if not texts:
         return {"reason": "no_answer"}
-    raw = _ELLIPSIS_EDGE_RE.sub("", str(needle or ""))
+    raw = _without_edge_ellipsis(str(needle or ""))
     if "…" in raw or "..." in raw:
         return {"reason": "internal_ellipsis"}
     norm = _normalize_needle(needle)
