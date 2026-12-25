@@ -1157,6 +1157,29 @@ def test_a_final_round_refused_as_a_continuation_goes_once_more_as_a_new_convers
     assert "detail=reason=invalid_request" in refused[0]
 
 
+def test_a_live_round_refused_as_a_continuation_leaves_that_conversation(store, monkeypatch):
+    """Prod: Claude refused a reviewer's second live round (HTTP 400), then the
+    same conversation again in the next one and in the final round. What was
+    refused once is not sent again: the next round begins a new conversation
+    with the run's beginning and the reviewer's marks."""
+    from app.services.llm.engines import _ProviderHTTPStatusError
+    asked = []
+
+    def reply(messages):
+        asked.append(sum(m["role"] == "assistant" for m in messages))
+        if asked[-1]:
+            raise _ProviderHTTPStatusError(400, diagnostic="reason=unclassified")
+        return REVIEWS["anthropic"] if any(
+            "Final round." in str(m["content"]) for m in messages) else json.dumps({"marks": []})
+    script = Audit({"anthropic": reply, "openai": REVIEWS["openai"]}, live={"anthropic": reply}, tool_steps=3)
+    loop = audit_loop(store, script)
+    list(loop.run())
+    review = saved(store, loop)["agent_review"]
+    assert review["audit"]["reviewers"][0]["status"] == "completed"
+    # Each refusal is followed by a new conversation, never by the same one.
+    assert 1 in asked and all(after == 0 for before, after in zip(asked, asked[1:]) if before)
+
+
 class ChatFiles:
     """A chat whose message has a picture: its block is left out here."""
 

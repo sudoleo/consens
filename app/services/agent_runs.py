@@ -285,7 +285,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
         earlier = [(s.to_dict() or {}) for s in page["snapshots"]]
         earlier = [turn for turn in earlier if turn.get("position", 0) < target["position"]]
         return (all(in_history(turn) for turn in earlier)
-                and (page.get("has_more") or len(earlier) == target["position"] - 1))
+                and (page.get("has_more") or len(earlier) + page.get("replaced", 0) == target["position"] - 1))
 
     def messages(self, uid, chat_id, target, model=None, config=None, sources=None, context=None, first_page=None,
                  history_chars=None, summary=None, corrected=None, before=None):

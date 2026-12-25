@@ -104,6 +104,9 @@ BESIDE_CHARS = 200
 # This many words in a row from beside the place, new in the corrected
 # sentence, are a repetition (_repeats): names and figures alone stay below it.
 REPEATED_WORDS = 5
+# Other places of the answer one correction may change with its sentence
+# (_also): a figure stands in the text and once more in the summary or a table.
+ALSO_PLACES = 2
 # A neighbouring cell's text counts as repeated from this length on: "Ja" or
 # "2026" may stand in two columns.
 REPEATED_CELL_CHARS = 8
@@ -132,8 +135,11 @@ CORRECTION_REQUEST = (
     "directly beside the sentence in your answer: they stay there as they are, so the sentence stands between them. "
     "The app replaces only those sentences and cells, and takes one only with its pictures and Markdown "
     "as they were, its links too, where a link may also point to a source a reviewer named for that finding, in "
-    "place of one or added, and with at most one sentence more. Reply with only this JSON object: "
-    '{{"findings": [{{"id": "...", "sentence": "..."}}, {{"id": "...", "stands": "..."}}]}}')
+    "place of one or added, and with at most one sentence more. Where other places of your answer say the same thing "
+    "a corrected sentence corrects, its entry may name up to two of them in \"also\": \"was\" is the text exactly as "
+    "it stands there, \"now\" what replaces it. Reply with only this JSON object: "
+    '{{"findings": [{{"id": "...", "sentence": "...", "also": [{{"was": "...", "now": "..."}}]}}, '
+    '{{"id": "...", "stands": "..."}}]}}')
 # The second request of a pass (CORRECTION_AGAIN_SECONDS): the same message,
 # then why the first reply could not be used, as facts of the app's form,
 # never a word about what the findings say.
@@ -164,6 +170,13 @@ REJECTIONS = {
     "link_not_found": "a link to a page that could not be found",
     "link_unchecked": "a link to a page that could not be checked in time",
     "place": "a place another correction or a formula took"}
+# Which link broke the rule "links" (link_fault), as a code alone: what a
+# looser rule would have let through. A page the sentence had left out
+# without another for it, a link in raw HTML, or a new address: named by a
+# reviewer for another finding, linked elsewhere in the answer, found or
+# opened by the run, on the site of a link it could have used, or none of
+# these. Of several new ones the least known counts.
+LINK_FAULTS = ("dropped", "raw_html", "other_finding", "answer", "run", "same_site", "unknown")
 # What one more request may mend: a reply that came, was paid and settled
 # nothing (a request cut at its output limit would be cut again, a failed
 # step ends its session).
@@ -409,6 +422,16 @@ class Findings:
         due = [finding for finding in due if finding["id"] in items]
         return due[:FINAL_FINDINGS], due[FINAL_FINDINGS:], {f["id"]: items[f["id"]] for f in due[:FINAL_FINDINGS]}
 
+    def marked(self, answer):
+        """(start, end) of every place of ``answer`` a finding stands on,
+        those the pass does not take included."""
+        with self.lock:
+            numbers = [finding["sentences"] for finding in self.findings.values()
+                       if finding["on"] == "answer" and finding.get("sentences")]
+        spans = sentence_spans(answer)
+        return [(spans[min(group) - 1][0], spans[max(group) - 1][1]) for group in numbers
+                if min(group) >= 1 and max(group) <= len(spans)]
+
     def cut(self, findings):
         with self.lock:
             for finding in findings:
@@ -424,8 +447,8 @@ class Findings:
 
     def settle(self, results, skipped=None):
         """The correction pass is through: ``results`` {id: ("corrected",
-        before, after) | ("disputed", reason)}; a finding it did not settle
-        is open again. ``skipped``: why no pass ran or its result was not
+        before, after, [(before, after) of other places]) | ("disputed",
+        reason)}; a finding it did not settle is open again. ``skipped``: why no pass ran or its result was not
         kept (a code)."""
         with self.lock:
             for finding in self.findings.values():
@@ -434,6 +457,8 @@ class Findings:
                 result = results.get(finding["id"])
                 if result and result[0] == "corrected":
                     finding.update(state="corrected", before=result[1], after=result[2])
+                    if result[3:] and result[3]:
+                        finding["also"] = [{"before": old, "after": new} for old, new in result[3]]
                     self.counts["corrected"] += 1
                 elif result and result[0] == "disputed":
                     finding.update(state="disputed", reason=result[1])
@@ -448,7 +473,7 @@ class Findings:
         """How the correction pass's requests went, as ``audit.feedback.pass``
         keeps it: the agent's model and per request its ``outcome``
         ("settled" or why it brought nothing), the findings it left with why
-        (``rejected``, REJECTIONS) and, where one more request was due but
+        (``rejected``, REJECTIONS; ``links``, LINK_FAULTS) and, where one more request was due but
         did not go, why (``again``). Codes and finding ids only."""
         with self.lock:
             self.trace = {"model": model, "requests": copy.deepcopy(list(requests))}
@@ -490,7 +515,7 @@ class Findings:
                     **({"entry": finding["entry"]} if finding.get("entry") else {}),
                     "kind": finding["kind"], "voices": len(finding["voices"]), "hard": finding["hard"],
                     "state": finding["state"], **({"delivered": finding["delivered"]} if finding["delivered"] else {}),
-                    **{key: finding[key] for key in ("before", "after", "reason") if finding.get(key)},
+                    **{key: finding[key] for key in ("before", "after", "also", "reason") if finding.get(key)},
                     "notes": [dict(note) for note in finding["notes"]]})
             trace = copy.deepcopy(self.trace)
             return {"status": self.status, **({"skipped": self.skipped} if self.skipped else {}),
@@ -1089,7 +1114,7 @@ def read_corrections(text, items, sources=None, cells=()):
     return read_reply(text, items, sources, cells)[0]
 
 
-def read_reply(text, items, sources=None, cells=(), beside=None):
+def read_reply(text, items, sources=None, cells=(), beside=None, also=None, links=None):
     """The agent's reply as (results, rejected, fault). ``results``: {id:
     ("corrected", sentence) | ("disputed", reason)}; what it does not
     settle, or a sentence that would no longer be one (a new line, a table's
@@ -1101,7 +1126,10 @@ def read_reply(text, items, sources=None, cells=(), beside=None):
     corrected sentence's link may point to (shape_rule; whether such a page
     exists is checked after, new_links). ``cells``: the ids whose place is a
     table cell (shape_rule). ``beside``: what stands next to each place
-    (surroundings), which a corrected sentence may not say again."""
+    (surroundings), which a corrected sentence may not say again. ``also``:
+    reads the other places an entry names (_also), which then stand third in
+    its result. ``links``: called with each sentence the rule "links" turned
+    down (finding, before, after)."""
     from app.services.agent_audit import _read_json
     data, _ = _read_json(text)
     if not isinstance(data, (dict, list)):
@@ -1128,8 +1156,11 @@ def read_reply(text, items, sources=None, cells=(), beside=None):
                 rule = "repeats"
             if rule:
                 rejected[key] = rule
+                if rule == "links" and links is not None:
+                    links(key, before, sentence)
                 continue
-            results[key] = ("corrected", sentence)
+            others = also(item.get("also")) if also is not None else []
+            results[key] = ("corrected", sentence, others) if others else ("corrected", sentence)
         elif isinstance(stands, str) and stands.strip():
             results[key] = ("disputed", _clip(stands, REASON_CHARS))
         else:
@@ -1140,6 +1171,57 @@ def read_reply(text, items, sources=None, cells=(), beside=None):
         elif key not in rejected:
             rejected[key] = "missing"
     return results, rejected, None
+
+
+def also_places(answer, named, taken):
+    """The other places of ``answer`` a correction changes with its sentence
+    (``named``, an entry's "also") as [(start, end, text)], ALSO_PLACES at
+    most: each "was" stands there exactly once, within one place that can be
+    replaced (widened_place), and the place as a whole keeps the rules of a
+    corrected sentence, without any new link. ``taken``: the places findings
+    stand on ([(start, end)]), which their own corrections settle. Anything
+    else is left out; the correction itself stands without it."""
+    found, spans = [], None
+    for item in named if isinstance(named, list) else ():
+        was, now = (item.get("was"), item.get("now")) if isinstance(item, dict) else (None, None)
+        if not isinstance(was, str) or not isinstance(now, str):
+            continue
+        was, now = was.strip(), now.strip()
+        if not was or not now or was == now or answer.count(was) != 1:
+            continue
+        at = answer.index(was)
+        spans = sentence_spans(answer) if spans is None else spans
+        numbers = [number for number, (start, end) in enumerate(spans, 1) if start < at + len(was) and at < end]
+        place = widened_place(answer, spans, numbers[0], numbers[-1]) if numbers else None
+        if place is None or at < place[0] or at + len(was) > place[1]:
+            continue
+        start, end = place
+        if any(start < other_end and other_start < end for other_start, other_end, *_ in [*taken, *found]):
+            continue
+        before, after = answer[start:end], answer[start:at] + now + answer[at + len(was):end]
+        beside = surroundings(answer, {"": (start, end, before)})[""]
+        if shape_rule(before.strip(), after.strip(), cell=in_table(answer, start)) or _repeats(before, after, beside):
+            continue
+        found.append((start, end, after))
+        if len(found) == ALSO_PLACES:
+            break
+    return found
+
+
+def link_fault(before, after, sources=(), known=None):
+    """Which link of ``after`` broke the rule "links" of shape_rule in the
+    place of ``before`` (LINK_FAULTS). ``known``: says for an address where
+    else it stands ("other_finding", "answer", "run") or None."""
+    if _RAW_LINK.search(after) and not _RAW_LINK.search(before):
+        return "raw_html"
+    usable = {_page(url) for url in _urls(before)} | {_page(_address(source)) for source in sources or ()}
+    sites = {urlsplit(page).netloc for page in usable}
+    faults = []
+    for url in _urls(after):
+        if _page(url) not in usable:
+            place = known(url) if known is not None else None
+            faults.append(place or ("same_site" if urlsplit(_page(url)).netloc in sites else "unknown"))
+    return max(faults, key=LINK_FAULTS.index) if faults else "dropped"
 
 
 def repair_note(fault, rejected):
@@ -1355,7 +1437,9 @@ def corrected_answer(answer, items, results):
     """``answer`` with each corrected sentence in its place. Where places
     overlap (widened_place), the one listed first in ``items`` stands:
     correctable lists the most severe finding first. A sentence that does not
-    stand leaves ``results``, its finding stays open."""
+    stand leaves ``results``, its finding stays open. The other places of a
+    correction that stands (also_places) go in with it, all or none; third in
+    its result then stand [(before, after)] of those that did."""
     taken = []
     for key, (start, end, _) in items.items():
         result = results.get(key)
@@ -1369,14 +1453,38 @@ def corrected_answer(answer, items, results):
             results.pop(key)
             continue
         taken.append((start, end, key))
-    text = answer
-    # From the end on, so the earlier places hold.
-    for start, end, key in sorted(taken, reverse=True):
-        if not _keeps_formulas(text, start, end, results[key][1]):
-            results.pop(key)
-            continue
-        text = text[:start] + results[key][1] + text[end:]
+    text, lost = _in_place(answer, [(start, end, results[key][1]) for start, end, key in taken])
+    standing = [place for place in taken if place[:2] not in lost]
+    for _, _, key in set(taken) - set(standing):
+        results.pop(key)
+    others = {}
+    for _, _, key in standing:
+        for start, end, new in results[key][2] if len(results[key]) > 2 else ():
+            used = [*(place[:2] for place in standing), *(place[:2] for places in others.values() for place in places)]
+            if not any(start < other_end and other_start < end for other_start, other_end in used):
+                others.setdefault(key, []).append((start, end, new))
+        results[key] = results[key][:2]
+    if others:
+        whole, lost = _in_place(answer, [*((start, end, results[key][1]) for start, end, key in standing),
+                                         *(place for places in others.values() for place in places)])
+        if not lost:
+            text = whole
+            for key, places in others.items():
+                results[key] += ([(answer[start:end], new) for start, end, new in places],)
     return text
+
+
+def _in_place(answer, places):
+    """``answer`` with each (start, end, text) of ``places`` in it, and the
+    (start, end) of those left out: a formula of their line would change."""
+    text, lost = answer, set()
+    # From the end on, so the earlier places hold.
+    for start, end, new in sorted(places, reverse=True):
+        if _keeps_formulas(text, start, end, new):
+            text = text[:start] + new + text[end:]
+        else:
+            lost.add((start, end))
+    return text, lost
 
 
 def log_safe(callable_, what):

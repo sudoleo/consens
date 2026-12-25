@@ -223,8 +223,9 @@ class _Request:
             setattr(self, name, value)
 
 
+# No docstring: it would become the schema's description, which the model reads.
 class ReadSettings(Strict):
-    """No arguments: the settings of this user and account."""
+    pass
 
 
 def _premium_allowed(uid) -> bool:

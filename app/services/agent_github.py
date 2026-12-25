@@ -710,7 +710,7 @@ class GitHubTools:
             raise ValueError(f"The branch {branch} already exists in {repo}. Choose another name.")
         code, text = self._run(changes_command(path), cancellation)
         if code != 0:
-            raise ValueError("git could not list the changes in the VM.")
+            raise ValueError(f"git could not list the changes in {path}: git status there, with vm_exec, says why.")
         # The VM's git names the paths, nothing more: what is not named does
         # not go up. Which change it is, its bytes and its diff come from the
         # file API and GitHub.

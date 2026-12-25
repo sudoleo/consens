@@ -35,6 +35,47 @@ def test_schema_titles_are_removed_without_losing_arguments_or_literal_data():
     assert nested["properties"]["metadata"]["default"] == {"title": "Literal"}
 
 
+def test_the_model_gets_a_schema_without_what_leaving_a_field_out_says_already():
+    from typing import Literal, Optional, Union
+
+    class Args(BaseModel):
+        model_config = ConfigDict(extra="forbid", strict=True)
+        needed: str
+        default: str = ""
+        name: Optional[str] = None
+        both: Union[int, str, None] = None
+        some: list[Optional[int]] = []
+        on: bool = False
+        off: bool = True
+        start: int = 0
+        depth: Literal["", "full"] = "full"
+    tool = ReadOnlyTool("probe", "Probe.", Args, lambda args, cancellation: {})
+    schema = tool.schema()["function"]["parameters"]
+    assert schema["required"] == ["needed"] and schema["additionalProperties"] is False
+    assert schema["properties"] == {
+        "needed": {"type": "string"}, "default": {"type": "string"}, "name": {"type": "string"},
+        "both": {"anyOf": [{"type": "integer"}, {"type": "string"}]},
+        "some": {"type": "array", "items": {"type": "integer"}}, "on": {"type": "boolean"},
+        "off": {"type": "boolean", "default": True}, "start": {"type": "integer", "default": 0},
+        "depth": {"type": "string", "enum": ["", "full"], "default": "full"}}
+    # A model that sends them all the same is not refused for it.
+    said = {"needed": "x", "default": "", "name": None, "both": None, "some": [None], "on": False}
+    _, arguments = ToolRegistry([tool]).validate({"function": {"name": "probe", "arguments": json.dumps(said)}})
+    assert arguments.name is None and arguments.some == [None]
+
+
+def test_a_result_too_long_says_that_the_call_ran_and_what_to_ask_for():
+    class Args(BaseModel):
+        model_config = ConfigDict(extra="forbid", strict=True)
+    tool = ReadOnlyTool("probe", "Probe.", Args, lambda args, cancellation: "x" * 50)
+
+    class Open:
+        def raise_if_cancelled(self):
+            pass
+    with pytest.raises(ValueError, match="probe ran, but its result has 52 characters, more than the 40 .*ask for less"):
+        ToolRegistry([tool]).result(tool, Args(), cancellation=Open(), limit=40)
+
+
 def test_the_prompt_says_when_text_beside_a_call_is_the_answer_and_how_many_calls_a_step_runs():
     """Text beside a memory save or a prepared card is the answer and ends
     the turn (agent_answer_mode.SIDE_TOOLS). The prompt only said "a note on

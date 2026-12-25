@@ -1383,14 +1383,29 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   Antwort brach, die Sitzung endet dann trotzdem; `rejected` {Befund: Regel aus
   `REJECTIONS`: `missing`, `empty`, `unchanged`, `line_break`, `too_long`,
   `too_short`, `cell_border`, `sentences`, `sentence_end`, `repeats`, `brackets`, `links`,
-  `pictures`, `markdown`, `link_not_found`, `link_unchecked`, `place`}; eine
+  `pictures`, `markdown`, `link_not_found`, `link_unchecked`, `place`};
+  `links` {Befund: Art aus `LINK_FAULTS`} sagt bei der Regel `links`, was für
+  ein Link es war, nie welcher (`link_fault`, bei mehreren neuen der
+  unbekannteste): `dropped` ein eigener fehlt ohne Ersatz, `raw_html`,
+  `other_finding` nannte ein Prüfer für einen anderen Befund, `answer` steht
+  woanders in der Antwort, `run` hat der Lauf gefunden oder geöffnet,
+  `same_site` liegt auf der Seite eines erlaubten Links, sonst `unknown`; eine
   Anfrage, deren korrigierte Sätze alle ihre Stelle verloren (`place`), hat
   den Ausgang `rejected`, nicht `settled`; nur eine `id` als Text nennt
   einen Befund; `again`, wo ein zweiter
   Versuch fällig war und nicht ging: `no_time`, `newer_message`,
   `unavailable`), im App-Eintrag `answer_corrected` (`requests`), als
   Logzeile „Agent correction left findings open“ (Befund-Kennungen, Codes,
-  Länge, Tokens) und in den Tageszählern. Ersetzt werden nur
+  Länge, Tokens) und in den Tageszählern. **Dieselbe Angabe an anderer
+  Stelle** (eine Zahl steht im Text und noch einmal in der Zusammenfassung):
+  Der Eintrag darf in `also` bis zu `ALSO_PLACES` = 2 weitere Stellen nennen,
+  `was` den Wortlaut, `now` den Ersatz (`also_places`). Gilt nur, was genau
+  einmal in der Antwort steht, an einer sicheren Stelle ohne eigenen Befund
+  liegt und als Ganzes die Regeln eines korrigierten Satzes ohne neuen Link
+  hält; was nicht passt, fällt still weg, die Korrektur bleibt. Der Befund
+  trägt sie als `also` [{`before`, `after`}], die Seite zeigt sie in derselben
+  Korrektur. Der Agent nennt die Stelle, die App sucht nicht nach Wörtern.
+  Ersetzt werden nur
   diese Sätze (`corrected_answer`); überlappen sich zwei erweiterte Stellen,
   gilt die des schwereren Befunds (die Reihenfolge von `correctable`), der
   andere bleibt offen. Die korrigierte Antwort wird Version 2
@@ -1436,7 +1451,7 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
 - **Messung:** `agent_audit_metrics` zählt je Tag `findings_to_agent`
   (`turns`, `delivered`, `corrected`, `disputed`, `cut`) und `correction`
   (`correction_counters`: `skipped`, `passes`, `first` und `again` je
-  Ausgang, `not_again`, `rejected` je Regel, `models.<Modell>.settled` bzw.
+  Ausgang, `not_again`, `rejected` je Regel, `links` je Art, `models.<Modell>.settled` bzw.
   `unsettled`), ohne Texte. `scripts/audit_report.py` zeigt das unter
   „Correction pass“, je Agent-Modell aus `feedback.skipped` auch für Turns von
   vor der Spur.
@@ -4999,9 +5014,9 @@ wiederholt die App ihn einmal mit leichterer Denkstufe: bewusst zuerst `low`
 Turns, auch für die Antwort. Scheitert auch das, meldet sie `output_limit`
 statt eines Provider-Fehlers und rät zu einer niedrigeren Denkstufe oder einem
 anderen Chatmodell. Lehnt der Provider einen Schritt nach einem Vergleich mit
-429 ab, bevor er etwas erzeugt (kostenlos; OpenAI unter ZDR häufig), versucht
-die App es nach Retry-After (ohne Angabe 3 s, höchstens 10 s, nie kurz vor dem
-harten Stopp) genau einmal erneut (`_answer_attempt`).
+429 ab, bevor er etwas erzeugt (kostenlos; OpenAI unter ZDR häufig), fragt die
+App nach Retry-After oder in wachsenden Abständen erneut, zusammen höchstens
+60 s und nie kurz vor dem harten Stopp (`_answer_attempt`).
 
 Bis 2026-10-15 prüfte `check_contradictions` danach große faktische
 Widersprüche als Hintergrundjob gegen die von den Modellen zitierten Quellen.
@@ -5156,8 +5171,8 @@ seine eigenen Entscheidungen. Direkte Antworten brauchen einen Aufruf statt zwei
   `check_text` standen im Ergebnis die Satzurteile (`passage_check`,
   `checked_text`).
 - Jeder Schritt hat das Antwortbudget samt Denk-Reserve, zeigt Denk-Auszüge und
-  läuft mit Prompt-Cache. Nach einem Vergleich wird ein kostenloser 429 einmal
-  wiederholt, in jedem Turn ein unterwegs abgebrochener Schritt einmal und ein
+  läuft mit Prompt-Cache. Nach einem Vergleich wird ein kostenloser 429 bis zu
+  60 s lang wiederholt, in jedem Turn ein unterwegs abgebrochener Schritt einmal und ein
   ausgedachter einmal leichter.
 - Zugelassen wird jeder Schritt wie ein Steuer-Schritt (Steuer-Budget je
   Such-Segment, `_routing_model`). Das Antwortbudget darüber (`_answer_output`)
@@ -5310,7 +5325,7 @@ Chat-Schritte, keine Warnung und zusammen nur 1.337 bzw. 795 Ausgabetokens samt
 Reasoning. In der App können nur der Provider-Aufruf selbst (bis 180 s ohne
 Fortschritt, dann bricht der Watchdog ab), eine Wiederholung nach einem
 ausgedachten Schritt und `read_source` (bis 60 s je Abruf) minutenlang dauern;
-429 kostet höchstens 10 s.
+ein 429 höchstens 60 s.
 
 **Offene Punkte:**
 
@@ -5522,6 +5537,13 @@ steht der Fund nur am Turn. Jeder Takt sucht deshalb Läufe, die seit
 Watch noch auf genau diesen Lauf wartet. Gab es noch keinen Turn, kommt der
 Lauf wie bei einem belegten Chat bald noch einmal (`_retry_soon`). Ein Prozess,
 der herunterfährt, nimmt keine fälligen Läufe mehr an.
+
+Ist der Anbieter des Modells ausgelastet oder nicht erreichbar, wartet ein Lauf
+schon im ersten Schritt bis zu 60 s. Kommt er trotzdem ohne Text und ohne Arbeit
+zu nichts, ist das kein gescheiterter Lauf: Er kommt alle zehn Minuten wieder,
+bis zwei Stunden nach seiner Zeit (`_again`, `LATE_AFTER`), und nimmt im Chat
+den Platz des vorigen Versuchs ein (`retry_turn` → `replaces`). Nur diese beiden
+Gründe (`_PASSING`) zählen dafür, denn sie haben nichts gekostet.
 
 ### Watch-Seite, Pille, Nachrichten (seit dem Abend von 2026-11-03)
 
@@ -5854,15 +5876,19 @@ Enthält das Fehlerereignis bereits einen gespeicherten Turn samt Bookmark,
 Unter jedem Abbruch nach dem Absenden (Provider busy, Timeout, verlorene
 Verbindung, gespeicherter Fehl-Turn) steht „Retry“: Es schickt dieselbe Frage
 mit denselben Dateien als neuen Turn in denselben Chat und denselben Bookmark,
-mit neuer Request-Identität und dem *jetzt* gewählten Modell. Bei
-`provider_rate_limited`/`provider_unavailable` steht daneben „Choose another
-model“. Bei `provider_unavailable` hat das Modell beim Anbieter keinen Endpunkt
-mehr (der Server hat einen anderen schon versucht, wo es einen gibt): Dieselbe
-Nachricht scheitert sofort wieder. Statt „Retry“ nennt der Hinweis dann das
-Modell und bietet „Send with <Modell>“ an, das Startmodell oder, wenn das
-selbst ausgefallen ist, Gemini 3.5 Flash-Lite (`fallback_model_id`). Der Klick
-wählt das Modell wie der Picker und schickt die Nachricht neu; still gewechselt
-wird nie. Budget-Absagen behalten ihre eigenen Aktionen; ein vor dem Start
+mit neuer Request-Identität und dem *jetzt* gewählten Modell. Liegt es am
+Anbieter, steht daneben „Send with <Modell>“: das Startmodell oder, wenn das
+selbst ausgefallen ist, Gemini 3.5 Flash-Lite (`fallback_model_id`), sonst
+„Choose another model“. Der Klick wählt das Modell wie der Picker und schickt
+die Nachricht neu; still gewechselt wird nie. Wo dieselbe Nachricht beim selben
+Modell wieder scheitern muss (`provider_rejected`, `model_declined`), fehlt
+„Retry“. Ein ausgelasteter oder nicht erreichbarer Anbieter lehnt eine Nachricht
+nie vor dem Start ab: Sie steht im Chat, mit genau diesen Knöpfen.
+
+Hat der gescheiterte Turn nichts, was bleiben müsste (kein Text, keine Arbeit,
+kein Bild), tritt der neue an seine Stelle (`replaces`, `chat_store.
+create_turn`): Im Chat und im Verlauf des Modells steht die Frage einmal, auch
+wenn der Nutzer sie selbst noch einmal abschickt. Budget-Absagen behalten ihre eigenen Aktionen; ein vor dem Start
 abgelehnter Text kommt wie bisher ins Eingabefeld zurück (kein Retry).
 
 **Ein Lauf hängt nicht an der Verbindung (seit 2026-10-08).** Der Server
@@ -6314,7 +6340,9 @@ derselbe Fehler in jedem Listeneintrag ist ein Problem („and 9 more like
 it“). Ein Werkzeugfehler geht bis 2000 Zeichen an das Modell (bis
 2026-11-01: 500). Die Schemas gehen flach an den Provider
 (`argument_schema`: jedes `$ref` ausgeschrieben, kein `$defs`, rekursive
-Modelle werden beim Registrieren abgelehnt), und `create_document` /
+Modelle werden beim Registrieren abgelehnt) und ohne das, was ein Feld
+außerhalb von `required` schon sagt (`advertised_schema`: keine Null-Variante,
+kein leerer Vorgabewert; geprüft wird weiter gegen das ganze Modell), und `create_document` /
 `revise_document` schreiben ihre Argumentform in die Beschreibung
 (`argument_shape`, eine Zeile, Optionales mit „?“). Anlass 2026-11-01:
 DeepSeek V4.1 Flash sah die Abschnittsfelder unter `$defs` nicht, riet
@@ -7373,11 +7401,16 @@ nahm nur 0–3 an. Seitdem:
   vor seinem Claim: Der 429 eines Nutzers beendete so den Vierzig-Minuten-Lauf
   eines anderen bei dessen nächstem Schritt, denn wiederholt wurde nur nach
   einem Vergleich und nur bis 10 s. Jetzt wiederholt jeder Turn, der schon
-  einen Schritt geclaimt hat (`self.claimed`), einmal, nach Retry-After bzw.
-  der Sperre, bis `RATE_LIMIT_WAIT_MAX_SECONDS` (60 s) und nur, wenn bis zum
-  harten Stopp genug Zeit bleibt; der zweite Versuch meidet den Endpunkt des
-  ersten. Der erste Schritt einer Nachricht scheitert weiter sofort: Es ist
-  nichts verloren, und der Nutzer nimmt vielleicht lieber ein anderes Modell.
+  einen Schritt geclaimt hat (`self.claimed`), nach Retry-After bzw. der
+  Sperre, zusammen bis `RATE_LIMIT_WAIT_MAX_SECONDS` (60 s) und nur, wenn bis
+  zum harten Stopp genug Zeit bleibt. Ohne Retry-After fragt er in wachsenden
+  Abständen erneut (3, 6, 18, 33 s, `_rate_limit_delay`): In Prod traf ein
+  einziger Versuch nach 3 s dreimal von drei Malen dieselbe Grenze, einer nach
+  60 s nicht. Der Verlauf zeigt dafür eine Zeile. Helfer warten genauso. Der
+  erste Schritt einer Nachricht scheitert sofort: Es ist nichts verloren, und
+  der Nutzer nimmt vielleicht lieber ein anderes Modell. Wer danach „Retry“
+  wählt, hat sich für das Modell entschieden; dieser Lauf wartet dann auch im
+  ersten Schritt, ebenso ein Watch-Lauf (`waits_from_start`).
 - *Der Abschluss des Laufs wird wiederholt* (seit 2026-11-10,
   `_finish_run`, `RUN_END_ATTEMPTS`): `finish_run` hatte einen Versuch. Fiel
   er in einen kurzen Firestore-Ausfall, blieb der Turn bis zum Ablauf des

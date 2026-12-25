@@ -346,11 +346,11 @@ def test_remote_stop_cancels_a_helper_with_an_active_stream(store, monkeypatch):
     assert totals(store)["unsettled_calls"] == 0 and totals(store)["unmetered_calls"] == 1
 
 
-def test_a_rate_limited_helper_waits_once_then_reports_why_it_failed(store):
-    """A helper's 429 before any output waits out Retry-After and tries
-    again, as the agent's own step does; a second one ends the helper, not
-    the run. The cooldown lands on the helper's model ("fast" here), never
-    on the agent's next step."""
+def test_a_rate_limited_helper_asks_again_then_reports_why_it_failed(store):
+    """A helper's 429 before any output waits out Retry-After and asks
+    again, as often as the agent's own step does; a provider that wants a
+    longer pause ends the helper, not the run. The cooldown lands on the
+    helper's model ("fast" here), never on the agent's next step."""
     from app.services.agent_provider_limits import ProviderCooldowns
     from app.services.llm.engines import _ProviderHTTPStatusError
     helper_calls, sent = [], []
@@ -358,7 +358,7 @@ def test_a_rate_limited_helper_waits_once_then_reports_why_it_failed(store):
         def stream(self, *, model, messages, **kwargs):
             if self.step_id.startswith("agent:"):
                 helper_calls.append((self.step_id, model.model))
-                raise _ProviderHTTPStatusError(429, retry_after=.1)
+                raise _ProviderHTTPStatusError(429, retry_after=.1 if len(helper_calls) < 3 else 600)
             sent.append(messages)
             self.usage = measured_usage({"prompt_tokens": 10, "completion_tokens": 2, "cost": .001}, model)
             if len(sent) == 1:
@@ -370,11 +370,13 @@ def test_a_rate_limited_helper_waits_once_then_reports_why_it_failed(store):
     loop = make_loop(store, Completion, cooldowns=ProviderCooldowns())
     events = list(loop.run())
     assert loop.completion.text == "5"
-    assert len(helper_calls) == 2 and helper_calls[0][1] != loop.model.model
+    assert len(helper_calls) == 3 and helper_calls[0][1] != loop.model.model
     [helper] = loop.workers.values()
-    assert [step for step, _ in helper_calls] == [f"agent:{helper.id}:0", f"agent:{helper.id}:1"]
+    assert [step for step, _ in helper_calls] == [f"agent:{helper.id}:{index}" for index in range(3)]
     result = tool_results(sent[1])["call"]
     assert result["status"] == "failed" and result["helper_id"] == helper.id
+    # The agent gets the cause, not what the page tells the user to do about it.
+    assert result["reason"] == "The provider was busy."
     assert any(e.get("agent", {}).get("failure", {}).get("code") == "provider_rate_limited"
                for e in events if e.get("agent", {}).get("failure"))
     assert loop.completion.usage["cost_complete"] is True

@@ -237,7 +237,7 @@ def correction_counters(correction, counters):
     (``skipped``); for a pass that sent requests (``passes``), how its first
     request went (``first``), its second where one went (``again``) or why
     one due did not go (``not_again``), each finding a request left with why
-    (``rejected``), and per agent model whether the pass settled anything
+    (``rejected``) and which link did it (``links``), and per agent model whether the pass settled anything
     (``models``). Codes and model ids only."""
     if not isinstance(correction, dict):
         return counters
@@ -256,6 +256,8 @@ def correction_counters(correction, counters):
         rejected = item.get("rejected") if isinstance(item.get("rejected"), dict) else {}
         for rule in rejected.values():
             _add(counters, "correction", "rejected", label(rule))
+        for kind in (item["links"] if isinstance(item.get("links"), dict) else {}).values():
+            _add(counters, "correction", "links", label(kind))
     return counters
 
 

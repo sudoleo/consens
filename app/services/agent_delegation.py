@@ -66,17 +66,16 @@ TURN_WRAP_UP_SECONDS = 300
 # before the hard stop (answer_time_left).
 ANSWER_RESERVE_SECONDS = {"none": 120, "minimal": 120, "low": 150, "medium": 240,
                           "high": 360, "xhigh": 480, "max": 600}
-# One retry of a rate-limited step after paid work (HTTP 429, nothing billed):
-# after Retry-After, or this pause without one. A
-# provider asking for longer than the cap is not retried, nor is a turn with
-# less than RATE_LIMIT_RETRY_MIN_TURN_SECONDS left before its hard stop.
+# A rate-limited step after paid work is asked again (HTTP 429, nothing
+# billed): after Retry-After, or this pause without one. A provider asking for
+# longer than the cap is not asked again, nor is a turn with less than RATE_LIMIT_RETRY_MIN_TURN_SECONDS left before its hard stop.
 RATE_LIMIT_RETRY_SECONDS = 3
 RATE_LIMIT_RETRY_MAX_SECONDS = 10
 # The same for a turn that already holds work of its own (a step it claimed):
-# it waits out a busy provider this long, one further attempt, where its time
-# allows. A 429 without Retry-After closes the model for 30 s for every run
-# of the process (ProviderCooldowns): without the wait, one user's 429 ended
-# another's forty-minute run at its next step.
+# it waits out a busy provider this long in all, asking again at growing
+# pauses, where its time allows. A 429 without Retry-After closes the model for
+# 30 s for every run of the process (ProviderCooldowns): without the wait, one
+# user's 429 ended another's forty-minute run at its next step.
 RATE_LIMIT_WAIT_MAX_SECONDS = 60
 RATE_LIMIT_RETRY_MIN_TURN_SECONDS = 60
 # A chat model's step that broke off in passing (_passing_failure) before the
@@ -486,8 +485,12 @@ class DelegationLoop(AgentLoop):
                  agent_preferences=None, memory=None, google_data=None, chat_sources=None, workspace_closed=False,
                  reviewers="always", temporary=False, watch_run=None, history_summary=None,
                  findings_to_agent=False, reviewer_instructions=None, side=False, project_instructions="",
-                 mcp_servers=None, **kwargs):
+                 mcp_servers=None, asked_again=False, **kwargs):
         super().__init__(**kwargs)
+        # Whether its first step waits for a busy provider like every later
+        # one (_answer_attempt): the user asked the same model again, or
+        # nobody is there to take another (a Watch's run).
+        self.waits_from_start = asked_again or watch_run is not None
         # What the user wrote for every chat of this chat's project
         # (chat_projects.py), as the agent, its helpers and the reviewers
         # read it; "" outside such a project.
@@ -1751,8 +1754,12 @@ class DelegationLoop(AgentLoop):
                         "reason": "No time was left before the answer: the helper stopped before its report."}
             ended = ("The helper was stopped before its report." if worker.state == "stopped"
                      else "The helper failed before its report.")
+            # The cause alone: the failure's own text tells the user to choose
+            # another model, which the agent cannot do for its helper.
+            from app.services.agent_comparison import COMPARISON_FAILURES
+            failure = worker.failure or {}
             return {"helper_id": worker.id, "status": worker.state,
-                    "reason": str((worker.failure or {}).get("error") or ended)[:500]}
+                    "reason": COMPARISON_FAILURES.get(failure.get("code")) or str(failure.get("error") or ended)[:500]}
 
     def _helper_hold(self, worker):
         """A reviewer's halt holds the helpers too: none starts a step or a
@@ -2689,10 +2696,10 @@ class DelegationLoop(AgentLoop):
     def _helper_step(self, worker, messages, registry, *, allow_tools):
         """One step of ``worker`` while it holds one of the run's slots. A 429
         before any output (free), or the cooldown another call's 429 left on
-        the model, waits once and tries again, as the agent's own step does
+        the model, waits and asks again, as long as the agent's own step does
         (_answer_attempt): a helper on the agent's model shares its limits,
         and four of them at once meet them first."""
-        retried = False
+        waited = 0
         while True:
             while not self.slots.acquire(timeout=.2):
                 self._check(worker.cancellation)
@@ -2701,7 +2708,7 @@ class DelegationLoop(AgentLoop):
                 generator = self._step(worker.model, messages, f"agent:{worker.id}:{worker.calls}", registry,
                                        worker.cancellation, worker=worker, completion=self.worker_completion(worker),
                                        searches_enabled=self.web_search is None, allow_tools=allow_tools,
-                                       retry_rate_limit=not retried, check_cooldown=not retried)
+                                       retry_rate_limit=True, check_cooldown=not waited)
                 try:
                     while True:
                         next(generator)
@@ -2716,10 +2723,10 @@ class DelegationLoop(AgentLoop):
                 self.slots.release()
             if cause is None:
                 return value
-            delay = None if retried else self._rate_limit_delay(getattr(cause, "retry_after", None))
+            delay = self._rate_limit_delay(getattr(cause, "retry_after", None), waited)
             if delay is None:
                 raise cause
-            retried = True
+            waited += max(delay, 1)
             logging.warning("Agent helper rate limited model=%s retry_in=%s", worker.model.model, delay)
             self._state(worker, "waiting")
             end = time.monotonic() + delay
@@ -3584,14 +3591,14 @@ class DelegationLoop(AgentLoop):
         return answer_output_limit(self.routing_lighter or self.model)
 
     def _answer_attempt(self, model, messages, index, steps, registry, *, rate_limit=True, **step_args):
-        """One step of the chat model, with one retry.
+        """One step of the chat model, tried again where that may help.
 
-        ``rate_limit`` (a step after a comparison of this message): its
-        answers are paid or under way, a 429 before any output is free (_free_rate_limit), and
-        providers do rate-limit. The retry waits for Retry-After
-        (RATE_LIMIT_RETRY_SECONDS without one) and is skipped when the
-        provider asks for longer than RATE_LIMIT_RETRY_MAX_SECONDS or the
-        turn's hard stop is near. A second 429 ends the turn as before.
+        ``rate_limit`` (a step of a turn that holds work of its own, and the
+        first one of ``waits_from_start``): that work is paid or under way, a 429 before any output is free
+        (_free_rate_limit), and providers do rate-limit. The step waits and
+        asks again until the provider answers or RATE_LIMIT_WAIT_MAX_SECONDS
+        of waiting are used up (_rate_limit_delay); it ends the turn at once
+        when the provider asks for longer or the turn's hard stop is near.
 
         In every turn, a step that broke off in passing before the user saw
         any of its text (_passing_failure: the provider failed or fell silent
@@ -3599,57 +3606,67 @@ class DelegationLoop(AgentLoop):
         declined it, though not a summary request: _filter_stopped) runs
         once more after PASSING_RETRY_SECONDS, on the same conversation:
         without it, one such step threw away the whole turn's paid work.
-        The second attempt avoids the endpoint of the first, where
-        the model has another: what broke one attempt (an outage, a stalled
-        host, a filter) mostly belongs to its endpoint, and the chat's
-        session would send the retry straight back to it.
+        That attempt avoids the endpoint of the first, where the model has
+        another: what broke one attempt (an outage, a stalled host, a filter)
+        mostly belongs to its endpoint, and the chat's session would send the
+        retry straight back to it.
 
         ``step_args`` as for _step."""
-        step = f"completion:{index}"
-        try:
-            value, step = yield from self._past_halts(model, messages, step, steps, registry,
-                                                      retry_rate_limit=rate_limit, retry_passing=True, **step_args)
-        except AgentProviderCooldown as exc:
-            # The process gate refused before any claim: the step index is still free.
-            delay = self._rate_limit_delay(exc.retry_after) if rate_limit else None
-            if delay is None:
-                raise
-            cause, passing, value = exc, False, None
-        else:
-            cause, passing = getattr(value, "rate_limited", None), False
-            if cause is None and getattr(value, "passing_failure", None) is not None:
-                cause, passing = value.passing_failure, True
-            if cause is None:
-                return value
-            delay = self._passing_delay() if passing else self._rate_limit_delay(getattr(cause, "retry_after", None))
-            index = next(steps, None) if delay is not None else None
-            if index is None:
-                if not step_args.get("summary"):
-                    raise cause
-                # A summary without its retry is left out (_summarize).
-                value.summary_failure = cause
-                return value
+        waited, broke_off, busy_step, retry_args = 0, False, None, {}
+        while True:
             step = f"completion:{index}"
-        if passing:
-            logging.warning("Agent step broke off, retrying model=%s category=%s detail=%s retry_in=%s", model.model,
-                            safe_exception(cause), provider_diagnostic(cause), delay)
-            yield self.activity({"step_id": step, "id": "passing_retry", "kind": "progress", "text": PASSING_RETRY_TEXT})
-        else:
-            logging.warning("Agent step rate limited model=%s retry_in=%s", model.model, delay)
-            yield self.activity({"step_id": step, "id": "rate_limit", "kind": "progress",
-                                 "text": "The model's provider is busy right now. Trying again in a few seconds."
-                                 if delay <= RATE_LIMIT_RETRY_MAX_SECONDS else
-                                 "The model's provider is busy right now. Trying again in a moment."})
-        if passing and getattr(value, "published", ""):
-            # It broke off while its answer was showing: that text goes back,
-            # and the next attempt writes the answer anew.
-            yield from self._retract(value)
-        yield from self._pause(delay)
-        # Another endpoint where the model has one: what broke or refused the
-        # first attempt mostly belongs to its endpoint.
-        elsewhere = {"avoid_endpoint": value.endpoint} if getattr(value, "endpoint", "") else {}
-        return (yield from self._past_halts(model, messages, step, steps, registry, check_cooldown=False,
-                                            **step_args, **elsewhere))[0]
+            try:
+                value, step = yield from self._past_halts(model, messages, step, steps, registry,
+                                                          retry_rate_limit=rate_limit, retry_passing=not broke_off,
+                                                          **step_args, **retry_args)
+            except AgentProviderCooldown as exc:
+                # The process gate refused before any claim: the step index is still free.
+                delay = self._rate_limit_delay(exc.retry_after, waited) if rate_limit else None
+                if delay is None:
+                    raise
+                cause, passing, value = exc, False, None
+            else:
+                cause, passing = getattr(value, "rate_limited", None), False
+                if cause is None and getattr(value, "passing_failure", None) is not None:
+                    cause, passing = value.passing_failure, True
+                if cause is None:
+                    return value
+                delay = (self._passing_delay() if passing
+                         else self._rate_limit_delay(getattr(cause, "retry_after", None), waited))
+                index = next(steps, None) if delay is not None else None
+                if index is None:
+                    if not step_args.get("summary"):
+                        raise cause
+                    # A summary without its retry is left out (_summarize).
+                    value.summary_failure = cause
+                    return value
+                step = f"completion:{index}"
+            if passing:
+                broke_off = True
+                logging.warning("Agent step broke off, retrying model=%s category=%s detail=%s retry_in=%s", model.model,
+                                safe_exception(cause), provider_diagnostic(cause), delay)
+                yield self.activity({"step_id": step, "id": "passing_retry", "kind": "progress", "text": PASSING_RETRY_TEXT})
+            else:
+                logging.warning("Agent step rate limited model=%s retry_in=%s waited=%s", model.model, delay, waited)
+                # One line for the whole wait, however often it asks again.
+                busy_step = busy_step or step
+                yield self.activity({"step_id": busy_step, "id": "rate_limit", "kind": "progress",
+                                     "text": "The model's provider is busy right now. Trying again in a few seconds."
+                                     if waited + delay <= RATE_LIMIT_RETRY_MAX_SECONDS else
+                                     "The model's provider is busy right now. Trying again in a moment."})
+                # A Retry-After of 0 counts too, or it would ask without end.
+                waited += max(delay, 1)
+            if passing and getattr(value, "published", ""):
+                # It broke off while its answer was showing: that text goes back,
+                # and the next attempt writes the answer anew.
+                yield from self._retract(value)
+            yield from self._pause(delay)
+            # Past the process gate (the wait covered it), and on another endpoint
+            # where the model has one: what broke or refused the first attempt
+            # mostly belongs to its endpoint.
+            retry_args["check_cooldown"] = False
+            if getattr(value, "endpoint", ""):
+                retry_args["avoid_endpoint"] = value.endpoint
 
     def _past_halts(self, model, messages, step, steps, registry, **step_args):
         """The agent's step (_step), once more after a reviewer's halt or the
@@ -3681,12 +3698,21 @@ class DelegationLoop(AgentLoop):
             return None
         return PASSING_RETRY_SECONDS
 
-    def _rate_limit_delay(self, retry_after):
-        """Seconds to wait before the one answer retry, or None for no retry."""
-        longest = RATE_LIMIT_WAIT_MAX_SECONDS if self.claimed else RATE_LIMIT_RETRY_MAX_SECONDS
-        if type(retry_after) in (int, float) and retry_after > longest:
+    def _rate_limit_delay(self, retry_after, waited=0):
+        """Seconds to wait before a busy provider is asked again, or None for
+        no further attempt. ``waited``: how long this step waited already.
+        Without Retry-After each pause doubles what was waited so far, and the
+        last one takes the rest of the turn's wait."""
+        longest = (RATE_LIMIT_WAIT_MAX_SECONDS if self.claimed or self.waits_from_start
+                   else RATE_LIMIT_RETRY_MAX_SECONDS) - waited
+        if longest <= 0:
             return None
-        delay = retry_after if type(retry_after) in (int, float) and retry_after >= 0 else RATE_LIMIT_RETRY_SECONDS
+        if type(retry_after) in (int, float) and retry_after >= 0:
+            delay = retry_after
+        else:
+            delay = min(max(RATE_LIMIT_RETRY_SECONDS, waited * 2), longest)
+        if delay > longest:
+            return None
         left = self._hard_stop_left()
         if left is not None and left < delay + RATE_LIMIT_RETRY_MIN_TURN_SECONDS:
             return None
@@ -3789,13 +3815,15 @@ class DelegationLoop(AgentLoop):
         # the turn holds work of its own (a step it claimed) a free 429 does
         # too, and the turn waits out a provider's cooldown (_answer_attempt).
         # A message's first step fails at once instead: nothing is lost, and
-        # the user may rather take another model than wait.
+        # the user may rather take another model than wait (waits_from_start:
+        # unless they chose to, or are not there).
+        rate_limit = bool(self.claimed) or self.waits_from_start
         if not self.merged:
             return (yield from self._answer_attempt(model, self.messages, index, steps, registry=self.registry,
-                                                    rate_limit=False, **search))
+                                                    rate_limit=self.waits_from_start, **search))
         args = {**search, "answer_candidate": True, "answer_output": self._answer_output()}
         return (yield from self._answer_attempt(model, self.messages, index, steps, registry=self.registry,
-                                                rate_limit=bool(self.claimed), **args))
+                                                rate_limit=rate_limit, **args))
 
     def _closing_thoughts(self, step, thinking):
         """The step's thinking line once its stream is over, with what it

@@ -126,7 +126,17 @@ def test_only_a_picture_of_this_chat_is_a_template(store, model):
     foreign = upload(store, other, photo())
     loop, script = scripted(store, {"description": "Change it", "pictures": [foreign["id"]]})
     list(loop.run())
-    assert "no readable file" in results(loop)[0]["error"] and not model.asked and not receipts(store)
+    [refused] = results(loop)
+    assert "no readable file" in refused["error"] and "no other picture file" in refused["error"]
+    assert not model.asked and not receipts(store)
+
+
+def test_a_wrong_picture_id_is_answered_with_the_ones_there_are(store, model):
+    loop, script = scripted(store, {"description": "Change it", "pictures": ["f" * 32]})
+    own = upload(store, loop.chat_id, photo())
+    list(loop.run())
+    [refused] = results(loop)
+    assert own["id"] in refused["error"] and not model.asked and not receipts(store)
 
 
 def test_a_file_that_is_no_picture_ends_in_words(store, model):

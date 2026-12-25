@@ -225,6 +225,11 @@ class AgentRequest(BaseModel):
     # project when it is first written (_save_bookmark). No part of the
     # request's identity.
     project_id: str | None = Field(default=None, pattern=r"^p_[A-Za-z0-9]{12}$")
+    # "Retry" under a message that failed: that turn. With nothing in it to
+    # keep, this one stands in its place (chat_store.create_turn), and the run
+    # waits for a busy provider from its first step on
+    # (DelegationLoop.asked_again). No part of the request's identity.
+    replaces: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
 
     @field_validator("timezone")
     @classmethod
@@ -545,11 +550,14 @@ def _read_or_none(read):
         return None
 
 
-def _first_history_page(read):
+def _first_history_page(read, replaced=None):
     """The history page read beside the turn's creation, None when that read
-    failed: messages then reads it itself."""
+    failed: messages then reads it itself. ``replaced``: the failed turn the
+    new one took the place of, still in a page read before."""
     try:
-        return read.result()
+        page = read.result()
+        kept = [snapshot for snapshot in page["snapshots"] if snapshot.id != replaced]
+        return {**page, "snapshots": kept, "replaced": page.get("replaced", 0) + len(page["snapshots"]) - len(kept)}
     except Exception as exc:
         logging.warning("Agent history read ahead unavailable category=%s", safe_exception(exc))
         return None
@@ -713,9 +721,14 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             if not payload.google_data_consent:
                 raise HTTPException(422, "This chat contains Google information. Review and enable Google model-sharing consent before sending.")
             model = restricted_model(model)
-        # After the route is set: a chat with Google data waits only for a 429
-        # on its own zero-retention route (ProviderCooldowns.key).
-        provider_cooldowns.check(model, key or "")
+        if watch_run:
+            # A busy provider: the Watch comes again in a few minutes
+            # (agent_watches._refused). A message of the user's begins and the
+            # run's own gate ends or holds it, so its question and files stand
+            # in the chat with the ways to ask again.
+            # After the route is set: a chat with Google data waits only for a
+            # 429 on its own zero-retention route (ProviderCooldowns.key).
+            provider_cooldowns.check(model, key or "")
         if google_data:
             def mark_google(tx):
                 files.guard(uid, payload.chat_id, tx)
@@ -803,7 +816,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                             "memory": memory.settings(),
                             "answer_mode": "merged",
                             "selection": {"model_id": payload.model_id, "reasoning_effort": payload.reasoning_effort}},
-            app_context=app_context, sweep=False, read_back=False,
+            app_context=app_context, sweep=False, read_back=False, replaces=payload.replaces,
         )
         if turn["status"] == "completed":
             lease.release()
@@ -822,7 +835,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         # A long history is summarized in the run's first step (agent_compaction "Summaries").
         history_summary = {}
         messages = store.messages(uid, payload.chat_id, turn, model=model, config=config, sources=chat_sources,
-                                  context=app_context, first_page=_first_history_page(reads["history"]) if watch_run is None else None,
+                                  context=app_context, first_page=_first_history_page(reads["history"], turn.get("replaced")) if watch_run is None else None,
                                   history_chars=_watch_history_chars() if watch_run else None,
                                   summary=history_summary, corrected=turn.get("chat_answer_corrected"),
                                   before=beside.turns if beside else None)
@@ -845,6 +858,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                          findings_to_agent=findings_to_agent,
                          reviewer_instructions=payload.reviewer_instructions if reviewers != "off" else None,
                          watch_run=watch_run, history_summary=history_summary or None, side=beside is not None,
+                         asked_again=payload.replaces is not None,
                          workspace_closed=preferences.vm == "on" and workspace_closed(chat_data, browser),
                          project_instructions=reads["project"].result(),
                          mock_answer="Agent test answer: " + payload.question if mock_llm_enabled() else None)
