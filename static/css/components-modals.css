@@ -2140,7 +2140,7 @@ dialog#chatArchiveDialog[open] { display: flex; }
    the page as it will be, on the page's own ground, scrolling by itself so
    the buttons stay in sight. */
 .plan-share-page {
-  max-height: min(46dvh, 420px, max(120px, 100dvh - 410px)); margin: 0 0 12px; padding: 14px 16px; overflow-y: auto; overscroll-behavior: contain;
+  max-height: min(46dvh, 420px, max(110px, 100dvh - 456px)); margin: 0 0 12px; padding: 14px 16px; overflow-y: auto; overscroll-behavior: contain;
   border-radius: var(--radius-md); background: var(--bg-color); font-size: var(--font-size-sm); line-height: var(--line-height-body);
   scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--sidebar-text-muted) 34%, transparent) transparent;
 }

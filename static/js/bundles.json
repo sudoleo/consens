@@ -963,6 +963,7 @@
       },
       "files": [
         "static/js/share-dialog.js",
+        "static/js/link-credentials.js",
         {
           "file": "static/js/plan-share.js",
           "note": "App.planShare: what of an answer from the user's computer goes out, shown before the click. Asked for by share-dialog.js."
