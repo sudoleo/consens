@@ -278,7 +278,7 @@
   "This creates a <0>public, read-only page</0> with the question, the answer, what the reviewers noted and its sources.": "Damit entsteht eine <0>öffentliche, schreibgeschützte Seite</0> mit der Frage, der Antwort, den Anmerkungen der Prüfer und den Quellen.",
   "Anyone with the link can view it, without an account.": "Alle mit dem Link können sie ansehen, auch ohne Konto.",
   "The page contains no account data and is not linked to you publicly.": "Die Seite enthält keine Kontodaten und ist öffentlich nicht mit dir verknüpft.",
-  "It is a snapshot: later runs will not change it.": "Sie ist eine Momentaufnahme: Spätere Läufe ändern sie nicht.",
+  "It is a snapshot: later answers will not change it.": "Sie ist eine Momentaufnahme: Spätere Antworten ändern sie nicht.",
   "You can revoke the link at any time under \"Shared links\".": "Du kannst den Link jederzeit unter „Geteilte Links“ widerrufen.",
   "Create public link": "Öffentlichen Link erstellen",
   "Try again": "Noch einmal versuchen",

@@ -243,7 +243,7 @@
       <ul class="share-modal-notes">
         <li>Anyone with the link can view it, without an account.</li>
         <li>The page contains no account data and is not linked to you publicly.</li>
-        <li>It is a snapshot: later runs will not change it.</li>
+        <li>It is a snapshot: later answers will not change it.</li>
         <li>You can revoke the link at any time under "Shared links".</li>
       </ul>
       <div class="share-modal-actions">
