@@ -3770,6 +3770,7 @@ async function loadBookmarkView(bookmarkId) {
   let running = null;
   let conversationLoadFailed = false;
   let google = false;
+  let settling = false;
   if (bookmark?.chat_id) {
     // consens keeps nothing of a plan's chat to show in its place.
     if (result.error && window.App?.connect?.chat?.(bookmarkId)) throw result.error;
@@ -3781,9 +3782,15 @@ async function loadBookmarkView(bookmarkId) {
       turns = result.turns;
       running = result.running || null;
       google = result.google === true;
+      const stopped = running && window.App?.agentChat?.stoppedHere?.(running);
+      if (stopped) {
+        turns = [...turns, stopped];
+        running = null;
+        settling = true;
+      }
     }
   }
-  return { bookmark, turns, conversationLoadFailed, running, asked, google };
+  return { bookmark, turns, conversationLoadFailed, running, asked, google, settling };
 }
 function bookmarkChangesOf(bookmarkId) { return bookmarkChanges.get(bookmarkId) || 0; }
 // {bookmarkId, turnId}: the message a chat is being opened at (chat-search.js).
@@ -3816,10 +3823,26 @@ async function loadCurrentBookmarkView(bookmarkId, { ahead = null, changes = boo
   }
   return view;
 }
+// The chat on screen ends with a message stopped here that the server has not
+// closed yet: it is asked for again until it has, and then drawn as it was saved.
+const SETTLE_MS = [300, 700, 1500, 3000, 6000];
+let settle = null;
+function checkOnceSettled(bookmarkId, view) {
+  if (activeBookmarkId() !== bookmarkId) return;
+  clearTimeout(settle?.timer);
+  const tried = settle?.bookmarkId === bookmarkId ? settle.tried : 0;
+  settle = null;
+  if (!view.settling || tried >= SETTLE_MS.length) return;
+  const mine = settle = { bookmarkId, tried: tried + 1, timer: setTimeout(async () => {
+    if (activeBookmarkId() === bookmarkId) await checkShownBookmark(bookmarkId, view);
+    if (settle === mine) settle = null;
+  }, SETTLE_MS[tried]) };
+}
 // ``opened``: somebody has opened the chat here (connect-kept.js).
 function rememberBookmarkView(bookmarkId, view, { opened = true } = {}) {
   bookmarkViewCache.delete(bookmarkId);
-  if (view.conversationLoadFailed || view.outdated) return;
+  checkOnceSettled(bookmarkId, view);
+  if (view.conversationLoadFailed || view.outdated || view.settling) return;
   window.App.connectKept?.[opened ? "keep" : "update"](bookmarkId, view.turns);
   window.App.keptChats?.keep(bookmarkId, view);
   bookmarkViewCache.set(bookmarkId, view);

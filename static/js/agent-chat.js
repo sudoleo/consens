@@ -3641,6 +3641,22 @@
     restoreUnsentDraft(context);
     flushQueue(context, reason);
   }
+  const stoppedTurn = (id, question, attachments, begun) => ({
+    id, turn_id: id, question, consensus: "", status: "failed", error_code: "cancelled", mode: "Agent", execution_mode: "agent",
+    agent_activity: [], attachments: attachments || [],
+    created_at: new Date(begun || Date.now()).toISOString(), failed_at: new Date().toISOString(),
+  });
+  // The turn a chat's transcript names as running, as it will be saved, where
+  // it was stopped on this page or before its reload: the server closes it
+  // only with the model's next word, and the chat may be opened before
+  // (firebase.js loadBookmarkView). Null for any other.
+  function stoppedHere(running) {
+    const request = running?.client_request_id, uid = window.auth?.currentUser?.uid;
+    if (!request || !uid) return null;
+    const run = registry.list().find(item => item.requestIdentity === request);
+    if (run ? run.status !== "canceled" : !readPending(uid).some(item => item.stop && item.body.client_request_id === request)) return null;
+    return run?.metadata.stoppedTurn || stoppedTurn(String(running.id), running.question, running.attachments, running.created_at);
+  }
   // A stopped message that reached the server is a turn of its chat there,
   // saved with the chat's sidebar entry (routers/agent.py _save_interrupted).
   // So the chat stays the one on screen, as a reload shows it: the next
@@ -3654,16 +3670,13 @@
     if (!chatId || context.config.temporary) return;
     const turnId = String(context.metadata.agentTurnId || "");
     const turn = turnId ? {
-      id: turnId, turn_id: turnId, question: context.question, consensus: context.consensus.streamText || "",
-      status: "failed", error_code: "cancelled", mode: "Agent", execution_mode: "agent",
-      agent_activity: structuredCopy(context.metadata.agentActivity || []), attachments: context.attachmentMeta || [],
+      ...stoppedTurn(turnId, context.question, context.attachmentMeta, context.startedAt || context.createdAt),
+      consensus: context.consensus.streamText || "", agent_activity: structuredCopy(context.metadata.agentActivity || []),
       ...(context.metadata.agentReview ? { agent_review: structuredCopy(context.metadata.agentReview) } : {}),
       // Nothing to keep, as the server sees it too (chat_store.replaceable):
       // asked again, the new message takes its place.
       ...(!context.consensus.streamText && !planRun(context) && (context.metadata.agentActivity || [])
         .every(item => ["thinking", "progress", "usage"].includes(item?.kind) && !item.from_user) ? { replaceable: true } : {}),
-      created_at: new Date(context.startedAt || context.createdAt || Date.now()).toISOString(),
-      failed_at: new Date().toISOString(),
     } : null;
     // The live surface moves up into the history as it is (markLiveTurn).
     context.metadata.stoppedTurn = turn;
@@ -4858,7 +4871,7 @@
     choosePlan, anotherChat, act: runNoticeAction, openChat, atConsens: () => chatSide() === "",
     render: () => renderShell(), renderShell, project, checkMoved, send, bringOver, steer, steering, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
-    followRunning,
+    followRunning, stoppedHere,
     tokenBudget: () => App.tokenBudget?.current?.() || null, receiveBudget,
     refreshBudget: () => refreshBudget(catalogOwner),
     // demo.js: show (true) or release (false) the answer surface for the demo.

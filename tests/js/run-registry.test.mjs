@@ -365,6 +365,22 @@ describe("App.runRegistry", () => {
     dom.window.close();
   });
 
+  // The server saves such a chat only once it has closed the turn.
+  it("shows a chat's stopped first message by its run, which knows all of the chat", () => {
+    const { registry, dom } = bootRegistry();
+    const bookmarkId = "bookmark-first";
+    const first = registry.create(spec("First", { bookmarkId }));
+    first.metadata.requestSent = true;
+    registry.setStatus(first.runId, "canceled");
+    expect(registry.findByBookmarkId(bookmarkId)).toBe(first);
+
+    const resumed = registry.create(spec("Resumed", { bookmarkId: "bookmark-resumed" }));
+    Object.assign(resumed.metadata, { requestSent: true, historyMissing: true });
+    registry.setStatus(resumed.runId, "canceled");
+    expect(registry.findByBookmarkId("bookmark-resumed")).toBe(null);
+    dom.window.close();
+  });
+
   it("owns costly post-actions under the same admission and logout boundary", () => {
     const { registry, window, dom } = bootRegistry();
     const runA = registry.create(spec("Action A"));
