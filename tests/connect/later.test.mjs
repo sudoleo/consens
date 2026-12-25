@@ -11,6 +11,7 @@ import { Browser } from "./browser.mjs";
 import { FakeServer, computer, frames, fullDisk, granted, held, newChat, question, sleep, until } from "./helpers.mjs";
 
 const OPUS = "plan:claude:opus", GPT = "plan:chatgpt:gpt-test";
+const HOUR = 3_600_000;
 const last = (result) => result.frames.at(-1);
 const turnsOf = async (server, chat) => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
 const news = (server) => server.said.filter(({ t }) => t === "news").map(({ kind }) => kind);
@@ -263,14 +264,20 @@ test("a taken-back right ends it, one that stands carries it", async (t) => {
 test("a question to several models waits for all of their plans", async (t) => {
   const line = await FakeServer.open(t);
   const { server, app, drivers } = await computer(t, { server: line, later: soon });
-  refuses(drivers.claude, 300);
-  const late = refuses(drivers.chatgpt, 700);
+  // Hours away: how long this computer takes for the click has no say in it.
+  refuses(drivers.claude, HOUR);
+  const late = refuses(drivers.chatgpt, 2 * HOUR);
   const chat = await newChat(server);
   await server.ask("POST", "/agent", question(chat, "hi", { models: [OPUS, GPT].map((model_id) => ({ model_id, reasoning_effort: "default" })) }));
   const [turn] = await turnsOf(server, chat);
-  app.providers.report("chatgpt", [{ window: "five_hour", used: 1, resets_at: late.at / 1000 }]);
+  const chatgpt = (used) => app.providers.report("chatgpt", [{ window: "five_hour", used, resets_at: late.at / 1000 }]);
+  chatgpt(1);
   const { json } = await server.ask("POST", `/agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." });
   assert.ok(Math.abs(Date.parse(json.later.at) - late.at) < 1100, json.later.at);
+  // Both plans are full again, and the time has come.
+  chatgpt(0);
+  Object.assign(app.providers.freeAt, { claude: 0, chatgpt: 0 });
+  app.later.keep(chat, app.later.of(chat), Date.now());
   const turns = await until(async () => { const found = await turnsOf(server, chat); return found.length === 2 && app.runs.idle && found; });
   assert.equal(turns[1].status, "completed");
   assert.equal(turns[1].agent_settings.several.length, 2);
