@@ -63,8 +63,8 @@
   // chat id -> the level picked for its next message, above the one it has
   const picks = new Map();
   let last = {};
-  // {device, level, chat}: a new chat that takes up another one's question (chat-branch.js) begins with that one's
-  // level, once; what other new chats begin with stays as it was picked.
+  // {device, level, chat, until}: a new chat that takes up another one's question (chat-branch.js) begins with that
+  // one's level, once; what other new chats begin with stays as it was picked.
   let once = null;
   // Chats that are to work in a copy of the project (a new one: the computer's id), and those whose person
   // wants to stay in the project although another chat works there.
@@ -191,6 +191,7 @@
   function level(id, chat = "") {
     if (chat) return picks.get(chat) || connect.project(chat) || OWN;
     const own = lane(id);
+    if (once && "until" in once && once.until !== App.runRegistry?.intent()) once = null;
     // The folder of a project's last chat may be gone by now.
     const lost = once?.along && own.status === "ready" && !own.folders.some(item => item.id === once.level.id && !item.gone);
     const saved = once?.device === id && !lost ? once.level : remembered()[id];
@@ -403,8 +404,21 @@
 
   // The same as far as it is known without asking (connect-outbox.js).
   function known(id, chat) {
-    const now = able(id) && (picks.get(chat) || connect.project(chat));
+    const now = able(id) && (chat ? picks.get(chat) || connect.project(chat) : level(id));
     return now ? { id: now.id, access: now.access } : undefined;
+  }
+  // The first message of a new chat waits (connect-outbox.js) and has taken along what was chosen for it: what is
+  // chosen from here on is for the next new chat. A level for once holds until another conversation is on the page.
+  function waits(id) {
+    copies.delete(id);
+    direct.delete(id);
+    if (once?.device === id) once.until = App.runRegistry?.intent();
+    connect.changed();
+  }
+  // It goes out in this chat now, and takes nothing of the next one's.
+  function follows(chat, copy) {
+    begins.set(chat, "sent");
+    if (copy) copies.add(chat);
   }
 
   // On its way. Not taken, the message keeps its level for the next try: a
@@ -829,7 +843,7 @@
     if (here) refresh(here.device);
   });
 
-  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, going, sent, back, settle,
+  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, unreached, folderAhead, forMessage, known, waits, follows, going, sent, back, settle,
     here, shown, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },

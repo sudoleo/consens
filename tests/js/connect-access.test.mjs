@@ -10,6 +10,7 @@ const HOLD_GUARD = readFileSync(new URL('../../static/js/hold-guard.js', import.
 const DEVICE = 'a1b2c3d4e5f60718';
 const CHAT = 'c'.repeat(32);
 const OWN = `pc_${DEVICE}_${CHAT}`;
+const NEXT = `pc_${DEVICE}_${'c'.repeat(32)}`;
 const FOLDER = { id: 'a00000000001', name: 'website', place: 'Projekte' };
 const ready = { state: 'ready', models: [{ id: 'm1', label: 'M1', efforts: [], default: true }], usage: [] };
 const state = (more = {}) => ({ most: 'all', asking: '', now: Date.now(), folders: [FOLDER], devices: [], ...more });
@@ -124,6 +125,46 @@ describe('what a message carries', () => {
     expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
     await App.connectAccess.choose('all');
     expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ id: '', access: 'all' });
+  });
+
+  it('knows the level of a new chat without asking, as a message that goes out at once has it', async () => {
+    const { App, calls } = await boot();
+    for (const [access, folder] of [['folder', FOLDER], ['own'], ['all']]) {
+      await App.connectAccess.choose(access, folder);
+      const before = calls.length;
+      expect(App.connectAccess.known(DEVICE, '')).toEqual(await App.connectAccess.forMessage(DEVICE));
+      expect(calls.length).toBe(before);
+    }
+    // A chat that nobody named a level of has none; an older program knows no levels.
+    expect(App.connectAccess.known(DEVICE, OWN)).toBeUndefined();
+    App.connect.learn(OWN, project('folder'));
+    expect(App.connectAccess.known(DEVICE, OWN)).toEqual(project('folder'));
+    expect((await boot({ knows: 0 })).App.connectAccess.known(DEVICE, '')).toBeUndefined();
+  });
+
+  it('keeps apart what a waiting first message took along and what the next new chat begins with', async () => {
+    const { App } = await boot({ copies: true });
+    const access = App.connectAccess;
+    let seen = 1;
+    App.runRegistry = { intent: () => seen };
+    await access.choose('all');
+    App.connect.learn(OWN, project('folder'));
+    access.like(OWN);
+    access.setCopy(true);
+    expect([access.known(DEVICE, ''), access.ownCopy(DEVICE, '', project('folder'), false)]).toEqual([project('folder'), true]);
+    access.waits(DEVICE);
+    // What is written after it in the same view belongs to it.
+    expect([access.known(DEVICE, ''), access.ownCopy(DEVICE, '', project('folder'), false)]).toEqual([project('folder'), false]);
+    seen = 2;
+    expect(access.known(DEVICE, '')).toEqual({ id: '', access: 'all' });
+    await access.choose('folder', FOLDER);
+    access.setCopy(true);
+    // The waiting one goes out without a copy: the choice for the next new chat stands.
+    access.began(NEXT);
+    access.follows(NEXT, false);
+    access.going(DEVICE, NEXT, { id: '', access: 'all' });
+    access.sent(DEVICE, NEXT, { id: '', access: 'all' });
+    expect([access.known(DEVICE, ''), access.ownCopy(DEVICE, '', project('folder'), false), access.apart(DEVICE, NEXT)]).toEqual([project('folder'), true, false]);
   });
 
   it('keeps the last pick for the next chat, and forgets it with the folder', async () => {
@@ -277,7 +318,6 @@ describe('a copy of its own', () => {
 
   // The computer names a project of every chat from the moment it is made (connect/access.mjs publicProject).
   const begin = async (App, id) => { expect((await (await App.connect.startChat(DEVICE, { title: 'Neu' })).json()).chat.id).toBe(id); };
-  const NEXT = `pc_${DEVICE}_${'c'.repeat(32)}`;
   const making = (answer = () => null) => {
     const ids = [OWN, NEXT].map(id => id.slice(-32));
     return path => (path === '/chats' ? [200, { chat: { id: ids.shift(), project: project('own') } }] : answer(path));

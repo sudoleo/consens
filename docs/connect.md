@@ -3683,6 +3683,9 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   - Es gelten dieselben Regeln wie sonst: Einwilligung, Unterschrift, Zugriff. Die Stufe ist
     die niedrigere aus der beim Schreiben und der, die der Rechner jetzt nennt. Lehnt er ab,
     bleibt die Nachricht mit dem Grund stehen und versucht es nicht noch einmal.
+  - Ordner, Stufe und der Wunsch nach einer eigenen Kopie gehören zur ersten Nachricht eines neuen
+    Chats, sobald sie wartet (`connect-access.js` `known`, `waits`, `follows`). Was danach am Feld
+    gewählt wird, gilt für den nächsten neuen Chat.
   - Gibt es den Chat oder die Verbindung nicht mehr, gehen die Worte in den Entwurf eines
     neuen Chats. Ist nur der Rechner aus, wartet ein neuer Chat nicht: Er entsteht erst dort.
 - Aufgaben: Über den angehefteten Chats stehen „Wartet auf dich“ (gescheitert oder

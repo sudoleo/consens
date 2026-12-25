@@ -1,0 +1,106 @@
+"""What a waiting message knows of itself (static/js/connect-outbox.js), in the
+built page: the folder it was written for, whose it is and which chat it begins.
+"""
+import pytest
+from playwright.sync_api import expect
+from test_connect_access import BUDGET as HOUSE
+from test_connect_access import FOLDERS, WEBSITE, Station, access_menu
+from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
+    CHATS, DESKTOP, MAC, OPUS, PHONE, open_app, phase4_server, pick, shot, suffix, turn)
+from test_connect_offline_frontend import BEGUN, WAITING, Away, read_chat, write
+
+ROW = CHATS[0]["id"]
+# The network leads nowhere, and the browser believes that it is online.
+DEAD = r"""(() => { const inner = window.fetch;
+  window.fetch = (url, options) => (window.__dead && /\/connect\/d\//.test(String(url)) ? Promise.reject(new TypeError('Failed to fetch')) : inner(url, options)); })();"""
+IN_WEBSITE, IN_HOUSE = {"id": WEBSITE, "access": "folder"}, {"id": HOUSE, "access": "folder"}
+
+
+class Desk(Away, Station):
+    """A computer whose program knows folders and that can be switched off."""
+
+
+def desk(browser, server, view=DESKTOP, computer=None):
+    computer = computer or Desk(chats=[dict(row) for row in CHATS])
+    context, page = open_app(browser, server, computer, view, before=BEGUN + DEAD, handheld=view[0] < 700,
+                             extra=lambda page: page.context.expose_function("__begin", computer.begin))
+    pick(page, OPUS)
+    page.wait_for_function("id => App.connectAccess.of(id)?.status === 'ready'", arg=MAC)
+    return context, page, computer
+
+
+def work_in(page, folder):
+    access_menu(page).locator(f'[data-key="folder:{folder}"]').click()
+
+
+def begun(computer, count=1):
+    """What the computer began, once it is that much."""
+    return [(body["question"], body.get("project")) for body in computer.begun] if len(computer.begun) >= count else None
+
+
+def arrives(page, computer, count=1):
+    for _ in range(100):
+        if len(computer.begun) >= count:
+            break
+        page.wait_for_timeout(50)
+    page.wait_for_timeout(300)
+    return begun(computer, count)
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+@pytest.mark.parametrize("after", ["nothing else", "another folder"])
+def test_a_first_message_without_network_keeps_its_folder(browser, phase4_server, view, after):
+    context, page, computer = desk(browser, phase4_server, view)
+    try:
+        work_in(page, WEBSITE)
+        context.set_offline(True)
+        write(page, "Wo steht der Rabatt?")
+        expect(page.locator(WAITING)).to_contain_text("Wartet auf die Verbindung")
+        if after == "another folder":
+            work_in(page, HOUSE)
+            expect(page.locator("#composerAccess")).to_have_text(FOLDERS[1]["name"])
+        context.set_offline(False)
+        assert arrives(page, computer) == [("Wo steht der Rabatt?", IN_WEBSITE)]
+        expect(page.locator("#composerAccess")).to_have_text("website")
+        shot(page, f"postausgang-ordner-{suffix(view)}")
+        # What was picked in the meantime is for the next new chat.
+        assert page.evaluate("id => App.connectAccess.known(id, '')", MAC) == (IN_HOUSE if after == "another folder" else IN_WEBSITE)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("seen", [True, False], ids=["seen", "with-the-click"])
+def test_a_message_to_a_computer_that_is_away_stays_in_the_folder_of_its_chat(browser, phase4_server, seen):
+    project = {"id": WEBSITE, "name": "website", "access": "folder"}
+    context, page, computer = desk(browser, phase4_server, computer=Desk(
+        chats=[{**CHATS[0], "project": project}, *map(dict, CHATS[1:])], turns={ROW: [turn(7, "Wo steht der Preis?", "In price.js.", plan="claude")]}))
+    try:
+        read_chat(page, words="In price.js.")
+        if seen:
+            computer.switch(page, False)
+        else:
+            computer.devices[0]["online"] = False
+        write(page, "Und der Rabatt?")
+        expect(page.locator(WAITING)).to_contain_text("Wartet auf deinen Computer")
+        # What the next new chat begins with is no matter of this message.
+        page.locator("#newRunButton").click()
+        page.evaluate("([id, folder]) => App.connectAccess.choose('folder', folder, id)", [MAC, FOLDERS[1]])
+        computer.switch(page, True)
+        assert arrives(page, computer) == [("Und der Rabatt?", IN_WEBSITE)]
+        assert page.evaluate("id => App.connectAccess.known(id, '')", MAC) == IN_HOUSE
+    finally:
+        context.close()
+
+
+def test_a_first_message_that_meets_a_dead_line_keeps_its_folder(browser, phase4_server):
+    context, page, computer = desk(browser, phase4_server)
+    try:
+        work_in(page, WEBSITE)
+        page.evaluate("() => { window.__dead = true; }")
+        write(page, "Wo steht der Rabatt?")
+        expect(page.locator(WAITING)).to_contain_text("Wartet auf die Verbindung", timeout=15000)
+        work_in(page, HOUSE)
+        page.evaluate("() => { window.__dead = false; window.dispatchEvent(new Event('online')); }")
+        assert arrives(page, computer) == [("Wo steht der Rabatt?", IN_WEBSITE)]
+    finally:
+        context.close()

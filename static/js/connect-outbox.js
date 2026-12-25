@@ -143,6 +143,7 @@
       return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
     });
     if (!stored) return false;
+    if (chatId === NEW && onPlan(fresh)) App.connectAccess?.waits(fresh.device);
     await load();
     tell();
     if (fresh.tried && onPlan(fresh)) connect.load({ force: true });
@@ -166,6 +167,7 @@
     const item = await change(id, old => (old.id !== key || old.tried || leased(old) ? undefined : null));
     if (!item) { load(); return; }
     giveBack(id, item);
+    if (id === NEW && item.own_copy) App.connectAccess?.setCopy(true, { device: item.device, chat: "" });
     if (!App.nativeChat?.focus()) document.getElementById("questionInput")?.focus({ preventScroll: true });
   }
 
@@ -268,6 +270,7 @@
         ({ chat } = made);
         if (!(await mine({ chat }))) return await leave();
       }
+      if (plan && id === NEW) App.connectAccess?.follows(chat, item.own_copy === true);
       const level = () => levelOf(chat, { ...item, fresh: id === NEW });
       // The list says what the AI may touch in a chat. One it does not name is
       // sent without a level, and the refusal says it (levelOf below).
