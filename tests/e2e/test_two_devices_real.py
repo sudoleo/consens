@@ -30,6 +30,15 @@ class World:
     def reads(self):
         return self.do("reads")
 
+    def rest(self, page):
+        """Until the server has nothing left to do for an answer of before."""
+        for _ in range(120):
+            if not self.do("running"):
+                break
+            page.wait_for_timeout(500)
+        page.wait_for_timeout(1500)
+        self.reads()
+
 
 @pytest.fixture(scope="module")
 def world(tmp_path_factory):
@@ -185,6 +194,7 @@ def test_a_device_that_was_away_catches_up_and_an_idle_one_reads_nothing(desk, p
     phone.context.set_offline(False)
     answered(phone, "In the tunnel", 1)
     print("READS caught up after offline", world.reads())
+    world.rest(phone)
     phone.wait_for_timeout(8000)
     assert world.reads() == {}, "two open pages, nothing to say, nothing read"
 
@@ -192,8 +202,7 @@ def test_a_device_that_was_away_catches_up_and_an_idle_one_reads_nothing(desk, p
 def test_after_a_restart_the_list_is_compared_once(desk, phone, world):
     chat = begin(desk, "Before the deploy")
     show(phone, chat)
-    phone.wait_for_timeout(500)
-    world.reads()
+    world.rest(phone)
     assert world.do("restart")["lines"] == 2
     phone.wait_for_timeout(5000)
     print("READS after a restart, two pages", world.reads())
@@ -292,3 +301,14 @@ def test_typed_words_survive_a_session_that_ended_elsewhere(phone, desk):
     phone.evaluate("uid => window.__switchE2EUser(uid)", desk.evaluate("() => auth.currentUser.uid"))
     phone.wait_for_function("id => App.runRegistry.getSelectedConversationIdentity()?.bookmarkId === id", arg=chat)
     expect(phone.locator("#questionInput")).to_have_value("nearly done with this thought")
+    expect(phone.locator(".toast-text")).to_have_count(0)
+
+
+def test_the_chat_of_a_notification_opens_after_the_sign_in(phone, desk, world):
+    chat = begin(desk, "Where does the tap lead?")
+    uid = desk.evaluate("() => auth.currentUser.uid")
+    phone.evaluate("() => window.__switchE2EUser(null)")
+    phone.wait_for_function("() => document.body.classList.contains('is-hero') && !window.__consensioAuthState.uid")
+    phone.evaluate("chat => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'consens-open-chat', chat } }))", chat)
+    phone.evaluate("uid => window.__switchE2EUser(uid)", uid)
+    phone.wait_for_function("id => App.runRegistry.getSelectedConversationIdentity()?.bookmarkId === id", arg=chat)

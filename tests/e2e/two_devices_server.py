@@ -60,6 +60,12 @@ def take_reads():
     return counted
 
 
+@app.post("/_test/running")
+def running():
+    """The runs whose thread still works: the review goes on after the answer."""
+    return sum(not run.finished.is_set() for run in agent_background._runs.values())
+
+
 @app.post("/_test/hold")
 def hold():
     # The answer before it may still be under review.

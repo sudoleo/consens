@@ -180,6 +180,7 @@ async function performLogout() {
 const LEFT_KEY = "consensio.loggedOut";
 const endedSession = {
   leaving: false,
+  notice: null,
   leave() {
     this.leaving = true;
     try { localStorage.setItem(LEFT_KEY, "1"); } catch { /* onPurpose() */ }
@@ -196,10 +197,15 @@ const endedSession = {
   },
   note(previousUid, wordsKept) {
     if (previousUid && !this.leaving) {
-      window.App?.toast?.({ message: wordsKept ? "Your session has ended. Log in again, and what you typed is back."
+      this.notice = window.App?.toast?.({ message: wordsKept ? "Your session has ended. Log in again to get your text back."
         : "Your session has ended. Log in again.", tone: "error" });
     }
     this.leaving = false;
+  },
+  signedIn() {
+    forgetStored(LEFT_KEY);
+    this.notice?.dismiss?.();
+    this.notice = null;
   },
 };
 
@@ -1021,7 +1027,7 @@ onIdTokenChanged(auth, async (user) => {
     };
     document.addEventListener("click", accountMenuDocumentClickHandler);
     initializedAuthSession = sessionKey;
-    forgetStored(LEFT_KEY);
+    endedSession.signedIn();
     publishAuthState(user.uid);
 
     } else {

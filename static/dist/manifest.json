@@ -1,5 +1,5 @@
 {
-  "sources": "2feff17b8f0b",
+  "sources": "786081985041",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -729,7 +729,7 @@
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.e29a2263e357.js",
+      "src": "/static/dist/firebase.d17b3ec8e98d.js",
       "module": true,
       "defer": false
     },
@@ -951,22 +951,20 @@
   "previous_assets": [
     "app.6741e2c73430.css",
     "app.8024efb854d0.css",
-    "app.2b42b4361767.js",
-    "app.aae6dae31b21.js",
+    "app.bd91aa8c18ac.js",
+    "app.a481a815ce93.js",
     "auth.234eea5ed62d.js",
     "auth.cf048080de90.js",
     "demo.e49145651503.js",
     "demo.042e9c330d52.js",
-    "firebase.8afa477ae24f.js",
-    "firebase.748cea0a04d2.js",
-    "head.c01b6c654d97.js",
+    "firebase.9cbbe1a8402e.js",
+    "firebase.de9cde7f4c7c.js",
     "head.9443954d45f4.js",
+    "head.b30ff81b768e.js",
     "home.19035d590a85.css",
     "home.057fa3bf1bd0.css",
     "landing.d848933c76c3.css",
     "landing.bbd7c1e046e1.css",
-    "later-account-line.37e6a6ba7184.js",
-    "later-account-line.468547d333c2.js",
     "later-connect-setup.8f5a37bc8477.js",
     "later-folder-icons.5f87f30b0f2e.css",
     "later-folder-icons.3417be6536e0.js",
