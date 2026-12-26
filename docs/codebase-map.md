@@ -13655,6 +13655,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   trägt Bilder und Eingaben zwischen der Seite und dem Browser der KI auf dem Rechner, als eine Verbindung der
   Leitung für Projekte (`ViewLines.open(..., screen=True)`), ungelesen. Die Freigabe kommt vom Rechner:
   `POST /connect/d/{device}/agent/chats/{chat}/browser/open`, unterschrieben. `GET /agent/connect` nennt `browser` je Rechner.
+- Der Simulator eines Chats ([Vertrag](connect.md#der-simulator)) geht über dieselbe Leitung; die Freigabe ist
+  `POST /connect/d/{device}/agent/chats/{chat}/simulator/open`, und `GET /agent/connect` nennt `simulator` nur bei einem Mac mit Xcode.
 - Gegenprüfung auf der Seite: `App.planReview` (`static/js/plan-review.js`,
   `static/css/plan-review.css`). `connect.js` liest `agent_review` eines Turns mit
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
@@ -13986,6 +13988,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Verdrahtet in `app.mjs`; `slots.mjs` fragt `strain`, `claude.mjs` vor jedem Befehl `turn.waits`. Ob eine Seite im Browser
   der KI benutzt wird, sagt allein `Looks.inUse`. Tests: `tests/connect/{strain,load,relief}.test.mjs` mit gefütterten Werten
   (`struggles.mjs`); `tests/connect/computer.mjs` spielt mit `CONSENS_TEST_STRAIN` einen Rechner, der kämpft.
+- `simulator.mjs` (`Simulators`, `Stage`: ein iOS-Gerät je Chat, Bilder, Finger, Tasten, wie lange es bleibt), `simulator_tool.mjs`
+  (`run_in_simulator`, `use_simulator`, Rückfrage, Abstürze), `xcode.mjs` (`Xcode`: Geräte, Starten, Übersetzen des Hilfsprogramms) und
+  `simulator.swift`, das `scripts/build_connect.mjs` als Text einbettet (`simulator_source.mjs`) ([Vertrag](connect.md#der-simulator)).
+  Tests: `tests/connect/simulator.test.mjs`; mit echtem Xcode `tests/connect/simulator.real.mjs`, `tests/e2e/test_connect_simulator_real.py`.
 - `engines.mjs` (`made(names)`): welche Ordner neben einem Projekt eine Spiel-Engine oder Bauwerkzeuge selbst füllen
   (`Library`, `Intermediate`, `DerivedData` …). Danach richten sich `changes.mjs`, `lookup.mjs`, `project.mjs` und
   `workspace.mjs`; eine neue Engine ist dort eine Zeile. Tests: `tests/connect/engines.test.mjs`.
@@ -14161,6 +14167,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `connectPanel.enter`), Aussehen in `browser-view.css` auf der Grundlage von `connect-projects.css`. `browser-pages.js`
   (`App.browserPages`, im Start): Knopf oben am Chat (`#browserButton`), Zeile unter der Antwort (`body._browser`), Öffnen nach
   `show_in_browser` (`follow`, aus `connectPanel.follow`), Knopf am Bild eines Schritts (`opener`).
+- `simulator-view.js` (`App.simulatorView`: `open(chat, {from})`; `later`: `project-view`): der iOS-Simulator neben dem Chat
+  ([Vertrag](connect.md#der-simulator)), eine Ebene der Leiste, gezeichnet in den Punkten des Geräts (`--sim-unit`, `simulator-view.css`).
+  `simulator-pages.js` (`App.simulatorPages`, im Start): Knopf oben am Chat (`#simulatorButton`), Zeile unter der Antwort
+  (`body._simulator`), Knopf am Bild eines Schritts (`opener`).
 - `connect-context.js` (`App.connectContext.draw(host)`; `later`: `connect-context`): wie voll ein
   Abo-Chat ist und „Chat zusammenfassen“, eine Ebene `context` im Modell-Menü
   (`model-picker.js drawPlanSide`). Ob und was es zeigt, sagt `App.connect.room()`: der Füllstand des

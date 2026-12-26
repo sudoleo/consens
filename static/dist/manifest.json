@@ -1,5 +1,5 @@
 {
-  "sources": "bb1bea9654a8",
+  "sources": "91fb9b99100b",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -83,6 +83,7 @@
     "static/css/several.css",
     "static/css/shell.css",
     "static/css/side-chat.css",
+    "static/css/simulator-view.css",
     "static/css/skeleton.css",
     "static/css/source-pill.css",
     "static/css/status-palette.css",
@@ -294,6 +295,8 @@
     "static/js/sidebar-order.js",
     "static/js/sidebar-quota.js",
     "static/js/sidebar-resize.js",
+    "static/js/simulator-pages.js",
+    "static/js/simulator-view.js",
     "static/js/site-icons.js",
     "static/js/sources.js",
     "static/js/start-progress.js",
@@ -760,7 +763,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.9dc6635e728a.js",
+      "src": "/static/dist/auth.88e7aa51d7b7.js",
       "module": false,
       "defer": true
     },
@@ -778,7 +781,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.8809fdaaf598.js",
+      "src": "/static/dist/app.2297ab521931.js",
       "module": false,
       "defer": true
     }
@@ -914,8 +917,8 @@
     },
     {
       "name": "project-view",
-      "src": "/static/dist/later-project-view.5c241ad411c1.js",
-      "style": "/static/dist/later-project-view.e5218e9854ac.css"
+      "src": "/static/dist/later-project-view.9fad7f034bb8.js",
+      "style": "/static/dist/later-project-view.e836ca9f41e8.css"
     },
     {
       "name": "connect-git",
@@ -960,7 +963,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.a7630fe0cb4b.css",
+    "app": "/static/dist/app.0622c20c12ab.css",
     "home": "/static/dist/home.8af4a4c024ca.css",
     "landing": "/static/dist/landing.bd9bf951b1a2.css",
     "public": "/static/dist/public.b1cf657b863d.css"
@@ -968,7 +971,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "7faa5e516e46",
+      "hash": "87b43fac4ac0",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1029,6 +1032,7 @@
         "static/css/several.css",
         "static/css/shell.css",
         "static/css/side-chat.css",
+        "static/css/simulator-view.css",
         "static/css/skeleton.css",
         "static/css/source-pill.css",
         "static/css/status-palette.css",
@@ -1089,12 +1093,12 @@
     }
   },
   "previous_assets": [
+    "app.a7630fe0cb4b.css",
     "app.3a63e898ee0c.css",
-    "app.dcf03c385911.css",
+    "app.8809fdaaf598.js",
     "app.6857159b95dd.js",
-    "app.18f43db6c093.js",
+    "auth.9dc6635e728a.js",
     "auth.4bb85ceae608.js",
-    "auth.6f22abb79597.js",
     "demo.e637a2ee71e7.js",
     "demo.e49145651503.js",
     "firebase.18e20056979d.js",
@@ -1136,9 +1140,10 @@
     "later-project-files.70687d71f903.css",
     "later-project-files.b0152724c026.js",
     "later-project-files.adcef83a9716.js",
+    "later-project-view.e5218e9854ac.css",
     "later-project-view.c65c01ef7323.css",
+    "later-project-view.5c241ad411c1.js",
     "later-project-view.0e35d6b4410c.js",
-    "later-project-view.aed50323a149.js",
     "later-selection.2e816660c31c.css",
     "later-selection.5e09266e66c1.js",
     "later-selection.bdaffeca16f2.js",

@@ -149,6 +149,25 @@ test("the browser of a chat is opened with the signature of an approved device, 
   assert.deepEqual(await server.viewer.get(view), { refused: "over" });
 });
 
+test("the simulator of a chat is opened the same way, only where there is one, and nothing starts by that", posix, async (t) => {
+  let there = false;
+  const asked = [];
+  const xcode = { get there() { return there; }, best: ([one]) => one, devices: async () => [{ id: "PHONE", name: "iPhone 17", system: "27.2", family: "iPhone", on: false }], boot: async (id) => { asked.push(id); } };
+  const { server, app, chat, browser } = await hosted(t, { hosts: { ...hosts, simulators: { xcode } } });
+  const address = `/agent/chats/${chat}/simulator/open`;
+  assert.deepEqual(codeOf(await browser.send(server, `POST ${address}`, {})), [409, "no_simulator"]);
+  there = true;
+  assert.deepEqual(codeOf(await server.ask("POST", address, {})), [403, "proof_required"]);
+  assert.deepEqual(codeOf(await browser.send(server, `POST /agent/chats/${"0".repeat(32)}/simulator/open`, {})), [404, "chat_not_found"]);
+  const { json: { view } } = await browser.send(server, `POST ${address}`, {});
+  const pipe = server.viewer.open(view);
+  const states = () => { const all = Buffer.concat(pipe.parts); const list = []; for (let at = 0; at + 4 <= all.length && at + 4 + all.readUInt32BE(at) <= all.length; at += 4 + all.readUInt32BE(at)) list.push(JSON.parse(all.subarray(at + 5, at + 4 + all.readUInt32BE(at)))); return list; };
+  await until(() => states().at(-1)?.phase === "choice");
+  assert.deepEqual([states().at(-1).devices.map(({ name }) => name), asked], [["iPhone 17"], []]);
+  await app.api.deleteChat(chat);
+  await until(() => pipe.over);
+});
+
 test("a page that reads slowly holds back its own file and nothing else", posix, async (t) => {
   const { server, chat, ask, browser } = await hosted(t);
   await ask(use(start()));

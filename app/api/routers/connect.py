@@ -275,6 +275,7 @@ def list_computers(request: Request):
                    **({"carried": line.carried} if line is not None and line.carried else {}),
                    **({"browser": line.browser} if line is not None and line.browser else {}),
                    **({"auto": line.auto} if line is not None and line.auto else {}),
+                   **({"simulator": line.simulator} if line is not None and line.simulator else {}),
                    # Its projects can be looked at from here: the program knows how, and there is a host for them.
                    **({"projects": True} if line is not None and line.projects and agent_apps.host() else {}))
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
@@ -679,6 +680,7 @@ async def computer_line(websocket: WebSocket):
     line.carried = connect_state.carried_of(hello.get("carried"))
     line.browser = connect_state.browser_of(hello.get("browser"))
     line.auto = connect_state.auto_of(hello.get("auto"))
+    line.simulator = connect_state.simulator_of(hello.get("simulator"))
     refused = hub.register(line, since)
     if refused:
         await _refuse_line(websocket, refused)

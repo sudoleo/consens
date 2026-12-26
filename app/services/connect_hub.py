@@ -228,6 +228,8 @@ class Line:
         self.browser = 0
         # Whether a chat there can be set to Full auto.
         self.auto = 0
+        # Whether it has iOS simulators that can be shown there.
+        self.simulator = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

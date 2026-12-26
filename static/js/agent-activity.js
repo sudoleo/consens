@@ -65,6 +65,7 @@
     open_workspace: ['Workspace', 'Opening the workspace…', 'Opened the workspace'],
     // The workspace's browser, a computer of its own (agent_browser.py).
     browser: ['Browser', 'Using the browser…', 'Used the browser'],
+    simulator: ['Simulator', 'Using the simulator…', 'Used the simulator'],
     // Where it is logged in, Settings → Connections (agent-sign-ins.js).
     note_sign_in: ['Logins', 'Updating the logins…', 'Updated the logins'],
     request_domain: ['Network', 'Asking for access…', 'Got access'],
@@ -891,6 +892,7 @@
     vm_edit_file: 'Editing “{file}”…', vm_share_file: 'Sharing “{file}”…' };
   const calmBrowser = { read: 'Reading the page…', text: 'Reading the page…', find: 'Reading the page…',
     screenshot: 'Looking at the page…', look: 'Looking at the page…', use: 'Trying out the page…', download: 'Downloading a file…', upload: 'Uploading a file…' };
+  const calmSimulator = { run: 'Starting the app…', look: 'Looking at the app…', use: 'Trying out the app…', tap: 'Trying out the app…', swipe: 'Trying out the app…', type: 'Trying out the app…', restart: 'Starting the app…' };
   const CALM_PACKAGES_CHARS = 40;
   // What a command is for, read off the program it starts and nothing else:
   // one that is not in here keeps the general words instead of a guess.
@@ -939,6 +941,7 @@
       if (item.action === 'open') return site ? App.t('Opening {site}…', { site }) : 'Opening a page…';
       return calmBrowser[item.action] || tools.browser[1];
     }
+    if (item.name === 'simulator') return calmSimulator[item.action] || tools.simulator[1];
     return stepLabel(item);
   }
   // A step of a chat that is not open, for the lists (connect-tasks.js): what
@@ -1057,7 +1060,7 @@
 
   // What only a task needs: something is made, changed, run or handed on.
   const WORK = new Set(['vm_exec', 'vm_write_file', 'vm_edit_file', 'vm_install_packages', 'vm_start_process', 'vm_show_app',
-    'vm_render_office', 'browser', 'delegate', 'ask_several', 'compare_models', 'open_workspace', 'github_import', 'prepare_pull_request']);
+    'vm_render_office', 'browser', 'simulator', 'delegate', 'ask_several', 'compare_models', 'open_workspace', 'github_import', 'prepare_pull_request']);
   // One lookup can use two phrasings and open the result. Wait for
   // evidence of broader work, not a keyword in the question or the note.
   function workScope(tools, written) {
@@ -1437,7 +1440,7 @@
   // through App.t (the line is data-i18n-skip).
   const vmTools = new Set(['vm_exec', 'vm_read_file', 'vm_write_file', 'vm_edit_file', 'vm_share_file',
     'github_import', 'vm_start_process', 'vm_process_output', 'vm_stop_process', 'vm_view_image',
-    'vm_save_picture', 'vm_render_office', 'vm_install_packages', 'browser', 'request_domain', 'vm_show_app']);
+    'vm_save_picture', 'vm_render_office', 'vm_install_packages', 'browser', 'simulator', 'request_domain', 'vm_show_app']);
   const vmVerbs = { vm_read_file: ['Reading the file', 'Read the file'],
     vm_write_file: ['Writing the file', 'Wrote the file'], vm_edit_file: ['Editing the file', 'Edited the file'],
     vm_share_file: ['Sharing the file', 'Shared the file'],
@@ -1466,6 +1469,18 @@
     window: ['Switching the window', 'Switched the window'], accept: ['Answering the dialog', 'Answered the dialog'],
     dismiss: ['Closing the dialog', 'Closed the dialog'],
     show: ['Opening the browser beside the chat', 'Opened the browser beside the chat'] };
+  // The iOS simulator of a chat on the user's Mac (connect/simulator_tool.mjs).
+  const simulatorVerbs = { run: ['Starting the app', 'Started the app'], look: ['Looking at the app', 'Looked at the app'],
+    use: ['Trying out the app', 'Tried out the app'], tap: ['Tapping', 'Tapped'], swipe: ['Swiping', 'Swiped'], pinch: ['Zooming', 'Zoomed'],
+    type: ['Typing into', 'Typed into'], key: ['Pressing', 'Pressed'], home: ['Going to the home screen', 'Went to the home screen'],
+    rotate: ['Turning the device', 'Turned the device'], upright: ['Turning the device', 'Turned the device'],
+    appearance: ['Changing the appearance', 'Changed the appearance'], text_size: ['Changing the text size', 'Changed the text size'],
+    open: ['Opening', 'Opened'], restart: ['Starting the app anew', 'Started the app anew'] };
+  const simulatorEnds = { no_xcode: 'Xcode is missing', no_devices: 'Xcode has no iOS simulator yet', setup: 'Xcode isn’t set up yet',
+    no_boot: 'The simulator didn’t start', shut_down: 'The simulator was shut down' };
+  // Steps that show a screen they looked at: their picture is a file of the chat on the user's own computer.
+  const looksAt = item => item.name === 'browser' || item.name === 'simulator';
+  const verbsOf = item => (item.name === 'browser' ? browserVerbs[item.action] : item.name === 'simulator' ? simulatorVerbs[item.action] : vmVerbs[item.name]);
   const pageEnds = { no_browser: 'No browser on this computer', no_memory: 'Too little free memory',
     memory: 'Ended · too much memory', no_start: 'The browser didn’t start', hangs: 'The browser ended', gone: 'The browser ended' };
   // A page by its name: the host of its address, without "www.".
@@ -1480,6 +1495,7 @@
   // Kosten“); an opened page by its title (its host after it, the address on
   // hover).
   function vmTargetKind(item) {
+    if (item.name === 'simulator') return 'text';
     if (item.name !== 'browser') return 'code';
     if (item.target || ['look', 'use'].includes(item.action)) return 'text';
     if (item.action === 'find' && item.query) return 'quote';
@@ -1491,6 +1507,7 @@
     if (item.name === 'vm_install_packages') return Array.isArray(item.packages) ? item.packages.join(' ') : '';
     if (item.name === 'request_domain') return item.domain;
     if (item.name === 'vm_show_app') return Number.isInteger(item.app_port) ? String(item.app_port) : item.process;
+    if (item.name === 'simulator') return ['rotate', 'appearance'].includes(item.action) ? '' : item.target;
     if (item.name === 'browser') {
       if (item.target) return item.target;
       if (item.action === 'open') return item.title || hostOf(item.url) || item.url;
@@ -1563,6 +1580,7 @@
     if (vmOutcomes[item.outcome]) return App.t(vmOutcomes[item.outcome]);
     if (item.status === 'running') return '';
     if (item.name === 'browser' && Object.hasOwn(pageEnds, item.reason || '')) return App.t(pageEnds[item.reason]);
+    if (item.name === 'simulator' && Object.hasOwn(simulatorEnds, item.reason || '')) return App.t(simulatorEnds[item.reason]);
     // A background process that still runs once its call is done, with the
     // time it ends by itself (its max_seconds). Past that time it has ended,
     // whatever ended it; the row is the start's and hears of no later stop.
@@ -1908,7 +1926,7 @@
     if (item.status === 'failed' || commandFailed(item)) details.dataset.outcome = 'failed';
     else delete details.dataset.outcome;
     const [verb, target, meta] = details.firstElementChild.children;
-    const verbs = item.name === 'browser' ? browserVerbs[item.action] : vmVerbs[item.name];
+    const verbs = verbsOf(item);
     verb.hidden = !verbs;
     verb.textContent = verbs ? App.t(verbs[item.status === 'running' ? 0 : 1]) : '';
     details.dataset.target = vmTargetKind(item);
@@ -1927,9 +1945,9 @@
     }
     const output = details.children[1];
     // A browser step shows the page as it read it; a command its output.
-    const seen = item.name === 'browser' && details.classList.contains('agent-activity-tool') ? pageView(details, item) : false;
+    const seen = looksAt(item) && details.classList.contains('agent-activity-tool') ? pageView(details, item) : false;
     // Beside a picture of the page its text would only repeat it.
-    const text = String((item.name !== 'browser' ? item.output : item.view ? '' : item.page) || '');
+    const text = String((!looksAt(item) ? item.output : item.view ? '' : item.page) || '');
     output.textContent = text && item.output_truncated ? `…\n${text}` : text;
     output.hidden = !text;
     details.classList.toggle('has-output', Boolean(text) || seen);
@@ -1941,12 +1959,12 @@
   // (connect/looks.mjs): a file of the chat there, asked for once its place
   // comes near the screen. Its size is known, so nothing moves when it comes.
   // A website stands under it with its address, like any page that was read.
-  function pageView(details, { view, title, sources }) {
+  function pageView(details, { name, view, title, sources }) {
     if (!/^[0-9a-f]{32}$/.test(view?.id || '')) return false;
     if (details._view !== view.id) {
       const figure = App.agentWorkspace?.pageView?.(view, title);
       if (!figure) return false;
-      const live = App.browserPages?.opener();
+      const live = (name === 'simulator' ? App.simulatorPages : App.browserPages)?.opener();
       if (live) figure.append(live);
       details.querySelectorAll(':scope > .agent-vm-picture, :scope > .agent-activity-sources').forEach(node => node.remove());
       const pills = sourcePills(sources);
@@ -2191,7 +2209,7 @@
   function workspaceStep(steps, activeTool, heading, held) {
     if (held || !steps.some(item => vmTools.has(item.name) || item.name === 'open_workspace')) return null;
     if (activeTool && vmTools.has(activeTool.name)) {
-      const verbs = activeTool.name === 'browser' ? browserVerbs[activeTool.action] : vmVerbs[activeTool.name];
+      const verbs = verbsOf(activeTool);
       const target = String(vmTarget(activeTool) || '').replace(/\s+/g, ' ').trim().slice(0, 160);
       if (verbs) return target ? `${App.t(verbs[0])} ${target}` : App.t(verbs[0]);
       return App.t(tools[activeTool.name]?.[1] || stepLabel(activeTool));
@@ -2597,6 +2615,7 @@
     [['web_search'], '1 search', '{count} searches'],
     [['read_source'], '1 page read', '{count} pages read'],
     [['browser'], '1 step in the browser', '{count} steps in the browser'],
+    [['simulator'], '1 step in the simulator', '{count} steps in the simulator'],
   ];
   function countSteps(steps) {
     const parts = [];

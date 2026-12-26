@@ -121,7 +121,7 @@ export class WorkLog {
     for (const { kind, id, name, status, text, from_user: added, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
       if (added) log.add({ k: "note", text });
-      else if (kind === "tool" && what && !(what === "own" && !tool)) log.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command, output, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, server, tool, path: file, ...(what === "browse" ? { action, target, url, output: page } : {}) });
+      else if (kind === "tool" && what && !(what === "own" && !tool)) log.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command, output, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, server, tool, path: file, ...(["browse", "simulate"].includes(what) ? { action, target, url, output: page } : {}) });
     }
     return log;
   }
@@ -193,8 +193,8 @@ export class WorkLog {
       if (entry.input !== tool.input) Object.assign(entry, { input: tool.input, own: this.clean([tool.server, tool.tool, tool.input].filter(Boolean).join(" ")) });
       entry.own ??= this.clean([tool.server, tool.tool].filter(Boolean).join(" "));
       if (!entry.running && tool.output !== undefined) entry.output = this.output(tool.output);
-    } else if (tool.name === "browse") {
-      entry.own = this.clean([tool.action, tool.target, tool.url].filter(Boolean).join(" "));
+    } else if (["browse", "simulate"].includes(tool.name)) {
+      entry.own = this.clean([tool.action, tool.target, tool.url, tool.command].filter(Boolean).join(" "));
       if (tool.output !== undefined) entry.output = this.output(tool.output);
     } else if (tool.name === "search") entry.search = this.clean(tool.query || "", 500);
     else if (tool.name === "fetch") entry.page = this.clean(cleanUrl(tool.url), 500);
@@ -224,7 +224,7 @@ export class WorkLog {
 
   /** Whether anything happened on the computer. Without it there is only the answer to read, and nobody pays for more. */
   get worked() {
-    return this.entries.some((entry) => entry.files || ["command", "read", "write", "edit", "view", "own", "browse"].includes(entry.what));
+    return this.entries.some((entry) => entry.files || ["command", "read", "write", "edit", "view", "own", "browse", "simulate"].includes(entry.what));
   }
 
   /** What a check at the end reads. */
@@ -307,7 +307,7 @@ export function shownEntry(entry, limit = ENTRY_CHARS) {
   if (task !== undefined) shown.told_helper = cut(task);
   else if (result !== undefined) shown.helper_returned = cut(result);
   else if (command !== undefined) Object.assign(shown, { command: cut(command), ...(output === undefined ? {} : { output: cut(output) }), ...(code === undefined ? {} : { exit_code: code }) });
-  else if (own !== undefined) Object.assign(shown, { [entry.what === "browse" ? "used_page" : "used_own_tool"]: cut(own), ...(output === undefined ? {} : { returned: cut(output) }) });
+  else if (own !== undefined) Object.assign(shown, { [{ browse: "used_page", simulate: "used_ios_simulator" }[entry.what] || "used_own_tool"]: cut(own), ...(output === undefined ? {} : { returned: cut(output) }) });
   else if (files) shown.changed = files.map((one) => (one.lines === undefined ? one : { ...one, lines: cut(one.lines) }));
   else if (search !== undefined) shown.searched = search;
   else if (page !== undefined) shown.opened_page = page;
