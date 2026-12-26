@@ -3,8 +3,25 @@
    the check runs: nothing in the row moves from the click to the result. */
 .plan-check { display: contents; }
 .plan-check > * { order: -1; }
-/* Text like the actions around it; its hit area stays a button's. */
-.plan-check-press.connect-btn.is-light { margin-left: -2px; padding-inline: 0; background: transparent; color: var(--ink); }
+/* Text like the actions around it. Its hover surface has air at both ends, and
+   that air lies outside the text's lines, as at the glyphs beside it. */
+.plan-check-ask { --air: 10px; flex: none; display: flex; align-items: center; margin-inline: calc(-2px - var(--air)) calc(-1 * var(--air)); }
+.plan-check-press.connect-btn.is-light { padding-inline: var(--air); background: transparent; color: var(--ink); }
+.plan-check-press.connect-btn.is-light:active:not([aria-disabled]), .plan-check-more:active { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.plan-check-mark.is-consens.connect-mark { width: 18px; }
+/* The way to another reviewer: a surface of its own right behind the words. */
+.plan-check-more {
+  flex: none; display: grid; place-items: center; width: 28px; height: 34px; padding: 0; border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--ink-3); cursor: pointer; transition: background-color var(--dur-press) var(--ease-standard);
+}
+.plan-check-more > .chevron { --chevron-size: 11px; }
+.plan-check-more[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.plan-check-more:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.plan-check-more.is-away { visibility: hidden; }
+@media (hover: hover) and (pointer: fine) {
+  .plan-check-press.connect-btn[aria-disabled]:hover:not(:disabled) { background: transparent; }
+  .plan-check-more:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
+}
 .plan-check-press[aria-disabled] { opacity: 0.45; cursor: default; }
 .plan-check-stop { color: var(--ink-3); font-size: var(--font-size-sm); }
 .plan-check-stop[aria-disabled] { opacity: 0.45; cursor: default; text-decoration: none; }
@@ -22,11 +39,12 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
 #agentAnswer > .plan-check-space { visibility: hidden; }
 /* The row without evidence reaches 8px past the text for its glyphs' air. */
 .agent-watch-pill-row > .plan-check > :first-child { margin-left: 8px; }
+.agent-watch-pill-row > .plan-check > .plan-check-ask:first-child { margin-left: calc(8px - var(--air)); }
 .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 12px; }
 .agent-review:has(> .plan-check:not(:empty)) > .agent-evidence-links { margin-left: 0; }
 
 /* The message below says that it runs, also once the first notes are there. */
-.agent-review:has(> .plan-check > .plan-check-press[aria-disabled]) > :is(.agent-review-status, .agent-review-reviewers) { display: none; }
+.agent-review:has(> .plan-check > .plan-check-ask > [aria-disabled]) > :is(.agent-review-status, .agent-review-reviewers) { display: none; }
 
 /* Under an answer that is refined afterwards the row speaks as at consens. The
    way to stop stands before those words: they come and go, it stays. */
@@ -37,10 +55,15 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
 
 @media (max-width: 640px) {
   .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 0; }
-  .plan-check > .plan-check-press { order: 4; margin: -4px 0; }
+  .plan-check > .plan-check-ask { order: 4; margin-block: -4px; }
   /* As far from the glyph after it as the glyphs from each other. */
-  .agent-review > .plan-check > .plan-check-press.connect-btn { margin-right: 26px; }
+  .agent-review > .plan-check > .plan-check-ask { margin-right: calc(26px - var(--air)); }
   .agent-watch-pill-row > .plan-check > :first-child { margin-left: 0; }
+  .agent-watch-pill-row > .plan-check > .plan-check-ask:first-child { margin-left: calc(-1 * var(--air)); }
+  /* The sign stays close to the words, the finger has the 44px behind it. */
+  .plan-check-more { place-items: center start; width: 44px; height: 44px; margin-block: -2px; padding-left: 8px; }
+  .plan-check-more > .chevron { --chevron-size: 13px; }
+  .plan-check-more:is(:active, [aria-expanded="true"]) { background: transparent; color: var(--ink); }
   .plan-check-stop, .plan-check-words, .plan-check-hint, .plan-check-space { font-size: 0.9375rem; }
   .plan-check > .plan-check-stop { order: 4; margin-left: 16px; }
   .plan-check > .plan-check-words { order: 8; flex: 1 0 100%; padding: 12px 0 0; }
@@ -52,5 +75,22 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
    fit they take the next line, clear of the glyphs' 44px, which reach past their row. */
 @media (max-width: 640px) {
   .agent-watch-pill-row:has(> .plan-check:not(:empty)) { row-gap: var(--space-3); }
-  .agent-watch-pill-row > .plan-check > :is(.plan-check-press, .plan-check-stop) { order: 7; }
+  .agent-watch-pill-row > .plan-check > :is(.plan-check-ask, .plan-check-stop) { order: 7; }
 }
+
+/* ---- Who checks this one answer (plan-check-menu.js) ---- */
+.reviewer-menu { --popover-origin-x: 70%; width: 288px; }
+.reviewer-menu > .reviewer-row { grid-template-columns: 18px minmax(0, 1fr); }
+.reviewer-mark { display: grid; place-items: center; width: 18px; }
+.reviewer-mark > :is(img, .model-mark) { width: 17px; height: 17px; }
+.dark-mode .reviewer-mark > :is(.chatgpt-logo, .model-mark) { filter: invert(1); }
+.reviewer-words { display: grid; min-width: 0; }
+.reviewer-menu .reviewer-note { color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+.reviewer-row[aria-disabled] { cursor: default; background: transparent; }
+.reviewer-row[aria-disabled] > .reviewer-mark { opacity: 0.45; }
+.reviewer-row[aria-disabled] .reviewer-name { color: var(--ink-3); }
+[data-sheet].reviewer-menu { width: 100%; }
+[data-sheet] > .reviewer-row { grid-template-columns: 28px minmax(0, 1fr) !important; column-gap: 14px !important; --sheet-text-edge: 62px; }
+[data-sheet] .reviewer-mark { width: 28px; }
+[data-sheet] .reviewer-mark > :is(img, .model-mark) { width: 22px; height: 22px; }
+[data-sheet].reviewer-menu .reviewer-note { font-size: 15px; }

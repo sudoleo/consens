@@ -105,8 +105,10 @@ class Both(Able, Away):
 
 # What stands beside each other under an answer, as it is seen: from one glyph or word to the next.
 GAPS = """root => { const row = [...root.querySelectorAll('.agent-copy-pill')].at(-1).parentElement;
-  const seen = [...row.querySelectorAll('.consensus-share-pill, .plan-check-press')].filter(node => node.getClientRects().length).map(node => {
-    const box = (node.matches('.plan-check-press') ? node : node.querySelector('svg')).getBoundingClientRect(); return [box.left, box.right, Math.round((box.top + box.bottom) / 2)]; });
+  const seen = [...row.querySelectorAll('.consensus-share-pill, .plan-check-ask')].filter(node => node.getClientRects().length).map(node => {
+    // The check's surfaces have air around what is seen.
+    const [first, last] = node.matches('.plan-check-ask') ? [node.querySelector('.plan-check-mark'), node.querySelector('.plan-check-more > .chevron') || node.querySelector('.plan-check-press')] : Array(2).fill(node.querySelector('svg'));
+    const box = { ...first.getBoundingClientRect().toJSON(), right: last.getBoundingClientRect().right }; return [box.left, box.right, Math.round((box.top + box.bottom) / 2)]; });
   seen.sort((a, b) => (Math.abs(a[2] - b[2]) < 4 ? a[0] - b[0] : a[2] - b[2]));
   return { gaps: seen.slice(1).flatMap((box, at) => (Math.abs(box[2] - seen[at][2]) < 4 ? [Math.round(box[0] - seen[at][1])] : [])), count: seen.length, right: Math.max(...seen.map(box => box[1])) }; }"""
 
