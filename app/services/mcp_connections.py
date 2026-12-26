@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import time
+from dataclasses import dataclass
 from typing import Annotated
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
@@ -36,8 +37,12 @@ STATE_SECONDS = 600
 LEASE_SECONDS = 30
 WAIT_SECONDS = 20
 RENEWAL_TASK = "mcp-sign-in-renewal"
-RETRY_SECONDS = 300
 RENEWAL_BATCH = 10
+BACKGROUND_INTERVAL = 5 * 60
+POLL_SECONDS = 20
+# A different process can schedule work without waking this loop.
+MAX_IDLE_SECONDS = BACKGROUND_INTERVAL
+_renewal_waiter = None
 
 
 def cipher():
@@ -98,6 +103,13 @@ def _renew_at(auth):
     if auth.get("refresh") and auth["expires"]:
         return auth["expires"] - auth.get("advance", 60)
     return None
+
+
+def _background_at(auth):
+    # Apply the floor only when storing a new grant. Recomputing it at
+    # claim time would keep postponing every due renewal indefinitely.
+    due = _renew_at(auth)
+    return max(due, time.time() + BACKGROUND_INTERVAL) if due is not None else None
 
 
 def _digest(text):
@@ -386,7 +398,7 @@ class Connections:
                 return None, None
             # Keep a failing provider out of the next batch. Foreground
             # requests can still retry immediately after a transient error.
-            tx.update(ref, {"lease": lease, "lease_until": now + LEASE_SECONDS, "renew_at": now + RETRY_SECONDS})
+            tx.update(ref, {"lease": lease, "lease_until": now + LEASE_SECONDS, "renew_at": now + BACKGROUND_INTERVAL})
             return private, False
 
         deadline = time.monotonic() + WAIT_SECONDS
@@ -433,7 +445,7 @@ class Connections:
             # Another run may have noted a tool's missing access meanwhile.
             auth = {**private["auth"], "wanted": now.get("wanted", "")}
             tx.update(ref, {"sealed": self._seal(identifier, {**private, "auth": auth}),
-                            "lease_until": 0, "lease": None, "renew_at": _renew_at(auth)})
+                            "lease_until": 0, "lease": None, "renew_at": _background_at(auth)})
             return True
         for attempt in range(3):
             try:
@@ -524,6 +536,8 @@ class Connections:
         except Exception:
             mcp_oauth.revoke(auth)
             raise
+        if server.get("renew_at") is not None:
+            _wake_renewal()
         return {"server": server, "mode": attempt["mode"]}
 
     def _signed_in(self, attempt, auth):
@@ -531,7 +545,7 @@ class Connections:
         auth = {**auth, "rotation": revision}
         catalog = Session(address, _bearer(auth)).catalog()
         if not attempt["server"]:
-            return self._connect(attempt["name"], address, auth, catalog, revision=revision, renew_at=_renew_at(auth))
+            return self._connect(attempt["name"], address, auth, catalog, revision=revision, renew_at=_background_at(auth))
         replaced = {}
 
         def update(current):
@@ -540,7 +554,7 @@ class Connections:
             replaced.update(self._open(current["sealed"], attempt["server"])["auth"])
             kept = {key: value for key, value in current.items() if key not in {"sign_in", "lease_until", "lease"}}
             sealed = self._seal(attempt["server"], {"address": address, "auth": auth})
-            return self._updated({**kept, "revision": revision, "renew_at": _renew_at(auth), "sealed": sealed}, catalog)
+            return self._updated({**kept, "revision": revision, "renew_at": _background_at(auth), "sealed": sealed}, catalog)
         server = self._write(attempt["server"], update)
         # Nobody holds the grant of the sign-in before any more. Should a
         # service end both with it, the next use asks for one more sign-in.
@@ -592,46 +606,108 @@ class Connections:
         return connection.to_dict()
 
 
+@dataclass(frozen=True)
+class RenewalBatch:
+    due: int | None
+    after: object = None
+    next_at: float | None = None
+    failures: int = 0
+
+
 def renew_due(db, after=None):
     from google.api_core.exceptions import FailedPrecondition
     from google.cloud.firestore_v1.base_query import FieldFilter
 
-    query = db.collection_group("mcp_connections").where(filter=FieldFilter("renew_at", "<=", time.time()))
+    # Include the next deadline in the same indexed read so idle backoff
+    # cannot sleep past a known renewal.
+    now = time.time()
+    query = db.collection_group("mcp_connections").where(
+        filter=FieldFilter("renew_at", "<=", now + MAX_IDLE_SECONDS))
     # Finish the database read before contacting any service. Limit the
     # background workload to one network slot and a small batch per worker.
     if after is not None:
         query = query.start_after(after)
     try:
-        due = list(query.select(["renew_at"]).limit(RENEWAL_BATCH).stream())
+        rows = list(query.select(["renew_at"]).limit(RENEWAL_BATCH).stream())
     except FailedPrecondition as exc:
         # A collection-group index may still be building. Never scan all
         # users or expose the project's console URL in maintenance health.
         if "index" not in str(exc).lower():
             raise
-        return None, None
-    for item in due:
-        parts = item.reference.path.split("/")
-        if len(parts) != 4 or parts[0] != "users":
-            continue
+        return RenewalBatch(None)
+    due = failures = 0
+    next_at = None
+    for item in rows:
         try:
+            when = item.to_dict()["renew_at"]
+            if when > now:
+                next_at = when
+                break
+            due += 1
+            parts = item.reference.path.split("/")
+            if len(parts) != 4 or parts[0] != "users":
+                continue
             Connections(db, parts[1])._renewed(parts[3])
         except (MCPError, persistence_guard.AccountDeletionInProgress):
             # A revoked grant or unavailable service belongs to this user.
             continue
+        except Exception:
+            # One unreadable document must not restart the entire scan.
+            # Report only the count, never account or credential data.
+            failures += 1
     # A pending deletion can leave a whole page fenced and due. Continue
     # past it with the original snapshot, even if its document is gone.
-    return len(due), due[-1] if len(due) == RENEWAL_BATCH else None
+    cursor = rows[-1] if len(rows) == RENEWAL_BATCH and next_at is None else None
+    return RenewalBatch(due, cursor, next_at, failures)
+
+
+def _wake_renewal():
+    waiter = _renewal_waiter
+    if waiter:
+        loop, event = waiter
+        try:
+            loop.call_soon_threadsafe(event.set)
+        except RuntimeError:
+            pass  # Shutdown raced the sign-in callback.
+
+
+async def _wait_for_renewal(event, seconds):
+    try:
+        await asyncio.wait_for(event.wait(), timeout=seconds)
+    except asyncio.TimeoutError:
+        pass
 
 
 async def renewal_loop(db):
+    global _renewal_waiter
     if not configured():
         background_tasks.mark_task_disabled(RENEWAL_TASK, OFF)
         await asyncio.Event().wait()
+    event = asyncio.Event()
+    _renewal_waiter = waiter = (asyncio.get_running_loop(), event)
     after = None
-    while True:
-        due, after = await asyncio.to_thread(renew_due, db, after)
-        if due is None:
-            background_tasks.task_partially_failed(RENEWAL_TASK, index="mcp_connections.renew_at")
-        else:
-            background_tasks.task_succeeded(RENEWAL_TASK, due=due)
-        await asyncio.sleep(20)
+    delay = POLL_SECONDS
+    try:
+        while True:
+            # Preserve a sign-in that commits while the scan is in flight.
+            event.clear()
+            # A foreground rotation during this scan may schedule a grant
+            # just beyond the query horizon, even on a different worker.
+            horizon = time.time() + MAX_IDLE_SECONDS
+            batch = await asyncio.to_thread(renew_due, db, after)
+            after = batch.after
+            if batch.due is None:
+                background_tasks.task_partially_failed(RENEWAL_TASK, index="mcp_connections.renew_at")
+            elif batch.failures:
+                background_tasks.task_partially_failed(RENEWAL_TASK, due=batch.due, failures=batch.failures)
+            else:
+                background_tasks.task_succeeded(RENEWAL_TASK, due=batch.due)
+            if batch.due is None or after is not None:
+                delay = POLL_SECONDS
+            deadline = batch.next_at if batch.next_at is not None else horizon
+            wait = min(delay, max(POLL_SECONDS, deadline - time.time()))
+            await _wait_for_renewal(event, wait)
+            delay = min(delay * 2, MAX_IDLE_SECONDS)
+    finally:
+        if _renewal_waiter is waiter:
+            _renewal_waiter = None

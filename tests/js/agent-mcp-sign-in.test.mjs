@@ -172,6 +172,45 @@ describe('Signing in to your tools', () => {
     }
   });
 
+  it('keeps refreshing after a late initial failure overlaps a successful return', async () => {
+    const {window: w, state, find} = boot();
+    let release;
+    state.reply = () => new Promise(resolve => { release = resolve; });
+    const initial = w.App.agentMcp.load();
+    await flush();
+    state.reply = () => null;
+    state.servers = [server('a', {attempt: 'first'})];
+    state.channel.onmessage({data: 'signed-in'});
+    await flush();
+    expect(find('.mcp-server')).not.toBeNull();
+    release({detail: 'Unavailable'});
+    await initial;
+    state.servers = [server('a', {attempt: 'first', sign_in: 'expired'})];
+    w.dispatchEvent(new w.Event('focus'));
+    await flush();
+    expect(find('#mcpList [data-mcp-sign-in]')).not.toBeNull();
+    expect(find('#mcpStatus').textContent).toBe('');
+    expect(state.toasts).toEqual([]);
+  });
+
+  it('retries a failed initial read when the popup finishes after Cancel', async () => {
+    const {window: w, state, find, press} = await form(boot());
+    state.reply = url => url.endsWith('/oauth/start') ? {attempt: 'first', url: URL_THERE} : null;
+    await press('Linear');
+    await press('Cancel');
+    find('#systemPromptModal').dispatchEvent(new w.Event('close'));
+    state.reply = () => ({detail: 'Unavailable'});
+    await w.App.agentMcp.load();
+    expect(find('#mcpStatus').textContent).toBe('Unavailable');
+    state.reply = () => null;
+    state.servers = [server('a', {attempt: 'first'})];
+    state.channel.onmessage({data: 'signed-in'});
+    await flush();
+    expect(find('.mcp-server')?.dataset.server).toBe('a'.repeat(32));
+    expect(find('#mcpStatus').textContent).toBe('');
+    expect(state.toasts).toEqual([]);
+  });
+
   it('never applies an earlier focus read to a reopened list', async () => {
     const {window: w, state, find, press} = await form(boot());
     state.reply = url => url.endsWith('/oauth/start') ? {attempt: 'first', url: URL_THERE} : null;

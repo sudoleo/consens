@@ -528,10 +528,11 @@ def test_separate_browsers_keep_only_the_approved_service_and_its_attempt(web):
 # ---- Staying signed in ---------------------------------------------------------
 
 
-def due_clock(web, monkeypatch, identifier):
+def due_query(web, monkeypatch):
     from test_memory_edit import GroupQuery
 
     db = web.store.db
+    scans = []
 
     class DueQuery(GroupQuery):
         after = None
@@ -548,6 +549,7 @@ def due_clock(web, monkeypatch, identifier):
             def order(snapshot):
                 return snapshot.to_dict()["renew_at"], snapshot.reference.path
 
+            scans.append(time.time())
             limit, self.max = self.max, None
             rows = sorted(super().stream(), key=order)
             if self.after:
@@ -555,11 +557,187 @@ def due_clock(web, monkeypatch, identifier):
             return rows[:limit]
 
     monkeypatch.setattr(db, "collection_group", lambda name: DueQuery(db, name), raising=False)
+    return scans
+
+
+def due_clock(web, monkeypatch, identifier):
+    db = web.store.db
+    due_query(web, monkeypatch)
     due = web.service.get(identifier)["renew_at"]
     assert due == auth_of(web, identifier)["expires"] - 60
-    assert mcp_connections.renew_due(db) == (0, None)
+    assert mcp_connections.renew_due(db).due == 0
     monkeypatch.setattr(time, "time", lambda: due + 1)
     return db
+
+
+def run_clock(web, monkeypatch, duration):
+    scans = due_query(web, monkeypatch)
+    now = start = time.time()
+    monkeypatch.setattr(time, "time", lambda: now)
+    monkeypatch.setattr(background_tasks, "_health", {})
+
+    async def advance(event, seconds):
+        nonlocal now
+        assert 0 < seconds <= 300
+        assert not event.is_set()
+        now += seconds
+        if now > start + duration:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(mcp_connections, "_wait_for_renewal", advance)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(mcp_connections.renewal_loop(web.store.db))
+    return [at - start for at in scans]
+
+
+def test_empty_day_backs_off_to_one_query_per_five_minutes(web, monkeypatch):
+    scans = run_clock(web, monkeypatch, 86_399)
+    assert scans[:6] == [0, 20, 60, 140, 300, 600]
+    assert len(scans) == 291
+
+
+def test_one_second_grant_renews_on_use_and_at_most_twice_in_ten_idle_minutes(web, monkeypatch):
+    now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now)
+    web.peer.lifetime = 1
+    identifier = connect(web)
+    server = web.service.get(identifier)
+    assert server["renew_at"] == now + 300
+    now += 2
+    assert web.service.session(server).auth["key"] == grant(web).access
+    assert len(grant(web).spent) == 1
+    assert web.service.get(identifier)["renew_at"] == now + 300
+    attempts = []
+    web.peer.before_token = lambda form: attempts.append(time.time() - now)
+    run_clock(web, monkeypatch, 600)
+    assert attempts == [300, 600]
+    assert len(grant(web).spent) == 3
+
+
+def test_active_rotation_during_slow_scan_keeps_the_next_idle_deadline(web, monkeypatch):
+    start = now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now)
+    identifier = connect(web)
+    server = web.service.get(identifier)
+    scans = due_query(web, monkeypatch)
+    monkeypatch.setattr(background_tasks, "_health", {})
+    scan = mcp_connections.renew_due
+
+    def busy(db, after):
+        nonlocal now
+        batch = scan(db, after)
+        if now == start + 300:
+            # The active connection wasn't in this snapshot. Its provider
+            # rejects the old token early and now issues shorter grants.
+            web.peer.lifetime = 360
+            grant(web).until = 0
+            web.service.refresh(server, web.service.session(server))
+            assert web.service.get(identifier)["renew_at"] == start + 600
+            assert web.service.index()[identifier]["attempt"] == server["revision"]
+            now += 80  # Other accounts keep the scan busy.
+        return batch
+
+    async def tick(event, seconds):
+        nonlocal now
+        if now >= start + 600:
+            raise asyncio.CancelledError
+        assert 0 < seconds <= 300
+        now += seconds
+
+    monkeypatch.setattr(mcp_connections, "renew_due", busy)
+    monkeypatch.setattr(mcp_connections, "_wait_for_renewal", tick)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(mcp_connections.renewal_loop(web.store.db))
+    assert scans[-1] == start + 600
+    assert len(grant(web).spent) == 2
+    assert web.service.get(identifier)["renew_at"] == start + 900
+    assert "sign_in" not in web.service.index()[identifier]
+
+
+def test_idle_worker_honors_upcoming_deadline_and_skips_broken_record(web, monkeypatch):
+    now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now)
+    web.peer.lifetime = 510
+    identifier = connect(web)
+    broken = Connections(web.store.db, "broken").collection.document("a" * 32)
+    broken.set({"renew_at": 1})
+    scans = run_clock(web, monkeypatch, 450)
+    assert scans == [0, 20, 60, 140, 300, 450]
+    assert len(grant(web).spent) == 1
+    assert web.service.get(identifier)["renew_at"] == now + 900
+    health = background_tasks.task_health_snapshot()[mcp_connections.RENEWAL_TASK]
+    assert health["state"] == "degraded"
+    assert health["details"] == {"due": 2, "failures": 1}
+
+
+def test_deadline_passing_during_batch_cannot_spin_or_renew_early(web, monkeypatch):
+    now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now)
+    first = connect(web)
+    web.peer.lifetime += 10
+    second = connect(web)
+    now = web.service.get(first)["renew_at"]
+    assert web.service.get(second)["renew_at"] == now + 10
+    scans = due_query(web, monkeypatch)
+    monkeypatch.setattr(background_tasks, "_health", {})
+
+    def slow_provider(form):
+        nonlocal now
+        now += 30
+
+    async def tick(event, seconds):
+        nonlocal now
+        if len(scans) == 2:
+            raise asyncio.CancelledError
+        assert seconds == 20
+        assert not grant(web).spent
+        now += seconds
+
+    web.peer.before_token = slow_provider
+    monkeypatch.setattr(mcp_connections, "_wait_for_renewal", tick)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(mcp_connections.renewal_loop(web.store.db))
+    assert scans[1] - scans[0] == 50
+    assert [len(g.spent) for g in web.peer.grants.values()] == [1, 1]
+
+
+def test_sign_in_and_reconnect_from_worker_thread_wake_idle_scan(web, monkeypatch):
+    now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now)
+    scans = due_query(web, monkeypatch)
+    monkeypatch.setattr(background_tasks, "_health", {})
+    wait = mcp_connections._wait_for_renewal
+    identifier = None
+
+    async def sign_in(event, seconds):
+        nonlocal identifier, now
+        assert not event.is_set()
+        if len(scans) < 5:
+            now += seconds
+            return
+        assert seconds == 300
+        if identifier is None:
+            identifier = await asyncio.to_thread(connect, web)
+            grant(web).live = False
+        elif not grant(web).live:
+            server = web.service.get(identifier)
+            with pytest.raises(MCPError, match="Sign in again"):
+                await asyncio.to_thread(web.service.refresh, server, web.service.session(server))
+            assert web.service.index()[identifier]["sign_in"] == "expired"
+            assert web.service.get(identifier)["renew_at"] is None
+            assert await asyncio.to_thread(connect, web, id=identifier) == identifier
+        else:
+            raise asyncio.CancelledError
+        await asyncio.wait_for(wait(event, seconds), timeout=1)
+        assert event.is_set()
+
+    monkeypatch.setattr(mcp_connections, "_wait_for_renewal", sign_in)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(mcp_connections.renewal_loop(web.store.db))
+    assert scans[-3:] == [now, now, now]
+    assert "sign_in" not in web.service.index()[identifier]
+    assert web.service.get(identifier)["renew_at"] == now + 3540
+    assert mcp_connections._renewal_waiter is None
 
 
 def test_idle_refresh_and_revocation_keep_chat_choices_and_permissions(web, monkeypatch):
@@ -570,14 +748,14 @@ def test_idle_refresh_and_revocation_keep_chat_choices_and_permissions(web, monk
     other = web.store.create_chat(UID, execution_mode="agent", mcp_servers=[])["id"]
     db = due_clock(web, monkeypatch, identifier)
     web.peer.calls.clear()
-    assert mcp_connections.renew_due(db) == (1, None)
-    assert mcp_connections.renew_due(db) == (0, None)
+    assert mcp_connections.renew_due(db).due == 1
+    assert mcp_connections.renew_due(db).due == 0
     assert not web.peer.calls and len(grant(web).spent) == 1
     assert auth_of(web, identifier)["refresh"] == grant(web).refresh
     due_clock(web, monkeypatch, identifier)
     grant(web).live = False
-    assert mcp_connections.renew_due(db) == (1, None)
-    assert mcp_connections.renew_due(db) == (0, None)
+    assert mcp_connections.renew_due(db).due == 1
+    assert mcp_connections.renew_due(db).due == 0
     assert web.service.index()[identifier]["sign_in"] == "expired"
     assert connect(web, id=identifier) == identifier
     assert json.loads(web.service.get(identifier)["catalog"])["save"]["right"] == "off"
@@ -619,7 +797,7 @@ def test_cancelled_waiter_and_parallel_call_share_one_renewal(web, monkeypatch, 
             assert await asyncio.to_thread(started.wait, 5)
             other = asyncio.create_task(asyncio.to_thread(call))
             assert await asyncio.to_thread(waiting.wait, 5)
-            assert mcp_connections.renew_due(db) == (0, None)
+            assert mcp_connections.renew_due(db).due == 0
             pending.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await pending
@@ -656,9 +834,9 @@ def test_disconnect_after_rotation_before_saving_revokes_the_new_grant(web, monk
         return updated
 
     monkeypatch.setattr(mcp_oauth, "renew", disconnect)
-    assert mcp_connections.renew_due(db) == (1, None)
+    assert mcp_connections.renew_due(db).due == 1
     assert not grant(web).live and grant(web).refresh in web.peer.revoked
-    assert not web.service.index() and mcp_connections.renew_due(db) == (0, None)
+    assert not web.service.index() and mcp_connections.renew_due(db).due == 0
 
 
 def test_account_deleted_while_background_rotation_is_returning(web, monkeypatch):
@@ -712,7 +890,9 @@ def test_missing_renewal_index_degrades_only_background_until_ready(web, monkeyp
     def missing(query):
         raise FailedPrecondition("The query requires a COLLECTION_GROUP_ASC index. Private URL")
 
-    async def tick(seconds):
+    async def tick(event, seconds):
+        if not health:
+            assert seconds == 20
         health.append(background_tasks.task_health_snapshot()[mcp_connections.RENEWAL_TASK])
         if len(health) == 2:
             raise asyncio.CancelledError
@@ -722,7 +902,7 @@ def test_missing_renewal_index_degrades_only_background_until_ready(web, monkeyp
         monkeypatch.setattr(GroupQuery, "stream", original)
 
     monkeypatch.setattr(GroupQuery, "stream", missing)
-    monkeypatch.setattr(mcp_connections.asyncio, "sleep", tick)
+    monkeypatch.setattr(mcp_connections, "_wait_for_renewal", tick)
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(mcp_connections.renewal_loop(db))
     failed, recovered = health
@@ -756,13 +936,15 @@ def test_pending_deletions_cannot_starve_other_accounts(web, monkeypatch):
         Connections(db, "blocked").collection.document(f"{n:032x}").set({"renew_at": 1})
     ticks = []
 
-    async def tick(seconds):
+    async def tick(event, seconds):
+        if not ticks:
+            assert seconds == 20
         ticks.append(background_tasks.task_health_snapshot()[mcp_connections.RENEWAL_TASK]["details"]["due"])
         if len(ticks) == 2:
             raise asyncio.CancelledError
 
     monkeypatch.setattr(background_tasks, "_health", {})
-    monkeypatch.setattr(mcp_connections.asyncio, "sleep", tick)
+    monkeypatch.setattr(mcp_connections, "_wait_for_renewal", tick)
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(mcp_connections.renewal_loop(db))
     assert ticks == [10, 1]
@@ -776,7 +958,7 @@ def test_a_turn_keeps_its_grant_across_renewal_but_never_changes_sign_in(web, mo
     tools = agent_mcp.RemoteTools(loop, agent_mcp.enabled(web.service.index(), [identifier]))
     args = agent_mcp.Describe(server="Tools")
     db = due_clock(web, monkeypatch, identifier)
-    assert mcp_connections.renew_due(db) == (1, None)
+    assert mcp_connections.renew_due(db).due == 1
     assert tools.describe(args, cancellation=None)["tools"] == ["list", "save"]
     connect(web, id=identifier)
     with pytest.raises(MCPError, match="changed"):
@@ -796,7 +978,7 @@ def test_matching_access_text_cannot_spend_a_second_refresh_token(web, monkeypat
         return updated
 
     monkeypatch.setattr(mcp_oauth, "renew", keep_access)
-    assert mcp_connections.renew_due(db) == (1, None)
+    assert mcp_connections.renew_due(db).due == 1
     assert web.service.session(server).auth["key"] == grant(web).access
     assert len(grant(web).spent) == 1
     web.service._flag(identifier, old.auth, "expired")
@@ -807,8 +989,8 @@ def test_failing_background_renewal_backs_off_without_blocking_a_foreground_retr
     identifier = connect(web)
     db = due_clock(web, monkeypatch, identifier)
     web.peer.token_status = 503
-    assert mcp_connections.renew_due(db) == (1, None)
-    assert mcp_connections.renew_due(db) == (0, None)
+    assert mcp_connections.renew_due(db).due == 1
+    assert mcp_connections.renew_due(db).due == 0
     assert "sign_in" not in web.service.index()[identifier]
     web.peer.token_status = None
     assert web.service.session(web.service.get(identifier)).auth["key"] == grant(web).access

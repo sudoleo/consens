@@ -142,6 +142,8 @@ cannot finish it for the old account.
   Both signals only trigger a fresh account read. The random `attempt` from
   `/oauth/start` matches the successful connection in that list. Each window
   tracks its own attempts, including the original account, form or chat dialog.
+  An open settings list retries a failed first read on focus or notification.
+  A late response from that first read cannot undo a successful update.
   Only the matching attempt can finish that UI. Signing in never changes which
   servers a chat has selected.
 - `page`: no window (blocked, or an installed web app). The tab leaves and comes
@@ -154,13 +156,24 @@ cannot finish it for the old account.
 
 **Tokens** live only in the sealed server document. They go to the server they
 were issued for and to its sign-in service, never to the browser, a log or a
-model. When a refresh token and lifetime are available, renewal is due a
+model. With a refresh token and a known lifetime, an active session renews a
 minute before expiry or halfway through a shorter lifetime, whichever comes
-later. The supervised `mcp-sign-in-renewal` task checks up to ten due records
-sequentially every 20 seconds, subject to the same production gate as other
-background writers. A transient failure defers the next background attempt by
-five minutes. Foreground sessions still renew on demand. A 401 can trigger a
-new catalog read. A refused tool call is never repeated automatically.
+later. The supervised `mcp-sign-in-renewal` task waits at least five minutes
+per connection after sign-in or a renewal attempt. Very short grants can
+expire while idle. The next use can still renew immediately.
+
+The task uses the same production gate as other background writers. One
+indexed query reads up to ten deadlines within the next five minutes or
+already due. The worker processes due entries sequentially and continues
+past a broken record, reporting only the failure count. It follows a full
+page of due entries after 20 seconds. Idle waits double from 20 seconds to
+five minutes. The five-minute limit runs from the start of the query so a
+slow batch also accounts for deadlines set by active calls on other workers.
+The minimum wait after a batch is 20 seconds unless a sign-in or reconnect
+with a renewal deadline wakes the local worker.
+
+A 401 can trigger a new catalog read. A refused tool call is never repeated
+automatically.
 
 Services that rotate refresh tokens treat a second use as theft. One worker
 owns a 30-second lease. Foreground callers wait and background workers skip

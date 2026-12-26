@@ -13602,7 +13602,10 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Formularabbruch, erneutem Öffnen oder Anmeldung in einem anderen Tab
   liest das Fenster den Bestand des aktuellen Kontos. Ebenso aktualisiert
   die Safari-Rückkehr eine inzwischen neu geöffnete Liste. Eine laufende
-  Anfrage darf nur ihre eigene Liste aktualisieren. Nur die zufällige
+  Anfrage darf nur ihre eigene Liste aktualisieren. Nach erfolgreichem
+  Abgleich bleibt eine verspätete erste Antwort wirkungslos, auch im
+  Fehlerfall. Scheitert das erste Laden, versuchen Fokus und Rückkehr
+  den Abgleich erneut. Nur die zufällige
   Kennung `attempt` aus `/oauth/start` (nach Erfolg `revision` im Server und
   `attempt` im Index) und das noch aktuelle Ziel (`here()`) erlauben den
   Abschluss im Formular oder Chatdialog samt Erfolgsmeldung. Ein Kontowechsel
@@ -13627,16 +13630,27 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   die gerade im Katalog fehlen. Änderungen laufen gemeinsam in
   einer Transaktion mit der Kontolöschsperre. Offene Anmeldungen liegen
   versiegelt in `users/{uid}/mcp_oauth_states` (10 Minuten, einmal einlösbar).
-  Der Lifespan-Task `mcp-sign-in-renewal` liest bei konfiguriertem MCP alle
-  20 Sekunden bis zu zehn fällige Anmeldungen über den Collection-Group-Index
+  Der Lifespan-Task `mcp-sign-in-renewal` liest bei konfiguriertem MCP
+  bis zu zehn Termine über den Collection-Group-Index
   `mcp_connections.renew_at` (aufsteigend, vor dem Rollout bereitstellen).
-  Fehlt der Index oder läuft sein Aufbau, meldet `/health/maintenance` für
-  diesen Task `degraded`. Die nächste Abfrage erfolgt nach 20 Sekunden.
-  Volle Seiten werden per Dokumentcursor fortgesetzt, damit Konten mit
-  Löschsperre andere Anmeldungen nicht dauerhaft verdrängen.
-  Anmelden und Erneuern setzen diesen Zeitpunkt
-  bei bekannter Laufzeit und vorhandenem Refresh-Token bis zu 60 Sekunden vor
-  Ablauf. Bestandsdaten ohne Termin erneuert die nächste fällige Nutzung.
+  Die Abfrage schaut fünf Minuten voraus. Nur beim Start der Abfrage
+  fällige Anmeldungen werden nacheinander erneuert. Im Leerlauf verdoppelt
+  sich die Pause von 20 Sekunden bis auf fünf Minuten. Die Obergrenze
+  zählt ab Abfragestart, damit langsame Dienste währenddessen neu gesetzte
+  Termine anderer Konten nicht um eine ganze Abfragedauer verschieben.
+  Der nächste bekannte Termin verkürzt die Pause bis auf 20 Sekunden.
+  Eine erfolgreiche Anmeldung mit Erneuerungstermin weckt den lokalen
+  Worker auch aus einem anderen Thread.
+  Nach zehn fälligen Dokumenten geht es nach 20 Sekunden per Dokumentcursor
+  weiter, damit Löschsperren andere Konten nicht dauerhaft verdrängen.
+  Bei fehlendem Index meldet `/health/maintenance` für diesen Task `degraded`
+  und der Worker prüft nach 20 Sekunden erneut. Unerwartete Einzelfehler
+  meldet er nur als Anzahl und bearbeitet den Rest der Seite weiter.
+  Bei bekannter Laufzeit und vorhandenem Refresh-Token liegt der Termin
+  bis zu 60 Sekunden vor Ablauf, frühestens fünf Minuten nach Anmeldung,
+  Erneuerung oder fehlgeschlagenem Versuch. Aktive Aufrufe prüfen die
+  tatsächliche Laufzeit unabhängig davon und erneuern bei Bedarf sofort,
+  auch bei Bestandsdaten ohne Termin.
   Hintergrund und aktive Aufrufe teilen die Reservierung (`lease`, `lease_until`).
   Nur ihr Inhaber darf die Rotation abschließen oder die Reservierung lösen.
   Die Anmelderevision bleibt bei der Rotation erhalten. Ein laufender Turn

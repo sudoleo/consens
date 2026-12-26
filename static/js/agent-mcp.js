@@ -6,7 +6,7 @@
   const el = id => document.getElementById(id);
   const option = el('attachMcpOption'), settings = el('mcpSettings');
   if (!option || !settings) return;
-  let owner = '', generation = 0, dialog, loaded = false;
+  let owner = '', generation = 0, dialog, listState = '';
   const pending = new Map();
   const uid = () => window.auth?.currentUser?.uid || '';
   const active = () => owner && owner === uid() && App.agentGoogle?.agentActive() &&
@@ -81,7 +81,7 @@
       settings.querySelector('form')?.remove();
       generation++;
       owner = next;
-      loaded = false;
+      listState = '';
       for (const request of pending.values()) request.clear();
       pending.clear();
       looking = null;
@@ -117,7 +117,7 @@
       const result = await App.mcpSignIn.start(target, api, owner);
       if (!here()) {
         // Safari can finish after the person reopened Settings in the same account.
-        if (result.done && epoch === generation && loaded) await refresh();
+        if (result.done && epoch === generation && listState) await refresh();
         return;
       }
       say('');
@@ -172,9 +172,14 @@
   }
   async function look(job) {
     if (!owner || owner !== uid()) return;
-    const list = loaded ? el('mcpList') : null;
+    const list = listState ? el('mcpList') : null;
     const {servers} = await api('');
     if (looking !== job || job.again) return;
+    if (list?.isConnected) {
+      // A newer snapshot supersedes even a still pending initial read.
+      if (listState === 'failed') el('mcpStatus').textContent = '';
+      listState = 'ready';
+    }
     for (const server of servers) {
       const request = pending.get(server.attempt);
       const complete = request && request.here() && !server.sign_in &&
@@ -261,21 +266,23 @@
   // The account list loads only when its setting enters view. A server's
   // descriptions and schemas load only when its own row opens.
   async function load() {
-    if (!owner || loaded) return;
-    loaded = true;
+    if (!owner || listState === 'loading' || listState === 'ready') return;
+    listState = 'loading';
     const epoch = generation;
     const list = el('mcpList');
+    const current = () => epoch === generation && list.isConnected && listState === 'loading';
     el('mcpStatus').textContent = '';
     try {
       const {servers} = await api('');
-      if (epoch !== generation || !list.isConnected) return;
+      if (!current()) return;
+      listState = 'ready';
       // Connecting a server can finish before this initial read does.
       const added = new Set([...list.children].map(row => row.dataset.server));
       list.prepend(...servers.filter(s => !added.has(s.id)).map(server => serverRow(server)));
       count();
     } catch (error) {
-      if (epoch !== generation || !list.isConnected) return;
-      loaded = false;
+      if (!current()) return;
+      listState = 'failed';
       el('mcpStatus').textContent = failed(error);
     }
   }
@@ -489,7 +496,7 @@
   const clearForm = () => { settings.querySelector('form')?.remove(); count(); };
   el('systemPromptModal')?.addEventListener('close', () => {
     // A call can discover changed definitions while Settings is closed.
-    loaded = false;
+    listState = '';
     const list = el('mcpList');
     list.replaceWith(list.cloneNode(false));
     clearForm();
@@ -499,7 +506,7 @@
   el('attachTrigger')?.addEventListener('click', sync, true);
   App.mcpSignIn?.watch(() => {
     for (const request of pending.values()) if (!request.source.isConnected) request.clear();
-    if (loaded || pending.size) refresh().catch(() => {});
+    if (listState || pending.size) refresh().catch(() => {});
   });
   window.addEventListener('consensio:auth-state', () => { clearForm(); sync(); });
   for (const event of ['consensio:agent-google-change', 'consensio:agent-actions-change',
