@@ -43,6 +43,7 @@ POLL_SECONDS = 20
 # A different process can schedule work without waking this loop.
 MAX_IDLE_SECONDS = BACKGROUND_INTERVAL
 _renewal_waiter = None
+_RETRY_SCHEDULED = object()
 
 
 def cipher():
@@ -380,22 +381,30 @@ class Connections:
             current = self.get(identifier, tx)
             now = time.time()
             if stale is None:
-                if not current.get("renew_at") or current["renew_at"] > now:
+                if current.get("renew_at") is None or current["renew_at"] > now:
                     return None, True
             elif current.get("revision") != revision:
                 raise MCPError(CHANGED)
             if current.get("sign_in") == "expired":
                 raise MCPError(SIGN_IN)
-            private = self._open(current["sealed"], identifier)
+            if stale is not None:
+                private = self._open(current["sealed"], identifier)
+                if _bearer(private["auth"]) != stale:
+                    return private, True
+            if current.get("lease_until", 0) > now:
+                return None, None
             if stale is None:
-                due = _renew_at(private["auth"])
+                try:
+                    private = self._open(current["sealed"], identifier)
+                    due = _renew_at(private["auth"])
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    # A missing key can be restored. Move only the deadline in
+                    # this transaction so a concurrent sign-in wins on retry.
+                    tx.update(ref, {"renew_at": now + BACKGROUND_INTERVAL})
+                    return _RETRY_SCHEDULED
                 if not due or due > now:
                     tx.update(ref, {"renew_at": due})
                     return None, True
-            elif _bearer(private["auth"]) != stale:
-                return private, True
-            if current.get("lease_until", 0) > now:
-                return None, None
             # Keep a failing provider out of the next batch. Foreground
             # requests can still retry immediately after a transient error.
             tx.update(ref, {"lease": lease, "lease_until": now + LEASE_SECONDS, "renew_at": now + BACKGROUND_INTERVAL})
@@ -403,7 +412,10 @@ class Connections:
 
         deadline = time.monotonic() + WAIT_SECONDS
         while True:
-            private, fresh = self.store._transaction(claim)
+            result = self.store._transaction(claim)
+            if result is _RETRY_SCHEDULED:
+                return result
+            private, fresh = result
             if fresh is not None:
                 break
             if stale is None:
@@ -612,6 +624,7 @@ class RenewalBatch:
     after: object = None
     next_at: float | None = None
     failures: int = 0
+    deferred: int = 0
 
 
 def renew_due(db, after=None):
@@ -635,7 +648,7 @@ def renew_due(db, after=None):
         if "index" not in str(exc).lower():
             raise
         return RenewalBatch(None)
-    due = failures = 0
+    due = failures = deferred = 0
     next_at = None
     for item in rows:
         try:
@@ -647,7 +660,9 @@ def renew_due(db, after=None):
             parts = item.reference.path.split("/")
             if len(parts) != 4 or parts[0] != "users":
                 continue
-            Connections(db, parts[1])._renewed(parts[3])
+            if Connections(db, parts[1])._renewed(parts[3]) is _RETRY_SCHEDULED:
+                failures += 1
+                deferred += 1
         except (MCPError, persistence_guard.AccountDeletionInProgress):
             # A revoked grant or unavailable service belongs to this user.
             continue
@@ -658,7 +673,7 @@ def renew_due(db, after=None):
     # A pending deletion can leave a whole page fenced and due. Continue
     # past it with the original snapshot, even if its document is gone.
     cursor = rows[-1] if len(rows) == RENEWAL_BATCH and next_at is None else None
-    return RenewalBatch(due, cursor, next_at, failures)
+    return RenewalBatch(due, cursor, next_at, failures, deferred)
 
 
 def _wake_renewal():
@@ -695,11 +710,19 @@ async def renewal_loop(db):
             # just beyond the query horizon, even on a different worker.
             horizon = time.time() + MAX_IDLE_SECONDS
             batch = await asyncio.to_thread(renew_due, db, after)
+            # A whole page of postponed records made no provider calls.
+            # Continue now so they neither delay healthy grants nor reset
+            # idle backoff. Only committed postponements qualify.
+            skipped = 0
+            while batch.after is not None and batch.deferred == RENEWAL_BATCH and time.time() < horizon:
+                skipped += batch.deferred
+                batch = await asyncio.to_thread(renew_due, db, batch.after)
             after = batch.after
             if batch.due is None:
                 background_tasks.task_partially_failed(RENEWAL_TASK, index="mcp_connections.renew_at")
-            elif batch.failures:
-                background_tasks.task_partially_failed(RENEWAL_TASK, due=batch.due, failures=batch.failures)
+            elif batch.failures or skipped:
+                background_tasks.task_partially_failed(
+                    RENEWAL_TASK, due=batch.due + skipped, failures=batch.failures + skipped)
             else:
                 background_tasks.task_succeeded(RENEWAL_TASK, due=batch.due)
             if batch.due is None or after is not None:

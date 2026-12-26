@@ -170,6 +170,15 @@
     })();
     return job.promise;
   }
+  // A read started before a successful write can still describe the
+  // previous membership. Keep the local result until a fresh read wins.
+  function membershipChanged(detached) {
+    if (looking) looking.again = true;
+    if (listState === 'loading') {
+      listState = '';
+      load();
+    } else if (detached && listState && !looking) refresh().catch(() => {});
+  }
   async function look(job) {
     if (!owner || owner !== uid()) return;
     const list = listState ? el('mcpList') : null;
@@ -179,6 +188,10 @@
       // A newer snapshot supersedes even a still pending initial read.
       if (listState === 'failed') el('mcpStatus').textContent = '';
       listState = 'ready';
+      const present = new Set(servers.map(server => server.id));
+      for (const row of [...list.children]) {
+        if (!present.has(row.dataset.server)) row.remove();
+      }
     }
     for (const server of servers) {
       const request = pending.get(server.attempt);
@@ -265,12 +278,13 @@
 
   // The account list loads only when its setting enters view. A server's
   // descriptions and schemas load only when its own row opens.
+  let loadId = 0;
   async function load() {
     if (!owner || listState === 'loading' || listState === 'ready') return;
     listState = 'loading';
-    const epoch = generation;
+    const epoch = generation, id = ++loadId;
     const list = el('mcpList');
-    const current = () => epoch === generation && list.isConnected && listState === 'loading';
+    const current = () => epoch === generation && id === loadId && list.isConnected && listState === 'loading';
     el('mcpStatus').textContent = '';
     try {
       const {servers} = await api('');
@@ -289,10 +303,13 @@
   function count() {
     el('mcpAdd').hidden = Boolean(settings.querySelector('form')) || el('mcpList').childElementCount >= 10;
   }
+  function listed(list, id) {
+    return [...list.children].find(item => item.dataset.server === id);
+  }
   // The chat picker may have read a different snapshot. Compare with the
   // displayed row itself so unchanged tools keep their open details.
   function updateRow(list, server, details) {
-    const row = [...list.children].find(item => item.dataset.server === server.id);
+    const row = listed(list, server.id);
     if (row && !details && row.dataset.signIn === (server.sign_in || undefined)) return row;
     const next = serverRow(server, details);
     if (row) { next.open = row.open; row.replaceWith(next); }
@@ -376,7 +393,9 @@
         if (!box.isConnected) return;
         run(async () => {
           const {revoked} = await api(base, 'DELETE');
-          box.remove();
+          membershipChanged(false);
+          // The row may have been replaced while DELETE was in flight.
+          listed(el('mcpList'), server.id)?.remove();
           count();
           if (revoked === false) App.toast?.({message: 'Removed. The service may still list consens: you can end its access there.'});
         });
@@ -473,6 +492,7 @@
       try {
         const server = await api('', 'POST', {...target, key: wants === 'key' ? key.value.trim() : '',
           header: wants === 'key' ? header.value.trim() : ''});
+        if (!server.needs) membershipChanged(!form.isConnected);
         if (!form.isConnected) return;
         if (server.needs) {
           form.inert = false;

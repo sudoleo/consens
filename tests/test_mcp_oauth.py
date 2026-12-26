@@ -596,6 +596,95 @@ def test_empty_day_backs_off_to_one_query_per_five_minutes(web, monkeypatch):
     assert len(scans) == 291
 
 
+@pytest.mark.parametrize("sealed", [False, True])
+def test_unreadable_page_retries_only_every_five_minutes(web, monkeypatch, sealed):
+    now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now)
+    data = {"renew_at": 1, **({"sealed": "unreadable"} if sealed else {})}
+    collection = Connections(web.store.db, "broken").collection
+    refs = [collection.document(f"{n:032x}") for n in range(10)]
+    for ref in refs:
+        ref.set(data)
+    batches = []
+    scan = mcp_connections.renew_due
+
+    def observe(db, after):
+        batch = scan(db, after)
+        if batch.due:
+            batches.append((time.time() - now, batch.due, batch.failures))
+        return batch
+
+    monkeypatch.setattr(mcp_connections, "renew_due", observe)
+    scans = run_clock(web, monkeypatch, 3599)
+    assert batches == [(at, 10, 10) for at in range(0, 3600, 300)]
+    assert len(scans) <= 27
+    for ref in refs:
+        assert ref.get().to_dict() == {**data, "renew_at": now + 3600}
+
+
+@pytest.mark.parametrize("deadline", [0, 450])
+def test_unreadable_page_does_not_delay_a_healthy_deadline(web, monkeypatch, deadline):
+    now = int(time.time())
+    monkeypatch.setattr(time, "time", lambda: now)
+    web.peer.lifetime = 510
+    identifier = connect(web)
+    if not deadline:
+        now += 450
+    collection = Connections(web.store.db, "broken").collection
+    for n in range(10):
+        collection.document(f"{n:032x}").set({"renew_at": 1, "sealed": "unreadable"})
+    attempts = []
+    web.peer.before_token = lambda form: attempts.append(time.time() - now)
+    run_clock(web, monkeypatch, deadline)
+    assert attempts == [deadline]
+    assert web.service.get(identifier)["renew_at"] == now + deadline + 450
+    if not deadline:
+        health = background_tasks.task_health_snapshot()[mcp_connections.RENEWAL_TASK]
+        assert health["state"] == "degraded"
+        assert health["details"] == {"due": 11, "failures": 10}
+
+
+def test_restoring_the_key_recovers_the_grant_at_the_retry_deadline(web, monkeypatch):
+    identifier = connect(web)
+    db = due_clock(web, monkeypatch, identifier)
+    original = web.service.get(identifier)
+    now = time.time()
+    with monkeypatch.context() as missing:
+        missing.setenv("MCP_TOKEN_KEYS", Fernet.generate_key().decode())
+        assert mcp_connections.renew_due(db).failures == 1
+        assert web.service.get(identifier) == {**original, "renew_at": now + 300}
+        assert mcp_connections.renew_due(db).due == 0
+    monkeypatch.setattr(time, "time", lambda: now + 300)
+    assert mcp_connections.renew_due(db).failures == 0
+    assert len(grant(web).spent) == 1
+
+
+def test_retry_of_unreadable_claim_preserves_a_concurrent_sign_in(web, monkeypatch):
+    from test_chat_history import FakeTransaction
+
+    identifier = connect(web)
+    db = web.store.db
+    due_query(web, monkeypatch)
+    ref = web.service.collection.document(identifier)
+    fresh = web.service.get(identifier)
+    ref.set({"renew_at": 1, "sealed": "unreadable"})
+    run = db.run_transaction
+
+    def conflict(operation):
+        # Firestore discards the staged write and reruns the claim against
+        # the winning sign-in, even though the query still saw the old one.
+        tx = FakeTransaction(db)
+        operation(tx)
+        assert tx.writes_started
+        ref.set(fresh)
+        return run(operation)
+
+    monkeypatch.setattr(db, "run_transaction", conflict)
+    assert mcp_connections.renew_due(db).failures == 0
+    assert web.service.get(identifier) == fresh
+    assert not grant(web).spent
+
+
 def test_one_second_grant_renews_on_use_and_at_most_twice_in_ten_idle_minutes(web, monkeypatch):
     now = int(time.time())
     monkeypatch.setattr(time, "time", lambda: now)
@@ -660,7 +749,7 @@ def test_idle_worker_honors_upcoming_deadline_and_skips_broken_record(web, monke
     web.peer.lifetime = 510
     identifier = connect(web)
     broken = Connections(web.store.db, "broken").collection.document("a" * 32)
-    broken.set({"renew_at": 1})
+    broken.set({"renew_at": now + 450, "sealed": "unreadable"})
     scans = run_clock(web, monkeypatch, 450)
     assert scans == [0, 20, 60, 140, 300, 450]
     assert len(grant(web).spent) == 1

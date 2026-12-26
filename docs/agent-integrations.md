@@ -143,7 +143,10 @@ cannot finish it for the old account.
   `/oauth/start` matches the successful connection in that list. Each window
   tracks its own attempts, including the original account, form or chat dialog.
   An open settings list retries a failed first read on focus or notification.
-  A late response from that first read cannot undo a successful update.
+  The list drops servers removed in other tabs and keeps unchanged rows
+  open. Adding or removing a server invalidates any older list read in
+  flight and triggers a fresh one. A late response from the first read
+  cannot undo a successful update.
   Only the matching attempt can finish that UI. Signing in never changes which
   servers a chat has selected.
 - `page`: no window (blocked, or an installed web app). The tab leaves and comes
@@ -165,12 +168,17 @@ expire while idle. The next use can still renew immediately.
 The task uses the same production gate as other background writers. One
 indexed query reads up to ten deadlines within the next five minutes or
 already due. The worker processes due entries sequentially and continues
-past a broken record, reporting only the failure count. It follows a full
-page of due entries after 20 seconds. Idle waits double from 20 seconds to
+past a broken record, reporting only the failure count. If the worker cannot
+read a sealed grant, the claim transaction postpones its deadline by five
+minutes and preserves the grant for recovery. A concurrent sign-in keeps
+its own deadline. The worker follows a full page of due entries after 20
+seconds. If it postponed every entry because the grants were unreadable,
+it continues immediately within the query horizon and counts the failures
+across those pages. Idle waits double from 20 seconds to
 five minutes. The five-minute limit runs from the start of the query so a
 slow batch also accounts for deadlines set by active calls on other workers.
-The minimum wait after a batch is 20 seconds unless a sign-in or reconnect
-with a renewal deadline wakes the local worker.
+After the scan the worker waits at least 20 seconds unless a sign-in or
+reconnect with a renewal deadline wakes it.
 
 A 401 can trigger a new catalog read. A refused tool call is never repeated
 automatically.

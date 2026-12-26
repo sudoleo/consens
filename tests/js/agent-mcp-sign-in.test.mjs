@@ -172,6 +172,186 @@ describe('Signing in to your tools', () => {
     }
   });
 
+  async function holdFocus({window: w, state}) {
+    let release;
+    state.reply = () => new Promise(resolve => { release = resolve; });
+    w.dispatchEvent(new w.Event('focus'));
+    await flush();
+    state.reply = () => null;
+    return release;
+  }
+
+  it('discards a focus snapshot predating Remove even when the new read fails', async () => {
+    const setup = boot();
+    const {window: w, find, state, press} = setup;
+    state.servers = [server('a')];
+    await w.App.agentMcp.load();
+    find('.mcp-server').open = true;
+    await flush();
+    const release = await holdFocus(setup);
+    await press('Remove');
+    expect(find('.mcp-server')).toBeNull();
+    state.reply = () => ({detail: 'Unavailable'});
+    release({servers: state.servers});
+    await flush();
+    expect(find('.mcp-server')).toBeNull();
+  });
+
+  it('reconciles other tabs’ removals while keeping the open row and the add form', async () => {
+    const {window: w, state, find} = boot();
+    state.servers = Array.from('0123456789', id => server(id));
+    await w.App.agentMcp.load();
+    expect(find('#mcpAdd').hidden).toBe(true);
+    const kept = find('.mcp-server');
+    kept.open = true;
+    await flush();
+    state.servers.pop();
+    w.dispatchEvent(new w.Event('focus'));
+    await flush();
+    expect(find('#mcpAdd').hidden).toBe(false);
+    expect(find('.mcp-server')).toBe(kept);
+    expect(kept.open).toBe(true);
+    find('#mcpAdd').click();
+    const address = find('input[type=url]');
+    address.value = 'https://other.example/mcp';
+    state.servers = [];
+    w.dispatchEvent(new w.Event('focus'));
+    await flush();
+    expect(find('.mcp-server')).toBeNull();
+    expect(find('input[type=url]')).toBe(address);
+    expect(find('#mcpAdd').hidden).toBe(true);
+  });
+
+  it('keeps an added row intact when an older focus read omits it', async () => {
+    const setup = await form(boot());
+    const {state, find} = setup;
+    const release = await holdFocus(setup);
+    state.servers = [server('b')];
+    state.reply = (url, method) => method === 'POST' ? state.servers[0] : null;
+    await connect(setup);
+    const added = find('.mcp-server');
+    release({servers: []});
+    await flush();
+    expect(find('.mcp-server')).toBe(added);
+    expect(added.open).toBe(true);
+  });
+
+  it('accepts only the post-add snapshot while both initial reads are pending', async () => {
+    const setup = boot();
+    const {window: w, state, find} = setup;
+    const reads = [];
+    state.reply = (url, method) => method === 'POST' ? server('a') :
+      new Promise(resolve => reads.push(resolve));
+    const initial = w.App.agentMcp.load();
+    w.App.agentMcp.load();
+    await flush();
+    expect(reads).toHaveLength(1);
+    find('#mcpAdd').click();
+    await connect(setup);
+    expect(reads).toHaveLength(2);
+    reads[0]({servers: [server('c')]});
+    await initial;
+    reads[1]({servers: [server('a'), server('b')]});
+    await flush();
+    const ids = [...find('#mcpList').children].map(row => row.dataset.server);
+    expect(ids.sort()).toEqual([server('a').id, server('b').id]);
+  });
+
+  it('cannot restore a server added and removed while the initial list was loading', async () => {
+    const setup = boot();
+    const {window: w, state, find, press} = setup;
+    let release;
+    state.reply = () => new Promise(resolve => { release = resolve; });
+    const initial = w.App.agentMcp.load();
+    await flush();
+    find('#mcpAdd').click();
+    state.servers = [server('a'), server('b')];
+    state.reply = (url, method) => method === 'POST' ? state.servers[0] : null;
+    await connect(setup);
+    await press('Remove');
+    release({servers: state.servers});
+    await initial;
+    expect([...find('#mcpList').children].map(row => row.dataset.server)).toEqual([server('b').id]);
+  });
+
+  it('drops the first of two focus reads before it can confirm an obsolete attempt', async () => {
+    const setup = await form(boot());
+    const {state, press, find} = setup;
+    state.reply = () => ({attempt: 'first', url: URL_THERE});
+    await press('Linear');
+    const release = await holdFocus(setup);
+    state.channel.onmessage({data: 'signed-in'});
+    release({servers: [server('a', {attempt: 'first'})]});
+    await flush();
+    expect(state.toasts).toEqual([]);
+    expect(find('.mcp-form')).not.toBeNull();
+    expect(find('.mcp-server')).toBeNull();
+  });
+
+  it('drops a completed read if its owner changes between the API check and rendering', async () => {
+    const {window: w, state, find} = boot();
+    await w.App.agentMcp.load();
+    state.reply = () => ({
+      get servers() {
+        w.auth.currentUser = {uid: 'other', getIdToken: async () => 'other-token'};
+        w.App.mcpAccount = 'other';
+        w.App.agentMcp.sync();
+        return [server('a')];
+      },
+    });
+    w.dispatchEvent(new w.Event('focus'));
+    await flush();
+    expect(find('.mcp-server')).toBeNull();
+    state.reply = () => null;
+    state.servers = [server('b')];
+    await w.App.agentMcp.load();
+    expect(find('.mcp-server').dataset.server).toBe(server('b').id);
+  });
+
+  it.each(['POST', 'DELETE'])('reconciles a late %s with reopened settings', async method => {
+    const setup = boot();
+    const {window: w, state, find, press} = setup;
+    const a = server('a');
+    if (method === 'DELETE') state.servers = [a];
+    await w.App.agentMcp.load();
+    let release;
+    state.reply = (url, verb) => verb === method ? new Promise(resolve => { release = resolve; }) : null;
+    if (method === 'DELETE') {
+      find('.mcp-server').open = true;
+      await flush();
+      await press('Remove');
+    } else {
+      find('#mcpAdd').click();
+      await connect(setup);
+    }
+    find('#systemPromptModal').dispatchEvent(new w.Event('close'));
+    await form(setup);
+    const replacement = find('.mcp-form');
+    state.servers = method === 'POST' ? [a] : [];
+    release(method === 'POST' ? a : {removed: true});
+    await flush();
+    expect([...find('#mcpList').children].map(row => row.dataset.server)).toEqual(state.servers.map(s => s.id));
+    expect(find('.mcp-form')).toBe(replacement);
+    expect(state.toasts).toEqual([]);
+  });
+
+  it('keeps the reopened list loading when a detached focus read finishes first', async () => {
+    const setup = boot();
+    const {window: w, state, find} = setup;
+    await w.App.agentMcp.load();
+    const release = await holdFocus(setup);
+    find('#systemPromptModal').dispatchEvent(new w.Event('close'));
+    let finish;
+    state.reply = () => new Promise(resolve => { finish = resolve; });
+    const reopened = w.App.agentMcp.load();
+    await flush();
+    release({servers: [server('a')]});
+    await flush();
+    finish({servers: [server('b')]});
+    await reopened;
+    expect([...find('#mcpList').children].map(row => row.dataset.server)).toEqual([server('b').id]);
+  });
+
   it('keeps refreshing after a late initial failure overlaps a successful return', async () => {
     const {window: w, state, find} = boot();
     let release;
@@ -185,6 +365,7 @@ describe('Signing in to your tools', () => {
     expect(find('.mcp-server')).not.toBeNull();
     release({detail: 'Unavailable'});
     await initial;
+    expect(find('#mcpStatus').textContent).toBe('');
     state.servers = [server('a', {attempt: 'first', sign_in: 'expired'})];
     w.dispatchEvent(new w.Event('focus'));
     await flush();
@@ -219,12 +400,14 @@ describe('Signing in to your tools', () => {
     state.reply = () => new Promise(resolve => { release = resolve; });
     w.dispatchEvent(new w.Event('focus'));
     await flush();
+    const previous = find('#mcpList');
     find('#systemPromptModal').dispatchEvent(new w.Event('close'));
     state.reply = () => null;
     state.servers = [server('a', {attempt: 'first'})];
     await w.App.agentMcp.load();
     release({servers: [server('a', {sign_in: 'expired'})]});
     await flush();
+    expect(previous.childElementCount).toBe(0);
     expect(find('#mcpList [data-mcp-sign-in]')).toBeNull();
     expect(state.toasts).toEqual([]);
   });

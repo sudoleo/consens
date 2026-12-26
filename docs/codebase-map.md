@@ -13602,12 +13602,15 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Formularabbruch, erneutem Öffnen oder Anmeldung in einem anderen Tab
   liest das Fenster den Bestand des aktuellen Kontos. Ebenso aktualisiert
   die Safari-Rückkehr eine inzwischen neu geöffnete Liste. Eine laufende
-  Anfrage darf nur ihre eigene Liste aktualisieren. Nach erfolgreichem
-  Abgleich bleibt eine verspätete erste Antwort wirkungslos, auch im
-  Fehlerfall. Scheitert das erste Laden, versuchen Fokus und Rückkehr
-  den Abgleich erneut. Nur die zufällige
-  Kennung `attempt` aus `/oauth/start` (nach Erfolg `revision` im Server und
-  `attempt` im Index) und das noch aktuelle Ziel (`here()`) erlauben den
+  Anfrage darf nur ihre eigene Liste aktualisieren. Der Abgleich entfernt
+  auch Server, die in einem anderen Tab getrennt wurden. Unveränderte
+  Zeilen behalten ihre offenen Details. Erfolgreiches Anlegen oder
+  Entfernen macht laufende Listenabfragen ungültig und löst bei Bedarf
+  eine frische Abfrage aus. Nach erfolgreichem Abgleich bleibt eine
+  verspätete erste Antwort wirkungslos, auch im Fehlerfall. Scheitert das
+  erste Laden, versuchen Fokus und Rückkehr den Abgleich erneut. Nur die
+  zufällige Kennung `attempt` aus `/oauth/start` (nach Erfolg `revision` im
+  Server und `attempt` im Index) und das noch aktuelle Ziel (`here()`) erlauben den
   Abschluss im Formular oder Chatdialog samt Erfolgsmeldung. Ein Kontowechsel
   verwirft alle offenen Zuordnungen. Das Safari-Sheet prüft vor `/oauth/finish`
   auch den zurückgegebenen `state`. `sessionStorage["consens.mcpSignIn"]` (UID)
@@ -13643,6 +13646,10 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Worker auch aus einem anderen Thread.
   Nach zehn fälligen Dokumenten geht es nach 20 Sekunden per Dokumentcursor
   weiter, damit Löschsperren andere Konten nicht dauerhaft verdrängen.
+  Bei unlesbaren Zugangsdaten verschiebt dieselbe Transaktion, die sie
+  prüft, nur `renew_at` um fünf Minuten. Der Worker zählt jeden solchen
+  Fehler. Konnte er die ganze Seite so verschieben, liest er innerhalb
+  des Abfragezeitraums sofort weiter und behält die Leerlaufpause bei.
   Bei fehlendem Index meldet `/health/maintenance` für diesen Task `degraded`
   und der Worker prüft nach 20 Sekunden erneut. Unerwartete Einzelfehler
   meldet er nur als Anzahl und bearbeitet den Rest der Seite weiter.
