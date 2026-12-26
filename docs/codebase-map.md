@@ -14866,6 +14866,8 @@ Leerlauf und ohne Abfrage im Takt.**
   gelöscht wird ein Verlauf nur mit seinem Share. Reads je Abruf: vorher Share
   (0/1, 60-s-Cache) + Watch (1) + Verlauf (N, mindestens 1) + Version (1), jetzt
   ohne den Verlauf. Details siehe Kuratierte Topics.
+  Für die kanonische URL, verwandte Fragen, Sitemap und `/questions` lädt
+  Firestore nur die benötigten Felder. Antworttexte bleiben außen vor.
   Verwandte Fragen teilen pro Prozess einen kompakten Kandidatenbestand
   (weiterhin höchstens 400 `indexed`-Dokumente pro Scan, nur `active` und
   `public`, TTL 15 Minuten). Frageausschluss und Ranking erfolgen je Seite im
@@ -17441,9 +17443,11 @@ nie eine Weiterleitung auf (sie verrät ihr Ziel nicht und verfällt).
 Punkt, „Paused · last checked Oct 1“, Kicker „Watch · paused“ (Max: nicht neu
 starten, ehrlich zeigen). `check_page.watch_summary(status, points, …)` liefert
 dieselbe Kopfzeile für Orte, die auf die Seite zeigen: Zeilen in `/questions`
-(`share_snapshots._hub_watch_state`, liest die neueste öffentliche Watch je
-Share und ihre `history_points`, längere Reihen aus der History; je
-Hub-Cache-Eintrag, 15 min) und die Vorschaukarte (`og_image.watch_card_png`:
+(`share_snapshots._add_hub_watch_states` liest je Abfrage bis zu 30
+Share-IDs mit Checks, nach Abschluss der Share-Abfrage. Pro Share zählt die
+neueste öffentliche Watch mit ihren `history_points`, längere Reihen aus
+der History. Bei Lesefehlern bleiben die Snapshot-Werte der Gruppe erhalten.
+Der Hub-Cache gilt 15 Minuten) und die Vorschaukarte (`og_image.watch_card_png`:
 „Watch · …“ über der Frage, Modellzahl, kein Score). Watch-Zeilen im Hub zeigen
 kein Score/Modell/Widerspruch des Ausgangs-Snapshots mehr; „tracked over time“
 zählt nur aktive Watches. *Keine Selbstzitate:* `source_links.is_own_page` /

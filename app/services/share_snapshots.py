@@ -2037,6 +2037,7 @@ def find_canonical_share(question_hash_value, db=None, max_candidates=50):
     db = db if db is not None else db_firestore
     docs = (
         _where(db.collection(SHARES_COLLECTION), "question_hash", "==", question_hash_value)
+        .select(["status", "visibility", "indexed", "created_at", "slug"])
         .stream()
     )
     best = None
@@ -2064,6 +2065,7 @@ def list_indexed_share_urls(db=None, max_items=1000):
     docs = (
         _where(db.collection(SHARES_COLLECTION), "indexed", "==", True)
         .limit(max_items)
+        .select(["status", "visibility", "created_at", "last_watch_run_at", "slug"])
         .stream()
     )
     urls = []
@@ -2106,6 +2108,7 @@ def _load_related_candidates(db, scan_limit):
     docs = (
         _where(db.collection(SHARES_COLLECTION), "indexed", "==", True)
         .limit(scan_limit)
+        .select(["status", "visibility", "question", "created_at", "slug", "included_models"])
         .stream()
     )
     for doc in docs:
@@ -2170,10 +2173,13 @@ def list_hub_shares(db=None, max_items=1000):
     docs = (
         _where(db.collection(SHARES_COLLECTION), "indexed", "==", True)
         .limit(max_items)
+        .select(["status", "visibility", "question", "created_at", "slug", "included_models",
+                 "last_watch_run_at", "differences_data"])
         .stream()
     )
 
     entries = []
+    tracked = {}
     for doc in docs:
         data = doc.to_dict() or {}
         if (data.get("status") != "active"
@@ -2199,21 +2205,23 @@ def list_hub_shares(db=None, max_items=1000):
         if not isinstance(modified, datetime):
             modified = created_at
         is_watch = isinstance(data.get("last_watch_run_at"), datetime)
-        # A Watch row says what its page leads with -- "Unchanged since ...",
-        # "Paused · last checked ..." -- not the score of the first answer,
-        # which the page does not show.
-        watch = _hub_watch_state(db, doc.id) if is_watch else None
         entries.append({
             "path": share_path(data.get("slug") or "", doc.id),
             "question": _clip(data.get("question"), 300),
-            "score": int(score) if isinstance(score, (int, float)) and not watch else None,
-            "model_count": 0 if watch else model_count,
-            "contradiction_count": 0 if watch else contradictions,
+            "score": int(score) if isinstance(score, (int, float)) else None,
+            "model_count": model_count,
+            "contradiction_count": contradictions,
             "is_watch": is_watch,
-            "watch": watch,
+            "watch": None,
             "date_display": modified.strftime("%b %Y") if isinstance(modified, datetime) else "",
             "sort_date": modified.strftime("%Y-%m-%d") if isinstance(modified, datetime) else "",
         })
+        if is_watch:
+            tracked[doc.id] = entries[-1]
+
+    # Finish the share stream before reading Watches. A long history must
+    # not keep the original query open until its deadline.
+    _add_hub_watch_states(db, tracked)
 
     # Neueste zuerst (letzter Watch-Run zählt als Aktualisierung).
     entries.sort(key=lambda item: item["sort_date"], reverse=True)
@@ -2227,24 +2235,37 @@ WATCHES_COLLECTION = "watches"
 _PUBLIC_WATCH_STATUSES = frozenset({"active", "paused", "paused_error", "resolved"})
 
 
-def _hub_watch_state(db, share_id):
-    """The headline of a Watch page, for its row on /questions.
+def _add_hub_watch_states(db, tracked):
+    # Firestore accepts up to 30 alternatives in one "in" query. Only
+    # public, indexed pages with at least one check reach this point.
+    ids = list(tracked)
+    for start in range(0, len(ids), 30):
+        batch = ids[start:start + 30]
+        by_share = {key: [] for key in batch}
+        try:
+            query = _where(db.collection(WATCHES_COLLECTION), "share_id", "in", batch)
+            fields = ["share_id", "status", "created_at", "last_run_at", "history_points", "resolution"]
+            for snapshot in query.select(fields).stream():
+                watch = snapshot.to_dict() or {}
+                by_share[watch["share_id"]].append(watch)
+        except Exception as exc:
+            # Unknown is different from no Watch: don't load every page's
+            # history on a failed batch or publish a partial state.
+            logging.warning("hub watch state failed category=%s", safe_exception(exc))
+            continue
+        for share_id, candidates in by_share.items():
+            state = _hub_watch_state(db, share_id, candidates)
+            if state:
+                # A Watch row leads with the state, not the score of its first answer.
+                tracked[share_id].update(watch=state, score=None, model_count=0, contradiction_count=0)
 
-    The Watch document a page shows is the newest public one of its share
-    (watch_service.get_public_watch_meta). It carries its last 16 history
-    points; only a longer record is read from the share's history. Read once
-    per hub cache entry (15 min); ``None`` when it cannot be read.
+
+def _hub_watch_state(db, share_id, candidates):
+    """Match the newest public Watch of the page (watch_service.get_public_watch_meta).
+    Its last 16 history points suffice unless the record may be longer.
     """
     from app.services import check_page
 
-    try:
-        candidates = [
-            snapshot.to_dict() or {}
-            for snapshot in _where(db.collection(WATCHES_COLLECTION), "share_id", "==", share_id).stream()
-        ]
-    except Exception as exc:
-        logging.warning("hub watch state failed category=%s", safe_exception(exc))
-        return None
     candidates = [item for item in candidates if item.get("status") in _PUBLIC_WATCH_STATUSES]
     oldest = datetime.min.replace(tzinfo=timezone.utc)
     # Without a Watch the page still shows its record as archived history.
