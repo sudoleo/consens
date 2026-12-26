@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 
 import { address, appSetUp, listen, tell } from "../../connect/control.mjs";
-import { Desktop } from "../../connect/desktop.mjs";
+import { Desktop, restoreAllocator } from "../../connect/desktop.mjs";
 import { leaving, readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { freeMemory, mayStayWarm, pluggedIn } from "../../connect/resources.mjs";
@@ -17,6 +17,17 @@ import { Service } from "../../connect/service.mjs";
 import { Browser } from "./browser.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { FakeServer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+
+test("only the Mac shell's own allocator setting is removed before starting other programs", () => {
+  const local = { CONSENS_OWN_MALLOC: "1", MallocSpaceEfficient: "1", PATH: "/bin" };
+  restoreAllocator(local);
+  assert.deepEqual(local, { PATH: "/bin" });
+  for (const value of ["0", "1"]) {
+    const inherited = { MallocSpaceEfficient: value };
+    restoreAllocator(inherited);
+    assert.deepEqual(inherited, { MallocSpaceEfficient: value });
+  }
+});
 
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
 const KEY = "c0".repeat(12);

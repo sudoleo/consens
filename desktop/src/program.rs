@@ -38,6 +38,11 @@ impl Program {
         self.started = Instant::now();
         let Some((node, entry)) = system::program() else { return false };
         let mut command = Command::new(node);
+        // Return temporary allocations from loading the bundle to macOS. desktop.mjs keeps this local to Node.
+        #[cfg(target_os = "macos")]
+        if std::env::var_os("MallocSpaceEfficient").is_none() {
+            command.env("MallocSpaceEfficient", "1").env("CONSENS_OWN_MALLOC", "1");
+        }
         // An option from outside must not change what the bundled Node loads.
         command.env_remove("NODE_OPTIONS").arg(entry).arg("desktop").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let Ok(mut child) = system::quiet(&mut command).spawn() else { return false };

@@ -23,10 +23,12 @@ const OUT = path.join(ROOT, "static", "connect");
 
 const publicPart = (key) => createPublicKey(key).export({ format: "der", type: "spki" }).subarray(-32).toString("base64");
 
-export async function bundle(version = VERSION) {
+export async function bundle(version = VERSION, { compact = false } = {}) {
   const { outputFiles } = await build({
     entryPoints: [path.join(ROOT, "connect", "cli.mjs")], bundle: true, write: false, platform: "node", format: "esm", target: "node22",
-    legalComments: "none", charset: "utf8", absWorkingDir: ROOT, logLevel: "warning",
+    // The Mac keeps the program text in memory. Keep names and line breaks for diagnostics.
+    legalComments: "none", charset: "utf8", minifyWhitespace: compact, lineLimit: compact ? 240 : 0,
+    absWorkingDir: ROOT, logLevel: "warning",
     plugins: [{
       name: "version",
       setup: ({ onLoad }) => onLoad({ filter: /connect[\\/]version\.mjs$/ }, ({ path: file }) => ({ contents: fs.readFileSync(file, "utf8").replace(VERSION, version), loader: "js" })),

@@ -79,7 +79,7 @@ async function budget(program) {
   try {
     await once(app, "spawn");
     await until(() => server.hellos.length, 30_000);
-    // Same environment as the app's Node, including program.rs removing NODE_OPTIONS.
+    // Compare with a bare Node, without NODE_OPTIONS or the Mac shell's allocator preference.
     idle = spawn(path.join(path.dirname(program), WINDOWS ? "node.exe" : "consens-connect"), ["-e", "setInterval(() => {}, 5000)"], {
       env: { ...env, NODE_OPTIONS: undefined }, stdio: "ignore",
     });

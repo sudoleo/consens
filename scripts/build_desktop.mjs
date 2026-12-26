@@ -85,7 +85,7 @@ async function mac(arch) {
   fs.copyFileSync(program, at("MacOS", "consens-connect"));
   // Symbols for debugging and for add-ons, which the program does not have: a sixth of the size.
   run("/usr/bin/strip", ["-x", at("MacOS", "consens-connect")], { stdio: "ignore" });
-  fs.writeFileSync(at("Resources", "connect.mjs"), await bundle());
+  fs.writeFileSync(at("Resources", "connect.mjs"), await bundle(VERSION, { compact: true }));
   fs.copyFileSync(licence, at("Resources", "node-license.txt"));
   icns(path.join(DESKTOP, "icons", "mac.png"), at("Resources", "consens.icns"));
   fs.writeFileSync(at("Info.plist"), fs.readFileSync(path.join(DESKTOP, "mac", "Info.plist"), "utf8").replaceAll("VERSION", VERSION));

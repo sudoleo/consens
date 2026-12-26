@@ -294,13 +294,17 @@ Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
 Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 `desktop/tests/rehearse.mjs budget`):
 
-| | Grenze | Gemessen am 2026-12-22, Mac mit Apple-Chip |
+| | Grenze | Mac mit Apple-Chip, Paketgrößen und Windows vom 22.12.2026 |
 |---|---|---|
-| Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
-| Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Maschinen braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches |
+| Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 41,4 MB am 26.12.2026, Windows in der CI 13 MB |
+| Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,33 s am 26.12.2026, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s. Auf geteilten Maschinen steigt auch die Last eines Vergleichsprozesses |
 | Schreiben in Ruhe | nichts | nichts |
 | Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
 | Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
+
+Beim Start auf dem Mac gibt Node vorübergehend belegten Speicher mit `MallocSpaceEfficient=1` frühzeitig
+zurück. Vorgaben aus der Umgebung bleiben erhalten. Die Hülle begrenzt ihre Einstellung auf Connect,
+damit sie die Speicherverwaltung von Projekten und Anbietern nicht verändert.
 
 Dazu kommt, solange eine Antwort läuft, das Programm des Anbieters: Claude Code
 höchstens 50 MB, Codex 33 MB (kurze Antworten ohne Befehle und Werkzeuge; Codex gegen
@@ -1212,7 +1216,10 @@ sagt. Wie viel Prozent frei sind, taugt dafür nicht: Ein Mac nennt 48 % frei un
   Arbeiten je Kern). Ein Mac steht oft stundenlang auf Druckstufe 2. Die Auslastung des Prozessors zählt nur hier; allein
   ist sie kein Notfall.
 - **Takt:** alle 5 s, solange eine Antwort arbeitet (Linux 2 s), 15 s, solange etwas von consens offen ist, sonst 60 s,
-  kritisch 3 s. Auf dem Mac ist das ein Aufruf von `sysctl` (wenige Millisekunden), unter Linux zwei kleine Dateien, unter
+  bei kritischem Druck und laufender Arbeit alle 3 s. Ohne eigene Arbeit prüft Connect bei anhaltender Belastung
+  alle 15 s, bei stabilen Werten nach bis zu 60 s. Die erste Warnung wird weiterhin nach 2 s geprüft.
+  Beginnt eine Antwort oder ein Projekt, zieht Connect die nächste Messung vor. Ohne eigene Prozesse, die sich entlasten lassen,
+  entfällt die Abfrage der Prozessliste. Auf dem Mac liest Connect die Druckstufe mit `sysctl`, unter Linux zwei kleine Dateien, unter
   Windows ohne Prozess; die Zusage fragt es dort erst unter 20 % frei und höchstens alle 30 s.
 - **Was nicht lesbar ist, gilt als gut.**
 

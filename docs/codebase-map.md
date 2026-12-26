@@ -14262,6 +14262,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - Kämpft der Rechner ([Vertrag](connect.md#wenn-der-rechner-kämpft)): `strain.mjs` (Fühler: `reader` liest, `judge` urteilt,
   `Strain` hält Zustand und Takt), `load.mjs` (`Load`: Speicher je Chat, Projekt und Browser, auf Klick die größten anderen
   Programme), `relief.mjs` (`Relief`: aufräumen, warten lassen mit `breath` und `air`, letztes Mittel, was die Seite erfährt).
+  Unter Speicherdruck prüft `Strain` im Leerlauf nach 15 s, bei stabilen Werten nach bis zu 60 s.
+  `Runs.begin` und die Änderungsmeldung von `Running` ziehen den Termin bei neuer Arbeit vor. `Relief.tidy` liest die Prozessliste für das letzte Mittel
+  nur bei laufenden Anbieterprozessen oder Projekten mit Prozess-ID.
   Verdrahtet in `app.mjs`; `slots.mjs` fragt `strain`, `claude.mjs` vor jedem Befehl `turn.waits`. Ob eine Seite im Browser
   der KI benutzt wird, sagt allein `Looks.inUse`. Tests: `tests/connect/{strain,load,relief}.test.mjs` mit gefütterten Werten
   (`struggles.mjs`); `tests/connect/computer.mjs` spielt mit `CONSENS_TEST_STRAIN` einen Rechner, der kämpft.
@@ -14283,7 +14286,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `planned.mjs` (Aufgaben des eigenen Abos, [Vertrag](connect.md#über-das-eigene-abo-planen)): Eine Aufgabe ist eine
   unveränderliche Fassung (`order`), ihr Termin steht in derselben Datei. Ob ein Lauf noch gilt, sagt allein
   `overtaken`; `runs.mjs` `strayed` fragt es direkt vor dem Absenden, neben Konto und Ordner. `clock.mjs` hält die
-  Weckzeiten. `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
+  Weckzeiten. `zoneNow` liest die Systemzone über `Temporal.Now.timeZoneId`, bei gesetztem `TZ` oder ohne
+  Temporal über `Intl.DateTimeFormat`. `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
   Zeiten; `schedules.mjs` nennt ihn zum [Übernehmen](connect.md#eine-aufgabe-übernehmen), Modell und Ordner fügt
   `app.mjs` (`here`) hinzu. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
 - Was von selbst beginnt (`planned.mjs`, `check_fixer.mjs`, eine Runde von `later.mjs`), trägt am Lauf `unprompted`
@@ -14552,7 +14556,11 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
 - Gegenstück im Programm: `connect/desktop.mjs` (Zustand und Befehle) und
   `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
   ändert, ändert `state.rs` und `view.rs` mit.
-- `scripts/build_desktop.mjs` setzt Hülle, Node und Programm zusammen und verpackt sie;
+- `scripts/build_desktop.mjs` setzt Hülle, Node und Programm zusammen und verpackt sie.
+  Für die Mac-App entfernt `bundle` mit `compact` überflüssige Leerzeichen im Programmtext, den Node
+  im Speicher hält. Namen bleiben für Fehlermeldungen erhalten.
+  `program.rs` setzt auf dem Mac `MallocSpaceEfficient=1` für Node, sofern die Umgebung nichts vorgibt.
+  `desktop.mjs` entfernt die von der Hülle markierte Einstellung vor dem Start weiterer Programme.
   `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen.
 
 ### Mitteilungen

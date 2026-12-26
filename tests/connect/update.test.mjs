@@ -35,7 +35,9 @@ test("the files in static/connect match the sources", () => {
 test("the desktop bundle starts on its own with the requested version", async () => {
   const cwd = tempDir();
   const file = path.join(cwd, "connect.mjs");
-  fs.writeFileSync(file, await bundle("99.0.1"));
+  const bytes = await bundle("99.0.1", { compact: true });
+  assert.ok(bytes.length < (await bundle("99.0.1")).length);
+  fs.writeFileSync(file, bytes);
   const { status, stdout, stderr } = spawnSync(process.execPath, [file, "--version"], { cwd, encoding: "utf8" });
   assert.equal(status, 0, stderr);
   assert.equal(stdout.trim(), "99.0.1");

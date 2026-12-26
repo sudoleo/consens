@@ -10588,7 +10588,10 @@ var BACK = 6e4;
 var UNKNOWN_FOR = 30 * 864e5;
 var named = (id) => typeof id === "string" && /^[\w:.-]{1,120}$/.test(id);
 function zoneNow(env = process.env) {
-  if (!env.TZ) delete env.TZ;
+  if (!env.TZ) {
+    delete env.TZ;
+    if (globalThis.Temporal?.Now?.timeZoneId) return Temporal.Now.timeZoneId();
+  }
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
 var Clock = class {
@@ -29820,11 +29823,14 @@ var Relief = class {
   async tidy(spell) {
     const { strain, runs: runs4, running, load } = this;
     const critical = strain.level === 2;
-    const several = load.working.length > 1;
+    const working = load.working.length;
+    const several = working > 1;
     const again = spell.tidied > 0;
-    const idle = running.active.filter((entry2) => this.unused(entry2, critical));
+    const projects = running.active;
+    const idle = projects.filter((entry2) => this.unused(entry2, critical));
+    const candidates = critical && (working > 0 || projects.some(({ pid }) => pid));
     const pages2 = this.looks.pid;
-    const rows2 = runs4.ready.size || pages2 || several || critical || again && idle.length ? await load.table() : [];
+    const rows2 = runs4.ready.size || pages2 || several || candidates || again && idle.length ? await load.table() : [];
     const held = (pid) => pid ? sum(treeOf(rows2, pid)) * 1024 : 0;
     const kept = again && strain.calm ? 1 : 0;
     for (const entry2 of [...runs4.ready.values()].slice(0, runs4.ready.size - kept)) {
@@ -29837,7 +29843,7 @@ var Relief = class {
     else for (const entry2 of idle) await this.rest(entry2, critical, held(entry2.pid), spell);
     spell.tidied ||= this.clock();
     this.commands = several || critical ? load.commands(rows2) : [];
-    if (critical && this.clock() - Math.max(spell.critical, spell.tidied) >= this.times.last && this.clock() - (this.killed || 0) >= this.times.next) await this.lastResort(rows2, spell);
+    if (candidates && this.clock() - Math.max(spell.critical, spell.tidied) >= this.times.last && this.clock() - (this.killed || 0) >= this.times.next) await this.lastResort(rows2, spell);
   }
   /** Closes what nobody uses, sooner than usual. The chat somebody was in last keeps its program, and the AI finds the page it is at as it left it: both would only slow down what is going on. */
   async spare() {
@@ -30561,9 +30567,9 @@ var Strain = class {
   get delay() {
     const busy = this.busy();
     const { critical, again, working, open: open4, idle } = this.times;
-    if (this.level === 2) return critical;
+    if (this.level === 2) return busy ? critical : open4;
     if (this.hinted) return again;
-    if (busy > 1 || this.level && !this.calm) return working;
+    if (busy > 1 || this.level && !this.calm) return busy ? working : open4;
     return busy ? open4 : idle;
   }
   next(delay = this.delay) {
@@ -31380,6 +31386,7 @@ var App = class {
     this.easy = this.runs.easy = new Easy({ file: path60.join(device.dir, "easy.json"), log: log2 });
     this.strain = new Strain({ busy: () => this.occupied, log: log2, onLook: () => this.relief.look(), always: () => this.easy.on, ...strain });
     this.runs.onBegin = () => this.strain.wake();
+    this.running.on("change", () => this.strain.wake());
     this.runs.mayWarm = async () => (!this.strain.level || this.strain.calm) && mayStayWarm();
     this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => {
       tmp ||= freshTmp(paths);
@@ -32539,7 +32546,13 @@ var Desktop = class {
     this.door?.close();
   }
 };
+function restoreAllocator(env) {
+  if (env.CONSENS_OWN_MALLOC !== "1") return;
+  delete env.CONSENS_OWN_MALLOC;
+  if (env.MallocSpaceEfficient === "1") delete env.MallocSpaceEfficient;
+}
 async function desktop({ input = process.stdin, output: output2 = process.stdout, ...options2 }) {
+  restoreAllocator(process.env);
   widenPath();
   const program = new Desktop({ ...options2, send: (text5) => output2.write(`${text5}
 `) });

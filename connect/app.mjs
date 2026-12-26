@@ -134,6 +134,7 @@ export class App {
     this.easy = this.runs.easy = new Easy({ file: path.join(device.dir, "easy.json"), log });
     this.strain = new Strain({ busy: () => this.occupied, log, onLook: () => this.relief.look(), always: () => this.easy.on, ...strain });
     this.runs.onBegin = () => this.strain.wake();
+    this.running.on("change", () => this.strain.wake());
     this.runs.mayWarm = async () => (!this.strain.level || this.strain.calm) && mayStayWarm();
     this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, room: () => this.relief.air(), ...hosts.browser }), hosts.looks);
     const phones = path.join(paths.home, "simulator");
