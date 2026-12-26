@@ -133,3 +133,35 @@ def test_the_app_test_writes_its_result_bundle(monkeypatch):
     assert bundle == check_ios.RESULT_BUNDLE
     assert command[command.index("-resultBundlePath") + 1] == str(bundle)
     assert [b for _, b in calls[:-1]] == [None, None, None]
+
+
+STUCK = "FirstInputTests.testTabs(): Failed to terminate io.consens.app:10553: Failed to terminate io.consens.app:0"
+WRONG = "FirstInputTests.testTouch(): XCTAssertTrue failed"
+
+
+@pytest.mark.parametrize("outcomes, runs, green", [
+    ([[STUCK], []], 2, True),
+    # Once: an app that really does not end stays red.
+    ([[STUCK], [STUCK]], 2, False),
+    ([[STUCK], [WRONG]], 2, False),
+    ([[WRONG]], 1, False),
+    ([[STUCK, WRONG]], 1, False),
+    ([[]], 1, False),
+])
+def test_only_a_test_that_never_started_runs_again(monkeypatch, tmp_path, outcomes, runs, green):
+    commands = []
+
+    def xcodebuild(command, **_):
+        commands.append(command)
+        done = green and len(commands) == len(outcomes)
+        return check_ios.subprocess.CompletedProcess(command, 0 if done else 65, "", "")
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(check_ios.subprocess, "run", xcodebuild)
+    monkeypatch.setattr(check_ios, "failed_tests", lambda bundle: outcomes[len(commands) - 1])
+    command = ["xcodebuild", "test-without-building", "-only-testing:ConsensUITests", "-resultBundlePath", "x"]
+    assert check_ios.run("tests", command, True, tmp_path / "Tests.xcresult") is green
+    assert len(commands) == runs
+    if runs == 2:
+        assert commands[1] == ["xcodebuild", "test-without-building", "-resultBundlePath", "x",
+                               "-only-testing:ConsensUITests/FirstInputTests/testTabs"]

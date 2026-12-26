@@ -1199,6 +1199,10 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   (`scripts/ci_status.py` liest sie ohne Login). Ist der Job rot, lädt die CI
   das Bündel samt Bildschirmaufnahme als Artefakt `ios-test-results-<n>` hoch
   (7 Tage).
+  Rote Tests laufen nicht noch einmal, mit einer Ausnahme: Meldet der Simulator
+  das Ende der vorigen App nicht binnen 60 s („Failed to terminate“), hat der
+  Test keine eigene Zeile ausgeführt. Ist das der einzige Fehler im Lauf,
+  startet `check_ios.py` genau diese Tests einmal neu.
 - **Xcode-Version wechseln:** lokal und in der CI zusammen, mit dieser Seite
   und einem grünen `check ios` (Runner-Label, `DEVELOPER_DIR`, Simulatorname
   in `scripts/check_ios.py`).
