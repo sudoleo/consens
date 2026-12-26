@@ -116,6 +116,25 @@ describe("a window of a long chat", () => {
     expect(chat.questions()).toEqual(names("B", 1, 10));
   });
 
+  it("builds only the nearby long answers in the click, and the last ten right after it", async () => {
+    const chat = longChat();
+    const long = { consensus: "word ".repeat(480) };
+    chat.followup.renderStoredTurns(turns("A", 1, 16, long));
+    expect(chat.questions()).toEqual(names("A", 15, 16));
+    // The newest question stands at the top of the window, far below the rest.
+    chat.scroll(16 * TURN + 2600);
+    await chat.settle();
+    expect(chat.questions()).toEqual(names("A", 7, 16));
+    expect([chat.window.scrollY, chat.screenTop("A16")]).toEqual([16 * TURN + 2600, -TURN - 2600]);
+    // A chat of a few turns ends up whole, without the stretch.
+    chat.followup.renderStoredTurns(turns("B", 1, 6, long));
+    expect(chat.questions()).toEqual(names("B", 5, 6));
+    await chat.settle();
+    expect(chat.questions()).toEqual(names("B", 1, 6));
+    await chat.rest();
+    expect(chat.history.querySelector(".thread-earlier")).toBeNull();
+  });
+
   it("builds a short chat at once, without any stretch", () => {
     const chat = longChat();
     chat.followup.renderStoredTurns(turns("A", 1, 10));

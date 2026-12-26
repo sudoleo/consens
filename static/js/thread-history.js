@@ -136,11 +136,12 @@
   // stretch, so the text being read stays without the page being scrolled,
   // also under a finger and in a browser that follows scrollTo() late.
   const LAST_TURNS = 10;
-  // A phone opens on the newest answer. Two long answers above it already
-  // cover several screens. Keep more of a terse exchange or a Watch, where
-  // several updates can fold into one line.
+  const isNative = () => document.documentElement.classList.contains("native-chat");
+  // A chat opens on its newest answer. Two long answers above it already
+  // cover several screens: the click that opens it waits for no more, the
+  // rest of LAST_TURNS follows in the next frames (fill). Keep more of a
+  // terse exchange or a Watch, where several updates can fold into one line.
   function initialCount(turns) {
-    if (!document.documentElement.classList.contains("native-chat")) return LAST_TURNS;
     let characters = 0;
     for (let count = 1; count <= Math.min(LAST_TURNS, turns.length); count++) {
       const turn = turns[turns.length - count];
@@ -296,12 +297,16 @@
     // Under a page of its own (Watches) or behind a chat that loads.
     if (!rest.history.getClientRects().length) return;
     const edge = rest.stretch.getBoundingClientRect().bottom;
-    if (rest.turns.length && edge > -NEAR_PX) {
+    const native = isNative();
+    // A browser's search from its menu finds only what is built; the app has none.
+    const few = !native && turnNodes(rest.history).length < LAST_TURNS;
+    if (rest.turns.length && (few || edge > -NEAR_PX)) {
+      // The chat just opened is painted first, unless the gap shows in it.
+      if (!native && !rest.painted && edge < 0) { rest.painted = true; soon(); return; }
       // No height to take from yet (it was hidden when it was drawn).
       if (heightOf(rest.stretch) <= 1) { settleLater(); return; }
       // During the slide back from History, leave offscreen Markdown until
       // the compositor is done. A finger approaching the gap takes priority.
-      const native = document.documentElement.classList.contains("native-chat");
       if (native && edge < -window.innerHeight && !touching) {
         if (rest.sliding) return;
         const slide = document.getElementById("appSidebar")?.getAnimations?.()
@@ -315,7 +320,7 @@
         }
       }
       const budget = edge > window.innerHeight ? EMPTY_FRAME_MS : native ? 3 : FRAME_MS;
-      build(Infinity, performance.now() + budget);
+      build(edge > -NEAR_PX ? Infinity : LAST_TURNS - turnNodes(rest.history).length, performance.now() + budget);
       if (rest?.turns.length) { soon(); return; }
     }
     if (rest && rest.chat && rest.turns.length < LAST_TURNS && rest.stretch.getBoundingClientRect().bottom > -LOAD_PX) load();

@@ -5989,8 +5989,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   darf `historyTurns` nicht für vollständig halten, sondern fragt hier.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
-  baut zunächst bis zu 10 Turns. Mit nativem Feld reichen 2.400 Zeichen
-  Antworttext (höchstens 1.200 je Turn, bei Watch-Läufen das volle Fenster).
+  baut im Klick nur, was nahe am Fenster steht: so viele Turns, bis 2.400 Zeichen
+  Antworttext zusammen sind (höchstens 1.200 je Turn), höchstens 10, bei
+  Watch-Läufen das volle Fenster. Im Browser folgen die übrigen bis 10 in den
+  Bildern nach dem ersten gezeichneten; in der App erst beim Hochscrollen.
   Frühere Turns entstehen beim Hochscrollen (2500 px Vorlauf) und werden
   6000 px vorher geladen. Ist mehr als ein Bildschirm Platz, wartet der
   Aufbau auf das Ende der Verlaufsbewegung. Ein Finger hat Vorrang.

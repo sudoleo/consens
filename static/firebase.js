@@ -3775,7 +3775,8 @@ function activeBookmarkId() {
   if (visible) return visible.bookmark?.id || "";
   return registry?.getSelectedConversationIdentity?.()?.bookmarkId || "";
 }
-function syncActiveBookmark(bookmarkId = window.App.runRegistry?.opening?.() || activeBookmarkId()) {
+let chosenBookmarkId = "";
+function syncActiveBookmark(bookmarkId = chosenBookmarkId || window.App.runRegistry?.opening?.() || activeBookmarkId()) {
   const container = document.getElementById("bookmarksContainer");
   if (!container) return;
   // A run can report progress many times a second. Only the old and
@@ -4115,21 +4116,23 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   // the reader where they are.
   const standing = unasked && activeBookmarkId() === bookmarkId;
   const known = () => bookmarkViewCache.has(bookmarkId) || registry.findByBookmarkId(bookmarkId);
-  // A chat of the user's own plan: this browser may have it from last time.
-  // Never for the one on screen, which is already as new as that.
-  if (!standing && window.App.connect?.chat?.(bookmarkId) && window.App.connectKept && !known()) {
-    const generation = authState.generation;
-    // The computer is asked meanwhile.
-    if (bookmarkAhead?.bookmarkId !== bookmarkId) loadBookmarkAhead(bookmarkId);
-    const kept = await window.App.connectKept.view(bookmarkId);
-    if (!wanted() || generation !== authState.generation) return undefined;
-    if (kept && !known()) bookmarkViewCache.set(bookmarkId, kept);
-  } else if (!standing && window.App.keptChats && !window.App.connect?.chat?.(bookmarkId) && !known()) {
-    // One of consens the same way. The server is asked meanwhile.
+  // This browser may have it from last time, of consens or of the user's own
+  // plan; the server or the computer is asked meanwhile. Never for the one on
+  // screen, which is already as new as that.
+  const own = Boolean(window.App.connect?.chat?.(bookmarkId));
+  const keeper = own ? window.App.connectKept : window.App.keptChats;
+  if (!standing && keeper && !known()) {
     const uid = sessionUid(), generation = authState.generation;
     if (bookmarkAhead?.bookmarkId !== bookmarkId) loadBookmarkAhead(bookmarkId);
-    const kept = await window.App.keptChats.view(bookmarkId);
-    if (!wanted() || (uid && !isCurrentAuthenticatedUser(uid, generation))) return undefined;
+    // The row answers the click before the browser's store does.
+    if (!unasked && !window.App.connectChats?.isAway?.(bookmarkId)) syncActiveBookmark(chosenBookmarkId = bookmarkId);
+    let kept;
+    try { kept = await keeper.view(bookmarkId); }
+    finally { if (chosenBookmarkId === bookmarkId) chosenBookmarkId = ""; }
+    if (!wanted() || (own ? generation !== authState.generation : uid && !isCurrentAuthenticatedUser(uid, generation))) {
+      syncActiveBookmark();
+      return undefined;
+    }
     if (kept && !known()) bookmarkViewCache.set(bookmarkId, kept);
   }
   // On a computer that is away and never opened here, it says so and stays closed (connect-chats.js).
