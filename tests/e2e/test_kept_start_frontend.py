@@ -252,7 +252,11 @@ def _hold_app(account):
 
 
 def test_fresh_list_opens_a_chat_chosen_before_the_renderer_arrives(account):
+    # A returning account starts with the desktop sidebar open. Without
+    # a session hint the guest layout deliberately starts with it folded.
+    account.page.add_init_script(f"localStorage.setItem('id_token', {json.dumps(_token())});")
     app = _hold_app(account)
+    expect(account.row("b1")).to_be_in_viewport()
     account.row("b1").locator("p").click()
     app.continue_()
     account.reading("The answer in b1.")
