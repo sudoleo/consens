@@ -874,8 +874,6 @@ def test_mobile_composer_hangs_from_the_keyboard_edge(browser, phase4_server):
         expect(page.locator('body')).to_have_class(re.compile(r'\bkeyboard-open\b'))
         page.wait_for_function(settle)
         page.wait_for_function("() => Math.abs(document.querySelector('.input-section').getBoundingClientRect().bottom - 420) <= 1")
-        # Every line above the keyboard belongs to the answer: the note waits.
-        expect(page.locator('.input-section .app-footer')).to_be_hidden()
         # Expanded, it is still the phone's one row: (+), models, Send.
         rows = [page.locator(sel).bounding_box() for sel in ('#attachTrigger', '.composer-models .model-picker-display:visible', '.chat-input-container > .input-actions-container')]
         centers = [box['y'] + box['height'] / 2 for box in rows]

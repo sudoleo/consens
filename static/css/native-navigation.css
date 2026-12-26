@@ -6,10 +6,6 @@
 .native-history-empty,
 .native-history-login { display: none; }
 
-/* In the app the reminder accompanies the provider disclosure before
-   the first submission. Leave the footer in place for starter seeding. */
-html.native-app .input-section > .app-footer { display: none; }
-
 html.native-app {
   --font-sans: -apple-system, system-ui, sans-serif;
   --font: var(--font-sans);

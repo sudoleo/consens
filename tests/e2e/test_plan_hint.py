@@ -8,7 +8,7 @@ from test_ios_navigation import host
 from test_phase4_frontend import _json, _route_account_settings, phase4_server  # noqa: F401 - pytest finds the server here
 
 # Where the start screen stands, without the line itself.
-PLACES = """() => Object.fromEntries(['.hero-greeting-main', '.chat-input-container', '#composerStarters', '.composer-starter:not([hidden])', '.feedback-note']
+PLACES = """() => Object.fromEntries(['.hero-greeting-main', '.chat-input-container', '#composerStarters', '.composer-starter:not([hidden])']
   .map(selector => { const box = document.querySelector(selector).getBoundingClientRect(); return [selector, [box.x, box.y, box.width, box.height]]; }))"""
 
 
@@ -54,7 +54,7 @@ def test_the_line_comes_and_goes_without_moving_anything(browser, phase4_server,
         box = hint.bounding_box()
         field = before[".chat-input-container"]
         assert abs(box["x"] - field[0]) < 1 and abs(box["width"] - field[2]) < 1
-        for name in (".hero-greeting-main", ".chat-input-container", "#composerStarters", ".feedback-note"):
+        for name in (".hero-greeting-main", ".chat-input-container", "#composerStarters"):
             _x, y, _width, height = before[name]
             assert box["y"] >= y + height + 8 or box["y"] + box["height"] + 8 <= y, name
         shot(page, f"abo-hinweis-{view[0]}x{view[1]}-{view[2]}")

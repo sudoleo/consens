@@ -1053,47 +1053,6 @@ body.agent-mode-transitioning:not(.agent-mode-enabled) .response-section > .resp
   margin-bottom: 18px;
 }
 
-.feedback-line {
-  position: relative;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 20px;
-  margin: 12px 0 0;
-  padding: 3px 2px 0;
-  color: var(--ink-3);
-  font-size: var(--font-size-micro);
-  line-height: var(--line-height-heading);
-  white-space: nowrap;
-  pointer-events: auto;
-}
-
-/* The footer note is read, not decoration: #b3b3b3 reached 2.0:1 on the
-   light canvas; --ink-3 gives 5.4:1 there and 5.9:1 in dark. */
-.feedback-note {
-  color: var(--ink-3);
-}
-
-/* A narrow column on a wide screen (beside the workspace or the activity
-   panel, .container is the inline-size container) wraps the note in two
-   even lines, as on a phone (components-model-picker.css). */
-@container (max-width: 560px) {
-  .feedback-line {
-    flex-wrap: wrap;
-    white-space: normal;
-  }
-
-  .feedback-note {
-    flex: 1 1 100%;
-    text-align: center;
-    text-wrap: balance;
-  }
-}
-
 .consensus-model {
   display: inline-flex;
   align-items: center;

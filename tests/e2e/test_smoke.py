@@ -270,7 +270,6 @@ def _composer_state(page):
           switchVisible: !!document.querySelector(
             ".chat-input-container .composer-models"
           ).offsetParent,
-          footerVisible: !!document.querySelector(".app-footer").offsetParent,
           inputVisible: !!document.getElementById("questionInput").offsetParent,
           sendVisible: !!document.getElementById("sendButton").offsetParent,
           focused: document.activeElement === document.getElementById("questionInput"),
@@ -301,7 +300,6 @@ def test_mobile_composer_collapses_after_a_question_and_opens_on_tap(app_page):
     collapsed = _composer_state(app_page)
 
     assert collapsed["switchVisible"] is False
-    assert collapsed["footerVisible"] is False
     # Fragen bleibt jederzeit moeglich - nur leiser.
     assert collapsed["inputVisible"] is True
     assert collapsed["sendVisible"] is True
@@ -312,7 +310,6 @@ def test_mobile_composer_collapses_after_a_question_and_opens_on_tap(app_page):
 
     assert expanded["collapsed"] is False
     assert expanded["switchVisible"] is True
-    assert expanded["footerVisible"] is True
     assert expanded["focused"] is True
     assert expanded["height"] > collapsed["height"]
 
@@ -360,7 +357,6 @@ def _desktop_row_geometry(page):
             attach: box(".attach-trigger"),
             picker: box(".composer-models .consensus-model .model-picker-display"),
             send: box(sendSlot()),
-            footerVisible: !!document.querySelector(".app-footer").offsetParent,
             fieldInline: document.getElementById("questionInput").style.height,
             focused: document.activeElement === document.getElementById("questionInput"),
           };
@@ -384,7 +380,6 @@ def test_desktop_composer_is_one_row_without_a_collapsed_state(app_page):
     assert row["collapsedClass"] is False
     assert row["field"]["h"] == 34
     assert row["fieldInline"] == "34px"
-    assert row["footerVisible"] is True
 
     # (+) ganz links (der Modus steckt in seinem Menue),
     # dann das Feld, dann Lauf-Schalter und Senden.

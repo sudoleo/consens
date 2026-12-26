@@ -84,7 +84,7 @@
       lift = Math.max(lift, window.innerHeight - rect.top + 4);
     }
     // A phone's start docks the field at the foot (composer.css): the line
-    // sits above the examples and the note under them, just above the field where that has no room.
+    // sits above the examples, just above the field where that has no room.
     const field = rect && document.body.classList.contains("is-hero") && getComputedStyle(composer).position === "fixed"
       ? composer.querySelector(".chat-input-container")?.getBoundingClientRect() : null;
     if (field?.height && field.top < bottomEdge) {
