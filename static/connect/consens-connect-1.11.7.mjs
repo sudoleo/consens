@@ -8657,7 +8657,7 @@ var Spent = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.11.6";
+var VERSION2 = "1.11.7";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
