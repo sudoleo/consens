@@ -49,6 +49,10 @@
   // switch in and out of the field many times without another edit.
   let restored = { text: "", edits: "" };
   const excludedFiles = new WeakSet();
+  // A failed navigation or a click on a running answer can bring the field
+  // back to a chat after the only deletion notice has already arrived.
+  const deletedElsewhere = new Set();
+  const freshFiles = files => files?.filter(file => !excludedFiles.has(file) && !file.previewOnly);
   // Words brought by a link or a guest's question: a draft once edited.
   let prefill = "";
   // The key prompt may close in another tab before the delayed save.
@@ -88,11 +92,15 @@
   const secretAsked = () => !owner.opening
     && Boolean(document.querySelector("#agentHold:not([hidden]) .agent-ask-secret-input"));
 
+  function freshText(text) {
+    return owner.temporary || text === withheld || secretAsked() || text === prefill ? ""
+      : text === restored.text ? restored.edits : text;
+  }
+
   function take() {
     const text = typed();
     const secret = Boolean(withheld) && text === withheld;
-    const edits = owner.temporary || secret || secretAsked() || text === prefill ? ""
-      : text === restored.text ? restored.edits : text;
+    const edits = freshText(text);
     return { text, edits, mcp, secret, quote: App.quote?.snapshot?.() || "",
       tray: App.attachments?.exchange?.(null) || null };
   }
@@ -166,7 +174,6 @@
   function follow(event) {
     const next = place();
     let recover;
-    if (next.key === owner.key) next.deletedElsewhere = owner.deletedElsewhere;
     // The message leaves the field with the run it became; a run that only
     // got its chat's name, or lost its row, keeps the field too.
     const sent = event?.detail?.type === "created" && event.detail.context?.metadata.unsent;
@@ -185,7 +192,7 @@
         const leaving = { ...merge(take(), older), temporary: owner.temporary };
         // A fenced chat is being deleted here. The caller still decides
         // between a confirmed external deletion, a local one and Undo.
-        if (owner.deletedElsewhere && !App.runRegistry?.isBlocked?.(owner.key)) {
+        if (deletedElsewhere.has(owner.key) && !App.runRegistry?.isBlocked?.(owner.key)) {
           drafts.delete(owner.key);
           if (canRescue(leaving)) recover = leaving;
           else if (leaving.tray) leaving.tray.files = null;
@@ -244,6 +251,7 @@
   // Logout, another account: nothing of this one stays behind, also when the
   // session this page expected at load turns out to have ended.
   function forget() {
+    deletedElsewhere.clear();
     beforeSecret = new WeakMap();
     // Firebase clears the registry even on first confirming this same guest.
     if (account || !isNew(owner) || App.authState?.known) App.pasteGuard?.cancel();
@@ -302,7 +310,10 @@
       const uploading = App.agentChat?.pausedUpload?.(run);
       if (uploading?.length && !run.config.temporary) add(run.bookmark.id, uploading);
     }
-    if (!owner.temporary) add(owner.key, window.pendingAttachments);
+    if (!owner.temporary) {
+      if (deletedElsewhere.has(owner.key)) add(NEW, freshFiles(window.pendingAttachments));
+      else add(owner.key, window.pendingAttachments);
+    }
     for (const [key, draft] of drafts) if (!draft.temporary) add(key, draft.tray?.files);
     return [...all];
   }
@@ -348,7 +359,8 @@
         add(key, beforeSecret.get(run));
       }
     }
-    if (!owner.temporary) add(owner.key, !secretAsked() && typed() !== prefill && typed() !== withheld ? typed() : "", App.quote?.snapshot?.());
+    if (deletedElsewhere.has(owner.key)) add(NEW, freshText(typed()));
+    else if (!owner.temporary) add(owner.key, !secretAsked() && typed() !== prefill && typed() !== withheld ? typed() : "", App.quote?.snapshot?.());
     for (const [key, draft] of [...drafts].reverse()) if (!draft.temporary) add(key, draft.secret ? "" : draft.text, draft.quote);
     let left = MAX_STORED_CHARS;
     const list = [...texts].map(([key, [text, quote]]) => quote ? [key, text, quote] : [key, text]).filter(([, text, quote]) => {
@@ -501,7 +513,10 @@
     const here = key === owner.key;
     const back = { edits: message.text, ...message };
     if (here) put(merge(take(), back));
-    else if (!temporary) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, back));
+    else if (!temporary && deletedElsewhere.has(key)) {
+      const draft = merge({ text: "" }, back);
+      if (canRescue(draft)) rescueDraft(draft);
+    } else if (!temporary) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, back));
     save();
     return here;
   }
@@ -560,7 +575,7 @@
 
   // The previous chat may own the field again. Merge only with New chat.
   function rescueDraft({ edits: text = "", tray }) {
-    if (tray) tray.files = tray.files.filter(file => !excludedFiles.has(file) && !file.previewOnly);
+    if (tray) tray.files = freshFiles(tray.files);
     if (!text.trim() && !tray?.files.length && !tray?.reads) return;
     const here = owner.key === NEW;
     const own = here ? take() : drafts.get(NEW) || { text: "" };
@@ -618,7 +633,8 @@
       const draft = drafts.get(key);
       // A running answer can keep the field until the reader leaves. Another
       // tab only announces the deletion once, before the next words are typed.
-      if (key === owner.key) owner.deletedElsewhere = rescue;
+      if (rescue) deletedElsewhere.add(key);
+      else deletedElsewhere.delete(key);
       const recover = rescue && canRescue(draft);
       for (const run of App.runRegistry?.list?.() || []) if (placeOf(run).key === key) beforeSecret.delete(run);
       App.agentChat?.dropPaused?.(key);

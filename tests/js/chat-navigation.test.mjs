@@ -413,6 +413,63 @@ describe("a chat deleted in another tab", () => {
     expect([ctx.typed(), files(ctx)]).toEqual(["after deletion\n\nalready here", ["draft.txt"]]);
   });
 
+  it.each(["failed open", "return to run"])("still rescues fresh edits after a %s in a deleted chat", async via => {
+    const ctx = withDraft();
+    await ctx.settled();
+    await ctx.open("a");
+    const run = ctx.registry.create({ bookmarkId: "a", config: { executionMode: "agent" } });
+    ctx.registry.show(run.runId);
+    ctx.App.bookmarkUi.gone("a");
+    ctx.type("first");
+    if (via === "failed open") {
+      ctx.server.b = null;
+      expect(await ctx.open("b")).toBe(false);
+    } else {
+      await ctx.open("b");
+      ctx.registry.show(run.runId);
+    }
+    expect(ctx.at()[0]).toBe("a");
+    ctx.type("second");
+    ctx.window.pendingAttachments.push(file("second.txt"));
+    await ctx.open("c");
+    fresh(ctx);
+    expect([ctx.typed(), files(ctx)]).toEqual(["second\n\nfirst", ["second.txt"]]);
+    expect(saved(ctx)).toEqual({ new: "second\n\nfirst" });
+  });
+
+  it("saves only fresh input under New on pagehide during a deleted run", async () => {
+    const ctx = withDraft("old");
+    await ctx.settled();
+    await ctx.open("a");
+    const run = ctx.registry.create({ bookmarkId: "a", config: { executionMode: "agent" } });
+    ctx.registry.show(run.runId);
+    ctx.App.composerDrafts.addFiles("a", [file("old.txt")]);
+    ctx.App.bookmarkUi.gone("a");
+    ctx.window.dispatchEvent(new ctx.window.Event("pagehide"));
+    expect(saved(ctx)).toEqual({});
+    ctx.type("fresh");
+    ctx.window.pendingAttachments.push(file("new.txt"));
+    ctx.window.dispatchEvent(new ctx.window.Event("pagehide"));
+    expect(saved(ctx)).toEqual({ new: "fresh" });
+    expect(ctx.App.composerDrafts.files().map(([key, files]) => [key, files.map(f => f.name)])).toEqual([["new", ["new.txt"]]]);
+  });
+
+  it("rescues a failed send returned after leaving a deleted chat", async () => {
+    const ctx = withDraft();
+    await ctx.settled();
+    await ctx.open("a");
+    const run = ctx.registry.create({ bookmarkId: "a", config: { executionMode: "agent" } });
+    ctx.registry.show(run.runId);
+    ctx.App.bookmarkUi.gone("a");
+    await ctx.open("b");
+    ctx.type("only b");
+    ctx.App.composerDrafts.giveBack(run, { text: "question", files: [file("question.txt")] });
+    expect([ctx.typed(), files(ctx)]).toEqual(["only b", []]);
+    fresh(ctx);
+    expect([ctx.typed(), files(ctx)]).toEqual(["question", ["question.txt"]]);
+    expect(saved(ctx)).toEqual({ new: "question", b: "only b" });
+  });
+
   it.each(["refresh", "gone"])("keeps a follow-up when deletion during a run is confirmed by %s", async via => {
     const ctx = withDraft();
     await ctx.settled();
