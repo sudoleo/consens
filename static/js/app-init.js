@@ -686,7 +686,7 @@
             }
             const x = swipe.position - swipe.width;
             sidebar.style.transform = "translateX(" + x + "px)";
-            document.body.style.setProperty("--drawer-progress", String(swipe.position / swipe.width));
+            if (!swipe.history) document.body.style.setProperty("--drawer-progress", String(swipe.position / swipe.width));
           }
           function stopFollowing(swipe) {
             if (swipe.frame) window.cancelAnimationFrame(swipe.frame);
@@ -695,14 +695,19 @@
             // A read in between sends both layers back toward the old state.
             sidebar.classList.remove("is-dragging");
             sidebar.style.removeProperty("transform");
-            document.body.style.removeProperty("--drawer-progress");
+            if (!swipe.history) document.body.style.removeProperty("--drawer-progress");
           }
           // A finger that moved makes no tap; should a browser still send the
           // click of this gesture, it lands nowhere. The next real tap counts.
           function swallowNextClick() {
             const swallow = event => { event.preventDefault(); event.stopPropagation(); };
             window.addEventListener("click", swallow, { capture: true, once: true });
-            setTimeout(() => window.removeEventListener("click", swallow, true), 80);
+            const forget = () => {
+              window.removeEventListener("click", swallow, true);
+              window.removeEventListener("pointerdown", forget, true);
+            };
+            window.addEventListener("pointerdown", forget, true);
+            setTimeout(forget, 80);
           }
           function snapped() {
             try { window.App.haptic?.("light"); } catch (_) { /* the bridge is optional */ }
@@ -744,8 +749,10 @@
             if (drag?.moving) stopFollowing(drag);
             drag = null;
             if (event.pointerType !== "touch" || !usesOverlaySidebar()) return;
+            // The app's History is full width: no scrim follows it.
+            const history = phone?.matches && document.documentElement.classList.contains("native-tabs-ready");
             const start = { id: event.pointerId, x: event.clientX, y: event.clientY,
-              target: event.target, moving: false, frame: 0,
+              target: event.target, moving: false, frame: 0, history,
               lastX: event.clientX, lastT: event.timeStamp, velocity: 0 };
             if (!sidebar.classList.contains("active")) {
               const from = opensFrom(event);

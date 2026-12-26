@@ -1211,7 +1211,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Eine `.agent-answer` mit sichtbarem Tastaturfokus trägt `has-key-focus`. Die
   Klassen schreibt nur dieses Modul, jedes Mal neu aus dem Zustand der Teile
   (MutationObserver, vor dem nächsten Bild). Wer im selben Task misst, ruft
-  erst `sync()` (`app-init.js` beim Klappen der Leiste). Die Demo setzt
+  erst `sync()` (`app-init.js` beim Klappen der Leiste). Scrollmarken lösen
+  keine Suche nach Ebenen aus. Bei Änderungen am Inhalt prüft der Observer,
+  ob eine gefundene Ebene entfernt oder versetzt wurde. Die Demo setzt
   `has-demo-decision`/`has-demo-finding` selbst (`static/demo.js`).
 - **`app-bootstrap.js`** — liest die escaped Jinja-Konfiguration aus
   `#appBootstrapConfig`, initialisiert die bisherigen read-only `window.*`-
@@ -1505,7 +1507,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   nur vom Chat weg; auf dem Weg zu Watches ist er sofort fort, unter Profil
   bleibt er, bis es deckt (`data-goes-to` an `#appSidebar`, nur für diesen
   Wechsel), sonst schien der Chat durch. Profil und Verlauf
-  lassen die Helligkeit des Chats unverändert. `ChatComposer` behält auf
+  lassen die Helligkeit des Chats unverändert. Der Verlauf fährt in 150 ms
+  (`--dur-state`). Die App verwendet für das Ein- und Ausfahren von Seiten,
+  Menüs und Verlauf dieselbe gebremste Kurve (`--ease-out` in
+  `foundation.css`). Beim Aktivitätsblatt folgt die Abdunklung dem Blatt.
+  `native-navigation.js` beobachtet die Schublade direkt und überspringt
+  reine Scrollklassen und deren Spiegelung an `body`. `ChatComposer` behält auf
   anderen Tabs die letzte Position des Eingabefelds bei. Zum Start zählt
   `App.composer.isStartScreen()` auch die leere
   Vergleichsvorschau. `mobile-header.js` stellt `#newRunButton` in den Kopf des
@@ -1558,8 +1565,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   In einem Chat steht dort „Find in chat“ (`find`, iOS' Suche über der Seite).
   `ChatSession.prepareMenus` holt alle Menüs vorab über
   `App.nativeChat.menusAhead` (150 ms nach einer Änderung von
-  `ChatSession.presentation`), damit `ChatMenu.swift` sie im ersten Bild gefüllt
-  zeigt. Die Position der Sprungtaste, die Höhe der Ablage und das Echo der
+  `ChatSession.presentation`, einmaliges Lesen des Modellkatalogs für alle
+  drei Menüs), damit `ChatMenu.swift` sie im ersten Bild gefüllt zeigt.
+  Die Position der Sprungtaste, die Höhe der Ablage und das Echo der
   UIKit-Eingabe gehören nur zu `controls`. Beim Öffnen fragt
   die App mit `App.nativeChat.menu` nach dem aktuellen Stand. `blank` und
   `written` in `chat-controls` sagen vorab, was der runde Knopf bei leerem Feld
@@ -1595,7 +1603,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `SharedItemsTests.swift`.
 - **`native-list-swipe.js`** (Gruppe `auth` nach `native-shared.js`, wirkt nur
   mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
-  Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Die Aktionen liefert
+  Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Bei
+  `data-swipe="drag"` ändert sich die Position höchstens einmal pro Frame,
+  bei `rest` gleitet die Zeile in 120 ms zum Ziel. Ein erneuter Zug übernimmt
+  die sichtbare Position. `chat-list.js` gruppiert bei Inline-Stiländerungen
+  nur neu, wenn eine Zeile per `display` verschwindet oder wiederkommt.
+  `sidebar-glide.js` überspringt die Messung eingeklappter Listen. Die Aktionen liefert
   `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
   Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
   Schublade einem Finger folgt; in der ganzen Liste ist die Antwort ja, damit
@@ -5062,7 +5075,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   diesen Platz im selben Layout auf. Der ResizeObserver beobachtet Spalte
   und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
-  Änderungen über dem Leser aus. `letGo(element, change)` hält bis zur nächsten Frage
+  Änderungen über dem Leser aus. Ein laufender Sprung behält dabei seinen
+  Zeitverlauf, eine Verschiebung oberhalb wandert im Ziel mit.
+  `letGo(element, change)` hält bis zur nächsten Frage
   auch mehr als 64 px frei: Es nimmt den Platz eines Bildes weg, das doch nicht
   entsteht (`agent-workspace.js fillMade`), oder den der Helfer über dem Feld
   (`helper-bar.js`), die ihn beim Wiederkommen zurücknehmen. `makeRoom(message, left)`
@@ -5077,15 +5092,21 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   verdeckten Seite geschieht das erst, wenn der Chat wieder zu sehen ist
   (`openWhenShown`, `consensio:view-changed`). Die Frage erscheint sofort an der
   erreichbaren Position. Für spätes Layout wird die Position bis zu 600 ms
-  (`OPEN_SETTLE_MS`) nachgeführt. Jede Leseinteraktion beendet das. Beim
+  (`OPEN_SETTLE_MS`) nachgeführt. Mit nativem Editor folgt auf das Öffnen
+  noch ein Frame nach der Scrollfreigabe. Danach korrigiert nur eine
+  Änderung der Geometrie (`changed`, ResizeObserver) die Position.
+  Jede Leseinteraktion beendet das. Beim
   Öffnen der nativen Eingabe meldet `composer-keyboard.js` über
   `App.chatScroll.writing()` den Tipp, der die Seite nicht erreicht.
   Beim Senden und bei „Latest message“ beginnt die Fahrt mit nativem Editor
   oder Desktop-Zeiger im ersten Frame; die mobile Web-Eingabe bekommt vorher
-  einen Frame für den Umbruch. Nach dem Senden dauert sie überall höchstens
-  240 ms (`SEND_MS`), und von weiter oben als einem Bildschirm setzt sie erst
-  120 px vor dem Ziel an (`RUN_UP`), statt am Gelesenen vorbeizurasen. „Latest
-  message“ dauert `--dur-layer` (240 bzw. 320 ms), im mobilen Web 420 ms. `closeMenu()` schließt das Handy-Menü schon beim Antippen.
+  einen Frame für den Umbruch. Auf dem iPhone dauern Senden und „Latest
+  message“ höchstens 200 ms. Bei beweglichem Ziel verteilt sich die übrige
+  Strecke quadratisch abgebremst auf die verbleibende Zeit. Im Web dauert
+  Senden höchstens 240 ms (`SEND_MS`), „Latest message“ am Desktop 320 ms
+  und im mobilen Web 420 ms. Bei mehr als einem Bildschirm Entfernung
+  setzt Senden erst 120 px vor dem Ziel an (`RUN_UP`), in der App gilt
+  das auch für „Latest message“.
   Der Knopf erscheint erst, wenn das Ende 500 ms lang mehr als 160 px
   außer Reichweite bleibt (`SHOW_AFTER_MS`, `SHOW_FAR`, `showWhenFar`, seit
   2026-10-28), und geht sofort; so blinkt er nicht, wenn Reasoning-Zeilen die
@@ -5930,7 +5951,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   1500 px vom Fenster entfernt sind, tragen `.is-far` (shell.css,
   `content-visibility: auto`) und kosten weder Stil noch Layout noch Malen. Ihre
   Höhe ist die zuletzt ausgelegte (`--turn-height`), nie geschätzt; neue Breite
-  oder Schrift misst alle einmal neu. Seitensuche, Markieren, Drucken und
+  oder Schrift misst alle einmal neu. Kehren mehrere Turns bei einem Wisch
+  zurück, misst `wake` die letzte Unterkante über dem Leser und gleicht ihre
+  Verschiebung einmal für die ganze Gruppe aus. Seitensuche, Markieren, Drucken und
   Bildschirmleser erreichen sie weiter, `innerText` dagegen ist für sie leer:
   Text alter Turns über `textContent` oder einen Klon lesen. Muss vor
   `thread-history.js` stehen, das es nach jeder Änderung des Verlaufs ruft.
@@ -5945,8 +5968,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   darf `historyTurns` nicht für vollständig halten, sondern fragt hier.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
-  baut die letzten 10 Turns, die davor entstehen beim Hochscrollen (2500 px
-  Vorlauf) und werden 6000 px vorher geladen. Über ihnen hält `.thread-earlier`
+  baut zunächst bis zu 10 Turns. Mit nativem Feld reichen 2.400 Zeichen
+  Antworttext (höchstens 1.200 je Turn, bei Watch-Läufen das volle Fenster).
+  Frühere Turns entstehen beim Hochscrollen (2500 px Vorlauf) und werden
+  6000 px vorher geladen. Ist mehr als ein Bildschirm Platz, wartet der
+  Aufbau auf das Ende der Verlaufsbewegung. Ein Finger hat Vorrang.
+  In der App beträgt das Zeitbudget dafür 3 ms pro Frame, mindestens ein
+  Turn und mehr bei einem noch leeren Bildschirm. Über ihnen hält `.thread-earlier`
   ihre geschätzte Höhe frei; ein gebauter Turn nimmt sich seinen Platz daraus,
   deshalb bewegt sich der Text nicht und es wird nicht gescrollt (auch nicht
   unter dem Finger). Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
@@ -10463,10 +10491,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   bleiben sie auch: Das Zeichnen eines Chats rührt das Eingabefeld nie an, es
   gehört `composer-drafts.js`. Für Agent-Chats leert `renderSavedResponses` die
   alten Vergleichsfelder. Nur die Agent-Ansicht rendert die Antwort.
-  Liegt das Handy-Menü darüber, entsteht ein gemerkter Chat nach dem nächsten
-  Bild (`nextPaint`, darin die markierte Zeile) fertig unter dem Menü, und erst
-  dann geht es zu (`App.chatScroll.opened`): Früher zu, deckte es für ein paar
-  Bilder ein Skelett auf. Muss der Chat geladen werden, geht das Menü sofort
+  Liegt der Verlauf darüber, entsteht ein gemerkter Chat vollständig unter
+  der Liste. Erst dann schließt `App.chatScroll.opened` sie. In der App
+  geschieht beides im selben Schritt. Der mobile Browser zeigt vorher ein
+  Bild mit der markierten Zeile (`nextPaint`). Muss der Chat geladen werden, geht das Menü sofort
   zu, und `showChatOpening` zeigt die Frage (aus der Listen-Meta), an ihrem
   endgültigen Platz, und erst nach `--dur-layer`
   `.answer-skeleton` (`.thread-opening`, `body.chat-opening` blendet den

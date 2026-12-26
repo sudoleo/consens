@@ -308,9 +308,9 @@ describe("the iPhone chat editor", () => {
     const chosen = vi.fn(), refresh = vi.fn(async () => {});
     let titles = ["A", "B"];
     p.window.App.agentDrive = { refresh };
-    p.window.App.nativeModelMenu = () => ({
+    const catalogue = p.window.App.nativeModelMenu = vi.fn(() => ({
       models: { title: "Model", children: titles.map(title => ({ title, run: () => chosen(title) })) },
-    });
+    }));
     p.document.getElementById("attachTrigger").hidden = true;
     p.chat.sync();
     await p.frame();
@@ -318,6 +318,7 @@ describe("the iPhone chat editor", () => {
     const ahead = () => p.chat.menusAhead({ channel, revision });
     const first = ahead();
     expect(Object.keys(first)).toEqual(["model", "options", "reviewers"]);
+    expect(catalogue).toHaveBeenCalledOnce();
     expect(refresh).not.toHaveBeenCalled();
     expect(p.chat.menusAhead({ channel: "other", revision })).toBeNull();
     // The app asks once more as the menu opens. Its rows stay the same rows.

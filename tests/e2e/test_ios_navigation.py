@@ -1525,7 +1525,7 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         lift(cdp)
         # On its way to its place the tray stands past the edge, and a tap meets
         # the button beside. Under load that way starts frames after the finger.
-        rests = """el => !el.classList.contains('is-swiping') && parseFloat(getComputedStyle(el).translate)
+        rests = """el => el.dataset.swipe === 'rest' && parseFloat(getComputedStyle(el).translate)
           === parseFloat(el.style.getPropertyValue('--row-swipe'))"""
         page.wait_for_function(rests, arg=row.element_handle())
         expect(tray).to_be_visible()

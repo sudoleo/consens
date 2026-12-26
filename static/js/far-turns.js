@@ -29,14 +29,21 @@
   let list = null, shape = "", settling = 0;
 
   const near = able ? new IntersectionObserver(entries => {
+    const waking = [], skipping = [];
     for (const { target, isIntersecting, boundingClientRect } of entries) {
       if (!target.isConnected) forget(target);
-      else if (isIntersecting) wake(target);
+      else if (isIntersecting) {
+        if (target.classList.contains(FAR)) waking.push(target);
+      }
       // Folded or under another page (Watches) it has no height to keep.
       else if (boundingClientRect.height && !settling && !target.classList.contains(FAR)) {
-        target.style.setProperty("--turn-height", `${boundingClientRect.height}px`);
-        target.classList.add(FAR);
+        skipping.push({ target, height: boundingClientRect.height });
       }
+    }
+    if (waking.length) wake(waking);
+    for (const { target, height } of skipping) {
+      target.style.setProperty("--turn-height", `${height}px`);
+      target.classList.add(FAR);
     }
   }, { rootMargin: `${NEAR_PX}px 0px` }) : null;
 
@@ -48,16 +55,21 @@
   // What changed in it meanwhile (a mark that came late) shows in its height
   // now. Above the window that must not move the text being read, and not
   // every browser holds it by itself (overflow-anchor).
-  function wake(turn) {
-    if (!turn.classList.contains(FAR)) return;
-    // In the page's coordinates, and to a fixed place: a browser that holds
-    // the text already has then nothing added to it.
-    const end = () => turn.getBoundingClientRect().bottom + window.scrollY;
-    const y = window.scrollY, before = end();
-    turn.classList.remove(FAR);
-    turn.style.removeProperty("--turn-height");
-    const shift = end() - before;
-    if (Math.abs(shift) > .5 && before <= y) window.scrollTo({ top: y + shift, left: window.scrollX, behavior: "instant" });
+  function wake(turns) {
+    // A flick can bring many turns back at once. The last edge above
+    // the reader includes every height change above it, in one layout.
+    let anchor = null, before = -Infinity;
+    for (const turn of turns) {
+      const bottom = turn.getBoundingClientRect().bottom;
+      if (bottom <= 0 && bottom > before) { anchor = turn; before = bottom; }
+    }
+    for (const turn of turns) {
+      turn.classList.remove(FAR);
+      turn.style.removeProperty("--turn-height");
+    }
+    if (!anchor) return;
+    const shift = anchor.getBoundingClientRect().bottom - before;
+    if (Math.abs(shift) > .5) window.scrollTo({ top: window.scrollY + shift, left: window.scrollX, behavior: "instant" });
   }
 
   function measureAgain() {

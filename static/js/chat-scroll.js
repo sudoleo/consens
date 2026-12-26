@@ -9,7 +9,10 @@
   const NEAR_END = 80;
   let context = null, frame = 0, observer = null, button = null, reserve = null;
   let started = null, from = 0;
-  let travel = 420;
+  let settleTimer = 0;
+  const nativeChat = () => document.documentElement.classList.contains("native-chat");
+  let travel = 420, previousProgress = 0;
+  const NATIVE_TRAVEL_MS = 200;
   // Whoever sends wants to be at the new message. Within one screen the ride
   // shows the way there; from further up it would only rush past what was
   // read, so it sets off just short of the message.
@@ -167,7 +170,8 @@
   }
   function cancelFrame() {
     if (frame) window.cancelAnimationFrame(frame);
-    frame = 0; started = null;
+    if (settleTimer) window.clearTimeout(settleTimer);
+    settleTimer = frame = 0; started = null;
   }
   // "Latest message" comes once the end stays out of reach a moment and by
   // more than the near-end band; it goes at once. Live lines that grow and
@@ -177,7 +181,7 @@
   const SHOW_FAR = 160, SHOW_AFTER_MS = 500;
   let showTimer = 0;
   function distanceToEnd() {
-    return !valid() || jump || attached || occupied() ? 0 : maxTop() - window.scrollY;
+    return jump || attached || !valid() || occupied() ? 0 : maxTop() - window.scrollY;
   }
   // A question of the agent can fill a small phone up to the header, and
   // the button above the field would stand on the chat's title.
@@ -317,12 +321,15 @@
     // The next content edge includes collapsing margins outside the activity.
     const position = () => (anchor?.isConnected ? anchor.getBoundingClientRect().top : element.getBoundingClientRect().bottom) + window.scrollY;
     const y = window.scrollY, before = position(), owner = context;
-    cancelFrame();
+    // A background redraw is not a reading gesture. Cancelling just the
+    // pending frame here would strand the jump and hide Latest indefinitely.
     return () => {
       if (!element.isConnected || context !== owner || !valid()) return;
       // Use document coordinates so native scroll anchoring, if it already ran,
       // cannot double the correction. Preserve the same text in the viewport.
       const shift = position() - before;
+      if (jump === "latest" && destination !== null) destination += shift;
+      if (jump && started !== null && !onTap) from += shift;
       // Growth above the reader that the run's floor took into the reserve
       // below: the floor grows with it, or the page could not follow and the
       // text in view would move down by that much.
@@ -377,18 +384,18 @@
   function step(now) {
     frame = 0;
     if (!valid() || !jump || occupied()) { pause(); return; }
-    const questionTop = updateReserve();
-    const limit = maxTop();
     if (jump === "open") {
-      // No ride: the position is written as it is, in every frame of the
-      // short settle, and only when the question actually moved.
-      const target = Math.min(placeTop() ?? questionTop ?? limit, limit);
-      if (Math.abs(target - window.scrollY) > .5) write(target);
+      alignOpening(updateReserve());
+      if (settleTimer) return;
       if (started === null) started = now;
       if (now - started < OPEN_SETTLE_MS) frame = window.requestAnimationFrame(step);
       else finish();
       return;
     }
+    // Between content resizes only a held floor changes on scroll.
+    // Avoid measuring the body, column and reserve on every frame.
+    const questionTop = !observer || holdingSpace || onTap ? updateReserve() : jump === "head" ? headTop() : null;
+    const limit = maxTop();
     // Re-measured every frame: the question settles, history is appended and
     // the composer collapses while the jump runs.
     // "Latest message" keeps the content end it was pressed for in view: text
@@ -408,12 +415,27 @@
     }
     if (started === null || onTap) {
       started = onTap ? Math.max(started, now - FIRST_FRAME_MS) : now;
-      from = jump === "latest" || Math.abs(target - y) <= window.innerHeight ? y : target - Math.sign(target - y) * RUN_UP;
+      // A long chat could rush under the finger by several screens per
+      // frame, waking every skipped turn on the way. Only glide the last
+      // stretch on the phone, as for Send.
+      previousProgress = 0;
+      const through = jump === "latest" && !nativeChat();
+      from = through || Math.abs(target - y) <= window.innerHeight ? y : target - Math.sign(target - y) * RUN_UP;
       onTap = false;
     }
     const progress = Math.min(1, Math.max(0, now - started) / travel);
-    const eased = 1 - Math.pow(1 - progress, 3);
-    write(Math.round(from + (target - from) * eased));
+    if (nativeChat()) {
+      // A late answer can move the destination mid-flight. Ease from
+      // the position already on screen, so the new distance is spread
+      // across the remaining frames instead of added in a single jump.
+      const current = previousProgress ? y : from;
+      const step = 1 - Math.pow((1 - progress) / (1 - previousProgress), 2);
+      previousProgress = progress;
+      write(Math.round(current + (target - current) * step));
+    } else {
+      const eased = 1 - Math.pow(1 - progress, 3);
+      write(Math.round(from + (target - from) * eased));
+    }
     if (progress < 1) frame = window.requestAnimationFrame(step);
     else finish();
   }
@@ -422,8 +444,12 @@
   // as syncButton in changed() would.
   function fitFloor() { updateReserve(); }
   function changed(entries) {
-    updateReserve(false, Array.isArray(entries));
+    const questionTop = updateReserve(false, Array.isArray(entries));
     if (!valid()) { pause(); return; }
+    if (settleTimer) {
+      if (occupied()) { pause(); return; }
+      alignOpening(questionTop);
+    }
     follow();
     syncButton();
   }
@@ -484,10 +510,10 @@
     onTap = false;
     const sending = kind !== "latest", layer = App.motion?.ms("layer") ?? 320;
     syncButton();
-    if (desktop.matches || document.documentElement.classList.contains("native-chat")) {
+    if (desktop.matches || nativeChat()) {
       // Neither editor needs the mobile browser's keyboard layout pass.
-      // Start on the tap; "Latest message" arrives with the composer's own glide.
-      travel = sending ? Math.min(layer, SEND_MS) : layer;
+      // Start on the tap. A desktop jump arrives with the composer's glide.
+      travel = nativeChat() ? Math.min(layer, NATIVE_TRAVEL_MS) : sending ? Math.min(layer, SEND_MS) : layer;
       started = window.performance.now();
       onTap = true;
       frame = window.requestAnimationFrame(step);
@@ -514,6 +540,12 @@
       document.getElementById('sidebarToggleInner')?.click();
     }
   }
+  function alignOpening(questionTop) {
+    const wanted = placeTop() ?? questionTop;
+    const limit = maxTop();
+    const target = Math.min(wanted ?? limit, limit);
+    if (Math.abs(target - window.scrollY) > .5) write(target);
+  }
   // An opened conversation stands where it was being read (reading-place.js),
   // else at its newest question, before its first frame: no ride from the top through every answer,
   // and on a phone the question is never left under the floating header,
@@ -539,10 +571,16 @@
     const read = App.readingPlace?.take();
     place = pendingPlace || held || read;
     pendingPlace = null;
-    const questionTop = updateReserve();
-    const limit = maxTop();
-    const target = Math.min(placeTop() ?? questionTop ?? limit, limit);
-    if (Math.abs(target - window.scrollY) > .5) write(target);
+    alignOpening(updateReserve());
+    // On the phone the viewport is fixed. Check once after the drawer
+    // unlocks, then let actual layout changes drive the rest of the settle.
+    if (nativeChat() && observer) {
+      settleTimer = window.setTimeout(() => {
+        settleTimer = 0;
+        cancelFrame();
+        finish();
+      }, OPEN_SETTLE_MS);
+    }
     started = window.performance.now();
     syncButton();
     frame = window.requestAnimationFrame(step);
@@ -572,7 +610,8 @@
       if (window.scrollY < maxTop() - ATTACH_SLACK) detach();
       else attachY = window.scrollY;
     }
-    // A ride measures in each of its frames anyway.
+    // A ride already hid the button and measures its own floor.
+    if (jump && jump !== "open" && frame) return;
     if (holdingSpace && !frame) releaseSoon();
     syncButton();
   }, { passive: true });

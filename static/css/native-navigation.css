@@ -228,6 +228,15 @@ html.native-app {
     padding-bottom: var(--native-foot);
     border: 0;
   }
+  @media (prefers-reduced-motion: no-preference) {
+    html.native-tabs-ready #appSidebar:not(.is-dragging) {
+      transition: transform var(--dur-state) var(--ease-out);
+    }
+    html.native-tabs .agent-sidebar-scrim:not([data-dragging]) {
+      transition: opacity var(--dur-sheet) var(--ease-out);
+      &.is-leaving { transition-duration: var(--dur-sheet-out); }
+    }
+  }
   /* History slides off the chat only when Chat is what comes. On the way to
      another tab the slide uncovered the chat for a moment: Watches takes its
      place at once, Profile fades in over it. */
@@ -287,10 +296,12 @@ html.native-app {
   /* As wide as the screen: a row pulled to the left goes out at its edge. */
   html.native-tabs-ready #appSidebar > .sidebar-content { margin-inline: -8px; padding-inline: 8px; }
   /* A chat's row pulled to the left (native-list-swipe.js). */
-  html.native-tabs-ready #appSidebar .bookmark.is-swiped {
+  html.native-tabs-ready #appSidebar .bookmark[data-swipe] {
     translate: var(--row-swipe, 0) 0;
-    transition: translate var(--dur-state) var(--ease-out);
-    &.is-swiping { transition: none; }
+    @media (prefers-reduced-motion: no-preference) {
+      &[data-swipe="rest"] { transition: translate var(--dur-release) var(--ease-out); }
+    }
+    &[data-swipe="drag"] { transition: none; }
   }
   .bookmark-swipe {
     position: absolute;

@@ -81,7 +81,8 @@ def test_the_activity_page_turns_round_and_follows_the_finger(app):
       return seen;
     }""")
     assert frames["moves"] >= 2, frames
-    assert 0 < frames["coming"][0] < 844
+    assert .32 < frames["coming"][0] / 844 < .48
+    assert frames["coming"][1] == pytest.approx(1 - frames["coming"][0] / 844, abs=.02)
     assert frames["turned"][0] == pytest.approx(frames["coming"][0], abs=2)
     assert frames["turned"][1] == pytest.approx(frames["coming"][1], abs=.02)
     assert frames["leaving"] > frames["turned"][0]
@@ -245,16 +246,27 @@ def test_history_slides_off_the_chat_only(app):
     look = """tab => {
       dispatchEvent(new CustomEvent('consens-native:navigate', {detail: {tab}}));
       const slides = appSidebar.getAnimations().filter(motion => motion.transitionProperty === 'transform');
-      return {right: appSidebar.getBoundingClientRect().right,
-        slides: slides.map(motion => motion.effect.getTiming().duration)};
+      const right = appSidebar.getBoundingClientRect().right;
+      let step;
+      if (tab === 'chat' && slides.length) {
+        const [slide] = slides;
+        slide.pause();
+        slide.currentTime = 1000 / 60;
+        step = right - appSidebar.getBoundingClientRect().right;
+        slide.play();
+      }
+      return {right, step, slides: slides.map(motion => motion.effect.getTiming().duration)};
     }"""
-    for target, right, slides in (("watches", -2, []), ("profile", 390, [0]), ("chat", 390, [160])):
+    for target, right, slides in (("watches", -2, []), ("profile", 390, [0]), ("chat", 390, [150])):
         tap(app, "history")
         state(app, "history")
         app.evaluate("settled(appSidebar)")
         frame = app.evaluate(look, target)
         assert frame["right"] == pytest.approx(right, abs=1), target
         assert frame["slides"] == slides, target
+        if target == "chat":
+            # At 60 Hz the first frame must move without skipping half the screen.
+            assert 75 < frame["step"] < 120
         if target == "profile":
             # It is still behind the page that fades in, and gone after.
             assert float(app.evaluate("getComputedStyle(systemPromptModal).opacity")) < 1
@@ -309,6 +321,31 @@ def test_the_shared_links_rise_from_the_share_sheet(app):
     app.wait_for_function("() => yOf(shareModal.querySelector('.share-modal-content')) === 0")
 
 
+def test_a_sheet_starts_evenly_and_slows_to_a_stop(app):
+    steps = app.evaluate("""async () => {
+      App.confirm({title: 'Keep this file?'});
+      await frame();
+      const panel = appConfirmDialog.querySelector('.modal-content');
+      const slide = panel.getAnimations().find(a => a.transitionProperty === 'translate');
+      slide.pause();
+      const length = slide.effect.getTiming().duration;
+      const at = ms => { slide.currentTime = ms; return yOf(panel); };
+      const height = panel.getBoundingClientRect().height;
+      const result = [];
+      let previous = at(0);
+      for (let time = 1000 / 60; time < length; time += 1000 / 60) {
+        const next = at(time);
+        result.push((previous - next) / height);
+        previous = next;
+      }
+      slide.finish();
+      return result;
+    }""")
+    assert .1 < steps[0] < .18
+    assert all(0 <= step < .18 for step in steps)
+    assert steps[-1] < .01
+
+
 def test_a_closing_sheet_moves_with_the_tap_and_its_dim_only_fades(app):
     close = """async () => {
       const root = document.documentElement;
@@ -335,7 +372,8 @@ def test_a_closing_sheet_moves_with_the_tap_and_its_dim_only_fades(app):
     assert not any("background" in kind for kind in frame["kinds"])
     assert frame["clear"] == "rgba(0, 0, 0, 0)"
     # Two frames after the tap a good part of the way is behind it.
-    assert frame["moved"] > .4 and frame["dim"] < .6, frame
+    assert .4 < frame["moved"] < .5, frame
+    assert frame["dim"] == pytest.approx(1 - frame["moved"], abs=.02), frame
     expect(app.locator("#appConfirmDialog")).to_be_hidden()
     # The website keeps its calm start.
     app.evaluate("document.documentElement.classList.remove('native-tabs', 'native-tabs-ready')")

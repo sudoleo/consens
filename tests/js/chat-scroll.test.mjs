@@ -99,6 +99,57 @@ describe("conversation scroll", () => {
     expect(app.window.scrollY).toBe(2000);
   });
 
+  it("eases a moving target across the remaining phone frames", () => {
+    const app = boot({ askAt: 400 });
+    app.document.documentElement.classList.add("native-chat");
+    app.window.App.chatScroll.sent();
+    app.tick(6);
+    const before = app.window.scrollY;
+    app.moveAsk(700);
+    app.tick(1);
+    expect(app.window.scrollY - before).toBeGreaterThan(0);
+    expect(app.window.scrollY - before).toBeLessThan(145);
+    app.tick(6);
+    expect(app.window.scrollY).toBe(700);
+    app.dom.window.close();
+  });
+
+  it("skips distant turns on the way to Latest on iPhone, with a cancellable landing", () => {
+    const app = boot();
+    app.document.documentElement.classList.add("native-chat");
+    app.window.App.chatScroll.latest();
+    app.tick(1);
+    const y = app.window.scrollY;
+    expect(y).toBeGreaterThan(2280);
+    expect(y).toBeLessThan(2400);
+    app.document.body.dispatchEvent(new app.window.Event("touchstart", { bubbles: true }));
+    app.tick();
+    expect(app.window.scrollY).toBe(y);
+    app.dom.window.close();
+  });
+
+  it("settles an iPhone opening only on layout changes and leaves the first touch alone", () => {
+    const app = boot();
+    app.document.documentElement.classList.add("native-chat");
+    app.saved();
+    const box = vi.spyOn(app.document.getElementById("threadAsk"), "getBoundingClientRect");
+    app.window.App.chatScroll.opened();
+    app.tick(12);
+    expect(box).toHaveBeenCalledTimes(2);
+    expect(app.frames.size).toBe(0);
+    app.moveAsk(2100); app.grow(100);
+    expect(app.window.scrollY).toBe(2100);
+    app.document.body.dispatchEvent(new app.window.Event("touchstart", { bubbles: true }));
+    app.moveAsk(2200); app.grow(100);
+    app.tick();
+    expect(app.window.scrollY).toBe(2100);
+    app.window.App.chatScroll.opened();
+    app.tick();
+    app.moveAsk(2300); app.grow(100);
+    expect(app.window.scrollY).toBe(2200);
+    app.dom.window.close();
+  });
+
   // The tap also renders the new run: its first frame comes late. Counted
   // from the tap, 60ms of the 240 were 58% of the way in that one frame.
   it("starts the ride at its beginning however late the first frame comes", () => {
@@ -165,6 +216,26 @@ describe("conversation scroll", () => {
     expect([reach(message), reach(null)]).toEqual([false, false]);
     app.tick(20);
     expect(app.window.scrollY).toBe(100);
+    app.dom.window.close();
+  });
+
+  it("finishes a phone jump when activity above the reader grows during it", () => {
+    const app = boot();
+    app.document.documentElement.classList.add("native-chat");
+    app.scroll(1800);
+    const activity = app.document.createElement("div");
+    app.document.querySelector(".container").prepend(activity);
+    let bottom = 900;
+    activity.getBoundingClientRect = () => ({ bottom: bottom - app.window.scrollY });
+    app.window.App.chatScroll.latest();
+    app.tick(5);
+    const restore = app.window.App.chatScroll.preserveAbove(activity);
+    bottom += 120;
+    app.grow(120);
+    restore();
+    app.tick();
+    expect(app.window.scrollY).toBe(2520);
+    expect(app.document.body.classList.contains("chat-scroll-following")).toBe(false);
     app.dom.window.close();
   });
 

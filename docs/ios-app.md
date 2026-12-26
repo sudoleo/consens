@@ -237,6 +237,12 @@ sucht sie im Fenster):
   dem Finger folgen, und nur dann nimmt ein Zug nach unten die Tastatur mit
   (`keyboardDismissMode`). Hinter der Seite liegt `Ground`
   (`underPageBackgroundColor`, Fenster), nie Schwarz.
+- **Vom Verlauf in den Chat** öffnet die Seite einen gemerkten Chat direkt
+  unter der Liste an seiner Lesestelle. Bei langen Antworten baut sie
+  zunächst nur die nächsten Nachrichten auf. Nach dem ersten Bild reagiert
+  die Seite für 600 ms auf Größenänderungen. Eine Berührung beendet das
+  Nachführen sofort. Senden und die Sprungtaste bewegen den Chat in bis
+  zu 200 ms. Über mehrere Bildschirme hinweg gleiten nur die letzten 120 px.
 - **Ein gesperrter Chat rutscht nicht weiter.** Legt sich der Verlauf (oder
   ein anderes Blatt) über den Chat, sperrt die Seite ihr Scrollen
   (`html.is-held`). Der Schwung der `WKScrollView` läuft trotzdem weiter, auf
@@ -300,9 +306,10 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   scrollt nach oben. Der Wechsel zwischen Chat und Watches ersetzt im
   iPhone-Fenster den aktuellen Verlaufseintrag, damit ein ausstehendes
   Browser-Zurück keinen schnellen zweiten Wechsel rückgängig macht.
-  Profil blendet an Ort und Stelle über. Der Verlauf gleitet nur vom Chat
-  weg: Watches steht sofort an seiner Stelle, und unter Profil bleibt er,
-  bis es deckt. Zurück aus Watches steht der Chat ohne Einblenden da.
+  Profil blendet an Ort und Stelle über. Zwischen Chat und Verlauf gleitet
+  die Liste in 150 ms. Sie nutzt dieselbe Kurve wie die Seiten und Blätter
+  der App (`--ease-out` in `foundation.css`). Watches steht sofort an ihrer
+  Stelle, und unter Profil bleibt sie, bis es deckt. Zurück aus Watches steht der Chat ohne Einblenden da.
   Profil und Verlauf dunkeln
   den Chat beim Wechsel nicht ab. Eingabefeld und Kopfzeile des Chats gehen
   mit dem Tipp auf einen anderen Tab (`Shell.showsChat`), nicht erst mit der
@@ -319,7 +326,9 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - **Eine Zeile im Verlauf nach links ziehen** zeigt daneben Anheften und
   Löschen (`native-list-swipe.js`, im Web gezeichnet wie die Zeile selbst):
   dieselben Aktionen wie im Menü der Zeile, mit derselben Rückfrage oder
-  demselben „Rückgängig“. Senkrecht scrollt die Liste, ein Tipp daneben oder
+  demselben „Rückgängig“. Die Zeile folgt dem Finger einmal pro Bild, ohne
+  die Liste neu zu sortieren. Ein erneuter Zug übernimmt die gerade sichtbare
+  Position. Senkrecht scrollt die Liste, ein Tipp daneben oder
   ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
   das Menü. Auf einer Projektzeile bewirkt er nichts, ihr Menü kommt beim
   langen Drücken.

@@ -141,6 +141,9 @@
   document.addEventListener("input", () => { typed = Date.now(); }, true);
   const typing = () => Date.now() - typed < TYPING_MS;
 
+  // Only display can change which group headings are needed. A swipe
+  // updates the row's inline translation every frame.
+  const hiddenByStyle = new WeakSet();
   function sync() {
     // A closed window (a test's) still delivers its last observations.
     const container = window.document?.getElementById("bookmarksContainer");
@@ -156,6 +159,8 @@
     // The time a row joined the list, kept on the row.
     let previous = now;
     for (const row of rows) {
+      if (row.style.display === "none") hiddenByStyle.add(row);
+      else hiddenByStyle.delete(row);
       if (!row.dataset.listTime) {
         const meta = metas.get(row.dataset.id), sent = sentAt(row);
         const time = meta ? toTime(meta.timestamp) : sent || now;
@@ -391,8 +396,11 @@
     // Rows coming and going, and a row hidden or shown (search, Undo); not
     // what happens inside a row (a run's status words, a title settling).
     observer = new MutationObserver(records => {
-      if (records.some(record => record.target === container
-          || (record.target.parentElement === container && isRow(record.target) && record.type === "attributes"))) sync();
+      if (records.some(({ target, type, attributeName }) => {
+        if (target === container) return true;
+        if (type !== "attributes" || target.parentElement !== container || !isRow(target)) return false;
+        return attributeName !== "style" || hiddenByStyle.has(target) !== (target.style.display === "none");
+      })) sync();
     });
     observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
     container.addEventListener("pointerenter", event => { over = event.pointerType !== "touch"; });

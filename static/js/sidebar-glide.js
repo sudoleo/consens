@@ -110,8 +110,11 @@
 
   function begin({ head = null, lifted = [], rows = false } = {}) {
     const container = list();
-    const box = container?.closest(".sidebar-content")?.getBoundingClientRect();
-    if (running || !box?.height || !container.animate || document.hidden || App.motion?.reduced?.()) return null;
+    // A parked drawer is translated out of sight and still has its
+    // full height. Do not measure every row twice behind a chat.
+    if (running || !container?.animate || document.hidden || App.motion?.reduced?.() || container.closest(".sidebar.collapsed")) return null;
+    const box = container.closest(".sidebar-content")?.getBoundingClientRect();
+    if (!box?.height) return null;
     const bottomOf = nodes => nodes.reduce((end, node) => Math.max(end, node.getClientRects().length ? node.getBoundingClientRect().bottom : -Infinity), -Infinity);
 
     // As it is seen now, a motion on its way included.
