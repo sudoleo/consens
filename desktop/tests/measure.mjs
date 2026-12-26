@@ -11,12 +11,16 @@ const MB = 1024 * 1024;
 
 export const run = (program, args) => execFileSync(program, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 let swift;
+export function prepareHand() {
+  if (WINDOWS || swift) return;
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hand-")), "hand");
+  run("/usr/bin/xcrun", ["swiftc", "-O", path.join(HERE, "hand.swift"), "-o", file]);
+  swift = file;
+}
+
 export function hand(...args) {
   if (WINDOWS) return run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(HERE, "hand.ps1"), ...args.map(String)]);
-  if (!swift) {
-    swift = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hand-")), "hand");
-    run("/usr/bin/xcrun", ["swiftc", "-O", path.join(HERE, "hand.swift"), "-o", swift]);
-  }
+  prepareHand();
   return run(swift, args.map(String));
 }
 
@@ -30,6 +34,24 @@ export function family(root) {
   const found = all.filter(({ pid }) => pid === root);
   for (const member of found) found.push(...all.filter(({ parent, pid }) => parent === member.pid && !found.some((known) => known.pid === pid)));
   return found;
+}
+
+export function sameFamily(before, after) {
+  return before.length === after.length && before.every(({ pid, parent }) => after.some((one) => one.pid === pid && one.parent === parent));
+}
+
+// The first look can coincide with strain.mjs asking sysctl after a minute.
+// Wait for the whole tree to settle, even if it has more processes than allowed.
+export async function steadyFamily(root, read = family, pause = sleep) {
+  const snapshot = () => read(root).filter(({ name }) => !WINDOWS || !/^conhost\.exe(?:\s|$)/i.test(name));
+  let members = snapshot();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await pause(1000);
+    const next = snapshot();
+    if (next.length && sameFamily(members, next)) return next;
+    members = next;
+  }
+  throw new Error(`Process tree of ${root} did not settle: ${members.map(({ pid }) => pid).join(", ")}`);
 }
 
 export function usage(pid) {
