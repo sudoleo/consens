@@ -81,11 +81,14 @@ else {
     long = false;
     text(build.moved ? "Blue it is." : "Built at once.");
     build.speaking = true;
+    // The test needs the notification between the words and the final result,
+    // even when a busy parent takes longer than the command to send its note.
+    if (build.finishDuringReply) over("failed", 2);
     setTimeout(() => {
       build.speaking = false;
       done();
       if (build.moved && !build.running && !build.told) woken();
-    }, build.slow ? 150 : 0);
+    }, 0);
   };
   /** The running command is stopped, for a message or for good. */
   const brokenOff = () => {
@@ -254,19 +257,19 @@ else {
         done();
       } else if (asked.includes("build")) {
         long = true;
-        build = { asked: 0, running: true, moved: false, shy: asked.includes("shy"), slow: asked.includes("slow words") };
+        build = { asked: 0, running: true, moved: false, shy: asked.includes("shy"), finishDuringReply: asked.includes("breaks during reply") };
         say({ type: "stream_event", event: { type: "message_start", message: { id: "m-1" } } });
         say({ type: "assistant", message: { id: "m-1", content: [{ type: "tool_use", id: "c-1", name: "Bash", input: { command: "npm run build" } }] } });
         if (asked.includes("two")) say({ type: "assistant", message: { id: "m-1", content: [{ type: "tool_use", id: "c-2", name: "Bash", input: { command: "npm test" } }] } });
         setTimeout(() => say({ type: "stream_event", event: { type: "message_stop" } }), 20);
         setTimeout(() => system("task_started", { task_id: "b1", tool_use_id: "c-1", is_backgrounded: false, task_type: "local_bash" }), 10);
-        if (!asked.includes("endless")) build.timer = setTimeout(() => {
+        if (!build.finishDuringReply && !asked.includes("endless")) build.timer = setTimeout(() => {
           if (build.moved) over(asked.includes("breaks") ? "failed" : "completed", asked.includes("breaks") ? 2 : 0);
           else if (!asked.includes("two")) {
             over("completed");
             goOn("ok");
           }
-        }, asked.includes("quick") ? 60 : 250);
+        }, 250);
       } else if (asked.includes("long command")) {
         long = true;
         text("begun");
