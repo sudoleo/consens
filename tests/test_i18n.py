@@ -644,6 +644,24 @@ def test_what_a_script_hands_to_the_dictionary_is_text_whatever_its_form():
     assert keys("return `Update “${name}”`;") == ["Update “{name}”"]
 
 
+@pytest.mark.parametrize("english, german", [
+    ("Changed on Dec 24", "Geändert am 24. Dez."),
+    ("Paused · last checked Oct 3", "Pausiert · zuletzt geprüft am 3. Okt."),
+    ("Checked 42 times since Jul 23 · next check Dec 31",
+     "Seit dem 23. Juli 42-mal geprüft · nächste Prüfung am 31. Dez."),
+    ("AI Model Releases · Changed Dec 24", "AI Model Releases · Geändert am 24. Dez."),
+    ("checked weekly", "wöchentlich geprüft"),
+    ("Dec 12 – Dec 19", "12. Dez. – 19. Dez."), ("Jul 23, 2026", "23. Juli 2026"), ("Aug 2026", "Aug. 2026"),
+    ("245 of 435 runs · <0/> fair share", "245 von 435 Läufen · <0/> fairer Anteil"),
+])
+def test_a_status_line_is_german_down_to_its_day(english, german):
+    assert i18n.catalog("de").lookup(english) == german
+
+
+def test_a_month_inside_a_sentence_is_no_day():
+    assert i18n.german_day("May 5 people join?") is None
+
+
 def test_the_engine_files_name_the_same_rules():
     """i18n.js mirrors app/core/i18n.py: same tags, attributes and markers."""
     script = (ROOT / "static/js/i18n.js").read_text(encoding="utf-8")
@@ -656,6 +674,8 @@ def test_the_engine_files_name_the_same_rules():
     assert js_set("OPAQUE") == set(i18n.OPAQUE_INLINE_TAGS)
     assert js_set("SKIP") == set(i18n.SKIP_TAGS)
     assert js_set("TEXT_ATTRIBUTES") == set(i18n.TEXT_ATTRIBUTES)
+    months = re.search(r"const SHORT_MONTHS = \{([^}]*)\}", script).group(1)
+    assert dict(re.findall(r'(\w+): "([^"]+)"', months)) == i18n.SHORT_MONTHS
 
 
 def test_scripts_do_not_find_elements_by_their_visible_label():
