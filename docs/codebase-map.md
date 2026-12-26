@@ -14278,15 +14278,19 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - Beim [Chatwechsel](connect.md#ein-gespräch-wechselt-die-seite) bleiben Zeitpläne auf ihrem Rechner.
   `Planned.begin` prüft nach dem Warten nochmals die Anfrage-ID eines manuellen Starts. `agreed.mjs`
   (`copyTarget`, `sameTarget`) unterscheidet in `order.target` das Projekt, die bestellte und die angelegte Kopie.
-  `Later.withdraw` erreicht über `run.later.order` auch eine eingereihte Fortsetzung. Die letzte Prüfung vor dem
-  Versand setzt `sentAt` je Modell, beim Vergleich zusätzlich `sentOne` am gemeinsamen Auftrag.
-  Bei `session_lost` oder `too_large` setzt `Runs.drive` vor dem Ersatzversuch `sentAt` für das betroffene
-  Modell zurück. Nimmt man eine Fortsetzung einer abgebrochenen Antwort vor dem Versand zurück,
-  markiert `Runs.stop` sie als `withheld`. Der Lesestand bleibt erhalten, auch wenn der Anbieter beim
-  Abbruch eine Sitzungs-ID liefert. Damit erreicht der Abbruchhinweis die nächste Frage.
+  `Later.withdraw` ordnet die Rücknahme über `run.later.order` der Ausgangsantwort zu und merkt sie
+  bis zum Ende dieses Laufs in `run.later.withdrawn`. Bereits versandte Fragen dürfen fertig werden.
+  `Runs.strayed` verhindert einen Ersatzversand, `Later.ahead` eine weitere automatische Runde.
+  Die letzte Prüfung vor dem Versand setzt `sentAt` je Modell, beim Vergleich zusätzlich `sentOne`
+  am gemeinsamen Auftrag. Bei `session_lost` oder `too_large` nimmt `Runs.drive` die Versandmarke
+  für das betroffene Modell zurück, bevor es eine Ersatzsitzung öffnet.
+  Bei einer Fortsetzung (`turn.resumed`) speichert `Runs.dispatch` die Versandfreigabe auch in
+  `turn.sent`, bis `Runs.close` sie entfernt. So kann `close` auch beim Wiederanlauf einen
+  ungesendeten Versuch als `withheld` markieren. Er verdeckt den letzten Abbruchhinweis nicht und
+  rückt den Lesestand auch dann nicht vor, wenn der Anbieter beim Abbruch eine Sitzungs-ID liefert.
   Beim Archivieren bleibt der Chat im Archiv, wenn die Fortsetzung vor dem ersten Versand
   abgebrochen wird. Bei Vergleichen zählt bereits der Versand an ein Modell.
-  Tests in `tests/connect/{handoff_orders,later}.test.mjs` und `tests/js/{chat-handoff,plan-schedules,plan-later}.test.mjs`.
+  Tests in `tests/connect/{handoff_orders,later,resume}.test.mjs` und `tests/js/{chat-handoff,plan-schedules,plan-later}.test.mjs`.
 - Was von selbst beginnt (`planned.mjs`, `check_fixer.mjs`, eine Runde von `later.mjs`), trägt am Lauf `unprompted`
   ([Vertrag](connect.md#was-von-selbst-beginnt)): Wer in `runs.mjs` bei einer Nachricht etwas wählt, zurücknimmt oder am Chat
   ändert, fragt danach. Ob es beginnen darf, sagt `Runs.open(chat)`; `spoken.mjs` sagt, welcher Turn das Wort des Nutzers war

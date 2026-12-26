@@ -2056,9 +2056,10 @@ erscheint der Knopf, sobald das Abo wieder frei ist; bis dahin steht dort
   vielleicht gewirkt haben, und der Text, den der Nutzer schon liest. Den schreiben beide
   Programme erst auf, wenn er ganz ist; ohne ihn begann Claude im echten Versuch von vorn.
   Kennt der Anbieter die Antwort gar nicht (anderes Abo, Sitzung verloren), kommen der Verlauf
-  und alle Schritte mit. Blockiert ein Kontowechsel „Weitermachen“, erhält das Modell bei der
-  nächsten Frage weiterhin den Abbruchhinweis zur letzten begonnenen Antwort.
-  Der Text des blockierten Versuchs bleibt nur im Chat sichtbar.
+  und alle Schritte mit. Endet „Weitermachen“ vor dem Versand, bleibt der Versuch im Chat sichtbar.
+  Bei der nächsten Frage erhält das Modell weiterhin den Abbruchhinweis zur letzten begonnenen
+  Antwort. Das gilt auch bei einem Kontowechsel, einem Stopp, einem erneuten Limit oder einem
+  Neustart während der Wartezeit.
 - **Helfer:** Fertige, deren Ergebnis noch nicht ankam, liefern es mit. Abgebrochene und fertige gehen mit
   `message_helper` in ihrem eigenen Chat weiter. Ob, entscheidet der Agent. Fertige, deren Ergebnis er
   schon hat, zählen nicht zu den Helfern, die diese Antwort noch haben darf.
@@ -2103,11 +2104,11 @@ speichert nichts davon.
   [von selbst beginnen](#was-von-selbst-beginnt) will, wartet auf ihn), beim Archivieren, beim
   Löschen, beim Trennen des Computers und wenn das Gespräch [auf der anderen Seite](#ein-gespräch-wechselt-die-seite)
   weitergeht, auch während Klick oder Weckzeit noch geprüft werden.
-  Bis zum Versand erreicht die Rücknahme auch eine bereits eingereihte Frage. Muss der Anbieter eine
-  verlorene oder zu große Sitzung ersetzen, ist die Rücknahme bis zum erneuten Versand möglich.
-  Beim Vergleich laufen bereits versandte Fragen an andere Modelle weiter. Nimmt man eine wartende
-  Fortsetzung zurück, erfährt das Modell bei der nächsten Frage weiterhin, welche Befehle beim
-  Abbruch der Antwort schon gewirkt haben könnten.
+  Die Rücknahme erreicht auch eine bereits eingereihte Frage. Bereits versandte Fragen dürfen
+  zu Ende laufen, beim Vergleich für jedes Modell einzeln. Meldet der Anbieter erst nach der
+  Rücknahme eine verlorene oder zu große Sitzung, wird die Frage nicht erneut versandt.
+  Auch bei einem weiteren Limit beginnt keine automatische Runde aus dem zurückgenommenen Auftrag.
+  Ein neuer Auftrag bleibt möglich.
   Ein Stopp der ursprünglichen Anfrage trifft ihre automatische Fortsetzung. Ein eigener Klick bleibt
   beim Ausschalten der Automatik und beim Stopp der Ursprungsanfrage gültig.
   Wird die bestellte Arbeitskopie verworfen, verfällt die Fortsetzung mit `folder`, auch wenn die Kopie noch

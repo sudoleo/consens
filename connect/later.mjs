@@ -80,15 +80,15 @@ export class Later {
     return this.clock.get(PREFIX + chat)?.data || null;
   }
 
-  /** The alarm is gone once the question is in line. Its order can still be taken back until dispatch. */
-  pending(chat) {
+  /** The alarm is gone once the question is in line. Even after dispatch its session may need replacing. */
+  running(chat) {
     const run = this.runs.running.get(chat);
-    return run?.later?.order && !run.sentAt ? run : null;
+    return run?.later?.order ? run : null;
   }
 
   /** The answer it is to go on with, also while the click is still looked at. */
   turnOf(chat) {
-    return (this.of(chat) || this.asking.get(chat) || this.pending(chat)?.later.order)?.turn || "";
+    return (this.of(chat) || this.asking.get(chat) || this.running(chat)?.later.order)?.turn || "";
   }
 
   /** Turned off, what it would have done by itself is not done either, also where that cannot be written down. What was clicked stays. */
@@ -98,7 +98,7 @@ export class Later {
     if (auto) return;
     for (const chat of this.chats) if (this.of(chat).auto) this.drop(chat);
     for (const { chat } of this.runs.running.values()) {
-      if (this.pending(chat)?.later.order.auto) this.withdraw(chat);
+      if (this.running(chat)?.later.order.auto) this.withdraw(chat);
     }
     forgetIn(this.file, { auto, lang });
   }
@@ -138,7 +138,7 @@ export class Later {
    */
   ahead(run, turn) {
     const chat = this.store.known(run.chat);
-    if (!this.auto || !run.later || !this.may(chat, turn) || chat.archived_at) return null;
+    if (!this.auto || !run.later || run.later.withdrawn || !this.may(chat, turn) || chat.archived_at) return null;
     const { check, signed, round, device } = run.later;
     const at = this.free(turn);
     if (!this.near(at)) return null;
@@ -200,13 +200,15 @@ export class Later {
   }
 
   withdraw(chat) {
-    const run = this.pending(chat);
+    const run = this.running(chat);
+    // A reply already on the way may finish. The order cannot authorize another send.
+    if (run) run.later.withdrawn = true;
     if (run?.later.sentOne) {
       // A comparison can already have an answer while another model still waits in line.
       for (const child of [...this.runs.running.values()]) {
         if (child.parent?.run === run && !child.sentAt) this.runs.stop(child.chat, child.request);
       }
-    } else if (run) this.runs.stop(chat, run.request);
+    } else if (run && !run.sentAt) this.runs.stop(chat, run.request);
     return this.drop(chat);
   }
 
@@ -222,7 +224,7 @@ export class Later {
   /** The person's Stop, before the question of an order begins: that takes the order back, and a new click counts again. Returns whether `request` is one of its own. */
   halted(chat, request) {
     // A Stop can cross the limit notice. A separate click still has its own request.
-    const order = this.of(chat) || this.pending(chat)?.later.order;
+    const order = this.of(chat) || this.running(chat)?.later.order;
     if (order?.auto && order.shown.request === request) {
       this.withdraw(chat);
       return true;

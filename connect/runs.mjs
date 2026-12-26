@@ -78,6 +78,8 @@ const MARKS = 20;
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 /** What a provider program says before its model has begun with the question. */
 const BEFORE = ["status", "unstarted", "retry", "rerouted"];
+/** An unsent continuation must not hide the warning about work already done. */
+const unsent = (turn) => turn.status === "pending" && turn.resumed && !turn.sent && !turn.begun;
 /** An answer the person had not read when another run began by itself and left nothing to tell. That run is the last turn now, so the page that shows it shows the answer as well. An earlier one that failed cannot go on any more. */
 const stillUnread = ({ unseen }, { id: turn }) => (unseen ? { state: unseen.state, provider: unseen.provider, turn, request: unseen.request, ...(unseen.code ? { code: unseen.code } : {}) } : null);
 
@@ -514,7 +516,7 @@ export class Runs {
       // The provider no longer has its own record of this chat. Nothing ran, so the history here takes its place.
       if (result.code === "session_lost" && !run.stopping) {
         // A withdrawal must still reach the replacement before it sends.
-        run.sentAt = 0;
+        this.dispatch(run, 0);
         this.remember(run.chat, run.provider, null);
         this.discard(run.entry);
         run.entry = null;
@@ -522,7 +524,6 @@ export class Runs {
       }
       // The provider's record no longer fits its model and could not be shortened, so every further question would end the same way. Nothing came of this one yet: the history here takes the record's place.
       if (result.code === "too_large" && run.recorded && run.entry && !run.stopping && !run.came) {
-        run.sentAt = 0;
         this.log("record_too_large", { chat: run.chat, provider: run.provider });
         this.remember(run.chat, run.provider, null);
         this.discard(run.entry);
@@ -530,6 +531,7 @@ export class Runs {
         // The new record is written down at its first sign of work, like any other.
         run.begun = false;
         run.turn.begun = false;
+        this.dispatch(run, 0);
         result = await this.ask(run, folder);
       }
       result = await afterPauses(run, result, { close: () => this.discard(run.entry), again: (words) => this.ask(run, folder, [words, this.helpers.standing(run)].filter(Boolean).join("\n\n")) });
@@ -1181,7 +1183,7 @@ export class Runs {
       await this.gate.settled(provider, { force: true });
       const refused = this.strayed(run) || this.hindered(run, words);
       if (refused) return refused;
-      run.sentAt = Date.now();
+      this.dispatch(run, Date.now());
       if (run.parent?.one.own && run.parent.run.later?.order) run.parent.run.later.sentOne = true;
       return null;
     }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
@@ -1192,7 +1194,7 @@ export class Runs {
     const result = await Promise.race([asking, given]);
     // Once this program closes, the chat may already be another one's to write.
     // A session ID on cancellation does not mean the withheld question was read.
-    if (result.session && !run.over && !turn.withheld) {
+    if (result.session && !run.over && !unsent(turn)) {
       this.began(chatId, provider, result.session, folder);
       // The person knows of their own Stop. Any other end is told with the next question (`missed`).
       const read = result.k === "done" || (result.code === "cancelled" && run.stopping === "cancelled");
@@ -1246,6 +1248,7 @@ export class Runs {
     if (!agreed) return null;
     const asked = parent?.one.own ? parent.run : run;
     if ((asked.later || asked.fixing) && !run.begun && this.store.get(asked.chat)?.archived_at) return { k: "failed", code: "cancelled" };
+    if (asked.later?.withdrawn && !run.sentAt) return { k: "failed", code: "cancelled" };
     if (asked.later?.order && !run.begun) {
       if (asked.later.order.connection !== this.access.device || (asked.later.order.auto && !this.later.auto)) return { k: "failed", code: "cancelled" };
       if (!sameTarget(this.store.get(asked.chat), agreed.target)) return { k: "failed", code: "folder_gone" };
@@ -1260,6 +1263,15 @@ export class Runs {
 
   /** Where the record of this answer lies, if not with its chat, whose account it is (a hash, no address), and what it knows of the memory (memory.mjs). */
   belongs({ home, who, entry }) { return { ...(entry.auto && { auto: true }), ...(home && { home }), ...(who && { who }), ...(entry.saves && { saves: true }), ...(entry.told && { told: entry.told }), ...(entry.noted && { noted: true }) }; }
+
+  /** Recovery must distinguish a queued continuation from a sent one even before the first sign of work. */
+  dispatch(run, at) {
+    run.sentAt = at;
+    if (!run.turn.resumed) return;
+    if (at) run.turn.sent = true;
+    else delete run.turn.sent;
+    this.saveNow(run);
+  }
 
   /** From its first sign of work on there is something to go on with, and the provider's own record has the question. Written down at once, for this program may die before the end. */
   underWay(run) {
@@ -1559,16 +1571,17 @@ export class Runs {
       if (item.kind === "hold" && item.state === "waiting") item.state = "over";
     }
     if (failure) {
+      if ((failure.withheld && !turn.begun) || unsent(turn)) turn.withheld = true;
       const code = FAILURES[failure.code] ? failure.code : "provider_error";
       const resetsAt = iso(failure.resets_at);
       Object.assign(turn, {
         status: "failed", failed_at: now, error_code: code,
         agent_failure: { code, error: FAILURES[code], ...(resetsAt ? { resets_at: resetsAt } : {}) },
       });
-      if (failure.withheld && !turn.begun) turn.withheld = true;
       if (resumable(turn)) turn.agent_failure.resumable = true;
       if (turn.agent_settings.planned) turn.agent_failure.planned = true;
     } else Object.assign(turn, { status: "completed", completed_at: now, agent_finish_reason: "stop" });
+    delete turn.sent;
     return this.ended(chat, turn);
   }
 
@@ -1651,8 +1664,6 @@ export class Runs {
     if (!run) return false;
     if (!run.stopping) {
       run.stopping = reason;
-      // An unsent continuation must not hide the warning about work already done.
-      if (reason === "cancelled" && run.later?.order && run.turn.resumed && !run.sentAt) run.turn.withheld = true;
       // Final also when this program dies before the provider's does.
       if (reason === "cancelled" && run.writer && !run.queued) {
         run.turn.stopped = true;
