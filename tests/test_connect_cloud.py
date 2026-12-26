@@ -319,6 +319,22 @@ def test_one_order_at_a_time_for_the_whole_account(server, cloud):  # noqa: F811
     until(lambda: len(cloud.asked) == 2)
 
 
+@pytest.mark.parametrize("longer", [0, 1])
+def test_an_order_is_as_long_as_a_message_may_be_and_a_longer_one_is_said_to_be_too_long(api, monkeypatch, longer):  # noqa: F811
+    _, store, calls = api  # noqa: F811
+    told = []
+    monkeypatch.setattr(service, "db_firestore", store.db)
+    monkeypatch.setattr(agent, "require_ai_consent", lambda uid: None)
+    monkeypatch.setattr(service.ConnectCloud, "_hindered", staticmethod(lambda uid: ""))
+    monkeypatch.setattr(service, "LOOK_SECONDS", 0.005)
+    [most] = re.findall(r"const TASK_CHARS = (\d+);", (Path(__file__).parents[1] / "connect" / "cloud.mjs").read_text(encoding="utf-8"))
+    orders = service.ConnectCloud(tell=lambda uid, device, said: told.append(said), background=AgentBackgroundRuns())
+    orders.permit(AGENT_UID, "d", "r-1")
+    orders.receive(AGENT_UID, "d", {"t": "helper_start", "id": ORDER, "run": "r-1", "model": service.CLOUD_MODEL, "task": "x" * (int(most) + longer)})
+    until(lambda: any(one["t"] == "helper_end" for one in told), 10)
+    assert (told[-1].get("code"), len(calls)) == (("too_large", 0) if longer else (None, 1))
+
+
 @pytest.mark.parametrize("answer, code", [
     (JSONResponse({"error": "x", "code": "closing"}, status_code=409), "provider_error"),
     (HTTPException(503, "full"), "provider_busy"), (HTTPException(429, "slow"), "provider_busy"),

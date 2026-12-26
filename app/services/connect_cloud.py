@@ -27,6 +27,7 @@ from app.core.observability import safe_exception
 from app.core.security import TierStatusUnavailable, db_firestore
 from app.services import agent_live as live_frames, agent_quota, agent_workspace, connect_access, workspace_guard
 from app.services.agent_background import agent_background
+from app.services.chat_store import normalize_question
 from app.services.connect_helpers import CODES as HELPER_CODES, PACE_SECONDS, ConnectHelpers, Helper, _known_timezone, _words
 
 CLOUD_MODEL = "cloud-computer"
@@ -75,6 +76,14 @@ def _ask(uid, order_id, question, timezone):
     payload = agent.AgentRequest(chat_id=order_id, client_request_id=order_id, bookmark_id=f"b_{order_id}", question=question,
                                  comparison_models={}, reviewers="off", timezone=timezone)
     return agent.start_agent_turn(uid, payload, errand=ERRAND)
+
+
+def _fits(task) -> bool:
+    """An order is a message there and may be as long as one (connect/cloud.mjs TASK_CHARS says so to the AI)."""
+    try:
+        return bool(normalize_question(task))
+    except ValueError:
+        return False
 
 
 def _store():
@@ -189,6 +198,8 @@ class ConnectCloud(ConnectHelpers):
             hindered = self._hindered(order.uid)
             if hindered:
                 return {"code": hindered}
+            if not _fits(task):
+                return {"code": "too_large"}
             order.cancellation.raise_if_cancelled()
             _store().create_chat(order.uid, execution_mode="agent", temporary=True, chat_id=order.id)
             order.made = True

@@ -22,7 +22,8 @@ import { MAX_FILE, fileName, placeAttachment, snapshot } from "./workspace.mjs";
 export const CLOUD = "cloud-computer";
 export const CLOUD_TOOL = "use_cloud_computer";
 const LABEL = "Cloud computer";
-const TASK_CHARS = 200_000;
+/** As long as a message at consens may be; a longer one is refused there (connect_cloud.py). */
+const TASK_CHARS = 8000;
 const MOST_FILES = 20;
 const MIME = /^[\w.+-]{1,60}\/[\w.+-]{1,100}$/;
 const FILE_ID = /^[0-9a-f]{32}$/;
@@ -62,7 +63,7 @@ export class Cloud {
         type: "object", additionalProperties: false, required: ["title", "task"],
         properties: {
           title: { type: "string", description: "A few words the person sees" },
-          task: { type: "string", description: "Everything the agent there gets to know" },
+          task: { type: "string", description: `Everything the agent there gets to know, in up to ${TASK_CHARS} characters` },
         },
       },
       annotations: { title: "Use the cloud computer", readOnlyHint: false, destructiveHint: false, openWorldHint: true },

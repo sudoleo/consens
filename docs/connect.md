@@ -869,7 +869,8 @@ Die KI eines Chats kann dem Cloud-Rechner des Nutzers (seinem Arbeitsplatz bei c
 `use_cloud_computer {title, task}` (`connect/cloud.mjs`). Sie steuert ihn nicht selbst. Der Agent
 von consens führt den Auftrag dort aus wie jede Nachricht, mit denselben Werkzeugen, Grenzen und
 Rückfragen (`services/connect_cloud.py`, `start_agent_turn(…, errand=…)`). Zum Server geht nur,
-was im Auftrag steht: nichts vom Gespräch und keine Datei des Rechners.
+was im Auftrag steht: nichts vom Gespräch und keine Datei des Rechners. Er ist so lang wie eine Nachricht bei consens, höchstens 8.000
+Zeichen: Das Werkzeug nennt der KI die Grenze und lehnt einen längeren ab, der Server antwortet darauf `too_large`.
 
 **Erlaubnis.** Drei Wege, und consens erfährt jeden davon, bevor etwas beginnt:
 

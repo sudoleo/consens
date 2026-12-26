@@ -201,6 +201,14 @@ test("it is offered only where the account has one, and never to a helper or an 
   app.runs.running.delete("x");
 });
 
+test("one longer than consens takes is refused here, where the AI can still shorten it", async (t) => {
+  const { app, ask, told } = await setup(t);
+  const { answer } = await ask(order({ title: "Long", task: "x".repeat(8001) }));
+  assert.match(last(await answer.finish()).data.response, /REFUSED `task` is longer than 8000 characters\. Nothing was started\./);
+  assert.deepEqual(told("helper_start"), []);
+  assert.match(app.cloud.tools()[0].inputSchema.properties.task.description, /8000 characters/);
+});
+
 test("it counts among the helpers of an answer, and an empty order is none", async (t) => {
   const { app, ask, begun, end } = await setup(t);
   const { answer } = await ask(order(...Array.from({ length: 5 }, (_, i) => ({ title: `Part ${i + 1}`, task: "x" })), { title: "", task: "x" }, { title: "x", task: " " }));
