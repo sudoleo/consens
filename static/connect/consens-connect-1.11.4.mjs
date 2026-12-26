@@ -26791,12 +26791,15 @@ var Xcode = class {
     await this.simctl(["shutdown", id], 6e4).catch(() => {
     });
   }
-  /** The compiled helper. Both chats that want it first wait for the same one. */
-  helper() {
+  buildCommand(command2) {
+    return ["/bin/sh", "-c", command2];
+  }
+  /** Chats share the compilation, but each starts the helper for its own device. */
+  async helper(id) {
     this.making ||= this.make().finally(() => {
       this.making = null;
     });
-    return this.making;
+    return [await this.making, id, this.find()];
   }
   async make() {
     const dir = this.find();
@@ -27070,10 +27073,10 @@ var Stage = class {
       this.drop();
       Object.assign(this, { device, pick: device.id, shape: null, app: this.app?.device === device.id ? this.app : null, side: 1 });
       this.tell();
-      const [command2, shape] = await Promise.all([this.xcode.helper(), this.xcode.shape(device), device.on ? null : this.all.boot(device.id)]);
+      const [[command2, ...args], shape] = await Promise.all([this.xcode.helper(device.id), this.xcode.shape(device), device.on ? null : this.all.boot(device.id)]);
       if (this.gone) throw new NoSimulator("shut_down");
       this.shape = shape;
-      const helper = new Helper(command2, [device.id, this.xcode.find()], { env: childEnv(), picture: (header, data) => this.pictured(helper, header, data), over: (code2) => this.over(helper, code2) });
+      const helper = new Helper(command2, args, { env: childEnv(), picture: (header, data) => this.pictured(helper, header, data), over: (code2) => this.over(helper, code2) });
       this.helper = helper;
       const { w, h } = await helper.ready;
       this.size = { w, h };
@@ -27713,7 +27716,8 @@ ${devices.slice(0, 30).map((each2) => `- ${each2.name} (iOS ${each2.system})`).j
   }
   build(command2, folder, id, gone2) {
     return new Promise((resolve) => {
-      const child = spawn7("/bin/sh", ["-c", command2], { cwd: folder, env: { ...childEnv(process.env, { SIMULATOR_ID: id }), DEVELOPER_DIR: this.all.xcode.find() }, stdio: ["ignore", "pipe", "pipe"], detached: true });
+      const [program, ...args] = this.all.xcode.buildCommand(command2);
+      const child = spawn7(program, args, { cwd: folder, env: { ...childEnv(process.env, { SIMULATOR_ID: id }), DEVELOPER_DIR: this.all.xcode.find() }, stdio: ["ignore", "pipe", "pipe"], detached: true });
       let output2 = "";
       const hear = (part2) => {
         output2 = (output2 + part2).slice(-512 * 1024);
