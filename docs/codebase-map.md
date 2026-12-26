@@ -14137,7 +14137,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `simulator.mjs` (`Simulators`, `Stage`: ein iOS-Gerät je Chat, Bilder, Finger, Tasten, wie lange es bleibt), `simulator_tool.mjs`
   (`run_in_simulator`, `use_simulator`, Rückfrage, Abstürze), `xcode.mjs` (`Xcode`: Geräte, Starten, Übersetzen des Hilfsprogramms) und
   `simulator.swift`, das `scripts/build_connect.mjs` als Text einbettet (`simulator_source.mjs`) ([Vertrag](connect.md#der-simulator)).
-  Tests: `tests/connect/simulator.test.mjs`; mit echtem Xcode `tests/connect/simulator.real.mjs`, `tests/e2e/test_connect_simulator_real.py`.
+  `Xcode.helper(id)` und `Xcode.buildCommand(command)` liefern Programm und Argumente für den Start.
+  Gleichzeitige Starts kompilieren den Helfer nur einmal. Jeder Chat startet ihn mit seiner Geräte-ID.
+  `tests/connect/simulator.test.mjs` nutzt auf allen Systemen Node als Xcode-Ersatz.
+  `tests/connect/simulator.real.mjs` und `tests/e2e/test_connect_simulator_real.py` nutzen echtes Xcode.
 - `gauges.mjs` (`Gauges.now()`): wie viel von Prozessor, Speicher und Platte frei ist, für `GET /load`
   ([Vertrag](connect.md#auslastung)). Misst nur auf Frage, einmal für alle; den Speicher liest es bei `strain.mjs`.
 - `engines.mjs` (`made(names)`): welche Ordner neben einem Projekt eine Spiel-Engine oder Bauwerkzeuge selbst füllen
