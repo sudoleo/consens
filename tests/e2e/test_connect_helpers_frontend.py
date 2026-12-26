@@ -345,7 +345,7 @@ def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view
         expect(page.locator("#agentAnswerBody")).to_contain_text("drei Angebote.")
         page.wait_for_timeout(400)
         both = [(message, answer) for _, message, answer, _ in page.evaluate("() => window.__frames") if answer is not None]
-        assert all(later <= earlier for (earlier, _), (later, _) in zip(both, both[1:])), "up, and never back"
+        assert all(later <= earlier for (earlier, _), (later, _) in zip(both, both[1:])), f"up, and never back: {both}"
         assert max(answer - message for message, answer in both) - min(answer - message for message, answer in both) <= 2
     finally:
         context.close()

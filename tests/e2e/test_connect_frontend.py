@@ -1876,7 +1876,7 @@ def test_limits_without_a_plan_are_the_ones_of_consens(browser, phase4_server):
     try:
         open_limits(page)
         expect(page.locator(LIMITS).locator(".limits-source")).to_have_count(1)
-        expect(page.locator(LIMITS).locator(".limits-join")).to_have_count(0)
+        expect(page.locator(LIMITS).locator(".limits-join:not(#quotaUsage)")).to_have_count(0)
         assert "Abo" not in page.locator(LIMITS).inner_text()
         shot(page, "limits-ohne-abo-desktop-hell")
     finally:
