@@ -251,6 +251,39 @@ def test_what_stands_in_the_way_of_an_order(monkeypatch, there, closed, left, se
     assert service.ConnectCloud._hindered(UID) == why
 
 
+@pytest.mark.parametrize("switch, admin, tester, there", [
+    (None, True, False, True), (None, False, True, False),
+    ("admin", False, True, False),
+    ("testers", False, True, True), ("testers", True, False, True), ("testers", False, False, False),
+    ("all", False, False, True),
+    ("off", True, True, False), ("evryone", True, True, False),
+])
+def test_the_switch_says_whose_agent_may_use_the_cloud_computer(monkeypatch, switch, admin, tester, there):
+    from app.api.routers import agent_workspace as routes
+    if switch is None:
+        monkeypatch.delenv("CONNECT_CLOUD", raising=False)
+    else:
+        monkeypatch.setenv("CONNECT_CLOUD", switch)
+    monkeypatch.setattr(service.connect_access, "is_user_admin", lambda uid: admin)
+    monkeypatch.setattr(service.connect_access, "is_connect_tester", lambda uid: tester)
+    monkeypatch.setattr(routes, "allowed", lambda uid: True)
+    assert service.available(UID) is there
+    monkeypatch.setattr(routes, "allowed", lambda uid: False)
+    assert service.available(UID) is False
+
+
+def test_no_cloud_computer_while_the_role_cannot_be_read(monkeypatch):
+    from app.api.routers import agent_workspace as routes
+
+    def unread(uid):
+        raise security.TierStatusUnavailable()
+
+    monkeypatch.delenv("CONNECT_CLOUD", raising=False)
+    monkeypatch.setattr(service.connect_access, "is_user_admin", unread)
+    monkeypatch.setattr(routes, "allowed", lambda uid: True)
+    assert service.available(UID) is False
+
+
 def test_one_order_at_a_time_for_the_whole_account(server, cloud):  # noqa: F811
     computer, other = cloud.computer(), cloud.computer()
     for one in (computer, other):

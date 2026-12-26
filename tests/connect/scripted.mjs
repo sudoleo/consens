@@ -6,7 +6,7 @@
  *   {models: {claude: [...], chatgpt: [...]},
  *    says: [{ask, answer, marks, mends: [{holds, now | stands}], quota: "review" | "mend",
  *            steps: [{command, output, exit_code, prints}], work: [{command | changed, kind, note, source, code}],
- *            files: {path: text}, runs: [command],
+ *            files: {path: text}, runs: [command], uses: [[tool, input]],
  *            halt: {command, kind, quote, reason}, remembers: [changes], without}],
  *    whole: [{changed, code, kind, note}]}
  *
@@ -14,7 +14,8 @@
  * holds `holds`: with `now` in its place, or with why it stands. `quota` ends
  * that step on a used-up plan. `steps` are commands before the answer, which
  * run only here (with `prints` said while one runs, until there is a file "step"), `files` are written into the chat's folder as an agent edits
- * them, `runs` are commands that really run there, `work` what a reviewer notes on one of all these, and `halt` where
+ * them, `runs` are commands that really run there, `uses` calls of the program's own tools as the model reaches them (what came
+ * back goes into the file "used"), `work` what a reviewer notes on one of all these, and `halt` where
  * one that reads along stops the work. `remembers` are changes of the person's
  * memory, made in one call after the first piece of the answer; `without` is
  * the answer where there is no such tool. `full` is how much of 200,000 tokens
@@ -105,6 +106,16 @@ class ScriptedSession extends FakeSession {
       const { status, stdout, stderr } = spawnSync(command, { cwd: workspace, shell: true, encoding: "utf8" });
       emit({ k: "tool", id: `run-${i}`, name: "command", state: "running", command });
       emit({ k: "tool", id: `run-${i}`, name: "command", state: "succeeded", command, output: stdout + stderr, exit_code: status });
+    }
+    for (const [name, input] of said.uses || []) {
+      this.leaving = new AbortController();
+      try {
+        const { message: { result, error } } = await callTool(this.options.tools, "tools/call", { name, arguments: input }, { signal: this.leaving.signal });
+        fs.appendFileSync(path.join(folder, "used"), `${JSON.stringify({ at: Date.now(), name, title: input.title, failed: Boolean(error || result.isError), text: error?.message ?? result.content.map((part) => part.text).join("\n") })}\n`);
+      } catch (error) {
+        if (!this.leaving.signal.aborted) throw error;
+        return { k: "failed", code: this.stopping ? "cancelled" : "provider_error", session: this.id };
+      }
     }
     let { remembers, answer } = said;
     if (remembers && !await this.canRemember()) [remembers, answer] = [null, said.without];

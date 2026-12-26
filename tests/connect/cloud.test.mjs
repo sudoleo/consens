@@ -61,6 +61,7 @@ test("an order goes to consens, is followed, and its files land in the chat befo
   assert.match(data.response, /^1\. Book the flight \(Cloud computer\): done\n\nThe flight is booked\.\n\n\[Files it brought/);
   assert.match(data.response, /Files that did not arrive: gone\.pdf\./);
   assert.equal(fs.readFileSync(path.join(app.store.get(chat).folder, placed), "utf8"), "a ticket");
+  assert.equal(data.turn.changes, undefined, "what was brought is no work of the answer");
   assert.deepEqual(told("helper_got").map(({ id }) => id), [said.id]);
   assert.deepEqual(told("helper_over").map(({ run }) => run), [body.client_request_id]);
   assert.match(drivers.claude.log[0].text, /\n\n\[Named with @: the person wants `use_cloud_computer` used for this answer\]$/);

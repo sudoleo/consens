@@ -576,7 +576,7 @@ export class Runs {
     } catch (error) {
       this.log("compare_failed", { chat: run.chat, error: error.code || error.name });
     }
-    const changes = await this.changes.finish(run.changing, edited, this.shared(run));
+    const changes = await this.changes.finish(run.changing, edited, this.shared(run), run.placed);
     if (changes) run.turn.changes = changes;
   }
 

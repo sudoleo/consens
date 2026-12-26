@@ -16,6 +16,7 @@ from app.core.security import is_connect_tester, is_user_admin
 PROVIDERS = ("claude", "chatgpt")
 MAIN_SWITCH = "CONNECT_ACCESS"
 PROVIDER_SWITCHES = {"claude": "CONNECT_CLAUDE", "chatgpt": "CONNECT_CHATGPT"}
+CLOUD_SWITCH = "CONNECT_CLOUD"
 CHECK_SWITCH = "CONNECT_CHECK_OFF"
 CHECK_SOURCES = ("other", "same", "consens")
 # What one of the user's plans reads as a reviewer, beyond the answer itself:
@@ -47,6 +48,16 @@ def open_providers(uid: str, *, is_admin: bool | None = None) -> tuple[str, ...]
     opened = {"all"} | ({"admin", "testers"} if admin
                         else {"testers"} if "testers" in asked and is_connect_tester(uid) else set())
     return tuple(provider for provider in PROVIDERS if levels[provider] in opened)
+
+
+def cloud_open(uid: str) -> bool:
+    """Whether the AI of a chat on this account's own computer may give the
+    cloud computer an order. Its own switch: the workspace stays open to the
+    account either way. Raises TierStatusUnavailable like ``open_providers``."""
+    level = _LEVELS[_level(CLOUD_SWITCH)]
+    if not uid or level == "off":
+        return False
+    return level == "all" or is_user_admin(uid) or (level == "testers" and is_connect_tester(uid))
 
 
 def reads_account() -> bool:

@@ -13538,6 +13538,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (`security.is_connect_tester`, dieselben Konto-Flags wie Stufe und Rolle).
   Gefragt in jeder Route und alle 5 s je offener Leitung (Rolle und Testgruppe aus dem
   60-s-Cache). `/user_status` nennt die offenen Anbieter in `connect`.
+  `CONNECT_CLOUD` (gleiche Werte, leer = `admin`): wessen Chats den Cloud-Rechner als
+  Helfer bekommen (`cloud_open`, gefragt in `connect_cloud.available`).
 - Obergrenze (`connect_hub.most_lines`, `CONNECT_MAX_LINES`, Standard 300): `Hub.has_room`
   vor jedem Lesezugriff, `Hub.register` mit dem letzten Wort, Absage `bye busy`.
   `Hub.turn` lässt die Rechner nacheinander ein (`ADMIT_SECONDS`). Prüfungen beim
@@ -16192,6 +16194,7 @@ alte Gemini-ADC-JSON ist entfernt.
   in der normalen `.env` deaktiviert.
 - Eigene Abos: `CONNECT_ACCESS`, `CONNECT_CLAUDE`, `CONNECT_CHATGPT` (§4 „Eigene
   Abos (connect)“), leer = nur Admins, `CONNECT_ACCESS=off` = Notaus.
+  `CONNECT_CLOUD`: Cloud-Rechner in diesen Chats, leer = nur Admins.
   `CONNECT_CHECK_OFF`: was nicht von selbst prüft, leer = alles offen.
   `CONNECT_MAX_LINES`: gleichzeitig verbundene Rechner, leer = 300.
   `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL`, `CONNECT_APP_WINDOWS_URL`:

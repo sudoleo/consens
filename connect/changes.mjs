@@ -260,6 +260,8 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
   for (const name of names) {
     const [old, now] = [before.files.get(name), after.files.get(name)];
     if (old?.stamp === now?.stamp) continue;
+    // We put it there ourselves (cloud.mjs), and nobody has touched it since.
+    if (!old && now && job.placed?.get(name) === now.stamp) continue;
     // A list that stopped halfway says nothing about what is not in it.
     if (!now && !after.whole) continue;
     const unknown = !old && (made(name) ? !before.inside || before.inside.has(name) : !before.whole && now.born < job.begun);
@@ -390,9 +392,9 @@ function look({ flag, limits, home, ...job }) {
   const until = Date.now() + limits.before - MARGIN;
   job.before = nobody();
   let ready = () => { ready = () => {}; parentPort.postMessage({ ready: true }); };
-  parentPort.once("message", ({ shown, undo, turn, used, edited, shared }) => {
+  parentPort.once("message", ({ shown, undo, turn, used, edited, shared, placed }) => {
     const end = Date.now() + limits.after - MARGIN;
-    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, undo, turn, edited, shared, log }), { limits, over: () => Date.now() > end })) });
+    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, undo, turn, edited, shared, placed, log }), { limits, over: () => Date.now() > end })) });
     if (!used.includes(job.place)) attempt(() => tidy(job.place, new Set([job.before, job.after || nobody()].flatMap(({ files }) => [...files].map(([name, file]) => path.basename(copyOf(job, name, file)))))));
     attempt(() => clean(path.dirname(job.place), used, limits));
     parentPort.close();
@@ -441,14 +443,14 @@ export class Changes {
     }
   }
 
-  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. `shared` as for `fixed`. */
-  async finish(job, edited = [], shared = null) {
+  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. `shared` as for `fixed`. `placed`: files put there for the AI meanwhile, name to stamp. */
+  async finish(job, edited = [], shared = null, placed = new Map()) {
     if (!this.jobs.delete(job) || !job.worker) return null;
     const { chat, turn, worker, flag } = job;
     Atomics.store(flag, 0, 1);
     setTimeout(() => worker.terminate(), LATE).unref();
     const changes = reply(worker, "changes", this.limits.after);
-    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, used: this.used(), edited });
+    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, placed, used: this.used(), edited });
     return changes;
   }
 

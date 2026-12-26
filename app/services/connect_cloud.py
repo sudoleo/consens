@@ -25,7 +25,7 @@ from fastapi import HTTPException
 
 from app.core.observability import safe_exception
 from app.core.security import TierStatusUnavailable, db_firestore
-from app.services import agent_live as live_frames, agent_quota, agent_workspace, workspace_guard
+from app.services import agent_live as live_frames, agent_quota, agent_workspace, connect_access, workspace_guard
 from app.services.agent_background import agent_background
 from app.services.connect_helpers import CODES as HELPER_CODES, PACE_SECONDS, ConnectHelpers, Helper, _known_timezone, _words
 
@@ -92,10 +92,11 @@ def _day_over(uid) -> bool:
 
 
 def available(uid) -> bool:
-    """Whether this account has the workspace. False as well while that cannot be read."""
+    """Whether this account has the workspace and the switch lets it be used
+    from here. False as well while that cannot be read."""
     from app.api.routers import agent_workspace as routes
     try:
-        return routes.allowed(uid)
+        return connect_access.cloud_open(uid) and routes.allowed(uid)
     except (HTTPException, TierStatusUnavailable):
         return False
 

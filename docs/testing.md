@@ -881,6 +881,24 @@ unter 30 % Rest fällt. Mit nachgestellten Abos prüft es `measure_checks.test.m
 Remote arbeiten: ändern, Einwand beheben, committen, Pull Request, rote Checks. Nachgestellt sind
 nur die beiden Abos (`scripted.mjs`, mit `files` und `runs` für das, was die Antwort tut) und `gh`.
 
+### Eigene Abos: der Cloud-Rechner an einer echten VM
+
+`tests/e2e/test_connect_cloud_real.py` geht den Weg des [Cloud-Rechners](connect.md#der-cloud-rechner-als-helfer)
+mit einer echten Sprite und dem echten Agenten von consens: Auftrag mit `@Cloud`, Karte, Übernahme bei
+gerissener Leitung, Stopp, Aufräumen. Nachgestellt ist nur die KI des Abos (`scripted.mjs`, `uses`). **Er kostet
+ein paar Cent und startet nur von Hand**, nur mit Max' Einverständnis:
+
+```sh
+CONNECT_CLOUD_REAL=dry pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_cloud_real.py
+CONNECT_CLOUD_REAL=real CONNECT_CLOUD_KEYS=<.env> CONNECT_CLOUD_OUT=<Ordner> pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_cloud_real.py
+```
+
+`dry` prüft zuerst den Ablauf ohne VM und Modell. Datenbank ist der Emulator, Dateien liegen in einem Ordner des
+Tests, und `connect_cloud_server.py` lässt nur die eine Sprite `consens-test-…` an den Anbieter. Sie wird am Ende
+gelöscht und mit 404 bestätigt, auch wenn der Test scheitert oder nach 14 Minuten abbricht. Die Kosten der Modelle
+begrenzt das Tageskontingent eines kostenlosen Kontos. `CONNECT_CLOUD_TOKEN=<Datei>` nimmt den Schlüssel des
+Anbieters aus einer eigenen Datei. Messwerte stehen in `result.json`.
+
 ### Eigene Abos: der ganze Weg mit echtem Claude Code
 
 `tests/e2e/test_connect_real.py` geht den Weg eines eigenen Abos einmal ganz: die
