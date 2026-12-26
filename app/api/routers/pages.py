@@ -600,6 +600,8 @@ def unscripted_form():
 @router.get("/app/watches", response_class=HTMLResponse)
 # Likewise the page Tasks (tasks-page.js).
 @router.get("/app/tasks", response_class=HTMLResponse)
+# And the page Usage (usage-page.js).
+@router.get("/app/usage", response_class=HTMLResponse)
 def read_root(request: Request):
     firebase_config = {
         "firebase_api_key": os.environ.get("FIREBASE_API_KEY"),

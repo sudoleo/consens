@@ -41,6 +41,7 @@
 @import url('./css/plan-hint.css');
 @import url('./css/tasks.css');
 @import url('./css/computer-load.css');
+@import url('./css/usage-page.css');
 @import url('./css/helpers.css');
 /* The panel beside such a chat (connect-panel.js); after the panel it is built on. */
 @import url('./css/connect-panel.css');

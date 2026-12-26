@@ -61,6 +61,7 @@ const OPEN = {
   "POST /chats/:id/seen": "no news any more",
   "DELETE /agent/chats/:id/later": "takes back",
   "POST /usage": "how full the plan is",
+  "POST /usage/spent": "sums of tokens per hour and model, without a word of what was done (spent.test.mjs)",
   "DELETE /planned/:id": "takes away",
   "POST /agent/chats/:id/requests/:id/stop": "ends",
   "POST /agent/chats/:id/requests/:id/start": "lets a question that was asked already begin without waiting for memory",

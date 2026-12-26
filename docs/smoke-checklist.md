@@ -2694,3 +2694,10 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 - [ ] „Feedback an … geben“ schickt Worte und offene Anmerkungen sichtbar in den Chat; die KI
       geht darauf ein. Eine eigene Frage danach („Was meint der Prüfer?“) kennt das Urteil auch.
 - [ ] Prüfen, stoppen, neu laden, auf dem zweiten Gerät öffnen: überall derselbe Stand.
+
+### Nutzung
+- [ ] Ring › „Nutzung ansehen“: Die Seite steht mit den Limits oben, der Verbrauch füllt sich, ohne dass etwas springt.
+      Zurück führt in den Chat. Am Handy über Einstellungen › Konto › Limits.
+- [ ] Zeitraum und „Tokens“/„API-Wert“ wechseln: Die Kurve gleitet. Draufzeigen, wischen und Pfeiltasten zeigen Tag und Werte.
+- [ ] Bei „Modelle von consens“ und beim Tageskontingent steht nirgends Geld.
+- [ ] Computer ausschalten: Der letzte Stand bleibt mit seiner Zeit stehen. Seite schließen: Das Programm liest nicht weiter.

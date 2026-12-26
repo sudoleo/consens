@@ -65,8 +65,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, later, fixer, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, spent, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, spent, later, fixer, install, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
@@ -99,6 +99,7 @@ export class Api {
       ["DELETE", `/agent/chats/${chat}/later`, this.notLater],
       ["POST", "/later", this.alwaysLater],
       ["POST", "/usage", this.usage],
+      ["POST", "/usage/spent", this.usageSpent],
       ["GET", "/load", this.free],
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
@@ -376,6 +377,11 @@ export class Api {
   usage() {
     this.providers.askUsage();
     return success({});
+  }
+
+  /** The page Usage: sums alone (spent.mjs). Reading goes on only while the page asks. */
+  usageSpent({ json: { timezone } }) {
+    return success(this.spent.look({ timezone: typeof timezone === "string" ? timezone.slice(0, 64) : "" }));
   }
 
   /**

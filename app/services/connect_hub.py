@@ -232,6 +232,8 @@ class Line:
         self.simulator = 0
         # Whether it tells how much of the computer is free.
         self.load = 0
+        # Whether it can tell what the plans used there.
+        self.usage = 0
         self.access = 0
         self.checks = 0
         self.chats = 0
