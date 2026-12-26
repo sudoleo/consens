@@ -211,7 +211,8 @@ test("a click that comes to nothing on a full disk leaves the task free for the 
  */
 async function watched(setup, { asked = [], counts = ["hi v1"] } = {}) {
   const { app, drivers, time } = setup;
-  const state = { asked, counts };
+  // The snapshot's length separates the questions before the restart from those after it.
+  const state = { asked: [...asked], counts };
   for (const driver of Object.values(drivers)) {
     driver.log = Object.assign([], { push({ text }) {
       const run = [...app.runs.running.values()].find(({ planned }) => planned);
@@ -234,7 +235,8 @@ function broken(asked) {
   return "";
 }
 
-const calm = async (app) => { await sleep(12); await until(() => app.runs.idle, 20_000); await sleep(3); };
+// While the clock checks the account, the run is not yet in the list of running answers.
+const calm = (app) => until(() => app.idle, 20_000);
 
 /** The program again, on what is left in `home`. */
 async function next(t, { home, user, server, time }) {
@@ -277,6 +279,7 @@ test("wherever the program dies on the way, the rule holds after the next start"
     const found = await watched(again, known);
     try {
       await again.app.start();
+      await until(() => again.app.link.up);
       for (const later of [0, 10 * 60_000, HOUR, 3 * HOUR, 24 * HOUR]) {
         mine.now = known.now + later;
         again.app.clock.check();
