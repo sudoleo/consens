@@ -13604,15 +13604,21 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   die Safari-Rückkehr eine inzwischen neu geöffnete Liste. Eine laufende
   Anfrage darf nur ihre eigene Liste aktualisieren. Der Abgleich entfernt
   auch Server, die in einem anderen Tab getrennt wurden. Unveränderte
-  Zeilen behalten ihre offenen Details. Erfolgreiches Anlegen oder
-  Entfernen macht laufende Listenabfragen ungültig und löst bei Bedarf
+  Zeilen behalten ihre offenen Details. Wechselt die Anmelderevision
+  (`attempt`), lädt die offene Zeile ihre Werkzeuge neu. Ein verspäteter
+  Verbindungstest der ersetzten Zeile meldet keinen Erfolg.
+  Erfolgreiches Anlegen oder Entfernen macht laufende Listenabfragen
+  ungültig und löst bei Bedarf
   eine frische Abfrage aus. Nach erfolgreichem Abgleich bleibt eine
   verspätete erste Antwort wirkungslos, auch im Fehlerfall. Scheitert das
   erste Laden, versuchen Fokus und Rückkehr den Abgleich erneut. Nur die
   zufällige Kennung `attempt` aus `/oauth/start` (nach Erfolg `revision` im
   Server und `attempt` im Index) und das noch aktuelle Ziel (`here()`) erlauben den
-  Abschluss im Formular oder Chatdialog samt Erfolgsmeldung. Ein Kontowechsel
-  verwirft alle offenen Zuordnungen. Das Safari-Sheet prüft vor `/oauth/finish`
+  Abschluss im Formular oder Chatdialog samt Erfolgsmeldung. Schon vor
+  dem Öffnen der Anmeldeseite prüft `start` nach jeder Wartezeit mit
+  `here()`, ob der Ausgangsdialog noch offen und das Ziel aktuell ist.
+  Ein Kontowechsel verwirft alle offenen Zuordnungen.
+  Das Safari-Sheet prüft vor `/oauth/finish`
   auch den zurückgegebenen `state`. `sessionStorage["consens.mcpSignIn"]` (UID)
   öffnet nach der Rückkehr im selben Tab die Einstellungen.
 - `app/api/routers/agent_mcp.py` stellt unter `/agent/mcp` die Kontoliste
@@ -13676,6 +13682,13 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Watch-Läufen fehlen beide. `mcp_client.py` nutzt Streamable HTTP über HTTPS
   und `source_documents.pinned_target` für jeden einzelnen Request. MCP
   hat eigene begrenzte Kapazitäten für API-Aufträge, Netzwerk und DNS.
+  Bei SSE beendet eine Leerzeile das Ereignis. CR, LF und CRLF gelten auch
+  über Paketgrenzen als je ein Zeilenende. Das letzte `event`-Feld gilt nur
+  für dieses Ereignis. Nur ohne Namen oder bei `message` werden die
+  `data`-Zeilen zusammen als JSON gelesen. Auch Verbindungssignale, Kommentare
+  und unvollständige Zeilen zählen zum Rohdatenlimit. Die passende Antwort
+  beendet den Aufruf sofort. Ein Abbruch vor der Leerzeile liefert kein
+  Ergebnis und löst keine Wiederholung des Werkzeugaufrufs aus.
 - Für „Vorher fragen“ öffnet `RemoteTools.before_call` die Karte aus dem
   gespeicherten Katalog, ohne Serverkontakt, und wartet auf `_user_hold` mit
   `ask=confirm`. `mcp.arguments` ist JSON-Text, damit die Karte auch große

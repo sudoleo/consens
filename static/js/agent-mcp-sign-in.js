@@ -63,7 +63,7 @@
 
   /** Must run inside the click that asked for it (popup blockers). Resolves
       with the attempt for this window, 'leaving' or 'stopped'. */
-  async function start(target, api, uid) {
+  async function start(target, api, uid, here) {
     const native = App.native, app = Boolean(native?.can('web-sign-in'));
     if (native && !app) throw new Error('Update the app to sign in here, or do it in your browser.');
     const epoch = generation;
@@ -76,17 +76,25 @@
       const begin = () => api('/oauth/start', 'POST', {...target, mode: app ? 'app' : popup ? 'window' : 'page'});
       let {url, ask, attempt} = await begin();
       current();
+      // Only launch from the original screen. Once Safari is already open,
+      // the same account may still finish after reopening Settings.
+      if (!here() || popup?.closed) {
+        popup?.close();
+        return 'stopped';
+      }
       if (ask && !CHECKED.has(ask.to)) {
         // It would lie over the question.
         popup?.close();
         if (!await agreed(ask)) return 'stopped';
         current();
+        if (!here()) return 'stopped';
         if (popup && !(popup = beside())) {
           // The way back depends on the way there. What was agreed to must
           // still be what the server says.
           const again = await begin();
           if (JSON.stringify(again.ask) !== JSON.stringify(ask)) throw new Error('The sign-in didn’t work. Try again.');
           current();
+          if (!here()) return 'stopped';
           ({url, attempt} = again);
         }
       }

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
+import httpx
 import pytest
 
 from app.services import agent_mcp, mcp_client, mcp_connections, source_documents
@@ -119,6 +120,115 @@ def peer(monkeypatch):
 
 def session():
     return mcp_client.Session(URL, mcp_client.credentials(KEY, ""))
+
+
+class EventStream(httpx.AsyncByteStream):
+    def __init__(self, chunks, *, end=None):
+        self.chunks, self.end = chunks, end
+
+    async def __aiter__(self):
+        for chunk in self.chunks:
+            yield chunk
+        if self.end is not None:
+            raise self.end
+
+
+def event_response(chunks, *, end=None):
+    return httpx.Response(200, headers={"Content-Type": "text/event-stream; charset=utf-8"},
+                          stream=EventStream(chunks, end=end))
+
+
+def byte_chunks(raw):
+    return [raw[i:i + 1] for i in range(len(raw))]
+
+
+@pytest.mark.parametrize("ending", [b"\n\n", b"\r\n\r\n", b"\r\r", b"\r\n\r", b"\n\r"])
+def test_sse_every_split_and_single_bytes(ending):
+    raw = b'data: {"jsonrpc":"2.0","id":1,"result":{}}' + ending
+
+    async def check():
+        splits = [[raw[:i], raw[i:]] for i in range(1, len(raw))]
+        for chunks in [byte_chunks(raw), *splits]:
+            messages = [item async for item in mcp_client._messages(event_response(chunks))]
+            assert messages == [{"jsonrpc": "2.0", "id": 1, "result": {}}], chunks
+
+    asyncio.run(check())
+
+
+def mock_tool_response(monkeypatch, chunks, *, end=None):
+    response = event_response(chunks, end=end)
+    calls = []
+
+    async def send(transport, method, url, headers, *, json):
+        calls.append(json["method"])
+        assert calls == ["tools/call"]
+        return response
+
+    monkeypatch.setattr(mcp_client, "send", send)
+    return response
+
+
+@pytest.mark.parametrize("prefix", [
+    b"event: ping\ndata: keepalive\n\n" * 2,
+    b'data: {"jsonrpc":"2.0","id":1,"result":{"content":[]}}\nevent: status\n\n'
+    b"event: ping\ndata: keepalive\n\nevent:\n",
+    b"event: ping\n\n",
+    b"event: status\nevent: ping\nevent\n",
+    b"event: ping\nevent: message\n",
+])
+def test_sse_signal_then_multiline_tool_response_before_eof(monkeypatch, prefix):
+    raw = (prefix + b'id: 7\r\ndata: {"jsonrpc":"2.0","id":1,\r\n: still here\r'
+           + 'data: "result":{"content":[{"type":"text","text":"Grüße"}]}}\r\r'.encode())
+    response = mock_tool_response(monkeypatch, byte_chunks(raw), end=AssertionError("waited for EOF"))
+    assert session().call("save", {}) == {"data": "Grüße", "truncated": False}
+    assert response.is_closed
+
+
+@pytest.mark.parametrize("prefix", [b"", b"event: message\r", b"event: ping\revent:\r"])
+def test_sse_bad_message_still_fails(monkeypatch, prefix):
+    response = mock_tool_response(monkeypatch, [prefix + b"data: keepalive\r\r"],
+                                  end=AssertionError("read past malformed message"))
+    with pytest.raises(MCPError) as error:
+        session().call("save", {})
+    assert str(error.value) == mcp_client.INVALID
+    assert response.is_closed
+
+
+def test_sse_first_matching_reply_ends_the_call_even_with_replays(monkeypatch):
+    reply = b'id: 9\rdata: {"jsonrpc":"2.0","id":1,"result":{"content":[]}}\r\r'
+    response = mock_tool_response(monkeypatch, [reply * 2 + b"data: invalid\n\n"],
+                                  end=AssertionError("waited for EOF"))
+    assert session().call("save", {}) == {"data": "", "truncated": False}
+    assert response.is_closed
+
+
+def test_sse_ignored_bytes_still_count(monkeypatch):
+    raw = b": beat\r\n\r\n\r\nevent: ping\rdata: keepalive\r\r"
+    monkeypatch.setattr(mcp_client, "MAX_RESPONSE", len(raw) - 1)
+    response = mock_tool_response(monkeypatch, byte_chunks(raw))
+    with pytest.raises(MCPError, match="too large"):
+        session().call("save", {})
+    assert response.is_closed
+
+
+@pytest.mark.parametrize("end, expected", [
+    (None, mcp_client.INVALID),
+    (httpx.ReadError("closed"), mcp_client.UNREACHABLE),
+])
+def test_sse_interrupted_frame_is_not_a_result_or_retried(monkeypatch, end, expected):
+    raw = b'event: message\r\ndata: {"jsonrpc":"2.0","id":1,"result":{"content":[]}}\r\n'
+    response = mock_tool_response(monkeypatch, byte_chunks(raw), end=end)
+    with pytest.raises(MCPError) as error:
+        session().call("save", {})
+    assert str(error.value) == expected
+    assert response.is_closed
+
+
+def test_sse_cancel_during_keepalive_closes_response(monkeypatch):
+    response = mock_tool_response(monkeypatch, [b"event: ping\ndata: keepalive\n\n"] * 2, end=asyncio.CancelledError())
+    with pytest.raises(asyncio.CancelledError):
+        session().call("save", {})
+    assert response.is_closed
 
 
 def test_json_sse_negotiated_headers_paging_and_pin_on_each_hop(peer):

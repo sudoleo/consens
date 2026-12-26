@@ -107,14 +107,16 @@
   // Every "Sign in" goes through here. ``say`` shows one sentence where the
   // person pressed it; ``target`` is a new server or a known one's ID.
   async function signIn(target, say, source, service, unchanged = () => true) {
-    const epoch = generation, sheet = source.closest('dialog') === dialog ? dialog : null;
+    const epoch = generation, surface = source.closest('dialog');
+    const sheet = surface === dialog ? dialog : null;
     const id = chat(), run = App.runRegistry?.visible?.();
-    const here = () => epoch === generation && owner === uid() && source.isConnected && unchanged() &&
+    // The close event that removes the form can still be queued.
+    const here = () => epoch === generation && owner === uid() && surface?.open && source.isConnected && unchanged() &&
       (!sheet || (dialog === sheet && id === chat() && (id || run === App.runRegistry?.visible?.())));
     for (const request of pending.values()) if (request.source === source) request.clear();
     say('Loading…');
     try {
-      const result = await App.mcpSignIn.start(target, api, owner);
+      const result = await App.mcpSignIn.start(target, api, owner, here);
       if (!here()) {
         // Safari can finish after the person reopened Settings in the same account.
         if (result.done && epoch === generation && listState) await refresh();
@@ -139,6 +141,10 @@
       pending.set(result.attempt, {clear, here, source, sheet, serverId: target.id});
       if (result.done) await refresh();
     } catch (error) { if (here()) say(failed(error)); }
+    finally {
+      // The settings row's loading notice lives outside the row.
+      if (!sheet && !source.isConnected) say('');
+    }
   }
   function signInAgain(server, say) {
     const again = button('Sign in again', async event => {
@@ -207,6 +213,7 @@
       }
       App.toast?.({message: 'Connected.'});
     }
+    for (const request of pending.values()) if (!request.source.isConnected) request.clear();
     count();
   }
 
@@ -310,7 +317,8 @@
   // displayed row itself so unchanged tools keep their open details.
   function updateRow(list, server, details) {
     const row = listed(list, server.id);
-    if (row && !details && row.dataset.signIn === (server.sign_in || undefined)) return row;
+    if (row && !details && row.dataset.signIn === (server.sign_in || undefined) &&
+      row.dataset.attempt === server.attempt) return row;
     const next = serverRow(server, details);
     if (row) { next.open = row.open; row.replaceWith(next); }
     else list.append(next);
@@ -320,6 +328,7 @@
     const box = node('details', 'mcp-server');
     box.dataset.server = server.id;
     box.dataset.host = server.host;
+    if (server.attempt) box.dataset.attempt = server.attempt;
     if (server.sign_in) box.dataset.signIn = server.sign_in;
     const body = node('div', 'mcp-body');
     const status = node('div', 'mcp-note');
@@ -335,7 +344,7 @@
     box.append(head, body, status);
     if (details) draw(details);
     box.addEventListener('toggle', () => {
-      if (box.open && !body.childElementCount) run(async () => draw(await api('/' + server.id)));
+      if (box.isConnected && box.open && !body.childElementCount) run(async () => draw(await api('/' + server.id)));
     });
 
     async function run(action, reset) {
@@ -385,7 +394,9 @@
       }
       const actions = node('div', 'mcp-actions');
       const test = button('Test connection', () => run(async () => {
-        draw(await api(base + '/test', 'POST'));
+        const result = await api(base + '/test', 'POST');
+        if (!box.isConnected) return;
+        draw(result);
         App.toast?.({message: 'Connection tested. Tools updated.'});
       }));
       const remove = button('Remove', async () => {

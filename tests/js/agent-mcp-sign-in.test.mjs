@@ -19,6 +19,7 @@ function boot({native = null, blocked = false, standalone = false, left = ''} = 
       if (left) w.sessionStorage.setItem('consens.mcpSignIn', left);
       Object.defineProperty(w.navigator, 'standalone', {value: standalone, configurable: true});
       w.auth = {currentUser: {uid: 'owner', getIdToken: async () => 'firebase-token'}};
+      w.document.getElementById('systemPromptModal').open = true;
       w.open = vi.fn(() => blocked ? null : popup);
       w.BroadcastChannel = class { constructor(name) { state.channel = this; this.name = name; } };
       w.App = {mcpAccount: 'owner', native, agentGoogle: {agentActive: () => true, usesGoogle: () => false},
@@ -128,6 +129,19 @@ describe('Signing in to your tools', () => {
     expect(state.toasts).toEqual([]);
   });
 
+  it('does not navigate on a late start between closing settings and the queued close event', async () => {
+    const {state, find, press, popup} = await form(boot());
+    let release;
+    state.reply = () => new Promise(resolve => { release = resolve; });
+    await press('Linear');
+    find('#systemPromptModal').open = false;
+    release({attempt: 'old', url: URL_THERE});
+    await flush();
+    expect(popup.location.href).toBe('about:blank');
+    expect(popup.close).toHaveBeenCalledOnce();
+    expect(state.toasts).toEqual([]);
+  });
+
   it('refreshes reopened settings on Safari return without confirming the new form', async () => {
     let finish;
     const native = {can: () => true, webSignIn: () => new Promise(resolve => { finish = resolve; })};
@@ -220,6 +234,27 @@ describe('Signing in to your tools', () => {
     expect(find('.mcp-server')).toBeNull();
     expect(find('input[type=url]')).toBe(address);
     expect(find('#mcpAdd').hidden).toBe(true);
+  });
+
+  it('keeps the new sign-in’s open details when the old connection test returns', async () => {
+    const {window: w, state, find, press} = boot();
+    const old = server('a', {attempt: 'first'});
+    state.servers = [old];
+    await w.App.agentMcp.load();
+    find('.mcp-server').open = true;
+    await flush();
+    let release;
+    state.reply = url => url.endsWith('/test') ? new Promise(resolve => { release = resolve; })
+      : url.endsWith(old.id) ? state.servers[0] : null;
+    await press('Test connection');
+    state.servers = [server('a', {attempt: 'second', tools: [{name: 'new', right: 'ask'}]})];
+    state.channel.onmessage({data: 'signed-in'});
+    await flush();
+    release(old);
+    await flush();
+    expect(find('.mcp-server').open).toBe(true);
+    expect(find('.mcp-body select').getAttribute('aria-label')).toBe('new');
+    expect(state.toasts).toEqual([]);
   });
 
   it('keeps an added row intact when an older focus read omits it', async () => {
@@ -544,6 +579,30 @@ describe('Signing in to your tools', () => {
     expect(w.fetch.mock.calls.at(-1)[1].headers.Authorization).toBe('Bearer other-token');
     expect(find('.mcp-form')).not.toBeNull();
     expect([...find('#mcpList').children].map(row => row.dataset.server)).toEqual(['b'.repeat(32)]);
+    expect(state.toasts).toEqual([]);
+  });
+
+  it('ignores a Safari answer after logout even if the same account has signed back in', async () => {
+    let finish;
+    const native = {can: () => true, webSignIn: () => new Promise(resolve => { finish = resolve; })};
+    const setup = await form(boot({native}));
+    const {window: w, state, find, press} = setup;
+    state.reply = url => url.endsWith('/oauth/start') ? {attempt: 'old', url: URL_THERE.replace('=x', '=app.c3RhdGU')} : null;
+    await press('Linear');
+    const user = w.auth.currentUser;
+    w.auth.currentUser = null;
+    w.dispatchEvent(new w.Event('consensio:auth-state'));
+    w.auth.currentUser = user;
+    w.dispatchEvent(new w.Event('consensio:auth-state'));
+    state.servers = [server('b', {attempt: 'current'})];
+    await form(setup);
+    const replacement = find('.mcp-form');
+    w.fetch.mockClear();
+    finish(RETURNED);
+    await flush();
+    expect(w.fetch).not.toHaveBeenCalled();
+    expect(find('.mcp-server').dataset.server).toBe(server('b').id);
+    expect(find('.mcp-form')).toBe(replacement);
     expect(state.toasts).toEqual([]);
   });
 

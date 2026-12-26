@@ -147,6 +147,11 @@ cannot finish it for the old account.
   open. Adding or removing a server invalidates any older list read in
   flight and triggers a fresh one. A late response from the first read
   cannot undo a successful update.
+  If the original dialog closes while the service is preparing the sign-in,
+  the app closes the blank window and skips navigation. Once a sign-in has
+  opened, a successful return can still refresh the same account's list.
+  A new sign-in on an existing server reloads its open details and silences
+  any pending connection test for the previous sign-in.
   Only the matching attempt can finish that UI. Signing in never changes which
   servers a chat has selected.
 - `page`: no window (blocked, or an installed web app). The tab leaves and comes

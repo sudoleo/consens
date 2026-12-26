@@ -138,35 +138,63 @@ def bounded(work, seconds=None):
     return asyncio.run(run())
 
 
+async def _raw_chunks(response):
+    # The budget includes comments, ignored events and incomplete lines.
+    size = 0
+    async for chunk in response.aiter_raw():
+        size += len(chunk)
+        if size > MAX_RESPONSE:
+            raise MCPError(LARGE)
+        yield chunk
+
+
+async def _sse_lines(response):
+    cr, lf = b"\r\n"
+    line = bytearray()
+    after_cr = False
+    async for chunk in _raw_chunks(response):
+        for byte in chunk:
+            # CR alone can finish the reply on a connection that stays open.
+            # Only swallow an immediately following LF, even in the next chunk.
+            if after_cr and byte == lf:
+                after_cr = False
+                continue
+            after_cr = byte == cr
+            if after_cr or byte == lf:
+                yield bytes(line)
+                line.clear()
+            else:
+                line.append(byte)
+
+
 async def _messages(response):
     kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
     if (kind not in {"application/json", "text/event-stream"}
             or response.headers.get("content-encoding", "identity") != "identity"):
         raise MCPError(INVALID)
-    # Bound raw bytes, including incomplete lines and SSE comments. A stream
-    # can stay open after the matching response, so never wait for EOF on SSE.
-    size, buffer, data = 0, bytearray(), []
-    async for chunk in response.aiter_raw():
-        size += len(chunk)
-        if size > MAX_RESPONSE:
-            raise MCPError(LARGE)
-        buffer.extend(chunk)
-        if kind == "text/event-stream":
-            lines = buffer.split(b"\n")
-            buffer = lines.pop()
-            for line in lines:
-                line = line.rstrip(b"\r")
-                if line.startswith(b"data:"):
-                    data.append(line[5:].lstrip(b" "))
-                elif not line and data:
-                    # A stream may start with an empty event carrying only
-                    # its replay ID, before the first JSON-RPC message.
-                    event = b"\n".join(data).strip()
-                    data.clear()
-                    if event:
-                        yield json.loads(event.decode())
     if kind == "application/json":
+        buffer = bytearray()
+        async for chunk in _raw_chunks(response):
+            buffer.extend(chunk)
         yield json.loads(buffer.decode())
+        return
+
+    event, data = b"", []
+    async for line in _sse_lines(response):
+        if line:
+            field, _, value = line.partition(b":")
+            if field == b"event":
+                event = value.removeprefix(b" ")
+            elif field == b"data":
+                data.append(value.removeprefix(b" "))
+            continue
+        # The last event field wins, even after data. An empty message may
+        # carry only a replay ID before the first JSON-RPC message.
+        if event in (b"", b"message") and data:
+            payload = b"\n".join(data).strip()
+            if payload:
+                yield json.loads(payload.decode())
+        event, data = b"", []
 
 
 class Session:

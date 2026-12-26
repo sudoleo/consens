@@ -31,7 +31,7 @@ from app.services.account_deletion import FirestoreAccountDeletion
 from app.services.mcp_client import MCPError
 from app.services.mcp_connections import Connections
 from test_agent_runs import AUTH, UID, api, store  # noqa: F401
-from test_remote_mcp import tool
+from test_remote_mcp import event_response, tool
 
 URL = "https://tools.example/mcp"
 ISSUER = "https://login.example"
@@ -1302,14 +1302,25 @@ def test_the_agent_hears_of_an_expired_sign_in_before_anyone_approves_a_call(web
     assert all(secret not in str(loop.messages) for secret in web.peer.secrets())
 
 
-@pytest.mark.parametrize("new_sign_in", [False, True])
-def test_open_card_accepts_token_rotation_only_within_the_same_sign_in(web, monkeypatch, new_sign_in):
+@pytest.mark.parametrize("change", ["rotation", "before_approval", "during_discovery"])
+def test_open_card_accepts_token_rotation_only_within_the_same_sign_in(web, monkeypatch, change):
     import test_agent_audit
     from app.services.agent_delegation import DelegationLoop
     from test_agent_audit import Audit, audit_loop
 
     identifier = connect(web)
     servers = agent_mcp.enabled(web.service.index(), [identifier])
+    send = mcp_client.send
+
+    async def late_catalog(transport, method, url, headers, **body):
+        rpc = body.get("json", {})
+        if rpc.get("method") != "tools/list":
+            return await send(transport, method, url, headers, **body)
+        monkeypatch.setattr(mcp_client, "send", send)
+        reply = {"jsonrpc": "2.0", "id": rpc["id"], "result": {"tools": web.peer.tools}}
+        await asyncio.to_thread(connect, web, id=identifier)
+        return event_response([b"event: ping\r\ndata: keepalive\r", b"\n\r\ndata: " + json.dumps(reply).encode(), b"\r\r"])
+
     monkeypatch.setattr(test_agent_audit, "DelegationLoop", lambda **kw: DelegationLoop(**kw, mcp_servers=servers))
     script = Audit(tool_steps=1, step_tools={0: agent_mcp.CALL}, live={},
                    step_args={0: {"server": "Tools", "tool": "save", "arguments": {}}})
@@ -1321,7 +1332,9 @@ def test_open_card_accepts_token_rotation_only_within_the_same_sign_in(web, monk
             continue
         card = frame["hold"]
         cards.append(card)
-        if new_sign_in:
+        if change == "during_discovery":
+            monkeypatch.setattr(mcp_client, "send", late_catalog)
+        elif change == "before_approval":
             assert connect(web, id=identifier) == identifier
         else:
             expire(web, identifier)
@@ -1331,8 +1344,11 @@ def test_open_card_accepts_token_rotation_only_within_the_same_sign_in(web, monk
         web.store.decide_hold(UID, loop.chat_id, loop.turn_id, card["id"], "continue", mcp_hash=card["mcp"]["hash"])
         loop._receive_hold(web.store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict())
     assert len(cards) == 1
-    if new_sign_in:
-        assert not web.peer.calls
+    if change != "rotation":
+        assert web.service.index()[identifier]["attempt"] != servers["Tools"]["attempt"]
+        assert not [method for method, _ in web.peer.calls if method == "tools/call"]
+        if change == "before_approval":
+            assert not web.peer.calls
         assert any(mcp_connections.CHANGED in m["content"] for m in loop.messages if m["role"] == "tool")
     else:
         assert [header for method, header in web.peer.calls if method == "tools/call"] == ["Bearer " + grant(web).access]
