@@ -4815,12 +4815,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`--hero-grow`): die Breite der Box läuft dann in derselben Bewegung mit,
   und die Spalte wechselt ihre Breite sofort
   (`body.composer-gliding .container { transition: none }`, sonst bräche die
-  erste Frage beim Lesen neu um). Im Browser gehört der Hinweis `.app-footer` zum
-  gleitenden Abschnitt: steht er vorher und nachher an derselben Stelle (am
-  Seitenfuß, siehe Startblock), nimmt er die Bewegung per Gegen-`translate`
-  zurück und bleibt stehen; stand er unter den Beispielfragen (Handy), blendet
-  er wie bisher am Ende ein. `App.anchorGlide()` liest dafür mit der Box auch
-  seine Zeile. `body.composer-gliding` hält dabei `composer-collapse.js` (keine eigene
+  erste Frage beim Lesen neu um). `body.composer-gliding` hält dabei `composer-collapse.js` (keine eigene
   Höhenanimation) und die Thread-Reserve still; ein zweiter Aufruf ohne
   Grenzwechsel lässt eine laufende Bewegung in Ruhe. Die Agent-Demo
   tippt im Hero und verlässt ihn erst beim simulierten Absenden.
@@ -4858,7 +4853,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gespeicherten Familien, `#composerModelIcons[data-providers]`; `agent-mode.js`
   behält dieselben Knoten), die Familien-Checkboxen, „Try the demo“ (steht jetzt
   im Template, `hidden`; `demo.js` verdrahtet es nur), Senden (im Template
-  `disabled`), ein wartender Gast-Entwurf samt Höhe und `--starters-room`,
+  `disabled`), ein wartender Gast-Entwurf samt Höhe,
   Skelette für Chatliste und Konto-Fuß bei wiederherzustellender Sitzung und auf
   dem Handy der Watches-Punkt am Menü. Werkzeuge und Marken steigen nur beim
   Wiederkommen ein (`.is-revealing`), nie beim ersten Paint. Der Umschalter heißt
@@ -4879,12 +4874,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Beispielfragen stehen darunter in Zeilen von mindestens 45 px. Die
   linken Symbole beginnen auf Höhe der Textkante `--hero-edge` und die
   Pfeile enden auf der Achse von Senden. `--hero-lift` beträgt hier 120 px
-  plus einen Anteil von `--hero-grow`. Der Hinweis `.app-footer` steht dort am Seitenfuß,
-  wo er auch im Chat steht (`position: absolute` in der verschobenen
-  `.input-section`, gerechnet aus `--hero-top` und `--hero-shift`; wächst der
-  Block bis dorthin, schiebt er ihn weiter). `--hero-top` = Body-Padding +
-  Spalten-Padding + die 10 px Margin des Feldes, unter dem Handy-Kopf
-  entsprechend tiefer. Die Größe der Begrüßung kommt als
+  plus einen Anteil von `--hero-grow`. Unter dem Feld steht
+  kein Hinweissatz; die Erinnerung an sensible Daten und mögliche Fehler gehört
+  zum ersten Start (`first-run.js`). Die Größe der Begrüßung kommt als
   `--hero-greeting-size` vom `body`, weil die Regeln, die sie zeigen
   (`components-input.css`, `agent-chat.css`), sie fürs Handy mitbemessen.
   Am Handy bleiben die Vorschläge über dem Feld, in niedrigen Fenstern
@@ -6207,8 +6199,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wie im Chat, mit konstantem Innenabstand für die Safe Area) und ruht als dieselbe Pille, ab dem ersten
   Bild: `app-bootstrap.js` setzt `composer-collapsed` vor dem ersten Paint,
   wenn das Feld leer ist. Über der Pille stehen die Beispielfragen
-  (`#composerStarters`, 16 px in mindestens 52 px hohen Zeilen) und
-  im Browser der Hinweis. In der App weichen die Zeilen einem Entwurf
+  (`#composerStarters`, 16 px in mindestens 52 px hohen Zeilen). In der App weichen die Zeilen einem Entwurf
   ganz, damit er nach dem Schließen der Tastatur die Begrüßung nicht verdrängt.
   Bis 640 px stellt `placeGreetings` die vorhandenen Begrüßungen neben
   die `.input-section`, bei größeren Breiten wieder hinein. So bewegt
@@ -6233,7 +6224,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das Feld selbst geöffnet, bleibt es offen, wenn der Start wieder andockt,
   und ebenso hinter einem Dialog, den es öffnet (Login eines Gasts). Ein `input` eines leeren,
   nicht fokussierten Feldes (die Seite meldet ein geleertes Feld) lässt die
-  Pille stehen. Mit offener Tastatur gehen Liste und Hinweis (`composer.css`),
+  Pille stehen. Mit offener Tastatur geht die Liste (`composer.css`),
   die Begrüßung rückt mit den Prüfern nach oben. Erst wenn der Platz
   unter der Kopfleiste ausgeht, blendet sie aus (`body.start-greeting-yields`).
   `syncStartRoom` misst den unverschobenen Block und die Zielkante des
@@ -6249,8 +6240,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   kommt erst nach dem Fokus), gleitet er am Ende zur echten Höhe
   (`settleAnimation`) statt zu springen (2026-11-06: der Sprung ließ einen
   Tipp auf Senden ins Leere gehen). Kommt die Tastatur (`keyboard-open`),
-  während er aufklappt, wendet er sofort zur neuen Höhe ohne den Hinweis
-  darunter, statt um ihn (54 px) zu weit zu steigen und zurückzusinken. Im
+  während er aufklappt, wendet er sofort zur neuen Höhe,
+  statt zur alten zu steigen und zurückzusinken. Im
   Chat gleiten auch Innenabstand des Blocks und Rand und Innenabstand des
   Felds aus ihren alten Werten (`edgesOf`, `pinEdges`): die Messung hatte sie
   ohne Übergang gesetzt, und das Feld sank 16 px, bevor es stieg. Der Tipp auf die Pille öffnet über den
@@ -6289,16 +6280,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`hashchange`), füllt es ein leeres Feld in einem neuen Chat
   (`#newRunButton`), sonst nichts. Dazu die
   Klicks auf die Beispielfragen `#composerStarters` (füllen nur das Feld;
-  kuratierte wie vorhergesagte, `data-starter="predicted"`) und
-  `--starters-room` auf `.input-section` (Höhe der Beispielzeile samt Rand),
-  um das der Hinweis beim Tippen in ihren Platz gleitet (composer.css).
-  Auf dem Handy kommen die Beispiele und der Hinweis erst nach der
+  kuratierte wie vorhergesagte, `data-starter="predicted"`).
+  Auf dem Handy kommen die Beispiele erst nach der
   Tastaturbewegung über `@starting-style` weich zurück. Das Feld behält
   seine Position. Bei reduzierter Bewegung ändert sich nur die Deckkraft.
 - **`composer-starters.js`** (seit 2026-10-16, Head-Bundle vor
   `app-bootstrap.js`) — vorhergesagte Beispielfragen. `window.App.composerStarters`:
   `seed(row)` (aus dem First-Paint-Seed von `app-bootstrap.js`, sobald die
-  Zeile geparst ist, erkennbar an `.app-footer` direkt dahinter) malt die gespeicherte Vorhersage
+  Zeile geparst ist, erkennbar an dem Element hinter `.input-section`) malt die gespeicherte Vorhersage
   `localStorage["consensio.starterQuestions.v1"] = {uid, basis, at, questions}`,
   wenn sie zum Konto passt (vor der Auth über die `user_id` im gespeicherten
   ID-Token, sonst `__consensioAuthState`) und höchstens 7 Tage alt ist;
@@ -6337,7 +6326,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `#shareModal` und `#systemPromptModal` (eigene `100dvh`) haben dafür eine
   Zeile. `tests/e2e/test_keyboard_dialogs.py`;
   `shell.css` (Abschnitt C) hebt den unten fixierten Composer per `transform`
-  an (kein Layout beim Mitscrollen) und blendet den Hinweissatz aus. Seit
+  an (kein Layout beim Mitscrollen). Seit
   2026-10-20 (F9) merkt es sich die Tastaturhöhe je Ausrichtung
   (`localStorage consensio.keyboardLift.v1`): beim Fokus in ein Composer-Feld
   fährt der Composer sofort mit der Tastatur hoch (`body.keyboard-moving`,
@@ -11776,20 +11765,14 @@ einem Ordner des Nutzers, stehen dort drei feste Fragen zu diesem Ordner
 Text im Feld steht, werden sie per `#questionInput:not(:placeholder-shown)`
 unsichtbar, behalten aber ihren Platz, damit der zentrierte Composer nicht
 springt. Seit 2026-10-16 blenden sie dabei nacheinander aus (140 ms, je
-20 ms versetzt), danach gleitet der Hinweis `.app-footer` per `transform` um
-`--starters-room` in ihren Platz (340 ms, `--ease-standard`); geleert läuft es
-umgekehrt (erst der Hinweis, dann die Fragen). `--starters-room` = Zeilenhöhe +
-Rand, gemessen per ResizeObserver in `composer-invite.js`
-(`trackStartersRoom`); reduzierte Bewegung blendet nur und lässt den Hinweis
-springen. **Seit 2026-11-27 gilt die eine Zeile mit gleitendem Hinweis nur
-noch auf dem Handy und in niedrigen Fenstern** (≤ 640 px breit oder ≤ 500 px
+20 ms versetzt); geleert kommen sie zurück, reduzierte Bewegung blendet nur.
+**Eine Zeile sind sie nur auf dem Handy und in niedrigen Fenstern** (≤ 640 px breit oder ≤ 500 px
 hoch). Überall sonst sind die Beispielfragen eine Liste unter dem Feld
 (`composer.css`, „The examples as a list“): Zeilen von mindestens 44 px auf
 der linken Kante des Startblocks, dazwischen Haarlinien, die an beiden Enden
 auslaufen, am Zeilenende ein Pfeil nach links oben („ins Feld“, als
 `::after`, unter der Mitte von Senden); Hover ist ein Ton, die Haarlinien an
-der Zeile treten dabei zurück. Der Hinweis steht dort am Seitenfuß und
-bewegt sich nicht; mit Text im Feld gibt die Liste nach dem Ausblenden auch
+der Zeile treten dabei zurück. Mit Text im Feld gibt die Liste nach dem Ausblenden auch
 ihren Platz ab (`max-height: 0`), damit ein niedriges Fenster mit langer
 Frage nicht in unsichtbaren Raum scrollt. Rechtliches steht
 in der Sidebar-Fußzeile, seit der Todo-Runde 3 in EINER Zeile
@@ -12439,11 +12422,9 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   (2) „Who gets your question?“ zeigt Anbieter aus `window.MODEL_FAMILIES`
   als Logo-Reihe mit ausklappbaren Namen (`citationLabel`, `icon`, `iconClass`,
   bei fehlendem Logo von vornherein offen) und den Link zu `/privacy#providers`.
-  In der iPhone-App (`html.native-app`) gehört der Hinweis auf sensible
-  Daten und mögliche KI-Fehler zu diesem Schritt. `first-run.js` übernimmt
-  dafür den übersetzten Text der `.feedback-note`. Der Fuß am Eingabefeld
-  bleibt im DOM für die Startfragen, ist in der App aber ausgeblendet.
-  Im Browser steht der Hinweis weiterhin beim Feld.
+  Der Hinweis auf sensible Daten und mögliche KI-Fehler gehört zu diesem
+  Schritt (`.first-run-reminder`), im Browser wie in der iPhone-App; am
+  Eingabefeld steht er nicht.
   Für eine Nachricht ans eigene Abo (`ensure({plan})`) fehlt Schritt (1): der
   Dialog beginnt bei der Zustimmung und wendet keine Lesart an.
   Die Einwilligung fürs Diktat bleibt separat beim Mikrofon. Der Zurückpfeil
@@ -18043,7 +18024,7 @@ zählen nicht):
   umgebenden Textes, `source-pill.css`) – 44 px griffen in die Nachbarzeilen
   über deren Wörter, Links und Pillen (Nachprüfung); die Beispielfragen in
   der seitwärts scrollenden Zeile holen sich 6 px Innenraum und geben ihn per
-  Margin zurück (`--starters-room` misst deshalb die Margin-Box); Reasoning/
+  Margin zurück; Reasoning/
   Anhang stehen auf dem Handy 16 px auseinander. Wo zwei Flächen kollidieren,
   behält ein Feld oder ein Knopf seine Taps („Forgot password?“ nimmt die 39 px
   zwischen Passwortfeld und Knopf). Fließtext-Links (Rechtliches im
