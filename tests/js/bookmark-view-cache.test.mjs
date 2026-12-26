@@ -4,6 +4,7 @@ import path from "node:path";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 
+import { expectWordSelection, pressKey } from "./helpers/composition.mjs";
 import { ROOT, loadScripts } from "./helpers/appWindow.mjs";
 
 /**
@@ -19,6 +20,27 @@ function slice(start, end) {
   const from = FIREBASE.indexOf(start);
   return FIREBASE.slice(from, FIREBASE.indexOf(end, from));
 }
+
+it("keeps the chat title through word selection until a separate Escape or Enter", () => {
+  const { window, document } = loadScripts(["static/js/app-core.js"], {
+    body: '<div class="bookmark" data-id="a"><p>Old</p></div>',
+  });
+  const row = document.querySelector(".bookmark");
+  const rename = vi.fn(async () => null);
+  const start = Function("window", "document", "renameBookmark", "bookmarkLabelText",
+    `${slice("function startBookmarkRename(", "async function renameBookmark(")}; return startBookmarkRename;`
+  )(window, document, rename, title => title);
+  for (const key of ["Escape", "Enter"]) {
+    start(row);
+    const input = row.querySelector("input");
+    input.value = "仕事";
+    expectWordSelection(input);
+    expect(rename).not.toHaveBeenCalled();
+    expect(pressKey(input, key)).toBe(true);
+    expect(input.isConnected).toBe(false);
+  }
+  expect(rename).toHaveBeenCalledExactlyOnceWith("a", "仕事");
+});
 
 // The part of run-registry.js the loader asks, without a run of its own.
 function registryDouble(extra = {}) {

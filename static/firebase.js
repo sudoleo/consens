@@ -4775,8 +4775,8 @@ function startBookmarkRename(row) {
   };
   input.addEventListener("keydown", event => {
     event.stopPropagation();
-    // An Enter confirming an input method's word stays the word's.
-    if (event.key === "Enter" && !(event.isComposing || event.keyCode === 229)) { event.preventDefault(); finish(true); }
+    if (window.App.isComposingKey(event)) return;
+    if (event.key === "Enter") { event.preventDefault(); finish(true); }
     else if (event.key === "Escape") { event.preventDefault(); finish(false); }
   });
   input.addEventListener("blur", () => finish(true));

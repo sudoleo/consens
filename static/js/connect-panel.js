@@ -253,7 +253,7 @@
   }
 
   function keys(event) {
-    if (event.isComposing) return;
+    if (App.isComposingKey(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       if (below) back();

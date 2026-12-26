@@ -6,6 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
+import { expectWordSelection } from "./helpers/composition.mjs";
 import { $, bootPanel, item, key, manyItems, profileItems, rowOf, rows, settle, textsOf, toast, type } from "./helpers/memoryPanel.mjs";
 
 const PASTED = "- Works as a nurse in Hamburg\n- Prefers short answers\n- Likes hiking in the Harz";
@@ -28,6 +29,21 @@ async function preview(ctx, text = PASTED) {
 }
 
 describe("importing pasted text", () => {
+  it.each(["ctrlKey", "metaKey"])("waits for a separate shortcut after word selection with %s", async modifier => {
+    const ctx = await bootPanel({ items: profileItems(), proposals: PROPOSALS });
+    $(ctx, "memoryImportButton").click();
+    await settle();
+    const field = $(ctx, "memoryImportText");
+    type(field, "日本語で回答");
+    const keys = { [modifier]: true };
+    expectWordSelection(field, ["Enter"], keys);
+    await settle();
+    expect(ctx.server.calls.some(call => call.name === "preview")).toBe(false);
+    expect(key(field, "Enter", keys).defaultPrevented).toBe(true);
+    await settle();
+    expect(ctx.server.last("preview").body.text).toBe("日本語で回答");
+  });
+
   it("opens over Settings with the question to ask, and waits for text", async () => {
     const ctx = await bootPanel({ items: profileItems(), proposals: PROPOSALS });
     $(ctx, "memoryImportButton").click();

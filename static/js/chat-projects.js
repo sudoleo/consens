@@ -886,7 +886,10 @@
       place(menu, button);
       input.focus({ preventScroll: true });
       input.addEventListener("keydown", event => {
-        if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) { event.stopPropagation(); return; }
+        if (App.isComposingKey(event) || ["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
+          event.stopPropagation();
+          return;
+        }
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
@@ -896,7 +899,7 @@
           fresh.focus({ preventScroll: true });
           return;
         }
-        if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+        if (event.key !== "Enter") return;
         event.preventDefault();
         event.stopPropagation();
         const name = input.value.replace(/\s+/g, " ").trim();
@@ -1029,7 +1032,8 @@
     };
     input.addEventListener("keydown", event => {
       event.stopPropagation();
-      if (event.key === "Enter" && !(event.isComposing || event.keyCode === 229)) { event.preventDefault(); end(true); }
+      if (App.isComposingKey(event)) return;
+      if (event.key === "Enter") { event.preventDefault(); end(true); }
       else if (event.key === "Escape") { event.preventDefault(); end(false); }
     });
     input.addEventListener("blur", () => end(true));

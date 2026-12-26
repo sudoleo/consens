@@ -1217,6 +1217,7 @@
       document.querySelector(`[data-focus="more-${device.id}"]`)?.focus({ preventScroll: true });
     };
     field.addEventListener("keydown", event => {
+      if (App.isComposingKey(event)) return;
       if (event.key === "Enter") { event.preventDefault(); finish(true); }
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finish(false); }
     });

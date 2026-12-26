@@ -6,6 +6,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { expectWordSelection, pressKey } from "./helpers/composition.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const MAC = "a".repeat(16);
@@ -15,7 +16,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 function boot({ project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, calm = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
   const state = { project, online: true, asked: [], listener: null, opened: [], place };
-  const env = loadScripts(["static/js/connect-panel.js"], {
+  const env = loadScripts(["static/js/app-core.js", "static/js/connect-panel.js"], {
     body: '<button id="connectPanelButton" hidden></button>',
     before(win) {
       win.matchMedia = (query) => ({ matches: query.includes("1200") ? wide : query.includes("reduced-motion") && calm, addEventListener() {} });
@@ -208,11 +209,16 @@ describe("App.connectPanel", () => {
     }
 
     it("stands beside the chat without a way to a panel nobody opened, and goes as a whole", () => {
-      const { host, connectPanel, beside, back, panel, leave, row, document, window } = read();
+      const { host, connectPanel, beside, back, panel, leave, row, document } = read();
       expect(host).not.toBeNull();
       expect([connectPanel.isOpen(), connectPanel.isAlone(), beside(), back.hidden]).toEqual([true, true, true, true]);
       expect(document.getElementById(panel().getAttribute("aria-labelledby")).textContent).toBe("Helper 2");
-      panel().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      const input = host.appendChild(document.createElement("textarea"));
+      input.value = "日本語";
+      expectWordSelection(input, ["Escape"]);
+      expect(connectPanel.isOpen()).toBe(true);
+      expect(leave).not.toHaveBeenCalled();
+      expect(pressKey(input, "Escape")).toBe(true);
       expect([connectPanel.isOpen(), connectPanel.isAlone(), beside(), back.hidden, panel().hidden]).toEqual([false, false, false, false, true]);
       expect(leave).toHaveBeenCalledTimes(1);
       expect(document.activeElement).toBe(row);

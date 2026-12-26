@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { expectWordSelection, pressKey } from "./helpers/composition.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 import { ENGLISH_QUESTION, GERMAN_SCRIPTS, settleGerman, useGerman } from "./helpers/german.mjs";
 
@@ -61,7 +62,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
   const server = { watches, archive, telegram: telegram || { configured: true, connected: false }, calls: [],
     hold: {}, fail: new Set() };
   const harness = loadScripts(
-    [...(german ? GERMAN_SCRIPTS : []), "static/js/motion.js", "static/js/modal-dialog.js", "static/js/popover.js",
+    [...(german ? GERMAN_SCRIPTS : []), "static/js/app-core.js", "static/js/motion.js", "static/js/modal-dialog.js", "static/js/popover.js",
       "static/js/notices.js", "static/js/watch-state.js", "static/js/answer-share.js", "static/js/share-dialog.js", "static/js/watch-fields.js",
       "static/js/watch-composer.js", "static/js/watch-sheet.js", "static/js/watch.js", "static/js/agent-watch.js",
       "static/js/plan-schedules.js", "static/js/watch-dashboard.js"],
@@ -583,6 +584,20 @@ describe("One Watch's panel (instead of the … menu)", () => {
     await vi.waitFor(() => expect(server.calls).toContainEqual(["POST", "/agent/watches/w1/run", {}]));
     await vi.waitFor(() => expect(panel.querySelector(".wd-detail-status").textContent).toBe("Running · looking now"));
     expect(run().disabled).toBe(true);
+  });
+
+  it("keeps the task open during word selection and saves on the next Enter", async () => {
+    const { window, document, server } = boot({ watches: [watch()] });
+    await window.App.watchDashboard.render();
+    document.querySelector(".aw-open").click();
+    const panel = detail(document);
+    panel.querySelector('.wd-setting[data-key="task"] .wd-pill').click();
+    const input = panel.querySelector("#wdTaskInput");
+    type(window, input, "登録を確認");
+    expectWordSelection(input);
+    expect(server.calls.some(([method]) => method === "PATCH")).toBe(false);
+    expect(pressKey(input, "Enter")).toBe(true);
+    await vi.waitFor(() => expect(server.calls).toContainEqual(["PATCH", "/agent/watches/w1", { task: "登録を確認" }]));
   });
 
   it("changes its task in place", async () => {

@@ -4976,7 +4976,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tasten der Eingabemethode. Während der ersten 500 ms blockiert `hold-guard.js`
   die Weitergabe von Enter an die Karte, lässt die Zeichenwahl aber zu.
   Erst ein eigener Tastendruck übernimmt, speichert oder sendet.
-  Tests in `tests/js/{composer-enter,commands,connect-mention,agent-chat}.test.mjs`.
+  Dieselbe Prüfung schützt Namen von Chats, Projekten und Computern,
+  Projektanweisungen, Erinnerungen samt Suche und Import sowie die Bearbeitung
+  geplanter Aufgaben. Escape während der Zeichenwahl lässt die Bearbeitung
+  und die Seitenleiste des Computers offen. Das Namensfeld im Projektmenü
+  hält diese Tasten auch vom umgebenden Menü fern.
+  Tests in `tests/js/{composer-enter,commands,connect-mention,agent-chat}.test.mjs`
+  und in den jeweiligen Modultests mit `tests/js/helpers/composition.mjs`.
   Messung: `tests/e2e/test_first_frame.py` (Bild für Bild
   ab dem Neuladen), `tests/js/first-frame.test.mjs`.
 - **Senden in einem Task, eine Projektion (seit 2026-10-20, Apple-Audit D3)** —

@@ -673,7 +673,8 @@
       syncCount();
     });
     input.addEventListener("keydown", event => {
-      if (event.key === "Enter" && !event.shiftKey && !App.isComposingKey?.(event) && !event.isComposing) {
+      if (App.isComposingKey(event)) return;
+      if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
         if (input.value.trim()) saveEdit(entry, input.value);
         return;
@@ -1634,7 +1635,8 @@
     itemForm?.querySelector("[data-memory-add='cancel']")?.addEventListener("click", () => closeAdd({ focus: true }));
     itemInput?.addEventListener("input", () => { autosize(itemInput); syncItemControls(); syncCount(); });
     itemInput?.addEventListener("keydown", event => {
-      if (event.key === "Enter" && !event.shiftKey && !App.isComposingKey?.(event) && !event.isComposing) {
+      if (App.isComposingKey(event)) return;
+      if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
         addItem();
       } else if (event.key === "Escape") {
@@ -1651,12 +1653,13 @@
     });
     search?.addEventListener("input", () => setQuery(search.value));
     search?.addEventListener("keydown", event => {
+      if (App.isComposingKey(event)) return;
       if (event.key === "Escape" && search.value) {
         event.preventDefault();
         event.stopPropagation();
         search.value = "";
         setQuery("");
-      } else if (event.key === "ArrowDown" || (event.key === "Enter" && !event.isComposing)) {
+      } else if (event.key === "ArrowDown" || event.key === "Enter") {
         const first = els().itemsList?.querySelector(".memory-row:not([hidden]) .memory-row-text");
         if (first) {
           event.preventDefault();

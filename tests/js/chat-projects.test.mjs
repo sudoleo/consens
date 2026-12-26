@@ -9,6 +9,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { expectWordSelection, pressKey } from "./helpers/composition.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const NOW = new Date(2026, 10, 19, 15, 0).getTime();
@@ -16,7 +17,7 @@ const DAY = 864e5;
 const ago = (days) => new Date(NOW - days * DAY).toISOString();
 
 async function boot(bookmarks, { projects = [], open = [] } = {}) {
-  const { window, document } = loadScripts(["static/js/chat-list.js", "static/js/chat-projects.js"], {
+  const { window, document } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/chat-list.js", "static/js/chat-projects.js"], {
     body: `<input id="chatSearch" value=""><div id="bookmarksContainer">${bookmarks
       .map((meta) => `<div class="bookmark" data-id="${meta.id}"><p>${meta.id}</p><button class="bookmark-menu-button"></button></div>`)
       .join("")}<button id="bookmarksLoadMore"></button></div>`,
@@ -56,6 +57,30 @@ const PROJECTS = [
 ];
 
 describe("projects in the chat list", () => {
+  it("keeps the new project field in its menu through word selection", async () => {
+    const { document, chatProjects } = await boot([{ id: "a", timestamp: ago(0) }]);
+    const button = document.querySelector(".bookmark-menu-button");
+    chatProjects.pickFor(button, ["a"]);
+    const field = document.querySelector(".bookmark-menu-field input");
+    field.value = "仕事";
+    expectWordSelection(field);
+    expect(pressKey(field, "Escape")).toBe(true);
+    expect(field.isConnected).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("keeps a project rename through word selection and cancels on the next Escape", async () => {
+    const { document } = await boot([], { projects: [PROJECTS[0]] });
+    document.querySelector(".chat-project .bookmark-menu-button").click();
+    document.querySelector('.bookmark-menu-item[data-action="rename"]').click();
+    const field = document.querySelector(".bookmark-rename-input");
+    field.value = "仕事";
+    expectWordSelection(field);
+    expect(pressKey(field, "Escape")).toBe(true);
+    expect(field.isConnected).toBe(false);
+    expect(document.querySelector(".chat-project-name").textContent).toBe("Thesis");
+  });
+
   it("puts the projects first, the last used first, each chat only under its open project", async () => {
     const { document } = await boot([
       { id: "a", timestamp: ago(0) },
