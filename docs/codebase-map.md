@@ -5144,6 +5144,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   anderer Chat; sonst `ATTACH_TAIL_MS` (1,5 s) nach dem Laufende, damit die
   Zeile unter der Antwort noch mitkommt. Dieser Nachlauf gilt auch für eine
   kurze Antwort, die während der Sendefahrt fertig wurde.
+  Gleitet die Spalte auf eine andere Breite, weil eine Leiste kommt oder geht,
+  hält `holdLine()` (gerufen von `App.sideLane` und `connect-panel.js`) 600 ms
+  lang das gelesene Wort im oberen Drittel an seiner Stelle, oder das Ende für
+  den, der dort war; jedes eigene Scrollen löst es.
   Gespeicherte Ansichten binden die
   Animation an Bookmark und Auth-Generation; neue Auswahl und Leseinteraktionen
   brechen sie ab. `getSelectedConversationIdentity()` liefert Chat- und
