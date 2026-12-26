@@ -11,7 +11,7 @@ from test_connect_frontend import (  # noqa: F401 - pytest finds phase4_server h
     DARK, DESKTOP, PHONE, PHONE_DARK, _iso, _json, chat_row, open_app, phase4_server, shot, suffix, turn,
 )
 from test_connect_tasks_frontend import TASKS, sidebar, task
-from test_plan_chat_projects_frontend import Shelf, TAX
+from test_plan_chat_projects_frontend import Shelf, TAX, folder, pull
 
 FLIGHT, HOUSE, TRAIN, TRAM, TARIFF = "f" * 32, "e" * 32, "d" * 32, "c" * 32, "b" * 32
 ANSWER = "Der Flug am 12. März ist 38 € günstiger. TAP fliegt ab München."
@@ -75,9 +75,10 @@ def work():
             task(2, "App für meine Ausgaben", step=None)]
 
 
-def inbox(browser, server, view=DESKTOP, *, path="/app", tasks=None, more=()):
+def inbox(browser, server, view=DESKTOP, *, path="/app", tasks=None, more=(), computer_chats=()):
     computer = Inbox()
     computer.saved += more
+    computer.chats += computer_chats
     context, page = open_app(browser, server, computer, view, path=path,
                              before=f"window.__firstTasks = {json.dumps(work() if tasks is None else tasks)};" + TASKS)
     sidebar(page)
@@ -118,6 +119,136 @@ def test_the_list_shows_what_needs_the_person_and_what_runs(browser, phase4_serv
     assert heights == ([64, 64, 44, 44] if view[0] < 700 else [54, 54, 36, 36])
     shot(page, f"inbox-{suffix(view)}")
     context.close()
+
+
+def test_moving_a_recent_chat_is_immediate_and_folding_keeps_it_filed(browser, phase4_server):
+    context, page, computer = inbox(browser, phase4_server)
+    try:
+        project = folder(page, TAX)
+        toggle = project.locator(".chat-project-toggle")
+        toggle.click()
+        chat = row(page, "Wärmepumpe")
+        expect(chat).to_have_attribute("data-inbox", "recent")
+        # Keep the pointer over the list and the write in flight through the fold.
+        pending = []
+        page.route(f"**/bookmarks/{HOUSE}/project", lambda route: pending.append(route))
+        with page.expect_request(f"**/bookmarks/{HOUSE}/project"):
+            pull(page, chat, project)
+        assert chat.evaluate("row => row.classList.contains('in-project') && !row.dataset.inbox && !row.classList.contains('is-folded')")
+        toggle.click()
+        expect(chat).to_have_class(re.compile("is-folded"))
+        assert pending[0].request.post_data_json == {"project_id": TAX}
+        next(item for item in computer.saved if item["id"] == HOUSE)["project_id"] = TAX
+        _json(pending[0], {"status": "success"})
+        page.mouse.move(900, 500)
+        expect(chat).to_be_hidden()
+        expect(chat).to_have_attribute("data-inbox", "")
+        page.reload()
+        expect(project).to_be_visible()
+        expect(chat).to_have_class(re.compile("is-folded"))
+        expect(chat).to_be_hidden()
+        toggle.click()
+        expect(chat).to_be_visible()
+        expect(chat).to_have_class(re.compile("in-project"))
+        expect(chat).to_have_attribute("data-inbox", "")
+    finally:
+        context.close()
+
+
+def test_phone_filing_and_toggling_never_put_the_chat_back_in_recent(browser, phase4_server):
+    context, page, computer = inbox(browser, phase4_server, PHONE_DARK)
+    try:
+        chat = row(page, "Wärmepumpe")
+        toggle = folder(page, TAX).locator(".chat-project-toggle")
+        expect(chat).to_have_attribute("data-inbox", "recent")
+        pending = []
+        path = f"**/bookmarks/{HOUSE}/project"
+        page.route(path, lambda route: pending.append(route))
+        toggle.tap()
+        # The menu button is hidden on phones. Hold the row until its sheet opens.
+        touch = context.new_cdp_session(page)
+        box = chat.locator("p").bounding_box()
+        point = {"x": box["x"] + 20, "y": box["y"] + box["height"] / 2}
+        touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+        move = page.locator('.bookmark-menu-item[data-action="move"]')
+        expect(move).to_be_visible()
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        move.tap()
+        with page.expect_request(path):
+            page.get_by_role("menuitemradio", name="Steuer 2026").tap()
+        assert chat.evaluate("row => row.classList.contains('in-project') && !row.dataset.inbox")
+        for attempt in range(3):
+            toggle.tap()
+            expect(chat).to_be_hidden()
+            expect(chat).to_have_attribute("data-inbox", "")
+            if attempt == 0:
+                assert pending[0].request.post_data_json == {"project_id": TAX}
+                next(item for item in computer.saved if item["id"] == HOUSE)["project_id"] = TAX
+                _json(pending[0], {"status": "success"})
+            toggle.tap()
+            expect(chat).to_be_visible()
+            expect(chat).to_have_class(re.compile("in-project"))
+            expect(chat).to_have_attribute("data-inbox", "")
+        assert len(pending) == 1
+    finally:
+        context.close()
+
+
+def test_phone_folding_a_computer_folder_keeps_its_recent_chat_inside(browser, phase4_server):
+    project = {"id": "8" * 12, "name": "consens.io", "access": "folder", "keyed": True}
+    local = chat_row(4, "Startseite prüfen", provider="claude", timestamp=_iso(minutes=-1), project=project)
+    context, page, _ = inbox(browser, phase4_server, PHONE, computer_chats=[local])
+    try:
+        toggle = page.locator("#bookmarksContainer .chat-project", has_text="consens.io").locator(".chat-project-toggle")
+        chat = row(page, "Startseite prüfen")
+        expect(toggle).to_be_visible()
+        for _ in range(3):
+            expect(chat).to_be_hidden()
+            expect(chat).to_have_attribute("data-inbox", "")
+            toggle.tap()
+            expect(chat).to_be_visible()
+            expect(chat).to_have_class(re.compile("in-project"))
+            expect(chat).to_have_attribute("data-inbox", "")
+            toggle.tap()
+        expect(chat).to_be_hidden()
+        expect(chat).to_have_attribute("data-inbox", "")
+    finally:
+        context.close()
+
+
+def test_a_new_run_in_a_project_never_appears_in_recent_or_running(browser, phase4_server):
+    context, page, _ = inbox(browser, phase4_server)
+    try:
+        project = folder(page, TAX)
+        project.hover()
+        project.locator(".chat-project-new").click()
+        page.evaluate("""() => {
+          const projectId = App.chatProjects.armed();
+          window.__newChat = App.runRegistry.create({question: 'New receipts', bookmarkId: 'new-receipts',
+            config: {executionMode: 'agent', projectId}});
+          App.runRegistry.setStatus(__newChat.runId, 'running');
+        }""")
+        chat = page.locator('#bookmarksContainer .bookmark[data-id="new-receipts"]')
+        expect(chat).to_be_visible()
+        expect(chat).to_have_attribute("data-project-id", TAX)
+        expect(chat).to_have_attribute("data-inbox", "")
+        expect(chat).to_have_class(re.compile("in-project"))
+        clock = chat.locator(".task-time")
+        expect(chat.locator(".run-entry-status")).to_be_hidden()
+        expect(clock).to_be_visible()
+        expect(clock).to_have_text(re.compile(r"^\d+ Sek\.$"))
+        toggle = project.locator(".chat-project-toggle")
+        toggle.click()
+        page.mouse.move(900, 500)
+        expect(chat).to_be_hidden()
+        expect(chat).to_have_attribute("data-inbox", "")
+        page.evaluate("() => { const now = Date.now; Date.now = () => now() + 60000; }")
+        toggle.click()
+        expect(clock).to_be_visible()
+        expect(clock).to_have_text("1 Min.")
+        expect(chat).to_have_attribute("data-inbox", "")
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)

@@ -1,5 +1,5 @@
 {
-  "sources": "a61eb00a6b81",
+  "sources": "e7bad4673c15",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -779,7 +779,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.2c83acb31d3e.js",
+      "src": "/static/dist/auth.ca66972fb5d7.js",
       "module": false,
       "defer": true
     },
@@ -797,7 +797,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.85128489c27f.js",
+      "src": "/static/dist/app.df486a183340.js",
       "module": false,
       "defer": true
     }
@@ -959,7 +959,7 @@
     {
       "name": "computer-load",
       "src": "/static/dist/later-computer-load.f1c09c3fd54a.js",
-      "style": "/static/dist/later-computer-load.59d510f8053b.css"
+      "style": "/static/dist/later-computer-load.d58489a06001.css"
     },
     {
       "name": "plan-project",
@@ -1017,7 +1017,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.7eaeb2111cce.css",
+    "app": "/static/dist/app.fa633bf0f28d.css",
     "home": "/static/dist/home.70438387c812.css",
     "landing": "/static/dist/landing.9ded29435bfc.css",
     "public": "/static/dist/public.5ea022092aed.css"
@@ -1025,7 +1025,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "d0a42538628b",
+      "hash": "870fca168039",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1151,12 +1151,12 @@
     }
   },
   "previous_assets": [
+    "app.7eaeb2111cce.css",
     "app.594d30a4c099.css",
-    "app.38459471c123.css",
+    "app.85128489c27f.js",
     "app.b35095fec9c8.js",
-    "app.34384380b3de.js",
+    "auth.2c83acb31d3e.js",
     "auth.86712c2b2052.js",
-    "auth.b1e344d5fff2.js",
     "demo.e637a2ee71e7.js",
     "demo.e49145651503.js",
     "firebase.ca88447ca266.js",
@@ -1173,6 +1173,7 @@
     "later-chat-tidy.ca9ec4d06a0b.js",
     "later-chats.9a6a1158a8cf.css",
     "later-chats.1d54cffc98cc.js",
+    "later-computer-load.59d510f8053b.css",
     "later-computer-load.19e7278762ab.css",
     "later-computer-load.28c59ec80466.js",
     "later-computer-load.7f5ec46f0458.js",

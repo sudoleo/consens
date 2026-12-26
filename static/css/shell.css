@@ -4702,7 +4702,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 /* The arrow turns for as long as the rows glide (sidebar-glide.js). */
 .chat-project > .chevron, .projects-toggle > .chevron {
   --chevron-size: 12px; flex: none; color: var(--ink-3); pointer-events: none;
-  transition: transform var(--dur-layer) var(--ease-glide), opacity var(--dur-press) var(--ease-standard);
+  transition: transform var(--dur-state) var(--ease-glide), opacity var(--dur-press) var(--ease-standard);
 }
 .chat-project:not(.is-open) > .chevron, .projects-toggle[aria-expanded="false"] > .chevron { --chevron-turn: -90deg; }
 

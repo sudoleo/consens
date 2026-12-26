@@ -191,7 +191,7 @@ describe("conversation scroll", () => {
     }
   });
 
-  it("goes to a message sent into the running answer once, and follows nothing after it", () => {
+  it("restarts following for a new message sent into a running answer", () => {
     const app = boot({ executing: true, desktop: true });
     const message = app.document.createElement("p");
     app.document.querySelector(".container").append(message);
@@ -205,13 +205,15 @@ describe("conversation scroll", () => {
     expect(app.window.scrollY).toBe(2400);
     app.grow(300);
     app.tick(120);
-    expect([app.window.scrollY, app.document.body.className]).toEqual([2400, ""]);
-    // More under it than a screen holds: the message stays in view.
+    expect([app.window.scrollY, app.document.body.className]).toEqual([2700, "chat-scroll-attached"]);
+    // Reach the message first, then follow to the end of the reply.
     app.scroll(100);
     at = 2500;
     reach(message);
-    app.tick(16);
+    for (let i = 0; i < 20 && app.document.body.classList.contains("chat-scroll-following"); i++) app.tick(1);
     expect(app.window.scrollY).toBe(2500);
+    app.tick();
+    expect(app.window.scrollY).toBe(2700);
     app.scroll(100);
     at = null;
     expect([reach(message), reach(null)]).toEqual([false, false]);
@@ -282,7 +284,7 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  it.each(['agent', 'consensus'])('Send brings the %s question to the top once and never follows the answer', mode => {
+  it.each(['agent', 'consensus'])('revealing a %s question outside a live run leaves the answer still', mode => {
     const app = boot({ mode });
     app.window.App.revealSentMessage(); app.tick(8);
     expect(app.window.scrollY).toBeGreaterThan(0);
@@ -342,7 +344,7 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  it("follows a short reply even if the run finishes during Send, stopping at the question", () => {
+  it("follows a reply past the question even if the run finishes during Send", () => {
     const app = boot({ askAt: 3000, executing: true });
     app.window.App.chatScroll.sent();
     app.tick(5); app.stop(); app.tick(30);
@@ -350,9 +352,10 @@ describe("conversation scroll", () => {
     app.grow(250); app.tick(28);
     expect(app.window.scrollY).toBe(2650);
     app.grow(1800); app.tick();
-    expect(app.window.scrollY).toBe(3000);
+    expect(app.window.scrollY).toBe(4450);
+    app.tick(60);
     app.grow(400); app.tick();
-    expect(app.window.scrollY).toBe(3000);
+    expect(app.window.scrollY).toBe(4450);
     app.dom.window.close();
   });
 
@@ -738,8 +741,8 @@ describe("conversation scroll", () => {
   });
 
   // The approval's card comes over a phone that is locked.
-  it("has the sent question where it belongs when the page is shown again, unless the reader left it", () => {
-    for (const [name, leave, back] of [["sent", () => {}, 2700], ["read on", app => app.wheel(), 2400]]) {
+  it("returns to the live end when the page is shown again, unless the reader left it", () => {
+    for (const [name, leave, back] of [["sent", () => {}, 2900], ["read on", app => app.wheel(), 2400]]) {
       const app = boot({ askAt: 2700, executing: true });
       let hidden = false;
       Object.defineProperty(app.document, "hidden", { configurable: true, get: () => hidden });
@@ -840,12 +843,37 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  // Only an explicit request follows past the question.
+  it.each(["agent", "consensus"])("follows a new %s answer once, then respects reading until the next turn", mode => {
+    const app = boot({ mode, executing: true, askAt: 0 });
+    const { chatScroll, runRegistry } = app.window.App;
+    const reply = runRegistry.visible().consensus = { streamText: "" };
+    chatScroll.sent(); app.tick();
+    expect(app.window.scrollY).toBe(2400);
+    app.wheel(); app.scroll(400);
+    app.grow(100); app.tick();
+    expect(app.window.scrollY).toBe(400);
+    reply.streamText = "First words";
+    app.grow(200); app.tick();
+    expect(app.window.scrollY).toBe(2700);
+    app.wheel(); app.scroll(500);
+    reply.streamText += " and more";
+    app.grow(700); app.tick();
+    expect(app.window.scrollY).toBe(500);
+    app.show({ runId: "two", config: { executionMode: mode, agentMode: true } });
+    chatScroll.sent(); app.tick();
+    expect(app.window.scrollY).toBe(3400);
+    app.grow(1200); app.tick(80);
+    expect(app.window.scrollY).toBe(4600);
+    app.dom.window.close();
+  });
+
+  // The reader can also choose to follow again in the middle of the reply.
   const followed = () => {
     const app = boot({ executing: true });
     const end = () => app.document.documentElement.scrollHeight - 800;
     const attached = () => app.document.body.classList.contains("chat-scroll-attached");
     app.window.App.revealSentMessage(); app.tick();
+    app.wheel();
     app.grow(1000); app.tick();
     const button = app.document.querySelector(".chat-scroll-latest");
     expect(button.hidden).toBe(false);
@@ -896,9 +924,11 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  it("ends the following with any sign of the reader, not with a wheel towards the end", () => {
+  it("pauses for a scroll in either direction and ignores a modifier on its own", () => {
     const key = (app, name) => app.window.dispatchEvent(new app.window.KeyboardEvent("keydown", { key: name }));
     const signs = {
+      "a wheel down": app => app.wheel(100),
+      "a wheel up": app => app.wheel(),
       "a typed letter": app => key(app, "a"),
       "the scrollbar's handle": app => app.scroll(app.window.scrollY - 300),
       "a touch": app => app.window.dispatchEvent(new app.window.Event("touchstart")),
@@ -913,7 +943,6 @@ describe("conversation scroll", () => {
     }
     const { app, end, attached } = followed();
     key(app, "Shift");
-    app.wheel(100);
     app.grow(200); app.tick();
     expect([app.window.scrollY, attached()]).toEqual([end(), true]);
     app.dom.window.close();

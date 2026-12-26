@@ -2506,9 +2506,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   verändert weder Sidebar-Persistenz noch Watch-/Consensus-Daten. Agent-Chats
   blenden nichts aus. Ab 1100 px schützt `.app-mobile-header-edge` beim
   Scrollen die Navigation auf der Watch-Seite und im Chat bei eingeklappter
-  Sidebar, offener Leiste am Chat oder dem Ordner-Knopf oben rechts. Der Rand beginnt neben der Sidebar, ist 76 px hoch und
-  blendet `--ground` ab 46 px aus (`.app-mobile-header.is-scrolled`,
-  `mobile-header.js`).
+  Sidebar, offener Leiste am Chat oder dem Ordner-Knopf oben rechts. Im Chat
+  blendet der Text nur in den obersten 12 px aus. Nur die schwebenden Knöpfe
+  (`.app-nav-float`, `.app-top-actions`) decken den Text direkt dahinter mit
+  ihrem `::before` ab. Auf der Watch-Seite bleibt der Rand 76 px hoch und
+  blendet `--ground` ab 46 px aus (`.app-mobile-header.is-scrolled`, `mobile-header.js`).
 - **Titel in der Kopfleiste (Handy)** — `#mobileChatTitle` (`mobile-header.js`):
   bis 640 px steht im Chat sein Titel in der Bildschirmmitte (die aktive
   Zeile der Chatliste, sonst `#appHeading`, nie „consens.io“, nicht auf dem
@@ -5116,24 +5118,22 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gelöscht, nie temporäre Chats, keine Texte). Ein Suchtreffer (`returnTo`) geht vor.
   `App.chatScroll` (`chat-scroll.js`, nach `app-core.js` in `bundles.json`) steuert
   das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
-  `App.revealSentMessage()` → `sent()` die neue Frage (`#threadPendingAsk`
-  oder `#threadAsk`) in Sicht. Ziel ist das tatsächliche Seitenende, höchstens
-  aber der Punkt, an dem die Frage oben unter dem Kopf steht (Spalten-Padding
-  und Frage-Margin). Kurze Folgefragen lassen den bisherigen Verlauf darüber
-  sichtbar. Für sie wird kein zusätzlicher Scrollweg angelegt.
-  Eine Nachricht in den laufenden Lauf (`agent-chat.js steer`) geht über
-  `reach(node)` genauso zum Seitenende, höchstens so weit, dass sie selbst im
-  Bild bleibt; danach läuft nichts mit. `decideRow` ruft es beim ersten Zeichnen
-  einer eben gesendeten Nachricht (`item.goes`). Antwortet `reach` mit `false`
-  (Markierung, Dialog, kein Element im Verlauf, etwa weil die Antwort schon
-  geschrieben wird), bleibt der Chat stehen und die Nachricht wartet als Zeile
-  über dem Eingabefeld.
-  Solange die Frage unterhalb ihrer oberen Position steht, folgt `attach("head")`
-  dem wachsenden Inhalt bis dorthin. Danach bleibt die Leseposition stehen.
-  Die erste Frage steht schon oben. Tippen, Markieren und Scrollen nach oben
-  beenden das Mitlaufen. Wird die Seite dabei verdeckt (Bildschirm gesperrt),
-  steht die Frage bei der Rückkehr sofort dort, wohin das Senden sie gebracht
-  hätte (`sentRun`), sonst läge sie unter einer inzwischen gekommenen Rückfrage. Klemmt der Browser die Position nach dem Einklappen
+  `App.revealSentMessage()` → `sent()` den sichtbaren laufenden Chat ans
+  Seitenende und folgt dem wachsenden Inhalt (`attach("end")`). Das gilt schon
+  für die erste Frage und über den oberen Rand der Frage hinaus. Ohne laufende
+  Antwort bleibt die Frage (`#threadPendingAsk` oder `#threadAsk`) in Sicht.
+  Eine Nachricht im laufenden Chat (`agent-chat.js steer`) bringt `reach(node)`
+  zunächst selbst ins Bild, dann folgt die Ansicht wieder dem Ende.
+  `decideRow` ruft es beim ersten Zeichnen der Nachricht (`item.goes`).
+  Antwortet `reach` mit `false` (Markierung, Dialog, kein Element im Verlauf),
+  wartet die Nachricht als Zeile über dem Eingabefeld.
+  Wer während der Arbeit scrollt, unterbricht das Mitlaufen. Der erste Antworttext
+  nach dem Senden (`awaitingReply`) startet es einmal erneut, sofern der Chat
+  noch sichtbar und frei ist. Weitere Textstücke und Statusmeldungen lassen
+  eine unterbrochene Ansicht stehen. Das Öffnen eines Chats und ein Wechsel
+  des Laufs verwerfen die ausstehende Bewegung.
+  War der Bildschirm beim Mitlaufen gesperrt, holt derselbe Chat das Ende beim
+  Entsperren nach (`sentRun`). Klemmt der Browser die Position nach dem Einklappen
   einer langen Ausgabe auf das kürzere Seitenende, bleibt das Mitlaufen aktiv.
   `updateReserve()` setzt die Mindesthöhe der Spalte auf die Fensterhöhe
   abzüglich Außenabstand und Tastaturplatz. Zusätzlich fängt `peak` beim
@@ -5189,14 +5189,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   „Latest message“ (`latest()`) springt einmal zu dem Inhaltsende, das
   beim Drücken bestand (gemessen an der Reserve-Unterkante); Text, der während
   des Sprungs ankommt, verlängert ihn nicht, ein wachsender Composer schon.
-  Über die Frage hinaus folgt die Ansicht nur auf Wunsch. Wird der Knopf gedrückt,
-  während der Lauf des sichtbaren Chats noch schreibt (`working()`), bleibt
-  das Fenster nach dem Sprung am Ende der Antwort (`attach`,
+  Während der sichtbare Chat noch schreibt (`working()`), nimmt der Knopf
+  das Mitlaufen nach dem Sprung wieder auf (`attach`,
   `body.chat-scroll-attached`, der Knopf zeigt sich so lange nicht).
   `followStep` holt das Ende pro Frame ein (`ATTACH_EASE_MS`, mit Reduced
   Motion in einem Schritt), damit eine neue Zeile hereingleitet, statt den Text
-  zeilenweise zu versetzen. Es endet mit jedem Zeichen des Lesers: Rad nach
-  oben, Berührung, Zeiger, jede Taste außer einem allein gehaltenen Modifier,
+  zeilenweise zu versetzen. Das Mitlaufen endet bei Mausradbewegungen in
+  beiden Richtungen, Berührung, Zeiger, jeder Taste außer einem allein gehaltenen Modifier,
   Markierung, Dialog, ein Scroll nach oben, der nicht von uns kam (Griff der
   Bildlaufleiste, `ATTACH_SLACK`), ein neuer Sprung (Senden, Öffnen), ein
   anderer Chat; sonst `ATTACH_TAIL_MS` (1,5 s) nach dem Laufende, damit die
@@ -8858,10 +8857,9 @@ Liegt der Aktivitätsbereich oberhalb des Viewports, beendet die Projektion sein
 laufenden Höhenanimationen und führt Änderungen ohne Animation aus.
 `chatScroll.preserveAbove` gleicht die Änderung der Dokumentposition unmittelbar
 aus, sodass die gerade gelesene Antwortzeile stehen bleibt; bereits erfolgtes
-natives Scroll-Anchoring wird nicht doppelt verrechnet. Nach Run-Abschluss endet
-dauerhaftes Nachscrollen (seit 2026-10-09 gibt es gar keins mehr, siehe
-`App.chatScroll`). Ein noch laufender bewusster Send-/Latest-Sprung darf
-einmal fertiglaufen.
+natives Scroll-Anchoring wird nicht doppelt verrechnet. Nach Run-Abschluss folgt
+`App.chatScroll` noch bis zu 1,5 s lang den letzten Layoutänderungen, solange
+der Leser das Mitlaufen nicht unterbricht.
 Sichtbare Statusbereiche behalten ihre kurzen Übergänge.
 Tool-Nennungen bleiben Text; ausschließlich bestätigte running-Toolereignisse
 oder der Review-Status bestimmen den aktuellen Arbeitsschritt im Verlauf.
@@ -10699,9 +10697,13 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
 - **Bewegung in der Seitenleiste.** `sidebar-glide.js` (`App.sidebarGlide.run(change, { head, lifted })`,
   `begin` in zwei Schritten) ist die eine Bewegung der Liste: ein Projekt oder „Projekte“ auf und zu,
   „Show more“, nachgeladene Chats eines eben geöffneten Projekts und ein Chat, den eine neue Nachricht
-  hebt. `change` stellt die Liste sofort fertig (Zustand, `aria-expanded`, Speicher, Tastatur); die Bewegung
-  zeigt nur den Weg dorthin, per FLIP für alles im Blick mit einer Dauer (`--dur-layer`) und einer Kurve
-  (`--ease-glide`). Zeilen werden nie gestaucht: Sie haben eine Mindesthöhe, und der Rest spränge am Ende.
+  hebt. `App.chatList.setProjectOpen` aktualisiert beim Klappen nur die Zeilen, den Status
+  und das Ende des betroffenen Projekts. Eine Suche oder ausstehende Änderungen an der Liste lösen
+  die vollständige Sortierung aus. Beim Verschieben erscheint der Chat direkt am Ziel. Antworten
+  mit schon geladenen Projektchats starten die Bewegung nicht erneut.
+  `change` stellt die Liste sofort fertig (Zustand, `aria-expanded`, Speicher, Tastatur).
+  Die Bewegung zeigt per FLIP für alles im Blick den Weg dorthin (`--dur-state` zum Klappen,
+  `--dur-layer` für automatische Änderungen, jeweils `--ease-glide`). Zeilen werden nie gestaucht: Sie haben eine Mindesthöhe, und der Rest spränge am Ende.
   Stattdessen deckt eine Kante (`clip-path`, im Gleichschritt mit dem, was darunter gleitet) die Zeilen
   der Gruppe zu oder auf; zugedeckte liegen so lange als `.is-folding` über der Liste und zählen in
   `chat-list.js` nicht mehr. Mit `rows` verlassen Chats die Liste oder kommen zurück (`firebase.js`
@@ -10850,8 +10852,13 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   bleibt die Liste, wie sie ist.
   - `chat-list.js sync()` zeichnet weiter die Liste und fragt `sort(rows, metas, {still, placeOf, isPinned})` nach
     den Gruppen und `dress(row, group)` nach dem, was auf der Zeile steht (`data-inbox`, `data-inbox-state`,
-    `.inbox-words`, `.inbox-end`). Ein gelesener Chat behält seinen Platz, bis ein anderer offen ist; bei
-    `still` (Zeiger über der Liste, jemand tippt) bewegt sich nichts, `held` holt es nach.
+    `.inbox-words`, `.inbox-end`). Projekt- und Ordnerchats bleiben auch während eines Laufs und bei
+    eingeklapptem Projekt dort. Nur Rückfragen, Fehler und ungelesene Antworten kommen in „For you“.
+    Ein ausdrücklich ausgeblendeter Rechnerordner gibt seine Chats für „Recent“ frei.
+    Ohne Projekt behält eine gelesene Antwort ihren Platz in „For you“, bis ein anderer Chat offen ist.
+    Die Liste merkt sich je Chat die Zuordnung (`placed.project`). Verschieben, Rückgängig und Rücknahme
+    nach einem Speicherfehler gelten sofort. Bei unveränderter Zuordnung verschiebt `still` (Zeiger über
+    der Liste, jemand tippt) die automatische Umsortierung bis zum nächsten ruhigen Moment (`held`).
   - **Wie lange ein Chat schon arbeitet**, steht neben seinem Namen, in jeder Form der Liste: `App.runClock.show(node,
     since)` (`static/js/run-clock.js`) schreibt in der ersten Minute Sekunden, danach ganze Minuten. Alle Uhren
     wechseln im selben Moment, bei verborgener Seite ruhen sie, und eine Zeile, die geht, nimmt ihre mit. Der Platz
@@ -13951,7 +13958,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `tests/e2e/test_connect_outbox_frontend.py`.
 - `connect-folders.js` (`App.connectFolders`): sagt, in welchem Ordner ein Chat arbeitet (`of`, `ofRow`)
   und welche Ordner in der Seitenleiste als Projekte stehen (`projects`, mit Zusatz bei gleichem
-  Namen). Es zeichnet nichts; das tut `chat-projects.js` wie bei jedem Projekt. `takeOut` nimmt einen
+  Namen). Zwischen Vergabe der Chat-ID und Bestätigung der ersten Nachricht nimmt `ofRow` den
+  gewählten Ordner von der Laufzeile (`connectAccess.beginning`). `chat-projects.js` zeichnet ihn.
+  `takeOut` nimmt einen
   Ordner aus der Liste, bis dort ein Chat beginnt (`consensio.hiddenFolders.v1`). `decorate` fordert beim ersten Ordner die Gruppe
   `folder-icons` über `App.later` an. `folder-icons.js` (`App.folderIcons`) liest beim Laden und
   beim Wechsel der Farbdarstellung die aktuellen Ordner erneut und lädt dasselbe lokale Icon für die Liste und

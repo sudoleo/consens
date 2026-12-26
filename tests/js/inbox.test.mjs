@@ -36,9 +36,9 @@ function boot(metas, { tasks = {} } = {}) {
   for (const row of rows) row.dataset.listTime = String(new Date(metas.find(({ id }) => id === row.dataset.id).timestamp).getTime());
   const sort = (still = false) => {
     const sorted = window.App.inbox.sort(rows, new Map(metas.map((meta) => [meta.id, meta])),
-      { still, placeOf: () => null, isPinned: () => false });
+      { still, placeOf: row => metas.find(meta => meta.id === row.dataset.id)?.project_id || null, isPinned: () => false });
     for (const row of rows) window.App.inbox.dress(row, sorted.of(row));
-    return { ...Object.fromEntries([...sorted.groups].map(([key, list]) => [key, list.map((row) => row.dataset.id)])), held: sorted.held };
+    return { ...Object.fromEntries([...sorted.groups].map(([key, list]) => [key, list.map((row) => row.dataset.id)])), held: sorted.held, moved: sorted.moved };
   };
   const run = (context) => window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change", { detail: { context } }));
   return { window, document, page, sort, run, row: (id) => rows.find((row) => row.dataset.id === id) };
@@ -81,6 +81,29 @@ describe("sidebar as an inbox", () => {
     page.front = "other";
     expect(sort()).toMatchObject({ you: [], recent: ["answer", "other"] });
     expect(row("answer").querySelector(".inbox-words")).toBeNull();
+  });
+
+  it("files and unfiles immediately under the pointer and keeps a closed project out of Recent", () => {
+    const meta = { id: "chat", timestamp: ago(HOUR) };
+    const { sort, page, row } = boot([meta]);
+    page.front = "chat";
+    expect(sort().recent).toEqual(["chat"]);
+    meta.project_id = "project";
+    expect(sort(true)).toMatchObject({ moved: [], recent: [], held: false });
+    expect(row("chat").dataset.inbox).toBe("");
+    expect(sort().recent).toEqual([]);
+    meta.project_id = null;
+    expect(sort(true)).toMatchObject({ moved: [], recent: ["chat"], held: false });
+  });
+
+  it("keeps a new project chat in its project while running and still surfaces a question", () => {
+    const { page, sort } = boot([{ id: "chat", project_id: "project", timestamp: ago(0) }]);
+    page.runs = [{ bookmark: { id: "chat" }, status: "starting" }];
+    expect(sort()).toMatchObject({ running: [], recent: [] });
+    page.runs[0].metadata = { hold: { request: "Which date?" } };
+    expect(sort().you).toEqual(["chat"]);
+    page.runs = [];
+    expect(sort()).toMatchObject({ you: [], recent: [] });
   });
 
   it("moves nothing while the list has to stand still", () => {

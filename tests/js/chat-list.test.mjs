@@ -64,6 +64,34 @@ describe("chat list groups", () => {
     window.close();
   });
 
+  it("keeps the first menu tap when a long press ends without a synthetic click", async () => {
+    const { window, document } = await boot([{ id: "chat", timestamp: ago(0) }]);
+    const row = document.querySelector(".bookmark");
+    const menu = document.createElement("button"), move = document.createElement("button");
+    menu.className = "bookmark-menu-button";
+    row.append(menu);
+    document.body.append(move);
+    let hold, opened = 0, moved = 0;
+    window.setTimeout = callback => { hold = callback; return 1; };
+    menu.onclick = () => opened++;
+    move.onclick = () => moved++;
+    const touch = (target, type) => target.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }),
+      { pointerType: "touch", isPrimary: true, pointerId: 1 }));
+    for (const synthetic of [false, true]) {
+      touch(row, "pointerdown");
+      hold();
+      touch(row, "pointerup");
+      if (synthetic) move.click();
+      expect(moved).toBe(opened - 1);
+      touch(move, "pointerdown");
+      touch(move, "pointerup");
+      move.click();
+      expect(moved).toBe(opened);
+    }
+    expect(moved).toBe(2);
+    window.close();
+  });
+
   it("names the groups by calendar day, then month, then year", async () => {
     const { chatList } = await boot([]);
     const label = (value) => chatList.groupOf(value, NOW)?.label;
@@ -477,6 +505,14 @@ describe("folders on the user's computers", () => {
     document.getElementById("bookmarksContainer").prepend(row);
     window.App.chatList.sync();
     expect(seen()).toEqual(["Projects", "website", "run", "Today", "b"]);
+    // The computer assigns an id before it accepts the first message's folder.
+    row.dataset.id = plan(1);
+    window.App.connectAccess.beginning = id => id === plan(1);
+    window.App.chatList.sync();
+    expect(seen()).toEqual(["Projects", "website", plan(1), "Today", "b"]);
+    window.App.connectAccess.beginning = () => false;
+    window.App.chatList.sync();
+    expect(seen()).toEqual(["Today", plan(1), "b"]);
   });
 
   it("starts a chat there, with a model of that computer", async () => {
