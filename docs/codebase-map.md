@@ -14268,6 +14268,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Weckzeiten. `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
   Zeiten; `schedules.mjs` nennt ihn zum [Übernehmen](connect.md#eine-aufgabe-übernehmen), Modell und Ordner fügt
   `app.mjs` (`here`) hinzu. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
+- Beim [Chatwechsel](connect.md#ein-gespräch-wechselt-die-seite) bleiben Zeitpläne auf ihrem Rechner.
+  `Planned.begin` prüft nach dem Warten nochmals die Anfrage-ID eines manuellen Starts. `agreed.mjs`
+  (`copyTarget`, `sameTarget`) unterscheidet in `order.target` das Projekt, die bestellte und die angelegte Kopie.
+  `Later.withdraw` erreicht über `run.later.order` auch eine eingereihte Fortsetzung. Die letzte Prüfung vor dem
+  Versand setzt `sentAt` je Modell, beim Vergleich zusätzlich `sentOne` am gemeinsamen Auftrag.
+  Tests in `tests/connect/{handoff_orders,later}.test.mjs` und `tests/js/{chat-handoff,plan-schedules,plan-later}.test.mjs`.
 - Was von selbst beginnt (`planned.mjs`, `check_fixer.mjs`, eine Runde von `later.mjs`), trägt am Lauf `unprompted`
   ([Vertrag](connect.md#was-von-selbst-beginnt)): Wer in `runs.mjs` bei einer Nachricht etwas wählt, zurücknimmt oder am Chat
   ändert, fragt danach. Ob es beginnen darf, sagt `Runs.open(chat)`; `spoken.mjs` sagt, welcher Turn das Wort des Nutzers war

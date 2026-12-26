@@ -242,7 +242,7 @@ export class Api {
       this.runs.tasks.listed(id);
     }
     if (body.archived) {
-      this.later.drop(id);
+      this.later.withdraw(id);
       this.fixer.drop(id);
     }
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
@@ -483,7 +483,7 @@ export class Api {
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, agreed: right?.agreed,
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, agreed: right?.agreed,
       apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -538,7 +538,7 @@ export class Api {
     if (turn && query.get("moved")) this.fixer.left(id, turn);
     if (turn && (this.later.turnOf(id) || turn) !== turn) return success({});
     // It does not go on in any case. Only a restart would bring back what the disk still has.
-    return this.later.drop(id) ? success({}) : refuse(500, "disk_full");
+    return this.later.withdraw(id) ? success({}) : refuse(500, "disk_full");
   }
 
   /** For every chat of this computer from now on. On, it begins work while nobody looks: where browsers are approved, one of them has to say so. */

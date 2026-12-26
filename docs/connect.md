@@ -1498,7 +1498,8 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
   Chat bekommt, und direkt bevor der Auftrag hinausgeht, dort neben Konto und Ordner (`runs.mjs`
   `strayed`). Sonst endet er mit `task_changed` oder als verpasst (`too_late`), und es geht nichts hinaus.
 - **Je Termin höchstens ein Lauf.** Er steht auf der Platte, bevor der Anbieter gefragt wird. Endet das
-  Programm danach, gilt er als begonnen und wird nicht wiederholt.
+  Programm danach, gilt er als begonnen und wird nicht wiederholt. Bei „Jetzt ausführen“ zählt die Anfrage-ID
+  des Klicks auch dann nur einmal, wenn zwei Zustellungen während der Kontoprüfung einander überholen.
 - **Volle Platte.** Anlegen, Ändern und Beginnen gibt es nur, wenn es gespeichert ist. Anhalten und
   Löschen gelten im laufenden Programm sofort. Lässt sich das nicht speichern, sagt die Antwort 500
   `not_saved`, die Aufgabe steht mit `off: "not_saved"` in der Liste, und das Programm holt es nach.
@@ -1506,6 +1507,10 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
 - **Konto und Ordner.** Mit dem Klick hält die Aufgabe fest, mit welchem Konto sie läuft und welcher
   Ordner gemeint ist (`connect/agreed.mjs`), auf dem Computer und nie in einer Antwort. Verglichen
   wird vor jedem Lauf, nach dem Warten in der Schlange und direkt bevor der Auftrag hinausgeht.
+  Eine Aufgabe für eine Arbeitskopie bleibt an diese gebunden. Ist die Kopie verworfen oder lässt sich bei
+  einer gespeicherten Aufgabe nach dem Verwerfen das bestätigte Ziel nicht mehr ermitteln, gilt `folder_changed`.
+  Erst die erneute Wahl des Ordners unter „Ändern“ bestätigt die Arbeit im Original.
+
   | Abweichung | Was geschieht | Wieder an |
   |---|---|---|
   | Anderes Konto | `account_changed`, sofort aus | „Fortsetzen“ gilt für das jetzt angemeldete Konto |
@@ -2093,8 +2098,13 @@ speichert nichts davon.
   [von selbst beginnen](#was-von-selbst-beginnt) will, wartet auf ihn), beim Archivieren, beim
   Löschen, beim Trennen des Computers und wenn das Gespräch [auf der anderen Seite](#ein-gespräch-wechselt-die-seite)
   weitergeht, auch während Klick oder Weckzeit noch geprüft werden.
-  Archivieren gilt, bis die Frage hinausgeht. Kann der Computer die Rücknahme nicht speichern, geht trotzdem nichts
-  weiter; die Antwort ist 500 `disk_full`, und das Programm holt das Speichern nach.
+  Bis zum Versand erreicht die Rücknahme auch eine bereits eingereihte Frage. Bei mehreren Modellen
+  bleiben schon versandte Fragen unberührt. Ein Stopp der ursprünglichen Anfrage trifft ihre automatische
+  Fortsetzung. Ein eigener Klick bleibt beim Ausschalten der Automatik und beim Stopp der Ursprungsanfrage gültig.
+  Wird die bestellte Arbeitskopie verworfen, verfällt die Fortsetzung mit `folder`, auch wenn die Kopie noch
+  nicht angelegt war. Ein neuer Klick kann das Original bestätigen.
+  Kann der Computer die Rücknahme nicht speichern, geht trotzdem nichts weiter. Die Antwort ist
+  500 `disk_full`, und das Programm holt das Speichern nach.
 - **Zu sehen** ist er als `later` in `/tasks` („Geht um 14:00 weiter“, unter „Als Nächstes“; an
   einem anderen Tag „Geht am Montag um 09:00 weiter“, in der Chat-Liste „Mo“).
   Verfällt er, tragen `agent_failure` und `/tasks` den Grund in `lapsed`: `late | account | access | folder |
@@ -4474,7 +4484,9 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
   Umzug und Absenden entscheiden sich in einem Schritt am Eintrag (`deliver` `hold`): Steht der Umzug zuerst
   darin, geht im alten Chat nichts mehr los, auch wenn ein Tab gerade dabei war. Ins Feld kommt sie in dem Tab,
   in dem das Gespräch umgezogen ist; ein anderer übernimmt sie erst, wenn der sich 5 s nicht meldet. Eine geplante Aufgabe oder ein Watch bleibt im
-  alten Chat und läuft dort weiter.
+  alten Chat und läuft dort weiter. Der unter „Geplant“ angezeigte Rechner behält den Zeitplan auch bei einer
+  Unterbrechung der Verbindung. Weder der mitgenommene Verlauf noch eine Abzweigung legt einen zweiten
+  Termin an. Hat der Termin den alten Chat inzwischen ergänzt, entsteht bei der Rückkehr ein eigener Verlauf.
 - **Knöpfe im alten Chat:** „Weiter“ und „Wiederholen“ gehen nach der Wahl als gewöhnliche Nachricht mit
   hinüber. Was nur die eigene Seite kann (Änderungen ins Projekt holen, App neu starten, Browser
   zurückgeben), nimmt die Wahl zurück und bleibt (`agent-chat.js stay`).

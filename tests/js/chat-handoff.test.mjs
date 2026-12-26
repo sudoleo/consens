@@ -71,6 +71,17 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     expect(sent[1].body.turns[0]).not.toHaveProperty("place_names");
   });
 
+  it("takes no schedule, proposal or limit alarm to the other computer", async () => {
+    const { carry, context, sent } = boot();
+    const planned = turn(1, { agent_watch: { device: "mac", text: "At noon" }, agent_settings: { label: "Claude", planned: { task: hex(1) } } });
+    const waiting = turn(2, { status: "failed", agent_failure: { code: "limit_reached", later: "2026-03-02T12:00:00Z" } });
+    await carry(context([planned, waiting], { basis: { chatId: BACK, historyTurns: [planned], currentTurn: waiting } }), "laptop");
+    expect(sent[0].to).toBe("laptop");
+    expect(sent[0].body.from.chat).toBe(BACK);
+    expect(sent[0].body.turns.map(turn => turn.id)).toEqual([hex(1), hex(2)]);
+    expect(JSON.stringify(sent[0].body.turns)).not.toMatch(/agent_watch|planned|agent_failure|later/);
+  });
+
   it("knows of its earlier messages which chat they are from", async () => {
     const { carry, context } = boot(), run = context([turn(1, { left_chat: "c0" }), turn(2)]);
     await carry(run);

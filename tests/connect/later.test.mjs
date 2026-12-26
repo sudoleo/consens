@@ -668,6 +668,102 @@ test("a Stop that overtakes its question takes the order back without a word, an
   assert.ok(!news(one.server).slice(said).includes("failed"));
 });
 
+for (const [source, action, sent] of [
+  ["automatic", "off", false], ["automatic", "stop", false], ["automatic", "delete", false],
+  ["click", "off", true], ["click", "stop", true], ["click", "delete", false],
+  ["click", "moved", false], ["automatic", "moved", false], ["automatic", "other turn", true],
+]) {
+  test(`an order already in line still belongs to its answer (${source}, ${action})`, async t => {
+    const one = source === "click" ? await stopped(t, HOUR) : await ahead(t, HOUR);
+    const { app, server, chat, drivers } = one;
+    if (one.click) assert.equal((await one.click()).status, 200);
+    const gate = t.mock.method(app.runs.slots, "takes", () => false);
+    const order = app.later.of(chat);
+    app.providers.freeAt.claude = 0;
+    await app.later.ring(chat, order);
+    assert.ok(app.runs.running.get(chat)?.queued);
+    assert.equal(app.later.of(chat), null);
+    const base = `/agent/chats/${chat}`;
+    const turn = action === "other turn" ? "f".repeat(32) : order.turn;
+    if (action === "off") {
+      assert.equal((await always(server, { auto: false })).status, 200);
+      await always(server);
+    } else if (action === "stop") {
+      assert.equal((await server.ask("POST", `${base}/requests/${order.shown.request}/stop`, {})).status, 200);
+    } else {
+      const query = action === "delete" ? "" : `?turn=${turn}&moved=1`;
+      assert.equal((await server.ask("DELETE", `${base}/later${query}`)).status, 200);
+    }
+    gate.mock.restore();
+    app.runs.next();
+    const [, last] = await ended(one);
+    assert.equal(last.status, sent ? "completed" : "failed");
+    if (!sent) assert.equal(last.agent_failure.code, "cancelled");
+    assert.equal(drivers.claude.log.length, Number(sent));
+    assert.equal(app.later.of(chat), null);
+  });
+}
+
+test("a move after the provider opens but before dispatch cancels the continuation", async t => {
+  const one = await ahead(t, HOUR, { begun: true });
+  const { app, server, chat, drivers } = one;
+  const gate = holding(drivers.claude);
+  const order = app.later.of(chat);
+  app.providers.freeAt.claude = 0;
+  await app.later.ring(chat, order);
+  await until(() => gate.there);
+  assert.equal((await server.ask("DELETE", `/agent/chats/${chat}/later?turn=${order.turn}&moved=1`)).status, 200);
+  gate.free();
+  const [, last] = await ended(one);
+  assert.equal(last.agent_failure.code, "cancelled");
+  assert.equal(drivers.claude.log.length, 0);
+});
+
+for (const auto of [false, true]) {
+  test(`a discarded copy cannot redirect a pending continuation to the original (auto: ${auto})`, async t => {
+    const { app, server, browser, drivers, folder } = await granted(t, { later: soon });
+    if (auto) await browser.send(server, "POST /later", { auto: true, lang: "en" });
+    const chat = await newChat(server);
+    const gate = t.mock.method(app.runs.slots, "takes", () => false);
+    const sent = browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" }, own_copy: true }));
+    await until(() => app.runs.running.get(chat)?.queued);
+    app.runs.giveUp("claude", { code: "limit_reached", resets_at: Date.now() / 1000 + 3600 });
+    await sent;
+    gate.mock.restore();
+    const [turn] = await turnsOf(server, chat);
+    const base = `POST /agent/chats/${chat}`;
+    if (!auto) assert.equal((await browser.send(server, `${base}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+    const order = app.later.of(chat);
+    assert.ok(order);
+    assert.equal((await browser.send(server, `${base}/copy/drop`, {})).status, 200);
+    app.providers.freeAt.claude = 0;
+    await app.later.ring(chat, order);
+    await until(() => app.runs.idle);
+    assert.equal((await turnsOf(server, chat))[0].agent_failure.lapsed, "folder");
+    assert.equal(drivers.claude.log.length, 0);
+  });
+}
+
+test("moving a comparison leaves a sent answer alone and takes back the one still opening", async t => {
+  const { app, server, drivers } = await computer(t, { later: soon });
+  for (const driver of Object.values(drivers)) refuses(driver, HOUR);
+  const chat = await newChat(server);
+  const models = [OPUS, GPT].map(model_id => ({ model_id, reasoning_effort: "default" }));
+  await server.ask("POST", "/agent", question(chat, "hi", { models }));
+  const [turn] = await turnsOf(server, chat);
+  const base = `/agent/chats/${chat}/later`;
+  assert.equal((await server.ask("POST", base, { turn: turn.id, question: "Go on." })).status, 200);
+  const gate = holding(drivers.chatgpt);
+  Object.assign(app.providers.freeAt, { claude: 0, chatgpt: 0 });
+  await app.later.ring(chat, app.later.of(chat));
+  await until(() => drivers.claude.log.length && gate.there);
+  assert.equal((await server.ask("DELETE", `${base}?turn=${turn.id}&moved=1`)).status, 200);
+  gate.free();
+  await until(() => app.runs.idle);
+  assert.deepEqual([drivers.claude.log.length, drivers.chatgpt.log.length], [1, 0]);
+  assert.equal((await turnsOf(server, chat))[1].status, "completed");
+});
+
 test("archived while its question waits in line it is not asked", async (t) => {
   for (const plans of [[OPUS], [OPUS, GPT]]) {
     const line = await FakeServer.open(t);

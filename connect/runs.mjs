@@ -11,7 +11,7 @@ import { noSpace, privateDir, sweep } from "./paths.mjs";
 import { mayStayWarm } from "./resources.mjs";
 import { FAILURES, TOOLS, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { OWN, above, keyed, publicProject } from "./access.mjs";
-import { departs } from "./agreed.mjs";
+import { departs, sameTarget } from "./agreed.mjs";
 import { Beside } from "./beside.mjs";
 import { left } from "./carried.mjs";
 import { fixingNote } from "./check_fixer.mjs";
@@ -1174,7 +1174,14 @@ export class Runs {
       run.writer.handle(note ? { ...event, ...(note.from ? { text: note.from.text, from_helper: note.from.title } : {}), from_agent: note.fromAgent === true } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works) this.passOnEarly(run);
-    }, { attachments: attached, begin: async () => { await this.gate.settled(provider, { force: true }); run.sentAt = Date.now(); return this.strayed(run) || this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
+    }, { attachments: attached, begin: async () => {
+      await this.gate.settled(provider, { force: true });
+      const refused = this.strayed(run) || this.hindered(run, words);
+      if (refused) return refused;
+      run.sentAt = Date.now();
+      if (run.parent?.one.own && run.parent.run.later?.order) run.parent.run.later.sentOne = true;
+      return null;
+    }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
@@ -1235,6 +1242,10 @@ export class Runs {
     if (!agreed) return null;
     const asked = parent?.one.own ? parent.run : run;
     if ((asked.later || asked.fixing) && !run.begun && this.store.get(asked.chat)?.archived_at) return { k: "failed", code: "cancelled" };
+    if (asked.later?.order && !run.begun) {
+      if (asked.later.order.connection !== this.access.device || (asked.later.order.auto && !this.later.auto)) return { k: "failed", code: "cancelled" };
+      if (!sameTarget(this.store.get(asked.chat), agreed.target)) return { k: "failed", code: "folder_gone" };
+    }
     const overtaken = planned && !run.begun ? this.plans.overtaken(planned) : "";
     if (overtaken) return { k: "failed", code: overtaken };
     // A helper may be on a plan that the order itself does not use.
