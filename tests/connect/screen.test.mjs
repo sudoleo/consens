@@ -128,7 +128,8 @@ test("the AI looks at the page and the person still sees it whole", real, async 
     const watcher = new Watcher(one, { dpr });
     watcher.say({ k: "go", address: place.origin });
     await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
-    for (let i = 0; i < 6; i += 1) {
+    const end = Date.now() + 30_000;
+    for (let i = 0; i < 6 || watcher.pictures.length < 8 && Date.now() < end; i += 1) {
       await one.page.look();
       await sleep(30);
     }
