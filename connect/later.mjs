@@ -101,7 +101,7 @@ export class Later {
   /** The turn a chat ends with, if it is one that stopped at a limit. */
   stopped(chat) {
     const known = this.store.known(chat);
-    if (!known || this.runs.running.has(chat) || this.runs.going.has(chat)) return null;
+    if (!known || known.turn_count <= known.replacedThrough || this.runs.running.has(chat) || this.runs.going.has(chat)) return null;
     const turn = this.store.turn(chat, known.turn_count);
     return this.may(known, turn) ? turn : null;
   }

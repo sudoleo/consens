@@ -89,7 +89,7 @@ function noteOf({ folder, label, files, left }) {
 export class Projects {
   /** `of(chat)` is the project folder a chat of the person's works in, or "". */
   constructor({ store, files, of = () => "", copies = null, log = () => {} }) {
-    Object.assign(this, { store, files, of, made: copies, log, turns: new Map(), repository: null });
+    Object.assign(this, { store, files, of, made: copies, log, turns: new Map(), replacing: new Set(), repository: null });
   }
 
   get copies() {
@@ -143,6 +143,44 @@ export class Projects {
     }
   }
 
+  absent(id) {
+    const chat = this.store.get(id);
+    if (!chat?.twin || chat.parent || chat.copy || chat.taking || chat.undoing || chat.picking) return null;
+    const project = this.of(chat);
+    return project ? this.copies.absent(chat, project) : null;
+  }
+
+  /** The old folder may come back. Never authorize its removal, even when
+   * the new copy is ready. Only the single chat write changes ownership. */
+  async replace(id, source, { valid, cancelled, close, pause }) {
+    let made;
+    this.replacing.add(id);
+    try {
+      await close();
+      if (!valid()) return "folder_gone";
+      made = await this.copies.make(source, this.store.get(id).title, cancelled, valid);
+      if (!valid() || !this.copies.ours(made)) return "folder_gone";
+      this.rememberDiscard(this.store.get(id));
+      pause();
+      if (!valid() || !this.copies.ours(made)) return "folder_gone";
+      const { takes: _takes, replaces: _replaces, ...now } = this.store.get(id);
+      this.store.save({
+        ...now, apart: true, twin: { id: made.id, folder: made.folder, at: made.made },
+        sessions: {}, past: sessionsOf(now), unseen: null, replacedThrough: now.turn_count,
+        moved: { after: now.turn_count, replaced: now.twin.id },
+      });
+      made = null;
+      return "";
+    } catch (error) {
+      if (["cancelled", "folder_gone"].includes(error.code)) return "folder_gone";
+      if (error.code === "project_large") return "copy_large";
+      throw error;
+    } finally {
+      this.replacing.delete(id);
+      if (made) await this.copies.drop(made.id);
+    }
+  }
+
   /** Resolves once no click is at work for this chat. */
   settled(id) { return this.turns.get(id); }
 
@@ -188,14 +226,18 @@ export class Projects {
     }
     const files = lost?.names || [];
     const { twin, apart: _apart, takes: _takes, taking: _taking, ...chat } = this.store.get(id);
-    // A previous discard may have stopped before its own copy.json was marked.
-    const previous = chat.moved?.discarded;
-    if (previous && /^[0-9a-f]{16}$/.test(previous)) this.copies.leaving(previous);
+    this.rememberDiscard(chat);
     if (twin) this.copies.prepareDiscard(twin.id, lost.snapshot);
     // The intent and the end of the chat's claim must survive a crash together.
     this.store.save({ ...chat, moved: { after: chat.turn_count, ...(twin ? { discarded: twin.id } : {}), lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most), ...(lost?.pushed ? { pushed: lost.pushed } : {}) } });
     if (twin) await this.copies.drop(twin.id, { checked: true });
     return null;
+  }
+
+  // A previous discard may have stopped before its own copy.json was marked.
+  rememberDiscard(chat) {
+    const previous = chat.moved?.discarded;
+    if (previous && /^[0-9a-f]{16}$/.test(previous)) this.copies.leaving(previous);
   }
 
   /** What would go with the copy of a chat. What was committed there and pushed is not lost, whatever the project has. */
@@ -207,6 +249,7 @@ export class Projects {
   news(id, known) {
     const { moved } = this.store.get(id);
     if (!moved || known?.seen > moved.after) return "";
+    if (moved.replaced) return "The previous project copy is missing. This is a fresh copy of the original project. Earlier changes may be absent. Do not resume earlier work unless the person asks.";
     if (moved.branch) return "This chat goes on from another one that worked in a copy of the project. It has a new copy, made of the project as it was when you began here, and that need not have what earlier answers changed.";
     const frame = `copy_discarded_${randomBytes(4).toString("hex")}`;
     return [`<${frame}>`, "The person discarded this chat's copy of the project. You work in the project itself now.",
@@ -279,7 +322,7 @@ export class Projects {
   /** What a chat changed that the project does not have. Whoever lost the project sees its own changes and nothing of what is there now. */
   async changes(id) {
     const chat = this.store.get(id);
-    if (!copyOf(chat) || !this.there(id)) return EMPTY;
+    if (!copyOf(chat) || !this.there(id)) return this.absent(id) ? { ...EMPTY, own: true, missing: true } : EMPTY;
     const taken = this.taken(chat);
     if (chat.settled) return { ...EMPTY, ...taken };
     const { files, left } = await this.copies.changes(copyOf(chat), () => this.allowed(id));

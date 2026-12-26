@@ -12,6 +12,7 @@
   const SHOWN = 5;
   // Every list on the page, for one action changes what all of a chat say.
   const lists = new Set();
+  const replacing = new Set();
 
   const element = (tag, className, parts = []) => {
     const node = Object.assign(document.createElement(tag), { className });
@@ -66,6 +67,17 @@
 
   function render(list) {
     const { spec, found, host, stays } = list;
+    if (spec.own && found.own === true && found.missing === true) {
+      const button = given(element("button", "text-link", [t("Create a new copy")]));
+      button.type = "button";
+      button.addEventListener("click", () => busy(list, button, () => replace(spec.chat)));
+      list.foot.replaceChildren(
+        given(element("p", "agent-changes-why", [t("The working copy is missing. If its drive is disconnected, reconnect it first.")])),
+        element("div", "copy-ways", [button]),
+      );
+      App.projectChanges.draw(host, { foot: list.foot });
+      return;
+    }
     const all = App.projectChanges.read(found.files);
     const taken = found.taken?.id && listOf(found.taken).length ? found.taken : null;
     if (spec.own ? found.own !== true || (!all.length && !taken && !found.commits) : !all.length && !taken) {
@@ -162,6 +174,50 @@
     App.connectPanel?.refresh();
   }
 
+  // The panel and the answer can offer the same action. Neither click sends a message.
+  async function replace(chat) {
+    if (replacing.has(chat)) return;
+    const uid = App.connect.user();
+    const here = () => uid === App.connect.user() && (!App.connectPanel?.chat || App.connectPanel.chat() === chat);
+    const changed = () => t("The folders or access have changed. Check the project and its copy again.");
+    replacing.add(chat);
+    try {
+      const offer = await post(chat, "replace", {});
+      if (!offer || !here()) return;
+      const { project, copy, seen } = offer.data || {};
+      const current = App.connect.project(chat);
+      if (offer.code !== "copy_missing" || !/^[0-9a-f]{16}$/.test(copy) || !/^[0-9a-f]{64}$/.test(seen)
+          || !project?.copy || !project.id || project.id !== current?.id || project.access !== current.access || !current.copy) {
+        App.toast?.({ message: offer.code === "folder_busy" ? offer.said : changed() });
+        return;
+      }
+      const yes = await App.confirm({
+        title: t("Create a new working copy?"),
+        body: t("This chat will use a fresh copy of “{project}”. Changes that were only in the missing copy won’t be included. If it returns, it will stay untouched. Earlier tasks will stay paused.", { project: project.name }),
+        confirmLabel: t("Create a new copy"),
+      });
+      if (!yes || !here()) return;
+      const done = await post(chat, "replace", { sure: true, copy, seen });
+      if (!done || uid !== App.connect.user()) return;
+      if (done.status === "success" && done.project?.copy === true) {
+        App.connect.learn(chat, done.project);
+        App.connect.changed();
+        App.toast?.({ message: t("The new copy is ready. Send a new message when you’re ready to continue.") });
+      } else {
+        const message = done.code === "copy_large" ? t("This project is too large for a copy of its own")
+          : done.code === "disk_full" ? t("There isn’t enough space left in the workspace.")
+          : ["folder_gone", "copy_missing"].includes(done.code) ? changed() : done.said || changed();
+        App.toast?.({ message });
+      }
+    } finally {
+      replacing.delete(chat);
+      if (uid === App.connect.user()) {
+        App.connectPanel?.checkCopy?.(chat);
+        await Promise.allSettled([...lists].filter(one => one.host.isConnected && one.spec.own && one.spec.chat === chat).map(one => follow(one.host, one.spec)));
+      }
+    }
+  }
+
   // --- Without the copy --------------------------------------------------------------
 
   // Also from the panel, where nothing was changed and no list stands.
@@ -206,5 +262,5 @@
     for (const list of lists) { list.turn += 1; App.projectChanges.clear(list.host); }
     lists.clear();
   });
-  App.connectCopy = Object.freeze({ follow, drop });
+  App.connectCopy = Object.freeze({ follow, drop, replace });
 })();

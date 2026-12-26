@@ -395,7 +395,7 @@ export class Copies {
    * come to its place or to that of the copy: nothing of that one may reach a
    * model, or be changed.
    */
-  async make(project, title, over = () => false) {
+  async make(project, title, over = () => false, authorized = () => true) {
     if (over()) throw problem("cancelled");
     const source = fs.realpathSync(project);
     const at = identityOf(source);
@@ -407,6 +407,8 @@ export class Copies {
     if (`${root}${path.sep}`.startsWith(source + path.sep)) throw problem("project_large");
     const files = await look(source);
     on();
+    // The full check can read a large copy.json. Keep it outside the per-file loop.
+    if (!authorized()) throw problem("cancelled");
     const id = randomBytes(8).toString("hex");
     privateDir(this.path(id));
     const folder = createWorkspace(this.files, title);
@@ -534,6 +536,25 @@ export class Copies {
   /** The folder is still the one made for this copy, whatever its name says. */
   ours({ folder, made }) {
     return openWorkspace(this.files, folder) && sameFolder(made, identityOf(folder));
+  }
+
+  /** Only a missing directory on a known volume is a candidate. An unreadable
+   * folder, a link and an interrupted removal all have to stay attached. */
+  absent({ twin, folder, folder_at: at }, project) {
+    try {
+      const copy = readJson(this.path(twin.id, "copy.json"));
+      if (!copy?.ready || copy.going || copy.id !== twin.id || copy.folder !== twin.folder || copy.made !== twin.at) return null;
+      if (copy.project !== project || !this.here(copy)) return null;
+      const root = fs.realpathSync(this.files);
+      if (path.dirname(copy.folder) !== root) return null;
+      // Older records have only the chat's own attachment folder as a witness.
+      if (copy.root ? !sameFolder(copy.root, identityOf(root)) : !at || !openWorkspace(root, folder, at)) return null;
+      const aside = path.join(root, `.${path.basename(copy.folder)}.leaving`);
+      if ([copy.folder, aside].some(file => fs.lstatSync(file, { throwIfNoEntry: false }))) return null;
+      return copy;
+    } catch {
+      return null;
+    }
   }
 
   save(copy) {

@@ -243,7 +243,7 @@ export class Runs {
   refusal(chat, request, key = chat) {
     // Whoever still waited for something while this program began to close.
     if (this.shut) return "device_offline";
-    if (this.going.has(chat)) return "cancelled";
+    if (this.going.has(chat) || this.projects.replacing.has(chat)) return "cancelled";
     if (this.store.stopped(chat).includes(request)) return "cancelled";
     const full = key === chat ? [...this.running.values()].filter((run) => !run.parent && !run.review).length >= MOST_TASKS : this.full;
     // Its record is being summarized (shorten.mjs), and two programs must not write into it.
@@ -1262,7 +1262,7 @@ export class Runs {
     const { chat, turn } = run;
     const earlier = this.earlier(chat, known?.seen || 0, turn.position);
     const last = earlier.at(-1);
-    if (last?.position !== turn.position - 1 || !resumable(last)) return { missed: earlier, cut: "" };
+    if (last?.position !== turn.position - 1 || last.position <= this.store.get(chat).replacedThrough || !resumable(last)) return { missed: earlier, cut: "" };
     // Whatever was missing before stood in front of its question.
     const held = known?.begun === last.position;
     return { missed: held ? [] : earlier, cut: cutOff(last, { held, helpers: this.helpers.recall(run, held) }) };

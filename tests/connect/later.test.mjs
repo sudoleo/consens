@@ -811,3 +811,31 @@ for (const begun of [false, true]) {
     assert.equal((await turnsOf(server, chat))[1]?.status, "completed");
   });
 }
+
+test("replacing a missing copy fences off the previous turn even if its old alarm survives on disk", async t => {
+  const { server, app, drivers, browser, folder, user, home } = await granted(t, { later: soon });
+  refuses(drivers.claude, HOUR, { begun: true });
+  const chat = await newChat(server);
+  await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" }, own_copy: true }));
+  const [turn] = await turnsOf(server, chat);
+  const later = `POST /agent/chats/${chat}/later`;
+  const order = { turn: turn.id, question: "Go on." };
+  assert.equal((await browser.send(server, later, order)).status, 200);
+  const alarm = app.later.of(chat);
+  fs.rmSync(app.store.get(chat).twin.folder, { recursive: true });
+  const replace = `POST /agent/chats/${chat}/copy/replace`;
+  const { json: { copy, seen } } = await browser.send(server, replace);
+  assert.equal((await browser.send(server, replace, { sure: true, copy, seen })).status, 200);
+  assert.equal(app.later.of(chat), null);
+  app.later.keep(chat, alarm);
+  await app.stop();
+  const next = await computer(t, { server, home, userHome: user, later: soon });
+  await next.app.later.ring(chat, next.app.later.of(chat));
+  assert.equal(next.app.later.of(chat), null);
+  assert.equal((await browser.send(server, later, order)).json.code, "not_resumable");
+  assert.equal((await browser.send(server, `POST /agent/chats/${chat}/resume`, { ...order, client_request_id: "old" })).json.code, "not_resumable");
+  assert.equal(next.drivers.claude.log.length, 0);
+  const turns = await turnsOf(server, chat);
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0].agent_failure.resumable, false);
+});

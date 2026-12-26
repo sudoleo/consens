@@ -246,3 +246,47 @@ describe('without the copy', () => {
     expect(busy.said()).toEqual(['A chat is still working in this folder. Try again after that.']);
   });
 });
+
+describe('a missing working copy', () => {
+  const project = { id: '123456789abc', access: 'folder', name: 'website', copy: true };
+  const offer = { copy: 'a'.repeat(16), seen: 'b'.repeat(64), project };
+  const found = { missing: true };
+
+  it('only offers a new copy, asks first and stops on cancel', async () => {
+    const { App, link, asked } = await boot({ found, project, confirm: false, answer: refuse('copy_missing', offer) });
+    expect(link('Discard the copy')).toBeUndefined();
+    link('Create a new copy').click();
+    await settle();
+    expect(App.confirm.mock.calls[0][0].body).toContain('Earlier tasks will stay paused.');
+    expect(asked).toEqual([['mac', 'POST', '/agent/chats/c1/copy/replace', {}, { sign: true }]]);
+    expect(App.connect.learn).not.toHaveBeenCalled();
+  });
+
+  it('one click from the answer and another from the panel make just one signed replacement', async () => {
+    const { App, link, asked } = await boot({ found, project, answer: (_, body, state) => {
+      if (!body.sure) refuse('copy_missing', offer)();
+      state.found = { files: [], own: true };
+      return { status: 'success', project };
+    } });
+    link('Create a new copy').click();
+    await App.connectCopy.replace(CHAT);
+    await settle();
+    expect(asked.map(call => call[3])).toEqual([{}, { sure: true, copy: offer.copy, seen: offer.seen }]);
+    expect(App.connect.learn).toHaveBeenCalledWith(CHAT, project);
+    expect(App.connectAccess.dropped).not.toHaveBeenCalled();
+    expect(link('Create a new copy')).toBeUndefined();
+  });
+
+  it('never applies a yes to another chat or a warning for another project', async () => {
+    const { App, asked } = await boot({ found, project, answer: refuse('copy_missing', offer) });
+    let current = CHAT;
+    App.connectPanel.chat = () => current;
+    App.confirm.mockImplementation(async () => { current = 'pc_mac_c2'; return true; });
+    await App.connectCopy.replace(CHAT);
+    current = CHAT;
+    App.connect.project = () => ({ ...project, id: '000000000000' });
+    await App.connectCopy.replace(CHAT);
+    expect(App.confirm).toHaveBeenCalledTimes(1);
+    expect(asked.map(call => call[3])).toEqual([{}, {}]);
+  });
+});

@@ -14219,6 +14219,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Bestätigung übereinstimmen, darf die Kopie gehen.
   `Copies.prepareDiscard` hält den bestätigten Stand für einen Neustart fest. Fehlt das Original
   oder die Kopie, verweigert `Api.rejoin` das Verwerfen mit 409 `folder_gone` auch nach Bestätigung.
+  Für eine nachweislich fehlende Chat-Kopie melden `GET …/folder` und `GET …/changes` ein
+  `missing` (`Projects.absent`, `Copies.absent`). `POST …/copy/replace` fordert mit 409 `copy_missing`
+  eine eigene Bestätigung an. `Api.replacement` prüft neben den Ordnern Chat, Turn, Browser und
+  Rechte einschließlich der in `access.json` gespeicherten `grantsVersion`. Nach einem Neustart
+  ist die Bestätigung ungültig. `Projects.replace` wechselt erst nach `Planned.pauseForCopy` mit
+  einem Schreibvorgang die `twin`-Zuordnung, beendet die bisherigen Anbietersitzungen und merkt
+  `moved.replaced` für das Modell sowie `replacedThrough` als Grenze für `Later.stopped`,
+  `Api.goesOn` und `Runs.missed`. Der alte Ordner erhält keine Löschfreigabe.
   `Copies.sweep` prüft fertige Kopien beim Aufräumen nicht gewählter Antworten und nach einem
   Neustart erneut. Bei unklarem Stand bleibt der Arbeitsordner erhalten.
   Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,
@@ -14489,11 +14497,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`), unter der
   neuesten eines Chats mit eigener Kopie `body._apart`, beide von `App.answerTail` beachtet. Es sieht nach
   jeder späteren Antwort des Chats neu nach. Aussehen in `project-changes.css`.
-- `connect-copy.js` (`App.connectCopy`: `follow(host, spec)`, `drop(chat)`): dieselbe Liste, aber mit
+- `connect-copy.js` (`App.connectCopy`: `follow(host, spec)`, `drop(chat)`, `replace(chat)`): dieselbe Liste, aber mit
   „Ins Projekt übernehmen“, „Übernahme zurücknehmen“ und „Kopie verwerfen“, die der Rechner ohne Modell
   ausführt ([Vertrag](connect.md#ein-chat-in-eigener-kopie)). `connect-several.js follows` nimmt sie, sobald
   der Rechner `copies` meldet, sonst `projectChanges.follow`. Nur was sich überschneidet, geht über
   `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
+  Bei `missing` bieten die letzte Antwort und `connect-panel.js` eine neue Kopie aus dem
+  Original an. Erst der bestätigte zweite Klick legt sie an, ohne eine Nachricht zu senden.
 - Ob ein Chat eine eigene Kopie bekommt, weiß `connect-access.js`: `ownCopy` (ja, nein oder `null`, solange am
   Feld gefragt wird), `offer` (die Worte dort, gezeichnet von `agent-chat.js syncComposer`), `decide`, `apart`,
   `back` nach einer abgelehnten ersten Nachricht. Was für einen neuen Chat gewählt wurde, steht unter seinem Rechner, bis

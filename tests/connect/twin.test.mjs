@@ -8,7 +8,8 @@ import test from "node:test";
 
 import { MOST_TWINS } from "../../connect/projects.mjs";
 import { ChatStore } from "../../connect/store.mjs";
-import { computer, fullDisk, granted, newChat, question, until } from "./helpers.mjs";
+import { computer, fullDisk, granted, held, newChat, question, until } from "./helpers.mjs";
+import { Browser } from "./browser.mjs";
 import { Storm } from "./storm.mjs";
 
 const posix = { skip: process.platform === "win32" };
@@ -976,4 +977,158 @@ test("two unfinished discards in the same chat both survive a restart", async t 
   await until(() => !fs.existsSync(next.app.runs.projects.copies.path(id)) && !fs.existsSync(first));
   assert.deepEqual([first, second].map(folder => fs.existsSync(folder)), [false, false]);
   await next.app.stop();
+});
+
+async function replacement(post) {
+  const { status, json } = await post("replace", {});
+  assert.deepEqual([status, json.code, json.project?.copy], [409, "copy_missing", true]);
+  assert.match(json.copy, /^[0-9a-f]{16}$/);
+  assert.match(json.seen, /^[0-9a-f]{64}$/);
+  assert.deepEqual(Object.keys(json).sort(), ["code", "copy", "error", "project", "seen"]);
+  return consent(json);
+}
+
+test("a missing copy can only be replaced once, from its original, and old work stays put when it comes back", async t => {
+  const { chat, copy, app, home, user, server, plain, post, changes, write, read, mine, drivers, folder } = await twin(t, {}, save({ "private.txt": "only here" }));
+  const old = copy();
+  const task = "a".repeat(32);
+  const planned = await app.planned.create({ id: task, chat, text: "daily", when: { every: "once", at: new Date(Date.now() + 3600_000).toISOString() }, project: { id: folder, access: "folder" }, model_id: "plan:claude:opus" }, app.access.state.devices[0].id, body => app.api.asked(body));
+  assert.equal(planned.enabled, true);
+  assert.equal((await post("replace", {})).status, 409);
+  fs.renameSync(old, old + "-away");
+  assert.equal((await changes()).missing, true);
+  assert.equal((await server.ask("GET", `/agent/chats/${chat}/folder`)).json.missing, true);
+  const yes = await replacement(post);
+  assert.equal((await post("replace", { sure: true })).status, 409);
+  assert.equal((await post("replace", { ...yes, copy: "0".repeat(16) })).status, 409);
+  assert.equal((await post("replace", { ...yes, seen: "0".repeat(64) })).status, 409);
+  assert.equal(copy(), old);
+  assert.equal(planned.enabled, true);
+  write("today.txt", "today");
+  const results = await Promise.all([post("replace", yes), post("replace", yes)]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+  assert.equal(results.find(r => r.status === 200).json.project.copy, true);
+  assert.equal(planned.enabled, false);
+  assert.equal(drivers.claude.log.length, 1);
+  const fresh = copy();
+  assert.notEqual(fresh, old);
+  assert.equal(mine("today.txt"), "today");
+  assert.equal(mine("private.txt"), null);
+  assert.equal(read("private.txt"), null);
+  assert.deepEqual(app.store.get(chat).sessions, {});
+  fs.renameSync(old + "-away", old);
+  await app.stop();
+  const next = await computer(t, { server: plain, home, userHome: user });
+  await next.app.runs.projects.tidy();
+  assert.equal(next.app.planned.find(task).enabled, false);
+  assert.equal(next.app.store.get(chat).twin.folder, fresh);
+  assert.equal(read("private.txt", old), "only here");
+  assert.equal((await post("replace", yes)).status, 409);
+  assert.equal((await server.ask("POST", "/agent", question(chat, "new work"))).status, 200);
+  assert.equal(next.drivers.claude.log.at(-1).workspace, fresh);
+  assert.match(next.drivers.claude.log.at(-1).text, /fresh copy of the original project/);
+});
+
+test("no replacement on a missing drive, with another project, without rights or after a restart on a stale click", async t => {
+  const { app, chat, home, user, plain, post, copy, project, folder, paths, changes } = await twin(t);
+  const old = copy();
+  fs.renameSync(old, old + "-away");
+  const yes = await replacement(post);
+  const blocked = async () => {
+    assert.equal((await changes()).missing, undefined);
+    assert.equal((await post("replace", yes)).status, 409);
+    assert.equal(copy(), old);
+  };
+  fs.renameSync(paths.files, paths.files + "-away");
+  fs.mkdirSync(paths.files);
+  await blocked();
+  fs.rmdirSync(paths.files);
+  fs.renameSync(paths.files + "-away", paths.files);
+  fs.renameSync(project, project + "-away");
+  fs.mkdirSync(project);
+  await blocked();
+  fs.rmdirSync(project);
+  fs.renameSync(project + "-away", project);
+  app.access.removeFolder(folder);
+  await blocked();
+  await app.access.addFolder(project);
+  assert.equal((await post("replace", yes)).status, 409);
+  const current = await replacement(post);
+  await app.stop();
+  const next = await computer(t, { server: plain, home, userHome: user });
+  assert.equal((await post("replace", current)).status, 409);
+  assert.equal(next.app.store.get(chat).twin.folder, old);
+  assert.equal((await post("replace", await replacement(post))).status, 200);
+});
+
+for (const why of ["returned", "revoked", "disk full"]) {
+  test(`the old binding survives if the copy cannot be switched at the last moment: ${why}`, async t => {
+    const { app, chat, copy, post, folder, read, project } = await twin(t, {}, save({ "private.txt": "never remove" }));
+    const old = copy();
+    fs.renameSync(old, old + "-away");
+    const yes = await replacement(post);
+    const { copies } = app.runs.projects;
+    const make = copies.make.bind(copies);
+    t.mock.method(copies, "make", async (...args) => {
+      const made = await make(...args);
+      if (why === "returned") fs.renameSync(old + "-away", old);
+      if (why === "revoked") app.access.removeFolder(folder);
+      if (why === "disk full") t.mock.method(app.store, "save", () => { throw Object.assign(new Error(), { code: "ENOSPC" }); }, { times: 1 });
+      return made;
+    });
+    const answer = await post("replace", yes);
+    assert.equal(answer.json.code, why === "disk full" ? "disk_full" : "folder_gone");
+    if (why !== "returned") fs.renameSync(old + "-away", old);
+    assert.equal(copy(), old);
+    assert.equal(app.store.get(chat).twin.id, yes.copy);
+    assert.equal(read("private.txt", old), "never remove");
+    assert.equal(read("private.txt", project), null);
+  });
+}
+
+test("the signed warning belongs to one chat, browser and uninterrupted grant", async t => {
+  const { app, chat, folder, post, copy, plain, server } = await twin(t);
+  const other = await newChat(plain);
+  await server.ask("POST", "/agent", question(other, "also separate", { own_copy: true }));
+  const second = app.store.get(other).twin;
+  const first = copy();
+  for (const dir of [first, second.folder]) fs.rmSync(dir, { recursive: true });
+  const yes = await replacement(post);
+  const elsewhere = await (await Browser.make()).approved(app);
+  assert.equal((await elsewhere.send(plain, `POST /agent/chats/${chat}/copy/replace`, yes)).status, 409);
+  assert.equal((await post("replace", { ...yes, copy: second.id }, other)).status, 409);
+  app.access.grant("own");
+  assert.equal((await post("replace", yes)).status, 409);
+  app.access.grant("all");
+  assert.equal((await post("replace", yes)).status, 409);
+  const fresh = await replacement(post);
+  const busy = await newChat(plain);
+  const running = server.request("POST", "/agent", question(busy, "slow"));
+  await until(() => app.runs.running.get(busy)?.folder);
+  assert.equal(app.runs.tasks.describe(busy).works_in, folder);
+  assert.equal((await post("replace", fresh)).json.code, "folder_busy");
+  assert.equal(copy(), first);
+  app.runs.stop(busy, app.runs.running.get(busy).request);
+  await running.finish();
+});
+
+test("neither a message on its way nor a schedule waiting for the account can cross a copy replacement", async t => {
+  const { app, server, chat, folder, post, copy, drivers, browser } = await twin(t);
+  fs.rmSync(copy(), { recursive: true });
+  const wait = held(app);
+  const message = server.ask("POST", "/agent", question(chat, "pending"));
+  await wait.reached;
+  const gate = Promise.withResolvers();
+  const agree = app.planned.agreed.bind(app.planned);
+  t.mock.method(app.planned, "agreed", async read => { await gate.promise; return agree(read); });
+  const task = app.planned.create({
+    id: "c".repeat(32), chat, text: "pending", when: { every: "daily", time: "08:00" },
+    project: { id: folder, access: "folder" }, model_id: "plan:claude:opus",
+  }, browser.id, body => app.api.asked(body));
+  assert.equal((await post("replace", await replacement(post))).status, 200);
+  wait.go();
+  gate.resolve();
+  await assert.rejects(task, { code: "folder_changed" });
+  assert.equal((await message).json.code, "cancelled");
+  assert.equal(drivers.claude.log.length, 1);
 });

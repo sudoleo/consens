@@ -67,6 +67,7 @@ export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
   constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
     Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, install, terminal, windows, show, forgetSessions, log });
+    this.copySession = randomBytes(32).toString("hex");
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
@@ -131,6 +132,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/copy/take`, this.take],
       ["POST", `/agent/chats/${chat}/copy/back`, this.untake],
       ["POST", `/agent/chats/${chat}/copy/drop`, this.rejoin],
+      ["POST", `/agent/chats/${chat}/copy/replace`, this.replaceCopy],
       ["GET", `/agent/chats/${chat}/folder`, this.folder],
       ["POST", `/agent/chats/${chat}/folder/open`, this.openFolder],
       ["POST", `/agent/chats/${chat}/git`, this.standing],
@@ -165,7 +167,7 @@ export class Api {
       ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines],
     ].map(([method, path, handler]) => ({ method, path: new RegExp(`^${path}$`), pattern: path, handler }));
     /** A helper's chat is read and stopped like any other, and the person can write to it while it works. The rest is up to the chat it belongs to. */
-    this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.auto, this.branch, this.shownSide, this.openSide, this.shorten]);
+    this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.auto, this.branch, this.shownSide, this.openSide, this.shorten, this.replaceCopy]);
     /** What is left to do with a chat whose own file is damaged. */
     this.kept = new Set([this.conversation, this.remove, this.files, this.download]);
     /** A chat on the side (beside.mjs) can do this and nothing else. */
@@ -253,6 +255,9 @@ export class Api {
     let { turns, ...more } = this.store.conversation(id, { ...page(query, 50, 100), newest });
     // Nobody closed what was running when the chat's file was lost, and nothing runs there now.
     if (this.store.damaged.has(id)) turns = turns.map((turn) => (turn.status === "pending" ? { ...turn, status: "failed", agent_failure: { code: "interrupted", error: FAILURES.interrupted } } : turn));
+    const through = this.store.known(id)?.replacedThrough;
+    if (through) turns = turns.map(turn => turn.position <= through && turn.agent_failure?.resumable
+      ? { ...turn, agent_failure: { ...turn.agent_failure, resumable: false } } : turn);
     const running = turns.findLast((turn) => turn.status === "pending");
     return success({
       chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more, ...(newest ? { order: "newest" } : {}),
@@ -458,6 +463,7 @@ export class Api {
     if (side && (models.length > 1 || files.length || body.resume === true || !this.runs.beside.ready(this.store.get(id)))) return refuse(422, "invalid_request");
     // Nothing waits between here and the start, so what is checked is what begins.
     const current = this.store.get(id);
+    if (chat.twin && chat.twin.id !== current.twin?.id) return refuse(409, "cancelled", "", { recoverable: false });
     const place = side ? { ...OWN, path: "" } : this.access.place(current, body.project);
     // The chat is to work in a copy of the project from now on (projects.mjs).
     const apart = body.own_copy === true && !current.twin;
@@ -580,8 +586,9 @@ export class Api {
 
   /** Whether the cut-off answer the person clicked is still what the chat ends with. */
   goesOn(id, clicked) {
-    const last = this.store.turn(id, this.store.get(id).turn_count);
-    return last?.id === clicked && resumable(last);
+    const { turn_count: count, replacedThrough = 0 } = this.store.get(id);
+    const last = this.store.turn(id, count);
+    return count > replacedThrough && last?.id === clicked && resumable(last);
   }
 
   /** A model as the page names it, in what a run needs, or null. */
@@ -655,6 +662,55 @@ export class Api {
     const { json: { take } } = asked;
     if (!ID.test(take || "")) return refuse(422, "invalid_request");
     return this.written(asked, () => this.runs.projects.untake(id, take, { undo: this.runs.undo }), id);
+  }
+
+  /** Bind the signed confirmation to this connection and browser as well as
+   * the two directories. A dialog from before a restart needs another look. */
+  replacement(id, device) {
+    const chat = this.store.get(id);
+    if (!chat?.project || !this.access.still({ ...chat.project, device })) return null;
+    const source = this.runs.projects.absent(id);
+    if (!source) return null;
+    const { grantsVersion, most, folders, devices } = this.access.state;
+    const grant = folders.find(one => one.id === chat.project.id && !one.removed);
+    const browser = devices.find(one => one.id === device);
+    if (!grant || !browser) return null;
+    const state = [this.copySession, this.access.device, device, browser.added_at, grantsVersion, most, grant.added_at,
+      id, chat.turn_count, chat.twin, chat.project, chat.allowed, source.project, source.at, source.root];
+    return { source: source.project, copy: source.id, seen: sumOf(JSON.stringify(state)) };
+  }
+
+  replaceCopy(asked, id) {
+    const device = this.access.admit(asked, { always: true });
+    const { projects, undo } = this.runs;
+    const { sure, copy, seen } = asked.json;
+    return projects.alone(id, async () => {
+      const offer = this.replacement(id, device);
+      if (!offer) return refuse(409, "folder_gone");
+      const busy = () => this.runs.shut || this.runs.going.has(id) || this.runs.of(id).length || undo.at(id) || this.runs.atWork(offer.source);
+      if (busy()) return refuse(409, "folder_busy");
+      if (sure !== true || copy !== offer.copy || seen !== offer.seen) {
+        return refuse(409, "copy_missing", "Confirm creating a new copy.", { copy: offer.copy, seen: offer.seen, project: publicProject(this.store.get(id)) });
+      }
+      const valid = () => !busy() && this.replacement(id, device)?.seen === seen;
+      const rights = this.access.state.grantsVersion;
+      const code = await projects.replace(id, offer.source, {
+        valid, cancelled: () => this.runs.shut || this.runs.going.has(id) || this.access.state.grantsVersion !== rights,
+        close: async () => {
+          this.runs.closeWarm(id);
+          await this.hosting.running.forget(id);
+          await Promise.all([...this.runs.leaving]);
+        },
+        pause: () => {
+          this.planned.pauseForCopy(id);
+          this.later.drop(id);
+          this.fixer.spoken(id, "moved");
+        },
+      });
+      if (code) return refuse(409, code);
+      this.runs.tasks.changed(id);
+      return success({ project: publicProject(this.store.get(id)) });
+    });
   }
 
   /** The signed yes must name the copy and the state from this particular warning. */
@@ -1005,7 +1061,7 @@ export class Api {
   folder(_request, id) {
     const place = this.runs.placeOf(id);
     const project = place && place !== this.store.get(id).folder;
-    return json(200, { here: Boolean(place), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
+    return json(200, { here: Boolean(place), ...(!place && this.runs.projects.absent(id) ? { missing: true } : {}), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
   }
 
   /** A window opens on somebody's screen, so an approved browser has to ask for it, on every level. */

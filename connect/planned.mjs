@@ -606,7 +606,9 @@ export class Planned {
     if (there()) return there();
     if (taken && !/^[0-9a-f]{16}$/.test(taken)) throw new Refusal(422, "invalid_request");
     const read = this.read(given, asked);
+    const copy = chat && this.store.known(chat)?.twin?.id;
     const agreed = await this.agreed(read);
+    if (chat && this.store.known(chat)?.twin?.id !== copy) refuse("folder_changed");
     if (there()) return there();
     if (this.tasks.size >= MOST_PLANNED) throw new Refusal(409, "too_many");
     this.room(id, read.text);
@@ -659,7 +661,11 @@ export class Planned {
    * and to the account until it is turned on again.
    */
   async change(id, given, key, asked) {
-    const now = await this.agreed(this.read(given, asked, this.find(id)));
+    const initial = this.find(id);
+    const home = initial.chat;
+    const copy = home && this.store.known(home)?.twin?.id;
+    const now = await this.agreed(this.read(given, asked, initial));
+    if (home && this.store.known(home)?.twin?.id !== copy) refuse("folder_changed");
     const task = this.find(id);
     const before = { ...task };
     const was = task.order;
@@ -705,6 +711,15 @@ export class Planned {
     if (!chat) throw new Refusal(409, "chat_gone");
     this.store.keep({ ...chat, guide: keeps(chat, words) });
     return task;
+  }
+
+  /** Persist before switching copies. Changing the order also stops a run
+   * still checking its account, even for an already paused task. */
+  pauseForCopy(chat) {
+    const tasks = [...this.tasks.values()].filter(task => task.chat === chat && !task.leaving);
+    if (!tasks.length) return;
+    for (const task of tasks) this.withdraw(task, task.off);
+    this.save();
   }
 
   /** Needs no approved browser: it only ends something. */

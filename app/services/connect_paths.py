@@ -103,6 +103,7 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/copy/take", body="json"),
     Route("POST", "agent/chats/{chat}/copy/back", body="json"),
     Route("POST", "agent/chats/{chat}/copy/drop", body="json"),
+    Route("POST", "agent/chats/{chat}/copy/replace", body="json"),
     Route("GET", "agent/chats/{chat}/folder"),
     Route("POST", "agent/chats/{chat}/folder/open", body="json"),
     Route("POST", "agent/chats/{chat}/git", body="json"),

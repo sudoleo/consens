@@ -20,14 +20,17 @@ class Copying(Station):
 
     def __init__(self, **more):
         super().__init__({**device(), "access": 1, "copies": 1}, **more)
+        self.missing = False
         self.lacks, self.stays, self.taken, self.commits, self.unsaved, self.asked_for = [], {}, None, 0, None, []
 
     def reach(self, route):
         path = "/" + route.request.url.split("/connect/d/", 1)[1].split("/", 1)[1]
+        if path.endswith("/folder"):
+            return _json(route, {"here": not self.missing, "missing": self.missing, "branch": ""})
         if path.endswith("/look"):
             return _json(route, {"path": FILES[0]["path"], "kind": "changed", "from": "12 12", "cut": False, "lines": [["-", "  <h1>Kontakt</h1>"], ["+", "  <h1>Schreib uns</h1>"]]})
         if path.endswith("/changes") and "/turns/" not in path:
-            return _json(route, {"files": self.lacks, "left": 0, "own": True, "commits": self.commits, **({"taken": self.taken} if self.taken else {})})
+            return _json(route, {"files": self.lacks, "left": 0, "own": True, "missing": self.missing, "commits": self.commits, **({"taken": self.taken} if self.taken else {})})
         if "/copy/" not in path:
             return super().reach(route)
         body, step = json.loads(route.request.post_data), path.rsplit("/", 1)[1]
@@ -35,6 +38,14 @@ class Copying(Station):
         if refused:
             return _json(route, {"error": "x", **refused}, refused["status"])
         self.asked_for.append((step, {name: value for name, value in body.items() if name != "proof"}))
+        if step == "replace":
+            if not self.missing:
+                return _json(route, {"code": "folder_gone", "error": "x"}, 409)
+            project = {**PROJECT, "copy": True}
+            if not body.get("sure") or any(body.get(k) != v for k, v in CONSENT.items()):
+                return _json(route, {"code": "copy_missing", "error": "x", **CONSENT, "project": project}, 409)
+            self.missing = False
+            return _json(route, {"status": "success", "project": project})
         if step == "drop":
             if self.unsaved and (not body.get("sure") or any(body.get(k) != self.unsaved.get(k, v) for k, v in CONSENT.items())):
                 return _json(route, {"error": "x", "code": "copy_unsaved", **CONSENT, **self.unsaved}, 409)
@@ -330,5 +341,45 @@ def test_a_message_without_room_for_a_copy_says_so(browser, phase4_server, view)
         body = page.evaluate("() => window.__asked.at(-1).body")
         assert ("own_copy" in body, body["question"]) == (False, "Bau die Kontaktseite um.")
         expect(page.locator("#questionInput")).to_have_value("")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_replace_a_missing_copy_without_sending_or_switching_to_the_project(browser, phase4_server, view):  # noqa: F811
+    context, page, station, box = opened(browser, phase4_server, view, [], missing=True)
+    try:
+        expect(box).to_contain_text("Die Arbeitskopie fehlt.")
+        fits(page)
+        box.get_by_role("button", name="Neue Kopie erstellen").click()
+        dialog = page.locator("#appConfirmDialog")
+        expect(dialog).to_contain_text("Dieser Chat erhält eine neue Kopie von „website“.")
+        expect(dialog).to_contain_text("Bisherige Aufträge bleiben pausiert.")
+        dialog.get_by_role("button", name="Abbrechen").click()
+        assert station.asked_for == [("replace", {})]
+        page.locator("#connectPanelButton").click()
+        panel = page.locator("#connectPanel")
+        expect(panel).not_to_contain_text("Kopie verwerfen")
+        panel.get_by_role("button", name="Neue Kopie erstellen").click()
+        dialog.get_by_role("button", name="Neue Kopie erstellen").click()
+        expect(panel).to_contain_text("Arbeitet in einer eigenen Kopie")
+        expect(box.locator(".agent-changes")).to_have_count(0)
+        assert station.asked_for == [("replace", {}), ("replace", {}), ("replace", {"sure": True, **CONSENT})]
+        assert not page.evaluate("() => window.__asked?.length")
+    finally:
+        context.close()
+
+
+def test_a_drive_returning_during_confirmation_leaves_the_copy_in_place(browser, phase4_server):  # noqa: F811
+    context, page, station, box = opened(browser, phase4_server, (390, 844, "light"), [], missing=True)
+    try:
+        box.get_by_role("button", name="Neue Kopie erstellen").click()
+        dialog = page.locator("#appConfirmDialog")
+        expect(dialog).to_be_visible()
+        station.missing, station.lacks = False, LACKS
+        dialog.get_by_role("button", name="Neue Kopie erstellen").click()
+        expect(box).to_contain_text("Ins Projekt übernehmen")
+        assert station.asked_for == [("replace", {}), ("replace", {"sure": True, **CONSENT})]
+        assert not page.evaluate("() => window.__asked?.length")
     finally:
         context.close()

@@ -108,6 +108,7 @@ export class CheckFixer {
     const plans = planOf(selection?.model_id);
     const agreed = await agree(this.providers, { plans: [...new Set([...plans, ...planOf(check?.model_id)])], path: this.shared(chat) });
     if (!plans.length || plans.some((plan) => !agreed.who[plan] || agreed.who[plan] === UNKNOWN)) return "signed_out";
+    if (known.twin?.id !== this.store.get(chat)?.twin?.id) return "not_possible";
     const id = this.idOf(from);
     const before = this.orders.get(id);
     // The same click again, or the page of another chat with the same branch.

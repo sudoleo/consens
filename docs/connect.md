@@ -1997,6 +1997,23 @@ zusammenführen lassen.
 Übernommen werden Dateien, nie Commits. Ein `git worktree` legt das Programm nie an: Es schriebe in das
 Repository des Nutzers.
 
+**Fehlende Arbeitskopie.** Ist nur der Kopienordner weg, bieten die letzte Antwort und die
+Projektleiste „Neue Kopie erstellen“ an. Ein getrenntes Laufwerk zuerst wieder anschließen.
+`GET …/changes` und `GET …/folder` liefern `missing: true`, wenn Connect das freigegebene Original
+und den Ordner der Arbeitskopien wiedererkennt und weder Kopie noch vorläufiger Löschordner
+existieren. Bei alten Kopien ohne Kennung des übergeordneten Ordners muss der zugehörige
+Anhangsordner am selben Ort erkennbar sein. Bei unklarem Stand bleibt der Chat an seine Kopie gebunden.
+
+Der erste signierte `POST …/copy/replace {}` liefert 409 `copy_missing` mit `project`, `copy` und `seen`.
+Erst nach der Rückfrage sendet die Seite `{sure: true, copy, seen}` mit neuer Unterschrift. Die
+Zustimmung gilt für diesen Chat, seine letzte Nachricht, diese Kopie, das Original und die
+Freigaben dieses Browsers. Ein Neustart oder ein zwischenzeitlicher Rechteentzug macht sie
+ungültig. Kehrt die Kopie währenddessen zurück, bleibt sie beim Chat. Bei Erfolg erhält der
+Chat eine eigene Kopie des aktuellen Originals. Änderungen nur aus der fehlenden Kopie sind
+darin nicht enthalten. Die alte Kopie wird auch dann nicht gelöscht, wenn sie erst später
+wieder auftaucht. Geplante Aufgaben dieses Chats pausieren. Die frühere Antwort wird weder
+automatisch noch durch eine alte Bestätigung fortgesetzt. Erst eine neue Nachricht startet Arbeit.
+
 **Verwerfen.** `POST …/copy/drop {}` fragt für jede angelegte Kopie nach, auch ohne sichtbare
 Änderungen. Die Antwort 409 `copy_unsaved` enthält `files` (Zahl der nur hier vorhandenen Dateien),
 `git` (mögliche Verluste in Git), `copy` (Kennung der Kopie) und `seen` (Fingerabdruck des
