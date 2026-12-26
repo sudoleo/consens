@@ -1518,9 +1518,9 @@ Server.
       anderen Programme; ihre Größen passen grob zur Aktivitätsanzeige. Ein
       nicht erlaubtes Gerät sieht keine fremden Namen. Eine wartende Frage hat
       „Trotzdem starten“, und das wirkt.
-- [ ] Limits mit verbundenem Rechner: Der letzte Block nennt ihn und was frei ist;
+- [ ] Limits mit verbundenem Rechner: Der letzte Abschnitt nennt ihn und was frei ist;
       die Werte passen grob zur Aktivitätsanzeige und gleiten. „Im Blick behalten“
-      zeigt die Zeile über dem Konto, auch nach dem Neuladen sofort am selben
+      (beim Überfahren neben dem Namen) zeigt die Zeile über dem Konto, auch nach dem Neuladen sofort am selben
       Platz; eingeklappt bleiben unten links drei Striche. Rechner aus: Striche
       ohne Zahlen, nichts springt.
 - [ ] Geplante Aufgaben aus den Abos (echter Rechner mit Claude- oder

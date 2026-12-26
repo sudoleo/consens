@@ -1137,6 +1137,7 @@
   "computer|low": "knapp",
   "computer|Keep in view": "Im Blick behalten",
   "computer|Unpin": "Nicht mehr anheften",
+  "computer|free": "frei",
   "{amount} free": "{amount} frei",
   "{amount} of {total} free": "{amount} von {total} frei",
   "Your computer can’t be reached": "Dein Computer ist nicht erreichbar"

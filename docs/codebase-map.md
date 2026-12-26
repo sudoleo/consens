@@ -2587,10 +2587,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Modellauswahl öffnet es mit ihrem Knopf als `trigger`.
 - **`computer-load.js`** (`App.computerLoad.setOpen`, von `sidebar-quota.js` beim Öffnen und Schließen gerufen; spätere Gruppe
   `computer-load`, die `connect.js` leise lädt, sobald ein Rechner `load` meldet, und die Seite sofort, wenn angeheftet ist): was auf dem
-  Rechner des Nutzers frei ist ([Vertrag](connect.md#auslastung)), als Block `#quotaComputer` im Fenster „Limits“ und angeheftet
+  Rechner des Nutzers frei ist ([Vertrag](connect.md#auslastung)), je Rechner ein Abschnitt in `#quotaComputer` im Fenster „Limits“ und angeheftet
   als `#computerLoadLine` über der Kontozeile, bei eingeklappter Seitenleiste `#computerLoadGlyph`. Eigener Behälter, weil sich
   die Werte alle 2 s ändern, ohne dass `#quotaSources` neu gezeichnet wird. `html.has-computer-load` setzt
-  `app-bootstrap.js` schon im ersten Bild. Aussehen in `computer-load.css`, Raster der Zeilen in `shell.css`.
+  `app-bootstrap.js` schon im ersten Bild. Die Zeichen stehen nur in `#computerLoadLine` (`index.html`), das Fenster kopiert sie. Aussehen in `computer-load.css`.
   Plus erbt die Textfarbe der Zeile (`.pro-badge.is-plus`). Für Pro verwenden
   Modellauswahl, Einstellungen und Admin dieselbe Schriftfarbe (`--pro-ink`).
   `.pro-badge` ist überall nur das Wort, ohne Fläche, Rand und

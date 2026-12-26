@@ -14,7 +14,7 @@ NORMAL = {"cpu": 0.82, "memory": {"free": 16.2 * GB, "total": 32 * GB, "state": 
 TIGHT = {"cpu": 0.07, "memory": {"free": 5.1 * GB, "total": 32 * GB, "state": "tight"}, "disk": {"free": 6.4e9, "total": 994e9, "low": True}}
 PINNED = "localStorage.setItem('consensio.computerLoad.v1', 'account-a');"
 NARROW = "localStorage.setItem('sidebar_width', '240');"
-BLOCK = f"{LIMITS} #quotaComputer .limit"
+BLOCK = f"{LIMITS} .computer-load-part"
 LINE = "#computerLoadLine"
 AMBER = "node => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--partial)'; const amber = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(node).color === amber; }"
 
@@ -53,23 +53,35 @@ def test_limits_says_what_is_free_and_pins_it(browser, phase4_server, view):
         expect(page.locator(LINE)).to_be_hidden()
         open_limits(page)
         expect(page.locator(BLOCK).first).to_contain_text("82")
-        assert words(page.locator(BLOCK)) == ["Prozessor 82 % frei", "Speicher 16 GB frei", "Festplatte 412 GB frei"]
+        assert words(page.locator(BLOCK)) == ["Prozessor 82 %", "Speicher 16 GB", "Festplatte 412 GB"]
+        page.wait_for_timeout(500)  # the window has opened
         before = height(page)
-        # All bars begin on one line, those of the limits as well.
-        assert len(set(page.locator(f"{LIMITS} .limit-bar").evaluate_all("bars => bars.map(bar => Math.round(bar.getBoundingClientRect().left))"))) == 1
-        assert not any(page.locator(f"{BLOCK} .limit-left, {BLOCK} .limit-name").evaluate_all("parts => parts.map(part => part.scrollWidth > part.clientWidth)"))
+        edges = page.evaluate("""() => { const at = (selector, side, all = document.querySelectorAll(`#sidebarQuota ${selector}`)) => [...all].map(part => Math.round(part.getBoundingClientRect()[side]));
+          return { left: [...at('.limits-names', 'left'), ...at('.computer-load-head > b', 'left'), at('.computer-load-parts', 'left')[0]],
+            right: [...at('.limit-left', 'right'), ...at('.sidebar-quota-caption', 'right'), at('.computer-load-parts', 'right')[0]],
+            wide: at('.computer-load-part', 'width'), high: at('.limit-bar', 'height') }; }""")
+        assert all(len(set(edge)) == 1 for edge in edges.values()), edges
+        assert not any(page.locator(f"{LIMITS} :is(.computer-load-name, .computer-load-left, .computer-load-head > b)").evaluate_all("parts => parts.map(part => part.scrollWidth > part.clientWidth)"))
         shot(page, f"fenster-{suffix(view)}")
 
         computer.load = TIGHT
         expect(page.locator(BLOCK).nth(1)).to_contain_text("knapp", timeout=5000)
-        assert words(page.locator(BLOCK)) == ["Prozessor 7 % frei", "Speicher knapp", "Festplatte 6,4 GB frei"]
+        assert words(page.locator(BLOCK)) == ["Prozessor 7 %", "Speicher knapp", "Festplatte 6,4 GB"]
         page.wait_for_timeout(500)
-        assert amber(page, f"{BLOCK} .limit-left") == [False, True, True]
+        assert amber(page, f"{BLOCK} .computer-load-left") == [False, True, True]
         assert height(page) == before
         shot(page, f"fenster-knapp-{suffix(view)}")
         computer.load = NORMAL
 
-        page.get_by_role("button", name="Im Blick behalten").click()
+        pin = page.get_by_role("button", name="Im Blick behalten")
+        if view[0] > 700:
+            page.mouse.move(view[0] - 5, 5)
+            expect(pin).to_have_css("opacity", "0")
+            name = page.locator(f"{LIMITS} .computer-load-head").bounding_box()
+            page.locator(f"{LIMITS} .computer-load-head").hover()
+            assert page.locator(f"{LIMITS} .computer-load-head").bounding_box() == name
+        expect(pin).to_have_css("opacity", "1")
+        pin.click()
         expect(page.get_by_role("button", name="Nicht mehr anheften")).to_be_visible()
         if view[0] > 700:
             line, window = page.locator(LINE).bounding_box(), page.locator(LIMITS).bounding_box()
@@ -82,7 +94,7 @@ def test_limits_says_what_is_free_and_pins_it(browser, phase4_server, view):
             page.wait_for_timeout(400)
             page.locator("#toggleSidebarButton").click()
         expect(page.locator(LINE)).to_be_in_viewport()
-        expect(page.locator(f"{LINE} span > span")).to_have_text([re.compile(r"82\s%"), re.compile(r"16\sGB"), re.compile(r"412\sGB")], timeout=7000)
+        expect(page.locator(f"{LINE} .computer-value > span")).to_have_text([re.compile(r"82\s%"), re.compile(r"16\sGB"), re.compile(r"412\sGB")], timeout=7000)
         page.mouse.move(view[0] - 5, 5)
         shot(page, f"angeheftet-{suffix(view)}")
         page.locator(LINE).click()
@@ -98,16 +110,16 @@ def test_limits_says_what_is_free_and_pins_it(browser, phase4_server, view):
 def test_the_pinned_line_fits_the_least_sidebar_and_its_folded_corner(browser, phase4_server, language):
     chat = chat_row(1, "Mietvertrag")
     answer = "\n\n".join(f"{number}. Paragraf {number} hält, was üblich ist, und bindet dich nicht länger als drei Monate." for number in range(1, 13))
-    computer = Gauged({**device(), "load": 1}, chats=[chat], turns={chat["id"]: [turn(0xa1, "Prüfe den Mietvertrag", answer, "claude")]})
+    computer = Gauged({**device(name="MacBook Pro 16 Zoll im Arbeitszimmer"), "load": 1}, chats=[chat], turns={chat["id"]: [turn(0xa1, "Prüfe den Mietvertrag", answer, "claude")]})
     computer.load = TIGHT
     context, page = open_app(browser, phase4_server, computer, DESKTOP, language=language, before=PINNED + NARROW)
     try:
-        values = page.locator(f"{LINE} span > span")
+        values = page.locator(f"{LINE} .computer-value > span")
         expect(values.nth(1)).to_have_text({"de": "knapp", "en": "low"}[language])
         assert page.locator("#appSidebar").bounding_box()["width"] == 240
-        assert not any(page.locator(f"{LINE} .computer-gauge").evaluate_all("parts => parts.map(part => part.scrollWidth > part.clientWidth)"))
+        assert not any(page.locator(f"{LINE} .computer-value").evaluate_all("parts => parts.map(part => part.scrollWidth > part.clientWidth)"))
         page.wait_for_timeout(400)
-        assert amber(page, f"{LINE} .computer-gauge") == [False, True, True]
+        assert amber(page, f"{LINE} .computer-value") == [False, True, True]
         shot(page, f"angeheftet-schmal-knapp-{language}")
         place = page.locator(LINE).bounding_box()
 
@@ -137,11 +149,13 @@ def test_the_pinned_line_fits_the_least_sidebar_and_its_folded_corner(browser, p
             for part in page.locator(other).all():
                 area = part.bounding_box()
                 assert not area or area["x"] >= box["x"] + box["width"] or area["y"] >= box["y"] + box["height"] or area["y"] + area["height"] <= box["y"], other
-        assert "16" in glyph.get_attribute("title")
+        assert "MacBook" in glyph.get_attribute("title") and "16" in glyph.get_attribute("title")
         page.mouse.move(640, 5)
         shot(page, f"eingeklappt-chat-{language}")
         glyph.click()
         expect(page.locator(BLOCK)).to_have_count(3)
+        name = page.locator(f"{LIMITS} .computer-load-head > b")
+        assert name.evaluate("name => name.scrollWidth > name.clientWidth") and name.bounding_box()["height"] < 30
         shot(page, f"eingeklappt-offen-{language}")
     finally:
         context.close()
