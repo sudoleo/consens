@@ -568,6 +568,13 @@ p.connect-menu-version { margin: 0; padding: 6px 10px 5px; color: var(--ink-3); 
 button.connect-plan { border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-press) var(--ease-standard); }
 button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: 16px; }
 .connect-plan-item { position: relative; }
+.connect-plan-item::before { transition: opacity var(--dur-press) var(--ease-standard); }
+.connect-group { margin-top: 12px; }
+.connect-group + .connect-group { margin-top: 24px; }
+.connect-group .connect-plans { margin-top: 0; }
+.connect-group-title { margin: 0 0 4px; color: var(--sidebar-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui); }
+.connect-settings .connect-switch-row { margin: 0; cursor: pointer; transition: background-color var(--dur-press) var(--ease-standard); }
+.connect-settings .connect-switch-row small { max-width: 37em; text-wrap: pretty; }
 :is(.connect-plan, .connect-plan-item) + .connect-plan-item::before { content: ""; position: absolute; top: 0; right: 0; left: 63px; height: 1px; background: var(--line-soft); }
 .connect-plan-item + .connect-plan::before { content: ""; position: absolute; top: 0; right: 0; left: 63px; height: 1px; background: var(--line-soft); }
 .connect-plan-words { display: block; }
@@ -601,14 +608,13 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   cursor: pointer;
   transition: background-color var(--dur-press) var(--ease-standard);
 }
-.dark-mode .connect-settings :is(.connect-plans, .connect-add) { background: color-mix(in srgb, var(--ink) 5%, var(--connect-surface)); }
 .connect-add .connect-icon { display: grid; place-items: center; width: 38px; }
 .connect-add svg { width: 20px; height: 20px; }
 @media (hover: hover) and (pointer: fine) {
   .connect-more:hover:not(:disabled) { background: var(--hover); }
-  button.connect-plan:hover { background: var(--hover); }
-  .connect-add:hover { background: var(--selected); }
-  .connect-settings button.connect-plan:hover, .connect-settings .connect-add:hover { box-shadow: 0 0 0 6px var(--hover); background: var(--hover); }
+  :is(button, label).connect-plan:hover, .connect-add:hover { background: var(--hover); }
+  /* The plate reaches past the words by its own round corner, and the hairlines around it step aside. */
+  .connect-plan-item:not(.is-open):hover::before, .connect-plan-item:not(.is-open):hover + .connect-plan-item::before { opacity: 0; }
 }
 .connect-rename {
   width: 100%;
@@ -632,22 +638,27 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
 /* On a computer the settings are rows on the page, parted by hairlines: no
    filled group here either. The set-up window and a phone keep theirs. */
 @media (min-width: 641px) {
-  .connect-settings :is(.connect-plans, .connect-add), .dark-mode .connect-settings :is(.connect-plans, .connect-add) { border-radius: 0; background: transparent; }
+  .connect-settings :is(.connect-plans, .connect-add) { border-radius: 0; background: transparent; }
+  .connect-settings { gap: 14px; }
+  .connect-devices { gap: 40px; }
   .connect-settings .connect-device-head { padding-left: 0; }
+  .connect-settings .connect-device-name { font-size: 17px; }
   /* With a computer connected its rows say all of this. */
   .connect-settings-section[data-connected="true"] > :is(strong, small) { display: none; }
   .connect-settings-section[data-connected="true"] > .connect-settings { margin-top: 0; }
-  .connect-settings .connect-more { margin-right: 0; }
-  .connect-settings .connect-plans { margin-top: 6px; overflow: visible; }
-  .connect-settings .connect-plan { padding-inline: 0; }
-  .connect-settings :is(.connect-plan-details, .connect-access-list) { padding-inline: 50px 0; }
-  .connect-settings :is(.connect-plan, .connect-plan-item) + :is(.connect-plan, .connect-plan-item)::before { left: 50px; }
-  .connect-settings .connect-add { padding: 0; }
-  .connect-settings :is(button.connect-plan, .connect-add) { border-radius: var(--radius-xs); }
+  .connect-settings .connect-more { margin-right: -6px; }
+  .connect-settings .connect-plans { margin: 0 -12px; overflow: visible; }
+  .connect-settings .connect-plan { padding: 8px 12px; }
+  .connect-settings :is(.connect-plan-details, .connect-access-list) { padding-inline: 62px 12px; }
+  .connect-settings :is(.connect-plan, .connect-plan-item) + :is(.connect-plan, .connect-plan-item)::before { right: 12px; left: 62px; }
+  .connect-settings .connect-add { width: calc(100% + 24px); margin: 0 -12px; padding: 0 12px; }
+  .connect-settings :is(.connect-plan, .connect-add) { border-radius: 12px; }
 }
 
 @media (max-width: 640px) {
   .connect-settings :is(.connect-plans, .connect-add) { background: var(--well); }
+  .dark-mode .connect-settings :is(.connect-plans, .connect-add) { background: color-mix(in srgb, var(--ink) 5%, var(--connect-surface)); }
+  .connect-group-title { padding-inline: 16px; }
   .connect-settings .connect-link { display: inline-flex; align-items: center; min-height: 44px; }
   .connect-plan-details { padding-bottom: 6px; }
   .connect-rename { font-size: 16px; min-height: 44px; }

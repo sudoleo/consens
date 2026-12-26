@@ -63,6 +63,7 @@ def test_the_thing_is_a_chat(name, pattern):
 # The accounts at OpenAI, Anthropic and the services under "Your tools",
 # never the one at consens.
 SIGN_IN_ELSEWHERE = {
+    "consens is signed in to ChatGPT as {account}.",
     "Sign in to {provider} on {computer}, then send your message again.",
     "Sign in with your ChatGPT account, then you can start.",
     "You sign in directly with OpenAI. consens never sees your password.",

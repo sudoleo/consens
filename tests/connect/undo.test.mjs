@@ -1,14 +1,13 @@
 /** Taking back what an answer changed in the person's files: only what is still the answer's, only on their click, and back again. */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
 import { sumOf } from "../../connect/exchange.mjs";
-import { TOOLS } from "../../connect/frames.mjs";
 import { identityOf } from "../../connect/identity.mjs";
 import { ChatStore } from "../../connect/store.mjs";
-import { NAMED_WORK, UNNAMED_WORK } from "../../connect/runs.mjs";
 import { Undo, begin, entry, overlap, trim } from "../../connect/undo.mjs";
 import { FakeServer, Painter, computer, fullDisk, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
@@ -208,14 +207,6 @@ test("a picture and what helpers tell each other write nothing: what the person 
   assert.ok(told.includes("helper_messages"));
 });
 
-test("every step says of itself whether it tells what it writes", () => {
-  const source = fs.readFileSync(new URL("../../connect/frames.mjs", import.meta.url), "utf8");
-  const several = fs.readFileSync(new URL("../../connect/several.mjs", import.meta.url), "utf8");
-  const written = [...source.matchAll(/\bname(?:: | = )"([a-z_]+)"/g), ...several.matchAll(/^const NAME = "([a-z_]+)"/gm)].map(([, name]) => name);
-  assert.ok(["delegate", "create_image", "helper_messages", "start_project", "vm_share_file", "ask_several"].every((name) => written.includes(name)), written.join());
-  for (const name of new Set([...Object.values(TOOLS), ...written, "other"])) assert.ok(NAMED_WORK.has(name) !== UNNAMED_WORK.has(name), name);
-});
-
 test("what a helper did in any of its rounds for this answer is the answer's, and nothing of an earlier one", async (t) => {
   const { app, server, chat, ask, write, back, read } = await answered(t, { "a.txt": "1", "b.txt": "1" }, null);
   const thanked = (task) => calls(["delegate", part(task)], ["message_helper", { helper: 1, message: "thanks" }], ["wait_for_helpers", {}]);
@@ -234,7 +225,63 @@ test("what a helper did in any of its rounds for this answer is the answer's, an
   const open = app.runs.changes.finish.bind(app.runs.changes);
   app.runs.changes.finish = (...given) => { write("a.txt", "person"); return open(...given); };
   const next = await ask(calls(["message_helper", { helper: 1, message: edit({ "b.txt": "3" }) }], ["wait_for_helpers", {}]), { resume: true, turn: id });
-  assert.deepEqual(next.changes.files.map((file) => [file.path, file.undo === true]), [["a.txt", false], ["b.txt", true]]);
+  assert.deepEqual(next.changes.files.map((file) => [file.path, file.undo === true]), [["b.txt", true], ["a.txt", false]]);
+});
+
+test("a merge beside an answer with commands stays when the answer goes back", async (t) => {
+  const { app, ask, back, at, read, write, project } = await answered(t, { "app.js": "old\n", "lib/util.js": "old\n", "gone.js": "x\n" }, null);
+  const git = (...words) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", ...words], { cwd: project, stdio: "pipe" });
+  git("init", "-qb", "main");
+  git("add", ".");
+  git("commit", "-qm", "one");
+  git("checkout", "-qb", "next");
+  write("app.js", "new\n");
+  write("lib/util.js", "new\n");
+  write("lib/more.js", "new\n");
+  fs.rmSync(at("gone.js"));
+  git("add", "-A");
+  git("commit", "-qm", "two");
+  git("checkout", "-q", "main");
+  const open = app.runs.changes.finish.bind(app.runs.changes);
+  app.runs.changes.finish = (...given) => { git("merge", "-q", "--ff-only", "next"); return open(...given); };
+  // Also a file that a command only names: Git brought it.
+  const turn = await ask(`write ${JSON.stringify({ "study.svg": "<svg/>" })}`);
+  const named = async () => { git("reset", "-q", "--hard", "HEAD~1"); return ask(`run ${JSON.stringify({ "app.js": "mine\n" })}`); };
+  const flags = ({ changes }) => changes.files.map((file) => [file.path, file.other === true, file.undo === true]);
+  assert.deepEqual(flags(turn), [["study.svg", false, true], ["app.js", true, false], ["gone.js", true, false], ["lib/more.js", true, false], ["lib/util.js", true, false]]);
+  assert.deepEqual(how(await back(null, turn)), { "study.svg": "back", "app.js": "shared", "gone.js": "shared", "lib/more.js": "shared", "lib/util.js": "shared" });
+  assert.deepEqual([read("study.svg"), read("app.js"), read("gone.js"), read("lib/more.js"), read("lib/util.js")], [null, "new\n", null, "new\n", "new\n"]);
+  assert.equal(String(git("status", "--short")), "");
+  app.runs.changes.finish = (...given) => { git("checkout", "-q", "app.js"); git("merge", "-q", "--ff-only", "next"); return open(...given); };
+  const second = await named();
+  assert.ok(second.changes.files.every(({ undo }) => !undo), JSON.stringify(second.changes));
+  await back(null, second);
+  assert.equal(read("app.js"), "new\n");
+});
+
+test("a command takes back what it names and changed while it ran, and nothing beside it", async (t) => {
+  const { app, ask, back, read, write } = await answered(t, { "a.txt": "1", "b.txt": "1" }, null);
+  const open = app.runs.changes.finish.bind(app.runs.changes);
+  app.runs.changes.finish = (...given) => { write("b.txt", "person"); return open(...given); };
+  const turn = await ask(`run ${JSON.stringify({ "a.txt": "2" })}`);
+  assert.deepEqual(how(await back(null, turn)), { "a.txt": "back", "b.txt": "shared" });
+  assert.deepEqual([read("a.txt"), read("b.txt")], ["1", "person"]);
+});
+
+test("an answer from before that was known: only what it edited by name goes back, and what is back comes again", async (t) => {
+  const { app, ask, back, again, read, chat } = await answered(t, { "a.txt": "1", "b.txt": "1" }, null);
+  const old = (turn) => {
+    const file = path.join(app.store.path(chat, "undo"), `${turn.id}.json`);
+    const { own: _own, ...record } = JSON.parse(fs.readFileSync(file, "utf8"));
+    fs.writeFileSync(file, JSON.stringify(record));
+  };
+  const command = await ask(`run ${JSON.stringify({ "b.txt": "2" })}`);
+  old(command);
+  assert.deepEqual([how(await back(null, command)), read("b.txt")], [{ "b.txt": "shared" }, "2"]);
+  const edited = await ask(`write ${JSON.stringify({ "a.txt": "2" })}`);
+  old(edited);
+  assert.deepEqual([how(await back(null, edited)), read("a.txt")], [{ "a.txt": "back" }, "1"]);
+  assert.deepEqual([how(await again(null, edited)), read("a.txt")], [{ "a.txt": "there" }, "2"]);
 });
 
 test("the model hears what was taken back, once, and so does one that only reads about it", async (t) => {

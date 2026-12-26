@@ -27,6 +27,7 @@ import { readJson } from "./paths.mjs";
 import { plainName } from "./places.mjs";
 import { guarded } from "./project.mjs";
 import { begin, entry } from "./undo.mjs";
+import { headOf, ranOver } from "./whose.mjs";
 import { folded, openNoLinks } from "./workspace.mjs";
 
 const MB = 1024 * 1024;
@@ -53,7 +54,7 @@ const BUILDS = ["package.json", "pyproject.toml", "setup.py", "Cargo.toml", "bui
 export const entryOf = (stat) => {
   const { size, mtimeMs, ctimeMs, ino, nlink, mode, birthtimeMs } = stat;
   const link = stat.isSymbolicLink();
-  return { size, mtimeMs, ino, stamp: `${size} ${mtimeMs} ${ctimeMs} ${ino}`, one: nlink === 1 && !link, mode: link ? null : mode & 0o777, born: birthtimeMs };
+  return { size, mtimeMs, ino, stamp: `${size} ${mtimeMs} ${ctimeMs} ${ino}`, one: nlink === 1 && !link, mode: link ? null : mode & 0o777, born: birthtimeMs, changed: ctimeMs };
 };
 
 export const nobody = () => ({ files: new Map(), dirs: new Set(), unseen: new Set(), aside: new Set(), inside: new Set(), whole: true });
@@ -240,6 +241,20 @@ function inProject(folder, names) {
   return names.some((name) => has(path.dirname(name)));
 }
 
+/**
+ * Whose a change is: "own", "other" for somebody else's, or "unsure" for one that is shown as the answer's and does not go
+ * back with it. `job.shared` (runs.mjs) is what other answers edited, and `job.commands` what this one ran. Without `shared`
+ * the computer is the agent's own (the workspace). After a commit, a checkout or a pull nobody can tell the command that
+ * wrote a file from one that only names it while Git brings another version.
+ */
+function whose(job, changed) {
+  if (!job.shared) return () => "own";
+  const edited = names(job.edited || []), shared = names(job.shared);
+  const ran = job.commands?.length ? ranOver(job.folder, changed, job.commands) : new Set();
+  const still = job.head === headOf(job.folder, job.home);
+  return (name) => (shared.has(folded(name)) ? "other" : edited.has(folded(name)) ? "own" : !ran.has(name) ? "other" : still ? "own" : "unsure");
+}
+
 /** What is different in the folder now, for the turn, or null. `job.after` is how it was found, `job.edited` what the AI says of it. */
 export function compare(job, { limits = LIMITS, over = () => false } = {}) {
   const { before, folder } = job;
@@ -251,13 +266,15 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
   const made = (name) => under(after.aside, name);
   const edited = new Set((job.edited || []).map((name) => path.normalize(name)).filter((name) => partial || made(name)));
   add(after.files, folder, edited);
-  const names = [...new Set([...before.files.keys(), ...after.files.keys()])].sort()
+  const all = [...new Set([...before.files.keys(), ...after.files.keys()])].sort()
     .filter((name) => (edited.has(name) && made(name)) || ![before, after].some(({ unseen }) => under(unseen, name)));
   const found = [];
   const shown = [];
   const sides = [];
   let room = limits.shown;
-  for (const name of names) {
+  const owner = whose(job, all.filter((name) => before.files.get(name)?.stamp !== after.files.get(name)?.stamp).map((name) => ({ name, now: after.files.get(name) })));
+  // The answer's own first: the list has an end.
+  for (const name of [...all.filter((one) => owner(one) !== "other"), ...all.filter((one) => owner(one) === "other")]) {
     const [old, now] = [before.files.get(name), after.files.get(name)];
     if (old?.stamp === now?.stamp) continue;
     // We put it there ourselves (cloud.mjs), and nobody has touched it since.
@@ -284,21 +301,22 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
     for (const [, text] of part.lines) room -= text.length + 1;
     const lines = part.lines.length > 0;
     shown.push(lines ? { path: file.path, kind: file.kind, ...part } : null);
-    found.push({ ...file, lines, ...rights, ...ends });
-    sides.push({ name, old, now, unknown, ...(small && looks ? { was, is } : {}) });
+    const by = owner(name);
+    found.push({ ...file, lines, ...rights, ...ends, ...(by === "other" ? { other: true } : {}) });
+    sides.push({ name, old, now, unknown, by, ...(small && looks ? { was, is } : {}) });
   }
   // Looking took its time, and what was found is another folder's then as well.
   if (!found.length || !sameFolder(job.at, identityOf(folder))) return null;
   const written = write(job, shown.slice(0, LISTED));
   const back = keep(job, sides.slice(0, LISTED), { limits, over });
-  return { files: found.slice(0, LISTED).map((file, index) => ({ ...file, ...(written ? {} : { lines: false }), ...(back.has(index) ? { undo: true } : {}) })), more: Math.max(0, found.length - LISTED), ...(partial ? { partial } : {}), project: inProject(folder, sides.map(({ name }) => name)) };
+  return { files: found.slice(0, LISTED).map((file, index) => ({ ...file, ...(written ? {} : { lines: false }), ...(back.has(index) ? { undo: true } : {}) })), more: found.slice(LISTED).filter(({ other }) => !other).length, ...(partial ? { partial } : {}), project: inProject(folder, sides.map(({ name }) => name)) };
 }
 
-/** Why a change is not one that can be taken back, or "". `job.open`: the computer is the agent's own, where no file says what it may do. `job.shared` (runs.mjs): with it only what this answer is known to have edited is its own, and not even that where it names the file as well. */
-function fixed(job, { name, old, now, unknown }, edited, limits) {
+/** Why a change is not one that can be taken back, or "". `job.open`: the computer is the agent's own, where no file says what it may do. */
+function fixed(job, { name, old, now, unknown, by }, limits) {
   if ([old, now].some((file) => file && !file.one)) return "link";
   if (!job.open && guarded(name.split(path.sep).join("/"))) return "guarded";
-  if (job.shared && (job.shared.has(folded(name)) || !edited.has(folded(name)))) return "shared";
+  if (by !== "own") return "shared";
   if ([old, now].some((file) => file?.size > limits.whole)) return "large";
   return unknown ? "kept" : "";
 }
@@ -313,12 +331,10 @@ function keep(job, sides, { limits, over }) {
   if (!undo) return able;
   try {
     if (!fs.existsSync(undo)) fs.mkdirSync(undo, { mode: 0o700 });
-    const edited = names(job.edited || []);
-    if (job.shared) job.shared = names(job.shared);
     const files = sides.map((side, index) => {
       const { name, old, now } = side;
       const file = { path: name.split(path.sep).join("/") };
-      const why = fixed(job, side, edited, limits) || (over() ? "kept" : "");
+      const why = fixed(job, side, limits) || (over() ? "kept" : "");
       if (why) return { ...file, why };
       const was = old ? side.was || copied(job, name, old) : null;
       const is = now ? side.is || readWhole(folder, name, limits.whole)?.bytes : null;
@@ -334,7 +350,7 @@ function keep(job, sides, { limits, over }) {
       if (old && now) continue;
       for (let dir = path.dirname(name); dir !== "."; dir = path.dirname(dir)) if (here.dirs.has(dir) && !there.dirs.has(dir) && !under(there.unseen, dir)) dirs.add(dir.split(path.sep).join("/"));
     }
-    begin(undo, turn, { folder, at, files, dirs });
+    begin(undo, turn, { folder, at, files, dirs, own: true });
   } catch (error) {
     log(error);
     able.clear();
@@ -392,15 +408,16 @@ function look({ flag, limits, home, ...job }) {
   const until = Date.now() + limits.before - MARGIN;
   job.before = nobody();
   let ready = () => { ready = () => {}; parentPort.postMessage({ ready: true }); };
-  parentPort.once("message", ({ shown, undo, turn, used, edited, shared, placed }) => {
+  parentPort.once("message", ({ shown, undo, turn, used, edited, shared, commands, placed }) => {
     const end = Date.now() + limits.after - MARGIN;
-    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, undo, turn, edited, shared, placed, log }), { limits, over: () => Date.now() > end })) });
+    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, undo, turn, edited, shared, commands, home, placed, log }), { limits, over: () => Date.now() > end })) });
     if (!used.includes(job.place)) attempt(() => tidy(job.place, new Set([job.before, job.after || nobody()].flatMap(({ files }) => [...files].map(([name, file]) => path.basename(copyOf(job, name, file)))))));
     attempt(() => clean(path.dirname(job.place), used, limits));
     parentPort.close();
   });
   attempt(() => {
     job.left = ignoredIn(job.folder, home);
+    job.head = headOf(job.folder, home);
     job.before = list(job.folder, { limits, left: job.left, over: () => over() || Date.now() > until });
     copy(job, { limits, over, ready: () => ready() });
   });
@@ -443,14 +460,14 @@ export class Changes {
     }
   }
 
-  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. `shared` as for `fixed`. `placed`: files put there for the AI meanwhile, name to stamp. */
-  async finish(job, edited = [], shared = null, placed = new Map()) {
+  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. `shared` and `commands` as for `whose`. `placed`: files put there for the AI meanwhile, name to stamp. */
+  async finish(job, edited = [], { shared = null, commands = [] } = {}, placed = new Map()) {
     if (!this.jobs.delete(job) || !job.worker) return null;
     const { chat, turn, worker, flag } = job;
     Atomics.store(flag, 0, 1);
     setTimeout(() => worker.terminate(), LATE).unref();
     const changes = reply(worker, "changes", this.limits.after);
-    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, placed, used: this.used(), edited });
+    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, commands, placed, used: this.used(), edited });
     return changes;
   }
 

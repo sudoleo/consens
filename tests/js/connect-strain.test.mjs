@@ -168,7 +168,7 @@ describe("App.connectStrain, the view", () => {
     made.button("Details").click();
     await tick();
     const dialog = made.document.getElementById("strainDialog");
-    const [own, others] = dialog.querySelectorAll(".strain-list");
+    const [own, others] = [".is-own", ".is-theirs"].map((which) => dialog.querySelector(`.strain-list${which}`));
     return { ...made, dialog, own, others };
   }
 
@@ -177,6 +177,10 @@ describe("App.connectStrain, the view", () => {
     expect(state.ask.mock.calls).toEqual([[MAC, "POST", "/load", { others: true }, { sign: true }]]);
     expect(read(own)).toEqual([["Tests", "3 GB", true], ["Temporary chat", "1 GB", false], ["Shop", "2 GB", true], ["Browser of the AI", "1 GB", true], ["Ready for your next message", "200 MB", true], ["The consens app", "90 MB", false]]);
     expect(read(others)).toEqual([["Xcode", "6.4 GB", false], ["Safari", "2 GB", false]]);
+    // What helps the most stands first, and every bar measures against the largest of all.
+    expect(dialog.querySelector(".strain-lead").textContent).toBe("Your Mac is low on memory. Quitting a large program helps the most.");
+    expect(others.compareDocumentPosition(own) & 4).toBe(4);
+    expect([...dialog.querySelectorAll(".strain-share > i")].map((bar) => bar.style.getPropertyValue("--p"))).toEqual(["100%", "31%", "47%", "16%", "31%", "16%", "3%", "1%"]);
     // Closed, nothing of them is left on the page.
     state.closed();
     expect(dialog.textContent).not.toContain("Xcode");
@@ -189,12 +193,19 @@ describe("App.connectStrain, the view", () => {
     expect(state.ask.mock.calls).toEqual([[MAC, "POST", "/load", {}, { sign: false }]]);
     expect(own.children.length).toBe(6);
     expect(others.hidden).toBe(true);
+    expect(dialog.querySelector(".strain-lead").textContent).toBe("Your Mac is low on memory.");
+    expect(own.compareDocumentPosition(others) & 4).toBe(4);
     state.shown = { items: ITEMS, others: OTHERS };
     button("Show other programs", dialog).click();
     await tick();
     expect(state.ready).toHaveBeenCalledWith(MAC);
     expect(others.children.length).toBe(2);
     expect(button("Show other programs", dialog)).toBeUndefined();
+  });
+
+  it("calls a program what the person calls it", async () => {
+    const { others } = await opened({ shown: { items: [], others: ["launchd_sim", "node", "Photoshop.exe", "com.apple.Virtualization.VirtualMachine", "node editor"].map((name) => ({ name, bytes: GB })) } });
+    expect(read(others).map(([name]) => name)).toEqual(["iOS Simulator", "Node.js", "Photoshop", "Virtual machine", "node editor"]);
   });
 
   it("stops each thing its own way and looks again", async () => {

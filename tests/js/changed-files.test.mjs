@@ -341,3 +341,30 @@ describe('a file without a view', () => {
     expect(box().querySelector('.changed-files-kind').textContent).toBe(words);
   });
 });
+
+describe('what somebody else changed meanwhile', () => {
+  const others = { files: [{ path: 'lib/a.js', kind: 'changed', added: 3, removed: 1, lines: true }, { path: 'b.js', kind: 'deleted', added: 0, removed: 4, lines: false }], lines: vi.fn(async () => ({ lines: [['+', 'theirs']], from: '1 1', cut: false })) };
+
+  it('stands apart, counts with nothing and has no way back', async () => {
+    const { d, draw } = boot();
+    draw({ files: [{ path: 'study.svg', kind: 'added', added: 2, removed: 0, lines: true, undo: true }], undo: vi.fn(async () => ({ stays: {}, said: '' })), others });
+    const box = d.querySelector('.changed-files'), beside = box.querySelector('.is-beside');
+    expect(box.querySelectorAll('.is-beside')).toHaveLength(1);
+    expect(beside.textContent).toBe('2 other files changed in the folder meanwhile');
+    expect(box.querySelectorAll('.changed-files-turn')).toHaveLength(1);
+    expect(beside.querySelector('.changed-files-turn')).toBeNull();
+    beside.querySelector('[data-focus="fold"]').click();
+    expect([...beside.querySelectorAll('.changed-files-base')].map(node => node.textContent)).toEqual(['a.js', 'b.js']);
+    beside.querySelector('button.changed-files-file').click();
+    await vi.waitFor(() => expect(beside.textContent).toContain('theirs'));
+    expect(others.lines).toHaveBeenCalledWith(0);
+  });
+
+  it('is all there is under an answer that changed nothing', () => {
+    const { d, draw } = boot();
+    draw({ files: [], others: { ...others, files: others.files.slice(0, 1) } });
+    expect(d.querySelector('.changed-files').textContent).toBe('1 other file changed in the folder meanwhile');
+    draw({ files: [], others: { files: [], lines: others.lines } });
+    expect(d.querySelector('.changed-files')).toBeNull();
+  });
+});

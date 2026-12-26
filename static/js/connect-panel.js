@@ -86,8 +86,10 @@
   function readTurn(turn) {
     const helpers = [];
     for (const step of turn.agent_activity || []) if (["delegate", "ask_several"].includes(step?.name)) helpers.push(...(App.connectHelpers?.read(step.helpers) || []));
+    // Its own alone (`other`: somebody else's); `all` keeps the places its computer knows them by.
+    const all = turn.changes?.files || [], files = all.filter(file => !file.other);
     return { id: String(turn.id || turn.turn_id || ""), question: String(turn.question || ""), helpers: App.connectHelpers?.once(helpers) || [],
-      changes: turn.changes?.files?.length ? turn.changes : null };
+      changes: files.length ? { ...turn.changes, files, all } : null };
   }
 
   // With the ones before them, as far as this page has the chat (chat-pages.js).
@@ -444,10 +446,10 @@
         node.dataset.turn = turn.id;
         say(node.firstChild, App.lineNotes?.brief(turn.question) ?? turn.question);
         node.firstChild.hidden = turns.length < 2;
-        const { files, more, partial } = turn.changes, notes = App.connectGit?.of(turn);
+        const { files, all, more, partial } = turn.changes, notes = App.connectGit?.of(turn);
         App.projectChanges.draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(file => ({ path: file.path, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", word: App.changedFiles?.why(file, notes), told: file.replaced === true || Boolean(notes?.has(file.path)) })),
           total: files.length + more, note: partial ? App.changedFiles?.PARTIAL : "", marks: (file, box) => notes?.under(box, file.path),
-          look: file => App.connect.ask(view.device, "GET", `/chats/${chat}/turns/${turn.id}/changes/${files.findIndex(({ path }) => path === file.path)}`) });
+          look: file => App.connect.ask(view.device, "GET", `/chats/${chat}/turns/${turn.id}/changes/${all.findIndex(({ path }) => path === file.path)}`) });
         return node;
       });
       // What is there already never leaves the page, so the focus stays in it.

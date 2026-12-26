@@ -263,6 +263,18 @@ test("what was committed in a repository that the project's own leaves out is no
   assert.deepEqual([status, json.git, copies().length], [409, true, 1]);
 });
 
+test("what an earlier version brought over goes back whole as well", async (t) => {
+  const { app, chat, take, back, read } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }), "new.txt": "n\n" }));
+  await take();
+  const [{ id }] = app.store.get(chat).takes;
+  const file = path.join(app.store.path(chat, "undo"), `${id}.json`);
+  const { own, ...older } = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(own, true);
+  fs.writeFileSync(file, JSON.stringify(older));
+  await back(id);
+  assert.deepEqual([read("a.txt"), read("new.txt")], [lines(), null]);
+});
+
 test("a copy with nothing of its own goes without a question", async (t) => {
   const { post, copies, take, chat, app } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }) }));
   await take();

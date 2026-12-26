@@ -925,6 +925,7 @@
           "waits": [
             "open",
             "update",
+            "switchAccount",
             "handOver",
             "newPairing"
           ],

@@ -147,7 +147,8 @@ test("signing out holds on a full disk, also after a restart", async (t) => {
   await one.signOut({ attempts: 1 });
   assert.equal(one.status().state, "signed_out");
   assert.equal(account(dir).status().state, "signed_out");
-  assert.ok(!fs.readFileSync(one.file, "utf8").includes("r0"));
+  const kept = fs.readdirSync(dir, { recursive: true }).map((name) => path.join(dir, name)).filter((name) => fs.statSync(name).isFile());
+  assert.ok(!kept.some((name) => fs.readFileSync(name, "utf8").includes("r0")));
 });
 
 test("a new start on a full disk waits for room, touches nothing until then and goes on by itself", posix, async (t) => {

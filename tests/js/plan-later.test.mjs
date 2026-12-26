@@ -252,20 +252,17 @@ describe("App.planLater", () => {
 
   it("has a row in Settings that turns it on and off", async () => {
     const { state, later, ask, App } = boot({ device: { ahead: true }, goesOn: false });
-    const { document } = ctx.window;
-    const rerender = vi.fn();
-    const node = (tag, className, words = "") => Object.assign(document.createElement(tag), { className, textContent: words });
-    const row = () => later.row({ id: "mac" }, { node, rerender, openRow: (_, name, label, value, draw) => ({ label, value, lines: draw() }),
-      action: (_, key, label, run) => { const press = node("button", key, label); press.addEventListener("click", run); return press; } });
-    const press = () => row().lines[1].querySelector("button");
-    expect([row().label, row().value, press().textContent]).toEqual(["Continue after a limit", "Only on a click", "Turn on"]);
+    const row = () => later.row({ id: "mac" }, { switchRow: (_, name, label, note, on, run) => ({ name, label, on, run }) });
+    expect(row()).toMatchObject({ name: "later", label: "Continue after a limit", on: false });
     ask.mockRejectedValueOnce(Object.assign(new Error("no"), { code: "device_unknown" }));
-    press().click();
-    await vi.waitFor(() => expect(App.toast).toHaveBeenCalledWith({ message: "Allow this device first.", tone: "error" }));
-    await vi.waitFor(() => expect(rerender).toHaveBeenCalledOnce());
+    await row().run(true);
+    expect(App.toast).toHaveBeenCalledWith({ message: "Allow this device first.", tone: "error" });
+    App.toast.mockClear();
+    await row().run(true);
+    expect(App.toast, "the switch itself says it").not.toHaveBeenCalled();
     state.goesOn = true;
-    expect([row().value, press().textContent]).toEqual(["By itself", "Turn off"]);
-    press().click();
+    expect(row().on).toBe(true);
+    row().run(false);
     // Less needs nobody's signature.
     await vi.waitFor(() => expect(ask).toHaveBeenLastCalledWith("mac", "POST", "/later", { auto: false, lang: "en" }, { sign: false }));
     state.goesOn = null;

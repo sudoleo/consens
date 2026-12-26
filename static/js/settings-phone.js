@@ -360,8 +360,9 @@
       else panel.setAttribute("role", "tabpanel");
     });
     nodes.body.querySelectorAll(".custom-checkbox-label > input[type='checkbox']").forEach(input => {
-      if (onPhone) input.setAttribute("role", "switch");
-      else input.removeAttribute("role");
+      // One that is a switch everywhere (connect-setup.js) stays one.
+      if (onPhone && !input.hasAttribute("role")) { input.setAttribute("role", "switch"); input.dataset.phoneRole = ""; }
+      else if (!onPhone && "phoneRole" in input.dataset) { input.removeAttribute("role"); delete input.dataset.phoneRole; }
     });
     const close = nodes.close;
     if (close) {

@@ -228,6 +228,7 @@ dialog.modal.connect-dialog.approve-dialog.is-terminal > .modal-content.connect-
 .connect-access-words small { display: block; color: var(--ink-3); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
 .connect-access-note { margin: 0; padding: 2px 0 6px; color: var(--ink-3); font-size: 13px; line-height: 18px; }
 .connect-access-entry > .connect-link { flex: none; color: var(--ink-3); }
+.connect-settings .connect-link { text-decoration: none; }
 /* Two buttons beside it would leave a sentence a few words a line. */
 @media (max-width: 640px) {
   .connect-access-entry:has(> .connect-link + .connect-link) { flex-wrap: wrap; gap: 0 24px; }

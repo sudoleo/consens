@@ -587,12 +587,12 @@
     const rows = node("ul", "connect-plans");
     let signIn = null, note = flow.error, claude = null, missed = false;
     for (const plan of plans) {
-      const { state, detail, plan: tariff } = planState(plan);
+      const { state, detail, plan: tariff, account } = planState(plan);
       if (usable(plan)) {
         const done = node("span", "connect-ready");
         done.append(scene.icon("ready"), node("span", "", state === "limited" ? "Used up" : "Ready to use"));
         done.classList.toggle("is-limited", state === "limited");
-        rows.append(planRowIn(plan, tariff ? t("{plan} plan", { plan: planName(tariff) }) : "Signed in", done));
+        rows.append(planRowIn(plan, tariffOf({ plan: tariff, account }), done));
       } else if (plan === "claude") {
         claude = claudeState();
         if (claude.state === "absent" && claude.detail) { missed = true; note ||= MISSED[claude.detail] || "That didn’t work. Try again."; }
@@ -995,10 +995,49 @@
     more.setAttribute("aria-expanded", "false");
     more.setAttribute("aria-label", t("Options for {computer}", { computer: device.name }));
     head.append(words, more);
-    const plans = node("ul", "connect-plans");
-    plans.append(...connect.allowed().map(plan => planItem(device, plan)),
-      ...(App.connectApprove?.rows(device, { openRow: foldRow, node, data, action, rerender: renderSettings }) || []));
-    item.append(head, plans);
+    const parts = { openRow: foldRow, switchRow, node, data, action, rerender: renderSettings };
+    item.append(head, group("", connect.allowed().map(plan => planItem(device, plan))));
+    for (const [title, rows] of [["Access", App.connectApprove?.rows(device, parts)], ["Behavior", App.connectApprove?.habits(device, parts)]]) {
+      if (rows?.length) item.append(group(title, rows));
+    }
+    return item;
+  }
+
+  // The rows of a computer that belong together.
+  function group(title, rows) {
+    const block = node("div", "connect-group");
+    const list = node("ul", "connect-plans");
+    list.append(...rows);
+    if (title) {
+      const name = node("h6", "connect-group-title", title);
+      list.setAttribute("aria-label", t(title));
+      block.append(name);
+    }
+    block.append(list);
+    return block;
+  }
+
+  // One thing that is on or off: said and switched in the same row.
+  function switchRow(device, name, label, note, on, run) {
+    const item = node("li", "connect-plan-item");
+    const row = node("label", "connect-plan connect-switch-row custom-checkbox-label");
+    const words = node("span", "connect-plan-words");
+    const hint = node("small", "", note);
+    hint.id = `connect-note-${name}-${device.id}`;
+    words.append(node("strong", "", label), hint);
+    const press = Object.assign(document.createElement("input"), { type: "checkbox", checked: on });
+    press.setAttribute("role", "switch");
+    press.setAttribute("aria-label", t(label));
+    press.setAttribute("aria-describedby", hint.id);
+    press.dataset.focus = `switch-${name}-${device.id}`;
+    press.disabled = settings.busy === device.id;
+    press.addEventListener("change", async () => {
+      const wanted = press.checked;
+      row.inert = true;
+      try { await run(wanted); } finally { renderSettings(); }
+    });
+    row.append(scene.icon(name, "connect-icon connect-access-icon"), words, press);
+    item.append(row);
     return item;
   }
 
@@ -1010,13 +1049,16 @@
     return press;
   }
 
+  // ChatGPT names no plan. The account tells whoever has two of them which one it is.
+  const tariffOf = ({ plan, account }) => (plan ? t("{plan} plan", { plan: planName(plan) }) : account || "Signed in");
+
   // Ready: the row opens its details. Otherwise it names what is missing and
   // the one way on. While the computer is away nobody knows what is left.
   function planItem(device, plan) {
     const provider = device.providers[plan];
     const { state, detail } = provider;
     const signedIn = ["ready", "limited"].includes(state);
-    const tariff = provider.plan ? t("{plan} plan", { plan: planName(provider.plan) }) : "Signed in";
+    const tariff = tariffOf(provider);
     if (!device.online || device.updateRequired) return planRowIn(plan, signedIn ? tariff : "Not signed in yet", node("span"));
     if (signedIn) return openRow(device, plan, tariff);
     if (plan === "claude") {
@@ -1036,6 +1078,7 @@
     const key = `${device.id}-${name}`;
     const shown = settings.open === key;
     const item = node("li", "connect-plan-item");
+    item.classList.toggle("is-open", shown);
     const row = button("connect-plan connect-access-row", undefined, () => {
       settings.open = shown ? "" : key;
       renderSettings();
@@ -1063,6 +1106,7 @@
     const provider = device.providers[plan];
     const left = connect.leftOf(device, plan);
     const item = node("li", "connect-plan-item");
+    item.classList.toggle("is-open", shown);
     const row = button("connect-plan", undefined, () => {
       settings.open = settings.open === key ? "" : key;
       renderSettings();
@@ -1085,7 +1129,7 @@
     }
     const ways = node("div", "connect-plan-ways");
     ways.append(link("connect-link", "Manage usage", PROVIDERS[plan].usage));
-    if (plan === "chatgpt") ways.append(action(device, "logout", "Sign out", () => signOut(device)));
+    if (plan === "chatgpt") ways.append(action(device, "switch", "Use another account", event => switchAccount(device.id, event.currentTarget)), action(device, "logout", "Sign out", () => signOut(device)));
     details.append(...[facts.childElementCount ? facts : null, ways].filter(Boolean));
     item.append(details);
     return item;
@@ -1212,6 +1256,27 @@
     if (agreed) await change(device, "POST", "/providers/chatgpt/logout", undefined, "Signing out didn’t work. Try again.");
   }
 
+  // Out of one account and to OpenAI's page for the next, in one go.
+  async function switchAccount(id, opener = null) {
+    const known = () => connect.devices().find(item => item.id === id);
+    const device = known();
+    if (!device?.providers.chatgpt) return;
+    const agreed = await App.confirm({ title: "Use another ChatGPT account?", confirmLabel: "Continue",
+      body: t("consens signs out of ChatGPT, and OpenAI’s page opens on {computer}. Choose the account there. Your chats stay.", { computer: device.name }) });
+    if (!agreed) return;
+    if (!await change(device, "POST", "/providers/chatgpt/logout", undefined, "Signing out didn’t work. Try again.")) {
+      App.toast?.({ message: settings.error, tone: "error" });
+      return;
+    }
+    // Asked for while it still signs out, OpenAI would hear of the last account once more.
+    for (let i = 0; i < 20 && ["ready", "limited"].includes(known()?.providers.chatgpt.state); i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 700));
+      await connect.load({ force: true });
+    }
+    open({ opener, plan: "chatgpt", device: id });
+    login("chatgpt", id);
+  }
+
   // --- Wiring ----------------------------------------------------------------------------
 
   connect.subscribe(event => {
@@ -1264,7 +1329,7 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, update, handOver, begun, newPairing });
+  App.connectSetup = Object.freeze({ open, update, switchAccount, handOver, begun, newPairing });
   // What the computers said before this file was here.
   if (connect.status() === "ready") {
     renderSettings();

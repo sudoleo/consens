@@ -32,12 +32,13 @@ export function shownPath(folder, file, paths = path) {
 /** On a Mac a name can hold a backslash of its own. */
 export const slashed = (name, paths = path) => (paths.sep === "\\" ? name.replaceAll("\\", "/") : name);
 
-/** `m…k@g…l.com`: enough to recognise one's own account, too little for a log or a stranger. */
+/** `max…k@g…l.com`: enough to tell one's own accounts apart, too little for a log or a stranger. */
 export function maskAccount(address) {
   const [, name, host, ending] = /^([^@\s]+)@([^@\s]+)\.([^@.\s]+)$/.exec(address || "") || [];
   if (!name) return "";
-  const short = (word) => (word.length < 3 ? `${word[0]}…` : `${word[0]}…${word.at(-1)}`);
-  return `${short(name)}@${short(host)}.${ending}`;
+  // Of a short name one letter, or little would be left to guess.
+  const short = (word, start) => `${word.slice(0, start)}…${word.length < 3 ? "" : word.at(-1)}`;
+  return `${short(name, name.length > 7 ? 3 : 1)}@${short(host, 1)}.${ending}`;
 }
 
 /** Tells two accounts apart whose masked addresses look the same. Stays on this computer. */

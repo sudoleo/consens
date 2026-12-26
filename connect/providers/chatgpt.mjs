@@ -52,7 +52,8 @@ export async function readChatGPTModels(token, { request = globalThis.fetch, url
 }
 
 const CODES = [
-  [/subscription_sharing_usage_limit_exceeded/, "limit_reached"],
+  // In a stream that had begun Codex passes on OpenAI's sentence without the code.
+  [/subscription_sharing_usage_limit_exceeded|subscription sharing usage limit/i, "limit_reached"],
   [/subscription_sharing_(usage|user)_unavailable/, "provider_busy"],
   [/subscription_sharing_user_not_eligible|chatpass_v2_\w+/, "not_eligible"],
   [/subscription_sharing_invalid_user/, "signed_out"],
@@ -145,8 +146,8 @@ const QUIET_ITEMS = ["userMessage", "agentMessage", "reasoning", "contextCompact
 /** One question answered by Codex. Fed with its notifications, it emits ours. */
 export class ChatGPTTurn {
   /** `goOn` begins again with the notes nobody has read, after the current step was broken off for one. */
-  constructor({ workspace, emit, finish, goOn = () => {}, thread, model, limits = {}, servers = new OwnServers(), unknown = new Unknown("chatgpt"), giveUp, patience }) {
-    Object.assign(this, { workspace, emit, goOn, thread, model, limits, servers, unknown });
+  constructor({ workspace, emit, finish, goOn = () => {}, breakOff = () => {}, thread, model, limits = {}, servers = new OwnServers(), unknown = new Unknown("chatgpt"), giveUp, patience }) {
+    Object.assign(this, { workspace, emit, goOn, breakOff, thread, model, limits, servers, unknown });
     this.retries = new Retries({ emit, giveUp, ...patience });
     this.finish = (event) => {
       this.retries.over();
@@ -200,15 +201,24 @@ export class ChatGPTTurn {
     else if (method === "account/rateLimits/updated") {
       if (mergeLimits(this.limits, params.rateLimits)) this.emit({ k: "limits", windows: planWindows(this.limits) });
     }
-    // Codex has tried a few times without a word before it says so.
-    else if (method === "error" && params.willRetry) {
-      if (!this.stopping) this.retries.again({ attempt: 2 });
-    } else if (method === "error") {
-      this.error = params.error;
-      if (chatgptFailure(params.error) === "limit_reached") this.emit({ k: "spent", ...this.free() });
-    }
+    else if (method === "error") this.failing(params);
     else if (method === "turn/completed") this.completed(params.turn || {});
     else if (!QUIET.has(method)) this.unknown.heard("event", method);
+  }
+
+  failing({ error, willRetry }) {
+    const used = chatgptFailure(error) === "limit_reached";
+    // Codex has tried a few times without a word before it says so.
+    if (willRetry && !used) {
+      if (!this.stopping) this.retries.again({ attempt: 2 });
+      return;
+    }
+    const known = chatgptFailure(this.error) === "limit_reached";
+    this.error = error;
+    if (!used || known) return;
+    this.emit({ k: "spent", ...this.free() });
+    // Codex asks a used-up plan again as well, which would only be more waiting.
+    if (willRetry) this.breakOff();
   }
 
   /**
@@ -655,7 +665,7 @@ export class ChatGPTSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, goOn: () => { this.goOn(turn, begin).catch((error) => turn.fail(error.code || chatgptFailure(error.detail))); }, thread: this.thread, model: this.model, limits: this.limits, servers: this.servers, unknown: this.unknown, patience: this.patience, giveUp: () => {
+      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, goOn: () => { this.goOn(turn, begin).catch((error) => turn.fail(error.code || chatgptFailure(error.detail))); }, breakOff: () => { this.interrupt(turn); }, thread: this.thread, model: this.model, limits: this.limits, servers: this.servers, unknown: this.unknown, patience: this.patience, giveUp: () => {
         if (this.turn !== turn) return;
         turn.unanswered = true;
         this.lines.kill();

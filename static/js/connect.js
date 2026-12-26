@@ -609,6 +609,14 @@
       const free = freeAgain(failure.resets_at, plan, device);
       const next = retry ? continueWith(plan, device) : [other];
       const usage = { href: provider.usage, label: "Manage usage" };
+      // OpenAI says no time for what other apps use, and an app can have a cap of its own. Whose plan it is
+      // stands here as well: with two accounts the other one can have plenty left.
+      if (plan === "chatgpt" && !Number.isFinite(reset)) {
+        const account = text(state.devices.find(item => item.id === device)?.providers?.[plan]?.account);
+        const cap = t("Your plan can still have room: ChatGPT lets you set a limit for each app.");
+        return { title: "Your ChatGPT limit for consens is used up", tone: "partial",
+          body: account ? `${t("consens is signed in to ChatGPT as {account}.", { account })} ${cap}` : cap, actions: [...(free ? again : []), usage, ["switch-account", "Use another account"], ...next.slice(0, 1)] };
+      }
       return { title: t(free ? "Your {provider} plan was used up" : "Your {provider} plan is used up", vars), tone: "partial",
         body: free ? t("It is free again now.")
           : Number.isFinite(reset) ? t("It is free again {time}.", { time: App.format.upcoming(reset) }) : t("When it is free again isn’t known yet."),
@@ -982,6 +990,7 @@
     const files = raw.files.slice(0, 200).map(file => ({ path: typeof file?.path === "string" ? file.path.slice(0, 1000) : "",
       kind: ["added", "deleted"].includes(file?.kind) ? file.kind : "changed", added: amount(file?.added), removed: amount(file?.removed),
       lines: file?.lines === true, ...(Array.isArray(file?.rights) && file.rights.length === 2 ? { rights: file.rights.map(value => text(value, 4)) } : {}), ...(file?.ends === true ? { ends: true } : {}),
+      ...(file?.other === true ? { other: true } : {}),
       ...(file?.undo === true ? { undo: true, ...(file.back === true ? { back: true } : {}) } : {}),
       ...(file?.replaced === true ? { replaced: true, ...(/^[0-9a-f]{32}$/.test(file.own) ? { own: file.own } : {}) } : {}) }));
     return files.length ? { files, more: amount(raw.more), ...(raw.partial === true ? { partial: true } : {}), ...(typeof raw.project === "boolean" ? { project: raw.project } : {}) } : null;

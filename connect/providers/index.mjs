@@ -197,6 +197,10 @@ export class RealChatGPT {
     await this.account.signIn(this.openPage);
   }
 
+  reopen() {
+    return this.account.reopen(this.openPage);
+  }
+
   logout() {
     return this.account.signOut();
   }
@@ -610,7 +614,14 @@ export class Providers {
   }
 
   async login() {
-    if (!this.allowed.includes("chatgpt") || ["installing", "signing_in"].includes(this.states.chatgpt.state)) return;
+    // A page may ask for the next account while the last one is still signed out.
+    await this.leaving?.catch(() => {});
+    const { state } = this.states.chatgpt;
+    if (!this.allowed.includes("chatgpt") || state === "installing") return;
+    if (state === "signing_in") {
+      await this.drivers.chatgpt.reopen?.().catch(() => {});
+      return;
+    }
     try {
       await this.drivers.chatgpt.login((state) => this.set("chatgpt", { state, detail: "" }));
       this.set("chatgpt", { state: "signed_out", detail: "" });
@@ -624,6 +635,16 @@ export class Providers {
   }
 
   async logout() {
+    const leaving = this.leave();
+    this.leaving = leaving;
+    try {
+      return await leaving;
+    } finally {
+      if (this.leaving === leaving) this.leaving = null;
+    }
+  }
+
+  async leave() {
     const revoked = await this.drivers.chatgpt.logout();
     this.sameAccount("chatgpt", { state: "signed_out" });
     this.told("chatgpt", { state: "signed_out" }, this.from("chatgpt"));

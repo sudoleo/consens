@@ -6,6 +6,8 @@
 .changed-files .changed-files-heading { flex: 1; min-width: 0; margin: 0; color: var(--ink); font-size: inherit; font-weight: 400; line-height: inherit; letter-spacing: -0.006em; }
 .changed-files-title { font-weight: 600; }
 .changed-files.is-quiet .changed-files-title { color: var(--ink-3); font-weight: 400; }
+.changed-files.is-beside { margin: 6px 0 0; }
+.changed-files.is-beside:first-child { margin: 0; }
 .changed-files-standing { flex: none; color: var(--ink-3); font-size: 12.5px; }
 .changed-files-standing:empty { display: none; }
 .changed-files [aria-busy="true"] { opacity: 0.55; cursor: progress; }

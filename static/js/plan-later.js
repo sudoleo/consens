@@ -90,14 +90,14 @@
     return App.connectAccess?.of(id)?.goesOn ?? null;
   }
   // It begins work while nobody looks, so a computer that knows its browsers wants to hear it from one of them.
-  async function always(id, on) {
+  async function always(id, on, { quiet = false } = {}) {
     if (!id || asking.has(id)) return;
     asking.add(id);
     const access = App.connectAccess;
     const computer = App.connect.deviceName(id);
     try {
       await App.connect.ask(id, "POST", "/later", { auto: on, lang: App.lang === "de" ? "de" : "en" }, { sign: on && access.of(id)?.key.state === "allowed" });
-      if (on) App.toast?.({ message: t("Chats on {computer} now continue by themselves after a limit. You can turn that off in Settings under Connections.", { computer }) });
+      if (on && !quiet) App.toast?.({ message: t("Chats on {computer} now continue by themselves after a limit. You can turn that off in Settings under Connections.", { computer }) });
     } catch (error) {
       if (error?.name === "AbortError") return;
       App.toast?.({ message: access.unproven(id, error?.code) || (error?.code === "disk_full" ? t("{computer} couldn’t save this, because it has no storage space left.", { computer }) : "") || t("{computer} didn’t answer. Try again.", { computer }), tone: "error" });
@@ -108,17 +108,12 @@
     App.connect.changed();
   }
   // Settings › Connections, under a computer (connect-approve.js).
-  function row(device, { openRow, node, action, rerender }) {
+  function row(device, { switchRow }) {
     const on = setOf(device.id);
     if (on === null) return null;
-    return openRow(device, "later", "Continue after a limit", t(on ? "By itself" : "Only on a click"), () => {
-      const line = node("li", "connect-access-entry");
-      const words = node("span", "connect-access-words");
-      words.append(node("span", "connect-access-name", "Continue by itself"),
-        node("small", "", "Up to three times in a row, if the plan is free again within a day."));
-      line.append(words, action(device, "later-switch", on ? "Turn off" : "Turn on", () => always(device.id, !on).then(rerender)));
-      return [node("li", "connect-access-note", "If your plan’s limit stops an answer, it goes on once the plan is free again, also at night. This uses your plan while nobody is watching."), line];
-    });
+    return switchRow(device, "later", "Continue after a limit",
+      "An answer your plan’s limit stopped goes on once the plan is free again, even while you’re away. Up to three times in a row, within a day.",
+      on, wanted => always(device.id, wanted, { quiet: true }));
   }
 
   // `full`: what it means where the computer has no room to write it down.

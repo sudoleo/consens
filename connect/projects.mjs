@@ -365,7 +365,7 @@ export class Projects {
     if (files.length) {
       const marks = new Map([...common.keys()].map((name) => [name, now.get(name)?.mark]));
       this.copies.layer(copyId, key, common, marks);
-      begin(kept, key, { folder: copy.project, at: copy.at, files: files.map((file) => ({ ...file, back: true })), dirs });
+      begin(kept, key, { folder: copy.project, at: copy.at, files: files.map((file) => ({ ...file, back: true })), dirs, own: true });
       const last = { id: key, at: new Date().toISOString(), files: found.filter(({ name }) => said.has(name) && !said.get(name).why).map(({ name, kind }) => ({ path: name, kind })) };
       this.store.save({ ...this.store.get(id), taking: key, takes: [...chat.takes || [], last] });
       let steps = [];

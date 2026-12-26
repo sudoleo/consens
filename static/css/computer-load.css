@@ -2,7 +2,7 @@
    What is free on the user's own computers (computer-load.js): a section of
    its own at the end of the window Limits, on the edges of the limits above
    it (shell.css), with the switch that spares the computer, and pinned as one fine line over the account in the
-   sidebar. Colour stands only on what the computer itself calls short.
+   sidebar. Colour stands only on what is short (computer-load.js).
    ========================================================================== */
 
 .computer-sign { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }

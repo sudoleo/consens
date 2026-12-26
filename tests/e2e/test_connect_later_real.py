@@ -111,10 +111,9 @@ def settings_row(page):
     if page.viewport_size["width"] < 700:
         # On a phone the computers have a page of their own.
         page.locator('[data-settings-open-page="ownPlansSettings"]').click()
-    row = page.get_by_role("button", name=re.compile("^Nach einem Limit weiter"))
-    expect(row).to_be_visible(timeout=15000)
-    row.click()
-    return row
+    switch = page.get_by_role("switch", name="Nach einem Limit weiter")
+    expect(switch).to_be_visible(timeout=15000)
+    return switch
 
 
 def test_ordered_ahead_it_goes_on_without_a_click(browser, world):
@@ -142,18 +141,19 @@ def test_ordered_ahead_it_goes_on_without_a_click(browser, world):
     expect(page.locator("#threadHistory .agent-review-note")).to_have_text(re.compile(r"^Dein Claude-Abo (ist|war) aufgebraucht\."))
     snap(page, "von-selbst-danach")
 
-    row = settings_row(page)
-    expect(row).to_contain_text("Von selbst")
+    switch = settings_row(page)
+    expect(switch).to_be_checked()
     snap(page, "von-selbst-einstellung-1280-light")
-    page.get_by_role("button", name=re.compile("^Ausschalten")).last.click()
-    expect(row).to_contain_text("Nur auf Klick")
+    switch.click()
+    expect(switch).not_to_be_checked()
     assert page.failures == []
     page.context.close()
 
     for view in (PHONE_DARK, (320, 568, "light")):
         page = open_page(browser, world[0], view)
-        expect(settings_row(page)).to_contain_text("Nur auf Klick")
-        page.get_by_role("button", name=re.compile("^Einschalten")).last.scroll_into_view_if_needed()
+        switch = settings_row(page)
+        expect(switch).not_to_be_checked()
+        switch.scroll_into_view_if_needed()
         # No word of its name breaks in the middle.
         assert page.evaluate("""() => {
           const name = [...document.querySelectorAll('#ownPlansSettings *')].find(one => !one.children.length && one.textContent.trim() === 'Nach einem Limit weiter');

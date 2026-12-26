@@ -24,6 +24,7 @@ import { alike, besides, dropEmpty, exchange, look, mend, sumOf, workable } from
 import { identityOf, sameFolder } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
 import { noSpace, readJson, writeJson, writePrivate } from "./paths.mjs";
+import { folded } from "./workspace.mjs";
 
 /** For the versions of all answers of a chat together; the oldest go first. */
 export const ROOM = 100 * 1024 * 1024;
@@ -89,19 +90,20 @@ export function entry(dir, turn, { path: name, before, after }, whole = false) {
   return { path: name, before: noted(before), after: noted(after) };
 }
 
-/** What an answer leaves behind for this. `files` as from `entry`, or `{path, why}` where one cannot be taken back. `dirs`: folders that were there only before or only after. */
-export function begin(dir, turn, { folder, at, files, dirs }) {
-  writeJson(path.join(dir, `${turn}.json`), { folder, at, files, dirs: [...dirs].sort((a, b) => b.length - a.length) });
+/** What an answer leaves behind for this. `files` as from `entry`, or `{path, why}` where one cannot be taken back. `dirs`: folders that were there only before or only after. `own`: nothing of somebody else's is among them (whose.mjs). */
+export function begin(dir, turn, { folder, at, files, dirs, own = false }) {
+  writeJson(path.join(dir, `${turn}.json`), { folder, at, files, ...(own ? { own } : {}), dirs: [...dirs].sort((a, b) => b.length - a.length) });
   trim(dir, turn);
 }
 
 export class Undo {
   /**
    * `place(chat, folder)`: whether a chat may write in this folder right now. `busy(folder)`:
-   * the chat whose answer is at work there, or null.
+   * the chat whose answer is at work there, or null. `edited(chat, turn)`: the files an answer
+   * says it edited, or null where nobody else can have written. For records without `own`: there everything changed meanwhile stands as the answer's.
    */
-  constructor({ store, place, busy, log = () => {}, room = ROOM }) {
-    Object.assign(this, { store, place, busy, log, room });
+  constructor({ store, place, busy, edited = null, log = () => {}, room = ROOM }) {
+    Object.assign(this, { store, place, busy, edited, log, room });
     /** What is being written right now: {chat, folder, done}. */
     this.steps = new Set();
   }
@@ -224,12 +226,15 @@ export class Undo {
       return false;
     }).sort((a, b) => Number(Boolean(back ? a.before : a.after)) - Number(Boolean(back ? b.before : b.after)));
     let full = false;
+    const edited = back && !record.own && this.edited?.(chat, turn);
+    const known = edited && new Set([...edited].map(folded));
     for (const file of wanted) {
       await new Promise(setImmediate);
       let why = "";
       try {
         // It takes a while, and the person can take the folder away meanwhile.
         if (!sameFolder(record.at, identityOf(folder)) || !this.place(chat, folder)) why = "access";
+        else if (known && !file.why && !known.has(folded(file.path))) why = "shared";
         else why = full ? "full" : !workable(folder) ? "disk" : this.one(chat, turn, record, file, back, after);
       } catch (error) {
         full ||= noSpace(error);

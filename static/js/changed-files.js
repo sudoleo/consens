@@ -16,7 +16,9 @@
 //          trouble(error) -> why it did not work, in the user's language,
 //          undo({back, paths}) (optional) -> Promise: takes back what the answer did to these files or to
 //          all (`paths` null), or with `back` false brings it back. It keeps `back` in `files` up to date
-//          and gives {stays: {path: why it stays}, said}. Files with `undo` can be taken back}
+//          and gives {stays: {path: why it stays}, said}. Files with `undo` can be taken back,
+//          others? {files, lines(index)} (what somebody else changed in the folder meanwhile: a line of its own
+//          below, that neither counts with the answer's files nor goes back with them)}
 //
 // Paths and lines are the user's files: only ever text, never translated.
 (function () {
@@ -205,7 +207,7 @@
       // Why a file stays has to be seen, also behind the button for the rest.
       state.whole ||= state.view.files.some(file => state.stays[file.path]);
       state.signature = signatureOf(state.view);
-      fill(state.box, state.view, state);
+      fillAll(state);
       tell(state);
       if (held) (state.box.querySelector(`[data-focus="${key}"]`) || state.box.querySelector("button"))?.focus({ preventScroll: true });
     });
@@ -250,7 +252,7 @@
   function fill(box, view, state) {
     const { files } = view;
     const count = files.length + view.more;
-    const words = count === 1 ? t("1 file changed") : t("{count} files changed", { count });
+    const words = view.named?.(count) || (count === 1 ? t("1 file changed") : t("{count} files changed", { count }));
     const all = turnAll(view, state);
     state.nodes = new Map();
     state.standing = null;
@@ -341,12 +343,30 @@
     box.replaceChildren(head, body, ...rest);
   }
 
-  const signatureOf = view => JSON.stringify([view.files, view.more, view.partial, view.quiet]);
+  // What changed beside the answer: it stands apart, or it would read as the answer's work.
+  function beside(view, state) {
+    const { others, key, trouble } = view;
+    if (!others?.files.length) return;
+    const own = state.beside ||= { box: el("section", "changed-files is-beside"), lines: new Map(), open: new Set(), stays: {}, said: "" };
+    own.view = { key: `${key}:beside`, files: others.files, more: 0, quiet: true, lines: others.lines, trouble,
+      named: count => (count === 1 ? t("1 other file changed in the folder meanwhile") : t("{count} other files changed in the folder meanwhile", { count })) };
+    fill(own.box, own.view, own);
+    state.box.append(own.box);
+  }
+
+  function fillAll(state) {
+    if (state.view.files.length) fill(state.box, state.view, state);
+    else state.box.replaceChildren();
+    beside(state.view, state);
+  }
+
+  const signatureOf = view => JSON.stringify([view.files, view.more, view.partial, view.quiet, view.others?.files]);
 
   function draw(anchor, view) {
     const old = anchor?._changedFiles;
     if (!anchor) return;
-    if (!view?.files?.length || told(view)) { old?.box.remove(); delete anchor._changedFiles; return; }
+    if (view?.files && told(view)) view = { ...view, files: [] };
+    if (!view?.files?.length && !view?.others?.files.length) { old?.box.remove(); delete anchor._changedFiles; return; }
     const signature = signatureOf(view);
     const state = old?.key === view.key ? old : { key: view.key, box: el("section", "changed-files"), lines: new Map(), open: new Set(), stays: {}, said: "" };
     if (old && old !== state) old.box.remove();
@@ -356,7 +376,8 @@
       state.lines.clear();
       state.open.clear();
       Object.assign(state, { stays: {}, said: "" });
-      fill(state.box, view, state);
+      delete state.beside;
+      fillAll(state);
     } else if (state.noted !== view.notes?.key) {
       state.nodes.forEach(node => node._word(view));
       stand(state);

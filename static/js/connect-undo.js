@@ -91,7 +91,7 @@
     }
     const said = new Map((Array.isArray(found?.files) ? found.files : []).map(file => [file?.path, file]));
     const stays = {};
-    for (const file of turn.changes.files) {
+    for (const file of turn.changes.files.filter(item => !item.other)) {
       const one = said.get(file.path);
       if (!one) continue;
       if (one.back === true) file.back = true; else delete file.back;

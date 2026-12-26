@@ -67,6 +67,11 @@ test("the person hears that the provider does not answer, but not of a hiccup", 
   assert.deepEqual(states((await open(t, "codex").ask("recorded back")).of("retry")), ["waiting", "over"]);
 });
 
+test("a used-up limit for other apps is said at once, not asked again and not taken for a failure", posix, async (t) => {
+  const { end, of } = await open(t, "codex").ask("recorded shared");
+  assert.deepEqual([end.code, end.resets_at, of("retry").length, of("spent").length], ["limit_reached", undefined, 0, 1]);
+});
+
 test("a provider that says nothing is told of, and given up after a while where the answer can go on later", posix, async (t) => {
   for (const name of ["claude", "codex"]) {
     const { ask, session } = open(t, name, {}, { patience: { shownAfter: 30, givenUpAfter: 150 } });
