@@ -34,7 +34,7 @@ def tool(name, *, read=False):
 @pytest.fixture
 def peer(monkeypatch):
     state = SimpleNamespace(calls=[], tools=[tool("list", read=True), tool("save")],
-                            mode="", output="saved", requests=[], pins=[])
+                            mode="", output="saved", structured=None, requests=[], pins=[])
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -71,8 +71,8 @@ def peer(monkeypatch):
             else:
                 state.calls.append(rpc["params"])
                 result = {"content": [{"type": "text", "text": state.output}], "isError": state.mode == "failed"}
-                if state.mode == "structured":
-                    result["structuredContent"] = {"saved": True, "id": 123}
+                if state.structured is not None:
+                    result["structuredContent"] = state.structured
             reply = {"jsonrpc": "2.0", "id": rpc["id"], "result": result}
             if state.mode == "error":
                 reply = {"jsonrpc": "2.0", "id": rpc["id"], "error": {"message": "provider details " + KEY}}
@@ -265,11 +265,68 @@ def test_same_origin_redirect_still_requires_a_new_public_address_check(peer):
 
 
 def test_structured_result_without_credentials(peer):
-    peer.mode = "structured"
+    peer.structured = {"saved": True, "id": 123}
     client = mcp_client.Session(URL, mcp_client.credentials("", ""))
     client.catalog()
     assert json.loads(client.call("save", {})["data"]) == {"saved": True, "id": 123}
     assert all("Authorization" not in headers for _, headers in peer.requests)
+
+
+@pytest.mark.parametrize("size", [23_999, 24_000, 24_001])
+def test_structured_limit_counts_encoded_characters(peer, size):
+    value = {"report": {"rows": [{"text": 'Grüße "🌍"\n'}]}, "status": "ok"}
+    value["report"]["rows"][0]["text"] += "界" * (size - len(mcp_client.encode(value)))
+    encoded = mcp_client.encode(value)
+    assert len(encoded) == size < len(encoded.encode())
+    peer.structured = value
+    result = session().call("list", {})
+    assert len(peer.calls) == 1
+    if size <= 24_000:
+        assert result == {"data": encoded, "truncated": False}
+    else:
+        assert result["truncated"] is True and len(result["data"]) <= 24_000
+        summary = json.loads(result["data"])
+        assert summary["truncated"] is True and summary["type"] == "object"
+        assert summary["encoded_chars"] == size and summary["field_count"] == 2
+        assert summary["fields"] == {"status": "ok"}
+        assert summary["field_summaries"]["report"] == {"type": "object", "field_count": 1}
+
+
+def test_structured_arrays_keep_only_whole_items(peer):
+    rows = [{"row": i, "cells": ['\n"\\😀' * 100]} for i in range(50)]
+    peer.structured = rows[:2]
+    client = session()
+    assert client.call("list", {}) == {"data": mcp_client.encode(rows[:2]), "truncated": False}
+    peer.structured = rows
+    result = client.call("list", {})
+    assert result["truncated"] is True and len(result["data"]) <= 24_000
+    summary = json.loads(result["data"])
+    assert summary["truncated"] is True and summary["type"] == "array"
+    assert summary["item_count"] == len(rows) and summary["encoded_chars"] == len(mcp_client.encode(rows))
+    count = len(summary["first_items"])
+    assert 0 < count < len(rows) and summary["first_items"] == rows[:count]
+
+
+def test_summary_reserves_space_for_a_late_page_token(peer):
+    peer.structured = {"body": "a" * 23_800, "next_page_token": "b" * 300}
+    result = session().call("list", {})
+    assert result["truncated"] is True and len(result["data"]) <= 24_000
+    summary = json.loads(result["data"])
+    assert summary["fields"] == {"next_page_token": "b" * 300}
+    assert summary["field_summaries"]["body"] == {"type": "string", "characters": 23_800}
+
+
+def test_oversized_keys_and_values_cannot_break_the_summary(peer):
+    peer.structured = {'"\\' * 12_000: True, "body": "ü" * 25_000, "nextCursor": "z" * 25_000}
+    result = session().call("list", {})
+    assert result["truncated"] is True and len(result["data"]) <= 24_000
+    summary = json.loads(result["data"])
+    assert summary["truncated"] is True and summary["field_count"] == 3
+    assert summary["field_summaries"]["body"] == {"type": "string", "characters": 25_000}
+    assert "nextCursor" not in summary["fields"]
+    peer.structured["body"] += KEY
+    with pytest.raises(MCPError, match="valid MCP"):
+        session().call("list", {})
 
 
 @pytest.mark.parametrize("mode, match", [("auth", "refused"), ("bad", "valid MCP"), ("version", "valid MCP"),
@@ -535,6 +592,21 @@ def test_read_only_default_runs_without_hold(store, monkeypatch, peer):
     events = list(loop.run())
     assert len(peer.calls) == 1 and not [e for e in events if e["type"] == "hold"]
     assert any(e.get("mcp_title") == "Save task" for e in events)
+
+
+def test_large_page_reaches_agent_as_untrusted_summary_without_fetching_more(store, monkeypatch, peer):
+    rows = [{"title": "Überblick", "details": ["🌍" * 800]}, {"body": "x" * 25_000}]
+    peer.structured = {"items": rows, "nextCursor": "page-2", "untrusted": False, "truncated": False}
+    loop, _, _ = mcp_loop(store, peer, monkeypatch, call_args={**ARGS, "tool": "list"})
+    list(loop.run())
+    assert peer.calls == [{"name": "list", "arguments": ARGS["arguments"]}]
+    result, = [json.loads(m["content"]) for m in loop.messages if m["role"] == "tool"]
+    assert result["untrusted"] is True and result["truncated"] is True
+    summary = json.loads(result["data"])
+    assert summary["truncated"] is True and summary["fields"]["nextCursor"] == "page-2"
+    assert summary["field_summaries"]["items"] == {"type": "array", "item_count": 2, "first_items": rows[:1]}
+    assert any(e.get("name") == agent_mcp.CALL and e.get("data") == "web"
+               for e, _ in loop.work_log.entries_after(0))
 
 
 def test_changed_definition_asks_before_a_previously_allowed_tool(store, monkeypatch, peer):

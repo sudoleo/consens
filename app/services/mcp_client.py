@@ -85,6 +85,60 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
 
 
+def _first_items(items, remaining):
+    preview = []
+    for item in items:
+        cost = len(encode(item)) + (1 if preview else 0)
+        if cost > remaining:
+            break
+        preview.append(item)
+        remaining -= cost
+    return preview, remaining
+
+
+def _structured_summary(value, size):
+    summary = {"truncated": True, "encoded_chars": size}
+    if isinstance(value, list):
+        summary.update(type="array", item_count=len(value), first_items=[])
+        summary["first_items"], _ = _first_items(value, MAX_OUTPUT - len(encode(summary)))
+        return encode(summary)
+
+    fields, details = {}, {}
+    summary.update(type="object", field_count=len(value), fields=fields, field_summaries=details)
+    remaining = MAX_OUTPUT - len(encode(summary))
+    # Keep pagination metadata ahead of the rows it describes. A server cursor
+    # points beyond this page, not to the first row omitted from the preview.
+    paging = {"nextCursor", "next_cursor", "nextPageToken", "next_page_token", "hasMore", "has_more", "pageInfo"}
+    for key in sorted(value, key=lambda name: name not in paging):
+        if remaining < 4:  # Even '"":0' needs four characters.
+            break
+        item = value[key]
+        prefix = len(encode(key)) + 1
+        if prefix >= remaining:
+            continue
+        cost = prefix + len(encode(item)) + (1 if fields else 0)
+        if cost <= remaining:
+            fields[key] = item
+            remaining -= cost
+            continue
+        if isinstance(item, list):
+            info = {"type": "array", "item_count": len(item), "first_items": []}
+        elif isinstance(item, dict):
+            info = {"type": "object", "field_count": len(item)}
+        elif isinstance(item, str):
+            info = {"type": "string", "characters": len(item)}
+        else:
+            continue
+        cost = prefix + len(encode(info)) + (1 if details else 0)
+        if cost <= remaining:
+            details[key] = info
+            remaining -= cost
+    for key, info in details.items():
+        if info["type"] == "array":
+            info["first_items"], remaining = _first_items(value[key], remaining)
+    return encode(summary)
+
+
 def definition(item):
     name = item["name"]
     schema = item["inputSchema"]
@@ -308,12 +362,17 @@ class Session:
         if call is None:
             return await self._list(transport)
         result = await self._rpc(transport, "tools/call", call)
-        if isinstance(result.get("structuredContent"), dict):
-            output = encode(result["structuredContent"])
+        structured = result.get("structuredContent")
+        if isinstance(structured, (dict, list)):
+            output = encode(structured)
         else:
             output = "\n".join(block["text"] for block in result["content"] if block["type"] == "text")
         output.encode()
-        return {"data": output[:MAX_OUTPUT], "truncated": len(output) > MAX_OUTPUT}
+        if len(output) <= MAX_OUTPUT:
+            return {"data": output, "truncated": False}
+        if isinstance(structured, (dict, list)):
+            return {"data": _structured_summary(structured, len(output)), "truncated": True}
+        return {"data": output[:MAX_OUTPUT], "truncated": True}
 
     def catalog(self):
         return bounded(lambda transport: self._run(transport, None))

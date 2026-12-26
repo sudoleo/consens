@@ -13689,6 +13689,16 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   und unvollständige Zeilen zählen zum Rohdatenlimit. Die passende Antwort
   beendet den Aufruf sofort. Ein Abbruch vor der Leerzeile liefert kein
   Ergebnis und löst keine Wiederholung des Werkzeugaufrufs aus.
+- Bei `tools/call` haben Objekte und Listen aus `structuredContent` Vorrang
+  vor Textblöcken. Bis einschließlich 24.000 Zeichen enthält `data` das
+  vollständige kompakte JSON. Größere Ergebnisse erhalten eine gültige
+  JSON-Zusammenfassung mit Typ, ursprünglicher Zeichenzahl und Anzahl der
+  Felder oder Elemente. Sowohl das Ergebnis als auch die Zusammenfassung
+  tragen `truncated: true`. Die Vorschau enthält nur
+  ganze Felder und Listeneinträge. Seitenzeiger des Servers bleiben nach
+  Möglichkeit erhalten. Sie gelten für die nächste Serverseite, übersprungene
+  Einträge dieser Seite lassen sich damit nicht nachholen. Keine automatische
+  Folgeabfrage oder separate Ablage. Das Ergebnis bleibt `untrusted`.
 - Für „Vorher fragen“ öffnet `RemoteTools.before_call` die Karte aus dem
   gespeicherten Katalog, ohne Serverkontakt, und wartet auf `_user_hold` mit
   `ask=confirm`. `mcp.arguments` ist JSON-Text, damit die Karte auch große
