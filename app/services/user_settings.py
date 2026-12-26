@@ -175,6 +175,8 @@ class UserSettings(_Strict):
     plan_offer: Optional[PlanOfferSetting] = None
     # None again once a plan is connected.
     plan_wish: Optional[PlanWishSetting] = None
+    # The start screen's line about own plans was put away (plan-hint.js).
+    plan_hint_hidden: Optional[bool] = None
     # OpenAI's one message after the first sign-in was seen.
     plan_welcomed: Optional[bool] = None
     # Who checks the answers of the user's own plans (plan-checker.js): the

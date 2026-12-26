@@ -418,6 +418,8 @@
     plan_check_explained: booleanSetting("consensio.planCheckExplained.v1"),
     plan_offer: jsonSetting("consensio.planOffer.v1", planOfferValue),
     plan_wish: jsonSetting("consensio.planWish.v1", planWishValue),
+    // Set once the start screen's line about own plans was put away (plan-hint.js).
+    plan_hint_hidden: booleanSetting("consensio.planHintHidden.v1"),
     // OpenAI's one message after the first sign-in (connect-setup.js).
     plan_welcomed: booleanSetting("consensio.planWelcomed.v1"),
     // Who checks the answers of the user's own plans (plan-checker.js),
@@ -703,6 +705,7 @@
     adopt(candidate, state, record, own);
     candidate.loaded = true;
     refresh(NAMES, "server");
+    window.dispatchEvent(new Event("consensio:settings-loaded"));
     send({});
     return true;
   }

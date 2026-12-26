@@ -1135,6 +1135,19 @@
       ]
     },
     {
+      "name": "plan-hint",
+      "note": "The start screen's line about the user's own plans and its row in the account menu. plan-offer.js loads it quietly for who may use a plan and has connected no computer.",
+      "provides": {
+        "planHint": { "until": { "menuRow": null } }
+      },
+      "files": [
+        {
+          "file": "static/js/plan-hint.js",
+          "note": "App.planHint: draws the line after #composerStarters and, as firebase.js opens the account menu, the row in it. Needs App.connect and App.userSettings at load; App.connectSetup at runtime."
+        }
+      ]
+    },
+    {
       "name": "low-limit",
       "note": "The one line that says that the allowance or a plan is nearly used up. sidebar-quota.js asks for it with the ring's numbers.",
       "provides": {
