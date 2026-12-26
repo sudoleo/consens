@@ -588,6 +588,10 @@ Verlaufsdokumente aus Firestore. Zwei Dinge halten das klein:
   gehören anderen (47.73/16 Vodafone-Kunden, 47.128/14 Amazon). Im Render-Log
   erscheinen die abgewiesenen Abrufe als `403`.
 
+Beim Prozessstart kompiliert `pages.warm_templates` als einmalige Hintergrundaufgabe
+`index.html` und `landing.html` und lädt Asset-Verzeichnis und Sprachkatalog.
+Es wird keine Seite gerendert oder gespeichert. Im E2E-Profil entfällt die Aufgabe.
+
 Direkt unter der Sperre liegt `StaticDeliveryMiddleware` (`app/core/static_delivery.py`):
 content-gehashte Bundles `static/dist/<gruppe>.<12 hex>.js|css` und
 `asset_url()`-URLs mit `?v=<12 hex>` erhalten
@@ -1163,6 +1167,9 @@ und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
 Login-Dialog öffnet schon beim Auswerten von `firebase.js`), dann deferred
 `app-ui.js` und die Feature-Module unter `static/js/` in fester Reihenfolge,
 zuletzt `tooltip.js`, `app-init.js` und `app-dom-events.js`.
+Die aufgeschobenen Skripte und Firebase-Modulpreloads tragen
+`fetchpriority="low"`, damit Wörterbuch, Head, Schrift und Stylesheet
+bei knapper Bandbreite zuerst fertig werden.
 
 Was wenige Besuche öffnen, gehört nicht zum Start: Die Gruppen unter `later` in
 `bundles.json` holt `later.js` (`App.later`, zu Beginn der Gruppe `app`) beim
@@ -6133,7 +6140,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ein offenes App-Fenster holt neue Deploys selbst. Es vergleicht seinen Build
   (`data-app-build`) mit `GET /api/build`: beim Verlassen (`visibilitychange`
   → hidden), beim Zurückkommen, bei `pageshow` aus dem bfcache und alle 15 min,
-  solange die Seite vorne ist (frühestens alle 60 s). Neu geladen wird nur,
+  solange die Seite vorne ist (frühestens alle 60 s). Bei abweichendem
+  `X-Consens-Build` nennt die Antwort zusätzlich `assets` (nur Built-Modus).
+  Ein sichtbarer, untätiger Tab ohne Datensparmodus holt höchstens einmal
+  die geänderten Startdateien mit niedriger Priorität in den HTTP-Cache,
+  ohne sie auszuführen. Ein Fehler oder die nächste Navigation bricht das
+  Vorladen ab. Neu geladen wird nur,
   solange die Seite verborgen ist (seit 2026-10-20 nie mehr beim Zurückkommen,
   Apple-Audit B7; ein vorne gelernter Build lädt beim nächsten Verlassen sofort,
   ohne neue Anfrage) — und nur im Leerlauf: kein Lauf/keine
@@ -17619,7 +17631,9 @@ ein Wörterbuch `app/i18n/de/*.json` (Englisch → Deutsch, `page-*.json` und
   (Sicherheitsaudit).
 - **Browser**. Seiten mit clientseitigen Texten laden `/i18n/de.<hash>.js`
   (Wörterbuch und `static/js/i18n.js`) als erstes Skript im `<head>`.
-  Vollständig übersetzte Seiten aus `SERVER_TEXT_PATHS` brauchen es nicht.
+  Vollständig übersetzte Seiten aus `SERVER_TEXT_PATHS` brauchen es nicht,
+  darunter die Übersicht `/topics`. Einzelne Topics behalten es für die
+  Rückmeldungen zum Abonnement.
   Die App, `/model-pulse` und zu große Dokumente behalten das Skript.
   Ein `MutationObserver` übersetzt alles, was Skripte schreiben; `App.t`,
   `App.lang`, `App.i18n`. `app-text.js` stellt `App.t` auf englischen

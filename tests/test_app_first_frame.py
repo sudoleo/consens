@@ -122,10 +122,35 @@ def test_firebase_is_warmed_and_katex_waits_for_a_formula():
     assert imported
     assert '<link rel="preconnect" href="https://www.gstatic.com" crossorigin>' in head
     for url in imported:
-        assert f'<link rel="modulepreload" href="{url}">' in head
+        assert f'<link rel="modulepreload" fetchpriority="low" href="{url}">' in head
     # No KaTeX on every start: math-render.js loads it for the first formula.
     assert "katex.min.js') }}\"></script>" not in head
     assert 'rel="stylesheet" href="{{ asset_url(\'/static/vendor/katex' not in head
     assert '<meta name="katex-assets"' in head
     for name in ("katex.min.css", "katex.min.js", "contrib/auto-render.min.js"):
         assert f"/static/vendor/katex/0.19.0/dist/{name}') }}}}\"" in head
+
+
+def test_warming_compiles_the_shell_without_rendering_a_visitors_page(monkeypatch):
+    from app.api.routers import pages
+
+    names = []
+    monkeypatch.setattr(pages.templates.env, "get_template", names.append)
+    pages.warm_templates()
+    assert names == ["index.html", "landing.html"]
+
+
+def test_the_first_frame_has_priority_over_the_deferred_scripts(monkeypatch):
+    from fastapi.testclient import TestClient
+    import main
+
+    monkeypatch.delenv("FRONTEND_DEV", raising=False)
+    html = TestClient(main.app).get("/app", headers={"Accept-Language": "de"}).text
+    head = html.split("</head>")[0]
+    scripts = re.findall(r'<script\b[^>]+\bsrc="[^"]+"[^>]*>', head)
+    assert len(scripts) <= 10
+    deferred = [tag for tag in scripts if " defer" in tag or 'type="module"' in tag]
+    assert len(deferred) == 6
+    assert all('fetchpriority="low"' in tag for tag in deferred)
+    assert 'fetchpriority="high"' in next(tag for tag in re.findall(r"<link\b[^>]+>", head)
+                                          if 'rel="stylesheet"' in tag)

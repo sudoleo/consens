@@ -26,6 +26,7 @@
   const BUILD = /^[0-9a-f]{7,40}$/;
   const TYPING = "textarea, input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], [contenteditable=true]";
   let live = "";
+  let warmed = false;
   let lastCheck = 0;
   let checking = null;
 
@@ -87,16 +88,37 @@
     return true;
   }
 
+  // Only immutable files of the next start, once per open tab. Leave the
+  // new HTML, its choice of files and execution entirely to the reload.
+  async function warm(assets) {
+    if (warmed || !live || !Array.isArray(assets) || document.hidden || navigator.connection?.saveData
+        || !idle()) return;
+    warmed = true;
+    const target = live;
+    const current = new Set([...document.querySelectorAll('script[src], link[rel="stylesheet"]')]
+      .map(node => node.getAttribute("src") || node.getAttribute("href")));
+    for (const url of new Set(assets.slice(0, 6))) {
+      if (target !== live || document.hidden || App.runRegistry.activeCount()) break;
+      if (typeof url !== "string" || current.has(url)
+          || !/^\/static\/dist\/(?:app|head|auth|demo|firebase)\.[a-f0-9]{12}\.(?:js|css)$/.test(url)) continue;
+      const response = await fetch(url, { priority: "low", mode: "same-origin", redirect: "error" });
+      if (response.ok) await response.blob();
+    }
+  }
+
   function check({ force = false } = {}) {
     if (!own) return Promise.resolve(false);
     if (checking) return checking;
     if (!force && Date.now() - lastCheck < MIN_GAP_MS) return Promise.resolve(apply());
     lastCheck = Date.now();
-    checking = fetch("/api/build", { cache: "no-store", headers: { Accept: "application/json" } })
+    checking = fetch("/api/build", { cache: "no-store", headers: { Accept: "application/json", "X-Consens-Build": own } })
       .then(response => (response.ok ? response.json() : null))
       .then(data => {
         const build = String(data?.build || "");
-        if (BUILD.test(build)) live = build === own ? "" : build;
+        if (BUILD.test(build)) {
+          live = build === own ? "" : build;
+          warm(data.assets).catch(() => { /* the reload can fetch them itself */ });
+        }
       })
       .catch(() => { /* offline or mid-deploy: the next look asks again */ })
       .then(() => {
