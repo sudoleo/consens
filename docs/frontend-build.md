@@ -89,7 +89,10 @@ Top-Level-Namen unangetastet bleiben; `tests/test_frontend_build.py` prüft das
 nach. Zwischen zwei Dateien steht ein `;` als ASI-Schutz.
 
 `firebase.js` und `demo.js` sind echte ES-Module und werden einzeln gebündelt
-(Firebase-SDK bleibt externer CDN-Import).
+(Firebase-SDK bleibt externer CDN-Import). Beide veröffentlichen ihre Funktionen
+über explizite Eigenschaftsnamen. Deshalb darf esbuild interne Funktionsnamen
+kürzen. Die klassischen Gruppen behalten `keepNames`, damit etwa die Namen von
+Timer-Funktionen erhalten bleiben.
 Der Build schreibt klassische Skripte und Module als UTF-8. Die App deklariert
 dieselbe Kodierung im HTML. So brauchen häufige Satzzeichen in Meldungen weniger
 Bytes. Der Größentest zählt die tatsächlichen Dateibytes vor der Kompression.

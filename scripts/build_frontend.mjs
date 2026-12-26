@@ -142,7 +142,8 @@ async function buildModuleGroup(group) {
     sourcesContent: false,
     format: "esm",
     minify: true,
-    keepNames: true,
+    // The ES modules expose explicit window properties. No caller relies on
+    // their internal function names, and the external SDK is not transformed.
     charset: "utf8",
     target: TARGET,
     legalComments: "none",

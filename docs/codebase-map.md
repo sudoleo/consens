@@ -6808,6 +6808,7 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   lägen sie darunter.
 - **`static/demo.js`** (ES-Modul) spielt über `runDemoFlow` den Agenten
   (`runAgentDemoFlow`) oder den Vergleich (`runCompareDemoFlow`) lokal ab.
+  Die Moduswahl wartet auf `App.agentChat.demoView` oder das Ende der verzögerten Skripte.
   Die interaktive Korrektur nutzt die normale Prüfung (siehe „Beispielchat starten“).
   `App.demoPlaying()` gilt vom Start bis zum Abschluss oder Abbruch.
   Auf dem iPhone überspringt `#demoAnswerButton` die Wartezeiten des Agenten.
@@ -10979,12 +10980,13 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Scheitert der Request, kommt die Zeile zurück („This chat couldn’t be settled. Try again.“; 404:
   „This chat no longer exists.“). Kein Settle, solange ein Lauf des Chats läuft
   (`bookmarkRunExecuting`): seine Antwort holte ihn ohnehin zurück. Das Archiv ist
-  `static/js/chat-archive.js` (`App.chatArchive.open/close/reset`, nachgeladene Gruppe `chat-archive`; die Zahl
+  `static/js/chat-archive.js` (`App.chatArchive.open/close/reset/gone`, nachgeladene Gruppe `chat-archive`; die Zahl
   daneben gehört zum Start, `clearAuthenticatedUiState` leert sie selbst), „Archived chats“ im Kontomenü
   (`#archivedChatsButton`, der erste Eintrag; am Handy `#settingsArchiveRow` unter
   Settings › Account, ein dort geöffneter Chat schließt Settings mit): ein `<dialog id="chatArchiveDialog">`
   über `App.modalDialog` mit der Oberfläche des Share-Dialogs (`.share-modal-content`, 560 px breit),
-  oben verankert. Es lädt bei jedem Öffnen `GET /bookmarks/archived`, sagt über der Liste, was dort
+  oben verankert. Vor dem ersten Öffnen bleibt `gone(id)` beim Löschen ohne Wirkung und lädt kein Archiv.
+  Es lädt bei jedem Öffnen `GET /bookmarks/archived`, sagt über der Liste, was dort
   liegt und wie ein Chat zurückkommt (`.chat-archive-lede`, nur bei nicht leerem Archiv), sucht in Name
   und Frage (Feld nur bei nicht leerem Archiv), zeigt je Chat Name (`data-i18n-skip`, ganzer Name als
   Tooltip) und „Settled {date}“; die ganze Zeile öffnet den Chat (Dialog zu, `window.openBookmark`)
@@ -17304,6 +17306,8 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
   Hierhin gehören schrittweise die Teilstring-Prüfungen aus `test_*_ui.py`.
 - **Frontend-Build** (`npm run build`, esbuild): siehe
   `docs/frontend-build.md`. Skripte und HTML verwenden UTF-8.
+  Bei `firebase.js` und `demo.js` sind die Eigenschaftsnamen auf `window` der
+  Vertrag. Interne Funktionsnamen dürfen in diesen ES-Modulen gekürzt werden.
   `npm run build:check` meldet ein veraltetes
   `static/dist/`; dasselbe prüft `tests/test_frontend_build.py` ohne Node.
 - **Playwright-Smoke-Suite** (`tests/e2e/`, Python-Playwright):

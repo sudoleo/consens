@@ -804,7 +804,7 @@
       "name": "chat-archive",
       "note": "The dialog of the settled chats, from the account menu, Settings on a phone and by command.",
       "provides": {
-        "chatArchive": { "waits": ["open"], "until": { "close": null, "reset": null } }
+        "chatArchive": { "waits": ["open"], "until": { "close": null, "reset": null, "gone": null } }
       },
       "files": [
         {

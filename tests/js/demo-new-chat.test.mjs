@@ -79,3 +79,19 @@ describe("New chat while the Agent demo types its question", () => {
     expect(document.getElementById("sendButton").disabled).toBe(false);
   });
 });
+
+it("waits for the deferred agent panel even when model preferences are ready", async () => {
+  const { window, document } = page("agent");
+  delete window.App.agentChat;
+  Object.defineProperty(document, "readyState", { configurable: true, value: "interactive" });
+  let compared = false;
+  window.enterDirectComparisonView = () => { compared = true; };
+  const played = window.runDemoFlow();
+  await Promise.resolve();
+  window.App.agentChat = { demoView: () => null };
+  document.dispatchEvent(new window.Event("DOMContentLoaded"));
+  await until(window, () => document.getElementById("questionInput").value.length >= 3);
+  document.getElementById("newRunButton").click();
+  await played;
+  expect(compared).toBe(false);
+});

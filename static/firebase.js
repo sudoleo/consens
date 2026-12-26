@@ -4026,14 +4026,14 @@ const nextPaint = () => new Promise(resolve => {
 
 // Only a confirmed deletion, never a row absent from a page (it may be archived).
 function forgetDeletedBookmark(id, announce = false) {
-  const app = window.App;
+  const App = window.App;
   noteBookmarkChange(id);
   bookmarkViewCache.delete(id);
-  app.chatPages?.forget(id);
-  app.keptChats?.deleted(id, announce);
-  app.keptChats?.forget(id);
-  app.inbox?.gone(id);
-  app.chatArchive?.gone(id);
+  App.chatPages?.forget(id);
+  App.keptChats?.deleted(id, announce);
+  App.keptChats?.forget(id);
+  App.inbox?.gone(id);
+  App.chatArchive?.gone(id);
 }
 
 // Whether an error says that the chat itself is no longer there. The computer
