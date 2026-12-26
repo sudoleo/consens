@@ -1939,6 +1939,7 @@
         runId: context.runId, question: context.question, basis: context.basis,
         temporaryToken: context.metadata.temporaryToken || "",
         chatId: context.metadata.requestSent ? context.metadata.chatId : null,
+        unopened: context.metadata.agentTurnId ? null : context.metadata.unopened,
         bookmarkId: context.metadata.requestSent ? context.bookmark.id : null,
         fileIds: context.metadata.fileIds || [], attachmentMeta: context.attachmentMeta || [],
         googleSelection: context.config.googleSelection || null, googleDataConsent: context.config.googleDataConsent === true,
@@ -3873,6 +3874,7 @@
       currentTurn: turn || context.basis?.currentTurn || null,
       historyTurns: turn ? context.historyTurns : context.basis?.historyTurns || [],
       title: context.bookmark.title, bookmarkMeta: context.basis?.bookmarkMeta || null,
+      unopened: turn ? null : context.metadata.unopened,
     });
     if (!document.querySelector(`.bookmark.run-entry[data-run-id="${cssId(context.runId)}"]`)) return;
     context.bookmark.uiReady = true; // run-view.ensureRunRow must not recreate the run row
@@ -4682,7 +4684,10 @@
       const data = result.data || {};
       const refused = result.streamed === false && result.status >= 400 && result.status < 500
         && !context.metadata.agentTurnId && data.recoverable !== true && !data.recovery_state;
-      throw Object.assign(App.httpError(result, data, apiError(data)), { failure: data, notDispatched: refused });
+      const error = App.httpError(result, data, apiError(data));
+      const limit = refused && context.metadata.asks?.new_chat && App.chatPersistenceErrorMessage?.(data);
+      if (limit) error.message = error.serverMessage = limit;
+      throw Object.assign(error, { failure: data, notDispatched: refused });
     }
     acceptAnswer(context, result.data);
     App.trackAnswer?.(context, "ok");
@@ -4989,7 +4994,9 @@
     const projectId = away && !temporary ? App.chatProjects?.standsIn(basis.bookmarkId) || null
       : basis || temporary ? null
       : retry ? retry.projectId || null : App.chatProjects?.armed?.() || null;
-    const mcpServers = own || (away ? temporary : home) ? undefined : retry ? retry.mcpServers : App.agentMcp?.draft(temporary);
+    // The chat a first message named, which the server may never have made.
+    const unopened = away ? null : basis ? basis.unopened : retry?.unopened;
+    const mcpServers = unopened ? unopened.mcpServers : own || (away ? temporary : home) ? undefined : retry ? retry.mcpServers : App.agentMcp?.draft(temporary);
     let context, signal;
     let refused = null;
     let turns = [...(basis?.historyTurns || []), ...(basis?.currentTurn ? [basis.currentTurn] : [])];
@@ -5097,7 +5104,20 @@
         App.planLater?.leave(old, basis.currentTurn);
         App.connectOutbox?.moved(old, context.bookmark.id);
       }
-      if (!chatId) {
+      // Stop, live replay and the outbox need the same id even if the
+      // response never arrives.
+      // An upload or a temporary chat needs a chat before the message.
+      if (!chatId && !basis && !own && !temporary && !retry && !recovery && !files.length
+          && !context.config.googleSelection && catalog?.new_chat) {
+        chatId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+        context.metadata.asks.new_chat = { title, mcp_servers: context.config.mcpServers };
+        context.metadata.unopened = { mcpServers: context.config.mcpServers };
+      } else if (chatId && unopened) {
+        const known = await App.withRequestDeadline(requestSignal => fetch(`/chats/${chatId}`, { headers, signal: requestSignal }), { signal });
+        if (known.status === 404) chatId = null;
+        else if (!known.ok) throw App.httpError(known, await App.readJson(known));
+      }
+      const makeChat = async () => {
         const { response, data } = await App.withRequestDeadline(async requestSignal => {
           if (own) {
             const response = await App.connect.startChat(own.device_id, { title, temporary, headers, signal: requestSignal });
@@ -5118,7 +5138,10 @@
           if (limit) refusal.message = refusal.serverMessage = limit;
           throw refusal;
         }
-        chatId = data.chat.id;
+        return data.chat.id;
+      };
+      if (!chatId) {
+        chatId = await makeChat();
         // On the computer the chat is its own list entry, under one id.
         if (own) {
           App.bookmarkUi?.adoptRunId?.(context, chatId);
@@ -5148,7 +5171,7 @@
       context.phase = "answers";
       context.consensus.status = "streaming";
       registry.update(context.runId, () => {});
-      const body = {
+      let body = {
         ...context.metadata.asks, chat_id: chatId, question, client_request_id: context.requestIdentity,
         recover_only: Boolean(recovery),
         ...(context.config.several ? { models: context.config.several.map(({ model_id, reasoning_effort }) => ({ model_id, reasoning_effort })) } : {}),
@@ -5185,6 +5208,22 @@
         } catch (again) { throw again.undelivered ? Object.assign(again, { notDispatched: true }) : again; }
       }
       if (!own && !recovery) result = await throughRestart(context, body, signal, result, waitsThen);
+      if (body.new_chat && result?.streamed === false && result.status === 422) {
+        // The server is an older one again. It refuses before it writes, so
+        // this message takes that server's way at once, and every other one
+        // until the next model list.
+        catalog.new_chat = false;
+        if (registry.isAuthCurrent(context) && !signal.aborted) {
+          const { new_chat: _, ...rest } = context.metadata.asks;
+          chatId = await makeChat().catch(error => { throw Object.assign(error, { notDispatched: true }); });
+          if (!registry.isAuthCurrent(context) || signal.aborted) return;
+          Object.assign(context.metadata, { asks: rest, chatId, unopened: null });
+          const { new_chat: __, ...again } = body;
+          body = { ...again, chat_id: chatId };
+          rememberPending(context, body);
+          result = await follow(context, body, signal, { headers: await freshHeaders(context), waits: waitsThen });
+        }
+      }
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       adopt(context, result);
     } catch (error) {

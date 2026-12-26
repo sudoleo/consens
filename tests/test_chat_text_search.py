@@ -339,3 +339,12 @@ def test_a_search_that_failed_does_not_stand_in_the_way_of_the_next(store, monke
         with pytest.raises(ZeroDivisionError):
             find(store, "colosseum")
     assert len(find(store, "colosseum")) == 1
+
+
+def test_equal_ids_in_two_accounts_are_kept_for_each(store):
+    # The browser picks a new chat's id and its request's.
+    chat_id, _ = chat(store, ("Rome", "Start at the Colosseum."))
+    store._chats_ref("someone-else").document(chat_id).set(store._chat_ref(UID, chat_id).get().to_dict())
+    for uid in (UID, "someone-else"):
+        chat_text_search.later(store.db, uid, chat_id, "b_one", turns(store, chat_id))
+    assert {path[1] for path in kept(store)} == {UID, "someone-else"}
