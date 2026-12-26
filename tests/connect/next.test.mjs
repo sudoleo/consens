@@ -1,4 +1,4 @@
-/** What the person will most likely write next, from the plan that answered. */
+/** What the person could write next, from the plan that answered. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -44,10 +44,10 @@ test("ChatGPT's smallest model is asked after the answer, every page hears of it
   // A page that comes back hears of it as well.
   const again = server.request("GET", "/tasks");
   await until(() => heard(again).length);
-  await ask(server, chat, "zwei", gpt);
-  await settled(app);
+  for (const more of ["zwei", "drei", "vier", "fünf"]) { await ask(server, chat, more, gpt); await settled(app); }
   assert.match(drivers.chatgpt.predicted[1].text, /<EARLIER_USER_MESSAGE>\neins [^]*<LAST_USER_MESSAGE>\nzwei\n/);
-  assert.equal(last(app, chat).suggested_next, undefined, "nothing obvious, so nothing is shown");
+  assert.deepEqual([...drivers.chatgpt.predicted[4].text.matchAll(/_MESSAGE>\n(.+)\n<\//g)].map(([, words]) => words), ["zwei", "drei", "vier", "fünf"], "oldest first");
+  assert.equal(last(app, chat).suggested_next, undefined, "nothing worth asking, so nothing is shown");
   const third = server.request("GET", "/tasks");
   await until(() => frames(third.text()).length);
   assert.deepEqual(heard(third), []);
@@ -78,8 +78,9 @@ test("a program that may not stay ready is kept for that word, and no longer", a
   await ask(server, chat, "eins");
   await settled(app);
   app.runs.mayWarm = async () => false;
+  // Receiving the answer can take longer than the provider takes to suggest a word.
   await ask(server, chat, "zwei");
-  // Delivery must follow the check: a timer can beat the answer on its way back to the test.
+  assert.equal(app.runs.ready.size, 1);
   const entry = app.runs.ready.get(chat);
   assert.ok(entry?.session.alive);
   entry.session.options.onSuggestion("weiter so");

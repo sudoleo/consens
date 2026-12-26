@@ -80,10 +80,11 @@ function spread(text, words) {
 export function score(file, words) {
   const whole = fold(file);
   const base = whole.slice(whole.lastIndexOf("/") + 1);
-  const depth = whole.split("/").length;
+  let depth = 1;
+  for (let at = whole.indexOf("/"); at >= 0; at = whole.indexOf("/", at + 1)) depth += 1;
   const near = (points) => points - Math.min(90, base.length / 2 + depth * 3);
   if (!words.includes("/")) {
-    if (base === words || base.replace(/\.[^.]+$/, "") === words) return near(1000);
+    if (base === words || (base.length > words.length + 1 && base.lastIndexOf(".") === words.length && base.startsWith(words))) return near(1000);
     if (base.startsWith(words)) return near(900);
     const inside = base.indexOf(words);
     if (inside > 0) return near(START.test(base[inside - 1]) ? 800 : 700);
@@ -100,12 +101,19 @@ export function score(file, words) {
 export function best(list, words, most = LIMITS.shown) {
   const wanted = fold(words).replace(/\s+/g, "").replace(/^\.?\//, "");
   const found = [];
+  let matches = 0;
   for (const one of list) {
     const points = wanted ? score(one.folder && wanted.endsWith("/") ? `${one.path}/` : one.path, wanted) : one.path.includes("/") ? 0 : one.folder ? 2 : 1;
-    if (points > 0) found.push({ one, points });
+    if (points <= 0) continue;
+    matches += 1;
+    // A single letter may match every file. Only the first few can be shown.
+    let at = found.length;
+    while (at && (points > found[at - 1].points || (points === found[at - 1].points && one.path < found[at - 1].one.path))) at -= 1;
+    if (at >= most) continue;
+    if (found.length === most) found.pop();
+    found.splice(at, 0, { one, points });
   }
-  found.sort((a, b) => b.points - a.points || (a.one.path < b.one.path ? -1 : 1));
-  return { files: found.slice(0, most).map(({ one }) => one), more: found.length > most };
+  return { files: found.map(({ one }) => one), more: matches > most };
 }
 
 /** What the thread does: the list once, then an answer to every question. */

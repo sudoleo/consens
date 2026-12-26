@@ -13278,8 +13278,10 @@ Tipp auf die Worte ist ein Tipp ins Feld. Gesendet wird dabei nie.
 - In der iPhone-App zeichnet die App sie (`chat-suggestion`, `ChatComposer.swift`).
 - **Woher:** in Chats auf einem Computer vom Abo dort ([Vertrag](connect.md#was-als-nächstes-kommt)).
   In Chats von consens fragt `DelegationLoop._predict_next` neben Übergabe und Prüfung einmal
-  das Modell der Titel (`next_message.py`, `NextMessage`) mit den letzten beiden Fragen (je 800
-  Zeichen) und dem Ende der Antwort (1600 Zeichen). Der Frame `suggestion` bringt sie auf die
+  das Modell der Titel (`next_message.py`, `NextMessage`) mit der letzten Frage (800
+  Zeichen), bis zu drei davor (je 300) und der Antwort (über 4000 Zeichen ihr Anfang und ihr
+  Ende), und zwar nach dem, was diese Antwort offen lässt, nicht nach der wahrscheinlichsten
+  Nachricht. Der Frame `suggestion` bringt sie auf die
   Seite, `_keep_next` in den Schreibvorgang am Laufende; das Ende wartet höchstens 8 s darauf,
   Antwort und Übergabe gar nicht. Gebucht wird aufs Tageskonto (`next_message`), ohne Rest
   wird nicht gefragt (`agent_quota.anything_left`). Keine bei Watch-Läufen, Nebenfragen,
@@ -13752,7 +13754,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   höchstens 64 `Exchange` (jede offene Seite hält eine für `GET /tasks`). Alles einer Leitung läuft auf ihrem Event-Loop; Threads
   rufen nur `drop`, `drop_account`, `tell`. Rückstau über `pull` in beide
   Richtungen, 256 KiB Fenster; die ersten 64 KiB eines Anfragekörpers gehen ohne
-  `pull` hinaus. `drop` merkt sich, was es trennt: Wer währenddessen noch in der
+  `pull` hinaus. Optionales `gzip: true` in `req` und `res` für große JSON-Antworten
+  und Textdateien (`connect/link.mjs`, nie SSE). Das Fenster zählt gepackte Bytes,
+  `Exchange.read` entpackt beim Abruf außerhalb der Ereignisschleife in höchstens
+  64 KiB je Schritt. Die Grenzen des Relays zählen weiterhin den Klartext.
+  `drop` merkt sich, was es trennt: Wer währenddessen noch in der
   Prüfung steckt, bekommt keine Leitung (`Hub.register(line, since)`). Prozessspeicher: setzt den einen Worker voraus wie
   `agent_background`. SIGTERM schickt `bye shutdown`, bevor uvicorn schließt; schon vorher
   gibt `connect_handover.watch_loop` die Leitungen ab, sobald unter der öffentlichen Adresse
@@ -14030,7 +14036,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   seine Zeilen; die Dateien zeichnet `project-changes.js`, dessen `marks(file, box)` Anmerkungen unter ihre
   Zeile stellt. `of(turn)` gibt die Anmerkungen zu den Dateien einer Antwort; damit zeigen sie auch
   `changed-files.js` (`view.notes`, über `connect-access.js changes`) und „Änderungen“ in der Leiste. Was zu tun ist, geht mit `App.agentChat.bringOver` als Nachricht an die KI.
-  Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend), `pulls.mjs` (`gh`),
+  Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend, bei unveränderten versionierten Dateien gegenüber dem Vergleichscommit genügt der Status), `pulls.mjs` (`gh`),
   `objections.mjs` (Marken der Prüfer über alle Chats eines Ordners). Aussehen in `connect-git.css`.
   `connect-whole.js` (`App.connectWhole`, dieselbe Gruppe) lässt den ganzen Branch prüfen
   ([Vertrag](connect.md#die-ganze-änderung-prüfen), `connect/whole.mjs` auf `review.mjs`).
@@ -14187,7 +14193,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/connect/pictures.test.mjs` gegen den `Painter` in `helpers.mjs`.
 - `cloud.mjs`: das Werkzeug `use_cloud_computer` (Teil der `Toolbox`). Fragt ohne Erlaubnis einmal mit einer Karte
   (`Holds`, `access.kind: "cloud"`), übergibt den Auftrag an `helpers.handOver` und `consens_helpers.mjs`
-  und holt die Dateien des Ergebnisses (`take`). Tests: `tests/connect/cloud.test.mjs`.
+  und holt die Dateien des Ergebnisses (`take`, bis zu drei kleine gleichzeitig, Ablage in der gemeldeten Reihenfolge). Tests: `tests/connect/cloud.test.mjs`.
 - `memory.mjs`: das Werkzeug `update_memory` (Teil der `Toolbox`, bei Codex aus dem Beginn des
   Threads) und was eine Sitzung vom Gedächtnis weiß (`versionOf`, `memoryNews`). Schreibt nur über
   `/connect/memory` und nur, wenn die Nachricht es erlaubt (`run.memory`); ob ein Chat es hat,
@@ -14270,7 +14276,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   und welches Modell er zuletzt gefragt hat. Tests: `tests/connect/unprompted.test.mjs`.
 - `lookup.mjs` (`Lookup.find(folder, words)`): Namen für `@`
   ([Vertrag](connect.md#dateien-mit-)). `names` liest den Ordner in einem Thread ohne
-  Ignoriertes, Schlüssel und Verknüpfungen, `best` ordnet. Es wirft nie: zu langsam oder
+  Ignoriertes, Schlüssel und Verknüpfungen. `ignored.mjs` ermittelt die geltenden Regeln je Ordner, `best` hält nur die besten Treffer in Reihenfolge. Es wirft nie: zu langsam oder
   gescheitert ist eine leere Liste. Tests: `tests/connect/lookup.test.mjs`.
 - `folder.mjs`: Branch eines Ordners (`branchOf`) und das Öffnen im Dateiverwalter
   (`showFolder`) für die Leiste am Chat; `Runs.placeOf` sagt, welcher Ordner es ist.
@@ -14299,7 +14305,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen (mit Full Auto antwortet sie selbst, `Runs.auto`), `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte
-  Dateien, in einem eigenen Thread je Antwort. Im Projekt schreibt das Programm nie von selbst; Anhänge liegen im
+  Dateien, in einem eigenen Thread je Antwort. Nur bei nachweislich leerem eigenem
+  Chatordner steht der Anfangszustand schon in `Changes.begin` fest. `Runs.lay` verwendet
+  ihn auch für die Downloads und wartet dann nicht auf den Thread. Im Projekt schreibt das Programm nie von selbst; Anhänge liegen im
   eigenen Ordner des Chats, den die Antwort nur liest (`readable` in `runs.mjs`). `person.mjs` ist, was der Mensch am Rechner entscheidet,
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:
@@ -14315,7 +14323,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/connect/{extras,logins}.test.mjs`.
 - `naming.mjs` (das antwortende Abo benennt neben seiner ersten Antwort den Chat, über `Reviews.reader`
   ohne Werkzeuge; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
-  `next.mjs` (was die Person als Nächstes schreibt, [Vertrag](connect.md#was-als-nächstes-kommt)) und
+  `next.mjs` (was die Person als Nächstes schreiben könnte, [Vertrag](connect.md#was-als-nächstes-kommt)) und
   `aside.mjs` (die kleine Frage ans kleinste Modell des Abos, die beide stellen),
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken und die Worte des Prüfers lesen, `readSummary`,
@@ -15525,7 +15533,7 @@ app/services/
   picture_search.py          Brave Image Search für search_pictures (seit 2026-10-31): enabled() mit BRAVE_SEARCH_API_KEY, aus mit AGENT_PICTURE_SEARCH=0; search() fragt /res/v1/images/search mit safesearch strict und 12 Treffern, pictures() macht daraus {picture, thumbnail, page, title, width, height} (nur http(s) ohne Zugangsdaten, mit Seite, jedes Bild einmal, Braves Kopie, wo das Original fehlt)
   usage_repository.py        Run-Belege auf dem Tageskonto (admission/authorize_operation/reserve/consume/release/book_operation/get_run/context-target-binding)
   run_metering.py            OperationBooking: Meter um eine Pipeline-Operation binden, Summe genau einmal buchen
-  next_message.py            Was die Person nach einer Agent-Antwort vermutlich als Nächstes schreibt (ein kleiner Aufruf neben dem Laufende; Regeln auch für connect/next.mjs)
+  next_message.py            Was die Person nach einer Agent-Antwort als Nächstes schreiben könnte (ein kleiner Aufruf neben dem Laufende; Regeln auch für connect/next.mjs)
   agent_quota.py             Gemeinsames UTC-Tageskonto in Mikro-Euro (Agent-Reserve/Settle, Pipeline-Admission/Holds/Buchung, account_tier); write_ledger ist der einzige Schreibweg eines Tageskontos und addiert die Änderung von spent_amount in derselben Transaktion auf ops_metrics/spend-{Tag} (seit 2026-12-21)
   agent_background.py        Agent-Turns auf eigenem Thread statt an der Verbindung (start/stop per Request oder Turn, Stop-vor-Start-Marke, `closed` wartet auf das Ende gestoppter Läufe eines Chats, Drain bei SIGTERM, run_loop für Entscheidungen im Prozess)
   agent_live.py              Prozesslokale Frames je laufendem Turn (SSE-Tail für POST /agent, JSON für /live, reset bei Fensterverlust)
