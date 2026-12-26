@@ -115,6 +115,27 @@ describe("sidebar as an inbox", () => {
 });
 
 describe("chat reminders", () => {
+  it("preserves the exact instant when the same wall time occurs twice", () => {
+    const { window, document } = loadScripts(["static/js/snooze-dialog.js"], {
+      before(win) {
+        win.Date.now = () => NOW;
+        win.App = { t: text => text, modalDialog: { open() {}, bind() {}, close() {} } };
+      },
+    });
+    open = window;
+    // The second 02:30 in Berlin. The input also omits seconds in every time zone.
+    const previous = Date.UTC(2035, 9, 28, 1, 30, 17);
+    const saved = [];
+    window.App.snoozeDialog.open({ previous, change: until => saved.push(until) });
+    const form = document.querySelector(".chat-snooze form");
+    form.dispatchEvent(new window.Event("submit", { cancelable: true }));
+    expect(saved).toEqual([previous]);
+    const input = form.querySelector("input");
+    input.value = "2035-10-28T05:30";
+    form.dispatchEvent(new window.Event("submit", { cancelable: true }));
+    expect(saved[1]).toBe(new Date(2035, 9, 28, 5, 30).getTime());
+  });
+
   it.each(["account", "deleted", "version", "another click", "offline"])("rechecks the reminder after waiting for the dialog (%s)", async reason => {
     const meta = { id: "chat", timestamp: ago(HOUR), snooze_version: 2 };
     const { window } = boot([meta, { id: "other", timestamp: ago(HOUR), snooze_until: NOW + HOUR }]);

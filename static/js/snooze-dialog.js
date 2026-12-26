@@ -30,7 +30,8 @@
     const tomorrow = new Date(Date.now());
     tomorrow.setDate(tomorrow.getDate() + 1);
     tomorrow.setHours(9, 0, 0, 0);
-    input.value = local(previous > Date.now() ? new Date(previous) : tomorrow);
+    const initial = previous > Date.now() ? local(new Date(previous)) : null;
+    input.value = initial || local(tomorrow);
     input.setCustomValidity("");
     input.oninput = () => input.setCustomValidity("");
     remove.hidden = !previous;
@@ -40,7 +41,8 @@
     };
     dialog.querySelector("form").onsubmit = event => {
       event.preventDefault();
-      const date = new Date(input.value);
+      // Reconstructing an unchanged local time can move the second autumn hour into the first.
+      const date = new Date(input.value === initial ? previous : input.value);
       // A skipped hour at the spring clock change must not silently become another.
       if (!(date.getTime() > Date.now()) || local(date) !== input.value) {
         input.setCustomValidity(App.t("Choose a valid time in the future."));

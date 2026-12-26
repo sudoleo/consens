@@ -11066,7 +11066,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
     Nur die Zeitauswahl (`snooze-dialog.js`) lädt beim Öffnen nach. Danach prüft
     `chat-snooze.js` Konto, Chat, Version und den letzten Klick. Das Sortieren und Aufheben
     von Wiedervorlagen braucht den Dialog nicht. Fällige Termine erscheinen auch bei
-    eingeklapptem Projekt in der Inbox.
+    eingeklapptem Projekt in der Inbox. Bleibt die angezeigte Uhrzeit unverändert, bleibt
+    der gespeicherte Zeitpunkt auch in der doppelten Stunde der Zeitumstellung erhalten.
     Unter „Alle Chats“ ist der Termin direkt änderbar oder entfernbar. Die Suche findet den Chat weiterhin.
     `PATCH /bookmarks/{id}/snooze` erwartet `{until, version}` (UTC-Millisekunden oder `null`, anfangs Version 0).
     `write_bookmark` prüft die Version in der Transaktion und erhöht sie auch beim Aufheben. „Rückgängig“
