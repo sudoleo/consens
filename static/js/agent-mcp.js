@@ -65,12 +65,26 @@
     const user = window.auth?.currentUser, epoch = generation;
     const token = await user?.getIdToken();
     if (!token || epoch !== generation || owner !== uid()) throw new Error('Account changed.');
-    const response = await fetch('/agent/mcp' + path, {method,
-      headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
-      body: body && JSON.stringify(body)});
-    const result = await App.readJson(response);
+    // A lost reply can follow a committed write. Return null only for
+    // these two operations, whose callers can read back the saved state.
+    const saving = method === 'PATCH' || (method === 'POST' && path === '');
+    let response, result;
+    try {
+      response = await fetch('/agent/mcp' + path, {method,
+        headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+        body: body && JSON.stringify(body)});
+      result = await App.readJson(response);
+    } catch (error) {
+      if (saving && epoch === generation && owner === uid()) return null;
+      throw error;
+    }
     if (epoch !== generation || owner !== uid()) throw new Error('Account changed.');
+    if (saving && (response.status === 408 || response.status >= 500)) return null;
     if (!response.ok) throw App.httpError(response, result);
+    if (saving) {
+      if (!path && (result.needs === 'sign_in' || result.needs === 'key')) return result;
+      if (!result.id || (path && path !== '/' + result.id) || !Array.isArray(result.tools)) return null;
+    }
     return result;
   }
 
@@ -177,12 +191,12 @@
     return job.promise;
   }
   // Reads started before a write can be stale even if its response was lost.
-  function membershipChanged(detached) {
+  function membershipChanged(reload) {
     if (looking) looking.again = true;
     if (listState === 'loading') {
       listState = '';
       load();
-    } else if (detached && listState && !looking) refresh().catch(() => {});
+    } else if (reload && listState && !looking) refresh().catch(() => {});
   }
   async function look(job) {
     if (!owner || owner !== uid()) return;
@@ -350,31 +364,47 @@
       : data(server.host, 'mcp-host'), node('span', 'chevron'));
     box.append(head, body, status);
     if (details) draw(details);
-    let stale = false;
+    let stale = false, unconfirmed = false;
     function loadDetails() {
       if (!box.isConnected || box.hasAttribute('aria-busy')) return;
       if (stale) {
         stale = false;
         body.replaceChildren();
       }
-      if (box.open && !body.childElementCount) run(async () => draw(await api('/' + server.id)));
+      if (box.open && !body.childElementCount) {
+        const checking = unconfirmed;
+        unconfirmed = false;
+        run(async () => {
+          const current = await api('/' + server.id);
+          if (current.id !== server.id || typeof current.default !== 'boolean' || !Array.isArray(current.tools)) {
+            throw new Error('Couldn’t load your tools. Try again.');
+          }
+          if (box.isConnected && !stale) draw(current);
+        }, null, checking);
+      }
     }
     box.addEventListener('toggle', loadDetails);
-    reloadDetails.set(box, () => { stale = true; loadDetails(); });
+    reloadDetails.set(box, verify => {
+      stale = true;
+      unconfirmed ||= verify;
+      loadDetails();
+    });
 
-    async function run(action, reset) {
+    async function run(action, reset, checking = false) {
       if (box.hasAttribute('aria-busy')) return;
       box.setAttribute('aria-busy', 'true');
       body.inert = true;
       status.textContent = 'Loading…';
       try {
         await action();
-        status.textContent = '';
+        status.textContent = checking ? 'The change wasn’t confirmed. Review the saved settings shown here.' : '';
       } catch (error) {
         reset?.();
-        status.textContent = failed(error);
+        status.textContent = checking
+          ? 'Couldn’t verify the saved settings. Reopen this server to check them.'
+          : failed(error);
         // It may have failed because the sign-in ran out.
-        if (box.isConnected) refresh().catch(() => {});
+        if (!checking && box.isConnected) refresh().catch(() => {});
       } finally {
         box.removeAttribute('aria-busy');
         body.inert = false;
@@ -383,12 +413,14 @@
     }
     async function patch(change) {
       const epoch = generation;
-      await api('/' + server.id, 'PATCH', change);
+      const saved = await api('/' + server.id, 'PATCH', change);
+      if (epoch !== generation || owner !== uid()) return;
       // A new sign-in can replace the row and read the old rights before
       // this write commits. Its own edits must finish before reloading.
-      if (!box.isConnected && epoch === generation) {
-        reloadDetails.get(listed(el('mcpList'), server.id))?.();
+      if (!saved || !box.isConnected) {
+        reloadDetails.get(listed(el('mcpList'), server.id))?.(!saved);
       }
+      return saved;
     }
     function draw(current) {
       const base = '/' + server.id;
@@ -411,8 +443,7 @@
         }
         select.value = tool.right;
         select.onchange = () => run(async () => {
-          await patch({tool: tool.name, digest: tool.hash, right: select.value});
-          tool.right = select.value;
+          if (await patch({tool: tool.name, digest: tool.hash, right: select.value})) tool.right = select.value;
         }, () => { select.value = tool.right; });
         line.append(details, select);
         tools.append(line);
@@ -529,9 +560,18 @@
         return;
       }
       say('Connecting…');
+      const epoch = generation;
       try {
         const server = await api('', 'POST', {...target, key: wants === 'key' ? key.value.trim() : '',
           header: wants === 'key' ? header.value.trim() : ''});
+        if (epoch !== generation || owner !== uid()) return;
+        if (!server) {
+          membershipChanged(true);
+          if (!form.isConnected) return;
+          if (!listState) load();
+          form.inert = false;
+          return say('The server may already be connected. Reopen Settings and check the list before trying again.');
+        }
         if (!server.needs) membershipChanged(!form.isConnected);
         if (!form.isConnected) return;
         if (server.needs) {

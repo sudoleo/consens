@@ -13610,10 +13610,15 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   des Wechsels ein Werkzeugrecht oder eine Vorgabe gespeichert, liest die
   Ersatzzeile die Details nach Abschluss eigener Anfragen erneut, bei
   geschlossener Zeile erst beim Öffnen.
+  Bei einem unklaren Ausgang von `PATCH` blendet die Zeile die Schalter
+  bis zum erneuten Lesen der gespeicherten Details aus. Scheitert auch
+  dieser Abruf, bleibt ein Hinweis zum erneuten Öffnen der Zeile.
   Erfolgreiches Anlegen oder Entfernen macht laufende Listenabfragen
-  ungültig und löst bei Bedarf eine frische Abfrage aus. Geht die
-  Löschantwort verloren, gleicht auch eine inzwischen neu geöffnete Liste
-  desselben Kontos den Bestand ab, ohne erneut zu löschen.
+  ungültig und löst bei Bedarf eine frische Abfrage aus. Geht die Antwort
+  beim Anlegen oder Löschen verloren, gleicht auch eine inzwischen neu
+  geöffnete Liste desselben Kontos den Bestand ab. Beim Anlegen bleibt
+  das offene Formular mit einem Prüfhinweis erhalten. Die Oberfläche
+  wiederholt keine dieser Schreibanfragen automatisch.
   Nach erfolgreichem Abgleich bleibt eine verspätete erste Antwort
   wirkungslos, auch im Fehlerfall. Scheitert das erste Laden, versuchen
   Fokus und Rückkehr den Abgleich erneut. Überholt ein neuer Ladeversuch

@@ -275,7 +275,9 @@ describe('Signing in to your tools', () => {
     expect(state.toasts).toEqual([]);
   });
 
-  it.each(['before', 'after'])('shows a saved right when the new sign-in’s details arrive %s the save', async order => {
+  it.each([
+    ['before', false], ['after', false], ['after', true],
+  ])('shows a saved right with details %s the save (response lost: %s)', async (order, lost) => {
     const {window: w, state, find} = boot();
     const service = (attempt, right) => server('a', {attempt, tools: [{name: 'save', hash: 'digest', right}]});
     state.servers = [service('first', 'ask')];
@@ -301,7 +303,7 @@ describe('Signing in to your tools', () => {
     expect(find('.mcp-right')).not.toBe(select);
     if (order === 'before') expect(find('.mcp-right').value).toBe('ask');
     state.servers = [service('second', 'off')];
-    release(state.servers[0]);
+    release(lost ? Promise.reject(new TypeError('Failed to fetch')) : state.servers[0]);
     await flush();
     if (order === 'after') {
       finishRead();
@@ -310,6 +312,103 @@ describe('Signing in to your tools', () => {
     expect(find('.mcp-server').open).toBe(true);
     expect(find('.mcp-right').value).toBe('off');
     expect(state.sent.map(request => request.method)).toEqual(['PATCH']);
+  });
+
+  it.each(['allow', 'ask', 'offline'])('reads the actual right after a lost PATCH (%s)', async outcome => {
+    const {window: w, state, find} = boot();
+    const service = right => server('a', {tools: [{name: 'save', hash: 'digest', right}]});
+    state.servers = [service('ask')];
+    let reads = 0;
+    state.reply = (url, method) => {
+      if (method === 'PATCH') {
+        if (outcome !== 'ask') state.servers = [service('allow')];
+        throw new TypeError('Failed to fetch');
+      }
+      if (!url.endsWith(state.servers[0].id)) return null;
+      reads++;
+      if (outcome === 'offline' && reads > 1) throw new TypeError('Failed to fetch');
+      return state.servers[0];
+    };
+    await w.App.agentMcp.load();
+    find('.mcp-server').open = true;
+    await flush();
+    const select = find('.mcp-right');
+    select.value = 'allow';
+    select.dispatchEvent(new w.Event('change'));
+    await flush();
+    expect(state.sent.map(request => request.method)).toEqual(['PATCH']);
+    expect(reads).toBe(2);
+    if (outcome === 'offline') {
+      expect(find('.mcp-right')).toBeNull();
+      expect(find('.mcp-server [role=status]').textContent).toContain('Reopen');
+    } else {
+      expect(find('.mcp-right').value).toBe(outcome);
+      expect(find('.mcp-server [role=status]').textContent).toContain('saved settings');
+    }
+    expect(state.toasts).toEqual([]);
+  });
+
+  it.each([true, false])('checks the list once after a lost POST and keeps the form (online %s)', async online => {
+    const setup = await form(boot());
+    const {state, find} = setup;
+    const original = find('.mcp-form');
+    let reads = 0;
+    state.reply = (url, method) => {
+      if (method === 'POST') {
+        state.servers = [server('a')];
+        throw new TypeError('Failed to fetch');
+      }
+      reads++;
+      if (!online) throw new TypeError('Failed to fetch');
+    };
+    await connect(setup);
+    expect(state.sent.map(request => request.method)).toEqual(['POST']);
+    expect(reads).toBe(1);
+    expect(find('#mcpList').childElementCount).toBe(online ? 1 : 0);
+    expect(find('.mcp-form')).toBe(original);
+    expect(original.inert).toBe(false);
+    expect(find('input[type=url]').value).toBe('https://tools.example/mcp');
+    expect(find('.mcp-form [role=status]').textContent).toContain('before trying again');
+    expect(state.toasts).toEqual([]);
+  });
+
+  it.each(['PATCH', 'POST'])('ignores a late read after an unconfirmed %s and account change', async method => {
+    const setup = boot();
+    const {window: w, state, find} = setup;
+    state.servers = [server('a')];
+    await w.App.agentMcp.load();
+    find('.mcp-server').open = true;
+    await flush();
+    let release;
+    state.reply = (url, verb) => {
+      if (verb === method) return {};
+      return new Promise(resolve => { release = resolve; });
+    };
+    if (method === 'POST') {
+      find('#mcpAdd').click();
+      await connect(setup);
+    } else {
+      find('.mcp-body input').click();
+      await flush();
+    }
+    expect(state.sent.map(request => request.method)).toEqual([method]);
+    expect(release).toBeTypeOf('function');
+    state.reply = () => null;
+    w.auth.currentUser = {uid: 'other', getIdToken: async () => 'other-token'};
+    w.App.mcpAccount = 'other';
+    w.dispatchEvent(new w.Event('consensio:auth-state'));
+    state.servers = [server('b', {name: 'Other'})];
+    await form(setup);
+    const replacement = find('.mcp-form');
+    w.fetch.mockClear();
+    release(method === 'POST' ? {servers: [server('c')]} : server('a', {default: true}));
+    await flush();
+    expect(w.fetch).not.toHaveBeenCalled();
+    expect(find('.mcp-form')).toBe(replacement);
+    expect(find('.mcp-form [role=status]').textContent).toBe('');
+    expect(find('#mcpList').childElementCount).toBe(1);
+    expect(find('.mcp-server').dataset.server).toBe(server('b').id);
+    expect(state.toasts).toEqual([]);
   });
 
   it('keeps an added row intact when an older focus read omits it', async () => {
@@ -399,7 +498,7 @@ describe('Signing in to your tools', () => {
   });
 
   it.each([
-    ['POST', false], ['DELETE', false], ['DELETE', true],
+    ['POST', false], ['POST', true], ['DELETE', false], ['DELETE', true],
   ])('reconciles a late %s with reopened settings (response lost: %s)', async (method, lost) => {
     const setup = boot();
     const {window: w, state, find, press} = setup;
@@ -420,7 +519,7 @@ describe('Signing in to your tools', () => {
     await form(setup);
     const replacement = find('.mcp-form');
     state.servers = method === 'POST' ? [a] : [];
-    release(lost ? {detail: 'Unavailable'} : method === 'POST' ? a : {removed: true});
+    release(lost ? Promise.reject(new TypeError('Failed to fetch')) : method === 'POST' ? a : {removed: true});
     await flush();
     expect([...find('#mcpList').children].map(row => row.dataset.server)).toEqual(state.servers.map(s => s.id));
     expect(find('.mcp-form')).toBe(replacement);
