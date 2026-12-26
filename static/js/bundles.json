@@ -235,6 +235,14 @@
           "note": "App.chatArchive: the settled chats (Archived chats in the account menu: search, open, unarchive, delete). Built on App.modalDialog and App.confirm; uses App.bookmarkUi from firebase.js only when called, and firebase.js opens and resets it."
         },
         {
+          "file": "static/js/app-core.js",
+          "note": "Shared config and helpers. After app-bootstrap.js (model families), before early-send.js, Firebase and app.js."
+        },
+        {
+          "file": "static/js/early-send.js",
+          "note": "The signed-in composer's first Send waits for query-send.js and the account's models. Uses app-core.js for the same Enter semantics on a touch keyboard and a physical one."
+        },
+        {
           "file": "static/js/kept-chats.js",
           "note": "App.keptChats: the first rows of the chat list and the consens chats opened last, kept in this browser (localStorage, App.deviceStore) so that they stand there before the network has answered. Reads the chat the address names at once; before firebase.js, which draws the list from it."
         }
@@ -258,10 +266,6 @@
       "note": "Everything deferred. app-init.js and app-dom-events.js used to sit at the end of <body>; deferred scripts only run after parsing, so their position in the document does not change execution order.",
       "files": [
         "static/app-ui.js",
-        {
-          "file": "static/js/app-core.js",
-          "note": "Shared base (window.App): central config + helpers. MUST load first."
-        },
         {
           "file": "static/js/later.js",
           "note": "App.later: loads the groups under \"later\" when they are first wanted and stands in for their App.* names until then. After app-core.js, before every file that may ask."

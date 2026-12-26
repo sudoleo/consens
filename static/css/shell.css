@@ -4494,6 +4494,9 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   #viewSwitchWatches > svg { display: none; }
+  /* Its row's place until mobile-header.js brings it: the chats below are
+     there to click before that. */
+  #desktopSidebarViews:empty { min-height: 36px; }
   /* The open sidebar takes the switch in as one more row under Tasks
      (tasks.css .sidebar-tasks-open): same box, same ink, same tint. */
   .sidebar #viewSwitch {

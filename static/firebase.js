@@ -654,16 +654,18 @@ async function confirmRegistration(token) {
   }
 }
 
-// The first page of chats needs the account, not the answers of the status and
-// registration checks: it is asked for beside them. Drawn like the status only
-// once the app has started, and only for the account it was asked for.
+// A plain first page uses the same early modules as the kept rows. Plan
+// chats, projects and inbox ordering also need the app and its access check.
+// Keep failures on that path too, so all retry controls are available.
 async function loadFirstBookmarks(user, token, generation) {
   const firstPage = requestBookmarkPage(token);
-  // Taken after appStarted, where a failure draws the list's error.
-  firstPage.catch(() => {});
-  await appStarted;
+  const page = await firstPage.catch(() => null);
+  const data = page?.data;
+  if (!page?.response.ok || !data || keptPlanChats || data.inbox || data.projects?.length
+      || Object.keys(data.plan_chats || {}).length) await appStarted;
   if (bookmarksLoaded || !isCurrentAuthenticatedUser(user.uid, generation)) return;
   const loaded = await loadBookmarks({ firstPage });
+  await appStarted;
   if (loaded && isCurrentAuthenticatedUser(user.uid, generation)) {
     bookmarksLoaded = true;
     followAccount(user.uid);
@@ -841,6 +843,7 @@ onIdTokenChanged(auth, async (user) => {
     // Apply them as they arrive, without adding the cookie request to the
     // critical path. Keep the cookie barrier for the rest of sign-in.
     window.App.userSettings.start({ uid: user.uid, getToken: () => user.getIdToken() });
+    window.App.earlySend?.start();
     const chats = bookmarksLoaded ? null : loadFirstBookmarks(user, token, generation);
     if (window.App.expectsAgent?.()) requestAgentModels(user, token, generation);
     const [statusLoaded] = await Promise.all([checkUserStatusOnLoad(user, token, generation), registration]);
@@ -4105,10 +4108,15 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   const registry = window.App.runRegistry;
   bookmarkTurnWanted = turnId ? { bookmarkId, turnId } : null;
   if (!bookmarkWriteAllowed(sessionUid(), bookmarkId)) return false;
-  // A row kept from last time is there before the modules that draw a chat.
-  if (authState.expecting && document.readyState === "loading") {
+  // Both kept and fresh rows can be clicked before the renderer runs.
+  // A deferred script already sees readyState "interactive" at this point.
+  if (!window.App.chatScroll) {
+    const uid = sessionUid();
+    // The row says at once that it was chosen, and what is typed meanwhile
+    // is this chat's (composer-drafts.js), not the new one's.
+    registry.beginOpening(bookmarkId);
     await appStarted;
-    if (!wanted()) return undefined;
+    if (!wanted() || sessionUid() !== uid || !bookmarkWriteAllowed(uid, bookmarkId)) return undefined;
   }
   // The chat on screen gets its new answer by itself: no skeleton takes the
   // place of what is being read, and a chat that stands there whole keeps

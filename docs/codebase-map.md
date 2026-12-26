@@ -1160,7 +1160,8 @@ iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
 `modal-dialog.js`, `popover.js`, `seen-order.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
-`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `inbox.js` (Leiste als Inbox), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown), `archive-count.js` (Zahl an „Archived chats“) und `chat-archive.js` (Archiv erledigter Chats). Danach kommen
+`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `inbox.js` (Leiste als Inbox), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown), `archive-count.js` (Zahl an „Archived chats“) und `chat-archive.js` (Archiv erledigter Chats).
+Noch in `auth` folgen `app-core.js`, `early-send.js` und `kept-chats.js`. Danach kommen
 `marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
 Login-Dialog öffnet schon beim Auswerten von `firebase.js`), dann deferred
@@ -1708,7 +1709,20 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     den Nutzer wartet, „Paused“ (`paused`) bzw. „Waiting for you“
     (`yourTurn`, Tab-Titel und Chatzeile, seit 2026-10-29), Verbrauch heißt
     „allowance“.
-- **`app-core.js`** — MUSS zuerst laden. Definiert `window.App`-Bus, `modelPrefs`
+- **`early-send.js`** nimmt im leeren `/app` eines bestätigten Kontos einen Klick
+  oder Enter entgegen, während `app` lädt. Der Text bleibt im Feld. Die abbrechbare
+  Meldung wartet höchstens 15 Sekunden. Erst wenn `updateQuestionInputAccess`
+  das Senden freigibt, übernimmt `query-send.js` mit seinen normalen Prüfungen.
+  Konto und Generation, Chatwahl, Modus und Text müssen gleich geblieben sein.
+  Eine bearbeitete Nachricht oder eine Änderung der Anhänge hebt den Auftrag auf.
+  Er wartet auch auf die Kontoeinstellungen (`consensio:settings-loaded`), denn
+  das gewählte Modell kann nur im Konto stehen. Nennt der Editor einen Grund,
+  der nicht vom Laden kommt (`agentChat.sendBlocker()`), endet das Warten sofort.
+  Fehlt `app` nach `DOMContentLoaded`, bleibt Senden gesperrt, und eine Meldung
+  bietet „Reload“ an, auch wenn das Konto erst danach antwortet.
+  Gastfragen nach der Anmeldung bleiben bei `composer-invite.js`.
+- **`app-core.js`** steht nach der Modellkonfiguration im Kopf und vor
+  `early-send.js` und Firebase. Ergänzt den `window.App`-Bus um `modelPrefs`
   (zentrales Mapping Provider→DOM-IDs), `modelAcceptsAttachments(pref, modelId)`
   (immer das gewaehlte Modell; der Reasoning-Schalter tauscht keins), gemeinsame Helfer
   (`getModelOptionLabel`, `getSelectedModelCount`, `setAppTitle`, `showPopup`,
@@ -6589,6 +6603,12 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   `/user_status`, die Kontoeinstellungen, die erste Seite von `/bookmarks`
   (`loadFirstBookmarks`) und, wenn die Seite Agent erwartet, `/agent/models`
   (`requestAgentModels`) parallel. Jede dieser Anfragen trägt das Token selbst.
+  Eine einfache erste Chatliste erscheint bereits mit der Antwort für das noch
+  aktive Konto. Bei Projekten, Inbox, gemerkten Abo-Chats und Fehlern wartet
+  sie auf `appStarted`. Wer vor dem Renderer eine Zeile wählt, öffnet sie nach
+  dessen Start nur bei unveränderter Wahl und weiterhin berechtigtem Konto.
+  Die Wahl gilt dabei sofort (`runRegistry.beginOpening`): Die Zeile ist markiert,
+  und getippter Text gehört diesem Chat.
   Die Modellliste liegt ungenutzt, bis der Status Agent erlaubt
   (`App.earlyAgentModels`, nur für dasselbe Nutzerobjekt und dieselbe
   Generation; `agent-chat.js` `takeEarlyModels`). Der Rückweg zu einem privaten Link wartet

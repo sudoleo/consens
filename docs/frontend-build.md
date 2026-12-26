@@ -71,6 +71,15 @@ Skript wird **nur hier** eingetragen: in `groups`, wenn die Seite es beim Start
 braucht, sonst in `later` (siehe „Was nicht zum Start gehört“), nicht mehr in `index.html`. Notizen zu
 Reihenfolge-Zwängen stehen als `note` neben der Datei.
 
+Der Browser lädt beide Stufen sofort in der im HTML festgelegten Reihenfolge.
+`head`, `auth` und `firebase` können Feld und einfache Chatliste übernehmen,
+während `app` noch lädt. Ein früher Sendeauftrag wartet auf die reguläre Freigabe
+in `app-init.js`. Beide Stufen gehören zu den versionierten Startgruppen mit
+je zwei Vorgängern. `tests/js/start-order.test.mjs` prüft direkte Zugriffe auf
+`App` beim Auswerten der Dateien und ihrer sofort ausgeführten Funktionshüllen.
+Aufrufe in Ereignisbehandlungen prüft der Browser mit angehaltenem App-Bundle
+in `tests/e2e/test_kept_start_frontend.py`.
+
 **Der Build** hängt die Dateien jeder Klassik-Gruppe in genau dieser Reihenfolge
 aneinander und minifiziert das Ergebnis. Bewusst **Verkettung statt
 Modul-Bundling**: die Dateien teilen einen globalen Scope und reden über ~85
