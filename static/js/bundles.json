@@ -681,7 +681,8 @@
           "file": "static/js/image-zoom.js",
           "note": "App.imageZoom: pinch, double tap and keys zoom a picture in its preview. attachments.js attaches it to the picture of its viewer at runtime."
         },
-        {"file": "static/js/attachment-viewer.js", "note": "App.attachmentViewer. Uses App.imageZoom, App.modalDialog, App.attachments, App.agentWorkspace and App.fileViewer at runtime."}
+        {"file": "static/js/picture-slides.js", "note": "App.pictureSlides: the neighbours beside the picture shown, the swipe that follows the finger or the trackpad, the arrows and the strip of small pictures. attachment-viewer.js creates it once."},
+        {"file": "static/js/attachment-viewer.js", "note": "App.attachmentViewer. Uses App.imageZoom, App.pictureSlides, App.modalDialog, App.attachments, App.agentWorkspace and App.fileViewer at runtime."}
       ]
     },
     {

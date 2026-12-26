@@ -1,5 +1,5 @@
 {
-  "sources": "b499f978a2d8",
+  "sources": "68d1951cc0d2",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -271,6 +271,7 @@
     "static/js/panel-width.js",
     "static/js/passage-check.js",
     "static/js/passage-notes.js",
+    "static/js/picture-slides.js",
     "static/js/plan-check-menu.js",
     "static/js/plan-checker.js",
     "static/js/plan-hint.js",
@@ -795,7 +796,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.524fe3f84281.js",
+      "src": "/static/dist/app.9b15938fd2ea.js",
       "module": false,
       "defer": true
     }
@@ -827,8 +828,8 @@
     },
     {
       "name": "picture-viewer",
-      "src": "/static/dist/later-picture-viewer.a1a70680bdc7.js",
-      "style": "/static/dist/later-picture-viewer.0e4a8663eb21.css"
+      "src": "/static/dist/later-picture-viewer.1fc3c3b86127.js",
+      "style": "/static/dist/later-picture-viewer.e0f0758c17ce.css"
     },
     {
       "name": "feedback",
@@ -1015,7 +1016,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.c36fed09161a.css",
+    "app": "/static/dist/app.594d30a4c099.css",
     "home": "/static/dist/home.70438387c812.css",
     "landing": "/static/dist/landing.9ded29435bfc.css",
     "public": "/static/dist/public.5ea022092aed.css"
@@ -1023,7 +1024,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "a5a3e2565a17",
+      "hash": "fc0bcd7a355c",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1149,9 +1150,9 @@
     }
   },
   "previous_assets": [
-    "app.37ad4be4c1dc.css",
+    "app.38459471c123.css",
     "app.eab1a58ec211.css",
-    "app.2896925b6699.js",
+    "app.34384380b3de.js",
     "app.bbf613f6162e.js",
     "auth.b1e344d5fff2.js",
     "auth.bb35e2d15f7f.js",
@@ -1203,7 +1204,9 @@
     "later-native-passages.c9f8485adfa9.css",
     "later-native-passages.1d7011e2654b.js",
     "later-native-passages.d17d4efb2d27.js",
+    "later-picture-viewer.0e4a8663eb21.css",
     "later-picture-viewer.864aff364d24.css",
+    "later-picture-viewer.a1a70680bdc7.js",
     "later-picture-viewer.1fd95af3d2c4.js",
     "later-plan-later.952a5c3fc8e5.js",
     "later-project-files.70687d71f903.css",

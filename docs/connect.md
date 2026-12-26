@@ -3612,7 +3612,7 @@ Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTUR
 - **Nebeneinander.** Bilder, zwischen denen kein Text steht, sind eine Gruppe, auch mit je einem eigenen Absatz
   (`markdown-stream.js liftPictureLines`). Sie sind klein, aber ganz zu sehen, nie beschnitten (`agent-workspace.js markRow`):
   zwei nebeneinander, mehr in Reihen, bei gleicher Form alle gleich groß. Ab sieben steht „+N“ auf dem sechsten, ein Klick
-  blättert durch alle. Für Fotos aus dem Web bleibt die Collage. Selbst erstellte Bilder (`fillMade`) stehen genauso.
+  blättert durch alle Bilder des Chats. Für Fotos aus dem Web bleibt die Collage. Selbst erstellte Bilder (`fillMade`) stehen genauso.
 - **Darauf antworten.** „Zum Chat hinzufügen“ in der großen Ansicht und unter dem Zeiger legt das Bild in die nächste
   Nachricht (`attachments.js addPicture`), wo es als gewöhnlicher Anhang mitgeht.
 - **Aufnahmen des Browsers** macht `page.mjs sharp` für den Menschen doppelt so fein wie für die KI.
