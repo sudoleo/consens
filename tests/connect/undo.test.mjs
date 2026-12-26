@@ -288,6 +288,14 @@ test("a name that only got other letters goes back to its old ones", { skip: pro
   assert.deepEqual(setup.all(), ["README.txt"]);
 });
 
+test("an ß that became ss is the same file for a Mac: taken back one by one, nothing gets lost", { skip: process.platform !== "darwin" }, async (t) => {
+  const { back, all, read } = await answered(t, { "Straße.txt": "1" }, { "Straße.txt": null, "Strasse.txt": "1" });
+  assert.deepEqual(how(await back(["Straße.txt"])), { "Straße.txt": "changed" });
+  assert.deepEqual(all(), ["Strasse.txt"]);
+  assert.deepEqual(how(await back()), { "Strasse.txt": "back", "Straße.txt": "back" });
+  assert.deepEqual([all(), read("Straße.txt")], [["Straße.txt"], "1"]);
+});
+
 test("a drive without safe paths to an open folder keeps every file and says why", { skip: process.platform !== "darwin" }, async (t) => {
   const { turn, back, all, read, app, chat } = await answered(t, { "a.txt": "1", "d/gone.txt": "g" }, { "a.txt": "2", "d/gone.txt": null, "n/new.txt": "n" });
   const before = all();

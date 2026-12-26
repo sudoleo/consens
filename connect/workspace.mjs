@@ -282,8 +282,8 @@ export function readPlain(folder, name, limit) {
   }
 }
 
-/** Two names a disk may take for one. */
-export const folded = (name) => name.normalize("NFC").toLowerCase();
+/** Two names a disk may take for one. For a Mac `Straße` is `STRASSE` as well, which only capital letters show. */
+export const folded = (name) => name.normalize("NFC").toLowerCase().toUpperCase().toLowerCase().normalize("NFC");
 
 /** `name` the way it is really written in the folder: most Macs and Windows find `a` as `A`. */
 export function written(folder, name) {

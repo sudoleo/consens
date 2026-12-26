@@ -473,6 +473,16 @@ test("other letters in a name, on a disk that takes both for one", { skip: proce
   assert.ok(all().includes("Read.txt") && !all().includes("READ.txt"), String(all()));
 });
 
+test("an ß that became ss is a new name for a Mac as well", { skip: process.platform !== "darwin" }, async (t) => {
+  const { take, back, changes, copy, all } = await twin(t, { "Straße.txt": "1\n" });
+  fs.renameSync(path.join(copy(), "Straße.txt"), path.join(copy(), "Strasse.txt"));
+  assert.deepEqual(names(await changes()), ["Strasse.txt"]);
+  assert.deepEqual(how(await take()), { "Strasse.txt": "there" });
+  assert.deepEqual(all(), [".gitignore", "Strasse.txt", "a.txt"]);
+  await back((await changes()).taken.id);
+  assert.deepEqual(all(), [".gitignore", "Straße.txt", "a.txt"]);
+});
+
 test("a deleted chat takes its copy along, but not work that is nowhere else", async (t) => {
   const { server, copies, chat, take, plain, ask, copy, app } = await twin(t, {}, save({ "a.txt": "mine\n" }));
   const other = await newChat(plain);
