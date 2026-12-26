@@ -107,7 +107,14 @@
       return null;
     },
     consent(value) {
-      if (typeof value === 'boolean') load().then(there => { if (there) App.agentGoogle.consent(value); });
+      if (typeof value === 'boolean') {
+        const user = window.auth?.currentUser, generation = App.authState?.generation;
+        const chat = currentChatId(), choice = App.runRegistry?.intent?.();
+        load().then(there => {
+          if (there && user && user === window.auth?.currentUser && generation === App.authState?.generation
+              && chat === currentChatId() && choice === App.runRegistry?.intent?.()) App.agentGoogle.consent(value);
+        });
+      }
       return allowed();
     },
     resetConsent() {},

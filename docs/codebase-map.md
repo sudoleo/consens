@@ -115,7 +115,9 @@ aus Google Drive als normale Anhänge; zurückgeschrieben wird standardmäßig n
   derselben Regel und lädt die Gruppe, wo Chat, Entwurf, Konto (Hinweis im
   `sessionStorage`) oder Gast etwas damit zu tun haben. Ob es Google gibt, fragt
   der erste Buchstabe oder das (+)-Menü einmal je Tab. Ein Chat ohne Google-Daten
-  fragt nie nach `GET /agent/chats/{id}/actions`.
+  fragt nie nach `GET /agent/chats/{id}/actions`. Eine während des Ladens erteilte
+  Einwilligung gilt nur bei unveränderter Anmeldung und Chatwahl, auch wenn
+  zwischenzeitlich derselbe Chat wieder geöffnet wurde.
 - Sichtbarkeit: `user_allowed(uid)` prüft `GOOGLE_TEST_USERS` (bestätigte
   consens-E-Mails, `*` = alle, leer = niemand; E-Mail per Firebase Admin, 5 min
   gecacht). Andere Konten bekommen von `GET /agent/google/connections`
@@ -12656,6 +12658,10 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   der Auswahl ein und betätigt einmal die weiterhin freigegebene Sendetaste.
   Der Stift lässt den Text im Entwurf. Bei App-, Chat- oder Kontowechsel,
   Abbruch oder verändertem Entwurf verwirft die Seite verspätete Ergebnisse.
+  Schon die Wahl eines anderen Chats (`runRegistry.intent()`, `opening`)
+  sperrt ein altes Transkript, auch bei zwei leeren Entwürfen. Der native
+  Aufruf `interruptLaunch()` beendet auch manuelle Diktate und laufende
+  Übertragungen. Spät freigegebene Mikrofonspuren werden sofort gestoppt.
   Nach Beginn des Uploads kann sie die bereits übertragenen Daten nicht
   zurückholen. Bei einem vorübergehenden Verbindungs- oder Serverfehler
   bleibt die Aufnahme maximal 60 Sekunden im Speicher für einen bewussten
@@ -12668,8 +12674,12 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Nach erkannter Sprache zählt der Worker stille 32-ms-Fenster. Bei 25 erscheint
   „Sende gleich…“, bei 48 endet das Diktat. Weiterreden setzt die Pause
   zurück. Veraltete Entscheidungen nach einem langsamen Download lösen
-  keinen Versand aus. Bei einem stummgeschalteten Mikrofon oder fehlender
-  Erkennung wechselt die laufende Aufnahme auf „Manuell stoppen“.
+  keinen Versand aus. Nur wenn die Erkennung ausfällt, wechselt die
+  Aufnahme auf „Manuell stoppen“. Eine schon beim Start oder später
+  stumme, deaktivierte oder beendete Tonspur und ein nach `resume()`
+  pausierter oder unterbrochener Audiokontext brechen die Aufnahme ab.
+  Mikrofon, Audioknoten, Worker und Puffer werden freigegeben, der
+  Entwurf bleibt erhalten. Reine Stille löst keine Transkription aus.
   Das Zeitlimit sendet nie eine Chatnachricht. Beim Startdiktat oder mit
   der Pausenoption wartet die Aufnahme lokal auf Bestätigung, sonst wird
   das manuelle Diktat zum Textentwurf.
@@ -13255,8 +13265,19 @@ Kontingent, `AgentFiles.delete` löscht an ihnen keine Bytes, und sie enden mit
 dem Original. Die erste Schreibtransaktion prüft alle Quellchats nach dem
 Lesen erneut und übernimmt die Google-Markierung ohne Einwilligung. Eine schon
 übergebene Antwort zählt in der Kopie als fertig, weil nur das Original spätere
-Prüfergebnisse erhält. Gleichzeitige Kopieraufträge im Browser teilen sich nur
-für dasselbe Konto, denselben Chat und dieselbe Antwort eine Anfrage.
+Prüfergebnisse erhält. Google-Auswahl und -Einwilligung, offene Aktionen,
+Pausen und der Wiederanlauf bleiben beim Original. Bei einem Fehler bleiben
+Fehlertext und Arbeitsbericht erhalten. Das Kennzeichen `agent_failure.resumable`
+entfällt. `POST /agent` lehnt `resume_turn_id` für kopierte Turns anhand von
+`copied_from` mit 409 `not_resumable` ab, auch wenn das Original gelöscht wurde.
+Eine eigene Folgefrage ist möglich.
+
+Gleichzeitige Kopieraufträge im Browser teilen sich nur während derselben
+Anmeldung für denselben Chat und dieselbe Antwort eine Anfrage. Nach einem
+Chatwechsel erscheint die fertige Kopie in der Liste, ohne die Auswahl zu
+ändern. Entwurf und ungesendete Anhänge gehören weiter zum Ausgangschat.
+Nach einem Kontowechsel oder einer erneuten Anmeldung verwirft der Browser
+verspätete Ergebnisse, auch beim Bearbeiten einer früheren Frage.
 Der Name ist „Titel (2)“ mit `title_source: "generated"`, das Projekt das des
 Ausgangschats. Ein temporärer Chat lässt sich nicht abzweigen (409).
 

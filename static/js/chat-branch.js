@@ -40,22 +40,41 @@
   const copies = (chatId, turn) => !own(chatId)
     || (App.connect.knows(chatId) && !App.connect.isTemporary(chatId) && !App.connectSeveral?.undecided?.(turn));
 
+  // The same account can return before the earlier request finishes.
+  function session() {
+    const user = window.auth?.currentUser;
+    const uid = user?.uid, generation = App.authState?.generation;
+    return () => uid && user === window.auth?.currentUser && uid === user.uid && generation === App.authState?.generation;
+  }
+
   const starting = new Map();
   function start({ chatId, turnId = "", kept = false } = {}) {
-    const key = JSON.stringify([window.auth?.currentUser?.uid, chatId, turnId, kept]);
-    if (!starting.has(key)) starting.set(key, copy({ chatId, turnId, kept }).finally(() => starting.delete(key)));
-    return starting.get(key);
+    const key = JSON.stringify([chatId, turnId, kept]);
+    const prior = starting.get(key);
+    if (prior?.current()) return prior.pending;
+    const current = session();
+    if (!current()) return Promise.resolve(false);
+    const pending = copy({ chatId, turnId, kept }, current).catch(error => {
+      if (current()) throw error;
+      return false;
+    }).finally(() => {
+      if (starting.get(key)?.pending === pending) starting.delete(key);
+    });
+    starting.set(key, { current, pending });
+    return pending;
   }
-  async function copy({ chatId, turnId, kept }) {
-    const user = window.auth?.currentUser;
+  async function copy({ chatId, turnId, kept }, current) {
+    const user = window.auth.currentUser;
     // Asked for here: a chat clicked before and still asked for no longer comes.
     App.runRegistry.stay();
     const chosen = App.runRegistry.intent();
     const shown = visibleChat();
     const data = await App.withRequestDeadline(async signal => {
+      const token = await user.getIdToken();
+      if (!current() || signal.aborted) return;
       const request = [`/agent/chats/${encodeURIComponent(chatId)}/branch`, {
         method: "POST", signal,
-        headers: { Authorization: `Bearer ${await user.getIdToken()}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ ...(turnId ? { turn_id: turnId } : {}), ...(!kept && shown.bookmarkId ? { bookmark_id: shown.bookmarkId } : {}) }),
       }];
       const response = await (App.connect?.fetch?.(...request) ?? fetch(...request));
@@ -68,7 +87,7 @@
       }
       return body;
     }, { timeoutMs: 30000 });
-    if (window.auth?.currentUser?.uid !== user.uid) return;
+    if (!current()) return false;
     // The server puts a copy of its own chats into the project of the original.
     if (own(chatId)) App.chatProjects?.join(data.bookmark_meta.id, App.chatProjects.placeOf(chatId));
     App.bookmarkUi?.added?.(data.bookmark_meta);
@@ -77,7 +96,7 @@
     // loaded, or Watches or Tasks were opened: the new chat waits in the list.
     if (document.body.classList.contains("is-watch-view") || chosen !== App.runRegistry.intent() || visibleChat().chatId !== shown.chatId) return false;
     if (await window.openBookmark(data.bookmark_meta.id) !== true || App.runRegistry.awaited()
-      || window.auth?.currentUser?.uid !== user.uid || visibleChat().bookmarkId !== data.bookmark_meta.id) return false;
+      || !current() || visibleChat().bookmarkId !== data.bookmark_meta.id) return false;
     App.toast?.({ message: kept ? "Kept as its own chat" : own(chatId) ? FILES_STAY : "New chat from here. The other one stays as it was." });
     if (window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) App.quote?.focusComposer?.();
     return true;
@@ -87,12 +106,14 @@
   // The answers after it rest on it, so they stay where they are and the
   // question goes on in a copy that ends right before it.
   const FILES_STAY = "New chat from here. Files on your computer stay as they are now.";
-  let editing = false;
+  let editing;
   async function edit(bubble) {
     const turn = bubble?.closest(".thread-history-turn");
     const question = bubble?.querySelector("[data-question]")?.dataset.question || "";
-    if (!turn || !question.trim() || editing) return;
-    editing = true;
+    if (!turn || !question.trim() || editing?.()) return;
+    const current = session();
+    if (!current()) return;
+    editing = current;
     const { chatId } = visibleChat();
     try {
       // Without what came before it, a question would look like the first.
@@ -100,7 +121,7 @@
       App.runRegistry.stay();
       const chosen = App.runRegistry.intent();
       const before = await App.followup.before(turn);
-      if (chosen !== App.runRegistry.intent() || document.body.classList.contains("is-watch-view")) return;
+      if (!current() || chosen !== App.runRegistry.intent() || document.body.classList.contains("is-watch-view")) return;
       if (!before && own(chatId)) {
         App.agentChat.anotherChat(question);
         App.connectAccess?.like(chatId);
@@ -112,7 +133,7 @@
         const ids = App.agentMcp?.forEdit(chatId);
         document.getElementById("newRunButton")?.click();
         if (ids) App.composerDrafts.setMcp({ temporary: false, ids });
-      } else if (!await start({ chatId, turnId: before.dataset.turnId })) return;
+      } else if (!await start({ chatId, turnId: before.dataset.turnId }) || !current()) return;
       const input = document.getElementById("questionInput");
       const { text, quote } = App.quote?.unpack?.([question]) || { text: question };
       if (quote) App.quote.set(quote);
@@ -121,9 +142,10 @@
       App.quote?.focusComposer?.();
       App.trackAppEvent?.("app_message_edit", { earlier: true });
     } catch (error) {
+      if (!current()) return;
       App.toast?.({ message: App.userError(error, { fallback: "The new chat couldn’t be created. Try again." }), tone: "error" });
     } finally {
-      editing = false;
+      if (editing === current) editing = null;
     }
   }
   function pencil(bubble) {

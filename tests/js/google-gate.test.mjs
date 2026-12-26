@@ -86,6 +86,21 @@ describe("before Google's files are there", () => {
     expect(ctx.App.agentGoogle.consent()).toBe(false);
   });
 
+  it.each(["copy", "login", "round trip"])("drops consent when the context changes while loading (%s)", async change => {
+    const basis = { chatId: chat, googleData: true };
+    const { App, real } = boot({ basis });
+    App.authState = { generation: 1 };
+    let choice = 1;
+    App.runRegistry.intent = () => choice;
+    App.agentGoogle.consent(true);
+    if (change === "copy") basis.chatId = "c".repeat(32);
+    else if (change === "round trip") choice += 2;
+    else App.authState.generation += 2;
+    await settle();
+    expect(real.refreshControls).toHaveBeenCalled();
+    expect(real.consent).not.toHaveBeenCalled();
+  });
+
   it("hands a given consent on to them", async () => {
     const ctx = boot({ basis: { chatId: chat, googleData: true } });
     ctx.App.agentGoogle.consent(true);

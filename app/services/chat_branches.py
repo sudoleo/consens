@@ -48,7 +48,7 @@ COPIED_FIELDS = frozenset({
     "agent_answer_fixed_at", "agent_answer_revision", "carried", "answer_origin", "place_names",
 })
 # Of the message's settings: what tied it to the chat it was sent in.
-UNCOPIED_SETTINGS = frozenset({"temporary", "side", "watch_run"})
+UNCOPIED_SETTINGS = frozenset({"temporary", "side", "watch_run", "google_selection", "google_data_consent"})
 # A commit takes 10 MB; one turn is at most a document of 1 MB.
 COPY_BYTES = 6 * 1024 * 1024
 COPY_WRITES = 100
@@ -112,6 +112,9 @@ def _copied(turn, position, source_chat, through):
     settings = turn.get("agent_settings")
     if isinstance(settings, dict):
         copy["agent_settings"] = {key: value for key, value in settings.items() if key not in UNCOPIED_SETTINGS}
+    failure = turn.get("agent_failure")
+    if isinstance(failure, dict):
+        copy["agent_failure"] = {key: value for key, value in failure.items() if key != "resumable"}
     changes = turn.get("agent_changes")
     if isinstance(changes, dict) and isinstance(changes.get("files"), list):
         # Shown, but only the original takes them back: the earlier versions belong to its chat.

@@ -713,7 +713,12 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                 "code": "answer_unavailable", "recoverable": False}, status_code=404)
         if first_chat and chat_data:
             raise TurnStatusConflict("Chat already created")
-        if payload.resume_turn_id and (chat_data or {}).get("agent_turn_id") != payload.resume_turn_id:
+        # A branch keeps the turn id for its files, but the run belongs to the source even after deletion.
+        if payload.resume_turn_id and (
+            (chat_data or {}).get("agent_turn_id") != payload.resume_turn_id
+            or (store._turn_ref(uid, payload.chat_id, payload.resume_turn_id)
+                .get(field_paths=["copied_from"]).to_dict() or {}).get("copied_from")
+        ):
             return JSONResponse({"error": "This answer has gone on already. Open the chat again to see it.",
                                  "code": "not_resumable", "recoverable": False}, status_code=409)
         # A new message of the account goes to the AI providers: only with its

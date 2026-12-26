@@ -102,6 +102,43 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
   };
 }
 
+it("keeps an unsent question and its bytes in the original while branching from an earlier answer", async () => {
+  const app = await boot({ scripts: ["static/js/chat-branch.js"] });
+  const { window, input, registry } = app;
+  const earlier = "1".repeat(32);
+  registry.showSavedView({ type: "bookmark", bookmarkId: "alpha" },
+    { ...basis("alpha"), historyTurns: [{ ...basis("alpha").currentTurn, id: earlier }] });
+  app.type("Use this plan?");
+  app.attach();
+  window.openBookmark = vi.fn();
+  const added = vi.fn();
+  window.App.bookmarkUi = { added };
+  const fetch = window.fetch;
+  let finish;
+  window.fetch = vi.fn((url, options) => url.endsWith("/branch") ? new Promise(resolve => {
+    finish = () => resolve({ ok: true, json: async () => ({ bookmark_meta: { id: "gamma", chat_id: CHAT.gamma } }) });
+  }) : fetch(url, options));
+  const copy = window.App.chatBranch.start({ chatId: CHAT.alpha, turnId: earlier });
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  const [, request] = window.fetch.mock.calls.find(([url]) => url.endsWith("/branch"));
+  expect(JSON.parse(request.body)).toEqual({ bookmark_id: "alpha", turn_id: earlier });
+  app.show("beta");
+  app.type("A different question");
+  finish();
+  expect(await copy).toBe(false);
+  expect(added).toHaveBeenCalledOnce();
+  expect(window.openBookmark).not.toHaveBeenCalled();
+  expect(input.value).toBe("A different question");
+  app.show("gamma");
+  expect(input.value).toBe("");
+  expect(app.files()).toEqual([]);
+  app.show("alpha");
+  expect(input.value).toBe("Use this plan?");
+  expect(window.pendingAttachments).toMatchObject([FILE]);
+  expect(app.uploads).toEqual([]);
+  expect(app.runs).toEqual([]);
+});
+
 describe("two sends in the same moment", () => {
   // The clock stands: everything here falls into the window of a double click.
   async function still(options) {
