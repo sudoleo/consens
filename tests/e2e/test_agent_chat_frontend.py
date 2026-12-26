@@ -300,7 +300,7 @@ def test_single_agent_send_followup_restore_and_layout(browser, phase4_server, w
             "remaining": 0, "deep_remaining": 0, "total_limit": 500, "deep_total_limit": 50}))
         page.route("**/api/my/memory", lambda route: _json(route, {"memory": {"content": "", "revision": 0}}))
         page.route("**/chats", lambda route: _json(route, {"chat": {"id": chat_id, "execution_mode": "agent"}}))
-        page.route("**/agent/models", lambda route: _json(route, {**CATALOG, "new_chat_ms": 1800000000000}))
+        page.route("**/agent/models", lambda route: _json(route, {**CATALOG, "new_chat": True}))
         def answer(route):
             nonlocal chat_id
             body = route.request.post_data_json

@@ -4,7 +4,6 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import dataclasses
 from datetime import datetime, timezone
-import hashlib
 import logging
 import re
 from typing import Literal, Optional
@@ -186,21 +185,7 @@ def _memory_snapshot(uid):
 class FirstChat(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     title: str = Field(max_length=120)
-    at: int = Field(ge=1, le=9_999_999_999_999)
     mcp_servers: mcp_connections.Selection | None = None
-
-    def creation(self, uid, payload):
-        # Stop and reconnect need the ID before any response. Bind it to
-        # this account and request so a replay cannot pick a deleted ID.
-        digest = hashlib.sha256(f"agent-first\0{uid}\0{self.at}\0{payload.client_request_id}".encode()).hexdigest()
-        if (payload.chat_id != digest[:32] or self.at > _now_ms() + 60_000
-                or payload.file_ids or payload.google_selection or payload.replaces or payload.resume_turn_id):
-            raise HTTPException(422, "The new chat couldn’t be created. Try again.")
-        return {"title": self.title, "mcp_servers": self.mcp_servers, "opening": f"{self.at:013d}-{digest[32:]}"}
-
-
-def _now_ms():
-    return int(datetime.now(timezone.utc).timestamp() * 1000)
 
 
 class AgentRequest(BaseModel):
@@ -514,7 +499,7 @@ def available_agent_models(request: Request):
     from fastapi.responses import JSONResponse
     uid = _chat_uid(request)
     require_agent_access(uid)
-    return JSONResponse({**agent_model_options(), "new_chat_ms": _now_ms(),
+    return JSONResponse({**agent_model_options(), "new_chat": True,
                          "token_budget": agent_quota.snapshot(db_firestore, uid)},
                         headers={"Cache-Control": "private, no-store"})
 
@@ -666,7 +651,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
     an order for the workspace from the AI of a chat on the user's computer
     (connect_cloud.py), in the words this message's context says it with."""
     require_agent_access(uid)
-    first_chat = payload.new_chat.creation(uid, payload) if payload.new_chat and not payload.recover_only else None
+    first_chat = payload.new_chat.model_dump() if payload.new_chat and not payload.recover_only else None
+    if first_chat and (payload.file_ids or payload.google_selection or payload.replaces or payload.resume_turn_id):
+        raise HTTPException(422, "The new chat couldn’t be created. Try again.")
     store = AgentRunStore(db_firestore)
     turn = None
     lease = None

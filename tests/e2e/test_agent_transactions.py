@@ -97,14 +97,14 @@ def test_first_messages_open_each_chat_once_in_firestore():
         return AgentRunStore(db).create_turn(uid, f'{number:032x}', question='Hello', mode='Agent', deep_search=False,
             selected_models=[FLAT.model], consensus_model=FLAT.model, client_request_id=f'r{number}',
             execution_mode='agent', agent_settings={}, sweep=False, read_back=False,
-            first_chat={'title': 'Hello', 'mcp_servers': None, 'opening': f'{number:013d}-x'})
+            first_chat={'title': 'Hello', 'mcp_servers': None})
     try:
         with ThreadPoolExecutor(max_workers=6) as pool:
             turns = list(pool.map(begin, [1, 1, 2, 2, 3, 3]))
         assert len({turn['id'] for turn in turns}) == 3
         assert all(len(list(store._chat_ref(uid, f'{n:032x}').collection('turns').stream())) == 1 for n in (1, 2, 3))
         counter = store._chat_counter_ref(uid).get().to_dict()
-        assert counter['active_count'] == 3 and len(counter['agent_openings']) == 3
+        assert counter['active_count'] == 3 and set(counter['opened_chats']) == {f'{n:032x}' for n in (1, 2, 3)}
         store.delete_chat(uid, f'{1:032x}')
         with pytest.raises(ChatNotFound):
             begin(1, wait=False)

@@ -879,7 +879,7 @@ describe("App.connectOutbox with several new chats", () => {
   // The id of such a chat holds only for the request it was made for, and that one gives way to the joined message.
   it("begins a chat for a joined message whose first part named one that was never opened", async () => {
     const mac = computer(), page = boot(database(), mac), first = plain("One", { id: "r1", tried: true, chat: "f".repeat(32) });
-    first.body.new_chat = { title: "One", at: 1 };
+    first.body.new_chat = { title: "One" };
     mac.answer = body => (body.recover_only ? null : { status: 429 });
     await page.outbox.put("", first);
     page.outbox.stay("r1");

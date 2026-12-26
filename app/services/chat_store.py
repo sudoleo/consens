@@ -123,6 +123,7 @@ MODEL_ANSWER_BATCH_SIZE = 100
 # loeschen. Archivierte Chats zaehlen mit, sie liegen weiter in Firestore.
 MAX_CHATS_PER_OWNER = 2000
 MAX_TURNS_PER_CHAT = 500
+OPENED_CHATS_KEPT = 64
 # The app context of an Agent question (date, model, what happened since the
 # last message), bounded so a turn document stays small. create_turn refuses a
 # longer one, and the chat's next message would carry the same notes again: a
@@ -762,7 +763,7 @@ class ChatStore:
         }
 
     @staticmethod
-    def _reserve_chat(counter_snapshot, document, mcp_servers, initial_count, *, opening=None):
+    def _reserve_chat(counter_snapshot, document, mcp_servers, initial_count, *, opened=None):
         side_of, execution_mode = document.get("side_of"), document["execution_mode"]
         counter = counter_snapshot.to_dict() if counter_snapshot.exists else {"active_count": initial_count}
         # Only the composer opts in to defaults (None). An explicit
@@ -780,14 +781,13 @@ class ChatStore:
             "active_count": count + 1,
             "updated_at": firestore.SERVER_TIMESTAMP,
         }
-        if opening:
-            # One request may arrive again even after the chat was deleted.
-            # Keep only opaque, ordered fingerprints. Once full, the smallest
-            # one fences out every older key that fell off this list.
-            recent = (counter or {}).get("agent_openings") or []
-            if opening in recent or (len(recent) >= 64 and opening <= recent[0]):
+        if opened:
+            # The request that opened a chat may arrive again after the chat
+            # was deleted, and must not bring it back.
+            recent = (counter or {}).get("opened_chats") or []
+            if opened in recent:
                 raise ChatNotFound("Chat not found")
-            patch["agent_openings"] = sorted([*recent, opening])[-64:]
+            patch["opened_chats"] = [*recent, opened][-OPENED_CHATS_KEPT:]
         if count >= MAX_CHATS_PER_OWNER:
             raise ChatQuotaExceeded(
                 f"At most {MAX_CHATS_PER_OWNER} chats per account",
@@ -1080,13 +1080,17 @@ class ChatStore:
             if opens:
                 chat_data = self._new_chat(normalize_title(first_chat["title"]), execution_mode)
                 quota = self._reserve_chat(counter[0], chat_data, first_chat.get("mcp_servers"), initial_count,
-                                           opening=first_chat["opening"])
+                                           opened=chat_id)
             else:
                 chat_data = chat_snapshot.to_dict() or {} if chat_snapshot.exists else {}
                 if chat_data.get("status") != CHAT_STATUS_ACTIVE:
                     raise ChatNotFound("Chat not found")
                 if chat_data.get("execution_mode", "consensus") != execution_mode:
                     raise TurnStatusConflict("Conversation mode cannot be changed")
+                # The browser picks the id, and the caller took the chat for
+                # an empty one: no other message may join a chat in use.
+                if first_chat and not existing.exists:
+                    raise TurnStatusConflict("Chat already created")
 
             if client_request_id:
                 if existing.exists:

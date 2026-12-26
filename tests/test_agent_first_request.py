@@ -13,12 +13,15 @@ puts a read, a transaction or a catalog copy back between Send and the first
 request fails here, with the place that added it.
 """
 import collections
+import copy
+import secrets
 import threading
 import traceback
 
 import pytest
 
 import test_chat_history as fakes
+from app.api.routers import agent as agent_routes
 from app.services import agent_budget_config
 from app.services.llm import agent_client
 from app.services.llm.agent_client import AgentCompletion
@@ -187,11 +190,9 @@ def test_a_refused_message_sweeps_nothing(api, monkeypatch):  # noqa: F811
 
 
 def opening(client, request="run_1"):
-    import hashlib
-    timestamp = client.get("/agent/models", headers=AUTH).json()["new_chat_ms"]
-    chat = hashlib.sha256(f"agent-first\0agent-user\0{timestamp}\0{request}".encode()).hexdigest()[:32]
-    return {"chat_id": chat, "client_request_id": request, "question": "Hello", "bookmark_id": "first_chat",
-            "new_chat": {"title": "My title", "at": timestamp}, "comparison_models": COMPARISON_MODELS}
+    assert client.get("/agent/models", headers=AUTH).json()["new_chat"] is True
+    return {"chat_id": secrets.token_hex(16), "client_request_id": request, "question": "Hello", "bookmark_id": "first_chat",
+            "new_chat": {"title": "My title"}, "comparison_models": COMPARISON_MODELS}
 
 
 @pytest.mark.parametrize("warm", [False, True])
@@ -225,13 +226,11 @@ def test_the_first_message_creates_its_chat_in_the_turn_transaction(api, trips, 
     assert db_store._chat_counter_ref("agent-user").get().to_dict()["active_count"] == 2
 
 
-def test_recovery_foreign_ids_and_a_late_post_cannot_create_a_chat(api):  # noqa: F811
+def test_recovery_and_a_late_post_cannot_create_a_chat(api):  # noqa: F811
     client, db_store, calls = api
     body = opening(client)
     chat = body["chat_id"]
     assert client.post("/agent", json={**body, "recover_only": True}, headers=AUTH).status_code == 404
-    assert client.post("/agent", json={**body, "chat_id": "a" * 32}, headers=AUTH).status_code == 422
-    assert client.post("/agent", json=body, headers={"Authorization": "Bearer other"}).status_code == 422
     assert not db_store.db.chats("agent-user") and not calls
     assert client.post("/agent", json=body, headers=AUTH).status_code == 200
     db_store.delete_chat("agent-user", chat)
@@ -248,15 +247,44 @@ def test_first_message_respects_the_chat_limit(api, monkeypatch):  # noqa: F811
     assert not db_store.db.chats("agent-user") and not calls
 
 
-def test_old_opening_beyond_the_replay_window_is_refused(api):  # noqa: F811
+def test_the_counter_keeps_the_ids_of_the_newest_opened_chats(api):  # noqa: F811
     client, db_store, calls = api
-    body = opening(client)
-    counter = db_store._chat_counter_ref("agent-user")
-    newer = [f"{body['new_chat']['at'] + i:013d}-opaque" for i in range(1, 65)]
-    counter.set({"active_count": 0, "agent_openings": newer})
+    body, counter = opening(client), db_store._chat_counter_ref("agent-user")
+    earlier = [body["chat_id"], *(f"{number:032x}" for number in range(63))]
+    counter.set({"active_count": 0, "opened_chats": earlier})
     assert client.post("/agent", json=body, headers=AUTH).status_code == 404
     assert not db_store.db.chats("agent-user") and not calls
-    assert counter.get().to_dict()["agent_openings"] == newer
+    assert counter.get().to_dict()["opened_chats"] == earlier
+    other = opening(client)
+    assert client.post("/agent", json=other, headers=AUTH).status_code == 200
+    assert counter.get().to_dict()["opened_chats"] == [*earlier[1:], other["chat_id"]]
+
+
+@pytest.mark.parametrize("raced", [False, True])
+def test_a_first_message_never_joins_a_chat_the_account_has(api, monkeypatch, raced):  # noqa: F811
+    client, db_store, calls = api
+    body = opening(client)
+    assert client.post("/agent", json=body, headers=AUTH).status_code == 200
+    before = copy.deepcopy(db_store.db.documents)
+    if raced:
+        # Its read of the chat came before the other message's commit.
+        monkeypatch.setattr(agent_routes.AgentRunStore, "chat_and_turn", lambda *_args: ({}, None))
+    second = {**body, "client_request_id": "run_2", "bookmark_id": "second_chat"}
+    assert client.post("/agent", json=second, headers=AUTH).status_code == 409
+    assert db_store.db.chats("agent-user") == {body["chat_id"]: before[("users", "agent-user", "chats", body["chat_id"])]}
+    assert len(db_store.db.turns("agent-user", body["chat_id"])) == 1 and len(calls) == 1
+
+
+def test_the_id_of_another_accounts_chat_is_like_any_other(api):  # noqa: F811
+    client, db_store, calls = api
+    body, other = opening(client), {"Authorization": "Bearer other"}
+    assert client.post("/agent", json=body, headers=other).status_code == 200
+    theirs = {path: copy.deepcopy(data) for path, data in db_store.db.documents.items() if "agent-user" not in path}
+    answer = client.post("/agent", json=body, headers=AUTH)
+    assert answer.status_code == 200 and "event: final" in answer.text and len(calls) == 2
+    assert list(db_store.db.chats("agent-user")) == [body["chat_id"]]
+    db_store.delete_chat("agent-user", body["chat_id"])
+    assert {path: db_store.db.documents.get(path) for path in theirs} == theirs
 
 
 def test_the_new_chat_uses_only_the_accounts_mcp_selection(api, monkeypatch):  # noqa: F811

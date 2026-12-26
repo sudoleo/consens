@@ -254,7 +254,7 @@
       });
       if (user !== window.auth?.currentUser || generation !== loadGeneration || !canUse()) return;
       if (!response.ok || !Array.isArray(data.models) || !data.models.length) throw new Error("Model list unavailable");
-      catalog = { ...data, receivedAt: Date.now() };
+      catalog = data;
       catalogStatus = "ready";
       receiveBudget(data.token_budget, uid);
     } catch (_) {
@@ -5104,15 +5104,12 @@
         App.connectOutbox?.moved(old, context.bookmark.id);
       }
       // Stop, live replay and the outbox need the same id even if the
-      // response never arrives. FirstChat binds it to account and request.
+      // response never arrives.
       // An upload or a temporary chat needs a chat before the message.
       if (!chatId && !basis && !own && !temporary && !retry && !recovery && !files.length
-          && !context.config.googleSelection && catalog?.new_chat_ms && crypto.subtle) {
-        const at = catalog.new_chat_ms + Date.now() - catalog.receivedAt;
-        const key = new TextEncoder().encode(`agent-first\0${context.auth.uid}\0${at}\0${context.requestIdentity}`);
-        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", key));
-        chatId = Array.from(digest.subarray(0, 16), byte => byte.toString(16).padStart(2, "0")).join("");
-        context.metadata.asks.new_chat = { title, at, mcp_servers: context.config.mcpServers };
+          && !context.config.googleSelection && catalog?.new_chat) {
+        chatId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+        context.metadata.asks.new_chat = { title, mcp_servers: context.config.mcpServers };
         context.metadata.unopened = { mcpServers: context.config.mcpServers };
       } else if (chatId && unopened) {
         const known = await App.withRequestDeadline(requestSignal => fetch(`/chats/${chatId}`, { headers, signal: requestSignal }), { signal });
@@ -5210,13 +5207,12 @@
         } catch (again) { throw again.undelivered ? Object.assign(again, { notDispatched: true }) : again; }
       }
       if (!own && !recovery) result = await throughRestart(context, body, signal, result, waitsThen);
-      if (body.new_chat && result?.streamed === false && [404, 422].includes(result.status)) {
-        // This device's clock was moved, or the server is an older one again.
-        // Until the next model list every chat is made before its message.
-        catalog.new_chat_ms = 0;
-        // 422 comes before anything is written, so this message can take
-        // that way at once. 404 may mean that its chat was deleted.
-        if (result.status === 422 && registry.isAuthCurrent(context) && !signal.aborted) {
+      if (body.new_chat && result?.streamed === false && result.status === 422) {
+        // The server is an older one again. It refuses before it writes, so
+        // this message takes that server's way at once, and every other one
+        // until the next model list.
+        catalog.new_chat = false;
+        if (registry.isAuthCurrent(context) && !signal.aborted) {
           const { new_chat: _, ...rest } = context.metadata.asks;
           chatId = await makeChat().catch(error => { throw Object.assign(error, { notDispatched: true }); });
           if (!registry.isAuthCurrent(context) || signal.aborted) return;

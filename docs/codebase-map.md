@@ -7989,18 +7989,19 @@ OpenRouter-Katalogs, 2–3 s je Nachricht:
   und liest den neuen Chat nicht zurück. Für temporäre Chats, Uploads,
   Google-Auswahl, ältere Server und eigene Abos bleibt die getrennte Anlage.
 - Die erste normale Nachricht legt den Chat direkt mit `POST /agent` an.
-  `agent-chat.js` sendet `new_chat: {title, at, mcp_servers?}` und kennt
-  die ID schon für Stop, Wiederaufnahme und Offline-Warteschlange. `at` ist
-  die Zeit in ms aus `GET /agent/models` (`new_chat_ms`) plus verstrichene
-  Zeit. `FirstChat` prüft die aus UID, Zeit und Request-ID gebildete Chat-ID.
-  `recover_only` legt nie etwas an. Die Anlage zählt gegen beide Kontolimits.
-  `create_turn` liest den Chat-Zähler im selben Batch und schreibt Chat,
-  Zähler und Turn atomar. Es gelten dieselben Grenzen und MCP-Vorgaben wie
-  bei `POST /chats`. Die 64 größten zeitlich sortierten Fingerabdrücke in
-  `chat_state/quota.agent_openings` sperren Wiederholungen und ältere Anfragen
-  auch nach Löschung. Trifft dieselbe Anfrage doppelt ein, folgt die zweite
-  dem laufenden Turn (409 `request_running`). Lehnt der Server die Anlage mit
-  422 ab (verstellte Geräteuhr, älterer Server), legt der Browser den Chat für
+  `agent-chat.js` würfelt die Chat-ID (128 Bit), sendet `new_chat: {title,
+  mcp_servers?}` und kennt die ID damit schon für Stop, Wiederaufnahme und
+  Offline-Warteschlange; `GET /agent/models` sagt mit `new_chat: true`, dass
+  der Server das kann. `recover_only` legt nie etwas an. Die Anlage zählt
+  gegen beide Kontolimits. `create_turn` liest den Chat-Zähler im selben Batch
+  und schreibt Chat, Zähler und Turn atomar. Es gelten dieselben Grenzen und
+  MCP-Vorgaben wie bei `POST /chats`. Der Chat liegt unter `users/{uid}`, die ID
+  eines fremden Chats ist also eine freie ID; gibt es im eigenen Konto schon
+  einen Chat mit ihr, kommt 409. `chat_state/quota.opened_chats` hält die
+  letzten 64 so vergebenen IDs, damit eine wiederholte Anfrage einen
+  gelöschten Chat nicht neu anlegt (404). Trifft dieselbe Anfrage doppelt ein,
+  folgt die zweite dem laufenden Turn (409 `request_running`). Lehnt ein
+  zurückgerollter Server `new_chat` mit 422 ab, legt der Browser den Chat für
   dieselbe Nachricht getrennt an und bleibt bis zur nächsten Modellliste dabei.
   Wurde die erste Nachricht gestoppt, bevor ihr Turn bekannt war, fragt die
   nächste mit `GET /chats/{id}`, ob es den Chat gibt (`unopened`), und legt

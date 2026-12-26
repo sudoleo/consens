@@ -1,4 +1,3 @@
-import { createHash, webcrypto } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
@@ -5179,9 +5178,7 @@ describe("single-model agent chat", () => {
   });
 
   it('sends a first question with its chat and reuses the same identity after a restart', async () => {
-    const { window: w, dom } = boot({ catalog: { ...CATALOG, new_chat_ms: 1800000000000 } });
-    Object.defineProperty(w.crypto, 'subtle', { value: webcrypto.subtle });
-    w.TextEncoder = TextEncoder;
+    const { window: w, dom } = boot({ catalog: { ...CATALOG, new_chat: true } });
     await selectAgent(w);
     w.App.agentChat.RESTART_WAITS_MS.splice(0, 4, 0);
     w.streamSSERequest.mockResolvedValueOnce({ streamed: false, status: 503, ok: false, data: {} });
@@ -5189,17 +5186,14 @@ describe("single-model agent chat", () => {
     await w.App.agentChat.send();
     expect(w.fetch.mock.calls.some(([url]) => url === '/chats')).toBe(false);
     const [, body] = w.streamSSERequest.mock.calls[0];
-    expect(body.new_chat.title).toBe('First question');
-    expect(body.chat_id).toBe(createHash('sha256').update(
-      `agent-first\0owner\0${body.new_chat.at}\0${body.client_request_id}`).digest('hex').slice(0, 32));
+    expect(body.new_chat).toEqual({ title: 'First question' });
+    expect(body.chat_id).toMatch(/^[0-9a-f]{32}$/);
     expect(w.streamSSERequest.mock.calls[1][1]).toEqual(body);
     dom.window.close();
   });
 
   it('keeps the first question when the combined request hits the chat limit', async () => {
-    const { window: w, document: d, dom } = boot({ catalog: { ...CATALOG, new_chat_ms: 1800000000000 } });
-    Object.defineProperty(w.crypto, 'subtle', { value: webcrypto.subtle });
-    w.TextEncoder = TextEncoder;
+    const { window: w, document: d, dom } = boot({ catalog: { ...CATALOG, new_chat: true } });
     await selectAgent(w);
     w.streamSSERequest.mockResolvedValueOnce({ ok: false, streamed: false, status: 403,
       data: { detail: { error: 'At most 200 chats per account', error_code: 'chat_limit_reached' } } });
@@ -5214,9 +5208,7 @@ describe("single-model agent chat", () => {
 
   describe('a first message whose chat the server never opened', () => {
     const start = async (answers = {}) => {
-      const harness = boot({ catalog: { ...CATALOG, new_chat_ms: 1800000000000 } }), w = harness.window;
-      Object.defineProperty(w.crypto, 'subtle', { value: webcrypto.subtle });
-      w.TextEncoder = TextEncoder;
+      const harness = boot({ catalog: { ...CATALOG, new_chat: true } }), w = harness.window;
       const known = w.fetch;
       w.fetch = vi.fn(async (url, options) => {
         const chat = /^\/chats\/([0-9a-f]{32})$/.exec(url);
@@ -5252,8 +5244,7 @@ describe("single-model agent chat", () => {
       dom.window.close();
     });
 
-    // This device's clock was set forward, or the server went back to a
-    // version before new_chat: neither ends before the page is loaded again.
+    // The server went back to a version before new_chat under an open page.
     it('goes out with a chat made for it where the server refuses to open one', async () => {
       const { w, dom, made } = await start();
       w.streamSSERequest.mockResolvedValueOnce({ ok: false, streamed: false, status: 422, data: { detail: 'No' } });
@@ -5274,9 +5265,9 @@ describe("single-model agent chat", () => {
       expect(w.streamSSERequest).toHaveBeenCalledTimes(1);
       expect(made()).toHaveLength(0);
       expect(w.document.getElementById('questionInput').value).toBe('First question');
-      // Sent again it takes the way that needs no clock.
       await w.App.agentChat.send();
-      expect(made()).toHaveLength(1);
+      const [gone, again] = w.streamSSERequest.mock.calls.map(call => call[1]);
+      expect(again.chat_id).not.toBe(gone.chat_id);
       expect(w.App.runRegistry.visible().status).toBe('succeeded');
       dom.window.close();
     });
