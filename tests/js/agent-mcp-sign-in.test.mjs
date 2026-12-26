@@ -195,6 +195,24 @@ describe('Signing in to your tools', () => {
     return release;
   }
 
+  it('ignores a focus snapshot overtaken by a retry after the first load failed', async () => {
+    const setup = boot();
+    const {window: w, state, find} = setup;
+    state.reply = () => ({detail: 'Unavailable'});
+    await w.App.agentMcp.load();
+    expect(find('#mcpStatus').textContent).toBe('Unavailable');
+    const release = await holdFocus(setup);
+    state.servers = [server('b')];
+    await w.App.agentMcp.load();
+    const current = find('.mcp-server');
+    expect(current.dataset.server).toBe(server('b').id);
+    release({servers: [server('a'), server('b')]});
+    await flush();
+    expect(find('#mcpList').childElementCount).toBe(1);
+    expect(find('.mcp-server')).toBe(current);
+    expect(find('#mcpStatus').textContent).toBe('');
+  });
+
   it('discards a focus snapshot predating Remove even when the new read fails', async () => {
     const setup = boot();
     const {window: w, find, state, press} = setup;
@@ -255,6 +273,43 @@ describe('Signing in to your tools', () => {
     expect(find('.mcp-server').open).toBe(true);
     expect(find('.mcp-body select').getAttribute('aria-label')).toBe('new');
     expect(state.toasts).toEqual([]);
+  });
+
+  it.each(['before', 'after'])('shows a saved right when the new sign-in’s details arrive %s the save', async order => {
+    const {window: w, state, find} = boot();
+    const service = (attempt, right) => server('a', {attempt, tools: [{name: 'save', hash: 'digest', right}]});
+    state.servers = [service('first', 'ask')];
+    let release, finishRead;
+    state.reply = (url, method) => {
+      if (method === 'PATCH') return new Promise(resolve => { release = resolve; });
+      const current = state.servers[0];
+      if (!url.endsWith(current.id)) return null;
+      if (order === 'after' && current.attempt === 'second' && !finishRead) {
+        return new Promise(resolve => { finishRead = () => resolve(current); });
+      }
+      return current;
+    };
+    await w.App.agentMcp.load();
+    find('.mcp-server').open = true;
+    await flush();
+    const select = find('.mcp-right');
+    select.value = 'off';
+    select.dispatchEvent(new w.Event('change'));
+    state.servers = [service('second', 'ask')];
+    state.channel.onmessage({data: 'signed-in'});
+    await flush();
+    expect(find('.mcp-right')).not.toBe(select);
+    if (order === 'before') expect(find('.mcp-right').value).toBe('ask');
+    state.servers = [service('second', 'off')];
+    release(state.servers[0]);
+    await flush();
+    if (order === 'after') {
+      finishRead();
+      await flush();
+    }
+    expect(find('.mcp-server').open).toBe(true);
+    expect(find('.mcp-right').value).toBe('off');
+    expect(state.sent.map(request => request.method)).toEqual(['PATCH']);
   });
 
   it('keeps an added row intact when an older focus read omits it', async () => {
@@ -343,7 +398,9 @@ describe('Signing in to your tools', () => {
     expect(find('.mcp-server').dataset.server).toBe(server('b').id);
   });
 
-  it.each(['POST', 'DELETE'])('reconciles a late %s with reopened settings', async method => {
+  it.each([
+    ['POST', false], ['DELETE', false], ['DELETE', true],
+  ])('reconciles a late %s with reopened settings (response lost: %s)', async (method, lost) => {
     const setup = boot();
     const {window: w, state, find, press} = setup;
     const a = server('a');
@@ -363,11 +420,12 @@ describe('Signing in to your tools', () => {
     await form(setup);
     const replacement = find('.mcp-form');
     state.servers = method === 'POST' ? [a] : [];
-    release(method === 'POST' ? a : {removed: true});
+    release(lost ? {detail: 'Unavailable'} : method === 'POST' ? a : {removed: true});
     await flush();
     expect([...find('#mcpList').children].map(row => row.dataset.server)).toEqual(state.servers.map(s => s.id));
     expect(find('.mcp-form')).toBe(replacement);
     expect(state.toasts).toEqual([]);
+    expect(state.sent.map(request => request.method)).toEqual([method]);
   });
 
   it('keeps the reopened list loading when a detached focus read finishes first', async () => {
@@ -651,6 +709,20 @@ describe('Signing in to your tools', () => {
     expect(no.popup.location.href).toBe('about:blank');
     expect(no.find('.mcp-form [role=status]').textContent).toBe('');
     expect(find('.mcp-form')).not.toBeNull();
+  });
+
+  it('does not open a second window when settings closed while awaiting consent', async () => {
+    const {window: w, state, popup, find, press} = await asking();
+    let agree;
+    w.App.confirm.mockImplementation(() => new Promise(resolve => { agree = resolve; }));
+    await press('Sign in');
+    expect(popup.close).toHaveBeenCalledOnce();
+    find('#systemPromptModal').open = false;
+    agree(true);
+    await flush();
+    expect(w.open).toHaveBeenCalledOnce();
+    expect(popup.location.href).toBe('about:blank');
+    expect(state.sent.filter(request => request.url.endsWith('/start'))).toHaveLength(1);
   });
 
   it('takes this tab when the second window is blocked, if the server still says the same', async () => {

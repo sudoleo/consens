@@ -13606,12 +13606,19 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   auch Server, die in einem anderen Tab getrennt wurden. Unveränderte
   Zeilen behalten ihre offenen Details. Wechselt die Anmelderevision
   (`attempt`), lädt die offene Zeile ihre Werkzeuge neu. Ein verspäteter
-  Verbindungstest der ersetzten Zeile meldet keinen Erfolg.
+  Verbindungstest der ersetzten Zeile meldet keinen Erfolg. Wird während
+  des Wechsels ein Werkzeugrecht oder eine Vorgabe gespeichert, liest die
+  Ersatzzeile die Details nach Abschluss eigener Anfragen erneut, bei
+  geschlossener Zeile erst beim Öffnen.
   Erfolgreiches Anlegen oder Entfernen macht laufende Listenabfragen
-  ungültig und löst bei Bedarf
-  eine frische Abfrage aus. Nach erfolgreichem Abgleich bleibt eine
-  verspätete erste Antwort wirkungslos, auch im Fehlerfall. Scheitert das
-  erste Laden, versuchen Fokus und Rückkehr den Abgleich erneut. Nur die
+  ungültig und löst bei Bedarf eine frische Abfrage aus. Geht die
+  Löschantwort verloren, gleicht auch eine inzwischen neu geöffnete Liste
+  desselben Kontos den Bestand ab, ohne erneut zu löschen.
+  Nach erfolgreichem Abgleich bleibt eine verspätete erste Antwort
+  wirkungslos, auch im Fehlerfall. Scheitert das erste Laden, versuchen
+  Fokus und Rückkehr den Abgleich erneut. Überholt ein neuer Ladeversuch
+  den Fokusabruf, verwirft `look` dessen Antwort anhand von `loadId`.
+  Bei ausstehenden Anmeldungen folgt ein frischer Abgleich. Nur die
   zufällige Kennung `attempt` aus `/oauth/start` (nach Erfolg `revision` im
   Server und `attempt` im Index) und das noch aktuelle Ziel (`here()`) erlauben den
   Abschluss im Formular oder Chatdialog samt Erfolgsmeldung. Schon vor

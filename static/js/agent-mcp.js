@@ -176,8 +176,7 @@
     })();
     return job.promise;
   }
-  // A read started before a successful write can still describe the
-  // previous membership. Keep the local result until a fresh read wins.
+  // Reads started before a write can be stale even if its response was lost.
   function membershipChanged(detached) {
     if (looking) looking.again = true;
     if (listState === 'loading') {
@@ -188,9 +187,16 @@
   async function look(job) {
     if (!owner || owner !== uid()) return;
     const list = listState ? el('mcpList') : null;
+    const version = loadId;
     const {servers} = await api('');
     if (looking !== job || job.again) return;
     if (list?.isConnected) {
+      // A retry can overtake this read on the same list. Only look()
+      // matches pending sign-ins, so those still need a fresh snapshot.
+      if (version !== loadId) {
+        job.again = pending.size > 0;
+        return;
+      }
       // A newer snapshot supersedes even a still pending initial read.
       if (listState === 'failed') el('mcpStatus').textContent = '';
       listState = 'ready';
@@ -324,6 +330,7 @@
     else list.append(next);
     return next;
   }
+  const reloadDetails = new WeakMap();
   function serverRow(server, details) {
     const box = node('details', 'mcp-server');
     box.dataset.server = server.id;
@@ -343,9 +350,17 @@
       : data(server.host, 'mcp-host'), node('span', 'chevron'));
     box.append(head, body, status);
     if (details) draw(details);
-    box.addEventListener('toggle', () => {
-      if (box.isConnected && box.open && !body.childElementCount) run(async () => draw(await api('/' + server.id)));
-    });
+    let stale = false;
+    function loadDetails() {
+      if (!box.isConnected || box.hasAttribute('aria-busy')) return;
+      if (stale) {
+        stale = false;
+        body.replaceChildren();
+      }
+      if (box.open && !body.childElementCount) run(async () => draw(await api('/' + server.id)));
+    }
+    box.addEventListener('toggle', loadDetails);
+    reloadDetails.set(box, () => { stale = true; loadDetails(); });
 
     async function run(action, reset) {
       if (box.hasAttribute('aria-busy')) return;
@@ -363,12 +378,22 @@
       } finally {
         box.removeAttribute('aria-busy');
         body.inert = false;
+        if (stale) loadDetails();
+      }
+    }
+    async function patch(change) {
+      const epoch = generation;
+      await api('/' + server.id, 'PATCH', change);
+      // A new sign-in can replace the row and read the old rights before
+      // this write commits. Its own edits must finish before reloading.
+      if (!box.isConnected && epoch === generation) {
+        reloadDetails.get(listed(el('mcpList'), server.id))?.();
       }
     }
     function draw(current) {
       const base = '/' + server.id;
       const {row, input} = toggle(node('span', '', 'On in new chats'), current.default);
-      input.onchange = () => run(() => api(base, 'PATCH', {default: input.checked}),
+      input.onchange = () => run(() => patch({default: input.checked}),
         () => { input.checked = !input.checked; });
       const tools = node('div', 'mcp-group');
       for (const tool of current.tools) {
@@ -386,7 +411,7 @@
         }
         select.value = tool.right;
         select.onchange = () => run(async () => {
-          await api(base, 'PATCH', {tool: tool.name, digest: tool.hash, right: select.value});
+          await patch({tool: tool.name, digest: tool.hash, right: select.value});
           tool.right = select.value;
         }, () => { select.value = tool.right; });
         line.append(details, select);
@@ -402,6 +427,7 @@
       const remove = button('Remove', async () => {
         if (!await App.confirm({title: 'Remove this server?', body: server.name, confirmLabel: 'Remove'})) return;
         if (!box.isConnected) return;
+        const epoch = generation;
         run(async () => {
           const {revoked} = await api(base, 'DELETE');
           membershipChanged(false);
@@ -409,6 +435,9 @@
           listed(el('mcpList'), server.id)?.remove();
           count();
           if (revoked === false) App.toast?.({message: 'Removed. The service may still list consens: you can end its access there.'});
+        }, () => {
+          // A lost response leaves the outcome unknown even in reopened Settings.
+          if (!box.isConnected && epoch === generation) membershipChanged(true);
         });
       });
       actions.append(test, remove);
