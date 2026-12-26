@@ -45,6 +45,7 @@ export function script(command) {
 }
 
 const NUMBER = /^\d{1,9}$/;
+/** `anywhere`: flags count as flags behind a file as well. To the others on a Mac they are one more file there. */
 const TOOLS = {
   pwd: { flags: /^$/, most: 0 },
   ls: { flags: /^-[aAlhtrSF1dR]+$/, alone: true },
@@ -54,10 +55,10 @@ const TOOLS = {
   head: { flags: /^-\d{1,9}$/, valued: { "-n": NUMBER, "-c": NUMBER } },
   tail: { flags: /^-\d{1,9}$/, valued: { "-n": /^\+?\d{1,9}$/, "-c": NUMBER } },
   sed: { flags: /^-n$/, first: /^\d{1,9}(,(\d{1,9}|\$))?p$/, must: "-n" },
-  grep: { flags: /^-[nivlcwFEoqshH]+$/, valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER }, first: /^/ },
+  grep: { flags: /^-[nivlcwFEoqshH]+$/, valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER }, first: /^/, anywhere: true },
   rg: {
     flags: /^(-[nivlcwFoSsHNu]+|--(hidden|no-heading|line-number|ignore-case|files-with-matches|fixed-strings|smart-case|count|no-ignore|with-filename|heading|word-regexp))$/,
-    valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER, "-g": /^/, "--glob": /^/, "-t": /^\w+$/, "--type": /^\w+$/ }, first: /^/, list: "--files",
+    valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER, "-g": /^/, "--glob": /^/, "-t": /^\w+$/, "--type": /^\w+$/ }, first: /^/, list: "--files", anywhere: true,
   },
 };
 
@@ -67,6 +68,7 @@ function reads(command, folders, cwd) {
   if (!tool) return false;
   const files = [];
   let lists = false;
+  let named = false;
   let { first } = tool;
   for (let i = 0; i < rest.length; i += 1) {
     const word = rest[i];
@@ -76,15 +78,18 @@ function reads(command, folders, cwd) {
       first = null;
       lists = true;
     } else if (word.startsWith("-")) {
+      if (named && !tool.anywhere) return false;
       const value = tool.valued && Object.hasOwn(tool.valued, word) ? tool.valued[word] : null;
       if (value) {
         i += 1;
         if (rest[i] === undefined || !value.test(rest[i])) return false;
       } else if (!tool.flags.test(word)) return false;
-    } else if (first) {
-      if (!first.test(word)) return false;
+    } else {
+      named = true;
+      if (!first) files.push(word);
+      else if (!first.test(word)) return false;
       first = null;
-    } else files.push(word);
+    }
   }
   if (first || files.length > (tool.most ?? Infinity) || (tool.must && !rest.includes(tool.must))) return false;
   // Without a file it reads what comes in from the command before, or waits for somebody to type.

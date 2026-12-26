@@ -356,6 +356,10 @@ test("without a question run only commands that can do nothing but read in the f
     "rg x src", "rg x", "rg x a.txt .", "rg x src --files", "grep -rn x src", "grep -r x", "cat a.txt | grep -r x", "grep x src", "find . -delete", "git status", "cat a.txt || rm x", "cat {a.txt,/etc/passwd}", "cat *", "A=b cat a.txt",
     "cat a.txt'/../../x'", "cat missing", "./ls", "/tmp/ls", "command ls", "env ls", "ls;rm x", "cat \"a\\\"b\"", "cat \"$HOME\"", "",
   ]) assert.equal(quiet(command), false, command);
+  // On a Mac these take a flag behind a file for one more file, and a project can bring a link by that name.
+  for (const name of ["-n", "-5", "-l"]) fs.symlinkSync("/etc/passwd", path.join(folder, name));
+  for (const command of ["cat a.txt -n", "head a.txt -5", "head a.txt -n 5", "tail a.txt -5", "wc a.txt -l", "sed 1p a.txt -n", "ls src -l", "cat a.txt | wc a.txt -l"]) assert.equal(quiet(command), false, command);
+  for (const command of ["cat -n a.txt", "grep x a.txt -n", "rg x a.txt -n", "rg x a.txt -A 1"]) assert.equal(quiet(command), true, command);
   // The system walks a link before the "..", so the way leads past the folder the link lies in.
   const elsewhere = tempDir();
   fs.mkdirSync(path.join(elsewhere, "sub"));
