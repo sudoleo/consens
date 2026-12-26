@@ -1145,6 +1145,21 @@
       ]
     },
     {
+      "name": "computer-load",
+      "note": "What is free on the user's own computer, in the window Limits and pinned in the sidebar. connect.js loads it quietly where a computer can tell; a page that has it pinned asks for it at once.",
+      "when": "html.has-computer-load",
+      "opens": ["#computerLoadLine", "#computerLoadGlyph"],
+      "provides": {
+        "computerLoad": { "until": { "setOpen": null } }
+      },
+      "files": [
+        {
+          "file": "static/js/computer-load.js",
+          "note": "App.computerLoad: which computer, its numbers as words, the block, the pinned line and when it is asked. Needs App.connect at load, App.connectTasks and App.sidebarQuota at runtime."
+        }
+      ]
+    },
+    {
       "name": "plan-project",
       "note": "A project's instructions on the way to a chat on the user's computer. connect.js and agent-chat.js ask for it when such a chat stands in a project with instructions, chat-projects.js quietly for planned tasks.",
       "provides": {

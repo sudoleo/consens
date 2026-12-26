@@ -349,7 +349,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -359,7 +359,7 @@ Rechner → Server
   `guides`: [Projekte von consens](#projekte-von-consens),
   `installs`: [Claude Code einrichten](#claude-code-einrichten), `auto`: [Full Auto](#full-auto),
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
-  `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode)
+  `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung))
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
   Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
@@ -494,6 +494,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
 - `POST /load`, `POST /load/free`, `POST /agent/chats/{chat}/requests/{request}/start`:
   [Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)
+- `GET /load` → `{cpu, memory: {free, total, state}, disk: {free, total, low}}`: [Auslastung](#auslastung)
 - `POST /agent/chats/{chat}/shorten {client_request_id, model_id}` → SSE: siehe [Lange Chats](#lange-chats).
   `model_id` ist das Modell der letzten Antwort: Der Server prüft daran, ob dieses Abo freigegeben ist
 - `POST /providers/claude/install` → 202: [Claude Code einrichten](#claude-code-einrichten)
@@ -1161,6 +1162,33 @@ erfährt niemand. Hält sich der Rechner zwei Minuten ruhig, verschwindet es und
 Tests: `tests/connect/{strain,load,relief}.test.mjs`, `tests/js/connect-strain.test.mjs`,
 `tests/e2e/test_connect_strain_frontend.py`. Sie füttern Messwerte und Prozesslisten (`tests/connect/struggles.mjs`);
 keiner belastet den Rechner. Einen Testrechner, der kämpft, startet `CONSENS_TEST_STRAIN=<Datei>`.
+
+## Auslastung
+
+Wie viel vom Rechner frei ist: Prozessor, Speicher und Festplatte, als letzter Block im Fenster „Limits“ und, wer das
+will, als feine Zeile in der Seitenleiste (`connect/gauges.mjs`, `static/js/computer-load.js`). `GET /load` liefert nur
+Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen darf (dasselbe Konto).
+
+- **Alles heißt „frei“**, wie „übrig“ bei den Limits darüber: Ein voller Balken ist gut, ein leerer knapp.
+  `cpu` ist der freie Anteil aller Kerne, gemittelt über bis zu 8 s. `memory.free` ist, was das System verfügbar nennt.
+  Festplatten stehen in Dezimaleinheiten da wie auf dem Mac, unter Windows binär wie dort.
+- **Farbe folgt nie einem Anteil.** Der Speicher wird bernsteinfarben, wenn `state` `tight` oder `critical` ist
+  ([Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)). Dann steht „knapp“ statt der Zahl da: Ein Mac kann mit vielen freien
+  Gigabytes kämpfen und mit wenigen nicht. Die Zahl steht im Hinweis der Zeile. Die Festplatte färbt sich unter 10 GB
+  (bei kleinen unter 10 %), der Prozessor nie.
+- **Welcher Rechner:** der des offenen Chats, sonst der zuletzt benutzte, von denen, die da sind und `load` melden.
+  Gibt es keinen oder antwortet er nicht, fehlt der Block.
+- **Gemessen wird nur, wenn jemand hinsieht:** alle 2 s bei offenem Fenster, alle 5 s bei angehefteter Zeile, nie in einem
+  verdeckten Tab. Fragen innerhalb von 1,5 s bekommen dieselbe Antwort, aus wie vielen Tabs und Geräten sie auch kommen.
+  Prozessor und Platte liest Node selbst; der Speicher fragt höchstens alle 5 s das System (auf dem Mac `sysctl`).
+  Auf einem M-Mac kostet beides unter 0,1 % eines Kerns.
+- **„Im Blick behalten“** heftet drei Striche mit Wert über die Kontozeile, bei eingeklappter Seitenleiste nur die Striche
+  unten links, am Handy nur in der Seitenleiste. Ein Klick öffnet „Limits“. Gemerkt je Browser und Konto
+  (`consensio.computerLoad.v1`). Ist der Rechner weg, bleiben die Striche leer stehen. In der iPhone-App mit Tableiste gibt
+  es das Anheften nicht: Dort fehlt der Fuß der Seitenleiste.
+
+Tests: `tests/connect/gauges.test.mjs`, `tests/js/computer-load.test.mjs`, `tests/e2e/test_computer_load_frontend.py`,
+alle mit erfundenen Werten.
 
 ## Geplante Aufgaben lesen
 
@@ -4378,7 +4406,8 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
   (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
   steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
-  mindestens ein Zehntel der Dauer vor dem Auffüllen endet.
+  mindestens ein Zehntel der Dauer vor dem Auffüllen endet. Darunter steht, was auf dem Rechner frei ist
+  ([Auslastung](#auslastung)), nur in diesem Fenster und nicht in den Einstellungen.
 - Vor der ersten Abo-Nachricht fragt die Oberfläche dieselbe Einwilligung ab wie bei
   jeder anderen Nachricht; `/connect/d/…` prüft sie nicht.
 - Links zur Anleitung (`/help/connect#<Code>`) stehen nur da, wenn der Server `help`

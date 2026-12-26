@@ -2585,6 +2585,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Zahl im Ring. Ampelfarbe nur auf Bogen, Balkenfüllung und Zahl (`--partial` ≤ 25 %,
   `--dispute` leer). Bus: `App.sidebarQuota.{sync,setOpen(open,{trigger}),openPage,showPage}`; die
   Modellauswahl öffnet es mit ihrem Knopf als `trigger`.
+- **`computer-load.js`** (`App.computerLoad.setOpen`, von `sidebar-quota.js` beim Öffnen und Schließen gerufen; spätere Gruppe
+  `computer-load`, die `connect.js` leise lädt, sobald ein Rechner `load` meldet, und die Seite sofort, wenn angeheftet ist): was auf dem
+  Rechner des Nutzers frei ist ([Vertrag](connect.md#auslastung)), als Block `#quotaComputer` im Fenster „Limits“ und angeheftet
+  als `#computerLoadLine` über der Kontozeile, bei eingeklappter Seitenleiste `#computerLoadGlyph`. Eigener Behälter, weil sich
+  die Werte alle 2 s ändern, ohne dass `#quotaSources` neu gezeichnet wird. `html.has-computer-load` setzt
+  `app-bootstrap.js` schon im ersten Bild. Aussehen in `computer-load.css`, Raster der Zeilen in `shell.css`.
   Plus erbt die Textfarbe der Zeile (`.pro-badge.is-plus`). Für Pro verwenden
   Modellauswahl, Einstellungen und Admin dieselbe Schriftfarbe (`--pro-ink`).
   `.pro-badge` ist überall nur das Wort, ohne Fläche, Rand und
@@ -13998,6 +14004,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`run_in_simulator`, `use_simulator`, Rückfrage, Abstürze), `xcode.mjs` (`Xcode`: Geräte, Starten, Übersetzen des Hilfsprogramms) und
   `simulator.swift`, das `scripts/build_connect.mjs` als Text einbettet (`simulator_source.mjs`) ([Vertrag](connect.md#der-simulator)).
   Tests: `tests/connect/simulator.test.mjs`; mit echtem Xcode `tests/connect/simulator.real.mjs`, `tests/e2e/test_connect_simulator_real.py`.
+- `gauges.mjs` (`Gauges.now()`): wie viel von Prozessor, Speicher und Platte frei ist, für `GET /load`
+  ([Vertrag](connect.md#auslastung)). Misst nur auf Frage, einmal für alle; den Speicher liest es bei `strain.mjs`.
 - `engines.mjs` (`made(names)`): welche Ordner neben einem Projekt eine Spiel-Engine oder Bauwerkzeuge selbst füllen
   (`Library`, `Intermediate`, `DerivedData` …). Danach richten sich `changes.mjs`, `lookup.mjs`, `project.mjs` und
   `workspace.mjs`; eine neue Engine ist dort eine Zeile. Tests: `tests/connect/engines.test.mjs`.

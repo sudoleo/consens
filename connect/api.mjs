@@ -65,8 +65,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, later, fixer, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, later, fixer, install, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
@@ -99,6 +99,7 @@ export class Api {
       ["DELETE", `/agent/chats/${chat}/later`, this.notLater],
       ["POST", "/later", this.alwaysLater],
       ["POST", "/usage", this.usage],
+      ["GET", "/load", this.free],
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
       ["POST", "/schedules", this.scheduled],
@@ -814,6 +815,9 @@ export class Api {
   startAnyway(_request, id, request) {
     return this.runs.beginAnyway(id, request) ? json(200, { status: "started" }) : refuse(404, "not_running", "Request not found");
   }
+
+  /** How much of the computer is free: three numbers, for whoever may read the list of tasks. */
+  async free() { return json(200, await this.gauges.now()); }
 
   /** What holds the memory. The names of the person's other programs are for an approved browser alone (load.mjs). */
   async shownLoad(asked) {

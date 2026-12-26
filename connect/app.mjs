@@ -39,6 +39,7 @@ import { ProjectTools } from "./projects_tool.mjs";
 import { plainText } from "./proof.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
+import { Gauges } from "./gauges.mjs";
 import { Load } from "./load.mjs";
 import { Relief } from "./relief.mjs";
 import { mayStayWarm } from "./resources.mjs";
@@ -170,7 +171,7 @@ export class App {
     });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, later: this.later, fixer: this.fixer, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), later: this.later, fixer: this.fixer, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({

@@ -1,5 +1,5 @@
 {
-  "sources": "85803cabc898",
+  "sources": "9983afb1d3ca",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -38,6 +38,7 @@
     "static/css/components-watch.css",
     "static/css/composer-attachments.css",
     "static/css/composer.css",
+    "static/css/computer-load.css",
     "static/css/connect-access.css",
     "static/css/connect-git.css",
     "static/css/connect-guide.css",
@@ -163,6 +164,7 @@
     "static/js/composer-quote.js",
     "static/js/composer-slash.js",
     "static/js/composer-starters.js",
+    "static/js/computer-load.js",
     "static/js/confirm-dialog.js",
     "static/js/connect-access.js",
     "static/js/connect-approve.js",
@@ -757,7 +759,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.30284869fe75.js",
+      "src": "/static/dist/head.8f3df661cb45.js",
       "module": false,
       "defer": false
     },
@@ -781,7 +783,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.d180f9a688cb.js",
+      "src": "/static/dist/app.e975d7472d23.js",
       "module": false,
       "defer": true
     }
@@ -912,6 +914,11 @@
       "style": "/static/dist/later-connect-strain.f4feec9214cd.css"
     },
     {
+      "name": "computer-load",
+      "src": "/static/dist/later-computer-load.348a34fd3a74.js",
+      "style": "/static/dist/later-computer-load.40668434e0e3.css"
+    },
+    {
       "name": "plan-project",
       "src": "/static/dist/later-plan-project.18fb3abc70d2.js"
     },
@@ -963,7 +970,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.c789481ec877.css",
+    "app": "/static/dist/app.57ce68d408f4.css",
     "home": "/static/dist/home.8af4a4c024ca.css",
     "landing": "/static/dist/landing.bd9bf951b1a2.css",
     "public": "/static/dist/public.b1cf657b863d.css"
@@ -971,7 +978,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "dec34d919633",
+      "hash": "52ebf1f10182",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -999,6 +1006,7 @@
         "static/css/components-watch.css",
         "static/css/composer-attachments.css",
         "static/css/composer.css",
+        "static/css/computer-load.css",
         "static/css/connect-access.css",
         "static/css/connect-git.css",
         "static/css/connect-panel.css",
@@ -1093,18 +1101,18 @@
     }
   },
   "previous_assets": [
+    "app.c789481ec877.css",
     "app.0622c20c12ab.css",
-    "app.a7630fe0cb4b.css",
+    "app.d180f9a688cb.js",
     "app.2297ab521931.js",
-    "app.8809fdaaf598.js",
     "auth.88e7aa51d7b7.js",
     "auth.9dc6635e728a.js",
     "demo.e637a2ee71e7.js",
     "demo.e49145651503.js",
     "firebase.5d278c5e43df.js",
     "firebase.18e20056979d.js",
+    "head.30284869fe75.js",
     "head.af8e84732611.js",
-    "head.fc1c37074312.js",
     "home.34f43201783e.css",
     "home.986cc8d22fa8.css",
     "landing.800a0cc9d938.css",

@@ -322,6 +322,8 @@
     </div>
     <!-- In the phone drawer the account lives in Settings. -->
     <div class="sidebar-settings">
+      <!-- What is free on the user's computer, for who pinned it in the window Limits (computer-load.js). -->
+      <button type="button" id="computerLoadLine" class="computer-load-line" aria-haspopup="dialog" data-i18n-skip translate="no"><span class="computer-gauge" data-load="cpu"><b><i></i></b><span>–</span></span><span class="computer-gauge" data-load="memory"><b><i></i></b><span>–</span></span><span class="computer-gauge" data-load="disk"><b><i></i></b><span>–</span></span></button>
       <div class="sidebar-footer-row">
         <!-- Ab 641 px; am Handy steht das Konto in den Einstellungen.
              Eine Zeile wie das Konto oben in den macOS-Einstellungen: Monogramm, Name ueber Tarif, und die ganze Zeile
@@ -401,7 +403,11 @@
       <span class="sidebar-quota-caption" aria-hidden="true">left</span>
     </header>
     <div id="quotaSources" class="limits"></div>
+    <!-- The user's computer (computer-load.js), apart from the limits: its numbers move while the window is open. -->
+    <div id="quotaComputer" class="limits"></div>
   </section>
+  <!-- The pinned line of a folded sidebar, without its numbers. -->
+  <button type="button" id="computerLoadGlyph" class="computer-load-glyph" aria-haspopup="dialog" data-i18n-skip translate="no"><span class="computer-gauge" data-load="cpu"><b><i></i></b></span><span class="computer-gauge" data-load="memory"><b><i></i></b></span><span class="computer-gauge" data-load="disk"><b><i></i></b></span></button>
   <main id="appMain" class="container">
     <!-- Ueberschrift fuer Screenreader: der Titel des offenen Chats
          (app-core.js setAppTitle), sonst der Name der App. -->

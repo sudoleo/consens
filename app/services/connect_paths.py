@@ -121,6 +121,8 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/projects/{project}/again", body="json"),
     Route("POST", "agent/chats/{chat}/projects/{project}/stop", body="json"),
     Route("POST", "usage", body="json"),
+    # How much of the computer is free, for the window Limits (connect/gauges.mjs).
+    Route("GET", "load"),
     # What holds the computer's memory, and ending what no chat stands for (connect/load.mjs).
     Route("POST", "load", body="json"),
     Route("POST", "load/free", body="json"),
