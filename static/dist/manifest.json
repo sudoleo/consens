@@ -1,5 +1,5 @@
 {
-  "sources": "68252c5dcf82",
+  "sources": "bb9b8529db87",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -1025,7 +1025,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "870fca168039",
+      "hash": "7d5c9b2952dd",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",

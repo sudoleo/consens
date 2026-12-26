@@ -628,7 +628,6 @@
   "{name} is hidden until a new chat starts there. Its chats stay.": "{name} ist ausgeblendet, bis dort ein neuer Chat beginnt. Die Chats bleiben.",
   "Project options: {name}": "Projekt-Optionen: {name}",
   "New chat in {name}": "Neuer Chat in {name}",
-  "New chat in this project.": "Neuer Chat in diesem Projekt.",
   "Moved to {name}": "In {name} verschoben",
   "Removed from {name}": "Aus {name} entfernt",
   "Project deleted. Its chats stay.": "Projekt gelöscht. Die Chats bleiben.",
