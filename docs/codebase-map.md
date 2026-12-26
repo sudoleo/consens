@@ -14283,7 +14283,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `runs.mjs` und `gate.mjs` prüfen vor der Übergabe, für welche Anmeldung ein Programm
   geöffnet wurde. Erkennt die Hauptantwort erst beim Öffnen die schon bei der Eingabe
   vorliegende Anmeldung, übernehmen Helfer diesen geprüften Stand nur für denselben Anbieter.
-  Spätere Wechsel und bereits bestätigte Aufträge bleiben an die ursprüngliche Prüfung gebunden.
+  Die Hauptfrage behält ihren ursprünglichen Anmeldestand. Ein Wechsel während des Öffnens
+  unterbricht sie und erfordert eine neue Eingabe. Ein fehlender Sitzungsverlauf darf
+  nur innerhalb derselben Anmeldung automatisch neu aufgebaut werden.
   Verbrauchsabfragen und Meldungen einer alten Anmeldung verfallen auch
   bei Rückkehr zum selben Konto. Die über Rechner hinweg vergleichbare Kennung
   `subscription` gilt nur je consens-Konto und Anbieter. `connect_state.providers_of`

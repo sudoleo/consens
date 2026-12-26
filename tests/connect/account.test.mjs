@@ -86,7 +86,7 @@ test("a program that is kept ready is not used by another account", async (t) =>
   assert.equal(session.alive, false);
 });
 
-test("somebody else signs in while the program opens: it is opened anew, and nothing went out before", async (t) => {
+test("somebody else signs in while the program opens: only a new question can use the new account", async (t) => {
   const all = await setUp(t);
   await all.say("first");
   all.app.runs.closeWarm();
@@ -97,8 +97,11 @@ test("somebody else signs in while the program opens: it is opened anew, and not
   await signedIn(all, "b");
   open();
   const second = await asking;
-  anew(second, "first");
-  assert.deepEqual([all.log.length, second.data.turn.status, all.record().who], [2, "completed", "b"]);
+  assert.equal(second.data.code, "interrupted");
+  assert.equal(all.log.length, 1);
+  const retry = await all.say("try again");
+  anew(retry, "first");
+  assert.deepEqual([all.log.length, retry.data.turn.status, all.record().who], [2, "completed", "b"]);
 });
 
 test("an answer that was cut off goes on in a new session, with what it had done", async (t) => {

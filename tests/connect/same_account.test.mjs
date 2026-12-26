@@ -46,6 +46,41 @@ for (const provider of Object.keys(MODELS)) {
     assert.deepEqual(out, ["answer by b", "answer by b"]);
   });
 
+  for (const next of ["a", "c"]) {
+    test(`an unseen switch to b followed by ${next} cannot redirect the ${provider} question`, async t => {
+      const all = await computer(t);
+      const out = [];
+      const author = await signedIn(all, provider, { before() { author.id = next; }, out });
+      author.id = "b";
+      const chat = await newChat(all.server);
+      const request = question(chat, "do it", { model_id: MODELS[provider] });
+      const reply = await all.server.ask("POST", "/agent", request);
+      assert.deepEqual(out, []);
+      assert.equal(reply.frames.at(-1).data.code, "interrupted");
+    });
+  }
+
+  test(`a different provider switching while ${provider} opens cannot inherit the question`, async t => {
+    const all = await computer(t);
+    const out = [];
+    const other = OTHER[provider];
+    const helper = await signedIn(all, other, { before() {}, out });
+    const author = await signedIn(all, provider, { before() {}, out });
+    author.id = "b";
+    const driver = all.drivers[provider];
+    const { open } = driver;
+    driver.open = async options => {
+      helper.id = "c";
+      await all.app.providers.look(other);
+      return open(options);
+    };
+    const chat = await newChat(all.server);
+    const tasks = [{ title: "Part", task: "do it", model: MODELS[other] }];
+    await all.server.ask("POST", "/agent", question(chat, `delegate ${JSON.stringify(tasks)}`, { model_id: MODELS[provider] }));
+    await until(() => all.app.runs.idle);
+    assert.deepEqual(out, ["answer by b"]);
+  });
+
   for (const changed of [false, true]) {
     const other = OTHER[provider];
     test(`refreshing ${provider} leaves the ${changed ? "changed" : "unchanged"} ${other} helper bound to its own login`, async t => {

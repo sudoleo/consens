@@ -319,7 +319,7 @@ export class Runs {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data, instead) => { live.record(type, data, instead); if (type === "activity" && !instead) this.step(run, data); } });
-    signedIn ??= parent?.run.signedIn || this.gate.providers.now();
+    signedIn ??= parent?.run.verified || parent?.run.signedIn || this.gate.providers.now();
     const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, cloud, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, unprompted, schedules, suggests, agreed };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
@@ -1205,15 +1205,15 @@ export class Runs {
     // Somebody else signed in in the middle of the answer, which goes on with a note: what it has done is in the other one's session.
     if (!who) return { k: "failed", code: "signed_out" };
     if (run.begun && who !== run.who) return { k: "failed", code: "interrupted" };
-    // While the program opened: it is opened anew, with the chat as it stands here.
-    if (!run.begun && run.entry.who !== who) return { k: "failed", code: "session_lost" };
+    // A changed login must not trigger the automatic retry for a missing session.
+    if (run.entry.who !== who) return { k: "failed", code: "interrupted" };
     if (run.entry.generation !== this.gate.providers.generation(run.provider)) return { k: "failed", code: "interrupted" };
     // A terminal sign-in already present at submission may only become known
     // while opening this answer. Its helpers must inherit that verified login.
     const { provider, signedIn } = run;
     if (!run.parent && !run.begun && !run.agreed && who !== UNKNOWN &&
         run.entry.generation === signedIn[provider].turns + 1 && this.gate.providers.same(provider, signedIn) === who) {
-      run.signedIn = { ...signedIn, [provider]: { ...signedIn[provider], turns: run.entry.generation } };
+      run.verified = { ...signedIn, [provider]: { ...signedIn[provider], turns: run.entry.generation } };
     }
     run.who = who;
     return null;
