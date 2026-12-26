@@ -237,3 +237,52 @@ def test_the_kept_list_stays_where_the_server_cannot_be_reached(account):
     expect(account.row("b6")).to_have_count(0)
     expect(account.page.get_by_text("Your chats couldn’t be loaded.")).to_have_count(0)
     assert account.rows() == [f"Chat {n}" for n in range(1, 6)]
+
+
+def _hold_app(account):
+    # The browser may have the account and its first page while the last
+    # deferred script still has a long way to go.
+    held = []
+    account.page.route("**/dist/app.*.js", lambda route: held.append(route))
+    account.page.goto(account.server + "/app", wait_until="commit")
+    expect(account.row("b1")).to_be_visible(timeout=6000)
+    assert held and not account.page.evaluate("Boolean(window.App.agentChat)")
+    assert account.asked.count("list") == 1
+    return held[0]
+
+
+def test_fresh_list_opens_a_chat_chosen_before_the_renderer_arrives(account):
+    app = _hold_app(account)
+    account.row("b1").locator("p").click()
+    app.continue_()
+    account.reading("The answer in b1.")
+    assert account.asked.count("list") == 1
+
+
+@pytest.mark.parametrize("enter", [False, True])
+def test_send_before_the_rest_of_the_app_waits_for_the_real_agent_once(account, enter):
+    page = account.page
+    sent = []
+    page.route("**/chats", _says({"chat": {"id": CHAT, "execution_mode": "agent"}}))
+
+    def answer(route):
+        sent.append(route.request.post_data_json)
+        _json(route, {"detail": "Stopped in test"}, status=400)
+
+    page.route("**/agent", answer)
+    app = _hold_app(account)
+    field = page.locator("#questionInput")
+    field.fill("Which day is it?")
+    expect(page.locator("#sendButton")).to_be_enabled()
+    if enter:
+        field.press("Enter")
+        field.press("Enter")
+    else:
+        page.locator("#sendButton").click()
+    assert not sent
+    with page.expect_response("**/agent"):
+        app.continue_()
+    page.wait_for_load_state("domcontentloaded")
+    assert len(sent) == 1
+    assert sent[0]["question"] == "Which day is it?"
+    assert account.asked.count("list") == 1
