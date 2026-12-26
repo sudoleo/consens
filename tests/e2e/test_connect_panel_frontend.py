@@ -333,6 +333,7 @@ class Shelf(Desk):
 @VIEWS
 def test_folders_stand_in_the_list(browser, phase4_server, view):
     desk, phone = Shelf(), view[0] < 700
+    newest = 4 if phone else 6  # those of the open project, and the one of the other
     context, page = open_app(browser, phase4_server, desk, view, handheld=phone)
     try:
         page.wait_for_function("id => App.connectAccess.of(id)", arg=MAC)
@@ -343,14 +344,14 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
         expect(page.locator(".chat-projects-heading")).to_contain_text("Projekte")
         expect(folders.first.locator(".folder-art img")).to_be_visible()
         expect(folders.last.locator(".folder-art svg")).to_be_visible()
-        expect(chats).to_have_count(6)
+        expect(chats).to_have_count(newest)
         expect(page.locator(".sidebar .bookmark:not(.in-project)", has_text="Impressum prüfen")).to_be_visible()
         page.wait_for_timeout(400)
         shot(page, f"liste-{suffix(view)}")
         page.get_by_role("button", name="Mehr anzeigen: website").click()
         expect(chats).to_have_count(10)
         page.get_by_role("button", name="Weniger anzeigen: website").click()
-        expect(chats).to_have_count(6)
+        expect(chats).to_have_count(newest)
         page.wait_for_timeout(400)
 
         # Closed it is one row, here and after the next visit.
@@ -362,7 +363,7 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
         expect(folders).to_have_count(2)
         expect(chats).to_have_count(1)
         folders.first.locator(".chat-project-toggle").click()
-        expect(chats).to_have_count(6)
+        expect(chats).to_have_count(newest)
 
         # The search opens every folder, and a folder's name finds its chats.
         page.evaluate("() => { const field = document.getElementById('chatSearch'); field.value = 'website'; filterBookmarks('website'); }")
