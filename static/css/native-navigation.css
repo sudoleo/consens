@@ -674,12 +674,14 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     & .wd-detail-actions .wd-button { border-radius: var(--radius-pill); }
     & .wd-sheet-content { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
     /* A real full-width button gives WebKit and VoiceOver the same target. */
-    & .wd-setting:has(> .wd-pill) { padding-right: 50px; }
+    & .wd-setting:has(> .wd-pill) { padding-right: calc(var(--row-edge, 20px) + 30px); }
+    /* These rows end where the text does, the others at the screen. */
+    & .wd-settings.is-facts { --row-edge: 0px; }
     & .wd-setting > .wd-pill {
       display: flex;
       align-items: center;
       justify-content: flex-end;
-      padding-right: 20px;
+      padding-right: var(--row-edge, 20px);
       position: absolute;
       inset: 0;
       width: 100%;

@@ -31,6 +31,8 @@ async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['w
       w.crypto.randomUUID ??= () => 'r1';
       w.Response = Response;
       w.DEFAULT_CONSENSUS_PRESET = 'fast';
+      w.renderMarkdownFragment = text => w.document.createTextNode(text);
+      w.ResizeObserver = class { observe() {} };
       w.App = {
         withRequestDeadline: run => run(new AbortController().signal), activeConsensusPresetId: () => preset,
         modelPrefs: ['anthropic', 'openai', 'gemini', 'glm'].map(id => ({ provider: id, checkId: `on-${id}`, selectId: `of-${id}` })),

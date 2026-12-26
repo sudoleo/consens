@@ -1,5 +1,5 @@
 {
-  "sources": "982e65538b72",
+  "sources": "04ee39f4b69c",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -771,7 +771,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.4dcbea3f41e3.js",
+      "src": "/static/dist/auth.9eb7bae1c57c.js",
       "module": false,
       "defer": true
     },
@@ -876,7 +876,7 @@
     {
       "name": "watches",
       "src": "/static/dist/later-watches.33ad693f55e9.js",
-      "style": "/static/dist/later-watches.1239ddb46f21.css"
+      "style": "/static/dist/later-watches.fafdc496fee8.css"
     },
     {
       "name": "account-line",
@@ -999,7 +999,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "4eb3e3528224",
+      "hash": "2b5966d25fad",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1128,8 +1128,8 @@
     "app.cf07de895c1a.css",
     "app.fa92405aab9a.js",
     "app.f30c26a734e5.js",
+    "auth.4dcbea3f41e3.js",
     "auth.b5684c3e6671.js",
-    "auth.7d3de04d0f62.js",
     "demo.e637a2ee71e7.js",
     "demo.e49145651503.js",
     "firebase.55b28f7d4073.js",
@@ -1192,8 +1192,8 @@
     "later-share.96a7a1675987.js",
     "later-side-chat.229ab4b8c44d.js",
     "later-tasks.af552b4aba25.js",
+    "later-watches.1239ddb46f21.css",
     "later-watches.8a61b7cb9947.css",
-    "later-watches.1157211f1e5a.css",
     "later-watches.323716fb10a5.js",
     "later-watches.c8846ab52294.js",
     "public.ebd2b9737045.css",
