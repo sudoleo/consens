@@ -14,15 +14,20 @@ const contexts = [];
 let held = new Map();
 afterEach(() => { held = new Map(); contexts.splice(0).forEach(app => app.dom.window.close()); });
 function locksOf(page) {
-  return { request: (name, { signal }, work) => new Promise((resolve, reject) => {
-    if (!held.has(name)) {
-      held.set(name, page);
-      resolve(Promise.resolve({ name }).then(work));
-    } else signal.addEventListener("abort", () => reject(new Error("AbortError")));
-  }) };
+  return { request: async (name, { ifAvailable, mode = "exclusive", signal }, work) => {
+    const owners = held.get(name) || new Map();
+    if (owners.size && (mode === "exclusive" || [...owners.values()].includes("exclusive"))) {
+      if (ifAvailable) return work(null);
+      return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("AbortError"))));
+    }
+    held.set(name, owners);
+    owners.set(page, mode);
+    try { return await work({ name }); }
+    finally { owners.delete(page); }
+  } };
 }
 // The page is gone, as for a reload; what it kept lies in `tab`.
-function gone(page) { for (const [name, owner] of held) if (owner === page.page) held.delete(name); }
+function gone(page) { for (const owners of held.values()) owners.delete(page.page); }
 
 function boot(base, { tab = null, uid = "u1", chat = "" } = {}) {
   const page = {};
@@ -98,6 +103,64 @@ describe("the files of a draft", () => {
       expect(again.files()).toEqual([file]);
     }
     expect(base.records.size).toBe(2);
+  });
+
+  it("preserves the shared snapshot for the slower copy when the first tab sends during restore", async () => {
+    const base = database();
+    const source = boot(base);
+    source.show("a");
+    source.attach({ ...FILE, name: "A1" });
+    source.attach({ ...FILE, name: "A2" });
+    source.show("c");
+    source.attach({ ...FILE, name: "C" });
+    expect(await source.window.App.draftFiles.flush()).toBe(true);
+    gone(source);
+
+    const { base: slow, waiting, resume } = delayed({ open: base.open });
+    const sent = boot(base, { tab: source.tab() });
+    const copy = boot(slow, { tab: source.tab() });
+    sent.show("a", "created", { context: { basis: { bookmarkId: "a" }, metadata: { unsent: true } } });
+    copy.show("a");
+    await waiting;
+    await sent.window.App.draftFiles.restoring;
+    await vi.waitFor(() => expect(names(base)).toContain("c: C"));
+    resume();
+    await copy.window.App.draftFiles.restoring;
+    expect(copy.files()).toEqual(["A1", "A2"]);
+    copy.window.pendingAttachments.shift();
+    copy.window.renderAttachmentChips();
+    expect(await copy.window.App.draftFiles.flush()).toBe(true);
+    expect(base.records.size).toBe(2);
+
+    for (const [page, expected] of [[sent, []], [copy, ["A2"]]]) {
+      gone(page);
+      const again = boot(base, { tab: page.tab() });
+      await again.window.App.draftFiles.restoring;
+      again.show("a");
+      expect(again.files()).toEqual(expected);
+      again.show("c");
+      expect(again.files()).toEqual(["C"]);
+    }
+  });
+
+  it("saves a removal in the duplicate before a quick reload without changing the original", async () => {
+    const base = database();
+    const source = boot(base);
+    source.attach({ ...FILE, name: "A1" });
+    source.attach({ ...FILE, name: "A2" });
+    expect(await source.window.App.draftFiles.flush()).toBe(true);
+    const copy = boot(base, { tab: source.tab() });
+    await copy.window.App.draftFiles.restoring;
+    copy.window.pendingAttachments.shift();
+    copy.window.renderAttachmentChips();
+    // Drain queued writes without waiting for a lock timeout.
+    await Promise.resolve();
+    await copy.window.App.deviceStore.area("drafts", {}).all();
+    gone(copy);
+    const again = boot(base, { tab: copy.tab() });
+    await again.window.App.draftFiles.restoring;
+    expect(again.files()).toEqual(["A2"]);
+    expect(source.files()).toEqual(["A1", "A2"]);
   });
 
   it("stay stored through every moment of a change of chat", async () => {
@@ -334,8 +397,7 @@ describe("the files of a draft", () => {
 
 // Hold the first real transaction at open, leaving later operations in the
 // device store's queue until the test releases it.
-function delayed() {
-  const base = database();
+function delayed(base = database()) {
   const open = base.open;
   const opened = Promise.withResolvers(), release = Promise.withResolvers();
   base.open = () => {

@@ -54,22 +54,42 @@
   // Chats deleted or sent from before their files were back.
   const skipped = new Set();
 
-  // A tab holds the lock of its record for as long as its page lives. After a
-  // reload the page before may take a moment to be gone. Without an answer the
-  // record counts as somebody else's: a copy too many expires, a deleted one
-  // of another tab would be lost.
-  const CLAIM_MS = 300;
-  function claim(name) {
+  // A competing tab needs its own record immediately: a removal may be
+  // followed by a reload as soon as the chips appear.
+  function claim(name, mode = "exclusive") {
     return new Promise(resolve => {
-      const until = new AbortController();
-      setTimeout(() => until.abort(), CLAIM_MS);
       try {
-        navigator.locks.request(`consens-draft-${name}`, { signal: until.signal }, () => {
-          resolve(true);
-          return new Promise(() => {});
-        }).catch(() => resolve(false));
-      } catch (_) { resolve(false); }
+        const done = navigator.locks.request(name, { mode, ifAvailable: true }, lock => {
+          if (!lock) return resolve(null);
+          return new Promise(unlock => resolve(() => { unlock(); return done; }));
+        });
+        done.catch(() => resolve(null));
+      } catch (_) { resolve(null); }
     });
+  }
+  const ownerLock = name => `consens-draft-${name}`;
+
+  // Two pages can start with the same marker and read at very different
+  // times. A copy still waiting for its read borrows the original snapshot.
+  // The faster page must leave that record to it, even if it won ownership.
+  async function read(name) {
+    const readers = `consens-draft-read:${name}`;
+    const pending = store.get(name);
+    let releaseOwner = await claim(ownerLock(name));
+    const releaseReader = releaseOwner ? null : await claim(readers, "shared");
+    const drafts = await pending;
+    if (releaseReader) {
+      await releaseReader();
+      releaseOwner = await claim(ownerLock(name));
+    }
+    if (!releaseOwner) return { drafts, own: false };
+    const exclusive = await claim(readers);
+    if (!exclusive) {
+      await releaseOwner();
+      return { drafts, own: false };
+    }
+    await exclusive();
+    return { drafts, own: true };
   }
 
   const keepable = file => Boolean(file?.data) && !file.loading && !file.previewOnly && !file.origin;
@@ -126,7 +146,7 @@
     }
     if (!tab) {
       tab = crypto.randomUUID?.() || String(Date.now()) + Math.random();
-      claim(tab);
+      claim(ownerLock(tab));
     }
     const place = { uid, tab, height: bar()?.offsetHeight || 0, chat: App.composerDrafts.current() };
     // A record of another tab stays named until this tab's own lies there: a
@@ -187,7 +207,7 @@
   }
 
   // Asked for while the page still loads, handed over once the field is there.
-  const found = mine ? store.get(tab) : null;
+  const found = mine ? read(tab) : null;
 
   // A run picked up again after the reload is no message of now.
   function noteSent({ detail }) {
@@ -200,10 +220,11 @@
   let finish;
   let restoring = mine ? new Promise(resolve => { finish = resolve; }) : null;
   async function restore() {
-    const drafts = await found;
+    const { drafts, own } = await found;
     window.removeEventListener("consensio:run-registry-change", noteSent);
     // Signed out, or somebody else, while it was read.
     if (ready) return;
+    if (!own) tab = "";
     const uid = mine.uid;
     if (uid === uidNow() && Array.isArray(drafts)) {
       for (const entry of drafts) {
@@ -215,18 +236,13 @@
       }
     }
     delivered.clear();
-    restoring = null;
-    finish();
-    release();
-    const before = tab;
-    tab = "";
-    const own = await claim(before);
-    if (ready) return;
     ready = true;
-    if (own) tab = before;
     // An empty record is one to clear away.
     written = "?";
     save();
+    restoring = null;
+    finish();
+    release();
   }
   if (mine) {
     window.addEventListener("consensio:run-registry-change", noteSent);

@@ -1474,10 +1474,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   selbst. Der neue Stand ersetzt den alten in einer Transaktion. Sein Name steht
   gleich in sessionStorage, außer dort steht noch der Eintrag eines anderen Tabs:
   dann erst danach. Geht nach dem Neuladen eine Nachricht hinaus, bevor die
-  Dateien zurück sind, verfallen nur die ihres Chats (`noteSent`, hört nur bis dahin zu). Solange seine Seite lebt, hält ein Tab die
-  Sperre seines Eintrags (`navigator.locks`, `consens-draft-<Tab>`): Ein
-  duplizierter Tab bekommt sie nicht und übernimmt die Dateien in einen eigenen
-  Eintrag. Jede lokale Datei hat eine zufällige Kennung je Anhang (`identity`,
+  Dateien zurück sind, verfallen nur die ihres Chats (`noteSent`, hört nur bis dahin zu). Schon beim
+  Lesen versucht der Tab, die Sperre seines Eintrags zu übernehmen
+  (`navigator.locks`, `consens-draft-<Tab>`, `ifAvailable`). Eine Kopie hält
+  bis zum Ende ihres Lesens eine gemeinsame Lesesperre
+  (`consens-draft-read:<Tab>`). Lädt der erste Tab gleichzeitig und ist
+  schneller fertig, überlässt er ihr den unveränderten Eintrag. Wer die
+  Sperre nicht erhält, schreibt unter einer eigenen Kennung. Das steht
+  vor Freigabe der Dateien fest, sodass eine sofortige Entfernung bereits
+  im richtigen Tab gespeichert wird. Jede lokale Datei hat eine zufällige Kennung je Anhang (`identity`,
   WeakMap am Original in der Ablage) und ein eigenes Ablaufdatum nach sieben
   Tagen. Beides bleibt beim Umschreiben und Neuladen erhalten und geht nie in
   den Upload. `composerDrafts.drop` meldet auch während des Lesens gelöschte
