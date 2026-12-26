@@ -1271,7 +1271,8 @@ async def pass_through(request: Request, device_id: str, path: str):
 
 async def _answer(exchange, route, target, query, body, log):
     body_type = {"json": connect_paths.JSON_TYPE, "file": connect_paths.BINARY_TYPE}.get(route.body, "")
-    status, said = await exchange.start(method=route.method, path="/" + target, query=query, type=body_type, body=body)
+    status, said = await exchange.start(method=route.method, path="/" + target, query=query, type=body_type, body=body,
+                                        accept_gzip=route.answer != "stream")
     kind = connect_paths.answer_type(route, said)
     if status not in connect_paths.STATUSES or (kind is None and status != 204):
         raise LineError("provider_error")

@@ -13634,7 +13634,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   höchstens 64 `Exchange` (jede offene Seite hält eine für `GET /tasks`). Alles einer Leitung läuft auf ihrem Event-Loop; Threads
   rufen nur `drop`, `drop_account`, `tell`. Rückstau über `pull` in beide
   Richtungen, 256 KiB Fenster; die ersten 64 KiB eines Anfragekörpers gehen ohne
-  `pull` hinaus. `drop` merkt sich, was es trennt: Wer währenddessen noch in der
+  `pull` hinaus. Optionales `gzip: true` in `req` und `res` für große JSON-Antworten
+  und Textdateien (`connect/link.mjs`, nie SSE). Das Fenster zählt gepackte Bytes,
+  `Exchange.read` entpackt beim Abruf außerhalb der Ereignisschleife in höchstens
+  64 KiB je Schritt. Die Grenzen des Relays zählen weiterhin den Klartext.
+  `drop` merkt sich, was es trennt: Wer währenddessen noch in der
   Prüfung steckt, bekommt keine Leitung (`Hub.register(line, since)`). Prozessspeicher: setzt den einen Worker voraus wie
   `agent_background`. SIGTERM schickt `bye shutdown`, bevor uvicorn schließt; schon vorher
   gibt `connect_handover.watch_loop` die Leitungen ab, sobald unter der öffentlichen Adresse

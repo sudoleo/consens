@@ -364,7 +364,7 @@ Rechner → Server
   `usage`: [Nutzung](#nutzung))
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
   Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
-- `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
+- `res {id, status, type, gzip?}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
 - `end {id, error?}`
 - `pull {id, bytes}`: so viel vom Anfragekörper darf über die ersten 64 KiB hinaus
@@ -387,7 +387,7 @@ Server → Rechner
   `GET /connect/profile` neu. Nur an Rechner mit `consens_memory`
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?, steps?, waiting?}`, `helper_end {id, text, cut,
   sources: [{url, title}], files?}` oder `helper_end {id, code}`
-- `req {id, method, path, query, type, length}`, dann `chunk`/`end` für den Körper
+- `req {id, method, path, query, type, length, gzip?}`, dann `chunk`/`end` für den Körper
 - `pull {id, bytes}`: so viel von der Antwort darf noch kommen. Ohne Freigabe
   wartet der Rechner, damit ein langsames Handy den Server nicht füllt
 - `cancel {id}`: Der Browser ist weg. Beendet nur diese Anfrage, nie den Lauf
@@ -403,8 +403,15 @@ Server → Rechner
 Genauer:
 - `id` ist eine Zahl, die der Server je Leitung hochzählt. `path` beginnt mit `/`,
   `query` ist ein Objekt aus Texten.
-- `bytes` in `pull` zählt den Inhalt nach dem Entpacken, ebenso die 64 KiB je
-  `chunk`. Mit `b64: true` ist `data` Base64, sonst Text.
+- `bytes` in `pull` und die 64 KiB je `chunk` zählen die Bytes nach dem Dekodieren
+  von Base64 (`b64: true`, sonst Text), bei gzip also die gepackten Bytes.
+- Nur wenn `req.gzip: true` anbietet, darf der Rechner mit `res.gzip: true` antworten.
+  Dann trägt der Körper genau einen gzip-Datenstrom in Base64-Stücken. Ohne das Feld
+  gilt in beiden Richtungen der normale Weg. Das Programm packt JSON-Antworten
+  und Textdateien über 256 KiB. Für Ereignisströme gibt es kein Angebot.
+  Der Server entpackt beim Lesen außerhalb der Ereignisschleife in höchstens
+  64 KiB je Schritt. Die Antwort- und Speichergrenzen gelten für den entpackten
+  Inhalt, die gepackte Antwort darf höchstens 5 MiB plus 64 KiB groß sein.
 - Der Server gibt nach jedem `req` 256 KiB frei und füllt nach, sobald der Browser
   gelesen hat. Den Anfragekörper schickt er immer als Base64. Die ersten 64 KiB
   gehen ohne `pull` gleich nach `req` hinaus, das spart je Nachricht einen Hin- und

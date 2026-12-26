@@ -5,6 +5,7 @@ suite's double. TestClient would not do: it hands over an answer only once it
 is whole, and here it matters when each part arrives.
 """
 import base64
+import gzip
 import hashlib
 import json
 import logging
@@ -1419,6 +1420,34 @@ def test_a_computer_that_ignores_the_limits_loses_the_request_not_the_server(ser
     # A malformed part ends the line: the two no longer agree on what was said.
     computer.send(t="chunk", id=10_000, data="x")
     assert computer.bye() == "protocol"
+
+
+def test_packed_answers_keep_the_limits_and_download_headers(server):
+    computer = server.connected()
+    content = b'"' + b"x" * 800_000 + b'"'
+    packed = gzip.compress(content)
+    for path, data, status in (
+        ("bookmarks", packed, 200),
+        (f"files/{CHAT}/{FILE}", packed, 200),
+        ("bookmarks", packed[:-1], 502),
+        ("bookmarks", packed + b"extra", 502),
+        ("bookmarks", b"no gzip", 502),
+        ("bookmarks", gzip.compress(b"x" * (connect_relay.FRAME_BYTES + 1)), 413),
+        ("tasks", packed, 502),
+    ):
+        asked = server.ask(computer, "GET", path)
+        request, _ = computer.request()
+        assert request.get("gzip", False) is (path != "tasks")
+        computer.send(t="res", id=request["id"], status=200, type="application/json", gzip=True)
+        for part in (data[:3], data[3:]):
+            computer.send(t="chunk", id=request["id"], b64=True, data=base64.b64encode(part).decode())
+        computer.send(t="end", id=request["id"])
+        answer = asked.result(5)
+        assert answer.status_code == status
+        if status == 200:
+            assert answer.content == content
+            assert ("content-disposition" in answer.headers) == path.startswith("files/")
+    assert not connect_relay.held
 
 
 def test_a_chat_with_a_long_answer_opens():
