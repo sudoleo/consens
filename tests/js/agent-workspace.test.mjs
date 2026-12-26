@@ -766,12 +766,24 @@ describe('private Agent workspace', () => {
     // A picture alone on its line stays a picture of its own.
     const single = body.querySelectorAll('.md-picture-line')[1].querySelector('.agent-vm-picture');
     expect(single.dataset.gallerySize).toBeUndefined();
-    // A click opens the viewer on that picture, with the line's pictures to page through.
+    // A click opens the viewer on that picture, with every picture of the chat to page through:
+    // the one the user sent and the other lines too, those of a step not.
+    const sent = document.createElement('div');
+    sent.className = 'message-attachments';
+    sent.innerHTML = '<div class="attachment-chip"></div><div class="attachment-chip"></div>';
+    sent.firstChild._picture = { fileId: '9'.repeat(32), name: 'mine.png', mime: 'image/png', title: 'mine.png' };
+    const step = document.createElement('div');
+    step.className = 'agent-activity-content';
+    step.append(window.App.agentWorkspace.pageView({ id: '8'.repeat(32), width: 1280, height: 800 }, 'A page'));
+    document.body.prepend(sent, step);
     tiles[1].querySelector('.agent-vm-picture-open').click();
     const [opened] = window.App.attachments.openStored.mock.calls[0];
     expect([opened.fileId, opened.title, opened.page, opened.host, opened.index]).toEqual(
-      [files[1].id, 'Picture b', 'https://site-b.example/page', 'site-b.example', 1]);
-    expect(opened.gallery.map(item => item.fileId)).toEqual(files.slice(0, 4).map(file => file.id));
+      [files[1].id, 'Picture b', 'https://site-b.example/page', 'site-b.example', 2]);
+    expect(opened.gallery.map(item => item.fileId)).toEqual(['9'.repeat(32), ...files.map(file => file.id)]);
+    step.querySelector('.agent-vm-picture-open').click();
+    expect(window.App.attachments.openStored.mock.calls[1][0].gallery.map(item => item.fileId)).toEqual(['8'.repeat(32)]);
+    sent.remove(); step.remove();
     // The marks follow the line as it changes: two pictures side by side, no lead.
     body.innerHTML = `<p>Intro.</p>${line(['p1', 'p2'])}`;
     await Promise.resolve();

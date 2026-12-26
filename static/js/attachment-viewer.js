@@ -18,13 +18,11 @@
   const viewerClose = document.getElementById("attachmentViewerClose");
   const viewerAdd = document.getElementById("attachmentViewerAdd");
   const viewerCount = document.getElementById("attachmentViewerCount");
-  const viewerPrev = document.getElementById("attachmentViewerPrev");
-  const viewerNext = document.getElementById("attachmentViewerNext");
   let viewerObjectUrl = null;
   // The picture on show and, once it is here, its stored file.
   let viewerAtt = null, viewerFile = null;
   // The pictures a gallery pages through and the one shown (agent-workspace.js
-  // passes them with a picture of a line), else null.
+  // picturesFrom passes the chat's with the one that was clicked), else null.
   let viewerGallery = null;
   // Stored Agent files load asynchronously; a newer open or a close makes
   // an older response stale so it can never paint into the wrong preview.
@@ -32,6 +30,19 @@
   // The picture shown zooms (image-zoom.js): pinch, double tap or click,
   // + / - / 0, the arrow keys, inside the body.
   let viewerZoom = null;
+  // The file on show, for the slideshow that keeps its picture while it leaves.
+  let viewerShown = "";
+  const slides = viewerBody ? window.App.pictureSlides.create({
+    body: viewerBody,
+    prev: document.getElementById("attachmentViewerPrev"),
+    next: document.getElementById("attachmentViewerNext"),
+    strip: document.getElementById("attachmentViewerStrip"),
+    open: function () { return Boolean(viewerOverlay?.hasAttribute("open")); },
+    zoomed: function () { return Boolean(viewerZoom?.zoomed()); },
+    paint: function (item) { return galleryNeighbour(item); },
+    small: function (item, ask) { return window.App.agentWorkspace?.pictureOnPage?.(item.fileId, ask) || ""; },
+    go: function (index) { pageGallery(index); },
+  }) : null;
   function zoomable(img) {
     if (viewerZoom) viewerZoom.detach();
     viewerZoom = window.App?.imageZoom?.attach(img, { frame: viewerBody,
@@ -80,16 +91,25 @@
   const STRIP = 3;
   const THIN_SHARE = 0.45;
   let viewerPicture = null;
+  // The size a picture has fitted into the room, and how much of its own that is.
+  function fittedInto(roomWidth, roomHeight, width, height) {
+    const scale = Math.min(roomWidth / width, roomHeight / height, PICTURE_GROWS);
+    return { scale: scale, width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) };
+  }
+  // ``whole``: it starts fitted whatever its shape (a page of the slideshow,
+  // which an enlarged picture would hold up).
   // ``known``: the picture's own size where the caller has it ({ width,
   // height }, a drawing made in the page): it is placed before its bytes
   // are decoded, so the card never shows at its waiting size first.
-  function fitPicture(img, drawing, known) {
+  function fitPicture(img, drawing, known, whole) {
     const size = known && known.width > 0 && known.height > 0 ? { width: known.width, height: known.height } : null;
-    viewerPicture = { img: img, drawing: Boolean(drawing), known: size };
+    viewerPicture = { img: img, drawing: Boolean(drawing), known: size, whole: Boolean(whole) };
     img.classList.toggle("is-drawing", Boolean(drawing));
     const place = function () {
       if (!viewerPicture || viewerPicture.img !== img || !img.isConnected) return;
-      const width = img.naturalWidth || size?.width || 0, height = img.naturalHeight || size?.height || 0;
+      // In a gallery a smaller copy may stand in for it until it is here.
+      const own = Boolean(viewerGallery && size);
+      const width = (own ? 0 : img.naturalWidth) || size?.width || 0, height = (own ? 0 : img.naturalHeight) || size?.height || 0;
       if (!(width > 0 && height > 0)) { zoomable(img); return; }
       // The room is the stage's, whatever the card hugged before.
       const fitted = Boolean(viewerCard?.classList.contains("is-fitted"));
@@ -110,12 +130,13 @@
         zoomable(img);
         return;
       }
-      const scale = Math.min(roomWidth / width, roomHeight / height, PICTURE_GROWS);
-      const shown = [Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale))];
+      const { scale, ...fit } = fittedInto(roomWidth, roomHeight, width, height);
+      const shown = [fit.width, fit.height];
       img.style.width = shown[0] + "px";
       img.style.height = shown[1] + "px";
       let start = 1;
-      if (drawing && scale < DRAWING_READABLE) start = DRAWING_READABLE / scale;
+      if (whole) start = 1;
+      else if (drawing && scale < DRAWING_READABLE) start = DRAWING_READABLE / scale;
       else if (!drawing && height > STRIP * width && width * scale < THIN_SHARE * roomWidth) {
         start = Math.min(roomWidth / (width * scale), 1 / scale);
       } else if (!drawing && width > STRIP * height && height * scale < THIN_SHARE * roomHeight) {
@@ -144,20 +165,24 @@
     if (!viewerPicture || !viewerOverlay?.hasAttribute("open")) return;
     window.cancelAnimationFrame(refitFrame);
     refitFrame = window.requestAnimationFrame(function () {
-      if (viewerPicture) fitPicture(viewerPicture.img, viewerPicture.drawing, viewerPicture.known);
+      if (viewerPicture) fitPicture(viewerPicture.img, viewerPicture.drawing, viewerPicture.known, viewerPicture.whole);
     });
   });
 
   // The preview is a native <dialog> (App.modalDialog): focus goes in and
   // back, Tab stays inside, Escape and the backdrop close it. Its content
   // is emptied once it has faded out, not while it still shows.
-  function releaseViewerContent() {
+  // Paging keeps the picture before in sight until it has moved out (picture-slides.js).
+  function releaseViewerContent(paging) {
+    const leaving = paging && viewerPicture ? viewerPicture.img : null;
     viewerPicture = null;
     if (viewerZoom) {
       viewerZoom.detach();
       viewerZoom = null;
     }
-    if (viewerBody) viewerBody.innerHTML = "";
+    if (leaving?.isConnected) slides.hold(leaving, viewerShown);
+    else slides?.clear();
+    for (const child of [...(viewerBody?.children || [])]) if (child !== slides?.layer) child.remove();
     if (viewerObjectUrl) {
       URL.revokeObjectURL(viewerObjectUrl);
       viewerObjectUrl = null;
@@ -256,7 +281,7 @@
       if (share) download.classList.add("is-share");
     }
     download.addEventListener("click", function () {
-      Promise.resolve(blob || window.App.agentWorkspace.openFile(att.fileId).then(function (file) { return file.blob; }))
+      Promise.resolve(blob || storedFile(att).then(function (file) { return file.blob; }))
         .then(function (data) { window.App.saveFile(data, att.name); })
         .catch(function (failure) {
           window.App?.showPopup?.(window.App.userError(failure, { fallback: "The file request failed. Try again." }));
@@ -268,6 +293,7 @@
     remove.textContent = "Remove from chat";
     remove.addEventListener("click", function () {
       row.replaceChildren();
+      row.classList.add("is-asking");
       const question = document.createElement("span");
       question.className = "attachment-viewer-confirm";
       question.textContent = "Remove " + att.name + "? The agent can no longer use it in this chat.";
@@ -356,10 +382,10 @@
     if (!viewerGallery) return window.App.agentWorkspace.openFile(att.fileId);
     let entry = galleryFiles.get(att.fileId);
     if (!entry) {
-      entry = { done: false };
+      entry = { image: "" };
       entry.load = window.App.agentWorkspace.openFile(att.fileId).then(async function (file) {
         const image = await storedPicture(att, file);
-        entry.done = true;
+        entry.image = image;
         return Object.assign({}, file, { image: image });
       });
       // A failed load may be asked for again.
@@ -373,22 +399,122 @@
     if (!viewerGallery) return;
     const items = viewerGallery.items;
     for (const step of [1, -1]) {
-      const item = items[(viewerGallery.index + step + items.length) % items.length];
-      if (item?.fileId) storedFile(item).catch(function () {});
+      const item = items[viewerGallery.index + step];
+      if (!item?.fileId) continue;
+      storedFile(item).then(function (file) {
+        const beside = slides.side(item.fileId);
+        if (beside && file.image) sharpen(beside, file.image);
+        else slides.settled();
+      }).catch(function () {});
     }
   }
 
-  function showStoredAttachment(att) {
+  // A picture of the gallery in the best copy there is: its own bytes, else
+  // the smaller one the chat shows. null while there is neither.
+  function galleryPicture(att) {
+    const src = galleryFiles.get(att.fileId)?.image || window.App.agentWorkspace?.pictureOnPage?.(att.fileId) || "";
+    if (!src) return null;
+    const img = document.createElement("img");
+    img.className = "attachment-viewer-image";
+    img.decoding = "sync";
+    img.src = src;
+    return img;
+  }
+  // A neighbour waits at the size it will have, decoded, so nothing about it
+  // changes when it is its turn.
+  function galleryNeighbour(att) {
+    const img = galleryPicture(att);
+    if (!img) return null;
+    img.classList.toggle("is-drawing", att.picture === "svg");
+    const place = function () {
+      const width = att.width || img.naturalWidth, height = att.height || img.naturalHeight;
+      const style = getComputedStyle(viewerBody);
+      const across = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const down = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+      if (!(width > 0 && height > 0 && viewerBody.clientWidth > across && viewerBody.clientHeight > down)) return;
+      const fit = fittedInto(viewerBody.clientWidth - across, viewerBody.clientHeight - down, width, height);
+      img.style.width = fit.width + "px";
+      img.style.height = fit.height + "px";
+    };
+    if (img.decode) img.decode().then(place, function () {});
+    place();
+    return img;
+  }
+  // The full picture in place of its smaller copy, once it can be drawn at once.
+  async function sharpen(img, image) {
+    if (img.src === image) return;
+    const full = new Image();
+    full.src = image;
+    if (full.decode) await full.decode().catch(function () {});
+    img.src = image;
+  }
+
+  // In the slideshow nothing waits for bytes that the chat has already: the
+  // picture stands at once, its source and its actions with it, and gets sharp.
+  function showGalleryPicture(att) {
     const token = viewerToken;
-    if (!galleryFiles.get(att.fileId)?.done) {
-      const loading = document.createElement("p");
+    let img = slides.take(att.fileId) || galleryPicture(att);
+    let loading = null;
+    const put = function () {
+      img.className = "attachment-viewer-image";
+      img.alt = att.name;
+      viewerBody.prepend(img);
+      fitPicture(img, att.picture === "svg", att, att.paged);
+    };
+    if (img) put();
+    else {
+      loading = document.createElement("p");
       loading.className = "attachment-viewer-loading";
       loading.textContent = "Loading preview…";
       viewerBody.appendChild(loading);
     }
+    const source = sourceLink(att);
+    if (source) viewerBody.appendChild(source);
+    viewerBody.appendChild(storedFileActions(att, null, true));
+    storedFile(att).then(function (file) {
+      if (token !== viewerToken) return;
+      viewerFile = file;
+      loading?.remove();
+      if (!file.image) {
+        img?.remove();
+        viewerBody.prepend(viewerNotice(window.App.attachments.kindLabel(file.mime || att.mime),
+          "This file type cannot be previewed here. Download it to open it."));
+      } else if (img) sharpen(img, file.image);
+      else { img = galleryPicture(att); put(); }
+      preloadNeighbours();
+    }).catch(function (failure) {
+      if (token !== viewerToken) return;
+      loading?.remove();
+      // The copy from the chat is better than a notice.
+      if (!img) viewerBody.prepend(viewerNotice(window.App.attachments.kindLabel(att.mime),
+        window.App.userError(failure, { fallback: "This file couldn’t be loaded. Try again." })));
+      preloadNeighbours();
+    });
+  }
+
+  // A picture from the web names the page it came from (agent_web_images.py).
+  function sourceLink(att) {
+    if (!att.page || !att.host) return null;
+    const source = document.createElement("a");
+    source.className = "attachment-viewer-source";
+    source.href = att.page;
+    source.target = "_blank";
+    source.rel = "noopener noreferrer nofollow";
+    source.textContent = att.host;
+    source.setAttribute("data-i18n-skip", "");
+    return source;
+  }
+
+  function showStoredAttachment(att) {
+    if (viewerGallery) { showGalleryPicture(att); return; }
+    const token = viewerToken;
+    const loading = document.createElement("p");
+    loading.className = "attachment-viewer-loading";
+    loading.textContent = "Loading preview…";
+    viewerBody.appendChild(loading);
     storedFile(att).then(async function (file) {
       const mime = file.mime || att.mime;
-      const image = file.image !== undefined ? file.image : await storedPicture(att, file);
+      const image = await storedPicture(att, file);
       if (token !== viewerToken) return;
       viewerFile = file;
       viewerBody.innerHTML = "";
@@ -399,17 +525,8 @@
         img.src = image;
         viewerBody.appendChild(img);
         fitPicture(img, att.picture === "svg");
-        // A picture from the web names the page it came from (agent_web_images.py).
-        if (att.page && att.host) {
-          const source = document.createElement("a");
-          source.className = "attachment-viewer-source";
-          source.href = att.page;
-          source.target = "_blank";
-          source.rel = "noopener noreferrer nofollow";
-          source.textContent = att.host;
-          source.setAttribute("data-i18n-skip", "");
-          viewerBody.appendChild(source);
-        }
+        const source = sourceLink(att);
+        if (source) viewerBody.appendChild(source);
       } else if (mime.indexOf("text/") === 0 && file.blob.size <= TEXT_PREVIEW_BYTES) {
         const text = await readBlob(file.blob, "readAsText");
         if (token !== viewerToken) return;
@@ -427,7 +544,6 @@
           "This file type cannot be previewed here. Download it to open it."));
       }
       viewerBody.appendChild(storedFileActions(att, file.blob, Boolean(image)));
-      preloadNeighbours();
     }).catch(function (failure) {
       if (token !== viewerToken) return;
       viewerBody.innerHTML = "";
@@ -559,7 +675,9 @@
     // dialog stays open and only changes what it shows.
     viewerToken++;
     viewerFile = null;
-    releaseViewerContent();
+    // The focus stays on the action it was on, now of the next picture.
+    const acting = att.paged && viewerBody.contains(document.activeElement);
+    releaseViewerContent(att.paged);
     viewerTitle.textContent = att.title || att.name;
     showGalleryPlace(att);
     const mime = String(att.mime || "");
@@ -630,11 +748,14 @@
       }
     }
 
+    if (acting) viewerBody.querySelector(".attachment-viewer-action")?.focus({ preventScroll: true });
     if (!viewerOverlay.hasAttribute("open")) {
       if (window.App?.modalDialog) window.App.modalDialog.open(viewerOverlay, {
         focus: window.App.popover?.phone?.() ? viewerTitle : viewerClose,
       });
       else viewerOverlay.setAttribute("open", "");
+      // Now there is room to measure.
+      slides.opened();
     }
     // Paging through a gallery is still the one view.
     if (!att.paged) trackAppEvent("app_attachment_viewed", { mime: att.mime, preview_only: !!att.previewOnly, stored: !!att.fileId });
@@ -685,11 +806,12 @@
   if (viewerClose) viewerClose.addEventListener("click", closeAttachmentViewer);
   if (viewerAdd) viewerAdd.addEventListener("click", addToChat);
 
-  // A gallery's pictures one after the other: the arrows, ← and → or a
-  // swipe, from the last back to the first; "2 / 5" beside the title.
+  // The pictures of the chat one after the other (picture-slides.js): the
+  // arrows, ← and →, a swipe or a small picture; "2 / 5" beside the title.
   function showGalleryPlace(att) {
     const items = Array.isArray(att.gallery) ? att.gallery : [];
     viewerGallery = items.length > 1 ? { items: items, index: Math.min(Math.max(0, att.index || 0), items.length - 1) } : null;
+    viewerShown = att.fileId || "";
     // Another gallery (or none) keeps none of the last one's pictures.
     const ids = viewerGallery ? new Set(items.map(function (item) { return item.fileId; })) : new Set();
     for (const id of [...galleryFiles.keys()]) if (!ids.has(id)) galleryFiles.delete(id);
@@ -697,23 +819,21 @@
       viewerCount.hidden = !viewerGallery;
       viewerCount.textContent = viewerGallery ? (viewerGallery.index + 1) + " / " + items.length : "";
     }
-    if (viewerPrev) viewerPrev.hidden = !viewerGallery;
-    if (viewerNext) viewerNext.hidden = !viewerGallery;
     if (viewerBody) viewerBody.classList.toggle("is-gallery", !!viewerGallery);
+    slides?.show(viewerGallery ? items : null, viewerGallery ? viewerGallery.index : 0);
   }
 
-  function pageGallery(step) {
-    if (!viewerGallery || !viewerOverlay?.hasAttribute("open")) return;
-    const items = viewerGallery.items;
-    const index = (viewerGallery.index + step + items.length) % items.length;
-    openAttachmentViewer(Object.assign({}, items[index], { gallery: items, index: index, paged: true }));
+  function pageGallery(index) {
+    const items = viewerGallery?.items;
+    if (!items?.[index] || index === viewerGallery.index || !viewerOverlay?.hasAttribute("open")) return;
+    slides.page(index, function () {
+      openAttachmentViewer(Object.assign({}, items[index], { gallery: items, index: index, paged: true }));
+    });
   }
 
-  if (viewerPrev) viewerPrev.addEventListener("click", function () { pageGallery(-1); });
-  if (viewerNext) viewerNext.addEventListener("click", function () { pageGallery(1); });
-  // On the document: a page step empties the body, and a focused Download
-  // or source link inside it leaves the focus on <body>. An enlarged
-  // picture moves with the arrows instead (image-zoom.js listens after us).
+  // On the document: a page step empties the body, and what had the focus in
+  // it leaves it on <body>. An enlarged picture moves with the arrows instead
+  // (image-zoom.js listens after us).
   if (viewerOverlay) {
     document.addEventListener("keydown", function (event) {
       if (!viewerGallery || !viewerOverlay.hasAttribute("open")) return;
@@ -721,22 +841,7 @@
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       if (viewerZoom?.zoomed()) return;
       event.preventDefault();
-      pageGallery(event.key === "ArrowLeft" ? -1 : 1);
-    });
-  }
-  if (viewerBody) {
-    let swipe = null;
-    // A second finger pinches and an enlarged picture pans: neither pages.
-    viewerBody.addEventListener("pointerdown", function (event) {
-      swipe = viewerGallery && event.pointerType !== "mouse" && event.isPrimary !== false && !viewerZoom?.zoomed()
-        ? { x: event.clientX, y: event.clientY } : null;
-    });
-    viewerBody.addEventListener("pointercancel", function () { swipe = null; });
-    viewerBody.addEventListener("pointerup", function (event) {
-      if (!swipe) return;
-      const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y;
-      swipe = null;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > 1.5 * Math.abs(dy)) pageGallery(dx < 0 ? 1 : -1);
+      slides.turnTo(event.key === "ArrowLeft" ? -1 : 1);
     });
   }
 

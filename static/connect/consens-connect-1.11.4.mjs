@@ -12986,6 +12986,7 @@ async function copyEach(source, target, names5, wanted3 = () => true) {
   const files = [];
   const put2 = async (name, entry2) => {
     if (!wanted3(name, entry2)) return;
+    if (entry2.isFile() && entry2.name === "maintenance.lock" && /(?:^|\/)\.git\/(?:modules\/.+\/)?objects\/maintenance\.lock$/.test(posix(name))) return;
     if (entry2.isDirectory()) {
       await fs30.promises.mkdir(path30.join(target, name));
       dirs.push(name);

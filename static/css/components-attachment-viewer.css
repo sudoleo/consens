@@ -19,6 +19,12 @@ dialog.modal.attachment-viewer-dialog[open] {
   display: flex;
 }
 
+/* A click on the picture gives the dialog itself the focus; with the next
+   arrow key the browser would draw a ring around the whole window. */
+.attachment-viewer-dialog:focus-visible {
+  outline: none;
+}
+
 /* .modal-content (components-modals.css, later in the cascade) sizes the
    small dialogs; the preview is wider. */
 .modal-content.attachment-viewer {
@@ -418,42 +424,144 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   font-variant-numeric: tabular-nums;
 }
 
-/* One height for every picture of a gallery: the dialog and its arrows stay
-   where they are while it pages. */
-.attachment-viewer-body.is-gallery {
-  min-height: min(60dvh, 560px);
-  touch-action: pan-y;
+/* Every picture of a gallery gets the same room, so nothing around it moves
+   while it pages: a gutter on each side for the arrows, a foot for its source,
+   the small pictures and the actions. */
+.attachment-viewer-dialog.is-stage .attachment-viewer {
+  --viewer-gutter: 84px;
+  --viewer-foot: 72px;
 }
 
+.attachment-viewer-body.is-gallery {
+  position: relative;
+  padding: 16px var(--viewer-gutter) var(--viewer-foot);
+  overflow: hidden;
+  touch-action: pan-y;
+  overscroll-behavior-x: contain;
+}
+
+/* The pictures beside the one shown (picture-slides.js), centred in the same
+   room as it, one page further out. */
+.attachment-viewer-sides {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  padding: inherit;
+  pointer-events: none;
+}
+
+.attachment-viewer-side {
+  grid-area: 1 / 1;
+  place-self: center;
+  border-radius: var(--radius-xs);
+}
+
+.attachment-viewer-side.is-drawing {
+  border-radius: 0;
+}
+
+.attachment-viewer-body.is-sliding :is(.attachment-viewer-image, .attachment-viewer-side) {
+  transition: translate var(--dur-layer) var(--ease-out);
+  will-change: translate;
+}
+
+.attachment-viewer-body.is-zoomed > .attachment-viewer-sides {
+  visibility: hidden;
+}
+
+.attachment-viewer-body.is-gallery > .attachment-viewer-loading {
+  animation: attachment-viewer-late var(--dur-state) var(--ease-standard) var(--dur-layer) backwards;
+}
+
+@keyframes attachment-viewer-late {
+  from { opacity: 0; }
+}
+
+.attachment-viewer-body.is-gallery > .attachment-viewer-source {
+  position: absolute;
+  bottom: calc((var(--viewer-foot) - 20px) / 2);
+  left: 18px;
+  max-width: calc(50% - 190px);
+  line-height: 20px;
+}
+
+.attachment-viewer-body.is-gallery > .attachment-viewer-actions {
+  position: absolute;
+  right: 14px;
+  bottom: calc((var(--viewer-foot) - 32px) / 2);
+  width: auto;
+}
+
+.attachment-viewer-body.is-gallery > .attachment-viewer-actions > .attachment-viewer-action:not(.is-danger) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .attachment-viewer-body.is-gallery > .attachment-viewer-actions > .attachment-viewer-action:not(.is-danger, :disabled):hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+/* A question takes the whole foot. */
+.attachment-viewer-body.is-gallery > .attachment-viewer-actions.is-asking {
+  z-index: 3;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  min-height: var(--viewer-foot);
+  padding: 10px 14px 10px 18px;
+  background: var(--ground);
+}
+
+.attachment-viewer-actions.is-asking > .attachment-viewer-confirm {
+  flex: 1 1 16rem;
+  overflow-wrap: anywhere;
+}
+
+/* The whole side is the button; the round one in it only says so. It stands
+   where it stands, however large the picture is, so one can click on without
+   looking for it. */
 .attachment-viewer-nav {
   position: absolute;
-  top: 50%;
+  top: 57px;
+  bottom: var(--viewer-foot);
   z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
+  display: grid;
+  place-items: center;
+  width: var(--viewer-gutter);
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--raise) 86%, transparent);
+  border-radius: 0;
+  background: transparent;
   color: var(--ink);
-  box-shadow: 0 1px 3px color-mix(in srgb, #000 18%, transparent);
   cursor: pointer;
-  transform: translateY(-50%);
+  touch-action: manipulation;
 }
 
 .attachment-viewer-nav[hidden] {
   display: none;
 }
 
-.attachment-viewer-nav.is-prev { left: 10px; }
-.attachment-viewer-nav.is-next { right: 10px; }
+.attachment-viewer-nav.is-prev { left: 0; }
+.attachment-viewer-nav.is-next { right: 0; }
+
+.attachment-viewer-nav > span {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--raise);
+  transition: background-color var(--dur-press) var(--ease-standard), color var(--dur-state) var(--ease-standard), scale var(--dur-press) var(--ease-standard);
+}
 
 .attachment-viewer-nav svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
@@ -462,12 +570,130 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .attachment-viewer-nav:hover { background: var(--raise-hover); }
+  .attachment-viewer-nav:hover > span { background: var(--raise-hover); }
+}
+
+.attachment-viewer-nav:active > span { scale: 0.92; }
+
+/* The first and the last picture: the arrow stays in its place, spent. */
+.attachment-viewer-nav[aria-disabled="true"] {
+  cursor: default;
+
+  & > span {
+    background: transparent;
+    color: var(--ink-3);
+    opacity: 0.5;
+    scale: none;
+  }
 }
 
 .attachment-viewer-nav:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
+  outline: none;
+
+  & > span {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* An enlarged picture fills the sides as well: only the round button is left
+   of the arrow, the rest is the picture's to drag. */
+.attachment-viewer-body.is-zoomed ~ .attachment-viewer-nav {
+  pointer-events: none;
+
+  & > span { pointer-events: auto; }
+}
+
+/* The small pictures below: the one shown stands out by its tone alone. */
+.attachment-viewer-strip {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  justify-content: safe center;
+  gap: 6px;
+  box-sizing: border-box;
+  max-width: 340px;
+  height: var(--viewer-foot);
+  padding: calc((var(--viewer-foot) - 44px) / 2) 4px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  transform: translateX(-50%);
+  transition: opacity var(--dur-state) var(--ease-standard), visibility 0s var(--ease-linear) 0s;
+}
+
+.attachment-viewer-strip[hidden] {
+  display: none;
+}
+
+.attachment-viewer-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.attachment-viewer-small {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--raise);
+  cursor: pointer;
+
+  & > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.45;
+    transition: opacity var(--dur-state) var(--ease-standard);
+  }
+
+  &[aria-current] > img { opacity: 1; }
+  &:active > img { opacity: 0.8; }
+
+  &:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: -2px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .attachment-viewer-small:not([aria-current]):hover > img { opacity: 0.75; }
+}
+
+.attachment-viewer-body.is-zoomed ~ .attachment-viewer-strip {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-state) var(--ease-standard), visibility 0s var(--ease-linear) var(--dur-state);
+}
+
+@media (min-width: 1100px) {
+  .attachment-viewer-strip { max-width: min(640px, 100% - 520px); }
+}
+
+/* The picture needs the height more. */
+@media (max-height: 520px) {
+  .attachment-viewer-dialog.is-stage .attachment-viewer { --viewer-foot: 48px; }
+  .attachment-viewer-strip { display: none; }
+}
+
+@media (pointer: coarse) {
+  .attachment-viewer-body.is-gallery > .attachment-viewer-actions { bottom: calc((var(--viewer-foot) - 44px) / 2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attachment-viewer-nav > span,
+  .attachment-viewer-small > img,
+  .attachment-viewer-strip { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .attachment-viewer-nav > span { border: 1px solid ButtonText; }
+  .attachment-viewer-small[aria-current] { outline: 2px solid Highlight; }
 }
 
 /* The page a picture from the web came from, under it. */
@@ -544,24 +770,30 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
     position: absolute;
     bottom: var(--viewer-bottom);
     left: 50%;
+    z-index: 1;
     transform: translateX(-50%);
     line-height: 44px;
     color: var(--ink-2);
     font-size: 14px;
   }
-  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-nav {
-    top: auto;
-    bottom: var(--viewer-bottom);
-    transform: none;
-    width: 44px;
-    height: 44px;
-    background: transparent;
-    box-shadow: none;
+  /* The finger turns the pages itself, and the small pictures are buttons. */
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-nav { display: none; }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-strip:not([hidden]) {
+    bottom: calc(var(--viewer-bottom) + 48px);
+    display: flex;
+    max-width: 100%;
+    height: 48px;
+    padding: 2px 16px;
   }
-  #attachmentViewerModal .attachment-viewer-nav.is-prev { left: calc(50% - 78px); }
-  #attachmentViewerModal .attachment-viewer-nav.is-next { right: calc(50% - 78px); }
-  #attachmentViewerModal .attachment-viewer-nav svg { width: 20px; height: 20px; }
-  #attachmentViewerModal .attachment-viewer-source {
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-body.is-gallery > .attachment-viewer-source {
+    top: 0;
+    bottom: auto;
+    left: auto;
+    max-width: calc(100% - 32px);
+    padding: 2px 0;
+    text-decoration: none;
+  }
+  #attachmentViewerModal .attachment-viewer-body:not(.is-gallery) > .attachment-viewer-source {
     position: absolute;
     top: calc(var(--viewer-top) + 40px);
     max-width: calc(100% - 112px);
@@ -570,6 +802,9 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   }
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-body:is(.is-gallery, :has(.picture-actions)) {
     padding: 20px 0 calc(var(--viewer-bottom) + 52px);
+  }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-body.is-gallery {
+    padding: 32px 0 calc(var(--viewer-bottom) + 108px);
   }
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-body > .picture-actions {
     position: absolute;
@@ -637,4 +872,5 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   }
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-body { padding: 8px 0 max(16px, env(safe-area-inset-bottom)); }
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-image { max-height: none; border-radius: 0; }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-side { border-radius: 0; }
 }

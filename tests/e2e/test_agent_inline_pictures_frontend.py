@@ -287,10 +287,10 @@ def test_a_picture_in_the_viewer_zooms_about_the_finger_or_cursor_and_never_the_
             page.wait_for_function(SETTLED)
             back = page.evaluate(ZOOM)
             assert back["scale"] == 1 and not back["zoomed"] and back["page"] == 1
-            # On the picture, clear of the arrows over its edges.
             _touch(cdp, page, [((x + 80, y), (x - 80, y))])
             expect(count).to_have_text("2 / 2")
-            page.wait_for_function("() => document.querySelector('#attachmentViewerBody .attachment-viewer-image')?.complete")
+            page.wait_for_function("""() => document.querySelector('#attachmentViewerBody .attachment-viewer-image')?.complete
+              && !document.querySelector('#attachmentViewerBody.is-sliding')""")
             page.touchscreen.tap(x, y)
             page.touchscreen.tap(x, y)
             page.wait_for_function(SETTLED)
@@ -311,9 +311,9 @@ def test_a_picture_in_the_viewer_zooms_about_the_finger_or_cursor_and_never_the_
 @pytest.mark.parametrize("width,dark", [(1440, False), (390, True)])
 def test_pictures_on_one_line_are_a_collage_the_viewer_pages_through(browser, phase4_server, width, dark):
     """ChatGPT's collage to click through. One large picture,
-    two beside it, "+1" for the fourth; a click opens the viewer, whose arrows
-    and keys page through the line (agent-workspace.js markGalleries,
-    attachments.js pageGallery)."""
+    two beside it, "+1" for the fourth; a click opens the viewer, which pages
+    through the pictures of the chat (agent-workspace.js markGalleries,
+    picture-slides.js)."""
     context, page = _real_firebase_page(browser, phase4_server)
     chat, turn = "a" * 32, "b" * 32
     colors = {"c": (40, 90, 160), "d": (160, 120, 40), "e": (60, 140, 90), "f": (150, 60, 90)}
@@ -383,7 +383,7 @@ def test_pictures_on_one_line_are_a_collage_the_viewer_pages_through(browser, ph
         body = page.locator("#agentAnswerBody")
         body.scroll_into_view_if_needed()
         _snapshot(page, f"agent-picture-collage-{width}-{'dark' if dark else 'light'}")
-        # The viewer opens on the clicked picture and pages through the line.
+        # The viewer opens on the clicked picture and pages through all of them.
         if width == 390:
             page.evaluate("""() => {
                 App.native = {can: name => name === 'save-file',
@@ -401,14 +401,18 @@ def test_pictures_on_one_line_are_a_collage_the_viewer_pages_through(browser, ph
             viewer.get_by_role("button", name="Share file").click()
             page.wait_for_function("() => window.savedPicture === 'picture-d.webp'")
             image = viewer.locator(".attachment-viewer-image").bounding_box()
-            for item in viewer.locator(".attachment-viewer-nav, .picture-actions > button").all():
+            for item in viewer.locator(".attachment-viewer-small, .picture-actions > button").all():
                 box = item.bounding_box()
                 assert box['width'] >= 44 and box['height'] >= 44
                 assert box['y'] >= image['y'] + image['height']
             viewer.get_by_role("button", name="Remove from chat").click()
             expect(viewer.locator(".attachment-viewer-confirm")).to_be_visible()
             viewer.get_by_role("button", name="Cancel").click()
-        page.locator("#attachmentViewerNext").click()
+            # A phone pages with the finger and the small pictures.
+            expect(page.locator("#attachmentViewerNext")).to_be_hidden()
+            viewer.locator(".attachment-viewer-small").nth(2).click()
+        else:
+            page.locator("#attachmentViewerNext").click()
         expect(page.locator("#attachmentViewerCount")).to_have_text("3 / 4")
         page.keyboard.press("ArrowRight")
         expect(page.locator("#attachmentViewerTitle")).to_have_text("Picture f")

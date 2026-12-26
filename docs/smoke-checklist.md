@@ -998,6 +998,10 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       und Download treten beim Zoomen zurück. Vergrößert blättert Wischen
       nicht, eingepasst schon; Schließen/Escape und Blättern beginnen wieder
       eingepasst. Reduced Motion: Sprünge ohne Animation. Safari (Mac/iOS).
+- [ ] Diashow im Anhang-Viewer mit echtem Trackpad (Mac, Safari und Chrome)
+      und echtem Finger (iPhone-App): Eine Geste blättert ein Bild, der
+      Nachlauf kein zweites, der Browser geht nicht zurück; schnelle Wische
+      hintereinander zählen einzeln, am Ende gibt das Bild nur etwas nach.
 - [ ] Skeletons: Bei gedrosseltem Laden bleiben Chat-Platzhalter bis zur
       Metadatenantwort stehen; leere Liste, Fehler und Logout entfernen sie.
       Wartende Modellantworten zeigen Textzeilen bis zum ersten Token oder
