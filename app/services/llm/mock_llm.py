@@ -274,7 +274,7 @@ def _mock_engine_output(prompt: str, json_mode: bool) -> str:
             question = prompt.split("<CHAT_TITLE_QUESTION>", 1)[1].split("</CHAT_TITLE_QUESTION>", 1)[0]
             words = question.split()[:4]
             return json.dumps({"title": "Topic: " + " ".join(words).rstrip("?.!,")})
-        if "<END_OF_THE_ANSWER>" in prompt:
+        if "<LAST_ANSWER>" in prompt:
             # Die naechste Nachricht (next_message.py): nur wo die Frage
             # danach verlangt, sonst faende jede andere Suite ein graues Wort im Feld.
             question = prompt.split("<LAST_USER_MESSAGE>", 1)[1].split("</LAST_USER_MESSAGE>", 1)[0].strip()
