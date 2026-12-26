@@ -73,7 +73,8 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   lesen und beantworten, Dateinamen säubern), `GoogleSignIn` (Googles
   Anmeldung mit PKCE, ohne Netz testbar), `KeyboardMotion` (was die
   Tastatur der Seite sagt), `Entrance` (die Wege von außen in die App),
-  `AppearanceMemory` (das letzte Theme oder „wie iOS“), für das Widget
+  `AppearanceMemory` (das letzte Theme oder „wie iOS“), `StartPage` (das
+  aufgehobene Dokument des Starts), für das Widget
   `OpsSnapshot`, `OpsFormat`, `OpsAccess`, `OpsStores`, `OpsWidgetState`,
   `WidgetAccess` und `AppLink`. App und Widget bleiben dünn.
 - **App**: `Shell` (die `WebPage`, ihre Phase: abgedeckt, bereit,
@@ -84,7 +85,7 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   (`ASWebAuthenticationSession`), `GoogleLogin` (Token-Tausch), `OfflineView` (`Cover`
   und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
   `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `Haptics`,
-  `NetworkWatch`, `AppTabBar`, `Shortcuts` (App Intents) und `Door`
+  `NetworkWatch`, `StartPages` (die aufgehobene Seite), `AppTabBar`, `Shortcuts` (App Intents) und `Door`
   (was von außen kommt, bis die Hülle es nimmt).
 - **Icon, Zeichen und Farben** erzeugt `scripts/render_brand_assets.py` aus
   `static/brand` und `static/css/variables.css` (`AppIcon.png` 1024 px,
@@ -178,6 +179,28 @@ läuft im Hintergrund.
   wartet auf die Seite. Nach 1,3 Sekunden erscheint das Fortschrittsrad in
   der Mitte. Bei einem Fehler, einem Widget-Link und nach einem beendeten
   Web-Prozess steht dort die Abdeckung.
+- **Aufgehobene Seite** (`StartPage` in ConsensKit, `StartPages.swift`): Der
+  Start lädt nicht den Server, sondern das Dokument von `/app`, das der Server
+  zuletzt geschickt hat, mit dessen Headern (`load(simulatedRequest:)`, also
+  dieselbe Herkunft, dieselbe Sicherheitsrichtlinie). Skripte und Stile kommen
+  wie immer aus dem Zwischenspeicher von WebKit. So hängt der Start nicht am
+  Netz, auch nicht nach einem Deploy.
+  - **Was:** nur `/app` (auch mit `#chat=…`), Status 200, mit
+    `Content-Security-Policy` und Build. Das Dokument nennt kein Konto. Cookies
+    des Servers fallen weg. Eine Datei im Cache-Ordner, ohne Backup, gültig
+    drei Tage und nur für dieselben Sprachen des iPhones.
+  - **Auffrischen:** Nach jedem `ready` und bei der Rückkehr in die App
+    (höchstens alle 10 Minuten) fragt die App den Server neu, allein mit dem
+    Cookie `consens_lang`. Trägt die Antwort einen anderen Build, lädt die
+    offene Seite erst alle Dateien des neuen Starts in den Zwischenspeicher.
+    Erst dann ersetzt das neue Dokument das alte. Der Start nach einem Deploy
+    zeigt also den vorigen Stand, der nächste den neuen. `app-update.js` lädt
+    ihn wie bisher, sobald die App verlassen wird, dann ohne Wartezeit.
+  - **Wenn sie nicht taugt:** Fehlt der Seite ein Skript oder Stil
+    (`StartWatch`, in eigener Skript-Welt) oder sagt sie bis zum Fall der
+    Abdeckung nicht `ready`, wird sie gelöscht und der Server gefragt. Ein
+    zweiter beendeter Web-Prozess binnen einer Minute und **Erneut versuchen**
+    fragen gleich den Server. Ohne Netz steht das Offline-Bild wie sonst.
 - **Theme vor der Seite:** Abdeckung, Statusleiste und Fenster zeigen bis
   zum ersten `appearance` der Seite das zuletzt gemeldete Theme
   (`AppearanceMemory`, UserDefaults `consens.appearance.v1`); vor der ersten

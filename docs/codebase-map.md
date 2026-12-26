@@ -1198,6 +1198,10 @@ unveränderte Dateien bleiben unangetastet. `previous_assets` hält pro JS-/CSS-
 Gruppe zwei Vorgängerversionen auch über identische Rebuilds vor. Erst nach dem
 Manifestwechsel werden ältere gehashte Bundle-Dateien entfernt. Das App-HTML
 für `/app` und `/app/watches` wird mit `private, no-store` ausgeliefert.
+Die iPhone-App hebt das von `/app` trotzdem bis zu drei Tage auf und startet
+damit ([ios-app.md](ios-app.md#der-start), „Aufgehobene Seite“): `/app` darf
+deshalb nie etwas vom Konto enthalten, und ein Dokument trägt seine Bundles
+nur zusammen mit dem Build in `data-app-build`.
 Das hilft nur bei einem echten Seitenaufruf: Ein offenes Fenster (installierte
 App, Homescreen-App, tagelang offener Tab) behielt seinen Build über viele
 Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.

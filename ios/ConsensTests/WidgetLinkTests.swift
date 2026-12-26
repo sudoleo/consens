@@ -51,6 +51,8 @@ nonisolated final class LocalPages: Sendable {
     private let listener: NWListener
     private let asked = Mutex<[String]>([])
     private let status: Mutex<Int>
+    /// What a path answers in place of the plain page, with its headers.
+    private let own = Mutex<[String: (head: String, body: String)]>([:])
 
     var port: UInt16 { listener.port?.rawValue ?? 0 }
     var paths: [String] { asked.withLock { $0 } }
@@ -61,6 +63,8 @@ nonisolated final class LocalPages: Sendable {
     }
 
     func answer(_ next: Int) { status.withLock { $0 = next } }
+    func serve(_ path: String, _ body: String, head: String) { own.withLock { $0[path] = (head, body) } }
+    func drop(_ path: String) { own.withLock { $0[path] = nil } }
 
     static func start(answering status: Int = 200) async throws -> LocalPages {
         let parameters = NWParameters.tcp
@@ -88,9 +92,12 @@ nonisolated final class LocalPages: Sendable {
             guard let data, let request = String(data: data, encoding: .utf8) else { return connection.cancel() }
             let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? ""
             self.asked.withLock { $0.append(path) }
-            let body = "<!doctype html><p>\(path)</p>"
+            let own = self.own.withLock { $0[path] }
+            let body = own?.body ?? "<!doctype html><p>\(path)</p>"
+            // A file of the page that nobody serves is one an old page asks for.
+            let status = own == nil && path.hasPrefix("/static/") ? 404 : self.status.withLock { $0 }
             let response =
-                "HTTP/1.1 \(self.status.withLock { $0 }) Answer\r\nContent-Type: text/html; charset=utf-8\r\n"
+                "HTTP/1.1 \(status) Answer\r\n\(own?.head ?? "Content-Type: text/html; charset=utf-8")\r\n"
                 + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
             connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
         }
