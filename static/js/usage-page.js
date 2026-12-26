@@ -98,7 +98,7 @@
     const active = plans.filter(plan => allowed.includes(plan) && answer.plans.includes(plan) && !answer.suspended?.includes(plan));
     const suspended = plans.filter(plan => !active.includes(plan));
     const rows = list => (list || []).filter(row => active.includes(sums.PLANS[row[1]]));
-    const visible = active.length ? { ...answer, plans: active, hours: rows(answer.hours), days: rows(answer.days), sessions: rows(answer.sessions) } : null;
+    const visible = active.length ? { ...answer, plans: active, hours: rows(answer.hours), days: rows(answer.days), sessions: rows(answer.sessions), skipped: rows(answer.skipped) } : null;
     return { plans, suspended, answer: visible };
   }
 
@@ -574,7 +574,9 @@
     const small = element("p", "usage-sum-small");
     const plans = element("ul", "usage-plans");
     const missing = element("p", "usage-quiet usage-missing");
-    sum.append(label, big, small, plans, missing);
+    const incomplete = element("p", "usage-quiet usage-incomplete");
+    incomplete.setAttribute("role", "status");
+    sum.append(label, big, small, incomplete, plans, missing);
     const curve = chart();
     main.append(sum, curve.node);
 
@@ -620,7 +622,7 @@
     ownPart.node.append(own, ownWords);
     const note = element("p", "usage-note usage-quiet");
     body().replaceChildren(limitsPart.node, usePart.node, halves, tablePart, ownPart.node, note);
-    made = { history, computers, limitsPart: limitsPart.node, limits, use: usePart.node, bar, range, view, computer, main, label, big, small, plans, missing, curve, halves, kindBar, kinds, placeBar, places, tablePart, table, grid, headRow, rows, more, card, inviteWords, connect, ownPart: ownPart.node, own, note };
+    made = { history, computers, limitsPart: limitsPart.node, limits, use: usePart.node, bar, range, view, computer, main, label, big, small, incomplete, plans, missing, curve, halves, kindBar, kinds, placeBar, places, tablePart, table, grid, headRow, rows, more, card, inviteWords, connect, ownPart: ownPart.node, own, note };
     return made;
   }
   let all = false;
@@ -827,21 +829,27 @@
     say(document.getElementById("usagePageState"), about ? stateWords(devices) : "");
 
     const found = sums.overview(answers, { range: choice.range, prices: server.prices });
+    const { inRange, undated } = found.skipped;
     const any = found.total.tokens > 0;
+    const unknown = !any && (inRange > 0 || undated > 0);
     const priced = choice.view === "tokens" || Boolean(server.prices);
     // Nothing came yet, or nothing was used: the first is no number.
     const waiting = !answers.length || (!any && answers.some(answer => answer.reading)) || (!priced && any);
     made.main.classList.toggle("is-waiting", waiting);
     say(made.label, choice.view === "tokens" ? t("Tokens") : t("API value, estimated"));
-    say(made.big, waiting ? "–" : shown(found.total));
-    say(made.small, waiting ? "" : [found.total.sessions ? sessions(found.total.sessions) : "", requests(found.total.requests)].filter(Boolean).join(" · "));
+    say(made.big, waiting || unknown ? "–" : shown(found.total));
+    say(made.small, waiting || unknown ? "" : [found.total.sessions ? sessions(found.total.sessions) : "", requests(found.total.requests)].filter(Boolean).join(" · "));
+    say(made.incomplete, [
+      inRange && counted(inRange, "Totals are incomplete. Connect skipped 1 entry in this period.", "Totals are incomplete. Connect skipped {count} entries in this period."),
+      undated && counted(undated, "Connect skipped 1 entry with no readable date.", "Connect skipped {count} entries with no readable date."),
+    ].filter(Boolean).join(" "));
     drawPlans(made.plans, waiting ? { ...found, plans: [] } : found);
     const missing = choice.view === "value" && server.prices ? found.unpriced : [];
     say(made.missing, !missing.length ? "" : t("Without {models}: no list price is known.", { models: missing.length > 3 ? `${missing.slice(0, 3).join(", ")} …` : missing.join(", ") }));
     made.curve.measure();
     const names = { tokens: "Tokens over time", value: "API value over time" };
     made.curve.draw({ points: found.points, days: found.days, values: new Map(waiting ? [] : found.plans.map(({ plan, points }) => [plan, points.map(amount)])),
-      label: t(names[choice.view]), empty: waiting ? "" : t("Nothing was used in this time.") });
+      label: t(names[choice.view]), empty: waiting ? "" : unknown ? t("No usage could be counted for this period.") : t("Nothing was used in this time.") });
 
     const details = about && any && !waiting;
     for (const node of [made.halves, made.tablePart]) node.hidden = !details;

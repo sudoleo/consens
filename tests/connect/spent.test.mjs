@@ -85,6 +85,194 @@ test("what comes after is read from where it ended, and half a line waits", asyn
   assert.deepEqual(read, [half.length + 1]);
 });
 
+for (const change of ["append", "replace", "rewrite", "same size", "during open"]) {
+  test(`Claude request A survives ${change} and request B counts once after restart`, async t => {
+    const { home, make, spent } = computer(t, ["claude"]);
+    const file = project(home, "a.jsonl");
+    const a = claude("m1"), b = claude("m2");
+    write(file, [a]);
+    assert.equal(day(await counted(spent))[0].at(-1), 1);
+    await spent.settled();
+    spent.stop();
+    const replace = () => {
+      write(file + ".tmp", change === "same size" ? [b] : [b, a]);
+      fs.renameSync(file + ".tmp", file);
+    };
+    if (change === "during open") {
+      write(file, [" "], { append: true });
+      const open = fs.promises.open;
+      let first = true;
+      t.mock.method(fs.promises, "open", (name, ...args) => {
+        if (first && name === file) { first = false; replace(); }
+        return open(name, ...args);
+      });
+    } else if (change === "append") write(file, [b], { append: true });
+    else if (change === "rewrite") write(file, [b, a]);
+    else replace();
+    const next = make();
+    const read = t.mock.method(next.readers.get("claude"), "lines");
+    assert.deepEqual(day(await counted(next)), [[0, "claude-opus-5-6", 0, 0, 0, 20, 200, 40, 20, 10, 2]]);
+    assert.equal(read.mock.calls[0].arguments[0].length, Buffer.byteLength(JSON.stringify(b)) + 1 +
+      (["append", "same size"].includes(change) ? 0 : Buffer.byteLength(JSON.stringify(a)) + 1));
+    await next.settled();
+    next.stop();
+    assert.equal(day(await counted(make()))[0].at(-1), 2);
+  });
+}
+
+test("archiving moves the Codex cursor, including its context, unfinished record and skipped count", async t => {
+  const { home, spent, make } = computer(t, ["chatgpt"]);
+  const half = JSON.stringify(codex(214));
+  const broken = JSON.stringify(codex(108)).slice(0, -2) + "\n";
+  write(rollout(home), [...opened(), codex(107), broken, half.slice(0, -3)]);
+  const skipped = [[NOW - 1.5 * HOUR, 1, 1]];
+  assert.deepEqual((await counted(spent)).skipped, skipped);
+  await spent.settled();
+  spent.stop();
+  const archive = rollout(home, "rollout-1.jsonl", "archived_sessions");
+  fs.mkdirSync(path.dirname(archive));
+  fs.renameSync(rollout(home), archive);
+  const next = make();
+  const moved = await counted(next);
+  assert.deepEqual(moved.skipped, skipped);
+  assert.deepEqual(moved.sessions.filter(([range]) => range === 1), [[1, 1, 0, 1]]);
+  await next.settled();
+  const entries = Object.values(JSON.parse(fs.readFileSync(next.files("chatgpt").spent)).files);
+  assert.deepEqual(entries.map(entry => entry.archived), [true]);
+  write(archive, [half.slice(-3), "\n"], { append: true });
+  const result = await counted(next);
+  assert.deepEqual(result.skipped, skipped);
+  assert.equal(day(result)[0].at(-1), 2);
+});
+
+test("only complete, recognisable usage errors count, by hour or separately without a date", async t => {
+  const { home, spent, make } = computer(t, ["claude"]);
+  const file = project(home, "hidden-session.jsonl");
+  const broken = at => JSON.stringify(claude("private", {}, { at })).slice(0, -3) + "\n";
+  const half = JSON.stringify(claude("b"));
+  write(file, [claude("a"), broken(NOW - HOUR), broken(NOW - 12 * DAY), broken(NOW - 92 * DAY),
+    { ...claude("x"), timestamp: "unknown" }, claude("y", { output_tokens: "wrong" }),
+    'not json\n', '{"type":"user","message":{"usage":{ broken\n', claude("z", {}, { model: "<synthetic>" }), half.slice(0, -2)]);
+  const skipped = [[NOW - 12 * DAY - HOUR / 2, 0, 1], [NOW - 1.5 * HOUR, 0, 2], [null, 0, 1]];
+  const first = await counted(spent);
+  assert.deepEqual(first.skipped, skipped);
+  assert.equal(day(first)[0].at(-1), 1);
+  await spent.settled();
+  spent.stop();
+  const snapshot = JSON.stringify(first) + fs.readFileSync(spent.files("claude").spent, "utf8");
+  for (const word of ["hidden-session", "private", "privat", "Geheimprojekt", "someone", "wrong", home]) assert.ok(!snapshot.includes(word), word);
+  write(file, [half.slice(-2), "\n"], { append: true });
+  const next = make();
+  const second = await counted(next);
+  assert.deepEqual(second.skipped, skipped);
+  assert.equal(day(second)[0].at(-1), 2);
+  await next.settled();
+  write(file + ".tmp", [claude("a"), claude("b"), broken(NOW - HOUR)]);
+  fs.renameSync(file + ".tmp", file);
+  assert.deepEqual((await counted(next)).skipped, [[NOW - 1.5 * HOUR, 0, 1]]);
+  await next.settled();
+  next.restrict([]);
+  assert.deepEqual(next.look().skipped, []);
+  assert.ok(next.choose("claude", false, next.revision));
+  assert.ok(!fs.existsSync(next.files("claude").spent));
+  assert.deepEqual(make().look().skipped, []);
+});
+
+for (const distance of [4096, 4097]) {
+  test(`an in-place change ${distance} bytes before the cursor of a growing file`, async t => {
+    const { home, spent, make } = computer(t, ["claude"]);
+    const file = project(home, "a.jsonl");
+    const line = id => JSON.stringify(claude(id)) + "\n";
+    const first = line("A"), changed = line("B");
+    const offset = first.indexOf('"A"') + 1;
+    const padding = " ".repeat(distance - Buffer.byteLength(first.slice(offset)) - 3) + "{}\n";
+    assert.equal(Buffer.byteLength(first.slice(offset) + padding), distance);
+    write(file, [first, padding]);
+    spent.look();
+    await spent.settled();
+    spent.stop();
+    const before = fs.statSync(file, { bigint: true });
+    write(file, [changed, padding, line("C")], { time: NOW + 1000 });
+    const after = fs.statSync(file, { bigint: true });
+    assert.equal(after.ino, before.ino);
+    assert.equal(after.birthtimeNs, before.birthtimeNs);
+    const next = make();
+    const lines = t.mock.method(next.readers.get("claude"), "lines");
+    const answer = await counted(next);
+    // A remains counted. B is only found if the differing byte was sampled.
+    assert.equal(day(answer)[0].at(-1), distance === 4096 ? 3 : 2);
+    assert.equal(lines.mock.calls[0].arguments[0].length, distance === 4096 ? Number(after.size) : Buffer.byteLength(line("C")));
+    await next.settled();
+    next.stop();
+  });
+}
+
+test("the open file's identity wins even when the previous boundary still matches", async t => {
+  const { home, spent } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  const padding = { type: "user", text: "p".repeat(8192) };
+  write(file, [claude("a"), padding]);
+  assert.equal(day(await counted(spent))[0].at(-1), 1);
+  await spent.settled();
+  write(file + ".tmp", [claude("b"), padding, claude("a")]);
+  fs.renameSync(file + ".tmp", file);
+  assert.equal(day(await counted(spent))[0].at(-1), 2);
+});
+
+test("bad fields cannot expose private strings, stop the reader or mix providers' counters", async t => {
+  const { home, spent } = computer(t);
+  write(project(home, "hidden-session.jsonl"), [claude({ invalid: true }), claude("x", {}, { model: SECRET }),
+    claude("y", {}, { model: "hidden-session.jsonl" }), claude("a")]);
+  write(rollout(home), [...opened("person@example.com"), codex(10), ...opened(), codex(11),
+    { type: "event_msg", payload: { type: "token_count", info: null } }]);
+  const result = await counted(spent);
+  assert.deepEqual(result.skipped, [[NOW - 1.5 * HOUR, 0, 3], [NOW - 1.5 * HOUR, 1, 1]]);
+  assert.deepEqual(day(result).map(row => row.at(-1)), [1, 1]);
+  await spent.settled();
+  const saved = JSON.stringify(result) + result.plans.map(plan => fs.readFileSync(spent.files(plan).spent)).join("");
+  for (const word of ["hidden-session", "Geheimprojekt", "person", "example.com"]) assert.ok(!saved.includes(word), word);
+  assert.ok(spent.choose("claude", false, spent.revision));
+  assert.deepEqual(spent.look().skipped, [[NOW - 1.5 * HOUR, 1, 1]]);
+});
+
+test("migrating a cursor without a fingerprint keeps own notes and deduplicates provider records", async t => {
+  const { home, spent, make } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  write(file, [claude("a")]);
+  spent.note("claude", "claude-opus-5-6", [1, 0, 0, 0, 1]);
+  const requests = answer => day(answer).reduce((sum, row) => sum + row.at(-1), 0);
+  assert.equal(requests(await counted(spent)), 2);
+  await spent.settled();
+  spent.stop();
+  const index = spent.files("claude").spent;
+  const kept = JSON.parse(fs.readFileSync(index));
+  for (const entry of Object.values(kept.files)) {
+    delete entry.identity;
+    delete entry.guard;
+    delete entry.changed;
+  }
+  fs.writeFileSync(index, JSON.stringify(kept));
+  write(file, [claude("b"), claude("a")]);
+  const next = make();
+  assert.equal(requests(await counted(next)), 3);
+  await next.settled();
+  next.note("claude", "claude-opus-5-6", [1, 0, 0, 0, 1]);
+  assert.equal(requests(await counted(next)), 4);
+});
+
+test("a damaged line waits for its newline and ages out without another change to the file", async t => {
+  const { home, spent, at } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  write(file, [JSON.stringify(claude("broken")).slice(0, -4)]);
+  assert.deepEqual((await counted(spent)).skipped, []);
+  await spent.settled();
+  write(file, ["\n"], { append: true });
+  assert.deepEqual((await counted(spent)).skipped, [[NOW - 1.5 * HOUR, 0, 1]]);
+  await spent.settled();
+  at.now += 92 * DAY;
+  assert.deepEqual((await counted(spent)).skipped, []);
+});
+
 test("a file that became shorter, a damaged line and a damaged index cost nothing twice", async (t) => {
   const { home, spent, make } = computer(t);
   const file = project(home, "a.jsonl");
@@ -231,15 +419,7 @@ test("only an approved source is touched, including discovery, own notes and aft
   assert.deepEqual(touched().filter(file => file.includes("codex")), []);
 });
 
-test("withdrawal during a file read discards the pending bytes and survives restart", async (t) => {
-  const { home, make, spent } = computer(t, ["claude"]);
-  const file = project(home, "a.jsonl");
-  write(file, [claude("m1")]);
-  spent.note("claude", "private-model", [2, 0, 0, 0, 0]);
-  await counted(spent);
-  await spent.settled();
-  const files = Object.values(spent.files("claude"));
-  assert.ok(files.every(name => fs.existsSync(name)));
+function holdRead(t, file) {
   const blocked = Promise.withResolvers(), resume = Promise.withResolvers();
   const open = fs.promises.open;
   t.mock.method(fs.promises, "open", async (name, ...args) => {
@@ -255,18 +435,107 @@ test("withdrawal during a file read discards the pending bytes and survives rest
     }
     return handle;
   });
+  return { blocked: blocked.promise, resume: resume.resolve };
+}
+
+test("withdrawal during a file read discards the pending bytes and survives restart", async (t) => {
+  const { home, make, spent } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  write(file, [claude("m1")]);
+  spent.note("claude", "private-model", [2, 0, 0, 0, 0]);
+  await counted(spent);
+  await spent.settled();
+  const files = Object.values(spent.files("claude"));
+  assert.ok(files.every(name => fs.existsSync(name)));
+  const { blocked, resume } = holdRead(t, file);
   write(file, [claude("m2")], { append: true, time: NOW + 1000 });
   const reader = spent.readers.get("claude");
   const lines = t.mock.method(reader, "lines");
   const { revision } = spent.look();
-  await blocked.promise;
+  await blocked;
   assert.ok(spent.choose("claude", false, revision));
   assert.ok(!spent.choose("claude", true, revision), "a delayed grant cannot undo withdrawal");
   assert.deepEqual(spent.look().days, []);
-  resume.resolve();
+  resume();
   await spent.settled();
   assert.equal(lines.mock.callCount(), 0);
   assert.ok(files.every(name => !fs.existsSync(name)));
+  assert.deepEqual(make().look().plans, []);
+});
+
+for (const end of ["withdrawal", "account change"]) {
+  test(`a late read after ${end} cannot write an index or remove replacement notes`, async t => {
+    const { spent, make } = computer(t, ["claude"]);
+    spent.stop();
+    let current = true;
+    const active = make({ current: () => current });
+    const { spentOwn, spent: index } = active.files("claude");
+    const reader = active.readers.get("claude");
+    const lines = t.mock.method(reader, "lines");
+    const save = t.mock.method(reader, "save");
+    // Above the cleanup threshold the reader normally unlinks the notes after import.
+    active.note("claude", "private-model", [2, 0, 0, 0, 0]);
+    fs.appendFileSync(spentOwn, " ".repeat(512 * 1024) + "\n");
+    const { blocked, resume } = holdRead(t, spentOwn);
+    active.look();
+    await blocked;
+    if (end === "withdrawal") assert.ok(active.choose("claude", false, active.revision));
+    else current = false;
+    fs.writeFileSync(spentOwn + ".tmp", "replacement notes");
+    fs.renameSync(spentOwn + ".tmp", spentOwn);
+    fs.writeFileSync(index, "replacement index");
+    resume();
+    await active.settled();
+    assert.equal(fs.readFileSync(spentOwn, "utf8"), "replacement notes");
+    assert.equal(fs.readFileSync(index, "utf8"), "replacement index");
+    assert.equal(lines.mock.callCount(), 0);
+    assert.equal(save.mock.callCount(), 0);
+    current = true;
+    assert.deepEqual(active.look().plans, []);
+  });
+}
+
+test("notes appended during a large import survive cleanup and count once on the next look", async t => {
+  const { spent } = computer(t, ["claude"]);
+  const { spentOwn } = spent.files("claude");
+  spent.note("claude", "first", [2, 0, 0, 0, 0]);
+  fs.appendFileSync(spentOwn, " ".repeat(512 * 1024) + "\n");
+  const { blocked, resume } = holdRead(t, spentOwn);
+  spent.look();
+  await blocked;
+  spent.note("claude", "second", [3, 0, 0, 0, 0]);
+  resume();
+  await spent.settled();
+  assert.ok(fs.existsSync(spentOwn));
+  const result = await counted(spent);
+  assert.deepEqual(day(result).map(row => [row[1], row[5], row.at(-1)]), [["first", 2, 1], ["second", 3, 1]]);
+  await spent.settled();
+  assert.ok(!fs.existsSync(spentOwn));
+});
+
+test("a late boundary check cannot restore a locked withdrawal across a desktop pause", async t => {
+  const { home, spent, make } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  write(file, [claude("a")]);
+  spent.look();
+  await spent.settled();
+  const index = spent.files("claude").spent;
+  const before = fs.readFileSync(index);
+  write(file, [claude("b"), claude("broken", { input_tokens: -1 })], { append: true });
+  const { blocked, resume } = holdRead(t, file);
+  spent.look();
+  await blocked;
+  const unlock = denyHistory(t, spent.file);
+  assert.throws(() => spent.choose("claude", false, spent.revision), { code: "EACCES" });
+  spent.stop();
+  const resumed = make();
+  resume();
+  await spent.settled();
+  assert.deepEqual(fs.readFileSync(index), before);
+  unlock();
+  resumed.restrict(["claude"]);
+  assert.deepEqual(resumed.look().plans, []);
+  assert.ok(!fs.existsSync(index));
   assert.deepEqual(make().look().plans, []);
 });
 

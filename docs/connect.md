@@ -4910,6 +4910,11 @@ hinweg. Connect versucht dann erneut, ihn zu speichern. Erst wenn das gelingt,
 übersteht er einen Prozessneustart. Eine gesperrte Notiz der abgeschalteten Quelle
 blockiert den anderen Leser nicht. Connect versucht die Löschung beim nächsten `welcome` erneut.
 
+Nach der Leseprobe und jedem gelesenen Block prüft der Leser erneut, ob er noch aktiv ist
+und die Kopplung gilt. Nach Widerruf oder erkanntem Kontowechsel verwirft er ausstehende
+Ergebnisse. Er prüft die Kopplung auch unmittelbar vor dem Ersetzen des Index. Bei der
+Bereinigung eigener Notizen bleibt eine inzwischen gewachsene oder ausgetauschte Datei erhalten.
+
 „Trennen“ auf dem Rechner und der Widerruf der Kopplung auf dem Server löschen lokale Freigaben,
 Summen und Notizen. Das funktioniert auch beim Trennen in der pausierten Desktop-App.
 Sobald Desktop-App oder CLI eine Ersatzkopplung speichern, löschen sie diese Daten der alten
@@ -4930,9 +4935,26 @@ sie in `usage_history/<Anbieter>.jsonl`. Die Chatordner durchsucht es nur im gek
   Abzweigen den bisherigen Verlauf in die neue Datei: Es zählt die ID der Nachricht, mit ihrem
   letzten Stand. Codex wiederholt einen Stand ohne neue Anfrage: Es zählt je Sitzung der
   Gesamtstand (`total_tokens`). Archiviert bleibt eine Sitzung dieselbe.
-- **Nur Neues.** `usage_history/<Anbieter>.json` merkt sich je Datei Größe, Zeit und Stelle, dazu Kurzsummen der gezählten
-  IDs und die Summen je Stunde. Beide Dateien sind 0600 und enthalten keine Texte, Pfade oder Namen;
-  eine Datei heißt darin nach einer Kurzsumme ihres Pfades. Älter als 91 Tage fällt heraus.
+- **Nur Neues.** `usage_history/<Anbieter>.json` speichert Größe, Änderungszeiten und Leseposition
+  je Datei, Kurzsummen der gezählten IDs und Summen je Stunde. Die Datei und die eigenen Notizen
+  haben Modus 0600. Im Index stehen nur Prüfsummen für Pfad und Dateiidentität. Vor dem Weiterlesen
+  prüft der Leser am geöffneten Dokument Datenträger, Dateinummer und Erstellungszeit sowie eine
+  Prüfsumme über die letzten bis zu 4096 Bytes bis einschließlich des letzten Zeilenumbruchs.
+  Bei Austausch oder abweichender Prüfsumme liest er ab dem Anfang und behält die gezählten IDs.
+  Bei einer wachsenden Datei mit gleicher Identität gilt eine feste Grenze. Liegt das einzige
+  geänderte Byte 4096 Bytes vor der Leseposition, erkennt Connect es noch. Liegt es 4097 Bytes
+  davor, bleibt die Probe gleich. Connect liest dann nur den Anhang und kann eine weiter vorn
+  eingefügte Anfrage übersehen. Diese Grenze vermeidet das wiederholte Einlesen mehrerer
+  Gigabyte bei jedem Anhängen. Der Zähler behält bereits erfasste Anfragen auch beim Neulesen.
+  Bei Codex gehört der Archivstatus zum selben Eintrag. Der Schlüssel hängt nur vom Dateinamen ab.
+  Fehlt die Prüfsumme in einem älteren Index, liest Connect die Anbieterdatei einmal ganz.
+  Eigene Notizen haben keine Anfrage-ID und behalten beim Übergang die gespeicherte Leseposition.
+- **Übersprungene Einträge.** Erst der Zeilenumbruch schließt eine Meldung ab. Der Leser zählt
+  erkennbare Nutzungszeilen mit beschädigtem JSON, ungültigen Verbrauchsdaten oder unlesbarem
+  Datum je Datei, Stunde und Fehlerart. Beim erneuten Einlesen ab Anfang ersetzt er diese Zähler.
+  Ohne Datum zählt die Beobachtungszeit nur für die Aufbewahrung. Alte Meldungen, sonstige
+  Protokollzeilen und reine Limitmeldungen zählen nicht. Beim Speichern fallen Summen und
+  Fehlerzähler nach 91 Tagen heraus. Ein Widerruf löscht beides mit dem Anbieterindex.
 - **Nur auf Nachfrage.** Gelesen wird, solange jemand die Seite offen hat (die letzte Frage liegt
   höchstens 20 s zurück), von einem Leser, in Stücken von 12 ms mit 6 ms Pause, höchstens 60 s oder
   4 GiB am Stück, die neuesten Dateien zuerst. Nie beim Start, nie im Hintergrund, und nicht, solange
@@ -4944,11 +4966,15 @@ sie in `usage_history/<Anbieter>.jsonl`. Die Chatordner durchsucht es nur im gek
      hours:    [[Zeit in ms, Abo, Modell, consens, long, fast, …Tokens, Anfragen]],   letzte 24 Stunden
      days:     [["2026-12-26", Abo, Modell, consens, long, fast, …Tokens, Anfragen]], bis 90 Tage in `timezone`
      sessions: [[1|7|30|90, Abo, consens, Anzahl]],
+     skipped?: [[Stunde in ms oder null, Abo, Anzahl]],
      reading?: {done, total, from}, paused?: true}
 
 `plans` enthält die aktiven Quellen. Das optionale `suspended` nennt die freigegebenen
 Quellen, die wegen einer fehlenden Berechtigung ruhen. Zu ihnen liefert der Rechner
 keine Summen. Die Seite schließt ihre Zeilen auch während eines Rechtewechsels aus.
+`skipped` enthält nur zusammengefasste Anzahlen. Die Seite wählt dieselben Stunden bzw. lokalen
+Tage wie für die Kurve und nennt Einträge ohne lesbares Datum (`null`) getrennt. Gibt es nur
+übersprungene Meldungen, bleibt die Summe offen. Fehlerarten und Angaben zur Datei bleiben lokal.
 `Abo` ist 0 (Claude) oder 1 (ChatGPT), `consens` 1 für Chats von consens. Die fünf Tokenzahlen sind neue
 Eingabe, aus dem Cache gelesen, für 5 Minuten geschrieben, für 1 Stunde geschrieben, Ausgabe.
 `long` ist 1 ab 100.000 und 2 ab 272.000 Tokens Eingabe je Anfrage, weil manche Preise daran hängen.

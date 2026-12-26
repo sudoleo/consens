@@ -14415,6 +14415,17 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `stop` und ein erkannter Kontowechsel beenden die Instanz endgültig.
   Desktop und CLI räumen die vorherige Kopplung unmittelbar nach erfolgreichem `pair` auf,
   noch bevor `beginAccess` für die neue Kopplung scheitern kann.
+  Vor dem Weiterlesen prüft `Reader.take` die Identität der geöffneten Datei und
+  die Prüfsumme der letzten bis zu 4096 Bytes vor der Leseposition. Frühere Änderungen
+  in derselben wachsenden Datei können unbemerkt bleiben. Nach der Probe und jedem
+  Datenblock prüft der Leser Abbruch und Kopplung, ebenso vor dem Ersetzen des Index
+  und dem Löschen unveränderter eigener Notizen. Bei Austausch liest er die Datei erneut,
+  behält gezählte Anfragen und ersetzt die Fehlerzähler dieser Datei. Codex behält
+  beim Archivieren denselben Schlüssel. Erst vollständige Zeilen zählen.
+  `Spent.look` liefert in `skipped` nur Anzahlen übersprungener Nutzungsmeldungen
+  je Stunde und Anbieter. `usage-page.js` filtert wie bei den Summen nach Freigabe.
+  `usage-sums.js` begrenzt den Hinweis auf den Zeitraum und führt Meldungen
+  ohne lesbares Datum getrennt. Der Widerruf entfernt die Zähler mit dem Index.
   `Spent.look` meldet aktive Quellen in `plans` und pausierte Freigaben separat in
   `suspended`. Die Seite erlaubt deren Widerruf, zählt nur aktive und zugelassene
   Quellen und verwirft beim Wechsel der Rechte die ausstehenden Antworten.

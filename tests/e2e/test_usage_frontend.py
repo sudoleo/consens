@@ -288,6 +288,27 @@ def test_without_numbers_it_says_why(browser, phase4_server, state):
         context.close()
 
 
+def test_incomplete_totals_on_the_phone_follow_the_selected_range(browser, phase4_server):
+    answer = spent()
+    hour = answer["hours"][-1][0]
+    answer.update(hours=[], skipped=[[hour, 0, 1], [hour - 72 * 3600000, 1, 2], [None, 0, 1]])
+    context, page = usage(browser, phase4_server, PHONE, computer=Spender(answers={MAC: [answer]}))
+    try:
+        warning = page.locator(".usage-incomplete")
+        expect(warning).to_contain_text("3 Einträge übersprungen")
+        page.get_by_role("radio", name="24 Stunden").click()
+        expect(warning).to_contain_text("in diesem Zeitraum einen Eintrag übersprungen")
+        expect(warning).to_contain_text("einen Eintrag ohne lesbares Datum")
+        expect(page.locator(".usage-none")).to_have_text("Für diesen Zeitraum ließ sich kein Verbrauch ermitteln.")
+        expect(page.locator(".usage-none")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.get_by_role("radio", name="30 Tage").click()
+        expect(warning).to_contain_text("3 Einträge übersprungen")
+        expect(page.locator(".usage-none")).to_be_hidden()
+    finally:
+        context.close()
+
+
 def test_turning_off_the_only_source_removes_the_totals_but_keeps_limits(browser, phase4_server):
     only = {**spent(models=MODELS[:3]), "plans": ["claude"]}
     computer = Spender(answers={MAC: [only, {"plans": [], "revision": "two"}]})

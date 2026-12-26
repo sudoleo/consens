@@ -5,7 +5,7 @@
  * and only sums ever leave: no text, no path, no name of a project.
  *
  * The records can be many gigabytes. So a file is read once and from then on
- * only what came after, only while somebody has the page open, in small steps
+ * a short boundary check and what came after, only with the page open, in steps
  * with pauses, and not at all while the computer struggles (strain.mjs). The
  * newest files come first: whoever opens the page sees today at once.
  *
@@ -51,6 +51,29 @@ const TIMES = {
   fresh: 30_000,
 };
 const CHUNK = 512 * 1024;
+const PROBE = 4096;
+const fingerprint = bytes => createHash("sha256").update(bytes).digest("base64");
+
+function snapshot(stat) {
+  return {
+    identity: fingerprint(`${stat.dev}:${stat.ino}:${stat.birthtimeNs}`),
+    size: Number(stat.size), time: Number(stat.mtimeNs) / 1e6, changed: String(stat.ctimeNs),
+  };
+}
+
+// A growing file may have been rewritten in place. Check the boundary of
+// the last complete line, never bytes of the unfinished line after it.
+async function resumeAt(handle, stat, entry) {
+  if (!entry || entry.at > stat.size || (entry.identity && entry.identity !== stat.identity)) return null;
+  if (!entry.at) return Buffer.alloc(0);
+  if (entry.plan !== "own" && entry.size === stat.size && entry.time !== stat.time) return null;
+  // Only our own notes have no request ID for deduplication on migration.
+  const legacyNotes = entry.plan === "own" && !entry.identity;
+  if (!entry.guard && !legacyNotes) return null;
+  const bytes = Buffer.alloc(Math.min(PROBE, entry.at));
+  const { bytesRead } = await handle.read(bytes, 0, bytes.length, entry.at - bytes.length);
+  return bytesRead === bytes.length && (legacyNotes || entry.guard === fingerprint(bytes)) ? bytes : null;
+}
 
 const wait = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
 const count = (value) => (Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
@@ -74,36 +97,55 @@ export function codexParts({ input_tokens: input, cached_input_tokens: cached, c
   return [count(input) - read - wrote, read, wrote, 0, count(output)];
 }
 
+const tokens = value => Number.isSafeInteger(value) && value >= 0;
+const validUsage = (usage, fields) => fields.some(key => tokens(usage?.[key])) &&
+  fields.every(key => usage[key] === undefined || tokens(usage[key]));
+const timestampOf = value => typeof value === "string" ? Date.parse(value) : NaN;
+const validModel = value => typeof value === "string" && /^[\w.:-]+(?:\[\w+\])?$/.test(value) && !/\.jsonl?$/i.test(value);
+
 const BOOKS = {
   claude: {
-    needles: ['"usage":{'],
+    needles: ['"usage"'],
+    damaged: line => /"type"\s*:\s*"assistant"/.test(line) && /"usage"\s*:/.test(line),
     take(line, file) {
-      if (!line.includes('"type":"assistant"')) return null;
+      if (!/"type"\s*:\s*"assistant"/.test(line)) return null;
       const said = JSON.parse(line);
       const { message } = said;
-      if (said.type !== "assistant" || !message?.usage || !message.model || message.model === "<synthetic>") return null;
-      return { id: message.id || said.uuid || `${file.key} ${said.timestamp}`, at: Date.parse(said.timestamp), model: message.model, parts: claudeParts(message.usage), fast: message.usage.speed === "fast" };
+      if (said.type !== "assistant" || message?.usage === undefined || message.model === "<synthetic>") return null;
+      const at = timestampOf(said.timestamp);
+      const id = message.id || said.uuid || `${file.key} ${said.timestamp}`;
+      if (typeof id !== "string" || !validModel(message.model) ||
+        !validUsage(message.usage, ["input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"])) return { at, error: "usage" };
+      return { id, at, model: message.model, parts: claudeParts(message.usage), fast: message.usage.speed === "fast" };
     },
   },
   chatgpt: {
-    needles: ['"type":"token_count"', '"type":"turn_context"', '"type":"session_meta"'],
+    needles: ['"token_count"', '"turn_context"', '"session_meta"'],
+    damaged: line => /"type"\s*:\s*"token_count"/.test(line),
     take(line, file, entry) {
       const { type, timestamp, payload } = JSON.parse(line);
-      if (type === "turn_context") entry.model = modelOf(payload?.model) || entry.model;
+      if (type === "turn_context" && payload?.model != null) entry.model = validModel(payload.model) ? modelOf(payload.model) : "";
       // A helper of Codex' own has a file like every other, but nobody opened it as a session.
       if (type === "session_meta" && !entry.named) Object.assign(entry, { named: 1, ...(payload?.thread_source === "subagent" || payload?.source?.subagent ? { part: 1 } : {}) });
       const info = type === "event_msg" && payload?.type === "token_count" && payload.info;
-      if (!info?.last_token_usage || !entry.model) return null;
+      // Codex also emits quota-only events with null info.
+      if (!info) return null;
+      const at = timestampOf(timestamp);
+      if (!entry.model || !tokens(info.total_token_usage?.total_tokens) ||
+        !validUsage(info.last_token_usage, ["input_tokens", "output_tokens", "cached_input_tokens", "cache_write_input_tokens"])) return { at, error: "usage" };
       // The state so far names the request: Codex says it again without a new one.
-      return { id: `${file.key} ${info.total_token_usage?.total_tokens}`, at: Date.parse(timestamp), model: entry.model, parts: codexParts(info.last_token_usage) };
+      return { id: `${file.key} ${info.total_token_usage?.total_tokens}`, at, model: entry.model, parts: codexParts(info.last_token_usage) };
     },
   },
   /** What this program's own runs took that leave no record at their provider (`note`). */
   own: {
     needles: ['"u":['],
+    damaged: line => /"u"\s*:\s*\[/.test(line),
     take(line) {
       const { t, p, m, u } = JSON.parse(line);
-      return PLANS.includes(p) && Array.isArray(u) && u.length === 5 ? { at: t, plan: p, model: m, parts: u.map(count) } : null;
+      if (!PLANS.includes(p)) return null;
+      if (!validModel(m) || !Array.isArray(u) || u.length !== 5 || !u.every(tokens)) return { at: t, plan: p, error: "usage" };
+      return { at: t, plan: p, model: m, parts: u };
     },
   },
 };
@@ -183,9 +225,12 @@ export class Spent {
     this.allowed = allowed;
     this.approved = [];
     this.accessKey = JSON.stringify([this.file, this.owner]);
-    this.current = current;
+    this.current = () => {
+      if (!this.stopped && !current()) this.stop();
+      return !this.stopped;
+    };
     this.log = log;
-    this.options = { ...options, log, current, chats: path.join(device.dir, "chats") };
+    this.options = { ...options, log, current: this.current, chats: path.join(device.dir, "chats") };
     this.readers = new Map();
     this.queue = Promise.resolve();
     this.files = plan => historyFiles(paths, plan);
@@ -230,7 +275,7 @@ export class Spent {
   }
 
   choose(plan, on, revision) {
-    if (this.stopped || !this.current() || !this.owner || !this.revision || revision !== this.revision) return false;
+    if (!this.current() || !this.owner || !this.revision || revision !== this.revision) return false;
     if (!PLANS.includes(plan) || typeof on !== "boolean") return false;
     if (on && !this.allowed.includes(plan)) return false;
     const plans = PLANS.filter(id => id === plan ? on : this.approved.includes(id));
@@ -276,7 +321,7 @@ export class Spent {
   }
 
   restrict(allowed) {
-    if (this.stopped || !this.current()) return this.stop();
+    if (!this.current()) return;
     try {
       let kept = this.approval();
       if (!kept && this.initial && !this.revision) {
@@ -319,8 +364,7 @@ export class Spent {
   }
 
   look(options) {
-    if (!this.current()) this.stop();
-    const answers = [...this.readers.values()].map(reader => reader.look(options));
+    const answers = this.current() ? [...this.readers.values()].map(reader => reader.look(options)) : [];
     const active = answers.filter(one => one.reading);
     const answer = { plans: [...this.readers.keys()], revision: this.revision };
     // A paused approval can still be withdrawn, without reading that source.
@@ -333,7 +377,7 @@ export class Spent {
       answer.today = answers[0].today;
       answer.since = answers.map(one => one.since).filter(Boolean).sort()[0];
     }
-    for (const key of ["hours", "days", "sessions"]) answer[key] = answers.flatMap(one => one[key]);
+    for (const key of ["hours", "days", "sessions", "skipped"]) answer[key] = answers.flatMap(one => one[key]);
     if (active.length) answer.reading = {
       done: active.reduce((sum, one) => sum + one.reading.done, 0), total: active.reduce((sum, one) => sum + one.reading.total, 0),
       from: Math.max(...active.map(one => one.reading.from)),
@@ -348,11 +392,13 @@ export class Spent {
 class Reader {
   /** `strained()`: whether the computer has no room for this now. */
   constructor({ paths, plan, chats, enqueue, current, home = os.homedir(), env = process.env, strained = () => false, log = () => {}, clock = Date.now, times = {} }) {
-    Object.assign(this, { paths, plan, chats, enqueue, current, strained, log, clock, times: { ...TIMES, ...times } });
+    Object.assign(this, { paths, plan, chats, enqueue, strained, log, clock, times: { ...TIMES, ...times } });
     this.claude = [path.join(env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "projects")];
     const codex = env.CODEX_HOME || path.join(home, ".codex");
     this.codex = ["sessions", "archived_sessions"].map((name) => path.join(codex, name));
     this.abort = new AbortController();
+    // A pairing can change on disk without this reader receiving a withdrawal.
+    this.current = () => !this.abort.signal.aborted && current();
     this.asked = 0;
     this.left = null;
   }
@@ -376,7 +422,7 @@ class Reader {
     this.load();
     if (this.complete && this.asked - this.complete < this.times.fresh) return this.summary(timezone);
     this.reading ||= this.enqueue(async () => {
-      if (this.abort.signal.aborted || this.clock() - this.asked > this.times.asked || !this.current()) return;
+      if (this.clock() - this.asked > this.times.asked || !this.current()) return;
       try { await this.read(); }
       catch (error) { if (!this.abort.signal.aborted) this.log("spent_failed", { step: "read", error: code(error) }); }
     }).finally(() => {
@@ -423,6 +469,9 @@ class Reader {
     const oldest = Math.floor((now - KEEP) / HOUR);
     for (const key of this.rows.keys()) if (Number(key.split("|", 1)[0]) < oldest) this.rows.delete(key);
     for (const day of this.seen.keys()) if ((day + 1) * 24 < oldest) this.seen.delete(day);
+    for (const entry of this.files.values()) {
+      for (const key of Object.keys(entry.skipped || {})) if (Number(key.split("|", 1)[0]) < oldest) delete entry.skipped[key];
+    }
     const seen = Object.fromEntries([...this.seen].map(([day, ids]) => {
       const bytes = Buffer.allocUnsafe(ids.size * 6);
       let at = 0;
@@ -452,11 +501,13 @@ class Reader {
     const oldest = this.clock() - KEEP;
     const add = async (file, plan, about) => {
       signal.throwIfAborted();
-      const stat = await fs.promises.stat(file).catch(() => null);
+      const stat = await fs.promises.stat(file, { bigint: true }).catch(() => null);
       if (!stat || stat.mtimeMs < oldest) return;
+      const state = snapshot(stat);
       const entry = this.files.get(about.key);
-      if (entry && entry.size === stat.size && entry.time === stat.mtimeMs) return;
-      all.push({ file, plan, size: stat.size, time: stat.mtimeMs, new: Math.max(0, stat.size - (entry && entry.at <= stat.size ? entry.at : 0)), ...about });
+      const same = entry?.identity === state.identity;
+      if (same && entry.size === state.size && entry.time === state.time && entry.changed === state.changed && entry.archived === about.archived) return;
+      all.push({ file, plan, ...state, new: state.size - (same && entry.at <= state.size ? entry.at : 0), ...about });
     };
     const keyed = (text) => short(text).toString(36);
     if (fs.existsSync(this.paths.spentOwn)) await add(this.paths.spentOwn, "own", { key: "own", ours: 1, part: 1 });
@@ -476,7 +527,11 @@ class Reader {
       for (const chat of await names(this.chats)) homes.push([path.join(this.chats, chat, "codex"), 1]);
       for (const [dir, own] of homes) {
         // By its name alone: archived, it is the same record in another folder.
-        for await (const file of recordsIn(dir, signal)) if (path.basename(file).startsWith("rollout-")) await add(file, "chatgpt", { key: keyed(path.basename(file)), ...(own ? { ours: 1 } : {}) });
+        for await (const file of recordsIn(dir, signal)) {
+          if (!path.basename(file).startsWith("rollout-")) continue;
+          const archived = own ? path.relative(dir, file).split(path.sep).includes("archived_sessions") : dir === this.codex[1];
+          await add(file, "chatgpt", { key: keyed(path.basename(file)), archived, ...(own ? { ours: 1 } : {}) });
+        }
       }
     }
     return all.sort((a, b) => b.time - a.time);
@@ -488,9 +543,9 @@ class Reader {
     this.saved = began;
     this.complete = 0;
     const files = await this.found();
-    this.abort.signal.throwIfAborted();
+    if (!this.current()) return;
     let todo = files.reduce((sum, file) => sum + file.new, 0);
-    const total = todo;
+    let total = todo;
     let read = 0;
     this.worked = performance.now();
     this.left = todo ? { total, done: 0, from: 0 } : null;
@@ -507,13 +562,18 @@ class Reader {
           read += size;
           todo = Math.max(0, todo - size);
           if (this.left) this.left.done = total - todo;
+        }, actual => {
+          total += actual - file.new;
+          todo += actual - file.new;
+          if (this.left) this.left.total = total;
+          else if (total) this.left = { total, done: 0, from: 0 };
         });
       } catch (error) {
         this.abort.signal.throwIfAborted();
         // Deleted meanwhile, or not ours to read. The next look tries again.
         this.log("spent_failed", { step: "file", error: code(error) });
       }
-      this.abort.signal.throwIfAborted();
+      if (!this.current()) return;
       changed = true;
       // The files come newest first: later than the last change of this one nothing is missing.
       if (this.left) this.left.from = Math.floor(file.time / HOUR);
@@ -527,43 +587,60 @@ class Reader {
   }
 
   /** Reads what is new in one record. Only whole lines count; the rest waits for the next look. */
-  async take({ file, plan, key, size, time, ours = 0, part = 0 }, over, moved) {
+  async take({ file, plan, key, archived, ours = 0, part = 0 }, over, moved, adjust) {
     const book = BOOKS[plan];
-    let entry = this.files.get(key);
-    // Shorter than before: another file by the same name. What it repeats is known by `seen`.
-    if (!entry || entry.at > size) entry = { ...(entry ? { last: entry.last } : {}), plan, at: 0 };
-    if (ours) entry.ours = 1;
-    if (part) entry.part = 1;
-    this.files.set(key, entry);
     const handle = await fs.promises.open(file, "r");
-    let rest = Buffer.alloc(0);
-    // One for all of the pass: what is thrown away for each step piles up faster than it is cleared.
-    const chunk = this.chunk ||= Buffer.allocUnsafe(CHUNK);
     try {
+      this.abort.signal.throwIfAborted();
+      // The path can change between discovery and open. Only this descriptor
+      // identifies the bytes we are about to read.
+      const state = snapshot(await handle.stat({ bigint: true }));
+      this.abort.signal.throwIfAborted();
+      const { size, identity } = state;
+      let entry = this.files.get(key);
+      let tail = await resumeAt(handle, state, entry);
+      if (!this.current()) return;
+      if (!tail) {
+        entry = { plan, at: 0, last: entry?.last };
+        tail = Buffer.alloc(0);
+      }
+      if (tail.length && !entry.guard) entry.guard = fingerprint(tail);
+      Object.assign(entry, { identity, archived });
+      if (ours) entry.ours = 1;
+      if (part) entry.part = 1;
+      this.files.set(key, entry);
+      adjust(size - entry.at);
+      let rest = Buffer.alloc(0);
+      // One for all of the pass: what is thrown away for each step piles up faster than it is cleared.
+      const chunk = this.chunk ||= Buffer.allocUnsafe(CHUNK);
       for (let from = entry.at; from < size;) {
         this.abort.signal.throwIfAborted();
         const { bytesRead } = await handle.read(chunk, 0, Math.min(CHUNK, size - from), from);
-        this.abort.signal.throwIfAborted();
-        if (!bytesRead) break;
+        if (!this.current() || !bytesRead) return;
         from += bytesRead;
         const text = rest.length ? Buffer.concat([rest, chunk.subarray(0, bytesRead)]) : chunk.subarray(0, bytesRead);
         const end = text.lastIndexOf(10) + 1;
         if (end) this.lines(text.subarray(0, end), book, { key, plan }, entry);
-        entry.at += end;
-        rest = Buffer.from(text.subarray(end));
-        moved(bytesRead);
-        if (rest.length > LONGEST_LINE) {
-          entry.at = from;
-          rest = Buffer.alloc(0);
+        const consumed = text.length - end > LONGEST_LINE ? text.length : end;
+        if (consumed) {
+          tail = consumed >= PROBE ? Buffer.from(text.subarray(consumed - PROBE, consumed))
+            : Buffer.concat([tail, text.subarray(0, consumed)]).subarray(-PROBE);
+          entry.guard = fingerprint(tail);
+          entry.at += consumed;
         }
+        rest = Buffer.from(text.subarray(consumed));
+        moved(bytesRead);
         if (performance.now() - this.worked > this.times.work) {
           await wait(this.times.rest);
           this.worked = performance.now();
         }
         if (over()) return;
       }
-      Object.assign(entry, { size, time });
+      Object.assign(entry, state);
       if (plan === "own" && size > OWN_BYTES / 4) {
+        // Notes may have grown or been replaced while this handle was open.
+        const latest = snapshot(fs.statSync(file, { bigint: true }));
+        if (latest.identity !== identity || latest.changed !== state.changed || latest.size !== size || !this.current()) return;
         fs.rmSync(file, { force: true });
         this.files.delete(key);
       }
@@ -580,18 +657,37 @@ class Reader {
       if (!Number.isFinite(at)) return;
       const start = text.lastIndexOf(10, at) + 1;
       const end = text.indexOf(10, at);
+      const line = text.toString("utf8", start, end);
+      let request;
       try {
-        const request = book.take(text.toString("utf8", start, end), file, entry);
-        if (request) this.add(request, file, entry);
-      } catch { /* a line that is no JSON */ }
+        request = book.take(line, file, entry);
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        if (book.damaged(line)) {
+          const at = file.plan === "own" ? Number(/"t":(\d+)/.exec(line)?.[1]) : timestampOf(/"timestamp"\s*:\s*"([^"]+)"/.exec(line)?.[1]);
+          request = { at, error: "json" };
+        }
+      }
+      if (request) this.add(request, file, entry);
       book.needles.forEach((needle, index) => { if (next[index] >= 0 && next[index] < end) next[index] = text.indexOf(needle, end); });
     }
   }
 
-  add({ id, at, plan, model, parts, fast = false }, file, entry) {
+  add({ id, at, plan, model, parts, fast = false, error }, file, entry) {
+    if ((plan || file.plan) !== this.plan) return;
     const now = this.clock();
-    if ((plan || file.plan) !== this.plan || !(at > now - KEEP) || at > now + DAY || !parts.some(Boolean)) return;
-    const hour = Math.floor(at / HOUR);
+    const dated = Number.isFinite(at);
+    if (dated && (at <= now - KEEP || at > now + DAY)) return;
+    const hour = Math.floor((dated ? at : now) / HOUR);
+    if (error || !dated) {
+      // Keep errors on the cursor so a rescan replaces its old counts.
+      // An undated record ages out by observation time, never shown as usage then.
+      const key = [hour, dated ? "at" : "unknown", error || "date"].join("|");
+      const skipped = entry.skipped ||= {};
+      skipped[key] = (skipped[key] || 0) + 1;
+      return;
+    }
+    if (!parts.some(Boolean)) return;
     let requests = 1;
     let more = parts;
     if (id) {
@@ -619,7 +715,8 @@ class Reader {
   /**
    * `hours`: the last 24, `days`: up to 90 in the reader's time zone, both as
    * [when, plan, model, consens, long, fast, …parts, requests]; `sessions`:
-   * [days, plan, consens, how many] with something in that time. `reading`:
+   * [days, plan, consens, how many] with something in that time. `skipped`:
+   * [hour or null for unknown, plan, count] without any file details. `reading`:
    * how many bytes are read of what is new, and from when on nothing is
    * missing any more (0: not known yet).
    */
@@ -642,6 +739,17 @@ class Reader {
       if (sum) parts.forEach((value, index) => { sum[6 + index] += value; });
       else days.set(name, [date, plan, model, ours, long, fast, ...parts]);
     }
+    const errors = new Map();
+    for (const entry of this.files.values()) {
+      for (const [key, count] of Object.entries(entry.skipped || {})) {
+        const [hour, when] = key.split("|");
+        if (day(Number(hour)) < first) continue;
+        const at = when === "unknown" ? null : Number(hour) * HOUR;
+        errors.set(at, (errors.get(at) || 0) + count);
+      }
+    }
+    const skipped = [...errors].sort(([a], [b]) => (a ?? Infinity) - (b ?? Infinity))
+      .map(([at, many]) => [at, PLANS.indexOf(this.plan), many]);
     const sessions = [];
     for (const range of [1, 7, 30, DAYS]) {
       const from = range === 1 ? now - 23 : now - (range - 1) * 24;
@@ -655,7 +763,7 @@ class Reader {
       for (const [name, many] of sums) sessions.push([range, ...name.split("|").map(Number), many]);
     }
     return {
-      now: this.clock(), today: day(now), hours: hours.sort((a, b) => a[0] - b[0]), days: [...days.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1)), sessions,
+      now: this.clock(), today: day(now), hours: hours.sort((a, b) => a[0] - b[0]), days: [...days.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1)), sessions, skipped,
       ...(Number.isFinite(since) ? { since: day(since) } : {}),
       ...(this.reading ? { reading: this.left ? { ...this.left, from: this.left.from * HOUR } : { done: 0, total: 0, from: 0 } } : {}),
       ...(this.paused ? { paused: true } : {}),

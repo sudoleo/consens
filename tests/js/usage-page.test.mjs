@@ -168,3 +168,30 @@ it('immediately hides a lost plan and drops its pending poll even when access re
   expect(claude.checked).toBe(false);
   expect(d.querySelector('.usage-big').textContent).toBe('–');
 });
+
+it('refreshes incomplete totals on range changes, new replies and withdrawal, excluding suspended sources', async () => {
+  const { d, reply, settle, claude } = page();
+  const warning = d.querySelector('.usage-incomplete');
+  const mixed = { ...totals(), suspended: ['chatgpt'], skipped: [
+    [Date.now(), 0, 1], [Date.now() - 3 * 86400e3, 0, 2], [null, 0, 1], [Date.now(), 1, 99], [null, 1, 99],
+  ] };
+  await reply(0, mixed);
+  expect(warning.textContent).toBe('Totals are incomplete. Connect skipped 3 entries in this period. Connect skipped 1 entry with no readable date.');
+  d.querySelector('button[data-value="1"]').click();
+  expect(warning.textContent).toBe('Totals are incomplete. Connect skipped 1 entry in this period. Connect skipped 1 entry with no readable date.');
+  await settle(1201);
+  await reply(1, { ...mixed, reading: undefined, skipped: [[Date.now() - 3 * 86400e3, 0, 2]] });
+  expect(warning.textContent).toBe('');
+  d.querySelector('button[data-value="30"]').click();
+  expect(warning.textContent).toBe('Totals are incomplete. Connect skipped 2 entries in this period.');
+  claude.click();
+  expect(warning.textContent).toBe('');
+});
+
+it('does not claim no usage when every record was unreadable', async () => {
+  const { d, reply } = page();
+  await reply(0, { ...totals(), days: [], reading: undefined, skipped: [[Date.now(), 0, 1]] });
+  expect(d.querySelector('.usage-incomplete').textContent).toContain('Totals are incomplete');
+  expect(d.querySelector('.usage-big').textContent).toBe('–');
+  expect(d.querySelector('.usage-sum-small').textContent).toBe('');
+});
