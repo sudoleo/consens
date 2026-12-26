@@ -1831,9 +1831,12 @@ schreiben auf demselben Weg.
   in `node_modules`, fehlt in ihr: Ein Commit dort wäre einer beim Nutzer.
 
 **Mit der Wahl einer Antwort kommt noch nichts ins Projekt.** Ihr Chat trägt danach `chosen`,
-die anderen Antworten geben ihre Kopien frei. Ist das Projekt nicht mehr erreichbar oder
-der Git-Stand einer Kopie verändert oder unklar, bleibt ihr Ordner liegen. Das prüft Connect
-auch beim Aufräumen nach einem Neustart. Solange im Projekt etwas von der gewählten Antwort fehlt:
+die anderen Antworten geben ihre Kopien frei. Connect vergleicht den Git-Stand mit dem beim
+Kopieren. Bereits vorgemerkte Dateien, offene Vorgänge und Submodule dürfen unverändert bleiben.
+Bei einem neu geschriebenen Index vergleicht isoliertes Git die Einträge. Fehlt Git, muss der
+Index unverändert sein. Fehlt das Projekt, hat sich der Git-Stand geändert oder ist seit der
+Auswahl neue Arbeit hinzugekommen, bleiben Ordner und Eintrag erhalten. Beim nächsten Start prüft
+Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
 
 - Unter der Antwort stehen die fehlenden Dateien mit „Ins Projekt übernehmen“
   (`connect-several.js missing`). Was klar ist, schreibt das Programm auf diesen Klick selbst
@@ -1879,11 +1882,14 @@ auch beim Aufräumen nach einem Neustart. Solange im Projekt etwas von der gewä
   einen anderen, der im letzten Moment an seine Stelle kam. Stirbt das Programm dabei, räumt der
   nächste Start nur Kopien auf, die nie fertig wurden oder schon gehen sollten (`ready`,
   `going` in `copy.json`). Beim Verwerfen speichert der Chat die Kennung der Kopie mit der
-  Freigabe des Projekts in `moved.discarded`. So genügt auch dieser eine Schreibvorgang für den
-  Neustart. Vor dem nächsten Verwerfen sichert Connect einen noch ausstehenden
-  Löschauftrag in der zugehörigen `copy.json`. Ein ausgetauschter Ordner bleibt erhalten. Das Programm vermerkt `copy_folder_changed`
-  ohne Pfad im lokalen Log und meldet das im laufenden Prozess bei `consens-connect doctor`.
-  Jede andere Kopie, von der kein Chat mehr weiß, behält ihren Ordner.
+  Freigabe des Projekts in `moved.discarded`. Erst damit gilt der zuvor in `copy.json` hinterlegte
+  Fingerabdruck der Kopie als bestätigt. Der nächste Start prüft die Identität beider Ordner sowie
+  den vollständigen Kopienbaum einschließlich Git und Abhängigkeiten. Stimmt der Stand noch,
+  kann auch eine Kopie mit eigenen Commits gehen. Vor dem nächsten Verwerfen sichert Connect
+  einen noch ausstehenden Löschauftrag in der zugehörigen `copy.json`. Ein ausgetauschter Ordner
+  bleibt erhalten (`copy_folder_changed` ohne Pfad im lokalen Log). Kopien ohne Löschauftrag
+  oder mit unklarem Stand behalten ihren Eintrag. `consens-connect doctor` nennt die betroffenen
+  Ordner des verbundenen Kontos auch bei gestopptem Dienst.
 
 **Der Vergleich** (`Copies.changed`):
 
@@ -1987,19 +1993,26 @@ zusammenführen lassen.
 Übernommen werden Dateien, nie Commits. Ein `git worktree` legt das Programm nie an: Es schriebe in das
 Repository des Nutzers.
 
-**Verwerfen.** `POST …/copy/drop {sure?}` → `{project}`. Fehlt das Projekt oder seine Kopie,
-wurde ein Ordner ausgetauscht oder ist der Vergleich nicht möglich, bleibt die Kopie beim Chat
-(409 `folder_gone`, auch mit `sure: true`). Geht mit der Kopie etwas verloren, erst 409
-`copy_unsaved` mit `{files, git}` (Zahl der Dateien, neuer Stand in einem Repository), und nichts
-geschieht ohne `sure: true`. Es zählt, was das Projekt in diesem Moment hat, nicht, was einmal
-übernommen wurde: Im Projekt kann es seitdem wieder verschwunden sein. Nicht verloren ist, was in der Kopie
+**Verwerfen.** `POST …/copy/drop {}` fragt für jede angelegte Kopie nach, auch ohne sichtbare
+Änderungen. Die Antwort 409 `copy_unsaved` enthält `files` (Zahl der nur hier vorhandenen Dateien),
+`git` (mögliche Verluste in Git), `copy` (Kennung der Kopie) und `seen` (Fingerabdruck des
+Kopienbaums einschließlich Git und des Vergleichs mit dem Projekt). Die bestätigte Anfrage sendet
+`{sure: true, copy, seen}` mit der Unterschrift des Browsers. Fehlt etwas oder stimmt der Stand vor
+oder nach dem Schließen laufender Programme nicht mehr, fragt Connect erneut. Das gilt auch bei
+gleich vielen Dateien und für ein bloßes `sure: true` einer alten Seite. Ohne vollständigen Vergleich,
+bei einem ausgetauschten Ordner oder fehlendem Laufwerk bleibt die Kopie beim Chat (409 `folder_gone`).
+Wurde noch keine Kopie angelegt oder ist sie bereits verworfen, genügt der erste Klick. Bei Erfolg
+kommt `{project}` zurück.
+
+Für die Warnung zählt der aktuelle Projektstand. Was schon einmal übernommen wurde, kann im Projekt
+wieder verschwunden sein. Als gesichert zählt, was in der Kopie
 committet und gepusht wurde (`connect/repository.mjs alone`). Dazu prüft Connect auch die Einträge
-im HEAD-Reflog seit dem Kopieren. Ein offener Cherry-Pick, Merge, Rebase, Revert oder Bisect erfordert
-selbst bei gleichen Dateien eine Bestätigung. Das gilt auch bei unklarem Git-Stand oder einem Submodul.
+im HEAD-Reflog seit dem Kopieren. Ein offener Cherry-Pick, Merge, Rebase, Revert oder Bisect löst
+selbst bei gleichen Dateien eine Git-Warnung aus. Das gilt auch bei unklarem Git-Stand oder einem Submodul.
 In ein Repository, das in einem anderen liegt, sieht das Programm dabei nicht hinein: Hat sich in der Kopie an
-einem Stand etwas geändert, fragt es dann in jedem Fall.
+einem Stand etwas geändert, warnt es auch dann vor möglichem Verlust.
 Was Git auslässt, zählt weiter mit. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
-den Dateien, die weg sind. Von selbst löscht das Programm eine solche Kopie nie.
+den Dateien, die beim Verwerfen nur in der Kopie lagen. Von selbst löscht das Programm eine solche Kopie nie.
 
 **Auf der Seite.** Gefragt wird nur, wenn beim Senden ein anderer Chat im selben Projekt arbeitet
 (`connect-access.js ownCopy`): Die Nachricht bleibt im Feld, darüber stehen der Titel des anderen Chats und

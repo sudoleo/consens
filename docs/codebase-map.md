@@ -14210,8 +14210,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Helfer erben Stufe und Gerät von `parent.run`; `Runs.owner` ist der Chat, dessen Rechte gelten.
   Vor dem Löschen prüft `Copies.checked` die Ordner und den Git-Stand. `Repository.alone` prüft
   offene Vorgänge im echten Git-Verzeichnis und den Index mit isoliertem Git, auch ohne sichtbare
-  Dateidifferenz. Nur beim ausdrücklichen Verwerfen darf ein nachgewiesener Push die Rückfrage
-  ersparen. `Projects.given` prüft vor und nach dem Beenden laufender Programme. Fehlt das Original
+  Dateidifferenz. Beim Verwerfen meldet `Api.rejoin` für jede angelegte Chat-Kopie zunächst
+  409 `copy_unsaved`. `Projects.given` bindet die Zustimmung an `copy` und `seen` aus dieser Antwort.
+  In `seen` gehen der gesamte Kopienbaum einschließlich Git (`Copies.unsaved` liefert `snapshot`),
+  der Inhaltsvergleich mit dem Projekt (`comparison`) und die drohenden Verluste ein. Nur bei
+  Übereinstimmung vor und nach dem Beenden laufender Programme darf die Kopie gehen.
+  `Copies.prepareDiscard` hält den bestätigten Stand für einen Neustart fest. Fehlt das Original
   oder die Kopie, verweigert `Api.rejoin` das Verwerfen mit 409 `folder_gone` auch nach Bestätigung.
   `Copies.sweep` prüft fertige Kopien beim Aufräumen nicht gewählter Antworten und nach einem
   Neustart erneut. Bei unklarem Stand bleibt der Arbeitsordner erhalten.
@@ -14221,8 +14225,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Tests: `tests/connect/{together,projects,project,twin}.test.mjs`.
   Gelöscht wird eine Kopie nur über `workspace.mjs removeWorkspace(root, folder, made)`: Der
   Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann. `Copies.tidy` erkennt
-  ein unterbrochenes Verwerfen an `moved.discarded` im Chat oder `going` in `copy.json`. Ein fremder
-  Ordner bleibt stehen (`copy_folder_changed` im lokalen Log und Hinweis in `consens-connect doctor`).
+  ein unterbrochenes Verwerfen an `moved.discarded` im Chat oder `going` in `copy.json`. Es prüft
+  den bestätigten Kopienbaum (`snapshot`) auch unter dem vorläufigen Namen. Für nicht gewählte
+  Antworten gelten der Dateistand bei der Auswahl (`answer`) und der Git-Ausgangsstand (`initial`,
+  einschließlich offener Vorgänge, Submodule und Index, `Repository.indexState`). Eine unklare
+  Zuordnung oder Abweichung erhält den Ordner und den Eintrag. `doctor.mjs` meldet zurückgestellte
+  Kopien aus dem lokalen Konto auch bei gestopptem Dienst. Ein fremder Ordner bleibt stehen
+  (`copy_folder_changed` im lokalen Log).
 - `undo.mjs` (`Undo`) nimmt auf Klick zurück, was eine Antwort geändert hat, und stellt es wieder her
   ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
   `Runs.shared` sagt, was sicher nicht nur diese Antwort war, `Runs.placeOf`, wo der Chat arbeiten darf.

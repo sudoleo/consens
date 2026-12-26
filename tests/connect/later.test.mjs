@@ -774,7 +774,7 @@ for (const mode of ["click", "automatic", "discarded"]) {
     if (mode !== "automatic") assert.equal((await browser.send(server, `POST /agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
     const order = app.later.of(chat);
     assert.ok(order);
-    if (mode === "discarded") assert.equal((await browser.send(server, `POST /agent/chats/${chat}/copy/drop`, { sure: true })).status, 200);
+    if (mode === "discarded") assert.equal((await browser.send(server, `POST /agent/chats/${chat}/copy/drop`, {})).status, 200);
     await app.later.ring(chat, order);
     await until(() => app.runs.idle);
     assert.ok(!drivers.claude.log.some(call => call.workspace === project));
@@ -798,7 +798,9 @@ for (const begun of [false, true]) {
     await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" }, own_copy: true }));
     const [turn] = await turnsOf(server, chat);
     assert.ok(app.store.get(chat).twin);
-    assert.equal((await browser.send(server, `POST /agent/chats/${chat}/copy/drop`, { sure: true })).status, 200);
+    const drop = `POST /agent/chats/${chat}/copy/drop`;
+    const { json: { copy, seen } } = await browser.send(server, drop, {});
+    assert.equal((await browser.send(server, drop, { sure: true, copy, seen })).status, 200);
     assert.equal((await browser.send(server, `POST /agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
     const order = app.later.of(chat);
     t.mock.method(Date, "now", () => order.at + 1);

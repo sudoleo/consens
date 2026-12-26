@@ -167,11 +167,22 @@
   // Also from the panel, where nothing was changed and no list stands.
   async function drop(chat, list = null) {
     let done = await post(chat, "drop", {});
-    if (done?.code === "copy_unsaved") {
-      const files = Number.isSafeInteger(done.data?.files) ? done.data.files : 0;
-      const lost = [...(files ? [counted(files, "1 file is only in this copy.", "{count} files are only in this copy.")] : []), ...(done.data?.git || !files ? [t("Commits or unfinished Git operations may exist only in this copy.")] : [])];
-      if (!await App.confirm({ title: t("Discard the copy?"), body: `${lost.join(" ")} ${t("They would be gone for good.")}`, danger: true, confirmLabel: t("Discard") })) return;
-      done = await post(chat, "drop", { sure: true });
+    let previous;
+    while (done?.code === "copy_unsaved") {
+      const { copy, seen, files, git } = done.data || {};
+      // A server without a snapshot would apply a bare yes to any later copy.
+      if (typeof copy !== "string" || !copy || typeof seen !== "string" || !seen || !Number.isSafeInteger(files) || files < 0 || typeof git !== "boolean") {
+        done.said = t("Update Connect on your computer before discarding this copy.");
+        break;
+      }
+      const lines = [];
+      if (previous) lines.push(previous === copy ? t("The copy or project has changed. Check again before discarding.") : t("This chat now has a different copy."));
+      if (files) lines.push(counted(files, "1 file is only in this copy.", "{count} files are only in this copy."));
+      if (git) lines.push(t("Commits or unfinished Git operations may exist only in this copy."));
+      lines.push(files || git ? t("They would be gone for good.") : t("This will delete the copy. The chat will continue in the project."));
+      if (!await App.confirm({ title: t("Discard the copy?"), body: lines.join(" "), danger: true, confirmLabel: t("Discard") })) return;
+      previous = copy;
+      done = await post(chat, "drop", { sure: true, copy, seen });
     }
     if (!done) return;
     if (done.said) {

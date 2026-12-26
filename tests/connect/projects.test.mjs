@@ -546,7 +546,7 @@ test("selecting a different answer spares a copy whose project disappeared or wh
     if (offline) fs.renameSync(project, project + "-away");
     else fs.mkdirSync(path.join(folder, ".git", "rebase-merge"));
     app.runs.several.pick(made.chat, app.store.findTurn(made.chat, turn.id), chosen);
-    await until(() => !fs.existsSync(app.runs.projects.copies.path(copy)));
+    await until(() => app.runs.projects.copies.get(copy).pending);
     assert.equal(fs.readFileSync(path.join(folder, "a.txt"), "utf8"), "only here\n");
   }
 });

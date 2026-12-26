@@ -657,9 +657,9 @@ export class Api {
     return this.written(asked, () => this.runs.projects.untake(id, take, { undo: this.runs.undo }), id);
   }
 
-  /** The chat gives its copy up. Whatever is only in there is gone with it, so the person says yes to that first (`sure`). */
+  /** The signed yes must name the copy and the state from this particular warning. */
   async rejoin(asked, id) {
-    const { json: { sure } } = asked;
+    const { json: { sure, copy, seen } } = asked;
     this.access.admit(asked, { always: true });
     const { twin, apart } = this.store.get(id);
     if (!twin && !apart) return success({ project: publicProject(this.store.get(id)) });
@@ -669,13 +669,13 @@ export class Api {
     if (run) return refuse(409, "folder_busy", "An answer is at work in this folder.", this.runs.atWork(run.folder) || { chat: id, title: "" });
     this.runs.going.add(id);
     try {
-      const lost = await this.runs.projects.rejoin(id, sure === true, async () => {
+      const lost = await this.runs.projects.rejoin(id, sure === true ? { copy, seen } : null, async () => {
         this.runs.closeWarm(id);
         await this.hosting.running.forget(id);
         await Promise.all([...this.runs.leaving]);
       });
       if (lost?.unavailable) return refuse(409, "folder_gone");
-      if (lost) return refuse(409, "copy_unsaved", "Something in this copy is nowhere else.", lost);
+      if (lost) return refuse(409, "copy_unsaved", "Confirm discarding this copy.", lost);
     } finally {
       this.runs.going.delete(id);
     }

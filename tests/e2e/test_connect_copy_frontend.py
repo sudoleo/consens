@@ -11,6 +11,7 @@ from test_connect_undo_frontend import VIEWS, WIDTHS, picture
 
 PROJECT = {"id": WEBSITE, "name": "website", "access": "folder", "keyed": True}
 OTHER = "Preise anpassen"
+CONSENT = {"copy": "a" * 16, "seen": "b" * 64}
 LACKS = [{**file, "seen": "s"} for file in FILES]
 
 
@@ -35,8 +36,8 @@ class Copying(Station):
             return _json(route, {"error": "x", **refused}, refused["status"])
         self.asked_for.append((step, {name: value for name, value in body.items() if name != "proof"}))
         if step == "drop":
-            if self.unsaved and not body.get("sure"):
-                return _json(route, {"error": "x", "code": "copy_unsaved", **self.unsaved}, 409)
+            if self.unsaved and (not body.get("sure") or any(body.get(k) != self.unsaved.get(k, v) for k, v in CONSENT.items())):
+                return _json(route, {"error": "x", "code": "copy_unsaved", **CONSENT, **self.unsaved}, 409)
             return _json(route, {"status": "success", "project": PROJECT})
         if step == "back":
             self.lacks, self.taken = LACKS, None
@@ -271,7 +272,23 @@ def test_a_copy_goes_when_nobody_needs_it(browser, phase4_server, view):  # noqa
         dialog.get_by_role("button", name="Verwerfen").click()
         expect(panel).not_to_contain_text("eigenen Kopie")
         expect(box.locator(".agent-changes")).to_have_count(0)
-        assert station.asked_for == [("drop", {}), ("drop", {"sure": True})]
+        assert station.asked_for == [("drop", {}), ("drop", {"sure": True, **CONSENT})]
+    finally:
+        context.close()
+
+
+def test_a_replacement_copy_needs_a_new_confirmation_even_with_the_same_count(browser, phase4_server):  # noqa: F811
+    context, page, station, box = opened(browser, phase4_server, (390, 844, "light"), LACKS, unsaved={"files": 3, "git": False})
+    try:
+        box.get_by_role("button", name="Kopie verwerfen").click()
+        dialog = page.locator("#appConfirmDialog")
+        expect(dialog).to_contain_text("3 Dateien gibt es nur in dieser Kopie.")
+        station.unsaved.update(copy="c" * 16, seen="d" * 64)
+        dialog.get_by_role("button", name="Verwerfen").click()
+        expect(dialog).to_contain_text("Dieser Chat hat jetzt eine andere Kopie.")
+        dialog.get_by_role("button", name="Abbrechen").click()
+        expect(box).to_contain_text("Kopie verwerfen")
+        assert station.asked_for == [("drop", {}), ("drop", {"sure": True, **CONSENT})]
     finally:
         context.close()
 

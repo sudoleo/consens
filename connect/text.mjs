@@ -275,6 +275,7 @@ In a single chat you can always choose less, and change this later: consens-conn
   "asks.number": ["Nummer oder eigene Antwort: ", "Number or your own answer: "],
   "asks.numbers": ["Nummern mit Komma oder eigene Antwort: ", "Numbers with commas, or your own answer: "],
   "doctor.version": ["consens connect {version}, Node {node}, {system}", "consens connect {version}, Node {node}, {system}"],
+  "doctor.copy_pending": ["Projektkopie „{folder}“ wurde vorsichtshalber behalten. Prüfe den Ordner und schließe fehlende Laufwerke wieder an. Beim nächsten Start prüft Connect die Kopie erneut.", "Project copy “{folder}” was kept as a precaution. Check the folder and reconnect any missing drives. Connect will check the copy again at startup."],
   "doctor.copy_kept": ["Am Speicherort einer Projektkopie lag ein anderer Ordner. Er wurde nicht gelöscht.", "A different folder was found where a project copy was stored. It was left untouched."],
   "doctor.running": ["Das Programm läuft und startet mit dem Computer.", "The program is running and starts with the computer."],
   "doctor.manual": ["Das Programm läuft, startet aber nicht von selbst mit dem Computer.", "The program is running but does not start with the computer."],

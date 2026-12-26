@@ -406,6 +406,36 @@ export class Repository {
     return source && main?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit: names.head.commit } : null;
   }
 
+  /** Git refreshes the index's timestamps even on status. Compare the entries, including conflict stages and gitlinks, in isolation. */
+  async indexState(folder, known) {
+    if (!this.program || known.length > MOST_REPOSITORIES) return null;
+    const hash = createHash("sha256");
+    const modules = [], indexes = [];
+    for (const name of [...known].sort()) {
+      const root = path.dirname(path.join(folder, name));
+      const found = gitOf(root, this.home);
+      if (found?.root !== root || found.git !== found.common) return null;
+      const { git } = found;
+      if (!git.startsWith(folder + path.sep) || fs.realpathSync(git) !== git) return null;
+      // A submodule keeps its index under the enclosing repository's modules/.
+      if (git !== path.join(folder, name)) modules.push(path.relative(folder, root));
+      indexes.push(path.relative(folder, path.join(git, "index")));
+      const listed = await this.inside(root, async (ask, { names }) => {
+        if (names.git !== git) return null;
+        return ask("ls-files", "-v", "--stage", "--resolve-undo", "-z");
+      });
+      if (listed === null || listed.includes("\ufffd")) return null;
+      hash.update(JSON.stringify([name, listed]));
+      for (const line of parts(listed)) {
+        if (!/^(?:. )?160000 /.test(line)) continue;
+        const file = line.slice(line.indexOf("\t") + 1);
+        if (!file || file.split(/[\\/]/).some(part => !part || part === "." || part === "..") || path.isAbsolute(file)) return null;
+        modules.push(path.join(path.dirname(name), file));
+      }
+    }
+    return { entries: hash.digest("hex"), modules, indexes };
+  }
+
   /**
    * What a folder would take along that is nowhere else: null where something
    * was not committed or not pushed, else those of `names`, its changed files,

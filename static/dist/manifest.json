@@ -1,5 +1,5 @@
 {
-  "sources": "aa393562d11f",
+  "sources": "76e5aad892d3",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -981,7 +981,7 @@
     },
     {
       "name": "project-files",
-      "src": "/static/dist/later-project-files.61cf99383d94.js",
+      "src": "/static/dist/later-project-files.0df3e10d867d.js",
       "style": "/static/dist/later-project-files.f90673cf62c4.css"
     },
     {
@@ -1210,8 +1210,8 @@
     "later-picture-viewer.1fd95af3d2c4.js",
     "later-plan-later.952a5c3fc8e5.js",
     "later-project-files.70687d71f903.css",
+    "later-project-files.61cf99383d94.js",
     "later-project-files.97999e193a61.js",
-    "later-project-files.ae03c7d44e41.js",
     "later-project-view.c65c01ef7323.css",
     "later-project-view.aed50323a149.js",
     "later-project-view.6edd33580376.js",

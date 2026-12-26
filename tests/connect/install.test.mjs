@@ -370,3 +370,18 @@ test("every state has words, and the doctor finishes without anything installed"
   });
   assert.deepEqual(lines.map(([, key]) => key).slice(1, 6), ["unpaired", "doctor.no_reach", "state.error", "state.error", "doctor.no_sandbox"]);
 });
+
+test("doctor finds deferred project copies even while the service is stopped", async t => {
+  const paths = place(t);
+  connected(paths);
+  const dir = path.join(readDevice(paths).dir, "copies", "a".repeat(16));
+  fs.mkdirSync(dir, { recursive: true });
+  writeJson(path.join(dir, "copy.json"), { folder: path.join(paths.files, "Example-12345678"), pending: "changed" });
+  const lines = await examine({ paths, drivers: {}, request: async () => ({ status: 200 }), minutes: async () => null, sandbox: async () => true });
+  const [, key, values] = lines.find(([, name]) => name === "doctor.copy_pending");
+  for (const lang of ["de", "en"]) {
+    const text = say(key, lang, values);
+    assert.match(text, /Example-12345678/);
+    assert.ok(!text.includes(paths.files));
+  }
+});
