@@ -371,6 +371,105 @@ test("a copy this program died over while it went is found again and goes", asyn
   }
 });
 
+async function interrupted(t, discard) {
+  const { project, copies, put } = place(t, { "a": "first", "src/b": "second", ".git/HEAD": "ref: refs/heads/main\n" });
+  const { id, folder } = await copies.make(project, "x");
+  put(folder, { "answer": "work" });
+  if (discard) copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
+  const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import fs from "node:fs";
+    import { Copies } from "${new URL("../../connect/project.mjs", import.meta.url)}";
+    const [dir, files, id, aside, checked] = process.argv.slice(1);
+    const unlink = fs.unlinkSync;
+    fs.unlinkSync = file => {
+      unlink(file);
+      if (file.startsWith(aside)) process.exit(37);
+    };
+    await new Copies({ dir, files }).drop(id, { checked: checked === "true" });
+  `, copies.dir, copies.files, id, aside, String(discard)], { encoding: "utf8", timeout: 10000 });
+  assert.equal(result.status, 37, result.stderr);
+  assert.equal(fs.existsSync(path.join(aside, ".git/HEAD")), false);
+  assert.ok(fs.existsSync(path.join(aside, "src/b")));
+  return { copies, project, id, folder, aside, put };
+}
+
+for (const discard of [true, false]) {
+  const kind = discard ? "a confirmed discard" : "an unchosen answer";
+  test(`${kind} resumes after a process exit during removal`, async t => {
+    const { copies, project, folder, aside } = await interrupted(t, discard);
+    const before = whole(aside);
+    fs.renameSync(project, project + "-away");
+    await new Copies(copies).tidy(new Set());
+    assert.deepEqual(whole(aside), before);
+    fs.renameSync(project + "-away", project);
+    fs.renameSync(aside, folder);
+    await new Copies(copies).tidy(new Set());
+    assert.deepEqual(whole(folder), before);
+    fs.renameSync(folder, aside);
+    await new Copies(copies).tidy(new Set());
+    assert.deepEqual([fs.readdirSync(copies.files), fs.readdirSync(copies.dir)], [[], []]);
+  });
+
+  test(`${kind} protects new and replaced work after a partial removal`, async t => {
+    for (const change of ["new", "replaced", "edited", "folder", "unmarked"]) {
+      const { copies, id, aside, put } = await interrupted(t, discard);
+      if (change === "new") put(aside, { ".git/REVERT_HEAD": "pending" });
+      if (change === "edited") put(aside, { "src/b": "edited" });
+      if (change === "replaced") {
+        fs.renameSync(path.join(aside, "src/b"), aside + "-saved");
+        put(aside, { "src/b": "second" });
+      }
+      if (change === "folder") {
+        fs.renameSync(aside, aside + "-saved");
+        fs.mkdirSync(aside);
+      }
+      if (change === "unmarked") {
+        const record = JSON.parse(fs.readFileSync(copies.path(id, "copy.json")));
+        delete record.removing;
+        copies.save(record);
+      }
+      const before = whole(aside);
+      for (let i = 0; i < 2; i++) await new Copies(copies).tidy(new Set());
+      assert.deepEqual(whole(aside), before, change);
+      assert.ok(fs.existsSync(copies.path(id)), change);
+    }
+  });
+}
+
+test("the removal record follows the last check under the hidden name and precedes any deletion", async t => {
+  for (const change of ["rename", "disk", "write"]) {
+    const { copies, project, put, read } = place(t);
+    const { id, folder } = await copies.make(project, "x");
+    const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
+    copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
+    const rename = fs.renameSync;
+    const hook = t.mock.method(fs, "renameSync", (from, to) => {
+      rename(from, to);
+      if (to === aside && change === "rename") put(aside, { "a.txt": "late" });
+    });
+    const save = copies.save.bind(copies);
+    let attempted = false;
+    copies.save = record => {
+      if (record.removing && !attempted) {
+        attempted = true;
+        if (change === "disk") throw Object.assign(new Error("full"), { code: "ENOSPC" });
+        if (change === "write") put(aside, { ".gitignore": "late" });
+      }
+      save(record);
+    };
+    await copies.drop(id, { checked: true });
+    hook.mock.restore();
+    assert.equal(attempted, change !== "rename");
+    assert.equal(Boolean(JSON.parse(fs.readFileSync(copies.path(id, "copy.json"))).removing), change === "write");
+    assert.equal(read("a.txt", aside), change === "rename" ? "late" : text(20));
+    assert.equal(read(".gitignore", aside), change === "write" ? "late" : read(".gitignore"));
+    assert.equal(read("src/b.js", aside), read("src/b.js"));
+    await new Copies(copies).tidy(new Set());
+    assert.equal(fs.existsSync(aside), change !== "disk");
+  }
+});
+
 test("after a deletion was recorded, a restart spares a different folder at the same path and reports it once", async (t) => {
   for (const moved of [false, true]) {
     const { project, copies, put } = place(t);

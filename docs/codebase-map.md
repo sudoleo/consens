@@ -14225,15 +14225,19 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `join`) und `ignored.mjs` (`.gitignore` ohne git). In fremden Ordnern liest nur `readPlain` aus
   `workspace.mjs`: Es folgt keiner Verknüpfung.
   Tests: `tests/connect/{together,projects,project,twin}.test.mjs`.
-  Gelöscht wird eine Kopie nur über `workspace.mjs removeWorkspace(root, folder, made)`: Der
-  Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann. `Copies.tidy` erkennt
-  ein unterbrochenes Verwerfen an `moved.discarded` im Chat oder `going` in `copy.json`. Es prüft
-  den bestätigten Kopienbaum (`snapshot`) auch unter dem vorläufigen Namen. Für nicht gewählte
+  Unfertige Kopien entfernt `workspace.mjs removeWorkspace(root, folder, made)`. Bei fertigen
+  Kopien prüft `Copies.removeReady` den Ordner vor und nach dem Umbenennen in `.<name>.leaving`.
+  `Copies.tidy` erkennt ein unterbrochenes Verwerfen an `moved.discarded` im Chat oder `going`
+  in `copy.json`. Vor Löschbeginn prüft es den bestätigten Kopienbaum (`snapshot`) auch unter
+  dem vorläufigen Namen. Für nicht gewählte
   Antworten gelten der Dateistand bei der Auswahl (`answer`) und der Git-Ausgangsstand (`initial`,
-  einschließlich offener Vorgänge, Submodule und Index, `Repository.indexState`). Eine unklare
-  Zuordnung oder Abweichung erhält den Ordner und den Eintrag. `doctor.mjs` meldet zurückgestellte
-  Kopien aus dem lokalen Konto auch bei gestopptem Dienst. Ein fremder Ordner bleibt stehen
-  (`copy_folder_changed` im lokalen Log).
+  einschließlich offener Vorgänge, Submodule und Index, `Repository.indexState`). Vor der ersten
+  Entfernung speichert Connect die Ordneridentität und eine geordnete Liste von Prüfsummen
+  (`removing` in `copy.json`). Es entfernt die Einträge von hinten. Nach einem Abbruch fährt es
+  nur im selben versteckten Ordner fort, wenn der Rest genau dem Anfang der Liste entspricht.
+  Eine unklare Zuordnung oder Abweichung erhält den Ordner und den Eintrag. `doctor.mjs` meldet
+  zurückgestellte Kopien des lokalen Kontos auch bei gestopptem Dienst unter ihrem aktuellen Namen.
+  Ein fremder Ordner bleibt stehen (`copy_folder_changed` im lokalen Log).
 - `undo.mjs` (`Undo`) nimmt auf Klick zurück, was eine Antwort geändert hat, und stellt es wieder her
   ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
   `Runs.shared` sagt, was sicher nicht nur diese Antwort war, `Runs.placeOf`, wo der Chat arbeiten darf.

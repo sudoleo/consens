@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { tell } from "./control.mjs";
+import { identityOf, sameFolder } from "./identity.mjs";
 import { readDevice, wasRevoked } from "./pair.mjs";
 import { readJson } from "./paths.mjs";
 import { CodexProgram } from "./programs.mjs";
@@ -49,7 +50,12 @@ function pendingCopies(device) {
     if (!/^[0-9a-f]{16}$/.test(id)) continue;
     try {
       const copy = readJson(path.join(dir, id, "copy.json"));
-      if (copy?.pending || copy?.going) pending.push(path.basename(copy.folder).replace(/[\p{C}]/gu, ""));
+      if (!copy?.pending && !copy?.going) continue;
+      const name = path.basename(copy.folder);
+      const aside = path.join(path.dirname(copy.folder), `.${name}.leaving`);
+      const moved = copy.going && fs.lstatSync(aside, { throwIfNoEntry: false })?.isDirectory()
+        && (sameFolder(copy.made, identityOf(aside)) || !fs.existsSync(copy.folder));
+      pending.push((moved ? path.basename(aside) : name).replace(/[\p{C}]/gu, ""));
     } catch { pending.push(id); }
   }
   return pending;

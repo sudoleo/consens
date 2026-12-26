@@ -277,12 +277,21 @@ function standing(folder, repositories) {
   return hash.digest("hex");
 }
 
+function fingerprint(file, name, stat) {
+  const record = JSON.stringify(stat.isDirectory()
+    ? [name, "dir", String(stat.ino), String(stat.mode)]
+    : [name, String(stat.ino), String(stat.mode), String(stat.size), String(stat.mtimeNs), String(stat.ctimeNs)]);
+  return stat.isSymbolicLink() ? Buffer.concat([Buffer.from(record), fs.readlinkSync(file, { encoding: "buffer" })]) : record;
+}
+
+const removalMark = record => createHash("sha256").update(record).digest("base64");
+
 /**
  * A discard includes even what the file comparison omits. Keep only a digest
  * of the names and disk identities, including the times a writer cannot set
  * back. A link counts in its own right. Never accept a partial traversal.
  */
-function* scan(folder, roots = [""], indexes = new Set(), repositories = null) {
+function* scan(folder, roots = [""], indexes = new Set(), repositories = null, entries = null) {
   const hash = createHash("sha256");
   const index = createHash("sha256");
   let count = 0;
@@ -293,9 +302,14 @@ function* scan(folder, roots = [""], indexes = new Set(), repositories = null) {
     const file = path.join(folder, name);
     if (name && start.has(name) && (!file.startsWith(folder + path.sep) || !straight(folder, name))) throw problem("folder_gone");
     const stat = fs.lstatSync(file, { bigint: true });
+    if (name) {
+      const record = fingerprint(file, name, stat);
+      const target = indexes.has(name) && stat.isFile() ? index : hash;
+      target.update(record);
+      if (entries) entries.push({ name, mark: removalMark(record) });
+    } else if (!stat.isDirectory()) throw problem("folder_gone");
     if (stat.isDirectory()) {
       if (fs.realpathSync(file) !== file) throw problem("folder_gone");
-      if (name) hash.update(JSON.stringify([name, "dir", String(stat.ino), String(stat.mode)]));
       for (const entry of fs.readdirSync(file).sort()) {
         if (entry.includes("\ufffd")) throw problem("unreadable");
         const child = path.join(name, entry);
@@ -303,11 +317,6 @@ function* scan(folder, roots = [""], indexes = new Set(), repositories = null) {
           if (!repositories.has(child)) throw problem("changed");
         } else todo.push(child);
       }
-    } else {
-      if (!name) throw problem("folder_gone");
-      const target = indexes.has(name) && stat.isFile() ? index : hash;
-      target.update(JSON.stringify([name, String(stat.ino), String(stat.mode), String(stat.size), String(stat.mtimeNs), String(stat.ctimeNs)]));
-      if (stat.isSymbolicLink()) target.update(fs.readlinkSync(file, { encoding: "buffer" }));
     }
     if (++count % 1024 === 0) yield;
   }
@@ -323,8 +332,8 @@ async function treeState(...args) {
 }
 
 /** No yield to other writers between the final check and the synchronous rename. */
-function currentTree(folder, known = null) {
-  const steps = scan(folder, [""], new Set(), known && new Set(known));
+function currentTree(folder, known = null, entries = null) {
+  const steps = scan(folder, [""], new Set(), known && new Set(known), entries);
   let step = steps.next();
   while (!step.done) step = steps.next();
   return step.value.tree;
@@ -965,29 +974,72 @@ export class Copies {
     this.save({ ...copy, pending: reason });
   }
 
+  /** Only the hidden folder can be partway through removal. A name alone never proves that. */
+  async removeReady(copy, checked) {
+    const aside = path.join(path.dirname(copy.folder), `.${path.basename(copy.folder)}.leaving`);
+    const moved = { ...copy, folder: aside };
+    const exists = file => fs.lstatSync(file, { throwIfNoEntry: false });
+    const current = this.ours(copy) ? copy : moved;
+    if (!this.ours(current)) {
+      // A disconnected drive and a completed removal can both leave just the record.
+      if (!sameFolder(copy.root, identityOf(this.files))) return "folder_gone";
+      return exists(copy.folder) || exists(aside) ? "other" : null;
+    }
+    if (!copy.going) return "unclaimed";
+    if (!this.here(copy) || (copy.root && !sameFolder(copy.root, identityOf(this.files)))) return "folder_gone";
+
+    const entries = [];
+    if (copy.removing) {
+      if (current !== moved || copy.removing.made !== copy.made) return "other";
+      currentTree(aside, null, entries);
+      const { marks } = copy.removing;
+      if (!Array.isArray(marks) || entries.some(({ mark }, i) => mark !== marks[i])) return "changed";
+    } else {
+      // Keep the full tree stable across the asynchronous Git check and the rename.
+      const before = currentTree(current.folder);
+      const safe = copy.snapshot ? before === copy.snapshot : checked || await this.inherited(current);
+      if (!safe) return "changed";
+      if (!this.ours(current) || !this.here(copy)) return "folder_gone";
+      if (current === copy) {
+        if (exists(aside)) return "other";
+        fs.renameSync(copy.folder, aside);
+        if (!this.ours(moved)) {
+          if (!exists(copy.folder)) fs.renameSync(aside, copy.folder);
+          return "other";
+        }
+      }
+      if (currentTree(aside, null, entries) !== before) return "changed";
+      if (!this.ours(moved) || !this.here(copy)) return "folder_gone";
+      const removing = { made: copy.made, marks: entries.map(entry => entry.mark) };
+      this.save({ ...copy, removing });
+      copy.removing = removing;
+    }
+
+    // Reverse scan order leaves a prefix after every unlink, including a crash
+    // before the next instruction. Never recursively remove a late arrival.
+    while (entries.length) {
+      const { name, mark } = entries.pop();
+      if (!this.ours(moved) || !this.here(copy) || !straight(aside, name)) return "folder_gone";
+      const file = path.join(aside, name);
+      const stat = fs.lstatSync(file, { bigint: true });
+      if (mark !== removalMark(fingerprint(file, name, stat))) return "changed";
+      if (stat.isDirectory()) fs.rmdirSync(file);
+      else fs.unlinkSync(file);
+      if (entries.length % LOOK_EVERY === 0) await setImmediate();
+    }
+    if (!this.ours(moved) || !this.here(copy)) return "folder_gone";
+    fs.rmdirSync(aside);
+    return exists(copy.folder) || exists(aside) ? "other" : null;
+  }
+
   /** The copy first: as long as it is written down, `tidy` finds what could not go. */
   async sweep(id, copy, checked = false) {
     this.prints.clear();
     try {
-      if (copy?.ready && !checked) {
-        const aside = path.join(path.dirname(copy.folder), `.${path.basename(copy.folder)}.leaving`);
-        const current = this.ours(copy) ? copy : { ...copy, folder: aside };
-        if (!this.ours(current)) {
-          // A crash after removal can leave just the record. An unplugged
-          // workspace drive looks the same unless its parent is identified.
-          if (!sameFolder(copy.root, identityOf(this.files))) return this.defer(copy, "folder_gone");
-          if ([copy.folder, aside].some(file => fs.lstatSync(file, { throwIfNoEntry: false }))) return this.defer(copy, "other");
-          await fs.promises.rm(this.path(id), { recursive: true, force: true, maxRetries: 3 });
-          return;
-        }
-        if (!copy.going) return this.defer(copy, "unclaimed");
-        if (!this.here(copy)) return this.defer(copy, "folder_gone");
-        const safe = copy.snapshot
-          ? currentTree(current.folder) === copy.snapshot
-          : await this.inherited(current);
-        if (!safe || !this.ours(current) || !this.here(copy)) return this.defer(copy, "changed");
-      }
-      if (copy && !await removeWorkspace(this.files, copy.folder, copy.made)) {
+      if (copy?.ready) {
+        const reason = await this.removeReady(copy, checked);
+        if (reason) return this.defer(copy, reason);
+      } else if (copy && !await removeWorkspace(this.files, copy.folder, copy.made)) {
         return this.defer(copy, "other");
       }
       await fs.promises.rm(this.path(id), { recursive: true, force: true, maxRetries: 3 });

@@ -1878,18 +1878,22 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   Fassungen zusammengesetzt sein, und nur in der Kopie steht diese eine noch ganz. Sie geht mit
   ihrem Chat (siehe unten).
 - **Vor dem Löschen bekommt der Ordner einen Namen, mit dem niemand arbeitet**
-  (`.<name>.leaving`), und wird darunter noch einmal geprüft (`removeWorkspace`). So trifft es nie
-  einen anderen, der im letzten Moment an seine Stelle kam. Stirbt das Programm dabei, räumt der
+  (`.<name>.leaving`). Connect prüft unter diesem Namen erneut, ob es noch derselbe Ordner ist
+  (`Copies.removeReady` für fertige Kopien). Stirbt das Programm dabei, räumt der
   nächste Start nur Kopien auf, die nie fertig wurden oder schon gehen sollten (`ready`,
   `going` in `copy.json`). Beim Verwerfen speichert der Chat die Kennung der Kopie mit der
   Freigabe des Projekts in `moved.discarded`. Erst damit gilt der zuvor in `copy.json` hinterlegte
   Fingerabdruck der Kopie als bestätigt. Der nächste Start prüft die Identität beider Ordner sowie
   den vollständigen Kopienbaum einschließlich Git und Abhängigkeiten. Stimmt der Stand noch,
-  kann auch eine Kopie mit eigenen Commits gehen. Vor dem nächsten Verwerfen sichert Connect
+  kann auch eine Kopie mit eigenen Commits gehen. Nach der Prüfung und vor der ersten Löschung hält
+  Connect in `copy.json` fest, welcher Ordner und welche Einträge gehen dürfen (`removing`).
+  Bricht das Löschen ab, darf Connect nur im selben versteckten Ordner fortfahren und nur,
+  wenn alle verbleibenden Einträge in der erwarteten Reihenfolge unverändert vorliegen.
+  Ohne diesen Vermerk gilt weiterhin die vollständige Prüfung. Vor dem nächsten Verwerfen sichert Connect
   einen noch ausstehenden Löschauftrag in der zugehörigen `copy.json`. Ein ausgetauschter Ordner
   bleibt erhalten (`copy_folder_changed` ohne Pfad im lokalen Log). Kopien ohne Löschauftrag
   oder mit unklarem Stand behalten ihren Eintrag. `consens-connect doctor` nennt die betroffenen
-  Ordner des verbundenen Kontos auch bei gestopptem Dienst.
+  Ordner des verbundenen Kontos auch bei gestopptem Dienst, nach dem Umbenennen mit `.leaving`.
 
 **Der Vergleich** (`Copies.changed`):
 

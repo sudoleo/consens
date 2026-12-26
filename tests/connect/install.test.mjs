@@ -376,12 +376,21 @@ test("doctor finds deferred project copies even while the service is stopped", a
   connected(paths);
   const dir = path.join(readDevice(paths).dir, "copies", "a".repeat(16));
   fs.mkdirSync(dir, { recursive: true });
-  writeJson(path.join(dir, "copy.json"), { folder: path.join(paths.files, "Example-12345678"), pending: "changed" });
-  const lines = await examine({ paths, drivers: {}, request: async () => ({ status: 200 }), minutes: async () => null, sandbox: async () => true });
-  const [, key, values] = lines.find(([, name]) => name === "doctor.copy_pending");
-  for (const lang of ["de", "en"]) {
-    const text = say(key, lang, values);
-    assert.match(text, /Example-12345678/);
-    assert.ok(!text.includes(paths.files));
+  const folder = path.join(paths.files, "Example-12345678");
+  fs.mkdirSync(folder, { recursive: true });
+  writeJson(path.join(dir, "copy.json"), { folder, made: identityOf(folder), going: true, pending: "changed" });
+  for (const name of ["Example-12345678", ".Example-12345678.leaving"]) {
+    if (name.startsWith(".")) {
+      fs.renameSync(folder, path.join(paths.files, name));
+      fs.mkdirSync(folder);
+    }
+    const lines = await examine({ paths, drivers: {}, request: async () => ({ status: 200 }), minutes: async () => null, sandbox: async () => true });
+    const [, key, values] = lines.find(([, name]) => name === "doctor.copy_pending");
+    assert.equal(values.folder, name);
+    for (const lang of ["de", "en"]) {
+      const text = say(key, lang, values);
+      assert.ok(text.includes(name));
+      assert.ok(!text.includes(paths.files));
+    }
   }
 });
