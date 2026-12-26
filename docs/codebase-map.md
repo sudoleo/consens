@@ -14195,7 +14195,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   nach einer Minute zurück, bis jemand hinsieht, auch wenn der Rechner wiederkommt; sind Mitteilungen an, erst nach der letzten Aufgabe. Steht genau die beendete Antwort auf dem
   Schirm (Turn oder Anfrage), meldet `look` sie als gesehen.
 - `chat-list.js` fragt `sentAt`, wann eine andere Seite eine Nachricht schickte (0 für eigene
-  Läufe und fürs Weitermachen), und hebt den Chat dann einmal; der Stand einer Aufgabe bewegt nie eine Zeile. `dress`
+  Läufe und fürs Weitermachen), und hebt den Chat dann einmal. Der Stand einer Aufgabe bewegt nie eine Zeile.
+  Bei neuen Chats am eigenen Rechner setzt `bookmarkUi.adoptRunId` die ID der Zeile
+  und des Laufs vor der synchronen Benachrichtigung von `connect-tasks.js`. `dress`
   schreibt `data-task`, `.task-time` (ganze Minuten, in der ersten nichts) und `.task-dot`
   (`data-state`; als Ring, solange er läuft). Das ist das einzige Zeichen an einer Chatzeile: Welches
   Abo antwortet, sagt der Chat. `hides` gibt einem zugeklappten Projekt und „Show more“ das Zeichen dessen, was sie verdecken.
