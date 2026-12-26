@@ -68,9 +68,12 @@
      app group waits for that module: the connection and both files start
      with the HTML instead of after the bundles. Same URLs
      as the imports in static/firebase.js. #}
+  {# A private Watch link needs the sign-in dialog before anything else.
+     Its module also waits for the deferred scripts above it. #}
+  {% set login_priority = "high" if request and request.query_params.get("next", "").startswith("/s/") else "low" %}
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-  <link rel="modulepreload" fetchpriority="low" href="https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js">
-  <link rel="modulepreload" fetchpriority="low" href="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js">
+  <link rel="modulepreload" fetchpriority="{{ login_priority }}" href="https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js">
+  <link rel="modulepreload" fetchpriority="{{ login_priority }}" href="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js">
   <link rel="stylesheet" href="{{ frontend.style }}" fetchpriority="high">
   {% for group in frontend.later if request and request.url.path in group.paths %}
   {% for style in group.styles %}
@@ -78,15 +81,15 @@
   {% endfor %}
   {% endfor %}
   {% for script in frontend.scripts if script.group == "auth" %}
-  <script defer fetchpriority="low" src="{{ script.src }}"></script>
+  <script defer fetchpriority="{{ login_priority }}" src="{{ script.src }}"></script>
   {% endfor %}
   {% include "partials/head_icons.html" %}
   <!-- Marked (Markdown -> HTML) and DOMPurify (HTML sanitizer). Deferred: no
        head script calls them, and deferred scripts and modules run in
        document order, so both are in place before firebase.js and the app
        group below. -->
-  <script defer fetchpriority="low" src="{{ asset_url('/static/vendor/marked/12.0.2/marked.min.js') }}"></script>
-  <script defer fetchpriority="low" src="{{ asset_url('/static/vendor/dompurify/3.5.2/dist/purify.min.js') }}"></script>
+  <script defer fetchpriority="{{ login_priority }}" src="{{ asset_url('/static/vendor/marked/12.0.2/marked.min.js') }}"></script>
+  <script defer fetchpriority="{{ login_priority }}" src="{{ asset_url('/static/vendor/dompurify/3.5.2/dist/purify.min.js') }}"></script>
   {# KaTeX sets formulas in model answers, which few answers have: about
      100 KB that would otherwise load before the app on every start.
      math-render.js loads these files the first time a formula streams in. #}
@@ -100,7 +103,7 @@
     constraints included) live next to them in static/js/bundles.json.
   #}
   {% for script in frontend.scripts if script.group not in ("head", "auth") %}
-  <script fetchpriority="low" src="{{ script.src }}"{% if script.module %} type="module"{% endif %}{% if script.defer %} defer{% endif %}></script>
+  <script fetchpriority="{{ login_priority if script.group == 'firebase' else 'low' }}" src="{{ script.src }}"{% if script.module %} type="module"{% endif %}{% if script.defer %} defer{% endif %}></script>
   {% endfor %}
   {# The groups that come when they are first wanted (static/js/later.js). #}
   <meta id="laterGroups" data-groups="{{ frontend.later | tojson | forceescape }}">

@@ -1169,7 +1169,9 @@ Login-Dialog öffnet schon beim Auswerten von `firebase.js`), dann deferred
 zuletzt `tooltip.js`, `app-init.js` und `app-dom-events.js`.
 Die aufgeschobenen Skripte und Firebase-Modulpreloads tragen
 `fetchpriority="low"`, damit Wörterbuch, Head, Schrift und Stylesheet
-bei knapper Bandbreite zuerst fertig werden.
+bei knapper Bandbreite zuerst fertig werden. Bei privaten Watch-Links
+(`/app?next=/s/…`) hat der Anmeldedialog Vorrang. Seine Skripte und
+die in der Ausführungsreihenfolge davor stehenden bekommen dort hohe Priorität.
 
 Was wenige Besuche öffnen, gehört nicht zum Start: Die Gruppen unter `later` in
 `bundles.json` holt `later.js` (`App.later`, zu Beginn der Gruppe `app`) beim

@@ -122,7 +122,7 @@ def test_firebase_is_warmed_and_katex_waits_for_a_formula():
     assert imported
     assert '<link rel="preconnect" href="https://www.gstatic.com" crossorigin>' in head
     for url in imported:
-        assert f'<link rel="modulepreload" fetchpriority="low" href="{url}">' in head
+        assert re.search(rf'<link rel="modulepreload"[^>]+href="{re.escape(url)}">', head)
     # No KaTeX on every start: math-render.js loads it for the first formula.
     assert "katex.min.js') }}\"></script>" not in head
     assert 'rel="stylesheet" href="{{ asset_url(\'/static/vendor/katex' not in head
@@ -154,3 +154,21 @@ def test_the_first_frame_has_priority_over_the_deferred_scripts(monkeypatch):
     assert all('fetchpriority="low"' in tag for tag in deferred)
     assert 'fetchpriority="high"' in next(tag for tag in re.findall(r"<link\b[^>]+>", head)
                                           if 'rel="stylesheet"' in tag)
+
+
+def test_private_watch_link_prioritizes_sign_in_without_promoting_the_app(monkeypatch):
+    from fastapi.testclient import TestClient
+    import main
+
+    monkeypatch.delenv("FRONTEND_DEV", raising=False)
+    client = TestClient(main.app)
+    for url, priority in (("/app?next=/s/private", "high"), ("/app?next=/other", "low")):
+        head = client.get(url).text.split("</head>")[0]
+        preloads = re.findall(r'<link rel="modulepreload"[^>]+>', head)
+        assert len(preloads) == 2
+        scripts = re.findall(r'<script\b[^>]+src="[^"]+"[^>]*>', head)
+        sign_in = [tag for tag in scripts if any(part in tag for part in (
+            "/dist/auth.", "/dist/firebase.", "/vendor/marked/", "/vendor/dompurify/"))]
+        assert len(sign_in) == 4
+        assert all(f'fetchpriority="{priority}"' in tag for tag in preloads + sign_in)
+        assert 'fetchpriority="low"' in next(tag for tag in scripts if "/dist/app." in tag)
