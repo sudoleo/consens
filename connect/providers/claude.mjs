@@ -431,9 +431,11 @@ export class ClaudeTurn {
   }
 }
 
+const missingRecord = (message, session) => session && typeof message === "string" && message.trim() === `No conversation found with session ID: ${session}`;
+
 /** What went wrong before Claude Code could answer at all, read from its exit. */
-export function startFailure(stderr) {
-  if (/no conversation found with session id/i.test(stderr)) return "session_lost";
+export function startFailure(stderr, resuming) {
+  if (missingRecord(stderr, resuming)) return "session_lost";
   if (/sandbox/i.test(stderr)) return "sandbox_unavailable";
   if (/log ?in|authenticat|credential/i.test(stderr)) return "signed_out";
   if (/model/i.test(stderr) && /not (found|available|exist)/i.test(stderr)) return "model_unavailable";
@@ -455,6 +457,7 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 export class ClaudeSession {
   constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true, onSuggestion = null, onSpent = null }) {
     this.turn = null;
+    this.resuming = review ? "" : session;
     Object.assign(this, { workspace, access, commands, commandLimit, patience, onSuggestion, onSpent, spent: {} });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
     /** Whether anybody asks here again. */
@@ -482,7 +485,9 @@ export class ClaudeSession {
       tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (event) => this.receive(event),
       onExit: (_code, stderr) => {
-        this.turn?.fail(this.turn.error || (this.turn.stopping ? "cancelled" : startFailure(stderr)));
+        const code = startFailure(stderr, this.resuming);
+        if (code === "session_lost") this.lost = true;
+        this.turn?.fail(this.turn.error || (this.turn.stopping ? "cancelled" : code));
         this.settle();
         onExit();
       },
@@ -501,6 +506,13 @@ export class ClaudeSession {
 
   receive(event) {
     this.heard = Date.now();
+    // A failed --resume can send its result before initialize, even before ask.
+    // Later the same words could be about a tool or a different conversation.
+    if (event.type === "result" && !event.parent_tool_use_id && event.subtype === "error_during_execution" && event.is_error === true
+        && Array.isArray(event.errors) && event.errors.length === 1 && missingRecord(event.errors[0], this.resuming)) {
+      this.lost = true;
+      if (this.turn && !this.turn.stopping) this.turn.error ||= "session_lost";
+    }
     if (event.type === "result" && !this.lasts) this.spend(event);
     if (event.type === "system" && event.subtype === "init") this.sendsNow = (event.capabilities || []).includes("interrupt_send_now_v1");
     if (event.type === "control_response" && event.response?.request_id === "account") {
@@ -610,14 +622,18 @@ export class ClaudeSession {
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(async () => {
+        if (this.turn !== turn) return undefined;
         if (turn.stopping) return turn.fail("cancelled");
-        const end = this.turn === turn && await begin();
+        // begin can itself wait. Once called, a retry could send the question twice.
+        this.resuming = "";
+        const end = await begin();
         if (this.turn !== turn) return undefined;
         if (end) return finish(end);
         if (turn.stopping) return turn.fail("cancelled");
         return this.write(text, null, command) || turn.fail("provider_error");
       });
       if (this.refused) turn.fail("signed_out");
+      else if (this.lost) turn.fail("session_lost");
       else if (!this.alive) turn.fail("provider_error");
     });
   }

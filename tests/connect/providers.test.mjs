@@ -352,6 +352,73 @@ test("Claude's failures arrive as our own words", posix, async (t) => {
   assert.equal((await claude(t, fake).ask("hi", collect())).code, "signed_out");
 });
 
+test("Claude's missing record is rebuilt once, with history, before sending the new question", posix, async t => {
+  const { app, server, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const ask = text => server.ask("POST", "/agent", question(chat, text));
+  await ask("first question");
+  app.runs.closeWarm();
+  const missing = app.store.get(chat).sessions.claude.id;
+  const fake = program(t, "claude");
+  drivers.claude.open = async options => new ClaudeSession({ ...options, command: fake.command });
+  await ask("second question");
+  assert.equal(app.store.turn(chat, 2).status, "completed");
+  assert.equal(app.store.get(chat).sessions.claude.id, "s-1");
+  app.runs.closeWarm();
+  await ask("third question");
+  assert.deepEqual(fake.seen().map(({ args }) => args.includes("--resume") ? args[args.indexOf("--resume") + 1] : ""), [missing, "", "s-1"]);
+  const messages = fake.said();
+  assert.equal(messages.length, 2);
+  assert.match(messages[0], /Person: first question[^]*second question$/);
+  assert.equal(messages[1], "third question");
+});
+
+test("only the requested Claude record can be missing before begin, including an early exit", posix, async t => {
+  const fake = program(t, "claude");
+  const missing = { type: "result", subtype: "error_during_execution", is_error: true, errors: ["No conversation found with session ID: gone"] };
+  let begins = 0;
+  for (const [id, startResult, expected] of [
+    ["gone", missing, "session_lost"],
+    ["", missing, "provider_error"],
+    ["other", missing, "provider_error"],
+    ["gone", { ...missing, subtype: "success" }, "provider_error"],
+    ["gone", { ...missing, is_error: false }, "provider_error"],
+    ["gone", { ...missing, errors: ["The session file could not be read"] }, "provider_error"],
+    ["gone", { ...missing, errors: [`Tool reported: ${missing.errors[0]}`] }, "provider_error"],
+    ["gone", { ...missing, errors: [...missing.errors, "another error"] }, "provider_error"],
+  ]) {
+    fake.set({ startResult });
+    const session = claude(t, fake, { session: id });
+    const result = await session.ask("hi", collect(), { begin: () => { begins += 1; } });
+    assert.equal(result.code, expected, JSON.stringify([id, startResult]));
+  }
+  for (const stderrOnly of [false, true]) {
+    fake.set({ stderrOnly });
+    const session = claude(t, fake, { session: "gone" });
+    await session.gone;
+    assert.equal((await session.ask("hi", collect(), { begin: () => { begins += 1; } })).code, "session_lost");
+  }
+  assert.equal(begins, 0);
+  assert.equal(fs.existsSync(path.join(fake.bin, "asked")), false);
+});
+
+test("a missing-session message during begin or after sending never retries Claude", posix, async t => {
+  const fake = program(t, "claude");
+  const message = "No conversation found with session ID: s-1";
+  const missing = { type: "result", subtype: "error_during_execution", is_error: true, errors: [message] };
+  const session = claude(t, fake, { session: "s-1" });
+  const result = await session.ask("hi", collect(), { begin: () => {
+    session.receive(missing);
+  } });
+  assert.equal(result.code, "provider_error");
+  for (const [channel, exitAfterSend] of [["result", missing], ["stderr", message]]) {
+    fake.set({ exitAfterSend });
+    const sent = claude(t, fake, { session: "s-1" });
+    assert.equal((await sent.ask(channel, collect())).code, "provider_error");
+  }
+  assert.deepEqual(fake.said(), ["result", "stderr"]);
+});
+
 test("only a paid Claude plan counts as signed in", posix, async (t) => {
   const fake = program(t, "claude");
   assert.deepEqual(await claudeStatus(fake.command), { state: "ready", detail: "", account: "s…e@e…e.com", owner: accountKey("someone@example.com"), plan: "max" });

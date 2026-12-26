@@ -50,8 +50,11 @@ if (args[0] === "--version") console.log(`${fake.version} (Claude Code)`);
 else if (args[0] === "auth") console.log(fake.auth ? JSON.stringify(fake.auth) : "broken");
 else {
   const resumed = args[args.indexOf("--resume") + 1];
-  if (args.includes("--resume") && resumed !== "s-1") {
-    process.stderr.write(`No conversation found with session ID: ${resumed}\n`);
+  if (fake.startResult || (args.includes("--resume") && resumed !== "s-1")) {
+    // A missing record can end the process before it even answers initialize.
+    const message = `No conversation found with session ID: ${resumed}`;
+    if (fake.stderrOnly) process.stderr.write(`${message}\n`);
+    else say(fake.startResult || { type: "result", subtype: "error_during_execution", is_error: true, errors: [message] });
     process.exit(1);
   }
   let hanging = false;
@@ -166,6 +169,11 @@ else {
       fs.writeFileSync(path.join(here, "asked"), "");
       const asked = message.message.content;
       fs.appendFileSync(path.join(here, "said.jsonl"), `${JSON.stringify(asked)}\n`);
+      if (fake.exitAfterSend) {
+        if (typeof fake.exitAfterSend === "string") process.stderr.write(`${fake.exitAfterSend}\n`);
+        else say(fake.exitAfterSend);
+        process.exit(1);
+      }
       // Measured with 2.1.355: its own commands never reach the model, wherever in the answer they come.
       // Without --disable-slash-commands it takes this one, and says so in this order.
       if (asked === "/compact" && !args.includes("--disable-slash-commands")) {

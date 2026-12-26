@@ -739,8 +739,10 @@ unberührt und darf dabei arbeiten.
 **Nebenbei fragen.** `GET /agent/chats/{chat}/side` → `{side: {chat_id, turns} | null}`,
 `POST … {fresh?}` → 201 `{chat_id}`: ein temporärer Chat mit `side_of`, höchstens einer je
 Chat; `fresh` ersetzt ihn (`connect/beside.mjs`). Gefragt wird mit `POST /agent` und seiner `chat_id`.
-- Vor jeder Frage liest er den Chat daneben im aktuellen Stand, auch die Antwort, die dort
-  gerade entsteht. Der Chat selbst erfährt davon nichts.
+- Vor jeder Nebenfrage liest er den Chat daneben im aktuellen Stand, auch die Antwort,
+  die dort gerade entsteht. Die Hauptfrage sieht er erst, wenn sie an ein Modell geht.
+  Solange sie in der Warteschlange steht oder das Anbieterprogramm noch öffnet, bleibt
+  sie ausgeblendet. Der Hauptchat erfährt von der Nebenfrage nichts.
 - Er kann nur antworten und im Netz lesen: keine Befehle, keine Dateien, keine Helfer, keine
   Skills oder Werkzeuge des Nutzers, keine Prüfung von selbst, keine Mitteilung. Er läuft in einem leeren Ordner, neben der Antwort des Hauptchats und ohne ihr
   den Platz zu nehmen. Von Anhängen kennt er nur die Namen.
@@ -1777,6 +1779,10 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   einschließlich Helfern und bereits anlaufenden Fortsetzungen. Die nächste Nachricht
   kann nach dem Abgleich auf die Aufzeichnung von A zurückgreifen. Das Programm von
   vor dem Wechsel wird dafür nicht wiederverwendet.
+- **Fehlt die Aufzeichnung bei Claude Code**, öffnet Connect einmal eine neue Sitzung
+  mit dem bisherigen Verlauf. Dazu muss Claude Code noch vor der Versandprüfung genau
+  die angeforderte Sitzungs-ID als fehlend melden. Dieselbe Meldung während oder nach
+  der Prüfung löst keine Wiederholung aus, weil die Frage schon unterwegs sein könnte.
 - **Wer angemeldet ist, wird direkt vor dem Absenden festgestellt** (`Providers.fresh`), denn ein
   Wechsel im Terminal meldet sich nicht: vor jeder Nachricht, beim Weitermachen nach einem Halt
   und vor allem, was von selbst hinausgeht. Eine Notiz geht in die laufende Antwort, ohne dass

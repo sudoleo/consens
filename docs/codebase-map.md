@@ -14319,6 +14319,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   weiter; sein Ende trägt es nach ([`connect.md`](connect.md)).
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
+  Bei `--resume` erkennt `ClaudeSession` die fehlende Aufzeichnung an der genauen
+  Meldung zur angeforderten ID in `result.errors` oder auf `stderr`. Nur vor dem
+  Aufruf von `begin` darf daraus `session_lost` werden. Dann kann `Runs.drive`
+  die Frage einmal mit Verlauf in einer neuen Sitzung stellen. Tests in
+  `tests/connect/{providers,endurance}.test.mjs`.
   `Providers.generation` zählt erkannte Kontowechsel und entzogene Berechtigungen
   je Anbieter im laufenden Programm. `Providers.restrict` beendet ausstehende
   Limitabfragen des betroffenen Anbieters. Nach einer Sperre prüft es vor der
