@@ -297,7 +297,7 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.close()
 
 
-@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "installs", "git", "carried", "auto"])
+@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "installs", "git", "carried", "auto", "load"])
 def test_the_list_says_what_a_program_can_do_by_its_number(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={name: 1})
@@ -1055,7 +1055,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", "access/folders/0123456789ab/icon", {"proof": {}}),
     ("GET", "planned", None), ("POST", "planned", {"id": CHAT, "text": "x", "proof": {}}), ("PATCH", f"planned/{CHAT}", {"enabled": False}),
     ("POST", f"planned/{CHAT}/run", {"request": FILE, "proof": {}}), ("DELETE", f"planned/{CHAT}", None),
-    ("POST", f"agent/chats/{CHAT}/requests/r%3A1/start", {}), ("POST", "load", {"others": True, "proof": {}}), ("POST", "load/free", {"kind": "browser"}),
+    ("POST", f"agent/chats/{CHAT}/requests/r%3A1/start", {}), ("GET", "load", None), ("POST", "load", {"others": True, "proof": {}}), ("POST", "load/free", {"kind": "browser"}),
     ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),

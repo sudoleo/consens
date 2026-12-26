@@ -589,6 +589,8 @@
       if (tasksPage) document.body.classList.add("is-tasks-view");
       // The way to Tasks was there on the last visit (tasks-page.js).
       if (!guestExpected() && read("consensio.planTasks.v1")) document.documentElement.classList.add("has-tasks");
+      // What is free on the user's computer was pinned here (computer-load.js).
+      if (!guestExpected() && read("consensio.computerLoad.v1")) document.documentElement.classList.add("has-computer-load");
       if (theme === "dark") document.body.classList.add("dark-mode");
       window.App.windowColour();
       // Agent's start screen (not Compare's) is painted before auth

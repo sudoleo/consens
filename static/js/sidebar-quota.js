@@ -10,8 +10,9 @@
    answers at one glance how much is left where: a bar and a share per limit,
    words only where it gets tight. Everything else (when each limit is full
    again, plan, what a run costs, Watches, the link to manage a plan) stands
-   on the page in Settings, one click on the window's title. The ring is a
-   quiet 20 px glyph without text: a number inside a ring that small either
+   on the page in Settings, one click on the window's title. Under the limits
+   stands what is free on the user's computer (computer-load.js). The ring is
+   a quiet 20 px glyph without text: a number inside a ring that small either
    overflows or is unreadable. It shows what the next message uses, in words
    in its tooltip/aria-label. Semantic colour sits only on the ring's arc, a
    bar's fill and its number, never on a surface behind them.
@@ -365,9 +366,9 @@
 
   function place() {
     var panel = el("sidebarQuota");
-    var ring = openedBy === el("quotaTrigger");
     var side = document.querySelector(".sidebar-settings");
-    var from = ((ring && side) || openedBy).getBoundingClientRect();
+    var ring = Boolean(side && side.contains(openedBy));
+    var from = (ring ? side : openedBy).getBoundingClientRect();
     var above = from.top - 8 - 12;
     var below = window.innerHeight - from.bottom - 8 - 12;
     var up = ring || above >= below;
@@ -418,6 +419,7 @@
       if (!onPhone()) place();
       if (!was) refresh(function () { return panel.classList.contains("is-open"); });
     } else openedBy = null;
+    if (window.App.computerLoad) window.App.computerLoad.setOpen(open);
   }
 
   // The page in Settings, from the window's title and from a phone's notice.

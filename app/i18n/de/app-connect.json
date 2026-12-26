@@ -1063,5 +1063,14 @@
   "Taking a look…": "Schaut nach…",
   "Quitting one of these helps the most. consens never does that itself.": "Am meisten hilft es, eins davon zu beenden. consens macht das nie von selbst.",
   "Nothing large is open.": "Es ist nichts Großes offen.",
-  "Only a device you allowed there can see their names.": "Die Namen sieht nur ein Gerät, das du dort erlaubt hast."
+  "Only a device you allowed there can see their names.": "Die Namen sieht nur ein Gerät, das du dort erlaubt hast.",
+  "computer|Processor": "Prozessor",
+  "computer|Memory": "Speicher",
+  "computer|Disk": "Festplatte",
+  "computer|low": "knapp",
+  "computer|Keep in view": "Im Blick behalten",
+  "computer|Unpin": "Nicht mehr anheften",
+  "{amount} free": "{amount} frei",
+  "{amount} of {total} free": "{amount} von {total} frei",
+  "Your computer can’t be reached": "Dein Computer ist nicht erreichbar"
 }
