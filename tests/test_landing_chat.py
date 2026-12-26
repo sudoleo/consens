@@ -186,8 +186,8 @@ def test_the_own_plan_is_absent_until_it_is_open_to_everyone(home, switches, mai
 
 
 @pytest.mark.parametrize("prefix,on_click,button", [
-    ("", "With one click, other AIs check an answer.", "Have other AIs check this"),
-    ("/de", "Auf Klick prüfen andere KIs eine Antwort.", "Von anderen KIs prüfen lassen")])
+    ("", "With one click, other AIs check an answer.", "Have consens check this"),
+    ("/de", "Auf Klick prüfen andere KIs eine Antwort.", "Von consens prüfen lassen")])
 @pytest.mark.parametrize("chatgpt,claude,plans", [("all", "all", {"Claude", "ChatGPT"}), ("all", "off", {"ChatGPT"}), ("off", "all", {"Claude"})])
 def test_the_own_plan_names_the_open_ones_and_promises_a_check_on_a_click(home, switches, prefix, on_click, button, chatgpt, claude, plans):
     switches("all", chatgpt, claude)

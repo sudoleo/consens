@@ -2,7 +2,8 @@
 // AI (docs/connect.md "Gegenprüfung"): by itself where the user chose a
 // reviewer (plan-checker.js), else once per click, by the user's other plan
 // when that is ready on the same computer or by consens' models. The
-// button stands in the answer's own row; how the check goes and what the
+// button stands in the answer's own row, beside it the way to another reviewer
+// for this one answer (plan-check-menu.js); how the check goes and what the
 // reviewer says of the answer is a message right below it (review-message.js),
 // and the marks in the text are drawn by agent-review.js.
 //
@@ -153,12 +154,12 @@
     if (going(check)) follow(check);
   }
 
-  // Which of the user's plans checked, or would: the one that did, else the
-  // account's choice (plan-checker.js), else the other one.
+  // Which of the user's plans checked, or would: the one that did, else the one
+  // asked for on this page, else the account's choice (plan-checker.js), else the other one.
   function checkerOf(check) {
     const by = check.review?.audit.reviewers[0]?.provider;
     return { anthropic: "claude", openai: "chatgpt" }[check.review?.source === "plan" ? by : ""]
-      || (App.planChecker?.source?.() === "same" ? check.writer : OTHER[check.writer]);
+      || (check.asked in OTHER && check.asked) || (App.planChecker?.source?.() === "same" ? check.writer : OTHER[check.writer]);
   }
 
   function problemOf(review) {
@@ -188,11 +189,18 @@
     const usable = allowed.includes(other) && [null, "limited"].includes(connect.blocked(device, check.writer)?.kind ?? null);
     const own = usable && choice !== "consens" ? connect.firstReady([other], device.id) : null;
     // Whoever chose a reviewer chose its model as well.
-    if (own) return { own: { ...own, model_id: (choice && App.planChecker.modelOf(device, other)) || own.model_id } };
+    if (own) return { own: { ...own, model_id: (choice && App.planChecker.modelOf?.(device, other)) || own.model_id } };
     const limited = usable && choice !== "consens" && connect.blocked(device, other)?.kind === "limited" ? { plan: other, at: limitOf(device, other) } : null;
     const out = App.tokenBudget?.view?.()?.state === "out" || check.emptyUntil > Date.now();
     if (nobody(check.writer)) return { limited, nobody: true };
     return out ? { limited, full: App.tokenBudget.resetInfo().clock } : { limited, consens: true };
+  }
+
+  // The way to one reviewer, whoever is chosen: "other", "same" or "consens"; null
+  // where it cannot check now. A program from before the reviewers refuses the plan that answered.
+  function wayOf(check, id) {
+    const way = (id !== "same" || App.connect.devices().find(item => item.id === check.device)?.check) && ways(check, id);
+    return way && (id === "consens" ? way.consens : way.own) ? way : null;
   }
 
   const nobody = plan => App.planChecker?.nobody?.(plan) === true;
@@ -232,7 +240,7 @@
     const { limited, full } = ways(check);
     // A chosen reviewer was to read it, and there was nothing left for that.
     const missed = (limited || full) && App.planChecker?.source?.() && check.problem?.code !== "cancelled";
-    return [missed ? t("Not checked.") : "", limited && check.problem?.code === "limit_reached" ? "" : problemWords(check), limited ? limitWords(limited.plan, limited.at) : "",
+    return [missed ? t("Not checked.") : "", limited?.plan === checkerOf(check) && check.problem?.code === "limit_reached" ? "" : problemWords(check), limited ? limitWords(limited.plan, limited.at) : "",
       full ? t("From {time} you can have other AIs check this answer.", { time: full }) : ""].filter(Boolean).join(" ");
   }
 
@@ -241,11 +249,11 @@
   function button(label, way, check) {
     const press = node("button", "connect-btn is-small is-light plan-check-press", label);
     press.type = "button";
-    // Who checks: the plan's own logo.
+    // Who checks: the plan's own logo, or the mark of consens.
     const plan = way.own?.plan || way.plan;
-    const logo = plan && App.createModelMark?.(App.connect.PROVIDERS[plan].family);
+    const logo = plan ? App.createModelMark?.(App.connect.PROVIDERS[plan].family) : node("span", "model-picker-consens-mark");
     if (logo) {
-      const mark = node("span", "connect-mark plan-check-mark");
+      const mark = node("span", `connect-mark plan-check-mark${plan ? "" : " is-consens"}`);
       mark.setAttribute("aria-hidden", "true");
       mark.append(logo);
       press.prepend(mark);
@@ -272,6 +280,35 @@
     return press;
   }
 
+  // The way to another reviewer, where there is a choice. While a check runs only
+  // its place stays, as the pressed button's does.
+  function chooser(check) {
+    if (!App.planChecker || ["other", "same", "consens"].filter(id => wayOf(check, id)).length < 2) return null;
+    const press = node("button", "plan-check-more");
+    press.classList.toggle("is-away", running(check));
+    press.type = "button";
+    press.title = t("Choose a reviewer");
+    press.setAttribute("aria-label", press.title);
+    press.setAttribute("aria-haspopup", "menu");
+    press.setAttribute("aria-expanded", "false");
+    press.append(node("span", "chevron"));
+    press.addEventListener("click", () => App.planCheckMenu.toggle(press, { plan: check.writer, device: App.connect.devices().find(item => item.id === check.device),
+      can: id => Boolean(wayOf(check, id)),
+      // Nothing goes to consens before this was read: under the button, or in its row.
+      unread: !explained() && !hintStands(check) ? HINT : "",
+      run(id) {
+        const way = wayOf(check, id);
+        if (way) start(check, way);
+      } }));
+    return press;
+  }
+
+  function choice(press, check) {
+    const both = node("span", "plan-check-ask");
+    both.append(...[press, chooser(check)].filter(Boolean));
+    return both;
+  }
+
   // Whoever chose consens as reviewer read it there (model-picker.js).
   const explained = () => App.userSettings?.get?.(EXPLAINED) === true || App.planChecker?.agreed?.("consens") === true;
   const hintStands = check => [...views.values()].some(view => view.check === check && view.hint.isConnected && !view.hint.inert);
@@ -285,7 +322,9 @@
     return press;
   }
 
-  const checkedByPlan = check => check.review?.source === "plan" || (!check.review && check.asked === "plan");
+  const checkedByPlan = check => check.review?.source === "plan" || (!check.review && check.asked in OTHER);
+
+  const askFor = plan => t("Have {provider} check this", { provider: plan ? nameOf(plan) : "consens" });
 
   // {cells: what stands in the row, hint: whether the sentence stands below}
   function cells(view) {
@@ -294,17 +333,16 @@
     if (check.review?.going) return { cells: [stopButton(check)], hint: false };
     if (running(check)) {
       const plan = checkedByPlan(check) ? checkerOf(check) : "";
-      return { cells: [button(plan ? t("Have {provider} check this", { provider: nameOf(plan) }) : t("Have other AIs check this"), { plan, running: true }, check)], hint: false };
+      return { cells: [choice(button(askFor(plan), { plan, running: true }, check), check)], hint: false };
     }
     if (["succeeded", "partial"].includes(check.review?.status)) return { cells: [], hint: false };
     const { own, consens, nobody: none } = ways(check);
-    const press = own ? button(t("Have {provider} check this", { provider: nameOf(own.plan) }), { own }, check)
-      : consens || none ? button(t("Have other AIs check this"), { nobody: none }, check) : null;
+    const press = own ? button(askFor(own.plan), { own }, check) : consens || none ? button(askFor(), { nobody: none }, check) : null;
     const words = check.problem ? "" : wordsFor(check);
     const line = words ? node("span", "plan-check-words", words) : null;
     // Not under every older answer: there the first click says it and sends
     // nothing, the next one starts.
-    return { cells: [press, line].filter(Boolean),
+    return { cells: [press && choice(press, check), line].filter(Boolean),
       hint: Boolean(consens) && (check.told === true || !view.body.classList.contains("thread-history-answer-body")) };
   }
 
@@ -363,7 +401,7 @@
     if (!row) return;
     const { cells: content, hint } = cells(view);
     const said = hint && !explained();
-    const signature = JSON.stringify(content.map(cell => [cell.className, cell.textContent, cell.getAttribute("aria-disabled")]));
+    const signature = JSON.stringify(content.map(cell => [cell.className, cell.textContent, [...cell.children].map(part => [part.className, part.getAttribute("aria-disabled")]), cell.getAttribute("aria-disabled")]));
     if (view.signature !== signature) {
       view.signature = signature;
       view.element.replaceChildren(...content);
@@ -541,7 +579,7 @@
     check.stopping = false;
     check.problem = null;
     check.unsaved = null;
-    check.asked = own ? "plan" : "consens";
+    check.asked = own ? own.plan : "consens";
     check.review = read({ mode: "audit", status: "running", source: own ? "plan" : "consens", request_id: crypto.randomUUID(), created_at: new Date().toISOString(),
       audit: refines ? { feedback: { status: "live" } } : {} }, check.answer);
   }

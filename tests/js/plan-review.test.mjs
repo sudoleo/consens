@@ -82,8 +82,8 @@ const sent = (calls, method, path) => calls.filter(([m, p]) => m === method && p
 
 it.each([
   ['the other plan, ready on the same computer', {}, 'Have Claude check this', ''],
-  ['consens, when there is no other plan', { providers: { claude: plan({ state: 'absent', models: [] }), chatgpt: plan() } }, 'Have other AIs check this', ''],
-  ['consens by name, when the other plan is used up', { providers: { claude: usedUp, chatgpt: plan() } }, 'Have other AIs check this', /^Claude can check again from /],
+  ['consens, when there is no other plan', { providers: { claude: plan({ state: 'absent', models: [] }), chatgpt: plan() } }, 'Have consens check this', ''],
+  ['consens by name, when the other plan is used up', { providers: { claude: usedUp, chatgpt: plan() } }, 'Have consens check this', /^Claude can check again from /],
   ['nobody, when the allowance is empty too', { providers: { claude: usedUp, chatgpt: plan() }, budget: 'out' }, undefined, /^Claude can .* From 01:00 you can have other AIs check this answer\.$/],
   ['nobody, while the computer is away', { online: false }, undefined, ''],
   ['nobody, once the plan of the answer is closed', { plans: { claude: true } }, undefined, ''],
@@ -500,7 +500,7 @@ it('never writes a check down again that another device took back', async () => 
     ? [200, { turns: [{ id: TURN }] }] : method === 'GET' ? [404, { code: 'interrupted' }] : [200, { review: review(), request: {} }]) });
   await vi.waitFor(() => expect(running()).toBe(false));
   expect(calls.every(([method]) => method === 'GET')).toBe(true);
-  expect([button().textContent, words()]).toEqual(['Have other AIs check this', '']);
+  expect([button().textContent, words()]).toEqual(['Have consens check this', '']);
 });
 
 it('offers no check of an answer on the side', async () => {
