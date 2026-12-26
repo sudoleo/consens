@@ -694,6 +694,8 @@ async def computer_line(websocket: WebSocket):
     line.simulator = connect_state.simulator_of(hello.get("simulator"))
     line.load = connect_state.load_of(hello.get("load"))
     line.usage = connect_state.usage_of(hello.get("usage"))
+    # Before anybody can send on the line: the program ends one on which something comes ahead of the welcome.
+    cloud = await _cloud_of(line)
     refused = hub.register(line, since)
     if refused:
         await _refuse_line(websocket, refused)
@@ -702,7 +704,7 @@ async def computer_line(websocket: WebSocket):
     account_changes.changes.computer_changed(device.uid, device.device_id)
     beside = []
     try:
-        await _welcome(line, providers)
+        await _welcome(line, providers, cloud)
         beside = [asyncio.ensure_future(task) for task in (_ping(line), _watch(line, providers), _keep(line))]
         await _until_over(line, beside)
     except LineError:
@@ -769,9 +771,12 @@ async def browser_screen(websocket: WebSocket):
     await connect_screens.serve(websocket, uid, device_id, str(hello.get("view")), lambda: hub.get(uid, device_id) is not None)
 
 
-async def _welcome(line: Line, providers) -> None:
+async def _cloud_of(line: Line) -> bool:
     # Read only for a program that knows it: the tier can come from the database.
-    cloud = line.cloud and await _checked(cloud_available, line.device.uid)
+    return line.cloud and await _checked(cloud_available, line.device.uid)
+
+
+async def _welcome(line: Line, providers, cloud: bool) -> None:
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
                      "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True, "consens_memory": True, "browser": True,
                      **({"consens_images": True} if image_generation.enabled() else {}),
@@ -903,7 +908,7 @@ async def _watch(line: Line, providers) -> None:
                 return
             if (open_now, _check_rules(open_now)) != (providers, checks):
                 providers, checks = open_now, _check_rules(open_now)
-                await _welcome(line, providers)
+                await _welcome(line, providers, await _cloud_of(line))
             await asyncio.sleep(ACCESS_SECONDS)
     except LineError:
         pass

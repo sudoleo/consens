@@ -5,6 +5,9 @@ workspace and no model is touched: the agent's run is a script, or the scripted
 run of test_agent_runs.py."""
 import json
 import logging
+from pathlib import Path
+import re
+import threading
 from types import SimpleNamespace
 
 from fastapi.exceptions import HTTPException
@@ -220,6 +223,24 @@ def test_an_account_without_a_workspace_and_a_program_from_before_are_not_offere
     computer = cloud.computer()
     assert "consens_cloud" not in computer.welcome
     assert not any("consens_cloud" in one for one in server.client.get("/agent/connect", headers=headers()).json()["devices"])
+
+
+def test_nothing_comes_ahead_of_the_welcome_while_the_account_is_read(server, cloud, monkeypatch):  # noqa: F811
+    """The program ends a line on which something else comes first (link.mjs receive)."""
+    computer = cloud.computer()
+    computer.close()
+    until(lambda: server.hub.get(UID, computer.id) is None)
+    reading, read = threading.Event(), threading.Event()
+    monkeypatch.setattr(router_module, "cloud_available", lambda uid: reading.set() or read.wait(5))
+    back = Computer(server, computer.token, hello={"consens_cloud": True})
+    try:
+        assert reading.wait(5)
+        server.hub.tell(UID, computer.id, {"t": "memory"})
+        assert server.ask(computer, "GET", "bookmarks").result(5).json()["code"] == "device_offline"
+    finally:
+        read.set()
+    assert back.next()["t"] == "welcome"
+    back.close()
 
 
 @pytest.mark.parametrize("why", ["allowance_reached", "cloud_busy", "cloud_time_over", "cloud_unavailable"])
