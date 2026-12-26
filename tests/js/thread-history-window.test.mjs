@@ -116,6 +116,69 @@ describe("a window of a long chat", () => {
     expect(chat.questions()).toEqual(names("B", 1, 10));
   });
 
+  it("builds only the nearby long answers in the click, and the last ten right after it", async () => {
+    const chat = longChat();
+    const long = { consensus: "word ".repeat(480) };
+    chat.followup.renderStoredTurns(turns("A", 1, 16, long));
+    expect(chat.questions()).toEqual(names("A", 15, 16));
+    // The newest question stands at the top of the window, far below the rest.
+    chat.scroll(16 * TURN + 2600);
+    await chat.settle();
+    expect(chat.questions()).toEqual(names("A", 7, 16));
+    expect([chat.window.scrollY, chat.screenTop("A16")]).toEqual([16 * TURN + 2600, -TURN - 2600]);
+    // A chat of a few turns ends up whole, without the stretch.
+    chat.followup.renderStoredTurns(turns("B", 1, 6, long));
+    expect(chat.questions()).toEqual(names("B", 5, 6));
+    await chat.settle();
+    expect(chat.questions()).toEqual(names("B", 1, 6));
+    await chat.rest();
+    expect(chat.history.querySelector(".thread-earlier")).toBeNull();
+  });
+
+  it("undoes scroll anchoring during the insert even when the stretch had room", async () => {
+    const chat = longChat();
+    chat.followup.renderStoredTurns(turns("A", 1, 16, { consensus: "word ".repeat(480) }));
+    chat.scroll(15 * TURN - 100);
+    const stretch = chat.history.querySelector(".thread-earlier");
+    const insert = stretch.after.bind(stretch);
+    // WebKit can anchor to the temporary height before the stretch shrinks.
+    stretch.after = (...nodes) => { insert(...nodes); chat.window.scrollY += 321; };
+    await chat.settle();
+    expect(chat.screenTop("A16")).toBe(100);
+  });
+
+  // The page scrolls by whole pixels only: a part of one would draw the text
+  // that is being read a pixel beside where it stood.
+  it("compensates a whole pixel when a fraction more than the stretch is needed", () => {
+    const chat = longChat();
+    chat.followup.renderStoredTurns(turns("A", 1, 3, { consensus: "word ".repeat(480) }));
+    chat.scroll(2 * TURN - 100);
+    const before = chat.screenTop("A3");
+    const build = chat.followup.buildHistoryTurn;
+    chat.followup.buildHistoryTurn = turn => {
+      const item = build(turn);
+      item.node.dataset.tall = String(TURN + .25);
+      return item;
+    };
+    chat.followup.whole();
+    expect(chat.screenTop("A3")).toBe(before);
+  });
+
+  it("lets go of the stretch by whole pixels", async () => {
+    const chat = longChat();
+    chat.followup.renderStoredTurns(turns("A", 1, 6, { consensus: "word ".repeat(480) }));
+    chat.rows().forEach(row => { row.dataset.tall = "399.7"; });
+    chat.scroll(6 * TURN + 100);
+    const before = chat.screenTop("A6") - parseFloat(chat.history.style.paddingTop || 0);
+    await chat.settle();
+    await chat.rest();
+    expect(chat.history.querySelector(".thread-earlier")).toBeNull();
+    const padding = parseFloat(chat.history.style.paddingTop);
+    expect(padding).toBeLessThan(1);
+    expect(Number.isInteger(chat.window.scrollY)).toBe(true);
+    expect(chat.screenTop("A6") + padding).toBeCloseTo(before, 5);
+  });
+
   it("builds a short chat at once, without any stretch", () => {
     const chat = longChat();
     chat.followup.renderStoredTurns(turns("A", 1, 10));

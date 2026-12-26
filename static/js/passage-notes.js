@@ -80,6 +80,7 @@
   }
   function mark(name, ranges, priority = 0) {
     if (!window.CSS?.highlights) return;
+    document.documentElement.toggleAttribute(`data-tint-${name}`, ranges.length > 0);
     if (!ranges.length) { CSS.highlights.delete(name); return; }
     CSS.highlights.set(name, Object.assign(new Highlight(...ranges), { priority }));
   }

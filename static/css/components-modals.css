@@ -378,7 +378,7 @@
 }
 
 /* Gefundene Woerter: getoent, ohne Knoten (CSS Custom Highlight API). */
-::highlight(settings-search) {
+.is-searching ::highlight(settings-search) {
   background-color: var(--selected);
   color: var(--text-color);
 }

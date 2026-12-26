@@ -3935,6 +3935,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Exponiert `window.ConsensusDiagram.{key,isSvg,request,settled,warm,render}`.
   Wie gezeichnet wird (Mermaid, Säubern, Bild), steht in `diagram-draw.js`
   (`window.ConsensusDiagramDrawing`), in `/app` die Gruppe `diagrams`.
+  Erhält ein Diagramm in einer früheren Antwort erst nach dem Öffnen seine
+  Höhe, hält `chatScroll.preserveAbove` den Text darunter an seiner Stelle.
   - **SVG-Bilder (seit 2026-11-20, Max: SVGs „nativ“ als Bilder):** Ein SVG ist
     ein ` ```svg `-Block, ein ` ```xml `-Block oder einer ohne Sprache, dessen
     Code ein `<svg>`-Element ist (`isSvg`: davor nur BOM, XML-Deklaration,
@@ -4419,10 +4421,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Verstecken des Tabs `keepalive`).
 - **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `settle`,
   `pending`, `prepare` (legt die Regeln für Antworttext und Quellen nach dem
-  Laden im Leerlauf an, weil jede neue Regel die ganze Seite neu stylt), seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
+  Laden im Leerlauf an), seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
   unter „Agent-Laufoberfläche“. `measure` behält Textknoten und Zeichenpositionen
   der abgeschlossenen Markdown-Blöcke und liest ab dem offenen Ende neu.
-  Bei neuem Stream oder Vollrender verfällt der Index. Für große Textpakete
+  Bei neuem Stream oder Vollrender verfällt der Index. `draw` markiert je Frame
+  die Elemente mit leuchtenden Buchstaben mit `data-lit`; nur sie treffen die
+  Regeln (`docs/frontend-build.md`, „`::highlight()` nennt immer, was leuchtet“). Für große Textpakete
   berechnet `renderMarkdownStream` die Grenzen bis zum nächsten Abschnittspaar
   und bis zum ersten ausstehenden Diagramm einmal pro Paket. Noch unsichtbare
   fertige Blöcke durchlaufen Markdown-Parser und DOMPurify gemeinsam. Der schon
@@ -6019,8 +6023,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   darf `historyTurns` nicht für vollständig halten, sondern fragt hier.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
-  baut zunächst bis zu 10 Turns. Mit nativem Feld reichen 2.400 Zeichen
-  Antworttext (höchstens 1.200 je Turn, bei Watch-Läufen das volle Fenster).
+  baut im Klick nur, was nahe am Fenster steht: so viele Turns, bis 2.400 Zeichen
+  Antworttext zusammen sind (höchstens 1.200 je Turn), höchstens 10, bei
+  Watch-Läufen das volle Fenster. Im Browser folgen die übrigen bis 10 in den
+  Bildern nach dem ersten gezeichneten; in der App erst beim Hochscrollen.
   Frühere Turns entstehen beim Hochscrollen (2500 px Vorlauf) und werden
   6000 px vorher geladen. Ist mehr als ein Bildschirm Platz, wartet der
   Aufbau auf das Ende der Verlaufsbewegung. Ein Finger hat Vorrang.
@@ -6028,8 +6034,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Turn und mehr bei einem noch leeren Bildschirm. Über ihnen hält `.thread-earlier`
   ihre geschätzte Höhe frei; ein gebauter Turn nimmt sich seinen Platz daraus,
   deshalb bewegt sich der Text nicht und es wird nicht gescrollt (auch nicht
-  unter dem Finger). Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
-  ruht. Wer einen alten Turn im DOM sucht, ruft vorher `followup.stand(turnId)`
+  unter dem Finger). Verschiebt der Browser beim Einfügen den Ausschnitt
+  anhand der vorübergehenden Höhe, stellt `build` die Lage im selben Bild
+  wieder her. Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
+  ruht, und zwar um ganze Pixel: Der Bruchteil bleibt als `padding-top` am Verlauf,
+  sonst stünde der gelesene Text danach einen Pixel daneben
+  (`tests/e2e/test_chat_opening_frontend.py`). Wer einen alten Turn im DOM sucht, ruft vorher `followup.stand(turnId)`
   (was die Seite hat), `reach(turnId)` (lädt nach), `before(node)` (der Turn
   davor) oder `whole()` (alles Bekannte). ⌘F, ⌘A, ⌘S, ⌘G und Drucken holen den
   ganzen Chat; aus dem Menü gedruckt, sagt das Papier, dass Früheres fehlt.
@@ -8123,7 +8133,9 @@ Antwort fixiert ist:
   `review`-Frame und das Laufende landen per `reviewArrived` an der Antwort,
   im Live-Bereich oder, nachdem die nächste Nachricht ihn übernahm, am
   Verlaufs-Turn (`.thread-history-turn[data-turn-id]`), und in den Kopien des
-  Turns (Basis, `historyTurns` späterer Läufe). Kommen Übergabe und
+  Turns (Basis, `historyTurns` späterer Läufe). Wartet die Antwort noch auf
+  den Aufbau, aktualisiert `followup.updateWaitingTurn` ihre Kopie im
+  Verlaufsfenster, ohne weitere Turns zu bauen. Kommen Übergabe und
   Laufende im selben Poll, endet `followReview` vor `adopt`: `reviewArrived`
   legt das Ergebnis dann in `metadata.lateReview`, und `acceptAnswer` setzt es
   gleich nach der Übernahme.
@@ -10546,7 +10558,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
 - **Chat öffnen (`firebase.js` `openBookmark`, seit 2026-10-20, Apple-Audit
   D2):** Das Antippen antwortet sofort: Die Zeile ist markiert (`syncActiveBookmark` setzt
   `.bookmark.is-active` + `aria-current` für den Chat auf dem Schirm, nachgeführt
-  bei jedem Registry-Ereignis und neuen Zeilen). Ein Chat aus dem Speicher
+  bei jedem Registry-Ereignis und neuen Zeilen). Während der Browser seinen
+  Speicher liest, gilt diese Markierung nur so lange, wie die Auswahl noch
+  aktuell ist (`pendingRow.wanted()`). Ein Chat aus dem Speicher
   (`bookmarkViewCache`, die letzten 10 geöffneten, LRU; jeder Save über
   `upsertBookmarkMeta`, Löschen und `bookmarkUi.invalidate` werfen ihn raus)
   steht sofort da und wird im Hintergrund geprüft. Ein anderer ist schon
@@ -19041,7 +19055,7 @@ Seine Buchstaben haben bis zu 55 ms Vorlauf, beim ersten Wort 16 ms.
 Jeder Buchstabe blendet weich ein und erscheint in
 `--stream-light` (hell `--agree`, dunkel heller gemischt, `variables.css`), das
 in etwa sechs Wörtern zu Tinte abkühlt. Gezeichnet wird mit der CSS Custom
-Highlight API (`stream-light-<Farbe>-<Stufe>`, Regeln in einem
+Highlight API (`[data-lit]::highlight(stream-light-<Farbe>-<Stufe>)`, Regeln in einem
 `adoptedStyleSheets`-Blatt, je Textfarbe eigene, Stufe 0 = noch nicht im Bild);
 kein Knoten kommt hinzu, Auswahl und Links im wachsenden Absatz bleiben. Was
 kein Text ist (Aufzählungspunkt, Quellen-Pill, Kästchen, Linie, Tabelle), blendet

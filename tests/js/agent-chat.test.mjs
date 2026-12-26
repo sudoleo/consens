@@ -2803,6 +2803,32 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  it("keeps a late review for a turn still waiting to be drawn", async () => {
+    const { window: w, document: d, dom } = boot({ scripts: ["static/js/thread-history.js"] });
+    await selectAgent(w);
+    w.App.agentReview = { render: vi.fn(), renderActivity: vi.fn() };
+    let handlers;
+    w.streamSSERequest = vi.fn((_u, _p, _s, received) => { handlers = received; return new Promise(() => {}); });
+    d.getElementById("questionInput").value = "Question";
+    const pending = w.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    handlers.delta.append("Answer.");
+    handOver(handlers);
+    await pending;
+    const run = w.App.runRegistry.visible();
+    const earlier = structuredClone(run.consensus.completedTurn);
+    w.App.runRegistry.clearVisible();
+    const later = ["one", "two"].map(turn_id => ({ turn_id, question: turn_id, consensus: "word ".repeat(300) }));
+    w.App.followup.renderStoredTurns([earlier, ...later]);
+    expect(d.querySelectorAll(".thread-history-turn")).toHaveLength(2);
+    handlers.review.receive({ review: handedReview("succeeded") });
+    expect(run.consensus.completedTurn.agent_review.status).toBe("succeeded");
+    w.App.followup.whole();
+    const body = d.querySelector(".thread-history-turn .consensus-answer-body");
+    expect(w.App.agentReview.render).toHaveBeenCalledWith(body, expect.objectContaining({ status: "succeeded" }), expect.anything());
+    dom.window.close();
+  });
+
   it("lands the review that follows the hand-over on the answer, also once the next message took the view", async () => {
     const { window: w, document: d, dom } = boot();
     await selectAgent(w);

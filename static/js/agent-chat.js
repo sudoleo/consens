@@ -4609,8 +4609,9 @@
       }
     }
     if (registry.isVisible(context.runId)) { registry.update(context.runId, () => {}); return; }
-    // The next message took the live surface: the turn stands in the history.
+    // The turn may still be waiting for its place in the history.
     App.chatPages?.changed(saved);
+    if (id) App.followup?.updateWaitingTurn?.(id, saved);
     const node = id && document.querySelector(`.thread-history-turn[data-turn-id="${cssId(id)}"]`);
     const body = node?.querySelector(".consensus-answer-body");
     if (!body) return;
