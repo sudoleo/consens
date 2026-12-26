@@ -12,6 +12,23 @@ import { describe, expect, it, vi } from "vitest";
 import { ROOT } from "./helpers/appWindow.mjs";
 import { all, chat, held, later, load } from "./helpers/navigation.mjs";
 
+it("drops a pending row as soon as another chat is on screen", async () => {
+  const ctx = load("/app", all());
+  await ctx.settled();
+  await ctx.open("b");
+  await ctx.open("c");
+  const store = held();
+  ctx.App.keptChats = { view: () => store };
+  const pending = ctx.open("a");
+  expect(ctx.row("a").getAttribute("aria-current")).toBe("true");
+  await ctx.open("b");
+  expect(ctx.at()[0]).toBe("b");
+  expect(ctx.row("b").getAttribute("aria-current")).toBe("true");
+  store.give(null);
+  expect(await pending).toBeUndefined();
+  expect(ctx.row("a").classList.contains("is-active")).toBe(false);
+});
+
 describe("a chat on a computer that is away", () => {
   it("does not take the screen from the one chosen while it was asked for", async () => {
     const ctx = load("/app", all());

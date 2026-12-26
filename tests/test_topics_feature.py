@@ -1429,6 +1429,8 @@ def test_cached_topic_hub_keeps_each_language_its_own_switch(monkeypatch):
     english = client.get("/topics", headers={"accept-language": "en"})
 
     assert german.status_code == english.status_code == 200
+    assert 'lang="de"' in german.text and "/i18n/" not in german.text
+    assert "Cookie" in german.headers["vary"] and "Accept-Language" in german.headers["vary"]
     assert 'href="?lang=en"' in german.text
     # The footer offers the other language; a page cached for a German
     # reader would leave an English one without a way to German.

@@ -309,6 +309,7 @@
           window.App.agentChat?.syncComposer?.();
           // A question sent as a guest goes out once the new session can run it.
           window.App.composerInvite?.afterAccessUpdate?.(canStartRun);
+          window.App.earlySend?.ready(canStartRun);
 
           return canStartRun;
         };

@@ -46,6 +46,16 @@ describe("a kept chat", () => {
     expect(await later.kept.view("b2")).toBeNull();
   });
 
+  it("drops the address prefetch when another account answers", async () => {
+    const base = database();
+    boot(base).kept.keep("b1", viewOf("b1"));
+    await settle();
+    const page = boot(base, { expected: "b1" });
+    expect(await page.kept.view("b1")).toBeTruthy();
+    page.state.uid = "u2";
+    expect(await page.kept.view("b1")).toBeNull();
+  });
+
   it("is not shown where the list knows of a newer message in it", async () => {
     const page = boot(database());
     page.kept.keep("b1", viewOf("b1"));

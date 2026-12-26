@@ -64,6 +64,9 @@ final class Shell {
     @ObservationIgnored private let memory: AppearanceMemory
     @ObservationIgnored private let starts: StartMemory
     @ObservationIgnored private let network = NetworkWatch()
+    @ObservationIgnored private let pages: StartPages
+    /// The page on its way is the kept one (StartPages), not the server's.
+    @ObservationIgnored private var keptPage: StartPage?
     @ObservationIgnored private var opening: URL?
     /// What was asked for last, which "Try again" loads again: the chat a
     /// notification or an ended page process had to bring, not the start.
@@ -92,7 +95,7 @@ final class Shell {
     init(
         config: AppConfig, google: GoogleSignIn, chat: ChatSession = ChatSession(),
         store: any PreferenceStore = Defaults(), widgetCredentials: any OpsCredentialStore, inbox: ShareInbox? = nil,
-        notices: Notices = .shared, live: LiveRuns = .shared
+        pages: StartPageFile = StartPageFile(), notices: Notices = .shared, live: LiveRuns = .shared
     ) throws {
         self.config = config
         self.google = google
@@ -100,6 +103,7 @@ final class Shell {
         memory = AppearanceMemory(store: store)
         starts = StartMemory(store: store)
         self.inbox = inbox
+        self.pages = StartPages(config: config, file: pages)
         self.notices = notices
         self.live = live
         address = config.home
@@ -116,6 +120,10 @@ final class Shell {
                 forMainFrameOnly: true, in: .page))
         content.addScriptMessageHandler(
             BridgeHandler(relay: relay, policy: policy), contentWorld: .page, name: Bridge.handlerName)
+        content.addUserScript(
+            WKUserScript(
+                source: StartWatch.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        content.add(StartWatch(relay: relay), contentWorld: .defaultClient, name: StartWatch.name)
         var configuration = WebPage.Configuration()
         configuration.userContentController = content
         configuration.deviceSensorAuthorization = .init { permission, frame, origin in
@@ -184,8 +192,9 @@ final class Shell {
         }
         let entry = link.flatMap { AppLink.page(for: $0, at: config) } ?? config.home
         if entry != config.home { forgetStart() }
-        open(entry)
-        network.start { [weak self] in self?.networkReturned() }
+        open(entry, kept: true)
+        network.start(
+            onMissing: { [weak self] in self?.networkMissing() }, onReturn: { [weak self] in self?.networkReturned() })
         FilePicker.removeEarlierPicks()
         live.tidy()
     }
@@ -226,6 +235,9 @@ final class Shell {
         lookForShared()
         chatSeen()
         live.tidy()
+        // After a deploy the page reloads itself once it is left
+        // (app-update.js), and finds its new files here already.
+        if phase == .ready { pages.refresh(behind: page, unlessRecent: true) }
     }
 
     private func chatSeen() {
@@ -249,7 +261,7 @@ final class Shell {
             // page that does not know its account yet drops the address, so
             // it hears of the chat once more.
             entrance = next
-            if let address = next.address(at: config) { go(to: address) }
+            if let address = next.address(at: config) { go(to: address, kept: true) }
         case .tab(let tab) where start != nil || (phase == .ready && navigation?.visible == true):
             Task.immediate { await select(tab) }
         default:
@@ -276,9 +288,9 @@ final class Shell {
         }
     }
 
-    private func go(to url: URL) {
+    private func go(to url: URL, kept: Bool = false) {
         forgetStart()
-        open(url)
+        open(url, kept: kept)
     }
 
     /// SwiftUI's web view, once it stands in the window (ShellView).
@@ -307,15 +319,26 @@ final class Shell {
         return 15
     }
 
-    private func open(_ url: URL) {
+    /// `kept`: from the page the app holds, if it holds one. Only for a new
+    /// document; "Try again" and everything else asks the server.
+    private func open(_ url: URL, kept: Bool = false) {
         // The newer load replaces the older one in WebKit. Cancelling the
         // older one's events would stop the page and the newer load with it
         // (a widget's link right after the start), so they are only ignored.
         visit += 1
         let visit = visit
+        uncovering?.cancel()
         opening = url
         address = url
-        let navigation = page.load(URLRequest(url: url, timeoutInterval: requestTimeout(for: url)))
+        let request = URLRequest(url: url, timeoutInterval: requestTimeout(for: url))
+        let held = kept && !network.offline ? pages.page(for: url) : nil
+        let answer = held?.response(for: url)
+        keptPage = answer == nil ? nil : held
+        guard let held, let answer else { return follow(page.load(request), visit: visit) }
+        follow(page.load(simulatedRequest: request, response: answer, responseData: held.body), visit: visit)
+    }
+
+    private func follow(_ navigation: some AsyncSequence<WebPage.NavigationEvent, any Error>, visit: Int) {
         loading = Task { [weak self] in
             do {
                 for try await event in navigation where event == .committed {
@@ -343,6 +366,24 @@ final class Shell {
         return true
     }
 
+    /// The kept page is no use: the server's instead, as without one.
+    private func dropKeptPage() {
+        guard keptPage != nil else { return }
+        pages.forget()
+        open(address)
+    }
+
+    /// A page that stands stays: something it loads later says so itself.
+    func startFileMissing() {
+        if phase == .covered { dropKeptPage() }
+    }
+
+    /// Without a network the app says so, whether or not it holds a page.
+    private func networkMissing() {
+        guard phase == .covered, keptPage != nil else { return }
+        open(address)
+    }
+
     private func failed(_ failure: Phase) {
         launchDictation.invalidate()
         opening = nil
@@ -364,8 +405,9 @@ final class Shell {
         uncovering?.cancel()
         uncovering = Task { [weak self] in
             try? await Task.sleep(for: Self.coverLimit)
-            guard !Task.isCancelled else { return }
-            self?.uncover()
+            guard !Task.isCancelled, let self else { return }
+            // Its files would be here by now.
+            if keptPage != nil { dropKeptPage() } else { uncover() }
         }
     }
 
@@ -375,6 +417,7 @@ final class Shell {
         retrying = false
         chat.handOffIfNeeded()
         phase = .ready
+        keptPage = nil
         pageSpoke()
         guard start != nil else { return }
         Task { [weak self] in
@@ -436,7 +479,8 @@ final class Shell {
         ends = ends.filter { now - $0 < Self.endWindow } + [now]
         forgetStart()
         if phase == .ready { phase = .covered }
-        guard ends.count > Self.endLimit else { return open(returning) }
+        // A second end may be the kept page's own doing.
+        guard ends.count > Self.endLimit else { return open(returning, kept: ends.count == 1) }
         // "Try again" opens the start, not what ended the page each time.
         ends = []
         visit += 1
@@ -642,7 +686,18 @@ final class Shell {
             guard let completed = await Presenter.share(content) else { return .refused(.failed) }
             return .done(completed: completed)
         case .ready:
+            if let keptPage {
+                let current = visit
+                let usable = await StartPages.canShow(keptPage, in: page)
+                guard current == visit else { return .done() }
+                guard usable else {
+                    dropKeptPage()
+                    return .done()
+                }
+            }
             uncover()
+            // Also after the page loaded itself anew, in another language say.
+            pages.refresh(behind: page)
             selectionMenu?.activate()
             return .done()
         case .find:

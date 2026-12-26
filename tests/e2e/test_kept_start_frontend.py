@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
 
 import pytest
@@ -237,3 +238,118 @@ def test_the_kept_list_stays_where_the_server_cannot_be_reached(account):
     expect(account.row("b6")).to_have_count(0)
     expect(account.page.get_by_text("Your chats couldn’t be loaded.")).to_have_count(0)
     assert account.rows() == [f"Chat {n}" for n in range(1, 6)]
+
+
+def _hold_app(account):
+    # The browser may have the account and its first page while the last
+    # deferred script still has a long way to go.
+    held = []
+    account.page.route("**/dist/app.*.js", lambda route: held.append(route))
+    account.page.goto(account.server + "/app", wait_until="commit")
+    expect(account.row("b1")).to_be_visible(timeout=6000)
+    assert held and not account.page.evaluate("Boolean(window.App.agentChat)")
+    assert account.asked.count("list") == 1
+    return held[0]
+
+
+def test_fresh_list_opens_a_chat_chosen_before_the_renderer_arrives(account):
+    # A returning account starts with the desktop sidebar open. Without
+    # a session hint the guest layout deliberately starts with it folded.
+    account.page.add_init_script(f"localStorage.setItem('id_token', {json.dumps(_token())});")
+    app = _hold_app(account)
+    expect(account.row("b1")).to_be_in_viewport()
+    account.row("b1").locator("p").click()
+    app.continue_()
+    account.reading("The answer in b1.")
+    assert account.asked.count("list") == 1
+
+
+@pytest.mark.parametrize("enter", [False, True])
+def test_send_before_the_rest_of_the_app_waits_for_the_real_agent_once(account, enter):
+    page = account.page
+    sent = []
+    page.route("**/chats", _says({"chat": {"id": CHAT, "execution_mode": "agent"}}))
+
+    def answer(route):
+        sent.append(route.request.post_data_json)
+        _json(route, {"detail": "Stopped in test"}, status=400)
+
+    page.route("**/agent", answer)
+    app = _hold_app(account)
+    field = page.locator("#questionInput")
+    field.fill("Which day is it?")
+    expect(page.locator("#sendButton")).to_be_enabled()
+    if enter:
+        field.press("Enter")
+        field.press("Enter")
+    else:
+        page.locator("#sendButton").click()
+    assert not sent
+    with page.expect_response("**/agent"):
+        app.continue_()
+    page.wait_for_load_state("domcontentloaded")
+    assert len(sent) == 1
+    assert sent[0]["question"] == "Which day is it?"
+    assert account.asked.count("list") == 1
+
+
+def test_fresh_rows_stand_still_when_the_rest_of_the_app_arrives(account):
+    account.page.add_init_script(f"localStorage.setItem('id_token', {json.dumps(_token())});")
+    app = _hold_app(account)
+    top = account.row("b1").bounding_box()["y"]
+    app.continue_()
+    expect(account.page.locator("#desktopSidebarViews #viewSwitchWatches")).to_be_visible()
+    assert account.row("b1").bounding_box()["y"] == top
+
+
+def test_what_is_typed_after_choosing_a_kept_chat_is_that_chats(account):
+    account.visit()
+    account.row("b2").click()
+    account.reading("The answer in b2.")
+    account.kept("b2")
+    page = account.page
+    account.asked.clear()
+    app = _hold_app(account)
+    account.row("b2").locator("p").click()
+    expect(account.row("b2")).to_have_class(re.compile(r"\bis-active\b"))
+    page.locator("#questionInput").click()
+    page.keyboard.type("And tomorrow?")
+    app.continue_()
+    account.reading("The answer in b2.")
+    expect(page.locator("#questionInput")).to_have_value("And tomorrow?")
+
+
+def test_an_early_send_waits_for_the_model_the_account_has_chosen(account):
+    page = account.page
+    chosen = CATALOG["models"][1]["id"]
+    settings, sent = [], []
+    page.route("**/api/my/settings", lambda route: settings.append(route))
+    page.route("**/chats", _says({"chat": {"id": CHAT, "execution_mode": "agent"}}))
+
+    def answer(route):
+        sent.append(route.request.post_data_json)
+        _json(route, {"detail": "Stopped in test"}, status=400)
+
+    page.route("**/agent", answer)
+    app = _hold_app(account)
+    page.locator("#questionInput").fill("Which day is it?")
+    page.locator("#sendButton").click()
+    app.continue_()
+    # The full composer could send by now.
+    page.wait_for_function("() => window.App.agentChat && App.agentAccess && !App.agentChat.sendBlocker()")
+    assert not sent
+    with page.expect_response("**/agent"):
+        for route in settings:
+            _json(route, {"settings": {"agent_model": {"model_id": chosen, "reasoning_effort": "high"}}, "revision": 1, "field_revisions": {"agent_model": 1}})
+    assert [ask["model_id"] for ask in sent] == [chosen]
+
+
+def test_an_account_that_comes_after_a_failed_start_is_offered_a_reload(account):
+    page = account.page
+    page.add_init_script("sessionStorage.setItem('hold', '1')")
+    page.route("**/dist/app.*.js", lambda route: route.fulfill(status=404))
+    page.goto(account.server + "/app", wait_until="domcontentloaded")
+    account.answer()
+    page.locator("#questionInput").fill("Which day is it?")
+    expect(page.locator("#appToasts").get_by_role("button", name="Reload")).to_be_visible()
+    expect(page.locator("#sendButton")).to_be_disabled()

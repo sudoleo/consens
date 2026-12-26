@@ -101,6 +101,9 @@
       continuationUnavailable: value.continuationUnavailable === true,
       // A temporary chat (temporary-chat.js): its next message stays in it.
       temporary: value.temporary === true,
+      // Its first message was stopped before the server said anything: the
+      // chat may not exist (agent-chat.js send).
+      unopened: cloneValue(value.unopened || null),
       title: String(value.title || value.question || ""),
       bookmarkMeta: cloneValue(value.bookmarkMeta || value.bookmark_meta || null)
     };

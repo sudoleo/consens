@@ -84,6 +84,13 @@
   const colorIndex = new Map();
   const highlights = new Map();
   const painted = new Set();
+  // The elements whose own text is lit now. A ::highlight() rule that names
+  // no element makes the browser work out one more style for each element of
+  // the page, whether it is highlighted or not: these rules together made
+  // every menu and every Send style the page some forty times over. So each
+  // rule names LIT, and only the lit elements carry it (tests/js/highlight-scope.test.mjs).
+  const LIT = "data-lit";
+  const litElements = new Set();
   // The reader can be pages above the live words. Observe their text
   // blocks without forcing a layout in the animation frame. A new block
   // starts visible until the browser has actually measured it.
@@ -171,16 +178,15 @@
     if (index === undefined) {
       index = colorIndex.size;
       colorIndex.set(`${name} ${color}`, index);
-      if (light === "stream") sheetFor().insertRule(`::highlight(${name}-${index}-0) { color: transparent; }`);
+      if (light === "stream") sheetFor().insertRule(`[${LIT}]::highlight(${name}-${index}-0) { color: transparent; }`);
       for (let at = 1; at <= STEPS; at += 1) {
         const t = light === "rewrite" ? (at - 1) / STEPS : ((at - 0.5) / STEPS) ** STEP_CURVE;
-        sheetFor().insertRule(`::highlight(${name}-${index}-${at}) { ${lightRule(t, color, light)} }`);
+        sheetFor().insertRule(`[${LIT}]::highlight(${name}-${index}-${at}) { ${lightRule(t, color, light)} }`);
       }
     }
     return `${name}-${index}`;
   }
-  // A new rule styles the whole page again: in a long chat the first word of
-  // an answer waited for that. The text and the source labels of an answer
+  // A new rule costs the browser a look at the whole page. The text and the source labels of an answer
   // have their rules before the first question; a color met later still
   // brings its own.
   function prepare() {
@@ -263,7 +269,7 @@
   }
 
   // The letters from `from` to `to` in `step`, across text nodes.
-  function paintStep(state, from, to, step, colorOf, blocks) {
+  function paintStep(state, from, to, step, colorOf, blocks, lit) {
     // The last node that starts at or before `from`.
     let low = 0;
     let high = state.starts.length - 1;
@@ -294,6 +300,7 @@
       const highlight = highlightFor(state.light ? "" : colorOf(parent), step, state.light || "stream");
       highlight.add(range);
       painted.add(highlight);
+      lit.add(parent);
     }
   }
 
@@ -302,6 +309,7 @@
     for (const highlight of painted) highlight.clear();
     painted.clear();
     const blocks = new Set();
+    const lit = new Set();
     const colors = new Map();
     const colorOf = element => {
       if (!colors.has(element)) colors.set(element, getComputedStyle(element).color);
@@ -313,12 +321,12 @@
       // chunk. Only a gap or a new shade needs another DOM range.
       let from = 0, to = 0, step = -1;
       const flush = () => {
-        if (step >= 0) paintStep(state, from, to, step, colorOf, blocks);
+        if (step >= 0) paintStep(state, from, to, step, colorOf, blocks, lit);
       };
       for (const span of state.spans) {
         if (state.light === "rewrite") {
           const progress = Math.max(0, now - span.start - REWRITE_HOLD_MS) / REWRITE_FADE_MS;
-          paintStep(state, span.from, span.to, 1 + Math.min(STEPS - 1, Math.floor(progress * STEPS)), colorOf, blocks);
+          paintStep(state, span.from, span.to, 1 + Math.min(STEPS - 1, Math.floor(progress * STEPS)), colorOf, blocks, lit);
           continue;
         }
         // Each letter has its own moment; before it, it is not in view (0).
@@ -339,6 +347,11 @@
       }
       flush();
     }
+    // After the last color was read, so that no read waits for new styles. A
+    // Markdown render takes the attribute off again: asked anew in each frame.
+    for (const element of litElements) if (!lit.has(element)) { element.removeAttribute(LIT); litElements.delete(element); }
+    for (const element of lit) if (!element.hasAttribute(LIT)) element.setAttribute(LIT, "");
+    for (const element of lit) litElements.add(element);
     for (const block of observed) {
       if (blocks.has(block)) continue;
       visibility.unobserve(block);

@@ -178,11 +178,13 @@ def test_the_frame_that_frees_the_composer_reads_the_chat_once(api, monkeypatch)
     chat = client.post("/chats", json={"execution_mode": "agent"}, headers=AUTH).json()["chat"]["id"]
     turn = next_turn(store_, chat)
     payload = SimpleNamespace(chat_id=chat, bookmark_id="b_frame", project_id=None)
-    read, chats, asked = FakeDocumentRef.get, [], threading.Event()
+    read, chats, entries, asked = FakeDocumentRef.get, [], [], threading.Event()
 
     def get(self, transaction=None, **options):
         if transaction is None and self.path[-2] == "chats":
             chats.append(self.path)
+        if transaction is None and self.path[-2] == "bookmarks":
+            entries.append(self.path)
         return read(self, transaction=transaction, **options)
     monkeypatch.setattr(FakeDocumentRef, "get", get)
     monkeypatch.setattr(agent.agent_quota, "snapshot", lambda db, uid: asked.set() or {"remaining": 1})
@@ -192,3 +194,5 @@ def test_the_frame_that_frees_the_composer_reads_the_chat_once(api, monkeypatch)
     frame = agent._handover_frame(UID, payload, store_, {"turn_id": turn["id"]})
     assert frame["token_budget"] == {"remaining": 1} and frame["bookmark_meta"]["id"] == "b_frame"
     assert len(chats) == 1
+    # Only the read-back of the server timestamp after the commit.
+    assert len(entries) == 1

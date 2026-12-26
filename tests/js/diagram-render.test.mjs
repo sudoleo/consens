@@ -38,6 +38,25 @@ describe("ConsensusDiagram", () => {
     await settle();
   });
 
+  it.each([false, true])("holds the reading position as a diagram gets its size (far %s)", async far => {
+    const seen = [];
+    const { window, document } = loadScripts(["static/js/diagram-render.js"], {
+      body: `<article class="thread-history-turn ${far ? "is-far" : ""}"><pre><code class="language-mermaid">graph TD\nA-->B</code></pre></article>`,
+      before(page) {
+        page.ConsensusDiagramDrawing = { draw: async () => ({ kind: "flowchart", width: 300, height: 240, data: "" }) };
+        page.App = { chatScroll: { preserveAbove(place) {
+          const drawn = () => Boolean(place.matches(".is-drawn") || place.querySelector(".is-drawn"));
+          seen.push(place.tagName, drawn());
+          return () => seen.push(drawn());
+        } } };
+      },
+    });
+    window.ConsensusDiagram.render(document);
+    await settle();
+    expect(document.querySelector(".md-diagram.is-drawn")).not.toBeNull();
+    expect(seen).toEqual([far ? "ARTICLE" : document.querySelector(".md-diagram").tagName, false, true]);
+  });
+
   it("leaves a block it cannot draw as the code the model wrote", async () => {
     const { window, document } = boot('<div id="a"><pre><code class="language-mermaid">flowchart LR\n  A --> B\n</code></pre></div>');
     window.ConsensusDiagram.render(document);

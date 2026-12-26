@@ -359,3 +359,18 @@ def test_a_file_is_kept_compressed_under_one_spelling_and_never_beyond_the_room_
         files._queue(files._key(name))
     files._work.shutdown(wait=True)
     assert len(files._made) == 3 and files._size == sum(len(data) for made in files._made.values() for data in made.values()) <= files.MAX_BYTES
+
+
+@pytest.mark.parametrize("path", ["/bookmarks", "/bookmarks/b_123", "/bookmarks/b_123/conversation"])
+def test_chat_reads_are_left_to_cloudflares_brotli(path):
+    """Cloudflare passes a gzip body from here on as it is: larger than the
+    Brotli it makes of plain JSON."""
+    app = _app()
+
+    @app.get(path)
+    def chat():
+        return JSONResponse({"turns": [{"consensus": "Die Antwort. " * 5000}]})
+
+    response = TestClient(app).get(path, headers={"Accept-Encoding": "gzip, br"})
+    assert response.status_code == 200
+    assert "content-encoding" not in response.headers

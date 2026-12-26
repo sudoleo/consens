@@ -506,12 +506,19 @@
   }
   syncHeroResponseAccess();
 
+  // From a thread nothing glides: reading the box would only force the layout
+  // of the thread that is just being drawn.
+  function leaveHero(change) {
+    if (document.body.classList.contains("is-hero")) glideComposer(change);
+    else change();
+  }
+
   // Der Thread ist das Gegenteil der Vergleichsflaeche: wer den Hero verlaesst,
   // verlaesst auch den Direktvergleich. Die Marke haengen zu lassen waere eine
   // Mine — sie steuert Sichtbarkeit und inert der .response-section.
   function exitHeroMode() {
     const wasPreview = document.body.classList.contains("direct-comparison-preview");
-    glideComposer(() => {
+    leaveHero(() => {
       document.body.classList.remove("is-hero", "direct-comparison-active", "direct-comparison-preview");
       syncHeroResponseAccess();
     });
@@ -524,7 +531,7 @@
   // Direct answers share the normal thread shell: question bubble, dimensions,
   // compact composer and upward-opening menus. Only the result differs.
   function enterDirectComparisonView() {
-    glideComposer(() => {
+    leaveHero(() => {
       document.body.classList.remove("is-hero", "direct-comparison-preview");
       document.body.classList.add("direct-comparison-active");
       syncHeroResponseAccess();

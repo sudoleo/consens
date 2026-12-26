@@ -423,6 +423,8 @@ function clearAuthenticatedUiState() {
   window.App.accountLine?.end();
   window.App?.chatProjects?.reset?.();
   window.App?.chatArchive?.reset?.();
+  // Its number stands in the menu whether or not the archive was ever opened.
+  window.App?.archiveCount?.reset?.();
   window.App?.inbox?.reset();
   window.App?.composerStarters?.clear?.();
   // The composer words remembered for the next first frame were this
@@ -654,16 +656,18 @@ async function confirmRegistration(token) {
   }
 }
 
-// The first page of chats needs the account, not the answers of the status and
-// registration checks: it is asked for beside them. Drawn like the status only
-// once the app has started, and only for the account it was asked for.
+// A plain first page uses the same early modules as the kept rows. Plan
+// chats, projects and inbox ordering also need the app and its access check.
+// Keep failures on that path too, so all retry controls are available.
 async function loadFirstBookmarks(user, token, generation) {
   const firstPage = requestBookmarkPage(token);
-  // Taken after appStarted, where a failure draws the list's error.
-  firstPage.catch(() => {});
-  await appStarted;
+  const page = await firstPage.catch(() => null);
+  const data = page?.data;
+  if (!page?.response.ok || !data || keptPlanChats || data.inbox || data.projects?.length
+      || Object.keys(data.plan_chats || {}).length) await appStarted;
   if (bookmarksLoaded || !isCurrentAuthenticatedUser(user.uid, generation)) return;
   const loaded = await loadBookmarks({ firstPage });
+  await appStarted;
   if (loaded && isCurrentAuthenticatedUser(user.uid, generation)) {
     bookmarksLoaded = true;
     followAccount(user.uid);
@@ -693,10 +697,11 @@ onIdTokenChanged(auth, async (user) => {
   const loginContainer = document.getElementById("loginContainer");
   const usageOptions   = document.getElementById("usageOptions");
   const previousAuthUid = authState.uid;
+  const displayedUid = previousAuthUid || authState.expecting;
   // A first guest result can arrive in the middle of typing. Preserve the
   // actual textarea (selection, composition, whitespace). A logout or an
   // account switch still clears the previous session unconditionally.
-  const keepInput = !previousAuthUid && !authState.known;
+  const keepInput = !displayedUid && !authState.known;
   const generation = setActiveAuthIdentity(user?.emailVerified ? user.uid : null);
   announceAccount();
 
@@ -775,7 +780,7 @@ onIdTokenChanged(auth, async (user) => {
     // has done its job.
     closeAuthModal();
 
-    if (previousAuthUid && previousAuthUid !== user.uid) {
+    if (displayedUid && displayedUid !== user.uid) {
       resetLoadedRunAfterLogout();
       clearAuthenticatedUiState();
       clearLocalProviderKeys();
@@ -841,6 +846,7 @@ onIdTokenChanged(auth, async (user) => {
     // Apply them as they arrive, without adding the cookie request to the
     // critical path. Keep the cookie barrier for the rest of sign-in.
     window.App.userSettings.start({ uid: user.uid, getToken: () => user.getIdToken() });
+    window.App.earlySend?.start();
     const chats = bookmarksLoaded ? null : loadFirstBookmarks(user, token, generation);
     if (window.App.expectsAgent?.()) requestAgentModels(user, token, generation);
     const [statusLoaded] = await Promise.all([checkUserStatusOnLoad(user, token, generation), registration]);
@@ -3775,7 +3781,7 @@ function activeBookmarkId() {
   if (visible) return visible.bookmark?.id || "";
   return registry?.getSelectedConversationIdentity?.()?.bookmarkId || "";
 }
-function syncActiveBookmark(bookmarkId = window.App.runRegistry?.opening?.() || activeBookmarkId()) {
+function syncActiveBookmark(bookmarkId = pendingRow?.wanted() ? pendingRow.id : window.App.runRegistry?.opening?.() || activeBookmarkId()) {
   const container = document.getElementById("bookmarksContainer");
   if (!container) return;
   // A run can report progress many times a second. Only the old and
@@ -4091,6 +4097,9 @@ async function checkShownBookmark(bookmarkId, shown, { opened = false } = {}) {
   }
 }
 
+// A second choice can reach the screen before the first store read returns.
+let pendingRow = null;
+
 // Resolves to true once the chat is on screen, to false when it cannot be
 // opened, and to undefined when something else was chosen meanwhile.
 // ``quiet``: an address asks (chat-address.js), and a chat that is gone or
@@ -4105,31 +4114,41 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   const registry = window.App.runRegistry;
   bookmarkTurnWanted = turnId ? { bookmarkId, turnId } : null;
   if (!bookmarkWriteAllowed(sessionUid(), bookmarkId)) return false;
-  // A row kept from last time is there before the modules that draw a chat.
-  if (authState.expecting && document.readyState === "loading") {
+  // Both kept and fresh rows can be clicked before the renderer runs.
+  // A deferred script already sees readyState "interactive" at this point.
+  if (!window.App.chatScroll) {
+    const uid = sessionUid();
+    // The row says at once that it was chosen, and what is typed meanwhile
+    // is this chat's (composer-drafts.js), not the new one's.
+    registry.beginOpening(bookmarkId);
     await appStarted;
-    if (!wanted()) return undefined;
+    if (!wanted() || sessionUid() !== uid || !bookmarkWriteAllowed(uid, bookmarkId)) return undefined;
   }
   // The chat on screen gets its new answer by itself: no skeleton takes the
   // place of what is being read, and a chat that stands there whole keeps
   // the reader where they are.
   const standing = unasked && activeBookmarkId() === bookmarkId;
   const known = () => bookmarkViewCache.has(bookmarkId) || registry.findByBookmarkId(bookmarkId);
-  // A chat of the user's own plan: this browser may have it from last time.
-  // Never for the one on screen, which is already as new as that.
-  if (!standing && window.App.connect?.chat?.(bookmarkId) && window.App.connectKept && !known()) {
-    const generation = authState.generation;
-    // The computer is asked meanwhile.
-    if (bookmarkAhead?.bookmarkId !== bookmarkId) loadBookmarkAhead(bookmarkId);
-    const kept = await window.App.connectKept.view(bookmarkId);
-    if (!wanted() || generation !== authState.generation) return undefined;
-    if (kept && !known()) bookmarkViewCache.set(bookmarkId, kept);
-  } else if (!standing && window.App.keptChats && !window.App.connect?.chat?.(bookmarkId) && !known()) {
-    // One of consens the same way. The server is asked meanwhile.
+  // This browser may have it from last time, of consens or of the user's own
+  // plan; the server or the computer is asked meanwhile. Never for the one on
+  // screen, which is already as new as that.
+  const own = Boolean(window.App.connect?.chat?.(bookmarkId));
+  const keeper = own ? window.App.connectKept : window.App.keptChats;
+  if (!standing && keeper && !known()) {
     const uid = sessionUid(), generation = authState.generation;
     if (bookmarkAhead?.bookmarkId !== bookmarkId) loadBookmarkAhead(bookmarkId);
-    const kept = await window.App.keptChats.view(bookmarkId);
-    if (!wanted() || (uid && !isCurrentAuthenticatedUser(uid, generation))) return undefined;
+    // The row answers the click before the browser's store does.
+    if (!unasked && !window.App.connectChats?.isAway?.(bookmarkId)) {
+      pendingRow = { id: bookmarkId, wanted };
+      syncActiveBookmark(bookmarkId);
+    }
+    let kept;
+    try { kept = await keeper.view(bookmarkId); }
+    finally { if (pendingRow?.wanted === wanted) pendingRow = null; }
+    if (!wanted() || (own ? generation !== authState.generation : uid && !isCurrentAuthenticatedUser(uid, generation))) {
+      syncActiveBookmark();
+      return undefined;
+    }
     if (kept && !known()) bookmarkViewCache.set(bookmarkId, kept);
   }
   // On a computer that is away and never opened here, it says so and stays closed (connect-chats.js).

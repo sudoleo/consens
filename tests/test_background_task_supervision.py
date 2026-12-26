@@ -250,7 +250,7 @@ def test_lifespan_gates_prod_writers_behind_mock_llm(monkeypatch):
     """A local MOCK_LLM server shares the production Firestore: every task that
     claims schedule slots or queued jobs, deletes data, writes the live model
     config or re-registers the prod Telegram webhook must go through the gated
-    wrapper. Only the read-only model sync may start unconditionally, so a new
+    wrapper. Only model sync and local template compilation may start unconditionally, so a new
     lifespan task has to choose a side here explicitly."""
     gated, supervised = [], []
 
@@ -296,7 +296,7 @@ def test_lifespan_gates_prod_writers_behind_mock_llm(monkeypatch):
         "telegram-watch-startup-maintenance",
         "connect-handover",
     }
-    assert supervised == ["model-configuration-sync"]
+    assert supervised == ["page-templates", "model-configuration-sync"]
 
 
 def test_gated_one_shot_never_runs_under_mock_llm(monkeypatch):

@@ -136,7 +136,7 @@ def later(db, uid, chat_id, bookmark_id, turns, *, whole=None):
     fresh = []
     with _lock:
         for turn in turns:
-            key = (chat_id, str(turn.get("id")))
+            key = (uid, chat_id, str(turn.get("id")))
             size = hash((turn.get("question"), turn.get("consensus")))
             if _written.get(key) == size:
                 continue
@@ -150,7 +150,7 @@ def later(db, uid, chat_id, bookmark_id, turns, *, whole=None):
                 index_turns(db, uid, chat_id, bookmark_id, fresh)
             with _lock:
                 for turn in fresh:
-                    _written[(chat_id, str(turn.get("id")))] = hash((turn.get("question"), turn.get("consensus")))
+                    _written[(uid, chat_id, str(turn.get("id")))] = hash((turn.get("question"), turn.get("consensus")))
                 while len(_written) > WRITTEN_KEPT:
                     _written.popitem(last=False)
             if whole is not None:
@@ -161,7 +161,7 @@ def later(db, uid, chat_id, bookmark_id, turns, *, whole=None):
     _writes.submit(run)
 
 
-_indexing: set[str] = set()
+_indexing: set[tuple[str, str]] = set()
 
 
 def later_whole(db, uid, chat_id, bookmark_id, entry_ref):
@@ -169,9 +169,9 @@ def later_whole(db, uid, chat_id, bookmark_id, entry_ref):
     time: whoever opens it has only its last page read."""
     from app.services.chat_store import ChatStore, turn_detail
     with _lock:
-        if chat_id in _indexing:
+        if (uid, chat_id) in _indexing:
             return
-        _indexing.add(chat_id)
+        _indexing.add((uid, chat_id))
 
     def run():
         try:
@@ -192,7 +192,7 @@ def later_whole(db, uid, chat_id, bookmark_id, entry_ref):
             logging.warning("Chat text not indexed category=%s", safe_exception(exc))
         finally:
             with _lock:
-                _indexing.discard(chat_id)
+                _indexing.discard((uid, chat_id))
     _writes.submit(run)
 
 
@@ -327,13 +327,17 @@ def search(db, uid, query) -> list[dict]:
     words = phrase.split(" ")
     best: OrderedDict[str, tuple] = OrderedDict()
     for part in _parts(db, uid):
+        # The first hit fixes a chat's place. Only another part of a chat
+        # already in the full list can still improve the answer we show.
+        key = part["chat_id"]
+        if len(best) >= RESULTS and key not in best:
+            continue
         for turn_id, packed in part["turns"].items():
             try:
                 position, question, answer = json.loads(zlib.decompress(packed))
             except (TypeError, ValueError, zlib.error):
                 continue
             hit = _hit(turn_id, position, question, answer, phrase, words)
-            key = part["chat_id"]
             if hit and (key not in best or hit[0] > best[key][0]):
                 best[key] = (hit[0], {"bookmark_id": part["bookmark_id"], "chat_id": key, **hit[1]})
-    return [found for _, found in list(best.values())[:RESULTS]]
+    return [found for _, found in best.values()]

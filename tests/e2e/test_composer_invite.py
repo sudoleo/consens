@@ -299,7 +299,7 @@ def test_the_question_sent_as_a_guest_goes_out_after_the_sign_in(browser, phase4
         page.reload(wait_until="domcontentloaded")
         release()
 
-        page.wait_for_function("() => window.App.runRegistry.visible()?.question === 'Is creatine safe for teenagers?'")
+        page.wait_for_function("() => window.App?.runRegistry?.visible()?.question === 'Is creatine safe for teenagers?'")
         page.wait_for_function("() => window.__events.some(([name]) => name === 'ask')")
         assert len(prepared) == 1
         state = page.evaluate("""() => ({
@@ -356,7 +356,7 @@ def test_the_question_sent_as_a_guest_goes_out_after_the_sign_in_link(browser, p
     context, page, asked, spent = _guest_waits_and_opens_the_link(
         browser, phase4_server, prepared, requested_here=True)
     try:
-        page.wait_for_function(f"() => window.App.runRegistry.visible()?.question === {json.dumps(question)}")
+        page.wait_for_function(f"() => window.App?.runRegistry?.visible()?.question === {json.dumps(question)}")
         page.wait_for_function("() => window.__events.some(([name]) => name === 'ask')")
         assert len(asked) == 1 and len(spent) == 1 and len(prepared) == 1
         ask = page.evaluate("() => window.__events.find(([name]) => name === 'ask')[1]")
@@ -423,7 +423,7 @@ def test_a_guest_question_runs_after_the_sign_in_in_the_mode_the_guest_saw(brows
         })""", {"source": "typed", "text": question, **({"mode": chose} if chose else {})})
         page.reload(wait_until="domcontentloaded")
 
-        page.wait_for_function(f"() => window.App.runRegistry.visible()?.question === {json.dumps(question)}")
+        page.wait_for_function(f"() => window.App?.runRegistry?.visible()?.question === {json.dumps(question)}")
         page.wait_for_function("() => window.__events.some(([name]) => name === 'ask')")
         assert page.evaluate("localStorage.getItem('consensio.sendAfterLogin.v1')") is None
         if chose:
