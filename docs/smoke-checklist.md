@@ -1518,9 +1518,9 @@ Server.
       anderen Programme; ihre Größen passen grob zur Aktivitätsanzeige. Ein
       nicht erlaubtes Gerät sieht keine fremden Namen. Eine wartende Frage hat
       „Trotzdem starten“, und das wirkt.
-- [ ] Limits mit verbundenem Rechner: Der letzte Block nennt ihn und was frei ist;
+- [ ] Limits mit verbundenem Rechner: Der letzte Abschnitt nennt ihn und was frei ist;
       die Werte passen grob zur Aktivitätsanzeige und gleiten. „Im Blick behalten“
-      zeigt die Zeile über dem Konto, auch nach dem Neuladen sofort am selben
+      (beim Überfahren neben dem Namen) zeigt die Zeile über dem Konto, auch nach dem Neuladen sofort am selben
       Platz; eingeklappt bleiben unten links drei Striche. Rechner aus: Striche
       ohne Zahlen, nichts springt.
 - [ ] Geplante Aufgaben aus den Abos (echter Rechner mit Claude- oder
@@ -2105,6 +2105,12 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       stehen, die Frage im Thread bricht währenddessen nicht um; „New chat“
       kehrt es um. Temporärer Chat und neuer Chat im Projekt: Begrüßung
       ebenfalls zweizeilig auf der Kante.
+- [ ] Hinweis auf das eigene Abo: Angemeldet ohne verbundenen Rechner steht unter den
+      Beispielfragen (am Handy darüber) ein ruhiger Hinweis mit „Verbinden“ und ×. Er blendet
+      nach dem Laden ein, Feld, Begrüßung und Beispiele bleiben dabei stehen. Tippen blendet ihn
+      mit den Beispielen aus. „Verbinden“ öffnet die Einrichtung. × bleibt nach Neuladen und auf einem
+      zweiten Gerät; im Konto-Menü steht „Claude oder ChatGPT verbinden“ weiter. Mit verbundenem Rechner,
+      auch ausgeschaltet, fehlt beides. Am echten iPhone in Safari: nichts liegt auf der Begrüßung.
 - [ ] Vorhergesagte Beispielfragen (seit 2026-10-16): Ein Konto mit mindestens
       drei Chats sieht unter dem leeren Feld nach wenigen Sekunden drei Fragen
       zu den eigenen Themen statt der kuratierten (die wechseln als Gast bei
@@ -2684,7 +2690,7 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
       ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.
 - [ ] Der Pfeil am Knopf nennt das andere Abo, dasselbe Abo und consens. Eine Zeile startet genau diese Prüfung,
       die Nachricht nennt den gewählten Prüfer, und „Prüfer“ am Modell steht danach unverändert da. Nur mit einem Abo
-      heißt der Knopf „Von consens prüfen lassen“. iPhone: Blatt auf und zu, Pfeil mit dem Daumen treffen.
+      heißt der Knopf „Von consens prüfen lassen“. Rechts steht, was von jedem Abo übrig ist, bei consens die Zeichen der KIs. iPhone: Blatt auf und zu, Pfeil mit dem Daumen treffen.
 - [ ] „Feedback an … geben“ schickt Worte und offene Anmerkungen sichtbar in den Chat; die KI
       geht darauf ein. Eine eigene Frage danach („Was meint der Prüfer?“) kennt das Urteil auch.
 - [ ] Prüfen, stoppen, neu laden, auf dem zweiten Gerät öffnen: überall derselbe Stand.

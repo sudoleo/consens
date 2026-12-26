@@ -1,7 +1,8 @@
 // App.planOffer: how somebody finds out that their own plan works here
-// (docs/connect.md, "Der Einstieg"). Three places say it, each opened or
-// caused by the user: the card of a used-up allowance (agent-chat.js), the
-// last row of the model menu (model-picker.js) and /app#connect.
+// (docs/connect.md, "Der Einstieg"): the card of a used-up allowance
+// (agent-chat.js), the last row of the model menu (model-picker.js),
+// /app#connect, and what plan-hint.js shows on the start screen and in the
+// account menu.
 //
 // It also keeps the wish made on a phone, where nothing can be installed: the
 // account remembers it, so the set-up opens once by itself on the computer.
@@ -144,6 +145,11 @@
     if (window.location.hash === HASH || (connect.handheld() && wish())) App.later?.load("connect-setup");
   }
 
+  // The start screen's line and the account menu's row: only for who has connected nothing.
+  function hintAhead() {
+    if (connect.status() === "ready" && connect.allowed().length && !connect.devices().length) App.later?.load("plan-hint", { quiet: true });
+  }
+
   // --- /app#connect -----------------------------------------------------------------
   // Signed in, connect-setup.js opens the set-up (setUpAhead). A guest logs in first; the
   // address stays, so it goes on after the reload that follows. A new account
@@ -168,7 +174,7 @@
 
   const later = run => () => setTimeout(run, 0);
   window.addEventListener("consensio:auth-state", later(atTheDoor));
-  connect.subscribe(later(() => { atTheDoor(); openOnce(); setUpAhead(); }));
+  connect.subscribe(later(() => { atTheDoor(); openOnce(); setUpAhead(); hintAhead(); }));
   userSettings.onChange(["plan_wish"], later(openOnce));
   setTimeout(atTheDoor, 0);
 

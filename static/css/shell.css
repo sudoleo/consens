@@ -1228,7 +1228,7 @@ body.temporary-chat .chat-input-container.is-image-dragover > .composer-dashed-e
 
 /* A refused comparison stays until the next send, even when switching
    to Agent. Give its actions the space the empty greeting normally owns. */
-body.is-hero #runBlocked:not([hidden]) ~ .input-section > :is(.hero-greeting, .composer-starters) {
+body.is-hero #runBlocked:not([hidden]) ~ .input-section > :is(.hero-greeting, .composer-starters, .start-plans) {
   display: none;
 }
 
@@ -5104,7 +5104,7 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   .sidebar .bookmark > p { padding-block: 12px; line-height: 1.25; }
   .sidebar .bookmark.has-hit { padding-block: 0 12px; }
   .sidebar .bookmark.has-hit > p { padding-block: 12px 2px; }
-  .sidebar .bookmark.has-hit > .bookmark-menu-button { top: 22px !important; }
+  .sidebar .bookmark.has-hit > .bookmark-menu-button, .sidebar .bookmark.has-hit[data-settles] > .bookmark-settle-button { top: 25px !important; }
   .sidebar .bookmark.in-project { padding-left: var(--name-edge); }
   .sidebar :is(.bookmark, .chat-project) .bookmark-menu-button {
     right: 0 !important; width: 44px; min-width: 44px; height: 44px; border-radius: var(--radius-sm);

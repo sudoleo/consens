@@ -128,7 +128,8 @@ test("the AI looks at the page and the person still sees it whole", real, async 
     const watcher = new Watcher(one, { dpr });
     watcher.say({ k: "go", address: place.origin });
     await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
-    for (let i = 0; i < 6; i += 1) {
+    const end = Date.now() + 30_000;
+    for (let i = 0; i < 6 || watcher.pictures.length < 8 && Date.now() < end; i += 1) {
       await one.page.look();
       await sleep(30);
     }
@@ -140,6 +141,34 @@ test("the AI looks at the page and the person still sees it whole", real, async 
     assert.ok(seen.length > 6, String(seen.length));
     assert.deepEqual(seen.filter((whole) => !whole), [], `${dpr}: ${seen.filter((whole) => !whole).length} of ${seen.length} show another part of the page`);
   }
+});
+
+test("the page takes the last size it is given, also while a picture is taken or a window is beginning", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<meta name=viewport content="width=device-width"><p>There</p>`) });
+  const watcher = new Watcher(one, { w: 345, dpr: 1 });
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.pictures.length);
+  // As a panel that slides open says it: a narrow one first, the real one a moment later.
+  const wrong = [];
+  for (let i = 0; i < 12; i += 1) {
+    const [before, after] = i % 2 ? [345, 539] : [539, 345];
+    watcher.say({ k: "size", w: before, h: 500, dpr: 1 });
+    const taken = one.page.look();
+    await sleep(i * 6);
+    watcher.say({ k: "size", w: after, h: 500, dpr: 1 });
+    await taken;
+    await sleep(60);
+    if (await value("innerWidth") !== after) wrong.push(i);
+  }
+  for (let i = 0; i < 6; i += 1) {
+    const width = 400 + i * 20;
+    watcher.say({ k: "go", address: place.origin, apart: true });
+    await sleep(i * 12);
+    watcher.say({ k: "size", w: width, h: 500, dpr: 1 });
+    await until(() => watcher.state.tabs.length === i + 2);
+    await until(async () => await value("innerWidth") === width, 3000).catch(() => wrong.push(`window ${i}`));
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test("a line that is slow gets the newest picture and none that is old", real, async (t) => {

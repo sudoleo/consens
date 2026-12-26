@@ -174,7 +174,8 @@ def test_no_line_of_the_chat_moves(browser, phase4_server, view, open):
             page.wait_for_timeout(350)
         lines = page.evaluate(LINES)
         assert len([line for line in lines if len(line[1])]) >= 5, lines
-        assert len(at := page.evaluate("() => window.__at")) == 1, f"the page does not scroll by itself: {at}"
+        at = page.evaluate("() => window.__at")
+        assert {phase for phase, _ in at[1:]} <= {"send 2", "send 3"}, f"only who sends is taken to the new message: {at}"
         assert [line for line in lines if len(line[1]) > 1] == []
         shot(page, f"leiste-nachrichten-{'auf' if open else 'zu'}-{suffix(view)}")
     finally:

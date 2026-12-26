@@ -1310,7 +1310,7 @@ def test_an_answer_runs_on_the_computer_and_nowhere_else(browser, phase4_server,
         assert asked["url"] == f"/connect/d/{MAC}/agent"
         assert asked["body"]["model_id"] == "plan:chatgpt:gpt-5.6-sol" and asked["body"]["question"] == question
         assert set(asked["body"]) <= {"question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only",
-                                      "stream", "timezone", "chat_id", "bookmark_id"}
+                                      "stream", "timezone", "chat_id", "bookmark_id", "suggest_next"}
         chat = asked["body"]["chat_id"]
         frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
         frame(page, "activity", version=1, step_id="completion:0", kind="tool", id="t1", name="search", status="running", query="Kündigungsfrist Mietvertrag")

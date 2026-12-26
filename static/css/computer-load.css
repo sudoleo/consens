@@ -1,33 +1,42 @@
 /* ==========================================================================
-   What is free on the user's own computer (computer-load.js): the last block
-   of the window Limits, on the grid of the limits above it (shell.css), and
-   pinned as one fine line over the account in the sidebar. Colour stands only
-   on what the computer itself calls short.
+   What is free on the user's own computers (computer-load.js): a section of
+   its own at the end of the window Limits, on the edges of the limits above
+   it (shell.css), and pinned as one fine line over the account in the
+   sidebar. Colour stands only on what the computer itself calls short.
    ========================================================================== */
 
-/* --- The block ------------------------------------------------------------ */
-.sidebar-quota #quotaComputer {
-  & > .computer-load { margin-top: 12px; }
-  & .limits-mark { color: var(--ink-2); }
-  & .limits-names > b { overflow-wrap: anywhere; }
-  /* A word stands beside the number here: "82 % free". */
-  & .limit { grid-template-columns: 62px minmax(0, 1fr) 74px; }
-  & .limit[hidden] { display: none; }
-  & .limit-left { color: var(--ink); }
-  & .limit[data-state="low"] .limit-left { color: var(--partial); }
-  & .limit-bar > i { transition: width var(--dur-layer) var(--ease-standard), background-color var(--dur-layer) var(--ease-standard); }
-}
-[data-popover][data-sheet].sidebar-quota #quotaComputer {
-  & > .computer-load { margin-top: 0; }
-  & .limit { grid-template-columns: 74px minmax(0, 1fr) 86px; }
-}
-@media (max-width: 359px) {
-  [data-popover][data-sheet].sidebar-quota #quotaComputer .limit { grid-template-columns: 66px minmax(0, 1fr) 80px; }
+.computer-sign { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* --- The section ---------------------------------------------------------- */
+#quotaComputer:empty { display: none; }
+.computer-load { margin-top: 22px; }
+.computer-load + .computer-load { margin-top: 16px; }
+.computer-load-head { display: flex; align-items: center; gap: 8px; height: var(--limit-line); }
+.computer-load-head > b { min-width: 0; overflow: hidden; font-weight: 550; letter-spacing: -0.011em; line-height: var(--limit-line); text-overflow: ellipsis; white-space: nowrap; }
+.computer-load-head > .sidebar-quota-caption { flex: none; margin-left: auto; }
+/* From the names of the limits to the end of their numbers. */
+.computer-load-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 14px; margin: 6px 0 2px 24px; }
+.computer-load-part { min-width: 0; }
+.computer-load-part[hidden] { display: none; }
+.computer-load-name { display: flex; align-items: center; gap: 5px; overflow: hidden; color: var(--ink-3); font-size: 12px; line-height: 18px; white-space: nowrap; }
+.computer-load-name > .computer-sign { width: 12px; height: 12px; }
+.computer-load-left { display: block; margin-bottom: 4px; font-weight: 450; font-variant-numeric: tabular-nums; line-height: 22px; white-space: nowrap; transition: color var(--dur-layer) var(--ease-standard); }
+.computer-load-part .limit-bar > i { transition: width var(--dur-layer) var(--ease-standard), background-color var(--dur-layer) var(--ease-standard); }
+.computer-load-part[data-state="low"] > .computer-load-left { color: var(--partial); }
+.computer-load-part[data-state="low"] > .limit-bar > i { background: var(--partial); }
+[data-popover][data-sheet].sidebar-quota {
+  /* The sheet ends every list with this much air. */
+  & #quotaComputer { margin-top: -18px; }
+  & .computer-load-parts { margin-top: 4px; }
+  & .computer-load-name { font-size: 13px; line-height: 20px; }
+  & .computer-load-name > .computer-sign { width: 13px; height: 13px; }
+  & .computer-load-left { line-height: 24px; }
 }
 
 .computer-load-pin {
   position: relative;
-  display: inline-grid;
+  flex: none;
+  display: grid;
   width: 14px;
   height: 14px;
   padding: 0;
@@ -35,13 +44,13 @@
   border-radius: var(--radius-2xs);
   background: none;
   color: var(--ink-3);
-  vertical-align: -2px;
   cursor: pointer;
-  transition: color var(--dur-press) var(--ease-standard);
+  transition: color var(--dur-press) var(--ease-standard), opacity var(--dur-press) var(--ease-standard);
 }
+.computer-load-pin[hidden] { display: none; }
 .computer-load-pin::after { content: ""; position: absolute; inset: -9px; }
 .computer-load-pin > svg { width: 14px; height: 14px; fill: none; }
-.computer-load-pin.is-on { color: var(--ink); }
+.computer-load-pin.is-on { color: var(--ink-2); }
 .computer-load-pin.is-on > svg { fill: currentColor; }
 .computer-load-pin:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 /* The app's own tab bar stands where the line would. */
@@ -64,10 +73,10 @@ html.has-computer-load .computer-load-line {
   text-align: left;
   white-space: nowrap;
 }
-.computer-gauge { display: flex; align-items: center; gap: 7px; min-width: 0; transition: color var(--dur-layer) var(--ease-standard); }
-.computer-gauge > b { position: relative; flex: none; width: 3px; height: 12px; overflow: hidden; border-radius: 1.5px; background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.computer-value { display: flex; align-items: center; gap: 6px; min-width: 0; transition: color var(--dur-layer) var(--ease-standard); }
+.computer-value[data-state="low"] { color: var(--partial); }
+.computer-gauge > b { display: block; position: relative; width: 3px; height: 12px; overflow: hidden; border-radius: 1.5px; background: color-mix(in srgb, var(--ink) 14%, transparent); }
 .computer-gauge > b > i { position: absolute; inset: auto 0 0; height: var(--p, 0%); border-radius: inherit; background: var(--ink-3); transition: height var(--dur-layer) var(--ease-standard), background-color var(--dur-layer) var(--ease-standard); }
-.computer-gauge[data-state="low"] { color: var(--partial); }
 .computer-gauge[data-state="low"] > b > i { background: var(--partial); }
 .computer-load-line:focus-visible, .computer-load-glyph:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 
@@ -89,6 +98,7 @@ html.has-computer-load .computer-load-line {
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .computer-load:not(:hover) .computer-load-pin:not(.is-on, :focus-visible) { opacity: 0; }
   .computer-load-pin:hover, .computer-load-line:hover, .computer-load-glyph:hover { color: var(--ink); }
   .computer-load-glyph:hover { background: var(--hover); }
 }
@@ -96,7 +106,7 @@ html.has-computer-load .computer-load-line {
   html.has-computer-load .computer-load-line { min-height: 44px; font-size: var(--font-size-ui); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sidebar-quota #quotaComputer .limit-bar > i, .computer-gauge, .computer-gauge > b > i { transition: none; }
+  .computer-load-part :is(.limit-bar > i, .computer-load-left), .computer-value, .computer-gauge > b > i { transition: none; }
 }
 @media (forced-colors: active) {
   .computer-gauge > b { border: 1px solid CanvasText; }

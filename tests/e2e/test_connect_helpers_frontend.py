@@ -328,7 +328,7 @@ def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view
         expect(reply).to_have_text("Mache ich. Es kommt als eigene Zeile dazu.")
         expect(message.locator(".agent-user-message-state")).to_have_count(0)
         frames = page.evaluate("() => window.__frames")
-        assert {row for row, *_ in frames} == {frames[0][0]}, "the helpers' rows never move"
+        assert {row for row, *_ in frames} == {frames[0][0]}, f"the helpers' rows never move: {frames}"
         shown = [message for _, message, *_ in frames if message is not None]
         assert None not in [message for _, message, *_ in frames[1:]], "from the click on the message is there"
         assert all(later <= earlier for earlier, later in zip(shown, shown[1:])), "it rises to its place and never turns back"

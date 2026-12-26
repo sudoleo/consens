@@ -91,7 +91,7 @@
       const height = 12 + (region.offsetHeight || 48);
       const greeting = [...document.querySelectorAll(".hero-greeting")].find(one => one.checkVisibility?.({ visibilityProperty: true }));
       const words = greeting?.getBoundingClientRect();
-      const examples = document.getElementById("composerStarters")?.getBoundingClientRect();
+      const examples = [document.getElementById("planHint"), document.getElementById("composerStarters")].find(one => one?.offsetHeight)?.getBoundingClientRect();
       const over = examples?.height && examples.top - height >= Math.max(words?.bottom || 0, viewport?.offsetTop || 0);
       lift = Math.max(lift, window.innerHeight - (over ? examples.top : field.top) + 4);
       // With the keyboard up the start's words and the reviewers under them

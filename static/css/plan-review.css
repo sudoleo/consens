@@ -5,22 +5,27 @@
 .plan-check > * { order: -1; }
 /* Text like the actions around it. Its hover surface has air at both ends, and
    that air lies outside the text's lines, as at the glyphs beside it. */
-.plan-check-ask { --air: 10px; flex: none; display: flex; align-items: center; margin-inline: calc(-2px - var(--air)) calc(-1 * var(--air)); }
+.plan-check-ask { --air: 10px; flex: none; display: flex; align-items: center; margin-inline: calc(-2px - var(--air)) calc(-1 * var(--air)); border-radius: var(--radius-pill); transition: background-color var(--dur-press) var(--ease-standard); }
 .plan-check-press.connect-btn.is-light { padding-inline: var(--air); background: transparent; color: var(--ink); }
 .plan-check-press.connect-btn.is-light:active:not([aria-disabled]), .plan-check-more:active { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 .plan-check-mark.is-consens.connect-mark { width: 18px; }
-/* The way to another reviewer: a surface of its own right behind the words. */
+/* The way to another reviewer: one part with the button, a disc at the end of
+   the surface both share. */
 .plan-check-more {
-  flex: none; display: grid; place-items: center; width: 28px; height: 34px; padding: 0; border: 0; border-radius: var(--radius-pill);
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-right: 3px; padding: 0; border: 0; border-radius: var(--radius-pill);
   background: transparent; color: var(--ink-3); cursor: pointer; transition: background-color var(--dur-press) var(--ease-standard);
 }
+@media (min-width: 641px) { .plan-check-ask:has(> .plan-check-more) { margin-right: -3px; } }
 .plan-check-more > .chevron { --chevron-size: 11px; }
-.plan-check-more[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.plan-check-ask:has(> [aria-expanded="true"]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.plan-check-more[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
+.plan-check-more[aria-expanded="true"] > .chevron { --chevron-turn: 180deg; }
 .plan-check-more:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .plan-check-more.is-away { visibility: hidden; }
 @media (hover: hover) and (pointer: fine) {
-  .plan-check-press.connect-btn[aria-disabled]:hover:not(:disabled) { background: transparent; }
-  .plan-check-more:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
+  .plan-check-ask:not(:has(> [aria-disabled])):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .plan-check-press.connect-btn.is-light:is([aria-disabled], :not(:active)):hover:not(:disabled) { background: transparent; }
+  .plan-check-more:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
 }
 .plan-check-press[aria-disabled] { opacity: 0.45; cursor: default; }
 .plan-check-stop { color: var(--ink-3); font-size: var(--font-size-sm); }
@@ -61,7 +66,8 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
   .agent-watch-pill-row > .plan-check > :first-child { margin-left: 0; }
   .agent-watch-pill-row > .plan-check > .plan-check-ask:first-child { margin-left: calc(-1 * var(--air)); }
   /* The sign stays close to the words, the finger has the 44px behind it. */
-  .plan-check-more { place-items: center start; width: 44px; height: 44px; margin-block: -2px; padding-left: 8px; }
+  .plan-check-ask:has(> [aria-expanded="true"]) { background: transparent; }
+  .plan-check-more { place-items: center start; width: 44px; height: 44px; margin: -2px 0; padding-left: 8px; }
   .plan-check-more > .chevron { --chevron-size: 13px; }
   .plan-check-more:is(:active, [aria-expanded="true"]) { background: transparent; color: var(--ink); }
   .plan-check-stop, .plan-check-words, .plan-check-hint, .plan-check-space { font-size: 0.9375rem; }
@@ -78,19 +84,45 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
   .agent-watch-pill-row > .plan-check > :is(.plan-check-ask, .plan-check-stop) { order: 7; }
 }
 
-/* ---- Who checks this one answer (plan-check-menu.js) ---- */
-.reviewer-menu { --popover-origin-x: 70%; width: 288px; }
-.reviewer-menu > .reviewer-row { grid-template-columns: 18px minmax(0, 1fr); }
+/* ---- Who checks this one answer (plan-check-menu.js) ----
+   One edge for the marks, one for the names, one at the right for the values. */
+.reviewer-menu { --side: 10px; width: 320px; }
+/* Opaque: it opens over the words under the answer. */
+body .reviewer-menu.bookmark-menu[data-popover]:not([data-sheet]) { padding: 8px; background: var(--menu-panel); border: 0; box-shadow: 0 1px 3px rgb(0 0 0 / .06), 0 14px 44px rgb(0 0 0 / .15); }
+body.dark-mode .reviewer-menu.bookmark-menu[data-popover]:not([data-sheet]) { --menu-panel: #262626; box-shadow: 0 2px 8px rgb(0 0 0 / .3), 0 18px 48px rgb(0 0 0 / .5); }
+@media (prefers-contrast: more), (forced-colors: active) {
+  body .reviewer-menu.bookmark-menu[data-popover]:not([data-sheet]) { border: 1px solid var(--menu-edge); }
+}
+.reviewer-head { margin: 0; padding: 5px var(--side) 7px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 18px; }
+.reviewer-menu .reviewer-row { grid-template-columns: 18px minmax(0, 1fr) auto; min-height: 40px; padding: 0 var(--side); border-radius: 13px; }
 .reviewer-mark { display: grid; place-items: center; width: 18px; }
 .reviewer-mark > :is(img, .model-mark) { width: 17px; height: 17px; }
 .dark-mode .reviewer-mark > :is(.chatgpt-logo, .model-mark) { filter: invert(1); }
-.reviewer-words { display: grid; min-width: 0; }
-.reviewer-menu .reviewer-note { color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+.reviewer-row > .reviewer-end { display: flex; align-items: center; gap: 10px; overflow: visible; }
+.reviewer-value { color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+.reviewer-row > .reviewer-note { grid-column: 2 / 4; white-space: normal; }
+.reviewer-note, .reviewer-out { color: var(--ink-3); font-size: var(--font-size-xs); line-height: 18px; text-wrap: pretty; }
+.reviewer-menu .reviewer-row:has(.reviewer-note) { align-content: center; row-gap: 2px; min-height: 58px; padding-block: 8px; }
+.reviewer-end .model-picker-preset-mark { --mark-ring: var(--menu-panel); }
+body:not(.dark-mode) .reviewer-menu:not([data-sheet]) .model-picker-preset-mark { background: var(--raise); }
+.reviewer-row:focus-visible .model-picker-preset-mark { --mark-ring: color-mix(in srgb, var(--menu-panel), var(--ink) var(--hover-mix)); filter: none; opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .reviewer-row:hover .model-picker-preset-mark { --mark-ring: color-mix(in srgb, var(--menu-panel), var(--ink) var(--hover-mix)); filter: none; opacity: 1; }
+}
+.reviewer-apart { position: relative; margin-top: 6px; padding-top: 7px; }
+.reviewer-apart::before { content: ""; position: absolute; top: 0; left: var(--side); right: var(--side); height: 1px; background: var(--line-soft); }
+.reviewer-out { margin: 0; padding: 2px var(--side) 8px calc(var(--side) + 30px); }
 .reviewer-row[aria-disabled] { cursor: default; background: transparent; }
 .reviewer-row[aria-disabled] > .reviewer-mark { opacity: 0.45; }
 .reviewer-row[aria-disabled] .reviewer-name { color: var(--ink-3); }
-[data-sheet].reviewer-menu { width: 100%; }
-[data-sheet] > .reviewer-row { grid-template-columns: 28px minmax(0, 1fr) !important; column-gap: 14px !important; --sheet-text-edge: 62px; }
+[data-sheet].reviewer-menu { --side: 20px; width: 100%; }
+[data-sheet] .reviewer-row { --sheet-text-edge: 62px !important; grid-template-columns: 28px minmax(0, 1fr) auto !important; column-gap: 14px !important; }
 [data-sheet] .reviewer-mark { width: 28px; }
 [data-sheet] .reviewer-mark > :is(img, .model-mark) { width: 22px; height: 22px; }
-[data-sheet].reviewer-menu .reviewer-note { font-size: 15px; }
+[data-sheet] :is(.reviewer-head, .reviewer-note, .reviewer-value, .reviewer-out) { font-size: 15px; line-height: 20px; }
+/* In a sheet a gap sets a group apart, as in every other one. */
+[data-sheet] .reviewer-apart { margin-top: 10px; padding-top: 0; }
+[data-sheet] .reviewer-apart::before { display: none; }
+[data-sheet] .reviewer-row .model-picker-preset-mark { --mark-ring: var(--raise); }
+@media (max-width: 360px) { .reviewer-end:has(> .reviewer-value) > .model-picker-preset-marks { display: none; } }
+[data-sheet] .reviewer-out { padding: 0 var(--side) 12px 62px; }
