@@ -227,8 +227,9 @@ class Window {
     ]);
   }
 
-  size({ width, height }) {
-    return this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < PHONE });
+  size(dimensions) {
+    const { width, height } = this.given = dimensions;
+    return this.alone(() => this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < PHONE }));
   }
 
   hear(method, params) {
@@ -469,18 +470,23 @@ class Window {
   }
 
   /**
-   * One picture at a time. For a sharp one the browser enlarges the page, and
-   * what another one finds then is what it puts back: the page would stay
-   * enlarged for whoever watches. `part` says which part of the page it shows,
-   * asked only when it is its turn.
+   * One picture or new size at a time. For a sharp picture the browser enlarges
+   * the page and puts back the size it found: a second picture would find the
+   * enlarged one, and a size given meanwhile would be gone again.
    */
+  alone(work) {
+    const done = this.sizing ? this.sizing.then(work) : work();
+    const over = done.catch(() => {}).then(() => { if (this.sizing === over) this.sizing = null; });
+    this.sizing = over;
+    return done;
+  }
+
+  /** `part` says which part of the page it shows, asked only when it is its turn. */
   capture(quality, part = async () => null) {
-    const taken = (this.capturing || Promise.resolve()).then(async () => {
+    return this.alone(async () => {
       const clip = await part();
       return (await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...(clip ? { clip } : {}) })).data;
     });
-    this.capturing = taken.catch(() => {});
-    return taken;
   }
 
   picture() { return this.capture(QUALITY); }
@@ -650,6 +656,8 @@ export class Page {
         return this.shut(one);
       }
       this.windows.push(one);
+      // Whoever watches may have given the pages another size while it began.
+      if (one.given !== this.dimensions) one.size(this.dimensions).catch(() => {});
       this.now = one;
       return undefined;
     });

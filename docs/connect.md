@@ -3333,7 +3333,7 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   Bewegung die Einzelbilder des Browsers und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
   sind unterwegs, bis die Seite sie gezeichnet hat (`seen`); was dazwischen veraltet, wird nie geschickt. Eine langsame Leitung
   bekommt kleinere Bilder, und über längere Zeit gilt eine Obergrenze (`BUDGET`), damit die Stunde des Kontos nicht aufgeht.
-  Je Fenster entsteht nur ein Bild auf einmal, auch zwischen Kamera und KI: Zwei zugleich ließen die Seite vergrößert zurück.
+  Je Fenster entsteht nur ein Bild auf einmal, auch zwischen Kamera und KI: Zwei zugleich ließen die Seite vergrößert zurück. Auch eine neue Größe wartet, bis das Bild fertig ist, sonst stellt der Browser danach die alte wieder her.
   Sieht niemand hin, wird nichts aufgenommen; eine verborgene Seite legt nach einer Minute auf.
 - **Größe.** Die Seite im Browser ist so groß wie die Leiste dessen, der ihn zuletzt benutzt hat. Mehrere Geräte dürfen zugleich
   zusehen und bedienen; bei den anderen wird das Bild eingepasst. Eine Seite, die für schmale Fenster nicht gebaut ist, steht verkleinert
@@ -4656,11 +4656,19 @@ seinem Fenster.
 
 ## Der Einstieg
 
-Wie jemand erfährt, dass sein eigenes Abo hier geht. Nur Stellen, die der
-Nutzer selbst öffnet oder auslöst, und nur für Konten, für die `connect_access` einen
-Anbieter öffnet. Von selbst öffnet sich ein Fenster nur einmal, nach dem Wunsch vom Handy. Alles steht in `static/js/plan-offer.js`
-(`App.planOffer`), die Fenster in `connect-setup.js`.
+Wie jemand erfährt, dass sein eigenes Abo hier geht, nur für Konten, für die `connect_access` einen
+Anbieter öffnet. Ungefragt steht davon genau ein Hinweis da, auf dem leeren Startbildschirm; alles andere
+öffnet oder löst der Nutzer selbst aus. Von selbst öffnet sich ein Fenster nur einmal, nach dem Wunsch vom
+Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js` (`App.planHint`), die Fenster in `connect-setup.js`.
 
+- **Startbildschirm.** Unter den Beispielfragen (am Handy darüber, als eine Zeile): „Nutze dein Claude- und
+  ChatGPT-Abo in consens“, ein Satz zum Nutzen, „Verbinden“ und ×. Er steht nur da, wenn feststeht, dass kein
+  Rechner bekannt ist und das Konto ihn nicht weggeklickt hat; ein Rechner, der nur aus ist, zählt als bekannt.
+  Nicht für Gäste, im temporären Chat, in Projekten, bei unbestätigter Adresse. Mit Text im Feld geht er wie die
+  Beispielfragen. Er verschiebt nichts, was schon da steht, und fehlt in Fenstern, in die er nicht passt (unter 660 px
+  Höhe, unter 360 px Breite unter 700 px). × gilt für das Konto auf allen Geräten und für immer
+  (`plan_hint_hidden`). In der iPhone-App fehlt er: Ihr Start ist nur das Feld, dort steht die Zeile in der Modellauswahl.
+- **Konto-Menü.** „Claude oder ChatGPT verbinden“, solange kein Rechner bekannt ist, auch nach dem ×.
 - **Leeres Tageskontingent.** `agent_tokens_exhausted` zeigt eine ruhige Karte
   („Dein Tageskontingent ist aufgebraucht“, wann es wieder voll ist, die Nachricht
   steht wieder im Feld) statt eines Fehlers; auch der Lauf und die Seitenleiste sagen

@@ -336,7 +336,7 @@ def test_the_other_plan_checks_and_finds_nothing(browser, phase4_server, view): 
         expect(said).to_have_text("Claude prüft die Antwort…Stoppen")
         computer.end(found=False, who=(OPUS,))
         expect(said.locator(".review-message-voice")).to_have_text(f"Claude{CLEAR}")
-        expect(said.get_by_role("button")).to_have_count(2)
+        expect(said.get_by_role("button")).to_have_count(3)
         # Counted once, in the head over the answer.
         words = page.locator("#agentAnswer").get_by_text(re.compile("^keine Einwände$", re.I))
         expect(words).to_have_count(1)
@@ -584,7 +584,7 @@ def test_what_the_reviewer_says_is_a_message_the_chat_goes_on_from(browser, phas
         # Quoted, it names who said it.
         said.get_by_role("button", name="Dazu fragen").click()
         expect(page.locator("#composerQuoteText")).to_contain_text(f"Claude: {SAID[:40]}")
-        page.locator("#composerQuoteRemove").click()
+        page.locator("#composerQuoteRemove, .passage-line-remove").filter(visible=True).first.click()
         # As a finger marks it: the press wakes the menu, and no mouseup comes.
         said.locator("p").first.evaluate("""node => {
           node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", isPrimary: true }));
@@ -592,7 +592,7 @@ def test_what_the_reviewer_says_is_a_message_the_chat_goes_on_from(browser, phas
         }""")
         page.locator("#memorySelectionMenu").get_by_role("button", name="Dazu fragen").click()
         expect(page.locator("#composerQuoteText")).to_have_text(f"Claude: {SAID}")
-        page.locator("#composerQuoteRemove").click()
+        page.locator("#composerQuoteRemove, .passage-line-remove").filter(visible=True).first.click()
 
         # It is part of the chat, whatever page opens that.
         page.reload()

@@ -966,6 +966,7 @@ onIdTokenChanged(auth, async (user) => {
         else window.App.popover?.closed(emailPopup);
         emailPopup.hidden = !isOpen;
         if (isOpen) {
+          window.App.planHint?.menuRow(emailPopup, accountMenuOpener, () => setAccountMenuOpen(false));
           liftAccountMenu();
           window.App.archiveCount?.show();
         } else emailPopup.hidePopover?.();

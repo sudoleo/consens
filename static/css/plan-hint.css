@@ -1,0 +1,96 @@
+/* The start screen's one line to who has connected no plan (plan-hint.js).
+   Under the examples, above them on a phone: neither place moves the field,
+   the greeting or an example. A window without that much room goes without:
+   measured in German, whose note takes three lines on the narrowest phones. */
+.start-plans { display: none; }
+@media (min-width: 360px) and (min-height: 660px), (min-height: 700px) {
+  body.is-hero:not(.direct-comparison-active, .temporary-chat, .project-armed, .is-unverified, .is-guest) .start-plans:not([hidden]) { display: block; }
+}
+.start-plans {
+  margin-top: 24px;
+  transition: opacity var(--dur-layer) var(--ease-standard);
+}
+.start-plans[hidden] {
+  opacity: 0;
+  transition: opacity var(--dur-press) var(--ease-out), display var(--dur-press) allow-discrete;
+}
+@starting-style {
+  .start-plans:not([hidden]) { opacity: 0; }
+}
+/* The box, not the section: composer.css folds the section with the examples. */
+.start-plans-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 14px calc(var(--hero-edge, 25px) - 8px) 14px var(--hero-edge, 25px);
+  border-radius: var(--radius-xl);
+  background: var(--raise);
+  opacity: var(--start-empty, 1);
+  transition: opacity var(--dur-state) var(--ease-out);
+}
+.start-plans-marks { flex: none; display: flex; gap: 8px; margin-right: 16px; }
+.start-plans-marks > * { display: block; width: 20px; height: 20px; }
+.start-plans-words { flex: 1; min-width: 0; margin-right: 20px; text-align: left; }
+.start-plans-words > p { margin: 0; text-wrap: pretty; }
+.start-plans-title { color: var(--ink); font-size: calc(var(--font-size-sm) + var(--hero-grow) * 0.018); font-weight: var(--font-weight-medium); line-height: 1.4; }
+.start-plans-why { margin-top: 2px; color: var(--ink-3); font-size: calc(var(--font-size-ui) + var(--hero-grow) * 0.0134); line-height: 1.45; }
+.start-plans-label { display: none; }
+.start-plans-close {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
+}
+.start-plans-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.start-plans-close:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .start-plans-close:hover { background: var(--hover); color: var(--ink); }
+}
+@media (pointer: coarse) {
+  .start-plans-close::after { content: ""; position: absolute; inset: -6px; }
+}
+/* A phone reads one line and presses it as a whole. */
+@media (max-width: 640px) {
+  .start-plans { order: -3; margin: 0 0 8px; }
+  .start-plans-box { min-height: 48px; padding: 0 0 0 14px; border-radius: var(--radius-lg); }
+  .start-plans-close { margin-right: -2px; }
+  .start-plans-marks { gap: 6px; margin-right: 12px; }
+  .start-plans-words, .start-plans-word { display: none; }
+  .start-plans-label { display: inline; }
+  .start-plans-connect.connect-btn.is-small {
+    position: static;
+    flex: 1;
+    justify-content: flex-start;
+    min-width: 0;
+    min-height: 48px;
+    height: auto;
+    padding: 6px 0;
+    background: transparent;
+    line-height: 1.25;
+    text-align: left;
+    white-space: normal;
+  }
+  .start-plans-connect.connect-btn.is-small::before { content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); }
+  @media (hover: hover) and (pointer: fine) {
+    .start-plans-connect.connect-btn.is-small.is-light:hover:not(:disabled) { background: transparent; }
+  }
+  .start-plans-connect.connect-btn.is-small:active { transform: none; }
+  .start-plans-connect.connect-btn.is-small:active::before { background: var(--hover); }
+  .start-plans-connect.connect-btn.is-small:focus-visible { outline: none; }
+  .start-plans-connect.connect-btn.is-small:focus-visible::before { outline: var(--focus-ring); outline-offset: 2px; }
+}
+@media (forced-colors: active) {
+  .start-plans-box { border: 1px solid CanvasText; }
+  .start-plans-close { border: 1px solid ButtonText; }
+}

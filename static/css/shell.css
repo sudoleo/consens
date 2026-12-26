@@ -1228,7 +1228,7 @@ body.temporary-chat .chat-input-container.is-image-dragover > .composer-dashed-e
 
 /* A refused comparison stays until the next send, even when switching
    to Agent. Give its actions the space the empty greeting normally owns. */
-body.is-hero #runBlocked:not([hidden]) ~ .input-section > :is(.hero-greeting, .composer-starters) {
+body.is-hero #runBlocked:not([hidden]) ~ .input-section > :is(.hero-greeting, .composer-starters, .start-plans) {
   display: none;
 }
 
