@@ -10846,8 +10846,12 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   bleibt die Liste, wie sie ist.
   - `chat-list.js sync()` zeichnet weiter die Liste und fragt `sort(rows, metas, {still, placeOf, isPinned})` nach
     den Gruppen und `dress(row, group)` nach dem, was auf der Zeile steht (`data-inbox`, `data-inbox-state`,
-    `.inbox-words`, `.inbox-end`). Ein gelesener Chat behält seinen Platz, bis ein anderer offen ist; bei
-    `still` (Zeiger über der Liste, jemand tippt) bewegt sich nichts, `held` holt es nach.
+    `.inbox-words`, `.inbox-end`). Projekt- und Ordnerchats bleiben auch während eines Laufs und bei
+    eingeklapptem Projekt dort. Nur Rückfragen, Fehler und ungelesene Antworten kommen in „For you“.
+    Ein ausdrücklich ausgeblendeter Rechnerordner gibt seine Chats für „Recent“ frei.
+    Die Liste merkt sich je Chat die Zuordnung (`placed.project`). Verschieben, Rückgängig und Rücknahme
+    nach einem Speicherfehler gelten sofort. Bei unveränderter Zuordnung verschiebt `still` (Zeiger über
+    der Liste, jemand tippt) die automatische Umsortierung bis zum nächsten ruhigen Moment (`held`).
   - Der Stand kommt aus `App.runRegistry` (Läufe dieser Seite), `App.connectTasks` (Läufe anderswo, mit der Frage
     in `asks`) und den Listenfeldern `news`, `news_turn`, `gist`, `seen_at`. Einen ungesehen beendeten
     Compare-Lauf kennt nur dieser Browser (`news` im `localStorage`).
@@ -13942,7 +13946,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `tests/e2e/test_connect_outbox_frontend.py`.
 - `connect-folders.js` (`App.connectFolders`): sagt, in welchem Ordner ein Chat arbeitet (`of`, `ofRow`)
   und welche Ordner in der Seitenleiste als Projekte stehen (`projects`, mit Zusatz bei gleichem
-  Namen). Es zeichnet nichts; das tut `chat-projects.js` wie bei jedem Projekt. `takeOut` nimmt einen
+  Namen). Zwischen Vergabe der Chat-ID und Bestätigung der ersten Nachricht nimmt `ofRow` den
+  gewählten Ordner von der Laufzeile (`connectAccess.beginning`). `chat-projects.js` zeichnet ihn.
+  `takeOut` nimmt einen
   Ordner aus der Liste, bis dort ein Chat beginnt (`consensio.hiddenFolders.v1`). `decorate` fordert beim ersten Ordner die Gruppe
   `folder-icons` über `App.later` an. `folder-icons.js` (`App.folderIcons`) liest beim Laden und
   beim Wechsel der Farbdarstellung die aktuellen Ordner erneut und lädt dasselbe lokale Icon für die Liste und

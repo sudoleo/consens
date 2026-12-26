@@ -1,5 +1,5 @@
 {
-  "sources": "7829d2c358b1",
+  "sources": "2462bb2ac5c8",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -778,7 +778,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.86712c2b2052.js",
+      "src": "/static/dist/auth.b5a2ba6ef548.js",
       "module": false,
       "defer": true
     },
@@ -796,7 +796,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.145f1bc60862.js",
+      "src": "/static/dist/app.f4fa409863e8.js",
       "module": false,
       "defer": true
     }
@@ -1154,8 +1154,8 @@
     "app.eab1a58ec211.css",
     "app.b35095fec9c8.js",
     "app.34384380b3de.js",
+    "auth.86712c2b2052.js",
     "auth.b1e344d5fff2.js",
-    "auth.bb35e2d15f7f.js",
     "demo.e637a2ee71e7.js",
     "demo.e49145651503.js",
     "firebase.ca88447ca266.js",

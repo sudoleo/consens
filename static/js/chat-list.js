@@ -206,8 +206,14 @@
     const own = App.chatProjects?.ordered?.() || [];
     const known = new Set(own.map(project => project.id));
     const isPinned = row => metas.get(row.dataset.id)?.pinned === true;
-    const inbox = App.inbox?.on() ? App.inbox.sort(rows, metas, { still: over || typing(), isPinned,
-      placeOf: row => projectOf(row, metas.get(row.dataset.id), known) || folderOf.get(row) || null }) : null;
+    // Decide which folders are listed before sorting the inbox. Hiding a
+    // folder frees its chats; folding it leaves them in the project.
+    const accountProject = row => projectOf(row, metas.get(row.dataset.id), known);
+    const listed = App.connectFolders?.projects(rows.filter(row => folderOf.has(row) && !isPinned(row) && !accountProject(row)),
+      own.filter(project => !project.draft).map(project => project.name)) || [];
+    const inFolder = new Set(listed.flatMap(folder => folder.rows));
+    const placeOf = row => accountProject(row) || (inFolder.has(row) ? folderOf.get(row) : null);
+    const inbox = App.inbox?.on() ? App.inbox.sort(rows, metas, { still: over || typing(), isPinned, placeOf }) : null;
     if (inbox?.held) {
       held = true;
       if (!over) { clearTimeout(retry); retry = setTimeout(sync, TYPING_MS); }
@@ -222,7 +228,7 @@
     const free = [];
     for (const row of rows) {
       if (inbox && !flat && inbox.of(row)) continue;
-      const project = flat ? null : projectOf(row, metas.get(row.dataset.id), known);
+      const project = flat ? null : accountProject(row);
       if (project) projectChats.get(project).push(row);
       else free.push(row);
       // An order made by hand holds until its chat has something new.
@@ -232,10 +238,13 @@
     const pinnedAt = row => toTime(metas.get(row.dataset.id)?.pinned_at) ?? 0;
     const pinned = free.filter(row => !flat && isPinned(row))
       .sort((a, b) => pinnedAt(b) - pinnedAt(a));
-    const folders = !flat && App.connectFolders?.projects(free.filter(row => folderOf.has(row) && !isPinned(row)), own.filter(project => !project.draft).map(project => project.name)) || [];
-    for (const folder of folders) projectChats.set(folder.id, folder.rows);
-    const inFolder = new Set(folders.flatMap(folder => folder.rows));
-    const loose = free.filter(row => !inFolder.has(row));
+    const folders = flat ? [] : listed;
+    for (const folder of folders) {
+      // A question or an unread answer already has its row in For you.
+      if (inbox) folder.rows = folder.rows.filter(row => !inbox.of(row));
+      projectChats.set(folder.id, folder.rows);
+    }
+    const loose = flat ? free : free.filter(row => !inFolder.has(row));
     const dated = inbox ? [] : loose.filter(row => !isPinned(row)).sort(byTime);
     const groupFor = groupsAt(now);
     const dates = [];
@@ -247,10 +256,6 @@
     for (const { group, rows } of dates) order?.sort(group.key, rows);
     waits = held;
 
-    const placeOf = row => {
-      const id = projectOf(row, metas.get(row.dataset.id), known);
-      return id || (inFolder.has(row) ? folderOf.get(row) : null);
-    };
     const projects = !flat && App.chatProjects?.arrange?.([...own, ...folders], { chats: projectChats, news: raised.map(placeOf).filter(Boolean), fresh }) || [];
     if (!flat) fresh = false;
     if (!flat) order?.sort("projects", projects, project => project.id);
@@ -329,6 +334,7 @@
     if (App.connectChats && inbox) {
       for (const row of rows) if (App.connectChats.dress(row)) setHidden(row, loading && !row.dataset.sentAt);
       pinned.forEach(row => App.connectTasks?.dress(row));
+      for (const folder of folders) folder.rows.forEach(row => App.connectTasks?.dress(row));
       App.connectChats.keep();
     } else if (App.connectChats) {
       const loaded = document.getElementById("bookmarksLoadMore")

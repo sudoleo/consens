@@ -56,10 +56,14 @@
     return own ? known(device, own) : null;
   }
 
-  // A chat that is only beginning has no id of its computer yet; its row says where it works (run-view.js).
+  // The computer gives the chat its id before it accepts the first message.
+  // Until then its row knows the chosen folder (run-view.js).
   function ofRow(row) {
     const { id, planDevice, folderId, folderName } = row.dataset;
-    return of(id) || (folderId && !App.connect?.chat?.(id) ? known(planDevice, { id: folderId, name: folderName }) : null);
+    if (folderId && (!App.connect?.chat?.(id) || App.connectAccess?.beginning?.(id))) {
+      return known(planDevice, { id: folderId, name: folderName });
+    }
+    return of(id);
   }
 
   function keep(chat, folder) {

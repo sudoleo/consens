@@ -477,6 +477,14 @@ describe("folders on the user's computers", () => {
     document.getElementById("bookmarksContainer").prepend(row);
     window.App.chatList.sync();
     expect(seen()).toEqual(["Projects", "website", "run", "Today", "b"]);
+    // The computer assigns an id before it accepts the first message's folder.
+    row.dataset.id = plan(1);
+    window.App.connectAccess.beginning = id => id === plan(1);
+    window.App.chatList.sync();
+    expect(seen()).toEqual(["Projects", "website", plan(1), "Today", "b"]);
+    window.App.connectAccess.beginning = () => false;
+    window.App.chatList.sync();
+    expect(seen()).toEqual(["Today", plan(1), "b"]);
   });
 
   it("starts a chat there, with a model of that computer", async () => {
