@@ -4984,7 +4984,8 @@ sie in `usage_history/<Anbieter>.jsonl`. Die Chatordner durchsucht es nur im gek
   geänderte Byte 4096 Bytes vor der Leseposition, erkennt Connect es noch. Liegt es 4097 Bytes
   davor, bleibt die Probe gleich. Connect liest dann nur den Anhang und kann eine weiter vorn
   eingefügte Anfrage übersehen. Diese Grenze vermeidet das wiederholte Einlesen mehrerer
-  Gigabyte bei jedem Anhängen. Der Zähler behält bereits erfasste Anfragen auch beim Neulesen.
+  Gigabyte bei jedem Anhängen. Beim Neulesen bleiben die erfassten Anfragen und der
+  Tokenstand der letzten Anfrage erhalten. Steigt dieser Stand, zählt nur der Zuwachs.
   Bei Codex gehört der Archivstatus zum selben Eintrag. Der Schlüssel hängt nur vom Dateinamen ab.
   Fehlt die Prüfsumme in einem älteren Index, liest Connect die Anbieterdatei einmal ganz.
   Eigene Notizen haben keine Anfrage-ID und behalten beim Übergang die gespeicherte Leseposition.

@@ -14442,7 +14442,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   in derselben wachsenden Datei können unbemerkt bleiben. Nach der Probe und jedem
   Datenblock prüft der Leser Abbruch und Kopplung, ebenso vor dem Ersetzen des Index
   und dem Löschen unveränderter eigener Notizen. Bei Austausch liest er die Datei erneut,
-  behält gezählte Anfragen und ersetzt die Fehlerzähler dieser Datei. Codex behält
+  behält gezählte Anfragen samt Tokenstand der letzten Anfrage (`name`, `parts`)
+  und ersetzt die Fehlerzähler dieser Datei. Codex behält
   beim Archivieren denselben Schlüssel. Erst vollständige Zeilen zählen.
   `Spent.look` liefert in `skipped` nur Anzahlen übersprungener Nutzungsmeldungen
   je Stunde und Anbieter. `usage-page.js` filtert wie bei den Summen nach Freigabe.

@@ -601,7 +601,8 @@ class Reader {
       let tail = await resumeAt(handle, state, entry);
       if (!this.current()) return;
       if (!tail) {
-        entry = { plan, at: 0, last: entry?.last };
+        // seen remembers the request, but only its last counts let us add a later increase.
+        entry = { plan, at: 0, last: entry?.last, name: entry?.name, parts: entry?.parts };
         tail = Buffer.alloc(0);
       }
       if (tail.length && !entry.guard) entry.guard = fingerprint(tail);

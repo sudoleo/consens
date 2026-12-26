@@ -120,6 +120,35 @@ for (const change of ["append", "replace", "rewrite", "same size", "during open"
   });
 }
 
+for (const change of ["a timestamp change", "a replacement", "a replacement with the final usage"]) {
+  test(`Claude's last request keeps its token increments after ${change}`, async t => {
+    const { home, spent, make } = computer(t, ["claude"]);
+    const file = project(home, "a.jsonl");
+    const first = claude("m1", { output_tokens: 1 }), final = claude("m1", { output_tokens: 5 });
+    write(file, [first]);
+    assert.deepEqual(day(await counted(spent))[0].slice(-2), [1, 1]);
+    await spent.settled();
+    const complete = change === "a replacement with the final usage";
+    if (change === "a timestamp change") fs.utimesSync(file, NOW / 1000, NOW / 1000 + 1);
+    else {
+      write(file + ".tmp", [complete ? final : first]);
+      fs.renameSync(file + ".tmp", file);
+    }
+    spent.look();
+    await spent.settled();
+    spent.stop();
+    if (!complete) write(file, [final], { append: true, time: NOW + 2000 });
+    const next = make();
+    const expected = [[0, "claude-opus-5-6", 0, 0, 0, 10, 100, 20, 10, 5, 1]];
+    assert.deepEqual(day(await counted(next)), expected);
+    await next.settled();
+    fs.utimesSync(file, NOW / 1000, NOW / 1000 + 3);
+    assert.deepEqual(day(await counted(next)), expected);
+    await next.settled();
+    next.stop();
+  });
+}
+
 test("archiving moves the Codex cursor, including its context, unfinished record and skipped count", async t => {
   const { home, spent, make } = computer(t, ["chatgpt"]);
   const half = JSON.stringify(codex(214));
