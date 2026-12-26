@@ -2681,7 +2681,7 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
       ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.
 - [ ] Der Pfeil am Knopf nennt das andere Abo, dasselbe Abo und consens. Eine Zeile startet genau diese Prüfung,
       die Nachricht nennt den gewählten Prüfer, und „Prüfer“ am Modell steht danach unverändert da. Nur mit einem Abo
-      heißt der Knopf „Von consens prüfen lassen“. iPhone: Blatt auf und zu, Pfeil mit dem Daumen treffen.
+      heißt der Knopf „Von consens prüfen lassen“. Rechts steht, was von jedem Abo übrig ist, bei consens die Zeichen der KIs. iPhone: Blatt auf und zu, Pfeil mit dem Daumen treffen.
 - [ ] „Feedback an … geben“ schickt Worte und offene Anmerkungen sichtbar in den Chat; die KI
       geht darauf ein. Eine eigene Frage danach („Was meint der Prüfer?“) kennt das Urteil auch.
 - [ ] Prüfen, stoppen, neu laden, auf dem zweiten Gerät öffnen: überall derselbe Stand.

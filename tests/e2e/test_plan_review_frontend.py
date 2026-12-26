@@ -52,6 +52,8 @@ SEEK = ("deepseek", "DeepSeek", {"model": "deepseek/deepseek-v4.1-flash", "label
 OPUS = ("anthropic", "Anthropic", {"model": "opus", "label": "Claude Opus 5.6"})
 SOL = ("openai", "OpenAI", {"model": "gpt-5.6-sol", "label": "GPT-5.6 Sol"})
 CHOOSE = "Prüfer wählen"
+AIS = "2 unabhängige KIs verschiedener Anbieter"
+OUT = "Der Chat bis hierher geht an consens."
 
 
 def audit(who, found=True, status="completed", said=SAID, **failure):
@@ -351,9 +353,27 @@ def test_the_other_plan_checks_and_finds_nothing(browser, phase4_server, view): 
 
 
 def reviewers(page):
-    """The open menu's rows: name, what it counts towards or why not, and whether it can be pressed."""
-    return page.locator(".reviewer-menu .reviewer-row").evaluate_all("""rows => rows.map(row => [row.querySelector('.reviewer-name').textContent,
-      row.querySelector('.reviewer-note').textContent, !row.hasAttribute('aria-disabled')])""")
+    """The open menu's rows: name, what stands at the right, what stands below, and whether it can be pressed."""
+    return page.locator(".reviewer-menu .reviewer-row").evaluate_all("""rows => rows.map(row => [...['name', 'value', 'note'].map(part =>
+      row.querySelector(`.reviewer-${part}`)?.textContent || ''), !row.hasAttribute('aria-disabled')])""")
+
+
+def assert_one_edge(page):
+    """Marks, names and values stand on one edge each, and nothing is cut."""
+    found = page.locator(".reviewer-menu").evaluate("""menu => {
+      const edge = (part, side) => [...menu.querySelectorAll(part)].map(node => Math.round(node.getBoundingClientRect()[side]));
+      return { marks: edge('.reviewer-mark', 'left'), names: [...edge('.reviewer-name', 'left'), ...edge('.reviewer-note', 'left')],
+        values: edge('.reviewer-end:not(:empty)', 'right'), plans: [...menu.querySelectorAll(':scope > .reviewer-row')].map(node => node.offsetHeight),
+        cut: [...menu.querySelectorAll('.reviewer-name, .reviewer-note, .reviewer-value')].filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.textContent) };
+    }""")
+    assert all(len(set(found[part])) <= 1 for part in ("marks", "names", "values")) and not found["cut"], found
+    return found["plans"]
+
+
+def assert_one_grid(page):
+    """One edge for each column, and the plans' rows equally high."""
+    heights = assert_one_edge(page)
+    assert len(set(heights)) == 1, heights
 
 
 @VIEWS
@@ -370,7 +390,10 @@ def test_another_reviewer_reads_this_one_answer(browser, phase4_server, view):  
         more.click()
         expect(menu).to_be_visible()
         expect(more).to_have_attribute("aria-expanded", "true")
-        assert reviewers(page) == [["Claude", "Dein Claude-Abo, 39 % übrig", True], ["ChatGPT", "Dein ChatGPT-Abo", True], ["consens", HINT, True]]
+        assert reviewers(page) == [["Claude", "39 % übrig", "", True], ["ChatGPT", "39 % übrig", "", True], ["consens", "", AIS, True]]
+        expect(menu.get_by_text(OUT, exact=True)).to_be_visible()
+        expect(menu.locator(".model-picker-preset-mark")).to_have_count(2)
+        assert_one_grid(page)
         page.wait_for_timeout(500)
         assert_still(before, places(page))
         shot(page, f"15-auswahl-{suffix(view)}")
@@ -416,8 +439,10 @@ def test_consens_is_a_choice_beside_the_plans_and_says_first_what_goes_out(brows
         more.click()
         expect(menu).to_be_visible()
         rows = reviewers(page)
-        assert [(name, able) for name, _, able in rows] == [("Claude", True), ("ChatGPT", False), ("consens", True)]
-        assert re.match(r"^Aufgebraucht bis ", rows[1][1]) and rows[2][1] == HINT, rows
+        assert [(name, able) for name, _, _, able in rows] == [("Claude", True), ("ChatGPT", False), ("consens", True)]
+        assert re.match(r"^Aufgebraucht bis ", rows[1][1]), rows
+        expect(menu.get_by_text(OUT, exact=True)).to_be_visible()
+        assert_one_grid(page)
         # A reviewer that cannot now says why, and pressing it does nothing.
         menu.get_by_role("menuitem", name="ChatGPT").dispatch_event("click")
         page.wait_for_timeout(300)
@@ -428,10 +453,23 @@ def test_consens_is_a_choice_beside_the_plans_and_says_first_what_goes_out(brows
         expect(page.locator("#agentAnswer .review-message-body")).to_have_text("Antwort wird geprüft…Stoppen")
         computer.end()
         expect(page.locator("#agentAnswer .review-message-voice")).to_have_count(2)
-        # Read once, the row only says what it counts towards.
+        # Read once, it is not said again.
         page.locator(".thread-history-turn").first.get_by_role("button", name=CHOOSE).click()
         expect(menu).to_be_visible()
-        assert reviewers(page)[2][1] == "Dein Tageskontingent, 2 KIs"
+        assert reviewers(page)[2] == ["consens", "", AIS, True]
+        expect(menu.get_by_text(OUT, exact=True)).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_a_reason_is_read_whole_on_the_narrowest_phone(browser, phase4_server):  # noqa: F811
+    context, page = open_app(browser, phase4_server, Checks(device(check=0)), (320, 700, "light"))
+    try:
+        open_chat(page)
+        press(page, CHOOSE).click()
+        expect(page.locator(".reviewer-menu")).to_be_visible()
+        assert reviewers(page)[1] == ["ChatGPT", "", "Das consens-Programm auf MacBook Pro ist veraltet.", False]
+        assert_one_edge(page)
     finally:
         context.close()
 

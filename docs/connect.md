@@ -2009,17 +2009,25 @@ answer_version, versions, comparisons, created_at, completed_at?, audit}`, dazu 
 
 ### Prüfer am Knopf
 
-Können gerade mindestens zwei prüfen, steht direkt am Knopf ein Pfeil („Prüfer wählen“, „Choose a
-reviewer“). Er öffnet ein Menü, am Handy das übliche Blatt (`static/js/plan-check-menu.js`), mit einer Zeile je
-Prüfer: das andere Abo, das antwortende Abo noch einmal, consens. In Grau steht, worauf es zählt; bei consens
-mit der Zahl der KIs, sofern der Server sie nennt.
+Können gerade mindestens zwei prüfen, steht am Knopf ein Pfeil („Prüfer wählen“, „Choose a
+reviewer“), mit ihm auf einer gemeinsamen Fläche. Er öffnet ein Menü, am Handy das übliche Blatt
+(`static/js/plan-check-menu.js`), mit der Kopfzeile „Diesmal prüft“ und einer Zeile je Prüfer: das andere Abo,
+das antwortende Abo noch einmal und, abgesetzt, consens.
 
 - **Ein Klick auf eine Zeile startet diese eine Prüfung** mit genau diesem Prüfer. Die Kontoeinstellung für neue
   Antworten ([Prüfer](#prüfer)) bleibt, wie sie ist. Der Knopf selbst nimmt weiter den gewählten, sonst den besten.
-- **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`). Ein Abo, das nie verbunden
-  war, und eines, das der Betreiber geschlossen hat, fehlen. `CONNECT_CHECK_OFF` gilt hier nicht: Es schließt nur das Prüfen von selbst.
-- **Bei consens steht der Satz, was hinausgeht, in der Zeile selbst**, bis er einmal gelesen ist (`plan_check_explained`)
-  oder solange er nicht schon unter dem Knopf steht. Ein Klick darauf startet dann sofort.
+- **Die Abos sind einzeilig**, rechts steht, was übrig ist. ChatGPT meldet das nur mit einer Antwort: Nach
+  15 Minuten steht dort nichts mehr statt einer Zahl, die nicht mehr stimmen muss (`App.limits.ring`).
+- **consens sagt als Tatsache, wer dort liest**: die Zeichen der KIs, die mit der Einstellung des Kontos wirklich prüfen
+  (`consensFamilies`, höchstens vier), und darunter ihre Zahl („2 unabhängige KIs verschiedener Anbieter“, bei einer
+  „Eine KI eines anderen Anbieters“). Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
+  Empfehlung, kein Abzeichen.
+- **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`), eine Uhrzeit rechts, alles andere als
+  zweite Zeile. Ein Abo, das nie verbunden war, und eines, das der Betreiber geschlossen hat, fehlen.
+  `CONNECT_CHECK_OFF` gilt hier nicht: Es schließt nur das Prüfen von selbst.
+- **Was hinausgeht, steht unter consens** („Der Chat bis hierher geht an consens.“), bis es einmal gelesen ist
+  (`plan_check_explained`), auch wenn der Satz schon unter dem Knopf steht: Das Menü kann ihn verdecken. Ein Klick
+  auf die Zeile startet dann sofort.
 - **Dasselbe Abo** geht über denselben Weg wie das andere (`POST …/review` mit dessen `model_id`). Programme
   ohne `check` in der Begrüßung lehnen das ab; dort steht die Zeile grau.
 - Während der Prüfung gibt es keinen Pfeil, sein Platz bleibt. Die Nachricht darunter nennt den, der
