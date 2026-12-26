@@ -334,7 +334,8 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   langen Drücken.
 - **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
   Tipp auf Verlauf öffnet die Liste wieder.
-- **Geplant** bietet, solange nichts läuft, vier Beispiele. Darunter steht dasselbe schmale Feld wie
+- **Geplant** bietet, solange nichts läuft, vier Beispiele als Textzeilen
+  mit Pfeil. Darunter steht dasselbe schmale Feld wie
   im Chat (`.wc.is-resting`). Zeitplan und „Fertig, wenn“ erscheinen, sobald
   es den Fokus oder Text hat. Eigene Ergänzungen oder ein Text
   unter „Fertig, wenn“ lassen sich erst nach Bestätigung durch ein Beispiel

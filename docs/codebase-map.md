@@ -1522,8 +1522,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   durch `app-init.js` den letzten Tipp auf die Prüfer oder einen Tab.
   Eine begonnene Eingabe oder ein Dialog hat Vorrang.
   `static/icons/ios-suggestions.svg` liefert die Bilder zu `data-starter`
-  für Beispielfragen und Watches im Web und auf dem iPhone sowie die Uhr
-  für den leeren iPhone-Verlauf.
+  für kuratierte Beispielfragen, Watches im Browser und die Uhr im leeren
+  iPhone-Verlauf. Im iPhone-Tab „Geplant“ tragen die vier Beispiele nur Text
+  und Pfeil.
   `#nativeKeyboardDone` schließt die Tastatur am Entwurf. Die Leiste
   weicht im Thread, bei Tastatur, Blättern und tieferen Einstellungen.
   Tests in `tests/e2e/test_ios_navigation.py`.

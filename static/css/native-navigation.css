@@ -389,9 +389,11 @@ html.native-app {
       line-height: 1.4;
       font-size: 17px;
     }
+    & .aw-starter::before { content: none; }
+    & .aw-starter-icon { display: none; }
     & .aw-starter + .aw-starter {
       background-image: linear-gradient(var(--line-soft), var(--line-soft));
-      background-size: calc(100% - var(--illustration-size, 30px) - 20px) 1px;
+      background-size: calc(100% - 8px) 1px;
       background-position: right 4px top;
       background-repeat: no-repeat;
     }
