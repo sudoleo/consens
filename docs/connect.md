@@ -1165,7 +1165,7 @@ keiner belastet den Rechner. Einen Testrechner, der kämpft, startet `CONSENS_TE
 
 ## Auslastung
 
-Wie viel vom Rechner frei ist: Prozessor, Speicher und Festplatte, als letzter Block im Fenster „Limits“ und, wer das
+Wie viel vom Rechner frei ist: Prozessor, Speicher und Festplatte, als eigener Abschnitt am Ende des Fensters „Limits“ und, wer das
 will, als feine Zeile in der Seitenleiste (`connect/gauges.mjs`, `static/js/computer-load.js`). `GET /load` liefert nur
 Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen darf (dasselbe Konto).
 
@@ -1176,15 +1176,15 @@ Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen da
   ([Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)). Dann steht „knapp“ statt der Zahl da: Ein Mac kann mit vielen freien
   Gigabytes kämpfen und mit wenigen nicht. Die Zahl steht im Hinweis der Zeile. Die Festplatte färbt sich unter 10 GB
   (bei kleinen unter 10 %), der Prozessor nie.
-- **Welcher Rechner:** der des offenen Chats, sonst der zuletzt benutzte, von denen, die da sind und `load` melden.
-  Gibt es keinen oder antwortet er nicht, fehlt der Block.
+- **Welche Rechner:** im Fenster alle, die da sind und `load` melden, zuerst der des offenen Chats, sonst der zuletzt
+  benutzte. Nur dieser hat die Nadel, seine Werte zeigt die Zeile. Antwortet einer nicht, fehlt sein Abschnitt.
 - **Gemessen wird nur, wenn jemand hinsieht:** alle 2 s bei offenem Fenster, alle 5 s bei angehefteter Zeile, nie in einem
   verdeckten Tab. Fragen innerhalb von 1,5 s bekommen dieselbe Antwort, aus wie vielen Tabs und Geräten sie auch kommen.
   Prozessor und Platte liest Node selbst; der Speicher fragt höchstens alle 5 s das System (auf dem Mac `sysctl`).
   Auf einem M-Mac kostet beides unter 0,1 % eines Kerns.
-- **„Im Blick behalten“** heftet drei Striche mit Wert über die Kontozeile, bei eingeklappter Seitenleiste nur die Striche
-  unten links, am Handy nur in der Seitenleiste. Ein Klick öffnet „Limits“. Gemerkt je Browser und Konto
-  (`consensio.computerLoad.v1`). Ist der Rechner weg, bleiben die Striche leer stehen. In der iPhone-App mit Tableiste gibt
+- **„Im Blick behalten“** heftet Zeichen und Wert über die Kontozeile; was sie heißen, sagt der Hinweis. Bei eingeklappter
+  Seitenleiste bleiben unten links drei Striche, so voll wie frei ist, am Handy steht es nur in der Seitenleiste. Ein Klick öffnet „Limits“. Gemerkt je Browser und Konto
+  (`consensio.computerLoad.v1`). Ist der Rechner weg, bleibt die Zeile ohne Zahlen stehen. In der iPhone-App mit Tableiste gibt
   es das Anheften nicht: Dort fehlt der Fuß der Seitenleiste.
 
 Tests: `tests/connect/gauges.test.mjs`, `tests/js/computer-load.test.mjs`, `tests/e2e/test_computer_load_frontend.py`,
@@ -2009,17 +2009,25 @@ answer_version, versions, comparisons, created_at, completed_at?, audit}`, dazu 
 
 ### Prüfer am Knopf
 
-Können gerade mindestens zwei prüfen, steht direkt am Knopf ein Pfeil („Prüfer wählen“, „Choose a
-reviewer“). Er öffnet ein Menü, am Handy das übliche Blatt (`static/js/plan-check-menu.js`), mit einer Zeile je
-Prüfer: das andere Abo, das antwortende Abo noch einmal, consens. In Grau steht, worauf es zählt; bei consens
-mit der Zahl der KIs, sofern der Server sie nennt.
+Können gerade mindestens zwei prüfen, steht am Knopf ein Pfeil („Prüfer wählen“, „Choose a
+reviewer“), mit ihm auf einer gemeinsamen Fläche. Er öffnet ein Menü, am Handy das übliche Blatt
+(`static/js/plan-check-menu.js`), mit der Kopfzeile „Diesmal prüft“ und einer Zeile je Prüfer: das andere Abo,
+das antwortende Abo noch einmal und, abgesetzt, consens.
 
 - **Ein Klick auf eine Zeile startet diese eine Prüfung** mit genau diesem Prüfer. Die Kontoeinstellung für neue
   Antworten ([Prüfer](#prüfer)) bleibt, wie sie ist. Der Knopf selbst nimmt weiter den gewählten, sonst den besten.
-- **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`). Ein Abo, das nie verbunden
-  war, und eines, das der Betreiber geschlossen hat, fehlen. `CONNECT_CHECK_OFF` gilt hier nicht: Es schließt nur das Prüfen von selbst.
-- **Bei consens steht der Satz, was hinausgeht, in der Zeile selbst**, bis er einmal gelesen ist (`plan_check_explained`)
-  oder solange er nicht schon unter dem Knopf steht. Ein Klick darauf startet dann sofort.
+- **Die Abos sind einzeilig**, rechts steht, was übrig ist. ChatGPT meldet das nur mit einer Antwort: Nach
+  15 Minuten steht dort nichts mehr statt einer Zahl, die nicht mehr stimmen muss (`App.limits.ring`).
+- **consens sagt als Tatsache, wer dort liest**: die Zeichen der KIs, die mit der Einstellung des Kontos wirklich prüfen
+  (`consensFamilies`, höchstens vier), und darunter ihre Zahl („2 unabhängige KIs verschiedener Anbieter“, bei einer
+  „Eine KI eines anderen Anbieters“). Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
+  Empfehlung, kein Abzeichen.
+- **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`), eine Uhrzeit rechts, alles andere als
+  zweite Zeile. Ein Abo, das nie verbunden war, und eines, das der Betreiber geschlossen hat, fehlen.
+  `CONNECT_CHECK_OFF` gilt hier nicht: Es schließt nur das Prüfen von selbst.
+- **Was hinausgeht, steht unter consens** („Der Chat bis hierher geht an consens.“), bis es einmal gelesen ist
+  (`plan_check_explained`), auch wenn der Satz schon unter dem Knopf steht: Das Menü kann ihn verdecken. Ein Klick
+  auf die Zeile startet dann sofort.
 - **Dasselbe Abo** geht über denselben Weg wie das andere (`POST …/review` mit dessen `model_id`). Programme
   ohne `check` in der Begrüßung lehnen das ab; dort steht die Zeile grau.
 - Während der Prüfung gibt es keinen Pfeil, sein Platz bleibt. Die Nachricht darunter nennt den, der
@@ -3333,7 +3341,7 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   Bewegung die Einzelbilder des Browsers und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
   sind unterwegs, bis die Seite sie gezeichnet hat (`seen`); was dazwischen veraltet, wird nie geschickt. Eine langsame Leitung
   bekommt kleinere Bilder, und über längere Zeit gilt eine Obergrenze (`BUDGET`), damit die Stunde des Kontos nicht aufgeht.
-  Je Fenster entsteht nur ein Bild auf einmal, auch zwischen Kamera und KI: Zwei zugleich ließen die Seite vergrößert zurück.
+  Je Fenster entsteht nur ein Bild auf einmal, auch zwischen Kamera und KI: Zwei zugleich ließen die Seite vergrößert zurück. Auch eine neue Größe wartet, bis das Bild fertig ist, sonst stellt der Browser danach die alte wieder her.
   Sieht niemand hin, wird nichts aufgenommen; eine verborgene Seite legt nach einer Minute auf.
 - **Größe.** Die Seite im Browser ist so groß wie die Leiste dessen, der ihn zuletzt benutzt hat. Mehrere Geräte dürfen zugleich
   zusehen und bedienen; bei den anderen wird das Bild eingepasst. Eine Seite, die für schmale Fenster nicht gebaut ist, steht verkleinert
@@ -4656,11 +4664,19 @@ seinem Fenster.
 
 ## Der Einstieg
 
-Wie jemand erfährt, dass sein eigenes Abo hier geht. Nur Stellen, die der
-Nutzer selbst öffnet oder auslöst, und nur für Konten, für die `connect_access` einen
-Anbieter öffnet. Von selbst öffnet sich ein Fenster nur einmal, nach dem Wunsch vom Handy. Alles steht in `static/js/plan-offer.js`
-(`App.planOffer`), die Fenster in `connect-setup.js`.
+Wie jemand erfährt, dass sein eigenes Abo hier geht, nur für Konten, für die `connect_access` einen
+Anbieter öffnet. Ungefragt steht davon genau ein Hinweis da, auf dem leeren Startbildschirm; alles andere
+öffnet oder löst der Nutzer selbst aus. Von selbst öffnet sich ein Fenster nur einmal, nach dem Wunsch vom
+Handy. Es steht in `static/js/plan-offer.js` (`App.planOffer`) und `plan-hint.js` (`App.planHint`), die Fenster in `connect-setup.js`.
 
+- **Startbildschirm.** Unter den Beispielfragen (am Handy darüber, als eine Zeile): „Nutze dein Claude- und
+  ChatGPT-Abo in consens“, ein Satz zum Nutzen, „Verbinden“ und ×. Er steht nur da, wenn feststeht, dass kein
+  Rechner bekannt ist und das Konto ihn nicht weggeklickt hat; ein Rechner, der nur aus ist, zählt als bekannt.
+  Nicht für Gäste, im temporären Chat, in Projekten, bei unbestätigter Adresse. Mit Text im Feld geht er wie die
+  Beispielfragen. Er verschiebt nichts, was schon da steht, und fehlt in Fenstern, in die er nicht passt (unter 660 px
+  Höhe, unter 360 px Breite unter 700 px). × gilt für das Konto auf allen Geräten und für immer
+  (`plan_hint_hidden`). In der iPhone-App fehlt er: Ihr Start ist nur das Feld, dort steht die Zeile in der Modellauswahl.
+- **Konto-Menü.** „Claude oder ChatGPT verbinden“, solange kein Rechner bekannt ist, auch nach dem ×.
 - **Leeres Tageskontingent.** `agent_tokens_exhausted` zeigt eine ruhige Karte
   („Dein Tageskontingent ist aufgebraucht“, wann es wieder voll ist, die Nachricht
   steht wieder im Feld) statt eines Fehlers; auch der Lauf und die Seitenleiste sagen

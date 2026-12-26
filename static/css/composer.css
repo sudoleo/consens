@@ -854,7 +854,8 @@ body.is-hero:not(.direct-comparison-active) .composer-starters {
   padding: 0 12px;
   transition: visibility 0s;
 }
-.input-section:has(#questionInput:not(:placeholder-shown)) > .composer-starters {
+.input-section:has(#questionInput:not(:placeholder-shown)) > :is(.composer-starters, .start-plans) {
+  --start-empty: 0;
   visibility: hidden;
   pointer-events: none;
   transition: visibility 0s var(--ease-linear) var(--dur-layer);
@@ -1046,7 +1047,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   /* With a question in the field the list gives up its room too, once it
      has faded: the note no longer stands under it, and room nobody sees was
      what a low window with a long question scrolled into. */
-  body.is-hero:not(.direct-comparison-active) .input-section:has(#questionInput:not(:placeholder-shown)) > .composer-starters {
+  body.is-hero:not(.direct-comparison-active) .input-section:has(#questionInput:not(:placeholder-shown)) > :is(.composer-starters, .start-plans) {
     max-height: 0;
     margin-top: 0;
     overflow: hidden;
@@ -1236,7 +1237,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     position: static;
     margin: 0 0 8px;
   }
-  body.is-hero:not(.direct-comparison-active) .input-section:has(> .agent-composer-notice:not([hidden])) > .composer-starters {
+  body.is-hero:not(.direct-comparison-active) .input-section:has(> .agent-composer-notice:not([hidden])) > :is(.composer-starters, .start-plans) {
     display: none;
   }
 
@@ -1365,7 +1366,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   body.is-hero.composer-collapsed .composer-models .model-picker-display { display: none; }
 
   /* Do not bring rows back halfway down the screen on dismissal. */
-  body.is-hero:is(.keyboard-open, .keyboard-moving):not(.direct-comparison-active) .input-section > .composer-starters { display: none; }
+  body.is-hero:is(.keyboard-open, .keyboard-moving):not(.direct-comparison-active) .input-section > :is(.composer-starters, .start-plans) { display: none; }
   body.is-hero.start-greeting-yields:not(.direct-comparison-active) .hero-greeting {
     visibility: hidden;
     opacity: 0;

@@ -133,10 +133,14 @@ def test_chat_rows_open_by_keyboard_and_rename_in_place(browser, phase4_server, 
         # The title is focusable and Enter opens the chat.
         first.locator('p').focus()
         if width >= 1100:
-            expect(first.locator('p')).to_have_css('mask-image', 'none')
+            # The keyboard sees what a pointer would: the name fades under the row's buttons.
+            expect(first.locator('p')).not_to_have_css('mask-image', 'none')
         page.keyboard.press('Enter')
         assert page.evaluate('window.__opened') == ['first']
         page.keyboard.press('Tab')
+        if width >= 1100:
+            assert page.evaluate("document.activeElement.classList.contains('bookmark-settle-button')")
+            page.keyboard.press('Tab')
         assert page.evaluate("document.activeElement.classList.contains('bookmark-menu-button')")
         expect(action).to_have_css('opacity', '1')
         if width >= 1100:
