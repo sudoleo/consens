@@ -1023,6 +1023,61 @@ describe("unsent input after a deletion elsewhere", () => {
     app.window.App.composerDrafts.drop(key, { rescue: true });
   }
 
+  it("does not recover a cancelled upload into New when the person also deletes the chat", async () => {
+    const app = await boot();
+    const { registry, window } = app;
+    const { composerDrafts } = window.App;
+    app.type("already in New");
+    app.show("alpha");
+    app.type("discard this question");
+    app.attach();
+    window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    const run = registry.visible();
+    composerDrafts.drop("alpha", { rescue: true });
+    app.show("beta");
+    // deleteBookmark cancels the upload before clearing its draft.
+    registry.blockBookmarkMutation("alpha");
+    run.bookmark.deleting = true;
+    registry.cancel(run.runId, "bookmark_deleted");
+    run.bookmark.deleted = true;
+    run.bookmark.deleting = false;
+    composerDrafts.drop("alpha");
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(run.controllers.query).toBeNull());
+    registry.clearVisible();
+    expect([app.input.value, app.files()]).toEqual(["already in New", []]);
+    expect(app.drafts()).toEqual({ new: "already in New" });
+    expect(app.runs).toEqual([]);
+  });
+
+  it("stores an unsent follow-up under New if another tab deletes the chat during upload", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("follow-up");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.window.App.composerDrafts.drop("alpha", { rescue: true });
+    app.leave();
+    expect(app.drafts()).toEqual({ new: "follow-up" });
+    app.uploads[0].refuse();
+    await app.settle();
+  });
+
+  it("keeps a returned question ahead of its queue after external deletion", async () => {
+    const app = await boot();
+    const { composerDrafts } = app.window.App;
+    const context = { bookmark: { id: "alpha" }, config: {}, metadata: {} };
+    app.type("latest");
+    app.show("alpha");
+    gone(app);
+    composerDrafts.giveBack(context, { text: "question" });
+    composerDrafts.giveBack(context, { text: "queued", after: "question" });
+    expect(app.input.value).toBe("question\n\nqueued\n\nlatest");
+    expect(app.drafts()).toEqual({ new: app.input.value });
+  });
+
   it("keeps a failed upload with its question and never retries it", async () => {
     const app = await boot();
     app.show("alpha");

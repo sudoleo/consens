@@ -52,6 +52,9 @@
   // A failed navigation or a click on a running answer can bring the field
   // back to a chat after the only deletion notice has already arrived.
   const deletedElsewhere = new Set();
+  // A local delete fences the chat before cancelling its uploads. Those
+  // cancellations can return a question before drop() clears the draft.
+  const rescuable = key => deletedElsewhere.has(key) && !App.runRegistry?.isBlocked?.(key);
   const freshFiles = files => files?.filter(file => !excludedFiles.has(file) && !file.previewOnly);
   // Words brought by a link or a guest's question: a draft once edited.
   let prefill = "";
@@ -192,7 +195,7 @@
         const leaving = { ...merge(take(), older), temporary: owner.temporary };
         // A fenced chat is being deleted here. The caller still decides
         // between a confirmed external deletion, a local one and Undo.
-        if (deletedElsewhere.has(owner.key) && !App.runRegistry?.isBlocked?.(owner.key)) {
+        if (rescuable(owner.key)) {
           drafts.delete(owner.key);
           if (canRescue(leaving)) recover = leaving;
           else if (leaving.tray) leaving.tray.files = null;
@@ -311,7 +314,7 @@
       if (uploading?.length && !run.config.temporary) add(run.bookmark.id, uploading);
     }
     if (!owner.temporary) {
-      if (deletedElsewhere.has(owner.key)) add(NEW, freshFiles(window.pendingAttachments));
+      if (rescuable(owner.key)) add(NEW, freshFiles(window.pendingAttachments));
       else add(owner.key, window.pendingAttachments);
     }
     for (const [key, draft] of drafts) if (!draft.temporary) add(key, draft.tray?.files);
@@ -352,14 +355,16 @@
       if (edit && !temporary && !run.bookmark.deleted && App.runRegistry.isAuthCurrent(run)) add(key, edit.text, edit.quote);
       const waits = App.runRegistry.isExecuting(run.runId) || run.metadata?.threadOnly;
       if (run.metadata?.unsent && !temporary && !returned.has(run) && waits) {
-        add(key, join(run.metadata.draftQuestion, ...(run.metadata.queue || []).map(item => item.text)), run.metadata.quotedContext);
+        const text = join(run.metadata.draftQuestion, ...(run.metadata.queue || []).map(item => item.text));
+        if (rescuable(key) && App.runRegistry.isAuthCurrent(run)) add(NEW, text);
+        else add(key, text, run.metadata.quotedContext);
       }
       // Reloading during the prompt should recover only the pre-prompt text.
       if (!temporary && beforeSecret.has(run) && !run.bookmark.deleted && App.runRegistry.isAuthCurrent(run)) {
         add(key, beforeSecret.get(run));
       }
     }
-    if (deletedElsewhere.has(owner.key)) add(NEW, freshText(typed()));
+    if (rescuable(owner.key)) add(NEW, freshText(typed()));
     else if (!owner.temporary) add(owner.key, !secretAsked() && typed() !== prefill && typed() !== withheld ? typed() : "", App.quote?.snapshot?.());
     for (const [key, draft] of [...drafts].reverse()) if (!draft.temporary) add(key, draft.secret ? "" : draft.text, draft.quote);
     let left = MAX_STORED_CHARS;
@@ -513,9 +518,9 @@
     const here = key === owner.key;
     const back = { edits: message.text, ...message };
     if (here) put(merge(take(), back));
-    else if (!temporary && deletedElsewhere.has(key)) {
+    else if (!temporary && rescuable(key)) {
       const draft = merge({ text: "" }, back);
-      if (canRescue(draft)) rescueDraft(draft);
+      if (canRescue(draft)) rescueDraft(draft, message.after);
     } else if (!temporary) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, back));
     save();
     return here;
@@ -574,13 +579,13 @@
   }
 
   // The previous chat may own the field again. Merge only with New chat.
-  function rescueDraft({ edits: text = "", tray }) {
+  function rescueDraft({ edits: text = "", tray }, after = "") {
     if (tray) tray.files = freshFiles(tray.files);
     if (!text.trim() && !tray?.files.length && !tray?.reads) return;
     const here = owner.key === NEW;
     const own = here ? take() : drafts.get(NEW) || { text: "" };
     const warning = tray && rescueFiles(own, tray);
-    merge(own, { text, edits: text });
+    merge(own, { text, edits: text, after });
     if (here) put(own);
     else keep(NEW, own);
     if (warning) {

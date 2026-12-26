@@ -1467,7 +1467,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Wechsel und einer erneuten Anzeige des Laufs. Frische Eingaben, Anhänge
   und verspätet zurückgegebene Fragen gehen zum neuen Chat. Schon vor dem
   Verlassen speichert die Seite die frischen Eingaben dort für ein Neuladen.
-  Eigene Löschungen, temporäre Chats und Schlüsselabfragen bleiben ausgenommen.
+  Eine beim Hochladen noch ungesendete Folgefrage steht dort vor ihren
+  wartenden Nachrichten. Sperrt die Person den Chat durch eigenes Löschen,
+  darf auch der Abbruch eines Uploads nichts in den neuen Chat zurückholen.
+  Temporäre Chats und Schlüsselabfragen bleiben ausgenommen.
   Tests: `tests/js/composer-drafts.test.mjs`, `tests/js/chat-navigation.test.mjs`.
 - **`device-store.js`** (Head-Bundle, `App.deviceStore`) — der eine Speicher für
   Größeres je Konto in diesem Browser: IndexedDB `consens-device`, Schlüssel
