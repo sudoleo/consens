@@ -1,6 +1,7 @@
 /** The messages and files a new provider session gets, through the real chat store and fake providers. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 import { Beside } from "../../connect/beside.mjs";
@@ -74,6 +75,36 @@ test("a switch and a lost session give the same history and files as reading all
     app.runs.closeWarm();
   }
 });
+
+for (const side of [false, true]) {
+  test(`an old stopped repair stays out of a ${side ? "side chat" : "provider switch"} after restart`, async (t) => {
+    const { app, server, home, user } = await computer(t);
+    const id = await newChat(server);
+    await server.ask("POST", "/agent", question(id, "original question"));
+    await server.ask("POST", "/agent", question(id, "repair never sent"));
+    const stopped = { ...app.store.turn(id, 2), status: "failed", error_code: "checkout_changed",
+      agent_failure: { code: "checkout_changed" }, assistant_response: "" };
+    delete stopped.withheld;
+    app.store.saveTurn(stopped);
+    if (!side) await server.ask("POST", "/agent", question(id, "later question"));
+    await app.stop();
+    const file = path.join(app.store.dir, id, "chat.json");
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    delete saved.history;
+    fs.writeFileSync(file, JSON.stringify(saved));
+
+    const again = await computer(t, { server, home, userHome: user });
+    const target = side ? (await server.ask("POST", `/agent/chats/${id}/side`, {})).json.chat_id : id;
+    const reply = await server.ask("POST", "/agent", question(target, "now", { model_id: "plan:chatgpt:gpt-test" }));
+    assert.equal(reply.status, 200);
+    const { text } = again.drivers.chatgpt.log.at(-1);
+    assert.match(text, /original question/);
+    if (!side) assert.match(text, /later question/);
+    assert.doesNotMatch(text, /repair never sent/);
+    assert.equal(again.app.store.get(id).history[1], "withheld");
+    assert.equal(again.app.store.turn(id, 2).question, "repair never sent");
+  });
+}
 
 test("old chats without marks discover files once, keep changes outside the text and isolate accounts", () => {
   const root = tempDir(), store = new ChatStore(root), chat = store.create({}), { id } = chat;

@@ -258,6 +258,11 @@ function withFiles({ question, answer, after, attachments, brought }) {
   return `${question}${sent ? `\n[attached: ${sent}]` : ""}${answer}${given ? `\n[files of this answer: ${given}]` : ""}${after}`;
 }
 
+/** A repair refused before dispatch may have only its error code on disk. */
+export function withheld(turn) {
+  return turn.withheld || turn.error_code === "checkout_changed";
+}
+
 /**
  * The files get their names only after they have been put in place. Until
  * then even a long name may get shorter, so only the words without the file
@@ -282,7 +287,7 @@ export function history(store, id, after, before, { limit = Infinity, beside = f
     // A withheld question never reached the model. A damaged or missing
     // turn, in contrast, might have continued an interrupted answer.
     if (!turn || turn.position !== at) seeking = false;
-    if (!turn || turn.withheld || turn.position >= before) continue;
+    if (!turn || withheld(turn) || turn.position >= before) continue;
     if (beside && turn.status === "pending") {
       pending ||= turn;
       continue;

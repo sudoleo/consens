@@ -15,7 +15,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { bookmarkMeta, hashOf } from "./frames.mjs";
-import { takenBack } from "./instructions.mjs";
+import { takenBack, withheld } from "./instructions.mjs";
 import { withoutWork } from "./resume.mjs";
 import { privateDir, readJson, replace, sweep, sweepUnfinished, writeJson, writePrivate } from "./paths.mjs";
 
@@ -317,8 +317,9 @@ export class ChatStore {
   mark(id, at, turn) {
     const chat = this.chats.get(id);
     if (!chat?.history || !Number.isSafeInteger(at) || at < 1) return;
-    if (turn.withheld || turn.status === "pending") {
-      chat.history[at - 1] = turn.withheld ? "withheld" : "pending";
+    const hidden = withheld(turn);
+    if (hidden || turn.status === "pending") {
+      chat.history[at - 1] = hidden ? "withheld" : "pending";
       return;
     }
     const files = turn.brings || turn.attachments?.length || turn.brought?.length;
@@ -373,7 +374,7 @@ export class ChatStore {
   *turnsBefore(id, before, after = 0) {
     for (let at = Math.min(before - 1, this.get(id)?.turn_count || 0); at > after; at -= 1) {
       const turn = this.shown(() => this.turn(id, at));
-      if (turn && !turn.withheld && turn.position < before) yield turn;
+      if (turn && !withheld(turn) && turn.position < before) yield turn;
     }
   }
 
@@ -389,7 +390,7 @@ export class ChatStore {
   /** A question withheld on account change stays on screen but must not
    * reach another account as history or as an attachment to a later question. */
   history(id, after = 0) {
-    return this.turnsAfter(id, after).filter((turn) => !turn.withheld);
+    return this.turnsAfter(id, after).filter((turn) => !withheld(turn));
   }
 
   /** The chats of a chat's helpers. */

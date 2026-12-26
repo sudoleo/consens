@@ -14,6 +14,7 @@
  */
 import { asData, askAside, oneLine, plainLine } from "./aside.mjs";
 import { groundOf } from "./gate.mjs";
+import { withheld } from "./instructions.mjs";
 import { readReply } from "./marks.mjs";
 import { roomForSecond } from "./resources.mjs";
 import { REMOVED, withoutSecrets } from "./secrets.mjs";
@@ -134,7 +135,7 @@ export class Next {
     const { chat: id, turn, provider, who } = run;
     const { store } = this.runs;
     const previous = turn.position > 1 && store.shown(() => store.turn(id, turn.position - 1));
-    const before = previous && !previous.withheld ? previous.question : "";
+    const before = previous && !withheld(previous) ? previous.question : "";
     const still = () => this.open.get(id) === waiting && this.still(run);
     const result = await askAside(this, { chat: id, provider, main: run, who, ground: groundOf(run) }, {
       system: PREDICTING, text: nextRequest(turn.question, turn.assistant_response, before), still, ended: waiting.over,

@@ -14182,6 +14182,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Erst beim Versand entfernt `Runs.dispatch` die Marke und speichert den Turn,
   beim ersten Modell eines Vergleichs auch den gemeinsamen Turn. So lässt `history`
   ungesendete Fragen samt Dateien auch nach einem Neustart aus.
+  `withheld(turn)` in `instructions.mjs` erkennt eine vor dem Versand gestoppte
+  Reparatur auch allein an `checkout_changed`. Das gilt beim ersten Lesen ohne
+  gespeicherte Kennung, beim Aufbau des Index und bei Vorschlägen für die nächste Frage.
   Versandte Fragen bleiben im Verlauf. Scheitern sie ohne eigene Arbeit
   (`withoutWork` in `resume.mjs`), sucht `history` für den Abbruchhinweis weiter zurück.
   Notizen, Gedankenzusammenfassungen und fehlgeschlagene MCP-Starts zählen dabei
