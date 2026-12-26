@@ -532,9 +532,12 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   übrig ist („62 % übrig“).
 - Mit `chat-menus` und `pick-files` bauen `ChatMenu.swift` und `ChatSession`
   die Menüs für Modell, Nachdenken, Prüfer und Plus als `UIMenu` auf. Sie
-  liegen bereit, bevor jemand tippt: 150 ms nach jeder Änderung an
-  `chat-controls` und nach jeder Auswahl holt die App alle drei mit
-  `menusAhead`. Ein Menü, das erst beim Öffnen fragt, zeigt eine Ladezeile und
+  liegen bereit, bevor jemand tippt. 150 ms nach Änderungen an
+  `ChatSession.presentation` und nach jeder Auswahl holt die App alle drei mit
+  `menusAhead`. Die Sprungtaste und die Höhe der Ablage aktualisiert
+  `ChatComposer` getrennt. Das Textecho und die Cursorposition bleiben bei
+  UIKit, die Seite ersetzt den Entwurf über eine neue Revision. So lösen
+  Positionsmeldungen beim Scrollen keine neue Menüabfrage aus. Ein Menü, das erst beim Öffnen fragt, zeigt eine Ladezeile und
   springt danach auf seine Größe. Beim Öffnen fragt die App mit `menu` noch
   einmal nach (erst das lädt Google Drive) und ersetzt die Zeilen, falls sich
   in den ersten 200 ms etwas geändert hat. Die Tastatur bleibt dabei offen.

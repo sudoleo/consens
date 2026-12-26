@@ -1557,8 +1557,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Ersetzt eine Vorhersage die Vorschläge, verfallen ihre ausgeblendeten Einträge.
   In einem Chat steht dort „Find in chat“ (`find`, iOS' Suche über der Seite).
   `ChatSession.prepareMenus` holt alle Menüs vorab über
-  `App.nativeChat.menusAhead` (150 ms nach jeder Änderung an `chat-controls`),
-  damit `ChatMenu.swift` sie im ersten Bild gefüllt zeigt. Beim Öffnen fragt
+  `App.nativeChat.menusAhead` (150 ms nach einer Änderung von
+  `ChatSession.presentation`), damit `ChatMenu.swift` sie im ersten Bild gefüllt
+  zeigt. Die Position der Sprungtaste, die Höhe der Ablage und das Echo der
+  UIKit-Eingabe gehören nur zu `controls`. Beim Öffnen fragt
   die App mit `App.nativeChat.menu` nach dem aktuellen Stand. `blank` und
   `written` in `chat-controls` sagen vorab, was der runde Knopf bei leerem Feld
   und mit Text tut; `App.canSend(text)` ist die Entscheidung dahinter.
