@@ -34,7 +34,7 @@ import { nameOf } from "./names.mjs";
 import { noSpace } from "./paths.mjs";
 import { sessionsOf } from "./store.mjs";
 import { begin, entry } from "./undo.mjs";
-import { folded } from "./workspace.mjs";
+import { folded, written } from "./workspace.mjs";
 
 /** What a model gets of a copy with a question: files by name, and characters of their lines for all together. The rest can be read in the copy. */
 const MOST = { most: 200, room: 40_000 };
@@ -51,6 +51,11 @@ const copyOf = (chat) => chat?.copy || chat?.twin?.id || "";
 /** Whether a version as project.mjs has it is the one that was read whole. */
 const thisOne = (known, read) => (known === null || typeof known === "string" ? known === null && read === null : (known.print || sumOf(known.bytes)) === read?.sum);
 const runs = ({ mode }) => (mode & 0o111) !== 0;
+/** Whether a folder is there under exactly this name: most Macs and Windows find `web` as `Web`. */
+const standsAs = (root, dir) => {
+  const name = dir.split("/").join(path.sep);
+  return fs.existsSync(path.join(root, name)) && written(root, name) === name;
+};
 /** The rights of the project's file stay, but for whether it runs, if only the copy changed that. */
 const modeOf = (base, before, mine) => (runs(before) === runs(mine) || (base?.mode !== undefined && runs(base) !== runs(before)) ? before.mode : mine.mode);
 const EMPTY = { files: [], left: 0 };
@@ -353,7 +358,9 @@ export class Projects {
       }
       common.set(one.name, mine);
       if (one.was !== one.name) common.set(one.was, null);
-      for (let dir = path.posix.dirname(one.name); dir !== "."; dir = path.posix.dirname(dir)) if (fs.existsSync(path.join(copy.project, dir)) !== fs.existsSync(path.join(copy.folder, dir))) dirs.add(dir);
+      for (const name of new Set([one.name, one.was])) {
+        for (let dir = path.posix.dirname(name); dir !== "."; dir = path.posix.dirname(dir)) if (standsAs(copy.project, dir) !== standsAs(copy.folder, dir)) dirs.add(dir);
+      }
     }
     if (files.length) {
       const marks = new Map([...common.keys()].map((name) => [name, now.get(name)?.mark]));

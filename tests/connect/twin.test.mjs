@@ -483,6 +483,19 @@ test("an ß that became ss is a new name for a Mac as well", { skip: process.pla
   assert.deepEqual(all(), [".gitignore", "Straße.txt", "a.txt"]);
 });
 
+test("other letters in the name of a folder go over with its files, and back", { skip: process.platform !== "darwin" }, async (t) => {
+  const { take, back, changes, copy, all, read } = await twin(t, { "Web/in/a.js": "1\n", "Web/b.js": "1\n" });
+  const before = all();
+  fs.renameSync(path.join(copy(), "Web"), path.join(copy(), "web"));
+  fs.writeFileSync(path.join(copy(), "web", "b.js"), "2\n");
+  assert.deepEqual(how(await take()), { "web/b.js": "there", "web/in/a.js": "there" });
+  assert.deepEqual([all(), read("web/b.js")], [[".gitignore", "a.txt", "web", "web/b.js", "web/in", "web/in/a.js"], "2\n"]);
+  const { files } = await back((await changes()).taken.id);
+  assert.ok(files.every((file) => file.back), JSON.stringify(files));
+  assert.deepEqual([all(), read("Web/b.js")], [before, "1\n"]);
+  assert.deepEqual(names(await changes()), ["web/b.js", "web/in/a.js"]);
+});
+
 test("a deleted chat takes its copy along, but not work that is nowhere else", async (t) => {
   const { server, copies, chat, take, plain, ask, copy, app } = await twin(t, {}, save({ "a.txt": "mine\n" }));
   const other = await newChat(plain);
