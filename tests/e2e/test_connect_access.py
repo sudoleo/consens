@@ -1332,8 +1332,7 @@ def test_a_tool_that_wants_a_login(browser, phase4_server, view):
     station.tools = [{**TOOLS[0]}, {**TOOLS[1], "name": "tickets", "on": True, "logins": {"claude": "needed"}}]
     context, page, station = start(browser, phase4_server, view, station)
     try:
-        page.locator("#questionInput").fill("Welche Tickets sind offen?")
-        page.locator("#sendButton").click()
+        ask(page, "Welche Tickets sind offen?")
         chat = page.evaluate("() => window.__asked.at(-1).body.chat_id")
         frame(page, "accepted", chat_id=chat, turn_id="t1", status="accepted")
         step = {"version": 1, "kind": "tool", "name": "own_tool", "id": "s0/unstarted", "server": "tickets", "tool": "", "status": "failed", "login": TOOLS[1]["id"]}
@@ -1456,9 +1455,7 @@ def test_own_skills_and_tools(browser, phase4_server, view):
         skill.click()
         expect(field).to_have_value("/briefe ")
         expect(page.locator("#slashMenu")).to_be_hidden()
-        field.fill("/briefe Schreib Oma zum Geburtstag.")
-        page.locator("#sendButton").click()
-        frame(page, "accepted", chat_id=page.evaluate("() => window.__asked.at(-1).body.chat_id"), turn_id="t1", status="accepted")
+        begin(page, "/briefe Schreib Oma zum Geburtstag.")
         steps = [{"id": "s0/unstarted", "server": "shop", "tool": "", "status": "failed"}, {"id": "s1/tool", "server": "notizen", "tool": "suche", "status": "succeeded"},
                  {"id": "s2/tool", "server": "notizen", "tool": "lesen", "status": "running"}]
         for step in steps:
