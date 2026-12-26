@@ -231,6 +231,8 @@ test("what a helper did in any of its rounds for this answer is the answer's, an
 test("a merge beside an answer with commands stays when the answer goes back", async (t) => {
   const { app, ask, back, at, read, write, project } = await answered(t, { "app.js": "old\n", "lib/util.js": "old\n", "gone.js": "x\n" }, null);
   const git = (...words) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", ...words], { cwd: project, stdio: "pipe" });
+  // The byte comparisons after undo must not depend on the machine's checkout settings.
+  write(".gitattributes", "*.js text eol=lf\n");
   git("init", "-qb", "main");
   git("add", ".");
   git("commit", "-qm", "one");
