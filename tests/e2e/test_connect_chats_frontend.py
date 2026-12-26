@@ -452,3 +452,25 @@ def test_a_damaged_chat_stays_and_says_so_and_can_be_deleted(browser, phase4_ser
         assert LEASE not in [chat["id"] for chat in computer.chats]
     finally:
         context.close()
+
+
+def test_an_offline_draft_is_still_in_the_archived_chat(browser, phase4_server):
+    computer = Both()
+    context, page = open_away(browser, phase4_server, computer)
+    try:
+        row(page, on(LEASE)).locator("> p").click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("dritten Werktag")
+        computer.switch(page, False)
+        field = page.locator("#questionInput")
+        field.fill("Wie sieht es im Januar aus?")
+        page.locator("#newRunButton").click()
+        computer.switch(page, True)
+        page.evaluate("id => App.bookmarkUi.settleChats([id])", on(LEASE))
+        assert ("archive", LEASE, True) in computer.asked
+        page.evaluate("() => App.commands.run('archive')")
+        page.locator(f'#chatArchiveDialog li[data-id="{on(LEASE)}"] .chat-archive-open').click()
+        expect(field).to_have_value("Wie sieht es im Januar aus?")
+        assert computer.begun == []
+        expect(page.locator(WAITING)).to_have_count(0)
+    finally:
+        context.close()

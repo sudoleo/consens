@@ -54,6 +54,15 @@ it("asks once the typing rests, never for one or two letters", async () => {
   expect(search.hitOf(row("b_rome"))).toBeNull();
 });
 
+it("filters deleted chats from late server and computer hits", async () => {
+  const found = new Map([["pc_other", { ...HIT, bookmark_id: "pc_other" }]]);
+  const { search, window } = boot(undefined, () => ({ look() {}, hits: () => found }));
+  search.look("trastevere");
+  window.App.bookmarkUi = { canWrite: id => !["b_rome", "pc_other"].includes(id) };
+  await later(320);
+  expect(search.hits().size).toBe(0);
+});
+
 it("drops the answer to a term typed past, and everything with the account", async () => {
   const waiting = [];
   const { search, window, row } = boot(() => new Promise(resolve => waiting.push(resolve)));

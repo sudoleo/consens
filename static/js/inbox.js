@@ -455,11 +455,20 @@
 
   function keep(chats) {
     for (const chat of Array.isArray(chats) ? chats : []) {
-      if (chat?.id) settled.set(chat.id, { id: chat.id, title: chat.title || chat.query || "", query: chat.query || "", timestamp: chat.timestamp });
+      if (chat?.id && App.bookmarkUi?.canWrite?.(chat.id) !== false) settled.set(chat.id, { id: chat.id, title: chat.title || chat.query || "", query: chat.query || "", timestamp: chat.timestamp });
     }
     listeners.forEach(listener => listener());
   }
-  function gone(id) { settled.delete(id); }
+  function gone(id) {
+    settled.delete(id);
+    earlierRows.delete(id);
+    if (kept.opened[id] || kept.news[id]) {
+      delete kept.opened[id];
+      delete kept.news[id];
+      save();
+    }
+    listeners.forEach(listener => listener());
+  }
 
   // Resolves once every computer that is there has answered. Asked once a session.
   function loadArchives(shown = () => {}) {

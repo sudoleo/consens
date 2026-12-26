@@ -394,6 +394,23 @@ describe("a chat deleted in another tab", () => {
     expect(ctx.at()).toEqual(["b", "", "#chat=b"]);
   });
 
+  it("drops a deleted chat's draft while preserving the other input", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    ctx.type("private draft");
+    await ctx.open("b");
+    ctx.type("other draft");
+    const slow = held();
+    ctx.server.a = slow;
+    const back = ctx.open("a");
+    await ctx.open("b");
+    slow.give("gone");
+    await back;
+    expect(ctx.typed()).toBe("other draft");
+    expect(ctx.window.sessionStorage.getItem("consensio.composerDrafts.v1")).not.toContain("private draft");
+  });
+
   it("does not disturb the chat chosen meanwhile, and is not shown again", async () => {
     const ctx = load("/app", all());
     await ctx.settled();
@@ -410,7 +427,7 @@ describe("a chat deleted in another tab", () => {
     const before = ctx.drawn.length;
     expect(await ctx.open("a")).toBe(false);
     expect(ctx.drawn).toHaveLength(before);
-    expect(ctx.App.showPopup).toHaveBeenCalledWith("This chat no longer exists.");
+    expect(ctx.App.showPopup).not.toHaveBeenCalled();
   });
 
   it("is left also when the choice made meanwhile comes to nothing", async () => {

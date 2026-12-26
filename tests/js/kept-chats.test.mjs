@@ -129,6 +129,38 @@ describe("the kept list", () => {
     expect(kept.map(item => item.id)).toEqual([...Array.from({ length: 35 }, (_, n) => `b${n}`), "b40", "b41"]);
   });
 
+  it("removes the stored row immediately and accepts only deletions of its account", () => {
+    const page = boot(database());
+    page.kept.saveList([chat(1), chat(2)]);
+    page.kept.deleted("b1", true);
+    expect(page.kept.list().chats.map(row => row.id)).toEqual(["b2"]);
+    const gone = page.window.App.bookmarkUi.goneElsewhere = vi.fn();
+    for (const uid of ["u2", "u1"]) page.window.dispatchEvent(new page.window.StorageEvent("storage", {
+      key: "consensio.chatDeleted", newValue: JSON.stringify({ uid, id: "b2" }),
+    }));
+    expect(gone.mock.calls).toEqual([["b2"]]);
+  });
+
+  it("ignores deletion for the previous account before the new login reaches the list", () => {
+    const page = boot(database());
+    const gone = page.window.App.bookmarkUi.goneElsewhere = vi.fn();
+    page.window.auth.currentUser = { uid: "u2" };
+    page.window.dispatchEvent(new page.window.StorageEvent("storage", {
+      key: "consensio.chatDeleted", newValue: JSON.stringify({ uid: "u1", id: "same" }),
+    }));
+    expect(gone).not.toHaveBeenCalled();
+  });
+
+  it("does not return an address already prefetched for the previous account", async () => {
+    const base = database();
+    boot(base).kept.keep("b1", viewOf("b1"));
+    await settle();
+    const page = boot(base, { expected: "b1" });
+    await settle(30);
+    page.state.uid = "u2";
+    expect(await page.kept.view("b1")).toBeNull();
+  });
+
   it("has an end", () => {
     const page = boot(database());
     page.kept.saveList([chat(1)]);

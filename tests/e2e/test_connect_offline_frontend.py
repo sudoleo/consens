@@ -313,6 +313,8 @@ def test_signing_out_and_another_account_leave_nothing_behind(browser, phase4_se
         wait_records(page, "", [])
         expect(page.locator(WAITING)).to_have_count(0)
         expect(page.locator("body")).not_to_contain_text("Mein Geheimnis")
+        expect(page.locator("#agentAnswerBody")).to_be_empty()
+        assert page.locator("#agentAnswerBody").get_attribute("data-markdown") is None
         page.evaluate("id => window.openBookmark(id)", CHAT)
         page.wait_for_timeout(300)
         expect(page.locator("body")).not_to_contain_text("Die Miete steigt")
@@ -355,5 +357,61 @@ def test_a_deleted_chat_and_a_disconnected_computer_are_forgotten(browser, phase
         computer.devices.clear()
         page.evaluate("() => App.connect.load({ force: true })")
         wait_records(page, "planChats", [])
+    finally:
+        context.close()
+
+
+def test_deletion_reaches_the_other_tab_before_its_old_list(browser, phase4_server):
+    computer = lisbon()
+    context, first = open_away(browser, phase4_server, computer)
+    try:
+        read_chat(first)
+        other = another_tab(context, phase4_server, computer)
+        read_chat(other)
+        wait_records(other, "planChats", [CHAT])
+        old = [dict(chat) for chat in computer.chats]
+        held = []
+        other.route(f"**/connect/d/{MAC}/bookmarks?*", lambda route: held.append(route))
+        with other.expect_request(f"**/connect/d/{MAC}/bookmarks?*"):
+            other.evaluate("id => App.connectChats.again(id)", MAC)
+        first.evaluate("id => window.deleteBookmark(id)", CHAT)
+        other.wait_for_function("id => !App.bookmarkUi.canWrite(id)", arg=CHAT)
+        expect(other.locator("#agentAnswerBody")).to_be_empty()
+        assert other.locator("#agentAnswerBody").get_attribute("data-markdown") is None
+        assert other.evaluate("id => App.chatPages.turns(id)", CHAT) == []
+        with other.expect_response(f"**/connect/d/{MAC}/bookmarks?*"):
+            _json(held[0], {"bookmarks": old, "has_more": False})
+        computer.switch(other, False)
+        other.evaluate("rows => App.inbox.keep(rows)", [{"id": CHAT, "title": old[0]["title"]}])
+        assert not other.evaluate("id => App.inbox.matching('Mietvertrag').some(c => c.id === id)", CHAT)
+        assert not other.evaluate("id => window.openBookmark(id)", CHAT)
+        wait_records(other, "planChats", [])
+        other.reload()
+        other.wait_for_function("() => App.connect?.fresh() === true")
+        expect(other.locator(f'.bookmark[data-id="{CHAT}"]')).to_have_count(0)
+        assert not other.evaluate("id => App.connectKept.view(id)", CHAT)
+        assert old[0]["title"] not in other.evaluate("localStorage.getItem('consensio.planChats.v1') || ''")
+        assert computer.begun == []
+    finally:
+        context.close()
+
+
+def test_a_saved_chat_without_a_list_entry_is_dated_and_rechecked(browser, phase4_server):
+    computer = lisbon()
+    context, page = open_away(browser, phase4_server, computer)
+    try:
+        read_chat(page, OTHER, "412 Euro")
+        wait_records(page, "planChats", [OTHER])
+        computer.switch(page, False)
+        page.add_init_script("localStorage.removeItem('consensio.planChats.v1')")
+        page.reload()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("412 Euro")
+        expect(page.locator("#planChatSaved")).to_have_text(re.compile(r"Hier gespeichert am .*\d\d:\d\d.*Neuere Nachrichten können fehlen\."))
+        assert computer.begun == []
+        computer.turns[CHATS[1]["id"]] = [turn(8, "Summe?", "524 Euro.")]
+        computer.switch(page, True)
+        expect(page.locator("#agentAnswerBody")).to_contain_text("524 Euro")
+        expect(page.locator("#planChatSaved")).to_have_count(0)
+        page.wait_for_function("async id => (await App.connectKept.view(id))?.turns[0].consensus === '524 Euro.'", arg=OTHER)
     finally:
         context.close()

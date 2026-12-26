@@ -25,6 +25,7 @@
   "use strict";
   const App = window.App = window.App || {};
   const LIST_KEY = "consensio.chatList.v1";
+  const DELETED = "consensio.chatDeleted";
   const FIRST_PAGE = 35;
   const MOST_ROWS = 100;
   const LIST_DAYS = 30;
@@ -63,6 +64,36 @@
   function forgetList() {
     ahead = null;
     try { window.localStorage.removeItem(LIST_KEY); } catch (_) { /* no storage */ }
+  }
+
+  // No transcript or title crosses tabs. A list can be in flight in either
+  // tab, so removing the row from storage alone would not be enough.
+  window.addEventListener("storage", event => {
+    if (event.key !== DELETED || !event.newValue) return;
+    let data;
+    try { data = JSON.parse(event.newValue); } catch (_) { return; }
+    const { uid, id } = data || {};
+    // The list can still have the previous account while Firebase switches.
+    if (!uid || uid !== account() || uid !== window.auth?.currentUser?.uid) return;
+    if (typeof id === "string" && id) App.bookmarkUi?.goneElsewhere(id);
+  });
+  function deleted(id, announce = false) {
+    const uid = account();
+    if (!uid) return;
+    try {
+      const storage = window.localStorage;
+      const key = onComputer(id) ? "consensio.planChats.v1" : LIST_KEY;
+      const saved = JSON.parse(storage.getItem(key) || "null");
+      if (saved?.uid === uid && saved.chats?.some(chat => chat.id === id)) {
+        saved.chats = saved.chats.filter(chat => chat.id !== id);
+        storage.setItem(key, JSON.stringify(saved));
+      }
+    } catch (_) { /* no storage */ }
+    if (!announce) return;
+    try {
+      window.localStorage.setItem(DELETED, JSON.stringify({ uid, id }));
+      window.localStorage.removeItem(DELETED);
+    } catch (_) { /* account-line also reports deletions at consens */ }
   }
 
   function saveList(chats) {
@@ -109,10 +140,11 @@
   if (first) ahead = { id: first, uid: account(), saved: fetchKept(first) };
 
   async function view(id) {
-    const uid = account();
+    const uid = account(), since = forgotten;
     const early = ahead?.id === id && ahead.uid === uid ? ahead.saved : null;
+    ahead = null;
     const saved = await (early || fetchKept(id));
-    if (!saved || !uid || uid !== account()) return null;
+    if (!saved || !uid || uid !== account() || since !== forgotten || App.bookmarkUi?.canWrite?.(id, uid) === false) return null;
     const meta = metaOf(id), now = timeOf(meta?.timestamp), then = timeOf(saved.bookmark.timestamp);
     if (now !== null && (then === null || then < now)) return null;
     const named = meta?.title ? { title: meta.title, title_source: meta.title_source } : {};
@@ -134,7 +166,7 @@
     const uid = account(), since = forgotten;
     // After the chat stands on the page: a long one takes a moment to write.
     setTimeout(() => {
-      if (!uid || uid !== account() || since !== forgotten || !mayKeep(id, view)) return;
+      if (!uid || uid !== account() || since !== forgotten || App.bookmarkUi?.canWrite?.(id, uid) === false || !mayKeep(id, view)) return;
       store.put(id, JSON.stringify({ shape: SHAPE, bookmark: view.bookmark, turns: view.turns }));
     }, 200);
   }
@@ -177,5 +209,5 @@
     }, AFTER_RUN_MS));
   });
 
-  App.keptChats = Object.freeze({ list, saveList, forgetList, view, keep, forget });
+  App.keptChats = Object.freeze({ list, saveList, forgetList, view, keep, forget, deleted });
 })();

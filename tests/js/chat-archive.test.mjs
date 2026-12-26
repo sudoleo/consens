@@ -72,6 +72,15 @@ describe("archived chats", () => {
     expect(status(dialog).hidden).toBe(true);
   });
 
+  it("removes a deleted row even when an older archive arrives again", async () => {
+    const harness = boot(), app = harness.window.App;
+    const dialog = await open(harness);
+    app.bookmarkUi.canWrite = id => id !== "b_newest";
+    app.chatArchive.gone("b_newest");
+    expect(names(dialog)).toEqual(["Running shoes"]);
+    expect(names(await open(harness))).toEqual(["Running shoes"]);
+  });
+
   it("joins the archives of the user's computers by when each chat was settled, and says whose are missing", async () => {
     const harness = boot();
     const there = [{ id: "pc_mac_a", title: "On the Mac", archived_at: "2026-11-20T10:00:00Z", archived: true }];

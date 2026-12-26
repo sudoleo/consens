@@ -304,7 +304,7 @@
   function add(more) {
     const known = new Set(chats.map(chat => chat.id));
     const time = chat => Date.parse(chat.archived_at) || 0;
-    chats = [...chats, ...more.filter(chat => chat && typeof chat.id === "string" && !known.has(chat.id))]
+    chats = [...chats, ...more.filter(chat => chat && typeof chat.id === "string" && !known.has(chat.id) && App.bookmarkUi?.canWrite?.(chat.id) !== false)]
       .sort((a, b) => time(b) - time(a));
   }
 
@@ -428,5 +428,7 @@
     notice = "";
   }
 
-  App.chatArchive = Object.freeze({ open, close, reset });
+  App.chatArchive = Object.freeze({ open, close, reset, gone(id) {
+    if (chats.some(chat => chat.id === id)) { forget(id); render(); }
+  } });
 })();

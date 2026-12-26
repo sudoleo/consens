@@ -3125,7 +3125,7 @@ describe("single-model agent chat", () => {
       expect(bookmark).toBeTruthy();
       saved.chats.push(["another", [{ text: "Other", noteId: "other-note" }], "different"]);
       const { w, rows, open, dom } = await tab(JSON.stringify(saved));
-      w.App.agentChat.dropPaused(bookmark);
+      w.App.composerDrafts.drop(bookmark);
       expect(JSON.parse(w.sessionStorage.getItem(key)).chats.map(([id]) => id)).toEqual(["another"]);
       open(chat);
       expect(rows()).toEqual([]);

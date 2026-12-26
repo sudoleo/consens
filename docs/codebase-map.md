@@ -1390,6 +1390,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Liste eine neuere Zeit als die Kopie, zählt die Kopie nicht. Chats auf eigenen
   Computern merken sich `connect-chats.js` und `connect-kept.js`; gibt es welche,
   wartet die ganze Liste auf das App-Bundle, damit nichts nachrückt.
+  Nach bestätigter Löschung entfernt `forgetDeletedBookmark` auch gespeicherte
+  Listenzeilen, frühere Seiten, Inbox- und Archivtreffer. `keptChats.deleted`
+  meldet die lokale Löschung über den kurzlebigen `localStorage`-Eintrag
+  `consensio.chatDeleted` (nur UID und Bookmark-ID) den übrigen Tabs desselben
+  Kontos. Empfangene Löschungen setzen dieselbe UID in der Liste und in der
+  aktuellen Firebase-Anmeldung voraus. `goneElsewhere` sperrt die ID dort auch für verspätete Listen,
+  Suchtreffer und Antworten. `composerDrafts.drop` entfernt den abgelegten
+  Entwurf und über `agentChat.dropPaused` die zur Bookmark-ID gehörenden
+  pausierten Nachrichten, auch nach einem Neuladen ohne geöffnete Chatansicht.
+  Gerade getippte Wörter können ohne Zitat in einen neuen Chat wechseln.
+  Archivieren und das Fehlen auf einer Listenseite lösen diese Löschung nicht aus.
   Tests: `tests/js/kept-chats.test.mjs`, `tests/js/auth-session-expected.test.mjs`,
   `tests/e2e/test_kept_start_frontend.py`.
 - **`composer-drafts.js`** (Head-Bundle, nach `chat-address.js`) — das
@@ -14162,7 +14173,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-kept.js` (`App.connectKept`): der Inhalt der zuletzt geöffneten Abo-Chats in diesem
   Browser. `openBookmark` legt ihn als bekannte Ansicht hin und prüft danach im Hintergrund;
   jede frische Ansicht (`rememberBookmarkView`), jede hier beendete Antwort und das Ende ihrer
-  Prüfung (`plan-review.js` → `renew`) schreiben ihn neu.
+  Prüfung (`plan-review.js` → `renew`) schreiben ihn neu. Der Bereich `planChats`
+  in IndexedDB hält bis zu 20 Chats, 30 Tage und zusammen 10 Millionen Zeichen.
+  Die Kopie enthält den Speicherzeitpunkt und gilt nie als Freigabe für
+  Rechnerzugriffe. Auch ohne Listenzeile lässt sie sich über die Chatadresse
+  öffnen. `unchecked` datiert den ungeprüften Stand bei der Antwort. Bei
+  Rückkehr des Rechners prüft `bookmarkUi.refresh` den offenen Chat erneut,
+  auch auf gleich lange Änderungen. Erst nach erfolgreichem Abgleich entfällt
+  der Hinweis.
   Tests: `tests/js/connect-kept.test.mjs`, `tests/e2e/test_connect_offline_frontend.py`.
 - `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner oder auf das
   Netz wartet oder auf das Ende einer gestoppten Antwort (`after`), für Chats am Rechner und
