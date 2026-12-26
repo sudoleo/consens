@@ -1,5 +1,5 @@
 {
-  "sources": "34a6ce8611d8",
+  "sources": "2c3150a467ef",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -768,7 +768,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.9649c66c7cc1.js",
+      "src": "/static/dist/auth.70649e26ec93.js",
       "module": false,
       "defer": true
     },
@@ -858,7 +858,7 @@
     {
       "name": "settings",
       "src": "/static/dist/later-settings.fb7e50645203.js",
-      "style": "/static/dist/later-settings.dd797b9161fb.css"
+      "style": "/static/dist/later-settings.53a7efe5324d.css"
     },
     {
       "name": "connect-setup",
@@ -983,7 +983,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.4276a423f4c9.css",
+    "app": "/static/dist/app.ca401d69e99a.css",
     "home": "/static/dist/home.8af4a4c024ca.css",
     "landing": "/static/dist/landing.bd9bf951b1a2.css",
     "public": "/static/dist/public.b1cf657b863d.css"
@@ -1115,8 +1115,8 @@
     }
   },
   "previous_assets": [
-    "app.ca401d69e99a.css",
     "app.4cf8d7435c86.css",
+    "app.b900fb45ae7b.css",
     "app.f30c26a734e5.js",
     "app.562ab801ecc5.js",
     "auth.7d3de04d0f62.js",
@@ -1175,8 +1175,8 @@
     "later-selection.2e816660c31c.css",
     "later-selection.41a48452b2d1.js",
     "later-selection.5e09266e66c1.js",
-    "later-settings.53a7efe5324d.css",
     "later-settings.3433e9c64960.css",
+    "later-settings.826bc6c775f8.css",
     "later-settings.b360b6da53bd.js",
     "later-settings.d6acff6e737c.js",
     "later-share.4e5470fcb659.css",

@@ -71,11 +71,10 @@
     session.drawn = true;
   }
 
-  // With its group: an empty one would leave a gap in the list.
+  // With the group it is alone in: an empty one would leave a gap in the list.
+  // Naming its class here would load the styles of the settings at the start.
   function showSetting(shown) {
-    setting.hidden = !shown;
-    const group = setting.closest(".settings-group");
-    if (group) group.hidden = !shown;
+    setting.hidden = setting.parentElement.hidden = !shown;
   }
 
   function render() {
