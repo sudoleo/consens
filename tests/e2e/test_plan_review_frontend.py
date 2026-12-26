@@ -600,6 +600,16 @@ def bubble(page):
     return ask.locator(".thread-ask-paragraph").first, ask.locator(".thread-ask-quote")
 
 
+def let_go(page):
+    """Takes the quote back: with a mouse it stands in a list of passages once its comment is done."""
+    comment = page.locator(".passage-field")
+    if comment.count():
+        comment.press("Escape")
+        expect(comment).to_have_count(0)
+    page.wait_for_timeout(400)
+    page.locator("#composerQuoteRemove, .passage-line-remove").filter(visible=True).first.click()
+
+
 @VIEWS
 def test_what_the_reviewer_says_is_a_message_the_chat_goes_on_from(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device())
@@ -622,7 +632,7 @@ def test_what_the_reviewer_says_is_a_message_the_chat_goes_on_from(browser, phas
         # Quoted, it names who said it.
         said.get_by_role("button", name="Dazu fragen").click()
         expect(page.locator("#composerQuoteText")).to_contain_text(f"Claude: {SAID[:40]}")
-        page.locator("#composerQuoteRemove, .passage-line-remove").filter(visible=True).first.click()
+        let_go(page)
         # As a finger marks it: the press wakes the menu, and no mouseup comes.
         said.locator("p").first.evaluate("""node => {
           node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", isPrimary: true }));
@@ -630,7 +640,7 @@ def test_what_the_reviewer_says_is_a_message_the_chat_goes_on_from(browser, phas
         }""")
         page.locator("#memorySelectionMenu").get_by_role("button", name="Dazu fragen").click()
         expect(page.locator("#composerQuoteText")).to_have_text(f"Claude: {SAID}")
-        page.locator("#composerQuoteRemove, .passage-line-remove").filter(visible=True).first.click()
+        let_go(page)
 
         # It is part of the chat, whatever page opens that.
         page.reload()
