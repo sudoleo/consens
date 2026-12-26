@@ -20,7 +20,7 @@ Frames are bounded per run. A reader that fell behind the oldest retained
 frame receives a ``reset`` first: the answer text as it stood just before
 that frame (deltas appended, cleared where a status said so) and the newest
 dropped frame of each kind that sets lasting state (turn id, review, memory,
-allowance, resources, an open hold, each tool card), so a late reader still
+allowance, resources, an open hold, each tool card and progress note), so a late reader still
 shows the right partial answer.
 """
 from __future__ import annotations
@@ -72,8 +72,8 @@ def _replay_effect(event_type, data):
     if event_type == "activity":
         if data.get("kind") == "status" and data.get("clear_response"):
             return "clear"
-        if data.get("kind") == "tool" and isinstance(data.get("id"), str):
-            return "tool"
+        if data.get("kind") in ("tool", "progress") and isinstance(data.get("id"), str):
+            return "card"
     return None
 
 
@@ -134,7 +134,7 @@ class LiveRun:
     events: deque = field(default_factory=deque)
     # The newest dropped frame and the answer text as it stood after it:
     # what a reader behind the retained window resets to, together with the
-    # newest state per (sticky type, tool id) as (seq, JSON text).
+    # newest state per (sticky type, activity id) as (latest seq, JSON text, first seq).
     # The text is kept in pieces and joined only for such a reader: one
     # string grown and measured again with every dropped frame held the
     # global lock for seconds in a long run (80,000 frames: 12 s).
@@ -341,7 +341,12 @@ class AgentLiveBuffers:
         reset = None
         if after < run.base_seq:
             # Frames after the reader's position were dropped.
-            frames = sorted((seq, kind, text) for (kind, _), (seq, text) in run.sticky.items() if seq > after)
+            # New cards occupy their original positions. For a card the reader
+            # already saw, only a later sequence can deliver the merged update.
+            frames = sorted(
+                (first if first > after else seq, kind, text)
+                for (kind, _), (seq, text, first) in run.sticky.items() if seq > after
+            )
             text = "".join(run.base_parts)
             # Joined once for every later reader too.
             run.base_parts[:] = [text] if text else []
@@ -368,20 +373,21 @@ class AgentLiveBuffers:
             run.base_text_bytes += _piece_bytes(piece)
         elif effect == "clear":
             run.base_parts, run.base_text_bytes = [], 0
-        if event_type in STICKY_TYPES or effect == "tool":
-            activity = json.loads(text) if effect == "tool" else None
-            tool_id = activity["id"] if activity else None
-            key = (event_type, tool_id)
+        if event_type in STICKY_TYPES or effect == "card":
+            activity = json.loads(text) if effect == "card" else None
+            activity_id = activity["id"] if activity else None
+            key = (event_type, activity_id)
             replaced = run.sticky.get(key)
             if replaced is not None:
                 run.sticky_bytes -= _held_bytes(replaced[1])
-                if tool_id is not None:
-                    # Tool updates can be partial. Match agent-activity.js receive
+                if activity_id is not None:
+                    # Card updates can be partial. Match agent-activity.js receive
                     # even for readers that missed the start of the call.
                     text = json.dumps({**json.loads(replaced[1]), **activity}, ensure_ascii=False)
-            elif tool_id is not None:
-                run.sticky_bytes += sys.getsizeof(tool_id)
-            run.sticky[key] = (seq, text)
+            elif activity_id is not None:
+                run.sticky_bytes += sys.getsizeof(activity_id)
+            first = replaced[2] if replaced is not None and activity_id is not None else seq
+            run.sticky[key] = (seq, text, first)
             run.sticky_bytes += _held_bytes(text)
         self._count_base(run)
 

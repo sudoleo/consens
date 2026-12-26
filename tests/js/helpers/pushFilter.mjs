@@ -23,7 +23,19 @@ function server(app, initial = false) {
   return { writes, deliver: () => kinds.filter(kind => !only || kind === "waiting") };
 }
 
-export function filterRecovery(signedOn) {
+export function filterRecovery(signedOn, web = false) {
+  if (web) it.each(["online", "visible"])("reconciles an uncertain filter when the tab is %s", async event => {
+    const app = await signedOn();
+    const remote = server(app);
+    choice(app).click();
+    await vi.waitFor(() => expect(remote.writes).toEqual([true, false]));
+    expect(remote.deliver()).toEqual(["waiting"]);
+    if (event === "online") app.window.dispatchEvent(new app.window.Event(event));
+    else { app.hide(true); app.hide(false); }
+    await vi.waitFor(() => expect(remote.writes).toEqual([true, false, false]));
+    expect(remote.deliver()).toEqual(kinds);
+  });
+
   it.each([false, true])("restores the previous deliveries after a lost reply and an offline rollback (initial filter %s)", async initial => {
     const app = await signedOn();
     const filter = choice(app);

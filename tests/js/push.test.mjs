@@ -345,7 +345,7 @@ describe("with the open tab", () => {
 });
 
 describe("questions only on the web", () => {
-  filterRecovery(signedOn);
+  filterRecovery(signedOn, true);
 
   it("uses the same subscription and updates the worker and server, even when the record is fresh", async () => {
     const run = { runId: "r1", status: "running", bookmark: { id: "c1" } };

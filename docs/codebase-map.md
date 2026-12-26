@@ -8343,8 +8343,10 @@ zerschnittene Emoji-Hälfte wieder zusammen, `streaming.WholeText`, und was mit 
 Turn gespeichert wird, geht durch `whole_text`: Firestore lehnt sie sonst ab). Liest jemand hinter dem behaltenen Fenster,
 bekommt er zuerst die neuesten verworfenen Frames mit bleibendem Zustand
 (`STICKY_TYPES`: accepted, started, review, memory, quota, resources, hold; bis
-2026-10-31 auch coverage_preview). Dazu kommt je Werkzeug-ID der letzte
-verworfene Stand (`activity` mit `kind: tool`). Teilmeldungen ergänzen dieselbe
+2026-10-31 auch coverage_preview). Dazu kommt je Werkzeug oder Zwischenmeldung der letzte
+verworfene Stand (`activity` mit `kind: tool` oder `progress`). Eine noch unbekannte
+Karte behält die Position ihres ersten Auftretens. Für eine bereits empfangene
+Karte gilt die letzte Aktualisierung. Teilmeldungen ergänzen dieselbe
 Karte wie in `agent-activity.js::receive`. Die Karten zählen mit ihren IDs zum
 Gesamtspeicher. Alle diese Frames kommen in Nummernfolge, danach folgt
 `reset` mit dem Antworttext bis dorthin (Deltas angehängt, bei `activity`
@@ -14753,7 +14755,9 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   (`at: 0`). Die ID bleibt zum Abmelden erhalten. Bei einem Fehler springt der Schalter
   im selben Konto zurück und `run-notify.js` sendet die bisherige Wahl erneut, weil
   der Server die Änderung trotz verlorener Antwort gespeichert haben kann. Scheitert
-  auch das, wiederholt der nächste Abgleich oder Neustart den PUT. Erst eine Bestätigung
+  auch das, wiederholt der nächste Abgleich oder Neustart den PUT. Im Web löst auch
+  die Rückkehr zum Tab oder ins Netz diesen Abgleich aus, solange der Eintrag des
+  aktuellen Kontos unbestätigt ist. Erst eine Bestätigung
   aktiviert wieder die Siebentagesfrist. Nach einem Kontowechsel bleibt die aktuelle
   Gerätewahl von der verspäteten Antwort unberührt.
   `push._wants` lässt für diese Geräte `done` und `failed` aus, auch bei einer

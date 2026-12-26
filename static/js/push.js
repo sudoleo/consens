@@ -243,6 +243,11 @@
     else window.location.hash = `chat=${chat}`;
   }
 
+  function retryUnconfirmed() {
+    const record = readRecord();
+    if (record?.at === 0 && record.uid === uidNow()) sync();
+  }
+  window.addEventListener("online", retryUnconfirmed);
   window.addEventListener("consensio:auth-state", event => { if (event.detail?.known !== false) sync(); });
   // Another tab signed on, or off: this one must not speak for itself beside
   // it. Never signed on again from here: that tab may be logging out.
@@ -259,6 +264,7 @@
   document.addEventListener("visibilitychange", () => {
     look();
     if (document.hidden) saveTitles();
+    else retryUnconfirmed();
   });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener?.("message", event => {
