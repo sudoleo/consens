@@ -579,16 +579,22 @@ test("another folder under the same name is not the one it was ordered for", asy
 });
 
 test("signed in a chat without a folder it belongs to that browser too", async (t) => {
+  // The alarm must not overtake the click or the removal on a busy machine.
+  const { now } = Date;
+  let ahead = 0;
+  t.mock.method(Date, "now", () => now() + ahead);
   for (const [auto, removed] of [[false, true], [false, false], [true, true], [true, false]]) {
     const { server, app, drivers, browser } = await granted(t, { later: soon });
     if (auto) await browser.send(server, "POST /later", { auto: true, lang: "en" });
-    refuses(drivers.claude, 500);
+    refuses(drivers.claude, 9000);
     const chat = await newChat(server);
     await browser.send(server, "POST /agent", question(chat, "hi"));
     const [turn] = await turnsOf(server, chat);
     if (!auto) await browser.send(server, `POST /agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." });
     assert.equal(app.later.of(chat).device, browser.id);
     if (removed) app.access.removeDevice(browser.id);
+    ahead += 10_000;
+    app.clock.check();
     const turns = await until(async () => { const found = await turnsOf(server, chat); return (found[0].agent_failure.lapsed || (found.length === 2 && app.runs.idle)) && found; });
     assert.deepEqual([turns[0].agent_failure.lapsed, drivers.claude.log.length], removed ? ["access", 0] : [undefined, 1], `${auto} ${removed}`);
   }
