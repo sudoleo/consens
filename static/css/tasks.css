@@ -32,7 +32,11 @@ html.has-tasks .sidebar-tasks { display: block; }
   .sidebar-tasks-open { min-height: 44px; border-radius: var(--radius-sm); }
 }
 @media (max-width: 640px) {
-  .sidebar-tasks-open { font-size: var(--font-size-base); }
+  /* The number, then the sign below which every other row has its own. */
+  .sidebar-tasks-open { padding-right: 16px; font-size: var(--font-size-base); }
+  .sidebar-tasks-count { margin-left: auto; }
+  .sidebar-tasks-sign { order: 1; margin-left: calc(12px - var(--row-gap)); }
+  .sidebar-tasks-sign.is-waiting { margin-inline: calc(14.5px - var(--row-gap)) 2.5px; }
 }
 
 .task-time, .task-dot { display: none; }

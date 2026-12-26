@@ -1594,7 +1594,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Die Aktionen liefert
   `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
   Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
-  Schublade einem Finger folgt. Tests in `tests/js/native-list-swipe.test.mjs`
+  Schublade einem Finger folgt; in der ganzen Liste ist die Antwort ja, damit
+  derselbe Zug auf einer Projektzeile nicht den Verlauf wegschiebt. Tests in `tests/js/native-list-swipe.test.mjs`
   und `tests/e2e/test_ios_navigation.py`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
@@ -2037,7 +2038,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Am Handy ist die Schublade der Bildschirm „Chats“ (`shell.css`, 86 %,
   höchstens 360 px): oben immer das Suchfeld (44 px, `--well`; Fokus sucht
   im selben Bildschirm, „Cancel“ `#chatSearchCancel` beendet die Suche,
-  `app-init.js`), Chats 48 px, Überschriften
+  `app-init.js`), jede Zeile der Liste und jede Überschrift 44 px, Überschriften
   der Gruppen scrollen mit der Liste, kein Schließkreuz (`#sidebarToggleInner`
   bleibt unsichtbar Fokusziel, sichtbar nur bei Tastaturfokus). Langes
   Drücken auf eine Chat- oder Projektzeile (450 ms, `chat-list.js`) öffnet
@@ -10604,8 +10605,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   trägt `data-project-id`, und `routers/agent.py _save_bookmark` legt den Eintrag nur beim ersten Schreiben
   (gleich nach dem Start des Laufs) im Projekt an, wenn es das Projekt gibt (Tab zu = trotzdem einsortiert). Der schlichte „New chat“, ein
   geöffneter Chat und ein temporärer Chat heben das auf. Compare-Läufe kennen kein Projekt.
-  Ein offenes Projekt zeigt seine fünf neuesten Chats und den offenen, den Rest hinter „Show more“
-  (`shownOf`, `.chat-project-more`). Chats auf den Rechnern des Nutzers liegen in denselben Projekten
+  Ein offenes Projekt zeigt seine fünf (am Handy drei) neuesten Chats und den offenen, den Rest hinter „Show more“
+  (`newestOf`, `shownOf`, `.chat-project-more`). Chats auf den Rechnern des Nutzers liegen in denselben Projekten
   ([connect.md](connect.md#projekte-von-consens)): `placeOf`, `file`, `join`, `left`, `absent`.
 - **Anweisungen eines Projekts.** `static/js/project-instructions.js` (`App.projectInstructions`):
   „Instructions“ im Menü des Projekts öffnet `#projectInstructionsDialog` (`App.modalDialog`, Oberfläche

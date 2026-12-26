@@ -321,7 +321,8 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   dieselben Aktionen wie im Menü der Zeile, mit derselben Rückfrage oder
   demselben „Rückgängig“. Senkrecht scrollt die Liste, ein Tipp daneben oder
   ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
-  das Menü.
+  das Menü. Auf einer Projektzeile bewirkt er nichts, ihr Menü kommt beim
+  langen Drücken.
 - **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
   Tipp auf Verlauf öffnet die Liste wieder.
 - **Geplant** bietet, solange nichts läuft, vier Beispiele. Darunter steht dasselbe schmale Feld wie
