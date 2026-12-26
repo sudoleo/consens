@@ -194,10 +194,14 @@ def opening(client, request="run_1"):
             "new_chat": {"title": "My title", "at": timestamp}, "comparison_models": COMPARISON_MODELS}
 
 
-def test_the_first_message_creates_its_chat_in_the_turn_transaction(api, trips, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("warm", [False, True])
+def test_the_first_message_creates_its_chat_in_the_turn_transaction(api, trips, monkeypatch, warm):  # noqa: F811
     client, db_store, calls = api
-    # The account already has its counter, as for any subsequent new chat.
-    db_store.create_chat("agent-user", execution_mode="agent")
+    if warm:
+        db_store.create_chat("agent-user", execution_mode="agent")
+    else:
+        # A chat from before counters were introduced must still count.
+        db_store._chat_ref("agent-user", "e" * 32).set({"status": "active"})
     body = opening(client)
     original = AgentCompletion.stream
 
@@ -211,7 +215,8 @@ def test_the_first_message_creates_its_chat_in_the_turn_transaction(api, trips, 
     response = client.post("/agent", json=body, headers=AUTH)
     assert response.status_code == 200 and "event: final" in response.text, response.text
     assert trips.first_request is not None
-    assert len(trips.on_path()) <= ROUND_TRIPS_BEFORE_THE_REQUEST, trips.on_path()
+    # Without a counter also look for it and count the chats once.
+    assert len(trips.on_path()) <= ROUND_TRIPS_BEFORE_THE_REQUEST + (0 if warm else 2), trips.on_path()
     assert not any(any(job in site for job in ("history_page", "purge_abandoned_turns", " list:"))
                    for thread, site in trips.rows if thread.startswith("agent-turn-read")), trips.rows
     assert db_store.get_chat("agent-user", body["chat_id"])["title"] == "My title"
@@ -266,6 +271,7 @@ def test_the_new_chat_uses_only_the_accounts_mcp_selection(api, monkeypatch):  #
     assert client.post("/agent", json=body, headers=AUTH).status_code == 200
     assert db_store.db.chats("agent-user")[body["chat_id"]]["mcp_servers"] == ["a" * 32]
 
+
 def test_a_failed_first_turn_leaves_neither_a_chat_nor_a_used_request(api):  # noqa: F811
     client, db_store, calls = api
     body = opening(client)
@@ -278,3 +284,17 @@ def test_a_failed_first_turn_leaves_neither_a_chat_nor_a_used_request(api):  # n
     db_store.db.fail_transaction_after_staged_writes = None
     assert client.post("/agent", json=body, headers=AUTH).status_code == 200
     assert len(calls) == 1
+
+
+def test_concurrent_chat_creation_takes_precedence_over_the_initial_count(api, monkeypatch):  # noqa: F811
+    from app.services import chat_store
+    client, db_store, _ = api
+    counter = db_store._chat_counter_ref("agent-user")
+
+    def count(store, uid):
+        counter.set({"active_count": 8})
+        return 7
+
+    monkeypatch.setattr(chat_store.ChatStore, "_chat_count", count)
+    assert client.post("/agent", json=opening(client), headers=AUTH).status_code == 200
+    assert counter.get().to_dict()["active_count"] == 9

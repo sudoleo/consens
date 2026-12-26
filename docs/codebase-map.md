@@ -8000,7 +8000,10 @@ OpenRouter-Katalogs, 2–3 s je Nachricht:
   `chat_state/quota.agent_openings` sperren Wiederholungen und ältere Anfragen
   auch nach Löschung. Verlauf, Dateiübersicht und verwaiste Turns entfallen
   beim leeren Chat. Bei warmem Zähler sind es auch hier vier serielle
-  Datenbankrundgänge bis zum Modell.
+  Datenbankrundgänge bis zum Modell, beim ersten Chat ohne Zähler sechs.
+  Auch bei getrennter Anlage zählt `_creating_chat` die Bestandschats nur
+  bei fehlendem Zähler. Die Schreibtransaktion übernimmt diese Zahl nur,
+  falls sie selbst noch keinen Zähler vorfindet.
 Belegt mit `tests/test_agent_first_request.py` (zählt die Rundgänge der
 Route und des Laufs bis zur ersten Anfrage und die Katalog-Aufbauten).
 

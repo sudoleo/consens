@@ -723,7 +723,7 @@ class ChatStore:
         if side_of:
             document["side_of"] = side_of
 
-        def operation(transaction):
+        def operation(transaction, initial_count=0):
             tombstone, counter_snapshot, existing_snapshot = read_together(
                 [persistence_guard.deletion_ref(self.db, uid), counter_ref, ref], transaction)
             persistence_guard.ensure_account_write_allowed(
@@ -734,7 +734,7 @@ class ChatStore:
             )
             if existing_snapshot.exists:
                 raise ChatStoreError("Chat ID collision")
-            patch = self._reserve_chat(counter_snapshot, document, mcp_servers)
+            patch = self._reserve_chat(counter_snapshot, document, mcp_servers, initial_count)
             transaction.set(ref, document)
             transaction.set(counter_ref, patch, merge=True)
             if temporary:
@@ -762,9 +762,9 @@ class ChatStore:
         }
 
     @staticmethod
-    def _reserve_chat(counter_snapshot, document, mcp_servers, *, opening=None):
+    def _reserve_chat(counter_snapshot, document, mcp_servers, initial_count, *, opening=None):
         side_of, execution_mode = document.get("side_of"), document["execution_mode"]
-        counter = counter_snapshot.to_dict() if counter_snapshot.exists else {}
+        counter = counter_snapshot.to_dict() if counter_snapshot.exists else {"active_count": initial_count}
         # Only the composer opts in to defaults (None). An explicit
         # empty list and internal callers such as Watches keep them off.
         choices = (counter or {}).get("mcp_choices")
@@ -796,10 +796,18 @@ class ChatStore:
         return patch
 
     def _creating_chat(self, uid, operation):
-        if not _counted(self.db, uid):
-            self._ensure_chat_counter(uid, fence_writes=True)
+        # A concurrent creation or deletion writes the counter itself.
+        # Only if it is still missing inside the transaction may this
+        # count of pre-migration chats stand in for it.
+        initial_count = 0
+        if not _counted(self.db, uid) and not self._chat_counter_ref(uid).get().exists:
+            initial_count = self._chat_count(uid)
+
+        def create(transaction):
+            return operation(transaction, initial_count)
+
         try:
-            result = self._transaction(operation)
+            result = self._transaction(create)
         except ChatQuotaExceeded as limit_reached:
             try:
                 freed = self.reclaim_unreachable_chats(uid)
@@ -810,7 +818,7 @@ class ChatStore:
                 freed = 0
             if not freed:
                 raise limit_reached
-            result = self._transaction(operation)
+            result = self._transaction(create)
         _counted(self.db, uid, True)
         return result
 
@@ -1054,7 +1062,7 @@ class ChatStore:
 
         counter_ref = self._chat_counter_ref(uid) if first_chat else None
 
-        def operation(transaction):
+        def operation(transaction, initial_count=0):
             refs = [persistence_guard.deletion_ref(self.db, uid), chat_ref, turn_ref]
             if first_chat:
                 refs.append(counter_ref)
@@ -1069,7 +1077,7 @@ class ChatStore:
                 if chat_snapshot.exists or existing.exists:
                     raise ChatIdempotencyConflict("Chat already created")
                 chat_data = self._new_chat(normalize_title(first_chat["title"]), execution_mode)
-                quota = self._reserve_chat(counter[0], chat_data, first_chat.get("mcp_servers"),
+                quota = self._reserve_chat(counter[0], chat_data, first_chat.get("mcp_servers"), initial_count,
                                            opening=first_chat["opening"])
             else:
                 chat_data = chat_snapshot.to_dict() or {} if chat_snapshot.exists else {}
