@@ -465,6 +465,7 @@ test("an answer that is stopped has its list as well, and Stop waits for it only
   const { turns } = (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json;
   assert.deepEqual(kinds(turns[1].changes), { "alt.txt": "deleted", "new/neu.txt": "added", "notes.txt": "added" });
   deaf = true;
+  app.changes.limits.after = LIMITS.after;
   const again = question(chat, "slow");
   const second = server.request("POST", "/agent", again);
   await until(() => second.text().includes("event: delta"));

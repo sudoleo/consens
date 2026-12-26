@@ -44,8 +44,7 @@ async function place(t, files = {}, options = {}) {
 
 test("in a folder too large to look at whole, what the AI and its helpers say they wrote is listed", async (t) => {
   const { app, server, chat } = await place(t);
-  // Only the file count should cut this comparison short, even on a busy runner.
-  Object.assign(app.changes.limits, { files: 2, before: 30_000, after: 30_000 });
+  app.changes.limits.files = 2;
   for (const [words, name] of [["file", "ergebnis.csv"], [hand("bring own words"), "a.txt"]]) {
     const { turn } = last(await server.ask("POST", "/agent", question(chat, words)));
     assert.deepEqual([turn.changes.files.map(({ path: listed }) => listed), turn.changes.partial], [[name], true]);
