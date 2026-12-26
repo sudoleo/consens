@@ -2506,9 +2506,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   verändert weder Sidebar-Persistenz noch Watch-/Consensus-Daten. Agent-Chats
   blenden nichts aus. Ab 1100 px schützt `.app-mobile-header-edge` beim
   Scrollen die Navigation auf der Watch-Seite und im Chat bei eingeklappter
-  Sidebar, offener Leiste am Chat oder dem Ordner-Knopf oben rechts. Der Rand beginnt neben der Sidebar, ist 76 px hoch und
-  blendet `--ground` ab 46 px aus (`.app-mobile-header.is-scrolled`,
-  `mobile-header.js`).
+  Sidebar, offener Leiste am Chat oder dem Ordner-Knopf oben rechts. Im Chat
+  blendet der Text nur in den obersten 12 px aus. Nur die schwebenden Knöpfe
+  (`.app-nav-float`, `.app-top-actions`) decken den Text direkt dahinter mit
+  ihrem `::before` ab. Auf der Watch-Seite bleibt der Rand 76 px hoch und
+  blendet `--ground` ab 46 px aus (`.app-mobile-header.is-scrolled`, `mobile-header.js`).
 - **Titel in der Kopfleiste (Handy)** — `#mobileChatTitle` (`mobile-header.js`):
   bis 640 px steht im Chat sein Titel in der Bildschirmmitte (die aktive
   Zeile der Chatliste, sonst `#appHeading`, nie „consens.io“, nicht auf dem
@@ -10695,9 +10697,13 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
 - **Bewegung in der Seitenleiste.** `sidebar-glide.js` (`App.sidebarGlide.run(change, { head, lifted })`,
   `begin` in zwei Schritten) ist die eine Bewegung der Liste: ein Projekt oder „Projekte“ auf und zu,
   „Show more“, nachgeladene Chats eines eben geöffneten Projekts und ein Chat, den eine neue Nachricht
-  hebt. `change` stellt die Liste sofort fertig (Zustand, `aria-expanded`, Speicher, Tastatur); die Bewegung
-  zeigt nur den Weg dorthin, per FLIP für alles im Blick mit einer Dauer (`--dur-layer`) und einer Kurve
-  (`--ease-glide`). Zeilen werden nie gestaucht: Sie haben eine Mindesthöhe, und der Rest spränge am Ende.
+  hebt. `App.chatList.setProjectOpen` aktualisiert beim Klappen nur die Zeilen, den Status
+  und das Ende des betroffenen Projekts. Eine Suche oder ausstehende Änderungen an der Liste lösen
+  die vollständige Sortierung aus. Beim Verschieben erscheint der Chat direkt am Ziel. Antworten
+  mit schon geladenen Projektchats starten die Bewegung nicht erneut.
+  `change` stellt die Liste sofort fertig (Zustand, `aria-expanded`, Speicher, Tastatur).
+  Die Bewegung zeigt per FLIP für alles im Blick den Weg dorthin (`--dur-state` zum Klappen,
+  `--dur-layer` für automatische Änderungen, jeweils `--ease-glide`). Zeilen werden nie gestaucht: Sie haben eine Mindesthöhe, und der Rest spränge am Ende.
   Stattdessen deckt eine Kante (`clip-path`, im Gleichschritt mit dem, was darunter gleitet) die Zeilen
   der Gruppe zu oder auf; zugedeckte liegen so lange als `.is-folding` über der Liste und zählen in
   `chat-list.js` nicht mehr. Mit `rows` verlassen Chats die Liste oder kommen zurück (`firebase.js`

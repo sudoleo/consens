@@ -179,10 +179,11 @@
       const { row, id, own, project } = one;
       const before = placed.get(id), stood = row.dataset.inbox !== undefined && before;
       const filed = before && before.project !== project;
-      if (stood && before.group !== one.group) {
-        if (still && !filed) { held = true; one.group = before.group; }
+      // Filing already places the row at its destination (chat-projects.js).
+      if (before && !filed && before.group !== one.group) {
+        if (stood && still) { held = true; one.group = before.group; }
         else moved.push(row);
-      } else if (!stood && before && before.group !== one.group) moved.push(row);
+      }
       known.add(id);
       const urgent = ["asking", "failed"].includes(own.state);
       const same = !filed && before?.group === one.group;

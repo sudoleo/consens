@@ -33,7 +33,7 @@ function boot({ reduced = false } = {}) {
     made.push(item);
     return item;
   };
-  window.App.motion = { ms: () => 320, ease: name => name, reduced: () => reduced };
+  window.App.motion = { ms: name => name === "state" ? 200 : 320, ease: name => name, reduced: () => reduced };
   const rows = [$("one"), $("two")];
   const fold = closed => () => {
     rows.forEach(row => row.classList.toggle("is-folded", closed));
@@ -54,7 +54,7 @@ describe("App.sidebarGlide", () => {
     // The edge starts at the group's end and stops at its head's, on every row.
     expect(of(rows[1], "clipPath")).toEqual(["inset(-24px 0px -30.00px 0px)", "inset(-24px 0px 60.00px 0px)"]);
     expect([rows[1].style.top, more.style.top, more.parentNode]).toEqual(["60px", "90px", list]);
-    expect(new Set(live().map(item => `${item.options.duration} ${item.options.easing}`))).toEqual(new Set(["320 glide"]));
+    expect(new Set(live().map(item => `${item.options.duration} ${item.options.easing}`))).toEqual(new Set(["200 glide"]));
     await end();
     expect([list.querySelectorAll(".is-folding, [inert]").length, live().length, more.isConnected]).toEqual([0, 0, false]);
     expect([rows[0].getAttribute("style"), rows[1].getAttribute("style")]).toEqual([null, "color: red"]);
