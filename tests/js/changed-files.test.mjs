@@ -50,6 +50,13 @@ describe('what reviewers say about a file', () => {
     expect([kinds()[0], box().querySelector('.line-mark')]).toEqual([undefined, null]);
   });
 
+  it('stands at the file when the list is opened only after the review ended', () => {
+    const { box, draw, line } = boot({ files: [file('src/a.js'), file('b.js')] });
+    draw({ notes: says('1', 'Doubtful') });
+    line().click();
+    expect([...box().querySelectorAll('.changed-files-item')].map(row => row.querySelector('.changed-files-kind')?.textContent)).toEqual(['Note', undefined]);
+  });
+
   it('is there as soon as such a file opens', async () => {
     const { box } = boot({ notes: says('1', 'Wrong') });
     box().querySelector('button.changed-files-file').click();

@@ -294,7 +294,8 @@
     // Rows are made when somebody wants to see them: a chat may have many such lists.
     const rows = wanted => {
       const missing = wanted.filter(index => !state.nodes.has(index));
-      for (const index of missing) state.nodes.set(index, item(view, state, files[index], index));
+      // Of the view as it is by now: the review may have ended since the line was drawn.
+      for (const index of missing) state.nodes.set(index, item(state.view, state, files[index], index));
       if (missing.length) list.replaceChildren(...order.filter(index => state.nodes.has(index)).map(index => state.nodes.get(index)));
       const seen = new Set(wanted);
       for (const [index, node] of state.nodes) node.hidden = !seen.has(index);
