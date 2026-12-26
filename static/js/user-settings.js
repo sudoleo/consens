@@ -380,6 +380,7 @@
   const DEFINITIONS = Object.freeze({
     run_mode: runMode,
     agent_model: agentModel,
+    cloud_model: patternSetting("consensio.cloudModel.v1", MODEL_ID),
     compare_models: compareModels,
     consensus_model: patternSetting(CONSENSUS_MODEL_KEY, MODEL_ID),
     consensus_preset: patternSetting(CONSENSUS_PRESET_KEY, PRESET_ID),

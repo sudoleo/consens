@@ -119,6 +119,7 @@ export class ConsensHelpers {
 
   heard({ t, id, ...said }) {
     const run = this.working.get(id);
+    if (run?.model === CLOUD && words(said.on)) this.runs.helpers.runsOn(run, words(said.on));
     if (t === "helper_end") {
       if (!run || run.model !== CLOUD || !said.files?.length) this.send({ t: "helper_got", id });
       run?.settle(said);

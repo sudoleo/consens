@@ -412,6 +412,13 @@ export class Helpers {
     this.show(call, true);
   }
 
+  /** Which model works for it, where that is chosen elsewhere: at consens, for the cloud computer. */
+  runsOn({ parent: { one: { call, helper } } }, label) {
+    if (!unfinished(helper) || helper.on === label) return;
+    helper.on = label;
+    this.show(call, true);
+  }
+
   stepped({ parent: { one: { call, helper } }, step }) {
     if (!unfinished(helper)) return;
     helper.step = step;

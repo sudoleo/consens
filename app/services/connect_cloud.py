@@ -70,11 +70,30 @@ class _NoPlaces:
         pass
 
 
-def _ask(uid, order_id, question, timezone):
+def _model(uid):
+    """The model the user chose for the cloud computer, as it runs. The default
+    where they chose none or theirs cannot be had now: an order nobody stands
+    beside has to go ahead."""
+    from app.api.routers import agent
+    from app.services.llm.agent_client import default_agent_model_id, resolve_agent_model
+    from app.services.user_settings import FirestoreUserSettingsRepository
+    try:
+        chosen = FirestoreUserSettingsRepository(db_firestore).get(uid)[0].get("cloud_model")
+        if chosen:
+            model = resolve_agent_model(chosen)
+            if model.selection_id != default_agent_model_id():
+                agent.require_model_access(uid, [model.selection_id])
+            return model
+    except Exception as exc:
+        logging.warning("Connect cloud model not taken category=%s", safe_exception(exc))
+    return resolve_agent_model()
+
+
+def _ask(uid, order_id, question, timezone, model):
     from app.api.routers import agent
     # The reviewers and models to compare with are off: whoever gets this text judges it as part of its own work.
     payload = agent.AgentRequest(chat_id=order_id, client_request_id=order_id, bookmark_id=f"b_{order_id}", question=question,
-                                 comparison_models={}, reviewers="off", timezone=timezone)
+                                 model_id=model.selection_id, comparison_models={}, reviewers="off", timezone=timezone)
     return agent.start_agent_turn(uid, payload, errand=ERRAND)
 
 
@@ -116,6 +135,8 @@ class Order(Helper):
     def __init__(self, *given):
         super().__init__(*given)
         self.steps, self.restated, self.waiting, self.told_waiting = {}, False, None, None
+        # The name of the model at work, and whether the computer knows it.
+        self.on, self.told_on = "", True
         # Its chat exists, and nobody has begun to delete it.
         self.made = False
 
@@ -194,6 +215,10 @@ class ConnectCloud(ConnectHelpers):
         return "cloud_busy" if agent_workspace.held_by(db_firestore, uid) else ""
 
     def _answer(self, order, _allowance, task, timezone) -> dict:
+        end = self._carried_out(order, task, timezone)
+        return {**end, "on": order.on} if order.on else end
+
+    def _carried_out(self, order, task, timezone) -> dict:
         try:
             hindered = self._hindered(order.uid)
             if hindered:
@@ -203,7 +228,11 @@ class ConnectCloud(ConnectHelpers):
             order.cancellation.raise_if_cancelled()
             _store().create_chat(order.uid, execution_mode="agent", temporary=True, chat_id=order.id)
             order.made = True
-            refused = self._refusal(_ask(order.uid, order.id, task, _known_timezone(timezone)))
+            model = _model(order.uid)
+            refused = self._refusal(_ask(order.uid, order.id, task, _known_timezone(timezone), model))
+            if not refused:
+                with order.lock:
+                    order.on, order.told_on = _words(model.label)[:80], False
         except HTTPException as exc:
             refused = "allowance_reached" if exc.status_code == 402 else "provider_busy" if exc.status_code in {429, 503} else "cloud_unavailable" if exc.status_code == 403 else "provider_error"
         except Exception as exc:
@@ -305,24 +334,25 @@ class ConnectCloud(ConnectHelpers):
 
     def _progress(self, order):
         with order.lock:
-            news = order.unsaid or order.restated or order.thoughts or order.steps or order.waiting != order.told_waiting
+            news = order.unsaid or order.restated or order.thoughts or order.steps or order.waiting != order.told_waiting or not order.told_on
             if not news or self._clock() - order.told_at < PACE_SECONDS:
                 return
             message = {"t": "helper_step", "id": order.id,
                        **({"thoughts": order.thoughts} if order.thoughts else {}),
                        **({"steps": list(order.steps.values())} if order.steps else {}),
                        **({"text": _words(order.text), "whole": True} if order.restated else {"text": _words(order.unsaid)} if order.unsaid else {}),
+                       **({} if order.told_on else {"on": order.on}),
                        # What it waits for, null once that is answered.
                        **({"waiting": order.waiting} if order.waiting != order.told_waiting else {})}
             order.unsaid, order.restated, order.thoughts, order.steps = "", False, [], {}
-            order.told_waiting, order.told_at = order.waiting, self._clock()
+            order.told_waiting, order.told_on, order.told_at = order.waiting, True, self._clock()
             self._tell(order.uid, order.device_id, message)
 
     def _again(self, order):
         super()._again(order)
         with order.lock:
             # What it waits for, or that it no longer does, may have been said while the line was away.
-            order.told_waiting = _UNTOLD
+            order.told_waiting, order.told_on = _UNTOLD, not order.on
 
 
 connect_cloud = ConnectCloud()

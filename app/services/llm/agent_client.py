@@ -60,10 +60,10 @@ class AgentModel:
                 "tools": list(tools_for_model(self))}
 
 
-# The chat model of every account that never picked one. The operator
-# default above (AGENT_MODEL) stays what runs without a model, watches and
-# helpers use, and stays first and free in the picker. While this model is
-# not listed, not available or premium, accounts get that default instead.
+# The model of whatever nobody picked one for: a new account's chats, runs
+# without a model, watches, helpers and the cloud computer. The operator
+# default above (AGENT_MODEL) stays first and free in the picker, and takes
+# its place while this one is not listed, not available or premium.
 CHAT_DEFAULT_MODEL = cfg.MUSE_EMBER_11_MODEL
 # The model a failure of the default chat model offers by name when that one
 # is not reachable at its provider (agent-chat.js replacementModel): cheap,
@@ -126,7 +126,8 @@ def agent_model(*, _metadata=None) -> AgentModel:
 
 
 def default_agent_model_id() -> str:
-    """Registry ID of the default chat model (AGENT_MODEL or the code default)."""
+    """Registry ID of the operator's chat model (AGENT_MODEL or the code
+    default), open to every tier. What runs without a pick is CHAT_DEFAULT_MODEL."""
     return agent_model().selection_id
 
 
@@ -406,11 +407,21 @@ def metered_model(model_id, *, max_tokens=2048):
         request_config=dict(entry.request_config or {}))
 
 
+def _wanted_id(model_id, models):
+    """The registry ID to look for in ``models`` (agent_models()): of a saved
+    model, which may carry a migrated ID (grok-4.3-no-reasoning), or of the
+    default where none is named (CHAT_DEFAULT_MODEL)."""
+    if model_id:
+        return cfg.canonical_model_id(model_id)
+    if CHAT_DEFAULT_MODEL not in cfg.PREMIUM_MODELS and any(model.selection_id == CHAT_DEFAULT_MODEL for model, _ in models):
+        return CHAT_DEFAULT_MODEL
+    return models[0][0].selection_id
+
+
 def resolve_agent_model(model_id=None, reasoning_effort="default", *, models=None):
     """``models``: agent_models() as the caller already holds it."""
     models = agent_models() if models is None else models
-    # A saved chat model may carry a migrated ID (grok-4.3-no-reasoning).
-    wanted = cfg.canonical_model_id(model_id) if model_id else models[0][0].selection_id
+    wanted = _wanted_id(model_id, models)
     for model, metadata in models:
         # Older clients may still send the default by its OpenRouter ID.
         if wanted not in (model.selection_id, model.model):
@@ -459,7 +470,7 @@ def free_default_effort(model_id=None):
     (grok-4.3-no-reasoning) also gets Medium for Auto without Pro instead of
     the model's own level."""
     models = agent_models()
-    wanted = cfg.canonical_model_id(model_id) if model_id else models[0][0].selection_id
+    wanted = _wanted_id(model_id, models)
     for model, metadata in models:
         if wanted in (model.selection_id, model.model):
             return _free_default_effort(model, metadata)

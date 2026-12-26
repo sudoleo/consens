@@ -40,7 +40,7 @@
     const found = [];
     for (const item of (Array.isArray(raw) ? raw : []).slice(0, MOST)) {
       if (!/^[0-9a-f]{32}$/.test(item?.id || "") || !STATES.has(item.state)) continue;
-      found.push({ id: item.id, state: item.state, title: words(item.title, 300), plan: words(item.provider, 20), family: words(item.family, 40), label: item.family === "cloud" ? App.t("Cloud computer") : words(item.label, 80),
+      found.push({ id: item.id, state: item.state, title: words(item.title, 300), plan: words(item.provider, 20), family: words(item.family, 40), label: item.family === "cloud" ? App.t("Cloud computer") : words(item.label, 80), on: item.family === "cloud" ? words(item.on, 80) : "",
         request: words(item.request, 128), since: Date.parse(item.since || "") || 0, ended: Date.parse(item.ended_at || "") || 0,
         waiting: item.waiting === true && item.state === "running", step: item.step && typeof item.step === "object" ? item.step : null, gist: words(item.gist, 200), code: words(item.code, 40),
         resets_at: words(item.resets_at, 40), copy: item.copy === true, wakes: item.wakes === true && !works(item) });
@@ -191,7 +191,7 @@
         <button type="button" class="close close-button" aria-label="Close dialog">${App.closeIcon?.() || ""}</button>
         <header class="helper-head">
           <h2 id="helperDialogTitle" data-i18n-skip></h2>
-          <p class="helper-by"><span class="helper-mark" aria-hidden="true"></span><span class="helper-label" data-i18n-skip></span></p>
+          <p class="helper-by"><span class="helper-mark" aria-hidden="true"></span><span class="helper-label" data-i18n-skip></span><span class="helper-pick" hidden><select data-i18n-skip></select><span class="helper-on" data-i18n-skip></span><span class="chevron" aria-hidden="true"></span></span></p>
         </header>
         <div class="helper-body" tabindex="0" role="region" aria-labelledby="helperDialogTitle">
           <details class="helper-task" hidden><summary>What it was asked<span class="chevron" aria-hidden="true"></span></summary><p data-i18n-skip></p></details>
@@ -212,7 +212,7 @@
     document.body.append(dialog);
     frame = dialog.querySelector(".helper-window");
     const find = name => dialog.querySelector(name);
-    parts = { title: find("h2"), logo: find(".helper-mark"), label: find(".helper-label"), body: find(".helper-body"),
+    parts = { title: find("h2"), logo: find(".helper-mark"), label: find(".helper-label"), pick: find(".helper-pick"), models: find(".helper-pick select"), on: find(".helper-on"), body: find(".helper-body"),
       task: find(".helper-task"), asked: find(".helper-task > p"), earlier: find(".helper-earlier"), activity: find(".helper-activity"), answer: find(".helper-answer"), changes: find(".helper-changes"), waiting: find(".helper-waiting"),
       note: find(".helper-note"), unread: find(".helper-unread"), foot: find(".helper-foot"), hold: find(".agent-hold"), write: find(".helper-write"), field: find(".helper-write input"), send: find(".helper-send") };
     // The page gives the keys to the text so that they scroll it, and a browser
@@ -227,6 +227,11 @@
     App.modalDialog.bind(dialog, { onClose: leave });
     find(".close-button").addEventListener("click", () => App.modalDialog.close(dialog));
     parts.field.addEventListener("input", button);
+    parts.models.addEventListener("change", () => { App.userSettings.set("cloud_model", parts.models.value || null);
+      nextModel();
+      // The name on show stays the one that worked, so the choice is said here.
+      App.toast?.({ message: App.t("From the next order on: {model}", { model: parts.models.selectedOptions[0].label }) });
+    });
     // One button, as at the chat's own field: words go out, without any it is Stop.
     parts.send.addEventListener("click", () => { if (parts.field.value.trim()) write(); else if (!view?.turn && Date.now() - sentAt > TAP_MS) stop(); });
     parts.write.addEventListener("submit", event => { event.preventDefault(); write(); });
@@ -306,6 +311,35 @@
     say(parts.asked, question);
   }
 
+  // The model's name is the way to another one, from the next order on. The one
+  // at work, or over, keeps the model it began with: that stands there, and
+  // the menu says the rest. False where there is nothing to pick from.
+  function nextModel() {
+    const { helper } = view, models = helper.family === "cloud" ? App.agentChat?.consensModels?.() || [] : [];
+    const usual = models.find(model => model.id === App.agentChat.defaultModelId());
+    parts.pick.hidden = !usual;
+    if (!usual) return false;
+    const groups = [["For the next orders", [["", App.t("{model} (default)", { model: usual.label })]]],
+      ["Can use up your daily allowance faster", models.filter(model => model !== usual).map(model => [model.id, model.label])]];
+    const drawn = JSON.stringify(groups);
+    if (parts.models._drawn !== drawn) {
+      parts.models._drawn = drawn;
+      parts.models.setAttribute("aria-label", App.t("Model for the next orders"));
+      parts.models.replaceChildren(...groups.filter(([, list]) => list.length).map(([label, list]) => {
+        const group = Object.assign(document.createElement("optgroup"), { label: App.t(label) });
+        group.append(...list.map(([id, name]) => new Option(name, id)));
+        return group;
+      }));
+    }
+    const chosen = App.userSettings.get("cloud_model") || "";
+    // One the account can no longer use: the default runs then (connect_cloud.py).
+    parts.models.value = models.some(model => model.id === chosen && model !== usual) ? chosen : "";
+    // A program from before does not say which one worked.
+    say(parts.on, helper.on || "consens");
+    return true;
+  }
+  App.userSettings?.onChange?.("cloud_model", () => { if (view) nextModel(); });
+
   function draw() {
     const { helper, device, turn, events, text } = view;
     const running = !turn && works(helper);
@@ -320,7 +354,7 @@
     const maker = `${helper.plan} ${helper.family}`;
     if (parts.logo.dataset.plan !== maker) { parts.logo.dataset.plan = maker; parts.logo.replaceChildren(...mark(helper.plan, helper.family)); }
     // The same model can be one of the plan as well.
-    say(parts.label, atConsens(helper) ? `${helper.label} · consens` : helper.label);
+    say(parts.label, nextModel() ? `${helper.label} ·` : atConsens(helper) ? `${helper.label} · ${helper.on || "consens"}` : helper.label);
     if (turn) App.agentActivity.renderTurn(parts.activity, turn, { steering: rests ? steering(view) : { keys: view.mail.keys, under: parts.waiting } });
     else if (running) {
       App.agentActivity.render(parts.activity, { events, running: true, responding: Boolean(text), answerText: text,

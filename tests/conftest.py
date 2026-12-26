@@ -174,7 +174,10 @@ def model_lists():
 def deepseek_default_agent(monkeypatch):
     """Agent mechanics tests (costs, replay, ordering) were written against
     DeepSeek V4.1 Flash as the chat model and keep it pinned; the real default
-    (Claude Sonnet 5.5) has its own test in test_agent_default_model.py."""
+    (Muse Ember 1.1) has its own test in test_agent_default_model.py."""
+    from app.services.llm import agent_client
+    # Without it the operator's model runs whatever names none.
+    monkeypatch.setattr(agent_client, "CHAT_DEFAULT_MODEL", "")
     monkeypatch.setenv("AGENT_MODEL", "deepseek/deepseek-v4.1-flash")
 
 

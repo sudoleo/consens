@@ -37,8 +37,8 @@ def cloud(server, monkeypatch):  # noqa: F811
     orders = service.ConnectCloud(tell=server.hub.tell, background=AgentBackgroundRuns(), clock=lambda: clock.now, live=live, runs=runs)
     buffers = {}
 
-    def ask(uid, order, question, timezone):
-        asked.append(SimpleNamespace(uid=uid, order=order, question=question, timezone=timezone))
+    def ask(uid, order, question, timezone, model):
+        asked.append(SimpleNamespace(uid=uid, order=order, question=question, timezone=timezone, model=model.selection_id))
         if state.answer is not None:
             if isinstance(state.answer, Exception):
                 raise state.answer
@@ -59,6 +59,7 @@ def cloud(server, monkeypatch):  # noqa: F811
         monkeypatch.setattr(router_module, name, value)
     monkeypatch.setattr(files_module, "connect_cloud", orders)
     monkeypatch.setattr(service, "_ask", ask)
+    monkeypatch.setattr(service, "_model", lambda uid: SimpleNamespace(selection_id="muse-ember-1.1", label="Muse Ember 1.1"))
     monkeypatch.setattr(service, "_store", lambda: SimpleNamespace(
         create_chat=lambda uid, **given: given, delete_chat=lambda uid, chat: deleted.append(chat)))
     monkeypatch.setattr(service, "_files", lambda: SimpleNamespace(
@@ -113,6 +114,7 @@ def test_an_order_is_carried_out_and_followed_and_its_chat_goes_once_the_result_
     assert device["consens_cloud"] is True
     assert cloud.named(computer)["consens_cloud"] == "named", "the message passes as it is"
     start(computer, timezone="Europe/Berlin")
+    assert step(computer, "on") == "Muse Ember 1.1", "which model is at work there"
     cloud.frame("activity", kind="progress", id="completion:0/note", text="I open the airline’s page.")
     assert step(computer, "thoughts")[0]["text"] == "I open the airline’s page.\n"
     cloud.frame("activity", kind="tool", id="completion:0:a/tool", name="browser", status="running", action="open",
@@ -133,9 +135,9 @@ def test_an_order_is_carried_out_and_followed_and_its_chat_goes_once_the_result_
     cloud.over(text=f"{RESULT}\n\n![The ticket](picture:f1)")
     done, _ = end(computer)
     assert done == {"t": "helper_end", "id": ORDER, "text": f"{RESULT}\n\n[ticket.png]", "cut": False, "sources": [], "files": [
-        {"id": FILE, "name": "ticket.png", "mime": "image/png", "size": 7, "width": 4, "height": 3}]}
+        {"id": FILE, "name": "ticket.png", "mime": "image/png", "size": 7, "width": 4, "height": 3}], "on": "Muse Ember 1.1"}
     [asked] = cloud.asked
-    assert (asked.uid, asked.order, asked.question, asked.timezone) == (UID, ORDER, "Book the flight.", "Europe/Berlin")
+    assert (asked.uid, asked.order, asked.question, asked.timezone, asked.model) == (UID, ORDER, "Book the flight.", "Europe/Berlin", "muse-ember-1.1")
 
     def fetch(file=FILE, order=ORDER, token=computer.token):
         return server.client.get(f"/connect/cloud/{order}/files/{file}", headers={"Authorization": f"Bearer {token}"})
@@ -358,7 +360,7 @@ def test_how_the_run_failed_is_said_in_the_words_of_the_line(server, cloud, said
     cloud.named(computer)
     start(computer)
     cloud.frame("error", error=MARKER, code=said)
-    assert end(computer)[0] == {"t": "helper_end", "id": ORDER, "code": code}
+    assert end(computer)[0] == {"t": "helper_end", "id": ORDER, "code": code, "on": "Muse Ember 1.1"}
     until(lambda: cloud.deleted == [ORDER])
 
 
@@ -366,6 +368,7 @@ def test_the_computer_hears_that_the_user_is_needed_and_no_longer(server, cloud)
     computer = cloud.computer()
     cloud.named(computer)
     start(computer)
+    step(computer, "on")
     cloud.frame("hold", hold={"id": "h1", "ask": "secret", "request": MARKER})
     heard = computer.next("helper_step")
     assert heard == {"t": "helper_step", "id": ORDER, "waiting": "secret"}, "what is asked goes only to the user's page"
@@ -375,7 +378,8 @@ def test_the_computer_hears_that_the_user_is_needed_and_no_longer(server, cloud)
     back.next("welcome")
     back.send(t="helpers", ids=[ORDER])
     start(back, again=True)
-    assert step(back, "waiting") == "secret"
+    heard = back.next("helper_step") | back.next("helper_step")
+    assert (heard["waiting"], heard["on"]) == ("secret", "Muse Ember 1.1")
     cloud.frame("hold", hold=None, id="h1", decision="continue")
     assert step(back, "waiting") is None
     cloud.over()
@@ -449,6 +453,32 @@ def test_a_restart_while_it_works_is_an_interruption(server, cloud):  # noqa: F8
 
 
 # --- With the agent's own run ----------------------------------------------------
+
+
+@pytest.mark.parametrize("chosen, pro, runs", [
+    (None, False, "muse-ember-1.1"),
+    ("gemini-3.5-flash-lite", False, "gemini-3.5-flash-lite"),
+    ("claude-sonnet-5.5", True, "claude-sonnet-5.5"),
+    # What the account can no longer have never stops an order.
+    ("claude-sonnet-5.5", False, "muse-ember-1.1"),
+    ("gone-from-the-catalog", True, "muse-ember-1.1"),
+    (RuntimeError("away"), True, "muse-ember-1.1"),
+], ids=["none chosen", "open to all", "with Pro", "Pro is over", "gone", "settings unread"])
+def test_it_runs_on_the_chosen_model_or_on_the_default(monkeypatch, chosen, pro, runs):
+    from app.core import config as cfg
+    from app.services import user_settings
+    from app.services.llm import agent_model_metadata as metadata
+
+    def get(self, uid):
+        if isinstance(chosen, Exception):
+            raise chosen
+        return user_settings.AccountSettings({"cloud_model": chosen} if chosen else {}, 1, {})
+    monkeypatch.setattr(user_settings.FirestoreUserSettingsRepository, "get", get)
+    monkeypatch.setattr(metadata, "snapshot", lambda: {key: {**value, "_version": metadata.BASELINE["version"]} for key, value in metadata.BASELINE["models"].items()})
+    monkeypatch.setenv("AGENT_MODEL", "openai/gpt-6.1-terra")
+    monkeypatch.setattr(cfg, "PREMIUM_MODELS", [*cfg.PREMIUM_MODELS, "claude-sonnet-5.5"])
+    monkeypatch.setattr(agent, "_premium_allowed", lambda uid: pro)
+    assert service._model(UID).selection_id == runs
 
 
 def test_it_is_an_ordinary_message_in_a_temporary_chat(api, monkeypatch):  # noqa: F811

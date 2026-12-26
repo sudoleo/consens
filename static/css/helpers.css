@@ -110,6 +110,24 @@
 .helper-head .helper-by { display: flex; align-items: center; gap: 7px; min-height: 1.5em; margin: 4px 0 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.5; }
 .helper-by .helper-mark :is(img, svg, .model-mark) { width: 14px; height: 14px; }
 .helper-by .model-picker-consens-mark { width: 15px; }
+/* The select lies over the name: the app writes the words, the system opens its menu. */
+.helper-pick { position: relative; display: inline-flex; align-items: center; gap: 5px; min-width: 0; margin-left: -3px; }
+.helper-pick[hidden] { display: none; }
+.helper-on { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.helper-pick > .chevron { --chevron-size: 11px; flex: none; }
+.helper-pick select {
+  position: absolute; inset: -4px -6px; width: calc(100% + 12px); height: auto; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 6px; appearance: none; background: transparent; color: transparent; cursor: pointer; font: inherit;
+}
+.helper-pick :is(option, optgroup) { background: var(--raise); color: var(--ink); }
+.helper-pick select:focus-visible { outline: var(--focus-ring); }
+@media (hover: hover) and (pointer: fine) {
+  .helper-pick:hover { color: var(--ink); }
+}
+@media (pointer: coarse) {
+  /* Below 16px Safari zooms into the page when it is opened. */
+  .helper-pick select { inset: -12px -10px; width: calc(100% + 20px); font-size: 16px; }
+}
 .helper-body { flex: 1; min-height: 0; padding: 4px 24px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 /* The running line's sheen is drawn in the colour it stands on (agent-chat.css). */
 .helper-activity { --bg-color: var(--raise); --chat-surface: color-mix(in srgb, var(--ink) 7%, transparent); }

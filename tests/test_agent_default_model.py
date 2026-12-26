@@ -23,7 +23,6 @@ def test_default_is_listed_once_and_resolves_by_registry_or_openrouter_id(monkey
     ids = [model.selection_id for model in models]
     assert len(ids) == len(set(ids)) and sum(model.model == "anthropic/claude-sonnet-5.5" for model in models) == 1
     default = models[0]
-    assert resolve_agent_model(None).model == "anthropic/claude-sonnet-5.5"
     # Older clients may still send the default by its OpenRouter ID.
     assert resolve_agent_model(default.model).selection_id == default.selection_id
 
@@ -105,18 +104,21 @@ def test_accounts_without_a_pick_start_on_ember_1_1(monkeypatch):
 
     options = agent_model_options()
     assert options["default_model_id"] == cfg.MUSE_EMBER_11_MODEL
-    # Runs without a model keep the operator default, which stays first and free for every tier.
+    # What runs without a model takes the same one: a watch, a helper, the cloud computer.
+    assert resolve_agent_model().selection_id == cfg.MUSE_EMBER_11_MODEL
+    assert agent_client.free_default_effort() == agent_client.free_default_effort(cfg.MUSE_EMBER_11_MODEL) == "medium"
+    # The operator's stays first and free for every tier.
     assert agent_client.default_agent_model_id() == operator_default
     assert options["models"][0]["id"] == operator_default and options["models"][0]["early_access"] is True
 
     # Premium, or without catalog data: accounts get the operator default instead.
     with monkeypatch.context() as patch:
         patch.setattr(cfg, "PREMIUM_MODELS", [*cfg.PREMIUM_MODELS, cfg.MUSE_EMBER_11_MODEL])
-        assert agent_model_options()["default_model_id"] == operator_default
+        assert agent_model_options()["default_model_id"] == resolve_agent_model().selection_id == operator_default
     with monkeypatch.context() as patch:
         patch.setattr(metadata, "snapshot", lambda: {key: value for key, value in baseline().items()
                                                      if key != "meta/muse-ember-1.1"})
-        assert agent_model_options()["default_model_id"] == operator_default
+        assert agent_model_options()["default_model_id"] == resolve_agent_model().selection_id == operator_default
 
 
 def test_the_first_frame_names_the_model_a_new_account_gets(monkeypatch):
