@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { runtimes } from "../../connect/contained.mjs";
 import { claudeSettings } from "../../connect/policy.mjs";
-import { toolchains } from "../../connect/toolchains.mjs";
+import { behindLinks, toolchains } from "../../connect/toolchains.mjs";
 import { tempDir } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
@@ -52,6 +52,13 @@ test("a project starts the version it was made with, though PATH does not name i
   fs.mkdirSync(path.join(home, ".rbenv"));
   fs.symlinkSync(path.join(home, ".elsewhere"), path.join(home, ".rbenv/versions"));
   assert.equal(at().length, 2, "a link leads somewhere else");
+});
+
+test("a program found by a link is found without it too, and starts no other program than before", posix, () => {
+  const { home } = person({ ".local/opt/node/bin/node": "", ".local/bin/node": "->.local/opt/node/bin/node", ".local/bin/tool": "", "work/bin/python3": "", ".tools/bin/python3": "->work/bin/python3" });
+  const search = [path.join(home, ".local/bin"), path.join(home, ".tools/bin"), "/usr/bin"].join(":");
+  assert.equal(behindLinks(search, { home }), `${search}:${home}/.local/opt/node/bin`);
+  assert.equal(behindLinks("/usr/bin", { home }), "/usr/bin");
 });
 
 test("what a chat can write names no place for the next one to read", posix, () => {

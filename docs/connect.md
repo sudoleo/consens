@@ -2619,7 +2619,7 @@ Code gelten dieselben Namen in jeder Tiefe (die `Edit`-Regeln in `claudeSettings
 (Hardlink) kann zugleich anderswo liegen: Die Dateiwerkzeuge schreiben sie nicht, und ein Befehl,
 der sie nur liest, fragt trotzdem, wo Befehle fragen.
 
-**Was ein Befehl hinter der Sperre außerhalb des Ordners liest** (Claude Code auf Mac und Linux):
+**Was ein Befehl hinter der Sperre außerhalb des Ordners liest** (Mac und Linux; Git und die Notiz nur bei Claude Code):
 der Benutzerordner ist zu, drei Dinge darin sind es nicht, und keines davon lässt sich beschreiben.
 - Die Programme, mit denen Projekte arbeiten (`connect/toolchains.mjs`): nvm, Volta, pyenv, uv und
   Installationen von Hand legen `node` und seinesgleichen in den Benutzerordner. Ohne sie liefe kein
@@ -2630,6 +2630,9 @@ der Benutzerordner ist zu, drei Dinge darin sind es nicht, und keines davon läs
   bestimmen, was die nächste liest. Dazu kommt, was die Versionsverwalter selbst sammeln (`stores`: uv,
   pyenv, nvm, mise, asdf und andere): `venv/bin/python` eines mit uv angelegten Projekts zeigt dorthin,
   ohne dass der `PATH` davon weiß.
+  Für ChatGPT gilt dieselbe Liste (`programs` in `codexConfig`). Zwei Dinge sind dort anders, gemessen mit Codex 0.179.0
+  auf dem Mac: Codex gibt nur das Ziel eines Links frei, deshalb stehen die Ordner dahinter zusätzlich am Ende des `PATH`
+  (`behindLinks`), und Node braucht die Einstellungen des OpenSSL vom System (`CODEX_READS`), sonst endet es beim Start.
 - Git aus dem Benutzerkonto (`gitIdentity`): Name, E-Mail und die Liste dessen, was der Nutzer nirgends
   committet (`core.excludesFile` oder `~/.config/git/ignore`), als eigene Abschrift. Der Rest von
   `~/.gitconfig` bleibt draußen, dort können Programme stehen.

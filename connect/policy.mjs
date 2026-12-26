@@ -407,7 +407,7 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  * one Codex has instead. The search is a tool of this program (websearch.mjs),
  * and no model ever has two of them.
  */
-export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], tools = null, review: checks = false, mend = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
+export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], programs = [], tools = null, review: checks = false, mend = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   const review = checks || mend;
   return `# Written by consens-connect before every start. Changes are overwritten.
@@ -473,7 +473,7 @@ enabled = false
 
 [projects.${toml(workspace)}]
 trust_level = "untrusted"
-${open(commands) ? "" : profile({ tmp, reads, review, platform, locked })}
+${open(commands) ? "" : profile({ tmp, reads: [...reads, ...(review || !commands ? [] : [...(CODEX_READS[platform] || []), ...programs])], review, platform, locked })}
 [shell_environment_policy]
 inherit = "core"
 ignore_default_excludes = false
@@ -484,6 +484,9 @@ TMPDIR = ${toml(tmp)}
 TMPPREFIX = ${toml(path.join(tmp, "zsh"))}
 ${access === "all" ? "" : `GIT_CONFIG_GLOBAL = ${toml(gitConfig || (process.platform === "win32" ? "NUL" : "/dev/null"))}\n`}${access !== "own" && sshAgent ? `SSH_AUTH_SOCK = ${toml(sshAgent)}\n` : ""}`;
 }
+
+/** Node on a Mac ends at its start where it may not read the settings of the system's OpenSSL. */
+const CODEX_READS = { darwin: ["/System/Library/OpenSSL", "/private/etc/ssl"] };
 
 const profile = ({ tmp, reads, review, platform, locked }) => `
 [permissions.consens]

@@ -16,6 +16,7 @@ import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
 import { accountKey, shownPath } from "../text.mjs";
+import { behindLinks, toolchains } from "../toolchains.mjs";
 import { Unknown } from "../unknown.mjs";
 import { VERSION } from "../version.mjs";
 import { reportOf, RESPONSES, SEARCH_WEB, SearchError, searchFor, searchWeb } from "../websearch.mjs";
@@ -434,12 +435,12 @@ export class ChatGPTSession {
     privateDir(tmp);
     privateDir(codexHome);
     writePrivate(path.join(codexHome, "config.toml"), codexConfig({
-      workspace, tmp, tokenCommand, commands, access, reads, tools, review, mend, baseUrl, gitConfig: writeGit({ access, tmp }), sshAgent: env.SSH_AUTH_SOCK,
+      workspace, tmp, tokenCommand, commands, access, reads, programs: commands && access !== "all" ? toolchains({ search: env.PATH }) : [], tools, review, mend, baseUrl, gitConfig: writeGit({ access, tmp }), sshAgent: env.SSH_AUTH_SOCK,
     }));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
       // Nothing Codex reads: it is how the next start of this program knows it after a crash (process.mjs, strays).
-      env: childEnv(env, { CODEX_HOME: codexHome, CONSENS_SESSION: tmp, ...(review || mend ? {} : { RUST_LOG: CODEX_LOG }), ...(tools ? besideProxy(env) : {}), ...overrides }),
+      env: childEnv(env, { ...(env.PATH ? { PATH: behindLinks(env.PATH) } : {}), CODEX_HOME: codexHome, CONSENS_SESSION: tmp, ...(review || mend ? {} : { RUST_LOG: CODEX_LOG }), ...(tools ? besideProxy(env) : {}), ...overrides }),
       tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (message) => this.message(message),
       onLog: review || mend ? null : (line) => {

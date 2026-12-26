@@ -85,6 +85,10 @@ test("a folder an answer may read besides its own is for reading only, also with
   const config = codexConfig({ workspace, tmp: "/t", tokenCommand: ["x"], access: "own", commands: "contained", platform: "darwin", reads: [desk] });
   assert.ok(config.includes(`\n"/t" = "write"\n"${desk}" = "read"\n`));
   assert.equal(codex("own", "contained").includes(desk), false);
+  const tool = "/Users/x/.local/share/uv/python";
+  const rules = (more) => codexConfig({ workspace, tmp: "/t", tokenCommand: ["x"], access: "folder", commands: "contained", platform: "darwin", programs: [tool], ...more });
+  assert.ok(rules().includes(`\n"${tool}" = "read"\n`) && rules().includes('\n"/System/Library/OpenSSL" = "read"\n'), "the programs of a project start there as well");
+  for (const more of [{ review: true }, { commands: false }]) assert.ok(!rules(more).includes(tool), "who runs no commands reads none of them");
   const say = (reads) => instructions({ access: "folder", commands: "contained", reads });
   assert.ok(say([desk]).includes(`for reading only: ${desk}.`) && say([desk]).includes("Anything else outside the working folder is off limits."));
   assert.ok(say([]).includes("Anything outside the working folder is off limits."));
