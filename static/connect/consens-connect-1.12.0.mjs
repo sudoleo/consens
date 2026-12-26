@@ -24823,7 +24823,12 @@ var Window = class {
   capture(quality, part2 = async () => null) {
     return this.alone(async () => {
       const clip3 = await part2();
-      return (await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...clip3 ? { clip: clip3 } : {} })).data;
+      this.scaling = Boolean(clip3);
+      try {
+        return (await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...clip3 ? { clip: clip3 } : {} })).data;
+      } finally {
+        this.scaling = false;
+      }
     });
   }
   picture() {
@@ -25515,6 +25520,7 @@ var Camera = class {
     }, PACE3.busy / 2).unref?.();
     if (one !== this.one) return;
     const enlarged = metadata.deviceWidth > this.screen.page.dimensions.width;
+    const transition = one.scaling || this.large && !this.before;
     if (enlarged) {
       if (data === this.large) return;
       Object.assign(this, { large: data, before: "" });
@@ -25531,7 +25537,7 @@ var Camera = class {
       this.still(0);
       return;
     }
-    if (now2 - this.sent >= this.pace(now2)) {
+    if (!transition && now2 - this.sent >= this.pace(now2)) {
       const { width, height } = this.screen.page.dimensions;
       this.same = null;
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));

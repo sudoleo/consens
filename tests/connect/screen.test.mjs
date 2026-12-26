@@ -121,6 +121,29 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   assert.ok(await value("scrollY") > 1000);
 });
 
+test("frames with the usual dimensions during and just after enlargement stay out of the film", (t) => {
+  const one = new Screen({ chat: "c1" });
+  const window = { send: async () => {}, scaling: true };
+  const sent = [];
+  one.viewers.add({ ready: true, show: (_, bytes) => sent.push(bytes.toString()) });
+  one.page = { dimensions: { width: 700, height: 500 } };
+  one.camera.one = window;
+  t.after(() => { one.page = null; return one.camera.follow(); });
+  const frame = (text, width = 700) => one.watch(window, "Page.screencastFrame", {
+    data: Buffer.from(text).toString("base64"), sessionId: 1, metadata: { deviceWidth: width, deviceHeight: 500 },
+  });
+  // While scrolling, a frame is eligible for immediate delivery even without earlier changes.
+  one.scrolled = Date.now();
+  frame("cropped");
+  frame("enlarged", 1400);
+  window.scaling = false;
+  frame("restoring");
+  assert.deepEqual(sent, []);
+  assert.ok(one.camera.due, "if motion stops here the camera still owes a picture");
+  frame("whole");
+  assert.deepEqual(sent, ["whole"]);
+});
+
 test("the AI looks at the page and the person still sees it whole", real, async (t) => {
   const corners = html(`<b id=n style="position:fixed;top:0;left:0">0</b><i style="position:fixed;right:0;bottom:0;width:40px;height:40px;background:red"></i><script>setInterval(() => { n.textContent = Date.now(); }, 40)</script>`);
   for (const dpr of [1, 2]) {

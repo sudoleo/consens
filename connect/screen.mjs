@@ -197,6 +197,8 @@ class Camera {
     if (one !== this.one) return;
     // For a sharp picture it draws the page once more, enlarged, so each is compared with the last of its size.
     const enlarged = metadata.deviceWidth > this.screen.page.dimensions.width;
+    // The first frame after enlargement may already report the usual size while Chrome restores the viewport.
+    const transition = one.scaling || (this.large && !this.before);
     if (enlarged) {
       if (data === this.large) return;
       Object.assign(this, { large: data, before: "" });
@@ -214,7 +216,7 @@ class Camera {
       this.still(0);
       return;
     }
-    if (now - this.sent >= this.pace(now)) {
+    if (!transition && now - this.sent >= this.pace(now)) {
       const { width, height } = this.screen.page.dimensions;
       this.same = null;
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
