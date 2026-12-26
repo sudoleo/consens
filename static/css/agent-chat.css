@@ -542,12 +542,24 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
    track to 501px on a 358px phone). */
 .agent-queue { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin: 0 0 var(--space-2); min-width: 0; text-align: left; }
 .agent-queue[hidden] { display: none; }
+.agent-note-editor textarea {
+  box-sizing: border-box; width: 100%; padding: 12px 14px; resize: vertical; max-height: 40dvh;
+  border: 0; border-radius: var(--radius-md); background: var(--well); color: var(--ink);
+  font: inherit; font-size: 16px; line-height: 1.5;
+}
+.agent-note-editor textarea:focus { outline: var(--focus-ring); }
+.agent-note-editor .agent-note-references { max-height: 16dvh; overflow: auto; overflow-wrap: anywhere; }
+.agent-note-editor [role="status"]:empty { display: none; }
 .agent-queue-item {
   display: flex; align-items: center; gap: var(--space-3); min-height: 40px; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); box-sizing: border-box;
   border-radius: var(--radius-md); background: var(--raise); color: var(--ink); font-size: var(--font-size-sm);
 }
 .agent-queue-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-queue-state { flex: none; padding-right: var(--space-2); color: var(--ink-3); font-size: var(--font-size-xs); }
+/* Paused rows can have three actions plus removal. Keep the message
+   readable even when the composer is narrow or text is enlarged. */
+.agent-queue-item[data-state="paused"] { display: flex; flex-wrap: wrap; row-gap: 0; }
+.agent-queue-item[data-state="paused"] .agent-queue-text { flex: 1 1 8rem; }
 .agent-queue-item:is([data-state="sending"], [data-state="now"]) .agent-queue-state { animation: agent-queue-pulse var(--dur-beat) var(--ease-standard) infinite alternate; }
 @keyframes agent-queue-pulse { to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .agent-queue-item:is([data-state="sending"], [data-state="now"]) .agent-queue-state { animation: none; } }
@@ -571,6 +583,7 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
    and the cross beside both. */
 @media (max-width: 480px) {
   .agent-queue-item { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-columns: auto; column-gap: 0; padding-block: var(--space-2); }
+  .agent-queue-item[data-state="paused"] .agent-queue-text { flex-basis: calc(100% - 9rem); }
   .agent-queue-text { grid-area: 1 / 1; }
   .agent-queue-state { grid-area: 2 / 1; padding-right: 0; }
   .agent-queue-item > button { grid-row: 1 / span 2; margin-left: 0; }

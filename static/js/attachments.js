@@ -623,8 +623,8 @@
     // Was von den Anhaengen an der Nachricht haengen bleibt: reine Metadaten.
     // Die Blase der gerade abgeschickten Frage braucht sie schon, BEVOR der
     // Composer die Dateien abgibt.
-    function messageMeta() {
-      return (window.pendingAttachments || [])
+    function messageMeta(files = window.pendingAttachments) {
+      return (files || [])
         .filter(function (att) { return !att.previewOnly && att.data; })
         .map(function (att) {
           const meta = { name: att.name, mime: att.mime, size: att.size || 0 };
@@ -637,19 +637,21 @@
     // What a message of files alone says: their names. A run needs a
     // question, and a name is the user's own, not words put in their mouth
     // (a user typed "." to send a screenshot).
-    function messageText() {
-      return (window.pendingAttachments || [])
+    function messageText(files = window.pendingAttachments) {
+      return (files || [])
         .filter(function (att) { return !att.previewOnly && att.data; })
         .map(function (att) { return String(att.name || "").trim(); })
         .filter(Boolean)
         .join(", ");
     }
 
-    function detachForMessage() {
-      invalidateImports();
-      const meta = messageMeta();
-      if (window.pendingAttachments.length) {
-        window.pendingAttachments = [];
+    function detachForMessage(files) {
+      // A paused message shares the tray with other drafts. An import begun
+      // while the offline outbox stored this selection belongs to those.
+      if (!files) invalidateImports();
+      const meta = messageMeta(files);
+      if (window.pendingAttachments.length && (!files || files.length)) {
+        window.pendingAttachments = files ? window.pendingAttachments.filter(file => !files.includes(file)) : [];
         detachingForSend = true;
         try {
           renderAttachmentChips();
@@ -710,6 +712,7 @@
     window.App = window.App || {};
     window.App.attachments = {
       maxFiles: ATTACH_MAX_FILES,
+      freeSlots,
       detachForMessage: detachForMessage,
       // True while a picked/pasted/dropped file of the CURRENT draft is still
       // being read. Send paths refuse to go out then, so a file can never

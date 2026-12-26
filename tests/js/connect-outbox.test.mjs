@@ -381,6 +381,41 @@ describe("App.connectOutbox", () => {
     expect(page.row()).toBeNull();
   });
 
+  it("a tab waking after another lost the receipt cannot upload or send from its old copy", async () => {
+    const base = database(), mac = computer();
+    const first = boot(base, mac), second = boot(base, mac);
+    await first.outbox.put(CHAT, message("Look", { files: [{ name: "plan.txt", data: "QQ==" }] }));
+    const paused = Promise.withResolvers();
+    first.window.App.connect.chatPage = vi.fn(() => paused.promise);
+    mac.online = true;
+    first.tell();
+    await vi.waitFor(() => expect(first.window.App.connect.chatPage).toHaveBeenCalledOnce());
+    for (const value of base.records.values()) value.lease = 0;
+    mac.answer = body => { mac.answer = null; mac.begun.push(body); throw new TypeError("Failed to fetch"); };
+    second.tell({ account: true });
+    await vi.waitFor(() => expect(second.row()).toMatchObject({ sending: false, editable: false }));
+    paused.resolve({ bookmarks: [{ id: CHAT }] });
+    await vi.waitFor(() => expect(first.row()?.sending).toBe(false));
+    second.tell();
+    await vi.waitFor(() => expect(second.row()).toBeNull());
+    expect(mac.files).toHaveLength(1);
+    expect(mac.asked.map(body => [body.client_request_id, body.file_ids, !!body.recover_only])).toEqual([
+      [mac.begun[0].client_request_id, ["f1"], false], [mac.begun[0].client_request_id, ["f1"], true],
+    ]);
+  });
+
+  it("does not show a different request as the receipt for a waiting message", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message("Look", { tried: true, fileIds: ["f1"] }));
+    mac.answer = () => ({ status: 409, code: "request_conflict" });
+    mac.online = true;
+    page.tell();
+    await vi.waitFor(() => expect(page.row()).toMatchObject({ label: "Not sent. Another message has the same request ID.", editable: true }));
+    expect(page.seen.followed).toEqual([]);
+    expect(mac.asked).toHaveLength(1);
+    expect(mac.asked[0]).toMatchObject({ file_ids: ["f1"], recover_only: true });
+  });
+
   it("brings its files along, each once", async () => {
     const mac = computer(), page = boot(database(), mac);
     await page.outbox.put(CHAT, message("Look", { files: [{ name: "a.txt", data: "QQ==" }, { name: "b.txt", data: "Qg==" }] }));
@@ -714,6 +749,18 @@ describe("App.connectOutbox without network", () => {
     expect(page.seen.begun).toEqual([expect.objectContaining({ id: `pc_mac_${"d".repeat(32)}` })]);
   });
 
+  it.each([false, true])("stops a conflicting request at consens, including receipt recovery (%s)", async tried => {
+    const mac = away(), page = boot(database(), mac);
+    await page.outbox.put(HERE, plain("Keep me", { tried }));
+    mac.answer = () => ({ status: 409, code: "request_conflict" });
+    await back(page, mac);
+    await back(page, mac);
+    expect(page.row(HERE)).toMatchObject({ label: "Not sent. Another message has the same request ID.", editable: true });
+    expect(mac.asked).toHaveLength(1);
+    expect(Boolean(mac.asked[0].recover_only)).toBe(tried);
+    expect(page.seen.followed).toEqual([]);
+  });
+
   it("waits for an answer that runs in its chat, and says a refusal in the words of consens", async () => {
     const mac = away(), page = boot(database(), mac);
     page.window.App.userError = error => error.words;
@@ -912,20 +959,21 @@ describe("App.connectOutbox with several new chats", () => {
   it("goes on after a reload in the middle of it, once and in one chat", async () => {
     const base = database(), mac = away(), page = boot(base, mac);
     await page.outbox.put("", plain("First"));
-    mac.answer = body => { mac.answer = null; mac.begun.push(body); return new Promise(() => {}); };
-    page.window.fetch = (ask => async (url, init) => { const said = await ask(url, init); if (url === "/agent") await new Promise(() => {}); return said; })(page.window.fetch);
+    const receipt = Promise.withResolvers();
+    page.window.fetch = (ask => async (url, init) => { const said = await ask(url, init); if (url === "/agent") await receipt.promise; return said; })(page.window.fetch);
     mac.net = true;
     page.window.dispatchEvent(new page.window.Event("online"));
-    await settle(120);
-    expect([mac.made.length, mac.begun.length]).toEqual([1, 1]);
+    await vi.waitFor(() => expect([mac.made.length, mac.begun.length]).toEqual([1, 1]), { timeout: 3000 });
     const next = boot(base, mac);
     next.seen.open = "";
     for (const value of base.records.values()) value.lease = 0;
     next.tell({ account: true });
-    await settle(120);
+    await vi.waitFor(() => expect(next.seen.begun).toHaveLength(1), { timeout: 3000 });
     expect([mac.made.length, mac.begun.length, mac.asked.at(-1).recover_only]).toEqual([1, 1, true]);
-    expect(next.seen.begun).toHaveLength(1);
     expect(next.outbox.waiting("")).toEqual([]);
+    receipt.resolve();
+    await vi.waitFor(() => expect(page.outbox.waiting("")).toEqual([]));
+    expect(page.seen.begun).toEqual([]);
   });
 
   // Records of the version before, which kept every first message under one key.

@@ -16,6 +16,7 @@
     "  paths     addresses whose page it is; there it loads at once",
     "  when      a selector: where the page matches it, the group loads after the first picture",
     "  wakes     [event, selector] pairs that load it as well; the event goes on",
+    "  afterInput  true: even warming the cache waits for the first input",
     "  rest      true: it runs by itself once the page has come to rest",
     "  markup    the id of a <dialog> in index.html that nothing else opens.",
     "  provides  its App.* names: `waits` are functions that load the group first",
@@ -404,12 +405,8 @@
           "note": "App.connectKey: this browser's own key per account (WebCrypto, IndexedDB), with which it signs what a computer takes only from an approved browser. connect.js, connect-access.js and connect-setup.js use it at runtime."
         },
         {
-          "file": "static/js/file-diff.js",
-          "note": "App.fileDiff: the mark, the counts and the difference of one changed file. changed-files.js and project-changes.js draw theirs with it at runtime."
-        },
-        {
-          "file": "static/js/changed-files.js",
-          "note": "App.changedFiles: the files an answer changed, as rows that open their differences. Knows no route; connect-access.js gives it the way to them."
+          "file": "static/js/changed-files-gate.js",
+          "note": "App.changedFiles: the words for the panel and the latest list each answer needs once project-files arrives."
         },
         {
           "file": "static/js/connect-access.js",
@@ -497,7 +494,7 @@
         },
         {
           "file": "static/js/connect-helpers.js",
-          "note": "App.connectHelpers: the helpers of a chat on the user's computer, as rows (drawn by agent-activity.js) and the window a row opens. Asks connect.js, connect-tasks.js, agent-live.js and agent-activity.js at runtime."
+          "note": "App.connectHelpers: the helpers of a chat on the user's computer, as rows (drawn by agent-activity.js). A row loads helper-window.js. Asks connect.js, connect-tasks.js, agent-live.js and agent-activity.js at runtime."
         },
         {
           "file": "static/js/helper-bar.js",
@@ -1357,14 +1354,31 @@
       ]
     },
     {
+      "name": "helper-window",
+      "afterInput": true,
+      "note": "App.helperWindow reads one helper after a click. connect-helpers.js keeps its rows current while this loads.",
+      "provides": { "helperWindow": { "until": { "open": null, "told": null } } },
+      "files": ["static/js/helper-window.js"]
+    },
+    {
       "name": "project-files",
+      "afterInput": true,
       "note": "What an AI changed in the user's projects: taking back what an answer changed (changed-files.js has the buttons), the files that are only in a copy, and a chat's own copy (connect-several.js and connect-panel.js ask for them).",
       "provides": {
+        "changedFileRows": { "until": { "draw": null } },
         "connectUndo": { "waits": ["step", "lines"] },
         "projectChanges": { "waits": ["draw", "follow"], "until": { "clear": null } },
         "connectCopy": { "waits": ["follow", "drop"] }
       },
       "files": [
+        {
+          "file": "static/js/file-diff.js",
+          "note": "App.fileDiff: the mark, the counts and the difference of one changed file. changed-files.js and project-changes.js draw theirs with it at runtime."
+        },
+        {
+          "file": "static/js/changed-files.js",
+          "note": "App.changedFileRows: the files an answer changed, as rows that open their differences. Knows no route; connect-access.js gives it the way to them."
+        },
         "static/js/connect-undo.js",
         {
           "file": "static/js/project-changes.js",

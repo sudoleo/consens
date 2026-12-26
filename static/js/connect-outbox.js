@@ -68,7 +68,6 @@
   const NEW = "new";
   const isNew = id => id === NEW || id.startsWith(`${NEW}:`);
   const RANK = ["own", "folder", "all"];
-  const ANSWER_IS_THERE = new Set(["request_running", "request_conflict"]);
   const tab = crypto.randomUUID?.() || `${Date.now()}${Math.random()}`;
   const t = (text, vars) => App.t(text, vars);
 
@@ -300,10 +299,16 @@
     if (!item) { await load(); return ""; }
     const release = async more => {
       const last = await change(id, old => (old.id === row.id && old.by === tab ? { ...old, ...more, lease: 0 } : undefined), whose);
-      if (last?.moved) await follow(id, row.id, whose);
+      if (!last) await load();
+      else if (last.moved) await follow(id, row.id, whose);
     };
-    // A page that was frozen after this step holds nothing any more.
-    const mine = async (...step) => { const until = Date.now() + LEASE_MS; return Boolean(await still(store.change(id, there(hold(...step), whose)))) && Date.now() < until; };
+    // Another tab may already have released its lease with a new chat, file IDs
+    // or an uncertain receipt. Only the initial claim can take over its copy.
+    const mine = async (...step) => {
+      const until = Date.now() + LEASE_MS;
+      const renew = hold(...step);
+      return Boolean(await still(store.change(id, there(old => old.by === tab ? renew(old) : undefined, whose)))) && Date.now() < until;
+    };
     const leave = async () => { await release({}); return ""; };
     try {
       // Joined by an earlier version from one for the computer and one for consens: it goes to neither.
@@ -316,8 +321,10 @@
       let chat = item.chat || (isNew(id) ? "" : id);
       if (item.tried) {
         if (!(await mine({}))) return await leave();
-        const { ok, status, code } = await still(post(chat, { ...extra, ...message, model_id: item.model_id, ...(plan ? {} : { file_ids: item.fileIds || [] }), recover_only: true }, headers));
-        if (ok || ANSWER_IS_THERE.has(code)) return await arrived(id, item, chat, whose);
+        const result = await still(post(chat, { ...extra, ...message, model_id: item.model_id, file_ids: item.fileIds || [], recover_only: true }, headers));
+        const { ok, status, code } = result;
+        if (ok || code === "request_running") return await arrived(id, item, chat, whose);
+        if (code === "request_conflict") return await refused(id, result, release, item, device);
         if (deleted(plan, status, code)) return vanished(id, plan);
         if (status !== 404 && code !== "answer_unavailable") { await release({}); return "again"; }
         // It never got there, so it is an ordinary waiting one again.
@@ -372,7 +379,7 @@
         if (!(await mine({ tried: true }, true))) { await release({ tried: false }); return ""; }
         result = await still(post(chat, body(), headers));
       }
-      if (result.ok || ANSWER_IS_THERE.has(result.code) || result.code === "answer_unavailable") return await arrived(id, { ...item, fileIds, meta }, chat, whose);
+      if (result.ok || result.code === "request_running" || result.code === "answer_unavailable") return await arrived(id, { ...item, fileIds, meta }, chat, whose);
       if (deleted(plan, result.status, result.code)) return vanished(id, plan);
       return await refused(id, result, release, item, device);
     } catch (_) {
@@ -390,7 +397,9 @@
     if (item.after && ["busy", "closing", ""].includes(code) && status === 409 && Date.now() - item.at >= AFTER_MOST_MS) return tooLong(id, item);
     if (["busy", "provider_busy", "closing"].includes(code) || status === 429 || (!device && status === 409 && !code)) { await release({ tried: false, busy: true }); return "again"; }
     if (!certain) { await release({}); return "again"; }
-    await release({ tried: false, stopped: (device ? words(code, item, device) : said) || t("Not sent") });
+    const reason = code === "request_conflict" ? t("Not sent. Another message has the same request ID.")
+      : (device ? words(code, item, device) : said) || t("Not sent");
+    await release({ tried: false, stopped: reason });
     return "";
   }
 
@@ -404,8 +413,11 @@
   }
 
   async function arrived(id, item, chat, whose) {
-    await change(id, old => (old.id === item.id ? null : undefined), whose);
+    // A delayed receipt and another tab's recovery can both succeed. Only the
+    // tab that removes the waiting message opens the chat and tells the others.
+    const removed = await change(id, old => (old.id === item.id ? null : undefined), whose);
     if (!holds(whose)) return "";
+    if (!removed) { await load(); return ""; }
     const turn = { client_request_id: item.id, question: item.text, attachments: item.meta || [],
       agent_settings: { selection: { model_id: item.model_id ?? null, reasoning_effort: item.reasoning_effort || "default" }, file_ids: item.fileIds || [],
         ...(item.body ? { comparison_selection: item.body.comparison_models ?? null } : {}) } };

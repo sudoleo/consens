@@ -413,7 +413,7 @@ export class Api {
     if (!REQUEST.test(request || "") || !question || question.length > QUESTION_CHARS) return refuse(422, "invalid_request");
 
     const earlier = this.store.findTurn(id, turnId(id, request));
-    if (earlier) return this.repeat(chat, earlier, question, body.recover_only === true);
+    if (earlier) return this.repeat(chat, earlier, question, body);
     if (body.recover_only === true) {
       return refuse(404, "answer_unavailable", "No saved answer is available for this request.", { recoverable: false });
     }
@@ -443,13 +443,13 @@ export class Api {
       if (!this.store.get(id)) return missing();
       // The same question may have come once more meanwhile. From here on nothing waits until it has its turn.
       const meanwhile = this.store.findTurn(id, turnId(id, request));
-      if (meanwhile) return this.repeat(this.store.get(id), meanwhile, question, false);
+      if (meanwhile) return this.repeat(this.store.get(id), meanwhile, question, body);
     }
     await this.runs.several.settled(id);
     if (!this.store.get(id)) return missing();
     // The same question may have come a second time and begun while this one asked.
     const meanwhile = this.store.findTurn(id, turnId(id, request));
-    if (meanwhile) return this.repeat(chat, meanwhile, question, false);
+    if (meanwhile) return this.repeat(chat, meanwhile, question, body);
     const refusal = this.runs.refusal(id, request) || models.map(({ provider, model }) => this.providers.refusal(provider, model)).find(Boolean);
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
     // Another page let it go on already, perhaps while this one asked: never twice.
@@ -708,8 +708,15 @@ export class Api {
   }
 
   /** A question that is here already never starts a second time. */
-  repeat(chat, turn, question, recover) {
-    if (turn.question !== question) return refuse(409, "request_conflict", "Request identity conflicts with another turn", { recoverable: false });
+  repeat(chat, turn, question, body) {
+    const recover = body.recover_only === true;
+    // Older outboxes ask for a receipt without file_ids. Compare supplied IDs
+    // against the turn itself: the uploaded files need no longer exist.
+    const files = turn.agent_settings?.file_ids || [];
+    const ids = recover && body.file_ids === undefined ? files : body.file_ids ?? [];
+    if (turn.question !== question || !Array.isArray(ids) || ids.length !== files.length || ids.some((id, i) => id !== files[i])) {
+      return refuse(409, "request_conflict", "Request identity conflicts with another turn", { recoverable: false });
+    }
     if (turn.status === "completed" || (recover && turn.status === "failed")) return json(200, finalFrame(chat, this.reviews.shown(turn)));
     if (turn.status === "failed") {
       return refuse(409, "answer_unavailable", "This run ended without a saved answer. Send a new message to try again.", {

@@ -22,7 +22,7 @@ function card(win, hold, { shell, status, actions, button, decide, provider }, a
 
 function boot({ answers = {} } = {}) {
   const state = { watch: null, asked: [], finish: null, answers, notes: [], holds: [] };
-  const { window, document } = loadScripts(["static/js/connect-reader.js", "static/js/hold-guard.js", "static/js/connect-hold.js", "static/js/connect-helpers.js", "static/js/connect-rounds.js"], {
+  const { window, document } = loadScripts(["static/js/connect-reader.js", "static/js/hold-guard.js", "static/js/connect-hold.js", "static/js/connect-helpers.js", "static/js/helper-window.js", "static/js/connect-rounds.js"], {
     before(win) {
       win.Date = Date;
       win.auth = { currentUser: { uid: "one", getIdToken: async () => "token" } };
@@ -74,6 +74,47 @@ function boot({ answers = {} } = {}) {
 describe("App.connectHelpers", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
+
+  function waiting() {
+    const { helpers, document, window, state } = boot();
+    const rows = helpers.create();
+    document.body.append(rows);
+    let arrive;
+    const download = new Promise(resolve => { arrive = resolve; });
+    const load = vi.fn(() => download);
+    window.App.later = { ready: () => false, load };
+    const update = more => helpers.update(rows, helpers.read([helper(1), helper(2, "running", more)]), MAC);
+    update();
+    expect(load).not.toHaveBeenCalled();
+    return { document, window, state, rows, update, load, arrive };
+  }
+
+  it("opens only the latest choice, with updates that arrived while loading", async () => {
+    const { document, rows, update, state, arrive } = waiting();
+    rows.firstChild.click();
+    rows.lastChild.click();
+    update({ title: "Current task" });
+    expect(state.asked).toEqual([]);
+    arrive(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector("#helperDialogTitle").textContent).toBe("Current task");
+    expect(state.asked).toHaveLength(1);
+    expect(state.asked[0]).toContain(HEX(2));
+  });
+
+  it.each(["input", "account", "chat", "removed", "escape", "offline"])("does not steal focus or read a helper after %s", async reason => {
+    const { document, window, rows, state, arrive } = waiting();
+    rows.firstChild.click();
+    if (reason === "input") document.body.dispatchEvent(new window.InputEvent("input", { bubbles: true }));
+    if (reason === "account") window.auth.currentUser = { uid: "other" };
+    if (reason === "chat") window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change", { detail: { type: "opening" } }));
+    if (reason === "removed") rows.remove();
+    if (reason === "escape") document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+    arrive(reason !== "offline");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector("#helperDialog")).toBeNull();
+    expect(state.asked).toEqual([]);
+  });
 
   it("believes only what a helper can be", () => {
     const { helpers } = boot();

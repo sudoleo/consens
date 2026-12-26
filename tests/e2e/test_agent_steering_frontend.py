@@ -45,9 +45,10 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
         page.evaluate("""() => {
           const original = window.fetch;
           window.__notes = [];
+          window.__asked = [];
           window.fetch = async (url, options) => {
             if (String(url).endsWith('/notes')) {
-              window.__notes.push({ url, body: JSON.parse(options.body) });
+              window.__notes.push({ url, body: JSON.parse(options.body), at: Date.now() });
               return new Response(JSON.stringify({ status: 'added', id: JSON.parse(options.body).note_id }),
                 { headers: { 'Content-Type': 'application/json' } });
             }
@@ -55,7 +56,9 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
               window.__notes.push({ url, now: true });
               return new Response(JSON.stringify({ status: 'now' }), { headers: { 'Content-Type': 'application/json' } });
             }
+            if (String(url).endsWith('/stop')) return Response.json({ status: 'stopping' });
             if (url !== '/agent') return original(url, options);
+            window.__asked.push(JSON.parse(options.body).question);
             const encoder = new TextEncoder();
             return new Response(new ReadableStream({ start(controller) {
               window.__emitAgent = event => controller.enqueue(encoder.encode('event: activity\\ndata: ' + JSON.stringify(event) + '\\n\\n'));
@@ -143,9 +146,31 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
             second = page.evaluate("() => window.__notes[2].body")
             assert second.pop("note_id") != note_id
             assert second == {"text": "In German, please", "now": True}
-        page.wait_for_function("() => Date.now() - App.runRegistry.visible().startedAt > 800")
+        else:
+            field.fill("In German, please")
+            field.press("Enter")
+        field.fill("Then make a table")
+        field.press("Enter")
+        # A double tap on Send must not count as Stop.
+        page.wait_for_function("""() => window.__notes.at(-1)?.body?.text === 'Then make a table'
+          && Date.now() - window.__notes.at(-1).at > 450""")
         field.fill("")
         page.locator("#sendButton").click()
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'canceled'")
+        expect(field).to_have_value("")
+        waiting = page.locator('#agentQueue [data-state="paused"]')
+        words = ["In German, please", "Then make a table"]
+        expect(waiting.locator(".agent-queue-text")).to_have_text(words)
+        if width >= 700:
+            waiting.get_by_role("button", name="Move up").click()
+            expect(waiting.locator(".agent-queue-text")).to_have_text(list(reversed(words)))
+        expect(page.locator("#agentQueue").get_by_role("button", name="Resume all")).to_be_visible()
+        chosen = waiting.filter(has_text="Then make a table")
+        chosen.get_by_role("button", name="Send only this").click()
+        page.wait_for_function("() => window.__asked.length >= 2")
+        assert page.evaluate("window.__asked") == ["Compare the mortgage rates", "Then make a table"]
+        expect(waiting.locator(".agent-queue-text")).to_have_text(["In German, please"])
+        expect(waiting.locator(".agent-queue-state")).to_have_text("Paused")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:
         context.close()

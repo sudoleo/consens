@@ -1175,15 +1175,17 @@ die in der Ausführungsreihenfolge davor stehenden bekommen dort hohe Priorität
 
 Was wenige Besuche öffnen, gehört nicht zum Start: Die Gruppen unter `later` in
 `bundles.json` holt `later.js` (`App.later`, zu Beginn der Gruppe `app`) beim
-ersten Klick, nach dem Start schon im Voraus in den Zwischenspeicher. Ihre
+ersten Klick, nach dem Start schon im Voraus in den Zwischenspeicher.
+`afterInput` verschiebt dieses Vorladen für `helper-window` und `project-files` bis
+zur ersten Texteingabe. Eine vorhandene Ansicht lädt ihre Dateien jederzeit. Ihre
 `App.*`-Namen gibt es trotzdem von Anfang an, mit den Funktionen und Antworten
 aus `provides`; `waits`-Funktionen liefern ein Promise. Settings öffnet man aus
 Skripten mit `await App.openSettings(section)`, nie per Klick auf den Knopf.
-Drei Dateien im Start halten nur den Platz für nachgeladene:
+Unter anderem vertreten diese Dateien im Start nachgeladene Module:
 `answer-reader-gate.js` (`App.readerGate`: Knopf „Compare answers“ unter jeder
 gespeicherten Frage; vertritt `App.answerReader`, bis `model-answer-reader.js` da
 ist), `late-parts.js` (vertritt `App.passageCheck`, `App.agentGithub` und `App.agentWorkLog`, die
-fast nie etwas zu zeigen haben) und `diagram-render.js` (Platz und Größe einer
+fast nie etwas zu zeigen haben), `changed-files-gate.js` (Dateiliste unter einer Antwort) und `diagram-render.js` (Platz und Größe einer
 Zeichnung; `diagram-draw.js` zeichnet). Das Markier-Menü und die Buchstabenwolken
 laufen von selbst, sobald die Seite ruht (`rest`).
 Klickt ein Skript doch einen Knopf aus `opens` und macht danach weiter, fragt es
@@ -1406,7 +1408,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, lift, land, files, addFiles, current, save, setAside, forget, drop, waiting, mcp, setMcp}`:
+  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, discardSecret, lift, land, files, addFiles, current, save, setAside, forget, drop, waiting, mcp, setMcp}`:
+  `discardSecret(context)` verwirft bei Ablehnung und Ende der Schlüsselabfrage
+  auch die währenddessen ins Nachrichtenfeld getippten Worte im zugehörigen
+  Chat, selbst wenn er im Hintergrund ist. Zitate und Dateien bleiben erhalten.
   `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
   steht, sonst in seinen Entwurf, immer vor neuerem Text), `lift()` nimmt alles
@@ -1442,8 +1447,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Dateien zurück sind, verfallen nur die ihres Chats (`noteSent`, hört nur bis dahin zu). Solange seine Seite lebt, hält ein Tab die
   Sperre seines Eintrags (`navigator.locks`, `consens-draft-<Tab>`): Ein
   duplizierter Tab bekommt sie nicht und übernimmt die Dateien in einen eigenen
-  Eintrag. Nie gespeichert werden Dateien temporärer
-  Chats und aus Google Drive. Tests: `tests/js/draft-files.test.mjs`.
+  Eintrag. Jede lokale Datei hat eine zufällige Kennung je Anhang (`identity`,
+  WeakMap am Original in der Ablage) und ein eigenes Ablaufdatum nach sieben
+  Tagen. Beides bleibt beim Umschreiben und Neuladen erhalten und geht nie in
+  den Upload. `composerDrafts.drop` meldet auch während des Lesens gelöschte
+  Chats. Bei der Wiederherstellung zählt `composerDrafts.addFiles` laufende
+  Lesevorgänge zum Dateilimit, im Feld über `App.attachments.freeSlots()`,
+  im Hintergrund über `tray.reads`. Platzhalter belegen bereits einen Platz
+  in der Dateiliste. Nie gespeichert werden Dateien temporärer Chats und aus
+  Google Drive. Tests: `tests/js/draft-files.test.mjs`.
 - **`watch-state.js`** — besitzt Telegram-, Limit-, Request- und Session-Epoch-
   State des Watch-Frontends. `watch.js` hält nur Seite, Pille und Anmeldung.
 - **`app-dom-events.js`** — zentrale Event-Delegation für Bookmarks, Send,
@@ -8441,10 +8453,9 @@ danach wie ohne Reload als nächste Nachricht (ihre Anfrage-ID kommt aus den
 doppelt, er folgt der laufenden Antwort; was mit einer anderen Anfrage schon hinausging, lässt
 er weg, `consensio.sentNotes.v1`); eine Nachricht, deren POST beim
 Reload unterwegs war, geht mit derselben `noteId` noch einmal in den Lauf und
-zählt dort einmal. Die Dateien einer Nachricht (`files`) überstehen den Reload
-nicht: Sie geht dann nicht ohne sie raus, sondern zurück ins Feld. So auch, wenn im
-Feld andere Dateien liegen als die der wartenden Nachrichten (Name und Inhalt, `attachedNow`,
-`queuedFiles`), also auch neue neben einer Nachricht ohne Datei. Solange eine Datei
+zählt dort einmal. Lokale Dateien werden nach dem Reload anhand ihrer Kennungen
+geprüft (`attachedNow`, `queuedFiles`, siehe „Nachsteuern während des Laufs“).
+Fehlen sie oder liegen andere Dateien im Feld, entfällt der automatische Versand. Solange eine Datei
 noch gelesen wird, geht nichts in den Lauf. Die Wiederaufnahme prüft die
 Anmeldung vor jeder Anfrage und vor der Rückgabe wartender Nachrichten; meldet
 sich ein anderes Konto an, bleiben die Einträge liegen. Auch das verzögerte
@@ -10085,13 +10096,80 @@ hat, lässt sie sich ändern und zurücknehmen: an der Blase mit zwei Worten in 
 darunter („Edit · Remove · Send now“), die Maus oder Tastaturfokus an die Stelle des Zustands
 setzen (`changeView`), für den Finger mit dem Menü einer gesendeten Nachricht
 (`.agent-user-message-menu` → `App.agentChat.messageMenu`); an der Zeile über dem Feld mit
-Stift und Kreuz (`App.agentActivity.changeButtons`). Beides ruft `agent-chat.js withdraw`: `DELETE …/notes/{id}` entscheidet, danach geht sie zurück ins
-Feld (`App.composerDrafts.giveBack`) oder ist weg. Endet der Lauf währenddessen, wartet
-`flushQueue` auf die Antwort. Zurückgenommene stehen als `withdrawn` in
+Stift und Kreuz (`App.agentActivity.changeButtons`). `agent-chat.js changeWaiting`
+öffnet zum Bearbeiten einen eigenen Dialog. Das Eingabefeld behält seinen
+Entwurf samt Zitaten. `App.quote.reword` erhält die Bezüge und Zeilenkommentare
+der wartenden Nachricht. Erst Speichern oder Entfernen ruft `withdraw` auf.
+Die unveränderliche `noteId` benennt die Version. Wenn die Rücknahme gegen das
+Lesen gewinnt, ersetzt die Korrektur den Eintrag am selben Platz mit einer
+neuen ID. Währenddessen sind widersprüchliche Aktionen gesperrt. Hat der
+Agent die Nachricht gelesen, bleibt nur eine editierbare Kopie im Dialog.
+Endet der Lauf mit ungelesener Nachricht im Dialog, sperrt `flushQueue`
+die ID für andere Tabs. `metadata.waitingDraft` sichert die Korrektur oder
+den Originaltext samt Bezügen im Entwurf des Chats für ein Neuladen.
+Schließen und Escape legen die Fassung über `giveBack` vor den vorhandenen
+Entwurf. Eine späte Lesebestätigung entfernt die vorgemerkte Rückgabe.
+Solange eine Änderung sonst verloren ginge, schließt Escape den Dialog nicht.
+Die Warteliste hält bei lokalen Dateien nur deren Kennungen (`fileIds`)
+zusätzlich zur Dateimarke. Vor dem automatischen Senden wartet sie auf
+`App.draftFiles.restoring` und vergleicht alle Kennungen mit der aktuellen
+Ablage, direkt vor dem Versand erneut. Eine fehlende oder ersetzte Datei,
+ein laufender Import, eine alte Dateimarke ohne IDs oder ein Drive-Anhang
+nach dem Neuladen hält den Versand an. Zurückgenommene stehen als `withdrawn` in
 `consensio.sentNotes.v1`, damit ein zweiter Tab sie nicht sendet. In der aufgeklappten
 Aktivität steht sie an ihrer Stelle als „You“ (`userNote`). Tests: `tests/test_agent_notes.py`,
 `tests/js/agent-chat.test.mjs` („sends a message now…“), `tests/js/agent-waiting.test.mjs`,
-`tests/js/agent-vm-activity.test.mjs`, `tests/e2e/test_agent_steering_frontend.py`.
+`tests/js/agent-vm-activity.test.mjs`, `tests/e2e/test_agent_steering_frontend.py`,
+`tests/e2e/test_agent_waiting_editor.py`.
+
+**Wartende Nachrichten nach Stopp oder Unterbrechung.** Bei Stopp,
+`cancelled`, `run_interrupted` oder `interrupted` hält `flushQueue` ungelesene
+Nachrichten gespeicherter Agent-Chats einzeln in `#agentQueue`. Die Reihenfolge
+lebt unabhängig von der Stoppbestätigung und dem Entwurf je Konto und Chat im
+Tab (`sessionStorage["consensio.pausedMessages.v1"]`, nur Dateikennungen,
+bei Abmeldung gelöscht). Die Lesezeichen-ID bleibt beim Neuladen mit der
+Liste erhalten. Beim Löschen entfernt `composerDrafts.drop` über
+`agentChat.dropPaused` nur die Nachrichten dieses Chats. Eine laufende
+Rücknahme verzögert das Sichern der anderen Nachrichten beim Stopp nicht.
+Erhält ein anderer Tab einen Versandbeleg, prüfen Editor und pausierte
+Zeilen ihn beim Speicherereignis und vor der Rückgabe ins Feld. Bei Sitzungsablauf
+bewahrt `setAside` pausierte Nachrichten mit ihren Dateikennungen im Arbeitsspeicher
+nur für dasselbe Konto auf. Bewusstes Abmelden verwirft die Liste.
+Ein gespeicherter Connect-Turn kann die Liste aus
+`unread_notes` ergänzen. `reconcilePaused` entfernt Einträge, deren Lesen
+erst die gespeicherte Aktivität belegt, sowie bereits versandte und zurückgenommene
+Kennungen. Im temporären Chat bleibt die Rückgabe ins Feld erhalten.
+
+„Nach oben“ ändert die Reihenfolge. „Nur diese senden“ (bei nur einer
+Nachricht „Fortsetzen“) startet den gewählten Eintrag mit `followUpId([item])`
+ohne `metadata.nextPaused`. Auch nach einer Rückfrage zur Projektkopie bleibt
+die Auswahl an diesen Eintrag gebunden. Die übrigen behalten ihre Reihenfolge.
+„Alle fortsetzen“ startet beim ersten Eintrag. Eine neue Nachricht im selben Chat
+gibt die Liste nach ihrer erfolgreichen Antwort ebenfalls frei. Nur der so gestartete
+Lauf kennt die nächste Kennung (`metadata.nextPaused`). Erst sein erfolgreicher
+Abschluss startet sie bei weiterhin offenem Chat. Eine Entscheidung auf einer
+Rückfrage, das Wiederöffnen des Chats und ein wieder aufgenommener Lauf geben
+die Liste nicht frei. Erneuter Stopp, Fehler oder Chatwechsel lassen den Rest
+pausiert. Text und Zitate im Feld bleiben beim Fortsetzen unberührt.
+
+`messageFiles` trennt in der gemeinsamen Dateiablage die reservierten Kennungen
+der pausierten Nachrichten von den Dateien des aktuellen Entwurfs. `steer` zieht
+auch die bereits eingereihten Dateien ab. Versand, Offline-Ausgang, Dateinamen,
+Vorschau und `attachments.detachForMessage` verwenden dieselbe Auswahl. Beim
+Fortsetzen gehen nur die eigenen Anhänge mit. Ein abgebrochener Upload
+gibt die Originale mit denselben Kennungen zurück. Bei einem Wechsel von
+Rechner zu Cloud oder umgekehrt und beim Mitnehmen des Entwurfs in einen
+neuen Chat bleiben reservierte Dateien beim alten Chat. Während des Uploads
+führt `composerDrafts.files` die Originale bis zum Versand mit. Trifft der Beleg
+vor dem Laden der Dateien ein, überspringt `draftFiles` die zugehörigen Kennungen.
+Beim Entfernen einer pausierten Nachricht entfallen auch ihre reservierten Anhänge,
+selbst nach dem Neuladen eines zweiten Tabs. Die übrigen Dateien bleiben in der
+Ablage und überstehen bei lokalen Dateien
+das Neuladen über `draftFiles`.
+Fehlende, ersetzte oder mehrfach zugeordnete Dateien blockieren den Versand
+bis zur Klärung. „Ins Feld“ holt eine einzelne Nachricht zur Prüfung zurück.
+Tests in `tests/js/composer-drafts.test.mjs`, `tests/js/agent-chat.test.mjs`, `tests/js/agent-chat-plan.test.mjs`,
+`tests/js/agent-waiting.test.mjs` und `tests/e2e/test_agent_steering_frontend.py`.
 
 **Vorab-Prüfung** (seit 2026-10-27, Details `docs/agent-mode.md`
 „Vorab-Prüfung“): `agent_gate.outward` erkennt nach Werkzeug und typisierten
@@ -10140,6 +10218,15 @@ browser“/„Hand back“ nach `App.workspaceView.holder`, „Not now“;
 „Allow“/„Don’t allow“; die Antworten einer Auswahl als getönte Knöpfe `.agent-ask-choice`; „You have the browser“; Frist erst in den letzten fünf
 Minuten), Aktivität `agent-activity.js`
 (`askHeads`, „Waiting for you“), `tab-status.js` („Waiting for you“).
+
+Für `secret` bleibt ein fehlgeschlagener Versuch nur auf derselben Karte im
+selben Lauf und Chat wiederholbar (`secretScope`). Vor dem POST prüft die Seite
+nach der Anmeldung erneut das Konto und die offene Karte. Ablehnung leert das
+Schlüsselfeld sofort, Kartenwechsel und Ende leeren es vor dem Ausblenden.
+Eine verspätete Antwort oder Schließmeldung gehört nur zur angegebenen Karte.
+Der Entwurf vor der Schlüsselabfrage bleibt auch bei Chatwechsel und Neuladen erhalten.
+Während der Abfrage getippter Text gilt als privat und wird beim Schließen verworfen.
+Eine wiederholte Übertragung derselben Karte ersetzt den ursprünglichen Entwurf nicht.
 
 **Arbeitsprotokoll** (`docs/agent-work-log.md`, seit 2026-10-25, seit
 2026-10-31 in jedem Chat-Lauf jedes Kontos): `DelegationLoop.work_log`
@@ -13935,8 +14022,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
   `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()` (eine Liste) und `draw()`. Fällt der
   Rechner oder das Netz erst beim Senden aus, übernimmt `moveToOutbox`. War sie die erste
-  eines Chats, öffnet `agentChat.begun` ihn. Regeln: `docs/connect.md` „Oberfläche“. Tests:
-  `tests/js/connect-outbox.test.mjs`, `tests/e2e/test_no_network_real.py`,
+  eines Chats, öffnet `agentChat.begun` ihn. Nach unklarer Zustellung fragt die Outbox mit
+  `recover_only`, derselben `client_request_id` und denselben `file_ids` nach. Connect
+  (`connect/api.mjs repeat`) prüft die Kennungen am gespeicherten Turn auch nach dem Löschen
+  der Uploads. Stimmen bei gleicher Anfragekennung die Inhalte nicht überein, antworten
+  Connect und `POST /agent` mit 409 und `request_conflict`. Der Text bleibt zur Bearbeitung
+  erhalten. Nur der Tab, der den Eintrag entfernt, meldet die Zustellung.
+  Regeln in `docs/connect.md` „Oberfläche“. Tests in `tests/connect/chats.test.mjs`,
+  `tests/test_agent_runs.py`, `tests/js/connect-outbox.test.mjs`, `tests/e2e/test_no_network_real.py`,
   `tests/e2e/test_connect_outbox_frontend.py`.
 - `connect-folders.js` (`App.connectFolders`): sagt, in welchem Ordner ein Chat arbeitet (`of`, `ofRow`)
   und welche Ordner in der Seitenleiste als Projekte stehen (`projects`, mit Zusatz bei gleichem
@@ -13957,7 +14050,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   einen Code gibt.
 - `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true, plan})`
   (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
-  zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
+  bei Stopp oder Unterbrechung als pausierte Nachrichten, sonst zurück ins Feld
+  (`consensio.returnedNotes.v1`, nur Kennungen).
 - Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“) zeigen sich nur an
   einem Computer mit `Device.access`; fehlt es, geht kein `project` mit und nichts davon
   ist zu sehen. `connect-access.js` (`App.connectAccess`) hält je Computer den Stand von
@@ -14028,7 +14122,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer
   Zeile im `fileViewer`; `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem
   Rechner (`connect/named.mjs`). `connect-files.js` ist dagegen das `@` im Eingabefeld.
-- `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
+- `changed-files-gate.js` (`App.changedFiles.draw(anchor, view)`) hält die Beschriftung der
+  Dateien für die Seitenleiste bereit. Erst eine Antwort mit Änderungen braucht die Gruppe
+  `project-files` mit `file-diff.js` und `changed-files.js` (`App.changedFileRows.draw`).
+  Pro Antwort zählt beim Eintreffen nur die letzte Ansicht des gleichen Kontos am selben
+  Platz. Ohne Netz kann man das Laden an der Antwort erneut versuchen. Geänderte Dateien stehen als
   eine Zeile, die ihre Zeilen öffnet, eine einzelne Datei als diese Zeile selbst; was offen ist, merkt
   sich die Seite je `view.key`. Zeilen entstehen erst beim Öffnen, der Unterschied je Datei erst beim
   Aufklappen. Ohne Ansicht (`lines: false`, oder
@@ -14376,7 +14474,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Stopp) zeichnet
   die Helfer eines `delegate`-Schritts: während des Laufs in `helper-bar.js`, danach setzt
   `agent-activity.js` sie an den Schritt im Verlauf. Ein `delegate` von consens
-  selbst nennt keine `helpers` und behält seine Worte. Das Fenster `#helperDialog` folgt
+  selbst nennt keine `helpers` und behält seine Worte. Erst ein Klick lädt `helper-window.js`
+  (`App.helperWindow.open`, `told`, Gruppe `helper-window`). Währenddessen aktualisieren
+  sich die Zeilen weiter. Eine andere Auswahl, ein Konto- oder Chatwechsel, Escape und die
+  erste Eingabe verwerfen den ausstehenden Klick. Das Fenster `#helperDialog` folgt
   einem laufenden Helfer über `App.agentLive`, schreibt ihm (`…/notes`, dieselben Blasen
   wie im Chat) und gehört dem Konto, das es öffnete: Bei `consensio:auth-state` mit
   anderem Konto leert und schließt es sich. Geschriebenes (`mails`, je Konto und Helfer)
@@ -14421,7 +14522,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `connect-cloud.js` (`App.connectCloud`: `open(helper, device)`, `told(helper)`; `later`: `cloud`): der Cloud-Rechner bei der
   Arbeit für einen Abo-Chat ([Vertrag](connect.md#der-cloud-rechner-als-helfer)). `connect-helpers.js` ruft `open` beim Klick auf
   seine Zeile und `told` bei jedem neuen Stand. Es folgt dem Auftrag bei consens (`App.agentLive`), zeigt ihn mit
-  `App.workspaceView.errand` und beantwortet dort, was er fragt (`App.agentChat.askCard`). Solange ein Auftrag läuft, gehören
+  `App.workspaceView.errand` und beantwortet dort, was er fragt (`App.agentChat.askCard`). Die
+  Schlüsseleingabe endet mit ihrer Karte oder dem Schließen der Ansicht. Solange ein Auftrag läuft, gehören
   Schritt und Rückfrage der Ansicht ihm; `consensio:workspace-handback` trägt dann `detail.errand`, damit kein consens-Chat
   darauf weitermacht.
 - `connect-context.js` (`App.connectContext.draw(host)`; `later`: `connect-context`): wie voll ein

@@ -281,6 +281,28 @@ describe("a surface that is not there yet", () => {
     expect(asked).toEqual(["/surface.js"]);
   });
 
+  it.each(["native", "web"])("waits for typing only to warm closed details, never to open them (%s)", async mode => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { App, window, document, asked } = boot({ body: '<textarea></textarea>', groups: [
+        alone({ afterInput: true }), alone({ name: "other", scripts: ["/other.js"], afterInput: true }),
+        alone({ name: "ordinary", scripts: ["/ordinary.js"] }),
+      ] });
+      document.querySelector("textarea").dispatchEvent(new window.Event("input", { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(window.fetch.mock.calls.map(([url]) => url)).toEqual(["/ordinary.js"]);
+      expect(await App.later.load("surface")).toBe(true);
+      expect(asked).toEqual(["/surface.js"]);
+      const edit = mode === "native" ? new window.Event("input", { bubbles: true })
+        : new window.InputEvent("input", { bubbles: true, data: "x" });
+      if (mode === "native") App.nativeChat = { isEdit: event => event === edit };
+      document.querySelector("textarea").dispatchEvent(edit);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(window.fetch.mock.calls.map(([url]) => url)).toEqual(["/ordinary.js", "/other.js"]);
+      expect(App.later.ready("other")).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("runs by itself once the page rests, also where data is saved, when nothing opens it", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {

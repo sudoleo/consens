@@ -355,6 +355,33 @@ def test_endpoint_single_call_replay_and_cumulative_costs(api, monkeypatch):
     assert totals(store)["estimated_cost_nano_usd"] == 132000
 
 
+def test_lost_receipt_recovers_the_same_turn_and_cost_after_upload_deletion(api, tmp_path, monkeypatch):
+    from app.services.agent_files import AgentFiles
+
+    client, store, calls = api
+    monkeypatch.setenv("AGENT_FILES_LOCAL_DIR", str(tmp_path))
+    chat_id = store.create_chat(UID, execution_mode="agent")["id"]
+    files = AgentFiles(store.db)
+    upload = files.upload(UID, chat_id, {"name": "plan.txt", "data": "SGVsbG8="})
+    payload = {"chat_id": chat_id, "question": "Read this", "client_request_id": "lost-receipt",
+               "bookmark_id": "bm1", "file_ids": [upload["id"]]}
+    assert "event: final" in client.post("/agent", json=payload, headers=AUTH).text
+    paid = totals(store)
+    files.delete(UID, chat_id, upload["id"])
+    for recover_only in (True, False):
+        body = {**payload, "recover_only": recover_only}
+        replay = client.post("/agent", json=body, headers=AUTH)
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["turn"]["agent_settings"]["file_ids"] == payload["file_ids"]
+        for other in ({"file_ids": []}, {"question": "A different request"}):
+            conflict = client.post("/agent", json={**body, **other}, headers=AUTH)
+            assert conflict.status_code == 409
+            assert conflict.json()["code"] == "request_conflict"
+            assert conflict.json()["recoverable"] is False
+    assert len(store.list_turns(UID, chat_id)["turns"]) == len(calls) == 1
+    assert totals(store) == paid and paid["estimated_cost_nano_usd"] == 132000
+
+
 @pytest.mark.parametrize("pro,admin", [(False, False), (True, False), (False, True)])
 def test_agent_is_open_to_every_account_and_premium_models_stay_pro(api, monkeypatch, pro, admin):
     client, store, calls = api

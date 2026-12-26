@@ -642,6 +642,11 @@ def run_agent(request: Request, payload: AgentRequest):
     return start_agent_turn(uid, payload)
 
 
+def _request_conflict(reason: str) -> JSONResponse:
+    # A busy chat can be retried. Reusing an id for different contents cannot.
+    return JSONResponse({"error": reason, "code": "request_conflict", "recoverable": False}, status_code=409)
+
+
 def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
     """A message of the account ``uid`` as POST /agent runs it: the turn on
     its own thread, the response only a tail of its frames. ``watch_run``:
@@ -672,20 +677,20 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
             uid, payload.chat_id, _idempotent_turn_id(payload.chat_id, payload.client_request_id)))
         if existing:
             if existing["question"] != payload.question or existing.get("execution_mode") != "agent":
-                raise TurnStatusConflict("Request identity conflicts with another turn")
+                return _request_conflict("Request identity conflicts with another turn")
             selection = {"model_id": payload.model_id, "reasoning_effort": payload.reasoning_effort}
             prior_selection = existing.get("agent_settings", {}).get("selection", {"model_id": None, "reasoning_effort": "default"})
             if existing.get("agent_settings", {}).get("file_ids", []) != payload.file_ids:
-                raise TurnStatusConflict("Request identity conflicts with different files")
+                return _request_conflict("Request identity conflicts with different files")
             previous_google = existing.get("agent_settings", {}).get("google_selection")
             if (GoogleSelection.model_validate(previous_google).model_dump() if previous_google else None) != (payload.google_selection.model_dump() if payload.google_selection else None):
-                raise TurnStatusConflict("Request identity conflicts with different Google permissions")
+                return _request_conflict("Request identity conflicts with different Google permissions")
             if existing.get("agent_settings", {}).get("google_data_consent", False) != payload.google_data_consent:
-                raise TurnStatusConflict("Request identity conflicts with different Google data consent")
+                return _request_conflict("Request identity conflicts with different Google data consent")
             if prior_selection != selection:
-                raise TurnStatusConflict("Request identity conflicts with different agent settings")
+                return _request_conflict("Request identity conflicts with different agent settings")
             if existing.get("agent_settings", {}).get("comparison_selection") != payload.comparison_models:
-                raise TurnStatusConflict("Request identity conflicts with different comparison models")
+                return _request_conflict("Request identity conflicts with different comparison models")
             # The turn's agent_preferences are the server's (below), not the
             # request's: no part of its identity, so an older turn or one
             # from before the account's VM access changed still recovers.

@@ -8,6 +8,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { database } from "./helpers/indexedDb.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const BODY = `<div class="chat-input-container"><figure id="composerQuote" hidden><blockquote id="composerQuoteText"></blockquote>
@@ -197,6 +198,319 @@ describe("two sends in the same moment", () => {
   });
 });
 
+describe("attachments of paused messages", () => {
+  const saved = "consensio.pausedMessages.v1";
+  const other = { ...FILE, name: "other.txt", data: "bmV3" };
+  async function tab(db, storage = {}, sentNote = null, receipt = "another-request") {
+    const app = await boot({ scripts: ["static/js/device-store.js", "static/js/draft-files.js"], before(w) {
+      Object.defineProperty(w, "indexedDB", { value: db });
+      for (const [key, value] of Object.entries(storage)) w.sessionStorage.setItem(key, value);
+      if (sentNote) w.localStorage.setItem("consensio.sentNotes.v1", JSON.stringify([[sentNote, receipt]]));
+    } });
+    app.show("alpha");
+    await app.window.App.draftFiles.restoring;
+    app.window.App.agentChat.syncComposer();
+    return app;
+  }
+  async function stopWithFile(db = database(), second = false) {
+    const app = await tab(db);
+    app.type("First");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.attach();
+    app.type("Check this claim");
+    await app.window.sendQuestion();
+    if (second) {
+      app.attach(other);
+      app.type("Check the second one");
+      await app.window.sendQuestion();
+    }
+    app.registry.cancel(app.registry.visible().runId, "user");
+    app.window.App.agentChat.syncComposer();
+    return app;
+  }
+  const answer = run => run.resolve({ ok: true, data: { response: "Done", chat_id: CHAT.alpha, turn_id: "1".repeat(32),
+    turn: { id: "1".repeat(32), question: run.body.question, consensus: "Done", mode: "Agent", execution_mode: "agent" },
+    bookmark_meta: { id: "alpha" } } });
+  const resume = app => app.document.querySelector('#agentQueue [data-state="paused"] .agent-queue-now').click();
+
+  it("keeps the paused file behind when the current draft starts another chat", async () => {
+    const app = await stopWithFile();
+    app.type("Unrelated");
+    app.attach(other);
+    const button = app.document.createElement("button");
+    button.id = "newRunButton";
+    button.onclick = () => app.registry.clearVisible();
+    app.document.body.append(button);
+    app.window.App.agentChat.anotherChat();
+    expect(app.input.value).toBe("Unrelated");
+    expect(app.files()).toEqual(["other.txt"]);
+    app.show("alpha");
+    expect(app.files()).toEqual(["plan.txt"]);
+  });
+
+  it("removing a paused message never lends its attachment to a different draft", async () => {
+    const app = await stopWithFile();
+    app.attach(other);
+    app.document.querySelector("#agentQueue .agent-queue-remove").click();
+    expect(app.files()).toEqual(["other.txt"]);
+    app.type("Unrelated");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads.map(file => file.name)).toEqual(["other.txt"]));
+  });
+
+  it.each(["receipt", "withdrawn", "upload"])("reload keeps only the correct paused attachments after %s", async phase => {
+    const db = database();
+    const first = await stopWithFile(db);
+    first.attach(other);
+    await vi.waitFor(() => expect([...db.records.values()][0]?.[0][1]).toHaveLength(2));
+    if (phase === "upload") {
+      resume(first);
+      await vi.waitFor(() => expect(first.uploads).toHaveLength(1));
+      await first.settle();
+    }
+    const paused = first.window.sessionStorage.getItem(saved);
+    const note = JSON.parse(paused).chats[0][1][0].noteId;
+    const app = await tab(db, { [saved]: paused,
+      "consensio.draftFiles.v1": first.window.sessionStorage.getItem("consensio.draftFiles.v1") }, phase === "upload" ? null : note, phase === "withdrawn" ? "withdrawn" : "another-request");
+    if (phase !== "upload") {
+      expect(app.files()).toEqual(["other.txt"]);
+      expect(app.document.querySelector('#agentQueue [data-state="paused"]')).toBeNull();
+      app.type("Unrelated");
+      app.window.sendQuestion();
+      await vi.waitFor(() => expect(app.uploads.map(file => file.name)).toEqual(["other.txt"]));
+    } else {
+      expect(app.files().sort()).toEqual(["other.txt", "plan.txt"]);
+      resume(app);
+      await vi.waitFor(() => expect(app.uploads.map(file => file.name)).toEqual(["plan.txt"]));
+    }
+  });
+
+  it.each(["refuse", "stop", "reload"])("never returns a file delivered by a second tab during upload (%s)", async outcome => {
+    const db = database();
+    const app = await stopWithFile(db);
+    const key = "consensio.sentNotes.v1";
+    const note = JSON.parse(app.window.sessionStorage.getItem(saved)).chats[0][1][0].noteId;
+    resume(app);
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    const upload = app.registry.visible();
+    app.attach(other);
+    app.window.localStorage.setItem(key, JSON.stringify([[note, "another-request"]]));
+    app.window.dispatchEvent(new app.window.StorageEvent("storage", { key }));
+    if (outcome === "reload") {
+      await vi.waitFor(() => expect([...db.records.values()][0]?.[0][1].map(file => file.name)).toEqual(["other.txt"]));
+      const next = await tab(db, { "consensio.draftFiles.v1": app.window.sessionStorage.getItem("consensio.draftFiles.v1") }, note);
+      expect(next.files()).toEqual(["other.txt"]);
+      return;
+    }
+    if (outcome === "stop") app.registry.cancel(upload.runId, "user");
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(upload.controllers.query).toBeNull());
+    expect(app.files()).toEqual(["other.txt"]);
+    expect(app.document.querySelector('#agentQueue [data-state="paused"]')).toBeNull();
+  });
+
+  it.each(["refuse", "stop"])("keeps a paused upload retryable after %s", async outcome => {
+    const app = await stopWithFile();
+    resume(app);
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    const upload = app.registry.visible();
+    if (outcome === "stop") app.registry.cancel(app.registry.visible().runId, "user");
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(upload.controllers.query).toBeNull());
+    await vi.waitFor(() => expect(app.files()).toEqual(["plan.txt"]));
+    app.window.App.agentChat.syncComposer();
+    resume(app);
+    await vi.waitFor(() => expect(app.uploads.map(file => file.name)).toEqual(["plan.txt", "plan.txt"]));
+    app.uploads[1].store();
+    await vi.waitFor(() => expect(app.runs[1]?.body.question).toBe("Check this claim"));
+  });
+
+  it("keeps reserved files with the original chat across a handoff", async () => {
+    const app = await stopWithFile();
+    app.type("Unrelated");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(2));
+    app.attach(other);
+    app.registry.move(app.registry.visible().runId, basis("beta"));
+    expect(app.files()).toEqual(["other.txt"]);
+    app.show("alpha");
+    expect(app.files()).toEqual(["plan.txt"]);
+  });
+
+  it.each(["owner", "other", "upload"])("only the returning writer can resume after expiry (%s)", async phase => {
+    const uid = phase === "upload" ? "owner" : phase;
+    const app = await stopWithFile();
+    const state = id => {
+      app.window.auth.currentUser = id ? { uid: id, getIdToken: async () => "token" } : null;
+      app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { known: true, uid: id } }));
+    };
+    state("owner");
+    if (phase === "upload") {
+      resume(app);
+      await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    }
+    app.window.auth.currentUser = null;
+    app.window.App.composerDrafts.setAside();
+    app.registry.clearAll("logout");
+    state(null);
+    expect(app.window.sessionStorage.getItem(saved)).toBeNull();
+    state(uid);
+    await vi.waitFor(() => expect(app.document.getElementById("agentModelDropdown").disabled).toBe(false));
+    app.show("alpha");
+    app.window.App.agentChat.syncComposer();
+    if (uid === "other") {
+      expect(app.files()).toEqual([]);
+      expect(app.document.querySelector('#agentQueue [data-state="paused"]')).toBeNull();
+      return;
+    }
+    expect(app.files()).toEqual(["plan.txt"]);
+    resume(app);
+    await vi.waitFor(() => expect(app.uploads[phase === "upload" ? 1 : 0]?.name).toBe("plan.txt"));
+  });
+
+  it.each(["event", "click"])("removes a paused message sent in another tab on %s", async how => {
+    const app = await stopWithFile();
+    const key = "consensio.sentNotes.v1";
+    const note = JSON.parse(app.window.sessionStorage.getItem(saved)).chats[0][1][0].noteId;
+    app.window.localStorage.setItem(key, JSON.stringify([[note, "another-request"]]));
+    if (how === "event") app.window.dispatchEvent(new app.window.StorageEvent("storage", { key }));
+    else app.document.querySelectorAll('#agentQueue [data-state="paused"] .agent-queue-now')[1].click();
+    expect(app.input.value).toBe("");
+    expect(app.document.querySelector('#agentQueue [data-state="paused"]')).toBeNull();
+    expect(app.files()).toEqual([]);
+  });
+
+  it.each(["text", "own file", "file alone"])("a new message sends only its own files (%s), then the paused one gets its file", async variant => {
+    const app = await stopWithFile();
+    if (variant !== "text") app.attach(other);
+    app.type(variant === "file alone" ? "" : "Unrelated");
+    app.window.sendQuestion();
+    if (variant !== "text") {
+      await vi.waitFor(() => expect(app.uploads.map(file => file.name)).toEqual(["other.txt"]));
+      expect(app.registry.visible().attachmentMeta.map(file => file.name)).toEqual(["other.txt"]);
+      app.uploads[0].store();
+    }
+    await vi.waitFor(() => expect(app.runs).toHaveLength(2));
+    expect(app.runs[1].body.question).toBe(variant === "file alone" ? "other.txt" : "Unrelated");
+    expect(app.runs[1].body.file_ids).toHaveLength(variant === "text" ? 0 : 1);
+    expect(app.files()).toEqual(["plan.txt"]);
+    answer(app.runs[1]);
+    await vi.waitFor(() => expect(app.uploads.at(-1)?.name).toBe("plan.txt"));
+    app.uploads.at(-1).store();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(3));
+    expect(app.runs[2].body).toMatchObject({ question: "Check this claim", file_ids: ["f".repeat(32)] });
+    expect(app.files()).toEqual([]);
+  });
+
+  it("steering assigns only newly added files, including before the new run gets its chat id", async () => {
+    const app = await stopWithFile();
+    app.type("Unrelated");
+    app.window.App.agentChat.send();
+    app.type("Just words");
+    await app.window.App.agentChat.steer();
+    app.attach(other);
+    app.type("Use the new file");
+    await app.window.App.agentChat.steer();
+    const queue = app.registry.visible().metadata.queue;
+    expect(queue[0].files).toBeUndefined();
+    expect(queue[1].fileIds).toEqual([app.window.App.draftFiles.identity(app.window.pendingAttachments.at(-1))]);
+    expect(app.files()).toEqual(["plan.txt", "other.txt"]);
+    expect(app.uploads).toEqual([]);
+  });
+
+  it("restores two separate file references after reload and sends each with the right message in the chosen order", async () => {
+    const db = database();
+    const first = await stopWithFile(db, true);
+    await vi.waitFor(() => expect([...db.records.values()][0]?.[0][1]).toHaveLength(2));
+    const app = await tab(db, { [saved]: first.window.sessionStorage.getItem(saved),
+      "consensio.draftFiles.v1": first.window.sessionStorage.getItem("consensio.draftFiles.v1") });
+    expect(app.files()).toEqual(["plan.txt", "other.txt"]);
+    app.document.querySelectorAll('#agentQueue [data-state="paused"]')[1].querySelector(".agent-queue-now").click();
+    app.document.querySelector("#agentQueue .agent-queue-all").click();
+    await vi.waitFor(() => expect(app.uploads.map(file => file.name)).toEqual(["other.txt"]));
+    app.uploads[0].store();
+    await vi.waitFor(() => expect(app.runs[0]?.body.question).toBe("Check the second one"));
+    expect(app.files()).toEqual(["plan.txt"]);
+    answer(app.runs[0]);
+    await vi.waitFor(() => expect(app.uploads.map(file => file.name)).toEqual(["other.txt", "plan.txt"]));
+    app.uploads[1].store();
+    await vi.waitFor(() => expect(app.runs[1]?.body.question).toBe("Check this claim"));
+    expect(app.files()).toEqual([]);
+  });
+
+  it("a replacement with the same name and bytes belongs to neither message without confirmation", async () => {
+    const app = await stopWithFile();
+    app.window.pendingAttachments = [];
+    app.attach();
+    app.type("Unrelated");
+    await app.window.sendQuestion();
+    resume(app);
+    await app.settle();
+    expect(app.uploads).toEqual([]);
+    expect(app.runs).toHaveLength(1);
+    expect(app.input.value).toBe("Unrelated");
+    expect(app.files()).toEqual(["plan.txt"]);
+  });
+
+  it("resuming with a new draft leaves its attachment in the tray", async () => {
+    const app = await stopWithFile();
+    app.type("Future draft");
+    app.attach(other);
+    resume(app);
+    await vi.waitFor(() => expect(app.uploads.map(file => file.name)).toEqual(["plan.txt"]));
+    expect(app.input.value).toBe("Future draft");
+    expect(app.files()).toEqual(["other.txt"]);
+    app.uploads[0].store();
+    await vi.waitFor(() => expect(app.runs[1]?.body.question).toBe("Check this claim"));
+  });
+
+  it("a file replaced during consent prevents the paused upload", async () => {
+    const app = await stopWithFile();
+    let agree;
+    app.window.App.aiConsent = { ensure: () => new Promise(resolve => { agree = resolve; }) };
+    resume(app);
+    await vi.waitFor(() => expect(agree).toBeTypeOf("function"));
+    app.window.pendingAttachments = [];
+    app.attach();
+    agree(true);
+    await app.settle();
+    expect(app.uploads).toEqual([]);
+    expect(app.runs).toHaveLength(1);
+    expect(app.files()).toEqual(["plan.txt"]);
+  });
+
+  it("refuses ambiguous overlapping references after reload", async () => {
+    const db = database();
+    const first = await stopWithFile(db, true);
+    await vi.waitFor(() => expect([...db.records.values()][0]?.[0][1]).toHaveLength(2));
+    const record = JSON.parse(first.window.sessionStorage.getItem(saved));
+    const [a, b] = record.chats[0][1];
+    b.fileIds.unshift(a.fileIds[0]);
+    const app = await tab(db, { [saved]: JSON.stringify(record),
+      "consensio.draftFiles.v1": first.window.sessionStorage.getItem("consensio.draftFiles.v1") });
+    resume(app);
+    app.type("Unrelated");
+    await app.window.sendQuestion();
+    await app.settle();
+    expect(app.files()).toEqual(["plan.txt", "other.txt"]);
+    expect(app.uploads).toEqual([]);
+    expect(app.runs).toEqual([]);
+    expect(app.input.value).toBe("Unrelated");
+  });
+
+  it("the offline outbox receives only the new attachment", async () => {
+    const app = await stopWithFile();
+    app.attach(other);
+    const put = vi.fn(async () => true);
+    app.window.App.connectOutbox = { takes: () => true, put, waiting: () => [] };
+    app.type("At home");
+    await app.window.sendQuestion();
+    expect(put).toHaveBeenCalledWith(CHAT.alpha, expect.objectContaining({ text: "At home", files: [other] }));
+    expect(app.files()).toEqual(["plan.txt"]);
+  });
+});
+
 describe("a message sent while the chosen chat still loads", () => {
   it.each(["agent", "compare"])("waits for that chat and goes out once it is there (%s)", async mode => {
     const app = await boot({ mode });
@@ -325,6 +639,27 @@ describe("a message sent while the chosen chat still loads", () => {
 });
 
 describe("the draft of a chat", () => {
+  it.each([false, true])("reserves the slot of a pending local import during restore (background: %s)", async away => {
+    let reader;
+    const app = await boot({ before(w) {
+      w.FileReader = class { readAsDataURL() { reader = this; } };
+    } });
+    app.show("alpha");
+    const w = app.window, picker = app.document.getElementById("attachFileInput");
+    Object.defineProperty(picker, "files", { value: [new w.File(["new"], "incoming.txt", { type: "text/plain" })] });
+    picker.dispatchEvent(new w.Event("change"));
+    await vi.waitFor(() => expect(reader).toBeDefined());
+    if (away) app.show("beta");
+    w.App.composerDrafts.addFiles("alpha", [FILE, { ...FILE, name: "extra.txt" }]);
+    if (!away) expect(app.files()).toEqual(["plan.txt"]);
+    reader.result = "data:text/plain;base64,bmV3";
+    reader.onload();
+    await app.settle();
+    if (away) { expect(app.files()).toEqual([]); app.show("alpha"); }
+    expect(app.files()).toEqual(["plan.txt", "incoming.txt"]);
+    expect(w.App.attachments.isImporting()).toBe(false);
+  });
+
   it("is put aside with its quote and files, and is there again", async () => {
     const app = await boot();
     app.type("A new question");
@@ -1004,6 +1339,64 @@ describe("after a reload", () => {
     app.document.querySelector(".bookmark.run-entry").click();
     expect(app.input.value).toBe("sk-not-for-the-store");
     expect(String(app.leave())).not.toContain("sk-not-for-the-store");
+  });
+
+  it.each([false, true])("drops a possible key on expiry even in a hidden chat (%s)", async hidden => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("Question in alpha");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold" hidden></div>');
+    const receive = app.runs[0].handlers.hold.receive;
+    const card = { id: "a1b2c3d4e5f6", ask: "secret", secret: "TEST_KEY", request: "A key?",
+      at: new Date().toISOString(), timeout_seconds: 1800 };
+    app.type("Ordinary draft");
+    receive({ hold: card });
+    receive({ hold: null, id: card.id, decision: "timeout" });
+    expect(app.input.value).toBe("Ordinary draft");
+    receive({ hold: { ...card, id: "b1b2c3d4e5f6" } });
+    app.type("Ordinary draft synthetic-value-A");
+    receive({ hold: { ...card, id: "b1b2c3d4e5f6" } });
+    expect(String(app.leave())).not.toContain("synthetic-value-A");
+    expect(app.drafts().alpha).toBe("Ordinary draft");
+    if (hidden) {
+      app.show("beta");
+      app.type("About beta");
+    }
+    receive({ hold: null, id: "b1b2c3d4e5f6", decision: "timeout" });
+    if (hidden) {
+      expect(app.input.value).toBe("About beta");
+      app.document.querySelector(".bookmark.run-entry").click();
+    }
+    expect(app.input.value).toBe("Ordinary draft");
+    expect(String(app.leave())).not.toContain("synthetic-value-A");
+  });
+
+  it("keeps the original words across a failed decline but drops them with a deleted chat", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("Question in alpha");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    const run = app.registry.visible();
+    app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold" hidden></div>');
+    const receive = app.runs[0].handlers.hold.receive;
+    const card = { id: "a1b2c3d4e5f6", ask: "secret", secret: "TEST_KEY", request: "A key?",
+      at: new Date().toISOString(), timeout_seconds: 1800 };
+    app.type("My draft");
+    receive({ hold: card });
+    app.type("My draft synthetic-value-B");
+    app.window.App.composerDrafts.discardSecret(run, { pending: true });
+    expect(app.input.value).toBe("My draft");
+    app.type("My draft synthetic-value-C");
+    expect(String(app.leave())).not.toContain("synthetic-value");
+    expect(app.drafts().alpha).toBe("My draft");
+    app.show("beta");
+    app.window.App.composerDrafts.drop("alpha");
+    receive({ hold: null, id: card.id, decision: "timeout" });
+    app.leave();
+    expect(app.drafts().alpha).toBeUndefined();
   });
 
   it("a link's question wins over the stored draft, which comes back after it", async () => {

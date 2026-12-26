@@ -98,8 +98,11 @@
   // Several messages as one (connect-outbox.js). One after the other, only the
   // passages and comments of the last could be told from the words around them.
   function join(messages) {
-    const parts = messages.map(message => {
-      const { text, quote } = draft(message);
+    return composeDrafts(messages.map(draft));
+  }
+
+  function composeDrafts(drafts) {
+    const parts = drafts.map(({ text, quote }) => {
       const passages = quote?.lines ? quote.quote : quote;
       return { text: text.trim(), lines: quote?.lines || [], items: Array.isArray(passages) ? passages : passages ? [{ text: passages, comment: "" }] : [] };
     });
@@ -335,6 +338,7 @@
     unpack,
     draft,
     join,
+    reword: (message, text) => composeDrafts([{ ...draft(message), text }]),
     withLines,
     compose,
     frame,

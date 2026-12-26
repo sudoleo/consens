@@ -23,7 +23,7 @@ class FakeRFB {
 
 function boot({ workspace = true, answer = () => ({}) } = {}) {
   const state = { watches: [], sockets: [], posts: [], card: vi.fn(), fail: false };
-  const { window, document } = loadScripts(["static/js/hold-guard.js", "static/js/connect-hold.js", "static/js/connect-helpers.js", "static/js/workspace-view.js", "static/js/connect-cloud.js"], {
+  const { window, document } = loadScripts(["static/js/hold-guard.js", "static/js/connect-hold.js", "static/js/connect-helpers.js", "static/js/helper-window.js", "static/js/workspace-view.js", "static/js/connect-cloud.js"], {
     body: `<div id="rows"></div>`,
     before(win) {
       win.Date = Date;
@@ -173,6 +173,35 @@ describe("App.connectCloud", () => {
     document.querySelector(".workspace-view .agent-hold textarea").value = "sk-1";
     await press("Save");
     expect(decisions(state)).toEqual([[`/agent/chats/${ORDER}/requests/${ORDER}/secret`, { id: "secret000000", value: "sk-1" }, "Bearer token"]]);
+  });
+
+  it("forgets a cloud key on replacement, expiry or closing the workspace", async () => {
+    const { App, state, show, says, find, press } = boot();
+    await show();
+    const card = id => hold("secret", { id, secret: "TEST_KEY" });
+    await says("hold", card("aaaaaaaaaaaa"));
+    await vi.advanceTimersByTimeAsync(600);
+    const first = find(".agent-hold textarea");
+    first.value = "synthetic-value-A";
+    state.fail = true;
+    await press("Save");
+    expect(first.value).toBe("synthetic-value-A");
+    await says("hold", card("bbbbbbbbbbbb"));
+    expect(first.value).toBe("");
+    const second = find(".agent-hold textarea");
+    expect(second.value).toBe("");
+    second.value = "synthetic-value-B";
+    await says("hold", { hold: null, id: "aaaaaaaaaaaa" });
+    expect(find(".agent-hold textarea")).toBe(second);
+    expect(second.value).toBe("synthetic-value-B");
+    await says("hold", { hold: null, id: "bbbbbbbbbbbb" });
+    expect(second.value).toBe("");
+    await says("hold", card("cccccccccccc"));
+    const third = find(".agent-hold textarea");
+    third.value = "synthetic-value-C";
+    App.workspaceView.close();
+    expect(third.value).toBe("");
+    expect(decisions(state)).toEqual([]);
   });
 
   it("stays as it is when the work is over, and gives the view back to the chats of consens", async () => {

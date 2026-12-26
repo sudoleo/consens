@@ -4180,9 +4180,16 @@ der VM) und, nur mit der VM, der Checkpoint:
   über dem Feld, wenn Dateien an ihr hängen oder
   sobald die Antwort fixiert ist (eine Version in der Review,
   `readsMessages`): Danach macht der Agent keinen Schritt mehr. Was der Lauf
-  nicht las, geht nach seinem Ende als nächste Nachricht raus; nach Stop oder
-  Fehler steht es wieder im Feld (`flushQueue`). Stand dort vor dem Versand
-  schon neuer Text, bleibt beides im Feld, die wartende Nachricht zuerst.
+  nicht las, geht nach erfolgreichem Ende als nächste Nachricht raus
+  (`flushQueue`). Nach Stopp oder Unterbrechung pausieren die Nachrichten in
+  gespeicherten Chats getrennt über dem Feld. „Nach oben“ ändert die Reihenfolge.
+  „Nur diese senden“ startet genau die gewählte Nachricht. Die übrigen
+  bleiben pausiert. „Alle fortsetzen“ startet eine nach der anderen im offenen
+  Chat. Das tut auch eine neue Nachricht nach ihrer erfolgreichen Antwort.
+  Eine Antwort auf eine Rückfrage lässt die Liste pausiert. Bei anderen Fehlern oder einem Stopp im
+  temporären Chat kehren die Nachrichten ins Feld zurück. Stand dort vor einem
+  automatischen Versand schon neuer Text, bleibt beides im Feld, die wartende
+  Nachricht zuerst.
   Ist inzwischen ein anderer Chat offen, wartet sie als Entwurf in ihrem Chat
   (`composer-drafts.js`), und die Meldung „Not sent: …“ führt mit „Open chat“
   dorthin.

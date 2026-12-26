@@ -158,6 +158,41 @@ describe("the files of a draft", () => {
     expect(base.records.size).toBe(0);
   });
 
+  it("does not restore a chat deleted while the database was being read", async () => {
+    const base = database();
+    const page = boot(base);
+    page.show("alpha");
+    page.attach();
+    await vi.waitFor(() => expect(base.records.size).toBe(1));
+    gone(page);
+    const again = boot(base, { tab: page.tab() });
+    again.window.App.composerDrafts.drop("alpha");
+    await again.window.App.draftFiles.restoring;
+    again.show("alpha");
+    expect(again.files()).toEqual([]);
+    await vi.waitFor(() => expect(base.records.size).toBe(0));
+  });
+
+  it("never renews a file's expiry with the tab, even through a reload", async () => {
+    const base = database();
+    const page = boot(base);
+    page.attach();
+    await vi.waitFor(() => expect(base.records.size).toBe(1));
+    const stored = () => [...base.records.values()][0][0][1];
+    const expires = stored()[0].expires;
+    gone(page);
+    const again = boot(base, { tab: page.tab() });
+    await again.window.App.draftFiles.restoring;
+    again.attach({ ...FILE, name: "other.pdf" });
+    await vi.waitFor(() => expect(stored()).toHaveLength(2));
+    expect(stored()[0].expires).toBe(expires);
+    stored()[0].expires = Date.now() - 1;
+    gone(again);
+    const last = boot(base, { tab: again.tab() });
+    await last.window.App.draftFiles.restoring;
+    expect(last.files()).toEqual(["other.pdf"]);
+  });
+
   it("are nobody else's: signing out and another account clear them away", async () => {
     const base = database();
     const page = boot(base);

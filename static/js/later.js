@@ -24,7 +24,8 @@
 // everything else, so they may use any other App.* name at once; no file of the
 // start may use theirs while it is itself being run.
 //
-// Once the page has come to rest it fetches the files of every group without
+// Once the page has come to rest (and, with afterInput, the user has typed)
+// it fetches the files of every group without
 // running them. They never change under their URL, so the browser keeps them:
 // the first click needs no network, also offline and after a deploy. The same
 // goes for pictures the page marks as lazy.
@@ -208,6 +209,17 @@
 
   // --- Ahead of the first click -----------------------------------------------
   const idle = window.requestIdleCallback ? run => window.requestIdleCallback(run, { timeout: 5000 }) : run => setTimeout(run, 200);
+  // An explicit open always wins. Only speculative transfers for closed
+  // details wait until typing starts, even on a page left idle for minutes.
+  const firstInput = new Promise(resolve => {
+    function typed(event) {
+      // Restoring drafts and setting the model dispatch plain Events too.
+      if (!(event instanceof InputEvent) && !App.nativeChat?.isEdit?.(event)) return;
+      document.removeEventListener("input", typed, true);
+      resolve();
+    }
+    document.addEventListener("input", typed, true);
+  });
   async function warm() {
     for (const group of groups.values()) {
       if (!group.rest || group.ready) continue;
@@ -216,10 +228,17 @@
     }
     if (navigator.connection?.saveData) return;
     for (const image of document.querySelectorAll("img[loading=lazy]")) image.setAttribute("loading", "eager");
-    for (const group of groups.values()) {
+    const all = [...groups.values()];
+    await cache(all.filter(group => !group.afterInput));
+    await firstInput;
+    await cache(all.filter(group => group.afterInput));
+  }
+  async function cache(list) {
+    for (const group of list) {
       // Files by their own names (no build) are asked for again each time.
       if (group.ready || group.loading || group.scripts.length !== 1) continue;
       await new Promise(idle);
+      if (group.ready || group.loading) continue;
       await Promise.all([...group.styles, ...group.scripts].map(url =>
         fetch(url, { priority: "low" }).then(response => response.blob()).catch(() => {})));
     }
