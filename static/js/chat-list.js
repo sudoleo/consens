@@ -151,7 +151,38 @@
   // Only display can change which group headings are needed. A swipe
   // updates the row's inline translation every frame.
   const hiddenByStyle = new WeakSet();
+  // Folding changes visibility within a block. Its members and their order
+  // stay put until the next list update, even in the inbox.
+  let visibleProjects = new WeakMap();
+  function displayProject(block, open) {
+    const { node, project, chats, count, away, armed, markedProject, searching } = block;
+    chats.forEach((row, index) => setClass(row, "is-folded", away || !open || index >= count));
+    App.connectTasks?.hides?.(node, chats);
+    setClass(node, "is-open", open);
+    setClass(node, "is-current", armed === project.id || (!open && markedProject === project.id));
+    App.chatProjects.syncToggle?.(node, { open, searching });
+    const all = count === chats.length;
+    const more = !away && open && !searching && (!all || App.chatProjects.isWhole(project.id)) ? App.chatProjects.moreFor(project, all) : null;
+    block.last = open ? more || chats.findLast(row => !row.classList.contains("is-folded")) : null;
+    // A chat awaiting Undo still counts, so the empty prompt never flickers.
+    block.extra = !away && open && !searching && !chats.length ? App.chatProjects.emptyRowFor(project) : more;
+  }
+
+  function setProjectOpen(node, open) {
+    const block = visibleProjects.get(node);
+    if (!block || observer?.takeRecords().some(affectsList)) return false;
+    const previous = block.extra;
+    displayProject(block, open);
+    if (previous !== block.extra) {
+      previous?.remove();
+      if (block.extra) (block.chats.at(-1) || node).after(block.extra);
+    }
+    observer?.takeRecords();
+    return true;
+  }
+
   function sync() {
+    visibleProjects = new WeakMap();
     // A closed window (a test's) still delivers its last observations.
     const container = window.document?.getElementById("bookmarksContainer");
     if (!container) return;
@@ -206,8 +237,14 @@
     const own = App.chatProjects?.ordered?.() || [];
     const known = new Set(own.map(project => project.id));
     const isPinned = row => metas.get(row.dataset.id)?.pinned === true;
-    const inbox = App.inbox?.on() ? App.inbox.sort(rows, metas, { still: over || typing(), isPinned,
-      placeOf: row => projectOf(row, metas.get(row.dataset.id), known) || folderOf.get(row) || null }) : null;
+    // Decide which folders are listed before sorting the inbox. Hiding a
+    // folder frees its chats; folding it leaves them in the project.
+    const accountProject = row => projectOf(row, metas.get(row.dataset.id), known);
+    const listed = App.connectFolders?.projects(rows.filter(row => folderOf.has(row) && !isPinned(row) && !accountProject(row)),
+      own.filter(project => !project.draft).map(project => project.name)) || [];
+    const inFolder = new Set(listed.flatMap(folder => folder.rows));
+    const placeOf = row => accountProject(row) || (inFolder.has(row) ? folderOf.get(row) : null);
+    const inbox = App.inbox?.on() ? App.inbox.sort(rows, metas, { still: over || typing(), isPinned, placeOf }) : null;
     if (inbox?.held) {
       held = true;
       if (!over) { clearTimeout(retry); retry = setTimeout(sync, TYPING_MS); }
@@ -222,7 +259,7 @@
     const free = [];
     for (const row of rows) {
       if (inbox && !flat && inbox.of(row)) continue;
-      const project = flat ? null : projectOf(row, metas.get(row.dataset.id), known);
+      const project = flat ? null : accountProject(row);
       if (project) projectChats.get(project).push(row);
       else free.push(row);
       // An order made by hand holds until its chat has something new.
@@ -232,10 +269,13 @@
     const pinnedAt = row => toTime(metas.get(row.dataset.id)?.pinned_at) ?? 0;
     const pinned = free.filter(row => !flat && isPinned(row))
       .sort((a, b) => pinnedAt(b) - pinnedAt(a));
-    const folders = !flat && App.connectFolders?.projects(free.filter(row => folderOf.has(row) && !isPinned(row)), own.filter(project => !project.draft).map(project => project.name)) || [];
-    for (const folder of folders) projectChats.set(folder.id, folder.rows);
-    const inFolder = new Set(folders.flatMap(folder => folder.rows));
-    const loose = free.filter(row => !inFolder.has(row));
+    const folders = flat ? [] : listed;
+    for (const folder of folders) {
+      // A question or an unread answer already has its row in For you.
+      if (inbox) folder.rows = folder.rows.filter(row => !inbox.of(row));
+      projectChats.set(folder.id, folder.rows);
+    }
+    const loose = flat ? free : free.filter(row => !inFolder.has(row));
     const dated = inbox ? [] : loose.filter(row => !isPinned(row)).sort(byTime);
     const groupFor = groupsAt(now);
     const dates = [];
@@ -247,10 +287,6 @@
     for (const { group, rows } of dates) order?.sort(group.key, rows);
     waits = held;
 
-    const placeOf = row => {
-      const id = projectOf(row, metas.get(row.dataset.id), known);
-      return id || (inFolder.has(row) ? folderOf.get(row) : null);
-    };
     const projects = !flat && App.chatProjects?.arrange?.([...own, ...folders], { chats: projectChats, news: raised.map(placeOf).filter(Boolean), fresh }) || [];
     if (!flat) fresh = false;
     if (!flat) order?.sort("projects", projects, project => project.id);
@@ -280,29 +316,23 @@
       const node = App.chatProjects.rowFor(project);
       const count = term ? chats.length : App.chatProjects.shownOf(project.id, chats);
       const away = folded || !sight.has(project);
-      chats.forEach((row, index) => {
+      const block = { node, ids: [project.id], project, chats, count, away, armed, markedProject, searching: Boolean(term) };
+      for (const row of chats) {
         setClass(row, "in-project", true);
-        setClass(row, "is-folded", away || !open || index >= count);
-        if (project.folder) return;
+        if (project.folder) continue;
         if (App.connectChats?.dress(row)) setHidden(row, false);
         App.connectTasks?.dress(row);
-      });
-      const all = count === chats.length;
-      const more = !away && open && !term && (!all || App.chatProjects.isWhole(project.id)) ? App.chatProjects.moreFor(project, all) : null;
-      App.connectTasks?.hides?.(node, chats);
-      setClass(node, "is-open", open);
-      setClass(node, "is-current", armed === project.id || (!open && markedProject === project.id));
+      }
+      displayProject(block, open);
       const matches = !term || project.name.toLowerCase().includes(term) || chats.some(isShown);
       if (project.folder) setClass(node, "is-away", chats.every(row => App.connectChats?.isAway(row.dataset.id)));
       setHidden(node, away || !matches);
-      App.chatProjects.syncToggle?.(node, { open, searching: Boolean(term) });
-      projectNodes.push(node, ...chats, ...(more ? [more] : []));
+      projectNodes.push(node, ...chats);
+      if (block.extra) projectNodes.push(block.extra);
+      if (!away && !term) visibleProjects.set(node, block);
       if (!sight.has(project)) outOfSight.push(...chats);
-      else projectBlocks.push({ node, ids: [project.id], last: open ? more || chats.findLast(row => !row.classList.contains("is-folded")) : null });
+      else projectBlocks.push(block);
       order?.register(scope, chats);
-      // An open project without a chat offers one; an Undo still pending
-      // counts as a chat, so the row does not flicker for its few seconds.
-      if (!away && open && !term && !chats.length) projectNodes.push(App.chatProjects.emptyRowFor(project));
     }
     if (!flat) order?.blocks("projects", projectBlocks, projects.map(project => project.id));
     if (!folded && inSight.more) {
@@ -329,6 +359,7 @@
     if (App.connectChats && inbox) {
       for (const row of rows) if (App.connectChats.dress(row)) setHidden(row, loading && !row.dataset.sentAt);
       pinned.forEach(row => App.connectTasks?.dress(row));
+      for (const folder of folders) folder.rows.forEach(row => App.connectTasks?.dress(row));
       App.connectChats.keep();
     } else if (App.connectChats) {
       const loaded = document.getElementById("bookmarksLoadMore")
@@ -434,24 +465,30 @@
     }
   }
 
+  // The glide temporarily restores folded rows and auxiliary buttons. Its
+  // cleanup can still be queued when a second tap reverses the motion.
+  function affectsList({ target, type, attributeName, oldValue, addedNodes, removedNodes }) {
+    if (type === "childList" && target.id === "bookmarksContainer") {
+      return [...addedNodes, ...removedNodes].some(node => !node.matches?.(".is-ghost, .chat-project-empty"));
+    }
+    if (type !== "attributes" || target.parentElement?.id !== "bookmarksContainer" || !isRow(target)) return false;
+    if (attributeName === "class") {
+      // Only a project needs its active chat brought into sight. Merely
+      // selecting a loose chat shouldn't sort the whole list during the slide.
+      const loose = !target.classList.contains("in-project") && sentAt(target) <= Number(target.dataset.listTime);
+      const grouping = classes => (classes || "").split(/\s+/).filter(name =>
+        name && name !== "is-folding" && !(loose && (name === "is-active" || name === "is-loading"))).join(" ");
+      return grouping(oldValue) !== grouping(target.className);
+    }
+    return attributeName !== "style" || hiddenByStyle.has(target) !== (target.style.display === "none");
+  }
+
   let observer = null;
   function watch() {
     const container = document.getElementById("bookmarksContainer");
     if (!container || observer) return;
-    // Rows coming and going, and a row hidden or shown (search, Undo); not
-    // what happens inside a row (a run's status words, a title settling).
-    // Only a project needs its active chat brought into sight. Merely
-    // selecting a loose chat shouldn't sort the whole list during the slide.
-    const grouping = classes => (classes || "").split(/\s+/).filter(name => name && name !== "is-active" && name !== "is-loading").join(" ");
     observer = new MutationObserver(records => {
-      if (records.some(({ target, type, attributeName, oldValue }) => {
-        if (target === container) return true;
-        if (type !== "attributes" || target.parentElement !== container || !isRow(target)) return false;
-        if (attributeName === "class" && !target.classList.contains("in-project") && sentAt(target) <= Number(target.dataset.listTime)) {
-          return grouping(oldValue) !== grouping(target.className);
-        }
-        return attributeName !== "style" || hiddenByStyle.has(target) !== (target.style.display === "none");
-      })) sync();
+      if (records.some(affectsList)) sync();
     });
     observer.observe(container, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "style", "hidden"] });
     container.addEventListener("pointerenter", event => { over = event.pointerType !== "touch"; });
@@ -507,9 +544,13 @@
     press = null;
   }
   function swallowClick() {
+    // Some touch browsers omit the synthetic click. The next tap already
+    // belongs to the menu, even if it follows immediately.
+    const stop = () => window.removeEventListener("click", swallow, true);
     const swallow = event => { event.preventDefault(); event.stopPropagation(); };
     window.addEventListener("click", swallow, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener("click", swallow, true), 400);
+    window.addEventListener("pointerdown", stop, { capture: true, once: true });
+    setTimeout(stop, 400);
   }
   document.addEventListener("pointerdown", event => {
     endPress();
@@ -609,5 +650,5 @@
     return row => projectOf(row, metas.get(row.dataset.id), known);
   }
 
-  App.chatList = Object.freeze({ endPress, neighbour, openNeighbour, sync, groupOf, toTime, projectLookup });
+  App.chatList = Object.freeze({ endPress, neighbour, openNeighbour, sync, setProjectOpen, groupOf, toTime, projectLookup });
 })();

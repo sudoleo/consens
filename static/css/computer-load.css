@@ -14,8 +14,7 @@
 .computer-load-head { display: flex; align-items: center; gap: 8px; height: var(--limit-line); }
 .computer-load-head > b { min-width: 0; overflow: hidden; font-weight: 550; letter-spacing: -0.011em; line-height: var(--limit-line); text-overflow: ellipsis; white-space: nowrap; }
 .computer-load-head > .sidebar-quota-caption { flex: none; margin-left: auto; }
-/* From the names of the limits to the end of their numbers. */
-.computer-load-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 14px; margin: 6px 0 2px 24px; }
+.computer-load-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 14px; margin: 6px 0 2px; }
 .computer-load-part { min-width: 0; }
 .computer-load-part[hidden] { display: none; }
 .computer-load-name { display: flex; align-items: center; gap: 5px; overflow: hidden; color: var(--ink-3); font-size: 12px; line-height: 18px; white-space: nowrap; }
@@ -57,7 +56,7 @@
 html.native-tabs-ready .computer-load-pin { display: none; }
 
 /* --- Going easy on it ----------------------------------------------------- */
-.computer-easy { display: flex; flex-wrap: wrap; align-items: center; margin: 14px 0 0 24px; }
+.computer-easy { display: flex; flex-wrap: wrap; align-items: center; margin-top: 14px; }
 .computer-easy[hidden] { display: none; }
 .computer-easy-name { min-width: 0; line-height: var(--limit-line); cursor: pointer; }
 .computer-easy-ask { flex: none; display: grid; margin-inline: 6px auto; }

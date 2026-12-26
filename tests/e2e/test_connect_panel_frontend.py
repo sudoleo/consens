@@ -575,7 +575,11 @@ def test_what_scrolls_away_fades_below_the_folder(browser, phase4_server, view, 
             open_panel(page)
         folder, edge, words = page.locator(".app-top-actions > .composer-access"), page.locator(".app-mobile-header-edge"), page.locator("#agentAnswerBody")
         expect(folder).to_contain_text("website")
-        page.evaluate("() => window.scrollTo(0, 0)")
+        expect(words).to_be_visible()
+        # A wheel gesture interrupts the chat's opening alignment.
+        page.mouse.move(view[0] // 2, 200)
+        page.mouse.wheel(0, -20000)
+        page.wait_for_function("() => scrollY === 0 && !document.body.classList.contains('chat-scroll-following')")
         expect(edge).to_have_css("opacity", "0")
         place = folder.bounding_box()
         page.evaluate("() => window.scrollTo(0, document.querySelector('#agentAnswerBody').getBoundingClientRect().top + scrollY + 200)")
@@ -583,8 +587,12 @@ def test_what_scrolls_away_fades_below_the_folder(browser, phase4_server, view, 
         over, under = edge.bounding_box(), words.bounding_box()
         assert folder.bounding_box() == place
         assert over["x"] <= under["x"] and over["x"] + over["width"] >= under["x"] + under["width"]
-        # Solid down to 46 px (layout.css), which is where the button ends.
-        assert over["y"] == 0 and place["y"] + place["height"] <= 48
+        assert over["y"] == 0 and over["height"] <= 12
+        guard = folder.evaluate("""el => {
+            const style = getComputedStyle(el.parentElement, "::before");
+            return [style.opacity, style.maskComposite.split(", ")[0], parseFloat(style.left), parseFloat(style.bottom)];
+        }""")
+        assert guard[:2] == ["1", "intersect"] and -16 <= guard[2] < 0 and guard[3] < 0
         shot(page, f"ordner-beim-scrollen-{'leiste' if opened else 'breit'}-{suffix(view)}")
         folder.click()
         expect(folder).to_have_attribute("aria-expanded", "true")

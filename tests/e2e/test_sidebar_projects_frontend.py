@@ -459,3 +459,32 @@ def test_a_pull_on_a_project_leaves_the_history_of_the_app_in_place(browser, pha
         snap(page, "app-wischen")
     finally:
         context.close()
+
+
+def test_app_folder_reverses_on_the_next_tap_without_regrouping(browser, phase4_server):
+    context, page = scene(browser, phase4_server, app=(390, 844, "dark"))
+    try:
+        button = project(page, "consens").locator(".chat-project-toggle")
+        expect(button).to_have_attribute("aria-expanded", "true")
+        button.evaluate("""button => {
+            const order = App.sidebarOrder;
+            window.sorts = 0;
+            App.sidebarOrder = {...order, begin(...args) { sorts++; return order.begin(...args); }};
+            window.taps = [];
+            window.addEventListener("click", event => {
+                if (!button.contains(event.target)) return;
+                const animations = document.querySelector("#bookmarksContainer").getAnimations({ subtree: true });
+                const folds = animations.filter(a => a.effect.getKeyframes().some(k => k.clipPath));
+                taps.push([button.getAttribute("aria-expanded"), folds.length > 0 &&
+                    folds.every(a => a.effect.getTiming().duration === App.motion.ms("state"))]);
+            });
+        }""")
+        button.tap()
+        button.tap()
+        page.wait_for_function("() => !document.querySelector('#bookmarksContainer .is-folding')")
+        assert page.evaluate("taps") == [["false", True], ["true", True]]
+        assert page.evaluate("sorts") == 0
+        expect(button).to_have_attribute("aria-expanded", "true")
+        expect(chat(page, HERE)).to_be_visible()
+    finally:
+        context.close()

@@ -70,7 +70,8 @@ def test_limits_says_what_is_free_and_pins_it(browser, phase4_server, view):
         page.wait_for_timeout(500)  # the window has opened
         before = height(page)
         edges = page.evaluate("""() => { const at = (selector, side, all = document.querySelectorAll(`#sidebarQuota ${selector}`)) => [...all].map(part => Math.round(part.getBoundingClientRect()[side]));
-          return { left: [...at('.limits-names', 'left'), ...at('.computer-load-head > b', 'left'), at('.computer-load-parts', 'left')[0]],
+          return { names: [...at('.limits-names', 'left'), ...at('.computer-load-head > b', 'left')],
+            left: at(':is(.computer-load-head, .computer-load-parts, .computer-easy-name, .computer-easy-note)', 'left'),
             right: [...at('.limit-left', 'right'), ...at('.sidebar-quota-caption', 'right'), at('.computer-load-parts', 'right')[0]],
             wide: at('.computer-load-part', 'width'), high: at('.limit-bar', 'height') }; }""")
         assert all(len(set(edge)) == 1 for edge in edges.values()), edges

@@ -115,7 +115,7 @@
     if (running || !container?.animate || document.hidden || App.motion?.reduced?.() || container.closest(".sidebar.collapsed")) return null;
     const box = container.closest(".sidebar-content")?.getBoundingClientRect();
     if (!box?.height) return null;
-    const bottomOf = nodes => nodes.reduce((end, node) => Math.max(end, node.getClientRects().length ? node.getBoundingClientRect().bottom : -Infinity), -Infinity);
+    const bottomOf = (rects, nodes) => nodes.reduce((end, node) => Math.max(end, rects.get(node)?.bottom ?? -Infinity), -Infinity);
 
     // As it is seen now, a motion on its way included.
     const seen = new Map();
@@ -127,7 +127,7 @@
     for (const [node, { from, to }] of current?.heads || []) {
       if (node.isConnected && !node.hidden && !(head && isHeading(head))) heads.set(node, { from: from + (to - from) * at });
     }
-    if (head && seen.has(head) && !heads.has(head)) heads.set(head, { from: bottomOf([head, ...membersOf(head)]) - seen.get(head).top });
+    if (head && seen.has(head) && !heads.has(head)) heads.set(head, { from: bottomOf(seen, [head, ...membersOf(head)]) - seen.get(head).top });
     const before = new Map([...heads.keys()].map(node => [node, membersOf(node).filter(row => seen.has(row))]));
     for (const [row, { of }] of current?.leaving || []) before.get(of)?.push(row);
     const padding = new Map([...before.values()].flat().map(row => [row, getComputedStyle(row).paddingBottom]));
@@ -140,14 +140,15 @@
         const rect = node.getBoundingClientRect();
         if (rect.height) now.set(node, rect);
       }
-      const options = { duration: App.motion?.ms?.("layer") ?? 320, easing: App.motion?.ease?.("glide") || "ease-in-out", fill: "forwards" };
+      const duration = head ? App.motion?.ms?.("state") ?? 200 : App.motion?.ms?.("layer") ?? 320;
+      const options = { duration, easing: App.motion?.ease?.("glide") || "ease-in-out", fill: "forwards" };
       const all = [], leaving = new Map(), covered = new Map();
       const moveOf = node => (seen.has(node) && now.has(node) ? seen.get(node).top - now.get(node).top : 0);
 
       for (const [node, way] of heads) {
         if (!now.has(node)) { heads.delete(node); continue; }
         const top = now.get(node).top, stay = membersOf(node).filter(row => now.has(row));
-        way.to = bottomOf([node, ...stay]) - top;
+        way.to = bottomOf(now, [node, ...stay]) - top;
         const was = before.get(node);
         // What the open group shows in place of a row (its "Show all") goes at once.
         const gone = way.to < way.from && !rows ? was.filter(row => !now.has(row)) : [];

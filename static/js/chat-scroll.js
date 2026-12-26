@@ -1,6 +1,5 @@
-// A short follow-up stays above the composer. As the answer grows, Send
-// can move the question as far as the top; only "Latest message" follows
-// beyond it. Any reading interaction gives the page back to the reader.
+// Follow a new message to the end. Once the reader takes over, further
+// chunks of that same answer must leave their reading position alone.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -308,11 +307,7 @@
         if (!working()) { detach(); syncButton(); }
       }, ATTACH_TAIL_MS);
     }
-    const cap = attached === "head" ? headTop() : null;
-    const end = Math.min(maxTop(), cap ?? Infinity), y = window.scrollY, gap = end - y;
-    if (attached === "head" && (cap === null || y >= cap - .5)) {
-      detach(); syncButton(); return;
-    }
+    const end = maxTop(), y = window.scrollY, gap = end - y;
     if (gap > .5) {
       const elapsed = attachLast ? Math.min(50, now - attachLast) : 16;
       const step = motion.matches ? gap : Math.max(1, gap * (1 - Math.exp(-elapsed / ATTACH_EASE_MS)));
@@ -443,7 +438,7 @@
     const kind = jump;
     jump = message = null; started = null; place = null;
     // A fast reply can finish during the ride, before its text and cards settle.
-    if ((kind === "latest" && working()) || (kind === "head" && headTop() > window.scrollY + .5)) attach(kind);
+    if (kind === "end" || kind === "message" || (kind === "latest" && working())) attach(kind);
     syncButton();
   }
   // How long an opened conversation keeps its newest question in place while
@@ -514,6 +509,12 @@
   function changed(entries) {
     const questionTop = updateReserve(false, Array.isArray(entries));
     if (!valid()) { pause(); return; }
+    // A scroll while waiting for the reply pauses the activity. Its first
+    // text is a new message, even if the whole answer arrived in one go.
+    if (awaitingReply && hasReply()) {
+      awaitingReply = false;
+      if (!jump && !attached && !occupied() && !writing()) start("end");
+    }
     if (settleTimer) {
       if (occupied()) { pause(); return; }
       alignOpening(questionTop);
@@ -559,6 +560,7 @@
     if (context?.runId !== next?.runId || context?.bookmarkId !== next?.bookmarkId
         || context?.auth?.generation !== next?.auth?.generation || !eligible) {
       pause();
+      awaitingReply = false;
       context = eligible ? next : null;
       peak = given = 0;
     } else if (button?.isConnected && reserve?.isConnected) {
@@ -568,8 +570,7 @@
     ensure();
     syncButton();
   }
-  // One explicit, cancellable jump. Streaming, review and completion never
-  // start one; only Send, "Latest message" and opening a conversation do.
+  // One cancellable jump. Layout changes adjust the destination in flight.
   function start(kind) {
     if (!valid()) return;
     cancelFrame();
@@ -595,7 +596,13 @@
       });
     }
   }
-  function sent() { start("head"); }
+  let awaitingReply = false;
+  function hasReply() { return Boolean(context?.consensus?.streamText || context?.consensus?.text); }
+  function sent() {
+    const live = valid() && working();
+    awaitingReply = live && !hasReply();
+    start(live ? "end" : "head");
+  }
   // To a message just sent into the running answer. False where the chat
   // stays: the message then needs its line above the field (agent-chat.js).
   function reach(element) {
@@ -625,6 +632,7 @@
   // nothing measures. `unasked`: it came by itself and leaves the menu open.
   let openWhenShown = false;
   function opened({ unasked = false } = {}) {
+    awaitingReply = false;
     // A second call while a returned-to place still settles keeps it.
     const held = jump === "open" ? place : null;
     if (!unasked) closeMenu();
@@ -658,13 +666,8 @@
   function interrupt(event) {
     if (event.target?.closest?.(".chat-scroll-latest")) return;
     if (holdFrame && event.type !== "keydown") letLineGo();
-    // The following ends with any sign of the reader, also a typed letter
-    // (not a modifier held alone); only a wheel towards the end goes with it.
-    const along = event.type === "wheel" && event.deltaY > 0;
-    const modifier = event.type === "keydown" && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key);
-    if (attached && !along && !modifier) { detach(); syncButton(); }
-    if (modifier) return;
-    if (jump) pause();
+    if (event.type === "keydown" && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)) return;
+    if (attached || jump) pause();
   }
   ["wheel", "touchstart", "pointerdown", "keydown"].forEach(name => {
     window.addEventListener(name, interrupt, { passive: true, capture: true });
@@ -699,12 +702,12 @@
     if (!window.getSelection()?.isCollapsed) pause();
     else if (button?.hidden) syncButton();
   });
-  // Locked on the way up, the question stayed behind the card of an approval
-  // that came meanwhile. Back, it stands at once where Send would have it.
+  // A locked screen can miss an entire answer. Restore following only for
+  // a send the reader was still following in this very run.
   let sentRun = null;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      if (jump === "head" || attached === "head") sentRun = context?.runId || null;
+      if (jump === "end" || jump === "message" || attached === "end" || attached === "message") sentRun = context?.runId || null;
       pause();
       return;
     }
@@ -712,9 +715,9 @@
     sentRun = null;
     if (openWhenShown) { opened({ unasked: true }); return; }
     if (!run || run !== context?.runId || !valid() || occupied()) return;
-    const target = Math.min(updateReserve() ?? 0, maxTop());
-    if (target > window.scrollY + .5) write(target);
-    attach("head");
+    updateReserve();
+    write(maxTop());
+    attach("end");
   });
   // Without its own place given back, whoever closed the page opens a chat.
   window.addEventListener("consensio:view-changed", event => {
