@@ -28511,7 +28511,11 @@ var Next = class {
   async ask(run2, waiting) {
     const { chat: id, turn, provider, who } = run2;
     const { store } = this.runs;
-    const before = Array.from({ length: Math.min(EARLIER2, turn.position - 1) }, (_, back3) => store.shown(() => store.turn(id, turn.position - 1 - back3))?.question).reverse();
+    const before = [];
+    for (let at2 = Math.max(1, turn.position - EARLIER2); at2 < turn.position; at2++) {
+      const earlier = store.shown(() => store.turn(id, at2));
+      if (earlier && !earlier.withheld && earlier.error_code !== "checkout_changed") before.push(earlier.question);
+    }
     const still = () => this.open.get(id) === waiting && this.still(run2);
     const result = await askAside(this, { chat: id, provider, main: run2, who, ground: groundOf(run2) }, {
       system: PREDICTING,

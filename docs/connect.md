@@ -1002,7 +1002,9 @@ Durchreichen an die Seite.
   nie. Dort fragt das Programm einmal das kleinste Modell desselben Abos mit niedrigster Stufe, wie beim Namen
   (`aside.mjs`): ohne Werkzeug, in eigener Sitzung, nach dem Namen, nie in der Reihe der Antworten. Hinein gehen die
   letzte Frage (800 Zeichen), bis zu drei davor (je 300) und die Antwort (über 4000 Zeichen ihr Anfang und ihr Ende)
-  ohne Schlüssel (`secrets.mjs`), höchstens rund 1800 Token plus das, was das Anbieterprogramm mitschickt. **Es kostet einen kleinen Teil des Abos.** Ohne freien
+  ohne Schlüssel (`secrets.mjs`), höchstens rund 1800 Token plus das, was das Anbieterprogramm mitschickt.
+  Zurückgehaltene Fragen und vor dem Versand wegen eines Git-Wechsels abgebrochene Reparaturen bleiben draußen.
+  **Es kostet einen kleinen Teil des Abos.** Ohne freien
   Speicher, bei verbrauchtem Abo oder nach einem Kontowechsel entfällt es, nach 25 Sekunden ist Schluss.
 - **Niemand wird gefragt** bei Nebenfragen, Helfern, Fragen an mehrere Modelle, geplanten und von selbst begonnenen
   Läufen, temporären Chats (der Strom der Aufgaben darf von ihnen nichts sagen), nach Stopp, Fehler oder einer noch

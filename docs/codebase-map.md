@@ -14330,7 +14330,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/connect/{extras,logins}.test.mjs`.
 - `naming.mjs` (das antwortende Abo benennt neben seiner ersten Antwort den Chat, über `Reviews.reader`
   ohne Werkzeuge; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
-  `next.mjs` (was die Person als Nächstes schreiben könnte, [Vertrag](connect.md#was-als-nächstes-kommt)) und
+  `next.mjs` (Vorschläge mit höchstens drei vorherigen Fragen, ohne `withheld` und `checkout_changed`,
+  [Vertrag](connect.md#was-als-nächstes-kommt)) und
   `aside.mjs` (die kleine Frage ans kleinste Modell des Abos, die beide stellen),
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken und die Worte des Prüfers lesen, `readSummary`,

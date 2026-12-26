@@ -53,6 +53,22 @@ test("ChatGPT's smallest model is asked after the answer, every page hears of it
   assert.deepEqual(heard(third), []);
 });
 
+test("a suggestion never forwards a repair stopped by a checkout change or a withheld question", async (t) => {
+  const { app, server, drivers } = await predicting(t);
+  const chat = await newChat(server);
+  for (const text of ["erste", "zweite", "zulässig"]) {
+    await ask(server, chat, text, gpt);
+    await settled(app);
+  }
+  app.store.saveTurn({ ...app.store.turn(chat, 1), status: "failed", error_code: "checkout_changed", question: "abgebrochene Reparatur" });
+  app.store.saveTurn({ ...app.store.turn(chat, 2), status: "failed", withheld: true, question: "zurückgehalten" });
+  await ask(server, chat, "aktuell", gpt);
+  await settled(app);
+  const prompt = drivers.chatgpt.predicted.at(-1).text;
+  assert.match(prompt, /zulässig[^]*aktuell/);
+  assert.doesNotMatch(prompt, /abgebrochene Reparatur|zurückgehalten/);
+});
+
 test("Claude Code says it itself, but for the first answer of its record", async (t) => {
   const { app, server, drivers } = await predicting(t);
   const chat = await newChat(server);
