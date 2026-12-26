@@ -327,7 +327,12 @@
     // The whole name; the row's own ellipsis cuts it where the space ends.
     if (label) setIfChanged(label, "textContent", String(context.bookmark.title || context.question || "New chat").replace(/\s+/g, " ").trim());
     const status = row.querySelector(":scope > .run-entry-status");
-    if (status) setIfChanged(status, "textContent", context.persistence?.errors?.length && context.status === "succeeded"
+    if (!status) return;
+    // At work it says how long already; the word stands in the row's title.
+    if (row.matches(".is-pending:not(.is-paused)")) { window.App.runClock?.show(status, context.startedAt); return; }
+    window.App.runClock?.stop(status);
+    status.removeAttribute("data-i18n-skip");
+    setIfChanged(status, "textContent", context.persistence?.errors?.length && context.status === "succeeded"
       ? `${statusLabel(context)} · not saved`
       : statusLabel(context));
   }

@@ -10865,6 +10865,11 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
     den Gruppen und `dress(row, group)` nach dem, was auf der Zeile steht (`data-inbox`, `data-inbox-state`,
     `.inbox-words`, `.inbox-end`). Ein gelesener Chat behält seinen Platz, bis ein anderer offen ist; bei
     `still` (Zeiger über der Liste, jemand tippt) bewegt sich nichts, `held` holt es nach.
+  - **Wie lange ein Chat schon arbeitet**, steht neben seinem Namen, in jeder Form der Liste: `App.runClock.show(node,
+    since)` (`static/js/run-clock.js`) schreibt in der ersten Minute Sekunden, danach ganze Minuten. Alle Uhren
+    wechseln im selben Moment, bei verborgener Seite ruhen sie, und eine Zeile, die geht, nimmt ihre mit. Der Platz
+    für „59 Sek.“ ist von Anfang an da, damit der Name steht. Ohne eigenen Rechner und ohne Inbox steht sie in
+    `.run-entry-status`; was der Lauf gerade tut, sagen dort `title` und `aria-label`.
   - Der Stand kommt aus `App.runRegistry` (Läufe dieser Seite), `App.connectTasks` (Läufe anderswo, mit der Frage
     in `asks`) und den Listenfeldern `news`, `news_turn`, `gist`, `seen_at`. Einen ungesehen beendeten
     Compare-Lauf kennt nur dieser Browser (`news` im `localStorage`).
@@ -14369,7 +14374,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Läufe und fürs Weitermachen), und hebt den Chat dann einmal. Der Stand einer Aufgabe bewegt nie eine Zeile.
   Bei neuen Chats am eigenen Rechner setzt `bookmarkUi.adoptRunId` die ID der Zeile
   und des Laufs vor der synchronen Benachrichtigung von `connect-tasks.js`. `dress`
-  schreibt `data-task`, `.task-time` (ganze Minuten, in der ersten nichts) und `.task-dot`
+  schreibt `data-task`, `.task-time` (`run-clock.js`: in der ersten Minute Sekunden, danach ganze Minuten) und `.task-dot`
   (`data-state`; als Ring, solange er läuft). Das ist das einzige Zeichen an einer Chatzeile: Welches
   Abo antwortet, sagt der Chat. `hides` gibt einem zugeklappten Projekt und „Show more“ das Zeichen dessen, was sie verdecken.
   Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`

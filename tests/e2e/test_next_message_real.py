@@ -138,7 +138,7 @@ VIEWS = {"rechner-hell": DESKTOP, "rechner-dunkel": (1280, 860, "dark"), "fenste
 
 
 @pytest.mark.parametrize("name", VIEWS)
-def test_it_stands_on_one_line_where_the_hint_would_stand(browser, world, name):
+def test_it_stands_where_the_hint_would_stand(browser, world, name):
     view = VIEWS[name]
     page, phone = opened(browser, world, view), view[0] < 700
     page.evaluate(PICK, "")
@@ -151,6 +151,12 @@ def test_it_stands_on_one_line_where_the_hint_would_stand(browser, world, name):
     for words, kind in ((WORDS, "1-kurz"), (LONG, "2-lang")):
         page.evaluate("text => App.nextMessage.heard('', App.agentChat.shownTurn().turn_id, text)", words)
         expect(ghost).to_have_text(words)
+        if words == LONG and view[0] > 1000:
+            # It opens the field instead (test_next_message_frontend.py).
+            page.wait_for_function("() => document.querySelector('.chat-input-container').classList.contains('is-multiline')")
+            page.wait_for_timeout(400)
+            shot(page, f"{name}-{kind}")
+            continue
         assert box.bounding_box() == before, "the field neither grows nor moves"
         line, inside = page.locator(".next-message").bounding_box(), field.bounding_box()
         assert inside["x"] <= line["x"] and line["x"] + line["width"] <= inside["x"] + inside["width"] + 1

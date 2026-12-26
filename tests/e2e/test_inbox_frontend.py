@@ -120,6 +120,26 @@ def test_the_list_shows_what_needs_the_person_and_what_runs(browser, phase4_serv
     context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
+def test_a_running_chat_counts_beside_its_name(browser, phase4_server, view):
+    """Seconds in the first minute, then minutes; the name stands still beside them."""
+    tasks = [task(1, "Mietvertrag prüfen", "failed", code="limit_reached"), task(2, "App für meine Ausgaben", since=_iso()),
+             task(3, "Balkonkraftwerk", provider="chatgpt", since=_iso(minutes=-72))]
+    context, page, _ = inbox(browser, phase4_server, view, tasks=tasks)
+    new, long = (row(page, title) for title in ("App für", "Balkonkraftwerk"))
+    expect(new.locator(".inbox-end")).to_have_text(re.compile(r"^[1-9] Sek\.$"))
+    expect(long.locator(".inbox-end")).to_have_text("1 Std. 12 Min.")
+    wide = new.locator("p").bounding_box()["width"]
+    page.evaluate("() => { const now = Date.now; Date.now = () => now() + 42000; }")
+    expect(new.locator(".inbox-end")).to_have_text(re.compile(r"^[45]\d Sek\.$"))
+    assert new.locator("p").bounding_box()["width"] == wide
+    shot(page, f"inbox-uhr-{suffix(view)}")
+    page.evaluate("() => { const now = Date.now; Date.now = () => now() + 45000; }")
+    expect(new.locator(".inbox-end")).to_have_text("1 Min.")
+    assert new.locator("p").bounding_box()["width"] == wide
+    context.close()
+
+
 def test_a_read_answer_stays_until_the_next_chat_and_then_stands_under_recent(browser, phase4_server):
     context, page, computer = inbox(browser, phase4_server)
     row(page, "Flüge").locator("p").click()
