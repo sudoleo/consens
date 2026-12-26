@@ -4903,6 +4903,13 @@ Eine Änderung am anderen Anbieter lässt die pausierte Wahl bestehen. Vor der e
 Wahl bleibt die Revision über solche Pausen hinweg gültig. Fehlt eine bereits gespeicherte
 Freigabe oder gehört sie zu einer anderen Kopplung, verfällt die bisherige Revision.
 
+Kann Connect die Wahl beim Fortsetzen der Desktop-App nicht lesen, ruhen alle Leser.
+Beim nächsten `welcome` nach dem Entsperren prüft Connect die Wahl erneut. Ein noch
+nicht gespeicherter Widerruf gilt im laufenden Prozess auch über eine Desktop-Pause
+hinweg. Connect versucht dann erneut, ihn zu speichern. Erst wenn das gelingt,
+übersteht er einen Prozessneustart. Eine gesperrte Notiz der abgeschalteten Quelle
+blockiert den anderen Leser nicht. Connect versucht die Löschung beim nächsten `welcome` erneut.
+
 „Trennen“ auf dem Rechner und der Widerruf der Kopplung auf dem Server löschen lokale Freigaben,
 Summen und Notizen. Das funktioniert auch beim Trennen in der pausierten Desktop-App.
 Sobald Desktop-App oder CLI eine Ersatzkopplung speichern, löschen sie diese Daten der alten

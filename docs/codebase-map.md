@@ -14407,8 +14407,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Das Abschalten einer Quelle gilt auch bei fehlgeschlagener Bereinigung für die nächste Auswahl.
   Scheitert das Speichern, behält der laufende Prozess den Widerruf pro Datei und Eigentümer
   auch bei gesperrtem Verlaufsordner über eine Desktop-Pause hinweg. Beim Fortsetzen,
-  Wiederverbinden oder bei der nächsten
-  Auswahl versucht er die Speicherung erneut. Bis das gelingt, ist er nicht neustartfest.
+  Wiederverbinden oder bei der nächsten Auswahl versucht er die Speicherung erneut.
+  Bis das gelingt, ist der Widerruf nicht neustartfest. Bleibt der Ordner beim Fortsetzen
+  gesperrt, pausiert `Spent` alle Leser. Nach dem Entsperren prüft der nächste Aufruf
+  von `restrict` die Freigaben erneut und nimmt nur weiterhin erlaubte Leser wieder auf.
+  `stop` und ein erkannter Kontowechsel beenden die Instanz endgültig.
   Desktop und CLI räumen die vorherige Kopplung unmittelbar nach erfolgreichem `pair` auf,
   noch bevor `beginAccess` für die neue Kopplung scheitern kann.
   `Spent.look` meldet aktive Quellen in `plans` und pausierte Freigaben separat in

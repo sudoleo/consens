@@ -452,23 +452,87 @@ test("a disconnect revokes access even when the approval file cannot be removed"
   assert.ok(!fs.existsSync(spent.file));
 });
 
-test("losing access to the history directory cannot restore a grant after a desktop pause", t => {
-  const { spent, make } = computer(t);
-  const { statSync, existsSync } = fs;
-  const hidden = t.mock.method(fs, "existsSync", file => file !== spent.file && existsSync(file));
-  const denied = t.mock.method(fs, "statSync", (file, ...args) => {
-    if (file === spent.file) throw Object.assign(new Error("locked directory"), { code: "EACCES" });
-    return statSync(file, ...args);
+function denyHistory(t, file) {
+  const mocks = ["existsSync", "statSync", "readFileSync"].map(name => {
+    const original = fs[name];
+    return t.mock.method(fs, name, (target, ...args) => {
+      if (target !== file) return original(target, ...args);
+      if (name === "existsSync") return false;
+      throw Object.assign(new Error("locked directory"), { code: "EACCES" });
+    });
   });
-  assert.throws(() => spent.choose("claude", false, spent.revision), { code: "EACCES" });
+  return () => mocks.forEach(method => method.mock.restore());
+}
+
+for (const lock of ["simulated", "chmod"]) {
+  const skip = lock === "chmod" && (process.platform === "win32" || process.getuid() === 0);
+  test(`a welcome after unlocking resumes only the remaining approval (${lock})`, { skip }, async t => {
+    const { spent, make, paths } = computer(t);
+    for (const plan of ["claude", "chatgpt"]) spent.note(plan, plan, [1, 0, 0, 0, 0]);
+    spent.look();
+    await spent.settled();
+    const { revision } = spent;
+    const unlock = lock === "chmod" ? () => fs.chmodSync(paths.history, 0o700) : denyHistory(t, spent.file);
+    let resumed;
+    try {
+      if (lock === "chmod") fs.chmodSync(paths.history, 0);
+      assert.throws(() => spent.choose("claude", false, revision), { code: "EACCES" });
+      spent.stop();
+      resumed = make({ allowed: [] });
+      resumed.restrict(["claude", "chatgpt"]);
+      assert.deepEqual(resumed.look().plans, []);
+      assert.ok(!resumed.choose("claude", true, resumed.revision));
+      assert.ok(!resumed.choose("chatgpt", false, resumed.revision));
+    } finally {
+      unlock();
+    }
+    resumed.restrict(["claude", "chatgpt"]);
+    const answer = resumed.look();
+    assert.deepEqual(answer.plans, ["chatgpt"]);
+    assert.deepEqual(answer.days.map(row => row[2]), ["chatgpt"]);
+    assert.ok(!resumed.choose("claude", true, revision));
+    assert.deepEqual(JSON.parse(fs.readFileSync(spent.file, "utf8")).plans, ["chatgpt"]);
+    assert.ok(Object.values(spent.files("claude")).every(file => !fs.existsSync(file)));
+    await resumed.settled();
+    resumed.stop();
+    assert.deepEqual(make().look().plans, ["chatgpt"]);
+  });
+}
+
+test("a locked note of a withdrawn source does not block the other reader or prevent later cleanup", t => {
+  const { spent, make } = computer(t);
+  const file = spent.files("claude").spentOwn;
+  spent.note("claude", "private", [1, 0, 0, 0, 0]);
+  const locked = blockRemoval(t, file);
+  assert.throws(() => spent.choose("claude", false, spent.revision), { code: "EBUSY" });
   spent.stop();
-  denied.mock.restore();
-  hidden.mock.restore();
   const resumed = make();
   assert.deepEqual(resumed.look().plans, ["chatgpt"]);
+  assert.ok(fs.existsSync(file));
+  locked.mock.restore();
+  resumed.restrict(["claude", "chatgpt"]);
+  assert.ok(!fs.existsSync(file));
   resumed.stop();
-  assert.deepEqual(make().look().plans, ["chatgpt"]);
 });
+
+for (const end of ["stop", "account change", "provider missing"]) {
+  test(`unlocking history respects ${end}`, t => {
+    const { spent, make } = computer(t, ["chatgpt"]);
+    spent.stop();
+    let current = true;
+    const unlock = denyHistory(t, spent.file);
+    const resumed = make({ current: () => current });
+    if (end === "stop") resumed.stop();
+    if (end === "account change") current = false;
+    unlock();
+    resumed.restrict(["claude"]);
+    assert.deepEqual(resumed.look().plans, []);
+    current = true;
+    resumed.restrict(["claude", "chatgpt"]);
+    assert.deepEqual(resumed.look().plans, end === "provider missing" ? ["chatgpt"] : []);
+    resumed.stop();
+  });
+}
 
 for (const recovery of ["another choice", "reconnect", "desktop resume", "unlock before resume"]) {
   test(`a failed withdrawal stays effective during a lock and survives ${recovery}`, t => {

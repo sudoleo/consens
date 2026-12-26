@@ -189,25 +189,18 @@ export class Spent {
     this.readers = new Map();
     this.queue = Promise.resolve();
     this.files = plan => historyFiles(paths, plan);
+    this.toErase = new Set(PLANS);
     // Until the first choice there is no file. A reconnect must still accept
     // the revision the open page saw, but a vanished approval must not.
     this.initial = { owner: this.owner, plans: [], revision: randomUUID() };
-    try {
-      if (!current()) return this.stop();
-      sweepUnfinished(paths.history);
-      // The unscoped index and notes cannot be attributed to an approval.
-      for (const file of [paths.spent, paths.spentOwn]) {
-        try { fs.rmSync(file, { force: true }); }
-        catch (error) { log("spent_failed", { step: "erase", error: code(error) }); }
-      }
-      const kept = this.approval();
-      if (!kept) fs.rmSync(this.file, { force: true });
-      this.activate(allowed, kept || this.initial);
-      for (const plan of PLANS) if (!this.approved.includes(plan)) this.erase(plan);
-    } catch (error) {
-      this.stop();
-      log("spent_failed", { step: "access", error: code(error) });
+    if (!current()) return this.stop();
+    sweepUnfinished(paths.history);
+    // The unscoped index and notes cannot be attributed to an approval.
+    for (const file of [paths.spent, paths.spentOwn]) {
+      try { fs.rmSync(file, { force: true }); }
+      catch (error) { log("spent_failed", { step: "erase", error: code(error) }); }
     }
+    this.restrict(allowed);
   }
 
   approval() {
@@ -228,6 +221,7 @@ export class Spent {
 
   erase(plan) {
     for (const file of Object.values(this.files(plan))) fs.rmSync(file, { force: true });
+    this.toErase.delete(plan);
   }
 
   start(plan) {
@@ -236,7 +230,8 @@ export class Spent {
   }
 
   choose(plan, on, revision) {
-    if (this.stopped || !this.current() || !this.owner || !PLANS.includes(plan) || typeof on !== "boolean" || revision !== this.revision) return false;
+    if (this.stopped || !this.current() || !this.owner || !this.revision || revision !== this.revision) return false;
+    if (!PLANS.includes(plan) || typeof on !== "boolean") return false;
     if (on && !this.allowed.includes(plan)) return false;
     const plans = PLANS.filter(id => id === plan ? on : this.approved.includes(id));
     const next = { owner: this.owner, plans, revision: randomUUID() };
@@ -249,6 +244,7 @@ export class Spent {
       this.readers.delete(plan);
       const withdrawn = pendingWithdrawals.get(this.accessKey) || new Set();
       pendingWithdrawals.set(this.accessKey, withdrawn.add(plan));
+      this.toErase.add(plan);
     }
     this.initial = null;
     this.approved = plans;
@@ -282,17 +278,40 @@ export class Spent {
   restrict(allowed) {
     if (this.stopped || !this.current()) return this.stop();
     try {
-      this.activate(allowed, this.approval());
+      let kept = this.approval();
+      if (!kept && this.initial && !this.revision) {
+        fs.rmSync(this.file, { force: true });
+        kept = this.initial;
+      }
+      this.activate(allowed, kept);
+      if (!kept) return;
     } catch (error) {
-      this.activate([], null);
+      // The desktop can resume before the folder unlocks. Until the next
+      // welcome we have no selection on which to base even a withdrawal.
+      this.pause();
       this.log("spent_failed", { step: "access", error: code(error) });
+      return;
     }
+    // A locked note from a withdrawn source must not block the other reader.
+    for (const plan of this.toErase) {
+      if (this.approved.includes(plan)) this.toErase.delete(plan);
+      else {
+        try { this.erase(plan); }
+        catch (error) { this.log("spent_failed", { step: "erase", error: code(error) }); }
+      }
+    }
+  }
+
+  pause() {
+    for (const reader of this.readers.values()) reader.stop();
+    this.readers.clear();
+    this.approved = [];
+    this.revision = undefined;
   }
 
   stop() {
     this.stopped = true;
-    for (const reader of this.readers.values()) reader.stop();
-    this.readers.clear();
+    this.pause();
   }
 
   note(plan, model, parts) {
