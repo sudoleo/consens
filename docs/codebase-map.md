@@ -14050,7 +14050,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   PR, Ziel, vollständige Commit-ID, Check-Ergebnisse und lokaler Stand erneut
   verglichen. Direkt vor Modellstart wird der Stand erneut abgefragt.
   Eine Änderung in der Warteschlange
-  (`checkout_changed`) verbraucht keinen Versuch. Ein anderes PR-Ziel
+  (`checkout_changed`) verbraucht keinen Versuch. Der Turn bleibt lokal sichtbar.
+  `ChatStore.history` schließt ihn für Modellverlauf, Nebenfragen und Gegenprüfung aus
+  (`withheld` oder Fehlercode bei älteren Einträgen). Ein anderes PR-Ziel
   beendet den Auftrag mit `retargeted`.
 - `named-files.js` (`App.namedFiles.{fileOf, mark, rows}`, dieselbe Gruppe,
   [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer

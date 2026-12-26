@@ -1736,7 +1736,8 @@ der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
   Commit-ID und Checks einschließlich der ausgewählten Job-Links noch stimmen.
   Direkt vor dem Modellstart werden PR, Checks, Quelle und lokaler Stand erneut geprüft. Bei
   einem Wechsel in der Warteschlange bleibt der Auftrag an, der reservierte
-  Versuch wird zurückgegeben (`checkout_changed`).
+  Versuch wird zurückgegeben (`checkout_changed`). Die Meldung bleibt im Chat.
+  Der nicht versandte Auftrag fehlt auch im Kontext späterer Nebenfragen, Gegenprüfungen und Vorschläge.
 - **Es endet** mit dem Grund in `why`: `retargeted` (anderer Zielbranch), `tries` (drei Versuche), `same` (dieselben Checks, derselbe
   Commit, noch einmal rot), `limit`, `stopped` (die Antwort wurde gestoppt), `wrote` (der Nutzer
   schreibt selbst im Chat; eine geplante Aufgabe dort und das Weitermachen nach dem Limit zählen nicht), `account` (ein anderes Konto ist angemeldet, verglichen bis unmittelbar vor dem Absenden, `agreed.mjs`), `access`, `interrupted`,

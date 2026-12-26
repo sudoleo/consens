@@ -2258,6 +2258,11 @@ var ChatStore = class {
     }
     return turns;
   }
+  /** A repair stopped before dispatch stays visible in the chat but may
+   * never become an instruction in a later request, including side chats. */
+  history(id, after = 0) {
+    return this.turnsAfter(id, after).filter((turn) => !turn.withheld && turn.error_code !== "checkout_changed");
+  }
   /** The chats of a chat's helpers. */
   children(id) {
     return [...this.families.get(id) || []].map((child) => this.chats.get(child));
@@ -10554,7 +10559,7 @@ var Beside = class {
   }
   /** The other chat as it stands: `text` for the model, and `mark`, which changes with it. */
   read(side) {
-    const turns = this.store.turnsAfter(this.store.get(side)?.side_of, 0);
+    const turns = this.store.history(this.store.get(side)?.side_of);
     const done = turns.filter(({ status }) => status !== "pending");
     const pending = turns.findLast(({ status }) => status === "pending");
     return {
@@ -19208,7 +19213,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known3, aut
     return this.earlier(chat, Math.max(0, before - PLAN_TURNS), before).flatMap(({ agent_activity: steps = [] }) => steps).findLast(({ name, items }) => name === "update_plan" && items)?.items || [];
   }
   earlier(chat, after, before) {
-    return this.store.turnsAfter(chat, after).filter(({ position, error_code }) => position < before && error_code !== "checkout_changed");
+    return this.store.history(chat, after).filter(({ position }) => position < before);
   }
   /** A provider program that is running anyway for this account, or null. */
   session(provider, owner) {
@@ -19450,6 +19455,7 @@ ${keptFiles(kept, path40.basename(folder), this.known.value.language)}`);
     }
     if (failure3) {
       const code2 = FAILURES[failure3.code] ? failure3.code : "provider_error";
+      if (code2 === "checkout_changed") turn.withheld = true;
       const resetsAt = iso2(failure3.resets_at);
       Object.assign(turn, {
         status: "failed",
@@ -19831,7 +19837,7 @@ var Reviews = class {
     return Boolean(review) && (["running", "succeeded", "partial"].includes(review.status) || review.request_id === request);
   }
   before(turn) {
-    return this.runs.store.turnsAfter(turn.chat_id, 0).filter((other) => other.position < turn.position);
+    return this.runs.store.history(turn.chat_id).filter((other) => other.position < turn.position);
   }
   /** Written down before anything goes to consens: any device then finds a check that is already paid for. */
   begin(turn, request, { mend: mend2 = false, tell: tell2 = false, ground, wish = null }) {

@@ -363,6 +363,7 @@ for (const [what, change, back] of [
     assert.deepEqual(one.asked(), before);
     const missed = (await one.tries()).at(-1);
     assert.deepEqual([missed.status, missed.agent_failure.code], ["failed", "checkout_changed"]);
+    assert.equal(runs.store.turn(one.chat, missed.position).withheld, true);
     const [saved] = JSON.parse(fs.readFileSync(fixer.file, "utf8")).orders;
     assert.deepEqual([saved.on, saved.running, saved.tries, saved.last, saved.ended], [true, "", tries, last, ended]);
     assert.ok(fixer.clock.get(`checks:${order.id}`));

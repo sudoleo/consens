@@ -1282,8 +1282,7 @@ export class Runs {
   }
 
   earlier(chat, after, before) {
-    // A repair that never started must not become an instruction on another branch through the history.
-    return this.store.turnsAfter(chat, after).filter(({ position, error_code }) => position < before && error_code !== "checkout_changed");
+    return this.store.history(chat, after).filter(({ position }) => position < before);
   }
 
   /** A provider program that is running anyway for this account, or null. */
@@ -1535,6 +1534,7 @@ export class Runs {
     }
     if (failure) {
       const code = FAILURES[failure.code] ? failure.code : "provider_error";
+      if (code === "checkout_changed") turn.withheld = true;
       const resetsAt = iso(failure.resets_at);
       Object.assign(turn, {
         status: "failed", failed_at: now, error_code: code,
