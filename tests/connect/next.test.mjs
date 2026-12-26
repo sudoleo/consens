@@ -73,14 +73,16 @@ test("Claude Code says it itself, but for the first answer of its record", async
 });
 
 test("a program that may not stay ready is kept for that word, and no longer", async (t) => {
-  const { app, server, drivers } = await predicting(t);
+  const { app, server } = await predicting(t);
   const chat = await newChat(server);
   await ask(server, chat, "eins");
   await settled(app);
   app.runs.mayWarm = async () => false;
-  drivers.claude.after = 60;
-  await ask(server, chat, "zwei suggest: weiter so");
-  assert.equal(app.runs.ready.size, 1);
+  await ask(server, chat, "zwei");
+  // Delivery must follow the check: a timer can beat the answer on its way back to the test.
+  const entry = app.runs.ready.get(chat);
+  assert.ok(entry?.session.alive);
+  entry.session.options.onSuggestion("weiter so");
   await settled(app);
   assert.equal(last(app, chat).suggested_next, "weiter so");
   await until(() => !app.runs.ready.size);
