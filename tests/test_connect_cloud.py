@@ -368,6 +368,25 @@ def test_the_computer_hears_that_the_user_is_needed_and_no_longer(server, cloud)
     back.close()
 
 
+def test_a_question_answered_while_the_computer_was_away_no_longer_waits_there(server, cloud):  # noqa: F811
+    computer = cloud.computer()
+    cloud.named(computer)
+    start(computer)
+    cloud.frame("hold", hold={"id": "h1", "ask": "secret", "request": MARKER})
+    assert step(computer, "waiting") == "secret"
+    computer.close()
+    until(lambda: server.hub.get(UID, computer.id) is None)
+    cloud.frame("hold", hold=None, id="h1", decision="continue")
+    [order] = cloud.orders._helpers.values()
+    until(lambda: order.told_waiting is None)
+    back = Computer(server, computer.token, hello={"consens_cloud": True})
+    back.next("welcome")
+    back.send(t="helpers", ids=[ORDER])
+    start(back, again=True)
+    assert step(back, "waiting") is None
+    back.close()
+
+
 @pytest.mark.parametrize("how", ["stop", "over", "removed", "lost"])
 def test_a_stop_ends_the_run_and_its_chat(server, cloud, how):  # noqa: F811
     computer = cloud.computer()

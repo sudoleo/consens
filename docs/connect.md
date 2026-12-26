@@ -909,7 +909,8 @@ einem Abriss, Stopp und `helper_got` wie dort. Der Unterschied:
   ist: `cloud_unavailable | allowance_reached | cloud_time_over | cloud_busy`. Ein belegter wird
   gemeldet, gewartet wird nicht. Je Konto läuft ein Auftrag zur Zeit.
 - `helper_step` trägt dazu `steps: [{id, name, status, …}]` (was er tut, ohne Ausgaben) und
-  `waiting: "<Art der Frage>" | null`. Was er fragt, steht nur bei consens.
+  `waiting: "<Art der Frage>" | null`. Was er fragt, steht nur bei consens. Nach einem Abriss steht `waiting` immer
+  dabei: Der Nutzer kann inzwischen geantwortet haben.
 - `helper_end` trägt dazu `files: [{id, name, mime, size, width?, height?}]`, höchstens 20. Der
   Rechner holt sie mit seinem Token über `GET /connect/cloud/{helfer}/files/{datei}`, legt sie als
   Dateien des Chats ab und schickt erst dann `helper_got`. Darf die Antwort den Ordner lesen, liegen

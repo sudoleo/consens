@@ -53,6 +53,8 @@ CODES = {
 }
 # Fields of a step the page words it from (static/js/agent-activity.js). Nothing of what a step printed or read.
 SHOWN = ("path", "command", "action", "target", "title", "url", "host", "domain")
+# Differs from every kind of question and from none.
+_UNTOLD = object()
 _NAME = re.compile(r"[a-z_]{1,40}")
 _PLACED = re.compile(r"!\[([^\]\n]*)\]\(picture:([A-Za-z0-9]{1,16})\)")
 
@@ -308,8 +310,8 @@ class ConnectCloud(ConnectHelpers):
     def _again(self, order):
         super()._again(order)
         with order.lock:
-            # Its computer began anew without knowing what it waits for.
-            order.told_waiting = None
+            # What it waits for, or that it no longer does, may have been said while the line was away.
+            order.told_waiting = _UNTOLD
 
 
 connect_cloud = ConnectCloud()
