@@ -340,7 +340,8 @@ def test_about_says_what_the_agent_does_with_the_reviewers_notes():
 def test_every_search_field_of_the_app_clears_in_ink():
     css = read("static/css/components-modals.css")
     selectors = css.split("/* Das Loeschkreuz", 1)[1].split("{", 1)[0]
-    fields = {"chatSearch": "#chatSearch", "settingsSearch": ".settings-search input", "memorySearch": ".memory-search input"}
+    fields = {"chatSearch": "#chatSearch", "settingsSearch": ".settings-search input", "memorySearch": ".memory-search input",
+              "chatsPageSearch": ".chats-find input"}
     ids = re.findall(r'<input type="search" id="(\w+)"', read("templates/index.html"))
     assert ids and all(f"{fields[name]}::-webkit-search-cancel-button" in selectors for name in ids)
 
