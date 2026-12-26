@@ -447,7 +447,14 @@ class Reader {
       this.log("spent_failed", { step: "load", error: code(error) });
     }
     if (kept.version !== VERSION) kept = {};
-    this.files = new Map(Object.entries(kept.files || {}));
+    this.files = new Map();
+    for (const [key, entry] of Object.entries(kept.files || {})) {
+      // An interrupted import may have saved a single comparison instead of a table.
+      if (entry.previous?.parts) {
+        entry.previous = { [entry.previous.name]: { hour: entry.last, parts: entry.previous.parts } };
+      }
+      this.files.set(key, entry);
+    }
     this.rows = new Map(Object.entries(kept.rows || {}));
     this.seen = new Map(Object.entries(kept.seen || {}).map(([day, text]) => {
       const bytes = Buffer.from(text, "base64");
@@ -471,6 +478,15 @@ class Reader {
     for (const day of this.seen.keys()) if ((day + 1) * 24 < oldest) this.seen.delete(day);
     for (const entry of this.files.values()) {
       for (const key of Object.keys(entry.skipped || {})) if (Number(key.split("|", 1)[0]) < oldest) delete entry.skipped[key];
+      if ((entry.hour ?? entry.last) < oldest) {
+        delete entry.name;
+        delete entry.parts;
+        delete entry.hour;
+      }
+      if (entry.previous) {
+        for (const name of Object.keys(entry.previous)) if (entry.previous[name].hour < oldest) delete entry.previous[name];
+        if (!Object.keys(entry.previous).length) delete entry.previous;
+      }
     }
     const seen = Object.fromEntries([...this.seen].map(([day, ids]) => {
       const bytes = Buffer.allocUnsafe(ids.size * 6);
@@ -601,10 +617,12 @@ class Reader {
       let tail = await resumeAt(handle, state, entry);
       if (!this.current()) return;
       if (!tail) {
-        // A replacement may insert new requests before the old last one.
-        // Preserve just its counts even if the rescan spans several passes.
-        const previous = entry?.previous ?? (entry?.parts && { name: entry.name, parts: entry.parts });
-        entry = { plan, at: 0, last: entry?.last, previous };
+        // A second replacement can interrupt a different request before we
+        // reach the old one. Keep one high-water mark per interrupted ID.
+        const { last, name, parts, hour = last } = entry || {};
+        let previous = entry?.previous;
+        if (parts) (previous ||= {})[name] = { hour, parts };
+        entry = { plan, at: 0, last, name, parts, hour, previous };
         tail = Buffer.alloc(0);
       }
       if (tail.length && !entry.guard) entry.guard = fingerprint(tail);
@@ -639,10 +657,7 @@ class Reader {
         }
         if (over()) return;
       }
-      if (entry.previous && !rest.length) {
-        if (!entry.parts) Object.assign(entry, entry.previous);
-        delete entry.previous;
-      }
+      if (!rest.length) delete entry.previous;
       Object.assign(entry, state);
       if (plan === "own" && size > OWN_BYTES / 4) {
         // Notes may have grown or been replaced while this handle was open.
@@ -702,17 +717,17 @@ class Reader {
       const day = Math.floor(hour / 24);
       const seen = this.seen.get(day) || this.seen.set(day, new Set()).get(day);
       // Even an unchanged replay must become the cursor for a later append.
-      const replay = entry.previous?.name === name;
-      if (replay) Object.assign(entry, entry.previous);
+      const replay = entry.previous?.[name];
+      if (replay) Object.assign(entry, { name, ...replay });
       if (entry.name === name) {
         more = parts.map((value, index) => Math.max(0, value - entry.parts[index]));
         if (!more.some(Boolean)) return;
         parts = entry.parts.map((value, index) => value + more[index]);
-        if (replay) entry.previous.parts = parts;
+        if (replay) Object.assign(replay, { hour, parts });
         requests = 0;
       } else if (seen.has(name)) return;
       seen.add(name);
-      Object.assign(entry, { name, parts });
+      Object.assign(entry, { name, parts, hour });
     }
     const [input, read, five, sixty] = parts;
     const long = LONG.filter((limit) => input + read + five + sixty > limit).length;

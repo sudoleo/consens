@@ -14459,9 +14459,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Datenblock prüft der Leser Abbruch und Kopplung, ebenso vor dem Ersetzen des Index
   und dem Löschen unveränderter eigener Notizen. Bei Austausch liest er die Datei erneut,
   behält gezählte Anfragen und ersetzt die Fehlerzähler dieser Datei.
-  Während des Neulesens sichert `previous` je Datei die letzte Anfrage (`name`, `parts`)
-  neben dem laufenden Stand, auch bei einer Pause zwischen zwei Blöcken. So verdrängen
-  vorangestellte Anfragen den Vergleichsstand für Zuwächse nicht. Codex behält
+  Vor jedem Neulesen sichert `Reader.take` den Stand am Lesestopp in `previous`,
+  auch wenn ein Austausch das Neulesen selbst unterbricht. Die Tabelle enthält je
+  betroffener ID-Kurzsumme nur einmal Stunde und Tokenhöchststände. `Reader.add`
+  zählt Zuwächse je Tokenart. Am vollständigen Dateiende entfällt die Tabelle,
+  beim Speichern verfallen auch ohne Abschluss die Einträge nach 91 Tagen. Codex behält
   beim Archivieren denselben Schlüssel. Erst vollständige Zeilen zählen.
   `Spent.look` liefert in `skipped` nur Anzahlen übersprungener Nutzungsmeldungen
   je Stunde und Anbieter. `usage-page.js` filtert wie bei den Summen nach Freigabe.

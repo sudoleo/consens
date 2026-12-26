@@ -4996,7 +4996,11 @@ sie in `usage_history/<Anbieter>.jsonl`. Die Chatordner durchsucht es nur im gek
   Gigabyte bei jedem Anhängen. Beim Neulesen bleiben die erfassten Anfragen und der
   Tokenstand der letzten Anfrage erhalten, auch wenn davor neue Anfragen stehen oder eine
   Pause das Lesen unterbricht. Je Tokenart zählt nur der Zuwachs über den bisher erfassten
-  Höchststand. Dafür genügt beim Neulesen ein zusätzlicher Zählerstand je Datei.
+  Höchststand. Wird die Datei während der Pause erneut ersetzt, bleibt auch der Stand
+  der gerade gelesenen Anfrage erhalten. Pro Datei speichert Connect für jede so
+  unterbrochene Anfrage höchstens einen Vergleichsstand. Wiederholungen derselben ID
+  belegen keinen weiteren Platz. Nach dem vollständigen Neulesen fallen die zusätzlichen
+  Stände weg, spätestens beim Speichern nach Ablauf der 91 Tage.
   Bei Codex gehört der Archivstatus zum selben Eintrag. Der Schlüssel hängt nur vom Dateinamen ab.
   Fehlt die Prüfsumme in einem älteren Index, liest Connect die Anbieterdatei einmal ganz.
   Eigene Notizen haben keine Anfrage-ID und behalten beim Übergang die gespeicherte Leseposition.

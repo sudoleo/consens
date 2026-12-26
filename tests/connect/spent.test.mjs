@@ -219,6 +219,112 @@ test("the last Claude request survives a restart in the middle of a rescan with 
   next.stop();
 });
 
+test("a second replacement during a paused Claude request counts the remaining output once", async t => {
+  const { home, spent, make } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  write(file, [claude("m1")]);
+  spent.look();
+  await spent.settled();
+  spent.stop();
+  write(file + ".tmp", [claude("m1"), claude("m2", { output_tokens: 1 }), { text: "p".repeat(512 * 1024) }, claude("m2")]);
+  fs.renameSync(file + ".tmp", file);
+  const paused = make({ times: { bytes: 1 } });
+  paused.look();
+  await paused.settled();
+  paused.stop();
+  const saved = JSON.parse(fs.readFileSync(paused.files("claude").spent));
+  assert.deepEqual(Object.values(saved.rows)[0].slice(-2), [6, 2]);
+  write(file + ".tmp", [claude("m1"), claude("m2"), { text: "q" }]);
+  fs.renameSync(file + ".tmp", file);
+  const next = make();
+  assert.deepEqual(day(await counted(next))[0].slice(-2), [10, 2]);
+  await next.settled();
+  next.stop();
+});
+
+test("repeated interrupted replacements keep each pending Claude request once, including an unseen suffix", async t => {
+  const { home, spent, make } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  const usage = (id, output_tokens) => claude("m" + id, { output_tokens });
+  const padding = { text: "p".repeat(512 * 1024) };
+  const cursor = () => Object.values(JSON.parse(fs.readFileSync(spent.files("claude").spent)).files)[0];
+  write(file, [usage(0, 1)]);
+  spent.look();
+  await spent.settled();
+  spent.stop();
+  for (let step = 0; step < 24; step++) {
+    const id = 1 + step % 4;
+    write(file + ".tmp", [usage(id, 1 + step % 3), padding, usage(id, 5), usage(0, 5)]);
+    fs.renameSync(file + ".tmp", file);
+    const paused = make({ times: { bytes: 1 } });
+    paused.look();
+    await paused.settled();
+    paused.stop();
+    const saved = cursor();
+    assert.equal(Object.keys(saved.previous).length, Math.min(step + 1, 5));
+    assert.ok(JSON.stringify(saved).length < 1024, "repeated replacements must not accumulate copies");
+  }
+  const lines = [1, 2, 3, 4, 0].flatMap(id => [usage(id, 1), usage(id, 5), usage(id, 5)]);
+  write(file + ".tmp", lines);
+  fs.renameSync(file + ".tmp", file);
+  const next = make();
+  assert.deepEqual(day(await counted(next)), [[0, "claude-opus-5-6", 0, 0, 0, 50, 500, 100, 50, 25, 5]]);
+  await next.settled();
+  next.stop();
+  assert.equal(cursor().previous, undefined);
+  write(file, [usage(0, 7)], { append: true });
+  const appended = make();
+  assert.deepEqual(day(await counted(appended))[0].slice(-2), [27, 5]);
+  await appended.settled();
+  appended.stop();
+});
+
+test("a paused index with a single previous request keeps both counts after another replacement", async t => {
+  const { home, spent, make } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  const index = spent.files("claude").spent;
+  write(file, [claude("m1", { output_tokens: 1 })]);
+  spent.look();
+  await spent.settled();
+  const [first] = Object.values(JSON.parse(fs.readFileSync(index)).files);
+  write(file, [claude("m2", { output_tokens: 2 })], { append: true });
+  spent.look();
+  await spent.settled();
+  spent.stop();
+  const saved = JSON.parse(fs.readFileSync(index));
+  const [entry] = Object.values(saved.files);
+  entry.previous = { name: first.name, parts: first.parts };
+  delete entry.hour;
+  fs.writeFileSync(index, JSON.stringify(saved));
+  write(file + ".tmp", [claude("m2"), claude("m1")]);
+  fs.renameSync(file + ".tmp", file);
+  const next = make();
+  assert.deepEqual(day(await counted(next))[0].slice(-2), [10, 2]);
+  await next.settled();
+  next.stop();
+});
+
+test("a never completed replacement releases interrupted counts at the retention limit", async t => {
+  const { home, spent, at } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  const cursor = () => Object.values(JSON.parse(fs.readFileSync(spent.files("claude").spent)).files)[0];
+  write(file, [claude("m1")]);
+  spent.look();
+  await spent.settled();
+  write(file + ".tmp", [claude("m2"), '{"unfinished":']);
+  fs.renameSync(file + ".tmp", file);
+  spent.look();
+  await spent.settled();
+  assert.equal(Object.keys(cursor().previous).length, 1);
+  at.now += 92 * DAY;
+  write(project(home, "b.jsonl"), [claude("m3", {}, { at: at.now })], { time: at.now });
+  spent.look();
+  await spent.settled();
+  assert.equal(cursor().previous, undefined);
+  assert.equal(cursor().parts, undefined);
+  spent.stop();
+});
+
 test("archiving moves the Codex cursor, including its context, unfinished record and skipped count", async t => {
   const { home, spent, make } = computer(t, ["chatgpt"]);
   const half = JSON.stringify(codex(214));
