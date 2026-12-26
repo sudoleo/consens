@@ -614,7 +614,9 @@ def test_logout_clears_the_loaded_run_and_aborts_active_streams():
     app_init = read("static/js/app-init.js")
 
     assert "function resetLoadedRunAfterLogout({ keepInput = false } = {})" in firebase
-    assert "const keepInput = !previousAuthUid && !authState.known;" in firebase
+    # The words of an account this browser only expected are not a guest's either.
+    assert "const displayedUid = previousAuthUid || authState.expecting;" in firebase
+    assert "const keepInput = !displayedUid && !authState.known;" in firebase
     assert 'window.App?.runRegistry?.clearAll?.("logout");' in firebase
     assert "window.clearResponseBoxes?.({ silent: true, keepInput });" in firebase
     assert "if (inputBox && !options.keepInput)" in app_init
