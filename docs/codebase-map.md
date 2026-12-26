@@ -6000,7 +6000,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Turn und mehr bei einem noch leeren Bildschirm. Über ihnen hält `.thread-earlier`
   ihre geschätzte Höhe frei; ein gebauter Turn nimmt sich seinen Platz daraus,
   deshalb bewegt sich der Text nicht und es wird nicht gescrollt (auch nicht
-  unter dem Finger). Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
+  unter dem Finger). Verschiebt der Browser beim Einfügen den Ausschnitt
+  anhand der vorübergehenden Höhe, stellt `build` die Lage im selben Bild
+  wieder her. Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
   ruht, und zwar um ganze Pixel: Der Bruchteil bleibt als `padding-top` am Verlauf,
   sonst stünde der gelesene Text danach einen Pixel daneben
   (`tests/e2e/test_chat_opening_frontend.py`). Wer einen alten Turn im DOM sucht, ruft vorher `followup.stand(turnId)`

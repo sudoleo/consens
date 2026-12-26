@@ -255,11 +255,10 @@
     window.App.farTurns?.watch(history);
     const grown = end() - before, room = rest.height;
     setHeight(room > grown ? room - grown : toWhole(grown - room));
-    // Even a fraction beyond the stretch becomes a whole pixel above.
-    if (grown > room) {
-      const shift = end() - before;
-      if (Math.abs(shift) > .5) window.scrollTo({ top: y + Math.round(shift), left: window.scrollX, behavior: "instant" });
-    }
+    // A browser can anchor to the temporary height during the insert, even
+    // when the stretch absorbs all of it. Only a real overflow moves the page.
+    const to = y + (grown > room ? Math.round(end() - before) : 0);
+    if (Math.abs(window.scrollY - to) > .5) window.scrollTo({ top: to, left: window.scrollX, behavior: "instant" });
     if (!waiting()) setNote();
     settleLater();
   }

@@ -135,6 +135,18 @@ describe("a window of a long chat", () => {
     expect(chat.history.querySelector(".thread-earlier")).toBeNull();
   });
 
+  it("undoes scroll anchoring during the insert even when the stretch had room", async () => {
+    const chat = longChat();
+    chat.followup.renderStoredTurns(turns("A", 1, 16, { consensus: "word ".repeat(480) }));
+    chat.scroll(15 * TURN - 100);
+    const stretch = chat.history.querySelector(".thread-earlier");
+    const insert = stretch.after.bind(stretch);
+    // WebKit can anchor to the temporary height before the stretch shrinks.
+    stretch.after = (...nodes) => { insert(...nodes); chat.window.scrollY += 321; };
+    await chat.settle();
+    expect(chat.screenTop("A16")).toBe(100);
+  });
+
   // The page scrolls by whole pixels only: a part of one would draw the text
   // that is being read a pixel beside where it stood.
   it("compensates a whole pixel when a fraction more than the stretch is needed", () => {
