@@ -121,7 +121,10 @@
     if (window.App.passages?.enabled()) window.App.quote.add(words, range);
     else window.App.quote.set(words);
     // With a mouse the comment is written at the passage itself.
-    if (!document.querySelector("dialog[open]") && !window.App.passageNotes?.write()) window.App.quote.focusComposer();
+    if (!document.querySelector("dialog[open]") && !window.App.passageNotes?.write()) {
+      window.App.quote.claim();
+      window.App.quote.focusComposer();
+    }
     window.App?.trackAppEvent?.("app_quote_asked", { source: state.selection.kind });
   }
 

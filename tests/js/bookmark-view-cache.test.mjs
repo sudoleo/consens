@@ -33,7 +33,8 @@ function registryDouble(extra = {}) {
 function harness(views, { fetch = null } = {}) {
   // The phone menu (`menu`), the frames asked for and what happened, in order.
   const page = { menu: false, frames: [], log: [], opening: false };
-  const win = { App: { chatScroll: { closeMenu() { if (page.menu) page.log.push("menu closes"); page.menu = false; } }, watch: {},
+  const win = { App: { chatScroll: { closeMenu() { if (page.menu) page.log.push("menu closes"); page.menu = false; },
+      opened({ unasked = false } = {}) { if (!unasked) this.closeMenu(); } }, watch: {},
     runRegistry: registryDouble(), usageLimit: { hide: vi.fn() } },
     innerWidth: 390, requestAnimationFrame: run => page.frames.push(run) };
   const document = { hidden: false, body: { classList: { contains: () => false } },
@@ -302,26 +303,39 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     await new Promise(resolve => setTimeout(resolve, 5));
   }
 
-  it("lets the menu leave and marks the row before it builds the chat", async () => {
+  it("marks the row, builds the chat under the menu and only then lets it leave", async () => {
     const { open, page } = await overB();
     const opened = open("a");
     await new Promise(resolve => setTimeout(resolve, 5));
-    expect(page.log).toEqual(["menu closes", "row a", "skeleton a"]);
+    expect(page.log).toEqual(["row a"]);
     await paint(page);
     await opened;
-    expect(page.log).toEqual(["menu closes", "row a", "skeleton a", "chat a"]);
+    expect(page.log).toEqual(["row a", "chat a", "menu closes"]);
     expect(page.opening).toBe(false);
   });
 
-  it("opens only the chat of a second tap before that frame", async () => {
+  it("lets the menu leave at once for a chat that has to be fetched", async () => {
+    const { open, page, cache } = await overB();
+    cache.delete("a");
+    await open("a");
+    expect(page.log).toEqual(["row a", "skeleton a", "menu closes", "chat a"]);
+  });
+
+  it("lets the menu leave for the chat that stands there already", async () => {
+    const { open, page } = await overB();
+    await open("b");
+    expect(page.menu).toBe(false);
+  });
+
+  it("keeps the chat on screen when a second tap asks for it before that frame", async () => {
     const { open, page } = await overB();
     const first = open("a");
     const second = open("b");
     await paint(page);
     await Promise.all([first, second]);
-    expect(page.log.filter(entry => entry.startsWith("chat"))).toEqual(["chat b"]);
+    expect(page.log.filter(entry => entry.startsWith("chat"))).toEqual([]);
     expect(page.log.filter(entry => entry.startsWith("row")).at(-1)).toBe("row b");
-    expect(page.opening).toBe(false);
+    expect(page.menu).toBe(false);
   });
 
   it("waits for nothing without the menu, on a wide window or in a hidden page", async () => {
@@ -330,7 +344,7 @@ describe("a chat from the view cache chosen in the phone menu", () => {
       change(app);
       app.page.log.length = 0;
       const opened = app.open("a");
-      expect(app.page.log.at(-1)).toBe("chat a");
+      expect(app.page.log).toContain("chat a");
       expect(app.page.log).not.toContain("skeleton a");
       await opened;
     }
@@ -339,7 +353,7 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     app.document.hidden = true;
     await app.open("a");
     expect(app.page.frames).toHaveLength(0);
-    expect(app.page.log.at(-1)).toBe("chat a");
+    expect(app.page.log).toContain("chat a");
   });
 });
 

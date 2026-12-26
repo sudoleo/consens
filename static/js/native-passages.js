@@ -122,7 +122,9 @@
     const n = items.length;
     number.textContent = String(n);
     number.classList.toggle("has-comment", !!item.comment.trim());
-    title.textContent = item.comment.trim() || App.t("Add a comment");
+    // The field below is where its comment is being written.
+    box.classList.toggle("is-asked", !!item.asked && !item.comment.trim());
+    title.textContent = box.classList.contains("is-asked") ? "" : item.comment.trim() || App.t("Add a comment");
     editCard.setAttribute("aria-label", label("Comment on passage {number}", n));
     editCard.setAttribute("aria-describedby", "composerQuoteText passageNote");
     count.textContent = "+" + (n - 1);
@@ -207,6 +209,7 @@
   function edit(chosen) {
     if (App.passageNotes?.edit(chosen)) return;
     if (!items.length || sheet?.open || (chosen && !items.includes(chosen))) return;
+    App.quote.settle();
     sheet ??= editor();
     reading = App.composerKeyboard?.room() ? null : { width: innerWidth, top: scrollY };
     window.CSS?.highlights?.delete("draft-passages");

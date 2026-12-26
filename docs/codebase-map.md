@@ -6353,7 +6353,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Antwort markierte Abschnitt wandert als sichtbares Zitat über das Eingabefeld
   (`#composerQuote`, gefüllt aus dem Auswahlmenü in `memory-edit.js`) und geht
   beim Senden als Teil der Frage raus. `window.App.quote` =
-  `{set, add, whole, apply, snapshot, both, unpack, draft, join, clear, text, has, withLines, compose, split, format, focusComposer, element}`.
+  `{set, add, claim, settle, askedNumber, whole, apply, snapshot, both, unpack, draft, join, clear, text, has, withLines, compose, split, format, focusComposer, element}`.
   Auch die Anmerkungen zu geänderten Zeilen (`line-notes.js`) gehen durch diese Wege.
   Jede Stelle umfasst bis zu 1200 Zeichen. **`compose(question)` stellt die getippte Frage VORAN** und
   hängt `Quoted from the previous answer:\n„…"` an — Thread-Kopf, Seitentitel und
@@ -6370,6 +6370,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - Finger, in der App wie im Browser: `native-passages.js` (`App.passages`), eine Karte in
     `#composerQuote` und alle Kommentare in einem Blatt (`App.modalDialog`). Nummern in
     `.passage-pins` folgen der Textposition unabhängig vom Textfluss.
+    Nach „Ask about this“ (`claim()` aus `memory-edit.js`) gehört das Eingabefeld
+    der zuletzt gewählten Stelle (`asked`, Platzhalter „Ask about passage {number}“): Das Getippte geht als
+    ihr Kommentar hinaus. Bei der nächsten Stelle und beim Öffnen der Übersicht legt `settle()` es
+    dort ab und leert das Feld. Stand schon vorher Text im Feld oder kommt die Stelle über die
+    Linksgeste, bleibt das Feld die übergreifende Frage.
   - Maus: `passage-notes.js` (`App.passageNotes`, in der App nicht vorhanden).
     `native-passages.js` fragt sie in `render` und `edit` zuerst. Nach „Ask about this“ öffnet
     `write()` ein Feld an der Stelle (`.passage-bubble`: Enter übernimmt, Escape verwirft die
@@ -10401,8 +10406,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   projiziert den exakten Zwischen-/Endstand dieses Contexts zurück. Nur Logout
   beziehungsweise ein Auth-Reset cancelt und verwirft alle Runs.
 - **Chat öffnen (`firebase.js` `openBookmark`, seit 2026-10-20, Apple-Audit
-  D2):** Das Antippen antwortet sofort: Handy-Menü zu
-  (`App.chatScroll.closeMenu`), Zeile markiert (`syncActiveBookmark` setzt
+  D2):** Das Antippen antwortet sofort: Die Zeile ist markiert (`syncActiveBookmark` setzt
   `.bookmark.is-active` + `aria-current` für den Chat auf dem Schirm, nachgeführt
   bei jedem Registry-Ereignis und neuen Zeilen). Ein Chat aus dem Speicher
   (`bookmarkViewCache`, die letzten 10 geöffneten, LRU; jeder Save über
@@ -10435,10 +10439,12 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   bleiben sie auch: Das Zeichnen eines Chats rührt das Eingabefeld nie an, es
   gehört `composer-drafts.js`. Für Agent-Chats leert `renderSavedResponses` die
   alten Vergleichsfelder. Nur die Agent-Ansicht rendert die Antwort.
-  Liegt das Handy-Menü noch darüber, zeigt `showChatOpening` auch bei einem
-  gemerkten Chat zuerst sein Skelett, und der Chat entsteht nach dem nächsten
-  Bild (`nextPaint`): Das Menü geht zu, bevor ein langer Chat gebaut wird.
-  Sonst zeigt `showChatOpening` sofort Frage (aus der Listen-Meta) und
+  Liegt das Handy-Menü darüber, entsteht ein gemerkter Chat nach dem nächsten
+  Bild (`nextPaint`, darin die markierte Zeile) fertig unter dem Menü, und erst
+  dann geht es zu (`App.chatScroll.opened`): Früher zu, deckte es für ein paar
+  Bilder ein Skelett auf. Muss der Chat geladen werden, geht das Menü sofort
+  zu, und `showChatOpening` zeigt die Frage (aus der Listen-Meta), an ihrem
+  endgültigen Platz, und erst nach `--dur-layer`
   `.answer-skeleton` (`.thread-opening`, `body.chat-opening` blendet den
   vorigen Chat nur aus; ein Fehler gibt ihn unverändert zurück), und
   `loadBookmarkView` lädt Detail (`/bookmarks/{id}`) und Transkript
@@ -14104,6 +14110,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `tasks-page.js` (nachgeladen) zeichnet `#tasksPage` (`/app/tasks`), `tasks-button.js` den Eintrag `#sidebarTasks`
   unter „Neuer Chat“: Zahl der offenen Aufgaben, davor `.spinner`, solange eine arbeitet,
   oder ein Punkt, wenn alle auf den Menschen warten.
+  Am Handy setzt `mobile-header.js` ihn als erste Zeile in `.sidebar-content`: Er scrollt mit dem Verlauf.
   `html.has-tasks` samt `localStorage consensio.planTasks.v1` hält den Eintrag vom ersten
   Bild an an seinem Platz. `watch.js` führt beide Seiten (`PAGES`, `openPage`,
   `App.watch.openTasks`, Ereignis `consensio:view-changed`): `body.is-watch-view` gilt

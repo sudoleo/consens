@@ -1,5 +1,5 @@
 {
-  "sources": "91fb9b99100b",
+  "sources": "85803cabc898",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -763,13 +763,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.88e7aa51d7b7.js",
+      "src": "/static/dist/auth.d566bb4ce535.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.5d278c5e43df.js",
+      "src": "/static/dist/firebase.55b28f7d4073.js",
       "module": true,
       "defer": false
     },
@@ -781,7 +781,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.2297ab521931.js",
+      "src": "/static/dist/app.d180f9a688cb.js",
       "module": false,
       "defer": true
     }
@@ -798,7 +798,7 @@
     },
     {
       "name": "selection",
-      "src": "/static/dist/later-selection.41a48452b2d1.js",
+      "src": "/static/dist/later-selection.1424e7011633.js",
       "style": "/static/dist/later-selection.3d90b555d9ef.css"
     },
     {
@@ -827,8 +827,8 @@
     },
     {
       "name": "native-passages",
-      "src": "/static/dist/later-native-passages.5203cb84bfe5.js",
-      "style": "/static/dist/later-native-passages.6e4e6ec4d7aa.css"
+      "src": "/static/dist/later-native-passages.1d7011e2654b.js",
+      "style": "/static/dist/later-native-passages.d43ab5f87b45.css"
     },
     {
       "name": "consensus-menu",
@@ -963,7 +963,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.0622c20c12ab.css",
+    "app": "/static/dist/app.c789481ec877.css",
     "home": "/static/dist/home.8af4a4c024ca.css",
     "landing": "/static/dist/landing.bd9bf951b1a2.css",
     "public": "/static/dist/public.b1cf657b863d.css"
@@ -971,7 +971,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "87b43fac4ac0",
+      "hash": "dec34d919633",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1093,16 +1093,16 @@
     }
   },
   "previous_assets": [
+    "app.0622c20c12ab.css",
     "app.a7630fe0cb4b.css",
-    "app.3a63e898ee0c.css",
+    "app.2297ab521931.js",
     "app.8809fdaaf598.js",
-    "app.6857159b95dd.js",
+    "auth.88e7aa51d7b7.js",
     "auth.9dc6635e728a.js",
-    "auth.4bb85ceae608.js",
     "demo.e637a2ee71e7.js",
     "demo.e49145651503.js",
+    "firebase.5d278c5e43df.js",
     "firebase.18e20056979d.js",
-    "firebase.40d6d816692a.js",
     "head.af8e84732611.js",
     "head.fc1c37074312.js",
     "home.34f43201783e.css",
@@ -1133,7 +1133,9 @@
     "later-google.ca034477eda2.css",
     "later-google.14a35ee44942.css",
     "later-google.70442cb2dbee.js",
+    "later-native-passages.6e4e6ec4d7aa.css",
     "later-native-passages.c9f8485adfa9.css",
+    "later-native-passages.5203cb84bfe5.js",
     "later-native-passages.d17d4efb2d27.js",
     "later-picture-viewer.864aff364d24.css",
     "later-picture-viewer.1fd95af3d2c4.js",
@@ -1145,8 +1147,8 @@
     "later-project-view.5c241ad411c1.js",
     "later-project-view.0e35d6b4410c.js",
     "later-selection.2e816660c31c.css",
+    "later-selection.41a48452b2d1.js",
     "later-selection.5e09266e66c1.js",
-    "later-selection.bdaffeca16f2.js",
     "later-settings.3433e9c64960.css",
     "later-settings.826bc6c775f8.css",
     "later-settings.b360b6da53bd.js",

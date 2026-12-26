@@ -2537,6 +2537,12 @@ body.chat-opening:not(.is-hero) :is(.agent-queue, .agent-hold, .helper-bar) {
   margin-top: 38px;
 }
 
+/* Most chats are there sooner than an eye has taken in a skeleton: next to
+   the question it would only flash. */
+.thread-opening .thread-ask + .answer-skeleton {
+  animation-delay: var(--dur-layer);
+}
+
 /* The turns of a long chat that are not built yet (thread-history.js), about
    as tall as they will be. Never what the browser holds the page by. */
 .thread-earlier {
@@ -5057,7 +5063,7 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   }
   .sidebar-search-cancel:focus-visible { outline: var(--focus-ring); outline-offset: -4px; border-radius: var(--radius-xs); }
   /* Searching: the list alone, its end above the keyboard. */
-  .sidebar:has(> .sidebar-head.is-searching) > :is(.sidebar-pinned, .sidebar-settings) { display: none; }
+  .sidebar:has(> .sidebar-head.is-searching) :is(.sidebar-pinned, .sidebar-settings, .sidebar-tasks) { display: none; }
   .sidebar:has(> .sidebar-head.is-searching) > .sidebar-content { padding-bottom: calc(var(--keyboard-inset, 0px) + 24px); }
   /* Room to scroll the last chats above the keyboard while one is renamed. */
   body.keyboard-open .sidebar.active > .sidebar-content { padding-bottom: calc(var(--keyboard-inset, 0px) + 24px); }

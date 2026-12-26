@@ -12,7 +12,7 @@ afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 function boot(body, more = {}) {
   const ctx = loadScripts(["static/js/memory-edit.js"], { body: body + '<textarea id="questionInput"></textarea>', before(window) {
     window.auth = { currentUser: null };
-    window.App = { t: key => key, quote: { set() {}, focusComposer() {} }, ...more };
+    window.App = { t: key => key, quote: { set() {}, claim() {}, focusComposer() {} }, ...more };
     window.Range.prototype.getBoundingClientRect = () => ({ left: 10, top: 10, bottom: 20, right: 60, width: 50, height: 10 });
   } });
   ctx.window.document.dispatchEvent(new ctx.window.Event("DOMContentLoaded"));
