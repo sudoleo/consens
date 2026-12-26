@@ -84,8 +84,11 @@ def test_reader_selection_actions_reach_composer_and_memory(browser, phase4_serv
         select_answer_text(page)
         reader_screenshot(page, f'review-selection-{mode}')
         page.locator('[data-selection-action="ask"]').click()
-        expect(page.locator('#questionInput')).to_be_focused()
+        # The comment comes first: at the passage, or in its line once the reader closed.
+        expect(page.locator('.passage-field')).to_be_focused()
         assert page.evaluate('App.quote.text().length') > 0
+        page.keyboard.press('Enter')
+        expect(page.locator('#questionInput')).to_be_focused()
         if mode != 'direct':
             expect(page.locator('.answer-reader-dialog')).not_to_have_attribute('open','')
         for intent in ['add','correct']:

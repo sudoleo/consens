@@ -154,7 +154,7 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
           && !document.body.classList.contains('composer-gliding')
           && !document.querySelector('.input-section').getAnimations({subtree: true})
             .some(a => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)""")
-        assert_tappable(page, "#composerQuoteRemove", drawn=[24, 24])
+        assert_tappable(page, "#composerQuoteRemove", drawn=[44, 44])
         assert_tappable(page, "#sendButton")
 
         # The activity is a page on a phone: the cross in its bar is 44px.
