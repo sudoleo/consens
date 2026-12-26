@@ -757,6 +757,28 @@ describe("draft markers", () => {
     expect(app.leave()).toBeNull();
   });
 
+  it.each(["registration", "reload", "recheck"])("keeps the waiting question during unverified %s", async phase => {
+    const app = await boot({ uid: null, before(win) {
+      win.auth.currentUser = phase === "registration" ? null : { uid: "waiting", emailVerified: false };
+      win.App.expectedSession = () => ({ verified: false, uid: null });
+    } });
+    const publish = () => app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", {
+      detail: { known: true, uid: null },
+    }));
+    if (phase === "recheck") {
+      app.registry.clearAll("logout");
+      publish();
+    }
+    app.type("waiting for the email");
+    app.window.auth.currentUser = { uid: "waiting", emailVerified: false };
+    app.registry.clearAll("logout");
+    // The verification gate restores the guest question before reporting a signed-out state.
+    if (phase === "registration") app.type("waiting for the email");
+    publish();
+    expect(app.input.value).toBe("waiting for the email");
+    expect(app.leave()).toBeNull();
+  });
+
   it("keeps a new account's first words while the server is still confirming its chats", async () => {
     const app = await boot();
     app.type("private words");

@@ -12889,7 +12889,9 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   (`user.reload()` + erzwungenes Token, ohne Seitenneuladen), Spam-Hinweis und
   „Use a different address" als einziger verbliebener Sign-out. Ein Wechsel
   zurück in den Tab prüft stumm nach (`visibilitychange`/`focus`), weil der
-  Link meist in einem anderen Tab geöffnet wird. Der Bestätigungslink trägt
+  Link meist in einem anderen Tab geöffnet wird. Bis zur Bestätigung behandelt
+  auch der Entwurf die Sitzung als Gast. Die wartende Frage bleibt im Feld und
+  wird keinem unbestätigten Konto zugeordnet. Der Bestätigungslink trägt
   `continueUrl = /app?verified=1`. Getippt werden darf dabei schon:
   `window.userCanTypeQuestions()` (Feld) und `window.userCanAskQuestions()`
   (Senden) sind zwei getrennte Rechte, und der Entwurf liegt bis zum ersten

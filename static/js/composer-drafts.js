@@ -241,8 +241,8 @@
     const session = App.expectedSession?.();
     // The first frame can still expect the previous account while the new
     // identity is being confirmed. Neither text nor files belong to that hint.
-    const active = window.auth?.currentUser?.uid;
-    if (active && active !== session?.uid) return "";
+    const active = window.auth?.currentUser;
+    if (active?.emailVerified === false || (active?.uid && active.uid !== session?.uid)) return "";
     return session?.verified && session.uid || "";
   };
 
@@ -489,7 +489,8 @@
     if (event.detail?.type === "cleared") {
       forget();
       // The next user can type while Firebase is still loading that account.
-      account = window.auth?.currentUser?.uid || "";
+      const user = window.auth?.currentUser;
+      account = user?.emailVerified === false ? "" : user?.uid || "";
     } else follow(event);
   });
   window.addEventListener("consensio:temporary-chat", () => follow());
