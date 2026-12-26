@@ -71,11 +71,17 @@
     session.drawn = true;
   }
 
+  // With the group it is alone in: an empty one would leave a gap in the list.
+  // Naming its class here would load the styles of the settings at the start.
+  function showSetting(shown) {
+    setting.hidden = setting.parentElement.hidden = !shown;
+  }
+
   function render() {
     mic.hidden = !account?.enabled || !supported || Boolean(active);
     launchSetting.hidden = !canLaunch || !account?.enabled;
     autoSetting.hidden = !canDetect || !account?.enabled;
-    setting.hidden = !account?.allowed && launchSetting.hidden && autoSetting.hidden;
+    showSetting(account?.allowed || !launchSetting.hidden || !autoSetting.hidden);
     revoke.hidden = withdrawHint.hidden = !account?.allowed;
     bar.hidden = !active;
     composer.classList.toggle("is-dictating", Boolean(active));
@@ -168,7 +174,7 @@
       // An older or unavailable host always leaves manual dictation usable.
       if (account === owner && launchSwitch.disabled) {
         launchSetting.hidden = true;
-        setting.hidden = !owner.allowed && autoSetting.hidden;
+        showSetting(owner.allowed || !autoSetting.hidden);
       }
     } finally {
       if (account === owner) launching = false;

@@ -111,7 +111,7 @@ def _require_same_origin(request: Request) -> None:
 
 def _route_family(path: str) -> str:
     """Keep operational routing context without forwarding IDs or slugs."""
-    if path in {"/", "/app", "/app/watches", "/app/tasks", "/admin", "/admin/benchmark"}:
+    if path in {"/", "/app", "/app/watches", "/app/tasks", "/app/usage", "/admin", "/admin/benchmark"}:
         return path
     if path.startswith("/s/"):
         return "/s/{share_id}"

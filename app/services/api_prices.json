@@ -1,0 +1,52 @@
+{
+  "_readme": [
+    "List prices of the providers' own APIs in US dollars per million tokens: what the page Usage estimates the",
+    "use of the user's own Claude and ChatGPT plans with. Nothing is billed by it, and it is no price of consens",
+    "(what consens pays itself stands in llm/agent_model_catalog.json, from OpenRouter).",
+    "[input, cache read, cache write for 5 minutes, cache write for 1 hour, output]; null: not sold.",
+    "OpenAI bills written cache as plain input up to GPT-5.5.",
+    "`long`: prices of a request with more input than `over`. `fast`: the factor of fast mode.",
+    "A model that is missing here has no estimate; the page says so. When a price changes, change it and `as_of`."
+  ],
+  "as_of": "2026-12-26",
+  "sources": {
+    "claude": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "chatgpt": "https://developers.openai.com/api/docs/pricing"
+  },
+  "models": {
+    "claude-opus-5-6": {"price": [4, 0.2, 5, 8, 20], "fast": 2},
+    "claude-opus-5-5": {"price": [4, 0.2, 5, 8, 20], "fast": 2},
+    "claude-opus-5": {"price": [5, 0.5, 6.25, 10, 25], "fast": 2},
+    "claude-opus-4-8": {"price": [5, 0.5, 6.25, 10, 25]},
+    "claude-opus-4-7": {"price": [5, 0.5, 6.25, 10, 25]},
+    "claude-opus-4-6": {"price": [5, 0.5, 6.25, 10, 25]},
+    "claude-opus-4-5": {"price": [5, 0.5, 6.25, 10, 25]},
+    "claude-fable-5-2": {"price": [8, 0.2, 10, 16, 40], "fast": 2},
+    "claude-fable-5-1": {"price": [10, 0.25, 12.5, 20, 50]},
+    "claude-fable-5": {"price": [10, 1, 12.5, 20, 50]},
+    "claude-sonnet-5-6": {"price": [2, 0.1, 2.5, 4, 10]},
+    "claude-sonnet-5-5": {"price": [2, 0.1, 2.5, 4, 10]},
+    "claude-sonnet-5": {"price": [2, 0.2, 2.5, 4, 10]},
+    "claude-sonnet-4-6": {"price": [3, 0.3, 3.75, 6, 15]},
+    "claude-sonnet-4-5": {"price": [3, 0.3, 3.75, 6, 15]},
+    "claude-haiku-5-5": {"price": [0.1, 0.01, 0.125, 0.2, 0.5], "long": {"over": 100000, "price": [0.5, 0.05, 0.625, 1, 2.5]}},
+    "claude-haiku-4-5": {"price": [1, 0.1, 1.25, 2, 5]},
+    "gpt-6.3-astra": {"price": [8, 0.4, 10, null, 40], "long": {"over": 272000, "price": [16, 0.8, 20, null, 60]}},
+    "gpt-6.2-astra": {"price": [8, 0.4, 10, null, 40], "long": {"over": 272000, "price": [16, 0.8, 20, null, 60]}},
+    "gpt-6-astra": {"price": [10, 1, 12.5, null, 50], "long": {"over": 272000, "price": [20, 2, 25, null, 75]}},
+    "gpt-6.2-sol": {"price": [2, 0.1, 2.5, null, 10], "long": {"over": 272000, "price": [4, 0.2, 5, null, 15]}},
+    "gpt-6.1-sol": {"price": [2, 0.1, 2.5, null, 10], "long": {"over": 272000, "price": [4, 0.2, 5, null, 15]}},
+    "gpt-6-sol": {"price": [2, 0.2, 2.5, null, 10], "long": {"over": 272000, "price": [4, 0.4, 5, null, 15]}},
+    "gpt-6.1-terra": {"price": [1, 0.05, 1.25, null, 5], "long": {"over": 272000, "price": [2, 0.1, 2.5, null, 7.5]}},
+    "gpt-6-luna": {"price": [0.1, 0.01, 0.125, null, 0.5], "long": {"over": 272000, "price": [0.2, 0.02, 0.25, null, 0.75]}},
+    "gpt-5.6-sol": {"price": [5, 0.5, 6.25, null, 30], "long": {"over": 272000, "price": [10, 1, 12.5, null, 45]}},
+    "gpt-5.6-terra": {"price": [2, 0.2, 2.5, null, 12], "long": {"over": 272000, "price": [4, 0.4, 5, null, 18]}},
+    "gpt-5.6-luna": {"price": [0.2, 0.02, 0.25, null, 1.2], "long": {"over": 272000, "price": [0.4, 0.04, 0.5, null, 1.8]}},
+    "gpt-5.5": {"price": [5, 0.5, 5, null, 30], "long": {"over": 272000, "price": [10, 1, 10, null, 45]}},
+    "gpt-5.4": {"price": [2.5, 0.25, 2.5, null, 15], "long": {"over": 272000, "price": [5, 0.5, 5, null, 22.5]}},
+    "gpt-5.4-mini": {"price": [0.75, 0.075, 0.75, null, 4.5]},
+    "gpt-5.3-codex": {"price": [1.75, 0.175, 1.75, null, 14]},
+    "gpt-5.2": {"price": [1.75, 0.175, 1.75, null, 14]},
+    "gpt-5.1": {"price": [1.25, 0.125, 1.25, null, 10]}
+  }
+}

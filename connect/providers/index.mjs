@@ -91,7 +91,7 @@ export class RealClaude {
   async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, side, mend, copy, hears, once, plan, shorten, search, onSuggestion }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, side, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, servers, once, plan, shorten, search, onSuggestion, log: this.log });
+    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, side, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, servers, once, plan, shorten, search, onSuggestion, onSpent: this.onSpent, log: this.log });
   }
 
   /**
@@ -221,7 +221,7 @@ export class RealChatGPT {
     passOn(shared, path.join(codexHome, "models_cache.json"));
     const takeBack = lendKeys(path.join(this.paths.chatgpt, "servers.json"), codexHome, Boolean(!mend && servers?.length));
     const opened = new ChatGPTSession({
-      command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort, session, instructions, onIdleLimits, search, tokenCommand: this.tokenCommand,
+      command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort, session, instructions, onIdleLimits, search, onSpent: this.onSpent, tokenCommand: this.tokenCommand,
       token: () => this.account.accessToken(), log: this.log,
       ...(mend ? { commands: "", mend } : { commands, access, reads, tools, servers, memory, review }),
     });

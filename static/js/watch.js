@@ -389,7 +389,8 @@
 
   // ------------------------------------------------------------------
   // The pages beside the chat: Watches (/app/watches), with the segmented
-  // switch, and Tasks (/app/tasks, tasks-page.js), entered from the sidebar.
+  // switch, Tasks (/app/tasks, tasks-page.js), entered from the sidebar, and
+  // Usage (/app/usage, usage-page.js), entered from the Limits.
   // The page scrolls the document like every page: the chat column
   // steps aside while it is open (body.is-watch-view) and gets its scroll
   // position back when it returns. Changing views fades through: the old
@@ -400,7 +401,8 @@
 
   const WATCH_PAGE_PATH = "/app/watches";
   const APP_PATH = "/app";
-  const PAGES = Object.freeze({ watches: { path: WATCH_PAGE_PATH, id: "watchDashboard" }, tasks: { path: "/app/tasks", id: "tasksPage" } });
+  const PAGES = Object.freeze({ watches: { path: WATCH_PAGE_PATH, id: "watchDashboard" }, tasks: { path: "/app/tasks", id: "tasksPage" },
+    usage: { path: "/app/usage", id: "usagePage" } });
   const VIEW_OUT_MS = 120;
   const VIEW_IN_MS = 200;
   let viewToken = 0;
@@ -480,6 +482,7 @@
       // is-watch-view: a page stands in the chat's place, whichever it is.
       body.classList.toggle("is-watch-view", open);
       body.classList.toggle("is-tasks-view", name === "tasks");
+      body.classList.toggle("is-usage-view", name === "usage");
       if (open) window.scrollTo(0, 0);
       else if (restoreScroll) {
         window.scrollTo(0, chatScrollY);
@@ -491,6 +494,7 @@
         document.getElementById(before === "tasks" ? "sidebarTasks" : "viewSwitchWatches")?.focus({ preventScroll: true });
       }
       window.dispatchEvent(new CustomEvent("consensio:view-changed", { detail: { page: name, restored: restoreScroll } }));
+      if (name === "usage") window.App.usagePage?.render();
     };
     body.classList.remove(...VIEW_CLASSES);
     // Behind the app's other tabs the chat never went anywhere: back on it,
@@ -625,6 +629,17 @@
     setView("tasks", { animate });
   }
 
+  // Shown once its files are there: its frame without its sheet would jump.
+  function openUsage() {
+    wireWatchPage();
+    window.App.watchDashboard?.commitPending?.();
+    return Promise.resolve(window.App.later ? window.App.later.load("usage") : true).then(there => {
+      if (!there) return;
+      enterPath("usage");
+      setView("usage");
+    });
+  }
+
   // The page's first look for an account comes once, from whichever way
   // learns of the account first: the route's wait below or the auth state.
   // Both rendered it, and each render loaded the page.
@@ -636,9 +651,9 @@
   }
 
   function initWatchPageRoute() {
-    if (pageOfPath() === "tasks") {
+    if (["tasks", "usage"].includes(pageOfPath())) {
       wireWatchPage();
-      setView("tasks", { animate: false });
+      setView(pageOfPath(), { animate: false });
       return;
     }
     // Deep-Link /app/watches: app-bootstrap.js has already painted the page
@@ -833,7 +848,7 @@
     answerButtons.forEach(syncWatchPill);
     // Nothing of the old session stays: an Undo still open is taken back.
     window.App.watchDashboard?.reset?.();
-    if (openPage() === "tasks") closeWatchDashboard({ animate: false });
+    if (["tasks", "usage"].includes(openPage())) closeWatchDashboard({ animate: false });
     if (onWatchPagePath()) {
       renderWatchLoginHint();
     } else {
@@ -847,7 +862,7 @@
 
   window.openWatchDashboard = openWatchDashboard;
   window.App.watch = Object.assign(window.App.watch || {}, {
-    openTasks, openPage,
+    openTasks, openUsage, openPage,
     // The sidebar's Watch count, loaded once per session.
     loadState: loadWatchLimits,
     answerButton: syncAnswerWatchButton,

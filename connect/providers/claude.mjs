@@ -453,9 +453,9 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true, onSuggestion = null }) {
+  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true, onSuggestion = null, onSpent = null }) {
     this.turn = null;
-    Object.assign(this, { workspace, access, commands, commandLimit, patience, onSuggestion });
+    Object.assign(this, { workspace, access, commands, commandLimit, patience, onSuggestion, onSpent, spent: {} });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
     /** Whether anybody asks here again. */
     this.lasts = !review && !mend;
@@ -501,6 +501,7 @@ export class ClaudeSession {
 
   receive(event) {
     this.heard = Date.now();
+    if (event.type === "result" && !this.lasts) this.spend(event);
     if (event.type === "system" && event.subtype === "init") this.sendsNow = (event.capabilities || []).includes("interrupt_send_now_v1");
     if (event.type === "control_response" && event.response?.request_id === "account") {
       clearTimeout(this.limit);
@@ -515,6 +516,17 @@ export class ClaudeSession {
     else if (event.type === "prompt_suggestion") this.onSuggestion?.(String(event.suggestion || ""));
     // Claude Code went to work on its own, for example because a command of the last answer ended. Nobody asked for that.
     else if (["assistant", "stream_event"].includes(event.type) || (event.type === "system" && event.subtype === "init")) this.lines.kill("SIGKILL");
+  }
+
+  /** Claude Code writes nothing down about these runs, so the page Usage hears of them here (spent.mjs). It says the sums since it began. */
+  spend({ usage, modelUsage }) {
+    const { ephemeral_5m_input_tokens: five = 0, ephemeral_1h_input_tokens: hour = 0 } = usage?.cache_creation || {};
+    for (const [model, now] of Object.entries(modelUsage || {})) {
+      const [input, read, written, output] = [now.inputTokens, now.cacheReadInputTokens, now.cacheCreationInputTokens, now.outputTokens]
+        .map((value, index) => Math.max(0, (value || 0) - (this.spent[model]?.[index] || 0)));
+      this.spent[model] = [now.inputTokens, now.cacheReadInputTokens, now.cacheCreationInputTokens, now.outputTokens];
+      this.onSpent?.(model, hour > five ? [input, read, 0, written, output] : [input, read, written, 0, output]);
+    }
   }
 
   /**

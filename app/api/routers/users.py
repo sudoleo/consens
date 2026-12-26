@@ -31,7 +31,7 @@ from app.services.usage_repository import (
     UsageTransitionError,
 )
 from app.services.account_deletion import FirestoreAccountDeletion
-from app.services import account_language, ai_consent, agent_memory, memory_edit, persistence_guard, user_memory, user_settings
+from app.services import account_language, ai_consent, agent_memory, memory_edit, persistence_guard, usage_overview, user_memory, user_settings
 from app.services.user_memory import FirestoreUserMemoryRepository
 
 router = APIRouter()
@@ -715,6 +715,21 @@ def get_user_settings(request: Request):
         return _settings_response(user_settings_repository.get(uid))
     except Exception as exc:
         _settings_unavailable(exc, "read")
+
+
+@router.get("/api/my/usage")
+@limiter.limit("30/minute")
+def get_usage_overview(request: Request):
+    """For the page Usage: the list prices it estimates with, and the account's
+    use of the models of consens per day in requests and tokens, never in money.
+    Without the latter the page still has everything about the user's own plans."""
+    uid = _account_uid(request)
+    try:
+        days = usage_overview.consens_days(db_firestore, uid)
+    except Exception as exc:
+        logging.error("usage overview read failed category=%s", safe_exception(exc))
+        days = None
+    return {"prices": usage_overview.prices(), "consens": days}
 
 
 @router.patch("/api/my/settings")

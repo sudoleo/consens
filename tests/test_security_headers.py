@@ -62,7 +62,7 @@ class SecurityHeadersTests(unittest.TestCase):
     def test_the_app_may_show_its_own_blobs(self):
         # Safari holds frame-ancestors of a page against the blobs it frames,
         # and next to frame-ancestors a browser no longer reads the header.
-        for path in ("/app", "/app/tasks"):
+        for path in ("/app", "/app/tasks", "/app/usage"):
             policy = self._policy(path)
             self.assertNotIn("frame-ancestors", policy)
             self.assertEqual(policy["form-action"], "'self'")

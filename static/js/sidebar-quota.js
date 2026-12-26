@@ -473,6 +473,16 @@
       setOpen(false);
     });
     if (el("quotaDetails")) el("quotaDetails").addEventListener("click", openPage);
+    // From here and from the page in Settings, which goes for it.
+    [el("quotaUsage"), el("settingsQuotaUsage")].forEach(function (button) {
+      if (button) button.addEventListener("click", function () {
+        if (openedBy) setOpen(false);
+        var settings = el("systemPromptModal");
+        if (settings && settings.open) window.App.modalDialog.close(settings);
+        if (window.innerWidth < 1100 && document.querySelector(".sidebar.active")) el("sidebarToggleInner").click();
+        window.App.watch.openUsage();
+      });
+    });
     panel.addEventListener("focusout", function (event) {
       var to = event.relatedTarget;
       if (!to || panel.contains(to) || to === openedBy || panel.hasAttribute("data-sheet") || !panel.classList.contains("is-open")) return;

@@ -138,6 +138,9 @@ def test_chat_rows_open_by_keyboard_and_rename_in_place(browser, phase4_server, 
         page.keyboard.press('Enter')
         assert page.evaluate('window.__opened') == ['first']
         page.keyboard.press('Tab')
+        if width >= 1100:
+            assert page.evaluate("document.activeElement.classList.contains('bookmark-settle-button')")
+            page.keyboard.press('Tab')
         assert page.evaluate("document.activeElement.classList.contains('bookmark-menu-button')")
         expect(action).to_have_css('opacity', '1')
         if width >= 1100:

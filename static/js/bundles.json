@@ -747,6 +747,34 @@
       ]
     },
     {
+      "name": "usage",
+      "note": "The page Usage. watch.js has the route, sidebar-quota.js the way in.",
+      "opens": [
+        "#quotaUsage",
+        "#settingsQuotaUsage"
+      ],
+      "paths": [
+        "/app/usage"
+      ],
+      "provides": {
+        "usagePage": {
+          "waits": [
+            "render"
+          ]
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/usage-sums.js",
+          "note": "App.usageSums: what the computers told, added up by day, model and kind, the estimate in API prices, and the curve. Numbers in, numbers out; nothing here touches the page."
+        },
+        {
+          "file": "static/js/usage-page.js",
+          "note": "App.usagePage: draws /app/usage and asks the computers while it is open. After usage-sums.js; uses App.connect, App.limits, App.tokenBudget and App.deviceStore."
+        }
+      ]
+    },
+    {
       "name": "tasks",
       "note": "The page Tasks. tasks-button.js has its way in, watch.js the route.",
       "opens": [

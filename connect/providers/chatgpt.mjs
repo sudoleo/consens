@@ -15,6 +15,7 @@ import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, validEffo
 import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
+import { codexParts } from "../spent.mjs";
 import { accountKey, shownPath } from "../text.mjs";
 import { behindLinks, toolchains } from "../toolchains.mjs";
 import { Unknown } from "../unknown.mjs";
@@ -416,11 +417,12 @@ export function planWindows(limits) {
 /** One running app-server for one chat. */
 export class ChatGPTSession {
   /** `token` resolves to the key of the sign-in, for the searches this program makes. Without it there are none. */
-  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {}, patience, search = true }) {
-    Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, log, onIdleLimits, patience, thread: session || "" });
+  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {}, patience, search = true, onSpent = null }) {
+    Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, log, onIdleLimits, onSpent, patience, thread: session || "" });
     this.unknown = new Unknown("chatgpt", log);
     // In a folder of the person's and in a review an address could carry away what was read, so nothing but OpenAI's copy of the web is looked at there.
-    this.look = token && !mend && search ? (asked, more) => searchWeb(asked, { ...more, model, cached: review || access === "folder", token, base: baseUrl }) : null;
+    this.look = token && !mend && search ? (asked, more) => searchWeb(asked, { ...more, model, cached: review || access === "folder", token, base: baseUrl })
+      .then((found) => { this.spend(found.usage); return found; }, (error) => { this.spend(error.usage); throw error; }) : null;
     /** `{ tool, call }` of memory.mjs, for a chat that may change the person's memory. */
     this.memory = review || mend ? null : memory;
     this.resuming = Boolean(session);
@@ -474,8 +476,19 @@ export class ChatGPTSession {
     return this.lines.gone;
   }
 
+  /** What Codex writes nothing down about, for the page Usage (spent.mjs): a review, a revision on a copy, and the searches beside every answer. */
+  spend(usage) {
+    if (usage) this.onSpent?.(this.model, codexParts(usage));
+  }
+
   message(message) {
     this.heard = Date.now();
+    if (message.method === "thread/tokenUsage/updated" && (this.review || this.mend) && message.params?.tokenUsage?.last) {
+      const { total = {}, last } = message.params.tokenUsage;
+      // Codex says a state again without a new request.
+      if (total.totalTokens === undefined || total.totalTokens !== this.reached) this.spend({ input_tokens: last.inputTokens, cached_input_tokens: last.cachedInputTokens, cache_write_input_tokens: last.cacheWriteInputTokens, output_tokens: last.outputTokens });
+      this.reached = total.totalTokens;
+    }
     if (message.method === "item/started" && message.params?.item?.type === "fileChange") this.patches.set(message.params.item.id, message.params.item.changes || []);
     if (message.method === "mcpServer/startupStatus/updated") this.server(message.params || {});
     if (message.method === "mcpServer/oauthLogin/completed") this.loggedIn?.(message.params?.success === true);

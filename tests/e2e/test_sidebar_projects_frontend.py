@@ -14,7 +14,9 @@ from playwright.sync_api import expect
 from test_connect_access import Station
 from test_connect_frontend import MAC, _iso, _json, chat_row, device, open_app, phase4_server  # noqa: F401 - pytest finds the server here
 from test_connect_tasks_frontend import TASKS, task
+from test_ios_navigation import host, state, tap
 from test_kept_start_frontend import _token
+from test_touch_layers import lift, swipe
 
 VM = "b1b2c3d4e5f60719"
 
@@ -104,15 +106,23 @@ VIEWS = {"schmal-hell": ((1440, 900, "light"), 260), "schmal-dunkel": ((1440, 90
          "handy-hell": ((390, 844, "light"), 0), "handy-dunkel": ((390, 844, "dark"), 0)}
 
 
-def scene(browser, server, name="schmal-dunkel", computer=None):
-    view, width = VIEWS[name]
+def scene(browser, server, name="schmal-dunkel", computer=None, *, app=None):
+    """`app` is the view of the iPhone app, whose own bar opens the list as History."""
+    view, width = (app, 0) if app else VIEWS[name]
     computer = computer or Scene()
     work = [task(int(row["id"], 16), row["title"], provider=row["provider"], since=_iso(minutes=-3)) for row in computer.chats if row["title"] == AT_WORK]
     before = (f"window.__firstTasks = {json.dumps(work)};{TASKS}" + (f"localStorage.setItem('sidebar_width', '{width}');" if width else "")
               + f"if (!sessionStorage.begun) {{ sessionStorage.begun = 1; localStorage.setItem('projects_open', JSON.stringify(['{TRIP}'])); }}")
-    context, page = open_app(browser, server, computer, view, before=before, handheld=view[0] < 700)
+    def island(page):
+        page.context.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 59, "bottom": 34}})
+
+    context, page = open_app(browser, server, computer, view, before=(host() if app else "") + before, handheld=view[0] < 700, extra=island if app else None)
     page.wait_for_function("id => App.connectAccess.of(id)", arg=MAC)
-    if view[0] < 700:
+    if app:
+        page.wait_for_function("() => bar.length")
+        tap(page, "history")
+        state(page, "history")
+    elif view[0] < 700:
         page.locator("#toggleSidebarButton").click()
     expect(page.locator("#bookmarksContainer > .bookmark:visible").first).to_be_visible()
     page.wait_for_timeout(700)
@@ -374,5 +384,74 @@ def test_only_the_open_chat_has_a_surface(browser, phase4_server, name):
         page.wait_for_timeout(600)
         snap(page, f"offener-chat-zu-{name}")
         assert [row["words"] for row in page.evaluate(MEASURE) if row["surface"] != rows[-1]["surface"]] == ["consens"]
+    finally:
+        context.close()
+
+
+# Of every line of the list: where its sign, its words and what stands at its
+# end lie, and whether something of the words is missing.
+APP_LINES = """() => [...document.querySelectorAll('#sidebarTasks, #bookmarksContainer > *')].filter(node => node.getClientRects().length).map(node => {
+  const seen = part => part && part.getClientRects().length && getComputedStyle(part).opacity !== '0' && getComputedStyle(part).display !== 'none';
+  const middle = part => { const box = part.getBoundingClientRect(); return Math.round((box.x + box.width / 2) * 2) / 2; };
+  const words = node.querySelector('.chat-project-name, .chat-project-more-word, p, .projects-toggle > span, h3') || node.querySelector('span') || node;
+  const range = document.createRange(); range.selectNodeContents(words);
+  const text = range.getBoundingClientRect(), box = node.getBoundingClientRect(), clip = words.getBoundingClientRect();
+  return { words: words.textContent.trim(), project: node.matches('.chat-project'), inside: node.matches('.in-project, .chat-project-empty, .chat-projects-more'), heading: node.matches('.chat-list-heading'),
+    height: Math.round(box.height * 10) / 10, start: Math.round(text.left * 2) / 2, end: Math.min(text.right, clip.right),
+    off: (text.top + text.bottom) / 2 - (box.top + box.bottom) / 2, cut: words.scrollHeight - words.clientHeight,
+    sign: [...node.querySelectorAll(':scope > .folder-art, :scope > svg')].filter(seen).map(middle),
+    last: [...node.querySelectorAll('.chat-projects-add, .chat-project-new, .task-dot, .sidebar-tasks-sign')].filter(seen).map(middle) }; })"""
+
+
+@pytest.mark.parametrize("kind,view", [("normal", (390, 844, "light")), ("viele", (320, 568, "light")), ("viele", (430, 932, "dark"))])
+def test_the_app_shows_the_list_as_its_history(browser, phase4_server, kind, view):
+    context, page = scene(browser, phase4_server, computer=Scene(kind), app=view)
+    try:
+        width, height, _ = view
+        snap(page, f"app-{kind}-{width}")
+        for larger in (False, True):
+            if larger:
+                page.add_style_tag(content=".sidebar { --font-size-base: 26px; --font-size-ui: 21px; --font-size-xs: 19px; }")
+                snap(page, f"app-{kind}-{width}-gross")
+            lines = page.evaluate(APP_LINES)
+            called = [line["words"] for line in lines if line["project"]]
+            assert len(called) == 6 == len(set(called))
+            rows = {line["height"] for line in lines if not line["heading"] and line["words"] != "Aufgaben"}
+            assert len(rows) == 1 and min(rows) >= 44 and (larger or rows == {44}), rows
+            assert min(line["height"] for line in lines) >= 44
+            assert not [line for line in lines if line["cut"] > 0 or abs(line["off"]) > 1]
+            # One edge for the signs, one for the words beside them, one for what ends a line.
+            assert len({sign for line in lines for sign in line["sign"]}) == 1, lines
+            assert len({line["start"] for line in lines if line["project"] or line["inside"] or line["words"] == "Aufgaben"}) == 1, lines
+            assert len({line["start"] for line in lines if line["heading"] or not (line["project"] or line["inside"] or line["words"] == "Aufgaben")}) == 1, lines
+            assert {sign for line in lines for sign in line["last"]} == {width - 30}, lines
+            assert max(line["end"] for line in lines) <= width - 20
+        # The end of the list stands above the app's bar.
+        page.locator(".sidebar-content").evaluate("el => { el.scrollTop = el.scrollHeight; }")
+        end = page.locator("#bookmarksContainer > .bookmark:visible").last.bounding_box()
+        assert end["y"] + end["height"] <= height - 94
+    finally:
+        context.close()
+
+
+def test_a_pull_on_a_project_leaves_the_history_of_the_app_in_place(browser, phase4_server):
+    context, page = scene(browser, phase4_server, app=(390, 844, "light"))
+    try:
+        cdp = page.context.new_cdp_session(page)
+        page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().x === 0")
+
+        def pull(row):
+            box = row.bounding_box()
+            swipe(cdp, page, (320, box["y"] + 22), (150, box["y"] + 25))
+            lift(cdp)
+
+        pull(project(page, "roesterei-shop"))
+        expect(project(page, "roesterei-shop")).to_have_class(re.compile("is-open"))
+        assert page.locator("#appSidebar").bounding_box()["x"] == 0
+        state(page, "history")
+        expect(page.locator(".bookmark-swipe")).to_have_count(0)
+        pull(chat(page, "Versandkosten je Land"))
+        expect(page.locator(".bookmark-swipe").get_by_role("button")).to_have_count(2)
+        snap(page, "app-wischen")
     finally:
         context.close()

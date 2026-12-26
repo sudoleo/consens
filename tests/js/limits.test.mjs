@@ -40,6 +40,16 @@ async function boot(devices = [], { plans = { claude: true, chatgpt: true }, ans
   return { w, d: ctx.document, calls, limits: w.App.limits };
 }
 
+describe('whether a window lasts', () => {
+  const week = { at: NOW, resetsAt: NOW + 3 * DAY, length: 7 * DAY }; // four days in
+  it.each([['half in four of seven days', { left: 0.5 }, true], ['80 % in four days', { left: 0.2 }, false], ['too little used to say', { left: 0.9 }, false],
+    ['too early to say', { left: 0.8, resetsAt: NOW + 6.5 * DAY }, false], ['nothing left', { left: 0 }, false], ['the time is unknown', { left: 0.5, resetsAt: NaN }, false]])('%s', async (_, more, lasts) => {
+    const { limits } = await boot();
+    expect(limits.lasts({ ...week, ...more })).toBe(lasts);
+    if (lasts) expect(limits.pace({ ...week, ...more })).toBe(0);
+  });
+});
+
 describe('the pace of a window', () => {
   const week = { at: NOW, resetsAt: NOW + 3 * DAY, length: 7 * DAY }; // four days in
 

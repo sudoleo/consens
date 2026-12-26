@@ -22,6 +22,8 @@ export function locate(env = process.env) {
     log: path.join(home, "connect.log"),
     status: path.join(home, "status.json"),
     usage: path.join(home, "usage.json"),
+    spent: path.join(home, "spent.json"),
+    spentOwn: path.join(home, "spent_own.jsonl"),
   };
 }
 

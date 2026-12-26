@@ -70,7 +70,8 @@
   const FOLDED_KEY = "consensio.projectsFolded.v1";
   // The chats of a project and the projects of the list that stand there by
   // themselves. One more than that is shown in place of a line that says so.
-  const NEWEST = 5;
+  // On a phone fewer chats, or the ones without a project are screens away.
+  const newestOf = () => window.matchMedia?.("(max-width: 640px)")?.matches ? 3 : 5;
   const MOST = 6;
   // Folders that open by themselves the first time they are seen.
   const OPENED = 2;
@@ -436,7 +437,8 @@
       name.setAttribute("data-tooltip-overflow", "");
       toggle.append(name);
       const start = pressable("chat-project-new");
-      start.innerHTML = drawn(ICONS.plus);
+      // Without a pointer it is always there, below the "+" that adds a project, and no tooltip tells the two apart.
+      start.innerHTML = drawn(window.matchMedia?.("(hover: none)")?.matches ? ICONS.newChat : ICONS.plus); // i18n-ignore
       start.title = "New chat";
       const more = pressable("bookmark-menu-button");
       more.innerHTML = MENU_ICON;
@@ -494,8 +496,9 @@
   // An open project shows its newest chats: a long one would push everything
   // below it out of sight. The open chat is never among the others.
   function shownOf(id, chats) {
-    if (whole.has(id) || chats.length <= NEWEST + 1) return chats.length;
-    return Math.max(NEWEST, chats.findIndex(row => row.classList.contains("is-active")) + 1);
+    const newest = newestOf();
+    if (whole.has(id) || chats.length <= newest + 1) return chats.length;
+    return Math.max(newest, chats.findIndex(row => row.classList.contains("is-active")) + 1);
   }
   function sayMore(node, all, name) {
     const words = App.t(all ? "Show less" : "Show more"), said = `${words}: ${name}`;

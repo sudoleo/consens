@@ -121,6 +121,8 @@
       simulator: showed(raw, "simulator"),
       // Whether it tells how much of itself is free (computer-load.js).
       load: raw.load >= 1,
+      // Whether it can tell what the plans used there (usage-page.js). `usage` is what is left of them.
+      spends: showed(raw, "usage"),
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,

@@ -2160,7 +2160,10 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       alle Zeilen gleich hoch und einzeilig, Chattitel genau unter dem Projektnamen, kein Kasten. Beim
       Drüberfahren tauscht das Logo mit dem Pfeil, „+“ und „…“ stehen an der Kante der Chatzeilen, nichts
       rückt. „Projekt ausblenden“ an einem Ordner legt seine Chats unter ihr Datum, Rückgängig holt ihn
-      zurück, ein neuer Chat dort auch. Am Handy: Pfeil hinter dem Namen, „+“ nur am offenen Projekt.
+      zurück, ein neuer Chat dort auch. Am Handy: Pfeil hinter dem Namen, der Stift für einen neuen Chat nur am offenen Projekt.
+- [ ] iPhone-App, Tab „Verlauf“: jede Zeile einzeilig und gleich hoch, Zeichen links und rechts in je einer Spalte,
+      jedes Projekt einmal, die letzte Zeile über der Tableiste. Nach links ziehen zeigt bei einem Chat die
+      Knöpfe und lässt bei einem Projekt alles stehen.
 - [ ] Ein abgewiesener Bookmark-Save (Count-/Speicher-/Rate-Limit) zeigt genau
       eine verständliche Meldung, auch wenn sechs Modell-Merges parallel
       denselben Fehler erhalten; es entsteht keine Popup-Kaskade.
@@ -2687,7 +2690,14 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
       ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.
 - [ ] Der Pfeil am Knopf nennt das andere Abo, dasselbe Abo und consens. Eine Zeile startet genau diese Prüfung,
       die Nachricht nennt den gewählten Prüfer, und „Prüfer“ am Modell steht danach unverändert da. Nur mit einem Abo
-      heißt der Knopf „Von consens prüfen lassen“. iPhone: Blatt auf und zu, Pfeil mit dem Daumen treffen.
+      heißt der Knopf „Von consens prüfen lassen“. Rechts steht, was von jedem Abo übrig ist, bei consens die Zeichen der KIs. iPhone: Blatt auf und zu, Pfeil mit dem Daumen treffen.
 - [ ] „Feedback an … geben“ schickt Worte und offene Anmerkungen sichtbar in den Chat; die KI
       geht darauf ein. Eine eigene Frage danach („Was meint der Prüfer?“) kennt das Urteil auch.
 - [ ] Prüfen, stoppen, neu laden, auf dem zweiten Gerät öffnen: überall derselbe Stand.
+
+### Nutzung
+- [ ] Ring › „Nutzung ansehen“: Die Seite steht mit den Limits oben, der Verbrauch füllt sich, ohne dass etwas springt.
+      Zurück führt in den Chat. Am Handy über Einstellungen › Konto › Limits.
+- [ ] Zeitraum und „Tokens“/„API-Wert“ wechseln: Die Kurve gleitet. Draufzeigen, wischen und Pfeiltasten zeigen Tag und Werte.
+- [ ] Bei „Modelle von consens“ und beim Tageskontingent steht nirgends Geld.
+- [ ] Computer ausschalten: Der letzte Stand bleibt mit seiner Zeit stehen. Seite schließen: Das Programm liest nicht weiter.

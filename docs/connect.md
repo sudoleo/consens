@@ -349,7 +349,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -359,7 +359,8 @@ Rechner → Server
   `guides`: [Projekte von consens](#projekte-von-consens),
   `installs`: [Claude Code einrichten](#claude-code-einrichten), `auto`: [Full Auto](#full-auto),
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
-  `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung))
+  `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung),
+  `usage`: [Nutzung](#nutzung))
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
   Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
@@ -489,6 +490,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   an. Der neue Stand kommt als gewöhnliches `providers` über die Leitung, meist nach
   weniger als einer Sekunde, spätestens nach 10. Kommt keiner, bleiben `usage` und
   `usage_at`, wie sie waren; ein Fehler ist das nie. Ältere Programme antworten 404
+- `POST /usage/spent {timezone}`: was die Abos auf diesem Rechner verbraucht haben, siehe [Nutzung](#nutzung)
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `GET /tasks` → SSE mit `tasks`, `POST /chats/{chat}/seen {turn}` → 200: siehe
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
@@ -2009,17 +2011,25 @@ answer_version, versions, comparisons, created_at, completed_at?, audit}`, dazu 
 
 ### Prüfer am Knopf
 
-Können gerade mindestens zwei prüfen, steht direkt am Knopf ein Pfeil („Prüfer wählen“, „Choose a
-reviewer“). Er öffnet ein Menü, am Handy das übliche Blatt (`static/js/plan-check-menu.js`), mit einer Zeile je
-Prüfer: das andere Abo, das antwortende Abo noch einmal, consens. In Grau steht, worauf es zählt; bei consens
-mit der Zahl der KIs, sofern der Server sie nennt.
+Können gerade mindestens zwei prüfen, steht am Knopf ein Pfeil („Prüfer wählen“, „Choose a
+reviewer“), mit ihm auf einer gemeinsamen Fläche. Er öffnet ein Menü, am Handy das übliche Blatt
+(`static/js/plan-check-menu.js`), mit der Kopfzeile „Diesmal prüft“ und einer Zeile je Prüfer: das andere Abo,
+das antwortende Abo noch einmal und, abgesetzt, consens.
 
 - **Ein Klick auf eine Zeile startet diese eine Prüfung** mit genau diesem Prüfer. Die Kontoeinstellung für neue
   Antworten ([Prüfer](#prüfer)) bleibt, wie sie ist. Der Knopf selbst nimmt weiter den gewählten, sonst den besten.
-- **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`). Ein Abo, das nie verbunden
-  war, und eines, das der Betreiber geschlossen hat, fehlen. `CONNECT_CHECK_OFF` gilt hier nicht: Es schließt nur das Prüfen von selbst.
-- **Bei consens steht der Satz, was hinausgeht, in der Zeile selbst**, bis er einmal gelesen ist (`plan_check_explained`)
-  oder solange er nicht schon unter dem Knopf steht. Ein Klick darauf startet dann sofort.
+- **Die Abos sind einzeilig**, rechts steht, was übrig ist. ChatGPT meldet das nur mit einer Antwort: Nach
+  15 Minuten steht dort nichts mehr statt einer Zahl, die nicht mehr stimmen muss (`App.limits.ring`).
+- **consens sagt als Tatsache, wer dort liest**: die Zeichen der KIs, die mit der Einstellung des Kontos wirklich prüfen
+  (`consensFamilies`, höchstens vier), und darunter ihre Zahl („2 unabhängige KIs verschiedener Anbieter“, bei einer
+  „Eine KI eines anderen Anbieters“). Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
+  Empfehlung, kein Abzeichen.
+- **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`), eine Uhrzeit rechts, alles andere als
+  zweite Zeile. Ein Abo, das nie verbunden war, und eines, das der Betreiber geschlossen hat, fehlen.
+  `CONNECT_CHECK_OFF` gilt hier nicht: Es schließt nur das Prüfen von selbst.
+- **Was hinausgeht, steht unter consens** („Der Chat bis hierher geht an consens.“), bis es einmal gelesen ist
+  (`plan_check_explained`), auch wenn der Satz schon unter dem Knopf steht: Das Menü kann ihn verdecken. Ein Klick
+  auf die Zeile startet dann sofort.
 - **Dasselbe Abo** geht über denselben Weg wie das andere (`POST …/review` mit dessen `model_id`). Programme
   ohne `check` in der Begrüßung lehnen das ab; dort steht die Zeile grau.
 - Während der Prüfung gibt es keinen Pfeil, sein Platz bleibt. Die Nachricht darunter nennt den, der
@@ -3932,7 +3942,7 @@ Parts of the running project, as its page shows them:
 [„Geänderte Dateien“](#geänderte-dateien), höchstens einen Tag), `skills/` (Kopien
 [eingeschalteter Skills](#eigene-skills-und-werkzeuge)), `device.json`,
 `left.json` (nur nach einem Trennen, das nicht löschen konnte),
-`settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
+`settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `spent.json` und `spent_own.jsonl` ([Nutzung](#nutzung)), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
 33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
 entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
@@ -4425,7 +4435,8 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
   (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
   steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
-  mindestens ein Zehntel der Dauer vor dem Auffüllen endet. Darunter steht, was auf dem Rechner frei ist
+  mindestens ein Zehntel der Dauer vor dem Auffüllen endet. „Nutzung ansehen“ führt zur Seite [Nutzung](#nutzung).
+  Darunter steht, was auf dem Rechner frei ist
   ([Auslastung](#auslastung)), nur in diesem Fenster und nicht in den Einstellungen.
 - Vor der ersten Abo-Nachricht fragt die Oberfläche dieselbe Einwilligung ab wie bei
   jeder anderen Nachricht; `/connect/d/…` prüft sie nicht.
@@ -4653,6 +4664,68 @@ seinem Fenster.
   Browser auf demselben System, nie am Handy.
 - Die Seite kennt vom Ordner nur Namen und Lage („Projekte/website“), nie den ganzen Pfad;
   er verlässt den Rechner auch hier nicht.
+
+## Nutzung
+
+Die Seite `/app/usage` zeigt oben die Limits (dieselben Zahlen wie das Fenster, `App.limits.plans()`
+und `App.tokenBudget.view()`) und darunter, was die eigenen Abos in 24 Stunden, 7, 30 oder 90 Tagen
+verbraucht haben: nach Tag, Modell, Art der Tokens und danach, ob es in consens war. Wege dorthin: „Nutzung ansehen“ im
+Fenster Limits und in Einstellungen › Konto › Limits, und die Befehlspalette.
+
+**Geld steht nur bei den eigenen Abos**, als „API-Wert, geschätzt“ in US-Dollar: was dieselben
+Anfragen zu den Listenpreisen der Anbieter kosten würden. Für alles, was auf das Tageskontingent
+von consens zählt, zeigt die Seite nur Prozent, Anfragen und Tokens. Der Server schickt dafür auch
+keinen Betrag mit.
+
+**Preise** stehen an einer Stelle, `app/services/api_prices.json`, mit Quelle und Datum (Test:
+`tests/test_usage_overview.py`). Ein Modell ohne Eintrag hat keinen Wert: „–“ in seiner Zeile, und
+unter der Summe steht, dass es fehlt. Neues Modell oder neuer Preis: dort eintragen, `as_of` mitziehen.
+
+**Zählen** (`connect/spent.mjs`). Quelle sind die Aufzeichnungen, die Claude Code
+(`~/.claude/projects/**/*.jsonl`, `message.usage`) und Codex (`~/.codex/sessions`,
+`archived_sessions`, `token_count`) selbst führen. Die Chats von consens laufen durch dieselben
+Programme; die Sitzungen ihrer Chats (`sessionsOf`) und die Codex-Ordner je Chat machen daraus
+„In consens“, der Rest ist „Außerhalb von consens“. Prüfungen, Überarbeitungen, Chatnamen und Websuchen hinterlassen
+keine Aufzeichnung: Diese Läufe meldet der Treiber über `onSpent`, und das Programm schreibt sie in
+`spent_own.jsonl`.
+
+- **Jede Anfrage einmal.** Claude Code schreibt eine Anfrage als mehrere Zeilen und kopiert beim
+  Abzweigen den bisherigen Verlauf in die neue Datei: Es zählt die ID der Nachricht, mit ihrem
+  letzten Stand. Codex wiederholt einen Stand ohne neue Anfrage: Es zählt je Sitzung der
+  Gesamtstand (`total_tokens`). Archiviert bleibt eine Sitzung dieselbe.
+- **Nur Neues.** `spent.json` merkt sich je Datei Größe, Zeit und Stelle, dazu Kurzsummen der gezählten
+  IDs und die Summen je Stunde. Beide Dateien sind 0600 und enthalten keine Texte, Pfade oder Namen;
+  eine Datei heißt darin nach einer Kurzsumme ihres Pfades. Älter als 91 Tage fällt heraus.
+- **Nur auf Nachfrage.** Gelesen wird, solange jemand die Seite offen hat (die letzte Frage liegt
+  höchstens 20 s zurück), von einem Leser, in Stücken von 12 ms mit 6 ms Pause, höchstens 60 s oder
+  4 GiB am Stück, die neuesten Dateien zuerst. Nie beim Start, nie im Hintergrund, und nicht, solange
+  [der Rechner kämpft](#wenn-der-rechner-kämpft).
+
+`POST /usage/spent {timezone}` antwortet sofort mit dem, was bekannt ist, und stößt das Lesen an:
+
+    {now, today, since?,
+     hours:    [[Zeit in ms, Abo, Modell, consens, long, fast, …Tokens, Anfragen]],   letzte 24 Stunden
+     days:     [["2026-12-26", Abo, Modell, consens, long, fast, …Tokens, Anfragen]], bis 90 Tage in `timezone`
+     sessions: [[1|7|30|90, Abo, consens, Anzahl]],
+     reading?: {done, total, from}, paused?: true}
+
+`Abo` ist 0 (Claude) oder 1 (ChatGPT), `consens` 1 für Chats von consens. Die fünf Tokenzahlen sind neue
+Eingabe, aus dem Cache gelesen, für 5 Minuten geschrieben, für 1 Stunde geschrieben, Ausgabe.
+`long` ist 1 ab 100.000 und 2 ab 272.000 Tokens Eingabe je Anfrage, weil manche Preise daran hängen.
+`reading` zählt Bytes. **Mehr als diese Summen verlässt den Rechner nie**, und das Log nennt bei einem
+Fehler nur Schritt und Code. Fähigkeit: `usage: 1` in `hello`; ohne sie sagt die Seite, dass der
+Verbrauch nach dem Update des Programms erscheint.
+
+**Auf der Seite** (`static/js/usage-sums.js` rechnet, `usage-page.js` zeichnet, Gruppe `usage`): Solange ein
+Rechner liest, fragt sie alle 1,2 s, danach jede Minute, unsichtbar gar nicht. Mehrere Rechner addieren
+sich und lassen sich einzeln ansehen. Der letzte Stand je Rechner liegt in `App.deviceStore`
+(`usage`) und steht beim nächsten Öffnen sofort, auch wenn der Rechner aus ist. `GET /api/my/usage`
+(`app/services/usage_overview.py`) liefert die Preise und je UTC-Tag Anfragen und Tokens der Modelle
+von consens aus den Tageskonten: höchstens ein Dokument je Tag mit Nutzung, 5 Minuten im Speicher.
+Compare-Läufe führt das Tageskonto nicht nach Tokens, sie fehlen dort.
+
+Tests: `tests/connect/spent.test.mjs`, `tests/js/usage-sums.test.mjs`,
+`tests/test_usage_overview.py`, `tests/e2e/test_usage_frontend.py`.
 
 ## Der Einstieg
 

@@ -86,6 +86,7 @@
 
     { id: "sidebar", title: "Show or hide the sidebar", group: "App", words: "toggle menu leiste", keys: { key: "s", shift: true }, target: ".sidebar-toggle" },
     { id: "watches", title: "Scheduled", group: "App", words: "watches monitor schedule tasks", target: "#viewSwitchWatches" },
+    { id: "usage", title: "Usage", group: "App", words: "tokens cost api limits plan nutzung verbrauch kosten limit", when: signedIn, run: () => App.watch.openUsage() },
     { id: "select-chats", title: "Select chats", group: "App", words: "multiple bulk delete move mehrere löschen", when: () => Boolean(App.chatSelect?.possible()), run: () => App.chatSelect.start() },
     { id: "archive", title: "Archived chats", group: "App", words: "settled archiv", when: signedIn, run: () => App.chatArchive.open({ opener: byId("accountIdentity") }) },
     { id: "theme", title: "Switch between light and dark", group: "App", words: "theme mode design hell dunkel", when: () => Boolean(App.theme), run: () => App.theme.flip() },
