@@ -21,6 +21,7 @@ from app.services.agent_runtime import AgentCapacityExceeded
 from app.services.agent_provider_limits import AgentRunInterrupted
 from app.services.chat_store import ChatNotFound, TurnStatusConflict, read_together
 from app.services.llm.provider_runtime import AnalysisBudgetExceeded, ProviderCancelled
+from app.services.llm.streaming import whole_text
 
 
 PRODUCER_LEASE_SECONDS = 120
@@ -424,8 +425,8 @@ class AgentSessionStore:
                 raise TurnStatusConflict("Agent review is closed")
             if latest and chat.get("agent_turn_id") != turn_id:
                 raise NewerTurn("A newer message of the chat started")
-            patch = {"agent_review": review, "assistant_response": text}
-            chat_patch = dict(chat_fields) if chat_fields and chat.get("agent_turn_id") == turn_id else {}
+            patch = whole_text({"agent_review": review, "assistant_response": text})
+            chat_patch = whole_text(dict(chat_fields)) if chat_fields and chat.get("agent_turn_id") == turn_id else {}
             if latest:
                 revision = uuid4().hex
                 patch["agent_answer_revision"] = revision

@@ -6,6 +6,7 @@ import json
 from contextvars import copy_context
 import logging
 import queue
+import re
 import threading
 import time
 from typing import Any, Dict, Generator, Iterator, Optional, Tuple
@@ -222,6 +223,55 @@ def _sse_pairs(lines):
         yield event_name, "\n".join(data_lines)
 
 
+_HALF = re.compile(r"\\u[dD][89a-fA-F]")
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def whole_text(value):
+    """``value`` with U+FFFD for each half of a character in its texts: what a
+    model wrote as JSON may hold one, and no database takes it."""
+    if isinstance(value, str):
+        return value.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace") if _SURROGATE.search(value) else value
+    if isinstance(value, dict):
+        return {name: whole_text(item) for name, item in value.items()}
+    if isinstance(value, list):
+        return [whole_text(item) for item in value]
+    return value
+
+
+class WholeText:
+    """The events of one stream with whole characters only.
+
+    A gateway may cut its text inside an emoji: each half then arrives as an
+    escape of its own, a lone surrogate. That has no UTF-8, so nothing that
+    holds one can be saved, and the finished answer was lost with it. The first
+    half waits here for its second; one that stays alone becomes U+FFFD."""
+
+    STREAMED = frozenset({"content", "reasoning", "reasoning_content", "text", "summary", "arguments"})
+
+    def __init__(self):
+        self._held: dict[tuple, str] = {}
+
+    def of(self, raw: str, data):
+        """``data``, the event read from the JSON ``raw``."""
+        return self._whole(data, ()) if self._held or _HALF.search(raw) else data
+
+    def _whole(self, value, path):
+        if isinstance(value, dict):
+            return {name: self._whole(item, (*path, name)) for name, item in value.items()}
+        if isinstance(value, list):
+            # Pieces of the same call or block name it by their index.
+            return [self._whole(item, (*path, item.get("index", at) if isinstance(item, dict) else at))
+                    for at, item in enumerate(value)]
+        if not isinstance(value, str):
+            return value
+        if "delta" in path and path[-1] in self.STREAMED:
+            value = self._held.pop(path, "") + value
+            if "\ud800" <= value[-1:] <= "\udbff":
+                self._held[path], value = value[-1], value[:-1]
+        return whole_text(value)
+
+
 def _parse_json(data_str: str) -> Optional[dict]:
     try:
         parsed = json.loads(data_str)
@@ -290,6 +340,7 @@ def _iter_openrouter_chunks(*, api_key: str, payload: dict) -> Iterator[StreamEv
 
 
 def _metered_openrouter_chunks(api_key, request_payload, metered) -> Iterator[StreamEvent]:
+    whole = WholeText()
     for _, data_str in _openrouter_sse(api_key=api_key, request_payload=request_payload):
         raise_if_provider_cancelled()
         if data_str.strip() == "[DONE]":
@@ -297,7 +348,7 @@ def _metered_openrouter_chunks(api_key, request_payload, metered) -> Iterator[St
             # purpose. A plain EOF (socket closed, proxy cut) yields nothing.
             yield {"type": "done"}
             return
-        data = _parse_json(data_str)
+        data = whole.of(data_str, _parse_json(data_str))
         if not data:
             continue
         if data.get("usage"):

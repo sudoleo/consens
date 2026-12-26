@@ -8155,7 +8155,9 @@ verworfen, das neueste nie, damit auch ein übergroßes `final`/`error` ankommt)
 letzten Frame für nie beendete (`LiveRun.last_frame_at`); Schlüssel uid + chat_id + client_request_id. Gezählt wird echter
 Speicher (`FRAME_OVERHEAD_BYTES` = 256 je Frame plus der für Nachzügler
 aufgehobene Text, jedes Stück mit den Kosten seines Strings). Frames werden als gültiges JSON gespeichert (NaN → `null`,
-einzelne Surrogates ersetzt). Liest jemand hinter dem behaltenen Fenster,
+einzelne Surrogates ersetzt; schon der Strom setzt eine an der Stückgrenze
+zerschnittene Emoji-Hälfte wieder zusammen, `streaming.WholeText`, und was mit dem
+Turn gespeichert wird, geht durch `whole_text`: Firestore lehnt sie sonst ab). Liest jemand hinter dem behaltenen Fenster,
 bekommt er zuerst die neuesten verworfenen Frames mit bleibendem Zustand
 (`STICKY_TYPES`: accepted, started, review, memory, quota, resources, hold; bis
 2026-10-31 auch coverage_preview) und dann

@@ -25,7 +25,7 @@ from app.services.llm.provider_dispatch import never_reached_provider
 from app.services.llm.provider_runtime import (
     AnalysisBudget, bind_analysis_budget, cancellable_sse_lines, current_analysis_budget,
 )
-from app.services.llm.streaming import _sse_pairs
+from app.services.llm.streaming import WholeText, _sse_pairs
 
 
 @dataclass(frozen=True)
@@ -1373,13 +1373,14 @@ class AgentCompletion:
                 lambda body, spare: _elsewhere(open_stream, body, spare, routing) if avoid else open_stream(body, spare),
                 payload, fallback)
             text_capped = False
+            whole = WholeText()
             try:
                 for _, encoded in _sse_pairs(lines):
                     if len(encoded) > 256_000:
                         raise ValueError("Provider event exceeds limit")
                     if encoded.strip() == "[DONE]":
                         break
-                    data = json.loads(encoded)
+                    data = whole.of(encoded, json.loads(encoded))
                     if not isinstance(data, dict):
                         # Not an event of this protocol: nothing in it to read.
                         continue

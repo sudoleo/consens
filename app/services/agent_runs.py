@@ -26,6 +26,7 @@ from app.services.agent_sessions import AgentSessionStore, review_tail
 from app.services.chat_store import ChatStore, ChatNotFound, TurnStatusConflict, TURN_PAGE_SIZE_MAX, normalize_turn_sources
 from app.services.llm.agent_client import AgentModel
 from app.services.llm.base import get_date_context
+from app.services.llm.streaming import whole_text
 
 
 CONTEXT_CHAR_LIMIT = 120_000
@@ -803,7 +804,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                 # The page offers to go on from the answer's first moment,
                 # not only once its review ended (finish_run).
                 patch["agent_wrap_up"] = completion.wrap_up
-            tx.update(turn_ref, patch)
+            tx.update(turn_ref, whole_text(patch))
             chat_patch = {"agent_lock_until": datetime.now(timezone.utc), "updated_at": firestore.SERVER_TIMESTAMP}
             if isinstance(getattr(completion, "workspace_used", None), bool):
                 chat_patch["agent_workspace_used"] = completion.workspace_used
@@ -975,9 +976,10 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                     closed = closed_feedback(saved)
                     if closed is not saved:
                         patch["agent_review"] = closed
+                patch = whole_text(patch)
                 # Last: the activity takes the room the rest of the turn leaves.
                 if completion.activity or not fixed:
-                    patch["agent_activity"] = bounded_activity(completion.activity, activity_budget(turn_data, patch))
+                    patch["agent_activity"] = bounded_activity(whole_text(completion.activity), activity_budget(turn_data, patch))
                 tx.update(turn_ref, patch)
                 # A chat that already runs its next message (hand_over) keeps
                 # that message's state.
