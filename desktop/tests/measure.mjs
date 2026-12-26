@@ -41,6 +41,17 @@ export const total = (members) => members.map(({ pid }) => usage(pid)).reduce((s
 
 export const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
+/**
+ * What the idle app may take, in seconds an hour. The shared Macs of the CI are
+ * several times slower for minutes, and then a Node that does nothing takes
+ * several times as long as well: 0.08 to 0.11 s an hour on a quiet one, up to
+ * 0.5 s on a slowed one. `bare` is that Node, measured beside the app. The limit
+ * grows with it and never falls below `quiet`.
+ */
+export function processorLimit(quiet, bare, { shared }) {
+  return shared ? quiet * Math.min(4, Math.max(1, bare / 0.12)) : quiet;
+}
+
 const checks = [];
 export function check(name, good, detail = "") {
   checks.push(good);

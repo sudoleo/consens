@@ -22,7 +22,7 @@ import { tell } from "../../connect/control.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
-import { HERE, WINDOWS, check, family, finish, hand, run, total, usage } from "./measure.mjs";
+import { HERE, WINDOWS, check, family, finish, hand, processorLimit, run, total, usage } from "./measure.mjs";
 
 // The machines of the CI are virtual and shared: they need more time for the same work.
 const LIMIT = { memory: WINDOWS ? 60 : 50, cpuPerHour: process.env.CI ? 2 : 1 };
@@ -96,9 +96,12 @@ async function budget(program) {
     const written = files(home).filter((file) => fs.statSync(file).mtimeMs > since);
     check("two processes", members.length === 2, members.map(({ name }) => name.split(/[\\/]/).at(-1)).join(", "));
     check("memory", after.memory <= LIMIT.memory, `${after.memory.toFixed(1)} of ${LIMIT.memory} MB`);
+    const hourly = eachAfter.map((seconds, at) => ((seconds - eachBefore[at]) / WATCH) * 3600);
+    // Windows counts in steps of 16 ms, too coarse for the Node beside it to say how fast the machine is.
+    const limit = processorLimit(LIMIT.cpuPerHour, hourly.at(-1), { shared: Boolean(process.env.CI) && !WINDOWS });
     // The clock of the system ticks in steps of 10 to 16 ms: two of them say nothing.
-    check("processor", used <= 0.035 || perHour <= LIMIT.cpuPerHour, `${perHour.toFixed(2)} of ${LIMIT.cpuPerHour} s an hour; slices of ${SLICE} s: ${slices.map((one) => `${Math.round(one * 1000)}`).join(" ")} ms`);
-    const [shell, node, bare] = eachAfter.map((seconds, at) => `${(((seconds - eachBefore[at]) / WATCH) * 3600).toFixed(2)} s`);
+    check("processor", used <= 0.035 || perHour <= limit, `${perHour.toFixed(2)} of ${limit.toFixed(2)} s an hour; slices of ${SLICE} s: ${slices.map((one) => `${Math.round(one * 1000)}`).join(" ")} ms`);
+    const [shell, node, bare] = hourly.map((seconds) => `${seconds.toFixed(2)} s`);
     console.log(`     the shell ${shell}, the program ${node}, a Node that only looks at the clock ${bare}`);
     check("nothing written", !written.length, written.join(", "));
     app.kill();
