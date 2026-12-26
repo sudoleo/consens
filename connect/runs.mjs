@@ -863,7 +863,7 @@ export class Runs {
       if (run.changing) this.changes.drop(run.changing);
       run.looked = true;
       // Whoever helps an answer or works in a copy has no list of its own: what the one changed stands with the answer, the other's stays in the copy.
-      if (!run.parent && !chat.copy) run.changing = this.changes?.begin({ chat: run.chat, turn: run.turn.id, folder });
+      if (!run.parent && !chat.copy) run.changing = this.changes?.begin({ chat: run.chat, turn: run.turn.id, folder, workspace: !theirs });
       for (const other of this.active) {
         if (other === run || !overlap(other.folder, folder) || [run, run.parent?.run].includes(other.parent?.run || other)) continue;
         (run.others ||= new Set()).add(other);
@@ -871,7 +871,7 @@ export class Runs {
       }
       // What a helper leaves in the folder comes with the answer it helps: with several at work nobody could tell whose it is.
       // In a project the person sees what changed there and not files to download.
-      run.before = (run.parent && !run.parent.one.own) || theirs ? null : snapshot(folder);
+      run.before = (run.parent && !run.parent.one.own) || theirs ? null : run.changing?.empty ? new Map() : snapshot(folder);
     }
     return desk === folder ? "the working folder" : desk;
   }

@@ -14170,7 +14170,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen (mit Full Auto antwortet sie selbst, `Runs.auto`), `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte
-  Dateien, in einem eigenen Thread je Antwort. Im Projekt schreibt das Programm nie von selbst; Anhänge liegen im
+  Dateien, in einem eigenen Thread je Antwort. Nur bei nachweislich leerem eigenem
+  Chatordner steht der Anfangszustand schon in `Changes.begin` fest. `Runs.lay` verwendet
+  ihn auch für die Downloads und wartet dann nicht auf den Thread. Im Projekt schreibt das Programm nie von selbst; Anhänge liegen im
   eigenen Ordner des Chats, den die Antwort nur liest (`readable` in `runs.mjs`). `person.mjs` ist, was der Mensch am Rechner entscheidet,
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:

@@ -3684,8 +3684,10 @@ Was eine Spiel-Engine oder Bauwerkzeuge selbst erzeugen, steht nicht in der List
 Für das Vorher kopiert das Programm zu Beginn der Antwort Dateien nach `~/.consens/changes`:
 bis 10 MB je Datei, 100 MB je Ordner, die bis 1 MB zuerst und darin die zuletzt bearbeiteten, für
 höchstens drei Ordner und einen Tag. Zeilen zeigt die Liste nur von Text bis 1 MB. Aufgeräumt werden nur Kopien, die nach Namen und Ort die eigenen sind, und durch einen Verweis
-schreibt und liest das Programm dort nicht. Alles geschieht in
-einem eigenen Thread je Antwort. Während das Anbieterprogramm startet, sieht er den Ordner an, und
+schreibt und liest das Programm dort nicht. Ist der eigene Ordner des Chats nachweislich leer,
+steht das Vorher damit auch für die Downloads fest. Die Frage darf sofort weiter, der Vergleich am
+Ende bleibt. Bereits eine versteckte Datei oder ein Unterordner und jedes fremde Projekt erfordern
+die vollständige Bestandsaufnahme in einem eigenen Thread je Antwort. Während das Anbieterprogramm startet, sieht er den Ordner an, und
 die Antwort wartet darauf höchstens 1,5 s, am Ende, auch nach Stopp, höchstens 0,5 s auf den
 Vergleich. Danach geht es ohne Liste oder mit einer unvollständigen weiter. Gemessen am Mac mit
 20 000 Dateien: 0,2 bis 0,3 s vorher, 0,1 s am Ende, und das übrige Programm stand nie länger als

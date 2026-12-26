@@ -484,3 +484,24 @@ test("built into one file, the thread does its work and nothing else of the prog
   fs.writeFileSync(at("a.txt"), "2\n");
   assert.deepEqual(kinds(await changes.finish(job)), { "a.txt": "changed" });
 });
+
+test("an empty chat folder needs no worker reply before the first write, even if the worker starts later", async () => {
+  const { changes, folder, write } = place({});
+  const { start } = changes;
+  changes.start = (data) => {
+    write("first.txt", "from the answer\n");
+    return start(data);
+  };
+  const job = changes.begin({ chat: CHAT, turn: TURN, folder, workspace: true });
+  assert.equal(await Promise.race([job.ready, Promise.resolve(false)]), true);
+  assert.deepEqual(kinds(await changes.finish(job)), { "first.txt": "added" });
+});
+
+test("even one hidden file in a chat folder needs the full comparison", async () => {
+  const { changes, folder, write } = place({ ".hidden": "before\n" });
+  const job = changes.begin({ chat: CHAT, turn: TURN, folder, workspace: true });
+  assert.equal(await Promise.race([job.ready, Promise.resolve(false)]), false);
+  await job.ready;
+  write(".hidden", "after\n");
+  assert.deepEqual(kinds(await changes.finish(job)), { ".hidden": "changed" });
+});
