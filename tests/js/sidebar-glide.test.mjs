@@ -74,6 +74,15 @@ describe("App.sidebarGlide", () => {
     expect([...list.children].map(node => node.id)).toEqual(["head", "one", "two", "more", "below"]);
   });
 
+  it("does not measure rows or start animations behind the chat", () => {
+    const { list, live, rows, run } = boot();
+    list.closest(".sidebar").classList.add("collapsed");
+    for (const row of rows) row.getBoundingClientRect = () => { throw new Error("measured hidden row"); };
+    run(true);
+    expect(rows.every(row => row.classList.contains("is-folded"))).toBe(true);
+    expect(live()).toHaveLength(0);
+  });
+
   it("moves nothing where motion is reduced", () => {
     const { list, live, rows, run } = boot({ reduced: true });
     run(true);

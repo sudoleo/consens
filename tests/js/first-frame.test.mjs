@@ -40,8 +40,7 @@ const BODY = `
     </div>
     <div id="composerModeBar"><button id="composerModelPicker"><span id="composerModelLabel" hidden></span><span id="composerModelIcons"></span></button></div>
     <div id="composerStarters"><button class="composer-starter" data-starter="glp1">GLP-1?</button></div>
-    <footer class="app-footer"></footer>
-  </div>`;
+  </div><section id="verifyBanner" hidden></section>`;
 
 const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));

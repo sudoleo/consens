@@ -13,8 +13,7 @@ const BODY = `
       <div class="input-actions-container"><button id="sendButton" aria-disabled="true" disabled></button></div>
     </div>
     <div id="composerStarters"></div>
-    <footer class="app-footer"></footer>
-  </div>`;
+  </div><section id="verifyBanner" hidden></section>`;
 const DRAFT_KEY = "consensio.questionDraft.v1";
 const token = uid => `x.${Buffer.from(JSON.stringify({ user_id: uid })).toString("base64url")}.y`;
 

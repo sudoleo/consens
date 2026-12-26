@@ -358,12 +358,12 @@ def _app_start(browser, server, view, shoot):
     try:
         _soft_wait(page, agent_ready)
         shoot(page, "konto-leer")
-        # On phones the last example must clear the note and the field.
+        # On phones the last example must clear the field.
         if view[0] <= 640:
             assert page.evaluate("""() => {
                 const last = document.querySelector('#composerStarters .composer-starter:last-child');
-                const note = document.querySelector('.feedback-note');
-                return last.getBoundingClientRect().bottom <= note.getBoundingClientRect().top + 1;
+                const field = document.querySelector('.chat-input-container');
+                return last.getBoundingClientRect().bottom <= field.getBoundingClientRect().top + 1;
             }""")
         page.click("#attachTrigger")
         _soft_wait(page, "() => !document.getElementById('attachMenu').hidden")

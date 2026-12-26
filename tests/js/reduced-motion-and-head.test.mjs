@@ -88,7 +88,7 @@ function rule(css, selector) {
   return css.slice(start, css.indexOf("}", start));
 }
 
-describe("contrast of the footer note and the close mark (F10)", () => {
+describe("contrast of quiet text and the close mark (F10)", () => {
   const variables = read("static/css/variables.css");
   const [lightInk3, darkInk3] = [...variables.matchAll(/--ink-3:\s*(#[0-9a-f]{6})/gi)].map((m) => m[1]);
   const [lightGround, darkGround] = [...variables.matchAll(/--ground:\s*(#[0-9a-f]{6})/gi)].map((m) => m[1]);
@@ -96,11 +96,9 @@ describe("contrast of the footer note and the close mark (F10)", () => {
   // shell.css.
   const [lightSurface, darkSurface] = [...variables.matchAll(/--raise:\s*(#[0-9a-f]{6})/gi)].map((m) => m[1]);
 
-  it("colours both with --ink-3", () => {
-    const consensus = read("static/css/components-consensus.css");
+  it("colours it with --ink-3", () => {
     // The one close cross of every dialog lives in foundation.css.
     const foundation = read("static/css/foundation.css");
-    expect(rule(consensus, ".feedback-note")).toContain("color: var(--ink-3)");
     expect(rule(foundation, ".close-button")).toContain("color: var(--ink-3)");
     expect(variables).not.toContain("--feedback-text-color");
   });

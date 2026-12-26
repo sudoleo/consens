@@ -296,6 +296,17 @@ final class Shell {
             dismissed: { [weak self] in self?.blurField() })
     }
 
+    private func requestTimeout(for url: URL) -> TimeInterval {
+        #if DEBUG
+            // The loopback server deliberately withholds the first reply until
+            // XCTest finishes interacting with the launch screen.
+            if url.host() == "127.0.0.1", ProcessInfo.processInfo.environment["CONSENS_HELD_RESPONSE"] == "1" {
+                return 90
+            }
+        #endif
+        return 15
+    }
+
     private func open(_ url: URL) {
         // The newer load replaces the older one in WebKit. Cancelling the
         // older one's events would stop the page and the newer load with it
@@ -304,7 +315,7 @@ final class Shell {
         let visit = visit
         opening = url
         address = url
-        let navigation = page.load(URLRequest(url: url, timeoutInterval: 15))
+        let navigation = page.load(URLRequest(url: url, timeoutInterval: requestTimeout(for: url)))
         loading = Task { [weak self] in
             do {
                 for try await event in navigation where event == .committed {

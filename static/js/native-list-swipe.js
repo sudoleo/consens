@@ -26,27 +26,40 @@
     return row && !row.matches(BUSY) && !target.closest("input") ? row : null;
   }
 
-  function place(offset) {
-    open.offset = offset;
-    open.row.style.setProperty("--row-swipe", `${Math.round(offset)}px`);
+  function paint(view, state) {
+    view.frame = 0;
+    if (view !== open) return;
+    if (view.row.dataset.swipe !== state) view.row.dataset.swipe = state;
+    view.row.style.setProperty("--row-swipe", `${Math.round(view.offset)}px`);
+  }
+
+  function place(offset, following = false) {
+    const view = open;
+    view.offset = offset;
+    if (following) {
+      if (!view.frame) view.frame = requestAnimationFrame(() => paint(view, "drag"));
+      return;
+    }
+    if (view.frame) cancelAnimationFrame(view.frame);
+    paint(view, "rest");
   }
 
   function clear(view) {
     view.tray.remove();
-    view.row.classList.remove("is-swiped", "is-swiping");
+    delete view.row.dataset.swipe;
     view.row.style.removeProperty("--row-swipe");
   }
 
   function close({ now = false } = {}) {
     if (!open) return;
     const view = open;
-    view.row.classList.remove("is-swiping");
+    if (drag?.row === view.row) drag = null;
     place(0);
     open = null;
-    const ms = now || App.motion?.reduced?.() ? 0 : App.motion?.ms?.("state") ?? 200;
+    const ms = now || App.motion?.reduced?.() ? 0 : App.motion?.ms?.("release") ?? 160;
     if (!ms) clear(view);
     // The same row can be pulled again before it has settled.
-    else setTimeout(() => { if (open?.row !== view.row) clear(view); else view.tray.remove(); }, ms);
+    else setTimeout(() => { if (view.tray.parentElement === view.row) clear(view); }, ms);
   }
 
   function show(row) {
@@ -67,8 +80,8 @@
       });
       tray.append(button);
     }
+    row.querySelector(":scope > .bookmark-swipe")?.remove();
     row.append(tray);
-    row.classList.add("is-swiped");
     open = { row, tray, width: tray.offsetWidth, offset: 0 };
     return true;
   }
@@ -113,7 +126,12 @@
       }
       drag.moving = true;
       drag.start = dx > 0 ? SLOP : -SLOP;
-      open.row.classList.add("is-swiping");
+      // Pick up a settling row where it is visible. Interrupt its transition
+      // only with the first painted replacement, never on a vertical scroll.
+      if (open.row.dataset.swipe === "rest") {
+        const at = parseFloat(getComputedStyle(open.row).translate);
+        if (Number.isFinite(at)) drag.from = at;
+      }
       try { drag.row.setPointerCapture(drag.id); } catch (_) { /* captured by the browser */ }
     }
     if (event.timeStamp > drag.lastT) {
@@ -124,7 +142,7 @@
     const pulled = drag.from + dx - drag.start;
     // Past its buttons the row only gives a little.
     const past = Math.min(0, pulled + open.width);
-    place(Math.min(0, Math.max(pulled, -open.width) + past * 0.2));
+    place(Math.min(0, Math.max(pulled, -open.width) + past * 0.2), true);
   }, { capture: true, passive: true });
 
   function release(event) {
@@ -138,7 +156,6 @@
     }
     if (!open) return;
     swallowClick();
-    open.row.classList.remove("is-swiping");
     const flick = event.timeStamp - ended.lastT < 100 && Math.abs(ended.velocity) > 0.3 ? Math.sign(ended.velocity) : 0;
     const stays = event.type === "pointerup" && (flick ? flick < 0 : -open.offset > open.width / 2);
     if (!stays) { close(); return; }

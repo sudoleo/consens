@@ -1111,10 +1111,6 @@ body.temporary-chat .chat-input-container.is-image-dragover > .composer-dashed-e
   .input-action-btn-primary { border: 1px solid ButtonText; }
 }
 
-.feedback-line {
-  color: var(--ink-3);
-}
-
 /* ---- The run that did not happen -----------------------------------------
    Steht im Thread dort, wo gleich die Antwort stuende. Er blinkt nicht und er
    verschwindet nicht von selbst — eine Absage, die nach 600 ms wieder weg
@@ -1253,12 +1249,6 @@ body.is-hero #runBlocked:not([hidden]) ~ .input-section > :is(.hero-greeting, .c
   body.is-hero .container:has(> #runBlocked:not([hidden])) {
     --hero-shift: 0px;
     padding-top: max(80px, 50svh - 220px);
-  }
-  body.is-hero #runBlocked:not([hidden]) ~ .input-section > .app-footer {
-    position: static;
-    margin-block-start: var(--space-5);
-    translate: none;
-    transform: none;
   }
 }
 
@@ -2021,34 +2011,20 @@ body:not(.is-hero) .input-section {
    seine Form (alles bleibt nebeneinander bedienbar), darunter ein Zustand,
    der beim Antippen aufgeht (composer-collapse.js). Wo (+), Modus, Feld,
    Modelle und Senden dabei stehen, regelt allein composer.css; hier stehen
-   nur der Abschnitt um die Box, der Fuss und die Bewegung.
+   nur der Abschnitt um die Box und die Bewegung.
    -------------------------------------------------------------------------- */
 
 /* ---- A) Desktop ----------------------------------------------------------- */
 @media (min-width: 1100px) {
   body:not(.is-hero) .input-section {
     padding-top: 8px;
-    padding-bottom: 8px;
-  }
-
-  /* Match the bottom inset; the feedback row must not add its own top gap. */
-  body:not(.is-hero) .app-footer {
-    margin-top: 8px;
-  }
-
-  body:not(.is-hero) .app-footer .feedback-line {
-    margin-top: 0;
-    padding-top: 0;
+    padding-bottom: 20px;
   }
 
 }
 
 /* ---- B) Handy: die Zeile ist ein Zustand, der sich oeffnet ---------------- */
 @media (max-width: 1099px) {
-  body.composer-collapsed:not(.is-hero) .app-footer {
-    display: none;
-  }
-
   body.composer-collapsed:not(.is-hero) .input-section {
     padding-top: 8px;
     padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
@@ -2142,8 +2118,7 @@ body:not(.is-hero) .input-section::before {
    misst, wie weit die Unterkante des sichtbaren Bereichs darueber liegt
    (--keyboard-lift am Composer), und der Composer wird um genau so viel
    angehoben — wie hoch er gerade ist (eingeklappt, aufgeklappt,
-   mehrzeilig), spielt dabei keine Rolle. Der Hinweissatz weicht, solange
-   getippt wird: jede Zeile ueber der Tastatur gehoert der Antwort. */
+   mehrzeilig), spielt dabei keine Rolle. */
 @media (max-width: 1099px) {
   /* Still on the layout viewport's bottom, raised to the keyboard's edge by
      a transform (composer-keyboard.js writes --keyboard-lift on this box):
@@ -2151,10 +2126,6 @@ body:not(.is-hero) .input-section::before {
   body.keyboard-open:not(.is-hero) .input-section {
     padding-bottom: 6px;
     transform: translate(-50%, calc(-1 * var(--keyboard-lift, 0px)));
-  }
-
-  body.keyboard-open:not(.is-hero) .app-footer {
-    display: none;
   }
 
   /* Safari floats its address and the keyboard's bar over the page, and the

@@ -314,6 +314,15 @@ describe("a chat from the view cache chosen in the phone menu", () => {
     expect(page.opening).toBe(false);
   });
 
+  it("starts the iPhone slide with the saved chat in place, without a frame on the selected row", async () => {
+    const { open, page, document } = await overB();
+    document.documentElement = { classList: { contains: cls => cls === "native-chat" } };
+    const opened = open("a");
+    expect(page.frames).toHaveLength(0);
+    expect(page.log).toEqual(["row a", "chat a", "menu closes"]);
+    await opened;
+  });
+
   it("lets the menu leave at once for a chat that has to be fetched", async () => {
     const { open, page, cache } = await overB();
     cache.delete("a");

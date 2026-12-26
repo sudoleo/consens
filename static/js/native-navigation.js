@@ -182,12 +182,24 @@
       current, reach,
       // The app's own field and header would float over a history that the
       // finger is pulling in from the edge.
-      chatInFront: () => current() === "chat" && !covered() && !drawer.classList.contains("is-dragging"),
+      chatInFront: () => current() === "chat" && !drawer.classList.contains("is-dragging") && !covered(),
       phone,
     };
 
     // Observe the state changes, never the text or every streamed answer node.
-    const observer = new MutationObserver(sync);
+    // The drawer itself is observed below. Its mirrors (page-state.js)
+    // and the scroll markers affect CSS only. Don't walk the whole chat
+    // looking for sheets or schedule another editor snapshot for those.
+    const visual = new Set(["is-sidebar-over", "is-sidebar-open", "is-sidebar-collapsed", "is-sidebar-dragged",
+      "chat-scroll-following", "chat-scroll-attached", "is-reading-chrome-hidden"]);
+    const bodyState = () => [...document.body.classList].filter(name => !visual.has(name)).join(" ");
+    let previous = bodyState();
+    const observer = new MutationObserver(records => {
+      const state = bodyState();
+      const changed = state !== previous;
+      previous = state;
+      if (changed || records.some(record => record.target !== document.body)) sync();
+    });
     for (const node of [document.body, drawer, editor]) {
       observer.observe(node, { attributes: true, attributeFilter: ["class"] });
     }

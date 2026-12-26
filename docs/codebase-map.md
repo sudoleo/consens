@@ -491,7 +491,11 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   erneuter Versuch ist per Taste oder nach Netzrückkehr möglich. Die geöffnete
   App bleibt bei Fehlern weiterer Anfragen bedienbar. `ConsensUITests` prüft
   Kaltstart, erneutes Fokussieren und die erste Eingabe nach einem HTTP 503
-  im Simulator auf einer lokalen Testseite. `dev.ps1 check ios` und der CI-Job `ios` führen den Test aus.
+  im Simulator auf einer lokalen Testseite. Für Eingaben vor der ersten
+  Serverantwort wartet diese Seite auf die Geste (`launchHoldingResponse`).
+  Nur in diesen Debug-Tests auf 127.0.0.1 verlängert `CONSENS_HELD_RESPONSE`
+  die Anfragefrist (Details in `docs/ios-app.md`).
+  `dev.ps1 check ios` und der CI-Job `ios` führen die Tests aus.
   Das Widget „Übersicht“ (`ios/ConsensWidget`, WidgetKit; klein, mittel,
   groß und drei Plätze auf dem Sperrbildschirm) liest
   `GET /api/admin/ops-snapshot` mit einem eigenen Token, das die App in
@@ -1212,7 +1216,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Eine `.agent-answer` mit sichtbarem Tastaturfokus trägt `has-key-focus`. Die
   Klassen schreibt nur dieses Modul, jedes Mal neu aus dem Zustand der Teile
   (MutationObserver, vor dem nächsten Bild). Wer im selben Task misst, ruft
-  erst `sync()` (`app-init.js` beim Klappen der Leiste). Die Demo setzt
+  erst `sync()` (`app-init.js` beim Klappen der Leiste). Scrollmarken lösen
+  keine Suche nach Ebenen aus. Bei Änderungen am Inhalt prüft der Observer,
+  ob eine gefundene Ebene entfernt oder versetzt wurde. Die Demo setzt
   `has-demo-decision`/`has-demo-finding` selbst (`static/demo.js`).
 - **`app-bootstrap.js`** — liest die escaped Jinja-Konfiguration aus
   `#appBootstrapConfig`, initialisiert die bisherigen read-only `window.*`-
@@ -1506,7 +1512,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   nur vom Chat weg; auf dem Weg zu Watches ist er sofort fort, unter Profil
   bleibt er, bis es deckt (`data-goes-to` an `#appSidebar`, nur für diesen
   Wechsel), sonst schien der Chat durch. Profil und Verlauf
-  lassen die Helligkeit des Chats unverändert. `ChatComposer` behält auf
+  lassen die Helligkeit des Chats unverändert. Der Verlauf fährt in 150 ms
+  (`--dur-state`). Die App verwendet für das Ein- und Ausfahren von Seiten,
+  Menüs und Verlauf dieselbe gebremste Kurve (`--ease-out` in
+  `foundation.css`). Beim Aktivitätsblatt folgt die Abdunklung dem Blatt.
+  `native-navigation.js` beobachtet die Schublade direkt und überspringt
+  reine Scrollklassen und deren Spiegelung an `body`. `ChatComposer` behält auf
   anderen Tabs die letzte Position des Eingabefelds bei. Zum Start zählt
   `App.composer.isStartScreen()` auch die leere
   Vergleichsvorschau. `mobile-header.js` stellt `#newRunButton` in den Kopf des
@@ -1516,8 +1527,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   durch `app-init.js` den letzten Tipp auf die Prüfer oder einen Tab.
   Eine begonnene Eingabe oder ein Dialog hat Vorrang.
   `static/icons/ios-suggestions.svg` liefert die Bilder zu `data-starter`
-  für Beispielfragen und Watches im Web und auf dem iPhone sowie die Uhr
-  für den leeren iPhone-Verlauf.
+  für kuratierte Beispielfragen, Watches im Browser und die Uhr im leeren
+  iPhone-Verlauf. Im iPhone-Tab „Geplant“ tragen die vier Beispiele nur Text
+  und Pfeil.
   `#nativeKeyboardDone` schließt die Tastatur am Entwurf. Die Leiste
   weicht im Thread, bei Tastatur, Blättern und tieferen Einstellungen.
   Tests in `tests/e2e/test_ios_navigation.py`.
@@ -1558,8 +1570,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Ersetzt eine Vorhersage die Vorschläge, verfallen ihre ausgeblendeten Einträge.
   In einem Chat steht dort „Find in chat“ (`find`, iOS' Suche über der Seite).
   `ChatSession.prepareMenus` holt alle Menüs vorab über
-  `App.nativeChat.menusAhead` (150 ms nach jeder Änderung an `chat-controls`),
-  damit `ChatMenu.swift` sie im ersten Bild gefüllt zeigt. Beim Öffnen fragt
+  `App.nativeChat.menusAhead` (150 ms nach einer Änderung von
+  `ChatSession.presentation`, einmaliges Lesen des Modellkatalogs für alle
+  drei Menüs), damit `ChatMenu.swift` sie im ersten Bild gefüllt zeigt.
+  Die Position der Sprungtaste, die Höhe der Ablage und das Echo der
+  UIKit-Eingabe gehören nur zu `controls`. Beim Öffnen fragt
   die App mit `App.nativeChat.menu` nach dem aktuellen Stand. `blank` und
   `written` in `chat-controls` sagen vorab, was der runde Knopf bei leerem Feld
   und mit Text tut; `App.canSend(text)` ist die Entscheidung dahinter.
@@ -1594,7 +1609,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `SharedItemsTests.swift`.
 - **`native-list-swipe.js`** (Gruppe `auth` nach `native-shared.js`, wirkt nur
   mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
-  Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Die Aktionen liefert
+  Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Bei
+  `data-swipe="drag"` ändert sich die Position höchstens einmal pro Frame,
+  bei `rest` gleitet die Zeile in 120 ms zum Ziel. Ein erneuter Zug übernimmt
+  die sichtbare Position. `chat-list.js` gruppiert bei Inline-Stiländerungen
+  nur neu, wenn eine Zeile per `display` verschwindet oder wiederkommt.
+  Die Markierung eines Chats außerhalb eines Projekts löst beim Öffnen
+  keine Sortierung aus. Bei Projektchats bleibt die aktive Gruppe sichtbar.
+  `sidebar-glide.js` überspringt die Messung eingeklappter Listen. Die Aktionen liefert
   `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
   Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
   Schublade einem Finger folgt; in der ganzen Liste ist die Antwort ja, damit
@@ -2028,7 +2050,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   rAF `transform` und `--drawer-progress` für `body::after`. Ab einem Drittel
   Weg oder mit Schwung schließt die Leiste. Beim Loslassen laufen Leiste
   und Abdunklung mit `--dur-sheet-out` und `--ease-out` vom selben Stand
-  weiter. `touch-action: pan-y pinch-zoom` an der
+  weiter. Im iPhone-Verlauf folgt die Leiste dem Finger ohne Abdunklung.
+  Beim Loslassen bestimmen der letzte sichtbare Rand und das Wischtempo
+  die restliche Dauer und den Kurvenbeginn (`--history-open`, `--history-close`).
+  `touch-action: pan-y pinch-zoom` an der
   offenen Leiste, `pinch-zoom` am `body` (das Pseudo-Element fragt der
   Browser nicht); mit „Reduce motion“ wandert nichts mit, der Wisch schließt
   trotzdem.
@@ -4793,12 +4818,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`--hero-grow`): die Breite der Box läuft dann in derselben Bewegung mit,
   und die Spalte wechselt ihre Breite sofort
   (`body.composer-gliding .container { transition: none }`, sonst bräche die
-  erste Frage beim Lesen neu um). Im Browser gehört der Hinweis `.app-footer` zum
-  gleitenden Abschnitt: steht er vorher und nachher an derselben Stelle (am
-  Seitenfuß, siehe Startblock), nimmt er die Bewegung per Gegen-`translate`
-  zurück und bleibt stehen; stand er unter den Beispielfragen (Handy), blendet
-  er wie bisher am Ende ein. `App.anchorGlide()` liest dafür mit der Box auch
-  seine Zeile. `body.composer-gliding` hält dabei `composer-collapse.js` (keine eigene
+  erste Frage beim Lesen neu um). `body.composer-gliding` hält dabei `composer-collapse.js` (keine eigene
   Höhenanimation) und die Thread-Reserve still; ein zweiter Aufruf ohne
   Grenzwechsel lässt eine laufende Bewegung in Ruhe. Die Agent-Demo
   tippt im Hero und verlässt ihn erst beim simulierten Absenden.
@@ -4836,7 +4856,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gespeicherten Familien, `#composerModelIcons[data-providers]`; `agent-mode.js`
   behält dieselben Knoten), die Familien-Checkboxen, „Try the demo“ (steht jetzt
   im Template, `hidden`; `demo.js` verdrahtet es nur), Senden (im Template
-  `disabled`), ein wartender Gast-Entwurf samt Höhe und `--starters-room`,
+  `disabled`), ein wartender Gast-Entwurf samt Höhe,
   Skelette für Chatliste und Konto-Fuß bei wiederherzustellender Sitzung und auf
   dem Handy der Watches-Punkt am Menü. Werkzeuge und Marken steigen nur beim
   Wiederkommen ein (`.is-revealing`), nie beim ersten Paint. Der Umschalter heißt
@@ -4857,12 +4877,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Beispielfragen stehen darunter in Zeilen von mindestens 45 px. Die
   linken Symbole beginnen auf Höhe der Textkante `--hero-edge` und die
   Pfeile enden auf der Achse von Senden. `--hero-lift` beträgt hier 120 px
-  plus einen Anteil von `--hero-grow`. Der Hinweis `.app-footer` steht dort am Seitenfuß,
-  wo er auch im Chat steht (`position: absolute` in der verschobenen
-  `.input-section`, gerechnet aus `--hero-top` und `--hero-shift`; wächst der
-  Block bis dorthin, schiebt er ihn weiter). `--hero-top` = Body-Padding +
-  Spalten-Padding + die 10 px Margin des Feldes, unter dem Handy-Kopf
-  entsprechend tiefer. Die Größe der Begrüßung kommt als
+  plus einen Anteil von `--hero-grow`. Unter dem Feld steht
+  kein Hinweissatz; die Erinnerung an sensible Daten und mögliche Fehler gehört
+  zum ersten Start (`first-run.js`). Die Größe der Begrüßung kommt als
   `--hero-greeting-size` vom `body`, weil die Regeln, die sie zeigen
   (`components-input.css`, `agent-chat.css`), sie fürs Handy mitbemessen.
   Am Handy bleiben die Vorschläge über dem Feld, in niedrigen Fenstern
@@ -5068,7 +5085,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   diesen Platz im selben Layout auf. Der ResizeObserver beobachtet Spalte
   und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
-  Änderungen über dem Leser aus. `letGo(element, change)` hält bis zur nächsten Frage
+  Änderungen über dem Leser aus. Ein laufender Sprung behält dabei seinen
+  Zeitverlauf, eine Verschiebung oberhalb wandert im Ziel mit.
+  `letGo(element, change)` hält bis zur nächsten Frage
   auch mehr als 64 px frei: Es nimmt den Platz eines Bildes weg, das doch nicht
   entsteht (`agent-workspace.js fillMade`), oder den der Helfer über dem Feld
   (`helper-bar.js`), die ihn beim Wiederkommen zurücknehmen. `makeRoom(message, left)`
@@ -5083,15 +5102,23 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   verdeckten Seite geschieht das erst, wenn der Chat wieder zu sehen ist
   (`openWhenShown`, `consensio:view-changed`). Die Frage erscheint sofort an der
   erreichbaren Position. Für spätes Layout wird die Position bis zu 600 ms
-  (`OPEN_SETTLE_MS`) nachgeführt. Jede Leseinteraktion beendet das. Beim
+  (`OPEN_SETTLE_MS`) nachgeführt. Mit nativem Editor folgt auf das Öffnen
+  noch ein Frame nach der Scrollfreigabe. Danach korrigiert nur eine
+  Änderung der Geometrie (`changed`, ResizeObserver) die Position.
+  Die Messung der Spalte schließt ihren Innenabstand ein (`border-box`),
+  damit ein höheres Eingabefeld die letzte Zeile sichtbar lässt.
+  Jede Leseinteraktion beendet das. Beim
   Öffnen der nativen Eingabe meldet `composer-keyboard.js` über
   `App.chatScroll.writing()` den Tipp, der die Seite nicht erreicht.
   Beim Senden und bei „Latest message“ beginnt die Fahrt mit nativem Editor
   oder Desktop-Zeiger im ersten Frame; die mobile Web-Eingabe bekommt vorher
-  einen Frame für den Umbruch. Nach dem Senden dauert sie überall höchstens
-  240 ms (`SEND_MS`), und von weiter oben als einem Bildschirm setzt sie erst
-  120 px vor dem Ziel an (`RUN_UP`), statt am Gelesenen vorbeizurasen. „Latest
-  message“ dauert `--dur-layer` (240 bzw. 320 ms), im mobilen Web 420 ms. `closeMenu()` schließt das Handy-Menü schon beim Antippen.
+  einen Frame für den Umbruch. Auf dem iPhone dauern Senden und „Latest
+  message“ höchstens 200 ms. Bei beweglichem Ziel verteilt sich die übrige
+  Strecke quadratisch abgebremst auf die verbleibende Zeit. Im Web dauert
+  Senden höchstens 240 ms (`SEND_MS`), „Latest message“ am Desktop 320 ms
+  und im mobilen Web 420 ms. Bei mehr als einem Bildschirm Entfernung
+  setzt Senden erst 120 px vor dem Ziel an (`RUN_UP`), in der App gilt
+  das auch für „Latest message“.
   Der Knopf erscheint erst, wenn das Ende 500 ms lang mehr als 160 px
   außer Reichweite bleibt (`SHOW_AFTER_MS`, `SHOW_FAR`, `showWhenFar`, seit
   2026-10-28), und geht sofort; so blinkt er nicht, wenn Reasoning-Zeilen die
@@ -5936,7 +5963,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   1500 px vom Fenster entfernt sind, tragen `.is-far` (shell.css,
   `content-visibility: auto`) und kosten weder Stil noch Layout noch Malen. Ihre
   Höhe ist die zuletzt ausgelegte (`--turn-height`), nie geschätzt; neue Breite
-  oder Schrift misst alle einmal neu. Seitensuche, Markieren, Drucken und
+  oder Schrift misst alle einmal neu. Kehren mehrere Turns bei einem Wisch
+  zurück, misst `wake` die letzte Unterkante über dem Leser und gleicht ihre
+  Verschiebung einmal für die ganze Gruppe aus. Seitensuche, Markieren, Drucken und
   Bildschirmleser erreichen sie weiter, `innerText` dagegen ist für sie leer:
   Text alter Turns über `textContent` oder einen Klon lesen. Muss vor
   `thread-history.js` stehen, das es nach jeder Änderung des Verlaufs ruft.
@@ -5951,8 +5980,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   darf `historyTurns` nicht für vollständig halten, sondern fragt hier.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
-  baut die letzten 10 Turns, die davor entstehen beim Hochscrollen (2500 px
-  Vorlauf) und werden 6000 px vorher geladen. Über ihnen hält `.thread-earlier`
+  baut zunächst bis zu 10 Turns. Mit nativem Feld reichen 2.400 Zeichen
+  Antworttext (höchstens 1.200 je Turn, bei Watch-Läufen das volle Fenster).
+  Frühere Turns entstehen beim Hochscrollen (2500 px Vorlauf) und werden
+  6000 px vorher geladen. Ist mehr als ein Bildschirm Platz, wartet der
+  Aufbau auf das Ende der Verlaufsbewegung. Ein Finger hat Vorrang.
+  In der App beträgt das Zeitbudget dafür 3 ms pro Frame, mindestens ein
+  Turn und mehr bei einem noch leeren Bildschirm. Über ihnen hält `.thread-earlier`
   ihre geschätzte Höhe frei; ein gebauter Turn nimmt sich seinen Platz daraus,
   deshalb bewegt sich der Text nicht und es wird nicht gescrollt (auch nicht
   unter dem Finger). Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
@@ -6168,8 +6202,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wie im Chat, mit konstantem Innenabstand für die Safe Area) und ruht als dieselbe Pille, ab dem ersten
   Bild: `app-bootstrap.js` setzt `composer-collapsed` vor dem ersten Paint,
   wenn das Feld leer ist. Über der Pille stehen die Beispielfragen
-  (`#composerStarters`, 16 px in mindestens 52 px hohen Zeilen) und
-  im Browser der Hinweis. In der App weichen die Zeilen einem Entwurf
+  (`#composerStarters`, 16 px in mindestens 52 px hohen Zeilen). In der App weichen die Zeilen einem Entwurf
   ganz, damit er nach dem Schließen der Tastatur die Begrüßung nicht verdrängt.
   Bis 640 px stellt `placeGreetings` die vorhandenen Begrüßungen neben
   die `.input-section`, bei größeren Breiten wieder hinein. So bewegt
@@ -6194,7 +6227,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das Feld selbst geöffnet, bleibt es offen, wenn der Start wieder andockt,
   und ebenso hinter einem Dialog, den es öffnet (Login eines Gasts). Ein `input` eines leeren,
   nicht fokussierten Feldes (die Seite meldet ein geleertes Feld) lässt die
-  Pille stehen. Mit offener Tastatur gehen Liste und Hinweis (`composer.css`),
+  Pille stehen. Mit offener Tastatur geht die Liste (`composer.css`),
   die Begrüßung rückt mit den Prüfern nach oben. Erst wenn der Platz
   unter der Kopfleiste ausgeht, blendet sie aus (`body.start-greeting-yields`).
   `syncStartRoom` misst den unverschobenen Block und die Zielkante des
@@ -6210,8 +6243,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   kommt erst nach dem Fokus), gleitet er am Ende zur echten Höhe
   (`settleAnimation`) statt zu springen (2026-11-06: der Sprung ließ einen
   Tipp auf Senden ins Leere gehen). Kommt die Tastatur (`keyboard-open`),
-  während er aufklappt, wendet er sofort zur neuen Höhe ohne den Hinweis
-  darunter, statt um ihn (54 px) zu weit zu steigen und zurückzusinken. Im
+  während er aufklappt, wendet er sofort zur neuen Höhe,
+  statt zur alten zu steigen und zurückzusinken. Im
   Chat gleiten auch Innenabstand des Blocks und Rand und Innenabstand des
   Felds aus ihren alten Werten (`edgesOf`, `pinEdges`): die Messung hatte sie
   ohne Übergang gesetzt, und das Feld sank 16 px, bevor es stieg. Der Tipp auf die Pille öffnet über den
@@ -6250,16 +6283,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`hashchange`), füllt es ein leeres Feld in einem neuen Chat
   (`#newRunButton`), sonst nichts. Dazu die
   Klicks auf die Beispielfragen `#composerStarters` (füllen nur das Feld;
-  kuratierte wie vorhergesagte, `data-starter="predicted"`) und
-  `--starters-room` auf `.input-section` (Höhe der Beispielzeile samt Rand),
-  um das der Hinweis beim Tippen in ihren Platz gleitet (composer.css).
-  Auf dem Handy kommen die Beispiele und der Hinweis erst nach der
+  kuratierte wie vorhergesagte, `data-starter="predicted"`).
+  Auf dem Handy kommen die Beispiele erst nach der
   Tastaturbewegung über `@starting-style` weich zurück. Das Feld behält
   seine Position. Bei reduzierter Bewegung ändert sich nur die Deckkraft.
 - **`composer-starters.js`** (seit 2026-10-16, Head-Bundle vor
   `app-bootstrap.js`) — vorhergesagte Beispielfragen. `window.App.composerStarters`:
   `seed(row)` (aus dem First-Paint-Seed von `app-bootstrap.js`, sobald die
-  Zeile geparst ist, erkennbar an `.app-footer` direkt dahinter) malt die gespeicherte Vorhersage
+  Zeile geparst ist, erkennbar an dem Element hinter `.input-section`) malt die gespeicherte Vorhersage
   `localStorage["consensio.starterQuestions.v1"] = {uid, basis, at, questions}`,
   wenn sie zum Konto passt (vor der Auth über die `user_id` im gespeicherten
   ID-Token, sonst `__consensioAuthState`) und höchstens 7 Tage alt ist;
@@ -6298,7 +6329,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `#shareModal` und `#systemPromptModal` (eigene `100dvh`) haben dafür eine
   Zeile. `tests/e2e/test_keyboard_dialogs.py`;
   `shell.css` (Abschnitt C) hebt den unten fixierten Composer per `transform`
-  an (kein Layout beim Mitscrollen) und blendet den Hinweissatz aus. Seit
+  an (kein Layout beim Mitscrollen). Seit
   2026-10-20 (F9) merkt es sich die Tastaturhöhe je Ausrichtung
   (`localStorage consensio.keyboardLift.v1`): beim Fokus in ein Composer-Feld
   fährt der Composer sofort mit der Tastatur hoch (`body.keyboard-moving`,
@@ -10470,10 +10501,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   bleiben sie auch: Das Zeichnen eines Chats rührt das Eingabefeld nie an, es
   gehört `composer-drafts.js`. Für Agent-Chats leert `renderSavedResponses` die
   alten Vergleichsfelder. Nur die Agent-Ansicht rendert die Antwort.
-  Liegt das Handy-Menü darüber, entsteht ein gemerkter Chat nach dem nächsten
-  Bild (`nextPaint`, darin die markierte Zeile) fertig unter dem Menü, und erst
-  dann geht es zu (`App.chatScroll.opened`): Früher zu, deckte es für ein paar
-  Bilder ein Skelett auf. Muss der Chat geladen werden, geht das Menü sofort
+  Liegt der Verlauf darüber, entsteht ein gemerkter Chat vollständig unter
+  der Liste. Erst dann schließt `App.chatScroll.opened` sie. In der App
+  geschieht beides im selben Schritt. Der mobile Browser zeigt vorher ein
+  Bild mit der markierten Zeile (`nextPaint`). Muss der Chat geladen werden, geht das Menü sofort
   zu, und `showChatOpening` zeigt die Frage (aus der Listen-Meta), an ihrem
   endgültigen Platz, und erst nach `--dur-layer`
   `.answer-skeleton` (`.thread-opening`, `body.chat-opening` blendet den
@@ -11723,8 +11754,9 @@ Klick füllt nur das Feld (`composer-invite.js`). Ab 641 px Breite und
 501 px Höhe nutzt die Liste monochrome Symbole aus
 `templates/partials/starter_icon.html`. Für persönliche Vorschläge wählt
 `composer-starters.js` lokal ein Themensymbol oder eine Sprechblase.
-Am Handy bleiben die Illustrationen aus `static/icons/ios-suggestions.svg`
-und die Uhr für persönliche Vorschläge; Fragen zu einem Ordner behalten ihr Symbol. Bei erzwungenen Systemfarben
+Am Handy stehen persönliche Vorschläge als Text mit Pfeil. Kuratierte Beispiele
+behalten die Illustrationen aus `static/icons/ios-suggestions.svg`, Fragen zu
+einem Ordner ihr Symbol. Bei erzwungenen Systemfarben
 erscheinen die monochromen Symbole.
 `app/services/starter_questions.py::pick_curated()` zieht pro Seitenaufruf
 je eine Frage aus den drei `CURATED_GROUPS` für Reise, Kauf und Arbeit oder
@@ -11736,20 +11768,14 @@ einem Ordner des Nutzers, stehen dort drei feste Fragen zu diesem Ordner
 Text im Feld steht, werden sie per `#questionInput:not(:placeholder-shown)`
 unsichtbar, behalten aber ihren Platz, damit der zentrierte Composer nicht
 springt. Seit 2026-10-16 blenden sie dabei nacheinander aus (140 ms, je
-20 ms versetzt), danach gleitet der Hinweis `.app-footer` per `transform` um
-`--starters-room` in ihren Platz (340 ms, `--ease-standard`); geleert läuft es
-umgekehrt (erst der Hinweis, dann die Fragen). `--starters-room` = Zeilenhöhe +
-Rand, gemessen per ResizeObserver in `composer-invite.js`
-(`trackStartersRoom`); reduzierte Bewegung blendet nur und lässt den Hinweis
-springen. **Seit 2026-11-27 gilt die eine Zeile mit gleitendem Hinweis nur
-noch auf dem Handy und in niedrigen Fenstern** (≤ 640 px breit oder ≤ 500 px
+20 ms versetzt); geleert kommen sie zurück, reduzierte Bewegung blendet nur.
+**Eine Zeile sind sie nur auf dem Handy und in niedrigen Fenstern** (≤ 640 px breit oder ≤ 500 px
 hoch). Überall sonst sind die Beispielfragen eine Liste unter dem Feld
 (`composer.css`, „The examples as a list“): Zeilen von mindestens 44 px auf
 der linken Kante des Startblocks, dazwischen Haarlinien, die an beiden Enden
 auslaufen, am Zeilenende ein Pfeil nach links oben („ins Feld“, als
 `::after`, unter der Mitte von Senden); Hover ist ein Ton, die Haarlinien an
-der Zeile treten dabei zurück. Der Hinweis steht dort am Seitenfuß und
-bewegt sich nicht; mit Text im Feld gibt die Liste nach dem Ausblenden auch
+der Zeile treten dabei zurück. Mit Text im Feld gibt die Liste nach dem Ausblenden auch
 ihren Platz ab (`max-height: 0`), damit ein niedriges Fenster mit langer
 Frage nicht in unsichtbaren Raum scrollt. Rechtliches steht
 in der Sidebar-Fußzeile, seit der Todo-Runde 3 in EINER Zeile
@@ -12399,11 +12425,9 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   (2) „Who gets your question?“ zeigt Anbieter aus `window.MODEL_FAMILIES`
   als Logo-Reihe mit ausklappbaren Namen (`citationLabel`, `icon`, `iconClass`,
   bei fehlendem Logo von vornherein offen) und den Link zu `/privacy#providers`.
-  In der iPhone-App (`html.native-app`) gehört der Hinweis auf sensible
-  Daten und mögliche KI-Fehler zu diesem Schritt. `first-run.js` übernimmt
-  dafür den übersetzten Text der `.feedback-note`. Der Fuß am Eingabefeld
-  bleibt im DOM für die Startfragen, ist in der App aber ausgeblendet.
-  Im Browser steht der Hinweis weiterhin beim Feld.
+  Der Hinweis auf sensible Daten und mögliche KI-Fehler gehört zu diesem
+  Schritt (`.first-run-reminder`), im Browser wie in der iPhone-App; am
+  Eingabefeld steht er nicht.
   Für eine Nachricht ans eigene Abo (`ensure({plan})`) fehlt Schritt (1): der
   Dialog beginnt bei der Zustimmung und wendet keine Lesart an.
   Die Einwilligung fürs Diktat bleibt separat beim Mikrofon. Der Zurückpfeil
@@ -14155,7 +14179,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   nach einer Minute zurück, bis jemand hinsieht, auch wenn der Rechner wiederkommt; sind Mitteilungen an, erst nach der letzten Aufgabe. Steht genau die beendete Antwort auf dem
   Schirm (Turn oder Anfrage), meldet `look` sie als gesehen.
 - `chat-list.js` fragt `sentAt`, wann eine andere Seite eine Nachricht schickte (0 für eigene
-  Läufe und fürs Weitermachen), und hebt den Chat dann einmal; der Stand einer Aufgabe bewegt nie eine Zeile. `dress`
+  Läufe und fürs Weitermachen), und hebt den Chat dann einmal. Der Stand einer Aufgabe bewegt nie eine Zeile.
+  Bei neuen Chats am eigenen Rechner setzt `bookmarkUi.adoptRunId` die ID der Zeile
+  und des Laufs vor der synchronen Benachrichtigung von `connect-tasks.js`. `dress`
   schreibt `data-task`, `.task-time` (ganze Minuten, in der ersten nichts) und `.task-dot`
   (`data-state`; als Ring, solange er läuft). Das ist das einzige Zeichen an einer Chatzeile: Welches
   Abo antwortet, sagt der Chat. `hides` gibt einem zugeklappten Projekt und „Show more“ das Zeichen dessen, was sie verdecken.
@@ -18003,7 +18029,7 @@ zählen nicht):
   umgebenden Textes, `source-pill.css`) – 44 px griffen in die Nachbarzeilen
   über deren Wörter, Links und Pillen (Nachprüfung); die Beispielfragen in
   der seitwärts scrollenden Zeile holen sich 6 px Innenraum und geben ihn per
-  Margin zurück (`--starters-room` misst deshalb die Margin-Box); Reasoning/
+  Margin zurück; Reasoning/
   Anhang stehen auf dem Handy 16 px auseinander. Wo zwei Flächen kollidieren,
   behält ein Feld oder ein Knopf seine Taps („Forgot password?“ nimmt die 39 px
   zwischen Passwortfeld und Knopf). Fließtext-Links (Rechtliches im

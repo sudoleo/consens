@@ -99,6 +99,10 @@
     --dur-sheet: 240ms;
     --dur-sheet-out: 160ms;
     --dur-release: 120ms;
+    /* At phone timings the web curve crosses almost half a screen in
+       the first frame of an exit. Share a gentler launch and a long
+       slowdown across sliding pages, sheets and their dimming layers. */
+    --ease-out: cubic-bezier(0.24, 0.5, 0.4, 1);
     /* A sheet the tap sends away has to move in the first frame. --ease-in
        is 6 % of the way after 30 ms, which reads as a late answer. */
     --ease-leave: var(--ease-out);

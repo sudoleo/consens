@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 // The look and the real finger are tests/e2e/test_ios_navigation.py.
-function history({ app = true } = {}) {
+function history({ app = true, list = false } = {}) {
   const run = vi.fn();
   const opened = vi.fn();
-  const { window, document } = loadScripts(["static/js/native-list-swipe.js"], {
+  const { window, document } = loadScripts(["static/js/native-list-swipe.js", ...(list ? ["static/js/chat-list.js"] : [])], {
     body: `<aside id="appSidebar" class="active"><div id="bookmarksContainer">
       <div class="bookmark" data-id="a"><p>A</p><button class="bookmark-menu-button"></button></div>
       <div class="bookmark" data-id="b"><p>B</p></div>
@@ -41,6 +41,68 @@ function history({ app = true } = {}) {
 }
 
 describe("a chat's row in the iPhone app", () => {
+  it("never regroups the list to follow a finger, even when the row returns", async () => {
+    const { window, document, row, point } = history({ list: true });
+    if (document.readyState === "loading") {
+      await new Promise(resolve => document.addEventListener("DOMContentLoaded", resolve, { once: true }));
+    }
+    const ordered = vi.fn(() => []);
+    window.App.chatProjects = { ordered };
+    const at = row("a").querySelector("p");
+    point("pointerdown", at, 300);
+    for (let x = 280; x >= 162; x -= 2) {
+      point("pointermove", at, x);
+      await Promise.resolve();
+    }
+    point("pointerup", at, 162);
+    await Promise.resolve();
+    window.App.nativeListSwipe.close({ now: true });
+    await Promise.resolve();
+    expect(ordered).not.toHaveBeenCalled();
+    row("a").style.display = "none";
+    await Promise.resolve();
+    expect(ordered).toHaveBeenCalledOnce();
+  });
+
+  it("paints once per frame and releases from the latest sample even between frames", () => {
+    const { window, row, point } = history();
+    const at = row("a");
+    const frames = new Map();
+    let next = 0;
+    window.requestAnimationFrame = fn => { frames.set(++next, fn); return next; };
+    window.cancelAnimationFrame = id => frames.delete(id);
+    point("pointerdown", at, 300);
+    for (let x = 280; x >= 256; x--) point("pointermove", at, x);
+    expect(frames.size).toBe(1);
+    expect(at.style.getPropertyValue("--row-swipe")).toBe("");
+    const [paint] = frames.values();
+    frames.clear();
+    paint();
+    expect(at.style.getPropertyValue("--row-swipe")).toBe("-34px");
+    point("pointermove", at, 190);
+    point("pointerup", at, 190);
+    expect(frames.size).toBe(0);
+    expect(at.style.getPropertyValue("--row-swipe")).toBe("-112px");
+  });
+
+  it("catches a settling row where the finger sees it, even on a second reversal", () => {
+    const { window, row, point, pull } = history();
+    window.App.motion = { reduced: () => false, ms: () => 120 };
+    const at = row("a");
+    pull("a", [[190]]);
+    const style = vi.spyOn(window, "getComputedStyle").mockReturnValue({ translate: "-48px" });
+    point("pointerdown", at, 120);
+    point("pointermove", at, 145);
+    expect(at.style.getPropertyValue("--row-swipe")).toBe("-33px");
+    point("pointerup", at, 145);
+    style.mockReturnValue({ translate: "-15px" });
+    point("pointerdown", at, 240);
+    point("pointermove", at, 200);
+    expect(at.style.getPropertyValue("--row-swipe")).toBe("-45px");
+    expect(at.querySelectorAll(".bookmark-swipe")).toHaveLength(1);
+    point("pointercancel", at, 200);
+  });
+
   it("shows Pin and Delete when it is pulled to the left, and opens no chat", () => {
     const { row, pull, tray, run, opened } = history();
     pull("a", [[280], [200], [180]]);

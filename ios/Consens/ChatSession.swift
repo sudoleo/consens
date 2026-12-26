@@ -23,6 +23,8 @@ final class ChatSession {
     }
 
     private(set) var controls: ChatControls?
+    /// The shell, including WebView, must not redraw for a scroll indicator.
+    private(set) var presentation: ChatControls?
     private(set) var editing = false
     @ObservationIgnored private(set) var draft = ""
     @ObservationIgnored private(set) var caret: Int?
@@ -62,6 +64,7 @@ final class ChatSession {
         menus = [:]
         pendingFocus = false
         controls = nil
+        presentation = nil
         draft = ""
         caret = nil
         endEditing()
@@ -107,7 +110,11 @@ final class ChatSession {
         if next.visible && (changedOwner || old?.visible != true) && height > 0 {
             deliver(.height)
         }
-        if old != next { prepareMenus() }
+        let display = next.presentation
+        if presentation != display {
+            presentation = display
+            prepareMenus()
+        }
     }
 
     /// The button's action for the words on screen. The page confirms it on Send.

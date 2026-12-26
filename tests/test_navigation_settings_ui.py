@@ -261,17 +261,10 @@ def test_fixed_navigation_yields_while_consensus_or_watch_content_is_read():
     assert "transition: transform var(--dur-state) var(--ease-standard)" in watch_css
 
 
-def test_disclaimer_stays_attached_below_the_moving_input_section():
-    template = read("templates/index.html")
-    input_css = read("static/css/components-input.css")
-
-    input_start = template.index('<div class="input-section">')
-    footer = template.index('<footer class="app-footer">')
-    consensus = template.index('<div class="consensus-section">')
-
-    assert input_start < footer < consensus
-    assert template.count('<footer class="app-footer">') == 1
-    assert "body.is-hero .app-footer" not in input_css
+def test_the_reminder_stands_in_the_first_run_dialog_not_under_the_field():
+    sentence = "Please avoid personal or sensitive data. AI models can make mistakes."
+    assert sentence not in read("templates/index.html")
+    assert sentence in read("static/js/first-run.js")
 
 
 def test_light_input_is_white_and_account_popup_uses_opaque_surfaces():

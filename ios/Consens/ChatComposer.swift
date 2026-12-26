@@ -58,11 +58,12 @@ struct ChatComposer: UIViewRepresentable {
         private var dragStart: CGFloat?
         private var distanceFromEnd: CGFloat = 0
         private var detent = false
-        private var room: CGFloat = 0
+        private var room: CGFloat?
         private var trayHeight: CGFloat = 0
         private var placeholder = ""
         private var suggestion: String?
         private var latestInset: Int?
+        private var renderedThread: ChatControls?
         private static let handleSpace: CGFloat = 10
         /// Holds a second line without a move.
         private static let roomyHeight: CGFloat = 120
@@ -314,10 +315,12 @@ struct ChatComposer: UIViewRepresentable {
         override func layoutSubviews() {
             super.layoutSubviews()
             guard !isHidden else { return }
-            reviewers.fit(glass.bounds.width - 28)
+            if named { reviewers.fit(glass.bounds.width - 28) }
             if lastSlot != CGSize(width: inlineSlot.layoutFrame.width, height: bounds.height) || !measuredText {
                 measure()
-            } else if room != availableHeight {
+            } else if longDraft && room != availableHeight {
+                // A compact field rides the keyboard by constraint. Until a
+                // draft can expand, its position has no effect on its height.
                 resize()
             }
         }
@@ -360,7 +363,7 @@ struct ChatComposer: UIViewRepresentable {
             // accessibility and the bridge alone until geometry changes.
             guard
                 !measuredText || natural != naturalHeight || compact != compactHeight
-                    || long != longDraft || room != availableHeight
+                    || long != longDraft || (long && room != availableHeight)
             else { return }
             measuredText = true
             naturalHeight = natural
@@ -377,7 +380,8 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         private func resize() {
-            room = availableHeight
+            let room = availableHeight
+            self.room = room
             let font = input.font
             let line = ((font?.lineHeight ?? 22) + (font?.leading ?? 0)).rounded()
             let canOpen = longDraft && room >= compactHeight + Self.handleSpace + max(32, line)
@@ -385,7 +389,7 @@ struct ChatComposer: UIViewRepresentable {
             textTop.constant = textInset + extra
             handle.isHidden = !canOpen
             updateReviewers()
-            if let latestInset { latestBottom.constant = -(canOpen ? 20 : 10) - CGFloat(latestInset) }
+            placeLatest()
             if !canOpen {
                 dragStart = nil
                 opened = false
@@ -572,6 +576,12 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         func update(_ controls: ChatControls?, launching: Bool, start: ChatControls? = nil, leaving: Bool = false) {
+            let thread = !launching && !leaving && controls?.surface == .thread ? controls?.presentation : nil
+            if let thread, thread == renderedThread {
+                updateTray(controls, fades: true)
+                return
+            }
+            renderedThread = thread
             let known = launching || controls?.visible == true
             let still = isHidden || window == nil || (UIAccessibility.isReduceMotionEnabled && !carried)
             appear(launching || (known && !leaving))
@@ -647,14 +657,11 @@ struct ChatComposer: UIViewRepresentable {
             }
             plus.accessibilityLabel = String(localized: "Chat options", locale: locale)
             latest.accessibilityLabel = String(localized: "Scroll to the latest message", locale: locale)
-            let tray = CGFloat(controls?.trayHeight ?? controls?.latestInset ?? 0)
-            if tray != trayHeight || latestInset != controls?.latestInset || language != spoken {
-                trayHeight = tray
-                latestInset = controls?.latestInset
-                room = -1
+            if language != spoken && longDraft {
+                room = nil
                 setNeedsLayout()
             }
-            updateLatest(controls?.latestInset, fades: !turns)
+            updateTray(controls, fades: !turns)
             // The page speaks before it is ready. Until then the row keeps
             // the words of the last start, as the header does.
             present(onStart ? start ?? (launching ? nil : controls) : nil, ready: !launching && start == nil)
@@ -697,6 +704,21 @@ struct ChatComposer: UIViewRepresentable {
             take.isHidden = words == nil
             take.accessibilityValue = words
             hintBesideTake.isActive = words != nil
+        }
+
+        private func updateTray(_ controls: ChatControls?, fades: Bool) {
+            let tray = CGFloat(controls?.trayHeight ?? controls?.latestInset ?? 0)
+            if tray != trayHeight || latestInset != controls?.latestInset {
+                trayHeight = tray
+                latestInset = controls?.latestInset
+                placeLatest()
+                if longDraft { setNeedsLayout() }
+            }
+            updateLatest(controls?.latestInset, fades: fades)
+        }
+
+        private func placeLatest() {
+            if let latestInset { latestBottom.constant = -(handle.isHidden ? 10 : 20) - CGFloat(latestInset) }
         }
 
         /// Leaving a chat takes its text away in one frame. A button that

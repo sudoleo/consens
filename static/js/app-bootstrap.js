@@ -667,13 +667,6 @@
         requestAnimationFrame(() => {
           window.App.sizeQuestionInput?.(input);
           if (linked) input.scrollTop = 0;
-          // The note under the examples stands in their room while the field
-          // holds text (composer.css); its distance is theirs, measured as
-          // composer-invite.js measures it, so it does not glide up later.
-          const row = document.getElementById("composerStarters");
-          const style = row && getComputedStyle(row);
-          const room = row?.offsetHeight ? row.offsetHeight + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0) : 0;
-          row?.closest(".input-section")?.style.setProperty("--starters-room", room + "px");
         });
       }
       // On a phone the empty start field rests as the chat's pill, docked at
@@ -688,10 +681,10 @@
     }
     // An account's predicted example questions from the first frame
     // (composer-starters.js): the curated ones swapped out in front of the
-    // reader otherwise. Once the row is parsed: the note after it is there.
-    const note = once("starters", document.querySelector("#composerStarters + .app-footer"));
-    if (note) {
-      window.App.composerStarters?.seed(note.previousElementSibling);
+    // reader otherwise. Once the row is parsed: something follows the composer.
+    const starters = once("starters", document.querySelector(".input-section + *") && document.getElementById("composerStarters"));
+    if (starters) {
+      window.App.composerStarters?.seed(starters);
       // The control is fully parsed now. Show the same models while the
       // account loads as on the first usable screen (composer-collapse.js).
       if (agentLook && !watchPage && window.matchMedia("(max-width: 640px)").matches) {

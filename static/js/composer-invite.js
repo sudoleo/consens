@@ -138,26 +138,6 @@
     track("app_starter_used", { starter: button.dataset.starter || "", guest: Boolean(App.isGuestComposer?.()) });
   }
 
-  // While the field holds text the note below the examples glides up into
-  // their room (composer.css moves .app-footer by --starters-room). The row
-  // wraps differently per width and per set (predicted labels are longer),
-  // so its height is measured, not assumed; display: none outside the hero
-  // measures 0. The room is the row's margin box: on touch the scrolling row
-  // pads itself for the 44px hit areas and gives that back with its margins.
-  function trackStartersRoom() {
-    const row = document.getElementById("composerStarters");
-    const section = row?.closest(".input-section");
-    if (!row || !section) return;
-    const measure = () => {
-      const style = getComputedStyle(row);
-      const room = row.offsetHeight ? row.offsetHeight + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0) : 0;
-      section.style.setProperty("--starters-room", room + "px");
-    };
-    if (typeof ResizeObserver === "function") new ResizeObserver(measure).observe(row);
-    else window.addEventListener("resize", measure, { passive: true });
-    measure();
-  }
-
   function init() {
     const input = field();
     if (input && App.initComposerAutosize) App.resizeQuestionInput = App.initComposerAutosize(input);
@@ -174,7 +154,6 @@
       const button = event.target.closest?.(".composer-starter");
       if (button) useStarter(button);
     });
-    trackStartersRoom();
     if (App.questionLink?.filled) source = "link";
     if (App.questionLink?.opened) {
       // Umami's script loads after this bundle, app-init.js (isGuestComposer) too.

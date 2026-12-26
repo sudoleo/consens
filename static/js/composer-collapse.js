@@ -394,7 +394,7 @@
   // WebKit can focus the picker's wrapper between tapping a choice and
   // delivering its click. That focus belongs to the sheet too.
   const OWN_TAPS = ".composer-mode-bar, .chat-scroll-latest, #attachTrigger, #attachMenu, #demoAnswerButton, #postDemoLoginPrompt, .agent-composer-notice, "
-    + ".agent-hold, .agent-queue, .helper-bar, .composer-quote, .composer-lines, #composerStarters, #planHint, .app-footer, .model-picker-menu, .custom-model-picker.is-open";
+    + ".agent-hold, .agent-queue, .helper-bar, .composer-quote, .composer-lines, #composerStarters, #planHint, .model-picker-menu, .custom-model-picker.is-open";
 
   function releaseClickGuard() {
     if (!clickGuard) return;
@@ -439,7 +439,7 @@
     // models", "Review"); a tap there is that action, not a tap on the field.
     // So do a reviewer's pause and the waiting messages above the field
     // (a tap on "Write to the agent" went to the field instead), and on a
-    // phone's start screen the examples and the note over the pill.
+    // phone's start screen the examples over the pill.
     if (event.target.closest(OWN_TAPS)) return;
 
     // Waehrend eines Laufs ist der Senden-Knopf der Abbrechen-Knopf: der
@@ -562,10 +562,10 @@
   // again when the start docks once more, unless something was begun in the
   // field. A field the person opened stays open.
   let restsOnReturn = !wasDocked && isCollapsed();
-  // The keyboard changes what the block holds (shell.css: the note under
-  // the field gives way while typing). On a phone it comes a moment after
-  // the tap's focus opened the block: the glide turns toward the new height
-  // from where it is, instead of rising by the note (54px) and sinking back.
+  // The keyboard changes what the block holds (composer.css: the
+  // examples give way while typing). On a phone it comes a moment after the
+  // tap's focus opened the block: the glide turns toward the new height from
+  // where it is, instead of rising to the old one and sinking back.
   let typing = document.body.classList.contains("keyboard-open");
   new MutationObserver(function () {
     if (!window.document?.body) return;

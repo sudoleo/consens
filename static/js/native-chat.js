@@ -160,8 +160,7 @@
   // Where a chat of the user's own plan works: no part of the model's menu.
   const folder = () => App.connectAccess?.nativeRow() || null;
 
-  function menuContents(kind) {
-    const model = App.nativeModelMenu(modelSelect());
+  function menuContents(kind, model = App.nativeModelMenu(modelSelect())) {
     const actions = [];
     let rows = [];
     if (kind === "model" && !App.isGuest?.()) {
@@ -192,8 +191,8 @@
   // The app asks again for a menu it already holds. The same contents keep
   // their key, and the rows of a menu still on screen keep working while a
   // newer one is described: choose() checks every row against the page.
-  function describe(kind, view) {
-    const { items, actions } = menuContents(kind);
+  function describe(kind, view, model) {
+    const { items, actions } = menuContents(kind, model);
     const json = JSON.stringify(items);
     const paths = actions.map(action => action.path);
     for (const [key, known] of openMenus) {
@@ -210,7 +209,11 @@
   // ready. Nothing is loaded for that: Google Drive waits for the real +.
   function menusAhead(request) {
     const view = menuView(request);
-    return view && Object.fromEntries(kinds.map(kind => [kind, describe(kind, view)]));
+    if (!view) return null;
+    // Even the jump arrow appearing during a scroll can request all three
+    // menus. Use one catalogue per request; choose() still reads it live.
+    const model = App.nativeModelMenu(modelSelect());
+    return Object.fromEntries(kinds.map(kind => [kind, describe(kind, view, model)]));
   }
 
   async function menu(request) {

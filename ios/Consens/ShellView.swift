@@ -39,7 +39,7 @@ struct ShellView: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            StartGround(shown: (start?.controls ?? chat.controls)?.surface == .start)
+            StartGround(shown: (start?.controls ?? chat.presentation)?.surface == .start)
             ShellControls(shell: shell, chat: chat, start: start)
             cover(phase) {
                 if phase != .ready, start == nil {
@@ -50,16 +50,16 @@ struct ShellView: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            let writable = phase == .covered || (phase == .ready && chat.controls?.visible == true && !leaving)
+            let writable = phase == .covered || (phase == .ready && chat.presentation?.visible == true && !leaving)
             ChatComposer(chat: chat, launching: phase == .covered, start: start?.controls, leaving: leaving)
                 .ignoresSafeArea(.keyboard)
                 .accessibilityHidden(!writable)
                 .opacity(phase.failed ? 0 : 1)
                 .animation(fade, value: phase)
                 .allowsHitTesting(writable)
-            let voice = phase == .ready ? chat.controls?.voice : nil
+            let voice = phase == .ready ? chat.presentation?.voice : nil
             ZStack {
-                if let voice, let language = chat.controls?.language {
+                if let voice, let language = chat.presentation?.language {
                     DictationButtons(chat: chat, voice: voice)
                         .environment(\.locale, Locale(identifier: language.rawValue))
                         .transition(.opacity)
@@ -132,7 +132,7 @@ private struct ShellControls: View {
             // The shell keeps a tap on the remembered bar for the page.
             .allowsHitTesting(ready || (shell != nil && start != nil))
             .accessibilityHidden(!ready && start == nil)
-            let controls = start?.controls ?? chat.controls
+            let controls = start?.controls ?? chat.presentation
             let headed = controls?.showsHeader == true && shell?.showsChat != false
             ZStack {
                 if headed, let controls {

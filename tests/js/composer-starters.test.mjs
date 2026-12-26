@@ -3,9 +3,9 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 
 // static/js/composer-starters.js: example questions predicted from the
 // newest chats, kept per account and painted from the first frame.
-const ROW = '<div id="composerStarters">'
+const ROW = '<div class="input-section"><div id="composerStarters">'
   + '<button type="button" class="composer-starter" data-starter="glp1" data-question="GLP-1?">GLP-1?</button>'
-  + '</div><footer class="app-footer"></footer>';
+  + '</div></div><section id="verifyBanner" hidden></section>';
 const KEY = "consensio.starterQuestions.v1";
 const PREDICTED = [
   { label: "Heat pump costs?", question: "What will a heat pump cost to run per year?" },

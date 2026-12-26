@@ -44,19 +44,20 @@
   // The first part of thread-history.js turnKey: the rest of the key changes
   // while a finished answer is still being checked.
   function idOf(turn) {
+    if (turn.dataset.turnId) return turn.dataset.turnId;
     try { return String(JSON.parse(turn.dataset.turnKey)[0] || ""); } catch (_) { return ""; }
   }
   // What tells a new answer: the newest turn, and whether one is on its way.
-  function newest() {
-    const turns = document.querySelectorAll(TURNS);
+  function newest(turns = document.querySelectorAll(TURNS)) {
     return `${turns.length ? idOf(turns[turns.length - 1]) : ""}|${run && registry()?.isExecuting?.(run) ? "writing" : ""}`;
   }
 
   function save() {
     if (!current || !uid() || covered || document.body.classList.contains("is-hero")) return;
     const top = document.querySelector(".app-mobile-header")?.getBoundingClientRect().bottom || 0;
-    const place = { uid: uid(), newest: newest(), y: Math.round(window.scrollY) };
-    for (const turn of document.querySelectorAll(TURNS)) {
+    const turns = document.querySelectorAll(TURNS);
+    const place = { uid: uid(), newest: newest(turns), y: Math.round(window.scrollY) };
+    for (const turn of turns) {
       if (!turn.getClientRects().length) continue;
       const rect = turn.getBoundingClientRect();
       if (rect.bottom <= top) continue;
