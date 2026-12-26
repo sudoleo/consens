@@ -2101,9 +2101,13 @@ speichert nichts davon.
   [von selbst beginnen](#was-von-selbst-beginnt) will, wartet auf ihn), beim Archivieren, beim
   Löschen, beim Trennen des Computers und wenn das Gespräch [auf der anderen Seite](#ein-gespräch-wechselt-die-seite)
   weitergeht, auch während Klick oder Weckzeit noch geprüft werden.
-  Bis zum Versand erreicht die Rücknahme auch eine bereits eingereihte Frage. Bei mehreren Modellen
-  bleiben schon versandte Fragen unberührt. Ein Stopp der ursprünglichen Anfrage trifft ihre automatische
-  Fortsetzung. Ein eigener Klick bleibt beim Ausschalten der Automatik und beim Stopp der Ursprungsanfrage gültig.
+  Bis zum Versand erreicht die Rücknahme auch eine bereits eingereihte Frage. Muss der Anbieter eine
+  verlorene oder zu große Sitzung ersetzen, ist die Rücknahme bis zum erneuten Versand möglich.
+  Beim Vergleich laufen bereits versandte Fragen an andere Modelle weiter. Nimmt man eine wartende
+  Fortsetzung zurück, erfährt das Modell bei der nächsten Frage weiterhin, welche Befehle beim
+  Abbruch der Antwort schon gewirkt haben könnten.
+  Ein Stopp der ursprünglichen Anfrage trifft ihre automatische Fortsetzung. Ein eigener Klick bleibt
+  beim Ausschalten der Automatik und beim Stopp der Ursprungsanfrage gültig.
   Wird die bestellte Arbeitskopie verworfen, verfällt die Fortsetzung mit `folder`, auch wenn die Kopie noch
   nicht angelegt war. Ein neuer Klick kann das Original bestätigen.
   Kann der Computer die Rücknahme nicht speichern, geht trotzdem nichts weiter. Die Antwort ist

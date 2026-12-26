@@ -513,6 +513,8 @@ export class Runs {
       if (run.over) return undefined;
       // The provider no longer has its own record of this chat. Nothing ran, so the history here takes its place.
       if (result.code === "session_lost" && !run.stopping) {
+        // A withdrawal must still reach the replacement before it sends.
+        run.sentAt = 0;
         this.remember(run.chat, run.provider, null);
         this.discard(run.entry);
         run.entry = null;
@@ -520,6 +522,7 @@ export class Runs {
       }
       // The provider's record no longer fits its model and could not be shortened, so every further question would end the same way. Nothing came of this one yet: the history here takes the record's place.
       if (result.code === "too_large" && run.recorded && run.entry && !run.stopping && !run.came) {
+        run.sentAt = 0;
         this.log("record_too_large", { chat: run.chat, provider: run.provider });
         this.remember(run.chat, run.provider, null);
         this.discard(run.entry);
@@ -1188,7 +1191,8 @@ export class Runs {
     }));
     const result = await Promise.race([asking, given]);
     // Once this program closes, the chat may already be another one's to write.
-    if (result.session && !run.over) {
+    // A session ID on cancellation does not mean the withheld question was read.
+    if (result.session && !run.over && !turn.withheld) {
       this.began(chatId, provider, result.session, folder);
       // The person knows of their own Stop. Any other end is told with the next question (`missed`).
       const read = result.k === "done" || (result.code === "cancelled" && run.stopping === "cancelled");
@@ -1639,6 +1643,8 @@ export class Runs {
     if (!run) return false;
     if (!run.stopping) {
       run.stopping = reason;
+      // An unsent continuation must not hide the warning about work already done.
+      if (reason === "cancelled" && run.later?.order && run.turn.resumed && !run.sentAt) run.turn.withheld = true;
       // Final also when this program dies before the provider's does.
       if (reason === "cancelled" && run.writer && !run.queued) {
         run.turn.stopped = true;

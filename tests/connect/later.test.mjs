@@ -55,7 +55,7 @@ const tasksOf = (server) => {
 async function stopped(t, ms, { more = {}, text = "hi", server, ...given } = {}, options = {}) {
   const line = server || await FakeServer.open(t, { greeting: { news: true } });
   const setup = await computer(t, { server: line, later: soon, ...options });
-  const state = refuses(setup.drivers.claude, ms, given);
+  const state = refuses(more.model_id === GPT ? setup.drivers.chatgpt : setup.drivers.claude, ms, given);
   const chat = await newChat(setup.server);
   await setup.server.ask("POST", "/agent", question(chat, text, more));
   const [turn] = await turnsOf(setup.server, chat);
@@ -704,6 +704,94 @@ for (const [source, action, sent] of [
   });
 }
 
+/** The first dispatch failed without an answer. Hold the replacement before it can send. */
+function retrying(t, driver, code) {
+  const gate = holding(driver);
+  t.after(gate.free);
+  const open = driver.open.bind(driver);
+  driver.open = async options => {
+    driver.open = open;
+    const session = await open(options);
+    session.ask = async (text, emit, { begin }) => {
+      const end = await begin();
+      if (end) return end;
+      if (code === "too_large") emit({ k: "compact", state: "compacting" });
+      return { k: "failed", code };
+    };
+    return session;
+  };
+  return gate;
+}
+
+for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
+  for (const code of ["session_lost", "too_large"]) {
+    test(`moving before the replacement session sends withdraws the continuation (${provider}, ${code})`, async t => {
+      const one = await stopped(t, HOUR, { begun: true, more: { model_id } });
+      const { app, server, chat, drivers, turn } = one;
+      assert.equal((await one.click()).status, 200);
+      app.runs.closeWarm();
+      const gate = retrying(t, drivers[provider], code);
+      app.providers.freeAt[provider] = 0;
+      await app.later.ring(chat, app.later.of(chat));
+      await until(() => gate.there || app.runs.idle);
+      assert.ok(gate.there);
+      assert.equal((await server.ask("DELETE", `/agent/chats/${chat}/later?turn=${turn.id}&moved=1`)).status, 200);
+      gate.free();
+      const [, last] = await ended(one);
+      assert.equal(drivers[provider].log.length, 0);
+      assert.equal(last.agent_failure.code, "cancelled");
+    });
+  }
+
+  for (const stage of ["in line", "while opening"]) {
+    test(`withdrawing ${stage} preserves the warning about an interrupted command (${provider})`, async t => {
+      const one = await stopped(t, HOUR, { begun: true, more: { model_id } });
+      const { app, server, drivers, chat } = one;
+      const first = app.store.turn(chat, 1);
+      first.agent_activity.push({ kind: "tool", name: "vm_exec", command: "deploy-thing", status: "cancelled" });
+      app.store.saveTurn(first);
+      assert.equal((await one.click()).status, 200);
+      app.providers.freeAt[provider] = 0;
+      const known = app.store.get(chat).sessions[provider];
+      let release;
+      if (stage === "in line") {
+        const gate = t.mock.method(app.runs.slots, "takes", () => false);
+        await app.later.ring(chat, app.later.of(chat));
+        assert.ok(app.runs.running.get(chat)?.queued);
+        release = () => { gate.mock.restore(); app.runs.next(); };
+      } else {
+        // The provider can report a session even if stopped before the first send.
+        app.runs.closeWarm();
+        const driver = drivers[provider];
+        const open = driver.open.bind(driver);
+        driver.open = async options => {
+          driver.open = open;
+          const session = await open(options);
+          session.ask = async () => {
+            await until(() => session.stopping);
+            return { k: "failed", code: "cancelled", session: session.id };
+          };
+          return session;
+        };
+        await app.later.ring(chat, app.later.of(chat));
+        await until(() => app.runs.running.get(chat)?.session);
+      }
+      assert.equal((await server.ask("DELETE", `/agent/chats/${chat}/later`)).status, 200);
+      release?.();
+      const [, last] = await ended(one);
+      assert.equal(last.agent_failure.code, "cancelled");
+      assert.deepEqual(app.store.get(chat).sessions[provider], known);
+      app.runs.closeWarm();
+      await server.ask("POST", "/agent", question(chat, "next", { model_id }));
+      assert.equal(drivers[provider].log.length, 1);
+      const [{ text }] = drivers[provider].log;
+      assert.match(text, /<answer_cut_off>/);
+      assert.match(text, /deploy-thing \(cut off, may have taken effect\)/);
+      assert.doesNotMatch(text, /Go on\./);
+    });
+  }
+}
+
 test("a move after the provider opens but before dispatch cancels the continuation", async t => {
   const one = await ahead(t, HOUR, { begun: true });
   const { app, server, chat, drivers } = one;
@@ -744,7 +832,7 @@ for (const auto of [false, true]) {
   });
 }
 
-test("moving a comparison leaves a sent answer alone and takes back the one still opening", async t => {
+async function waitingComparison(t) {
   const { app, server, drivers } = await computer(t, { later: soon });
   for (const driver of Object.values(drivers)) refuses(driver, HOUR);
   const chat = await newChat(server);
@@ -753,8 +841,25 @@ test("moving a comparison leaves a sent answer alone and takes back the one stil
   const [turn] = await turnsOf(server, chat);
   const base = `/agent/chats/${chat}/later`;
   assert.equal((await server.ask("POST", base, { turn: turn.id, question: "Go on." })).status, 200);
-  const gate = holding(drivers.chatgpt);
+  app.runs.closeWarm();
   Object.assign(app.providers.freeAt, { claude: 0, chatgpt: 0 });
+  return { app, server, drivers, chat, turn, base };
+}
+
+test("moving a comparison withdraws both waiting replacement sessions", async t => {
+  const { app, server, drivers, chat, turn, base } = await waitingComparison(t);
+  const gates = Object.values(drivers).map(driver => retrying(t, driver, "session_lost"));
+  await app.later.ring(chat, app.later.of(chat));
+  await until(() => gates.every(gate => gate.there));
+  assert.equal((await server.ask("DELETE", `${base}?turn=${turn.id}&moved=1`)).status, 200);
+  for (const gate of gates) gate.free();
+  await until(() => app.runs.idle);
+  assert.deepEqual([drivers.claude.log.length, drivers.chatgpt.log.length], [0, 0]);
+});
+
+test("moving a comparison leaves a sent answer alone and takes back the one still opening", async t => {
+  const { app, server, drivers, chat, turn, base } = await waitingComparison(t);
+  const gate = holding(drivers.chatgpt);
   await app.later.ring(chat, app.later.of(chat));
   await until(() => drivers.claude.log.length && gate.there);
   assert.equal((await server.ask("DELETE", `${base}?turn=${turn.id}&moved=1`)).status, 200);

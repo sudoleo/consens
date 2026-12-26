@@ -14280,6 +14280,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`copyTarget`, `sameTarget`) unterscheidet in `order.target` das Projekt, die bestellte und die angelegte Kopie.
   `Later.withdraw` erreicht über `run.later.order` auch eine eingereihte Fortsetzung. Die letzte Prüfung vor dem
   Versand setzt `sentAt` je Modell, beim Vergleich zusätzlich `sentOne` am gemeinsamen Auftrag.
+  Bei `session_lost` oder `too_large` setzt `Runs.drive` vor dem Ersatzversuch `sentAt` für das betroffene
+  Modell zurück. Nimmt man eine Fortsetzung einer abgebrochenen Antwort vor dem Versand zurück,
+  markiert `Runs.stop` sie als `withheld`. Der Lesestand bleibt erhalten, auch wenn der Anbieter beim
+  Abbruch eine Sitzungs-ID liefert. Damit erreicht der Abbruchhinweis die nächste Frage.
   Tests in `tests/connect/{handoff_orders,later}.test.mjs` und `tests/js/{chat-handoff,plan-schedules,plan-later}.test.mjs`.
 - Was von selbst beginnt (`planned.mjs`, `check_fixer.mjs`, eine Runde von `later.mjs`), trägt am Lauf `unprompted`
   ([Vertrag](connect.md#was-von-selbst-beginnt)): Wer in `runs.mjs` bei einer Nachricht etwas wählt, zurücknimmt oder am Chat
