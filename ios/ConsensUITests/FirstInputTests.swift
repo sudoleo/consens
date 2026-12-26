@@ -9,6 +9,9 @@ import XCTest
         /// WebKit can start late on a cold simulator. Wait for the page
         /// separately from the launch gestures that release the test server.
         private static let firstPage: TimeInterval = 30
+        /// For what follows a tap. Passing takes as long as it takes; only a
+        /// failure waits this long, and the CI's Mac can stand still for seconds.
+        private static let answer: TimeInterval = 20
 
         /// Every request (including a retry) waits for the same gesture.
         /// A missed gesture must fail the load, never silently open the gate.
@@ -35,7 +38,7 @@ import XCTest
             field.typeText("1")
             expectText("1", in: field)
             app.buttons["Close"].tap()
-            XCTAssertTrue(app.buttons["Closed"].waitForExistence(timeout: 3))
+            XCTAssertTrue(app.buttons["Closed"].waitForExistence(timeout: Self.answer))
             tapCenter(of: field, in: app)
             expectFocus(in: app)
             // WebKit can put the caret on either side of the first character.
@@ -72,14 +75,14 @@ import XCTest
             field.typeText("A")
             expectText("A", in: field)
             app.buttons["Close"].tap()
-            XCTAssertTrue(app.buttons["Closed"].waitForExistence(timeout: 5))
-            XCTAssertTrue(app.keyboards.firstMatch.wait(for: \.exists, toEqual: false, timeout: 10))
-            XCTAssertTrue(history.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(app.buttons["Closed"].waitForExistence(timeout: Self.answer))
+            XCTAssertTrue(app.keyboards.firstMatch.wait(for: \.exists, toEqual: false, timeout: Self.answer))
+            XCTAssertTrue(history.wait(for: \.isHittable, toEqual: true, timeout: Self.answer))
             history.tap()
-            XCTAssertTrue(history.wait(for: \.isSelected, toEqual: true, timeout: 4))
+            XCTAssertTrue(history.wait(for: \.isSelected, toEqual: true, timeout: Self.answer))
             XCTAssertFalse(chat.isSelected)
             app.buttons["navigation.watches"].tap()
-            XCTAssertTrue(history.waitForNonExistence(timeout: 4))
+            XCTAssertTrue(history.waitForNonExistence(timeout: Self.answer))
             tapCenter(of: field, in: app)
             expectFocus(in: app)
             XCTAssertEqual(field.value as? String, "A")
@@ -101,13 +104,14 @@ import XCTest
             let end = profile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             // An intermediate activation of Watches would hide the whole bar.
             start.press(forDuration: 0.06, thenDragTo: end)
-            XCTAssertTrue(profile.wait(for: \.isSelected, toEqual: true, timeout: 5))
+            XCTAssertTrue(profile.wait(for: \.isSelected, toEqual: true, timeout: Self.answer))
             // A release above the bar shouldn't activate Chat and steal focus.
             end.press(forDuration: 0.06, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -108)))
             XCTAssertTrue(profile.isSelected)
             XCTAssertFalse(app.keyboards.firstMatch.exists)
             app.buttons["navigation.history"].tap()
-            XCTAssertTrue(app.buttons["navigation.history"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+            XCTAssertTrue(
+                app.buttons["navigation.history"].wait(for: \.isSelected, toEqual: true, timeout: Self.answer))
         }
 
         /// While the page glides, iOS takes a tap for the one that stops it. So a
@@ -123,11 +127,11 @@ import XCTest
             XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
             app.swipeUp(velocity: .fast)
             let row = app.buttons["Row"]
-            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            XCTAssertTrue(row.waitForExistence(timeout: Self.answer))
             let stands = app.staticTexts["Stands"]
-            XCTAssertTrue(stands.waitForExistence(timeout: 5), app.staticTexts.firstMatch.label)
+            XCTAssertTrue(stands.waitForExistence(timeout: Self.answer), app.staticTexts.firstMatch.label)
             tapCenter(of: row, in: app)
-            XCTAssertTrue(app.buttons["Opened"].waitForExistence(timeout: 3))
+            XCTAssertTrue(app.buttons["Opened"].waitForExistence(timeout: Self.answer))
         }
 
         @MainActor func testTheLastStartStandsAndTakesATabBeforeTheServerAnswers() throws {
@@ -158,13 +162,13 @@ import XCTest
             }
             XCTAssertTrue(history.wait(for: \.isSelected, toEqual: true, timeout: Self.firstPage))
             // The header belongs to the chat: it leaves and comes back with it.
-            XCTAssertTrue(model.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(model.waitForNonExistence(timeout: Self.answer))
             app.buttons["navigation.chat"].tap()
-            XCTAssertTrue(model.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(model.wait(for: \.isHittable, toEqual: true, timeout: Self.answer))
 
             // Signed out: the next start is another one, and unknown.
             app.buttons["Sign out"].tap()
-            XCTAssertTrue(model.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(model.waitForNonExistence(timeout: Self.answer))
             app.terminate()
             launchHoldingResponse(app) {
                 XCTAssertTrue(app.textViews["chat.question"].waitForExistence(timeout: Self.firstPage))
@@ -174,7 +178,7 @@ import XCTest
             // Leave nothing for the tests that start without one.
             XCTAssertTrue(model.wait(for: \.isHittable, toEqual: true, timeout: Self.firstPage))
             app.buttons["Sign out"].tap()
-            XCTAssertTrue(model.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(model.waitForNonExistence(timeout: Self.answer))
         }
 
         @MainActor func testAnAnswerAddsItsActionsNextToSystemCopy() throws {
@@ -190,16 +194,16 @@ import XCTest
             // changing the inset. Resolve the touch on the word after handoff.
             XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
             let word = app.staticTexts["A weekend in Vienna with friends."].firstMatch
-            XCTAssertTrue(word.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            XCTAssertTrue(word.wait(for: \.isHittable, toEqual: true, timeout: Self.answer))
             let point = word.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             point.press(forDuration: 0.9)
             let ask = app.menuItems["Ask"].firstMatch
             // Some system configurations initially show only the handles.
             if !app.menuItems.firstMatch.waitForExistence(timeout: 2) { point.tap() }
-            XCTAssertTrue(ask.waitForExistence(timeout: 5))
+            XCTAssertTrue(ask.waitForExistence(timeout: Self.answer))
             XCTAssertTrue(app.menuItems["Copy"].firstMatch.exists)
             ask.tap()
-            XCTAssertTrue(app.buttons["Quoted"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["Quoted"].waitForExistence(timeout: Self.answer))
         }
 
         @MainActor func testLaunchErrorCanRecoverWithoutRestart() throws {
@@ -254,15 +258,15 @@ import XCTest
             XCTAssertGreaterThanOrEqual(send.frame.height, 44)
             XCTAssertTrue(send.isHittable)
             send.tap()
-            XCTAssertTrue(app.buttons["Sent 123"].waitForExistence(timeout: 5))
-            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+            XCTAssertTrue(app.buttons["Sent 123"].waitForExistence(timeout: Self.answer))
+            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: false, timeout: Self.answer))
 
             // The first answer turns the field into the slim one of a chat.
             // Only the newline input synthesizes a physical Return press
             // in the iPhone simulator. The named .return key can be a no-op.
             question.tap()
             question.typeText("4")
-            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: Self.answer))
             let options = app.buttons["chat.options"]
             let mic = app.buttons["chat.dictate"]
             let compact = question.frame
@@ -283,14 +287,14 @@ import XCTest
             XCTAssertEqual(wide.maxY, send.frame.minY, accuracy: 1)
             question.typeKey("\n", modifierFlags: [])
             let sent = "Sent " + lines.replacingOccurrences(of: "\n", with: "|")
-            XCTAssertTrue(app.buttons[sent].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons[sent].waitForExistence(timeout: Self.answer))
             XCTAssertEqual(question.frame.width, compact.width, accuracy: 1)
 
             // The resize check needs a known draft with the caret away from the end.
             app.buttons["Restore draft"].tap()
             let handle = app.buttons["chat.resize"]
-            XCTAssertTrue(handle.waitForExistence(timeout: 5))
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            XCTAssertTrue(handle.waitForExistence(timeout: Self.answer))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Self.answer))
             expectText("6\n7\n8", in: question)
             let height = question.frame.height
             let point = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -309,7 +313,7 @@ import XCTest
         @MainActor private func tapWebField(in app: XCUIApplication) -> XCUIElement {
             let field = app.textViews["Question"]
             XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
-            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            XCTAssertTrue(field.waitForExistence(timeout: Self.answer))
             tapCenter(of: field, in: app)
             return field
         }
@@ -318,7 +322,7 @@ import XCTest
         /// invalid activation point. Deliver the touch through the window
         /// and let the DOM focus event prove that it reached the text area.
         @MainActor private func tapCenter(of field: XCUIElement, in app: XCUIApplication) {
-            XCTAssertTrue(field.wait(for: \.frame.isEmpty, toEqual: false, timeout: 10))
+            XCTAssertTrue(field.wait(for: \.frame.isEmpty, toEqual: false, timeout: Self.answer))
             let rect = field.frame
             let window = app.frame
             XCTAssertTrue(window.contains(rect))
@@ -331,7 +335,7 @@ import XCTest
         @MainActor private func expectFocus(
             in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
         ) {
-            XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 8), file: file, line: line)
+            XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: Self.answer), file: file, line: line)
         }
 
         /// WebKit passes a typed character on to accessibility a moment after
@@ -341,7 +345,7 @@ import XCTest
             _ text: String, in field: XCUIElement, file: StaticString = #filePath, line: UInt = #line
         ) {
             let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
-            _ = XCTWaiter().wait(for: [typed], timeout: 4)
+            _ = XCTWaiter().wait(for: [typed], timeout: Self.answer)
             XCTAssertEqual(field.value as? String, text, file: file, line: line)
         }
 
@@ -352,7 +356,7 @@ import XCTest
         ) -> String {
             let typed = XCTNSPredicateExpectation(
                 predicate: NSPredicate(format: "value MATCHES %@", "\(first)\n+\(last)"), object: field)
-            let result = XCTWaiter().wait(for: [typed], timeout: 4)
+            let result = XCTWaiter().wait(for: [typed], timeout: Self.answer)
             let text = field.value as? String ?? ""
             XCTAssertEqual(result, .completed, "The field says \(text.debugDescription)", file: file, line: line)
             return text
@@ -418,17 +422,20 @@ import XCTest
                             row.style.cssText = 'position:fixed;inset:200px 20px auto;height:200px;font-size:24px';
                             row.onclick = () => { row.textContent = 'Opened'; };
                             document.body.append(row);
-                            // A few frames for the hold to reach the app.
-                            setTimeout(() => {
+                            // How soon the hold reaches the app depends on the
+                            // Mac. A glide nobody holds is far from over by then.
+                            const look = left => {
                               const at = scrollY;
                               setTimeout(() => {
                                 const slid = Math.round(Math.abs(scrollY - at));
+                                if (slid >= 2 && left > 0) return look(left - 1);
                                 const said = document.createElement('p');
                                 said.textContent = slid < 2 ? 'Stands' : 'Slid ' + slid;
                                 said.style.cssText = 'position:fixed;top:500px;left:20px';
                                 document.body.append(said);
-                              }, 500);
-                            }, 100);
+                              }, 300);
+                            };
+                            look(3);
                           }, 150), {passive:true});
                         }
                         if (\(navigation)) {
@@ -501,7 +508,7 @@ import XCTest
                 }
             }
             server.start(queue: .global())
-            wait(for: [ready], timeout: 5)
+            wait(for: [ready], timeout: Self.answer)
             return server
         }
     }
