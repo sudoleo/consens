@@ -106,15 +106,24 @@ export class Projects {
     return project && main.twin ? main.twin.folder : project;
   }
 
-  /** Whether the person still lets a chat that works in a copy reach their project. */
-  allowed(id) {
-    const { copy: _copy, ...chat } = this.store.get(id) || {};
-    return Boolean(chat.id && this.where(chat));
+  // A chosen answer has its own files. Its target can cease to belong to
+  // the parent chat even when that directory returns with the same identity.
+  permission(id) {
+    const source = this.store.get(id);
+    const key = copyOf(source);
+    const target = source?.copy && this.copies.get(key).project;
+    return () => {
+      const current = this.store.get(id);
+      if (!current || !key || copyOf(current) !== key) return false;
+      const { copy, ...chat } = current;
+      const project = this.where(chat);
+      return Boolean(project && (!copy || project === target));
+    };
   }
 
   /** The same, and the copy is there and the project still the folder it was made of. */
   reached(id) {
-    return this.there(id) && this.allowed(id) && this.copies.here(this.copies.get(copyOf(this.store.get(id))));
+    return this.there(id) && this.permission(id)() && this.copies.here(this.copies.get(copyOf(this.store.get(id))));
   }
 
   /** Why no other chat can have a copy of its own right now, or "". */
@@ -242,7 +251,7 @@ export class Projects {
 
   /** What would go with the copy of a chat. What was committed there and pushed is not lost, whatever the project has. */
   lost(id, final = false) {
-    return this.copies.unsaved(copyOf(this.store.get(id)), () => this.allowed(id), final);
+    return this.copies.unsaved(copyOf(this.store.get(id)), this.permission(id), final);
   }
 
   /** That the person put an end to the copy, for a model that has not worked in the project since. */
@@ -314,7 +323,7 @@ export class Projects {
     const copy = copyOf(chat);
     if (!copy) return false;
     const { folder } = chat.copy ? chat : chat.twin;
-    const needless = this.there(id) && await this.copies.needless(copy, () => this.allowed(id)).catch(() => false);
+    const needless = this.there(id) && await this.copies.needless(copy, this.permission(id)).catch(() => false);
     await this.copies.drop(copy, { folder: needless, checked: true });
     return !needless && fs.existsSync(folder);
   }
@@ -323,12 +332,13 @@ export class Projects {
   async changes(id) {
     const chat = this.store.get(id);
     if (!copyOf(chat) || !this.there(id)) return this.absent(id) ? { ...EMPTY, own: true, missing: true } : EMPTY;
-    const taken = this.taken(chat);
-    if (chat.settled) return { ...EMPTY, ...taken };
-    const { files, left } = await this.copies.changes(copyOf(chat), () => this.allowed(id));
+    const allowed = this.permission(id);
+    const actions = () => chat.copy && !allowed() ? { detached: true } : this.taken(chat);
+    if (chat.settled) return { ...EMPTY, ...actions() };
+    const { files, left } = await this.copies.changes(copyOf(chat), allowed);
     const lost = new Set(chat.replaces || []);
     return {
-      files: files.map((file) => (lost.has(file.path) && !file.open ? { ...file, replaces: true } : file)), left, ...taken,
+      files: files.map((file) => (lost.has(file.path) && !file.open ? { ...file, replaces: true } : file)), left, ...actions(),
       ...(chat.twin ? { own: true, commits: this.copies.commits(chat.twin.id) } : {}),
     };
   }
@@ -342,7 +352,7 @@ export class Projects {
   async difference(id, name) {
     const copy = copyOf(this.store.get(id));
     if (!copy) throw Object.assign(new Error("change"), { code: "change_unknown" });
-    return this.copies.difference(copy, name, () => this.allowed(id));
+    return this.copies.difference(copy, name, this.permission(id));
   }
 
   /**
@@ -355,7 +365,7 @@ export class Projects {
     const found = [];
     for (const { id, copy, chosen, settled, model_label: label } of this.store.children(chatId)) {
       if (!chosen || settled || !this.reached(id)) continue;
-      const lacks = await this.copies.missing(copy, () => this.allowed(id), MOST);
+      const lacks = await this.copies.missing(copy, this.permission(id), MOST);
       if (!lacks) continue;
       if (lacks.state === "open") found.push({ id, label, ...lacks });
       else this.settle(id, lacks);
@@ -383,7 +393,7 @@ export class Projects {
     const copy = this.copies.get(copyId);
     const free = () => { for (const folder of [copy.folder, copy.project]) if (busy(folder)) no("folder_busy", busy(folder)); };
     free();
-    const { found, both, now, closed } = await this.copies.changed(copy, () => this.allowed(id));
+    const { found, both, now, closed } = await this.copies.changed(copy, this.permission(id));
     if (closed || !this.store.get(id)) no("access_denied");
     free();
     const said = new Map();
@@ -511,7 +521,7 @@ export class Projects {
   async clashes(id) {
     const chat = this.store.get(id);
     if (!chat?.twin || !this.reached(id)) return null;
-    const { found, closed } = await this.copies.changed(this.copies.get(chat.twin.id), () => this.allowed(id));
+    const { found, closed } = await this.copies.changed(this.copies.get(chat.twin.id), this.permission(id));
     const open = closed ? [] : found.filter((one) => one.how === "clash" && one.spelled && this.copies.why(one).open === "clash" && (one.there === null || one.there.mode !== undefined) && one.mine?.mode !== undefined);
     if (!open.length) return null;
     const { project } = this.copies.get(chat.twin.id);
@@ -572,7 +582,7 @@ export class Projects {
     for (const files of were.values()) for (const name of new Set([...files.keys()].map(folded))) (seen.has(name) ? shared : seen).add(name);
     const known = worked && ((name) => !shared.has(folded(name)) && worked(name));
     for (const [id, files] of were) {
-      if (this.reached(id)) this.settle(id, await this.copies.arrived(this.store.get(id).copy, files, known, () => this.allowed(id)));
+      if (this.reached(id)) this.settle(id, await this.copies.arrived(this.store.get(id).copy, files, known, this.permission(id)));
     }
   }
 

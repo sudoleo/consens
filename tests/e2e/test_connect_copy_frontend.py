@@ -355,6 +355,7 @@ def test_replace_a_missing_copy_without_sending_or_switching_to_the_project(brow
         dialog = page.locator("#appConfirmDialog")
         expect(dialog).to_contain_text("Dieser Chat erhält eine neue Kopie von „website“.")
         expect(dialog).to_contain_text("Bisherige Aufträge bleiben pausiert.")
+        expect(dialog).to_contain_text("nicht mehr übernehmen oder rückgängig machen")
         dialog.get_by_role("button", name="Abbrechen").click()
         assert station.asked_for == [("replace", {})]
         page.locator("#connectPanelButton").click()

@@ -14202,6 +14202,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   erneut `own_copy` (409 `copy_incomplete`, Fehlerkarte in `connect.js`) oder ein ausdrückliches Verwerfen.
   `connect_hub` und `connect_relay` erhalten `copy_incomplete` vor Beginn und im laufenden
   Antwortstrom, damit der Chat die passende Aktion für die Kopie anbietet.
+  `Projects.permission` prüft bei mehreren Antworten auch während eines Vergleichs, ob das
+  Ziel der gewählten Antwort noch das des Elternchats ist. Andernfalls zeigt `connect-copy.js`
+  mit `detached` nur die Änderungen der Antwort. Auch eine zurückgekehrte Kopie bleibt unberührt.
   Eine Fortsetzung nach dem Abo-Limit (`Later.begin`) bleibt an die Wahl beim
   Auftrag gebunden. Bei alten Aufträgen gilt die Kopierwahl im Turn. Wird die Kopie
   verworfen, darf nur ein neuer Auftrag im Original starten.

@@ -988,6 +988,37 @@ async function replacement(post) {
   return consent(json);
 }
 
+for (const timing of ["before replacement", "after replacement", "after restart"]) {
+  test(`an answer picked ${timing} cannot change a replaced copy when it returns`, async t => {
+    const { server, plain, home, user, app, chat, ask, read, copy, post, changes } = await twin(t, {}, save({ "b.txt": "keep", "e.txt": "original" }));
+    const models = ["plan:claude:opus", "plan:chatgpt:gpt-test"].map(model_id => ({ model_id, reasoning_effort: "default" }));
+    const turn = await ask(save({ "b.txt": null, "e.txt": "child" }), { models });
+    const [{ id }] = turn.agent_activity.find(item => item.helpers).helpers;
+    const pick = () => server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/pick`, { answer: id });
+    if (timing === "before replacement") assert.equal((await pick()).status, 200);
+    const old = copy();
+    fs.renameSync(old, old + "-away");
+    assert.equal((await post("replace", await replacement(post))).status, 200);
+    const current = copy();
+    fs.renameSync(old + "-away", old);
+    let active = app;
+    if (timing === "after restart") {
+      await app.stop();
+      active = (await computer(t, { server: plain, home, userHome: user })).app;
+    }
+    if (timing !== "before replacement") assert.equal((await pick()).status, 200);
+    const taken = await post("take", {}, id);
+    assert.deepEqual([read("b.txt", old), read("e.txt", old)], ["keep", "original"]);
+    assert.deepEqual([read("b.txt", current), read("e.txt", current)], [null, null]);
+    assert.equal(taken.status, 409);
+    assert.equal(await active.runs.projects.missing(chat), null);
+    const list = await changes(id);
+    assert.equal(list.detached, true);
+    assert.equal(list.taken, undefined);
+    assert.equal(list.files.length, 2);
+  });
+}
+
 test("a missing copy can only be replaced once, from its original, and old work stays put when it comes back", async t => {
   const { chat, copy, app, home, user, server, plain, post, changes, write, read, mine, drivers, folder } = await twin(t, {}, save({ "private.txt": "only here" }));
   const old = copy();

@@ -79,7 +79,8 @@
       return;
     }
     const all = App.projectChanges.read(found.files);
-    const taken = found.taken?.id && listOf(found.taken).length ? found.taken : null;
+    const detached = !spec.own && found.detached === true;
+    const taken = !detached && found.taken?.id && listOf(found.taken).length ? found.taken : null;
     if (spec.own ? found.own !== true || (!all.length && !taken && !found.commits) : !all.length && !taken) {
       App.projectChanges.clear(host);
       return;
@@ -88,12 +89,13 @@
     const ready = all.filter(file => !file.open).length, clash = all.some(file => file.open === "clash");
     const into = App.connect.project(spec.chat)?.copy && !spec.own ? "Bring into the copy" : "Bring into the project";
     list.taken = taken;
-    footOf(list, { taken, commits: found.commits });
+    if (detached) list.foot.replaceChildren(given(element("p", "agent-changes-why", [t("This answer’s target is no longer available. You can still view its changes.")])));
+    else footOf(list, { taken, commits: found.commits });
     App.projectChanges.draw(host, {
       files: all.map(file => ({ ...file, ...(stays[file.path] ? { stays: stays[file.path] } : {}) })),
       fold: spec.apart ? "" : spec.answer,
       title: counted(all.length, "1 file not in your project yet", "{count} files not in your project yet"),
-      action: ready ? { label: into, run: () => take(list) } : clash ? { label: "Have the AI combine them", run: () => list.spec.bring() } : null,
+      action: detached ? null : ready ? { label: into, run: () => take(list) } : clash ? { label: "Have the AI combine them", run: () => list.spec.bring() } : null,
       look: file => App.connect.ask(device, "POST", `/agent/chats/${chat}/changes/look`, { path: file.path }),
       foot: list.foot,
     });
@@ -193,7 +195,7 @@
       }
       const yes = await App.confirm({
         title: t("Create a new working copy?"),
-        body: t("This chat will use a fresh copy of “{project}”. Changes that were only in the missing copy won’t be included. If it returns, it will stay untouched. Earlier tasks will stay paused.", { project: project.name }),
+        body: t("This chat will use a fresh copy of “{project}”. Changes that were only in the missing copy won’t be included. If it returns, it will stay untouched. Earlier tasks will stay paused. Changes from earlier answers can no longer be applied or undone here.", { project: project.name }),
         confirmLabel: t("Create a new copy"),
       });
       if (!yes || !here()) return;
@@ -213,7 +215,7 @@
       replacing.delete(chat);
       if (uid === App.connect.user()) {
         App.connectPanel?.checkCopy?.(chat);
-        await Promise.allSettled([...lists].filter(one => one.host.isConnected && one.spec.own && one.spec.chat === chat).map(one => follow(one.host, one.spec)));
+        await Promise.allSettled([...lists].filter(one => one.host.isConnected && one.spec.chat === chat).map(one => follow(one.host, one.spec)));
       }
     }
   }

@@ -248,6 +248,16 @@ describe('without the copy', () => {
 });
 
 describe('a missing working copy', () => {
+  it('keeps the previous answer readable without a stale action after the target changes', async () => {
+    const { App, host, spec, state, action, link } = await boot({ own: false, found: { files: [file('a.js')] } });
+    expect(action().textContent).toBe('Bring into the copy');
+    state.found = { files: [file('a.js')], detached: true, taken: { id: 'old', files: ['a.js'] } };
+    await App.connectCopy.follow(host, spec);
+    expect(host.textContent).toContain('You can still view its changes.');
+    expect(action()).toBeNull();
+    expect(link('Take the files out of the project again')).toBeUndefined();
+  });
+
   const project = { id: '123456789abc', access: 'folder', name: 'website', copy: true };
   const offer = { copy: 'a'.repeat(16), seen: 'b'.repeat(64), project };
   const found = { missing: true };

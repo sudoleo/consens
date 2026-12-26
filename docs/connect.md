@@ -2016,7 +2016,9 @@ Freigaben dieses Browsers. Ein Neustart oder ein zwischenzeitlicher Rechteentzug
 ungültig. Kehrt die Kopie währenddessen zurück, bleibt sie beim Chat. Bei Erfolg erhält der
 Chat eine eigene Kopie des aktuellen Originals. Änderungen nur aus der fehlenden Kopie sind
 darin nicht enthalten. Die alte Kopie wird auch dann nicht gelöscht, wenn sie erst später
-wieder auftaucht. Geplante Aufgaben dieses Chats pausieren. Die frühere Antwort wird weder
+wieder auftaucht. Bei einem Modellvergleich bleibt die frühere Antwort lesbar. Wenn
+ihr Ziel nicht mehr zum Chat gehört, liefert `changes` für sie `detached: true`.
+Übernahme, Zusammenführen und Rücknahme sind dann gesperrt. Geplante Aufgaben dieses Chats pausieren. Die frühere Antwort wird weder
 automatisch noch durch eine alte Bestätigung fortgesetzt. Erst eine neue Nachricht startet Arbeit.
 
 **Verwerfen.** `POST …/copy/drop {}` fragt für jede angelegte Kopie nach, auch ohne sichtbare

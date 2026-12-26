@@ -707,7 +707,7 @@ export class Api {
           this.fixer.spoken(id, "moved");
         },
       });
-      if (code) return refuse(409, code);
+      if (code) return refuse(409, code === "folder_gone" && busy() ? "folder_busy" : code);
       this.runs.tasks.changed(id);
       return success({ project: publicProject(this.store.get(id)) });
     });
