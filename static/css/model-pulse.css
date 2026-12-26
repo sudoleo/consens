@@ -116,9 +116,9 @@
   gap: 3px;
   margin: 0;
   padding: 3px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-pill);
-  background: var(--ground);
+  border: 0;
+  border-radius: var(--switch-radius);
+  background: var(--switch-track);
 }
 
 .pulse-segment legend {
@@ -145,7 +145,7 @@
 .pulse-segment span {
   display: block;
   padding: 6px 11px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--switch-thumb-radius);
   color: var(--ink-3);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
@@ -154,9 +154,8 @@
 }
 
 .pulse-segment input:checked + span {
-  background: var(--surface);
+  background: var(--switch-thumb);
   color: var(--ink);
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
 .pulse-segment input:focus-visible + span,

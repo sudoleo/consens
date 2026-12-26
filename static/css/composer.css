@@ -768,8 +768,8 @@ body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .compos
   isolation: isolate;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-radius: 12px;
-  background: var(--hover);
+  border-radius: var(--switch-radius);
+  background: var(--switch-track);
 }
 /* The current half: one surface that slides between the two. */
 .chat-input-container .attach-menu[data-sheet] .attach-menu-mode-track::before {
@@ -780,11 +780,10 @@ body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .compos
   bottom: 3px;
   left: 3px;
   width: calc(50% - 6px);
-  border-radius: 9px;
-  background: var(--well);
+  border-radius: var(--switch-thumb-radius);
+  background: var(--switch-thumb);
   transition: translate var(--dur-state) var(--ease-standard);
 }
-.dark-mode .chat-input-container .attach-menu[data-sheet] .attach-menu-mode-track::before { background: var(--selected); }
 .chat-input-container .attach-menu[data-sheet] .attach-menu-mode-track[data-mode="compare"]::before { translate: calc(100% + 6px) 0; }
 .chat-input-container .attach-menu[data-sheet] .attach-menu-mode {
   display: flex;

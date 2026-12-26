@@ -187,16 +187,16 @@ body.workspace-view-resizing .workspace-view-resizer::after,
   flex: none;
   display: inline-flex;
   gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--raise);
+  padding: 3px;
+  border-radius: var(--switch-radius);
+  background: var(--switch-track);
 }
 
 .workspace-view-tab {
   position: relative;
   padding: var(--space-1) var(--space-3);
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--switch-thumb-radius);
   background: transparent;
   color: var(--ink-3);
   font: inherit;
@@ -206,7 +206,7 @@ body.workspace-view-resizing .workspace-view-resizer::after,
 }
 
 .workspace-view-tab.is-active {
-  background: var(--side);
+  background: var(--switch-thumb);
   color: var(--ink);
 }
 
@@ -790,31 +790,16 @@ body.workspace-view-resizing .workspace-view-resizer::after,
     margin: 0;
   }
 
-  /* The switch in the tones of the Watch's (components-watch.css .wc-segments). */
   .workspace-view-tabs {
     display: flex;
     margin: 12px 20px 0;
-    padding: 3px;
-    border-radius: 12px;
-    background: var(--hover);
   }
 
   .workspace-view-tab {
     flex: 1;
     min-height: 38px;
-    border-radius: 9px;
     font-size: 15px;
     font-weight: var(--font-weight-medium);
-  }
-
-  .workspace-view-tab.is-active {
-    background: var(--well);
-    box-shadow: 0 1px 2px rgba(20, 22, 26, 0.1);
-  }
-
-  .dark-mode .workspace-view-tab.is-active {
-    background: color-mix(in srgb, var(--ink) 13%, var(--ground));
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
   }
 
   .workspace-view-tools {

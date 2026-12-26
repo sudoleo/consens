@@ -35,11 +35,11 @@
 }
 .guide-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
 
-.guide-system { display: inline-flex; min-width: 0; margin: 0; padding: 3px; border: 0; border-radius: var(--radius-pill); background: var(--guide-stage); }
+.guide-system { display: inline-flex; min-width: 0; margin: 0; padding: 3px; border: 0; border-radius: var(--switch-radius); background: var(--switch-track); }
 .guide-system label { position: relative; cursor: pointer; }
 .guide-system input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.guide-system span { display: grid; place-items: center; min-width: 96px; min-height: 38px; padding: 0 18px; border-radius: var(--radius-pill); color: var(--muted); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
-.guide-system input:checked + span { background: var(--ground); color: var(--ink); }
+.guide-system span { display: grid; place-items: center; min-width: 96px; min-height: 38px; padding: 0 18px; border-radius: var(--switch-thumb-radius); color: var(--muted); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.guide-system input:checked + span { background: var(--switch-thumb); color: var(--ink); }
 .guide-system input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* The switch needs no script. A browser without :has() shows both. */
 @supports selector(:has(*)) {

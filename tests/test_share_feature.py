@@ -2180,9 +2180,8 @@ class SharePageRouteTests(unittest.TestCase):
         self.assertNotIn("Tracked<", body)
         self.assertIn("Unchanged since Sep 24", body)
         self.assertIn("Paused · last checked Oct 1", body)
-        self.assertEqual(body.count('class="hub-score is-watch'), 2)
-        self.assertEqual(body.count('class="hub-score is-watch is-active"'), 1)
-        self.assertIn("82<small>/100</small>", body)
+        self.assertEqual(body.count('class="hub-score '), 1)
+        self.assertIn('<span class="hub-score is-high"><b>82/100</b> agreement</span>', body)
 
     def test_questions_hub_survives_backend_failure(self):
         with patch.object(share_router.snapshots, "list_hub_shares",
