@@ -4988,7 +4988,9 @@ sie in `usage_history/<Anbieter>.jsonl`. Die Chatordner durchsucht es nur im gek
   davor, bleibt die Probe gleich. Connect liest dann nur den Anhang und kann eine weiter vorn
   eingefügte Anfrage übersehen. Diese Grenze vermeidet das wiederholte Einlesen mehrerer
   Gigabyte bei jedem Anhängen. Beim Neulesen bleiben die erfassten Anfragen und der
-  Tokenstand der letzten Anfrage erhalten. Steigt dieser Stand, zählt nur der Zuwachs.
+  Tokenstand der letzten Anfrage erhalten, auch wenn davor neue Anfragen stehen oder eine
+  Pause das Lesen unterbricht. Je Tokenart zählt nur der Zuwachs über den bisher erfassten
+  Höchststand. Dafür genügt beim Neulesen ein zusätzlicher Zählerstand je Datei.
   Bei Codex gehört der Archivstatus zum selben Eintrag. Der Schlüssel hängt nur vom Dateinamen ab.
   Fehlt die Prüfsumme in einem älteren Index, liest Connect die Anbieterdatei einmal ganz.
   Eigene Notizen haben keine Anfrage-ID und behalten beim Übergang die gespeicherte Leseposition.

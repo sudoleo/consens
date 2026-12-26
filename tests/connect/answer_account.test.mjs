@@ -22,6 +22,44 @@ async function setup(t, provider, model_id, options) {
   return { app, server, chat, driver, person, ask, sent };
 }
 
+const comparison = (...ids) => ({ models: ids.map(model_id => ({ model_id, reasoning_effort: "default" })) });
+
+for (const missing of [false, true]) {
+  test(`an unsent comparison stays out of the next account's history when ${missing ? "one folder failed and one model was blocked" : "both models were blocked"}`, async t => {
+    const opus = "plan:claude:opus", sonnet = "plan:claude:sonnet";
+    const { app, chat, driver, person, ask, sent } = await setup(t, "claude", opus);
+    if (missing) app.runs.several.copy = async one => one.wanted.modelId === opus ? "folder_gone" : "";
+    driver.before = () => { person.id = "b"; };
+    assert.equal(await ask("private comparison", comparison(opus, sonnet)), missing ? "folder_gone" : "interrupted");
+    await until(() => app.runs.idle);
+    assert.equal(person.id, "b");
+    assert.deepEqual(sent, []);
+    driver.before = null;
+    await app.providers.look("claude");
+    assert.equal(await ask("next at b"), "completed");
+    assert.deepEqual(sent, [{ by: "b", text: "next at b" }]);
+    assert.equal(app.store.turn(chat, 1).withheld, true);
+  });
+}
+
+for (const [text, status] of [["comparison", "completed"], ["comparison signedout", "interrupted"]]) {
+  test(`a blocked model does not hide a comparison another received (${status})`, async t => {
+    const opus = "plan:claude:opus";
+    const { app, chat, driver, person, ask, sent } = await setup(t, "claude", opus);
+    driver.before = () => { person.id = "b"; };
+    assert.equal(await ask(text, comparison(opus, "plan:chatgpt:gpt-test")), status);
+    await until(() => app.runs.idle);
+    assert.deepEqual(sent, []);
+    assert.deepEqual(app.runs.drivers.chatgpt.log.map(one => one.text), [text]);
+    assert.equal(app.store.turn(chat, 1).withheld, undefined);
+    driver.before = null;
+    await app.providers.look("claude");
+    assert.equal(await ask("next at b"), "completed");
+    assert.equal(sent.at(-1).by, "b");
+    assert.ok(sent.at(-1).text.includes(`Person: ${text}`));
+  });
+}
+
 for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "plan:chatgpt:gpt-test"]]) {
   const start = t => setup(t, provider, model);
 

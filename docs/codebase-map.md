@@ -14213,6 +14213,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `several.mjs` stellt eine Frage mehreren Modellen zugleich und lässt den Chat mit einer der
   Antworten weitergehen ([Vertrag](connect.md#mehrere-modelle-zugleich)); jede ist ein Lauf wie
   der eines Helfers, mit eigener Kopie des Ordners (`workspace.mjs copyWorkspace`).
+  Wird der Versand bei mindestens einem Modell wegen der Anmeldung gesperrt und erhält
+  keines die Frage, bleibt sie auch im Hauptchat aus dem Kontext weiterer Fragen
+  (`withheld`). Für den Versand zählt `sentAt` auch bei einem Fehler vor dem ersten Wort.
   Geprüft wird erst die gewählte (`Checks.picked`).
 - `projects.mjs` gibt mehreren Modellen mit derselben Frage je eine Kopie des Projekts, sagt dem
   Agenten bei jeder Nachricht, was von der gewählten Antwort noch im Projekt fehlt (`missing`),
@@ -14449,8 +14452,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   in derselben wachsenden Datei können unbemerkt bleiben. Nach der Probe und jedem
   Datenblock prüft der Leser Abbruch und Kopplung, ebenso vor dem Ersetzen des Index
   und dem Löschen unveränderter eigener Notizen. Bei Austausch liest er die Datei erneut,
-  behält gezählte Anfragen samt Tokenstand der letzten Anfrage (`name`, `parts`)
-  und ersetzt die Fehlerzähler dieser Datei. Codex behält
+  behält gezählte Anfragen und ersetzt die Fehlerzähler dieser Datei.
+  Während des Neulesens sichert `previous` je Datei die letzte Anfrage (`name`, `parts`)
+  neben dem laufenden Stand, auch bei einer Pause zwischen zwei Blöcken. So verdrängen
+  vorangestellte Anfragen den Vergleichsstand für Zuwächse nicht. Codex behält
   beim Archivieren denselben Schlüssel. Erst vollständige Zeilen zählen.
   `Spent.look` liefert in `skipped` nur Anzahlen übersprungener Nutzungsmeldungen
   je Stunde und Anbieter. `usage-page.js` filtert wie bei den Summen nach Freigabe.

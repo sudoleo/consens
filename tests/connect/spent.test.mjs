@@ -149,6 +149,76 @@ for (const change of ["a timestamp change", "a replacement", "a replacement with
   });
 }
 
+for (const prefix of ["new", "known"]) {
+  test(`Claude's last request grows after a replacement with a ${prefix} earlier request`, async t => {
+    const { home, spent, make } = computer(t, ["claude"]);
+    const file = project(home, "a.jsonl");
+    const earlier = claude("m0", { output_tokens: 7 });
+    const first = claude("m1", { output_tokens: 1 }), final = claude("m1", { output_tokens: 5 });
+    write(file, prefix === "new" ? [first] : [earlier, first]);
+    spent.look();
+    await spent.settled();
+    write(file + ".tmp", prefix === "new" ? [earlier, final] : [earlier, first, final]);
+    fs.renameSync(file + ".tmp", file);
+    const expected = [[0, "claude-opus-5-6", 0, 0, 0, 20, 200, 40, 20, 12, 2]];
+    assert.deepEqual(day(await counted(spent)), expected);
+    await spent.settled();
+    spent.stop();
+    write(file + ".tmp", [earlier, first, final, final]);
+    fs.renameSync(file + ".tmp", file);
+    const next = make();
+    assert.deepEqual(day(await counted(next)), expected);
+    await next.settled();
+    next.stop();
+  });
+}
+
+test("replayed partial counts around an inserted request never lower the amounts already counted", async t => {
+  const { home, spent } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  write(file, [claude("m1", { output_tokens: 1 })]);
+  spent.look();
+  await spent.settled();
+  const partial = claude("m1", { input_tokens: 2, output_tokens: 3 });
+  write(file + ".tmp", [partial, claude("m0", { output_tokens: 7 }), partial, claude("m1")]);
+  fs.renameSync(file + ".tmp", file);
+  assert.deepEqual(day(await counted(spent)), [[0, "claude-opus-5-6", 0, 0, 0, 20, 200, 40, 20, 12, 2]]);
+  await spent.settled();
+  spent.stop();
+});
+
+test("the last Claude request survives a restart in the middle of a rescan with new earlier requests", async t => {
+  const { home, spent, make } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  const first = claude("m1", { output_tokens: 1 });
+  write(file, [first]);
+  spent.look();
+  await spent.settled();
+  spent.stop();
+  const earlier = Array.from({ length: 100 }, (_, i) => claude("prefix-" + i, { output_tokens: 2 }));
+  write(file + ".tmp", [...earlier, { text: "p".repeat(512 * 1024) }, first]);
+  fs.renameSync(file + ".tmp", file);
+  const partial = make({ times: { bytes: 1 } });
+  partial.look();
+  await partial.settled();
+  partial.stop();
+  const index = JSON.parse(fs.readFileSync(partial.files("claude").spent));
+  const [cursor] = Object.values(index.files);
+  assert.ok(cursor.at > 0 && cursor.at < fs.statSync(file).size);
+  assert.ok(JSON.stringify(cursor).length < 1024, "no token list per request");
+  const resumed = make();
+  resumed.look();
+  await resumed.settled();
+  resumed.stop();
+  const complete = JSON.parse(fs.readFileSync(resumed.files("claude").spent));
+  assert.equal(Object.values(complete.files)[0].previous, undefined);
+  write(file, [claude("m1", { output_tokens: 5 })], { append: true });
+  const next = make();
+  assert.deepEqual(day(await counted(next))[0].slice(-2), [205, 101]);
+  await next.settled();
+  next.stop();
+});
+
 test("archiving moves the Codex cursor, including its context, unfinished record and skipped count", async t => {
   const { home, spent, make } = computer(t, ["chatgpt"]);
   const half = JSON.stringify(codex(214));

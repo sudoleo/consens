@@ -84,8 +84,11 @@ export class Several {
     }
     await waiting;
     helpers.write(call);
+    if (ours.some(({ text }) => text)) return runs.end(run, { k: "done" });
     const failed = ours.find(({ reason }) => reason)?.helper;
-    runs.end(run, ours.some(({ text }) => text) ? { k: "done" } : { k: "failed", code: run.stopping || failed?.code, resets_at: failed?.resets_at && Date.parse(failed.resets_at) / 1000 });
+    // A model can receive the question and fail before its first word.
+    const withheld = ours.some(({ last }) => last?.turn.withheld) && !ours.some(({ last }) => last?.sentAt != null);
+    runs.end(run, { k: "failed", code: run.stopping || failed?.code, resets_at: failed?.resets_at && Date.parse(failed.resets_at) / 1000, withheld });
   }
 
   /** Resolves to why there is no copy, or to "". */

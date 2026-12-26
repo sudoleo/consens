@@ -601,8 +601,10 @@ class Reader {
       let tail = await resumeAt(handle, state, entry);
       if (!this.current()) return;
       if (!tail) {
-        // seen remembers the request, but only its last counts let us add a later increase.
-        entry = { plan, at: 0, last: entry?.last, name: entry?.name, parts: entry?.parts };
+        // A replacement may insert new requests before the old last one.
+        // Preserve just its counts even if the rescan spans several passes.
+        const previous = entry?.previous ?? (entry?.parts && { name: entry.name, parts: entry.parts });
+        entry = { plan, at: 0, last: entry?.last, previous };
         tail = Buffer.alloc(0);
       }
       if (tail.length && !entry.guard) entry.guard = fingerprint(tail);
@@ -636,6 +638,10 @@ class Reader {
           this.worked = performance.now();
         }
         if (over()) return;
+      }
+      if (entry.previous && !rest.length) {
+        if (!entry.parts) Object.assign(entry, entry.previous);
+        delete entry.previous;
       }
       Object.assign(entry, state);
       if (plan === "own" && size > OWN_BYTES / 4) {
@@ -695,11 +701,15 @@ class Reader {
       const name = short(id);
       const day = Math.floor(hour / 24);
       const seen = this.seen.get(day) || this.seen.set(day, new Set()).get(day);
+      // Even an unchanged replay must become the cursor for a later append.
+      const replay = entry.previous?.name === name;
+      if (replay) Object.assign(entry, entry.previous);
       if (entry.name === name) {
-        // The next line of the same request. Its numbers can still have grown.
         more = parts.map((value, index) => Math.max(0, value - entry.parts[index]));
-        requests = 0;
         if (!more.some(Boolean)) return;
+        parts = entry.parts.map((value, index) => value + more[index]);
+        if (replay) entry.previous.parts = parts;
+        requests = 0;
       } else if (seen.has(name)) return;
       seen.add(name);
       Object.assign(entry, { name, parts });
