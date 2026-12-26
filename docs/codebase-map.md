@@ -13794,9 +13794,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Vor jeder Anfrage von Prüfung, Runde, Verbessern und Weitermachen fragt `connect/gate.mjs`
   alles, was sich geändert haben kann (Stopp, Recht, Ordner, Freigabe, Konto, Limit), vor dem
   Ersetzen der Antwort dasselbe ohne Konto und Limit. Gefragt wird auch,
-  bevor der Rechner etwas für consens herausgibt (`api.mjs checked`, `Checks.atConsens`). `Gate.last` sieht davor nach, wer angemeldet ist
-  (`Providers.fresh`, `whose()` jedes Treibers); `begin` in `connect/providers/` darf deshalb
-  warten. Welches Konto für eine Prüfung gilt, steht mit der Nachricht oder dem Klick fest
+  bevor der Rechner etwas für consens herausgibt (`api.mjs checked`, `Checks.atConsens`).
+  `Gate.last` erzwingt im `begin` des Treibers eine Kontoabfrage (`Providers.fresh`
+  mit `force`, `whose()`), auch für Titel, Eingabevorschlag und Zusammenfassung.
+  Welches Konto für eine Prüfung gilt, steht mit der Nachricht oder dem Klick fest
   (`Checks.whose`, `whose` in `Reviews.follow`). Tests: `tests/connect/gate.test.mjs` und als
   Tabelle über Quelle, Tiefe, Auslöser und Zeitpunkt `tests/connect/same_account.test.mjs`.
   `connect_access.automatic_checks` (`CONNECT_CHECK_OFF`) sagt Rechner und Seite, was offen
@@ -14174,7 +14175,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   reicht unabhängig davon bis zur letzten bekannten Antwort des Anbieters zurück.
   `ChatStore` merkt sich in `chat.json` unter `history` je Position, ob Dateien in
   Frage kommen, und einen Fingerabdruck für `Beside.read` (ID, Antwort, Rücknahmen).
-  Unbekannte Positionen werden beim Lesen ergänzt. Für das Fortsetzen liest
+  Unbekannte Positionen werden beim Lesen ergänzt. Beim Abbruchhinweis für die
+  letzte Antwort überspringt `history` gesperrte Fragen (`turn.withheld`). Eine
+  fehlende oder beschädigte Nachricht unterbricht diesen Zusammenhang.
+  Für das Fortsetzen liest
   `turnsBefore` den letzten Plan und die zusammenhängenden abgebrochenen Antworten
   für die Helfer rückwärts. Tests in `tests/connect/history.test.mjs`.
 - `carried.mjs` (`Carried`, `readCarried`): ein Gespräch von anderswo geht hier weiter. Seine Turns
@@ -14301,13 +14305,16 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ergeben. `Runs.ask` hält deren Generation vor dem Öffnen in `run.verified` fest.
   Für andere Anbieter bleibt der Stand der Eingabe erhalten. Vor dem Versand fragt
   `begin` über `Gate.settled` auch bei unveränderten Dateimarken nach dem Konto.
+  Überholt eine Statusabfrage die Kontoprüfung, wiederholt `Providers.fresh` die
+  Prüfung bei noch ausstehender Bestätigung innerhalb des bestehenden Versuchslimits.
+  Nur eine seit Prüfungsbeginn gestartete Abfrage kann das Konto bestätigen.
   Helfer und automatische Wiederholungen nach `session_lost` oder `too_large` bleiben
   an die bestätigte Anmeldung gebunden, auch wenn der erste Versuch vor `begin` endet.
   `Later.ahead` nutzt denselben Stand bei einem Limit. Änderungen der Dateimarken allein
   verhindern die Fortsetzung nicht. Für geplante Aufgaben gilt zusätzlich `agreed`.
-  Ein Wechsel während des Öffnens erfordert eine neue Eingabe. Über `turn.withheld` und
-  `ChatStore.history` bleiben vor Arbeitsbeginn beim Kontoabgleich gesperrte Fragen im Chat sichtbar,
-  entfallen aber im Modellverlauf, bei Titelvergabe und Eingabevorschlag.
+  Ein Wechsel während des Öffnens erfordert eine neue Eingabe. Beim Kontoabgleich
+  vor Arbeitsbeginn gesperrte Fragen bleiben im Chat sichtbar. `turn.withheld`
+  schließt sie aus Modellverlauf, Titelvergabe und Eingabevorschlag aus.
   Tests in `tests/connect/{answer_account,gate,same_account,planned_bound}.test.mjs`.
   Verbrauchsabfragen und Meldungen einer alten Anmeldung verfallen auch
   bei Rückkehr zum selben Konto. Die über Rechner hinweg vergleichbare Kennung

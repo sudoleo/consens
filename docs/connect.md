@@ -1780,8 +1780,9 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   und vor allem, was von selbst hinausgeht. Eine Notiz geht in die laufende Antwort, ohne dass
   jemand nachsieht, es sei denn, Codex beginnt für sie einen neuen Schritt. Verglichen werden die Marken des
   Anbieters (Zeitpunkt der letzten Änderung seiner Anmeldedateien, nie ihr Inhalt). Direkt vor
-  dem Versand einer Frage oder eines Helferauftrags prüft Connect das Konto auch bei gleichen
-  Marken. Bei Claude fragt es `claude auth status`, bei ChatGPT die eigene Anmeldung.
+  dem Versand prüft Connect das Konto auch bei gleichen Marken. Das gilt für Fragen,
+  Helferaufträge, Prüfungen und Verbesserungen ebenso wie für Titel, Eingabevorschläge
+  und Zusammenfassungen. Bei Claude fragt es `claude auth status`, bei ChatGPT die eigene Anmeldung.
   Kann es niemand sagen, geht nichts von selbst hinaus. Eine ausdrücklich gestellte Frage
   kann dann eine eigene Sitzung beginnen.
   - Hat jemand schon vor der Eingabe im Terminal das Konto gewechselt, kann Connect das
@@ -2053,7 +2054,9 @@ erscheint der Knopf, sobald das Abo wieder frei ist; bis dahin steht dort
   vielleicht gewirkt haben, und der Text, den der Nutzer schon liest. Den schreiben beide
   Programme erst auf, wenn er ganz ist; ohne ihn begann Claude im echten Versuch von vorn.
   Kennt der Anbieter die Antwort gar nicht (anderes Abo, Sitzung verloren), kommen der Verlauf
-  und alle Schritte mit.
+  und alle Schritte mit. Blockiert ein Kontowechsel „Weitermachen“, erhält das Modell bei der
+  nächsten Frage weiterhin den Abbruchhinweis zur letzten begonnenen Antwort.
+  Der Text des blockierten Versuchs bleibt nur im Chat sichtbar.
 - **Helfer:** Fertige, deren Ergebnis noch nicht ankam, liefern es mit. Abgebrochene und fertige gehen mit
   `message_helper` in ihrem eigenen Chat weiter. Ob, entscheidet der Agent. Fertige, deren Ergebnis er
   schon hat, zählen nicht zu den Helfern, die diese Antwort noch haben darf.

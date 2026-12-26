@@ -149,4 +149,8 @@ test("fresh schedules stop after five readable turns; a held interruption needs 
   assert.equal(withHistory(missed, "now"), "now");
   assert.match(cut, /unfinished/);
   assert.deepEqual(seen, [12]);
+
+  // Position 11 is damaged. It might already have continued the answer at 10.
+  store.saveTurn({ ...open(id, 10), status: "failed", begun: true, agent_failure: { code: "interrupted" } });
+  assert.equal(runs.missed({ chat: id, turn: { position: 12 } }, { begun: 10 }).cut, "");
 });

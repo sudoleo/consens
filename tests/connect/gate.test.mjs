@@ -363,7 +363,7 @@ const SIGN_INS = {
   "somebody else": { change: (person) => { person.id = "b"; }, goes: false },
   "nobody can say who": { change: (person) => { person.mark += 1; person.away = true; }, goes: false },
   "the same person, only the marks moved": { change: (person) => { person.mark += 1; }, goes: true },
-  "nothing": { change: () => {}, goes: true, looks: 0 },
+  "nothing": { change: () => {}, goes: true, looks: 1 },
 };
 for (const [name, { change, goes, looks }] of Object.entries(SIGN_INS)) {
   test(`signed in in a terminal while a check runs, ${name}: the mending`, async (t) => {

@@ -418,20 +418,21 @@ export class Providers {
    */
   async fresh(id, { force = false } = {}) {
     const begun = Date.now();
-    const confirmed = this.newest[id];
+    const since = this.looks;
+    const unconfirmed = () => force && (this.newest[id] || 0) <= since;
     const open = () => this.unsure[id] || this.drivers[id].marks() !== this.sure[id];
     for (const [index, pause] of ASK_AGAIN.entries()) {
-      // An earlier lookup in flight may predate the change we are checking for.
-      if (force && index === 0) {
-        await this.find(id);
-        continue;
-      }
-      if (!open() || (index > 1 && Date.now() - begun > ASKED_ENOUGH)) break;
+      // A newer status lookup can supersede find before it has an answer
+      // itself. Check again without waiting for its model list or trusting
+      // an identity lookup that started before this handoff.
+      const verify = unconfirmed() && (index === 0 || this.inspected[id] > since);
+      if ((!verify && !open()) || (index > 1 && Date.now() - begun > ASKED_ENOUGH)) break;
       if (pause) await new Promise((resolve) => { setTimeout(resolve, pause); });
-      await (this.finding[id] ||= this.find(id).finally(() => { this.finding[id] = null; }));
+      if (verify) await this.find(id);
+      else await (this.finding[id] ||= this.find(id).finally(() => { this.finding[id] = null; }));
     }
     // A failed handoff check must not fall back to a cached identity.
-    if (open() || (force && this.newest[id] === confirmed)) this.unsure[id] = true;
+    if (open() || unconfirmed()) this.unsure[id] = true;
   }
 
   /**

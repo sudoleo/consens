@@ -25,6 +25,95 @@ async function setup(t, provider, model_id, options) {
 for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "plan:chatgpt:gpt-test"]]) {
   const start = t => setup(t, provider, model);
 
+  for (const kind of ["review", "naming", "suggesting", "shorten"]) {
+    test(`${provider} checks the account at handoff for ${kind} even with unchanged marks`, async t => {
+      const room = async () => true;
+      const options = ["naming", "suggesting"].includes(kind) ? { [kind]: { room } } : {};
+      const { app, server, chat, driver, person, ask, sent } = await setup(t, provider, model, options);
+      const open = driver.open.bind(driver);
+      driver.open = async given => {
+        if (given.review || given.shorten) person.id = "b";
+        return open(given);
+      };
+      const check = kind === "review" ? { source: "same", model_id: model, depth: "answer" } : null;
+      assert.equal(await ask("full", { check, suggest_next: kind === "suggesting" }), "completed");
+      if (kind === "shorten") {
+        const reply = await server.ask("POST", `/agent/chats/${chat}/shorten`, { client_request_id: "shorten-1" });
+        assert.equal(reply.frames.at(-1).data.code, "interrupted");
+      }
+      await until(() => app.runs.idle);
+      if (options[kind]) await app.runs[kind].line;
+      assert.equal(person.id, "b", "the second program opened");
+      assert.deepEqual(sent, [{ by: "a", text: "full" }]);
+      assert.deepEqual([driver.named.length, driver.predicted.length], [0, 0]);
+    });
+  }
+
+  for (const next of ["a", "b"]) {
+    test(`${provider} rechecks ${next} when a status refresh overtakes the handoff`, async t => {
+      const { app, driver, person, ask, sent } = await start(t);
+      const { look, whose } = driver;
+      const held = Promise.withResolvers(), retried = Promise.withResolvers();
+      let refresh;
+      driver.look = async () => {
+        const status = await look();
+        await held.promise;
+        return status;
+      };
+      driver.whose = async () => {
+        const status = await whose();
+        if (!refresh) {
+          person.id = next;
+          refresh = app.providers.refresh(provider);
+        } else retried.resolve();
+        return status;
+      };
+      const reply = ask("submitted at a");
+      // The full status includes the model list and can take longer than the question.
+      await Promise.race([reply, retried.promise]);
+      held.resolve();
+      await refresh;
+      assert.equal(await reply, next === "a" ? "completed" : "interrupted");
+      assert.deepEqual(sent, next === "a" ? [{ by: "a", text: "submitted at a" }] : []);
+      assert.equal(app.providers.account(provider), next);
+    });
+  }
+
+  test(`${provider} cannot confirm a failed handoff with an older status that finishes late`, async t => {
+    const { app, driver, person, ask, sent } = await start(t);
+    const held = Promise.withResolvers();
+    const status = await driver.look();
+    driver.look = () => held.promise;
+    const refresh = app.providers.refresh(provider);
+    person.id = "b";
+    driver.whose = async () => {
+      held.resolve(status);
+      await refresh;
+      return { state: "error" };
+    };
+    assert.equal(await ask("private question"), "interrupted");
+    assert.deepEqual(sent, []);
+  });
+
+  for (const next of ["a", "b"]) {
+    test(`${provider} keeps the interruption notice at ${next} across a withheld continuation`, async t => {
+      const { app, chat, driver, person, ask, sent } = await start(t);
+      assert.equal(await ask("command crash"), "provider_error");
+      driver.before = () => { person.id = "b"; };
+      assert.equal(await ask("private continuation", { resume: true, turn: app.store.turn(chat, 1).id }), "interrupted");
+      assert.equal(app.store.turn(chat, 2).withheld, true);
+      driver.before = null;
+      person.id = next;
+      await app.providers.look(provider);
+      assert.equal(await ask("continue now"), "completed");
+      assert.deepEqual(sent.map(one => one.by), ["a", next]);
+      const { text } = sent.at(-1);
+      assert.doesNotMatch(text, /private continuation/);
+      assert.match(text, /<answer_cut_off>[^]*<\/answer_cut_off>\n\ncontinue now$/);
+      assert.match(text, next === "a" ? /It was the answer to: command crash/ : /Person: command crash/);
+    });
+  }
+
   test(`${provider} keeps a blocked first question out of history, naming and suggestions`, async t => {
     const room = async () => true;
     const { app, chat, driver, person, ask, sent } = await setup(t, provider, model, { naming: { room }, suggesting: { room } });

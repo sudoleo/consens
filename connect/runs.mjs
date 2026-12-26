@@ -1278,7 +1278,7 @@ export class Runs {
     const missed = history(this.store, chat, parent ? 0 : known?.seen || 0, turn.position, {
       limit: run.planned?.fresh ? TOLD_RUNS : Infinity,
       onLast: (last) => {
-        if (parent || last.position !== turn.position - 1 || !resumable(last)) return false;
+        if (parent || !resumable(last)) return false;
         // Whatever was missing before stood in front of its question.
         const held = known?.begun === last.position;
         if (!run.planned?.fresh) cut = cutOff(last, { held, helpers: this.helpers.recall(run, held) });

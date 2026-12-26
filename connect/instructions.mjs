@@ -265,7 +265,7 @@ function withFiles({ question, answer, after, attachments, brought }) {
 export function history(store, id, after, before, { limit = Infinity, beside = false, onLast } = {}) {
   const chat = store.get(id);
   const recent = [], files = [], marks = [];
-  let room = HISTORY_CHARS, count = 0, pending, position = 0;
+  let room = HISTORY_CHARS, count = 0, pending, position = 0, contiguous = true;
   const last = Math.min(before - 1, chat?.turn_count || 0);
   for (let at = last; at > after && count < limit; at -= 1) {
     const mark = chat.history ? chat.history[at - 1] ?? null : undefined;
@@ -278,6 +278,9 @@ export function history(store, id, after, before, { limit = Infinity, beside = f
       continue;
     }
     const turn = store.shown(() => store.turn(id, at));
+    // A withheld question never reached the model. A damaged or missing
+    // turn, in contrast, might have continued an interrupted answer.
+    if (!turn || turn.position !== at) contiguous = false;
     if (!turn || turn.withheld || turn.position >= before) continue;
     if (beside && turn.status === "pending") {
       pending ||= turn;
@@ -285,7 +288,7 @@ export function history(store, id, after, before, { limit = Infinity, beside = f
     }
     if (!count) {
       position = turn.position;
-      if (onLast?.(turn)) break;
+      if (contiguous && onLast?.(turn)) break;
     }
     count += 1;
     if (beside) marks.push(chat.history?.[at - 1]);
