@@ -1,3 +1,4 @@
+import { createHash, webcrypto } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
@@ -5174,6 +5175,40 @@ describe("single-model agent chat", () => {
     // Nothing ran, so nothing "failed after 0s" above that sentence.
     expect(d.getElementById('agentAnswerActivity').textContent).not.toMatch(/Failed after/);
     expect(d.getElementById('agentAnswerActivity').childElementCount).toBe(0);
+    dom.window.close();
+  });
+
+  it('sends a first question with its chat and reuses the same identity after a restart', async () => {
+    const { window: w, dom } = boot({ catalog: { ...CATALOG, new_chat_ms: 1800000000000 } });
+    Object.defineProperty(w.crypto, 'subtle', { value: webcrypto.subtle });
+    w.TextEncoder = TextEncoder;
+    await selectAgent(w);
+    w.App.agentChat.RESTART_WAITS_MS.splice(0, 4, 0);
+    w.streamSSERequest.mockResolvedValueOnce({ streamed: false, status: 503, ok: false, data: {} });
+    w.document.getElementById('questionInput').value = 'First question';
+    await w.App.agentChat.send();
+    expect(w.fetch.mock.calls.some(([url]) => url === '/chats')).toBe(false);
+    const [, body] = w.streamSSERequest.mock.calls[0];
+    expect(body.new_chat.title).toBe('First question');
+    expect(body.chat_id).toBe(createHash('sha256').update(
+      `agent-first\0owner\0${body.new_chat.at}\0${body.client_request_id}`).digest('hex').slice(0, 32));
+    expect(w.streamSSERequest.mock.calls[1][1]).toEqual(body);
+    dom.window.close();
+  });
+
+  it('keeps the first question when the combined request hits the chat limit', async () => {
+    const { window: w, document: d, dom } = boot({ catalog: { ...CATALOG, new_chat_ms: 1800000000000 } });
+    Object.defineProperty(w.crypto, 'subtle', { value: webcrypto.subtle });
+    w.TextEncoder = TextEncoder;
+    await selectAgent(w);
+    w.streamSSERequest.mockResolvedValueOnce({ ok: false, streamed: false, status: 403,
+      data: { detail: { error: 'At most 200 chats per account', error_code: 'chat_limit_reached' } } });
+    d.getElementById('questionInput').value = 'One more question';
+    await w.App.agentChat.send();
+    const run = w.App.runRegistry.visible();
+    expect(run.consensus.error.message).toMatch(/Message not sent.*maximum number of saved chats/);
+    expect(d.getElementById('questionInput').value).toBe('One more question');
+    expect(run.metadata.requestSent).toBe(false);
     dom.window.close();
   });
 

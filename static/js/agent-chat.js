@@ -254,7 +254,7 @@
       });
       if (user !== window.auth?.currentUser || generation !== loadGeneration || !canUse()) return;
       if (!response.ok || !Array.isArray(data.models) || !data.models.length) throw new Error("Model list unavailable");
-      catalog = data;
+      catalog = { ...data, receivedAt: Date.now() };
       catalogStatus = "ready";
       receiveBudget(data.token_budget, uid);
     } catch (_) {
@@ -4681,7 +4681,10 @@
       const data = result.data || {};
       const refused = result.streamed === false && result.status >= 400 && result.status < 500
         && !context.metadata.agentTurnId && data.recoverable !== true && !data.recovery_state;
-      throw Object.assign(App.httpError(result, data, apiError(data)), { failure: data, notDispatched: refused });
+      const error = App.httpError(result, data, apiError(data));
+      const limit = refused && context.metadata.asks?.new_chat && App.chatPersistenceErrorMessage?.(data);
+      if (limit) error.message = error.serverMessage = limit;
+      throw Object.assign(error, { failure: data, notDispatched: refused });
     }
     acceptAnswer(context, result.data);
     App.trackAnswer?.(context, "ok");
@@ -5095,6 +5098,17 @@
         // Nothing goes on by itself there any more.
         App.planLater?.leave(old, basis.currentTurn);
         App.connectOutbox?.moved(old, context.bookmark.id);
+      }
+      // Stop, live replay and the outbox need the same id even if the
+      // response never arrives. FirstChat binds it to account and request.
+      // An upload or a temporary chat needs a chat before the message.
+      if (!chatId && !basis && !own && !temporary && !retry && !recovery && !files.length
+          && !context.config.googleSelection && catalog?.new_chat_ms && crypto.subtle) {
+        const at = catalog.new_chat_ms + Date.now() - catalog.receivedAt;
+        const key = new TextEncoder().encode(`agent-first\0${context.auth.uid}\0${at}\0${context.requestIdentity}`);
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", key));
+        chatId = Array.from(digest.subarray(0, 16), byte => byte.toString(16).padStart(2, "0")).join("");
+        context.metadata.asks.new_chat = { title, at, mcp_servers: context.config.mcpServers };
       }
       if (!chatId) {
         const { response, data } = await App.withRequestDeadline(async requestSignal => {

@@ -184,3 +184,97 @@ def test_a_refused_message_sweeps_nothing(api, monkeypatch):  # noqa: F811
     # The reads beside the route run on their own threads: give a sweep
     # among them the time to show.
     assert not swept.wait(.5)
+
+
+def opening(client, request="run_1"):
+    import hashlib
+    timestamp = client.get("/agent/models", headers=AUTH).json()["new_chat_ms"]
+    chat = hashlib.sha256(f"agent-first\0agent-user\0{timestamp}\0{request}".encode()).hexdigest()[:32]
+    return {"chat_id": chat, "client_request_id": request, "question": "Hello", "bookmark_id": "first_chat",
+            "new_chat": {"title": "My title", "at": timestamp}, "comparison_models": COMPARISON_MODELS}
+
+
+def test_the_first_message_creates_its_chat_in_the_turn_transaction(api, trips, monkeypatch):  # noqa: F811
+    client, db_store, calls = api
+    # The account already has its counter, as for any subsequent new chat.
+    db_store.create_chat("agent-user", execution_mode="agent")
+    body = opening(client)
+    original = AgentCompletion.stream
+
+    def stream(self, **kwargs):
+        if self.step_id == "completion:0":
+            trips.first_request = len(trips.rows)
+        yield from original(self, **kwargs)
+
+    monkeypatch.setattr(AgentCompletion, "stream", stream)
+    trips.rows.clear()
+    response = client.post("/agent", json=body, headers=AUTH)
+    assert response.status_code == 200 and "event: final" in response.text, response.text
+    assert trips.first_request is not None
+    assert len(trips.on_path()) <= ROUND_TRIPS_BEFORE_THE_REQUEST, trips.on_path()
+    assert not any(any(job in site for job in ("history_page", "purge_abandoned_turns", " list:"))
+                   for thread, site in trips.rows if thread.startswith("agent-turn-read")), trips.rows
+    assert db_store.get_chat("agent-user", body["chat_id"])["title"] == "My title"
+    assert client.post("/agent", json=body, headers=AUTH).status_code == 200
+    assert len(calls) == 1
+    assert db_store._chat_counter_ref("agent-user").get().to_dict()["active_count"] == 2
+
+
+def test_recovery_foreign_ids_and_a_late_post_cannot_create_a_chat(api):  # noqa: F811
+    client, db_store, calls = api
+    body = opening(client)
+    chat = body["chat_id"]
+    assert client.post("/agent", json={**body, "recover_only": True}, headers=AUTH).status_code == 404
+    assert client.post("/agent", json={**body, "chat_id": "a" * 32}, headers=AUTH).status_code == 422
+    assert client.post("/agent", json=body, headers={"Authorization": "Bearer other"}).status_code == 422
+    assert not db_store.db.chats("agent-user") and not calls
+    assert client.post("/agent", json=body, headers=AUTH).status_code == 200
+    db_store.delete_chat("agent-user", chat)
+    assert client.post("/agent", json=body, headers=AUTH).status_code == 404
+    assert not db_store.db.chats("agent-user") and len(calls) == 1
+
+
+def test_first_message_respects_the_chat_limit(api, monkeypatch):  # noqa: F811
+    from app.services import chat_store
+    client, db_store, calls = api
+    monkeypatch.setattr(chat_store, "MAX_CHATS_PER_OWNER", 0)
+    response = client.post("/agent", json=opening(client), headers=AUTH)
+    assert response.status_code == 403 and "chat_limit_reached" in response.text
+    assert not db_store.db.chats("agent-user") and not calls
+
+
+def test_old_opening_beyond_the_replay_window_is_refused(api):  # noqa: F811
+    client, db_store, calls = api
+    body = opening(client)
+    counter = db_store._chat_counter_ref("agent-user")
+    newer = [f"{body['new_chat']['at'] + i:013d}-opaque" for i in range(1, 65)]
+    counter.set({"active_count": 0, "agent_openings": newer})
+    assert client.post("/agent", json=body, headers=AUTH).status_code == 404
+    assert not db_store.db.chats("agent-user") and not calls
+    assert counter.get().to_dict()["agent_openings"] == newer
+
+
+def test_the_new_chat_uses_only_the_accounts_mcp_selection(api, monkeypatch):  # noqa: F811
+    from app.services import mcp_connections
+    monkeypatch.setattr(mcp_connections, "configured", lambda: True)
+    monkeypatch.setattr(mcp_connections.Connections, "index", lambda self: {})
+    client, db_store, _ = api
+    body = opening(client)
+    body["new_chat"]["mcp_servers"] = ["a" * 32, "b" * 32]
+    counter = db_store._chat_counter_ref("agent-user")
+    counter.set({"active_count": 0, "mcp_choices": {"a" * 32: False}})
+    assert client.post("/agent", json=body, headers=AUTH).status_code == 200
+    assert db_store.db.chats("agent-user")[body["chat_id"]]["mcp_servers"] == ["a" * 32]
+
+def test_a_failed_first_turn_leaves_neither_a_chat_nor_a_used_request(api):  # noqa: F811
+    client, db_store, calls = api
+    body = opening(client)
+    db_store.create_chat("agent-user", execution_mode="agent")
+    db_store.db.fail_transaction_after_staged_writes = 2
+    response = client.post("/agent", json=body, headers=AUTH)
+    assert response.status_code == 500 and not calls
+    assert body["chat_id"] not in db_store.db.chats("agent-user")
+    assert not db_store.db.turns("agent-user", body["chat_id"])
+    db_store.db.fail_transaction_after_staged_writes = None
+    assert client.post("/agent", json=body, headers=AUTH).status_code == 200
+    assert len(calls) == 1

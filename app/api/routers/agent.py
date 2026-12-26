@@ -4,6 +4,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import dataclasses
 from datetime import datetime, timezone
+import hashlib
 import logging
 import re
 from typing import Literal, Optional
@@ -182,6 +183,26 @@ def _memory_snapshot(uid):
         uid, max_notes_chars=cfg.get_memory_char_limit(tier))
 
 
+class FirstChat(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    title: str = Field(max_length=120)
+    at: int = Field(ge=1, le=9_999_999_999_999)
+    mcp_servers: mcp_connections.Selection | None = None
+
+    def creation(self, uid, payload):
+        # Stop and reconnect need the ID before any response. Bind it to
+        # this account and request so a replay cannot pick a deleted ID.
+        digest = hashlib.sha256(f"agent-first\0{uid}\0{self.at}\0{payload.client_request_id}".encode()).hexdigest()
+        if (payload.chat_id != digest[:32] or self.at > _now_ms() + 60_000
+                or payload.file_ids or payload.google_selection or payload.replaces or payload.resume_turn_id):
+            raise HTTPException(422, "The new chat couldn’t be created. Try again.")
+        return {"title": self.title, "mcp_servers": self.mcp_servers, "opening": f"{self.at:013d}-{digest[32:]}"}
+
+
+def _now_ms():
+    return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+
 class AgentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     chat_id: str = Field(pattern=r"^[0-9a-f]{32}$")
@@ -190,6 +211,7 @@ class AgentRequest(BaseModel):
     question: str
     stream: Literal[True] = True
     recover_only: bool = False
+    new_chat: FirstChat | None = None
     model_id: str | None = Field(default=None, min_length=1, max_length=160)
     reasoning_effort: str = Field(default="default", pattern=REASONING_EFFORT_PATTERN)
     comparison_models: dict[str, str] | None = Field(default=None, max_length=9)
@@ -471,7 +493,8 @@ def available_agent_models(request: Request):
     from fastapi.responses import JSONResponse
     uid = _chat_uid(request)
     require_agent_access(uid)
-    return JSONResponse({**agent_model_options(), "token_budget": agent_quota.snapshot(db_firestore, uid)},
+    return JSONResponse({**agent_model_options(), "new_chat_ms": _now_ms(),
+                         "token_budget": agent_quota.snapshot(db_firestore, uid)},
                         headers={"Cache-Control": "private, no-store"})
 
 
@@ -539,8 +562,11 @@ def _turn_reads(uid, payload, store, *, history=True):
         # turn's creation found the chat live.
         # Not for a Watch's run: it reads the chat's end, which begins at the
         # new turn's position (messages ``history_chars``).
-        **({"history": lambda: store.history_page(uid, chat_id, checked=True)} if history else {}),
-        "catalog": lambda: files.list(uid, chat_id, checked=True),
+        # A first message can only run if the transaction creates its
+        # empty chat. A replay returns before either result is used.
+        **({"history": lambda: {"snapshots": []} if payload.new_chat else
+            store.history_page(uid, chat_id, checked=True)} if history else {}),
+        "catalog": lambda: [] if payload.new_chat else files.list(uid, chat_id, checked=True),
     }
     reads = {name: _TURN_READS.submit(carried(job)) for name, job in jobs.items()}
     # Waits in its worker for the chat and its entry, both submitted before
@@ -605,7 +631,9 @@ CLOSING_SECONDS = 3.0
 @router.post("/agent")
 @limiter.limit("30/minute")
 def run_agent(request: Request, payload: AgentRequest):
-    return start_agent_turn(_chat_uid(request), payload)
+    opening = payload.new_chat and not payload.recover_only
+    uid = _chat_uid(request, "create_chat") if opening else _chat_uid(request)
+    return start_agent_turn(uid, payload)
 
 
 def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
@@ -617,6 +645,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
     an order for the workspace from the AI of a chat on the user's computer
     (connect_cloud.py), in the words this message's context says it with."""
     require_agent_access(uid)
+    first_chat = payload.new_chat.creation(uid, payload) if payload.new_chat and not payload.recover_only else None
     store = AgentRunStore(db_firestore)
     turn = None
     lease = None
@@ -669,6 +698,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         if payload.recover_only:
             return JSONResponse({"error": "No saved answer is available for this request.",
                 "code": "answer_unavailable", "recoverable": False}, status_code=404)
+        if first_chat and chat_data:
+            raise TurnStatusConflict("Chat already created")
         if payload.resume_turn_id and (chat_data or {}).get("agent_turn_id") != payload.resume_turn_id:
             return JSONResponse({"error": "This answer has gone on already. Open the chat again to see it.",
                                  "code": "not_resumable", "recoverable": False}, status_code=409)
@@ -725,7 +756,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         if not key and not mock_llm_enabled():
             raise HTTPException(status_code=503, detail="Agent model is not configured.")
         reads["recover"].result()
-        sweep = sweep_after(store, uid, payload.chat_id, reads["recover"])
+        sweep = None if first_chat else sweep_after(store, uid, payload.chat_id, reads["recover"])
         bookmark = reads["bookmark"].result()
         if (chat_data.get("mcp_servers") and not (beside or watch_run or payload.google_selection
                                                   or chat_data.get("google_data")) and mcp_connections.configured()):
@@ -833,7 +864,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                 found = open_findings_context(saved, MAX_APP_CONTEXT_CHARS - len(app_context) - 1)
                 if found:
                     app_context += "\n" + found
-        sweep.result()
+        if sweep:
+            sweep.result()
         agent_settings = {**model.settings(), "policy": policy.snapshot(), "config_revision": config["revision"],
                           "delegation_config": delegation_config,
                           "file_ids": payload.file_ids,
@@ -856,8 +888,12 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
             selected_models=[model.model], consensus_model=model.model,
             client_request_id=payload.client_request_id, execution_mode="agent", attachments=file_meta,
             agent_settings=agent_settings,
-            app_context=app_context, sweep=False, read_back=False, replaces=payload.replaces,
+            app_context=app_context, sweep=False, read_back=False, replaces=payload.replaces, first_chat=first_chat,
         )
+        if first_chat:
+            chat_data["mcp_servers"] = turn.pop("chat_mcp_servers")
+            if chat_data["mcp_servers"]:
+                reads["mcp"] = _TURN_READS.submit(carried(mcp_connections.Connections(db_firestore, uid).index))
         if turn["status"] == "completed":
             lease.release()
             return _final(uid, payload, store, store.get_turn(uid, payload.chat_id, turn["id"]))
