@@ -14235,6 +14235,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, `show_in_browser`; ein `Screen` je Chat, wie lange er bleibt; welche Adressen: `outside`),
   `screen.mjs` (`Screen`, `Viewer`, `Camera`: derselbe Browser für den Nutzer, Bilder, Eingaben, wessen Hand).
   Wechselt während der Abfrage des Verlaufs das aktive Fenster, verwirft `Screen` den Stand und fragt erneut ab.
+  Ändert `Page.fit` die Größe, fordert `Screen.fit` ein Standbild an. Chrome liefert beim Öffnen der Leiste
+  nicht immer ein Videobild in der endgültigen Breite.
   `page.mjs`
   (Projekte und Webseiten in getrennten Bereichen, Fenster, Schritte, Dialoge, Hänger), `outline.mjs` (Seite als Text mit Marken), `browser.mjs` (Prozess, Leitung,
   Speichergrenze, einer je Computer) und `way.mjs` (einziger Weg aus dem Browser, erbt von `Guard`)
