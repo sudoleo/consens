@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from threading import BoundedSemaphore
 from urllib.parse import urljoin, urlsplit
 
@@ -24,6 +25,9 @@ MAX_TOOLS = 128
 MAX_DESCRIPTION = 16_000
 MAX_SCHEMA = 32_000
 MAX_OUTPUT = 24_000
+SUMMARY_DEPTH = 6
+SUMMARY_FIELDS = 128
+PAGE_FIELDS = ("nextCursor", "next_cursor", "nextPageToken", "next_page_token", "hasMore", "has_more", "pageInfo")
 UNREACHABLE = "Couldn’t reach the server."
 REFUSED = "The server refused the key."
 INVALID = "This address didn’t return a valid MCP response."
@@ -85,58 +89,91 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
 
 
-def _first_items(items, remaining):
-    preview = []
-    for item in items:
-        cost = len(encode(item)) + (1 if preview else 0)
-        if cost > remaining:
-            break
-        preview.append(item)
-        remaining -= cost
-    return preview, remaining
+def _text_prefix(text, space):
+    # JSON escapes cost up to six characters. Search the source so neither
+    # an escape sequence nor a Unicode character can be cut in the output.
+    low, high = 0, min(len(text), space)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if len(encode(text[:middle])) - 2 <= space:
+            low = middle
+        else:
+            high = middle - 1
+    return text[:low]
 
 
-def _structured_summary(value, size):
-    summary = {"truncated": True, "encoded_chars": size}
-    if isinstance(value, list):
-        summary.update(type="array", item_count=len(value), first_items=[])
-        summary["first_items"], _ = _first_items(value, MAX_OUTPUT - len(encode(summary)))
-        return encode(summary)
-
-    fields, details = {}, {}
-    summary.update(type="object", field_count=len(value), fields=fields, field_summaries=details)
-    remaining = MAX_OUTPUT - len(encode(summary))
-    # Keep pagination metadata ahead of the rows it describes. A server cursor
-    # points beyond this page, not to the first row omitted from the preview.
-    paging = {"nextCursor", "next_cursor", "nextPageToken", "next_page_token", "hasMore", "has_more", "pageInfo"}
-    for key in sorted(value, key=lambda name: name not in paging):
-        if remaining < 4:  # Even '"":0' needs four characters.
-            break
-        item = value[key]
+def _summarize_fields(value, summary, remaining, depth):
+    fields, details = summary["fields"], summary["field_summaries"]
+    # Look up page tokens even beyond the sample. Smaller fields such as
+    # title and URL should survive beside a long article in either key order.
+    keys = [key for key in PAGE_FIELDS if key in value]
+    keys.extend(key for key in islice(value, SUMMARY_FIELDS) if key not in PAGE_FIELDS)
+    sizes = {key: len(encode(value[key])) for key in keys}
+    keys.sort(key=lambda key: (key not in PAGE_FIELDS, sizes[key]))
+    for index, key in enumerate(keys):
         prefix = len(encode(key)) + 1
         if prefix >= remaining:
             continue
-        cost = prefix + len(encode(item)) + (1 if fields else 0)
-        if cost <= remaining:
+        item = value[key]
+        # Share the unused space across large siblings. A cursor can only
+        # be used whole, and points past the page, not past this preview.
+        share = remaining // (len(keys) - index)
+        cost = prefix + sizes[key] + (1 if fields else 0)
+        if cost <= (remaining if key in PAGE_FIELDS else share):
             fields[key] = item
             remaining -= cost
             continue
-        if isinstance(item, list):
-            info = {"type": "array", "item_count": len(item), "first_items": []}
-        elif isinstance(item, dict):
-            info = {"type": "object", "field_count": len(item)}
-        elif isinstance(item, str):
-            info = {"type": "string", "characters": len(item)}
-        else:
+        prefix += 1 if details else 0
+        if share <= prefix or not isinstance(item, (dict, list, str)):
             continue
-        cost = prefix + len(encode(info)) + (1 if details else 0)
-        if cost <= remaining:
-            details[key] = info
+        token = key in PAGE_FIELDS and isinstance(item, str)
+        detail = _summary_node(item, share - prefix, 0 if token else depth - 1)
+        cost = prefix + len(encode(detail))
+        if cost <= share:
+            details[key] = detail
             remaining -= cost
-    for key, info in details.items():
-        if info["type"] == "array":
-            info["first_items"], remaining = _first_items(value[key], remaining)
-    return encode(summary)
+
+
+def _summarize_items(value, summary, remaining, depth):
+    items = summary["first_items"]
+    for item in value:
+        cost = len(encode(item)) + (1 if items else 0)
+        if cost > remaining:
+            break
+        items.append(item)
+        remaining -= cost
+    # A partial row must never masquerade as an element of the original array.
+    if not items and value and isinstance(value[0], (dict, list, str)):
+        space = remaining - len(',"first_item_summary":')
+        first = _summary_node(value[0], space, depth - 1)
+        if len(encode(first)) <= space:
+            summary["first_item_summary"] = first
+
+
+def _summary_node(value, limit, depth, *, size=None):
+    summary = {"truncated": True}
+    if size is not None:
+        summary["encoded_chars"] = size
+    if isinstance(value, str):
+        summary.update(type="string", characters=len(value))
+        space = limit - len(encode(summary)) - len(',"text_preview":""')
+        if depth and space > 0:
+            summary["text_preview"] = _text_prefix(value, space)
+    elif isinstance(value, list):
+        summary.update(type="array", item_count=len(value), first_items=[])
+        remaining = limit - len(encode(summary))
+        if depth and remaining > 0:
+            _summarize_items(value, summary, remaining, depth)
+    else:
+        summary.update(type="object", field_count=len(value), fields={}, field_summaries={})
+        remaining = limit - len(encode(summary))
+        if depth and remaining > 0:
+            _summarize_fields(value, summary, remaining, depth)
+    return summary
+
+
+def _structured_summary(value, size):
+    return encode(_summary_node(value, MAX_OUTPUT, SUMMARY_DEPTH, size=size))
 
 
 def definition(item):

@@ -95,9 +95,14 @@ Objects and arrays in `structuredContent` take precedence over text. The
 limit counts characters in compact JSON, including escapes. Above it,
 `data` holds a valid JSON summary with `truncated: true`, the original type,
 encoded length and field or item count. The outer result also marks the cut.
-`fields` contains whole fields. `field_summaries` describes oversized values
-when space permits. Array previews contain only complete leading items.
-Server pagination fields get priority when they fit. A next-page cursor
+`fields` and `first_items` contain only whole values. Oversized fields get
+separate summaries in `field_summaries`. If even the first item is too large,
+`first_item_summary` describes it separately. Each summary has its own
+`truncated` flag. Long strings include their original character count and
+a `text_preview` prefix when space permits. Summaries descend up to six
+levels and sample the first 128 fields per object. Known pagination fields
+get priority at each level regardless of position. Cursor strings are
+never shortened into unusable tokens. A next-page cursor
 cannot recover omitted rows on this page. No page is fetched automatically
 and no separate copy is stored. The entire result remains untrusted.
 Plain text keeps its prefix with the outer truncation flag. Binary content stays out.

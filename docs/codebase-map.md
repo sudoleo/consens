@@ -13694,11 +13694,16 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   vollständige kompakte JSON. Größere Ergebnisse erhalten eine gültige
   JSON-Zusammenfassung mit Typ, ursprünglicher Zeichenzahl und Anzahl der
   Felder oder Elemente. Sowohl das Ergebnis als auch die Zusammenfassung
-  tragen `truncated: true`. Die Vorschau enthält nur
-  ganze Felder und Listeneinträge. Seitenzeiger des Servers bleiben nach
-  Möglichkeit erhalten. Sie gelten für die nächste Serverseite, übersprungene
-  Einträge dieser Seite lassen sich damit nicht nachholen. Keine automatische
-  Folgeabfrage oder separate Ablage. Das Ergebnis bleibt `untrusted`.
+  tragen `truncated: true`. `fields` und `first_items` enthalten ausschließlich
+  ganze Felder und Listeneinträge. In `field_summaries` stehen gekennzeichnete
+  Auszüge, bei langen Texten der Anfang als `text_preview`. Passt schon der
+  erste Listeneintrag nicht, steht sein Auszug separat in `first_item_summary`.
+  Die Zusammenfassung steigt bis zu sechs Ebenen tief ab und prüft je Objekt
+  die ersten 128 Felder. Bekannte Seitenzeiger prüft sie unabhängig von der
+  Feldposition zuerst, auch bei verschachtelten Objekten. Sie gelten für
+  die nächste Serverseite. Ausgelassene Einträge dieser Seite lassen sich
+  damit nicht nachholen. Keine automatische Folgeabfrage oder separate
+  Ablage. Das Ergebnis bleibt `untrusted`.
 - Für „Vorher fragen“ öffnet `RemoteTools.before_call` die Karte aus dem
   gespeicherten Katalog, ohne Serverkontakt, und wartet auf `_user_hold` mit
   `ask=confirm`. `mcp.arguments` ist JSON-Text, damit die Karte auch große
