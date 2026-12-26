@@ -608,10 +608,9 @@ unveränderlicher URL in ihrer kleinsten Form (Brotli 11, sonst gzip 9), die ein
 eigener Thread einmal je Prozess herstellt und im Speicher hält
 (`CompressedFiles`; die Startbundles und das deutsche Wörterbuch `/i18n/…` gleich
 nach dem Start, jede andere Datei nach ihrer ersten Anfrage), alles Übrige und bis dahin schnelles gzip im
-Durchlauf. Die `.br`-Dateien werden bewusst nicht committet. Große, vollständige
-JSON-Antworten auf `GET /bookmarks`, `GET /bookmarks/{id}` und
-`GET /bookmarks/{id}/conversation` gehen ab 1 KiB mit gzip 1 aus einem
-Worker-Thread raus, weiterhin `private, no-store`. Anderes API-JSON und
+Durchlauf. Die `.br`-Dateien werden bewusst nicht committet. API-JSON (Cloudflare
+packt es auf dem Weg zum Browser mit Brotli, eine gzip-Antwort von hier reicht es
+unverändert und damit größer durch) und
 `text/event-stream` laufen unverändert Frame für Frame durch (SSE wird nie
 komprimiert oder gepuffert); `tests/test_static_delivery.py` sichert beides ab.
 Seit 2026-10-08 tragen alle App-SSE-Antworten `Cache-Control: … no-transform`

@@ -1,6 +1,6 @@
-"""Transfer-level delivery for static assets, HTML pages and chat reads.
+"""Transfer-level delivery for static assets and HTML pages.
 
-One ASGI middleware handles the following cases:
+Two narrow jobs, both applied as one ASGI middleware:
 
 * Content-hashed build output (``static/dist/<group>.<12 hex>.js|css``),
   the content-hashed font files (``static/fonts/.../<name>.<12 hex>.woff2``,
@@ -14,8 +14,9 @@ One ASGI middleware handles the following cases:
   nested ``@import``/ESM URLs whose bytes are already folded into the entry
   file's hash, so no ``?v=`` mark is bumped by hand.
 * Static text assets and HTML pages are gzip-compressed when the client asks
-  for it. Of API responses only the chat list, detail and transcript (large
-  single JSON bodies) are compressed. Server-Sent Events are never
+  for it. API payloads are left alone: Cloudflare packs them with Brotli for
+  the browser, but passes a gzip body from here on as it is, which is larger
+  and costs this one process the work. Server-Sent Events are never
   compressed or buffered: an SSE frame must reach the browser the moment the
   route yields it, and a compressor would hold it back until its window fills.
 * A file that never changes under its URL is compressed once per process, as
@@ -37,7 +38,6 @@ The middleware decides per response, from the request path and the response
 headers, before a single body byte is sent. Anything it does not explicitly
 recognise passes through unchanged, message by message.
 """
-import asyncio
 import gzip
 import json
 import logging
@@ -92,7 +92,6 @@ _COMPRESSIBLE_STATIC = (
     "text/plain",
     "text/markdown",
 )
-_CHAT_READ = re.compile(r"/bookmarks(?:/[A-Za-z0-9_]{1,100}(?:/conversation)?)?")
 MINIMUM_SIZE = 1024
 
 
@@ -175,7 +174,7 @@ def _media_type(headers: Headers) -> str:
     return headers.get("content-type", "").split(";", 1)[0].strip().lower()
 
 
-def _should_compress(path: str, status: int, headers: Headers, method: str) -> bool:
+def _should_compress(path: str, status: int, headers: Headers) -> bool:
     media_type = _media_type(headers)
     # Event streams are excluded first and unconditionally, whatever the path.
     if media_type == "text/event-stream" or not media_type:
@@ -187,8 +186,6 @@ def _should_compress(path: str, status: int, headers: Headers, method: str) -> b
     length = headers.get("content-length")
     if length is not None and length.isdigit() and int(length) < MINIMUM_SIZE:
         return False
-    if media_type == "application/json" and method == "GET" and length and _CHAT_READ.fullmatch(path):
-        return True
     if media_type == "text/html":
         return True
     return path.startswith("/static/") and media_type in _COMPRESSIBLE_STATIC
@@ -320,7 +317,7 @@ class StaticDeliveryMiddleware:
                 status = int(message.get("status") or 200)
                 if cache_control and status in (200, 304):
                     headers["Cache-Control"] = cache_control
-                if _should_compress(path, status, headers, scope["method"]):
+                if _should_compress(path, status, headers):
                     headers.add_vary_header("Accept-Encoding")
                     made = (self.files.get(font or path, accepted)
                             if cache_control == IMMUTABLE_CACHE_CONTROL else None)
@@ -332,26 +329,11 @@ class StaticDeliveryMiddleware:
                         await send({**message, "headers": headers.raw})
                         return
                     if "gzip" in accepted:
-                        state["mode"] = "chat" if _CHAT_READ.fullmatch(path) else "gzip"
+                        state["mode"] = "gzip"
                         state["start"] = {**message, "headers": headers.raw}
                         return
                 state["mode"] = "pass"
                 await send({**message, "headers": headers.raw})
-                return
-            if state["mode"] == "chat":
-                # Never collect a stream. Even one transcript page can be
-                # several MB, so keep its CPU work off the event loop.
-                start = state["start"]
-                state["mode"] = "pass"
-                if kind == "http.response.body" and not message.get("more_body"):
-                    body = await asyncio.to_thread(gzip.compress, message.get("body", b""), 1)
-                    headers = MutableHeaders(raw=start["headers"])
-                    headers["Content-Encoding"] = "gzip"
-                    headers["Content-Length"] = str(len(body))
-                    self._weaken_etag(headers)
-                    message = {**message, "body": body}
-                await send(start)
-                await send(message)
                 return
             if state["mode"] == "made":
                 # The file as it was read stays here; its compressed form goes

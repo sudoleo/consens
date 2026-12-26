@@ -349,7 +349,7 @@ app.add_middleware(CorrelationMiddleware)
 # inside the delivery layer, so it rewrites HTML before gzip.
 app.add_middleware(I18nMiddleware)
 # Long-lived caching for content-hashed static/dist bundles and gzip for static
-# text, HTML and chat reads. Server-Sent Events are never compressed or held.
+# text and HTML. Server-Sent Events are never compressed or held.
 app.add_middleware(StaticDeliveryMiddleware)
 # The host of the workspaces' apps (app/core/app_host.py): outside everything
 # that is consens.io's, so an app's answer passes none of it.

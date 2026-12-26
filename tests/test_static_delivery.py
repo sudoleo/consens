@@ -362,36 +362,15 @@ def test_a_file_is_kept_compressed_under_one_spelling_and_never_beyond_the_room_
 
 
 @pytest.mark.parametrize("path", ["/bookmarks", "/bookmarks/b_123", "/bookmarks/b_123/conversation"])
-def test_chat_reads_compress_only_the_transfer(path):
+def test_chat_reads_are_left_to_cloudflares_brotli(path):
+    """Cloudflare passes a gzip body from here on as it is: larger than the
+    Brotli it makes of plain JSON."""
     app = _app()
-    payload = {"turns": [{"question": "Wofür?", "consensus": "Die Antwort. " * 5000}]}
 
     @app.get(path)
     def chat():
-        return JSONResponse(payload, headers={"Cache-Control": "private, no-store"})
+        return JSONResponse({"turns": [{"consensus": "Die Antwort. " * 5000}]})
 
-    client = TestClient(app)
-    plain = client.get(path, headers={"Accept-Encoding": "gzip;q=0"})
-    packed = client.get(path, headers={"Accept-Encoding": "br, gzip"})
-    assert packed.json() == plain.json() == payload
-    assert "content-encoding" not in plain.headers
-    assert packed.headers["content-encoding"] == "gzip"
-    assert "accept-encoding" in packed.headers["vary"].lower()
-    assert packed.headers["cache-control"] == "private, no-store"
-    assert int(packed.headers["content-length"]) < len(plain.content) // 5
-
-
-@pytest.mark.parametrize("method, status, headers", [
-    ("POST", 200, {}), ("GET", 400, {}), ("GET", 200, {"Cache-Control": "no-transform"}),
-    ("GET", 200, {"Content-Range": "bytes 0-3999/8000"}),
-])
-def test_chat_compression_leaves_writes_errors_and_ranges_alone(method, status, headers):
-    app = _app()
-
-    @app.api_route("/bookmarks/b_123/conversation", methods=[method])
-    def chat():
-        return JSONResponse({"value": "a" * 4000}, status_code=status, headers=headers)
-
-    response = TestClient(app).request(method, "/bookmarks/b_123/conversation", headers={"Accept-Encoding": "gzip"})
-    assert response.status_code == status
+    response = TestClient(app).get(path, headers={"Accept-Encoding": "gzip, br"})
+    assert response.status_code == 200
     assert "content-encoding" not in response.headers
