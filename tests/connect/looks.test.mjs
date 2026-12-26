@@ -268,7 +268,8 @@ test("pages are shown beside the chat only where the page of consens can, and th
   for (const addresses of ["x", [1], [""], Array(9).fill(url)]) assert.equal((await call("show_in_browser", { addresses })).failed, true);
 });
 
-test("few browsers stay open while nobody looks, and one the person has seen stays longer", async () => {
+test("few browsers stay open while nobody looks, and one the person has seen stays longer", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { looks, running } = place({ idle: 30 });
   looks.kept = 80;
   for (const chat of ["a", "b", "c", "d"]) await looks.screen(chat).begin(true);
@@ -276,12 +277,13 @@ test("few browsers stay open while nobody looks, and one the person has seen sta
   assert.deepEqual(open(), ["b", "c", "d"], running);
   const viewer = looks.screen("d").attach({ write() {}, close() {} });
   for (const chat of ["b", "c"]) looks.rests(looks.screen(chat));
-  await sleep(100);
+  t.mock.timers.tick(100);
   assert.deepEqual(open(), ["d"]);
   viewer.end();
-  await sleep(40);
+  t.mock.timers.tick(looks.kept - 1);
   assert.deepEqual(open(), ["d"]);
-  await until(() => !open().length);
+  t.mock.timers.tick(1);
+  assert.deepEqual(open(), []);
 });
 
 test("the model hears of the browser where there is one, in a few words", () => {

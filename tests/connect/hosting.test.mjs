@@ -106,6 +106,9 @@ test("only an approved device looks, and only at this project", posix, async (t)
   const { server, app, chat, ask, browser } = await hosted(t);
   await ask(use(start()));
   const [{ id }] = await list(server, chat);
+  // This server keeps its port. Reuse the process list that established
+  // readiness so a slow system scan cannot interrupt the transfer between requests.
+  app.running.times.fresh = Infinity;
   const address = `/agent/chats/${chat}/projects/${id}`;
   assert.equal(server.viewers, undefined, "no line before anybody looks");
   assert.deepEqual(codeOf(await server.ask("POST", `${address}/open`, {})), [403, "proof_required"]);
