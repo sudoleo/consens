@@ -323,7 +323,11 @@
     <!-- In the phone drawer the account lives in Settings. -->
     <div class="sidebar-settings">
       <!-- What is free on the user's computer, for who pinned it in the window Limits (computer-load.js). -->
-      <button type="button" id="computerLoadLine" class="computer-load-line" aria-haspopup="dialog" data-i18n-skip translate="no"><span class="computer-gauge" data-load="cpu"><b><i></i></b><span>–</span></span><span class="computer-gauge" data-load="memory"><b><i></i></b><span>–</span></span><span class="computer-gauge" data-load="disk"><b><i></i></b><span>–</span></span></button>
+      <button type="button" id="computerLoadLine" class="computer-load-line" aria-haspopup="dialog" data-i18n-skip translate="no">
+        <span class="computer-value" data-load="cpu"><svg class="computer-sign" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.6"/><path d="M6.3 4V1.8M9.7 4V1.8M6.3 14.2V12M9.7 14.2V12M4 6.3H1.8M4 9.7H1.8M14.2 6.3H12M14.2 9.7H12"/></svg><span>–</span></span>
+        <span class="computer-value" data-load="memory"><svg class="computer-sign" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.2h13v3.1a1 1 0 0 0 0 1.6v2.6h-13V8.9a1 1 0 0 0 0-1.6z"/><path d="M4.7 11.5v2M8 11.5v2M11.3 11.5v2M5 6.6v2.2M8 6.6v2.2M11 6.6v2.2"/></svg><span>–</span></span>
+        <span class="computer-value" data-load="disk"><svg class="computer-sign" viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="4" rx="5.4" ry="2.2"/><path d="M2.6 4v8c0 1.2 2.4 2.2 5.4 2.2s5.4-1 5.4-2.2V4"/></svg><span>–</span></span>
+      </button>
       <div class="sidebar-footer-row">
         <!-- Ab 641 px; am Handy steht das Konto in den Einstellungen.
              Eine Zeile wie das Konto oben in den macOS-Einstellungen: Monogramm, Name ueber Tarif, und die ganze Zeile

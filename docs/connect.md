@@ -1165,7 +1165,7 @@ keiner belastet den Rechner. Einen Testrechner, der kämpft, startet `CONSENS_TE
 
 ## Auslastung
 
-Wie viel vom Rechner frei ist: Prozessor, Speicher und Festplatte, als letzter Block im Fenster „Limits“ und, wer das
+Wie viel vom Rechner frei ist: Prozessor, Speicher und Festplatte, als eigener Abschnitt am Ende des Fensters „Limits“ und, wer das
 will, als feine Zeile in der Seitenleiste (`connect/gauges.mjs`, `static/js/computer-load.js`). `GET /load` liefert nur
 Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen darf (dasselbe Konto).
 
@@ -1176,15 +1176,15 @@ Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen da
   ([Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)). Dann steht „knapp“ statt der Zahl da: Ein Mac kann mit vielen freien
   Gigabytes kämpfen und mit wenigen nicht. Die Zahl steht im Hinweis der Zeile. Die Festplatte färbt sich unter 10 GB
   (bei kleinen unter 10 %), der Prozessor nie.
-- **Welcher Rechner:** der des offenen Chats, sonst der zuletzt benutzte, von denen, die da sind und `load` melden.
-  Gibt es keinen oder antwortet er nicht, fehlt der Block.
+- **Welche Rechner:** im Fenster alle, die da sind und `load` melden, zuerst der des offenen Chats, sonst der zuletzt
+  benutzte. Nur dieser hat die Nadel, seine Werte zeigt die Zeile. Antwortet einer nicht, fehlt sein Abschnitt.
 - **Gemessen wird nur, wenn jemand hinsieht:** alle 2 s bei offenem Fenster, alle 5 s bei angehefteter Zeile, nie in einem
   verdeckten Tab. Fragen innerhalb von 1,5 s bekommen dieselbe Antwort, aus wie vielen Tabs und Geräten sie auch kommen.
   Prozessor und Platte liest Node selbst; der Speicher fragt höchstens alle 5 s das System (auf dem Mac `sysctl`).
   Auf einem M-Mac kostet beides unter 0,1 % eines Kerns.
-- **„Im Blick behalten“** heftet drei Striche mit Wert über die Kontozeile, bei eingeklappter Seitenleiste nur die Striche
-  unten links, am Handy nur in der Seitenleiste. Ein Klick öffnet „Limits“. Gemerkt je Browser und Konto
-  (`consensio.computerLoad.v1`). Ist der Rechner weg, bleiben die Striche leer stehen. In der iPhone-App mit Tableiste gibt
+- **„Im Blick behalten“** heftet Zeichen und Wert über die Kontozeile; was sie heißen, sagt der Hinweis. Bei eingeklappter
+  Seitenleiste bleiben unten links drei Striche, so voll wie frei ist, am Handy steht es nur in der Seitenleiste. Ein Klick öffnet „Limits“. Gemerkt je Browser und Konto
+  (`consensio.computerLoad.v1`). Ist der Rechner weg, bleibt die Zeile ohne Zahlen stehen. In der iPhone-App mit Tableiste gibt
   es das Anheften nicht: Dort fehlt der Fuß der Seitenleiste.
 
 Tests: `tests/connect/gauges.test.mjs`, `tests/js/computer-load.test.mjs`, `tests/e2e/test_computer_load_frontend.py`,
