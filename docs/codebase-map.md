@@ -14230,7 +14230,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Rechte einschließlich der in `access.json` gespeicherten `grantsVersion`. Nach einem Neustart
   ist die Bestätigung ungültig. `Projects.replace` reserviert das Quellprojekt mit `Undo.reserve`
   für die gesamte Kopie. Eine laufende Rücknahme darf zuerst fertig werden. Eine später begonnene
-  wartet, bis alle Dateien kopiert sind. `Projects.replace` wechselt erst nach `Planned.pauseForCopy` mit
+  wartet, bis alle Dateien kopiert sind. Beginnt im Projekt eine Antwort, bricht das Kopieren am
+  nächsten Prüfpunkt mit `folder_busy` ab und gibt den Ordner wieder frei.
+  `Projects.replace` wechselt erst nach `Planned.pauseForCopy` mit
   einem Schreibvorgang die `twin`-Zuordnung, beendet die bisherigen Anbietersitzungen und merkt
   `moved.replaced` für das Modell sowie `replacedThrough` als Grenze für `Later.stopped`,
   `Api.goesOn` und `Runs.missed`. Der alte Ordner erhält keine Löschfreigabe.

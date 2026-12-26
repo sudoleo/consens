@@ -1166,6 +1166,56 @@ for (const undoFirst of [true, false]) {
   });
 }
 
+for (const stop of [false, true]) {
+  test(`a new answer in the project interrupts the copy at the next checkpoint${stop ? " even when stopped" : ""}`, async t => {
+    const { app, server, plain, post, copy, project, drivers } = await twin(t);
+    const old = copy();
+    fs.renameSync(old, old + "-away");
+    const other = await newChat(plain);
+    const { copies } = app.runs.projects;
+    const make = copies.make.bind(copies);
+    let answer, interrupted;
+    t.mock.method(copies, "make", async (source, title, cancelled, valid) => {
+      answer = server.request("POST", "/agent", question(other, "hello"));
+      await until(() => app.runs.running.get(other)?.folder === project);
+      if (stop) app.runs.stop(other, app.runs.running.get(other).request);
+      interrupted = cancelled();
+      return make(source, title, cancelled, valid);
+    });
+    const result = await post("replace", await replacement(post));
+    await answer.finish();
+    assert.equal(interrupted, true);
+    assert.deepEqual([result.status, result.json.code], [409, "folder_busy"]);
+    assert.equal(copy(), old);
+    assert.equal(app.runs.undo.steps.size, 0);
+    assert.equal(drivers.claude.log.length, stop ? 1 : 2);
+  });
+}
+
+test("revoking access while the replacement waits prevents even the first copy read", async t => {
+  const { app, folder, post, copy, plain, project } = await twin(t);
+  const old = copy();
+  fs.renameSync(old, old + "-away");
+  const { undo, projects: { copies } } = app.runs;
+  const make = t.mock.method(copies, "make");
+  const hold = Promise.withResolvers();
+  const previous = undo.reserve(await newChat(plain), project, () => hold.promise);
+  const request = post("replace", await replacement(post));
+  try {
+    await until(() => undo.steps.size === 2);
+    app.access.removeFolder(folder);
+  } finally {
+    hold.resolve();
+    await previous;
+  }
+  const result = await request;
+  assert.deepEqual([result.status, result.json.code], [409, "folder_gone"]);
+  assert.equal(make.mock.callCount(), 0);
+  assert.equal(undo.steps.size, 0);
+  assert.equal(copy(), old);
+});
+
+
 test("the replacement reports a busy project even when the other chat stops during cleanup", async t => {
   const { app, server, plain, post, copy } = await twin(t);
   const old = copy();

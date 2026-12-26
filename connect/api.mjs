@@ -700,7 +700,12 @@ export class Api {
       };
       const rights = this.access.state.grantsVersion;
       const code = await projects.replace(id, offer.source, {
-        undo, valid, cancelled: () => this.runs.shut || this.runs.going.has(id) || this.access.state.grantsVersion !== rights,
+        undo, valid,
+        cancelled: () => {
+          // A new answer in the project is already waiting for our reservation.
+          if (this.runs.atWork(offer.source)) occupied = true;
+          return occupied || this.runs.shut || this.runs.going.has(id) || this.access.state.grantsVersion !== rights;
+        },
         close: async () => {
           this.runs.closeWarm(id);
           await this.hosting.running.forget(id);
