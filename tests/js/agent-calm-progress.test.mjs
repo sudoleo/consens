@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
-// The calm view keeps the latest user-facing update above the status.
-// Commands and their output belong to Detailed progress and the timeline.
+// The calm view tells the run: what the agent said stays, one line counts the
+// steps after it, the status closes it. Commands and their output belong
+// behind that line, to Detailed progress and to the timeline.
 function setup() {
   const app = loadScripts(["static/js/user-settings.js", "static/js/agent-activity.js"], { body: '<div id="host"></div>' });
   const { window } = app;
@@ -31,6 +32,10 @@ function setup() {
 
 const tool = fields => ({ version: 1, kind: "tool", id: "completion:1:call_1/tool", ...fields });
 const note = (id, text) => ({ version: 1, kind: "progress", id: `${id}/note`, step_id: id, text });
+// The lines from top to bottom, a fold by what its closed line says.
+const told = preview => [...preview.children].filter(node => !node.classList.contains("agent-progress-ghost"))
+  .map(node => node.matches("details.agent-progress-steps") ? `[${node.querySelector("summary").textContent}]`
+    : node.matches(".agent-plan") ? "(plan)" : node.querySelector(".agent-user-message-text")?.textContent || node.textContent);
 
 describe("the calm live view", () => {
   it("keeps a sign of work after the first sentence only while the answer is still in progress", () => {
@@ -138,52 +143,76 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
-  it("does not invent a plan for a silent model or hold its first finding behind the fallback", () => {
+  it("invents no words for a silent model: it counts what was done", () => {
     const { activity, host, events, preview, status, render, wait } = setup();
-    const update = () => preview().querySelector(".agent-progress-update")?.textContent;
     activity.receive(events, tool({ name: "web_search", status: "running", queries: ["DB", "SBB", "ÖBB"] }));
     render();
     wait(12000);
-    // The line under it says already what runs: no sentence says it again.
-    expect(update()).toBeUndefined();
-    expect(status()).toBe("Searching the web · DB (+2)");
+    // The line says already what runs: nothing stands over it yet.
+    expect(told(preview())).toEqual(["Searching the web · DB (+2)"]);
     activity.receive(events, tool({ name: "web_search", status: "succeeded",
       sources: [{ url: "https://one.test" }, { url: "https://two.test" }] }));
     render();
-    expect(update()).toBe("The search returned 2 different links.");
+    wait(1300);
+    expect(told(preview())).toEqual(["[1 search]", status()]);
     activity.receive(events, note("completion:2", "The reports use different thresholds."));
     render();
-    expect(update()).toBe("The reports use different thresholds.");
     wait(70000);
-    expect(update()).toBe("The reports use different thresholds.");
+    expect(told(preview())).toEqual(["[1 search]", "The reports use different thresholds.", status()]);
     activity.dispose(host);
   });
 
-  it("fills a silent step from completed work, and the step's own line says how long it takes", () => {
+  it("counts a silent model's steps after a while, and the step's own line says how long it takes", () => {
     const { activity, events, preview, status, host, render, wait } = setup();
-    const update = () => preview().querySelector(".agent-progress-update")?.textContent;
-    for (const [id, read] of [["a", "completed"], ["b", "refused"], ["c", "already_read"], ["d", "completed"]]) {
-      activity.receive(events, tool({ id, name: "read_source", status: "succeeded", read }));
+    for (const [id, path] of [["a", "one.csv"], ["b", "two.csv"], ["c", "two.csv"]]) {
+      activity.receive(events, tool({ id, name: "vm_read_file", status: "succeeded", path }));
     }
-    activity.receive(events, tool({ name: "vm_exec", status: "running", command: "secret", output: "do not show" }));
+    activity.receive(events, tool({ name: "web_search", status: "running" }));
     render();
     wait(11999);
-    expect(update()).toBeUndefined();
+    expect(told(preview())).toEqual([status()]);
     wait(1);
-    expect(update()).toBe("I’ve read 2 pages so far.");
-    expect(status()).toBe("Working in the workspace…");
+    expect(told(preview())).toEqual(["[2 files read]", "Searching the web…"]);
     wait(18001);
-    expect(status()).toBe("Working in the workspace\u00a0· 30s");
+    expect(status()).toBe("Searching the web\u00a0· 30s");
     wait(30000);
-    expect(status()).toBe("Working in the workspace\u00a0· 1m");
+    expect(status()).toBe("Searching the web\u00a0· 1m");
     wait(60000);
-    expect(status()).toBe("Working in the workspace\u00a0· 2m");
-    expect(update()).toBe("I’ve read 2 pages so far.");
-    expect(preview().textContent).not.toMatch(/secret|do not show/);
+    expect(told(preview())).toEqual(["[2 files read]", "Searching the web\u00a0· 2m"]);
     render({ reconnecting: true });
     wait(90000);
-    expect(update()).toBe("I’ve read 2 pages so far.");
-    expect(status()).toBe("Reconnecting…");
+    expect(told(preview())).toEqual(["[2 files read]", "Reconnecting…"]);
+    render();
+    activity.receive(events, tool({ name: "web_search", status: "succeeded" }));
+    render();
+    wait(60000);
+    // A step's time goes with the step.
+    expect(told(preview())).toEqual(["[2 files read, 1 search]", "Thinking…"]);
+    activity.dispose(host);
+  });
+
+  it("opens the counted line to the steps themselves and keeps it open while more come", () => {
+    const { activity, events, preview, host, render, window } = setup();
+    const ran = (index, status = "succeeded") => activity.receive(events, tool({ id: `completion:${index}:call/tool`, name: "vm_exec",
+      status, command: `python3 step${index}.py`, output: "ok\n" }));
+    activity.receive(events, note("completion:1", "I run the steps."));
+    ran(1);
+    render();
+    const fold = preview().querySelector(".agent-progress-steps");
+    // Nothing is built for a line nobody opened.
+    expect(fold.querySelector(".agent-vm")).toBeNull();
+    expect(fold.getAttribute("aria-live")).toBe("off");
+    fold.open = true;
+    fold.dispatchEvent(new window.Event("toggle"));
+    const first = fold.querySelector(".agent-vm");
+    expect(first.querySelector(".agent-vm-target").textContent).toBe("python3 step1.py");
+    ran(2);
+    ran(3, "running");
+    render();
+    expect(preview().querySelector(".agent-progress-steps")).toBe(fold);
+    expect([fold.open, fold.querySelector("summary").textContent]).toEqual([true, "2 commands"]);
+    expect(fold.querySelectorAll(".agent-vm")).toHaveLength(3);
+    expect(fold.querySelector(".agent-vm")).toBe(first);
     activity.dispose(host);
   });
 
@@ -195,45 +224,24 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
-  it("says a step's time only while that step runs and counts each file once", () => {
-    const { activity, events, preview, status, host, render, wait } = setup();
-    const update = () => preview().querySelector(".agent-progress-update")?.textContent;
-    for (const id of ["first", "again"]) {
-      activity.receive(events, tool({ id, name: "vm_read_file", path: "same.csv", status: "succeeded" }));
-    }
-    activity.receive(events, tool({ id: "busy", name: "vm_read_file", path: "other.csv",
-      status: "succeeded", outcome: "busy" }));
-    activity.receive(events, tool({ name: "web_search", status: "running" }));
-    render();
-    wait(12000);
-    expect(update()).toBe("I’ve read the first file.");
-    wait(18001);
-    expect(status()).toBe("Searching the web\u00a0· 30s");
-    activity.receive(events, tool({ name: "web_search", status: "succeeded" }));
-    render();
-    wait(60000);
-    expect(status()).toBe("Thinking…");
-    expect(update()).toBe("I’ve read the first file.");
-    activity.dispose(host);
-  });
-
-  it("does not mistake the run's age for a new step's duration or reuse a previous user's work", () => {
+  it("begins to count anew under what the user writes", () => {
     const { activity, events, preview, host, render, wait } = setup();
-    const update = () => preview().querySelector(".agent-progress-update")?.textContent;
     activity.receive(events, tool({ id: "read", name: "vm_read_file", status: "succeeded" }));
     activity.receive(events, tool({ name: "web_search", status: "running" }));
     render({ elapsedMs: 98000 });
-    expect(update()).toBe("I’ve read the first file.");
-    activity.receive(events, { ...note("steer", "Stop searching."), from_user: true });
+    expect(told(preview())).toEqual(["[1 file read]", "Searching the web…"]);
+    activity.receive(events, { ...note("steer", "Stop searching."), id: "steer/note-1", from_user: true });
+    render({ elapsedMs: 98500 });
+    // What still ran as the message came is counted with what follows it.
     activity.receive(events, tool({ name: "web_search", status: "succeeded" }));
+    activity.receive(events, tool({ id: "next", name: "vm_read_file", status: "succeeded" }));
     render({ elapsedMs: 99000 });
-    expect(update()).toBeUndefined();
+    wait(1300);
+    expect(told(preview())).toEqual(["[1 file read, 1 search]", "Stop searching.", "[1 file read]", "Thinking…"]);
     activity.dispose(host);
-    wait(70000);
-    expect(update()).toBeUndefined();
   });
 
-  it("says what the agent does in words: no command, no output, no fold of earlier steps", () => {
+  it("says what the agent does in words: no command, no output, the finished steps as a count", () => {
     const { activity, events, render, preview, status, host, wait } = setup();
     activity.receive(events, note("completion:1", "I'll install the charting library first. Then I build the chart."));
     activity.receive(events, tool({ name: "vm_exec", status: "running" }));
@@ -252,11 +260,10 @@ describe("the calm live view", () => {
     expect(preview().textContent).not.toContain("pip");
     expect(preview().textContent).not.toContain("Collecting");
     expect([...preview().children].map(child => child.className)).toEqual([
-      "agent-progress-update", "agent-progress-step agent-current-status"]);
+      "agent-progress-update consensus-answer-body", "agent-progress-step agent-current-status"]);
     expect(preview().querySelector(".agent-current-status").getAttribute("role")).toBe("status");
     // The history under the head keeps the command, a click away.
     expect(host.querySelector(".agent-activity-content .agent-vm-target").textContent).toBe("pip install pandas matplotlib");
-    // Earlier steps fold nowhere: they are in the history.
     for (let index = 2; index <= 5; index += 1) {
       activity.receive(events, tool({ id: `completion:${index}:call/tool`, name: "vm_exec", status: "succeeded",
         command: `python3 step${index}.py`, exit_code: 0 }));
@@ -264,39 +271,85 @@ describe("the calm live view", () => {
     activity.receive(events, tool({ id: "completion:6:call/tool", name: "vm_write_file", status: "running",
       path: "/home/sprite/game/snake.js" }));
     render();
-    expect(preview().querySelector(".agent-vm-fold")).toBeNull();
-    expect(preview().textContent).not.toContain("step");
+    wait(1300);
+    expect(told(preview())).toEqual([update.textContent, "[4 commands]", "Writing “snake.js”…"]);
     activity.dispose(host);
   });
 
-  it("replaces only the public sentence, never promotes reasoning or user instructions and clears stale updates", () => {
-    const { activity, events, render, preview, host, wait } = setup();
-    const current = () => preview().querySelector(".agent-progress-update");
+  it("keeps everything the agent says, whole and in order, never its reasoning, and the user's words under what stood there", () => {
+    const { activity, events, render, preview, status, host, wait } = setup();
     activity.receive(events, note("completion:0", "Ich prüfe die zwei Angebote."));
-    activity.receive(events, tool({ name: "web_search", status: "running", queries: ["A", "B", "fees"] }));
+    activity.receive(events, tool({ name: "web_search", status: "succeeded", queries: ["A", "B", "fees"] }));
     render();
-    const node = current();
-    expect(node.textContent).toBe("Ich prüfe die zwei Angebote.");
-    wait(6000);
-    activity.receive(events, note("completion:1", "**-10 %** beim Grundpreis. " + "Detail ".repeat(50)));
+    const node = preview().querySelector(".agent-progress-update");
+    const long = `-10 % beim Grundpreis. ${"Detail ".repeat(50).trim()}`;
+    activity.receive(events, note("completion:1", long));
     activity.receive(events, { version: 1, kind: "progress", id: "completion:1/thinking", text: "Internal summary" });
     render();
-    expect(current()).toBe(node);
-    expect(current().textContent).toBe("-10 % beim Grundpreis.");
-    expect(preview().textContent).not.toContain("Internal summary");
-    expect(host.querySelector(".agent-activity-content").textContent).toContain("Detail");
+    expect(told(preview())).toEqual(["Ich prüfe die zwei Angebote.", "[1 search]", long, status()]);
+    expect(preview().querySelector(".agent-progress-update")).toBe(node);
     // The line away for a moment takes nothing off the screen.
     render({ reconnecting: true });
-    expect(current()).toBe(node);
-    // What the user writes comes in under it, and nothing from before stands under that.
-    activity.receive(events, { ...note("steer", "Nur die Zinsen."), from_user: true });
+    wait(1300);
+    expect(told(preview())).toEqual(["Ich prüfe die zwei Angebote.", "[1 search]", long, "Reconnecting…"]);
+    activity.receive(events, { ...note("steer", "Nur die Zinsen."), id: "steer/note-1", from_user: true });
     render();
-    const message = preview().querySelector(".agent-user-message");
-    expect(message.textContent).toBe("Nur die Zinsen.");
-    expect([...preview().children].map(child => child.className.split(" ")[0])).toEqual(["agent-progress-update", "agent-user-message", "agent-progress-step"]);
-    activity.receive(events, note("completion:2", "$ cat file"));
+    activity.receive(events, note("completion:2", "Gut, nur die Zinsen."));
     render();
-    expect(preview().textContent).not.toContain("cat file");
+    wait(1300);
+    expect(told(preview())).toEqual(["Ich prüfe die zwei Angebote.", "[1 search]", long, "Nur die Zinsen.", "Gut, nur die Zinsen.", status()]);
+    activity.dispose(host);
+  });
+
+  it("says once that the chat was summarized, where it happened", () => {
+    const { activity, events, render, preview, status, host, wait } = setup();
+    const compact = state => activity.receive(events, { version: 1, kind: "status", step_id: "run", id: "run/compact", status: state });
+    activity.receive(events, note("completion:0", "I go through the files."));
+    activity.receive(events, tool({ name: "vm_exec", status: "succeeded", command: "npm test" }));
+    compact("compacting");
+    render();
+    expect(told(preview())).toEqual(["I go through the files.", "[1 command]", "Summarizing earlier messages…"]);
+    compact("compacted");
+    activity.receive(events, tool({ id: "completion:2:call/tool", name: "vm_exec", status: "succeeded", command: "npm test" }));
+    render();
+    wait(1300);
+    expect(told(preview())).toEqual(["I go through the files.", "[1 command]", "Earlier messages summarized", "[1 command]", status()]);
+    activity.dispose(host);
+  });
+
+  it("leaves what was said open when the run ends without an answer, also once it is loaded again", () => {
+    const { app, activity, events, render, preview, host } = setup();
+    activity.receive(events, note("completion:0", "I look for the four bugs."));
+    activity.receive(events, tool({ name: "vm_exec", status: "succeeded", command: "npm test" }));
+    render();
+    render({ running: false, status: "cancelled" });
+    const open = at => [at.querySelector(".agent-activity").open, at.querySelector(".agent-activity-history").inert, at.querySelector(".agent-activity-content").textContent.includes("four bugs")];
+    expect([open(host), preview().childElementCount]).toEqual([[true, false, true], 0]);
+    // The reader may still fold it, and it stays that way.
+    host.querySelector("summary").click();
+    render({ running: false, status: "cancelled" });
+    expect(host.querySelector(".agent-activity").open).toBe(false);
+    const later = app.document.createElement("div");
+    host.after(later);
+    activity.renderTurn(later, { status: "failed", error_code: "cancelled", agent_activity: events });
+    expect(open(later)).toEqual([true, false, true]);
+    // With an answer, however it ended, the answer is what there is to read.
+    const answered = app.document.createElement("div");
+    host.after(answered);
+    activity.renderTurn(answered, { status: "failed", error_code: "cancelled", agent_activity: events, consensus: "Two of them are" });
+    expect(answered.querySelector(".agent-activity").open).toBe(false);
+    for (const at of [host, later, answered]) activity.dispose(at);
+  });
+
+  it("writes what the agent says as it writes its answer", () => {
+    const { activity, events, render, preview, host, window } = setup();
+    window.injectMarkdown = (node, text) => { node.innerHTML = text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>"); };
+    activity.receive(events, note("completion:0", "I build **snake**."));
+    activity.receive(events, tool({ name: "vm_write_file", status: "running", path: "a.js" }));
+    render();
+    const said = preview().querySelector(".agent-progress-update");
+    expect(said.classList.contains("consensus-answer-body")).toBe(true);
+    expect(said.querySelector("strong").textContent).toBe("snake");
     activity.dispose(host);
   });
 
@@ -635,27 +688,26 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
-  it("keeps what waits on the user and the plan above, and what the user wrote under both", () => {
+  it("keeps the plan beside the step at work, under what was done and what the user wrote", () => {
     const { activity, events, render, preview, status, host } = setup();
     activity.receive(events, tool({ name: "update_plan", status: "succeeded",
       items: [{ content: "Find the rates", status: "completed" }, { content: "Compare them", status: "in_progress" }] }));
     activity.receive(events, tool({ id: "completion:2:call/tool", name: "web_search", status: "succeeded" }));
     activity.receive(events, { version: 1, kind: "progress", id: "steer:1", from_user: true, text: "Also look at Austria." });
     render();
-    expect(preview().firstElementChild.classList.contains("agent-plan")).toBe(true);
-    expect(preview().firstElementChild.classList.contains("is-working")).toBe(true);
-    expect(preview().querySelector(".agent-plan summary").getAttribute("aria-label")).toBe("Plan · 1 of 2 done");
-    // What the user wrote is their message, under what stood there and over the line of work.
+    expect(told(preview())).toEqual(["[1 search]", "Also look at Austria.", "(plan)", status()]);
+    const plan = preview().querySelector(".agent-plan");
+    expect(plan.classList.contains("is-working")).toBe(true);
+    expect(plan.querySelector("summary").getAttribute("aria-label")).toBe("Plan · 1 of 2 done");
+    // What the user wrote is their message, not a note among the lines.
     expect(preview().querySelector(".agent-user-note")).toBeNull();
-    expect(preview().children[1].querySelector(".agent-user-message-text").textContent).toBe("Also look at Austria.");
-    expect(preview().children[2].classList.contains("agent-current-status")).toBe(true);
     // A reviewer's pause: no line of work while the run waits, the pause says why.
     activity.receive(events, { version: 1, kind: "hold", id: "hold:1", state: "waiting", halt: "harm",
       reviewer: "Gemini", reason: "This deletes the folder." });
     render();
     expect(status()).toBeUndefined();
     expect(preview().querySelector(".agent-hold-step")).not.toBeNull();
-    expect(preview().firstElementChild.classList.contains("is-working")).toBe(false);
+    expect(plan.classList.contains("is-working")).toBe(false);
     activity.dispose(host);
   });
 
@@ -664,15 +716,13 @@ describe("the calm live view", () => {
     activity.receive(events, note("completion:1", "I'll ask other models."));
     activity.receive(events, tool({ name: "compare_models", status: "running" }));
     render({ elapsedMs: 6000, highlights: [{ id: "a", order: 1, label: "Gemini", text: "Checking the 2026 figures." }] });
-    const lines = [...preview().querySelectorAll("p")].map(p => p.textContent);
-    expect(lines).toEqual(["I'll ask other models."]);
     // The status line stays the step's while the models answer, no thought on it.
-    expect(preview().querySelector(".agent-current-status")?.textContent ?? "").not.toContain("I'll ask other models.");
+    expect(told(preview())).toEqual(["I'll ask other models.", status()]);
     activity.receive(events, tool({ name: "compare_models", status: "succeeded" }));
     activity.receive(events, { version: 1, kind: "status", id: "wait", status: "waiting", text: "Waiting for the allowance." });
     render();
     wait(1300);
-    expect([...preview().querySelectorAll("p")].map(p => p.textContent)).toEqual(["I'll ask other models."]);
+    expect(told(preview()).slice(0, 2)).toEqual(["I'll ask other models.", "[1 step]"]);
     expect(status()).toBe("Waiting for available tokens…");
     activity.dispose(host);
   });
@@ -710,7 +760,7 @@ describe("the calm live view", () => {
     expect(preview().querySelector(".agent-notify-offer")).toBeNull();
     render({ runId: "r1", elapsedMs: 25000 });
     expect([...preview().children].map(child => child.className)).toEqual([
-      "agent-progress-update", "agent-notify-offer", "agent-progress-step agent-current-status"]);
+      "agent-progress-update consensus-answer-body", "agent-notify-offer", "agent-progress-step agent-current-status"]);
     expect(preview().firstChild.textContent).toBe("I compare the three offers.");
     const button = preview().querySelector(".agent-notify-offer button");
     expect(button.textContent).toBe("Notify me when it’s done");
@@ -746,7 +796,6 @@ describe("the calm live view", () => {
 
   it("keeps the agent's sentence through a question to the user, over the pause and after it", () => {
     const { activity, events, render, preview, status, wait, host } = setup();
-    const lines = () => [...preview().children].map(child => child.className.split(" ").at(-1));
     activity.receive(events, note("completion:0", "I’ll set up the project."));
     activity.receive(events, tool({ name: "vm_write_file", status: "succeeded", path: "a.js" }));
     render();
@@ -763,31 +812,47 @@ describe("the calm live view", () => {
     expect(preview().firstElementChild).toBe(sentence);
     expect(sentence.textContent).toBe("I’ll set up the project.");
     expect(status()).toBe("Installing packages…");
-    expect(lines()).toEqual(["agent-progress-update", "agent-current-status"]);
+    expect(told(preview()).filter(line => line.startsWith("["))).toEqual(["[1 file changed]"]);
+    expect(told(preview()).at(-1)).toBe(status());
     activity.dispose(host);
   });
 
-  it("shows at once what the agent says to real work, and one sentence of a long note", () => {
-    const { activity, events, render, preview, host, wait } = setup();
-    const update = () => preview().querySelector(".agent-progress-update")?.textContent;
+  it("shows at once and whole what the agent says to real work", () => {
+    const { activity, events, render, preview, status, host } = setup();
     activity.receive(events, { version: 1, kind: "status", id: "completion:0/tool_call", tool: "vm_write_file", status: "working" });
     activity.receive(events, note("completion:0", "I’ll build a small game:"));
     render();
-    expect(update()).toBe("I’ll build a small game.");
-    wait(5900);
+    expect(told(preview())).toEqual(["I’ll build a small game:", status()]);
     const long = `${"word ".repeat(60)}end. The game runs now.\n\n- one\n- two`;
     activity.receive(events, note("completion:1", long));
     activity.receive(events, tool({ name: "vm_exec", status: "running", command: "npm test" }));
     render();
-    // It had not had the time to be read.
-    expect(update()).toBe("I’ll build a small game.");
-    wait(200);
-    expect(update()).toBe("The game runs now.");
-    activity.receive(events, note("completion:2", "word ".repeat(60)));
+    expect(told(preview())).toEqual(["I’ll build a small game:", long, status()]);
+    activity.dispose(host);
+  });
+
+  it("keeps the told lines over words that are being written, and takes them back as one more thing said", () => {
+    const { activity, events, render, preview, status, host, wait } = setup();
+    activity.receive(events, note("completion:0", "I build it."));
+    activity.receive(events, tool({ name: "vm_exec", status: "succeeded", command: "npm test" }));
     render();
-    wait(6100);
-    expect(update()).toMatch(/^(?:word )+word…$/);
-    expect(update().length).toBeLessThanOrEqual(220);
+    const first = preview().querySelector(".agent-progress-update");
+    activity.receive(events, { version: 1, kind: "status", step_id: "completion:1", id: "completion:1/responding", status: "responding" });
+    render({ answerText: "The tests pass." });
+    // Nothing between them and the words under them.
+    expect([preview().hidden, told(preview())]).toEqual([false, ["I build it.", "[1 command]"]]);
+    activity.receive(events, { version: 1, kind: "status", step_id: "completion:1", id: "completion:1/retract", status: "working", clear_response: true });
+    activity.receive(events, note("completion:1", "The tests pass."));
+    activity.receive(events, tool({ id: "completion:1:call/tool", name: "vm_exec", status: "running", command: "npm run build" }));
+    render();
+    wait(1300);
+    expect(told(preview())).toEqual(["I build it.", "[1 command]", "The tests pass.", status()]);
+    expect(preview().querySelector(".agent-progress-update")).toBe(first);
+    // The answer is there: all of it folds into the head.
+    render({ answerText: "Done." });
+    render({ running: false, status: "succeeded", answerText: "Done." });
+    expect([preview().hidden, preview().childElementCount]).toEqual([true, 0]);
+    expect(host.querySelector(".agent-activity").open).toBe(false);
     activity.dispose(host);
   });
 
@@ -891,6 +956,28 @@ describe("the calm live view", () => {
       activity.dispose(host);
     });
 
+    it("puts the line of a step that ended late under the words that stand there", () => {
+      const { activity, events, render, preview, status, host } = working();
+      const steering = { keys: { "completion:1/note-abc": 7 } };
+      activity.receive(events, read("completion:1", "Take the savings account too."));
+      activity.receive(events, tool({ id: "slow", name: "vm_exec", status: "running", command: "make" }));
+      activity.receive(events, note("completion:2", "On it."));
+      render({ steering });
+      const before = order(preview).slice(0, -1);
+      expect(before.at(-1)).toBe("On it.");
+      activity.receive(events, tool({ id: "slow", name: "vm_exec", status: "succeeded", command: "make" }));
+      render({ steering });
+      expect(order(preview).slice(0, before.length)).toEqual(before);
+      expect(order(preview)).toHaveLength(before.length + 2);
+      // The next words come under both.
+      activity.receive(events, note("completion:3", "Done."));
+      render({ steering });
+      expect(order(preview).slice(0, before.length)).toEqual(before);
+      expect(order(preview).at(-2)).toBe("Done.");
+      expect(status()).toBeTruthy();
+      activity.dispose(host);
+    });
+
     it("says for all that wait what happens to them, once, under the last", () => {
       const { activity, render, preview, host } = working();
       let sent = 0;
@@ -959,28 +1046,29 @@ describe("the calm live view", () => {
       expect(activity.showsMessage(host, 7)).toBe(false);
       // A window without such a line shows it all the same.
       render({ ...written, steering: waiting() });
-      expect(host.querySelector(".agent-user-messages .agent-user-message.is-waiting")).not.toBeNull();
+      expect(host.querySelector(".agent-user-message.is-waiting")).not.toBeNull();
       activity.dispose(host);
     });
 
-    it("stands over the answer, the same bubble, once the live lines go, and never goes back under them", () => {
+    it("keeps its place and everything over it while the next words are written, and stands over the finished answer", () => {
       const { activity, events, render, preview, host } = working();
       render({ steering: waiting() });
       const bubble = preview().querySelector(".agent-user-message");
       activity.receive(events, read("completion:1", "Take the savings account too."));
       const steering = { keys: { "completion:1/note-abc": 7 } };
-      render({ steering, events: events.map(item => (item.kind === "tool" ? { ...item, status: "succeeded" } : item)), answerText: "The answer" });
+      const over = { steering, events: events.map(item => (item.kind === "tool" ? { ...item, status: "succeeded" } : item)) };
+      render({ ...over, answerText: "I take it in." });
+      // Those words may be one more thing said on the way: nothing over them goes.
+      expect(told(preview())).toEqual(["I’ll compare the three offers.", "Take the savings account too.", "[1 search]"]);
+      expect(preview().querySelector(".agent-user-message")).toBe(bubble);
       const notes = host.querySelector(".agent-user-messages");
-      expect([...notes.children]).toEqual([bubble]);
-      expect(notes.hidden).toBe(false);
-      expect(host.querySelector(".agent-progress-gone")).toBeNull();
-      // A step after words that were no answer yet brings the lines back.
-      render({ steering, answerText: "" });
-      expect([...notes.children]).toEqual([bubble]);
-      expect(preview().querySelector(".agent-user-message")).toBeNull();
-      render({ steering, running: false, status: "succeeded", answerText: "The answer" });
-      expect([...notes.children]).toEqual([bubble]);
+      expect(notes?.children.length || 0).toBe(0);
+      render({ ...over, running: false, status: "succeeded", answerText: "I take it in." });
+      expect([...host.querySelector(".agent-user-messages").children]).toEqual([bubble]);
+      expect(host.querySelector(".agent-user-messages").hidden).toBe(false);
+      expect(preview().childElementCount).toBe(0);
       activity.dispose(host);
     });
+
   });
 });

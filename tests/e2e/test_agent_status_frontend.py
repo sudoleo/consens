@@ -79,7 +79,7 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
         page.locator("#sendButton").click()
         preview = page.locator("#agentAnswerActivity .agent-progress")
         expect(preview.locator('.agent-current-status')).to_have_text('Analyzing your message…')
-        thinking_details = page.locator('#agentAnswerActivity details')
+        thinking_details = page.locator('#agentAnswerActivity > details')
         thinking_details.locator('.agent-activity-title').click()
         # Before any step: what it does now, then the model it runs on (its
         # default reasoning goes unsaid).
@@ -131,10 +131,10 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
         page.evaluate("() => { window.__motionCount = __agentMotion.length; App.agentChat.project(App.runRegistry.visible()); }")
         assert page.evaluate("__agentMotion.length === __motionCount")
         _snapshot(page, f"agent-progress-live-{snapshot_variant}")
-        summary = page.locator("#agentAnswerActivity summary")
+        summary = page.locator("#agentAnswerActivity > details > summary")
         summary.focus()
         page.keyboard.press("Enter")
-        details = page.locator("#agentAnswerActivity details")
+        details = page.locator("#agentAnswerActivity > details")
         expect(details).to_have_attribute("open", "")
         expect(preview).not_to_be_visible()
         expect(details.locator('.agent-activity-run-details')).to_have_text('DeepSeek V4.1 Flash')
@@ -149,7 +149,7 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
                 'rgb(245, 245, 245)' if dark else 'rgb(10, 10, 10)')
         # Exercise rapid reversal without leaving a frozen height or a stale close callback.
         page.evaluate("""() => {
-          const summary = document.querySelector('#agentAnswerActivity summary');
+          const summary = document.querySelector('#agentAnswerActivity > details > summary');
           summary.click(); summary.click();
         }""")
         expect(details).to_have_attribute("open", "")

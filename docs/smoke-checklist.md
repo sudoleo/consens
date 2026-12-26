@@ -2534,16 +2534,18 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 - [ ] Auf dem Laufenden, in einem consens-Chat, mit Claude und mit ChatGPT: Eine
   einfache Frage zeigt nur die Antwort. „Bau mir ein kleines Spiel“ zeigt einen
   Satz, was entsteht, darunter die Statuszeile, und einen neuen Satz, wenn ein
-  Teil fertig ist oder schiefgeht; nie zwei Sätze, nie einen, der ersatzlos
-  verschwindet. Nach 30 s im selben Schritt steht seine Zeit in der Zeile.
+  Teil fertig ist oder schiefgeht. Alle Sätze bleiben stehen, dazwischen zählt eine
+  Zeile die Schritte („2 files changed, 3 commands“) und öffnet sich zu ihnen. Beginnt
+  der nächste Text, rückt nichts darüber, auch keine eigene Nachricht. Mit der fertigen
+  Antwort klappt alles ein, und sie bleibt beim Lesen stehen; nach Stopp ohne Antwort
+  bleibt das Gesagte offen, auch nach dem Neuladen. Nach 30 s im selben Schritt steht seine Zeit in der Zeile.
   Aufgeklappt stehen die Sätze als Text, die Schritte dazwischen in einer
   Zeile, Befehle erst nach dem nächsten Klick. Die Aufgabenliste zeigt denselben Satz.
 - [ ] Nachricht mitten in einem langen Befehl: Sie steht sofort da, nach wenigen
   Sekunden der erste Satz dazu direkt darunter, und der Befehl läuft weiter;
   die Antwort endet erst mit seinem Ergebnis. Stopp beendet auch ihn.
 - [ ] Ruhige Live-Zeile (Standard, Display → Detailed progress aus): Während ein
-  Arbeitsplatz-Lauf Befehle ausführt, steht unter „Working for …“ nur eine Zeile
-  in Alltagsworten („Working in the workspace…“, „Writing “snake.js”…“); denkt
+  Arbeitsplatz-Lauf Befehle ausführt, steht zuunterst eine Zeile in Alltagsworten („Working in the workspace…“, „Writing “snake.js”…“); denkt
   der Agent gerade, steht in derselben Zeile sein Gedanke (Überschrift oder
   ganzer Satz, nie ein Fetzen), weich übergeblendet, kein Untertitel darunter.
   Kein Befehl, keine Ausgabe, kein Pfad; keine Zeile blitzt kürzer als etwa
@@ -2569,8 +2571,8 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
   Bild, dort, wo die Live-Zeilen standen, und kommt unter ihrem Ausblenden herein
   (kurzes Überblenden, kein Nacheinander). Weder beim Erscheinen noch wenn die
   Zeilen weg sind, rückt oder springt etwas; die Wörter danach kommen im
-  gewohnten Takt. Folgt nach einer Vorrede ein Werkzeug, stehen die Live-Zeilen
-  wieder an ihrem Platz.
+  gewohnten Takt. Folgt nach einer Vorrede ein Werkzeug, bleibt sie an
+  ihrem Platz stehen, und die Statuszeile kommt darunter.
 - [ ] Reasoning ist im Chatmodellmenü erreichbar (auch per Tastatur); der
   Composer enthält im laufenden Chat nur Chatmodell und Compare-Auswahl.
 - [ ] Sources enthält Chat-Recherche und zitierte Antwortlinks, auch wenn
@@ -2706,8 +2708,8 @@ Nur mit einem Konto, das den Arbeitsplatz hat. Automatisiert: `test_connect_clou
 - [ ] Arbeitet gerade ein consens-Chat darauf, sagt der Helfer sofort, dass er beschäftigt ist.
 
 ### Nachricht des Prüfers im Abo-Chat
-- [ ] Unter einer Antwort „Von ChatGPT prüfen lassen“ (oder Claude): Der Platz der Nachricht kommt
-      ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.
+- [ ] Unter einer Antwort „Von ChatGPT prüfen lassen“ (oder Claude): Der Knopf wird zu „ChatGPT prüft… Stoppen“, die Symbole daneben
+      bleiben stehen, der Platz der Nachricht kommt ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.
 - [ ] Der Pfeil am Knopf nennt das andere Abo, dasselbe Abo und consens. Eine Zeile startet genau diese Prüfung,
       die Nachricht nennt den gewählten Prüfer, und „Prüfer“ am Modell steht danach unverändert da. Nur mit einem Abo
       heißt der Knopf „Von consens prüfen lassen“. Rechts steht, was von jedem Abo übrig ist, bei consens die Zeichen der KIs. iPhone: Blatt auf und zu, Pfeil mit dem Daumen treffen.

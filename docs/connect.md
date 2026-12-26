@@ -630,7 +630,8 @@ In consens-Chats gibt es diesen Fall nur als Eintrag, dessen Nachrichten fehlen
 
 **Stille.** Kommt vom Anbieterprogramm 30 Minuten lang gar nichts, auch kein
 unsichtbares Zeichen, wird es unterbrochen und nach 5 s beendet (`provider_error`). Ein Befehl,
-dessen Zeit noch läuft, zählt nicht als Stille (`atWork`): Ein Build sagt oft lange nichts.
+dessen Zeit noch läuft, zählt nicht als Stille (`atWork`): Ein Build sagt oft lange nichts. Codex
+nennt für seine Schritte keine Zeit; dort gilt das für jeden laufenden Schritt höchstens zwei Stunden.
 
 **Lange Befehle.** Nennt das Modell für einen Befehl eine Zeit, sind bis zu zwei Stunden möglich
 (`policy.mjs LONGEST_COMMAND`, an Claude Code als `BASH_MAX_TIMEOUT_MS`), ohne Angabe bleiben es 2 Minuten.
@@ -2219,18 +2220,18 @@ das antwortende Abo noch einmal und, abgesetzt, consens.
   15 Minuten steht dort nichts mehr statt einer Zahl, die nicht mehr stimmen muss (`App.limits.ring`).
 - **consens sagt als Tatsache, wer dort liest**: die Zeichen der KIs, die mit der Einstellung des Kontos wirklich prüfen
   (`consensFamilies`, höchstens vier), und darunter ihre Zahl („2 unabhängige KIs verschiedener Anbieter“, bei einer
-  „Eine KI eines anderen Anbieters“). Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
+  „Eine KI eines anderen Anbieters“). Ein Klick auf die Zeichen (`.reviewer-set`, am Handy eine eigene Zeile „KIs wählen“) öffnet die Aufstellung: jede KI zum
+  An- und Abwählen, die der Antwort grau mit „Schrieb diese Antwort“, unten „Mit 3 KIs prüfen“. Es ist dieselbe Auswahl
+  wie neben dem Modell (`planChecker.lineup`, `chooseFamily`), keine zweite; aus dem Standard beginnt sie mit denen, die
+  sonst geprüft hätten. Das genaue Modell je KI wählt man weiter neben dem Modell. Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
   Empfehlung, kein Abzeichen.
 - **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`), eine Uhrzeit rechts, alles andere als
   zweite Zeile. Ein Abo, das nie verbunden war, und eines, das der Betreiber geschlossen hat, fehlen.
   `CONNECT_CHECK_OFF` gilt hier nicht: Es schließt nur das Prüfen von selbst.
-- **Was hinausgeht, steht unter consens** („Der Chat bis hierher geht an consens.“), bis es einmal gelesen ist
-  (`plan_check_explained`), auch wenn der Satz schon unter dem Knopf steht: Das Menü kann ihn verdecken. Ein Klick
-  auf die Zeile startet dann sofort.
 - **Dasselbe Abo** geht über denselben Weg wie das andere (`POST …/review` mit dessen `model_id`). Programme
   ohne `check` in der Begrüßung lehnen das ab; dort steht die Zeile grau.
-- Während der Prüfung gibt es keinen Pfeil, sein Platz bleibt. Die Nachricht darunter nennt den, der
-  gefragt wurde, auch nach dem Neuladen und wenn er nicht konnte (`checkerOf`).
+- Während der Prüfung gibt es keinen Pfeil, sein Platz bleibt. Die Zeile am Knopf nennt den, der
+  gefragt wurde, auch nach dem Neuladen; konnte er nicht, sagt es die Nachricht darunter (`checkerOf`).
 
 ### Die Nachricht des Prüfers
 
@@ -2243,8 +2244,9 @@ Nachricht direkt unter der geprüften Antwort (`static/js/review-message.js`), m
 des Prüfers, auf jedem Gerät und nach jedem Neuladen gleich, denn sie wird aus `agent_review`
 gezeichnet.
 
-- **Ein Platz für alles:** „ChatGPT prüft die Antwort…“ mit „Stoppen“, dann die Worte des Prüfers
-  oder der Grund, warum es keine gibt. Nach einem Klick hält die Seite den Platz dafür frei
+- **Solange geprüft wird, sagt es der Knopf selbst:** „ChatGPT prüft…“ mit „Stoppen“ steht an seiner Stelle, so breit
+  wie er, und sonst nirgends. Darunter kommen dann die Worte des Prüfers oder der Grund, warum es keine gibt,
+  ohne eigene Fläche: Logo und Name sagen, wer spricht. Nach einem Klick hält die Seite den Platz dafür frei
   (`has-room`) und bringt ihn einmal ins Bild; danach bewegt sich nichts mehr, und von selbst
   öffnet sich nichts. Mit [Verfeinern](#verfeinern) spricht bis zum Ende die Zeile der Antwort,
   die Nachricht kommt danach und nennt darunter, wie viele Sätze verbessert wurden.
@@ -2728,7 +2730,8 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
 - Seiten liest Claude über einen Durchgang im Programm (`connect/guard.mjs`). Er löst
   den Namen selbst auf und verbindet nur zu öffentlichen Adressen, nie ins eigene
   Netz. Hat der Nutzer einen eigenen Proxy eingestellt, fällt das Lesen von Seiten
-  weg, die Suche bleibt. ChatGPT sucht bei OpenAI, nicht vom Rechner aus, und öffnet dort
+  weg, die Suche bleibt. Für Befehle gilt der Durchgang nicht: `writeCommandStart` nimmt ihn vor jedem
+  aus der Umgebung (`CLAUDE_ENV_FILE`, unter Windows `BASH_ENV`, weil Claude Code die andere dort nicht ausführt), sonst scheiterten `http://` und das eigene Netz. ChatGPT sucht bei OpenAI, nicht vom Rechner aus, und öffnet dort
   auch Seiten, außer auf [„Deine Ordner“](#an-echten-projekten-arbeiten).
 - Mit der Sitzung enden auch die Programme, die ihre Befehle gestartet haben, nach
   Stopp sofort. Auf dem Mac entgeht dem ein Programm, das sich absichtlich von
@@ -2894,6 +2897,14 @@ der Benutzerordner ist zu, drei Dinge darin sind es nicht, und keines davon läs
 - Git aus dem Benutzerkonto (`gitIdentity`): Name, E-Mail und die Liste dessen, was der Nutzer nirgends
   committet (`core.excludesFile` oder `~/.config/git/ignore`), als eigene Abschrift. Der Rest von
   `~/.gitconfig` bleibt draußen, dort können Programme stehen.
+- Die Anmeldung für `git push` (`connect/gitlogin.mjs`) gehört nur zu Befehlen, die nicht hinter der Sperre laufen, also
+  zu solchen, die der Nutzer einzeln oder mit Full auto erlaubt hat, bei Claude und ChatGPT und auf jedem System. Das Programm fragt das Git des
+  Nutzers im Ordner nach dem, was dafür zählt: `credential.*`, `url.*.insteadOf`, `http.*`, `core.sshCommand`, Name und
+  E-Mail, dazu die Filter von Git LFS (`filter.*`) und das Signieren von Commits (`commit.gpgsign`, `gpg.*`), auch aus `include` und `includeIf`. So geht jeder Helfer (gh, Schlüsselbund, Git Credential Manager,
+  libsecret). Aliase, Hooks, Editor und alles aus dem Projekt bleiben draußen. Die Abschrift liegt bei den Akten des
+  Chats, denn sie kann ein Token enthalten; hinter der Sperre ist sie nicht lesbar. Auf dem Mac wählt sie der Anfang jedes Befehls
+  (`writeCommandStart`), wo jeder Befehl fragt, steht sie gleich in `GIT_CONFIG_GLOBAL`. Prüfer bekommen sie nie.
+  Ohne Anmeldung meldet Git das sofort (`GIT_TERMINAL_PROMPT=0`).
 - Auf dem Mac die Notiz, welches Programm hinter `/usr/bin/git` steht (`toolsCache`). Ohne sie sucht
   jeder Git-Befehl eine halbe Sekunde und meldet zwei Fehler.
 
@@ -4371,7 +4382,8 @@ annimmt, behält den Platz, auch wenn er gerade nicht antwortet; nur ein Socket,
 niemand mehr ist, wird ersetzt. Ohne diese Sperre beginnt nichts.
 
 **Updates.** Meldet `welcome` oder `bye update_required` eine neuere Fassung, lädt
-das Programm `static/connect/manifest.json`, sobald keine Antwort läuft und keine Weckzeit bearbeitet wird (`app.idle`). Es prüft
+das Programm `static/connect/manifest.json`, sobald keine Antwort läuft und keine Weckzeit bearbeitet wird (`app.idle`). Der Neustart wartet auch,
+solange ein Projekt läuft, denn es endet mit dem Programm; nur nach `bye update_required` nicht. Es prüft
 Ed25519-Signatur (fester Schlüssel in `connect/release-key.mjs`), höhere Version,
 Größe und SHA-256. Erreicht die neue Fassung nicht binnen drei Minuten `welcome`,
 läuft wieder die alte; ein neuer Versuch folgt frühestens nach einem Tag.

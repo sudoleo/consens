@@ -5161,7 +5161,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `letGo(element, change)` hält bis zur nächsten Frage
   auch mehr als 64 px frei: Es nimmt den Platz eines Bildes weg, das doch nicht
   entsteht (`agent-workspace.js fillMade`), oder den der Helfer über dem Feld
-  (`helper-bar.js`), die ihn beim Wiederkommen zurücknehmen. `makeRoom(message, left)`
+  (`helper-bar.js`), die ihn beim Wiederkommen zurücknehmen. `foldAbove(element, change)` klappt das Erzählte über einer fertigen Antwort ein und
+  bewegt dafür die Seite statt der Antwort (`closeTale`). `makeRoom(message, left)`
   tut dasselbe, wenn die Antwort den Platz der Live-Zeilen um eine Nachricht
   einnimmt (`agent-activity.js land`): Die Seite bleibt so lang, dass der Browser
   die Scrollposition während des Gleitzugs nicht klemmt. Läge die Nachricht
@@ -8711,30 +8712,41 @@ denselben kurzen Text, consens' Agent als `AGENT_BETWEEN_STEPS`
 wann sieht und wozu, keine Längen, Häufigkeiten oder Beispiele. Helfer, Nebenfragen
 und Prüfer der Abos bekommen ihn nicht.
 
-**Ruhige Live-Zeile.** Ohne `detailed_progress` zeigt `workUpdate` einen Satz
-der jüngsten öffentlichen `/note` als eigenen Absatz über der Statuszeile, nie
-mehr als einen. Sofort, sobald `workScope` eine Aufgabe erkennt: etwas wird
-gemacht, geändert, ausgeführt oder weitergegeben (`WORK`, auch schon, während das
-Modell den Aufruf schreibt), drei verschiedene Suchanfragen, zwei gelesene
-Websites oder ein mehrteiliger Plan. Eine einfache Suche bleibt bei der
-Statuszeile, einzelne kleine Schritte behalten sechs Sekunden Ruhe zu Beginn.
-**Was schon als Anfang der Antwort dastand** (`<Schritt>/retract` im selben
-Schritt), bleibt sofort und immer stehen, und was der Agent auf eine Nachricht
-sagt, erscheint ohne Wartezeit. `sentenceOf` wählt den Text: die erste Zeile
-bis 220 Zeichen, sonst den ersten ganzen Satz dieser Länge, auch aus einer
-späteren Zeile, zuletzt am Wort gekürzt; nie Code oder Tabellen. Ein Satz steht
-so lange, wie man zum Lesen braucht (`readingTime`: 50 ms je Zeichen,
-mindestens 6 s), und **geht nie ohne einen neuen**: auch nicht bei Pause,
-Rückfrage, Token-Wartezeit oder Verbindungsabbruch. Schreibt der Nutzer, bleibt
-er über der Nachricht, auch wenn sie aus einem anderen Fenster kommt (`said`).
-Fehlt eine Notiz, kann `workSummary` ab zwölf Sekunden abgeschlossene Planschritte,
-gelesene Seiten oder Dateien oder verschiedene Suchtreffer nennen; sonst sagt
-nur die Statuszeile, was läuft. Dauert ein Schritt länger, steht seine Zeit hinter ihren
+**Ruhige Live-Zeile.** Ohne `detailed_progress` erzählt die App den Lauf, während er
+arbeitet (`tale`): Jeder Satz des Agenten (`/note`) steht ganz da und bleibt, gesetzt
+wie die Antwort (`writeWords`, dieselbe Klasse `.consensus-answer-body`). Die fertigen
+Schritte danach zählt eine Zeile (`stepsView`, `countSteps`: „2 files changed,
+3 commands“), die sich zu den einzelnen Schritten öffnet; sie werden erst dann gebaut.
+Darunter kommen der Plan und zuletzt die Statuszeile. Sofort beginnt das, sobald `workScope` eine
+Aufgabe erkennt: etwas wird gemacht, geändert, ausgeführt oder weitergegeben (`WORK`,
+auch schon, während das Modell den Aufruf schreibt), drei verschiedene Suchanfragen, zwei
+gelesene Websites oder ein mehrteiliger Plan; ebenso bei einer Nachricht des Nutzers und
+bei Worten, die schon als Anfang der Antwort dastanden (`wasAnswer`). Einzelne kleine
+Schritte warten sechs Sekunden, ohne Notiz zwölf. Eine einfache Frage oder Suche
+bleibt bei der Statuszeile (`tells`; einmal begonnen, gilt es für den ganzen Lauf).
+
+**Nichts, was dasteht, geht oder rückt, solange der Lauf arbeitet.** Worte, die gerade
+geschrieben werden, können die Antwort sein oder eine weitere Notiz. Deshalb bleibt
+alles Erzählte über ihnen stehen, nur Plan und Statuszeile machen ihnen Platz; folgt
+ein Schritt (`<Schritt>/retract` und `/note`), übernimmt die Notiz ihre Stelle im selben
+Bild. Eine Nachricht des Nutzers kommt unter das, was da ist, und bleibt dort (`converse`). Auch die Zeile eines
+Schritts, der erst spät endet (Helfer, Befehl im Hintergrund), kommt unter die Worte, die schon dastehen (`inOrder`).
+Was unter ihrer Blase steht („Read before the next step · Send now“), hat seinen Platz von
+Anfang an, auch über einer laufenden Antwort.
+
+**Das Ende.** Steht die Antwort fest (Laufende, Prüfung oder Speichern), klappt alles in
+den Kopf (`closeTale`): Die Seite geht um die Höhe zurück (`chatScroll.foldAbove`), höchstens
+bis zur Frage, sodass die Antwort beim Lesen stehen bleibt; den Rest gleitet sie hinauf.
+Endet ein Lauf ohne Antwort (Stopp, Abbruch), steht stattdessen der Verlauf offen
+(`leftOpen`), auch nach dem Neuladen: Das Gesagte ist dann alles, was es zu lesen gibt.
+
+Dauert ein Schritt länger, steht seine Zeit hinter ihren
 Worten (`stepTime`: „Running the tests · 30s“, dann jede volle Minute). `workTimer`
 weckt die Ansicht auch ohne weiteres Stream-Ereignis. Ein Befehl mit `behind: true`
 läuft hinter der Antwort weiter und ist nicht mehr der laufende Schritt; steht
 der Text darüber still, nennt ihn `.agent-answer-pending`.
-Derselbe Satz steht in der Aufgabenliste (`connect-tasks.js` `line`, `said` in
+Der jüngste Satz (`sentenceOf`: gekürzt auf höchstens 220 Zeichen, nie Code oder Tabellen)
+steht in der Aufgabenliste (`connect-tasks.js` `line`, `said` in
 `GET /tasks`, bei Läufen dieser Seite `newestSentence`) und unter jedem Modell, wenn
 mehrere zugleich antworten (`.several-said`).
 
@@ -8749,7 +8761,7 @@ Gemessen wird das mit ganzen Abläufen, Sekunde für Sekunde
 (`tests/js/helpers/flows.mjs`, `tests/js/agent-live-flows.test.mjs`): ein neuer
 Fall kommt dort als Ablauf dazu.
 
-Die Zwischenantwort übernimmt
+Das Erzählte übernimmt
 keine Gedanken, Befehle oder Ausgabetexte. In der Detailansicht
 steht die Notiz direkt beim Schritt. Der Status `calm-status` sagt, was der Agent
 gerade tut (`calmStep`: Befehle nach ihrem Zweck, abgelesen am gestarteten
@@ -8813,10 +8825,9 @@ Render: Jede Meldung startet sie neu, und „0 Sek.“ stand sonst bis zu 1,4 s.
 Während Vergleichsmodelle antworten, steht ohne Zwischenantwort darunter
 deren Zitat (`comparisonLine`), beim Warten auf Tokens der Grund. `pace` hält jeden Text
 seine eigene Zeit (Status 1,2 s, Gedanke 4 s, auch wenn ein Schritt folgt); was dazwischen kommt und geht, erscheint nie, der
-neueste Stand übernimmt per eigenem Timer. Kein „Ran 4 commands“-Stapel, kein
-`<code>`/`<pre>`, keine Ausgabe. Es bleiben Plan-Checkliste und Seitenkarte
-oben, Prüfer-Pausen, „Waiting for your confirmation below“ und Nachrichten des
-Nutzers seit dem letzten Schritt. Der Verlauf unter dem Kopf ist unverändert
+neueste Stand übernimmt per eigenem Timer. Befehle und Ausgaben stehen nur hinter den
+gezählten Zeilen. Eine Zusammenfassung des Chats steht als „Earlier messages
+summarized“ an ihrer Stelle. Die Seitenkarte bleibt oben. Der Verlauf unter dem Kopf ist unverändert
 vollständig (Befehle, Ausgaben, jeder Gedanke). Mit `detailed_progress: true`
 gilt alles Folgende wie bisher. Tests: `tests/js/agent-calm-progress.test.mjs`,
 `tests/e2e/test_agent_status_frontend.py`; Tests der vollen Zeilen schalten sie
@@ -8826,7 +8837,8 @@ Die Live-Absätze verwenden stabile DOM-Knoten in einem höflich angekündigten
 `role=log`; die rotierende 64er-Grenze für Hilfsereignisse entfernt keine
 Fortschrittsmeldungen oder bestätigten Toolschritte. Token-Warten ergänzt einen
 sichtbaren Hinweis.
-Bei Abschluss, Fehler oder Stop verschwindet die Live-Anzeige; ein vom Leser
+Bei Abschluss, Fehler oder Stop verschwindet die Live-Anzeige (ohne Antwort übernimmt der
+offene Verlauf, siehe „Das Ende“); ein vom Leser
 geöffneter Verlauf bleibt offen, solange er im Bild ist, und klappt nur oberhalb
 des Viewports zu (siehe „Keine Verschiebung“). Manuelles Öffnen über Pfeil/Enter
 zeigt die vollständigen Absätze, bestätigte Tools und Usage; spätere Projektionen
@@ -13921,8 +13933,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `App.planCheckMenu` (`static/js/plan-check-menu.js`, eigene `later`-Gruppe): Die Zeilen kommen aus
   `App.planChecker.byHand`, gestartet wird in `plan-review.js` (`start`), die Kontowahl bleibt unberührt.
   Unter der Zeile steht die Nachricht des Prüfers: `App.reviewMessage`
-  (`static/js/review-message.js`, `static/css/review-message.css`) zeichnet Lauf, Grund oder
-  Urteil und liefert den Text zum Übergeben, Zitieren und Kopieren; wann sie steht, entscheidet
+  (`static/js/review-message.js`, `static/css/review-message.css`) zeichnet Grund oder
+  Urteil (den Lauf zeigt der Knopf, `progress` in `plan-review.js`) und liefert den Text zum Übergeben, Zitieren und Kopieren; wann sie steht, entscheidet
   `messageOf` in `plan-review.js`. Ihr Platz ist direkt nach der Zeile der Antwort, Karten anderer
   Module (`plan-tasks.js`, `agent-memory.js`) stehen dahinter. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt),
@@ -14179,7 +14191,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `slots.mjs` (wie viele zugleich), `tasks.mjs` (Stand aller Aufgaben), `live.mjs` und
   `frames.mjs` (Frames und Turns in der Form von `routers/agent.py`), `api.mjs`
   (Positivliste), `link.mjs` (Leitung), `spent.mjs` (Verbrauch der Abos aus den Aufzeichnungen von Claude Code und Codex, nur Summen), `workspace.mjs` (Ordner des Chats; nur hier
-  werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten).
+  werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten),
+  `gitlogin.mjs` (Git-Anmeldung des Nutzers für erlaubte Befehle in seinen Ordnern).
 - `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server

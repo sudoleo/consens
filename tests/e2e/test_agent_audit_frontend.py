@@ -1232,7 +1232,7 @@ def test_the_header_names_the_review_step_without_an_extra_line(browser, phase4_
         line = page.locator("#agentAnswer .agent-activity-title")
         expect(line).to_contain_text("Checking 2 notes…")
         expect(line).to_be_visible()
-        expect(page.locator("#agentAnswer .agent-progress")).to_be_hidden()
+        expect(page.locator("#agentAnswerActivity > .agent-progress")).to_be_hidden()
         body = page.locator("#agentAnswerBody")
         expect(body.locator(".cx-claim.is-agent-checking")).not_to_have_count(0)
         box = line.bounding_box()
@@ -1301,7 +1301,9 @@ def test_the_live_line_closes_once_the_answer_is_refined(browser, phase4_server)
         page.wait_for_timeout(400)
         tops = page.evaluate("() => window.__tops")
         expect(page.locator("#agentAnswer .agent-corrections")).to_have_count(0)
-        assert tops and max(tops) - min(tops) <= 1, tops
+        # It takes the place of the steps told over it, in one glide up.
+        assert tops and all(after - before < 1 for before, after in zip(tops, tops[1:])), tops
+        assert tops[0] - tops[-1] < 48 and tops[-1] == tops[-2], tops
         assert errors == []
     finally:
         context.close()

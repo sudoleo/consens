@@ -581,7 +581,7 @@ export class Runs {
   /** The commands of an answer and when each ran, as evidence for what they changed (whose.mjs). With another answer at work there they are none. */
   ran(run) {
     if (run.others?.size) return [];
-    return this.stepsOf(run.turn).filter(({ name, command, started_at }) => name === TOOLS.command && command && started_at).map(({ command, started_at, duration_ms }) => {
+    return [...this.stepsOf(run.turn), ...run.writer.unsaved.values()].filter(({ name, command, started_at }) => name === TOOLS.command && command && started_at).map(({ command, started_at, duration_ms }) => {
       const from = Date.parse(started_at);
       return { text: String(command), from, to: Number.isFinite(duration_ms) ? from + duration_ms : Date.now() };
     });

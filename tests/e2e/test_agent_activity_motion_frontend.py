@@ -60,11 +60,12 @@ def finished_run(browser, server, width, steps):
         page.locator("#questionInput").fill(turn["question"])
         page.locator("#sendButton").click()
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
-        details = page.locator("#agentAnswerActivity details")
+        details = page.locator("#agentAnswerActivity > details")
         expect(details.locator(".agent-activity-title")).to_contain_text("Thought for")
-        # Let the send's scroll to the question and the answer's reveal settle.
+        # Let the send's scroll to the question and the answer's reveal settle,
+        # and the page stop following it: a tap ends that, a click from a script does not.
         page.wait_for_function("""() => document.getElementById('agentAnswer').getAnimations({ subtree: true })
-          .every(a => a.playState !== 'running') && !document.body.classList.contains('chat-scroll-following')""")
+          .every(a => a.playState !== 'running') && !document.body.matches('.chat-scroll-following, .chat-scroll-attached')""")
         return context, page, details
     except BaseException:
         context.close()

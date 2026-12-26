@@ -2707,7 +2707,8 @@
   }
   const labelOf = (context, item) => item.again && item.state === "queued" ? "Goes out as soon as the connection is back"
     : item.state === "waiting" && Date.now() - item.waits >= App.agentActivity.WAITS_MS
-      ? App.agentActivity.waitsFor(context.metadata.agentActivity, context.consensus?.streamText) : queueLabels[item.state];
+      ? App.agentActivity.waitsFor(context.metadata.agentActivity, context.consensus?.streamText)
+      : item.state === "queued" && item.files?.length ? FILES_LABEL : queueLabels[item.state];
   // Typed before the run's first step: it goes in once the run works.
   function deliverQueued(context) {
     if (!readsMessages(context)) return;
@@ -2956,6 +2957,8 @@
     }
     backInField();
   }
+  // Its files lie at the field until then: the line says that they go with it.
+  const FILES_LABEL = "With the file, after this response";
   const queueLabels = { queued: "Sends after this response", sending: "Sending…", waiting: "Read before the next step",
     now: "Sending now…", leaving: "Taking it back…" };
   // As the Ctrl+K of the chat search (app-init.js): Cmd on a Mac.
@@ -4613,7 +4616,8 @@
     App.chatPages?.changed(saved);
     if (id) App.followup?.updateWaitingTurn?.(id, saved);
     const node = id && document.querySelector(`.thread-history-turn[data-turn-id="${cssId(id)}"]`);
-    const body = node?.querySelector(".consensus-answer-body");
+    // Not what the agent said on the way, in its history above (agent-activity.js).
+    const body = node && [...node.querySelectorAll(".consensus-answer-body")].find(one => !one.closest(".agent-answer-activity"));
     if (!body) return;
     // Its activity too, before the row (as thread-history.js): it still said
     // "Reviewing the answer…".
@@ -5245,7 +5249,7 @@
   }
   App.agentChat = { RESTART_WAITS_MS, canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
     // Agent's composer is on screen (also while its access is still loading).
-    looksAgent, begun, messageMenu, askCard,
+    looksAgent, begun, messageMenu, askCard, sourcePills: streamSourcePills,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,
