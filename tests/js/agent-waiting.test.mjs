@@ -23,7 +23,7 @@ async function boot({ own = false, knows = 1, remove = async () => json(200, { s
   const calls = [];
   const run = {};
   ctx = loadScripts(["user-settings", "run-mode", "run-registry", "composer-drafts", "token-budget", "model-picker", "request-deadline", "connect",
-    "modal-dialog", "agent-activity", "composer-quote", "line-notes", "hold-guard", "agent-chat"].map(name => `static/js/${name}.js`), {
+    "modal-dialog", "composer-keys", "composer-paste", "agent-activity", "composer-quote", "line-notes", "hold-guard", "agent-chat"].map(name => `static/js/${name}.js`), {
     body: BODY,
     before(w) {
       w.localStorage.setItem("consensio.settingsReset", "2026-10-12");
@@ -81,6 +81,37 @@ async function boot({ own = false, knows = 1, remove = async () => json(200, { s
   }
   return { w, d, calls, field, queue, context, say, button, ended, read, edit, sending, words: () => context.metadata.queue.map(item => item.text), deletes: () => calls.filter(([method]) => method === "DELETE") };
 }
+
+it("reviews a paste in the waiting editor before saving and never attaches to the main draft", async () => {
+  const { w, d, field, say, edit, words, calls } = await boot();
+  w.localStorage.setItem("consensio.warnOnPaste", "1");
+  await say("Earlier");
+  field.value = "Independent draft";
+  const { input, save } = edit();
+  const marker = "sk-" + "synthetic-only-".repeat(2);
+  const files = vi.fn(() => true);
+  w.App.attachments = { pasteLongText: files };
+  function paste(text) {
+    input.focus();
+    input.select();
+    const event = new w.Event("paste", { bubbles: true, cancelable: true });
+    event.clipboardData = { getData: () => text };
+    input.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(input.value).toBe("Earlier");
+    expect(JSON.stringify([w.sessionStorage, w.localStorage, calls])).not.toContain(marker);
+    return d.querySelector('dialog[open][aria-labelledby="pasteTitle"]');
+  }
+  paste(marker).querySelector('[value="cancel"]').click();
+  expect(input.value).toBe("Earlier");
+  paste(marker + "\nCorrected").querySelector('[value="remove"]').click();
+  expect(input.value).toBe("Corrected");
+  expect(field.value).toBe("Independent draft");
+  expect(files).not.toHaveBeenCalled();
+  save.click();
+  await vi.waitFor(() => expect(words()).toEqual(["Corrected"]));
+  expect(JSON.stringify([w.sessionStorage, w.localStorage, calls])).not.toContain(marker);
+});
 
 describe.each([["at consens", false, CHAT], ["on the user's computer", true, CHAT]])("a waiting message %s", (_, own) => {
   it("pauses unread messages when the server or computer restarts", async () => {

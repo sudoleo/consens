@@ -58,6 +58,23 @@ def test_unread_edit_survives_the_end_of_the_response(browser, phase4_server, le
         dialog = page.locator("dialog.agent-note-editor")
         editor = dialog.locator("textarea")
         expect(editor).to_have_value("Only 2026")
+        if leave == "Escape":
+            marker = "sk-" + "synthetic-only-" * 2
+            editor.select_text()
+            editor.evaluate("""(field, text) => {
+                localStorage.setItem("consensio.warnOnPaste", "1");
+                const clipboardData = new DataTransfer();
+                clipboardData.setData("text/plain", text);
+                field.dispatchEvent(new ClipboardEvent("paste", {clipboardData, bubbles: true, cancelable: true}));
+            }""", marker + "\nOnly 2027")
+            warning = page.locator('dialog[aria-labelledby="pasteTitle"]')
+            expect(warning).to_be_visible()
+            expect(editor).to_have_value("Only 2026")
+            expect(field).to_have_value("Independent draft")
+            warning.locator('[value="remove"]').click()
+            expect(editor).to_have_value("Only 2027")
+            expect(editor).to_be_focused()
+            assert marker not in page.evaluate("() => JSON.stringify([localStorage, sessionStorage])")
         if leave != "Close":
             editor.fill("Only 2027")
             editor.press("Escape")

@@ -1149,6 +1149,29 @@ describe("opt-in review before pasted keys enter a draft", () => {
     expect(app.input.value).toBe("first draft");
   });
 
+  it("appends a short paste from outside without replacing a selection", async () => {
+    const app = await review();
+    app.document.getElementById("agentModelDropdown-menu").hidden = true;
+    app.type("existing");
+    app.input.select();
+    expect(app.paste(marker + "\n text", app.document.body)).toBe(true);
+    app.choose("remove");
+    expect(app.input.value).toBe("existing text");
+  });
+
+  it("abandons a held paste when the field changes or a key card appears", async () => {
+    const app = await review();
+    app.type("earlier");
+    app.paste(marker);
+    app.input.value = "later";
+    app.choose("keep");
+    expect(app.input.value).toBe("later");
+    app.paste(marker);
+    app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold"><input class="agent-ask-secret-input"></div>');
+    app.choose("keep");
+    expect(app.input.value).toBe("later");
+  });
+
   it("reviews outside the field before converting a long paste to a file, keeping each remaining byte", async () => {
     const app = await review();
     app.type("draft");

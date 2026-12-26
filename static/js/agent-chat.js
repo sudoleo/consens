@@ -2849,12 +2849,17 @@
       const request = sentNotes().get(version);
       if (request && request !== WITHDRAWN) detached();
     }
+    // This editor has no attachment tray. A paste must never reach the
+    // independent draft behind it, even when the response ends meanwhile.
+    field.addEventListener("paste", event => App.pasteGuard?.check(field, event, false,
+      () => dialog.open && registry.isAuthCurrent(context)));
     editing = { context, item, detached, ended, close, checkSent };
     App.modalDialog.bind(dialog, {
       keepOpen: () => busy || copy || field.value !== draft.text,
       onClose() {
         // The other tab may have received its receipt just before close.
         checkSent();
+        App.pasteGuard?.cancel();
         editing = null;
         dialog.remove();
         if (!context.metadata.waitingDraft) return;

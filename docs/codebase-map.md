@@ -13416,7 +13416,10 @@ an die Schlüsselkarte.
 
 Im Head fängt ein Capture-Listener auf `#questionInput` die Einfügung vor dem
 ersten `input` ab. Beim Einfügen von außerhalb ruft `composer-keys.js` dieselbe
-Prüfung vor dem Fokussieren auf. Bis zur Wahl bleibt der Treffer nur im Speicher
+Prüfung vor dem Fokussieren auf. Der Editor für wartende Nachrichten prüft
+separat, ob sein Dialog und Konto noch aktuell sind. Dort gelangt auch langer
+Text nur ins bearbeitete Feld. Der Hauptentwurf und seine Anhänge bleiben
+unverändert. Bis zur Wahl bleibt der Treffer nur im Speicher
 der Seite, ohne Anzeige seines Inhalts, Protokollierung, Gast- oder Kontoentwurf,
 Anhang, Versand oder Warteschlange. Entfernen lässt jede Trefferzeile samt
 ihrem folgenden Zeilenumbruch weg, der übrige Text bleibt unverändert.

@@ -40,8 +40,8 @@
     App.modalDialog.open(dialog);
   }
 
-  function check(input, event, append) {
-    if (!enabled() || asking()) return false;
+  function check(input, event, append = false, editorCurrent = null) {
+    if (event.defaultPrevented || !enabled() || (!editorCurrent && asking())) return false;
     const text = event.clipboardData?.getData("text/plain");
     if (!text) return false;
     const clean = text.replace(lines, "").replace(named, "");
@@ -56,11 +56,11 @@
       cancel();
       const insert = choice === "remove" ? clean : choice === "keep" ? text : "";
       if (!insert || !input.isConnected || input.disabled || input.readOnly || input.value !== value
-          || App.authState?.generation !== generation || asking()) return;
-      App.composer?.expand?.();
+          || App.authState?.generation !== generation || (editorCurrent ? !editorCurrent() : asking())) return;
+      if (!editorCurrent) App.composer?.expand?.();
       input.focus({ preventScroll: true });
       input.setSelectionRange(append ? value.length : selectionStart, append ? value.length : selectionEnd);
-      if (!App.attachments?.pasteLongText?.(insert)) App.composerKeys.insert(input, insert);
+      if (editorCurrent || !App.attachments?.pasteLongText?.(insert)) App.composerKeys.insert(input, insert);
     };
     show();
     return true;
