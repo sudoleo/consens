@@ -185,28 +185,98 @@ def test_a_helper_is_read_and_written_to_in_the_panel(browser, phase4_server, vi
         context.close()
 
 
-def test_a_row_in_the_chat_opens_where_the_panel_stands_else_in_a_window(browser, phase4_server):
+def test_a_row_in_the_chat_opens_beside_it(browser, phase4_server):
     context, page = begin(browser, phase4_server, DESKTOP, Desk())
     try:
         calls_for_help(page, team()[1:])
         opened(page, 3)
         row = page.locator("#helperBar .helper-row", has_text="Oberfläche bauen")
+        other = page.locator("#helperBar .helper-row", has_text="Abos")
+        panel = page.locator("#connectPanel")
+        middle = "() => { const box = document.querySelector('.input-section').getBoundingClientRect(); return box.left + box.width / 2; }"
+        stood = page.evaluate(middle)
         row.click()
-        dialog = page.get_by_role("dialog", name="Oberfläche bauen")
-        expect(dialog.locator(".helper-activity")).to_contain_text("Ich baue zuerst")
+        expect(page.get_by_role("complementary", name="Oberfläche bauen").locator(".helper-activity")).to_contain_text("Ich baue zuerst")
+        expect(page.locator("#helperDialog[open]")).to_have_count(0)
+        expect(level(panel).get_by_role("button", name="Zurück")).to_have_count(0)
+        assert fits(page) and page.evaluate(middle) < stood
+        width = panel.bounding_box()["width"]
+        assert width >= 380
+        shot(page, f"helfer-neben-dem-chat-{suffix(DESKTOP)}")
+        # The chat stays in use, and from one helper to the next there is no way back in between.
+        page.locator("#questionInput").fill("Und die Farben?")
+        other.click()
+        expect(level(panel).locator("h2").first).to_have_text("Abos und Fixkosten finden")
+        assert panel.bounding_box()["width"] == width
         page.keyboard.press("Escape")
-        expect(dialog).to_be_hidden()
-        panel = open_panel(page)
+        expect(panel).to_be_hidden()
+        expect(other).to_be_focused()
+        page.wait_for_function(f"was => Math.abs(({middle})() - was) < 1", arg=stood)
+        assert page.locator("#questionInput").input_value() == "Und die Farben?"
+        # The rest of what the panel has is one press away, and from there it keeps its own way back.
+        row.click()
+        level(panel)
+        page.locator("#connectPanelButton").click()
+        expect(level(panel).locator(".connect-panel-done")).to_be_visible()
         row.click()
         expect(level(panel).locator(".helper-activity")).to_contain_text("Ich baue zuerst")
-        expect(page.locator("#helperDialog[open]")).to_have_count(0)
-        # From one to the next without the way back.
-        page.locator("#helperBar .helper-row", has_text="Abos").click()
-        expect(level(panel).locator("h2").first).to_have_text("Abos und Fixkosten finden")
-        panel.get_by_role("button", name="Leiste schließen").last.click()
-        expect(panel).to_be_hidden()
-        row.click()
-        expect(dialog.locator(".helper-activity")).to_contain_text("Ich baue zuerst")
+        level(panel).get_by_role("button", name="Zurück").click()
+        expect(level(panel).locator(".connect-panel-done")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_the_line_being_read_stays_when_a_helper_comes_beside_it(browser, phase4_server):
+    context, page = begin(browser, phase4_server, DESKTOP, Desk())
+    line = """() => { const field = document.querySelector('.input-section').getBoundingClientRect();
+        if (!window.__line) { const at = document.caretPositionFromPoint(field.left + field.width / 2, innerHeight * .3);
+          window.__line = document.createRange(); __line.setStart(at.offsetNode, at.offset - 1); __line.setEnd(at.offsetNode, at.offset); }
+        return __line.getClientRects()[0].top; }"""
+    row = page.locator("#helperBar .helper-row", has_text="Abos")
+    try:
+        calls_for_help(page, team()[1:])
+        sentence = "Ein Satz, der lang genug ist, um in einer schmalen Spalte anders umzubrechen als in einer breiten. "
+        frame(page, "delta", text="\n\n".join(f"**Absatz {number}.** {sentence * 4}" for number in range(30)))
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Absatz 29.")
+        page.wait_for_timeout(800)
+        opened(page, 3)
+        page.mouse.move(700, 300)
+        page.evaluate("() => scrollTo(0, 1500)")
+        page.wait_for_timeout(500)
+        stood = page.evaluate(line)
+        row.evaluate("node => node.click()")  # the test's own click would scroll the page first
+        level(page.locator("#connectPanel"))
+        page.wait_for_timeout(700)
+        beside = page.evaluate(line)
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(700)
+        after = page.evaluate(line)
+        # The letter before the held one can end up at the end of the line above.
+        assert abs(beside - stood) < 30 and abs(after - stood) < 2, (stood, beside, after)
+    finally:
+        context.close()
+
+
+def test_a_window_stands_over_the_chat(browser, phase4_server):
+    context, page = begin(browser, phase4_server, DESKTOP, Desk())
+
+    def stands():
+        page.evaluate("() => Promise.all(document.querySelector('dialog[open]').getAnimations({ subtree: true }).map(motion => motion.finished))")
+        off = page.evaluate("""() => { const middle = node => { const box = node.getBoundingClientRect(); return box.left + box.width / 2; };
+            return Math.abs(middle(document.querySelector('dialog[open] > .modal-content')) - middle(document.querySelector('.input-section'))); }""")
+        assert off <= 1.5, off
+
+    question = "() => { App.confirm({ title: 'Chat löschen?', confirmLabel: 'Löschen' }); }"
+    try:
+        page.evaluate(question)
+        stands()
+        page.keyboard.press("Escape")
+        open_panel(page)
+        page.evaluate(question)
+        stands()
+        page.set_viewport_size({"width": 1240, "height": 860})
+        page.wait_for_timeout(500)
+        stands()
     finally:
         context.close()
 

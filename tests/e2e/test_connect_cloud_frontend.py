@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 from reading_order import read_as_seen
 from test_connect_access import Station, start
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    CHATS, DARK, DESKTOP, MAC, PHONE, VIEWS, _iso, _json, ask, device, frame, phase4_server, shot, suffix, turn)
+    CHATS, DARK, DESKTOP, MAC, PHONE, VIEWS, _iso, _json, ask, device, frame, phase4_server, reading, shot, suffix, turn)
 from test_connect_helpers_frontend import opened, told
 
 ORDER = "a" * 32
@@ -342,8 +342,8 @@ def test_its_row_says_why_it_ended(browser, phase4_server, code, words):
             picture(page, "9-belegt", DESKTOP)
         # What it left is read in the helper's window: there is no screen to show any more.
         page.locator("#helperBar .helper-row").click()
-        expect(page.locator("#helperDialog .helper-label").first).to_have_text("Cloud-Rechner ·")
-        expect(page.locator("#helperDialog .helper-on")).to_have_text("consens")
+        expect(page.locator(".helper-window .helper-label").first).to_have_text("Cloud-Rechner ·")
+        expect(page.locator(".helper-window .helper-on")).to_have_text("consens")
         expect(page.locator(".workspace-view")).to_have_count(0)
     finally:
         context.close()
@@ -358,7 +358,7 @@ def test_its_window_names_the_model_and_lets_the_next_order_have_another(browser
         rows = opened(page, 1)
         told(page, [helper("done", on="Muse Ember 1.1", gist="TAP fliegt direkt.")], "succeeded")
         rows.first.click()
-        window = page.get_by_role("dialog", name=TITLE)
+        window = reading(page, TITLE)
         expect(window.locator(".helper-label")).to_have_text("Cloud-Rechner ·")
         expect(window.locator(".helper-on")).to_have_text("Muse Ember 1.1")
         expect(window.locator(".helper-answer")).to_contain_text("TAP fliegt direkt")

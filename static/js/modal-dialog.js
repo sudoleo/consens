@@ -130,6 +130,39 @@
     return Boolean(window.App.popover?.phone?.());
   }
 
+  // A window belongs to the chat, so it stands over the middle of that and not
+  // of the screen, which the sidebar shares. One with a place of its own at an
+  // edge, or that needs the whole width, stays where it is.
+  function lean(dialog, { glide = false } = {}) {
+    const surface = surfaceOf(dialog);
+    // The picture viewer fits its picture to the whole window.
+    if (!surface || dialog.id === "attachmentViewerModal") return;
+    const stood = surface.style.left || "0px";
+    surface.style.removeProperty("left");
+    if (phone()) return;
+    const across = dialog.clientWidth, width = surface.offsetWidth, from = surface.offsetLeft;
+    if (Math.abs(across - width - 2 * from) > 2) return;
+    const column = document.querySelector(".input-section")?.getBoundingClientRect();
+    const middle = column?.width && !document.body.classList.contains("is-watch-view") ? column.left + column.width / 2
+      : (across + (parseFloat(getComputedStyle(document.body).getPropertyValue("--app-sidebar-offset")) || 0)) / 2;
+    // Without the room for it the middle of the screen is still the calmer place.
+    const by = Math.round(middle - across / 2);
+    if (by && Math.abs(by) <= from - 16) surface.style.left = `${by}px`;
+    const stands = surface.style.left || "0px";
+    if (glide && stands !== stood && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      surface.animate?.([{ left: stood }, { left: stands }], { duration: 200, easing: "ease-out" });
+    }
+  }
+  window.addEventListener("resize", () => openDialogs.forEach(dialog => lean(dialog)));
+  // The chat has moved aside for a panel, or back.
+  document.addEventListener("transitionend", event => {
+    if (openDialogs.size && event.target.matches?.(".container")) openDialogs.forEach(dialog => lean(dialog, { glide: true }));
+  });
+  // One whose content makes it wider or narrower keeps its middle.
+  const measured = typeof ResizeObserver === "function" ? new ResizeObserver(entries => {
+    for (const { target } of entries) if (target.parentElement?.open) lean(target.parentElement);
+  }) : null;
+
   // A sheet's grip (overlays.css .sheet-grip) and the finger on it. The
   // grip closes on a tap too, as a button: VoiceOver's double tap.
   function fitSheet(dialog) {
@@ -171,6 +204,7 @@
 
   function settle(dialog) {
     if (!openDialogs.delete(dialog)) return;
+    if (surfaceOf(dialog)) measured?.unobserve(surfaceOf(dialog));
     restoreFocus(dialog);
     options.get(dialog)?.onClose?.();
   }
@@ -246,6 +280,8 @@
     if (native(dialog)) dialog.showModal();
     else dialog.setAttribute("open", "");
     openDialogs.add(dialog);
+    lean(dialog);
+    if (surfaceOf(dialog)) measured?.observe(surfaceOf(dialog));
     focusInside(dialog, focus);
     return true;
   }

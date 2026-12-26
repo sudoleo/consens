@@ -169,6 +169,7 @@ def test_desktop_watch_dialog_stays_centered_through_both_fades(browser, phase4_
         }))
         expect(page.locator(".sidebar #viewSwitchWatches")).to_be_visible()
         page.evaluate("document.fonts.ready")
+        page.evaluate("() => Promise.all(document.querySelector('.container').getAnimations().map(motion => motion.finished))")
         assert page.evaluate("App.later.load('watches')")
         # Seek the scrim while the dialog is still painted, including after
         # close() removes [open]. A settled screenshot misses the jump.
@@ -182,8 +183,9 @@ def test_desktop_watch_dialog_stays_centered_through_both_fades(browser, phase4_
             fade.currentTime = fade.effect.getTiming().duration / 2;
             const rect = box.getBoundingClientRect();
             const parent = dialog.getBoundingClientRect();
+            const chat = document.querySelector('.input-section').getBoundingClientRect();
             const result = {
-              dx: rect.left + rect.width / 2 - (parent.left + parent.width / 2),
+              dx: rect.left + rect.width / 2 - (chat.left + chat.width / 2),
               dy: rect.top + rect.height / 2 - (parent.top + parent.height / 2),
               width: rect.width, height: rect.height, opacity: Number(getComputedStyle(dialog).opacity)
             };

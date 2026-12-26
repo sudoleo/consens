@@ -89,7 +89,8 @@ def test_connect_select_approve_and_finish(browser, phase4_server, width, dark, 
         capture(page, "tools-chat-" + mode)
         if width > 640:
             bounds = sheet.locator(".modal-content").bounding_box()
-            assert abs(bounds["x"] + bounds["width"]/2 - width/2) < 12
+            field = page.locator(".input-section").bounding_box()
+            assert abs(bounds["x"] + bounds["width"]/2 - field["x"] - field["width"]/2) < 2
         sheet.locator(".btn").click()
         expect(sheet).to_have_count(0)
         page.evaluate(r"""() => {

@@ -364,6 +364,54 @@
     const top = topOf(message);
     if (top !== null && window.scrollY > top) write(top);
   }
+  // A panel comes beside the chat or goes, and the column glides to another
+  // width. The browser's own scroll anchoring gives up when that changes, so
+  // the line being read ran off as every paragraph above it broke anew. The
+  // words at the upper third stay, or the end for whoever was there.
+  const HOLD_MS = 600;
+  let holdFrame = 0;
+  function readLine() {
+    const column = container(), at = document.caretPositionFromPoint?.bind(document);
+    const box = column?.getBoundingClientRect();
+    if (!box?.width) return null;
+    for (const part of [.3, .4, .2, .5, .1]) {
+      const x = box.left + box.width / 2, y = window.innerHeight * part;
+      const caret = at ? at(x, y) : document.caretRangeFromPoint?.(x, y);
+      const node = caret?.offsetNode || caret?.startContainer, offset = caret?.offset ?? caret?.startOffset ?? 0;
+      if (node?.nodeType !== 3 || !node.length || !column.contains(node) || node.parentElement.closest(".input-section")) continue;
+      const range = document.createRange(), first = Math.min(offset, node.length - 1);
+      range.setStart(node, first);
+      range.setEnd(node, first + 1);
+      return () => (node.isConnected ? range.getClientRects()[0]?.top ?? null : null);
+    }
+    return null;
+  }
+  function letLineGo() {
+    if (holdFrame) window.cancelAnimationFrame(holdFrame);
+    holdFrame = 0;
+    document.body.classList.remove("chat-scroll-holding");
+  }
+  function holdLine() {
+    if (holdFrame || !valid() || jump || attached || window.scrollY <= 0) return;
+    const end = maxTop() - window.scrollY <= NEAR_END ? maxTop() - window.scrollY : null;
+    const line = end === null ? readLine() : null, stood = line?.();
+    if (end === null && stood == null) return;
+    const until = window.performance.now() + HOLD_MS, owner = context;
+    let last = window.scrollY;
+    document.body.classList.add("chat-scroll-holding");
+    const hold = now => {
+      const top = end === null ? line() : null;
+      if (context !== owner || !valid() || jump || attached || (end === null && top === null)) { letLineGo(); return; }
+      // Moved by somebody else: the reader, or a page that became too short.
+      if (Math.abs(window.scrollY - last) > 1 && last <= maxTop()) { letLineGo(); return; }
+      const target = Math.max(0, Math.min(maxTop(), end === null ? window.scrollY + top - stood : maxTop() - end));
+      if (Math.abs(target - window.scrollY) > .5) write(target);
+      last = window.scrollY;
+      if (now < until) holdFrame = window.requestAnimationFrame(hold);
+      else { letLineGo(); syncButton(); }
+    };
+    holdFrame = window.requestAnimationFrame(hold);
+  }
   function finish() {
     const kind = jump;
     jump = message = null; started = null; place = null;
@@ -549,6 +597,7 @@
   }
   function interrupt(event) {
     if (event.target?.closest?.(".chat-scroll-latest")) return;
+    if (holdFrame && event.type !== "keydown") letLineGo();
     // The following ends with any sign of the reader, also a typed letter
     // (not a modifier held alone); only a wheel towards the end goes with it.
     const along = event.type === "wheel" && event.deltaY > 0;
@@ -618,6 +667,6 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, returnTo, fitFloor,
+  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, holdLine, returnTo, fitFloor,
     writing: () => { if (attached || jump) pause(); } };
 })();

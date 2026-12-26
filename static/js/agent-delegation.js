@@ -502,6 +502,7 @@
   // a chat on the user's computer (connect-panel.js).
   const standing = new Map();
   App.sideLane = (who, open, sheet = false) => {
+    if (open !== standing.has(who) && !sheet) App.chatScroll?.holdLine?.();
     if (open) standing.set(who, sheet);
     else standing.delete(who);
     document.body.classList.toggle("agent-sidebar-open", standing.size > 0);

@@ -26,6 +26,11 @@
     back: "m15 6-6 6 6 6",
     close: "M6 6l12 12M18 6L6 18",
   };
+  // Beside these the chat has no room for one more, and a side chat has words of its own in its field.
+  const TAKEN = ["workspace-view-docked", "side-chat-docked"];
+  // These lie over the panel, in its place.
+  const OVER = ["side-chat-docked", "file-viewer-docked"];
+  const stands = names => names.some(name => document.body.classList.contains(name));
   const OPEN = { mac: "Open in Finder", windows: "Open in Explorer", linux: "Open folder" };
 
   const uid = () => window.auth?.currentUser?.uid || "";
@@ -59,6 +64,10 @@
 
   let parts = null;
   let opened = false;
+  // Opened by a click on a helper: that one alone, and its way back is out.
+  let alone = false;
+  // Such a one on its way out: it keeps its words and its width until it is gone.
+  let fading = false;
   let covering = "";
   let leaving = 0;
   let returnTo = null;
@@ -179,6 +188,7 @@
     if (parts) return;
     const title = given(element("h2", "")), under = given(element("h2", ""));
     title.id = "connectPanelTitle";
+    under.id = "connectPanelLevelTitle";
     const turnBack = button("connect-panel-back", [glyph("back")], () => back());
     turnBack.setAttribute("aria-label", "Back");
     const waits = element("div", "connect-panel-block"), running = element("div", "connect-panel-block"), where = element("div", "connect-panel-block"), work = element("div", "connect-panel-block");
@@ -228,6 +238,16 @@
       },
     });
     wideQuery?.addEventListener?.("change", place);
+    // A file or a side chat that opens over a helper takes its place.
+    if (typeof MutationObserver === "function") {
+      let covered = stands(OVER);
+      new MutationObserver(() => {
+        if (!window.document?.body) return;
+        const before = covered;
+        covered = stands(OVER);
+        if (covered && !before && opened && alone) shut();
+      }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    }
   }
 
   function keys(event) {
@@ -250,6 +270,7 @@
   function open(from) {
     if (!now) return;
     ensure();
+    settle();
     App.answerReader?.close?.({ focus: false });
     opened = true;
     returnTo = from || null;
@@ -264,6 +285,7 @@
   function enter(from, spec) {
     if (!now || (spec.chat && spec.chat !== now.chat)) return null;
     if (!opened) open(from);
+    apart(false);
     return down({ ...spec, from });
   }
   // Over the chat the panel makes room for a moment and keeps its level as it is.
@@ -289,9 +311,11 @@
   function shut({ back: focus = false } = {}) {
     if (!opened) return;
     opened = false;
-    back({ still: true });
+    fading = alone;
+    if (!alone) back({ still: true });
     draw();
-    if (focus) (returnTo?.isConnected ? returnTo : document.getElementById("connectPanelButton"))?.focus({ preventScroll: true });
+    // The row can be out of sight by now, with the helpers' bar that went (helper-bar.js).
+    if (focus) (returnTo?.checkVisibility?.() ?? returnTo?.isConnected ? returnTo : document.getElementById("connectPanelButton"))?.focus({ preventScroll: true });
   }
 
   // As the activity panel comes and goes (agent-delegation.js setPanelVisible).
@@ -315,6 +339,7 @@
     }
     const gone = () => {
       for (const node of [panel, scrim]) { node.classList.remove("is-leaving"); node.hidden = true; }
+      settle();
     };
     if (reduced?.matches) { gone(); return; }
     for (const node of [panel, scrim]) node.classList.add("is-leaving");
@@ -340,7 +365,7 @@
     turn(true);
     App.browserPages?.button(now.chat, kind);
     App.simulatorPages?.button(now.chat, kind);
-    parts.turnBack.focus({ preventScroll: true });
+    if (!alone) parts.turnBack.focus({ preventScroll: true });
     return parts.body;
   }
 
@@ -348,7 +373,7 @@
     parts.panel.classList.toggle("is-deeper", deeper);
     parts.top.inert = deeper;
     parts.lower.inert = !deeper;
-    parts.panel.setAttribute("aria-labelledby", parts.title.id);
+    parts.panel.setAttribute("aria-labelledby", (deeper ? parts.under : parts.title).id);
   }
 
   function finish() {
@@ -364,6 +389,7 @@
   // `still`: nobody asked to go back, the chat went or the panel closes.
   function back({ still = false } = {}) {
     if (!below) return;
+    if (alone && opened) { shut({ back: !still }); return; }
     const { from } = below;
     const held = parts.lower.contains(document.activeElement);
     turn(false);
@@ -371,11 +397,37 @@
     if (!still && held) (from?.isConnected ? from : parts.top.querySelector(".agent-sidebar-close")).focus({ preventScroll: true });
   }
 
-  // A helper opened anywhere in the chat is read here while the panel stands
-  // open beside it, else in its own window (connect-helpers.js).
-  function take(chat, title, { leave, from }) {
+  // A helper opened anywhere in the chat is read here, beside it. Its own window
+  // (connect-helpers.js) is for where there is no room, or another view has it.
+  function take(chat, title, { leave, from, opens = true }) {
     if (!now || App.connect.chat(now.chat)?.device !== App.connect.chat(chat)?.device) return null;
-    return helpersOf(now).some(helper => App.connect.chatId(now.device, helper.id) === chat) ? down({ kind: "helper", title, leave, from }) : null;
+    if (!helpersOf(now).some(helper => App.connect.chatId(now.device, helper.id) === chat)) return null;
+    if (opened && stands(OVER)) {
+      if (below?.kind === "helper") back({ still: true });
+      return null;
+    }
+    if (!opened) {
+      if (!opens || !wide() || stands(TAKEN)) return null;
+      open(from);
+      apart(true);
+      draw();
+    }
+    if (alone) returnTo = from || returnTo;
+    return down({ kind: "helper", title, leave, from });
+  }
+
+  function apart(on) {
+    // It is wider alone: the chat beside it glides to another width.
+    if (opened && on !== alone) App.chatScroll?.holdLine?.();
+    alone = on;
+    fading = false;
+    document.body.classList.toggle("is-helper-beside", on);
+    if (parts) parts.turnBack.hidden = on;
+  }
+  function settle() {
+    if (!fading) return;
+    apart(false);
+    back({ still: true });
   }
 
   // The files every answer of this chat changed, the newest first.
@@ -563,7 +615,7 @@
     const offered = Boolean(now);
     if (opener) {
       opener.hidden = !offered;
-      opener.setAttribute("aria-expanded", String(opened && offered));
+      opener.setAttribute("aria-expanded", String(opened && offered && !alone));
       const asks = offered && waiting(now).length > 0;
       if (opener.classList.contains("is-asking") !== asks) opener.classList.toggle("is-asking", asks);
       const label = asks ? "Chat details. Something is waiting for you." : "Chat details";
@@ -589,7 +641,9 @@
 
   document.addEventListener("click", event => {
     const opener = event.target.closest?.("#connectPanelButton");
-    if (opener) { if (opened) shut({ back: true }); else open(opener); }
+    // Beside a helper that stands there alone it leads to the rest of the chat's.
+    if (opener && opened && alone) { apart(false); back(); draw(); }
+    else if (opener) { if (opened) shut({ back: true }); else open(opener); }
     const browser = event.target.closest?.("#browserButton");
     if (browser && now) { if (opened && below?.kind === "browser") shut(); else App.browserView.open(now.chat, { from: browser }); }
     const phone = event.target.closest?.("#simulatorButton");
@@ -640,5 +694,6 @@
     for (const name of ["pointerup", "pointercancel"]) lower.addEventListener(name, over);
   }
 
-  App.connectPanel = Object.freeze({ follow, take, back, shut, enter, rest, wake, stepBack, refresh: () => { if (now) draw(); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now) });
+  App.connectPanel = Object.freeze({ follow, take, back, shut, enter, rest, wake, stepBack, refresh: () => { if (now) draw(); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
+    isAlone: () => alone, level: () => (opened && below?.kind) || "" });
 })();

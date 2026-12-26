@@ -1708,6 +1708,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Feldern), sonst malt Safari den Tastatur-Rahmen. Der
   Hintergrund schließt nur einen Klick, der auch dort begann (Audit F5),
   `keepOpen()` kann auch den verhindern (Login mit Getipptem, Watch-Dialog).
+  Ein Fenster steht mittig über dem Chat, nicht über dem Bildschirm, den die Sidebar mitbelegt
+  (`lean`: Mitte von `.input-section`, sonst der Fläche neben der Sidebar). Ausgenommen sind das Handy, die
+  Bildansicht und Fenster mit eigenem Platz am Rand (`wd-detail`).
   Escape im Dialog stoppt die Weitergabe an Escape-Handler dahinter; ohne
   `showModal()` (jsdom) setzt/entfernt der Helfer `open` selbst. `close()`
   bleibt synchron (Fokus und Seite sofort zurück); das Ausblenden malt CSS
@@ -14258,7 +14261,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   neuesten Turns (`App.agentChat.shownTurn()`) und `can`. Ein Lauf bleibt je Chat bekannt, auch
   wenn das Menü zu ist; sein Ende meldet dann ein Hinweis. Tests:
   `tests/js/connect-context.test.mjs`, `tests/e2e/test_connect_long_real.py`.
-- `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `enter`, `rest`, `wake`, `stepBack`, `refresh`, `isOpen`): die
+- `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `enter`, `rest`, `wake`, `stepBack`, `refresh`, `isOpen`, `isAlone`, `level`): die
   Leiste am Chat (`#connectPanel`, Knopf `#connectPanelButton`,
   [Vertrag](connect.md#die-leiste-am-chat)). `agent-chat.js` meldet mit `follow`, welcher Chat
   zu sehen ist und was er tut; `null` für jeden anderen. Zwei Ebenen, die untere über `down`,
@@ -14267,6 +14270,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`chat-address.js`).
   Grund, Kopf und Bewegung kommen von der Aktivitätsleiste (`agent-sidebar`), den Platz neben
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
+  Öffnet `take` sie für einen einzelnen Helfer (`isAlone`, `body.is-helper-beside`), geht sie als
+  Ganzes wieder zu und behält Inhalt und Breite, bis sie hinausgeglitten ist.
   Aussehen in `connect-panel.css`.
 - `project-changes.js` (`App.projectChanges`): geänderte Dateien mit ihrem Unterschied. `draw(host,
   spec)` zeichnet nur, was es bekommt; mit `fold` steht die Liste zugeklappt in einer Zeile, und

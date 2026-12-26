@@ -1,5 +1,5 @@
 {
-  "sources": "817319b46582",
+  "sources": "f58a7697d07d",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -772,7 +772,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.9eb7bae1c57c.js",
+      "src": "/static/dist/auth.86a62627f04e.js",
       "module": false,
       "defer": true
     },
@@ -790,7 +790,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.deda11f8c67a.js",
+      "src": "/static/dist/app.4187dca09982.js",
       "module": false,
       "defer": true
     }
@@ -896,7 +896,7 @@
     {
       "name": "file-viewer",
       "src": "/static/dist/later-file-viewer.f97593604cf5.js",
-      "style": "/static/dist/later-file-viewer.4cafd05b2000.css"
+      "style": "/static/dist/later-file-viewer.aa34d2983b3d.css"
     },
     {
       "name": "connect-context",
@@ -996,7 +996,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.2d74181f0239.css",
+    "app": "/static/dist/app.b90f3148eae5.css",
     "home": "/static/dist/home.035adcd703d6.css",
     "landing": "/static/dist/landing.d3cc0c44147f.css",
     "public": "/static/dist/public.b5a654dbb586.css"
@@ -1004,7 +1004,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "ae4f1450cb87",
+      "hash": "b4525340b2f2",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1129,12 +1129,12 @@
     }
   },
   "previous_assets": [
-    "app.231d367c70a6.css",
-    "app.1b4dba9c67a0.css",
-    "app.4e93cff6d379.js",
-    "app.ebde5e36341a.js",
-    "auth.786009e87dbe.js",
-    "auth.c0dd45c65def.js",
+    "app.483b0900235b.css",
+    "app.9202672cbc4a.css",
+    "app.fda11ce7acba.js",
+    "app.b0e51bdb50c4.js",
+    "auth.4fb4afe20eae.js",
+    "auth.2a40ad140d5b.js",
     "demo.e637a2ee71e7.js",
     "demo.e49145651503.js",
     "firebase.61b58712aa7f.js",
@@ -1161,8 +1161,8 @@
     "later-connect-setup.2f8d33d42bd2.js",
     "later-connect-strain.f4feec9214cd.css",
     "later-connect-strain.96e6bfecad23.js",
+    "later-file-viewer.4cafd05b2000.css",
     "later-file-viewer.850d51f85998.css",
-    "later-file-viewer.1db431a27c34.css",
     "later-file-viewer.5c1aa7136852.js",
     "later-file-viewer.6be400482d2b.js",
     "later-folder-icons.5f87f30b0f2e.css",
