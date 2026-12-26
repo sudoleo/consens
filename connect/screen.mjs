@@ -521,7 +521,13 @@ export class Screen {
   /** The page is as large as the panel of whoever used it last. */
   fit() {
     const { size } = this.leader || {};
-    if (size) this.page?.fit?.({ width: size.width, height: size.height }).then(() => this.tell(), () => {});
+    const { page } = this;
+    if (size) page?.fit?.({ width: size.width, height: size.height }).then((resized) => {
+      if (page !== this.page) return;
+      // Chrome may omit the last screencast frame as the panel slides open.
+      if (resized) this.camera.still(0);
+      this.tell();
+    }, () => {});
   }
 
   /** The person did something with the page. While an answer uses it, that makes it theirs. */

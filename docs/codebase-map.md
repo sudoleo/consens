@@ -14249,6 +14249,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Beim Scrollen verschieben Radereignisse und Videobilder die scharfe Aufnahme bis zur Pause
   (`MOTION.quiet`). `Camera.resume` holt bei `seen` oder nach einer laufenden Aufnahme nur
   bereits fällige Bilder nach. Ein noch laufender Timer bleibt dabei erhalten.
+  Ändert `Page.fit` die Größe, fordert `Screen.fit` ein Standbild an. Chrome liefert beim Öffnen der Leiste
+  nicht immer ein Videobild in der endgültigen Breite.
   Bei vergrößerten Aufnahmen (`Window.scaling`) hält `Camera.frame` die Übergangsbilder zurück,
   auch das erste Bild in Normalgröße nach einem vergrößerten Videobild.
   `Screen.state` verwirft ausstehende Titel und den Verlauf, wenn beim Eintreffen

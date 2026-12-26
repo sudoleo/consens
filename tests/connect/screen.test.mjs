@@ -232,6 +232,22 @@ test("the AI looks at the page and the person still sees it whole", real, async 
   }
 });
 
+test("the opening panel gets its full width even when Chrome sends no more film frames", real, async (t) => {
+  const { one, place } = await screen(t, { "/": html("Shop"), "/konto": html("Account") });
+  const page = await one.begin(false);
+  await page.show([`${place.origin}/`, `${place.origin}/konto`]);
+  // A quiet page need not produce a screencast event for the final resize.
+  const send = page.now.send.bind(page.now);
+  page.now.send = (method, ...args) => method === "Page.startScreencast" ? Promise.resolve() : send(method, ...args);
+  const watcher = new Watcher(one, { w: 345, dpr: 1 });
+  await until(() => watcher.pictures.at(-1)?.w === 345);
+  watcher.say({ k: "size", w: 539, h: 500, dpr: 1 });
+  await until(() => watcher.state?.size.width === 539);
+  await until(() => watcher.pictures.at(-1)?.w === 539, 3000);
+  assert.equal(pictureOf(watcher.pictures.at(-1).bytes).width, 539);
+  assert.deepEqual(watcher.state.tabs.map(tab => Boolean(tab.now)), [true, false]);
+});
+
 test("the page takes the last size it is given, also while a picture is taken or a window is beginning", real, async (t) => {
   const { one, place, value } = await screen(t, { "/": html(`<meta name=viewport content="width=device-width"><p>There</p>`) });
   const watcher = new Watcher(one, { w: 345, dpr: 1 });

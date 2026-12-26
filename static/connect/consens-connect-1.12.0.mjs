@@ -25265,13 +25265,14 @@ var Page = class {
   }
   /** For whoever watches. A size the AI chose stays while it works with it. */
   async fit({ width, height }) {
-    if (this.sized || this.dimensions.width === width && this.dimensions.height === height) return;
+    if (this.sized || this.dimensions.width === width && this.dimensions.height === height) return false;
     this.dimensions = { width, height };
     await Promise.all(this.windows.map((one) => one.size(this.dimensions).catch(() => {
     })));
     const { now: now2 } = this;
     if (now2 && !now2.over && !now2.dialog) await now2.run(`(() => { const one = document.activeElement; if (one && one !== document.body && one.tagName !== "IFRAME") one.scrollIntoViewIfNeeded?.(); })()`).catch(() => {
     });
+    return true;
   }
   mark({ marks }, node) {
     if (!marks.has(node)) {
@@ -25980,7 +25981,12 @@ var Screen = class {
   /** The page is as large as the panel of whoever used it last. */
   fit() {
     const { size: size3 } = this.leader || {};
-    if (size3) this.page?.fit?.({ width: size3.width, height: size3.height }).then(() => this.tell(), () => {
+    const { page: page3 } = this;
+    if (size3) page3?.fit?.({ width: size3.width, height: size3.height }).then((resized) => {
+      if (page3 !== this.page) return;
+      if (resized) this.camera.still(0);
+      this.tell();
+    }, () => {
     });
   }
   /** The person did something with the page. While an answer uses it, that makes it theirs. */
