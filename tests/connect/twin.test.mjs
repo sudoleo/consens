@@ -1117,6 +1117,32 @@ for (const why of ["returned", "revoked", "disk full"]) {
   });
 }
 
+test("the replacement reports a busy project even when the other chat stops during cleanup", async t => {
+  const { app, server, plain, post, copy } = await twin(t);
+  const old = copy();
+  fs.renameSync(old, old + "-away");
+  const other = await newChat(plain);
+  const { copies } = app.runs.projects;
+  const make = copies.make.bind(copies);
+  const drop = copies.drop.bind(copies);
+  let running;
+  t.mock.method(copies, "make", async (...args) => {
+    const made = await make(...args);
+    running = server.request("POST", "/agent", question(other, "slow"));
+    await until(() => app.runs.running.get(other)?.folder);
+    return made;
+  });
+  t.mock.method(copies, "drop", async (...args) => {
+    app.runs.stop(other, app.runs.running.get(other).request);
+    await running.finish();
+    await until(() => !app.runs.running.has(other));
+    return drop(...args);
+  });
+  const result = await post("replace", await replacement(post));
+  assert.equal(copy(), old);
+  assert.deepEqual([result.status, result.json.code], [409, "folder_busy"]);
+});
+
 test("the signed warning belongs to one chat, browser and uninterrupted grant", async t => {
   const { app, chat, folder, post, copy, plain, server } = await twin(t);
   const other = await newChat(plain);

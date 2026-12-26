@@ -692,7 +692,12 @@ export class Api {
       if (sure !== true || copy !== offer.copy || seen !== offer.seen) {
         return refuse(409, "copy_missing", "Confirm creating a new copy.", { copy: offer.copy, seen: offer.seen, project: publicProject(this.store.get(id)) });
       }
-      const valid = () => !busy() && this.replacement(id, device)?.seen === seen;
+      // Cleanup can outlast the other chat. Preserve the reason for refusing.
+      let occupied = false;
+      const valid = () => {
+        if (busy()) occupied = true;
+        return !occupied && this.replacement(id, device)?.seen === seen;
+      };
       const rights = this.access.state.grantsVersion;
       const code = await projects.replace(id, offer.source, {
         valid, cancelled: () => this.runs.shut || this.runs.going.has(id) || this.access.state.grantsVersion !== rights,
@@ -707,7 +712,7 @@ export class Api {
           this.fixer.spoken(id, "moved");
         },
       });
-      if (code) return refuse(409, code === "folder_gone" && busy() ? "folder_busy" : code);
+      if (code) return refuse(409, code === "folder_gone" && occupied ? "folder_busy" : code);
       this.runs.tasks.changed(id);
       return success({ project: publicProject(this.store.get(id)) });
     });
