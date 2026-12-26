@@ -788,6 +788,19 @@ describe('a page that was loaded without network', () => {
     expect(connect.devices()).toHaveLength(1);
   });
 
+  it('looks again by itself, less and less often, also while a model of consens answers', async () => {
+    const { w, connect } = await without();
+    const timer = vi.spyOn(w, 'setTimeout');
+    for (const delay of [4000, 8000, 16000, 20000, 20000]) {
+      await connect.load();
+      expect(timer.mock.calls.at(-1)[1]).toBe(delay);
+    }
+    const before = w.fetch.mock.calls.length;
+    timer.mock.calls.at(-1)[0]();
+    expect(w.fetch.mock.calls.length).toBe(before);
+    await vi.waitFor(() => expect(w.fetch.mock.calls.length).toBe(before + 1));
+  });
+
   it('looks again where the look under way was still without network', async () => {
     const { connect, back, fail } = await without({ held: true });
     back();

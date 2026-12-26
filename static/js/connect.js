@@ -34,7 +34,7 @@
   let generation = 0;
   let loading = null;
   let timer = 0;
-  let offlineDevice = "", retryMs = 0;
+  let offlineDevice = "", retryMs = 0, failures = 0;
   // Counts what this module knows: a surface draws again when it moved on.
   let version = 0;
   const listeners = new Set();
@@ -190,11 +190,15 @@
       state.reviewers = record(data?.reviewers) ? data.reviewers : {};
       state.status = "ready";
       state.loadedAt = Date.now();
+      failures = 0;
       if (state.devices.some(device => device.later)) App.later?.load("plan-later", { quiet: true });
       if (state.devices.some(device => device.load)) App.later?.load("computer-load", { quiet: true });
       return true;
     }, () => {
-      if (asked === generation && state.status !== "ready") state.status = "failed";
+      if (asked === generation && state.status !== "ready") {
+        state.status = "failed";
+        failures += 1;
+      }
       return false;
     }).then(ok => {
       if (loading === running) loading = null;
@@ -223,6 +227,8 @@
 
   // While the chosen plan cannot run (computer asleep, a sign-in under way)
   // the page looks again by itself, so the way is free the moment it is.
+  // Whatever answers the next message, it also does while no look has ever
+  // worked: the chats, the tasks and the usage of the computers wait for it.
   function schedule() {
     clearTimeout(timer);
     timer = 0;
@@ -232,12 +238,13 @@
     const offline = picked?.reason === "offline" ? picked.device_id : "";
     retryMs = offline && offline === offlineDevice ? Math.min(20000, retryMs * 2) : 2000;
     offlineDevice = offline;
-    if (!picked?.reason || !state.allowed.length) return;
+    const failed = state.status === "failed";
+    if (!(picked?.reason || failed) || !state.allowed.length) return;
     timer = setTimeout(() => {
       timer = 0;
       if (document.visibilityState === "hidden") return;
       load({ force: true });
-    }, offline ? retryMs : 20000);
+    }, offline ? retryMs : failed ? Math.min(20000, 1000 * 2 ** failures) : 20000);
   }
 
   function comeBack() {
@@ -256,6 +263,7 @@
     generation++;
     version++;
     loading = null;
+    failures = 0;
     Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], apps: {}, mail: false, loadedAt: 0 });
     projects.clear();
     attachments.clear();

@@ -4469,6 +4469,9 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Browser einen Rechner noch nie erreicht und der ist aus, sagt eine Zeile am Ende der Liste,
   dass dessen Chats erscheinen, sobald er erreichbar ist (`connect-chats.js` `awayNote`), auch bei
   einer Suche.
+- **Liste der Rechner nicht zu laden:** Scheitert `GET /agent/connect` schon beim ersten Mal, fragt die Seite
+  nach 2, 4, 8 … höchstens 20 s wieder, auch wenn gerade ein Modell von consens gewählt ist: Chats, Aufgaben
+  und Nutzung der Rechner hängen daran.
 - **Rechner aus, lesen:** Der Browser behält den Inhalt der 20 zuletzt geöffneten Abo-Chats
   (`connect-kept.js`, `App.deviceStore`, Bereich `planChats`: höchstens 30 Tage, zusammen
   10 Mio. Zeichen, die ältesten gehen zuerst). Beim Öffnen steht dieser Stand sofort da und
