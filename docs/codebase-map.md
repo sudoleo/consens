@@ -5357,7 +5357,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   welcher Chat daneben gehört, schon ohne ihn. Siehe §4 „Nebenbei fragen und In neuem Chat weitermachen“.
 - **`chat-handoff.js`** (`later`: `handoff`) — `App.chatHandoff.carry`: Beim Senden an ein Modell der
   anderen Seite nimmt es das Gespräch und seine Dateien mit und hängt den Lauf um
-  (`App.runRegistry.move`). Wann das gilt, entscheidet `agent-chat.js` `moving`; die Zeile im
+  (`App.runRegistry.move`). Vor der Übergabe entfallen Nachrichten mit `withheld` oder
+  `checkout_changed` in `error_code` oder `agent_failure.code` samt ihren Dateien.
+  Wann das gilt, entscheidet `agent-chat.js` `moving`; die Zeile im
   Verlauf zeichnet `thread-history.js` `seam`. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite).
 - **`commands.js`**, **`command-palette.js`**, **`composer-slash.js`**,
   **`saved-prompts.js`**, **`read-aloud.js`** — Befehle nach Namen, ⌘/Strg+K, `/` im Nachrichtenfeld und

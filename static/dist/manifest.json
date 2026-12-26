@@ -1,5 +1,5 @@
 {
-  "sources": "8e8e7ac8ad77",
+  "sources": "d192166e8717",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -1013,7 +1013,7 @@
     },
     {
       "name": "handoff",
-      "src": "/static/dist/later-handoff.6a50f48fa1f6.js"
+      "src": "/static/dist/later-handoff.0bd996b92976.js"
     }
   ],
   "styles": {
@@ -1203,6 +1203,7 @@
     "later-google.40f2616bbac4.css",
     "later-google.c0bd21a80a9f.js",
     "later-google.70442cb2dbee.js",
+    "later-handoff.6a50f48fa1f6.js",
     "later-mention.4d224827646e.js",
     "later-native-passages.c9f8485adfa9.css",
     "later-native-passages.1d7011e2654b.js",
