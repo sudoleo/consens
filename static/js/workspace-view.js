@@ -89,9 +89,11 @@
 // (the start screen's Workspace button, the (+) menu's row, the row in
 // Settings → Agent), holder(), handBack() (also without an open view, for the
 // card in the chat), agentWaits(request or null), agentStep(line or null);
-// agent-activity.js opens it from an opened page's card (Open). A change of
-// holder is the window's event "consensio:workspace-holder", the hand-back
-// button's own "consensio:workspace-handback".
+// agent-activity.js opens it from an opened page's card (Open). errand(order
+// or null) shows whose work it is where a chat on the user's own computer gave
+// the order (connect-cloud.js). A change of holder is the window's event
+// "consensio:workspace-holder", the hand-back button's own
+// "consensio:workspace-handback" (`errand`: it was that order's browser).
 (function () {
   'use strict';
   const App = window.App = window.App || {};
@@ -241,6 +243,11 @@
   let waitingFor = null;
   // The step the agent is on, in the page's language (agentStep), or null.
   let agentLine = null;
+  // The order on show: {title, state, waits, step, over, card, details, closed}.
+  // Until it is over the browser is its own, whatever a chat of consens says meanwhile.
+  let order = null;
+  const awaited = () => (order && !order.over ? order.waits : waitingFor);
+  const stepNow = () => (order && !order.over ? order.step : agentLine);
   // Sockets whose end was handled (ended runs once per socket).
   const endedSockets = new WeakSet();
   let loadRFB = () => import(NOVNC).then(module => module.default);
@@ -551,10 +558,17 @@
       resizeTo(preferredWidth(), { save: false });
       showControls();
     });
-    panel.append(resizer, head, hint, turn, screen, terminal);
+    const errandRow = node('div', 'workspace-view-errand');
+    errandRow.hidden = true;
+    const errandTitle = node('strong', 'workspace-view-errand-title');
+    errandTitle.dataset.i18nSkip = '';
+    const errandState = node('span', 'workspace-view-errand-state');
+    errandState.setAttribute('role', 'status');
+    errandRow.append(errandTitle, errandState, button('text-link workspace-view-errand-details', 'Details', event => order?.details(event.currentTarget)));
+    panel.append(resizer, head, errandRow, hint, turn, screen, terminal);
     return { panel, status, time, hint, tabButtons, toggle, paster, keyboard, zoom, cover, pasteTarget, keys, screen,
       terminal, terminalHost, reconnectButton, replaceOffer, replaceStart,
-      turn, turnSays, turnNote, turnRequest, turnButton, isIdle: false, idle: null, wantControl: false,
+      errandRow, errandTitle, errandState, turn, turnSays, turnNote, turnRequest, turnButton, isIdle: false, idle: null, wantControl: false,
       restart, resizer, socket: null, rfb: null, rfbGone: null, RFB: null, holder: 'agent', refresh: null, width: 0,
       tab: 'browser', said: { browser: STATES.connecting, terminal: TERMINAL.connecting }, sayAs: {}, slow: null,
       // The start's bar (startBar), new with each connection.
@@ -771,7 +785,8 @@
   }
   // While the agent has the browser: the step it is on, or the way to take over.
   function sayWatching() {
-    if (agentLine) say(agentLine, 'browser', { raw: true });
+    const line = stepNow();
+    if (line) say(line, 'browser', { raw: true });
     else say(STATES.watching);
   }
   // What is left of today's VM time, counted down while the view is open,
@@ -835,18 +850,18 @@
   function showTurn() {
     if (!view) return;
     const user = view.holder === 'user';
-    const asked = waitingFor !== null;
+    const asked = awaited() !== null;
     const idle = user && view.isIdle;
     const browser = view.tab === 'browser';
     view.turn.hidden = !(user || (asked && browser && (view.rfb || view.again)));
     // One way to take over or hand back at a time: the bar's, when it shows.
     if (!view.turn.hidden) view.toggle.hidden = true;
     // The hint gives way to the bar: two blocks of words over the picture were one too many.
-    view.hint.hidden = !view.turn.hidden;
+    view.hint.hidden = !view.turn.hidden || Boolean(order);
     view.turn.classList.toggle('is-user', user);
     view.turn.classList.toggle('is-idle', Boolean(idle));
     const says = idle ? 'Done?' : user ? 'You have the browser' : 'The agent is waiting for you';
-    const request = asked && !idle ? String(waitingFor || '') : '';
+    const request = asked && !idle ? String(awaited() || '') : '';
     const note = idle ? 'Hand the browser back so the agent can go on.' : user && !request ? 'The agent waits.' : '';
     if (view.turnSays.textContent !== App.t(says)) view.turnSays.textContent = says;
     if (view.turnNote.textContent !== (note && App.t(note))) view.turnNote.textContent = note;
@@ -989,7 +1004,7 @@
       say(App.t('Could not hand back: {reason}', { reason: error.message || 'Try again.' }));
       return;
     }
-    window.dispatchEvent(new CustomEvent('consensio:workspace-handback'));
+    window.dispatchEvent(new CustomEvent('consensio:workspace-handback', { detail: { errand: Boolean(order && !order.over) } }));
   }
 
   // The agent waits for the user in the browser (ask_user), or no longer (null).
@@ -1008,6 +1023,24 @@
     if (next === agentLine) return;
     agentLine = next;
     if (view?.rfb && view.holder !== 'user') sayWatching();
+  }
+  function errand(next) {
+    const before = order;
+    order = view ? next || null : null;
+    if (!view || (!before && !order)) return;
+    view.errandRow.hidden = !order;
+    if (order) {
+      if (view.errandTitle.textContent !== order.title) view.errandTitle.textContent = view.errandTitle.title = order.title;
+      const state = order.state || '';
+      if (view.errandState.textContent !== App.t(state)) view.errandState.textContent = state;
+    }
+    if (before?.card !== order?.card) {
+      before?.card?.remove();
+      if (order?.card) view.turn.after(order.card);
+    }
+    if (view.rfb && view.holder !== 'user') sayWatching();
+    showTurn();
+    showControls();
   }
 
   // ---- The picture's size ----------------------------------------------------
@@ -1422,8 +1455,8 @@
 
   function close() {
     if (!view) return;
-    const closing = view;
-    view = null;
+    const closing = view, shown = order;
+    view = order = null;
     clearInterval(closing.refresh);
     clearInterval(closing.clock);
     clearTimeout(closing.slow);
@@ -1449,6 +1482,7 @@
     leave(closing.panel);
     document.body.classList.remove('workspace-view-open', 'workspace-view-docked', 'workspace-view-covers', 'workspace-view-resizing');
     document.body.style.removeProperty('--workspace-width');
+    shown?.closed();
   }
   // It leaves the way it came: folds back into the right edge from where it
   // stood while the chat takes its lane back (workspace-view.css). Its place
@@ -1541,7 +1575,7 @@
   }
 
   App.workspaceView = {
-    open, close, init, handBack, agentWaits, agentStep, syncSettings,
+    open, close, init, handBack, agentWaits, agentStep, errand, syncSettings,
     isOpen: () => Boolean(view),
     // 'user' or 'agent' in the open view, else null.
     holder: () => view?.holder || null,

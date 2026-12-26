@@ -45,7 +45,8 @@ export class News {
 
   /** A question before the person, each of them once, and that it is answered. One of a helper stops the answer it helps, so it is told as that chat's. */
   asks(run) {
-    const id = run.holds.hold?.id;
+    // One at consens says only that it waits (consens_helpers.mjs).
+    const id = run.holds.hold?.id || run.asks;
     const chat = run.parent?.run.chat || run.chat;
     if (!id) {
       if (this.told.delete(run) && this.holds(chat, "over")) this.tell(chat, "over");

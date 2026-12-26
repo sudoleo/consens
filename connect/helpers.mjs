@@ -270,9 +270,12 @@ export class Helpers {
   async delegate(run, input, gone) {
     const read = this.read(run, input);
     if (typeof read === "string") return refused(`${read} Nothing was started.`);
-    const { wanted, wish } = read;
-    this.keepWish(run, wish);
+    this.keepWish(run, read.wish);
+    return this.handOver(run, read.wanted, gone);
+  }
 
+  /** Begins these helpers and waits for them, also for another tool that has one (cloud.mjs). */
+  async handOver(run, wanted, gone) {
     run.came = true;
     run.calls += 1;
     const call = { run, id: `delegate-${run.calls}`, helpers: [], gone };
@@ -402,9 +405,9 @@ export class Helpers {
   }
 
   /** It waits for the person, or no longer does. */
-  asks({ parent: { one: { call, helper } }, holds }) {
+  asks({ parent: { one: { call, helper } }, holds, asks }) {
     if (!unfinished(helper)) return;
-    if (holds.open) helper.waiting = true;
+    if (holds.open || asks) helper.waiting = true;
     else delete helper.waiting;
     this.show(call, true);
   }
@@ -429,7 +432,8 @@ export class Helpers {
     const { code = "provider_error", resets_at: resetsAt } = turn.agent_failure || {};
     delete helper.waiting;
     Object.assign(helper, { state: done ? "done" : "failed", ended_at: new Date().toISOString(), step: null, gist: done ? gistOf(turn.assistant_response) : "", code: done ? "" : code, ...(resetsAt ? { resets_at: resetsAt } : {}) });
-    if (done) one.text = turn.assistant_response;
+    // What it brought is for the model alone: the person sees the files.
+    if (done) one.text = `${turn.assistant_response}${one.brought ? `\n\n[${one.brought}]` : ""}`;
     else one.reason = code === "cancelled" ? `stopped by ${one.dropped ? "you" : "the user"}` : `${reasonOf(one.provider, code)}${resetsAt ? ` It is free again at ${resetsAt}.` : ""}`;
     // Until the answer is over the person can write to it, and it goes on.
     if (helper.id && !one.own && one.provider !== "consens" && !["cancelled", "limit_reached"].includes(helper.code)) helper.wakes = true;

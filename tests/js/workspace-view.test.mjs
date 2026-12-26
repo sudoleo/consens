@@ -289,6 +289,30 @@ describe("the workspace view", () => {
     expect(env.document.querySelector(".workspace-view-status").textContent).toBe("Watching. Click the screen to take over.");
   });
 
+  it("shows an order of a chat on the user's own computer until the view closes (connect-cloud.js)", async () => {
+    const env = setup();
+    // Nothing is kept for a view that is not open.
+    env.workspace.errand({ title: "Too early", closed() { throw new Error("never shown"); } });
+    const socket = await opened(env);
+    socket.deliver(JSON.stringify({ state: "ready" }));
+    const find = (name) => env.document.querySelector(`.workspace-view-${name}`);
+    expect([find("errand").hidden, find("hint").hidden]).toEqual([true, false]);
+    env.workspace.agentWaits("A consens chat asks");
+    const card = env.document.createElement("div"), details = vi.fn(), closed = vi.fn();
+    const order = { title: "Flights", state: "", waits: null, step: "Reading Lufthansa", over: false, card, details, closed };
+    env.workspace.errand(order);
+    // The browser is its own: what the other chat waits for steps back meanwhile.
+    expect([find("errand").hidden, find("hint").hidden, find("turn").hidden, find("status").textContent, find("turn").nextElementSibling]).toEqual([false, true, true, "Reading Lufthansa", card]);
+    env.workspace.errand({ ...order, waits: "Log in, please" });
+    expect([find("turn").hidden, find("turn-request").textContent]).toEqual([false, "Log in, please"]);
+    find("errand-details").click();
+    expect(details).toHaveBeenCalledTimes(1);
+    env.workspace.errand({ ...order, state: "Done", over: true });
+    expect([find("errand-state").textContent, find("turn-request").textContent]).toEqual(["Done", "A consens chat asks"]);
+    env.workspace.close();
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
   it("takes the browser over with a click on the screen, refreshes the takeover and hands it back", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

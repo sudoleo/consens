@@ -474,7 +474,7 @@
     if (["failed", "later"].includes(task.state)) {
       const words = App.planLater?.line(task);
       if (words) return words;
-      const card = App.connect.card({ code: task.code, plan: task.plan, device_name: App.connect.deviceName(task.device), resets_at: task.resets_at },
+      const card = App.connect.card({ code: task.code, plan: task.plan, cloud: task.family === "cloud", device_name: App.connect.deviceName(task.device), resets_at: task.resets_at },
         { retry: false, device: task.device });
       if (!card) return App.t("The answer couldn’t be completed.");
       // Which plan is used up and until when stand apart on the card.

@@ -16,6 +16,7 @@ import { Beside } from "./beside.mjs";
 import { left } from "./carried.mjs";
 import { fixingNote } from "./check_fixer.mjs";
 import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
+import { cloudNote } from "./cloud.mjs";
 import { picturesNote } from "./pictures.mjs";
 import { followUp } from "./corrections.mjs";
 import { groundNow } from "./gate.mjs";
@@ -260,8 +261,8 @@ export class Runs {
     return this.several.offered(chatId) ? "undecided" : "";
   }
 
-  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", later = null, planned = null, fixing = null, schedules = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
+  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there, `cloud`: whether it may give orders to their cloud computer there, "named" where the message says so. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). */
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, memory = false, cloud = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null, apart = false, askedBy = "", later = null, planned = null, fixing = null, schedules = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     // Nobody said anything just now: it began at its time, by a switch or once a plan was free again. The person's word does more in a chat than ask, and none of that is for this one to do.
@@ -306,7 +307,7 @@ export class Runs {
       // A helper that goes on: the page says whose words these are.
       ...(askedBy ? { asked_by: askedBy } : {}),
       // Ends with the answer. If this program dies first, the next one tells consens that it is over.
-      ...(named.length || images || memory ? { named: true } : {}),
+      ...(named.length || images || memory || cloud ? { named: true } : {}),
       ...(files.length ? { attachments: files.map(({ id, name, mime, size }) => ({ name, mime, size, id })) } : {}),
     };
     this.store.saveTurn(turn);
@@ -325,7 +326,7 @@ export class Runs {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data, instead) => { live.record(type, data, instead); if (type === "activity" && !instead) this.step(run, data); } });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, unprompted, schedules, suggests, agreed };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, cloud, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, unprompted, schedules, suggests, agreed };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
     // The words of a helper go to the model that asked it, which can name the same files itself.
@@ -626,6 +627,14 @@ export class Runs {
     this.next();
   }
 
+  /** The same of one whose question stands at consens (consens_helpers.mjs `waits`): nothing here waits for it. */
+  waitsElsewhere(run) {
+    if (run.over) return;
+    this.helpers.asks(run);
+    this.news.asks(run);
+    this.told(run);
+  }
+
   /** A reviewer stopped the work of an answer, and its helpers are part of that. They go on with it: `until` resolves to null when it ends instead. */
   standStill(run, until) {
     this.helpers.leave(run);
@@ -834,7 +843,8 @@ export class Runs {
     const files = [...missed.flatMap(filesOf).filter((file) => !left(owner, file)), ...run.turn.attachments || []];
     // Not what is there right now: a project that is gone in this moment is still not this program's to write in.
     const theirs = Boolean(run.place.path || chat.copy);
-    const desk = theirs && files.length ? this.workspace(this.owner(run.chat).id) : folder;
+    // What the cloud computer brings has to have a place this answer can read (cloud.mjs).
+    const desk = theirs && (files.length || run.cloud) ? this.workspace(this.owner(run.chat).id) : folder;
     const news = files.filter((file) => this.put(run, desk, file));
     // Asked once more because the provider lost its record, nothing has run yet, but more of the earlier files can have come.
     if (!run.looked || news.length) {
@@ -896,7 +906,8 @@ export class Runs {
    * say which of its rounds are its own.
    */
   stepsOf(turn) {
-    const rounds = (turn.agent_activity || []).flatMap(({ helpers = [] }) => helpers).filter(({ id }) => id)
+    // What one at consens did was not done here, also where it says so in the same words (cloud.mjs).
+    const rounds = (turn.agent_activity || []).flatMap(({ helpers = [] }) => helpers).filter(({ id, provider }) => id && provider !== "consens")
       .map(({ id, request }) => this.store.shown(() => this.store.findTurn(id, turnId(id, request))));
     return [turn, ...rounds].flatMap((one) => one?.agent_activity || []).filter(({ name }) => name);
   }
@@ -1125,7 +1136,7 @@ export class Runs {
     const news = may && !words && !this.known.stale ? memoryNews(this.known.value, entry.told) : "";
     run.tells = news ? versionOf(this.known.value) : null;
     if (news) this.carries(run);
-    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : fixingNote(run.fixing)}`;
+    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : fixingNote(run.fixing)}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     const carried = new Map([...missed.flatMap(filesOf), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
@@ -1339,7 +1350,7 @@ export class Runs {
     if (run.parent) this.helpers.ended(run);
     // However it ended, nobody waits for them any more.
     if (run.helpers.length) this.helpers.stop(run, resumable(run.turn) ? "interrupted" : "cancelled");
-    if (run.named.length || run.images || run.memory) this.consens.over(run.request);
+    if (run.named.length || run.images || run.memory || run.cloud) this.consens.over(run.request);
     run.entry?.door?.forget();
     if (run.planned) this.plans?.ended(run);
     if (run.fixing) this.fixer?.ended(run);

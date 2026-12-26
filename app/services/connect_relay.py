@@ -45,6 +45,7 @@ REFUSALS = {
     "model_unavailable": {"status": 422, "error": "Choose a model of one of your plans."},
     "helper_unavailable": {"status": 422, "error": "A model you named with @ is not available right now. Your message was not sent."},
     "image_unavailable": {"status": 422, "error": "Pictures cannot be made right now. Your message was not sent."},
+    "cloud_unavailable": {"status": 422, "error": "Your cloud computer is not available right now. Your message was not sent."},
     "provider_error": {"status": 502, "error": "Your computer could not answer this request."},
     "disk_full": {"status": 507, "error": "There is no space left on your computer."},
     "folder_gone": {"status": 409, "error": "This folder cannot be used any more."},

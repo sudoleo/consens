@@ -108,6 +108,15 @@ body.is-watch-view :is(.app-top-actions, .app-mobile-header) > .composer-access 
 .is-plain .agent-hold-evidence-text:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .agent-hold-first { margin: var(--space-2) 0 0; color: var(--ink-3); font-size: var(--font-size-sm); line-height: 1.45; }
 .agent-hold-first[hidden] { display: none; }
+/* What the cloud computer would get to know, behind its title. */
+.agent-hold-order { margin-top: 6px; }
+.agent-hold-order > summary { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; min-height: 28px; color: var(--ink-2); font-size: 14px; cursor: pointer; list-style: none; }
+.agent-hold-order > summary::-webkit-details-marker { display: none; }
+.agent-hold-order > summary > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.agent-hold-order[open] > summary > .chevron { --chevron-turn: 180deg; }
+.agent-hold-order > summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 6px; }
+.agent-hold-order > p { max-height: 220px; margin: 6px 0 0; padding: 11px 14px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .agent-hold-order > summary { min-height: 44px; } }
 .is-plain .agent-hold-actions { justify-content: flex-end; gap: 6px; margin-top: 16px; background: none; }
 .is-plain .agent-hold-actions > .btn.agent-hold-continue { min-height: 38px; padding: 0 18px; border-radius: var(--radius-pill); }
 .is-plain .agent-hold-actions > .btn.agent-hold-continue[aria-disabled="true"]:not([data-settling]) { opacity: 0.45; cursor: default; }

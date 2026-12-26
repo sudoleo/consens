@@ -136,6 +136,11 @@ class Helper:
 
 
 class ConnectHelpers:
+    place, helper = PLACE, Helper
+    # Of one answer, and of an account at the same time, with what one more is told.
+    most, at_once, crowded = MOST_HELPERS, MOST_AT_ONCE, "provider_busy"
+    allowed_seconds = ALLOWED_SECONDS
+
     def __init__(self, *, tell=hub.tell, background=agent_background, capacity=agent_capacity, clock=time.monotonic):
         self._tell, self._background, self._capacity, self._clock = tell, background, capacity, clock
         self._lock = threading.Lock()
@@ -155,7 +160,7 @@ class ConnectHelpers:
             own = [known for known in self._allowed if known[0] == uid]
             if len(own) >= MOST_ALLOWANCES:
                 del self._allowed[next((known for known in own if not self._allowed[known].models), own[0])]
-            self._allowed[key] = Allowance(models, now + ALLOWED_SECONDS, reserve, api_key, repository)
+            self._allowed[key] = Allowance(models, now + self.allowed_seconds, reserve, api_key, repository)
         return True
 
     def withdraw(self, uid, device_id, run, *, over=False) -> None:
@@ -236,13 +241,13 @@ class ConnectHelpers:
             known = self._helpers.get(key)
             allowance = self._allowed.get((uid, device_id, run))
             if known is None:
-                if allowance is None or model_id not in allowance.models or len(allowance.helpers) >= MOST_HELPERS:
+                if allowance is None or model_id not in allowance.models or len(allowance.helpers) >= self.most:
                     known = "interrupted" if message.get("again") is True else "not_allowed"
-                elif sum(one.uid == uid and not one.over for one in self._helpers.values()) >= MOST_AT_ONCE:
-                    known = "provider_busy"
+                elif sum(one.uid == uid and not one.over for one in self._helpers.values()) >= self.at_once:
+                    known = self.crowded
                 else:
                     allowance.helpers.add(helper_id)
-                    helper = self._helpers[key] = Helper(uid, device_id, helper_id, run, allowance.models[model_id])
+                    helper = self._helpers[key] = self.helper(uid, device_id, helper_id, run, allowance.models[model_id])
         if isinstance(known, str):
             return refuse(known)
         if known is not None:
@@ -252,7 +257,7 @@ class ConnectHelpers:
         try:
             lease = self._capacity.acquire()
             self._background.start(
-                uid=uid, chat_id=PLACE, request_id=f"{device_id}:{helper_id}", turn_id=helper_id,
+                uid=uid, chat_id=self.place, request_id=f"{device_id}:{helper_id}", turn_id=helper_id,
                 target=lambda: self._run(helper, allowance, task, _known_timezone(message.get("timezone")), lease),
                 cancel=helper.cancellation.cancel, interrupt=helper.interrupt)
         except Exception as exc:
@@ -278,10 +283,9 @@ class ConnectHelpers:
     def _stop(self, helper):
         # An id nobody knows would be remembered as one that may never start.
         if not helper.over:
-            self._background.stop(helper.uid, PLACE, request_id=f"{helper.device_id}:{helper.id}")
+            self._background.stop(helper.uid, self.place, request_id=f"{helper.device_id}:{helper.id}")
 
-    @staticmethod
-    def _forget(helper):
+    def _forget(self, helper):
         """The computer has the end. The id stays known, so that nothing starts under it again."""
         with helper.lock:
             if helper.over:

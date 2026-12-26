@@ -722,6 +722,17 @@ describe("installing and asking for a domain", () => {
     expect(step().querySelector(".agent-hold-step-state").textContent).toBe("You allowed it for this chat");
   });
 
+  it("says that the AI wanted the cloud computer, and for what", () => {
+    const { host, activity, app } = setup();
+    app.window.App.connectAccess = { visible: (words) => words };
+    const events = [];
+    activity.receive(events, { version: 1, kind: "hold", id: "hold/hold-abc", step_id: "hold", plan: true, access: { kind: "cloud", title: "Compare the flights", task: "x" }, state: "continue" });
+    activity.render(host, { running: false, status: "completed", events });
+    const step = host.querySelector(".agent-activity-content .agent-hold-step");
+    expect(["strong", ".agent-hold-step-reason", ".agent-hold-step-state"].map((part) => step.querySelector(part).textContent))
+      .toEqual(["The AI asked to use your cloud computer", "Compare the flights", "You allowed it for this chat"]);
+  });
+
   // A step that acts outside the workspace that not every reviewer could
   // check (agent_audit.gate_hold, GATE_UNCHECKED): no reviewer, no reason,
   // yet the run waits for the user like on any pause (filtered out, the

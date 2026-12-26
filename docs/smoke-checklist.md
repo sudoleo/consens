@@ -2685,6 +2685,20 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 - [ ] Chat löschen: Das Bild ist mit weg. Geteilte Seite und Export sagen, dass dort ein
       Bild war.
 
+### Cloud-Rechner im Abo-Chat
+Nur mit einem Konto, das den Arbeitsplatz hat. Automatisiert: `test_connect_cloud.py`, `cloud.test.mjs`,
+`connect-cloud.test.mjs`, `test_connect_cloud_frontend.py`. Am echten Cloud-Rechner bleibt:
+- [ ] „@Cloud öffne example.com, mach ein Bildschirmfoto und gib es mir als Datei“: Der Helfer erscheint in
+      der Leiste, nichts öffnet sich von selbst. Ein Klick zeigt seinen Bildschirm. Am Ende stehen Text
+      und Bild im Chat, und die KI kann das Bild öffnen.
+- [ ] Dasselbe ohne `@Cloud`: Die Karte fragt einmal. Nach Ja kommt sie in diesem Chat nicht wieder, nach
+      Nein macht die KI ohne weiter.
+- [ ] Eine Seite mit Anmeldung: Die Zeile sagt, dass er auf dich wartet. Klick, anmelden, zurückgeben, er
+      arbeitet weiter.
+- [ ] Während der Arbeit WLAN des Computers kurz aus: Das Ergebnis kommt trotzdem an.
+- [ ] Stopp mitten in der Arbeit: Der Arbeitsplatz ist gleich danach für einen consens-Chat frei.
+- [ ] Arbeitet gerade ein consens-Chat darauf, sagt der Helfer sofort, dass er beschäftigt ist.
+
 ### Nachricht des Prüfers im Abo-Chat
 - [ ] Unter einer Antwort „Von ChatGPT prüfen lassen“ (oder Claude): Der Platz der Nachricht kommt
       ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.

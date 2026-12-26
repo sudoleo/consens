@@ -604,12 +604,14 @@ def run_agent(request: Request, payload: AgentRequest):
     return start_agent_turn(_chat_uid(request), payload)
 
 
-def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
+def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
     """A message of the account ``uid`` as POST /agent runs it: the turn on
     its own thread, the response only a tail of its frames. ``watch_run``:
     a Watch's scheduled run (agent_watches.start_run),
     with nobody following; it reads only the chat's newest messages, has the
-    run's tools, and its end is noted on the Watch (agent_watches.turn_ended)."""
+    run's tools, and its end is noted on the Watch (agent_watches.turn_ended). ``errand``:
+    an order for the workspace from the AI of a chat on the user's computer
+    (connect_cloud.py), in the words this message's context says it with."""
     require_agent_access(uid)
     store = AgentRunStore(db_firestore)
     turn = None
@@ -815,6 +817,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             app_context += "\n" + agent_watches.run_context(watch_run)
         if beside:
             app_context += "\n" + beside.note()
+        if errand:
+            app_context += "\n" + errand
         findings_to_agent = payload.findings_to_agent and reviewers != "off"
         if findings_to_agent:
             # The previous answer's open findings, saved on the chat while
@@ -898,7 +902,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                          reviewer_instructions=payload.reviewer_instructions if reviewers != "off" else None,
                          watch_run=watch_run, history_summary=history_summary or None, side=beside is not None,
                          asked_again=bool(payload.replaces or payload.resume_turn_id),
-                         workspace_closed=preferences.vm == "on" and workspace_closed(chat_data, browser),
+                         workspace_closed=preferences.vm == "on" and not errand and workspace_closed(chat_data, browser),
                          project_instructions=reads["project"].result(),
                          mock_answer="Agent test answer: " + payload.question if mock_llm_enabled() else None)
         if memory.writable and not watch_run:

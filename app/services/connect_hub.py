@@ -200,6 +200,8 @@ class Line:
         self.helpers = False
         # Whether it can have consens make pictures (connect_images.py).
         self.images = False
+        # Whether its AI can give orders for the user's cloud computer (connect_cloud.py).
+        self.cloud = False
         # Whether its AI can change the user's memory (connect_memory.py).
         self.memory = False
         # Whether it finds files by name for an "@" in the message field.

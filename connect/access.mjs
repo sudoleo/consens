@@ -86,10 +86,10 @@ export const OWN = { id: "", name: "", access: "own" };
  */
 export const keyed = (chat) => chat?.keyed === true || (chat?.project || OWN).access !== "own";
 
-/** A chat's project as the page gets it: never with its path, with whether the next message has to be signed and whether Full auto is on (runs.mjs `auto`). */
+/** A chat's project as the page gets it: never with its path, with whether the next message has to be signed, whether Full auto is on (runs.mjs `auto`) and whether the person allowed the cloud computer in it (cloud.mjs). */
 export const publicProject = (chat) => {
   const { id, name, access } = chat?.project || OWN;
-  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(chat?.allowed?.auto ? { auto: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true } : {}) };
+  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(chat?.allowed?.auto ? { auto: true } : {}), ...(chat?.allowed?.cloud ? { cloud: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true } : {}) };
 };
 
 export class Access {

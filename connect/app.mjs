@@ -26,6 +26,7 @@ import { Memory } from "./memory.mjs";
 import { Mender } from "./mend.mjs";
 import { Naming } from "./naming.mjs";
 import { Next } from "./next.mjs";
+import { Cloud } from "./cloud.mjs";
 import { Pictures } from "./pictures.mjs";
 import { Planned } from "./planned.mjs";
 import { PlannedTool } from "./planned_tool.mjs";
@@ -144,6 +145,8 @@ export class App {
     for (const [id, driver] of Object.entries(drivers)) driver.onSpent = (model, parts) => this.spent.note(id, model, parts);
     this.pictures = new Pictures(this.runs, device);
     this.runs.toolbox.parts.push(this.pictures);
+    this.cloud = this.runs.consens.cloud = new Cloud(this.runs, device);
+    this.runs.toolbox.parts.push(this.cloud);
     this.memory = this.runs.memory = new Memory(this.runs, device);
     this.runs.toolbox.parts.push(this.memory);
     this.planned = this.runs.plans = new Planned({
@@ -248,7 +251,7 @@ export class App {
     this.extras.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, news, planned_news: planned, browser }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_cloud: cloud, news, planned_news: planned, browser }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
     this.checks.welcome(checks, depths);
@@ -256,6 +259,7 @@ export class App {
     for (const run of [...this.runs.running.values()]) if (!run.apart && !allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
     this.runs.consens.linked(able === true);
     this.pictures.able = pictures === true;
+    this.cloud.able = cloud === true;
     this.memory.able = memory === true;
     this.looks.beside = browser === true;
     this.runs.news.linked(news === true, planned === true);
@@ -349,7 +353,8 @@ export class App {
 
   /** What a person at this computer can decide, for its window and its terminal. */
   local() {
-    const holds = [...this.runs.running.values()].filter((run) => run.holds?.open && !run.holds.hold.reviewer).map(({ chat, request, provider, holds: { hold, folder } }) => {
+    // A yes to the cloud computer has to reach consens, so it is said on the page alone (cloud.mjs).
+    const holds = [...this.runs.running.values()].filter((run) => run.holds?.open && !run.holds.hold.reviewer && run.holds.hold.access?.kind !== "cloud").map(({ chat, request, provider, holds: { hold, folder } }) => {
       const { title, temporary } = this.store.get(chat) || {};
       return { chat, request, provider, title: temporary ? "" : plainText(title, 120), hold: shownHold(hold, folder) };
     });

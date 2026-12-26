@@ -11,8 +11,8 @@ const AT_CONSENS = [["gemini-3-pro", "Gemini 3 Pro", "gemini"], ["gemini-3", "Ge
 let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
-function boot({ able = true, images = false, several = [], steering = null } = {}) {
-  const device = { id: MAC, consensHelpers: able, consensImages: images };
+function boot({ able = true, images = false, cloud = false, several = [], steering = null } = {}) {
+  const device = { id: MAC, consensHelpers: able, consensImages: images, consensCloud: cloud };
   const model = (plan, id, label) => ({ id: `plan:${plan}:${id}#${MAC}`, model_id: `plan:${plan}:${id}`, device_id: MAC, device, plan, label, available: true });
   ctx = loadScripts(["static/js/connect-mention.js"], {
     body: '<textarea id="questionInput"></textarea>',
@@ -132,4 +132,27 @@ describe("whom a message names", () => {
   });
 
   it("names nobody where the computer cannot do it", () => { expect(boot({ able: false }).named("@Grok 5")).toEqual([]); });
+});
+
+describe("@Cloud", () => {
+  it("stands beside the models only where the computer and the account have it, and is read back out of the words", () => {
+    const { w, d, field, type, press } = boot({ cloud: true });
+    expect(type("@clo")).toEqual(["Cloud"]);
+    expect(d.querySelector("[role=option]").textContent).toContain("your computer at consens");
+    press("Enter");
+    expect(field.value).toBe("@Cloud ");
+    const { cloud, images } = w.App.connectMention;
+    expect(["@Cloud compare the prices", "please, @cloud: go", "(@Cloud)"].map(words => cloud(words, MAC))).toEqual([true, true, true]);
+    // A file, a folder, a longer word and an address name nobody.
+    expect(["@Cloudflare", "@cloud/readme.md", "@cloud.md", "me@cloud", "no word"].map(words => cloud(words, MAC))).toEqual([false, false, false, false, false]);
+    expect(images("@Cloud", MAC)).toBe(false);
+    // Named once is enough.
+    expect(type("@Cloud and @clo")).toEqual([]);
+  });
+
+  it("is not offered, and names nothing, where the computer cannot", () => {
+    const { w, type } = boot();
+    expect(type("@clo")).toEqual([]);
+    expect(w.App.connectMention.cloud("@Cloud go", MAC)).toBe(false);
+  });
 });

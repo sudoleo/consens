@@ -2098,9 +2098,11 @@
   const accessHeads = { command: ['The AI asks to run a command', 'The AI asked to run a command'],
     outside: ['The AI asks to run a command outside the folder', 'The AI asked to run a command outside the folder'],
     network: ['The AI asks to open {host}', 'The AI asked to open {host}'],
-    loads: ['The project asks to load from {host}', 'The project asked to load from {host}'] };
+    loads: ['The project asks to load from {host}', 'The project asked to load from {host}'],
+    cloud: ['The AI asks to use your cloud computer', 'The AI asked to use your cloud computer'] };
   const accessStates = { command: { ...planWaits, continue: 'You allowed it once', always: 'You allowed it for this chat' },
-    network: { ...planWaits, continue: 'You allowed it for this chat', always: 'You allowed it for this chat' } };
+    network: { ...planWaits, continue: 'You allowed it for this chat', always: 'You allowed it for this chat' },
+    cloud: { ...planWaits, continue: 'You allowed it for this chat' } };
   function updatePlanHold(node, item) {
     const signature = stamp(item);
     if (node._signature === signature) return;
@@ -2115,7 +2117,7 @@
     const picked = typeof item.choice === 'string' ? item.choice.slice(0, 400) : '';
     node._head.textContent = access ? App.t((accessHeads[access.kind === 'command' && access.outside === true ? 'outside' : access.kind === 'network' && access.whole === true ? 'loads' : access.kind] || accessHeads.command)[now], { host: String(access.host || '') })
       : ['The AI asks you something', 'The AI asked you something'][now];
-    const words = access ? App.connectAccess.visible(String(access.command || '').slice(0, 400)) : String(item.request || '').slice(0, 400);
+    const words = access ? App.connectAccess.visible(String(access.command || access.title || '').slice(0, 400)) : String(item.request || '').slice(0, 400);
     node._reason.textContent = words;
     node._reason.classList.toggle('is-command', access?.kind === 'command');
     node._reason.hidden = state === 'waiting' || !words;

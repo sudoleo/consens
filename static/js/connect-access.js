@@ -30,6 +30,7 @@
     folder: svg('<path d="M3.5 7.4a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.5.7l1 1.2h6.9a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"></path>'),
     copy: svg('<path d="M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16"></path>'),
     all: svg('<path d="M5.5 5.5h13a1 1 0 0 1 1 1v9h-15v-9a1 1 0 0 1 1-1zM2.5 18.5h19"></path>'),
+    cloud: svg('<path d="M7 18.5a4.3 4.3 0 0 1-.5-8.6 5.8 5.8 0 0 1 11.2 1.3 3.7 3.7 0 0 1-.4 7.3z"></path>'),
     network: svg('<circle cx="12" cy="12" r="8.5"></circle><path d="M3.5 12h17M12 3.5c2.6 2.4 3.6 5.4 3.6 8.5s-1 6.1-3.6 8.5c-2.6-2.4-3.6-5.4-3.6-8.5s1-6.1 3.6-8.5z"></path>'),
     command: svg('<path d="M6 7.5l4.5 4.5L6 16.5M12.5 17H18"></path>'),
     question: svg('<circle cx="12" cy="12" r="8.5"></circle><path d="M9.7 9.7a2.4 2.4 0 1 1 3.5 2.1c-.8.4-1.2.9-1.2 1.7M12 16.4v.1"></path>'),
@@ -763,7 +764,7 @@
   function card(hold, { shell, status, actions, button, decide, provider, device = place()?.device }) {
     const { access } = hold;
     const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-${access.kind}`, ICONS[access.kind]);
-    given(title).append(...(access.kind === "network" ? around(access.whole ? "May the project load from the web, starting with {host}?" : access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
+    given(title).append(...(access.kind === "cloud" ? [t("May {provider} use your cloud computer?", { provider })] : access.kind === "network" ? around(access.whole ? "May the project load from the web, starting with {host}?" : access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
       : [t(access.stays ? "May {provider} start this and leave it running?" : access.outside ? "May {provider} run this command outside the folder?" : "May {provider} run this command?", { provider })]));
     if (access.why) alert.append(given(el("p", "agent-ask-request", access.why)));
     if (access.command) {
@@ -776,8 +777,17 @@
       if (access.folder && !access.outside) box.append(given(el("figcaption", "agent-hold-where", t("In the folder {folder}", { folder: visible(access.folder) }))));
       body.append(box);
     }
+    // What would go there, in full: the order is all the cloud computer gets to know.
+    if (access.kind === "cloud") {
+      const order = el("details", "agent-hold-order"), summary = el("summary", "");
+      const arrow = el("span", "chevron");
+      arrow.setAttribute("aria-hidden", "true");
+      summary.append(given(el("span", "", access.title)), arrow);
+      order.append(summary, given(el("p", "", visible(access.task))));
+      body.append(order, el("p", "agent-hold-note", "It works at consens, apart from your own computer, and uses your daily allowance."));
+    }
     const no = button("Don’t allow", "text-link agent-hold-deny", () => decide("deny"));
-    const yes = button(access.kind === "network" ? "Allow for this chat" : "Allow once", "btn agent-hold-continue", () => decide(access.whole ? "always" : "continue"));
+    const yes = button(["network", "cloud"].includes(access.kind) ? "Allow for this chat" : "Allow once", "btn agent-hold-continue", () => decide(access.whole ? "always" : "continue"));
     // What goes on after the answer is asked about each time.
     if (access.stays) body.append(el("p", "agent-ask-request", "It runs without the usual limits until you stop it."));
     // One quiet choice beside yes and no: everything from here on, or where that cannot be had, this command.

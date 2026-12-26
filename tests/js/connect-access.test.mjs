@@ -868,6 +868,25 @@ describe('questions', () => {
   });
 });
 
+describe('the question about the cloud computer', () => {
+  it('shows the whole order behind its title, and has one yes for the chat', async () => {
+    const { App, w } = await boot();
+    const make = (tag, className = '', parts = []) => { const node = w.document.createElement(tag); node.className = className; node.append(...parts); return node; };
+    const decide = vi.fn();
+    const card = App.connectAccess.card({ access: { kind: 'cloud', title: 'Flights', task: 'Compare \u202e the flights' } }, {
+      device: DEVICE, provider: 'Claude', decide,
+      shell: className => { const title = make('h2'), body = make('div'), alert = make('div', '', [title]); body.append(alert); return { card: make('section', className, [body]), body, alert, title }; },
+      status: () => make('p'), actions: (...parts) => make('div', '', parts.filter(Boolean)),
+      button: (label, className, run) => { const node = make('button', className, [label]); node.addEventListener('click', run); return node; } });
+    expect(card.querySelector('h2').textContent).toBe('May Claude use your cloud computer?');
+    const order = card.querySelector('details');
+    expect([order.open, order.querySelector('summary').textContent, order.querySelector('p').textContent]).toEqual([false, 'Flights', 'Compare \\u{202e} the flights']);
+    expect([...card.querySelectorAll('button')].map(node => node.textContent)).toEqual(['Don’t allow', 'Allow for this chat']);
+    card.querySelector('.agent-hold-continue').click();
+    expect(decide.mock.calls).toEqual([['continue']]);
+  });
+});
+
 describe('a browser that was never allowed there', () => {
   const stranger = async (more = {}) => {
     const { key = 'unknown', ...rest } = more;
