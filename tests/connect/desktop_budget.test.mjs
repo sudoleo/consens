@@ -1,8 +1,11 @@
-/** The budget for processor time of the idle app (docs/connect.md "Budget"). */
+/** What the checks with the real programs measure, and the budget for processor time of the idle app (docs/connect.md "Budget"). */
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
-import { processorLimit } from "../../desktop/tests/measure.mjs";
+import { tempDir } from "./helpers.mjs";
+import { processorLimit, usageOf } from "../../desktop/tests/measure.mjs";
 
 const allows = (app, bare) => app <= processorLimit(2, bare, { shared: true });
 
@@ -22,4 +25,13 @@ test("an app that takes far more than the machine explains is found there too", 
 
 test("a machine of one's own has no excuse", () => {
   assert.equal(processorLimit(1, 0.5, { shared: false }), 1);
+});
+
+test("Linux tells what a program takes in files, whatever its name, and nothing of one that has ended", (t) => {
+  const root = tempDir(t);
+  fs.mkdirSync(path.join(root, "7"));
+  fs.writeFileSync(path.join(root, "7", "status"), "Name:\ta) b\nVmPeak:\t  900000 kB\nVmRSS:\t   51200 kB\n");
+  fs.writeFileSync(path.join(root, "7", "stat"), "7 (a) b (c) S 1 7 7 0 -1 4194560 100 0 0 0 150 25 9 9 20 0 1 0 100 0 0\n");
+  assert.deepEqual(usageOf(7, root), { memory: 50, seconds: 1.75 });
+  assert.deepEqual(usageOf(8, root), { memory: 0, seconds: 0 });
 });

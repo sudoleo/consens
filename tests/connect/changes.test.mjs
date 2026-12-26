@@ -7,7 +7,7 @@ import { Worker } from "node:worker_threads";
 
 import { EventEmitter } from "node:events";
 
-import { Changes, LIMITS, clean, compare, copy, list, tidy } from "../../connect/changes.mjs";
+import { Changes, LIMITS, clean, compare, copy, entryOf, list, tidy } from "../../connect/changes.mjs";
 import { count, lineDiff } from "../../connect/diff.mjs";
 import { bundle } from "../../scripts/build_connect.mjs";
 import { identityOf } from "../../connect/identity.mjs";
@@ -23,7 +23,13 @@ function place(files, limits) {
   const [folder, dir, chat] = ["project", "changes", "chat"].map((name) => path.join(tempDir(), name));
   for (const made of [folder, chat]) fs.mkdirSync(made);
   const at = (name) => path.join(folder, name);
-  const write = (name, text) => { fs.mkdirSync(path.dirname(at(name)), { recursive: true }); fs.writeFileSync(at(name), text); };
+  const stamp = (name) => { const stat = fs.lstatSync(at(name), { throwIfNoEntry: false }); return stat && entryOf(stat).stamp; };
+  // The clock of a disk on Windows stands still for up to 16 ms, and a file of the same size written twice in that time looks untouched.
+  const write = (name, text) => {
+    fs.mkdirSync(path.dirname(at(name)), { recursive: true });
+    const before = stamp(name);
+    do fs.writeFileSync(at(name), text); while (before && stamp(name) === before);
+  };
   for (const [name, text] of Object.entries(files)) write(name, text);
   const logged = [];
   const changes = new Changes({ dir, limits: { ...PATIENT, ...limits }, kept: () => path.join(chat, "changes"), log: (_event, { error }) => logged.push(error) });
