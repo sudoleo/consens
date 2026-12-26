@@ -53,6 +53,7 @@ else {
   if (fake.startResult || (args.includes("--resume") && resumed !== "s-1")) {
     // A missing record can end the process before it even answers initialize.
     const message = `No conversation found with session ID: ${resumed}`;
+    if (fake.stderrOnly === "warn") process.stderr.write("Warning: using defaults\n");
     if (fake.stderrOnly) process.stderr.write(`${message}\n`);
     else say(fake.startResult || { type: "result", subtype: "error_during_execution", is_error: true, errors: [message] });
     process.exit(1);

@@ -14320,7 +14320,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
   Bei `--resume` erkennt `ClaudeSession` die fehlende Aufzeichnung an der genauen
-  Meldung zur angeforderten ID in `result.errors` oder auf `stderr`. Nur vor dem
+  Meldung zur angeforderten ID in `result.errors` oder als eigene Zeile auf
+  `stderr`. Weitere Warnzeilen auf `stderr` sind zulässig. Nur vor dem
   Aufruf von `begin` darf daraus `session_lost` werden. Dann kann `Runs.drive`
   die Frage einmal mit Verlauf in einer neuen Sitzung stellen. Tests in
   `tests/connect/{providers,endurance}.test.mjs`.

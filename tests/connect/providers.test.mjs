@@ -392,7 +392,7 @@ test("only the requested Claude record can be missing before begin, including an
     const result = await session.ask("hi", collect(), { begin: () => { begins += 1; } });
     assert.equal(result.code, expected, JSON.stringify([id, startResult]));
   }
-  for (const stderrOnly of [false, true]) {
+  for (const stderrOnly of [false, true, "warn"]) {
     fake.set({ stderrOnly });
     const session = claude(t, fake, { session: "gone" });
     await session.gone;

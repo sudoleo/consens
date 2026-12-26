@@ -435,7 +435,7 @@ const missingRecord = (message, session) => session && typeof message === "strin
 
 /** What went wrong before Claude Code could answer at all, read from its exit. */
 export function startFailure(stderr, resuming) {
-  if (missingRecord(stderr, resuming)) return "session_lost";
+  if (resuming && stderr.split("\n").some(line => missingRecord(line, resuming))) return "session_lost";
   if (/sandbox/i.test(stderr)) return "sandbox_unavailable";
   if (/log ?in|authenticat|credential/i.test(stderr)) return "signed_out";
   if (/model/i.test(stderr) && /not (found|available|exist)/i.test(stderr)) return "model_unavailable";
