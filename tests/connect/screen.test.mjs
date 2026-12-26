@@ -263,6 +263,26 @@ test("the person types, corrects, copies, chooses and answers dialogs as in any 
   await until(() => watcher.last("cursor")?.cursor === "text");
 });
 
+test("a late history cannot put the old selection on a new list of tabs", async () => {
+  const screen = new Screen({ chat: "c1" });
+  const history = Promise.withResolvers();
+  const project = { number: 1, target: "project", title: "Original", url: "http://localhost/", send: () => history.promise };
+  const shop = { number: 2, target: "shop", url: "http://shop.example/", send: async () => ({ entries: [] }) };
+  const browser = { send: async () => ({ targetInfos: [{ targetId: "project", title: project.title }] }) };
+  const page = { now: project, windows: [project], browser };
+  screen.page = page;
+  const pending = screen.state();
+  page.windows.push(shop);
+  page.now = shop;
+  project.title = "Updated";
+  history.resolve({ currentIndex: 1, entries: [{ url: project.url }, { url: project.url + "two" }] });
+  assert.equal(await pending, null);
+  const state = await screen.state();
+  assert.deepEqual(state.tabs.map(({ id, now }) => [id, Boolean(now)]), [[1, false], [2, true]]);
+  assert.equal(state.tabs[0].title, "Updated");
+  assert.equal(state.back, false);
+});
+
 test("tabs open, change, go back and close, and a page that is not there says so in its tab", real, async (t) => {
   const sites = { "shop.example": { "/": html(`<a href="/two" style="position:absolute;top:0;left:0;width:200px;height:40px">Two</a>`), "/two": "<!doctype html><title>Two</title>2" } };
   const { one, place } = await screen(t, { "/": html(`<a href="http://shop.example/" style="position:absolute;top:0;left:0;width:200px;height:40px">Out</a>`) }, { sites });

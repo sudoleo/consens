@@ -386,7 +386,7 @@ export class Screen {
     if (this.telling || !this.viewers.size) return;
     this.telling = setTimeout(() => {
       this.telling = null;
-      this.state().then((state) => { for (const viewer of this.viewers) viewer.say(state); }).catch(() => {});
+      this.state().then((state) => { if (state) this.say(state); }).catch(() => {});
     }, 25);
     this.telling.unref?.();
   }
@@ -397,6 +397,8 @@ export class Screen {
     let history = null;
     if (now?.send && !now.over) {
       const [{ targetInfos: all }, past] = await Promise.all([page.browser.send("Target.getTargets"), now.dialog ? null : now.send("Page.getNavigationHistory", {}, 1500).catch(() => null)]);
+      // A turn or close schedules its own update. Its tabs must never carry this window's history.
+      if (this.page !== page || page.now !== now) return null;
       history = past;
       for (const one of page.windows) one.title = all.find(({ targetId }) => targetId === one.target)?.title || one.title;
     }
