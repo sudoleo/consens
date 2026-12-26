@@ -340,12 +340,13 @@ def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view
         assert not any(line for *_, line in frames), "nothing flashes up over the field"
         # The answer takes the lines' place: the message goes up over them in one glide, with the answer under it.
         told(page, [{**item, "state": "done"} if item["state"] == "running" else item for item in team()], "succeeded")
+        stood = message.bounding_box()["y"]
         page.evaluate("() => { window.__frames.length = 0; }")
         frame(page, "delta", text="Das Sparkonto bringt am meisten. Hier steht der Vergleich der drei Angebote.")
         expect(page.locator("#agentAnswerBody")).to_contain_text("drei Angebote.")
         page.wait_for_timeout(400)
         both = [(message, answer) for _, message, answer, _ in page.evaluate("() => window.__frames") if answer is not None]
-        assert all(later <= earlier for (earlier, _), (later, _) in zip(both, both[1:])), f"up, and never back: {both}"
+        assert both[0][0] <= stood + 1 and all(later <= earlier for (earlier, _), (later, _) in zip(both, both[1:])), f"up from {stood}, and never back: {both}"
         assert max(answer - message for message, answer in both) - min(answer - message for message, answer in both) <= 2
     finally:
         context.close()

@@ -352,6 +352,18 @@
     else if (given && left < 0) window.setTimeout(() => { if (context === owner) given = Math.max(0, given + left); }, TAKEN_BACK_MS);
     restore?.();
   }
+  // `left` pixels of live lines go above and below `message` as the answer takes
+  // their place (agent-activity.js land). The page keeps them as room at its
+  // end: a page that got shorter during the message's glide would be clamped
+  // by the browser and take the message back down with everything over it.
+  // Lines taller than the window would carry it out at the top: there the
+  // chat goes along at once, only as far as it stays in view.
+  function makeRoom(message, left) {
+    if (left <= 0 || !valid() || !container()?.contains(message) || message.closest("dialog, .side-chat")) return;
+    given += left;
+    const top = topOf(message);
+    if (top !== null && window.scrollY > top) write(top);
+  }
   function finish() {
     const kind = jump;
     jump = message = null; started = null; place = null;
@@ -606,6 +618,6 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, returnTo, fitFloor,
+  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, returnTo, fitFloor,
     writing: () => { if (attached || jump) pause(); } };
 })();

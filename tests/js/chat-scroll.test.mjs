@@ -312,6 +312,36 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("keeps the page as long as it was when the answer takes the place of more lines than the room holds", () => {
+    const app = boot({ askAt: 100, executing: true });
+    app.grow(0);
+    app.scroll(2400);
+    const message = app.document.createElement("p");
+    app.document.querySelector(".container").append(message);
+    let at = 2600;
+    message.getClientRects = () => [{}];
+    message.getBoundingClientRect = () => ({ top: at - app.window.scrollY });
+    const { makeRoom } = app.window.App.chatScroll;
+    app.window.scrollTo.mockClear();
+    makeRoom(message, 150);
+    app.grow(-90); app.tick(2);
+    app.grow(-60); app.tick(2);
+    expect(floorOf(app)).toBe("max(calc(100dvh - 10px), 3200px)");
+    expect(app.window.scrollTo).not.toHaveBeenCalled();
+    // Taller lines than the window: the chat goes along, so the message stays in view.
+    at = 2100;
+    makeRoom(message, 500);
+    expect(app.window.scrollY).toBe(2100);
+    // A helper's window has its own scroll and leaves the page alone.
+    const dialog = app.document.createElement("dialog");
+    app.document.querySelector(".container").append(dialog);
+    dialog.append(message);
+    at = 1000;
+    makeRoom(message, 500);
+    expect(app.window.scrollY).toBe(2100);
+    app.dom.window.close();
+  });
+
   // The reviewers finish while the reader types the next question: a row
   // that gets shorter at the end of a long turn pulled the chat down.
   it('absorbs a folded review line until the next run', () => {

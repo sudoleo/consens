@@ -5063,7 +5063,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Änderungen über dem Leser aus. `letGo(element, change)` hält bis zur nächsten Frage
   auch mehr als 64 px frei: Es nimmt den Platz eines Bildes weg, das doch nicht
   entsteht (`agent-workspace.js fillMade`), oder den der Helfer über dem Feld
-  (`helper-bar.js`), die ihn beim Wiederkommen zurücknehmen. Bei einem anderen Chat, Lauf oder einer
+  (`helper-bar.js`), die ihn beim Wiederkommen zurücknehmen. `makeRoom(message, left)`
+  tut dasselbe, wenn die Antwort den Platz der Live-Zeilen um eine Nachricht
+  einnimmt (`agent-activity.js land`): Die Seite bleibt so lang, dass der Browser
+  die Scrollposition während des Gleitzugs nicht klemmt. Läge die Nachricht
+  danach über dem Fenster, geht der Chat vorher so weit mit, dass sie im Bild
+  bleibt. Bei einem anderen Chat, Lauf oder einer
   anderen Fensterbreite wird die gemerkte Höhe verworfen.
   `openBookmark()` ruft nach der Projektion `App.chatScroll.opened()` auf,
   auch bei noch lokal vorhandenen Runs. Unter Watches oder Aufgaben und in einer
