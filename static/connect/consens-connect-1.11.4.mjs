@@ -25917,6 +25917,7 @@ var Screen = class {
     this.telling = setTimeout(() => {
       this.telling = null;
       this.state().then((state) => {
+        if (!state) return this.tell();
         for (const viewer of this.viewers) viewer.say(state);
       }).catch(() => {
       });
@@ -25929,6 +25930,7 @@ var Screen = class {
     let history = null;
     if (now2?.send && !now2.over) {
       const [{ targetInfos: all }, past] = await Promise.all([page3.browser.send("Target.getTargets"), now2.dialog ? null : now2.send("Page.getNavigationHistory", {}, 1500).catch(() => null)]);
+      if (page3 !== this.page || now2 !== page3.now) return null;
       history = past;
       for (const one of page3.windows) one.title = all.find(({ targetId }) => targetId === one.target)?.title || one.title;
     }

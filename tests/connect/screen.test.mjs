@@ -240,6 +240,23 @@ test("the person types, corrects, copies, chooses and answers dialogs as in any 
   await until(() => watcher.last("cursor")?.cursor === "text");
 });
 
+test("a delayed history for the previous tab cannot mark it active beside a new tab", async () => {
+  const screen = new Screen({ chat: "c1" });
+  const history = Promise.withResolvers();
+  const first = { number: 1, send: () => history.promise };
+  const second = { number: 2, send: async () => ({}) };
+  const page = { now: first, windows: [first], browser: { send: async () => ({ targetInfos: [] }) } };
+  screen.page = page;
+  const delayed = screen.state();
+  page.windows.push(second);
+  page.now = second;
+  history.resolve({ currentIndex: 1, entries: [{ url: "http://old.example/" }, {}] });
+  assert.equal(await delayed, null);
+  const state = await screen.state();
+  assert.deepEqual(state.tabs.map(tab => Boolean(tab.now)), [false, true]);
+  assert.equal(state.back, false);
+});
+
 test("tabs open, change, go back and close, and a page that is not there says so in its tab", real, async (t) => {
   const sites = { "shop.example": { "/": html(`<a href="/two" style="position:absolute;top:0;left:0;width:200px;height:40px">Two</a>`), "/two": "<!doctype html><title>Two</title>2" } };
   const { one, place } = await screen(t, { "/": html(`<a href="http://shop.example/" style="position:absolute;top:0;left:0;width:200px;height:40px">Out</a>`) }, { sites });
