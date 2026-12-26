@@ -1,8 +1,7 @@
 /* What a reviewer says about an answer (review-message.js): a message of its
-   own below it, on the left like an answer, on the tone of a message and with
-   its maker's logo, so it is taken neither for the answer nor for the user's
-   words. Running and failed it is one line at the same place. */
-.review-message { margin-top: var(--space-3); }
+   own below it, on the page like an answer and under its maker's logo and name,
+   which say that somebody else speaks. Failed it is one line at the same place. */
+.review-message { margin-top: var(--space-4); }
 /* Under the newest answer a press makes room for what the reviewer will say
    and brings it into view (plan-review.js start): the words arrive in it, and
    nothing the user reads moves then. The room stays, also after a Stop. An
@@ -13,21 +12,16 @@
   box-sizing: border-box;
   width: fit-content;
   max-width: min(100%, 66ch);
-  padding: 12px 16px;
-  border-radius: var(--radius-xl);
-  background: var(--chat-surface);
   color: var(--ink);
   font-size: var(--font-size-sm);
   line-height: 1.5;
 }
 .review-message p { margin: 0; text-wrap: pretty; }
-.review-message-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .review-message-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .review-message-mark { width: 18px; height: 18px; }
 .review-message-mark :is(img, svg) { width: 16px; height: 16px; }
 .review-message-name { font-weight: var(--font-weight-medium); }
 .review-message-body:not([data-state="said"]) .review-message-name { color: var(--ink-2); font-weight: var(--font-weight-regular); }
-.review-message-body[data-state="running"] .review-message-mark { animation: connect-breathe var(--dur-beat) var(--ease-standard) infinite; }
 .review-message-text { margin-top: 4px; overflow-wrap: anywhere; }
 .review-message-text > :first-child { margin-top: 0; }
 .review-message-text > :last-child { margin-bottom: 0; }
@@ -72,7 +66,4 @@
   .review-message-tools { gap: 0; }
   .review-message-tool { width: 38px; height: 38px; }
   .review-message-tool > svg { width: 18px; height: 18px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .review-message-body[data-state="running"] .review-message-mark { animation: none; }
 }

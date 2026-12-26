@@ -2193,18 +2193,18 @@ das antwortende Abo noch einmal und, abgesetzt, consens.
   15 Minuten steht dort nichts mehr statt einer Zahl, die nicht mehr stimmen muss (`App.limits.ring`).
 - **consens sagt als Tatsache, wer dort liest**: die Zeichen der KIs, die mit der Einstellung des Kontos wirklich prüfen
   (`consensFamilies`, höchstens vier), und darunter ihre Zahl („2 unabhängige KIs verschiedener Anbieter“, bei einer
-  „Eine KI eines anderen Anbieters“). Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
+  „Eine KI eines anderen Anbieters“). Ein Klick auf die Zeichen (`.reviewer-set`, am Handy eine eigene Zeile „KIs wählen“) öffnet die Aufstellung: jede KI zum
+  An- und Abwählen, die der Antwort grau mit „Schrieb diese Antwort“, unten „Mit 3 KIs prüfen“. Es ist dieselbe Auswahl
+  wie neben dem Modell (`planChecker.lineup`, `chooseFamily`), keine zweite; aus dem Standard beginnt sie mit denen, die
+  sonst geprüft hätten. Das genaue Modell je KI wählt man weiter neben dem Modell. Das Tageskontingent steht rechts, sobald höchstens ein Viertel übrig ist. Keine
   Empfehlung, kein Abzeichen.
 - **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`), eine Uhrzeit rechts, alles andere als
   zweite Zeile. Ein Abo, das nie verbunden war, und eines, das der Betreiber geschlossen hat, fehlen.
   `CONNECT_CHECK_OFF` gilt hier nicht: Es schließt nur das Prüfen von selbst.
-- **Was hinausgeht, steht unter consens** („Der Chat bis hierher geht an consens.“), bis es einmal gelesen ist
-  (`plan_check_explained`), auch wenn der Satz schon unter dem Knopf steht: Das Menü kann ihn verdecken. Ein Klick
-  auf die Zeile startet dann sofort.
 - **Dasselbe Abo** geht über denselben Weg wie das andere (`POST …/review` mit dessen `model_id`). Programme
   ohne `check` in der Begrüßung lehnen das ab; dort steht die Zeile grau.
-- Während der Prüfung gibt es keinen Pfeil, sein Platz bleibt. Die Nachricht darunter nennt den, der
-  gefragt wurde, auch nach dem Neuladen und wenn er nicht konnte (`checkerOf`).
+- Während der Prüfung gibt es keinen Pfeil, sein Platz bleibt. Die Zeile am Knopf nennt den, der
+  gefragt wurde, auch nach dem Neuladen; konnte er nicht, sagt es die Nachricht darunter (`checkerOf`).
 
 ### Die Nachricht des Prüfers
 
@@ -2217,8 +2217,9 @@ Nachricht direkt unter der geprüften Antwort (`static/js/review-message.js`), m
 des Prüfers, auf jedem Gerät und nach jedem Neuladen gleich, denn sie wird aus `agent_review`
 gezeichnet.
 
-- **Ein Platz für alles:** „ChatGPT prüft die Antwort…“ mit „Stoppen“, dann die Worte des Prüfers
-  oder der Grund, warum es keine gibt. Nach einem Klick hält die Seite den Platz dafür frei
+- **Solange geprüft wird, sagt es der Knopf selbst:** „ChatGPT prüft…“ mit „Stoppen“ steht an seiner Stelle, so breit
+  wie er, und sonst nirgends. Darunter kommen dann die Worte des Prüfers oder der Grund, warum es keine gibt,
+  ohne eigene Fläche: Logo und Name sagen, wer spricht. Nach einem Klick hält die Seite den Platz dafür frei
   (`has-room`) und bringt ihn einmal ins Bild; danach bewegt sich nichts mehr, und von selbst
   öffnet sich nichts. Mit [Verfeinern](#verfeinern) spricht bis zum Ende die Zeile der Antwort,
   die Nachricht kommt danach und nennt darunter, wie viele Sätze verbessert wurden.
@@ -2872,7 +2873,7 @@ der Benutzerordner ist zu, drei Dinge darin sind es nicht, und keines davon läs
 - Die Anmeldung für `git push` (`connect/gitlogin.mjs`) gehört nur zu Befehlen, die nicht hinter der Sperre laufen, also
   zu solchen, die der Nutzer einzeln oder mit Full auto erlaubt hat, bei Claude und ChatGPT und auf jedem System. Das Programm fragt das Git des
   Nutzers im Ordner nach dem, was dafür zählt: `credential.*`, `url.*.insteadOf`, `http.*`, `core.sshCommand`, Name und
-  E-Mail, auch aus `include` und `includeIf`. So geht jeder Helfer (gh, Schlüsselbund, Git Credential Manager,
+  E-Mail, dazu die Filter von Git LFS (`filter.*`) und das Signieren von Commits (`commit.gpgsign`, `gpg.*`), auch aus `include` und `includeIf`. So geht jeder Helfer (gh, Schlüsselbund, Git Credential Manager,
   libsecret). Aliase, Hooks, Editor und alles aus dem Projekt bleiben draußen. Die Abschrift liegt bei den Akten des
   Chats, denn sie kann ein Token enthalten; hinter der Sperre ist sie nicht lesbar. Auf dem Mac wählt sie der Anfang jedes Befehls
   (`writeCommandStart`), wo jeder Befehl fragt, steht sie gleich in `GIT_CONFIG_GLOBAL`. Prüfer bekommen sie nie.

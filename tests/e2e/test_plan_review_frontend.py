@@ -53,7 +53,6 @@ OPUS = ("anthropic", "Anthropic", {"model": "opus", "label": "Claude Opus 5.6"})
 SOL = ("openai", "OpenAI", {"model": "gpt-5.6-sol", "label": "GPT-5.6 Sol"})
 CHOOSE = "Prüfer wählen"
 AIS = "2 unabhängige KIs verschiedener Anbieter"
-OUT = "Der Chat bis hierher geht an consens."
 
 
 def audit(who, found=True, status="completed", said=SAID, **failure):
@@ -202,7 +201,7 @@ def assert_in_view(page, element):
 def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device(), access=("chatgpt",), turns=2)
     context, page = open_app(browser, phase4_server, computer, view)
-    said, hint = page.locator("#agentAnswer .review-message-body"), page.locator(".plan-check-hint")
+    now, hint = page.locator("#agentAnswer .plan-check-now"), page.locator(".plan-check-hint")
     try:
         seen = leaks(page)
         open_chat(page)
@@ -214,10 +213,10 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
             press(page, OTHERS).click()
         # The one move of the page: whoever pressed sees where the reviewers will speak.
-        expect(said).to_have_text("Antwort wird geprüft…Stoppen")
+        expect(now).to_have_text("consens prüft…Stoppen")
         expect(hint).to_have_count(0)
         page.wait_for_timeout(900)
-        assert_in_view(page, said)
+        assert_in_view(page, now)
         shot(page, f"2-laeuft-{suffix(view)}")
         during = places(page)
         [asked] = computer.asked
@@ -228,7 +227,7 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         page.reload()
         page.wait_for_function("() => App.connect?.fresh() === true")
         open_chat(page)
-        expect(said).to_have_text("Antwort wird geprüft…Stoppen")
+        expect(now).to_have_text("consens prüft…Stoppen")
         resumed = places(page)
         page.evaluate("""() => {
           window.answerTops = [];
@@ -304,7 +303,7 @@ def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4
         with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
             press_old.click()
         said = older.locator(".review-message-body")
-        expect(said).to_have_text("Antwort wird geprüft…Stoppen")
+        expect(older.locator(".plan-check-now")).to_have_text("consens prüft…Stoppen")
         assert len(computer.asked) == 1
         # The same notice also disappears from the latest answer when the
         # first check finishes elsewhere in the chat.
@@ -335,7 +334,8 @@ def test_the_other_plan_checks_and_finds_nothing(browser, phase4_server, view): 
         with page.expect_response(lambda response: response.url.endswith("/review")):
             press(page, CLAUDE).click()
         said = page.locator("#agentAnswer .review-message-body")
-        expect(said).to_have_text("Claude prüft die Antwort…Stoppen")
+        expect(page.locator("#agentAnswer .plan-check-now")).to_have_text("Claude prüft…Stoppen")
+        expect(said).to_have_count(0)
         computer.end(found=False, who=(OPUS,))
         expect(said.locator(".review-message-voice")).to_have_text(f"Claude{CLEAR}")
         expect(said.get_by_role("button")).to_have_count(3)
@@ -391,8 +391,7 @@ def test_another_reviewer_reads_this_one_answer(browser, phase4_server, view):  
         expect(menu).to_be_visible()
         expect(more).to_have_attribute("aria-expanded", "true")
         assert reviewers(page) == [["Claude", "39 % übrig", "", True], ["ChatGPT", "39 % übrig", "", True], ["consens", "", AIS, True]]
-        expect(menu.get_by_text(OUT, exact=True)).to_be_visible()
-        expect(menu.locator(".model-picker-preset-mark")).to_have_count(2)
+        expect(menu.locator(".reviewer-set .model-picker-preset-mark")).to_have_count(2)
         assert_one_grid(page)
         page.wait_for_timeout(500)
         assert_still(before, places(page))
@@ -408,7 +407,7 @@ def test_another_reviewer_reads_this_one_answer(browser, phase4_server, view):  
         with page.expect_response(lambda response: response.url.endswith("/review")):
             page.keyboard.press("Enter")
         # The plan that answered reads it once more, and says so under its own name.
-        expect(said).to_have_text("ChatGPT prüft die Antwort…Stoppen")
+        expect(page.locator("#agentAnswer .plan-check-now")).to_have_text("ChatGPT prüft…Stoppen")
         expect(more).to_have_count(0)
         [asked] = computer.asked
         assert asked["model_id"].startswith("plan:chatgpt:")
@@ -429,7 +428,7 @@ def test_another_reviewer_reads_this_one_answer(browser, phase4_server, view):  
 
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
-def test_consens_is_a_choice_beside_the_plans_and_says_first_what_goes_out(browser, phase4_server, view):  # noqa: F811
+def test_consens_is_a_choice_beside_the_plans(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device(), turns=2)
     computer.devices[0]["providers"].update(used_up("chatgpt"))
     context, page = open_app(browser, phase4_server, computer, view)
@@ -441,7 +440,6 @@ def test_consens_is_a_choice_beside_the_plans_and_says_first_what_goes_out(brows
         rows = reviewers(page)
         assert [(name, able) for name, _, _, able in rows] == [("Claude", True), ("ChatGPT", False), ("consens", True)]
         assert re.match(r"^Aufgebraucht bis ", rows[1][1]), rows
-        expect(menu.get_by_text(OUT, exact=True)).to_be_visible()
         assert_one_grid(page)
         # A reviewer that cannot now says why, and pressing it does nothing.
         menu.get_by_role("menuitem", name="ChatGPT").dispatch_event("click")
@@ -450,14 +448,52 @@ def test_consens_is_a_choice_beside_the_plans_and_says_first_what_goes_out(brows
         assert not computer.asked
         with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
             menu.get_by_role("menuitem", name="consens").click()
-        expect(page.locator("#agentAnswer .review-message-body")).to_have_text("Antwort wird geprüft…Stoppen")
+        expect(page.locator("#agentAnswer .plan-check-now")).to_have_text("consens prüft…Stoppen")
         computer.end()
         expect(page.locator("#agentAnswer .review-message-voice")).to_have_count(2)
-        # Read once, it is not said again.
         page.locator(".thread-history-turn").first.get_by_role("button", name=CHOOSE).click()
         expect(menu).to_be_visible()
         assert reviewers(page)[2] == ["consens", "", AIS, True]
-        expect(menu.get_by_text(OUT, exact=True)).to_have_count(0)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_who_reads_at_consens_is_chosen_in_the_menu(browser, phase4_server, view):  # noqa: F811
+    computer = Checks(device())
+    context, page = open_app(browser, phase4_server, computer, view)
+    menu = page.locator(".reviewer-menu:not(.is-leaving)").last
+    chosen = "() => [...document.querySelectorAll('.reviewer-family[aria-checked=true]')].map(node => node.dataset.family)"
+    try:
+        open_chat(page)
+        press(page, CHOOSE).click()
+        page.wait_for_timeout(400)
+        assert_one_grid(page)
+        shot(page, f"19-kis-{suffix(view)}")
+        if view[0] < 700:
+            assert_tappable(page, ".reviewer-set")
+        menu.get_by_role("menuitem", name="KIs wählen").click()
+        rows = page.locator(".reviewer-family")
+        expect(rows.first).to_be_visible()
+        page.wait_for_timeout(500)
+        shot(page, f"20-kis-wahl-{suffix(view)}")
+        before = page.evaluate(chosen)
+        assert before and "openai" not in before, "nobody checks an answer of their own"
+        expect(page.locator('.reviewer-family[data-family="openai"]')).to_have_attribute("aria-disabled", "true")
+        tops = rows.evaluate_all("nodes => nodes.map(node => node.getBoundingClientRect().top)")
+        page.locator('.reviewer-family[aria-checked="false"]:not([aria-disabled])').first.click()
+        after = page.evaluate(chosen)
+        assert len(after) == len(before) + 1
+        assert rows.evaluate_all("nodes => nodes.map(node => node.getBoundingClientRect().top)") == pytest.approx(tops, abs=1), "a pick moves no row"
+        page.wait_for_timeout(300)
+        shot(page, f"21-kis-gewaehlt-{suffix(view)}")
+        assert menu.locator(".reviewer-mark img").evaluate_all("nodes => nodes.every(node => getComputedStyle(node).objectFit === 'contain')"), "no mark is stretched"
+        foot = menu.locator(".reviewer-go").bounding_box()
+        assert foot["y"] + foot["height"] <= view[1], "the button stays in the window"
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+            menu.get_by_role("menuitem", name=f"Mit {len(after)} KIs prüfen").click()
+        [asked] = computer.asked
+        assert set(after) <= set(asked["comparison_models"])
     finally:
         context.close()
 
@@ -579,7 +615,7 @@ def test_stop_and_failure_leave_the_answer_and_a_new_click(browser, phase4_serve
 
         with page.expect_response(lambda response: response.url.endswith("/review")):
             press(page, "Have Claude check this").click()
-        expect(words).to_have_text("Claude is checking the answer…Stop")
+        expect(page.locator("#agentAnswer .plan-check-now")).to_have_text("Claude is checking…Stop")
         computer.end("failed", who=(OPUS,), code="review_unreadable", error="x")
         expect(words).to_have_text("The check didn’t work.")
         expect(page.locator("#answerStatus")).to_have_text("The check didn’t work.")
@@ -618,9 +654,10 @@ def test_what_the_reviewer_says_is_a_message_the_chat_goes_on_from(browser, phas
     try:
         open_chat(page)
         press(page, CLAUDE).click()
-        expect(said).to_have_text("Claude prüft die Antwort…Stoppen")
+        now = page.locator("#agentAnswer .plan-check-now")
+        expect(now).to_have_text("Claude prüft…Stoppen")
         page.wait_for_timeout(900)
-        assert_in_view(page, said)
+        assert_in_view(page, now)
         waiting = places(page)
         computer.end(who=(OPUS,))
         expect(said.locator(".review-message-voice")).to_have_text(f"Claude{SAID}")

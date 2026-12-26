@@ -1532,13 +1532,20 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 .agent-progress-count { font-weight: 400; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .agent-progress > .agent-progress-ghost { position: absolute; left: 0; right: 0; margin: 0; pointer-events: none; }
 /* pre-line: the agent's note beside a tool call keeps its lines. */
-.agent-progress p { margin: 0 0 var(--trace-gap); overflow-wrap: anywhere; white-space: pre-line; }
-/* A short update belongs to the conversation. Bound longer transcripts
-   in the detailed preview, with the full text in the timeline. */
-.agent-progress .agent-progress-update {
-  margin-bottom: var(--space-3);
-}
+.agent-progress > p { margin: 0 0 var(--trace-gap); overflow-wrap: anywhere; white-space: pre-line; }
+/* The told run (agent-activity.js tale): what the agent says stands apart from
+   the work before it, the steps and the line of what it does now stand close
+   under the words they belong to. As far from the last line as the answer
+   below the lines, so words that turn from its beginning into something said
+   on the way stay where they are. */
+.agent-progress > .agent-progress-update { margin: var(--space-5) 0 var(--space-3); }
 .agent-progress > .agent-progress-update:first-child { margin-top: var(--space-2); }
+.agent-progress > .agent-progress-steps { margin: 0 0 var(--space-2); }
+.agent-progress > :is(.agent-progress-update, .agent-progress-steps):last-child { margin-bottom: 0; }
+/* The told work as the finished answer takes over (closeTale): its last lines
+   go under the answer's edge as that glides up. */
+.agent-tale-gone { position: absolute; top: 100%; left: 0; right: 0; overflow: clip; pointer-events: none; }
+.agent-tale-gone > .agent-progress { position: absolute; left: 0; right: 0; margin: 0; }
 .agent-progress .agent-progress-note:not(.agent-progress-update) {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
@@ -1595,7 +1602,7 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
     animation: label-shine var(--dur-beat) var(--ease-linear) infinite;
   }
 }
-.agent-progress p:last-child, .agent-progress-step:last-child { margin-bottom: 0; }
+.agent-progress > p:last-child, .agent-progress-step:last-child { margin-bottom: 0; }
 .agent-progress-step[hidden] { display: none; }
 .agent-progress[hidden], .agent-activity[open] ~ .agent-progress { display: none; }
 .agent-activity-tool strong { display: block; font-weight: 400; }
@@ -1768,7 +1775,8 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-activity-steps { font-size: var(--font-size-ui); line-height: var(--trace-lh); }
 .agent-activity-steps > .agent-vm-fold-list > * + * { margin-top: var(--space-3); }
 .agent-activity-steps > .agent-vm-fold-list > .agent-vm { margin-bottom: 0; }
-p.agent-activity-update { color: var(--ink); }
+:is(p.agent-activity-update, .agent-activity-update.is-said) { color: var(--ink); }
+.agent-activity-update.is-said { white-space: normal; }
 /* agent-activity.js ownStep */
 .agent-activity-timeline.shows-step > .agent-activity-current { display: none; }
 .agent-vm-output[hidden] { display: none; }
@@ -1792,6 +1800,8 @@ p.agent-activity-update { color: var(--ink); }
    while the activity is folded. */
 .agent-user-messages { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); }
 .agent-user-messages[hidden], .agent-activity[open] ~ .agent-user-messages { display: none; }
+/* What happens to the last one hangs under its bubble: the answer keeps clear of it. */
+.agent-user-messages:has(> .agent-user-message:last-child > .agent-user-message-state) { margin-bottom: 40px; }
 .agent-user-message {
   box-sizing: border-box; max-width: 70%; padding: 11px 15px; border-radius: var(--radius-lg); background: var(--chat-surface);
 }
@@ -1802,8 +1812,10 @@ p.agent-activity-update { color: var(--ink); }
 /* Among the live lines (converse): at the first line's place it stands as
    high as it will without them (.agent-user-messages). The room under it is
    there from the start for what happens to it until it is read, so neither
-   that line's coming nor its going moves anything. */
-.agent-progress > .agent-user-message { width: fit-content; margin: var(--space-4) 0 36px auto; }
+   that line's coming nor its going moves anything. As the last one it shares
+   that room with the lines' own to the answer under them. */
+.agent-progress > .agent-user-message { width: fit-content; margin: var(--space-4) 0 40px auto; }
+.agent-progress > .agent-user-message:last-child { margin-bottom: calc(40px - var(--space-5)); }
 .agent-progress > .agent-user-message:has(+ .agent-user-message) { margin-bottom: 0; }
 .agent-progress > .agent-user-message + .agent-user-message { margin-top: var(--space-2); }
 .agent-user-message { position: relative; }

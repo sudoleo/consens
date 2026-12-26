@@ -512,7 +512,7 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         if page.locator('#agentSidebar').is_visible():
             page.locator('.agent-sidebar-close').click()
         page.mouse.move(0, 0)
-        details = page.locator('#agentAnswerActivity details')
+        details = page.locator('#agentAnswerActivity > details')
         details.locator('.agent-activity-title').click()
         insights = details.locator('.agent-activity-insights')
         expect(insights).to_be_visible()
@@ -1018,7 +1018,7 @@ def test_live_comparison_quotes_model_reasoning_in_turn_only_while_comparing(bro
         delegate = lambda agent: push("delegation", {"version": 1, "chat_id": chat, "turn_id": turn, "agent": agent})
         page.locator("#questionInput").fill(saved["question"])
         page.locator("#sendButton").click()
-        preview = page.locator("#agentAnswerActivity .agent-progress")
+        preview = page.locator("#agentAnswerActivity > .agent-progress")
         expect(preview).to_contain_text("Comparing perspectives…")
         quotes = preview.locator("p").filter(has_text=re.compile(r"^(Gemini 3\.5 Flash-Lite|GPT-5\.4 Mini): "))
         expect(quotes).to_have_count(0)

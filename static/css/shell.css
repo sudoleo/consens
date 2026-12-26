@@ -281,7 +281,7 @@ body:not(.is-sidebar-collapsed) .app-nav-float .sidebar-toggle {
   border: 0;
   padding: 0;
   background: transparent;
-  color: var(--ink-2);
+  color: var(--ink);
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
@@ -367,7 +367,7 @@ body:not(.is-sidebar-collapsed) .app-nav-float .sidebar-toggle {
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--ink-2);
+  color: var(--ink);
   cursor: pointer;
   transition: color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard);
 }
@@ -4365,7 +4365,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 
   /* Head: New chat, then the two glyphs at a finger's size. */
   .sidebar-head { min-height: 52px; margin-bottom: 4px; }
-  #sidebarToggleInner.sidebar-toggle-square { color: var(--ink-2); border-radius: var(--radius-sm); }
+  #sidebarToggleInner.sidebar-toggle-square { border-radius: var(--radius-sm); }
   #sidebarToggleInner svg { width: 22px; height: 22px; }
   .sidebar-search-trigger svg { width: 20px; height: 20px; }
   .sidebar-search-box { --head-tools: 50px; }
@@ -4458,8 +4458,6 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     .sidebar-account:has(#accountIdentity:not([hidden])):hover { background-color: var(--drawer-tint); }
   }
   .sidebar-account:has([aria-expanded="true"]) { background-color: var(--drawer-tint-strong); }
-  .sidebar-settings #editSystemPromptBtn { color: var(--ink-2); }
-  .sidebar-settings .settings-icon svg { width: 20px; height: 20px; }
   .sidebar-footer-row .quota-trigger { width: 44px; height: 44px; }
   .sidebar-footer-meta { padding-left: 10px; }
 }
@@ -4521,7 +4519,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     color: var(--ink);
     font: inherit; font-size: var(--font-size-sm); line-height: var(--line-height-tight); text-align: left;
   }
-  .sidebar #viewSwitchWatches > svg { display: block; width: 20px; height: 20px; color: var(--sidebar-label, inherit); }
+  .sidebar #viewSwitchWatches > svg { display: block; width: 20px; height: 20px; }
   .sidebar #viewSwitchWatches.is-active { background: var(--sidebar-active, var(--selected)); }
   @media (hover: hover) and (pointer: fine) {
     .sidebar #viewSwitchWatches:hover:not(.is-active) { background: var(--hover); }
@@ -4550,7 +4548,6 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .sidebar-model-entry > svg { width: 20px; height: 20px; }
   .sidebar-new-run { grid-template-columns: 20px minmax(0, 1fr); }
   .sidebar-model-entry { grid-template-columns: 20px minmax(0, 1fr) auto; }
-  .sidebar-new-run svg { color: var(--sidebar-label); }
   .sidebar-search-trigger svg { width: 20px; height: 20px; }
   .sidebar-model-copy strong { font-weight: var(--font-weight-regular); }
   .sidebar-pinned { margin: 0; padding: 0; }
@@ -4589,7 +4586,6 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   .sidebar-settings { border-top: 0; padding-top: 4px; gap: 0; }
-  .sidebar-settings #editSystemPromptBtn { color: var(--ink-3); }
   .sidebar-account { gap: 10px; padding-left: 9px; }
   #accountIdentity.account-identity {
     font-size: var(--font-size-ui);
@@ -4675,7 +4671,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 .chat-project > .folder-art img { width: 16px; height: 16px; border-radius: 4px; }
 .chat-project-glyph, .chat-projects-more > svg {
   width: 100%; height: 100%; fill: none; stroke: currentColor;
-  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-3); pointer-events: none;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
 }
 .chat-projects-more > svg { width: var(--row-glyph); height: var(--row-glyph); stroke-width: 2.4; }
 .chat-project[hidden] { display: none; }

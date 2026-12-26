@@ -41,7 +41,7 @@ def test_agent_review_and_completion_keep_visible_answer_still(browser, phase4_s
         }""")
         expect(page.locator('#agentAnswerBody p')).to_have_count(45)
         if history_open:
-            page.locator('#agentAnswerActivity summary').click()
+            page.locator('#agentAnswerActivity > details > summary').click()
         page.wait_for_timeout(400)
         if at_end:
             # At the end by hand: "Latest message" during a run would follow
@@ -89,7 +89,7 @@ def test_agent_review_and_completion_keep_visible_answer_still(browser, phase4_s
               requestAnimationFrame(sample);
             })""", stage)
             assert max(samples) - min(samples) < 3, (stage, samples)
-        expect(page.locator('#agentAnswerActivity details')).not_to_have_attribute('open', '')
+        expect(page.locator('#agentAnswerActivity > details')).not_to_have_attribute('open', '')
         expect(page.locator('#agentAnswerActivity .agent-progress')).not_to_be_visible()
         assert page.locator('#agentAnswerBody').inner_text() == page.evaluate('__fixedAnswer')
         assert not errors
@@ -379,7 +379,10 @@ def test_a_taller_moment_of_a_working_run_leaves_no_white_to_scroll_into(browser
             # A status line can still be gliding into view.
             page.wait_for_function(f"() => ({below})() < 2", timeout=2500)
             assert page.locator(".chat-scroll-reserve").evaluate("el => el.offsetHeight") <= 64, i
-        summary = page.locator("#agentAnswerActivity summary").first
+        # The head of all that was told stands screens above by now.
+        summary = page.locator("#agentAnswerActivity > details > summary")
+        summary.scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
         top = page.evaluate("scrollY")
         summary.click()
         page.wait_for_timeout(500)
@@ -389,7 +392,8 @@ def test_a_taller_moment_of_a_working_run_leaves_no_white_to_scroll_into(browser
         page.wait_for_timeout(500)
         # The reader never moved, and the page ends with the window again.
         assert page.evaluate("scrollY") == top
-        assert page.evaluate(below) < 2
+        assert page.locator(".chat-scroll-reserve").evaluate("el => el.offsetHeight") <= 64
+        page.evaluate("() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })")
         page.evaluate("""() => window.__emitAgent({version:1, step_id:'completion:5', id:'completion:5/r', kind:'reasoning',
           format:'summary', text:'Checking the slides.', append:true})""")
         page.wait_for_timeout(450)

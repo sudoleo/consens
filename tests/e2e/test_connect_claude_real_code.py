@@ -431,7 +431,7 @@ def test_a_claude_gives_a_part_to_another_one(browser, world, shop):
     picture(page, computer, "1-helfer")
     ended(page, computer, "2-fertig")
     assert "0.19" in (shop / "src/tax.js").read_text(encoding="utf-8") and "tax.js" in (shop / "README.md").read_text(encoding="utf-8")
-    page.locator("#agentAnswerActivity summary").first.click()
+    page.locator("#agentAnswerActivity > details > summary").first.click()
     page.locator(".agent-activity-content .helper-row").first.click()
     page.wait_for_timeout(700)
     picture(page, computer, "3-helfer-offen")

@@ -11,34 +11,30 @@ describe.each(["consens", "plan"])("work as it is watched (%s)", source => {
     expect(seen.question().sentences).toEqual(["Lima."]);
     const { sentences, shots } = seen.lookup();
     expect(sentences).toHaveLength(1);
-    expect(shots.some(shot => shot.sentence)).toBe(false);
+    expect(shots.some(shot => shot.told.length)).toBe(false);
   });
 
-  it("shows what is being made as soon as the agent says it, and every new sentence of it", () => {
-    const { first, sentences } = seen.game();
+  it("tells the work as it goes: every sentence as soon as it is said, and the steps under it as a count", () => {
+    const { first, shots } = seen.game();
     expect(first).toBeLessThanOrEqual(2600);
-    expect(sentences).toEqual(["I’ll build a small snake game as a single page.",
-      "The game runs. The snake can still turn into itself, I’m fixing that.", "The game is ready."]);
+    const stages = shots.filter((shot, index) => index && shot.told.length > shots[index - 1].told.length).map(shot => shot.told);
+    const plan = "I’ll build a small snake game as a single page.", found = "The game runs. The snake can still turn into itself, I’m fixing that.";
+    expect(stages).toEqual([[plan], [plan, "[1 file changed]"], [plan, "[1 file changed, 1 command]", found],
+      [plan, "[1 file changed, 1 command]", found, "[1 file changed]"]]);
+    // All of it stands over the answer while that is written, and folds away with its end.
+    expect(shots.at(-2)).toMatchObject({ told: [plan, "[1 file changed, 1 command]", found, "[1 file changed, 1 command]"], status: "" });
+    expect(shots.at(-1).told).toEqual([]);
   });
 
-  it("never has more than one sentence over the line, none twice, and none that goes without another in its place", () => {
+  it("takes nothing away that stood there, says nothing twice and never stands empty", () => {
     for (const flow of Object.keys(FLOWS)) {
-      const { most, twice, gone, blank } = seen[flow]();
-      // The words over the user's own message stay there beside the reply.
-      expect([flow, most <= (flow === "steered" ? 2 : 1), twice, gone, blank]).toEqual([flow, true, false, 0, 0]);
+      const { lost, twice, blank } = seen[flow]();
+      expect([flow, lost, twice, blank]).toEqual([flow, [], false, 0]);
     }
   });
 
-  it("leaves a sentence the time it takes to read it, however fast they come", () => {
-    const { shots } = seen.everySecond();
-    const spans = [];
-    for (const { sentence, at } of shots.filter(shot => shot.sentence)) {
-      if (spans.at(-1)?.sentence !== sentence) spans.push({ sentence, at });
-    }
-    const stood = spans.slice(1).map((span, index) => span.at - spans[index].at);
-    // On a plan each one is read as the beginning of the answer first: it takes the place at once.
-    if (source === "consens") expect(Math.min(...stood)).toBeGreaterThanOrEqual(6000);
-    expect(spans.length).toBeGreaterThan(1);
+  it("keeps every sentence, however fast they come", () => {
+    expect(seen.everySecond().shots.at(-2).told.filter(line => line.startsWith("Part"))).toHaveLength(12);
   });
 
   it("says something new at least every minute of a long step", () => {
@@ -46,16 +42,21 @@ describe.each(["consens", "plan"])("work as it is watched (%s)", source => {
     expect(seen.project().still).toBeLessThanOrEqual(30000);
   });
 
-  it("shows the reply to a message at once, under it, and keeps what was said before over it", () => {
+  it("keeps a message where it came in, what was done before over it and the reply under it", () => {
     const { shots } = seen.steered();
-    const sent = shots.find(shot => shot.message).at, reply = shots.find(shot => (shot.sentence || shot.answer).startsWith("Green")).at;
-    expect(shots.filter(shot => shot.at >= sent && shot.at < reply).every(shot => shot.sentence === "I’ll build the page in blue.")).toBe(true);
-    expect(reply - shots.findLast(shot => !(shot.sentence || shot.answer).startsWith("Green") && shot.at < reply).at).toBe(100);
+    const blue = "I’ll build the page in blue.", asked = ">Make it green, please.", reply = "Green it is. I’ll change the colours before I go on.";
+    const since = shots.slice(shots.findIndex(shot => shot.told.includes(asked)), -1);
+    // From the moment it is sent to the end, also while the reply is being
+    // written and could still be the answer.
+    expect(since.every(({ told }) => told[0] === blue && told[1].startsWith("[1 file changed") && told[2] === asked)).toBe(true);
+    if (source === "plan") expect(since.some(({ told, answer }) => told.at(-1) === asked && answer === reply)).toBe(true);
+    expect(since.at(-1).told).toEqual([blue, "[1 file changed, 1 command]", asked, reply, "[1 file changed, 1 command]"]);
   });
 
   it("keeps the sentence while the agent waits for the user", () => {
     const { shots } = seen.asks();
-    expect(new Set(shots.slice(20).map(shot => shot.sentence || shot.answer.trim()))).toEqual(new Set(["I’ll set up the project.", "Done."]));
+    const from = shots.findIndex(shot => shot.told.length);
+    expect(shots.slice(from, -1).every(shot => shot.told[0] === "I’ll set up the project.")).toBe(true);
   });
 
   it("reads as a short story once it is opened: sentences, and one line for the steps after each", () => {
