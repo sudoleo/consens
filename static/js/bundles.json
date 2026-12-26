@@ -202,7 +202,7 @@
         },
         {
           "file": "static/js/chat-snooze.js",
-          "note": "App.chatSnooze: date picker and conditional reminder updates for the inbox."
+          "note": "App.chatSnooze: conditional reminder updates for the inbox. Loads snooze-dialog for the date picker."
         },
         {
           "file": "static/js/inbox.js",
@@ -780,6 +780,12 @@
           "note": "App.usagePage: draws /app/usage and asks the computers while it is open. After usage-sums.js; uses App.connect, App.limits, App.tokenBudget and App.deviceStore."
         }
       ]
+    },
+    {
+      "name": "snooze-dialog",
+      "provides": { "snoozeDialog": { "waits": ["open"] } },
+      "note": "The date picker for a chat reminder. App.chatSnooze checks account and version after loading.",
+      "files": ["static/js/snooze-dialog.js"]
     },
     {
       "name": "chats",

@@ -49,58 +49,17 @@
     change(window.auth?.currentUser, meta.id, meta.snooze_version, null, { automatic: true });
   }
 
-  const local = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  let dialog;
-  function open(id, opener, keyboard) {
+  let latest;
+  async function open(id, opener, keyboard) {
     const meta = metaOf(id), user = window.auth?.currentUser;
     if (!user || !meta || !App.inbox.on()) return;
-    const previous = meta.snooze_until || null, version = meta.snooze_version || 0;
-    if (!dialog) {
-      dialog = document.createElement("dialog");
-      dialog.className = "modal confirm-dialog chat-snooze";
-      dialog.setAttribute("aria-labelledby", "snoozeTitle");
-      dialog.innerHTML = `
-        <form class="modal-content confirm-modal-content">
-          <h2 id="snoozeTitle">Snooze chat</h2>
-          <p>Questions, approvals, errors and new messages bring this chat back early. No run will start.</p>
-          <label><span></span><input type="datetime-local" required></label>
-          <button type="button" class="chats-more">Remove reminder</button>
-          <div class="confirm-modal-actions">
-            <button type="button" class="btn-free confirm-cancel">Cancel</button>
-            <button type="submit" class="btn-pro confirm-accept">Snooze</button>
-          </div>
-        </form>`;
-      document.body.append(dialog);
-      App.modalDialog.bind(dialog);
-      dialog.querySelector(".confirm-cancel").onclick = () => App.modalDialog.close(dialog);
-    }
-    const input = dialog.querySelector("input"), remove = dialog.querySelector(".chats-more");
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    dialog.querySelector("label span").textContent = App.t("Return time ({zone})", { zone });
-    const tomorrow = new Date(Date.now());
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    tomorrow.setHours(9, 0, 0, 0);
-    input.value = local(previous > Date.now() ? new Date(previous) : tomorrow);
-    input.setCustomValidity("");
-    input.oninput = () => input.setCustomValidity("");
-    remove.hidden = !previous;
-    remove.onclick = () => {
-      App.modalDialog.close(dialog);
-      change(user, id, version, null);
-    };
-    dialog.querySelector("form").onsubmit = event => {
-      event.preventDefault();
-      const date = new Date(input.value);
-      // A skipped hour at the spring clock change must not silently become another.
-      if (!(date.getTime() > Date.now()) || local(date) !== input.value) {
-        input.setCustomValidity(App.t("Choose a valid time in the future."));
-        input.reportValidity();
-        return;
-      }
-      App.modalDialog.close(dialog);
-      change(user, id, version, date.getTime(), { previous, keyboard });
-    };
-    App.modalDialog.open(dialog, { opener, focus: input });
+    const request = latest = {}, version = meta.snooze_version || 0;
+    if (!await App.later.load("snooze-dialog") || request !== latest || user !== window.auth?.currentUser || !App.inbox.on()) return;
+    const current = metaOf(id);
+    if (!current || (current.snooze_version || 0) !== version) return;
+    App.snoozeDialog.open({ opener, keyboard, previous: current.snooze_until || null,
+      change: (until, options) => change(user, id, version, until, options) });
   }
+
   App.chatSnooze = Object.freeze({ open, sleeping, dismiss, when });
 })();

@@ -115,6 +115,23 @@ describe("sidebar as an inbox", () => {
 });
 
 describe("chat reminders", () => {
+  it.each(["account", "deleted", "version", "another click", "offline"])("rechecks the reminder after waiting for the dialog (%s)", async reason => {
+    const meta = { id: "chat", timestamp: ago(HOUR), snooze_version: 2 };
+    const { window } = boot([meta, { id: "other", timestamp: ago(HOUR), snooze_until: NOW + HOUR }]);
+    const loaded = Promise.withResolvers(), shown = [];
+    window.auth = { currentUser: {} };
+    window.App.later = { load: () => loaded.promise };
+    window.App.snoozeDialog = { open: request => shown.push(request.previous) };
+    const first = window.App.chatSnooze.open("chat");
+    if (reason === "account") window.auth.currentUser = {};
+    if (reason === "deleted") window.bookmarksData.shift();
+    if (reason === "version") meta.snooze_version++;
+    const second = reason === "another click" && window.App.chatSnooze.open("other");
+    loaded.resolve(reason !== "offline");
+    await Promise.all([first, second]);
+    expect(shown).toEqual(second ? [NOW + HOUR] : []);
+  });
+
   it("keeps a completion quiet, including after reload, and shows urgent changes immediately", () => {
     const meta = { id: "chat", timestamp: ago(HOUR), news: "done", news_turn: "t", snooze_until: NOW + HOUR, snooze_version: 2 };
     const { window, sort, page } = boot([meta]);
