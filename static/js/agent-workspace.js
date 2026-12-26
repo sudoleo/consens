@@ -970,18 +970,11 @@
         return showPicture(img, entry);
       }).catch(failed));
     }
-    // The viewer pages through the pictures of the same line or of the
-    // pictures under the answer, as through a gallery (attachments.js).
     const own = removable(chatId, file);
     figure._picture = { fileId: file.id, name: file.name, mime: file.mime, size: file.size, title: name,
-      page: web?.page || '', host: web?.host || '', ...(file.picture === 'svg' ? { picture: 'svg' } : {}),
+      page: web?.page || '', host: web?.host || '', ...(figure._shape ? { width, height } : {}), ...(file.picture === 'svg' ? { picture: 'svg' } : {}),
       ...(own ? {} : { removable: false }) };
-    open.addEventListener('click', () => {
-      const set = figure.closest('.md-picture-line, .agent-answer-pictures, .agent-note-pictures, .agent-made-pictures, .agent-activity-content');
-      const figures = set ? [...set.querySelectorAll('.agent-vm-picture')].filter(item => item._picture) : [figure];
-      App.attachments?.openStored?.({ ...figure._picture, gallery: figures.map(item => item._picture),
-        index: Math.max(0, figures.indexOf(figure)) });
-    });
+    open.addEventListener('click', () => App.attachments?.openStored?.({ ...figure._picture, ...picturesFrom(figure) }));
     const caption = node('figcaption', 'agent-vm-picture-caption');
     if (web) {
       // The agent's words and a site's name are content, not app text.
@@ -1021,6 +1014,40 @@
       figure.append(confirmation(key, `Remove ${file.name}? The agent can no longer use it in this chat.`, 'Remove file', [file]));
     }
     return figure;
+  }
+  // The viewer pages through every picture of the chat in the order they are
+  // read, answers' and sent ones alike, from the one that was clicked. Those
+  // of the way to an answer (a page it looked at, a draft) are a set of their
+  // own: among the answers' they would be in the way. Only what the page has.
+  const PICTURES = '.agent-vm-picture, .message-attachments .attachment-chip';
+  function picturesFrom(node) {
+    const step = node.classList.contains('is-step');
+    const set = step ? node.closest('.agent-note-pictures, .agent-activity-content') : document;
+    const gallery = [], known = new Set();
+    for (const one of set ? set.querySelectorAll(PICTURES) : [node]) {
+      const picture = one._picture;
+      if (!picture || known.has(picture.fileId) || one.classList.contains('is-step') !== step || one.closest('[hidden]')) continue;
+      known.add(picture.fileId);
+      gallery.push(picture);
+    }
+    const index = gallery.findIndex(picture => picture.fileId === node._picture.fileId);
+    return index < 0 ? { gallery: [node._picture], index: 0 } : { gallery, index };
+  }
+  // A picture of the gallery as the chat already shows it, "" where it does
+  // not yet. With `ask` one that waits to come near the screen loads now, into
+  // its place in the chat, so nothing loads twice.
+  function pictureOnPage(fileId, ask = false) {
+    const node = [...document.querySelectorAll(PICTURES)].find(one => one._picture?.fileId === fileId);
+    const img = node?.querySelector('img');
+    if (!img) return '';
+    if (img.complete && img.naturalWidth > 0) return img.src;
+    if (!ask) return '';
+    const load = node._whenNear;
+    if (load) { watcher?.unobserve(node); delete node._whenNear; load(); }
+    return new Promise(resolve => {
+      img.addEventListener('load', () => resolve(img.src), { once: true });
+      img.addEventListener('error', () => resolve(''), { once: true });
+    });
   }
   // In the line of a step: the picture alone, without a name or buttons of its own.
   function pageView({ id, width, height }, title) {
@@ -1646,6 +1673,6 @@
     reset(); chat = ''; owner = ''; beside.clear(); openState.versions.clear(); hideAll();
   });
   App.agentWorkspace = { refresh, upload, request, button, download, openFile, openPreview, pageAddress, pageFrame,
-    removeFile, renderTurnResources, besideFiles, pageView, notePictures, arrived, demo };
+    removeFile, renderTurnResources, besideFiles, pageView, notePictures, picturesFrom, pictureOnPage, arrived, demo };
   App.answerTail = answerTail;
 })();

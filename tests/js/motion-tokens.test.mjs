@@ -207,8 +207,9 @@ describe("focus ring and press (E4, E11)", () => {
     // as does the start screen's plan hint on a phone;
     // a control focused by script after a click shows it with keyboard navigation,
     // and so does a helper's text that the page itself gave the keys to. A
-    // passage's comment field is there only while it has the keys.
-    const keep = /auth-modal:focus|auth-success:focus|agent-action-title:focus|model-picker-wrapper select:focus|bookmark > p:focus-visible|bookmark-rename-input|chat-project-toggle:focus-visible|bookmark-menu-field input:focus|mcp-form input:focus-visible$|account-identity:focus-visible$|memory-row-text:focus-visible$|wd-setting > \.wd-pill:focus-visible$|start-plans-connect\.connect-btn\.is-small:focus-visible$|html\[data-by-pointer\] :focus-visible:not\(:where\(input, textarea, select, \[contenteditable\]\)\)$|helper-body\[data-handed\]:focus-visible$|textarea\.passage-field:focus$/;
+    // passage's comment field is there only while it has the keys. The picture
+    // viewer's dialog is the whole window and nothing one operates.
+    const keep = /auth-modal:focus|auth-success:focus|agent-action-title:focus|model-picker-wrapper select:focus|bookmark > p:focus-visible|bookmark-rename-input|chat-project-toggle:focus-visible|bookmark-menu-field input:focus|mcp-form input:focus-visible$|account-identity:focus-visible$|memory-row-text:focus-visible$|wd-setting > \.wd-pill:focus-visible$|start-plans-connect\.connect-btn\.is-small:focus-visible$|html\[data-by-pointer\] :focus-visible:not\(:where\(input, textarea, select, \[contenteditable\]\)\)$|helper-body\[data-handed\]:focus-visible$|textarea\.passage-field:focus$|attachment-viewer-dialog:focus-visible$/;
     for (const file of APP_CSS.filter(file => !file.endsWith("variables.css"))) {
       const css = read(file);
       for (const match of css.matchAll(/([^{}]*:focus(?:-visible)?[^{}]*)\{([^}]*)\}/g)) {
