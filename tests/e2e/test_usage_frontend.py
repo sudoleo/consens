@@ -4,6 +4,7 @@ nothing to count. The computer and its numbers are invented."""
 import json
 import random
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -184,6 +185,33 @@ def test_nothing_moves_while_the_computer_still_counts(browser, phase4_server):
         expect(page.locator("#usagePageState")).to_have_text("", timeout=8000)
         expect(page.locator(".usage-big")).not_to_have_text(first)
         assert page.evaluate(places) == before
+    finally:
+        context.close()
+
+
+def test_the_kept_numbers_give_way_to_what_the_computer_says_now(browser, phase4_server):
+    """Opened from the app, where the computer is known already: it is asked before the numbers of the last visit are read."""
+    class Thinks(Spender):
+        def reach(self, route):
+            if route.request.url.endswith("/usage/spent"):
+                time.sleep(0.4)
+            return super().reach(route)
+
+    def look():
+        page.locator("#quotaTrigger").click()
+        page.locator("#sidebarQuota").get_by_role("button", name="Nutzung ansehen").click()
+        expect(page.locator(".usage-big")).to_have_text(re.compile(r"\d"))
+
+    computer = Thinks(answers={MAC: [spent(scale=0.2)]})
+    context, page = usage(browser, phase4_server, computer=computer, path="/app")
+    try:
+        look()
+        before = page.locator(".usage-big").text_content()
+        computer.answers = {MAC: [spent(scale=3)]}
+        page.goto(f"{phase4_server}/app")
+        page.wait_for_function("() => App.connect?.fresh() === true")
+        look()
+        expect(page.locator(".usage-big")).not_to_have_text(before)
     finally:
         context.close()
 

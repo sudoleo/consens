@@ -60,7 +60,11 @@
     const uid = owner;
     const kept = await store?.all() || [];
     if (uid !== owner) return;
-    for (const [id, value] of kept) if (value?.answer && !told.get(id)?.answer) told.set(id, { ...told.get(id), at: value.at, answer: value.answer });
+    for (const [id, value] of kept) {
+      // The same object: a question to that computer may be under way and writes its answer there.
+      const mine = told.get(id) || {};
+      if (value?.answer && !mine.answer) told.set(id, Object.assign(mine, { at: value.at, answer: value.answer }));
+    }
     const prices = kept.find(([id]) => id === "prices")?.[1];
     if (prices && !server.prices) server.prices = prices.list;
     schedule();
