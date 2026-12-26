@@ -363,9 +363,47 @@ test("a copy this program died over while it went is found again and goes", asyn
     const { id, folder } = await copies.make(project, "x");
     copies.leaving(id);
     if (moved) fs.renameSync(folder, path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`));
-    await copies.tidy(new Set());
+    const restarted = new Copies(copies);
+    await restarted.tidy(new Set());
     assert.deepEqual([fs.readdirSync(copies.files), fs.readdirSync(copies.dir)], [[], []]);
+    assert.ok(!restarted.keptOther);
   }
+});
+
+test("after a deletion was recorded, a restart spares a different folder at the same path and reports it once", async (t) => {
+  for (const moved of [false, true]) {
+    const { project, copies, put } = place(t);
+    const { id, folder } = await copies.make(project, "x");
+    copies.leaving(id);
+    const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
+    fs.renameSync(folder, moved ? aside : `${folder}-moved`);
+    const bytes = Buffer.from([255, 0, 1, 2]);
+    put(folder, { "a.txt": bytes });
+    const events = [];
+    const restarted = new Copies({ ...copies, log: (...args) => events.push(args) });
+    await restarted.tidy(new Set());
+    await restarted.tidy(new Set());
+    assert.deepEqual(fs.readFileSync(path.join(folder, "a.txt")), bytes);
+    assert.equal(fs.existsSync(aside), false);
+    assert.equal(fs.existsSync(`${folder}-moved`), !moved);
+    assert.deepEqual(fs.readdirSync(copies.dir), []);
+    assert.deepEqual(events, [["copy_folder_changed", { copy: id }]]);
+    assert.equal(restarted.keptOther, true);
+  }
+});
+
+test("an empty folder at the temporary name is never replaced by a deletion", async (t) => {
+  const { project, copies } = place(t);
+  const { id, folder } = await copies.make(project, "x");
+  const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
+  fs.mkdirSync(aside);
+  await copies.drop(id);
+  assert.deepEqual(fs.readdirSync(aside), []);
+  assert.ok(fs.existsSync(folder));
+  assert.ok(fs.existsSync(copies.path(id)));
+  fs.rmdirSync(aside);
+  await copies.tidy(new Set());
+  assert.deepEqual([fs.readdirSync(copies.files), fs.readdirSync(copies.dir)], [[], []]);
 });
 
 test("a finished copy no chat knows of may hold somebody's work, so its folder stays", async (t) => {

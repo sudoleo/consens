@@ -102,6 +102,7 @@ export class Projects {
     if (chat.copy) return chat.folder;
     const main = (chat.parent && this.store.get(chat.parent.chat)) || chat;
     const project = this.of(main) || "";
+    if (main.apart && !main.twin) return "";
     return project && main.twin ? main.twin.folder : project;
   }
 
@@ -122,24 +123,22 @@ export class Projects {
     return twins >= MOST_TWINS ? "copies_full" : this.copies.roomy() ? "" : "disk_full";
   }
 
-  /** Makes the copy the person wants for this chat, once. Resolves to why it has none, or to "". Without one the chat goes on as if nobody had asked for it. */
+  /** Makes the copy the person wants for this chat, once. Resolves to why it has none, or to "". Only an explicit discard releases the chat to work in the project again. */
   async part(id, over) {
     const chat = this.store.get(id);
     const project = chat?.apart && !chat.twin ? this.of(chat) : "";
-    if (!project) return "";
+    if (!project) return "copy_incomplete";
     let made;
     try {
       made = await this.copies.make(project, chat.title, over);
       const now = this.store.get(id);
-      if (!now) no("cancelled");
+      if (!now?.apart || now.twin || over?.()) no("cancelled");
       this.store.save({ ...now, twin: { id: made.id, folder: made.folder, at: made.made } });
       return "";
     } catch (error) {
       if (made) await this.copies.drop(made.id);
       if (error.code === "cancelled") return error.code;
       this.log("copy_failed", { chat: id, error: error.code || error.name });
-      const now = this.store.get(id);
-      if (now) this.store.keep({ ...now, apart: undefined });
       return error.code === "project_large" ? "copy_large" : error.code === "folder_gone" ? error.code : noSpace(error) ? "disk_full" : "program_error";
     }
   }
@@ -174,8 +173,11 @@ export class Projects {
     await before();
     const files = lost?.names || [];
     const { twin, apart: _apart, takes: _takes, taking: _taking, ...chat } = this.store.get(id);
-    if (twin) this.copies.leaving(twin.id);
-    this.store.save({ ...chat, moved: { after: chat.turn_count, lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most), ...(lost?.pushed ? { pushed: lost.pushed } : {}) } });
+    // A previous discard may have stopped before its own copy.json was marked.
+    const previous = chat.moved?.discarded;
+    if (previous && /^[0-9a-f]{16}$/.test(previous)) this.copies.leaving(previous);
+    // The intent and the end of the chat's claim must survive a crash together.
+    this.store.save({ ...chat, moved: { after: chat.turn_count, ...(twin ? { discarded: twin.id } : {}), lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most), ...(lost?.pushed ? { pushed: lost.pushed } : {}) } });
     if (twin) await this.copies.drop(twin.id);
     return null;
   }
@@ -221,9 +223,12 @@ export class Projects {
 
   /** Whether the chat still has a copy that can be read. */
   there(id) {
-    const copy = copyOf(this.store.get(id));
+    const chat = this.store.get(id);
+    const copy = copyOf(chat);
+    if (!copy) return false;
     try {
-      return Boolean(copy && this.copies.get(copy));
+      const { folder, made } = this.copies.get(copy);
+      return chat.copy ? chat.folder === folder : chat.twin.folder === folder && chat.twin.at === made;
     } catch {
       return false;
     }
@@ -231,7 +236,9 @@ export class Projects {
 
   /** When this program starts. As long as one chat cannot be read, nobody knows whose copy it is. */
   async tidy() {
-    if (!this.store.unread.size) await this.copies.tidy(new Set([...this.store.chats.values()].map(copyOf)));
+    if (this.store.unread.size) return;
+    const chats = [...this.store.chats.values()];
+    await this.copies.tidy(new Set(chats.map(copyOf)), new Set(chats.map(chat => chat.moved?.discarded)));
   }
 
   /** The copy goes, whatever is in it, as soon as `free` has resolved. Should this program die before that, `tidy` finds it. */

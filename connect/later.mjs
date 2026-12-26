@@ -279,14 +279,19 @@ export class Later {
     const { selection, several, file_ids: files } = turn.agent_settings;
     const goesOn = !several && resumable(turn);
     const { id, access } = publicProject(this.store.known(chat));
+    // A continuation inherits the original destination. Discarding a copy must not redirect a pending question.
+    const expectedCopy = turn.agent_settings.project?.copy === true;
+    const sameDestination = () => (publicProject(this.store.known(chat)).copy === true) === expectedCopy;
+    if (!sameDestination()) return "folder";
     if (departs(this.providers, order, { path: access === "own" ? "" : this.access.path(id) })) return "folder";
     const reader = /^plan:(claude|chatgpt):/.exec(order.check?.model_id || "")?.[1];
     const code = await this.go(chat, {
       chat_id: chat, client_request_id: requestOf(turn.id), question: goesOn ? order.question : turn.question, timezone: order.timezone,
       ...(goesOn ? { resume: true, turn: turn.id } : { file_ids: files }), ...selection, ...(several ? { models: several } : {}), project: { id, access },
+      ...(expectedCopy ? { own_copy: true } : {}),
       // Whoever is signed in there now was not asked for a check.
       check: reader && departs(this.providers, order, { plans: [reader] }) ? undefined : order.check,
-    }, { device: order.device, signed: order.signed, round: order.round, agreed: { who: order.who, folder_at: order.folder_at }, still: () => this.stands(chat, order) });
+    }, { device: order.device, signed: order.signed, round: order.round, agreed: { who: order.who, folder_at: order.folder_at }, still: () => this.stands(chat, order) && sameDestination() });
     return code === "busy" ? "wait" : code && "failed";
   }
 

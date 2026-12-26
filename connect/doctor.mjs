@@ -40,6 +40,7 @@ export async function examine({ paths, service, base, drivers, request = globalT
   if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
   else if (!live) found.push([false, "stopped"]);
   else {
+    if (live.keptOther) found.push([null, "doctor.copy_kept"]);
     found.push(service.installed() ? [true, "doctor.running"] : [null, "doctor.manual"]);
     found.push(live.online ? [true, "status.online", { account: device.account }] : [false, "status.offline", { account: device.account }]);
   }

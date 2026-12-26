@@ -457,9 +457,13 @@ export class Api {
     const side = Boolean(chat.side_of);
     if (side && (models.length > 1 || files.length || body.resume === true || !this.runs.beside.ready(this.store.get(id)))) return refuse(422, "invalid_request");
     // Nothing waits between here and the start, so what is checked is what begins.
-    const place = side ? { ...OWN, path: "" } : this.access.place(this.store.get(id), body.project);
+    const current = this.store.get(id);
+    const place = side ? { ...OWN, path: "" } : this.access.place(current, body.project);
     // The chat is to work in a copy of the project from now on (projects.mjs).
-    const apart = body.own_copy === true && !this.store.get(id).twin;
+    const apart = body.own_copy === true && !current.twin;
+    // A branch asks for its own copy with its first message. A failed attempt needs a fresh choice.
+    const branch = current.moved?.branch && current.moved.after === current.turn_count;
+    if (current.apart && !current.twin && !apart && !branch && place.path) return refuse(409, "copy_incomplete", "", { recoverable: false });
     if (apart && !place.path) return refuse(422, "invalid_request");
     const crowded = apart && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
@@ -659,10 +663,10 @@ export class Api {
     this.access.admit(asked, { always: true });
     const { twin, apart } = this.store.get(id);
     if (!twin && !apart) return success({ project: publicProject(this.store.get(id)) });
-    const run = this.runs.running.get(id);
-    if (run) return refuse(409, "folder_busy", "An answer is at work in this folder.", this.runs.atWork(run.folder) || { chat: id, title: "" });
     await this.runs.projects.settled(id);
     await this.runs.undo.settled(id);
+    const run = this.runs.running.get(id);
+    if (run) return refuse(409, "folder_busy", "An answer is at work in this folder.", this.runs.atWork(run.folder) || { chat: id, title: "" });
     this.runs.going.add(id);
     try {
       const lost = await this.runs.projects.rejoin(id, sure === true, async () => {
@@ -1232,17 +1236,31 @@ export class Api {
     } catch { /* a plain name with a percent sign in it */ }
     const name = fileName(given);
     if (!body.length) return refuse(422, "invalid_request", "This file is empty.");
-    const known = this.store.file(id, fileId);
-    if (known) return json(200, { file: known });
     // It came out of an answer that was carried here.
     const turn = query.get("turn") || "";
+    const known = this.store.file(id, fileId);
+    if (known) {
+      // The upload may have reached disk just before the turn that names it failed.
+      if (turn && known.kind === "upload" && known.turn_id === turn && this.carried.takes(id, turn)) this.carried.brought(id, turn, known);
+      return json(200, { file: known });
+    }
     if (turn && !this.carried.takes(id, turn)) return refuse(409, "chat_moved_on");
     const { width, height } = (turn && pictureOf(body)) || {};
     const file = {
       id: fileId, name, title: "", mime: typeOf(name), size: body.length, status: "ready", created_at: new Date().toISOString(), kind: "upload", ...(turn ? { turn_id: turn } : {}), ...(width && height ? { width, height } : {}),
     };
     this.store.saveFile(id, file, body);
-    if (turn) this.carried.brought(id, turn, file);
+    if (turn) {
+      try {
+        this.carried.brought(id, turn, file);
+      } catch (error) {
+        try {
+          const saved = this.store.findTurn(id, turn);
+          if (saved && !saved.brought?.some((one) => one.id === fileId)) this.store.dropFile(id, fileId);
+        } catch { /* the next upload can complete the link */ }
+        throw error;
+      }
+    }
     return json(200, { file });
   }
 

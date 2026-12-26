@@ -426,7 +426,7 @@ export class Copies {
 
   get(id) {
     const copy = readJson(this.path(id, "copy.json"));
-    if (!copy || !this.ours(copy)) throw problem("copy_unknown");
+    if (!copy?.ready || copy.id !== id || !this.ours(copy)) throw problem("copy_unknown");
     return copy;
   }
 
@@ -761,10 +761,11 @@ export class Copies {
 
   /**
    * Copies no chat knows of. This program died while it made them, so nobody
-   * has worked in them, or while they went (`going`). The folder of any other
+   * has worked in them, or while they went (`going` or the chat already
+   * recorded that it gave up its copy). The folder of any other
    * stays: somebody's work may be in it.
    */
-  async tidy(known) {
+  async tidy(known, discarded = new Set()) {
     for (const id of fs.readdirSync(this.dir)) {
       if (!/^[0-9a-f]{16}$/.test(id)) continue;
       if (known.has(id)) {
@@ -772,7 +773,7 @@ export class Copies {
         continue;
       }
       const copy = readJson(this.path(id, "copy.json"));
-      await this.sweep(id, copy?.ready && !copy.going ? null : copy);
+      await this.sweep(id, copy?.ready && !copy.going && !discarded.has(id) ? null : copy);
     }
   }
 
@@ -801,7 +802,10 @@ export class Copies {
   async sweep(id, copy) {
     this.prints.clear();
     try {
-      if (copy) await removeWorkspace(this.files, copy.folder, copy.made);
+      if (copy && !await removeWorkspace(this.files, copy.folder, copy.made)) {
+        this.keptOther = true;
+        this.log("copy_folder_changed", { copy: id });
+      }
       await fs.promises.rm(this.path(id), { recursive: true, force: true, maxRetries: 3 });
     } catch (error) {
       this.log("sweep_failed", { error: error.code || error.name });

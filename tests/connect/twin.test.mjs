@@ -9,6 +9,7 @@ import test from "node:test";
 import { MOST_TWINS } from "../../connect/projects.mjs";
 import { ChatStore } from "../../connect/store.mjs";
 import { computer, fullDisk, granted, newChat, question, until } from "./helpers.mjs";
+import { Storm } from "./storm.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const lines = (changed = {}) => Array.from({ length: 20 }, (_, i) => `${changed[i + 1] || `line ${i + 1}`}\n`).join("");
@@ -275,6 +276,31 @@ test("what an earlier version brought over goes back whole as well", async (t) =
   assert.deepEqual([read("a.txt"), read("new.txt")], [lines(), null]);
 });
 
+test("discarding a chat copy records its deletion with the chat, before the folder can go", async (t) => {
+  for (const replace of [false, true]) {
+    const { app, home, plain, user, post, chat, copy } = await twin(t);
+    const folder = copy();
+    const id = app.store.get(chat).twin.id;
+    // The program stops before it can mark the copy itself.
+    app.runs.projects.copies.drop = async () => {};
+    assert.equal((await post("drop", {})).status, 200);
+    await app.stop();
+    if (replace) {
+      fs.renameSync(folder, folder + "-moved");
+      fs.mkdirSync(folder);
+      fs.writeFileSync(path.join(folder, "new.bin"), Buffer.from([0, 255, 7]));
+    }
+    const next = await computer(t, { server: plain, home, userHome: user });
+    const copies = next.app.runs.projects.copies;
+    await until(() => !fs.existsSync(copies.path(id)));
+    assert.equal(next.app.store.get(chat).twin, undefined);
+    assert.equal(Boolean(copies.keptOther), replace);
+    if (replace) assert.deepEqual(fs.readFileSync(path.join(folder, "new.bin")), Buffer.from([0, 255, 7]));
+    else assert.equal(fs.existsSync(folder), false);
+    await next.app.stop();
+  }
+});
+
 test("a copy with nothing of its own goes without a question", async (t) => {
   const { post, copies, take, chat, app } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }) }));
   await take();
@@ -326,6 +352,21 @@ test("the copy may never do more than the project: withdrawn, exchanged or gone,
   assert.equal((await post("take", {})).status, 409);
   const { json } = await post("drop", {});
   assert.equal(json.project.copy, undefined);
+});
+
+test("a chat cannot use a copy that is unfinished or belongs to a different folder", async (t) => {
+  const { app, server, chat, project, drivers } = await twin(t);
+  const { copies } = app.runs.projects;
+  const initial = app.store.get(chat);
+  const copy = copies.get(initial.twin.id);
+  for (const unfinished of [true, false]) {
+    copies.save({ ...copy, ready: !unfinished });
+    if (!unfinished) app.store.save({ ...initial, twin: { ...initial.twin, folder: project } });
+    assert.equal(app.runs.placeOf(chat), "");
+    const reply = await server.ask("POST", "/agent", question(chat, "go on"));
+    assert.equal(reply.frames.at(-1).data.code, "folder_gone");
+    assert.equal(drivers.claude.log.length, 1);
+  }
 });
 
 test("nothing goes over while an answer works in the project or in the copy", async (t) => {
@@ -385,7 +426,7 @@ test("a file changed between the look and the write stays as it is", async (t) =
 });
 
 test("without room there is no copy, nothing is left lying around, and the question is refused before it is asked", async (t) => {
-  const { app, server, chat, copies } = await twin(t, {}, "");
+  const { app, server, chat, copies, post, project } = await twin(t, {}, "");
   const { copies: made } = app.runs.projects;
   made.free = () => 1024;
   const { status, json } = await server.ask("POST", "/agent", question(chat, "hello", { own_copy: true }));
@@ -395,10 +436,60 @@ test("without room there is no copy, nothing is left lying around, and the quest
   made.free = () => ((asked += 1) > 1 ? 1024 : Infinity);
   const full = (await server.ask("POST", "/agent", question(chat, "hello", { own_copy: true }))).frames.at(-1).data;
   assert.equal(full.turn?.error_code || full.code, "disk_full", JSON.stringify(full));
-  assert.deepEqual([copies(), app.store.get(chat).twin, app.store.get(chat).apart, fs.readdirSync(made.dir)], [[], undefined, undefined, []]);
+  assert.deepEqual([copies(), app.store.get(chat).twin, app.store.get(chat).apart, fs.readdirSync(made.dir)], [[], undefined, true, []]);
   made.free = () => Infinity;
+  assert.equal(app.runs.placeOf(chat), "");
+  assert.equal(app.runs.projects.where(app.store.get(chat)), "");
+  assert.throws(() => app.runs.folder(chat), { code: "copy_incomplete" });
+  const held = await server.ask("POST", "/agent", question(chat, "go on"));
+  assert.deepEqual([held.status, held.json.code, app.store.get(chat).turn_count], [409, "copy_incomplete", 1]);
   for (let i = 0; i < MOST_TWINS; i += 1) app.store.save({ ...app.store.get(chat), id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none", at: "" } });
   assert.equal((await server.ask("POST", "/agent", question(chat, "hello", { own_copy: true }))).json.code, "copies_full");
+  assert.equal((await post("drop", {})).status, 200);
+  assert.equal(app.runs.placeOf(chat), project);
+});
+
+test("a hard end during a copy keeps both the question and its waiting note out of the project", { ...posix, timeout: 60_000 }, async (t) => {
+  const storm = new Storm(3);
+  await storm.begin();
+  t.after(() => storm.end());
+  const chat = await storm.newChat();
+  const project = { id: (await storm.state()).folder, access: "folder" };
+  const page = storm.browser.at(storm.server, project);
+  const files = path.join(storm.home, "files");
+  const original = path.join(storm.project, "read.txt");
+  fs.writeFileSync(path.join(storm.project, "large.bin"), Buffer.alloc(8 * 1024 * 1024, 17));
+  const first = question(chat.id, save({ "read.txt": "first" }), { own_copy: true });
+  const note = { note_id: "abcdef012345", text: save({ "second.txt": "second" }) };
+  storm.tell({ holdCopy: true });
+  await storm.state();
+  page.request("POST", "/agent", first);
+  await until(() => fs.existsSync(files) && fs.readdirSync(files).some(name => fs.existsSync(path.join(files, name, "large.bin"))), 15_000);
+  const notes = `/agent/chats/${chat.id}/requests/${first.client_request_id}/notes`;
+  for (let i = 0; i < 2; i += 1) assert.equal((await page.ask("POST", notes, note)).status, 200);
+  const { child, server: { lines } } = storm;
+  child.kill("SIGKILL");
+  await child.gone;
+  await until(() => storm.server.lines > lines && storm.server.up && !fs.readdirSync(files).length, 20_000);
+  const turn = await storm.last(chat);
+  assert.deepEqual([turn.error_code, turn.unread_notes], ["interrupted", [{ id: note.note_id, text: note.text }]]);
+  assert.equal((await page.ask("POST", "/agent", first)).json.code, "answer_unavailable");
+  const second = question(chat.id, note.text);
+  const held = await page.ask("POST", "/agent", second);
+  assert.deepEqual([held.status, held.json?.code, storm.everyAsked()], [409, "copy_incomplete", []]);
+
+  const retry = question(chat.id, first.question, { own_copy: true });
+  for (const body of [retry, second]) {
+    const done = await page.ask("POST", "/agent", body);
+    assert.equal(done.frames.at(-1)?.type, "final", done.text);
+    assert.equal((await page.ask("POST", "/agent", body)).json.turn.id, done.frames.at(-1).data.turn.id);
+  }
+  assert.equal(storm.everyAsked().length, 2);
+  const [copy] = fs.readdirSync(files);
+  assert.equal(fs.readFileSync(path.join(files, copy, "read.txt"), "utf8"), "first");
+  assert.equal(fs.readFileSync(path.join(files, copy, "second.txt"), "utf8"), "second");
+  assert.equal(fs.readFileSync(original, "utf8"), "read\n");
+  assert.equal(fs.existsSync(path.join(storm.project, "second.txt")), false);
 });
 
 test("a full disk during the take leaves both sides whole, and the next click goes on", posix, async (t) => {
@@ -589,4 +680,22 @@ test("what a hard end left beside a copy and beside the rights goes at the next 
   await until(() => !left.some((file) => fs.existsSync(file)));
   assert.ok(fs.existsSync(folder));
   assert.ok(fs.existsSync(path.join(copies.path(id), `layer-${"a".repeat(32)}`)));
+});
+
+test("two unfinished discards in the same chat both survive a restart", async t => {
+  const { app, home, plain, user, post, ask, copy, chat } = await twin(t);
+  const first = copy();
+  t.mock.method(app.runs.projects.copies, "drop", async () => {});
+  assert.equal((await post("drop", {})).status, 200);
+  await ask("work separately again", { own_copy: true });
+  const second = copy();
+  const id = app.store.get(chat).twin.id;
+  assert.notEqual(first, second);
+  assert.equal((await post("drop", {})).status, 200);
+  await app.stop();
+  assert.ok(fs.existsSync(first) && fs.existsSync(second));
+  const next = await computer(t, { server: plain, home, userHome: user });
+  await until(() => !fs.existsSync(next.app.runs.projects.copies.path(id)) && !fs.existsSync(first));
+  assert.deepEqual([first, second].map(folder => fs.existsSync(folder)), [false, false]);
+  await next.app.stop();
 });

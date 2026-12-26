@@ -17,7 +17,7 @@ import { countChats, uninstall } from "../../connect/uninstall.mjs";
 import { accessOf } from "../../connect/app.mjs";
 import { pairingNumber } from "../../connect/proof.mjs";
 import { Browser } from "./browser.mjs";
-import { FakeServer, settled, sleep, tempDir, until, tied } from "./helpers.mjs";
+import { FakeServer, connected, settled, sleep, tempDir, until, tied } from "./helpers.mjs";
 
 const CLI = path.resolve("connect/cli.mjs");
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
@@ -340,6 +340,18 @@ test("the sleep setting is read as each system prints it", async () => {
   assert.equal(await sleepMinutes({ platform: "win32", ...print("Min: 0x00000000\nMax: 0xffffffff\nNetz: 0x00000708\nAkku: 0x0000012c\n") }), 30);
   assert.equal(await sleepMinutes({ platform: "linux", execute: async (_program, args) => ({ code: 0, stdout: args.at(-1).endsWith("type") ? "'suspend'" : "uint32 1200" }) }), 20);
   assert.equal(await sleepMinutes({ platform: "linux", execute: async () => ({ code: -1, stdout: "" }) }), null);
+});
+
+test("doctor explains why a different folder was spared", async (t) => {
+  const paths = place(t);
+  connected(paths);
+  const door = await listen(paths, { status: () => ({ online: true, keptOther: true }) });
+  t.after(() => door.close());
+  const driver = { look: async () => ({ state: "ready" }) };
+  const lines = await examine({ paths, service: { installed: () => true }, drivers: { claude: driver, chatgpt: driver }, minutes: async () => null, sandbox: async () => true });
+  const [, key] = lines.find(([, name]) => name === "doctor.copy_kept");
+  assert.match(say(key, "de"), /anderer Ordner.*nicht gelöscht/);
+  assert.match(say(key, "en"), /different folder.*left untouched/);
 });
 
 test("every state has words, and the doctor finishes without anything installed", async (t) => {

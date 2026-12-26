@@ -14028,6 +14028,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `frames.mjs` (Frames und Turns in der Form von `routers/agent.py`), `api.mjs`
   (Positivliste), `link.mjs` (Leitung), `spent.mjs` (Verbrauch der Abos aus den Aufzeichnungen von Claude Code und Codex, nur Summen), `workspace.mjs` (Ordner des Chats; nur hier
   werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten).
+- Beim Abschluss zählt die gespeicherte Turn-Datei. `ChatStore.keep` schreibt sie
+  vor `chat.json`. Scheitert nur Letzteres, holt `flush` es nach. Nach einem Neustart
+  rekonstruiert `Runs.recover` den Abschluss und bei einer fertigen Antwort den
+  Lesestand der zugehörigen Sitzung. Die Metadaten unter `files/<id>.json`
+  veröffentlichen die Datei unter `files/<id>`. Eine erneute Übernahme darf nur
+  denselben Inhalt unter derselben ID verwenden. Bei übernommenen Antworten
+  ergänzt `Api.upload` einen fehlenden Verweis über `Carried.brought`
+  ([Schreibfehler](connect.md#schreibfehler)).
 - `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
@@ -14083,16 +14091,24 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ab, was der Nutzer selbst an diesen Dateien geändert hatte, und trägt danach in `turn.changes`
   ein, wovon etwas weg ist. Helfer arbeiten direkt im Projekt. **Von selbst schreibt ins Projekt nur das Programm des Anbieters, nie
   dieses.** Auf Wunsch hat ein Chat eine eigene Kopie (`twin`, angelegt von `Runs.parted` vor der Antwort;
-  [Vertrag](connect.md#ein-chat-in-eigener-kopie)): `take`/`untake` schreiben auf Klick über `Undo.step`, `rejoin` gibt
-  sie auf, `clashes`/`merged` lassen das Modell in der Kopie zusammenführen, `sync`/`recover` richten nach jedem
-  Schreiben und nach einem Absturz die Schichten in `project.mjs` (`layer`, `among`). Welcher Ordner das Projekt ist, sagt `Runs.projectOf` aus der Zugriffsstufe des Chats.
+  [Vertrag](connect.md#ein-chat-in-eigener-kopie)). Solange nur der Wunsch `apart` gespeichert ist, geben
+  `Projects.where` und `Runs.placeOf` das Original nicht frei. Nach Abbruch verlangt `Api.ask` für das Projekt
+  erneut `own_copy` (409 `copy_incomplete`, Fehlerkarte in `connect.js`) oder ein ausdrückliches Verwerfen.
+  Eine Fortsetzung nach dem Abo-Limit (`Later.begin`) übernimmt den Kopierwunsch aus
+  dem Turn. Wird die Kopie verworfen, darf die Fortsetzung nicht im Original starten.
+  `take`/`untake` schreiben auf Klick über `Undo.step`, `rejoin` gibt die Kopie auf, `clashes`/`merged` lassen
+  das Modell in der Kopie zusammenführen. `sync`/`recover` richten nach jedem Schreiben und nach einem
+  Absturz die Schichten in `project.mjs` (`layer`, `among`). Welcher Ordner das Projekt ist, sagt `Runs.projectOf`
+  aus der Zugriffsstufe des Chats.
   Helfer erben Stufe und Gerät von `parent.run`; `Runs.owner` ist der Chat, dessen Rechte gelten.
   Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,
   `join`) und `ignored.mjs` (`.gitignore` ohne git). In fremden Ordnern liest nur `readPlain` aus
   `workspace.mjs`: Es folgt keiner Verknüpfung.
   Tests: `tests/connect/{together,projects,project,twin}.test.mjs`.
   Gelöscht wird eine Kopie nur über `workspace.mjs removeWorkspace(root, folder, made)`: Der
-  Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann.
+  Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann. `Copies.tidy` erkennt
+  ein unterbrochenes Verwerfen an `moved.discarded` im Chat oder `going` in `copy.json`. Ein fremder
+  Ordner bleibt stehen (`copy_folder_changed` im lokalen Log und Hinweis in `consens-connect doctor`).
 - `undo.mjs` (`Undo`) nimmt auf Klick zurück, was eine Antwort geändert hat, und stellt es wieder her
   ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
   `Runs.shared` sagt, was sicher nicht nur diese Antwort war, `Runs.placeOf`, wo der Chat arbeiten darf.

@@ -80,6 +80,11 @@ const CAME = ["text", "aside", "tool", "wrote", "note"];
 const BEFORE = ["status", "unstarted", "retry", "rerouted"];
 /** The files of an earlier message, with those that came with its answer from somewhere else (carried.mjs). */
 const filesOf = ({ attachments = [], brought = [] }) => [...attachments, ...brought];
+function seenThrough(chat, provider, position) {
+  const record = chat.sessions?.[provider];
+  return record ? { ...chat, sessions: { ...chat.sessions, [provider]: { ...record, seen: position } } } : chat;
+}
+
 /** An answer the person had not read when another run began by itself and left nothing to tell. That run is the last turn now, so the page that shows it shows the answer as well. An earlier one that failed cannot go on any more. */
 const stillUnread = ({ unseen }, { id: turn }) => (unseen ? { state: unseen.state, provider: unseen.provider, turn, request: unseen.request, ...(unseen.code ? { code: unseen.code } : {}) } : null);
 
@@ -176,7 +181,8 @@ export class Runs {
     if (access === "own" || !folder) return this.made(chat.folder) ? chat.folder : "";
     const place = this.access.still({ access, id: folder }) ? this.access.path(folder) : "";
     if (!place || !this.access.usable({ path: place })) return "";
-    return chat.twin ? (this.projects.there(id) ? chat.twin.folder : "") : place;
+    if (chat.twin) return this.projects.there(id) ? chat.twin.folder : "";
+    return chat.apart ? "" : place;
   }
 
   /** Whether this program may write there on the person's click: where the chat works, and in the project that its copy, or the one an answer of it was given in, was made of. */
@@ -213,9 +219,12 @@ export class Runs {
       if (turn?.status === "pending") {
         this.kept.after(chat.id, turn);
         this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
-      }
-      // The answer had ended, and only its chat was not written any more.
-      else this.store.keep(turn ? this.ended(chat, turn) : { ...chat, running: 0 });
+      } else if (turn) {
+        // The turn made it to disk, but the session's progress in chat.json did not.
+        const read = turn.status === "completed" && chat.sessions?.[turn.provider]?.begun === turn.position;
+        const known = read ? seenThrough(chat, turn.provider, turn.position) : chat;
+        this.store.keep(this.ended(known, turn));
+      } else this.store.keep({ ...chat, running: 0 });
     }
     for (const chat of [...this.store.chats.values()]) {
       if (!chat.picking) continue;
@@ -549,7 +558,11 @@ export class Runs {
   /** Makes the copy this chat is to work in, if it has none yet (projects.mjs). Resolves to why there is none, or to "". */
   async parted(run) {
     const { apart, twin } = this.store.get(run.chat);
-    if (!apart || twin || run.side || !run.place.path) return "";
+    if (run.side || !run.place.path) return "";
+    // A single answer checks in folder(); several copy directly from Projects.where.
+    if (twin) return run.several && !this.projects.there(run.chat) ? "folder_gone" : "";
+    if (!apart) return run.turn.agent_settings.project.copy ? "copy_incomplete" : "";
+    if (run.unprompted && !run.later?.round) return "copy_incomplete";
     // Until everything is copied nobody may put the project back to how it was.
     run.folder = run.place.path;
     await this.undo.quiet(run.folder);
@@ -938,6 +951,7 @@ export class Runs {
 
   folder(chatId) {
     const chat = this.store.get(chatId);
+    if (chat.apart && !chat.twin && this.projectOf(chat)) throw Object.assign(new Error("folder"), { code: "copy_incomplete" });
     const project = !chat.copy && this.projects.where(chat);
     if (project && chat.twin && !this.projects.there(chatId)) throw Object.assign(new Error("folder"), { code: "folder_gone" });
     if (project) return project;
@@ -1461,8 +1475,7 @@ export class Runs {
       return;
     }
     // Written down together with the end of the turn: until then it counts as cut off.
-    const record = run.read && chat.sessions[run.provider];
-    if (record) chat = { ...chat, sessions: { ...chat.sessions, [run.provider]: { ...record, seen: turn.position } } };
+    if (run.read) chat = seenThrough(chat, run.provider, turn.position);
     let failure = result.k === "done" ? null : result;
     run.found = { unseen: stillUnread(chat, turn), archived_at: chat.archived_at };
     if (run.missing) this.kept.after(run.chat, turn);
@@ -1474,8 +1487,10 @@ export class Runs {
     }
     if (!failure) this.after?.concluding(run, turn);
     const error = this.store.keep(saved, turn);
-    if (error) {
-      this.log("save_failed", { chat: run.chat, error: error.code || error.name });
+    if (error) this.log("save_failed", { chat: run.chat, error: error.code || error.name });
+    // Once the turn is on disk, recover() can rebuild the chat. Changing
+    // that answer to a failure now would disagree with it after a restart.
+    if (error && this.store.waiting(this.store.turnFile(run.chat, turn.position))) {
       failure ||= { code: noSpace(error) ? "disk_full" : "program_error" };
       delete turn.agent_review;
       saved = this.close(chat, turn, failure);
@@ -1511,6 +1526,8 @@ export class Runs {
       if (item.kind === "hold" && item.state === "waiting") item.state = "over";
     }
     if (failure) {
+      delete turn.completed_at;
+      delete turn.agent_finish_reason;
       const code = FAILURES[failure.code] ? failure.code : "provider_error";
       const resetsAt = iso(failure.resets_at);
       Object.assign(turn, {

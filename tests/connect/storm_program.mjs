@@ -100,6 +100,8 @@ const state = () => ({
   memory: process.memoryUsage(), handles: real.readdirSync("/dev/fd").length, cpu: process.cpuUsage(), up: app.link.up, folder: app.access.shown("", {}).folders[0]?.id,
 });
 process.on("message", async (message) => {
+  // At this point the folder and copy.json are on disk, but the chat cannot use them yet.
+  if (message.holdCopy) app.runs.projects.copies.begin = () => new Promise(() => {});
   if (message.arm !== undefined) left = message.arm;
   if (message.full !== undefined) full = message.full;
   if (message.clock !== undefined) ahead += message.clock;

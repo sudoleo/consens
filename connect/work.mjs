@@ -54,7 +54,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   const ended = new Promise((resolve) => { finish = resolve; });
   // Asked for the lock first: a second program must not touch the first one's running chats.
   const door = await listen(paths, {
-    status: () => ({ pid: process.pid, version: VERSION, online: Boolean(app?.link.up), allowed: app?.providers.allowed || [], providers: app?.providers.states || {} }),
+    status: () => ({ pid: process.pid, version: VERSION, online: Boolean(app?.link.up), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.states || {} }),
     login: () => { app.providers.login(); return { started: true }; },
     logout: async () => ({ revoked: await app.logout() }),
     refresh: async () => { await app.providers.refresh(); return {}; },

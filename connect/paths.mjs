@@ -42,7 +42,14 @@ export function sweepUnfinished(dir, names = null) {
   } catch { /* none there */ }
   for (const name of found) {
     const [end, pid] = UNFINISHED.exec(name) || [];
-    if (end && (!names || names.includes(name.slice(0, -end.length))) && Number(pid) !== process.pid && dead(Number(pid))) sweep(path.join(dir, name));
+    if (!end || Number(pid) === process.pid) continue;
+    const target = name.slice(0, -end.length);
+    if (names && !(Array.isArray(names) ? names.includes(target) : names.test(target))) continue;
+    if (!dead(Number(pid))) continue;
+    const file = path.join(dir, name);
+    try {
+      if (fs.lstatSync(file).isFile()) fs.unlinkSync(file);
+    } catch { /* gone or still in use */ }
   }
 }
 
@@ -126,22 +133,37 @@ export function changeSettings(paths, change) {
   locked(paths.settings, (held) => writeJson(paths.settings, change(readJson(paths.settings, {}) || {}), held));
 }
 
+/** A late error can follow a successful rename. A missing source alone cannot prove it. */
+function placed(temporary, file, content) {
+  try {
+    if (fs.lstatSync(temporary, { throwIfNoEntry: false })) return false;
+    return fs.readFileSync(file).equals(typeof content === "string" ? Buffer.from(content) : content);
+  } catch {
+    return false;
+  }
+}
+
 /** `ready` is asked right before the new content takes its place. */
 export function writePrivate(file, content, ready = () => true) {
   privateDir(path.dirname(file));
   const temporary = temporaryName(file);
-  let handle = fs.openSync(temporary, "wx", 0o600);
+  const handle = fs.openSync(temporary, "wx", 0o600);
   try {
-    fs.writeFileSync(handle, content);
-    fs.fsyncSync(handle);
-    fs.closeSync(handle);
-    handle = null;
+    try {
+      fs.writeFileSync(handle, content);
+      fs.fsyncSync(handle);
+    } finally {
+      fs.closeSync(handle);
+    }
     if (!ready()) throw Object.assign(new Error("lock"), { code: "lock" });
-    replace(temporary, file);
+    try {
+      replace(temporary, file);
+    } catch (error) {
+      if (!placed(temporary, file, content)) throw error;
+    }
   } catch (error) {
     // On a full disk every attempt would leave one more behind.
-    if (handle !== null) fs.closeSync(handle);
-    fs.rmSync(temporary, { force: true });
+    try { fs.rmSync(temporary, { force: true }); } catch { /* in use */ }
     throw error;
   }
 }

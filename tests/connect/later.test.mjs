@@ -756,3 +756,36 @@ test("turned off, what was ordered ahead is off also where that cannot be writte
   await sleep(500);
   assert.equal(one.drivers.claude.log.length, 0);
 });
+
+for (const mode of ["click", "automatic", "discarded"]) {
+  test(`a queued message that hits the limit before making its own copy stays out of the original (${mode})`, async t => {
+    const { server, app, drivers, browser, folder, project } = await granted(t, { later: soon });
+    if (mode === "automatic") await browser.send(server, "POST /later", { auto: true, lang: "en" });
+    const chat = await newChat(server);
+    const blocked = t.mock.method(app.runs.slots, "takes", () => false);
+    const sent = browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" }, own_copy: true }));
+    await until(() => app.runs.running.get(chat)?.queued);
+    app.runs.giveUp("claude", { code: "limit_reached", resets_at: Date.now() / 1000 + 3600 });
+    await sent;
+    blocked.mock.restore();
+    const [turn] = await turnsOf(server, chat);
+    assert.equal(turn.agent_settings.project.copy, true);
+    assert.equal(app.store.get(chat).twin, undefined);
+    if (mode !== "automatic") assert.equal((await browser.send(server, `POST /agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+    const order = app.later.of(chat);
+    assert.ok(order);
+    if (mode === "discarded") assert.equal((await browser.send(server, `POST /agent/chats/${chat}/copy/drop`, { sure: true })).status, 200);
+    await app.later.ring(chat, order);
+    await until(() => app.runs.idle);
+    assert.ok(!drivers.claude.log.some(call => call.workspace === project));
+    if (mode === "discarded") {
+      assert.equal(drivers.claude.log.length, 0);
+      assert.ok(!app.store.get(chat).twin);
+      return;
+    }
+    const turns = await turnsOf(server, chat);
+    assert.equal(turns[1]?.status, "completed");
+    assert.equal(drivers.claude.log.length, 1);
+    assert.equal(drivers.claude.log[0].workspace, app.store.get(chat).twin.folder);
+  });
+}

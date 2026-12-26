@@ -590,6 +590,22 @@ Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hin
 `program_error` und nie „gibt es nicht“. Die Seite darf dieselbe Anfrage mit
 derselben `client_request_id` wiederholen, ohne dass etwas doppelt läuft.
 
+#### Schreibfehler
+
+Beim Abschluss schreibt Connect zuerst die Antwort und danach den Stand des Chats.
+Ist die Antwort gespeichert, bleibt sie auch dann abgeschlossen, wenn für `chat.json`
+der Platz fehlt. Connect holt den Eintrag nach. Beim Neustart erkennt es am
+gespeicherten Turn, ob die Antwort fertig war oder abgebrochen ist. Andere Chats
+können währenddessen weiter speichern, soweit die Platte es zulässt.
+
+Für eine Datei schreibt Connect zuerst den Inhalt und veröffentlicht sie mit ihren
+Metadaten. Scheitert die Übernahme in eine Antwort, entfernt es die eigene Datei,
+sofern der fehlende Verweis sicher feststeht. Kam das Programm vor diesem Schritt
+zum Stillstand, kann ein wiederholter Upload den Verweis mit den gespeicherten
+Metadaten ergänzen, solange die Antwort noch Dateien annehmen darf. Beim Start
+räumt Connect temporäre Dateien im Chat nur bei bekanntem Zielnamen und beendetem
+Schreibprozess auf.
+
 #### Beschädigte Chats
 
 Ein Chat, dessen `chat.json` nicht mehr zu lesen ist, verschwindet nicht aus der Liste
@@ -1859,8 +1875,13 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
 - **Vor dem Löschen bekommt der Ordner einen Namen, mit dem niemand arbeitet**
   (`.<name>.leaving`), und wird darunter noch einmal geprüft (`removeWorkspace`). So trifft es nie
   einen anderen, der im letzten Moment an seine Stelle kam. Stirbt das Programm dabei, räumt der
-  nächste Start auf: nur Kopien, die nie fertig wurden oder schon gehen sollten (`ready`,
-  `going` in `copy.json`). Jede andere, von der kein Chat mehr weiß, behält ihren Ordner.
+  nächste Start nur Kopien auf, die nie fertig wurden oder schon gehen sollten (`ready`,
+  `going` in `copy.json`). Beim Verwerfen speichert der Chat die Kennung der Kopie mit der
+  Freigabe des Projekts in `moved.discarded`. So genügt auch dieser eine Schreibvorgang für den
+  Neustart. Vor dem nächsten Verwerfen sichert Connect einen noch ausstehenden
+  Löschauftrag in der zugehörigen `copy.json`. Ein ausgetauschter Ordner bleibt erhalten. Das Programm vermerkt `copy_folder_changed`
+  ohne Pfad im lokalen Log und meldet das im laufenden Prozess bei `consens-connect doctor`.
+  Jede andere Kopie, von der kein Chat mehr weiß, behält ihren Ordner.
 
 **Der Vergleich** (`Copies.changed`):
 
@@ -1924,8 +1945,14 @@ gesendet ändert es nichts. Kopiert wird vor der Antwort, der Chat trägt solang
 `project` hat dann `copy: true`. Der eigene Ordner des Chats bleibt der Platz für Anhänge.
 - 422 ohne Projekt. 409 `copies_full` (12 Chats mit eigener Kopie) und `disk_full` (unter 1 GB frei) vor
   der Frage; `copy_large` (über 40.000 Dateien), `disk_full` oder `folder_gone` als Ende der Antwort,
-  wenn es sich erst beim Kopieren zeigt. Dann ist nichts übrig, und der Chat steht wieder ohne
-  Kopie da: Nichts weicht still ins Projekt aus.
+  wenn es sich erst beim Kopieren zeigt. Nach einem Fehler oder Neustart bleibt `apart` erhalten.
+  Ohne fertige Kopie lehnt der Rechner weitere Nachrichten im Projekt mit 409 `copy_incomplete`
+  ab, bis der Nutzer mit `own_copy: true` erneut kopiert oder mit `…/copy/drop` ausdrücklich verwirft.
+  Eine Fortsetzung nach einem Abo-Limit übernimmt den Kopierwunsch der ursprünglichen
+  Nachricht auch dann, wenn der erste Lauf noch in der Warteschlange endete. Wird die
+  Kopie vor dem Termin verworfen, verfällt die Fortsetzung. Das Original bleibt unberührt.
+  Die abgebrochene Anfrage bleibt unter ihrer Kennung beendet. Ihre ungelesenen Nachrichten
+  bleiben als `unread_notes` verfügbar und werden nicht von selbst ausgeführt.
 - In `GET /tasks` trägt eine laufende Aufgabe, die im Projekt selbst arbeitet, `works_in: <Ordner>`. Daran
   erkennt die Seite, dass dort schon jemand arbeitet, und bietet die Kopie an.
 - Ein abgezweigter Chat bekommt mit seiner nächsten Frage eine neue Kopie vom heutigen Projekt, und das

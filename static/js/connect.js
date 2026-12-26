@@ -679,6 +679,7 @@
       disk_full: [diskFull(device), again],
       program_error: ["The consens app on your computer couldn’t do that", again],
       chat_damaged: ["A file of this chat is damaged", []],
+      copy_incomplete: ["The project copy wasn’t finished", [["own-copy", "Create a copy and send"]], t("Nothing was sent to the AI. You can also discard the copy in the project panel.")],
       copies_full: ["There are too many project copies", [["work-direct", "Work in the project directly"], ...again], t("Discard one that a chat no longer needs.")],
       copy_large: ["This project is too large for a copy of its own", [["work-direct", "Work in the project directly"]]],
       too_large: [t("This message is too large for {provider}", vars), [other]],

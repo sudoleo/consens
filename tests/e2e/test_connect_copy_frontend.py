@@ -259,6 +259,24 @@ def test_a_copy_goes_when_nobody_needs_it(browser, phase4_server, view):  # noqa
         context.close()
 
 
+def test_an_unfinished_copy_needs_a_choice_before_resending(browser, phase4_server):  # noqa: F811
+    context, page, _, _ = opened(browser, phase4_server, (390, 844, "light"), [])
+    try:
+        page.evaluate("() => { window.__refuse = { status: 409, code: 'copy_incomplete', error: 'x' }; }")
+        write(page, "Und die Startseite.")
+        card = page.locator("#agentPlanCard")
+        expect(card).to_contain_text("Die Projektkopie wurde nicht fertig")
+        expect(page.locator("#questionInput")).to_have_value("Und die Startseite.")
+        page.evaluate("() => { window.__refuse = null; }")
+        card.get_by_role("button", name="Kopie erstellen und senden").click()
+        page.wait_for_function("() => Boolean(window.__frame)")
+        body = page.evaluate("() => window.__asked.at(-1).body")
+        assert (body.get("own_copy"), body["question"]) == (True, "Und die Startseite.")
+        fits(page)
+    finally:
+        context.close()
+
+
 @WIDTHS
 def test_a_message_without_room_for_a_copy_says_so(browser, phase4_server, view):  # noqa: F811
     context, page, _ = begun(browser, phase4_server, view, working=[works()])
