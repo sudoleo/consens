@@ -582,7 +582,9 @@ export class Stage {
 
   rests() {
     clearTimeout(this.timer);
+    this.unused = 0;
     if (this.viewers.size || this.works || !this.helper) return;
+    this.unused = Date.now();
     this.timer = setTimeout(() => { this.stop().catch(() => {}); }, this.all.kept);
     this.timer.unref();
   }
@@ -637,6 +639,13 @@ export class Simulators {
     stage.gone = true;
     for (const viewer of [...stage.viewers]) viewer.out.close();
     await stage.stop();
+  }
+
+  /** The computer is short of memory: shuts down what this program has started and nobody has used for `time`. The next use starts it again. */
+  async rest(time) {
+    const idle = [...this.stages.values()].filter((stage) => stage.on && !stage.viewers.size && !stage.works && stage.unused && Date.now() - stage.unused >= time && this.ours.has(stage.device?.id));
+    await Promise.all(idle.map((stage) => stage.stop()));
+    return idle.length;
   }
 
   async quit() { await Promise.all([...this.stages.keys()].map((chat) => this.forget(chat))); }

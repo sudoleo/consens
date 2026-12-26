@@ -1119,6 +1119,7 @@ sagt. Wie viel Prozent frei sind, taugt dafür nicht: Ein Mac nennt 48 % frei un
 4. Erst beim nächsten Blick, wenn das nicht gereicht hat: [Projekte](#laufende-projekte), die niemand seit 5 Minuten ansieht
    (kritisch: 1 Minute), ohne laufende Antwort in ihrem Chat und ohne Verbindung an ihrem Port, auch nicht aus dem
    eigenen Browser des Nutzers. Sie enden mit `scarce` und starten von selbst, sobald jemand ihre Ansicht öffnet.
+   Ebenso ein [Simulator](#der-simulator), den das Programm selbst gestartet hat und den so lange niemand benutzt.
 
 Fremde Programme und laufende Antworten rührt das nie an.
 

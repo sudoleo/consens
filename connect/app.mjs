@@ -131,11 +131,11 @@ export class App {
     this.runs.onBegin = () => this.strain.wake();
     this.runs.mayWarm = async () => (!this.strain.level || this.strain.calm) && mayStayWarm();
     this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, room: () => this.relief.air(), ...hosts.browser }), hosts.looks);
-    this.load = new Load({ runs: this.runs, running: this.running, looks: this.looks, ...relief });
-    this.relief = this.runs.relief = new Relief({ strain: this.strain, runs: this.runs, running: this.running, looks: this.looks, load: this.load, total: os.totalmem(), log, ...relief });
-    this.runs.toolbox.parts.push(this.looks);
     const phones = path.join(paths.home, "simulator");
     this.simulators = new Simulators({ dir: phones, log, ...hosts.simulators });
+    this.load = new Load({ runs: this.runs, running: this.running, looks: this.looks, ...relief });
+    this.relief = this.runs.relief = new Relief({ strain: this.strain, runs: this.runs, running: this.running, looks: this.looks, simulators: this.simulators, load: this.load, total: os.totalmem(), log, ...relief });
+    this.runs.toolbox.parts.push(this.looks);
     this.runs.simulator = new SimulatorTools(this.runs, this.simulators, projects, { dir: phones });
     this.runs.toolbox.parts.push(this.runs.simulator);
     this.pictures = new Pictures(this.runs, device);
@@ -200,7 +200,7 @@ export class App {
   /** What this program has going on, for how often it looks at the computer (strain.mjs). */
   get occupied() {
     if ([...this.runs.running.values()].some((run) => !run.holds?.open)) return 2;
-    return this.runs.ready.size || this.running.active.length || this.looks.pid || !this.runs.idle ? 1 : 0;
+    return this.runs.ready.size || this.running.active.length || this.looks.pid || this.simulators.ours.size || !this.runs.idle ? 1 : 0;
   }
 
   async start() {

@@ -177,6 +177,22 @@ test("one that nobody has used for a while is shut down, and one somebody looks 
   await simulators.quit();
 });
 
+test("a computer short of memory gets an unused one back, never one in use or the person's own", async () => {
+  const { stage, asked, simulators } = mac();
+  const down = () => asked.some(([what]) => what === "shutdown");
+  await stage.start();
+  const one = page(stage);
+  assert.equal(await simulators.rest(0), 0, "somebody looks at it");
+  one.viewer.end();
+  assert.equal(await simulators.rest(60_000), 0, "just now somebody did");
+  simulators.ours.clear();
+  assert.equal(await simulators.rest(0), 0, "it was open before");
+  simulators.ours.add(stage.device.id);
+  assert.equal(await simulators.rest(0), 1);
+  assert.deepEqual([stage.on, down()], [false, true]);
+  await simulators.quit();
+});
+
 test("a chat without commands has no simulator, a locked one only where the person can be asked", () => {
   const there = mac();
   const names = (options) => { const { tools, entry } = answer(there, options); return tools.tools(entry).map(({ name }) => name); };
