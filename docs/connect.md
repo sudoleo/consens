@@ -986,7 +986,7 @@ Test-Rechner ein. Tests: `tests/connect/naming.test.mjs`, `tests/e2e/test_connec
 
 ### Was als Nächstes kommt
 
-Nach einer Antwort steht im leeren Nachrichtenfeld in Grau, was die Person vermutlich als Nächstes schreibt. Tab oder
+Nach einer Antwort steht im leeren Nachrichtenfeld in Grau, was die Person als Nächstes schreiben könnte. Tab oder
 der Pfeil am Handy übernimmt es als Entwurf (Seite: [codebase-map](codebase-map.md), „Die nächste Nachricht“). Auf
 dem Computer findet es das Abo, das geantwortet hat (`connect/next.mjs`); consens erfährt davon nichts außer beim
 Durchreichen an die Seite.
@@ -1001,8 +1001,8 @@ Durchreichen an die Seite.
 - **Die erste Antwort eines Verlaufs und alles von ChatGPT:** Claude Code sagt nach der ersten Antwort nichts, Codex
   nie. Dort fragt das Programm einmal das kleinste Modell desselben Abos mit niedrigster Stufe, wie beim Namen
   (`aside.mjs`): ohne Werkzeug, in eigener Sitzung, nach dem Namen, nie in der Reihe der Antworten. Hinein gehen die
-  letzten beiden Fragen (je 800 Zeichen) und das Ende der Antwort (1600 Zeichen) ohne Schlüssel (`secrets.mjs`), rund
-  1100 Token plus das, was das Anbieterprogramm mitschickt. **Es kostet einen kleinen Teil des Abos.** Ohne freien
+  letzte Frage (800 Zeichen), bis zu drei davor (je 300) und die Antwort (über 4000 Zeichen ihr Anfang und ihr Ende)
+  ohne Schlüssel (`secrets.mjs`), höchstens rund 1800 Token plus das, was das Anbieterprogramm mitschickt. **Es kostet einen kleinen Teil des Abos.** Ohne freien
   Speicher, bei verbrauchtem Abo oder nach einem Kontowechsel entfällt es, nach 25 Sekunden ist Schluss.
 - **Niemand wird gefragt** bei Nebenfragen, Helfern, Fragen an mehrere Modelle, geplanten und von selbst begonnenen
   Läufen, temporären Chats (der Strom der Aufgaben darf von ihnen nichts sagen), nach Stopp, Fehler oder einer noch
@@ -1014,6 +1014,10 @@ Durchreichen an die Seite.
   unsichtbare Zeichen und Schlüssel (`cleanNext`). Er steht nie als Wert im Feld, bevor jemand Tab oder den Pfeil
   drückt, danach steht er ganz und lesbar dort, und abgeschickt wird er nur von der Person. Was sie dann schickt, hat
   dieselben Rückfragen und Rechte wie jede Nachricht.
+
+**Gefragt wird nach dem, was diese Antwort offen lässt**, nicht nach der wahrscheinlichsten Nachricht: Die passt zu jeder
+Antwort und bringt niemanden weiter. Findet das Modell nichts, bleibt das Feld leer. Claude Codes eigener Satz folgt
+seinen eigenen Regeln.
 
 Wortlaut und Bereinigung sind die der Chats von consens (`app/services/next_message.py`), verglichen über
 `tests/fixtures/connect_next.json`. In den Tests ist es aus (`suggesting: false`), `CONSENS_TEST_NEXT=1` schaltet es

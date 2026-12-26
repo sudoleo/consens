@@ -13265,8 +13265,10 @@ Tipp auf die Worte ist ein Tipp ins Feld. Gesendet wird dabei nie.
 - In der iPhone-App zeichnet die App sie (`chat-suggestion`, `ChatComposer.swift`).
 - **Woher:** in Chats auf einem Computer vom Abo dort ([Vertrag](connect.md#was-als-nächstes-kommt)).
   In Chats von consens fragt `DelegationLoop._predict_next` neben Übergabe und Prüfung einmal
-  das Modell der Titel (`next_message.py`, `NextMessage`) mit den letzten beiden Fragen (je 800
-  Zeichen) und dem Ende der Antwort (1600 Zeichen). Der Frame `suggestion` bringt sie auf die
+  das Modell der Titel (`next_message.py`, `NextMessage`) mit der letzten Frage (800
+  Zeichen), bis zu drei davor (je 300) und der Antwort (über 4000 Zeichen ihr Anfang und ihr
+  Ende), und zwar nach dem, was diese Antwort offen lässt, nicht nach der wahrscheinlichsten
+  Nachricht. Der Frame `suggestion` bringt sie auf die
   Seite, `_keep_next` in den Schreibvorgang am Laufende; das Ende wartet höchstens 8 s darauf,
   Antwort und Übergabe gar nicht. Gebucht wird aufs Tageskonto (`next_message`), ohne Rest
   wird nicht gefragt (`agent_quota.anything_left`). Keine bei Watch-Läufen, Nebenfragen,
@@ -14293,7 +14295,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/connect/{extras,logins}.test.mjs`.
 - `naming.mjs` (das antwortende Abo benennt neben seiner ersten Antwort den Chat, über `Reviews.reader`
   ohne Werkzeuge; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
-  `next.mjs` (was die Person als Nächstes schreibt, [Vertrag](connect.md#was-als-nächstes-kommt)) und
+  `next.mjs` (was die Person als Nächstes schreiben könnte, [Vertrag](connect.md#was-als-nächstes-kommt)) und
   `aside.mjs` (die kleine Frage ans kleinste Modell des Abos, die beide stellen),
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken und die Worte des Prüfers lesen, `readSummary`,
@@ -15501,7 +15503,7 @@ app/services/
   picture_search.py          Brave Image Search für search_pictures (seit 2026-10-31): enabled() mit BRAVE_SEARCH_API_KEY, aus mit AGENT_PICTURE_SEARCH=0; search() fragt /res/v1/images/search mit safesearch strict und 12 Treffern, pictures() macht daraus {picture, thumbnail, page, title, width, height} (nur http(s) ohne Zugangsdaten, mit Seite, jedes Bild einmal, Braves Kopie, wo das Original fehlt)
   usage_repository.py        Run-Belege auf dem Tageskonto (admission/authorize_operation/reserve/consume/release/book_operation/get_run/context-target-binding)
   run_metering.py            OperationBooking: Meter um eine Pipeline-Operation binden, Summe genau einmal buchen
-  next_message.py            Was die Person nach einer Agent-Antwort vermutlich als Nächstes schreibt (ein kleiner Aufruf neben dem Laufende; Regeln auch für connect/next.mjs)
+  next_message.py            Was die Person nach einer Agent-Antwort als Nächstes schreiben könnte (ein kleiner Aufruf neben dem Laufende; Regeln auch für connect/next.mjs)
   agent_quota.py             Gemeinsames UTC-Tageskonto in Mikro-Euro (Agent-Reserve/Settle, Pipeline-Admission/Holds/Buchung, account_tier); write_ledger ist der einzige Schreibweg eines Tageskontos und addiert die Änderung von spent_amount in derselben Transaktion auf ops_metrics/spend-{Tag} (seit 2026-12-21)
   agent_background.py        Agent-Turns auf eigenem Thread statt an der Verbindung (start/stop per Request oder Turn, Stop-vor-Start-Marke, `closed` wartet auf das Ende gestoppter Läufe eines Chats, Drain bei SIGTERM, run_loop für Entscheidungen im Prozess)
   agent_live.py              Prozesslokale Frames je laufendem Turn (SSE-Tail für POST /agent, JSON für /live, reset bei Fensterverlust)
