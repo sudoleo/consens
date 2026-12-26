@@ -8060,7 +8060,9 @@ Antwort fixiert ist:
   `review`-Frame und das Laufende landen per `reviewArrived` an der Antwort,
   im Live-Bereich oder, nachdem die nächste Nachricht ihn übernahm, am
   Verlaufs-Turn (`.thread-history-turn[data-turn-id]`), und in den Kopien des
-  Turns (Basis, `historyTurns` späterer Läufe). Kommen Übergabe und
+  Turns (Basis, `historyTurns` späterer Läufe). Wartet die Antwort noch auf
+  den Aufbau, aktualisiert `followup.updateWaitingTurn` ihre Kopie im
+  Verlaufsfenster, ohne weitere Turns zu bauen. Kommen Übergabe und
   Laufende im selben Poll, endet `followReview` vor `adopt`: `reviewArrived`
   legt das Ergebnis dann in `metadata.lateReview`, und `acceptAnswer` setzt es
   gleich nach der Übernahme.

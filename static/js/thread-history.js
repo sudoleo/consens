@@ -456,6 +456,11 @@
 
   const followup = {
     whole, stand, reach, before, further,
+    updateWaitingTurn(id, saved) {
+      if (!rest || !stands()) return;
+      const at = rest.turns.findIndex(turn => String(turn.turn_id || turn.id || "") === id);
+      if (at >= 0) rest.turns[at] = { ...rest.turns[at], ...saved };
+    },
     // The questions of the turns that are not built, oldest first.
     waitingQuestions: () => (rest && stands() ? rest.turns : []).map(turn => window.App.normalizeQuestionText?.(turn.question) ?? turn.question),
     lastExchange: null, // {question, consensus, turn} der Antwort auf dem Schirm
