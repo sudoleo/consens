@@ -6001,7 +6001,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ihre geschätzte Höhe frei; ein gebauter Turn nimmt sich seinen Platz daraus,
   deshalb bewegt sich der Text nicht und es wird nicht gescrollt (auch nicht
   unter dem Finger). Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
-  ruht. Wer einen alten Turn im DOM sucht, ruft vorher `followup.stand(turnId)`
+  ruht, und zwar um ganze Pixel: Der Bruchteil bleibt als `padding-top` am Verlauf,
+  sonst stünde der gelesene Text danach einen Pixel daneben
+  (`tests/e2e/test_chat_opening_frontend.py`). Wer einen alten Turn im DOM sucht, ruft vorher `followup.stand(turnId)`
   (was die Seite hat), `reach(turnId)` (lädt nach), `before(node)` (der Turn
   davor) oder `whole()` (alles Bekannte). ⌘F, ⌘A, ⌘S, ⌘G und Drucken holen den
   ganzen Chat; aus dem Menü gedruckt, sagt das Papier, dass Früheres fehlt.

@@ -135,6 +135,23 @@ describe("a window of a long chat", () => {
     expect(chat.history.querySelector(".thread-earlier")).toBeNull();
   });
 
+  // The page scrolls by whole pixels only: a part of one would draw the text
+  // that is being read a pixel beside where it stood.
+  it("lets go of the stretch by whole pixels", async () => {
+    const chat = longChat();
+    chat.followup.renderStoredTurns(turns("A", 1, 6, { consensus: "word ".repeat(480) }));
+    chat.rows().forEach(row => { row.dataset.tall = "399.7"; });
+    chat.scroll(6 * TURN + 100);
+    const before = chat.screenTop("A6") - parseFloat(chat.history.style.paddingTop || 0);
+    await chat.settle();
+    await chat.rest();
+    expect(chat.history.querySelector(".thread-earlier")).toBeNull();
+    const padding = parseFloat(chat.history.style.paddingTop);
+    expect(padding).toBeLessThan(1);
+    expect(Number.isInteger(chat.window.scrollY)).toBe(true);
+    expect(chat.screenTop("A6") + padding).toBeCloseTo(before, 5);
+  });
+
   it("builds a short chat at once, without any stretch", () => {
     const chat = longChat();
     chat.followup.renderStoredTurns(turns("A", 1, 10));

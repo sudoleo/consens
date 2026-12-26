@@ -196,7 +196,15 @@
     again.addEventListener("click", () => { rest.failed = false; setNote(); load(); });
     note.replaceChildren("Earlier messages couldn’t be loaded.", " ", again);
   }
-  const heightOf = stretch => parseFloat(stretch.style.height) || 0;
+  // Kept as a number: read back from the style it has six digits, and the text
+  // under a long stretch moved by up to a pixel with every turn that was built.
+  function setHeight(height) {
+    rest.height = height;
+    rest.stretch.style.height = `${height}px`;
+  }
+  // The page scrolls by whole pixels: what else is left of a move stays as room,
+  // or the text being read would be drawn a pixel beside where it stood.
+  const toWhole = shift => Math.ceil(shift) - shift;
   function average() {
     const nodes = turnNodes(rest.history);
     const height = rest.history.getBoundingClientRect().bottom - rest.stretch.getBoundingClientRect().bottom;
@@ -209,7 +217,7 @@
     rest = { history, stretch: stretchOf(), turns, chat, before: mark ? beforeOf(mark.turn) : 0, failed: false };
     history.prepend(rest.stretch);
     setNote();
-    rest.stretch.style.height = `${Math.round(waiting() * average())}px`;
+    setHeight(Math.round(waiting() * average()));
     // The row tapped to come here may have gone without its touchend.
     touching = false;
     soon();
@@ -245,12 +253,12 @@
       followup.syncThread();
     }
     window.App.farTurns?.watch(history);
-    const grown = end() - before, room = heightOf(stretch);
-    stretch.style.height = `${Math.max(0, room - grown)}px`;
+    const grown = end() - before, room = rest.height;
+    setHeight(room > grown ? room - grown : toWhole(grown - room));
     // Taller than all that was left: the page itself gives way.
     if (grown - room > .5) {
       const shift = end() - before;
-      if (Math.abs(shift) > .5) window.scrollTo({ top: y + shift, left: window.scrollX, behavior: "instant" });
+      if (Math.abs(shift) > .5) window.scrollTo({ top: y + Math.round(shift), left: window.scrollX, behavior: "instant" });
     }
     if (!waiting()) setNote();
     settleLater();
@@ -261,25 +269,28 @@
   function settle() {
     if (!rest || !stands()) return;
     const { history, stretch } = rest;
-    const wanted = Math.round(waiting() * average());
-    const height = heightOf(stretch);
+    const { height } = rest;
+    const wanted = height + Math.round(waiting() * average() - height);
     if (waiting() && height > 1) return;
     const top = history.getBoundingClientRect().bottom + window.scrollY, y = window.scrollY;
-    if (waiting()) stretch.style.height = `${wanted}px`;
+    if (waiting()) setHeight(wanted);
     else {
       drop();
+      history.style.paddingTop = "";
       // First and last of a Watch's days are only known now.
       followup.foldQuietRuns(history);
       followup.syncThread();
+      history.style.paddingTop = `${toWhole(history.getBoundingClientRect().bottom + window.scrollY - top)}px`;
     }
     const shift = history.getBoundingClientRect().bottom + window.scrollY - top;
-    if (Math.abs(shift) > .5) {
-      window.scrollTo({ top: Math.max(0, y + shift), left: window.scrollX, behavior: "instant" });
-    }
+    // Against where the page is now: a browser that holds the text by itself
+    // has moved it already, and by whole pixels.
+    const to = Math.max(0, y + Math.round(shift));
+    if (Math.abs(window.scrollY - to) > .5) window.scrollTo({ top: to, left: window.scrollX, behavior: "instant" });
     if (rest) soon();
   }
   function settleLater() {
-    if (!rest || stillTimer || (waiting() && heightOf(rest.stretch) > 1)) return;
+    if (!rest || stillTimer || (waiting() && rest.height > 1)) return;
     stillTimer = window.setTimeout(() => {
       stillTimer = 0;
       if (touching || performance.now() - movedAt < STILL_MS || document.body.classList.contains("chat-scroll-following")) settleLater();
@@ -304,7 +315,7 @@
       // The chat just opened is painted first, unless the gap shows in it.
       if (!native && !rest.painted && edge < 0) { rest.painted = true; soon(); return; }
       // No height to take from yet (it was hidden when it was drawn).
-      if (heightOf(rest.stretch) <= 1) { settleLater(); return; }
+      if (rest.height <= 1) { settleLater(); return; }
       // During the slide back from History, leave offscreen Markdown until
       // the compositor is done. A finger approaching the gap takes priority.
       if (native && edge < -window.innerHeight && !touching) {
@@ -1099,6 +1110,7 @@
         history.append(...nodes);
       } else {
         drop();
+        history.style.paddingTop = "";
         history.replaceChildren(...nodes);
       }
       history.hidden = !nodes.length && !kept;
