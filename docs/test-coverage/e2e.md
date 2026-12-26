@@ -71,7 +71,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [app/services/account_deletion.py](../../app/services/account_deletion.py), [app/services/agent_files.py](../../app/services/agent_files.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/persistence_guard.py](../../app/services/persistence_guard.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_check_repository.py](../../app/services/source_check_repository.py).
+**Direkte Codeverweise:** [app/services/account_deletion.py](../../app/services/account_deletion.py), [app/services/agent_files.py](../../app/services/agent_files.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/persistence_guard.py](../../app/services/persistence_guard.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py).
 
 <details>
 <summary>2 Testdefinitionen und ihre Quellstellen</summary>
@@ -474,7 +474,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [app/services/chat_context.py](../../app/services/chat_context.py), [app/services/chat_store.py](../../app/services/chat_store.py).
+**Direkte Codeverweise:** [app/services/chat_context.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/chat_context.py), [app/services/chat_store.py](../../app/services/chat_store.py).
 
 <details>
 <summary>4 Testdefinitionen und ihre Quellstellen</summary>
@@ -543,7 +543,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_consensus_live_progress.py
 
-**Quelle:** [tests/e2e/test_consensus_live_progress.py](../../tests/e2e/test_consensus_live_progress.py) · **Bereiche:** Antwortdarstellung, Barrierefreiheit, Konsens und Unterschiede.
+**Quelle:** [tests/e2e/test_consensus_live_progress.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_consensus_live_progress.py) · **Bereiche:** Antwortdarstellung, Barrierefreiheit, Konsens und Unterschiede.
 
 **Ebene:** Isolierter Chromium-Komponententest mit lokal gerouteten Assets.
 
@@ -555,16 +555,16 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Full-App-Phasenanbindung, echte Streamdauer und Assistenztechnik zuordnen.
 
-**Direkte Codeverweise:** [static/js/consensus-progress.js](../../static/js/consensus-progress.js), [templates/index.html](../../templates/index.html).
+**Direkte Codeverweise:** [static/js/consensus-progress.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-progress.js), [templates/index.html](../../templates/index.html).
 
 <details>
 <summary>5 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_model_status_layout_and_phase_handoff](../../tests/e2e/test_consensus_live_progress.py#L86) (Zeile 86)
-- [test_reduced_motion_keeps_status_readable_and_static](../../tests/e2e/test_consensus_live_progress.py#L153) (Zeile 153)
-- [test_a_dropped_model_sinks_and_is_explained_once](../../tests/e2e/test_consensus_live_progress.py#L169) (Zeile 169)
-- [test_only_phase_summary_is_live_and_skip_is_keyboard_accessible](../../tests/e2e/test_consensus_live_progress.py#L187) (Zeile 187)
-- [test_skip_has_a_full_touch_target_without_overflow](../../tests/e2e/test_consensus_live_progress.py#L219) (Zeile 219)
+- [test_model_status_layout_and_phase_handoff](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_consensus_live_progress.py#L86) (Zeile 86)
+- [test_reduced_motion_keeps_status_readable_and_static](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_consensus_live_progress.py#L153) (Zeile 153)
+- [test_a_dropped_model_sinks_and_is_explained_once](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_consensus_live_progress.py#L169) (Zeile 169)
+- [test_only_phase_summary_is_live_and_skip_is_keyboard_accessible](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_consensus_live_progress.py#L187) (Zeile 187)
+- [test_skip_has_a_full_touch_target_without_overflow](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_consensus_live_progress.py#L219) (Zeile 219)
 
 </details>
 
@@ -572,7 +572,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_contradiction_source_ui.py
 
-**Quelle:** [tests/e2e/test_contradiction_source_ui.py](../../tests/e2e/test_contradiction_source_ui.py) · **Bereiche:** Barrierefreiheit, Konsens und Unterschiede, Quellenprüfung.
+**Quelle:** [tests/e2e/test_contradiction_source_ui.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_contradiction_source_ui.py) · **Bereiche:** Barrierefreiheit, Konsens und Unterschiede, Quellenprüfung.
 
 **Ebene:** Chromium-UIintegration mit eingespeisten Run-/Quellenzuständen.
 
@@ -589,9 +589,9 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 <details>
 <summary>3 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_contradiction_evidence_reader](../../tests/e2e/test_contradiction_source_ui.py#L25) (Zeile 25)
-- [test_new_consensus_stream_preserves_claims_and_checks_only_major_contradiction](../../tests/e2e/test_contradiction_source_ui.py#L107) (Zeile 107)
-- [test_excluded_red_contradiction_is_explained_in_reader](../../tests/e2e/test_contradiction_source_ui.py#L180) (Zeile 180)
+- [test_contradiction_evidence_reader](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_contradiction_source_ui.py#L25) (Zeile 25)
+- [test_new_consensus_stream_preserves_claims_and_checks_only_major_contradiction](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_contradiction_source_ui.py#L107) (Zeile 107)
+- [test_excluded_red_contradiction_is_explained_in_reader](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_contradiction_source_ui.py#L180) (Zeile 180)
 
 </details>
 
@@ -1098,7 +1098,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [app/services/seo_weekly_review.py](../../app/services/seo_weekly_review.py), [app/services/topic_runner.py](../../app/services/topic_runner.py), [app/services/topics.py](../../app/services/topics.py), [app/services/watch_service.py](../../app/services/watch_service.py).
+**Direkte Codeverweise:** [app/services/seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_weekly_review.py), [app/services/topic_runner.py](../../app/services/topic_runner.py), [app/services/topics.py](../../app/services/topics.py), [app/services/watch_service.py](../../app/services/watch_service.py).
 
 <details>
 <summary>5 Testdefinitionen und ihre Quellstellen</summary>
@@ -1115,7 +1115,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_seo_repository_queries.py
 
-**Quelle:** [tests/e2e/test_seo_repository_queries.py](../../tests/e2e/test_seo_repository_queries.py) · **Bereiche:** SEO.
+**Quelle:** [tests/e2e/test_seo_repository_queries.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_seo_repository_queries.py) · **Bereiche:** SEO.
 
 **Ebene:** Echte Firestore-SDK-Transaktionen gegen isolierten Demo-Emulator.
 
@@ -1127,12 +1127,12 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [app/services/seo_repository.py](../../app/services/seo_repository.py).
+**Direkte Codeverweise:** [app/services/seo_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_repository.py).
 
 <details>
 <summary>1 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_seo_native_latest_judgments_and_unordered_batch_identity](../../tests/e2e/test_seo_repository_queries.py#L8) (Zeile 8)
+- [test_seo_native_latest_judgments_and_unordered_batch_identity](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_seo_repository_queries.py#L8) (Zeile 8)
 
 </details>
 
@@ -1207,7 +1207,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_source_check_transactions.py
 
-**Quelle:** [tests/e2e/test_source_check_transactions.py](../../tests/e2e/test_source_check_transactions.py) · **Bereiche:** Quellen.
+**Quelle:** [tests/e2e/test_source_check_transactions.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py) · **Bereiche:** Quellen.
 
 **Ebene:** Echte Firestore-SDK-Transaktionen gegen isolierten Demo-Emulator.
 
@@ -1219,14 +1219,14 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [app/services/source_check_jobs.py](../../app/services/source_check_jobs.py), [app/services/source_check_repository.py](../../app/services/source_check_repository.py), [app/services/source_documents.py](../../app/services/source_documents.py), [app/services/source_verification.py](../../app/services/source_verification.py).
+**Direkte Codeverweise:** [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py), [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py), [app/services/source_documents.py](../../app/services/source_documents.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py).
 
 <details>
 <summary>3 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_native_source_claim_takeover_and_exactly_once_package](../../tests/e2e/test_source_check_transactions.py#L15) (Zeile 15)
-- [test_native_source_pagination_pins_revision_and_never_persists_credentials](../../tests/e2e/test_source_check_transactions.py#L51) (Zeile 51)
-- [test_native_own_key_affinity_uses_only_the_bound_workers_memory](../../tests/e2e/test_source_check_transactions.py#L78) (Zeile 78)
+- [test_native_source_claim_takeover_and_exactly_once_package](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L15) (Zeile 15)
+- [test_native_source_pagination_pins_revision_and_never_persists_credentials](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L51) (Zeile 51)
+- [test_native_own_key_affinity_uses_only_the_bound_workers_memory](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L78) (Zeile 78)
 
 </details>
 

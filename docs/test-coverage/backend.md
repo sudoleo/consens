@@ -611,7 +611,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_agent_contradictions.py
 
-**Quelle:** [tests/test_agent_contradictions.py](../../tests/test_agent_contradictions.py) · **Bereiche:** Quellenprüfung.
+**Quelle:** [tests/test_agent_contradictions.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py) · **Bereiche:** Quellenprüfung.
 
 **Ebene:** Agent-Quellenprüfung mit Fetch-/Judge-Doubles.
 
@@ -623,23 +623,23 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Ergänzung durch die eigenständigen Source-Verifikationstests und Browserprojektion prüfen.
 
-**Direkte Codeverweise:** [app/services/agent_comparison.py](../../app/services/agent_comparison.py), [app/services/agent_contradictions.py](../../app/services/agent_contradictions.py), [app/services/agent_quota.py](../../app/services/agent_quota.py), [app/services/llm/agent_client.py](../../app/services/llm/agent_client.py), [app/services/llm/consensus_engine.py](../../app/services/llm/consensus_engine.py), [app/services/llm/provider_runtime.py](../../app/services/llm/provider_runtime.py), [app/services/source_verification.py](../../app/services/source_verification.py).
+**Direkte Codeverweise:** [app/services/agent_comparison.py](../../app/services/agent_comparison.py), [app/services/agent_contradictions.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/agent_contradictions.py), [app/services/agent_quota.py](../../app/services/agent_quota.py), [app/services/llm/agent_client.py](../../app/services/llm/agent_client.py), [app/services/llm/consensus_engine.py](../../app/services/llm/consensus_engine.py), [app/services/llm/provider_runtime.py](../../app/services/llm/provider_runtime.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py).
 
-**Direkte Testhelfer:** [tests/test_agent_comparison.py](../../tests/test_agent_comparison.py), [tests/test_agent_runs.py](../../tests/test_agent_runs.py), [tests/test_contradiction_verification.py](../../tests/test_contradiction_verification.py).
+**Direkte Testhelfer:** [tests/test_agent_comparison.py](../../tests/test_agent_comparison.py), [tests/test_agent_runs.py](../../tests/test_agent_runs.py), [tests/test_contradiction_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py).
 
 <details>
 <summary>10 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_enabled_tool_persists_original_evidence_exact_binding_and_all_usage](../../tests/test_agent_contradictions.py#L86) (Zeile 86)
-- [test_disabled_tool_never_fetches_and_keeps_model_agreement_review](../../tests/test_agent_contradictions.py#L112) (Zeile 112)
-- [test_missing_enabled_tool_still_executes_existing_source_check](../../tests/test_agent_contradictions.py#L122) (Zeile 122)
-- [test_invalid_original_evidence_is_not_a_successful_source_check](../../tests/test_agent_contradictions.py#L131) (Zeile 131)
-- [test_no_contradictions_skips_fetch_and_paid_source_judge](../../tests/test_agent_contradictions.py#L140) (Zeile 140)
-- [test_source_fallback_is_metered_and_not_a_new_comparison](../../tests/test_agent_contradictions.py#L151) (Zeile 151)
-- [test_api_freezes_setting_and_recovery_rejects_different_tool_permission](../../tests/test_agent_contradictions.py#L163) (Zeile 163)
-- [test_source_check_finishes_once_even_when_model_requests_more_rounds](../../tests/test_agent_contradictions.py#L179) (Zeile 179)
-- [test_rewrite_during_source_tool_step_never_reaches_stream_or_saved_answer](../../tests/test_agent_contradictions.py#L191) (Zeile 191)
-- [test_cancellation_during_retrieval_keeps_answer_and_terminal_check](../../tests/test_agent_contradictions.py#L205) (Zeile 205)
+- [test_enabled_tool_persists_original_evidence_exact_binding_and_all_usage](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py#L86) (Zeile 86)
+- [test_disabled_tool_never_fetches_and_keeps_model_agreement_review](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py#L112) (Zeile 112)
+- [test_missing_enabled_tool_still_executes_existing_source_check](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py#L122) (Zeile 122)
+- [test_invalid_original_evidence_is_not_a_successful_source_check](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py#L131) (Zeile 131)
+- [test_no_contradictions_skips_fetch_and_paid_source_judge](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py#L140) (Zeile 140)
+- [test_source_fallback_is_metered_and_not_a_new_comparison](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py#L151) (Zeile 151)
+- [test_api_freezes_setting_and_recovery_rejects_different_tool_permission](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py#L163) (Zeile 163)
+- [test_source_check_finishes_once_even_when_model_requests_more_rounds](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py#L179) (Zeile 179)
+- [test_rewrite_during_source_tool_step_never_reaches_stream_or_saved_answer](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py#L191) (Zeile 191)
+- [test_cancellation_during_retrieval_keeps_answer_and_terminal_check](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py#L205) (Zeile 205)
 
 </details>
 
@@ -659,7 +659,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Crash zwischen Mailbox-/Event-/Receiptwrites und echte Prozessgrenzen gegen Emulatorprüfungen abgleichen.
 
-**Direkte Codeverweise:** [app/api/routers/agent.py](../../app/api/routers/agent.py), [app/services/agent_costs.py](../../app/services/agent_costs.py), [app/services/agent_delegation.py](../../app/services/agent_delegation.py), [app/services/agent_delegation_config.py](../../app/services/agent_delegation_config.py), [app/services/agent_policy.py](../../app/services/agent_policy.py), [app/services/agent_provider_limits.py](../../app/services/agent_provider_limits.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/llm/agent_client.py](../../app/services/llm/agent_client.py), [app/services/llm/engines.py](../../app/services/llm/engines.py), [app/services/llm/provider_runtime.py](../../app/services/llm/provider_runtime.py), [app/services/prompt_config.py](../../app/services/prompt_config.py), [scripts/evaluate_agent_delegation.py](../../scripts/evaluate_agent_delegation.py).
+**Direkte Codeverweise:** [app/api/routers/agent.py](../../app/api/routers/agent.py), [app/services/agent_costs.py](../../app/services/agent_costs.py), [app/services/agent_delegation.py](../../app/services/agent_delegation.py), [app/services/agent_delegation_config.py](../../app/services/agent_delegation_config.py), [app/services/agent_policy.py](../../app/services/agent_policy.py), [app/services/agent_provider_limits.py](../../app/services/agent_provider_limits.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/llm/agent_client.py](../../app/services/llm/agent_client.py), [app/services/llm/engines.py](../../app/services/llm/engines.py), [app/services/llm/provider_runtime.py](../../app/services/llm/provider_runtime.py), [app/services/prompt_config.py](../../app/services/prompt_config.py), [scripts/evaluate_agent_delegation.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/evaluate_agent_delegation.py).
 
 **Direkte Testhelfer:** [tests/test_agent_loop.py](../../tests/test_agent_loop.py), [tests/test_agent_runs.py](../../tests/test_agent_runs.py).
 
@@ -1530,7 +1530,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_api_source_history.py
 
-**Quelle:** [tests/test_api_source_history.py](../../tests/test_api_source_history.py) · **Bereiche:** API, Quellen.
+**Quelle:** [tests/test_api_source_history.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py) · **Bereiche:** API, Quellen.
 
 **Ebene:** Registrierte main.app mit echten Middleware-, Auth-/Owner- und Serviceguards.
 
@@ -1542,13 +1542,13 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [app/services/api_run_repository.py](../../app/services/api_run_repository.py), [app/services/source_check_jobs.py](../../app/services/source_check_jobs.py), [app/services/source_check_repository.py](../../app/services/source_check_repository.py).
+**Direkte Codeverweise:** [app/services/api_run_repository.py](../../app/services/api_run_repository.py), [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py), [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py).
 
 <details>
 <summary>2 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_historic_api_source_pages_owner_cursor_revision_and_cache](../../tests/test_api_source_history.py#L43) (Zeile 43)
-- [test_historic_api_rejects_mismatched_snapshot_on_full_and_unchanged_polls](../../tests/test_api_source_history.py#L87) (Zeile 87)
+- [test_historic_api_source_pages_owner_cursor_revision_and_cache](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L43) (Zeile 43)
+- [test_historic_api_rejects_mismatched_snapshot_on_full_and_unchanged_polls](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L87) (Zeile 87)
 
 </details>
 
@@ -1782,7 +1782,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Backoffgrenzen, dauerhafter Alarmversand und reale Lifespan-/Shutdown-Reihenfolge gegen Betriebsprüfungen abgleichen.
 
-**Direkte Codeverweise:** [app/core/background_tasks.py](../../app/core/background_tasks.py), [app/services/answer_receipts.py](../../app/services/answer_receipts.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/memory_edit.py](../../app/services/memory_edit.py), [app/services/notification_outbox.py](../../app/services/notification_outbox.py), [app/services/retention_maintenance.py](../../app/services/retention_maintenance.py), [app/services/source_check_jobs.py](../../app/services/source_check_jobs.py), [main.py](../../main.py).
+**Direkte Codeverweise:** [app/core/background_tasks.py](../../app/core/background_tasks.py), [app/services/answer_receipts.py](../../app/services/answer_receipts.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/memory_edit.py](../../app/services/memory_edit.py), [app/services/notification_outbox.py](../../app/services/notification_outbox.py), [app/services/retention_maintenance.py](../../app/services/retention_maintenance.py), [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py), [main.py](../../main.py).
 
 <details>
 <summary>8 Testdefinitionen und ihre Quellstellen</summary>
@@ -2353,7 +2353,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_chat_context.py
 
-**Quelle:** [tests/test_chat_context.py](../../tests/test_chat_context.py) · **Bereiche:** Bookmarks und Verlauf, Kontext, Nutzergedächtnis.
+**Quelle:** [tests/test_chat_context.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py) · **Bereiche:** Bookmarks und Verlauf, Kontext, Nutzergedächtnis.
 
 **Ebene:** Service/Repository/Router mit FakeChatDatabase und künstlichem Compressor.
 
@@ -2365,54 +2365,54 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Emulator-Kontexttransaktionen, semantische Kompressionsqualität und konkurrierende Cache-Misses gesondert abgleichen.
 
-**Direkte Codeverweise:** [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/api/routers/chat_history.py](../../app/api/routers/chat_history.py), [app/core/config.py](../../app/core/config.py), [app/core/rate_limit.py](../../app/core/rate_limit.py), [app/services/chat_context.py](../../app/services/chat_context.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/usage_repository.py](../../app/services/usage_repository.py).
+**Direkte Codeverweise:** [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/api/routers/chat_history.py](../../app/api/routers/chat_history.py), [app/core/config.py](../../app/core/config.py), [app/core/rate_limit.py](../../app/core/rate_limit.py), [app/services/chat_context.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/chat_context.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/usage_repository.py](../../app/services/usage_repository.py).
 
 **Direkte Testhelfer:** [tests/test_chat_history.py](../../tests/test_chat_history.py).
 
 <details>
 <summary>41 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_turn_two_keeps_recent_completed_turn_without_compression](../../tests/test_chat_context.py#L139) (Zeile 139)
-- [test_first_follow_up_resolves_the_question_before_the_fan_out](../../tests/test_chat_context.py#L160) (Zeile 160)
-- [test_a_self_contained_question_renders_no_resolved_reading](../../tests/test_chat_context.py#L196) (Zeile 196)
-- [test_a_failed_resolution_never_blocks_the_run](../../tests/test_chat_context.py#L222) (Zeile 222)
-- [test_a_maxed_out_context_still_ends_with_its_instructions](../../tests/test_chat_context.py#L246) (Zeile 246)
-- [test_the_resolver_also_sees_the_memory_of_older_turns](../../tests/test_chat_context.py#L282) (Zeile 282)
-- [test_sanitize_resolved_question_drops_noise](../../tests/test_chat_context.py#L309) (Zeile 309)
-- [test_turn_three_compresses_older_history_once_and_reuses_version](../../tests/test_chat_context.py#L329) (Zeile 329)
-- [test_failed_and_pending_predecessors_never_enter_context](../../tests/test_chat_context.py#L388) (Zeile 388)
-- [test_compression_failure_finishes_a_degraded_deterministic_version](../../tests/test_chat_context.py#L409) (Zeile 409)
-- [test_reentrant_retry_observes_build_lease_and_cannot_start_second_call](../../tests/test_chat_context.py#L434) (Zeile 434)
-- [test_long_history_is_bounded_and_explicitly_degraded_without_prior_memory](../../tests/test_chat_context.py#L468) (Zeile 468)
-- [test_prior_memory_provenance_survives_outside_current_raw_turn_window](../../tests/test_chat_context.py#L499) (Zeile 499)
-- [test_incremental_context_keeps_prior_provenance_beyond_read_window](../../tests/test_chat_context.py#L518) (Zeile 518)
-- [test_context_is_owner_scoped_and_question_bound](../../tests/test_chat_context.py#L577) (Zeile 577)
-- [test_question_binding_normalizes_like_create_turn](../../tests/test_chat_context.py#L596) (Zeile 596)
-- [test_completed_turn_cannot_receive_new_context_but_linked_retry_is_read_only](../../tests/test_chat_context.py#L638) (Zeile 638)
-- [test_memory_compressor_validates_categories_origins_and_source_refs](../../tests/test_chat_context.py#L665) (Zeile 665)
-- [test_memory_input_is_valid_json_within_budget_and_fallback_keeps_newest_turns](../../tests/test_chat_context.py#L703) (Zeile 703)
-- [test_own_key_memory_credentials_never_resolve_developer_keys](../../tests/test_chat_context.py#L748) (Zeile 748)
-- [test_admin_chat_memory_model_replaces_the_turn_engine_within_its_family](../../tests/test_chat_context.py#L781) (Zeile 781)
-- [test_without_a_configured_chat_memory_model_the_turn_engine_stays](../../tests/test_chat_context.py#L813) (Zeile 813)
-- [test_developer_memory_credentials_only_read_consumed_usage](../../tests/test_chat_context.py#L842) (Zeile 842)
-- [test_context_endpoint_is_additive_idempotent_and_never_persists_request_key](../../tests/test_chat_context.py#L895) (Zeile 895)
-- [test_authoritative_context_ids_are_all_required_and_legacy_context_cannot_mix](../../tests/test_chat_context.py#L938) (Zeile 938)
-- [test_no_derived_context_ever_carries_judge_metadata_or_model_names](../../tests/test_chat_context.py#L1007) (Zeile 1007)
-- [test_each_model_sees_only_its_own_previous_answer](../../tests/test_chat_context.py#L1043) (Zeile 1043)
-- [test_the_previous_answer_never_carries_its_source_markers_forward](../../tests/test_chat_context.py#L1084) (Zeile 1084)
-- [test_the_previous_answer_is_offered_as_context_not_as_a_commitment](../../tests/test_chat_context.py#L1126) (Zeile 1126)
-- [test_a_previous_answer_can_never_be_claimed_under_a_foreign_provider](../../tests/test_chat_context.py#L1140) (Zeile 1140)
-- [test_offline_memory_evaluation_preserves_reference_numbers_negations_and_corrections](../../tests/test_chat_context.py#L1166) (Zeile 1166)
-- [test_repeated_resolution_for_one_provider_reads_once](../../tests/test_chat_context.py#L1210) (Zeile 1210)
-- [test_each_provider_gets_its_own_rendered_context](../../tests/test_chat_context.py#L1233) (Zeile 1233)
-- [test_cached_context_never_crosses_owners_turns_or_questions](../../tests/test_chat_context.py#L1257) (Zeile 1257)
-- [test_context_errors_are_never_cached](../../tests/test_chat_context.py#L1293) (Zeile 1293)
-- [test_resolved_context_cache_expires_and_stays_bounded](../../tests/test_chat_context.py#L1316) (Zeile 1316)
-- [test_resolved_context_cache_key_is_owner_first_and_bounded](../../tests/test_chat_context.py#L1339) (Zeile 1339)
-- [test_late_context_build_never_rewrites_a_turn_completed_meanwhile](../../tests/test_chat_context.py#L1366) (Zeile 1366)
-- [test_late_context_build_never_revives_a_deleted_chat](../../tests/test_chat_context.py#L1385) (Zeile 1385)
-- [test_two_builds_cannot_overwrite_each_others_turn_binding](../../tests/test_chat_context.py#L1398) (Zeile 1398)
-- [test_bound_pending_turn_rebuild_reads_its_existing_binding](../../tests/test_chat_context.py#L1416) (Zeile 1416)
+- [test_turn_two_keeps_recent_completed_turn_without_compression](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L139) (Zeile 139)
+- [test_first_follow_up_resolves_the_question_before_the_fan_out](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L160) (Zeile 160)
+- [test_a_self_contained_question_renders_no_resolved_reading](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L196) (Zeile 196)
+- [test_a_failed_resolution_never_blocks_the_run](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L222) (Zeile 222)
+- [test_a_maxed_out_context_still_ends_with_its_instructions](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L246) (Zeile 246)
+- [test_the_resolver_also_sees_the_memory_of_older_turns](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L282) (Zeile 282)
+- [test_sanitize_resolved_question_drops_noise](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L309) (Zeile 309)
+- [test_turn_three_compresses_older_history_once_and_reuses_version](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L329) (Zeile 329)
+- [test_failed_and_pending_predecessors_never_enter_context](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L388) (Zeile 388)
+- [test_compression_failure_finishes_a_degraded_deterministic_version](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L409) (Zeile 409)
+- [test_reentrant_retry_observes_build_lease_and_cannot_start_second_call](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L434) (Zeile 434)
+- [test_long_history_is_bounded_and_explicitly_degraded_without_prior_memory](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L468) (Zeile 468)
+- [test_prior_memory_provenance_survives_outside_current_raw_turn_window](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L499) (Zeile 499)
+- [test_incremental_context_keeps_prior_provenance_beyond_read_window](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L518) (Zeile 518)
+- [test_context_is_owner_scoped_and_question_bound](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L577) (Zeile 577)
+- [test_question_binding_normalizes_like_create_turn](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L596) (Zeile 596)
+- [test_completed_turn_cannot_receive_new_context_but_linked_retry_is_read_only](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L638) (Zeile 638)
+- [test_memory_compressor_validates_categories_origins_and_source_refs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L665) (Zeile 665)
+- [test_memory_input_is_valid_json_within_budget_and_fallback_keeps_newest_turns](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L703) (Zeile 703)
+- [test_own_key_memory_credentials_never_resolve_developer_keys](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L748) (Zeile 748)
+- [test_admin_chat_memory_model_replaces_the_turn_engine_within_its_family](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L781) (Zeile 781)
+- [test_without_a_configured_chat_memory_model_the_turn_engine_stays](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L813) (Zeile 813)
+- [test_developer_memory_credentials_only_read_consumed_usage](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L842) (Zeile 842)
+- [test_context_endpoint_is_additive_idempotent_and_never_persists_request_key](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L895) (Zeile 895)
+- [test_authoritative_context_ids_are_all_required_and_legacy_context_cannot_mix](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L938) (Zeile 938)
+- [test_no_derived_context_ever_carries_judge_metadata_or_model_names](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1007) (Zeile 1007)
+- [test_each_model_sees_only_its_own_previous_answer](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1043) (Zeile 1043)
+- [test_the_previous_answer_never_carries_its_source_markers_forward](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1084) (Zeile 1084)
+- [test_the_previous_answer_is_offered_as_context_not_as_a_commitment](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1126) (Zeile 1126)
+- [test_a_previous_answer_can_never_be_claimed_under_a_foreign_provider](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1140) (Zeile 1140)
+- [test_offline_memory_evaluation_preserves_reference_numbers_negations_and_corrections](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1166) (Zeile 1166)
+- [test_repeated_resolution_for_one_provider_reads_once](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1210) (Zeile 1210)
+- [test_each_provider_gets_its_own_rendered_context](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1233) (Zeile 1233)
+- [test_cached_context_never_crosses_owners_turns_or_questions](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1257) (Zeile 1257)
+- [test_context_errors_are_never_cached](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1293) (Zeile 1293)
+- [test_resolved_context_cache_expires_and_stays_bounded](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1316) (Zeile 1316)
+- [test_resolved_context_cache_key_is_owner_first_and_bounded](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1339) (Zeile 1339)
+- [test_late_context_build_never_rewrites_a_turn_completed_meanwhile](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1366) (Zeile 1366)
+- [test_late_context_build_never_revives_a_deleted_chat](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1385) (Zeile 1385)
+- [test_two_builds_cannot_overwrite_each_others_turn_binding](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1398) (Zeile 1398)
+- [test_bound_pending_turn_rebuild_reads_its_existing_binding](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1416) (Zeile 1416)
 
 </details>
 
@@ -2432,7 +2432,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** SDK-/Emulator-Verträge und echte parallele Erstellung/Completion/Löschung mit Transaktionsdateien abgleichen.
 
-**Direkte Codeverweise:** [app/api/routers/chat_history.py](../../app/api/routers/chat_history.py), [app/core/config.py](../../app/core/config.py), [app/core/rate_limit.py](../../app/core/rate_limit.py), [app/core/security.py](../../app/core/security.py), [app/services/chat_context.py](../../app/services/chat_context.py), [app/services/chat_store.py](../../app/services/chat_store.py).
+**Direkte Codeverweise:** [app/api/routers/chat_history.py](../../app/api/routers/chat_history.py), [app/core/config.py](../../app/core/config.py), [app/core/rate_limit.py](../../app/core/rate_limit.py), [app/core/security.py](../../app/core/security.py), [app/services/chat_context.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/chat_context.py), [app/services/chat_store.py](../../app/services/chat_store.py).
 
 <details>
 <summary>66 Testdefinitionen und ihre Quellstellen</summary>
@@ -2576,7 +2576,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_claim_identity_judge.py
 
-**Quelle:** [tests/test_claim_identity_judge.py](../../tests/test_claim_identity_judge.py) · **Bereiche:** Topics, Quellen.
+**Quelle:** [tests/test_claim_identity_judge.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py) · **Bereiche:** Topics, Quellen.
 
 **Ebene:** Echter Identityhelper, Parser und Retryplan mit Transportdouble.
 
@@ -2593,11 +2593,11 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 <details>
 <summary>5 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_known_unique_bindings_only](../../tests/test_claim_identity_judge.py#L19) (Zeile 19)
-- [test_only_json_integer_indices_are_accepted](../../tests/test_claim_identity_judge.py#L38) (Zeile 38)
-- [test_bounded_prompt_and_unmapped_outside_window](../../tests/test_claim_identity_judge.py#L42) (Zeile 42)
-- [test_retry_fallback_is_bounded_and_logs_no_provider_content](../../tests/test_claim_identity_judge.py#L66) (Zeile 66)
-- [test_empty_or_invalid_engine_returns_unmapped_without_transport](../../tests/test_claim_identity_judge.py#L93) (Zeile 93)
+- [test_known_unique_bindings_only](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py#L19) (Zeile 19)
+- [test_only_json_integer_indices_are_accepted](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py#L38) (Zeile 38)
+- [test_bounded_prompt_and_unmapped_outside_window](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py#L42) (Zeile 42)
+- [test_retry_fallback_is_bounded_and_logs_no_provider_content](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py#L66) (Zeile 66)
+- [test_empty_or_invalid_engine_returns_unmapped_without_transport](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py#L93) (Zeile 93)
 
 </details>
 
@@ -2605,7 +2605,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_claim_ledger.py
 
-**Quelle:** [tests/test_claim_ledger.py](../../tests/test_claim_ledger.py) · **Bereiche:** Konsens und Unterschiede, Quellenprüfung, Topics.
+**Quelle:** [tests/test_claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py) · **Bereiche:** Konsens und Unterschiede, Quellenprüfung, Topics.
 
 **Ebene:** Deterministische Unit-Tests.
 
@@ -2617,32 +2617,32 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Falsche Join-/Split-Keys sowie gemischte alte Datenformate mit Topic-Runner-Tests abgleichen.
 
-**Direkte Codeverweise:** [app/services/claim_ledger.py](../../app/services/claim_ledger.py), [app/services/topic_runner.py](../../app/services/topic_runner.py).
+**Direkte Codeverweise:** [app/services/claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/claim_ledger.py), [app/services/topic_runner.py](../../app/services/topic_runner.py).
 
 <details>
 <summary>21 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_one_claim_stays_one_claim_through_rewording](../../tests/test_claim_ledger.py#L52) (Zeile 52)
-- [test_a_check_without_a_claim_list_is_a_gap_not_a_retirement](../../tests/test_claim_ledger.py#L85) (Zeile 85)
-- [test_half_sentences_from_the_differences_judge_never_become_claims](../../tests/test_claim_ledger.py#L107) (Zeile 107)
-- [test_claim_keys_decide_identity_where_wording_would_mislead](../../tests/test_claim_ledger.py#L125) (Zeile 125)
-- [test_a_claim_absent_from_the_newest_check_is_reported_as_dropped](../../tests/test_claim_ledger.py#L150) (Zeile 150)
-- [test_contested_claims_are_separated_from_the_ones_all_models_state](../../tests/test_claim_ledger.py#L169) (Zeile 169)
-- [test_record_summary_anchors_on_material_change_not_on_score_movement](../../tests/test_claim_ledger.py#L188) (Zeile 188)
-- [test_a_minor_grade_restates_the_answer_and_does_not_anchor_the_record](../../tests/test_claim_ledger.py#L210) (Zeile 210)
-- [test_record_summary_without_any_material_change_points_at_the_first_check](../../tests/test_claim_ledger.py#L229) (Zeile 229)
-- [test_unchanged_checks_fold_into_one_timeline_entry](../../tests/test_claim_ledger.py#L240) (Zeile 240)
-- [test_sources_are_dated_and_the_ones_that_left_the_record_are_listed](../../tests/test_claim_ledger.py#L267) (Zeile 267)
-- [test_a_site_cited_in_a_single_check_is_not_called_part_of_the_record](../../tests/test_claim_ledger.py#L295) (Zeile 295)
-- [test_the_first_snapshot_of_a_topic_flags_no_source_as_new](../../tests/test_claim_ledger.py#L316) (Zeile 316)
-- [test_known_claims_carry_the_newest_wording_of_each_tracked_claim](../../tests/test_claim_ledger.py#L326) (Zeile 326)
-- [test_a_topic_without_any_position_map_has_no_ledger](../../tests/test_claim_ledger.py#L343) (Zeile 343)
-- [test_a_claim_clipped_mid_citation_does_not_keep_half_a_marker](../../tests/test_claim_ledger.py#L349) (Zeile 349)
-- [test_a_claim_carries_the_sources_its_own_wording_cites](../../tests/test_claim_ledger.py#L364) (Zeile 364)
-- [test_a_claim_without_markers_lists_no_sources_of_its_own](../../tests/test_claim_ledger.py#L385) (Zeile 385)
-- [test_the_check_strip_gives_every_check_one_cell_and_a_reason](../../tests/test_claim_ledger.py#L395) (Zeile 395)
-- [test_the_check_strip_stands_alone_without_a_ledger](../../tests/test_claim_ledger.py#L419) (Zeile 419)
-- [test_the_check_strip_keeps_the_newest_checks_when_a_topic_runs_long](../../tests/test_claim_ledger.py#L428) (Zeile 428)
+- [test_one_claim_stays_one_claim_through_rewording](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L52) (Zeile 52)
+- [test_a_check_without_a_claim_list_is_a_gap_not_a_retirement](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L85) (Zeile 85)
+- [test_half_sentences_from_the_differences_judge_never_become_claims](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L107) (Zeile 107)
+- [test_claim_keys_decide_identity_where_wording_would_mislead](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L125) (Zeile 125)
+- [test_a_claim_absent_from_the_newest_check_is_reported_as_dropped](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L150) (Zeile 150)
+- [test_contested_claims_are_separated_from_the_ones_all_models_state](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L169) (Zeile 169)
+- [test_record_summary_anchors_on_material_change_not_on_score_movement](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L188) (Zeile 188)
+- [test_a_minor_grade_restates_the_answer_and_does_not_anchor_the_record](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L210) (Zeile 210)
+- [test_record_summary_without_any_material_change_points_at_the_first_check](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L229) (Zeile 229)
+- [test_unchanged_checks_fold_into_one_timeline_entry](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L240) (Zeile 240)
+- [test_sources_are_dated_and_the_ones_that_left_the_record_are_listed](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L267) (Zeile 267)
+- [test_a_site_cited_in_a_single_check_is_not_called_part_of_the_record](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L295) (Zeile 295)
+- [test_the_first_snapshot_of_a_topic_flags_no_source_as_new](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L316) (Zeile 316)
+- [test_known_claims_carry_the_newest_wording_of_each_tracked_claim](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L326) (Zeile 326)
+- [test_a_topic_without_any_position_map_has_no_ledger](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L343) (Zeile 343)
+- [test_a_claim_clipped_mid_citation_does_not_keep_half_a_marker](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L349) (Zeile 349)
+- [test_a_claim_carries_the_sources_its_own_wording_cites](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L364) (Zeile 364)
+- [test_a_claim_without_markers_lists_no_sources_of_its_own](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L385) (Zeile 385)
+- [test_the_check_strip_gives_every_check_one_cell_and_a_reason](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L395) (Zeile 395)
+- [test_the_check_strip_stands_alone_without_a_ledger](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L419) (Zeile 419)
+- [test_the_check_strip_keeps_the_newest_checks_when_a_topic_runs_long](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L428) (Zeile 428)
 
 </details>
 
@@ -2688,7 +2688,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_consensus_answer_contract.py
 
-**Quelle:** [tests/test_consensus_answer_contract.py](../../tests/test_consensus_answer_contract.py) · **Bereiche:** Konsens und Unterschiede.
+**Quelle:** [tests/test_consensus_answer_contract.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_answer_contract.py) · **Bereiche:** Konsens und Unterschiede.
 
 **Ebene:** /consensus-API mit ersetzter Engine/Persistenz.
 
@@ -2705,11 +2705,11 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 <details>
 <summary>5 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_answers_field_keyed_by_family](../../tests/test_consensus_answer_contract.py#L65) (Zeile 65)
-- [test_answers_field_keyed_by_display_name](../../tests/test_consensus_answer_contract.py#L76) (Zeile 76)
-- [test_legacy_answer_fields_still_work](../../tests/test_consensus_answer_contract.py#L87) (Zeile 87)
-- [test_excluded_family_is_dropped_from_the_run](../../tests/test_consensus_answer_contract.py#L99) (Zeile 99)
-- [test_a_run_never_compares_more_than_the_configured_cap](../../tests/test_consensus_answer_contract.py#L111) (Zeile 111)
+- [test_answers_field_keyed_by_family](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_answer_contract.py#L65) (Zeile 65)
+- [test_answers_field_keyed_by_display_name](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_answer_contract.py#L76) (Zeile 76)
+- [test_legacy_answer_fields_still_work](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_answer_contract.py#L87) (Zeile 87)
+- [test_excluded_family_is_dropped_from_the_run](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_answer_contract.py#L99) (Zeile 99)
+- [test_a_run_never_compares_more_than_the_configured_cap](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_answer_contract.py#L111) (Zeile 111)
 
 </details>
 
@@ -2768,7 +2768,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_consensus_chat_history.py
 
-**Quelle:** [tests/test_consensus_chat_history.py](../../tests/test_consensus_chat_history.py) · **Bereiche:** Bookmarks und Verlauf, Konsens und Unterschiede, Quellenprüfung.
+**Quelle:** [tests/test_consensus_chat_history.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py) · **Bereiche:** Bookmarks und Verlauf, Konsens und Unterschiede, Quellenprüfung.
 
 **Ebene:** Router/SSE-Verträge mit RecordingStore und Engine-Doubles.
 
@@ -2780,50 +2780,50 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Disconnect während Completion/Bookmark und echte Persistenzfehler mit Store-/Browsertests abgleichen.
 
-**Direkte Codeverweise:** [app/api/routers/bookmarks.py](../../app/api/routers/bookmarks.py), [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/core/rate_limit.py](../../app/core/rate_limit.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/consensus_pipeline.py](../../app/services/consensus_pipeline.py), [app/services/source_check_jobs.py](../../app/services/source_check_jobs.py), [app/services/source_verification.py](../../app/services/source_verification.py).
+**Direkte Codeverweise:** [app/api/routers/bookmarks.py](../../app/api/routers/bookmarks.py), [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/core/rate_limit.py](../../app/core/rate_limit.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/consensus_pipeline.py](../../app/services/consensus_pipeline.py), [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py).
 
 <details>
 <summary>39 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_source_verification_replays_from_completed_turn](../../tests/test_consensus_chat_history.py#L102) (Zeile 102)
-- [test_durable_source_check_does_not_delay_consensus_completion](../../tests/test_consensus_chat_history.py#L143) (Zeile 143)
-- [test_disabled_source_check_skips_third_judge_and_keeps_analysis](../../tests/test_consensus_chat_history.py#L175) (Zeile 175)
-- [test_failed_differences_never_start_source_job](../../tests/test_consensus_chat_history.py#L200) (Zeile 200)
-- [test_no_checkable_differences_skips_sources_without_job](../../tests/test_consensus_chat_history.py#L220) (Zeile 220)
-- [test_consensus_without_chat_ids_remains_legacy_compatible](../../tests/test_consensus_chat_history.py#L235) (Zeile 235)
-- [test_consensus_persists_requested_bookmark_before_successful_final_event](../../tests/test_consensus_chat_history.py#L251) (Zeile 251)
-- [test_consensus_requires_chat_and_turn_ids_together](../../tests/test_consensus_chat_history.py#L323) (Zeile 323)
-- [test_consensus_rejects_noncanonical_chat_ids](../../tests/test_consensus_chat_history.py#L339) (Zeile 339)
-- [test_consensus_context_version_requires_ids_and_canonical_value](../../tests/test_consensus_chat_history.py#L350) (Zeile 350)
-- [test_consensus_requires_exact_context_version_link_before_engine](../../tests/test_consensus_chat_history.py#L368) (Zeile 368)
-- [test_consensus_accepts_exact_linked_context_version](../../tests/test_consensus_chat_history.py#L395) (Zeile 395)
-- [test_resolved_follow_up_reading_reaches_consensus_and_judge](../../tests/test_consensus_chat_history.py#L410) (Zeile 410)
-- [test_a_client_supplied_reading_is_ignored](../../tests/test_consensus_chat_history.py#L440) (Zeile 440)
-- [test_a_single_turn_run_never_carries_a_resolved_reading](../../tests/test_consensus_chat_history.py#L465) (Zeile 465)
-- [test_consensus_rejects_foreign_or_unknown_turn_before_engine](../../tests/test_consensus_chat_history.py#L484) (Zeile 484)
-- [test_consensus_rejects_question_mismatch_before_engine](../../tests/test_consensus_chat_history.py#L504) (Zeile 504)
-- [test_non_streaming_completion_maps_answers_labels_sources_and_result](../../tests/test_consensus_chat_history.py#L524) (Zeile 524)
-- [test_excluded_and_empty_providers_are_not_completed](../../tests/test_consensus_chat_history.py#L568) (Zeile 568)
-- [test_missing_turn_sources_falls_back_to_deduplicated_model_sources](../../tests/test_consensus_chat_history.py#L587) (Zeile 587)
-- [test_streaming_success_completes_exactly_once](../../tests/test_consensus_chat_history.py#L605) (Zeile 605)
-- [test_analysis_failure_keeps_the_answer_the_user_already_received](../../tests/test_consensus_chat_history.py#L632) (Zeile 632)
-- [test_unexpected_consensus_stream_error_is_redacted_from_sse_and_logs](../../tests/test_consensus_chat_history.py#L674) (Zeile 674)
-- [test_terminal_consensus_error_marks_pending_turn_failed_best_effort](../../tests/test_consensus_chat_history.py#L704) (Zeile 704)
-- [test_server_side_insufficient_answers_fails_pending_turn](../../tests/test_consensus_chat_history.py#L736) (Zeile 736)
-- [test_insufficient_answers_fail_before_own_key_or_engine_checks](../../tests/test_consensus_chat_history.py#L757) (Zeile 757)
-- [test_insufficient_answers_disposition_precedes_current_model_and_tier_checks](../../tests/test_consensus_chat_history.py#L791) (Zeile 791)
-- [test_completion_storage_failure_never_replaces_successful_consensus](../../tests/test_consensus_chat_history.py#L821) (Zeile 821)
-- [test_completed_turn_replays_without_engine_writes_or_usage](../../tests/test_consensus_chat_history.py#L854) (Zeile 854)
-- [test_completed_replay_precedes_current_model_tier_and_credentials](../../tests/test_consensus_chat_history.py#L921) (Zeile 921)
-- [test_completed_turn_without_stored_consensus_fails_closed](../../tests/test_consensus_chat_history.py#L971) (Zeile 971)
-- [test_correctable_missing_own_key_keeps_turn_retryable](../../tests/test_consensus_chat_history.py#L996) (Zeile 996)
-- [test_premium_engine_stays_pro_only_even_with_own_keys](../../tests/test_consensus_chat_history.py#L1018) (Zeile 1018)
-- [test_premium_engine_stays_pro_only_with_developer_keys](../../tests/test_consensus_chat_history.py#L1039) (Zeile 1039)
-- [test_pro_user_may_use_a_premium_engine_with_own_keys](../../tests/test_consensus_chat_history.py#L1051) (Zeile 1051)
-- [test_non_premium_engine_remains_available_to_free_users](../../tests/test_consensus_chat_history.py#L1066) (Zeile 1066)
-- [test_empty_question_still_disposes_the_pending_turn](../../tests/test_consensus_chat_history.py#L1074) (Zeile 1074)
-- [test_empty_question_with_too_few_answers_reports_insufficient_answers](../../tests/test_consensus_chat_history.py#L1090) (Zeile 1090)
-- [test_empty_question_without_chat_ids_keeps_the_legacy_error](../../tests/test_consensus_chat_history.py#L1105) (Zeile 1105)
+- [test_source_verification_replays_from_completed_turn](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L102) (Zeile 102)
+- [test_durable_source_check_does_not_delay_consensus_completion](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L143) (Zeile 143)
+- [test_disabled_source_check_skips_third_judge_and_keeps_analysis](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L175) (Zeile 175)
+- [test_failed_differences_never_start_source_job](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L200) (Zeile 200)
+- [test_no_checkable_differences_skips_sources_without_job](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L220) (Zeile 220)
+- [test_consensus_without_chat_ids_remains_legacy_compatible](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L235) (Zeile 235)
+- [test_consensus_persists_requested_bookmark_before_successful_final_event](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L251) (Zeile 251)
+- [test_consensus_requires_chat_and_turn_ids_together](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L323) (Zeile 323)
+- [test_consensus_rejects_noncanonical_chat_ids](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L339) (Zeile 339)
+- [test_consensus_context_version_requires_ids_and_canonical_value](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L350) (Zeile 350)
+- [test_consensus_requires_exact_context_version_link_before_engine](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L368) (Zeile 368)
+- [test_consensus_accepts_exact_linked_context_version](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L395) (Zeile 395)
+- [test_resolved_follow_up_reading_reaches_consensus_and_judge](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L410) (Zeile 410)
+- [test_a_client_supplied_reading_is_ignored](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L440) (Zeile 440)
+- [test_a_single_turn_run_never_carries_a_resolved_reading](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L465) (Zeile 465)
+- [test_consensus_rejects_foreign_or_unknown_turn_before_engine](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L484) (Zeile 484)
+- [test_consensus_rejects_question_mismatch_before_engine](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L504) (Zeile 504)
+- [test_non_streaming_completion_maps_answers_labels_sources_and_result](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L524) (Zeile 524)
+- [test_excluded_and_empty_providers_are_not_completed](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L568) (Zeile 568)
+- [test_missing_turn_sources_falls_back_to_deduplicated_model_sources](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L587) (Zeile 587)
+- [test_streaming_success_completes_exactly_once](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L605) (Zeile 605)
+- [test_analysis_failure_keeps_the_answer_the_user_already_received](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L632) (Zeile 632)
+- [test_unexpected_consensus_stream_error_is_redacted_from_sse_and_logs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L674) (Zeile 674)
+- [test_terminal_consensus_error_marks_pending_turn_failed_best_effort](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L704) (Zeile 704)
+- [test_server_side_insufficient_answers_fails_pending_turn](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L736) (Zeile 736)
+- [test_insufficient_answers_fail_before_own_key_or_engine_checks](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L757) (Zeile 757)
+- [test_insufficient_answers_disposition_precedes_current_model_and_tier_checks](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L791) (Zeile 791)
+- [test_completion_storage_failure_never_replaces_successful_consensus](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L821) (Zeile 821)
+- [test_completed_turn_replays_without_engine_writes_or_usage](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L854) (Zeile 854)
+- [test_completed_replay_precedes_current_model_tier_and_credentials](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L921) (Zeile 921)
+- [test_completed_turn_without_stored_consensus_fails_closed](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L971) (Zeile 971)
+- [test_correctable_missing_own_key_keeps_turn_retryable](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L996) (Zeile 996)
+- [test_premium_engine_stays_pro_only_even_with_own_keys](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L1018) (Zeile 1018)
+- [test_premium_engine_stays_pro_only_with_developer_keys](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L1039) (Zeile 1039)
+- [test_pro_user_may_use_a_premium_engine_with_own_keys](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L1051) (Zeile 1051)
+- [test_non_premium_engine_remains_available_to_free_users](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L1066) (Zeile 1066)
+- [test_empty_question_still_disposes_the_pending_turn](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L1074) (Zeile 1074)
+- [test_empty_question_with_too_few_answers_reports_insufficient_answers](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L1090) (Zeile 1090)
+- [test_empty_question_without_chat_ids_keeps_the_legacy_error](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L1105) (Zeile 1105)
 
 </details>
 
@@ -2959,7 +2959,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [app/api/routers/chat.py](../../app/api/routers/chat.py), [static/css/components-consensus.css](../../static/css/components-consensus.css), [static/css/components-feedback.css](../../static/css/components-feedback.css), [static/css/shell.css](../../static/css/shell.css), [static/demo.js](../../static/demo.js), [static/js/app-core.js](../../static/js/app-core.js), [static/js/app-init.js](../../static/js/app-init.js), [static/js/consensus-insights.js](../../static/js/consensus-insights.js), [static/js/consensus-lifecycle.js](../../static/js/consensus-lifecycle.js), [static/js/consensus-progress.js](../../static/js/consensus-progress.js), [static/js/consensus-run.js](../../static/js/consensus-run.js), [static/js/query-send.js](../../static/js/query-send.js), [static/js/run-view.js](../../static/js/run-view.js), [templates/index.html](../../templates/index.html).
+**Direkte Codeverweise:** [app/api/routers/chat.py](../../app/api/routers/chat.py), [static/css/components-consensus.css](../../static/css/components-consensus.css), [static/css/components-feedback.css](../../static/css/components-feedback.css), [static/css/shell.css](../../static/css/shell.css), [static/demo.js](../../static/demo.js), [static/js/app-core.js](../../static/js/app-core.js), [static/js/app-init.js](../../static/js/app-init.js), [static/js/consensus-insights.js](../../static/js/consensus-insights.js), [static/js/consensus-lifecycle.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-lifecycle.js), [static/js/consensus-progress.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-progress.js), [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js), [static/js/query-send.js](../../static/js/query-send.js), [static/js/run-view.js](../../static/js/run-view.js), [templates/index.html](../../templates/index.html).
 
 **Direkte Testhelfer:** [tests/frontend_order.py](../../tests/frontend_order.py).
 
@@ -2991,7 +2991,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_contradiction_jobs.py
 
-**Quelle:** [tests/test_contradiction_jobs.py](../../tests/test_contradiction_jobs.py) · **Bereiche:** Jobs, Konsens und Unterschiede, Quellenprüfung.
+**Quelle:** [tests/test_contradiction_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py) · **Bereiche:** Jobs, Konsens und Unterschiede, Quellenprüfung.
 
 **Ebene:** Job-/Repository-Integration mit FakeDb, Fetch- und Judge-Doubles.
 
@@ -3003,28 +3003,28 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Reale Worker-Unterbrechung, Credential-Lebensdauer und konkurrierende Jobs mit Emulator/Operations abgleichen.
 
-**Direkte Codeverweise:** [app/services/contradiction_verification.py](../../app/services/contradiction_verification.py), [app/services/llm/provider_runtime.py](../../app/services/llm/provider_runtime.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_check_jobs.py](../../app/services/source_check_jobs.py), [app/services/source_check_repository.py](../../app/services/source_check_repository.py), [app/services/source_documents.py](../../app/services/source_documents.py), [app/services/source_verification.py](../../app/services/source_verification.py).
+**Direkte Codeverweise:** [app/services/contradiction_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/contradiction_verification.py), [app/services/llm/provider_runtime.py](../../app/services/llm/provider_runtime.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py), [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py), [app/services/source_documents.py](../../app/services/source_documents.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py).
 
-**Direkte Testhelfer:** [tests/test_contradiction_verification.py](../../tests/test_contradiction_verification.py), [tests/test_source_check_repository.py](../../tests/test_source_check_repository.py).
+**Direkte Testhelfer:** [tests/test_contradiction_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py), [tests/test_source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py).
 
 <details>
 <summary>15 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_admission_binding_and_positions_idempotency](../../tests/test_contradiction_jobs.py#L39) (Zeile 39)
-- [test_worker_persists_both_positions_original_quotes_and_documents](../../tests/test_contradiction_jobs.py#L54) (Zeile 54)
-- [test_repository_rejects_result_from_changed_binding](../../tests/test_contradiction_jobs.py#L73) (Zeile 73)
-- [test_budget_omissions_survive_job_pages_and_completion](../../tests/test_contradiction_jobs.py#L88) (Zeile 88)
-- [test_v4_own_key_restart_resumes_same_job_and_interruption_stays_v4](../../tests/test_contradiction_jobs.py#L104) (Zeile 104)
-- [test_no_eligible_contradictions_and_persistence_errors_are_distinct](../../tests/test_contradiction_jobs.py#L117) (Zeile 117)
-- [test_cached_judge_contract_separates_legacy_from_disputes](../../tests/test_contradiction_jobs.py#L127) (Zeile 127)
-- [test_v4_cache_rpc_is_skipped_when_it_cannot_fit_remaining_budget](../../tests/test_contradiction_jobs.py#L137) (Zeile 137)
-- [test_share_snapshot_preserves_factual_classification_and_position_provenance](../../tests/test_contradiction_jobs.py#L145) (Zeile 145)
-- [test_validation_diagnostics_survive_job_storage_and_polling](../../tests/test_contradiction_jobs.py#L155) (Zeile 155)
-- [test_queued_fallback_selection_is_frozen_and_legacy_jobs_remain_disabled](../../tests/test_contradiction_jobs.py#L173) (Zeile 173)
-- [test_cache_transactions_run_only_after_the_result_is_committed](../../tests/test_contradiction_jobs.py#L193) (Zeile 193)
-- [test_failed_result_commit_never_repeats_paid_v4_work](../../tests/test_contradiction_jobs.py#L208) (Zeile 208)
-- [test_worker_failure_phase_survives_retry_without_repeating_uncertain_work](../../tests/test_contradiction_jobs.py#L234) (Zeile 234)
-- [test_failure_from_another_package_does_not_mislabel_a_lost_lease](../../tests/test_contradiction_jobs.py#L260) (Zeile 260)
+- [test_admission_binding_and_positions_idempotency](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L39) (Zeile 39)
+- [test_worker_persists_both_positions_original_quotes_and_documents](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L54) (Zeile 54)
+- [test_repository_rejects_result_from_changed_binding](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L73) (Zeile 73)
+- [test_budget_omissions_survive_job_pages_and_completion](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L88) (Zeile 88)
+- [test_v4_own_key_restart_resumes_same_job_and_interruption_stays_v4](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L104) (Zeile 104)
+- [test_no_eligible_contradictions_and_persistence_errors_are_distinct](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L117) (Zeile 117)
+- [test_cached_judge_contract_separates_legacy_from_disputes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L127) (Zeile 127)
+- [test_v4_cache_rpc_is_skipped_when_it_cannot_fit_remaining_budget](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L137) (Zeile 137)
+- [test_share_snapshot_preserves_factual_classification_and_position_provenance](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L145) (Zeile 145)
+- [test_validation_diagnostics_survive_job_storage_and_polling](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L155) (Zeile 155)
+- [test_queued_fallback_selection_is_frozen_and_legacy_jobs_remain_disabled](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L173) (Zeile 173)
+- [test_cache_transactions_run_only_after_the_result_is_committed](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L193) (Zeile 193)
+- [test_failed_result_commit_never_repeats_paid_v4_work](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L208) (Zeile 208)
+- [test_worker_failure_phase_survives_retry_without_repeating_uncertain_work](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L234) (Zeile 234)
+- [test_failure_from_another_package_does_not_mislabel_a_lost_lease](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py#L260) (Zeile 260)
 
 </details>
 
@@ -3032,7 +3032,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_contradiction_verification.py
 
-**Quelle:** [tests/test_contradiction_verification.py](../../tests/test_contradiction_verification.py) · **Bereiche:** Konsens und Unterschiede, Quellenprüfung.
+**Quelle:** [tests/test_contradiction_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py) · **Bereiche:** Konsens und Unterschiede, Quellenprüfung.
 
 **Ebene:** Deterministische Planungs-/Validierungs- und Ausführungstests mit injizierten Fetch/Judge-Funktionen.
 
@@ -3044,42 +3044,42 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Adversariale reale Dokument-Fixtures, Datums-/Scope-Semantik und Retrieval-Ausfälle mit source_documents-Tests abgleichen.
 
-**Direkte Codeverweise:** [app/services/contradiction_verification.py](../../app/services/contradiction_verification.py), [app/services/source_verification.py](../../app/services/source_verification.py).
+**Direkte Codeverweise:** [app/services/contradiction_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/contradiction_verification.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py).
 
 <details>
 <summary>31 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_separate_mode_has_no_consensus_citations_and_preserves_inputs](../../tests/test_contradiction_verification.py#L53) (Zeile 53)
-- [test_ineligible_differences_never_schedule](../../tests/test_contradiction_verification.py#L70) (Zeile 70)
-- [test_unmatched_quote_keeps_both_sides_and_locates_by_stance](../../tests/test_contradiction_verification.py#L79) (Zeile 79)
-- [test_stance_located_side_is_checked_end_to_end](../../tests/test_contradiction_verification.py#L96) (Zeile 96)
-- [test_side_without_stance_or_answering_model_never_drops_into_judge](../../tests/test_contradiction_verification.py#L111) (Zeile 111)
-- [test_unusable_sides_are_explicit_exclusions_not_absent_contradictions](../../tests/test_contradiction_verification.py#L117) (Zeile 117)
-- [test_mixed_checks_keep_excluded_dispute_and_all_exclusion_causes](../../tests/test_contradiction_verification.py#L135) (Zeile 135)
-- [test_identity_binds_run_answer_positions_and_question](../../tests/test_contradiction_verification.py#L151) (Zeile 151)
-- [test_direct_references_select_both_sides_and_ignore_unrelated_catalog](../../tests/test_contradiction_verification.py#L163) (Zeile 163)
-- [test_reference_from_next_sentence_is_not_borrowed](../../tests/test_contradiction_verification.py#L172) (Zeile 172)
-- [test_shared_url_fetched_once_preserves_both_passages](../../tests/test_contradiction_verification.py#L178) (Zeile 178)
-- [test_original_evidence_validation_rejects_invented_or_incomplete_verdicts](../../tests/test_contradiction_verification.py#L208) (Zeile 208)
-- [test_missing_evidence_can_only_be_insufficient_not_refutation](../../tests/test_contradiction_verification.py#L228) (Zeile 228)
-- [test_fetch_errors_never_call_judge_or_refute](../../tests/test_contradiction_verification.py#L238) (Zeile 238)
-- [test_global_contradiction_budget_records_omissions](../../tests/test_contradiction_verification.py#L248) (Zeile 248)
-- [test_url_budget_never_picks_only_one_side](../../tests/test_contradiction_verification.py#L258) (Zeile 258)
-- [test_input_token_budget_is_global_and_explicit](../../tests/test_contradiction_verification.py#L264) (Zeile 264)
-- [test_runtime_budget_omits_unfinished_check](../../tests/test_contradiction_verification.py#L271) (Zeile 271)
-- [test_merge_rejects_run_and_position_tampering](../../tests/test_contradiction_verification.py#L282) (Zeile 282)
-- [test_legacy_citation_mode_keeps_schema_three](../../tests/test_contradiction_verification.py#L295) (Zeile 295)
-- [test_large_v4_reference_preserves_mode_run_and_scope](../../tests/test_contradiction_verification.py#L301) (Zeile 301)
-- [test_direct_background_start_uses_disputes_without_citations](../../tests/test_contradiction_verification.py#L312) (Zeile 312)
-- [test_failed_background_start_keeps_v4_mode](../../tests/test_contradiction_verification.py#L321) (Zeile 321)
-- [test_one_side_retrieval_failure_does_not_promote_surviving_side](../../tests/test_contradiction_verification.py#L329) (Zeile 329)
-- [test_invented_applicability_date_is_rejected](../../tests/test_contradiction_verification.py#L345) (Zeile 345)
-- [test_passage_selection_never_validates_an_artificial_join](../../tests/test_contradiction_verification.py#L354) (Zeile 354)
-- [test_only_sources_for_metadata_within_budget_are_fetched](../../tests/test_contradiction_verification.py#L367) (Zeile 367)
-- [test_every_rejection_has_precise_bounded_text_free_diagnostics](../../tests/test_contradiction_verification.py#L409) (Zeile 409)
-- [test_multiple_bad_quotes_are_all_rejected_and_diagnostics_are_bounded](../../tests/test_contradiction_verification.py#L484) (Zeile 484)
-- [test_cosmetic_quotes_still_validate_without_diagnostics](../../tests/test_contradiction_verification.py#L494) (Zeile 494)
-- [test_unknown_extra_finding_does_not_spoil_complete_valid_results](../../tests/test_contradiction_verification.py#L505) (Zeile 505)
+- [test_separate_mode_has_no_consensus_citations_and_preserves_inputs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L53) (Zeile 53)
+- [test_ineligible_differences_never_schedule](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L70) (Zeile 70)
+- [test_unmatched_quote_keeps_both_sides_and_locates_by_stance](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L79) (Zeile 79)
+- [test_stance_located_side_is_checked_end_to_end](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L96) (Zeile 96)
+- [test_side_without_stance_or_answering_model_never_drops_into_judge](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L111) (Zeile 111)
+- [test_unusable_sides_are_explicit_exclusions_not_absent_contradictions](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L117) (Zeile 117)
+- [test_mixed_checks_keep_excluded_dispute_and_all_exclusion_causes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L135) (Zeile 135)
+- [test_identity_binds_run_answer_positions_and_question](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L151) (Zeile 151)
+- [test_direct_references_select_both_sides_and_ignore_unrelated_catalog](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L163) (Zeile 163)
+- [test_reference_from_next_sentence_is_not_borrowed](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L172) (Zeile 172)
+- [test_shared_url_fetched_once_preserves_both_passages](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L178) (Zeile 178)
+- [test_original_evidence_validation_rejects_invented_or_incomplete_verdicts](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L208) (Zeile 208)
+- [test_missing_evidence_can_only_be_insufficient_not_refutation](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L228) (Zeile 228)
+- [test_fetch_errors_never_call_judge_or_refute](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L238) (Zeile 238)
+- [test_global_contradiction_budget_records_omissions](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L248) (Zeile 248)
+- [test_url_budget_never_picks_only_one_side](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L258) (Zeile 258)
+- [test_input_token_budget_is_global_and_explicit](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L264) (Zeile 264)
+- [test_runtime_budget_omits_unfinished_check](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L271) (Zeile 271)
+- [test_merge_rejects_run_and_position_tampering](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L282) (Zeile 282)
+- [test_legacy_citation_mode_keeps_schema_three](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L295) (Zeile 295)
+- [test_large_v4_reference_preserves_mode_run_and_scope](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L301) (Zeile 301)
+- [test_direct_background_start_uses_disputes_without_citations](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L312) (Zeile 312)
+- [test_failed_background_start_keeps_v4_mode](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L321) (Zeile 321)
+- [test_one_side_retrieval_failure_does_not_promote_surviving_side](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L329) (Zeile 329)
+- [test_invented_applicability_date_is_rejected](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L345) (Zeile 345)
+- [test_passage_selection_never_validates_an_artificial_join](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L354) (Zeile 354)
+- [test_only_sources_for_metadata_within_budget_are_fetched](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L367) (Zeile 367)
+- [test_every_rejection_has_precise_bounded_text_free_diagnostics](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L409) (Zeile 409)
+- [test_multiple_bad_quotes_are_all_rejected_and_diagnostics_are_bounded](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L484) (Zeile 484)
+- [test_cosmetic_quotes_still_validate_without_diagnostics](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L494) (Zeile 494)
+- [test_unknown_extra_finding_does_not_spoil_complete_valid_results](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L505) (Zeile 505)
 
 </details>
 
@@ -3486,7 +3486,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_followup_context.py
 
-**Quelle:** [tests/test_followup_context.py](../../tests/test_followup_context.py) · **Bereiche:** Bookmarks und Verlauf.
+**Quelle:** [tests/test_followup_context.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py) · **Bereiche:** Bookmarks und Verlauf.
 
 **Ebene:** Legacy-Kontextnormalisierung, Promptbuilder und Router mit Doubles.
 
@@ -3505,22 +3505,22 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 <details>
 <summary>16 Testdefinitionen und ihre Quellstellen</summary>
 
-- [TestNormalizeFollowupContext::test_non_dict_payloads_are_ignored](../../tests/test_followup_context.py#L69) (Zeile 69)
-- [TestNormalizeFollowupContext::test_missing_or_empty_fields_are_ignored](../../tests/test_followup_context.py#L75) (Zeile 75)
-- [TestNormalizeFollowupContext::test_valid_context_is_stripped_and_passed_through](../../tests/test_followup_context.py#L90) (Zeile 90)
-- [TestNormalizeFollowupContext::test_oversized_texts_are_rejected](../../tests/test_followup_context.py#L96) (Zeile 96)
-- [TestNormalizeFollowupContext::test_exactly_one_context_level_no_history](../../tests/test_followup_context.py#L108) (Zeile 108)
-- [TestNormalizeFollowupContext::test_limits_are_admin_overridable](../../tests/test_followup_context.py#L121) (Zeile 121)
-- [TestBuildFollowupSystemPrompt::test_contains_context_and_base_prompt](../../tests/test_followup_context.py#L139) (Zeile 139)
-- [TestBuildFollowupSystemPrompt::test_context_block_precedes_base_prompt](../../tests/test_followup_context.py#L146) (Zeile 146)
-- [test_ask_with_context_works_for_free_users](../../tests/test_followup_context.py#L158) (Zeile 158)
-- [test_ask_with_context_version_loads_authoritative_context_without_compressing](../../tests/test_followup_context.py#L185) (Zeile 185)
-- [test_prepare_with_context_works_for_free_users](../../tests/test_followup_context.py#L233) (Zeile 233)
-- [test_prepare_uses_admin_answer_default_unless_user_has_custom_instructions](../../tests/test_followup_context.py#L246) (Zeile 246)
-- [test_maximum_admin_prompt_survives_prepare_to_ask_round_trip](../../tests/test_followup_context.py#L267) (Zeile 267)
-- [test_ask_rejects_oversized_context_before_provider_call](../../tests/test_followup_context.py#L295) (Zeile 295)
-- [test_ask_without_context_only_adds_the_memory_write_boundary](../../tests/test_followup_context.py#L327) (Zeile 327)
-- [test_prepare_validates_but_does_not_inject_context](../../tests/test_followup_context.py#L357) (Zeile 357)
+- [TestNormalizeFollowupContext::test_non_dict_payloads_are_ignored](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L69) (Zeile 69)
+- [TestNormalizeFollowupContext::test_missing_or_empty_fields_are_ignored](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L75) (Zeile 75)
+- [TestNormalizeFollowupContext::test_valid_context_is_stripped_and_passed_through](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L90) (Zeile 90)
+- [TestNormalizeFollowupContext::test_oversized_texts_are_rejected](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L96) (Zeile 96)
+- [TestNormalizeFollowupContext::test_exactly_one_context_level_no_history](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L108) (Zeile 108)
+- [TestNormalizeFollowupContext::test_limits_are_admin_overridable](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L121) (Zeile 121)
+- [TestBuildFollowupSystemPrompt::test_contains_context_and_base_prompt](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L139) (Zeile 139)
+- [TestBuildFollowupSystemPrompt::test_context_block_precedes_base_prompt](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L146) (Zeile 146)
+- [test_ask_with_context_works_for_free_users](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L158) (Zeile 158)
+- [test_ask_with_context_version_loads_authoritative_context_without_compressing](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L185) (Zeile 185)
+- [test_prepare_with_context_works_for_free_users](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L233) (Zeile 233)
+- [test_prepare_uses_admin_answer_default_unless_user_has_custom_instructions](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L246) (Zeile 246)
+- [test_maximum_admin_prompt_survives_prepare_to_ask_round_trip](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L267) (Zeile 267)
+- [test_ask_rejects_oversized_context_before_provider_call](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L295) (Zeile 295)
+- [test_ask_without_context_only_adds_the_memory_write_boundary](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L327) (Zeile 327)
+- [test_prepare_validates_but_does_not_inject_context](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py#L357) (Zeile 357)
 
 </details>
 
@@ -3769,7 +3769,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [scripts/backfill_claim_keys.py](../../scripts/backfill_claim_keys.py), [scripts/repair_agent_allowance.py](../../scripts/repair_agent_allowance.py).
+**Direkte Codeverweise:** [scripts/backfill_claim_keys.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/backfill_claim_keys.py), [scripts/repair_agent_allowance.py](../../scripts/repair_agent_allowance.py).
 
 <details>
 <summary>10 Testdefinitionen und ihre Quellstellen</summary>
@@ -4025,7 +4025,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Mit run-registry-/ownership-/race-JS- und Browser-Dateien abgleichen.
 
-**Direkte Codeverweise:** [static/firebase.js](../../static/firebase.js), [static/js/app-init.js](../../static/js/app-init.js), [static/js/consensus-insights.js](../../static/js/consensus-insights.js), [static/js/consensus-run.js](../../static/js/consensus-run.js), [static/js/query-send.js](../../static/js/query-send.js), [static/js/run-registry.js](../../static/js/run-registry.js), [static/js/run-view.js](../../static/js/run-view.js), [static/js/sources.js](../../static/js/sources.js).
+**Direkte Codeverweise:** [static/firebase.js](../../static/firebase.js), [static/js/app-init.js](../../static/js/app-init.js), [static/js/consensus-insights.js](../../static/js/consensus-insights.js), [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js), [static/js/query-send.js](../../static/js/query-send.js), [static/js/run-registry.js](../../static/js/run-registry.js), [static/js/run-view.js](../../static/js/run-view.js), [static/js/sources.js](../../static/js/sources.js).
 
 <details>
 <summary>3 Testdefinitionen und ihre Quellstellen</summary>
@@ -4133,7 +4133,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Resend-/Verify-Fehler und Konto-/Tabwechsel in Runtime-Dateien abgleichen.
 
-**Direkte Codeverweise:** [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/core/config.py](../../app/core/config.py), [app/services/agent_budget_config.py](../../app/services/agent_budget_config.py), [static/css/components-input.css](../../static/css/components-input.css), [static/firebase.js](../../static/firebase.js), [static/js/app-init.js](../../static/js/app-init.js), [static/js/consensus-run.js](../../static/js/consensus-run.js), [static/js/email-verify.js](../../static/js/email-verify.js), [static/js/query-send.js](../../static/js/query-send.js), [static/js/watch.js](../../static/js/watch.js), [templates/index.html](../../templates/index.html).
+**Direkte Codeverweise:** [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/core/config.py](../../app/core/config.py), [app/services/agent_budget_config.py](../../app/services/agent_budget_config.py), [static/css/components-input.css](../../static/css/components-input.css), [static/firebase.js](../../static/firebase.js), [static/js/app-init.js](../../static/js/app-init.js), [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js), [static/js/email-verify.js](../../static/js/email-verify.js), [static/js/query-send.js](../../static/js/query-send.js), [static/js/watch.js](../../static/js/watch.js), [templates/index.html](../../templates/index.html).
 
 <details>
 <summary>7 Testdefinitionen und ihre Quellstellen</summary>
@@ -4455,7 +4455,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Neue Familie durch vollständigen Lauf/Persistenz/Frontend-Restore führen; unabhängige Produktanforderungen abgleichen.
 
-**Direkte Codeverweise:** [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/core/config.py](../../app/core/config.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/llm/consensus_engine.py](../../app/services/llm/consensus_engine.py), [app/services/llm/engines.py](../../app/services/llm/engines.py), [app/services/llm/provider_transport.py](../../app/services/llm/provider_transport.py), [app/services/llm/resolve_engine.py](../../app/services/llm/resolve_engine.py), [app/services/opinion_map.py](../../app/services/opinion_map.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/topics.py](../../app/services/topics.py), [app/services/watch_scheduler.py](../../app/services/watch_scheduler.py).
+**Direkte Codeverweise:** [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/core/config.py](../../app/core/config.py), [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/llm/consensus_engine.py](../../app/services/llm/consensus_engine.py), [app/services/llm/engines.py](../../app/services/llm/engines.py), [app/services/llm/provider_transport.py](../../app/services/llm/provider_transport.py), [app/services/llm/resolve_engine.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/llm/resolve_engine.py), [app/services/opinion_map.py](../../app/services/opinion_map.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/topics.py](../../app/services/topics.py), [app/services/watch_scheduler.py](../../app/services/watch_scheduler.py).
 
 <details>
 <summary>16 Testdefinitionen und ihre Quellstellen</summary>
@@ -4627,7 +4627,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_publish_consensus_script.py
 
-**Quelle:** [tests/test_publish_consensus_script.py](../../tests/test_publish_consensus_script.py) · **Bereiche:** Benachrichtigungen, Publisher.
+**Quelle:** [tests/test_publish_consensus_script.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py) · **Bereiche:** Benachrichtigungen, Publisher.
 
 **Ebene:** Script-Unit-/Ablauf-Integration mit HTTP/Telegram-Doubles und Workflow-Sourcevertrag.
 
@@ -4639,24 +4639,24 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Polling-/Netzwerkfehler, wiederholte Schedules und idempotente Veröffentlichung mit API/Standalone abgleichen.
 
-**Direkte Codeverweise:** [app/services/publisher_config.py](../../app/services/publisher_config.py).
+**Direkte Codeverweise:** [app/services/publisher_config.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/publisher_config.py).
 
 <details>
 <summary>13 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_response_output_text_and_question_validation](../../tests/test_publish_consensus_script.py#L18) (Zeile 18)
-- [test_main_runs_publish_and_index_flow_without_topic_call](../../tests/test_publish_consensus_script.py#L36) (Zeile 36)
-- [test_watch_capacity_skip_keeps_publisher_run_successful](../../tests/test_publish_consensus_script.py#L114) (Zeile 114)
-- [test_telegram_notification_posts_question_and_share_url](../../tests/test_publish_consensus_script.py#L143) (Zeile 143)
-- [test_telegram_failure_is_non_fatal_and_does_not_log_token](../../tests/test_publish_consensus_script.py#L185) (Zeile 185)
-- [test_topic_selection_uses_web_search_and_recent_question_history](../../tests/test_publish_consensus_script.py#L205) (Zeile 205)
-- [test_search_opportunity_rules_match_backend_product_fact](../../tests/test_publish_consensus_script.py#L246) (Zeile 246)
-- [test_evaluate_disagreement_publishes_only_contested_runs](../../tests/test_publish_consensus_script.py#L251) (Zeile 251)
-- [test_unanimous_run_is_not_published_but_reported](../../tests/test_publish_consensus_script.py#L285) (Zeile 285)
-- [test_generated_topic_rejects_government_policy_queries](../../tests/test_publish_consensus_script.py#L324) (Zeile 324)
-- [test_scheduled_publisher_runs_three_times_per_week](../../tests/test_publish_consensus_script.py#L340) (Zeile 340)
-- [test_topic_selection_retries_a_long_multi_clause_title](../../tests/test_publish_consensus_script.py#L350) (Zeile 350)
-- [test_disabled_publisher_exits_without_starting_a_run](../../tests/test_publish_consensus_script.py#L375) (Zeile 375)
+- [test_response_output_text_and_question_validation](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L18) (Zeile 18)
+- [test_main_runs_publish_and_index_flow_without_topic_call](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L36) (Zeile 36)
+- [test_watch_capacity_skip_keeps_publisher_run_successful](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L114) (Zeile 114)
+- [test_telegram_notification_posts_question_and_share_url](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L143) (Zeile 143)
+- [test_telegram_failure_is_non_fatal_and_does_not_log_token](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L185) (Zeile 185)
+- [test_topic_selection_uses_web_search_and_recent_question_history](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L205) (Zeile 205)
+- [test_search_opportunity_rules_match_backend_product_fact](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L246) (Zeile 246)
+- [test_evaluate_disagreement_publishes_only_contested_runs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L251) (Zeile 251)
+- [test_unanimous_run_is_not_published_but_reported](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L285) (Zeile 285)
+- [test_generated_topic_rejects_government_policy_queries](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L324) (Zeile 324)
+- [test_scheduled_publisher_runs_three_times_per_week](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L340) (Zeile 340)
+- [test_topic_selection_retries_a_long_multi_clause_title](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L350) (Zeile 350)
+- [test_disabled_publisher_exits_without_starting_a_run](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py#L375) (Zeile 375)
 
 </details>
 
@@ -4664,7 +4664,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_publisher_config.py
 
-**Quelle:** [tests/test_publisher_config.py](../../tests/test_publisher_config.py) · **Bereiche:** Admin, Publisher.
+**Quelle:** [tests/test_publisher_config.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_config.py) · **Bereiche:** Admin, Publisher.
 
 **Ebene:** Config-Service mit kleiner Fake-DB.
 
@@ -4676,17 +4676,17 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Ungültige Configtypen und parallele Migration/Saves abgleichen.
 
-**Direkte Codeverweise:** [app/core/config.py](../../app/core/config.py), [app/services/api_consensus_runner.py](../../app/services/api_consensus_runner.py), [app/services/publisher_config.py](../../app/services/publisher_config.py).
+**Direkte Codeverweise:** [app/core/config.py](../../app/core/config.py), [app/services/api_consensus_runner.py](../../app/services/api_consensus_runner.py), [app/services/publisher_config.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/publisher_config.py).
 
 <details>
 <summary>6 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_default_publisher_configuration_is_persisted_and_free_pinned](../../tests/test_publisher_config.py#L48) (Zeile 48)
-- [test_public_config_reports_the_real_provider_plan_instead_of_an_exclusion](../../tests/test_publisher_config.py#L63) (Zeile 63)
-- [test_admin_publisher_ui_makes_no_static_provider_exclusion_promise](../../tests/test_publisher_config.py#L89) (Zeile 89)
-- [test_saved_publisher_configuration_is_normalized](../../tests/test_publisher_config.py#L102) (Zeile 102)
-- [test_superseded_default_topic_briefs_migrate_to_the_disagreement_strategy](../../tests/test_publisher_config.py#L119) (Zeile 119)
-- [test_hand_edited_topic_brief_is_never_overwritten](../../tests/test_publisher_config.py#L134) (Zeile 134)
+- [test_default_publisher_configuration_is_persisted_and_free_pinned](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_config.py#L48) (Zeile 48)
+- [test_public_config_reports_the_real_provider_plan_instead_of_an_exclusion](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_config.py#L63) (Zeile 63)
+- [test_admin_publisher_ui_makes_no_static_provider_exclusion_promise](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_config.py#L89) (Zeile 89)
+- [test_saved_publisher_configuration_is_normalized](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_config.py#L102) (Zeile 102)
+- [test_superseded_default_topic_briefs_migrate_to_the_disagreement_strategy](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_config.py#L119) (Zeile 119)
+- [test_hand_edited_topic_brief_is_never_overwritten](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_config.py#L134) (Zeile 134)
 
 </details>
 
@@ -4694,7 +4694,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_publisher_standalone.py
 
-**Quelle:** [tests/test_publisher_standalone.py](../../tests/test_publisher_standalone.py) · **Bereiche:** Publisher, Betrieb.
+**Quelle:** [tests/test_publisher_standalone.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py) · **Bereiche:** Publisher, Betrieb.
 
 **Ebene:** Isolierter Python-Subprozess ohne optionale Pakete oder externe Services.
 
@@ -4706,14 +4706,14 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [scripts/publish_consensus.py](../../scripts/publish_consensus.py).
+**Direkte Codeverweise:** [scripts/publish_consensus.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/publish_consensus.py).
 
 <details>
 <summary>3 Testdefinitionen und ihre Quellstellen</summary>
 
-- [PublisherStandaloneTests::test_cli_reaches_configuration_validation_without_packages](../../tests/test_publisher_standalone.py#L29) (Zeile 29)
-- [PublisherStandaloneTests::test_topic_models_credentials_and_request_contract_without_packages](../../tests/test_publisher_standalone.py#L42) (Zeile 42)
-- [PublisherStandaloneTests::test_scheduled_flow_without_packages_or_external_services](../../tests/test_publisher_standalone.py#L98) (Zeile 98)
+- [PublisherStandaloneTests::test_cli_reaches_configuration_validation_without_packages](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py#L29) (Zeile 29)
+- [PublisherStandaloneTests::test_topic_models_credentials_and_request_contract_without_packages](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py#L42) (Zeile 42)
+- [PublisherStandaloneTests::test_scheduled_flow_without_packages_or_external_services](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py#L98) (Zeile 98)
 
 </details>
 
@@ -4845,7 +4845,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_resolve_round.py
 
-**Quelle:** [tests/test_resolve_round.py](../../tests/test_resolve_round.py) · **Bereiche:** Bookmarks und Verlauf, Konsens und Unterschiede, Konten und Tarife.
+**Quelle:** [tests/test_resolve_round.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py) · **Bereiche:** Bookmarks und Verlauf, Konsens und Unterschiede, Konten und Tarife.
 
 **Ebene:** Resolve-Unit-/Routertests mit Engine-/DB-Doubles.
 
@@ -4857,36 +4857,36 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** In-flight Bookmarkwechsel/Logout mit Frontendtests sowie konkurrierende Persistenz abgleichen.
 
-**Direkte Codeverweise:** [app/api/routers/bookmarks.py](../../app/api/routers/bookmarks.py), [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/core/config.py](../../app/core/config.py), [app/core/rate_limit.py](../../app/core/rate_limit.py), [app/services/agent_budget_config.py](../../app/services/agent_budget_config.py), [app/services/agent_quota.py](../../app/services/agent_quota.py), [app/services/llm/resolve_engine.py](../../app/services/llm/resolve_engine.py), [app/services/usage_repository.py](../../app/services/usage_repository.py), [main.py](../../main.py).
+**Direkte Codeverweise:** [app/api/routers/bookmarks.py](../../app/api/routers/bookmarks.py), [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/core/config.py](../../app/core/config.py), [app/core/rate_limit.py](../../app/core/rate_limit.py), [app/services/agent_budget_config.py](../../app/services/agent_budget_config.py), [app/services/agent_quota.py](../../app/services/agent_quota.py), [app/services/llm/resolve_engine.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/llm/resolve_engine.py), [app/services/usage_repository.py](../../app/services/usage_repository.py), [main.py](../../main.py).
 
 **Direkte Testhelfer:** [tests/usage_test_support.py](../../tests/usage_test_support.py).
 
 <details>
 <summary>23 Testdefinitionen und ihre Quellstellen</summary>
 
-- [TestNormalizeResolvePositions::test_valid_payload_is_normalized](../../tests/test_resolve_round.py#L49) (Zeile 49)
-- [TestNormalizeResolvePositions::test_model_aliases_are_canonicalized](../../tests/test_resolve_round.py#L54) (Zeile 54)
-- [TestNormalizeResolvePositions::test_unknown_models_are_dropped](../../tests/test_resolve_round.py#L60) (Zeile 60)
-- [TestNormalizeResolvePositions::test_missing_claim_is_rejected](../../tests/test_resolve_round.py#L66) (Zeile 66)
-- [TestNormalizeResolvePositions::test_single_position_is_rejected](../../tests/test_resolve_round.py#L70) (Zeile 70)
-- [TestNormalizeResolvePositions::test_same_model_on_both_sides_is_rejected](../../tests/test_resolve_round.py#L74) (Zeile 74)
-- [TestNormalizeResolvePositions::test_oversized_texts_are_clipped](../../tests/test_resolve_round.py#L80) (Zeile 80)
-- [TestRunResolveRound::test_all_maintain_is_standoff](../../tests/test_resolve_round.py#L97) (Zeile 97)
-- [TestRunResolveRound::test_one_revision_is_resolved](../../tests/test_resolve_round.py#L105) (Zeile 105)
-- [TestRunResolveRound::test_all_revise_is_mutual_revision](../../tests/test_resolve_round.py#L115) (Zeile 115)
-- [TestRunResolveRound::test_provider_errors_do_not_break_the_round](../../tests/test_resolve_round.py#L121) (Zeile 121)
-- [TestRunResolveRound::test_all_failures_yield_error_outcome](../../tests/test_resolve_round.py#L132) (Zeile 132)
-- [TestRunResolveRound::test_invalid_decision_counts_as_error](../../tests/test_resolve_round.py#L138) (Zeile 138)
-- [TestRunResolveRound::test_missing_shared_key_skips_all_engine_calls](../../tests/test_resolve_round.py#L144) (Zeile 144)
-- [test_resolve_requires_auth](../../tests/test_resolve_round.py#L231) (Zeile 231)
-- [test_resolve_is_refused_below_plus](../../tests/test_resolve_round.py#L237) (Zeile 237)
-- [test_resolve_is_open_to_plus](../../tests/test_resolve_round.py#L247) (Zeile 247)
-- [test_resolve_rejects_invalid_positions](../../tests/test_resolve_round.py#L263) (Zeile 263)
-- [test_resolve_counts_usage_and_returns_result](../../tests/test_resolve_round.py#L274) (Zeile 274)
-- [test_resolve_rejects_a_key_reserved_for_a_normal_consensus](../../tests/test_resolve_round.py#L295) (Zeile 295)
-- [test_resolve_blocks_when_usage_limit_reached](../../tests/test_resolve_round.py#L324) (Zeile 324)
-- [test_resolve_persists_only_the_server_result_on_the_bound_bookmark_revision](../../tests/test_resolve_round.py#L338) (Zeile 338)
-- [test_resolve_does_not_persist_after_the_bookmark_revision_advanced](../../tests/test_resolve_round.py#L394) (Zeile 394)
+- [TestNormalizeResolvePositions::test_valid_payload_is_normalized](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L49) (Zeile 49)
+- [TestNormalizeResolvePositions::test_model_aliases_are_canonicalized](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L54) (Zeile 54)
+- [TestNormalizeResolvePositions::test_unknown_models_are_dropped](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L60) (Zeile 60)
+- [TestNormalizeResolvePositions::test_missing_claim_is_rejected](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L66) (Zeile 66)
+- [TestNormalizeResolvePositions::test_single_position_is_rejected](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L70) (Zeile 70)
+- [TestNormalizeResolvePositions::test_same_model_on_both_sides_is_rejected](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L74) (Zeile 74)
+- [TestNormalizeResolvePositions::test_oversized_texts_are_clipped](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L80) (Zeile 80)
+- [TestRunResolveRound::test_all_maintain_is_standoff](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L97) (Zeile 97)
+- [TestRunResolveRound::test_one_revision_is_resolved](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L105) (Zeile 105)
+- [TestRunResolveRound::test_all_revise_is_mutual_revision](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L115) (Zeile 115)
+- [TestRunResolveRound::test_provider_errors_do_not_break_the_round](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L121) (Zeile 121)
+- [TestRunResolveRound::test_all_failures_yield_error_outcome](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L132) (Zeile 132)
+- [TestRunResolveRound::test_invalid_decision_counts_as_error](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L138) (Zeile 138)
+- [TestRunResolveRound::test_missing_shared_key_skips_all_engine_calls](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L144) (Zeile 144)
+- [test_resolve_requires_auth](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L231) (Zeile 231)
+- [test_resolve_is_refused_below_plus](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L237) (Zeile 237)
+- [test_resolve_is_open_to_plus](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L247) (Zeile 247)
+- [test_resolve_rejects_invalid_positions](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L263) (Zeile 263)
+- [test_resolve_counts_usage_and_returns_result](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L274) (Zeile 274)
+- [test_resolve_rejects_a_key_reserved_for_a_normal_consensus](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L295) (Zeile 295)
+- [test_resolve_blocks_when_usage_limit_reached](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L324) (Zeile 324)
+- [test_resolve_persists_only_the_server_result_on_the_bound_bookmark_revision](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L338) (Zeile 338)
+- [test_resolve_does_not_persist_after_the_bookmark_revision_advanced](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L394) (Zeile 394)
 
 </details>
 
@@ -5118,7 +5118,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_seo_data.py
 
-**Quelle:** [tests/test_seo_data.py](../../tests/test_seo_data.py) · **Bereiche:** Admin, Datenschutz, SEO.
+**Quelle:** [tests/test_seo_data.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py) · **Bereiche:** Admin, Datenschutz, SEO.
 
 **Ebene:** GSC-/Repository-/Recommendation-/Router-Integration mit Service-/HTTP-/DB-Doubles; UI-Sourceverträge.
 
@@ -5130,50 +5130,50 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Datenlücken/Quota-/APIänderungen und gerenderte Admin-Aktionen mit JS-Alerts/Weeklyreview abgleichen.
 
-**Direkte Codeverweise:** [app/api/routers/admin.py](../../app/api/routers/admin.py), [app/services/google_search_console.py](../../app/services/google_search_console.py), [app/services/seo_data.py](../../app/services/seo_data.py), [app/services/seo_dossier.py](../../app/services/seo_dossier.py), [app/services/seo_recommendation.py](../../app/services/seo_recommendation.py), [app/services/seo_repository.py](../../app/services/seo_repository.py), [app/services/seo_weekly_review.py](../../app/services/seo_weekly_review.py), [main.py](../../main.py).
+**Direkte Codeverweise:** [app/api/routers/admin.py](../../app/api/routers/admin.py), [app/services/google_search_console.py](../../app/services/google_search_console.py), [app/services/seo_data.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_data.py), [app/services/seo_dossier.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_dossier.py), [app/services/seo_recommendation.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_recommendation.py), [app/services/seo_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_repository.py), [app/services/seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_weekly_review.py), [main.py](../../main.py).
 
 <details>
 <summary>39 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_configuration_errors_are_safe](../../tests/test_seo_data.py#L118) (Zeile 118)
-- [test_service_account_file_variable_is_accepted_as_an_alias](../../tests/test_seo_data.py#L145) (Zeile 145)
-- [test_service_account_variable_is_a_relative_repository_root_path](../../tests/test_seo_data.py#L163) (Zeile 163)
-- [test_client_builds_credentials_with_readonly_scope_only](../../tests/test_seo_data.py#L177) (Zeile 177)
-- [test_successful_collection_persists_90_days_with_origin_and_source](../../tests/test_seo_data.py#L197) (Zeile 197)
-- [test_collection_is_idempotent_and_skips_already_finalized_days](../../tests/test_seo_data.py#L226) (Zeile 226)
-- [test_truncated_ranges_do_not_persist_omitted_rows_as_zeroes](../../tests/test_seo_data.py#L251) (Zeile 251)
-- [test_date_boundaries_exclude_the_three_day_delay_and_chunk_requests](../../tests/test_seo_data.py#L277) (Zeile 277)
-- [test_not_configured_collection_records_safe_result](../../tests/test_seo_data.py#L292) (Zeile 292)
-- [test_collector_lock_is_released_when_run_creation_fails](../../tests/test_seo_data.py#L322) (Zeile 322)
-- [test_collector_lock_is_released_when_clock_or_window_fails](../../tests/test_seo_data.py#L348) (Zeile 348)
-- [test_running_collector_still_blocks_a_second_one_and_recovers_afterwards](../../tests/test_seo_data.py#L372) (Zeile 372)
-- [test_search_console_http_pagination_and_final_data_state](../../tests/test_seo_data.py#L409) (Zeile 409)
-- [test_connection_check_returns_only_sanitized_status](../../tests/test_seo_data.py#L442) (Zeile 442)
-- [test_connection_failure_never_exposes_google_body_or_credential_path](../../tests/test_seo_data.py#L475) (Zeile 475)
-- [test_status_classification_rules](../../tests/test_seo_data.py#L501) (Zeile 501)
-- [test_insufficient_data_counts_rows_not_traffic](../../tests/test_seo_data.py#L515) (Zeile 515)
-- [test_visibility_weights_one_click_as_twenty_impressions](../../tests/test_seo_data.py#L526) (Zeile 526)
-- [test_small_portfolio_reaches_opportunity_on_impressions_alone](../../tests/test_seo_data.py#L538) (Zeile 538)
-- [test_admin_endpoints_require_admin](../../tests/test_seo_data.py#L545) (Zeile 545)
-- [test_admin_seo_collect_action_is_hidden_until_admin_request_succeeds](../../tests/test_seo_data.py#L640) (Zeile 640)
-- [test_admin_seo_tab_keeps_every_control_reachable_after_the_layout_rework](../../tests/test_seo_data.py#L670) (Zeile 670)
-- [test_admin_seo_alert_strip_covers_every_state_that_can_silence_the_pipeline](../../tests/test_seo_data.py#L712) (Zeile 712)
-- [test_static_dossier_contains_bounded_content_and_freshness_fields](../../tests/test_seo_data.py#L762) (Zeile 762)
-- [test_share_dossier_keeps_only_a_bounded_representation](../../tests/test_seo_data.py#L774) (Zeile 774)
-- [test_noindex_candidate_requires_every_safeguard_not_just_invisible_status](../../tests/test_seo_data.py#L816) (Zeile 816)
-- [test_noindex_candidate_rejects_missing_final_days_and_positive_development](../../tests/test_seo_data.py#L852) (Zeile 852)
-- [test_deterministic_recommendation_maps_existing_status_classes](../../tests/test_seo_data.py#L874) (Zeile 874)
-- [test_distinctive_pages_get_a_longer_grace_period_before_retirement](../../tests/test_seo_data.py#L906) (Zeile 906)
-- [test_pages_without_a_consensus_signal_keep_the_plain_60_day_rule](../../tests/test_seo_data.py#L933) (Zeile 933)
-- [test_share_dossier_reports_the_consensus_signal](../../tests/test_seo_data.py#L946) (Zeile 946)
-- [test_query_snapshot_marks_privacy_filtered_rows_as_partial](../../tests/test_seo_data.py#L978) (Zeile 978)
-- [test_search_console_query_request_is_final_bounded_and_page_filtered](../../tests/test_seo_data.py#L1005) (Zeile 1005)
-- [test_journal_generation_is_idempotent_and_append_only](../../tests/test_seo_data.py#L1039) (Zeile 1039)
-- [test_weekly_review_can_generate_for_historically_captured_inactive_pages](../../tests/test_seo_data.py#L1063) (Zeile 1063)
-- [test_llm_json_validation_is_strict_and_cannot_bypass_noindex_safeguards](../../tests/test_seo_data.py#L1083) (Zeile 1083)
-- [test_optional_content_judge_uses_bounded_prompt_and_structured_schema](../../tests/test_seo_data.py#L1116) (Zeile 1116)
-- [test_content_judge_is_not_called_for_winner_status](../../tests/test_seo_data.py#L1155) (Zeile 1155)
-- [test_weekly_review_rotation_covers_every_page_over_consecutive_runs](../../tests/test_seo_data.py#L1181) (Zeile 1181)
+- [test_configuration_errors_are_safe](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L118) (Zeile 118)
+- [test_service_account_file_variable_is_accepted_as_an_alias](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L145) (Zeile 145)
+- [test_service_account_variable_is_a_relative_repository_root_path](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L163) (Zeile 163)
+- [test_client_builds_credentials_with_readonly_scope_only](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L177) (Zeile 177)
+- [test_successful_collection_persists_90_days_with_origin_and_source](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L197) (Zeile 197)
+- [test_collection_is_idempotent_and_skips_already_finalized_days](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L226) (Zeile 226)
+- [test_truncated_ranges_do_not_persist_omitted_rows_as_zeroes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L251) (Zeile 251)
+- [test_date_boundaries_exclude_the_three_day_delay_and_chunk_requests](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L277) (Zeile 277)
+- [test_not_configured_collection_records_safe_result](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L292) (Zeile 292)
+- [test_collector_lock_is_released_when_run_creation_fails](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L322) (Zeile 322)
+- [test_collector_lock_is_released_when_clock_or_window_fails](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L348) (Zeile 348)
+- [test_running_collector_still_blocks_a_second_one_and_recovers_afterwards](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L372) (Zeile 372)
+- [test_search_console_http_pagination_and_final_data_state](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L409) (Zeile 409)
+- [test_connection_check_returns_only_sanitized_status](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L442) (Zeile 442)
+- [test_connection_failure_never_exposes_google_body_or_credential_path](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L475) (Zeile 475)
+- [test_status_classification_rules](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L501) (Zeile 501)
+- [test_insufficient_data_counts_rows_not_traffic](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L515) (Zeile 515)
+- [test_visibility_weights_one_click_as_twenty_impressions](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L526) (Zeile 526)
+- [test_small_portfolio_reaches_opportunity_on_impressions_alone](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L538) (Zeile 538)
+- [test_admin_endpoints_require_admin](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L545) (Zeile 545)
+- [test_admin_seo_collect_action_is_hidden_until_admin_request_succeeds](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L640) (Zeile 640)
+- [test_admin_seo_tab_keeps_every_control_reachable_after_the_layout_rework](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L670) (Zeile 670)
+- [test_admin_seo_alert_strip_covers_every_state_that_can_silence_the_pipeline](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L712) (Zeile 712)
+- [test_static_dossier_contains_bounded_content_and_freshness_fields](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L762) (Zeile 762)
+- [test_share_dossier_keeps_only_a_bounded_representation](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L774) (Zeile 774)
+- [test_noindex_candidate_requires_every_safeguard_not_just_invisible_status](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L816) (Zeile 816)
+- [test_noindex_candidate_rejects_missing_final_days_and_positive_development](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L852) (Zeile 852)
+- [test_deterministic_recommendation_maps_existing_status_classes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L874) (Zeile 874)
+- [test_distinctive_pages_get_a_longer_grace_period_before_retirement](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L906) (Zeile 906)
+- [test_pages_without_a_consensus_signal_keep_the_plain_60_day_rule](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L933) (Zeile 933)
+- [test_share_dossier_reports_the_consensus_signal](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L946) (Zeile 946)
+- [test_query_snapshot_marks_privacy_filtered_rows_as_partial](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L978) (Zeile 978)
+- [test_search_console_query_request_is_final_bounded_and_page_filtered](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L1005) (Zeile 1005)
+- [test_journal_generation_is_idempotent_and_append_only](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L1039) (Zeile 1039)
+- [test_weekly_review_can_generate_for_historically_captured_inactive_pages](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L1063) (Zeile 1063)
+- [test_llm_json_validation_is_strict_and_cannot_bypass_noindex_safeguards](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L1083) (Zeile 1083)
+- [test_optional_content_judge_uses_bounded_prompt_and_structured_schema](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L1116) (Zeile 1116)
+- [test_content_judge_is_not_called_for_winner_status](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L1155) (Zeile 1155)
+- [test_weekly_review_rotation_covers_every_page_over_consecutive_runs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L1181) (Zeile 1181)
 
 </details>
 
@@ -5211,7 +5211,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_seo_repository.py
 
-**Quelle:** [tests/test_seo_repository.py](../../tests/test_seo_repository.py) · **Bereiche:** SEO.
+**Quelle:** [tests/test_seo_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py) · **Bereiche:** SEO.
 
 **Ebene:** Echter Repositoryadapter mit kontrollierten SDK-Snapshots.
 
@@ -5223,14 +5223,14 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [app/services/seo_repository.py](../../app/services/seo_repository.py).
+**Direkte Codeverweise:** [app/services/seo_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_repository.py).
 
 <details>
 <summary>3 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_batch_get_binds_document_identity_and_dates_not_position_or_payload](../../tests/test_seo_repository.py#L9) (Zeile 9)
-- [test_latest_and_judgment_query_shapes_bound_reads_and_return_document_ids](../../tests/test_seo_repository.py#L36) (Zeile 36)
-- [test_fallback_dates_are_ordered_with_naive_aware_and_missing_values](../../tests/test_seo_repository.py#L84) (Zeile 84)
+- [test_batch_get_binds_document_identity_and_dates_not_position_or_payload](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py#L9) (Zeile 9)
+- [test_latest_and_judgment_query_shapes_bound_reads_and_return_document_ids](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py#L36) (Zeile 36)
+- [test_fallback_dates_are_ordered_with_naive_aware_and_missing_values](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py#L84) (Zeile 84)
 
 </details>
 
@@ -5238,7 +5238,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_seo_weekly_review.py
 
-**Quelle:** [tests/test_seo_weekly_review.py](../../tests/test_seo_weekly_review.py) · **Bereiche:** Publisher, SEO, Watch.
+**Quelle:** [tests/test_seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py) · **Bereiche:** Publisher, SEO, Watch.
 
 **Ebene:** Review-Service mit Repository-/Judge-/Action-Doubles.
 
@@ -5250,31 +5250,31 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Konkurrierende Review-/Adminänderungen sowie Fehler nach Teilaktionen mit Persistenz-/APIfällen abgleichen.
 
-**Direkte Codeverweise:** [app/services/seo_weekly_review.py](../../app/services/seo_weekly_review.py).
+**Direkte Codeverweise:** [app/services/seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_weekly_review.py).
 
 <details>
 <summary>20 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_default_interval_is_seven_days_and_lease_is_persistent](../../tests/test_seo_weekly_review.py#L81) (Zeile 81)
-- [test_weekly_schedule_uses_configured_local_time](../../tests/test_seo_weekly_review.py#L92) (Zeile 92)
-- [test_review_uses_at_most_one_portfolio_judge_call](../../tests/test_seo_weekly_review.py#L181) (Zeile 181)
-- [test_a_growing_portfolio_still_fits_into_one_judge_prompt](../../tests/test_seo_weekly_review.py#L214) (Zeile 214)
-- [test_judge_prompt_gives_up_detail_before_it_gives_up_pages](../../tests/test_seo_weekly_review.py#L225) (Zeile 225)
-- [test_portfolio_judge_defaults_to_gpt_5_6_terra](../../tests/test_seo_weekly_review.py#L251) (Zeile 251)
-- [test_portfolio_judge_sends_terra_with_medium_reasoning](../../tests/test_seo_weekly_review.py#L259) (Zeile 259)
-- [test_every_terminal_review_attempts_telegram_notification](../../tests/test_seo_weekly_review.py#L284) (Zeile 284)
-- [test_review_reuses_overview_context_without_second_metric_scan](../../tests/test_seo_weekly_review.py#L300) (Zeile 300)
-- [test_failed_collection_never_calls_portfolio_judge](../../tests/test_seo_weekly_review.py#L353) (Zeile 353)
-- [test_mature_portfolio_can_persist_optional_topic_brief_suggestion](../../tests/test_seo_weekly_review.py#L361) (Zeile 361)
-- [test_young_portfolio_keeps_the_topic_brief_suggestion_but_cannot_apply_it](../../tests/test_seo_weekly_review.py#L385) (Zeile 385)
-- [test_history_exposes_findings_judge_failure_and_status_delta](../../tests/test_seo_weekly_review.py#L410) (Zeile 410)
-- [test_deterministic_recommendations_are_grouped_without_llm_override](../../tests/test_seo_weekly_review.py#L454) (Zeile 454)
-- [test_manual_improvement_gets_snapshot_decision_template](../../tests/test_seo_weekly_review.py#L467) (Zeile 467)
-- [test_pause_and_resume_watch_never_change_indexing](../../tests/test_seo_weekly_review.py#L534) (Zeile 534)
-- [test_noindex_only_leaves_watch_and_combined_reports_both_steps](../../tests/test_seo_weekly_review.py#L548) (Zeile 548)
-- [test_apply_all_never_includes_delete_and_delete_requires_publisher_lineage](../../tests/test_seo_weekly_review.py#L575) (Zeile 575)
-- [test_topic_brief_accept_preserves_other_config_and_detects_manual_change](../../tests/test_seo_weekly_review.py#L593) (Zeile 593)
-- [test_editorial_decision_and_topic_brief_rejection_are_persisted](../../tests/test_seo_weekly_review.py#L611) (Zeile 611)
+- [test_default_interval_is_seven_days_and_lease_is_persistent](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L81) (Zeile 81)
+- [test_weekly_schedule_uses_configured_local_time](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L92) (Zeile 92)
+- [test_review_uses_at_most_one_portfolio_judge_call](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L181) (Zeile 181)
+- [test_a_growing_portfolio_still_fits_into_one_judge_prompt](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L214) (Zeile 214)
+- [test_judge_prompt_gives_up_detail_before_it_gives_up_pages](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L225) (Zeile 225)
+- [test_portfolio_judge_defaults_to_gpt_5_6_terra](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L251) (Zeile 251)
+- [test_portfolio_judge_sends_terra_with_medium_reasoning](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L259) (Zeile 259)
+- [test_every_terminal_review_attempts_telegram_notification](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L284) (Zeile 284)
+- [test_review_reuses_overview_context_without_second_metric_scan](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L300) (Zeile 300)
+- [test_failed_collection_never_calls_portfolio_judge](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L353) (Zeile 353)
+- [test_mature_portfolio_can_persist_optional_topic_brief_suggestion](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L361) (Zeile 361)
+- [test_young_portfolio_keeps_the_topic_brief_suggestion_but_cannot_apply_it](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L385) (Zeile 385)
+- [test_history_exposes_findings_judge_failure_and_status_delta](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L410) (Zeile 410)
+- [test_deterministic_recommendations_are_grouped_without_llm_override](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L454) (Zeile 454)
+- [test_manual_improvement_gets_snapshot_decision_template](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L467) (Zeile 467)
+- [test_pause_and_resume_watch_never_change_indexing](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L534) (Zeile 534)
+- [test_noindex_only_leaves_watch_and_combined_reports_both_steps](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L548) (Zeile 548)
+- [test_apply_all_never_includes_delete_and_delete_requires_publisher_lineage](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L575) (Zeile 575)
+- [test_topic_brief_accept_preserves_other_config_and_detects_manual_change](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L593) (Zeile 593)
+- [test_editorial_decision_and_topic_brief_rejection_are_persisted](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L611) (Zeile 611)
 
 </details>
 
@@ -5502,7 +5502,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Gemischte Legacy-/neue ID-Namensräume und stark beschädigtes Markdown mit Citation-Dateien abgleichen.
 
-**Direkte Codeverweise:** [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/llm/provider_transport.py](../../app/services/llm/provider_transport.py), [app/services/public_markdown.py](../../app/services/public_markdown.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_catalog.py](../../app/services/source_catalog.py), [app/services/source_verification.py](../../app/services/source_verification.py).
+**Direkte Codeverweise:** [app/services/chat_store.py](../../app/services/chat_store.py), [app/services/llm/provider_transport.py](../../app/services/llm/provider_transport.py), [app/services/public_markdown.py](../../app/services/public_markdown.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_catalog.py](../../app/services/source_catalog.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py).
 
 <details>
 <summary>19 Testdefinitionen und ihre Quellstellen</summary>
@@ -5533,7 +5533,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_source_check_api.py
 
-**Quelle:** [tests/test_source_check_api.py](../../tests/test_source_check_api.py) · **Bereiche:** Authentifizierung, Jobs, Quellenprüfung, Öffentliche Seiten.
+**Quelle:** [tests/test_source_check_api.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py) · **Bereiche:** Authentifizierung, Jobs, Quellenprüfung, Öffentliche Seiten.
 
 **Ebene:** Router mit SourceCheckRepository/FakeDb und Share-/Topic-Doubles.
 
@@ -5545,22 +5545,22 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Revocation während Pagination/Resume und tatsächliche Browserpoller gegen API abgleichen.
 
-**Direkte Codeverweise:** [app/api/routers/source_checks.py](../../app/api/routers/source_checks.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_check_jobs.py](../../app/services/source_check_jobs.py), [app/services/source_check_repository.py](../../app/services/source_check_repository.py), [app/services/source_verification.py](../../app/services/source_verification.py), [app/services/topics.py](../../app/services/topics.py).
+**Direkte Codeverweise:** [app/api/routers/source_checks.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/api/routers/source_checks.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py), [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py), [app/services/topics.py](../../app/services/topics.py).
 
-**Direkte Testhelfer:** [tests/test_contradiction_verification.py](../../tests/test_contradiction_verification.py), [tests/test_source_check_repository.py](../../tests/test_source_check_repository.py).
+**Direkte Testhelfer:** [tests/test_contradiction_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py), [tests/test_source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py).
 
 <details>
 <summary>9 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_owner_reads_all_pages_and_other_owner_cannot_read](../../tests/test_source_check_api.py#L26) (Zeile 26)
-- [test_public_access_requires_active_matching_share_and_correct_answer](../../tests/test_source_check_api.py#L45) (Zeile 45)
-- [test_private_share_and_history_cannot_leak_other_jobs](../../tests/test_source_check_api.py#L60) (Zeile 60)
-- [test_resume_does_not_accept_key_for_another_owner_or_server_job](../../tests/test_source_check_api.py#L77) (Zeile 77)
-- [test_invalid_cursor_has_no_unbounded_or_cross_job_access](../../tests/test_source_check_api.py#L86) (Zeile 86)
-- [test_other_environment_is_readable_but_cannot_take_an_own_key](../../tests/test_source_check_api.py#L93) (Zeile 93)
-- [test_unchanged_poll_does_not_read_large_plan_or_package_documents](../../tests/test_source_check_api.py#L112) (Zeile 112)
-- [test_v4_public_share_rejects_wrong_job_version_on_every_page](../../tests/test_source_check_api.py#L125) (Zeile 125)
-- [test_v4_topic_binds_requested_run_even_when_answer_is_identical](../../tests/test_source_check_api.py#L143) (Zeile 143)
+- [test_owner_reads_all_pages_and_other_owner_cannot_read](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L26) (Zeile 26)
+- [test_public_access_requires_active_matching_share_and_correct_answer](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L45) (Zeile 45)
+- [test_private_share_and_history_cannot_leak_other_jobs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L60) (Zeile 60)
+- [test_resume_does_not_accept_key_for_another_owner_or_server_job](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L77) (Zeile 77)
+- [test_invalid_cursor_has_no_unbounded_or_cross_job_access](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L86) (Zeile 86)
+- [test_other_environment_is_readable_but_cannot_take_an_own_key](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L93) (Zeile 93)
+- [test_unchanged_poll_does_not_read_large_plan_or_package_documents](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L112) (Zeile 112)
+- [test_v4_public_share_rejects_wrong_job_version_on_every_page](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L125) (Zeile 125)
+- [test_v4_topic_binds_requested_run_even_when_answer_is_identical](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L143) (Zeile 143)
 
 </details>
 
@@ -5568,7 +5568,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_source_check_jobs.py
 
-**Quelle:** [tests/test_source_check_jobs.py](../../tests/test_source_check_jobs.py) · **Bereiche:** Authentifizierung, Jobs, Quellenprüfung.
+**Quelle:** [tests/test_source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py) · **Bereiche:** Authentifizierung, Jobs, Quellenprüfung.
 
 **Ebene:** Job-Worker mit FakeDb/Fetch/Judge und simulierten Workeridentitäten.
 
@@ -5580,35 +5580,35 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Reale Prozessabbrüche und nodeübergreifender Credential-Resume mit Emulator/Operations abgleichen.
 
-**Direkte Codeverweise:** [app/services/source_check_jobs.py](../../app/services/source_check_jobs.py), [app/services/source_check_repository.py](../../app/services/source_check_repository.py), [app/services/source_documents.py](../../app/services/source_documents.py), [app/services/source_verification.py](../../app/services/source_verification.py).
+**Direkte Codeverweise:** [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py), [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py), [app/services/source_documents.py](../../app/services/source_documents.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py).
 
-**Direkte Testhelfer:** [tests/test_source_check_repository.py](../../tests/test_source_check_repository.py).
+**Direkte Testhelfer:** [tests/test_source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py).
 
 <details>
 <summary>22 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_admission_persists_complete_plan_and_only_memory_contains_own_credentials](../../tests/test_source_check_jobs.py#L58) (Zeile 58)
-- [test_worker_completes_job_then_never_replays_and_forgets_key](../../tests/test_source_check_jobs.py#L69) (Zeile 69)
-- [test_restart_pauses_own_key_work_without_developer_fallback_then_owner_resumes](../../tests/test_source_check_jobs.py#L80) (Zeile 80)
-- [test_expired_or_wrong_owner_memory_key_never_used](../../tests/test_source_check_jobs.py#L98) (Zeile 98)
-- [test_heartbeat_removes_expired_key_without_new_submission_or_paid_call](../../tests/test_source_check_jobs.py#L106) (Zeile 106)
-- [test_transient_fetch_retries_only_three_times_and_leaves_explicit_result](../../tests/test_source_check_jobs.py#L124) (Zeile 124)
-- [test_permanent_fetch_failure_does_not_retry](../../tests/test_source_check_jobs.py#L147) (Zeile 147)
-- [test_paid_judge_failure_is_never_automatically_retried](../../tests/test_source_check_jobs.py#L156) (Zeile 156)
-- [test_shared_verdict_cache_skips_paid_call_and_separates_owner_question_and_model](../../tests/test_source_check_jobs.py#L169) (Zeile 169)
-- [test_owner_busy_does_not_prevent_another_owner_progress](../../tests/test_source_check_jobs.py#L194) (Zeile 194)
-- [test_queued_job_keeps_admitted_model_after_admin_change](../../tests/test_source_check_jobs.py#L206) (Zeile 206)
-- [test_repeatedly_interrupted_package_gets_complete_terminal_shape](../../tests/test_source_check_jobs.py#L234) (Zeile 234)
-- [test_cache_write_failure_preserves_successful_checked_result](../../tests/test_source_check_jobs.py#L248) (Zeile 248)
-- [test_context_restores_prior_owner_and_no_uncited_job_is_created](../../tests/test_source_check_jobs.py#L256) (Zeile 256)
-- [test_different_live_process_cannot_claim_or_pause_own_key_job](../../tests/test_source_check_jobs.py#L269) (Zeile 269)
-- [test_dead_process_affinity_pauses_without_attempt_or_credential_fallback](../../tests/test_source_check_jobs.py#L289) (Zeile 289)
-- [test_resume_on_another_http_node_transfers_queued_work_without_sticky_routing](../../tests/test_source_check_jobs.py#L307) (Zeile 307)
-- [test_resume_on_other_node_does_not_transfer_running_package](../../tests/test_source_check_jobs.py#L331) (Zeile 331)
-- [test_expired_affinity_cannot_steal_unexpired_running_package](../../tests/test_source_check_jobs.py#L345) (Zeile 345)
-- [test_rotating_queue_scan_reaches_job_after_more_than_24_foreign_live_jobs](../../tests/test_source_check_jobs.py#L357) (Zeile 357)
-- [test_queue_scan_retains_unconsumed_ready_batch_for_other_workers](../../tests/test_source_check_jobs.py#L380) (Zeile 380)
-- [test_queue_scan_wraps_to_previously_busy_owner_without_starvation](../../tests/test_source_check_jobs.py#L388) (Zeile 388)
+- [test_admission_persists_complete_plan_and_only_memory_contains_own_credentials](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L58) (Zeile 58)
+- [test_worker_completes_job_then_never_replays_and_forgets_key](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L69) (Zeile 69)
+- [test_restart_pauses_own_key_work_without_developer_fallback_then_owner_resumes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L80) (Zeile 80)
+- [test_expired_or_wrong_owner_memory_key_never_used](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L98) (Zeile 98)
+- [test_heartbeat_removes_expired_key_without_new_submission_or_paid_call](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L106) (Zeile 106)
+- [test_transient_fetch_retries_only_three_times_and_leaves_explicit_result](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L124) (Zeile 124)
+- [test_permanent_fetch_failure_does_not_retry](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L147) (Zeile 147)
+- [test_paid_judge_failure_is_never_automatically_retried](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L156) (Zeile 156)
+- [test_shared_verdict_cache_skips_paid_call_and_separates_owner_question_and_model](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L169) (Zeile 169)
+- [test_owner_busy_does_not_prevent_another_owner_progress](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L194) (Zeile 194)
+- [test_queued_job_keeps_admitted_model_after_admin_change](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L206) (Zeile 206)
+- [test_repeatedly_interrupted_package_gets_complete_terminal_shape](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L234) (Zeile 234)
+- [test_cache_write_failure_preserves_successful_checked_result](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L248) (Zeile 248)
+- [test_context_restores_prior_owner_and_no_uncited_job_is_created](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L256) (Zeile 256)
+- [test_different_live_process_cannot_claim_or_pause_own_key_job](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L269) (Zeile 269)
+- [test_dead_process_affinity_pauses_without_attempt_or_credential_fallback](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L289) (Zeile 289)
+- [test_resume_on_another_http_node_transfers_queued_work_without_sticky_routing](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L307) (Zeile 307)
+- [test_resume_on_other_node_does_not_transfer_running_package](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L331) (Zeile 331)
+- [test_expired_affinity_cannot_steal_unexpired_running_package](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L345) (Zeile 345)
+- [test_rotating_queue_scan_reaches_job_after_more_than_24_foreign_live_jobs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L357) (Zeile 357)
+- [test_queue_scan_retains_unconsumed_ready_batch_for_other_workers](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L380) (Zeile 380)
+- [test_queue_scan_wraps_to_previously_busy_owner_without_starvation](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L388) (Zeile 388)
 
 </details>
 
@@ -5616,7 +5616,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_source_check_repository.py
 
-**Quelle:** [tests/test_source_check_repository.py](../../tests/test_source_check_repository.py) · **Bereiche:** Jobs, Persistenz, Quellenprüfung.
+**Quelle:** [tests/test_source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py) · **Bereiche:** Jobs, Persistenz, Quellenprüfung.
 
 **Ebene:** Repository mit lockbasiertem FakeDb und Threads.
 
@@ -5628,42 +5628,42 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Real-SDK-Transaktionen, Queryindexes und verteilter Cleanup/Retain-Konflikt gesondert abgleichen.
 
-**Direkte Codeverweise:** [app/services/persistence_guard.py](../../app/services/persistence_guard.py), [app/services/source_check_repository.py](../../app/services/source_check_repository.py).
+**Direkte Codeverweise:** [app/services/persistence_guard.py](../../app/services/persistence_guard.py), [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py).
 
 <details>
 <summary>31 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_create_is_atomic_idempotent_and_persists_every_package_without_credentials](../../tests/test_source_check_repository.py#L181) (Zeile 181)
-- [test_only_one_parallel_worker_claims_and_terminal_packages_are_not_replayed](../../tests/test_source_check_repository.py#L200) (Zeile 200)
-- [test_expired_lease_reclaims_unfinished_package_and_rejects_stale_worker](../../tests/test_source_check_repository.py#L214) (Zeile 214)
-- [test_owner_scope_and_invalid_job_ids_are_not_disclosed](../../tests/test_source_check_repository.py#L230) (Zeile 230)
-- [test_account_tombstone_fences_creation_claim_finish_and_cache](../../tests/test_source_check_repository.py#L242) (Zeile 242)
-- [test_pagination_covers_every_pending_pair_and_rejects_revision_changes](../../tests/test_source_check_repository.py#L256) (Zeile 256)
-- [test_progress_counts_sources_only_after_all_their_packages_finish](../../tests/test_source_check_repository.py#L277) (Zeile 277)
-- [test_credentials_pause_preserves_work_and_only_owner_can_resume](../../tests/test_source_check_repository.py#L302) (Zeile 302)
-- [test_due_excludes_terminal_null_timestamps_before_limit](../../tests/test_source_check_repository.py#L315) (Zeile 315)
-- [test_owner_deletion_cascades_plans_results_and_cache_and_stale_workers_cannot_resurrect](../../tests/test_source_check_repository.py#L323) (Zeile 323)
-- [test_page_detects_commit_during_assembly](../../tests/test_source_check_repository.py#L341) (Zeile 341)
-- [test_cache_is_owner_partitioned_and_expired_items_are_ignored](../../tests/test_source_check_repository.py#L356) (Zeile 356)
-- [test_deleted_chat_parent_fences_inflight_results_but_retained_bookmark_can_continue](../../tests/test_source_check_repository.py#L366) (Zeile 366)
-- [test_cleanup_retains_live_references_and_deletes_unreferenced_results](../../tests/test_source_check_repository.py#L383) (Zeile 383)
-- [test_claim_exposes_running_status_and_advances_snapshot_revision](../../tests/test_source_check_repository.py#L399) (Zeile 399)
-- [test_repeated_missing_credentials_do_not_consume_worker_crash_attempts](../../tests/test_source_check_repository.py#L408) (Zeile 408)
-- [test_incomplete_duplicate_or_wrong_package_results_never_lose_planned_pairs](../../tests/test_source_check_repository.py#L419) (Zeile 419)
-- [test_mismatched_result_identity_cannot_validate_a_source](../../tests/test_source_check_repository.py#L440) (Zeile 440)
-- [test_checked_statement_waits_for_all_its_source_pairs_and_content_version_ignores_fetch_time](../../tests/test_source_check_repository.py#L452) (Zeile 452)
-- [test_retained_private_share_allows_work_after_chat_deletion_but_revoked_share_does_not](../../tests/test_source_check_repository.py#L472) (Zeile 472)
-- [test_legacy_bookmark_does_not_need_to_exist_at_enqueue](../../tests/test_source_check_repository.py#L487) (Zeile 487)
-- [test_retain_refuses_deleting_job_and_deleted_resource_and_nested_turn_cannot_bypass_parent](../../tests/test_source_check_repository.py#L493) (Zeile 493)
-- [test_cleanup_deletion_rechecks_concurrent_retention_and_revoked_references](../../tests/test_source_check_repository.py#L512) (Zeile 512)
-- [test_due_snapshot_cursor_covers_ties_after_cursor_document_deleted](../../tests/test_source_check_repository.py#L527) (Zeile 527)
-- [test_old_global_worker_cannot_see_new_jobs_and_environments_cannot_claim_each_other](../../tests/test_source_check_repository.py#L557) (Zeile 557)
-- [test_legacy_and_foreign_polling_retention_and_owner_deletion_remain_available](../../tests/test_source_check_repository.py#L580) (Zeile 580)
-- [test_cleanup_covers_expired_jobs_in_both_environments_and_legacy](../../tests/test_source_check_repository.py#L606) (Zeile 606)
-- [test_own_key_resume_rejects_foreign_and_legacy_queue_without_retargeting](../../tests/test_source_check_repository.py#L619) (Zeile 619)
-- [test_retry_diagnosis_is_allowlisted_lease_bound_and_cleared_on_finish](../../tests/test_source_check_repository.py#L634) (Zeile 634)
-- [test_retry_rejects_untrusted_failure_fields](../../tests/test_source_check_repository.py#L655) (Zeile 655)
-- [test_queue_environment_follows_existing_production_detection](../../tests/test_source_check_repository.py#L664) (Zeile 664)
+- [test_create_is_atomic_idempotent_and_persists_every_package_without_credentials](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L181) (Zeile 181)
+- [test_only_one_parallel_worker_claims_and_terminal_packages_are_not_replayed](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L200) (Zeile 200)
+- [test_expired_lease_reclaims_unfinished_package_and_rejects_stale_worker](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L214) (Zeile 214)
+- [test_owner_scope_and_invalid_job_ids_are_not_disclosed](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L230) (Zeile 230)
+- [test_account_tombstone_fences_creation_claim_finish_and_cache](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L242) (Zeile 242)
+- [test_pagination_covers_every_pending_pair_and_rejects_revision_changes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L256) (Zeile 256)
+- [test_progress_counts_sources_only_after_all_their_packages_finish](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L277) (Zeile 277)
+- [test_credentials_pause_preserves_work_and_only_owner_can_resume](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L302) (Zeile 302)
+- [test_due_excludes_terminal_null_timestamps_before_limit](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L315) (Zeile 315)
+- [test_owner_deletion_cascades_plans_results_and_cache_and_stale_workers_cannot_resurrect](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L323) (Zeile 323)
+- [test_page_detects_commit_during_assembly](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L341) (Zeile 341)
+- [test_cache_is_owner_partitioned_and_expired_items_are_ignored](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L356) (Zeile 356)
+- [test_deleted_chat_parent_fences_inflight_results_but_retained_bookmark_can_continue](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L366) (Zeile 366)
+- [test_cleanup_retains_live_references_and_deletes_unreferenced_results](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L383) (Zeile 383)
+- [test_claim_exposes_running_status_and_advances_snapshot_revision](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L399) (Zeile 399)
+- [test_repeated_missing_credentials_do_not_consume_worker_crash_attempts](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L408) (Zeile 408)
+- [test_incomplete_duplicate_or_wrong_package_results_never_lose_planned_pairs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L419) (Zeile 419)
+- [test_mismatched_result_identity_cannot_validate_a_source](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L440) (Zeile 440)
+- [test_checked_statement_waits_for_all_its_source_pairs_and_content_version_ignores_fetch_time](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L452) (Zeile 452)
+- [test_retained_private_share_allows_work_after_chat_deletion_but_revoked_share_does_not](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L472) (Zeile 472)
+- [test_legacy_bookmark_does_not_need_to_exist_at_enqueue](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L487) (Zeile 487)
+- [test_retain_refuses_deleting_job_and_deleted_resource_and_nested_turn_cannot_bypass_parent](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L493) (Zeile 493)
+- [test_cleanup_deletion_rechecks_concurrent_retention_and_revoked_references](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L512) (Zeile 512)
+- [test_due_snapshot_cursor_covers_ties_after_cursor_document_deleted](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L527) (Zeile 527)
+- [test_old_global_worker_cannot_see_new_jobs_and_environments_cannot_claim_each_other](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L557) (Zeile 557)
+- [test_legacy_and_foreign_polling_retention_and_owner_deletion_remain_available](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L580) (Zeile 580)
+- [test_cleanup_covers_expired_jobs_in_both_environments_and_legacy](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L606) (Zeile 606)
+- [test_own_key_resume_rejects_foreign_and_legacy_queue_without_retargeting](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L619) (Zeile 619)
+- [test_retry_diagnosis_is_allowlisted_lease_bound_and_cleared_on_finish](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L634) (Zeile 634)
+- [test_retry_rejects_untrusted_failure_fields](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L655) (Zeile 655)
+- [test_queue_environment_follows_existing_production_detection](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L664) (Zeile 664)
 
 </details>
 
@@ -5671,7 +5671,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_source_check_scope.py
 
-**Quelle:** [tests/test_source_check_scope.py](../../tests/test_source_check_scope.py) · **Bereiche:** API, Quellenprüfung, Topics, Watch.
+**Quelle:** [tests/test_source_check_scope.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py) · **Bereiche:** API, Quellenprüfung, Topics, Watch.
 
 **Ebene:** Produkt-Pipeline-Integration im Mock-LLM-Modus mit verbotenen Source-Hooks.
 
@@ -5683,18 +5683,18 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Alle später hinzukommenden Produktpfade auf dieselbe Chat-only-Regel prüfen.
 
-**Direkte Codeverweise:** [app/services/api_consensus_runner.py](../../app/services/api_consensus_runner.py), [app/services/consensus_pipeline.py](../../app/services/consensus_pipeline.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_check_jobs.py](../../app/services/source_check_jobs.py), [app/services/source_check_repository.py](../../app/services/source_check_repository.py), [app/services/source_documents.py](../../app/services/source_documents.py), [app/services/source_verification.py](../../app/services/source_verification.py), [app/services/topic_pipeline.py](../../app/services/topic_pipeline.py), [app/services/watch_scheduler.py](../../app/services/watch_scheduler.py).
+**Direkte Codeverweise:** [app/services/api_consensus_runner.py](../../app/services/api_consensus_runner.py), [app/services/consensus_pipeline.py](../../app/services/consensus_pipeline.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py), [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py), [app/services/source_documents.py](../../app/services/source_documents.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py), [app/services/topic_pipeline.py](../../app/services/topic_pipeline.py), [app/services/watch_scheduler.py](../../app/services/watch_scheduler.py).
 
-**Direkte Testhelfer:** [tests/test_source_check_repository.py](../../tests/test_source_check_repository.py).
+**Direkte Testhelfer:** [tests/test_source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py).
 
 <details>
 <summary>5 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_product_runs_keep_consensus_and_differences_without_source_work](../../tests/test_source_check_scope.py#L20) (Zeile 20)
-- [test_neutral_analysis_does_not_emit_disabled_or_failed_chat_status](../../tests/test_source_check_scope.py#L52) (Zeile 52)
-- [test_non_chat_admission_stops_before_planning_or_persistence](../../tests/test_source_check_scope.py#L67) (Zeile 67)
-- [test_preexisting_background_jobs_are_cancelled_without_plan_or_paid_work](../../tests/test_source_check_scope.py#L75) (Zeile 75)
-- [test_historical_watch_read_preserves_answer_sources_and_stored_data](../../tests/test_source_check_scope.py#L91) (Zeile 91)
+- [test_product_runs_keep_consensus_and_differences_without_source_work](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L20) (Zeile 20)
+- [test_neutral_analysis_does_not_emit_disabled_or_failed_chat_status](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L52) (Zeile 52)
+- [test_non_chat_admission_stops_before_planning_or_persistence](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L67) (Zeile 67)
+- [test_preexisting_background_jobs_are_cancelled_without_plan_or_paid_work](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L75) (Zeile 75)
+- [test_historical_watch_read_preserves_answer_sources_and_stored_data](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L91) (Zeile 91)
 
 </details>
 
@@ -5702,7 +5702,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_source_judge_fallback.py
 
-**Quelle:** [tests/test_source_judge_fallback.py](../../tests/test_source_judge_fallback.py) · **Bereiche:** Konten und Tarife, Modelle und Provider, Quellenprüfung.
+**Quelle:** [tests/test_source_judge_fallback.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_judge_fallback.py) · **Bereiche:** Konten und Tarife, Modelle und Provider, Quellenprüfung.
 
 **Ebene:** Judge-Fallback-/Cache-Unit-Integration mit Transport-Double.
 
@@ -5714,20 +5714,20 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Reale Cancel-/Transportdeadlines und Änderungen der Cache-/Modellkonfiguration abgleichen.
 
-**Direkte Codeverweise:** [app/services/contradiction_verification.py](../../app/services/contradiction_verification.py), [app/services/llm/engines.py](../../app/services/llm/engines.py), [app/services/llm/provider_runtime.py](../../app/services/llm/provider_runtime.py), [app/services/source_check_jobs.py](../../app/services/source_check_jobs.py), [app/services/source_check_repository.py](../../app/services/source_check_repository.py), [app/services/source_verification.py](../../app/services/source_verification.py).
+**Direkte Codeverweise:** [app/services/contradiction_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/contradiction_verification.py), [app/services/llm/engines.py](../../app/services/llm/engines.py), [app/services/llm/provider_runtime.py](../../app/services/llm/provider_runtime.py), [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py), [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py).
 
-**Direkte Testhelfer:** [tests/test_contradiction_verification.py](../../tests/test_contradiction_verification.py), [tests/test_source_check_repository.py](../../tests/test_source_check_repository.py).
+**Direkte Testhelfer:** [tests/test_contradiction_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py), [tests/test_source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py).
 
 <details>
 <summary>7 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_unavailable_primary_uses_one_fallback_same_key_and_bound_budget](../../tests/test_source_judge_fallback.py#L28) (Zeile 28)
-- [test_credentials_and_invalid_content_do_not_trigger_fallback](../../tests/test_source_judge_fallback.py#L50) (Zeile 50)
-- [test_primary_attempt_timeout_can_fallback_but_global_expiry_cannot](../../tests/test_source_judge_fallback.py#L61) (Zeile 61)
-- [test_second_input_must_fit_total_budget](../../tests/test_source_judge_fallback.py#L79) (Zeile 79)
-- [test_invalid_evidence_is_diagnosed_and_never_retried](../../tests/test_source_judge_fallback.py#L94) (Zeile 94)
-- [test_successful_fallback_provenance_survives_cache_and_model_selection_change](../../tests/test_source_judge_fallback.py#L110) (Zeile 110)
-- [test_both_attempt_failures_are_preserved_without_exception_text](../../tests/test_source_judge_fallback.py#L131) (Zeile 131)
+- [test_unavailable_primary_uses_one_fallback_same_key_and_bound_budget](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_judge_fallback.py#L28) (Zeile 28)
+- [test_credentials_and_invalid_content_do_not_trigger_fallback](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_judge_fallback.py#L50) (Zeile 50)
+- [test_primary_attempt_timeout_can_fallback_but_global_expiry_cannot](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_judge_fallback.py#L61) (Zeile 61)
+- [test_second_input_must_fit_total_budget](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_judge_fallback.py#L79) (Zeile 79)
+- [test_invalid_evidence_is_diagnosed_and_never_retried](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_judge_fallback.py#L94) (Zeile 94)
+- [test_successful_fallback_provenance_survives_cache_and_model_selection_change](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_judge_fallback.py#L110) (Zeile 110)
+- [test_both_attempt_failures_are_preserved_without_exception_text](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_judge_fallback.py#L131) (Zeile 131)
 
 </details>
 
@@ -5735,7 +5735,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_source_model_configuration.py
 
-**Quelle:** [tests/test_source_model_configuration.py](../../tests/test_source_model_configuration.py) · **Bereiche:** Admin, Quellenprüfung.
+**Quelle:** [tests/test_source_model_configuration.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py) · **Bereiche:** Admin, Quellenprüfung.
 
 **Ebene:** Admin-/Konfigurations-Runtime mit DB-Doubles.
 
@@ -5747,24 +5747,24 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Admin-Frontend-Roundtrip und konkurrierende Saves mit Konfigurationsdateien abgleichen.
 
-**Direkte Codeverweise:** [app/api/routers/admin.py](../../app/api/routers/admin.py), [app/core/config.py](../../app/core/config.py), [app/services/source_verification.py](../../app/services/source_verification.py).
+**Direkte Codeverweise:** [app/api/routers/admin.py](../../app/api/routers/admin.py), [app/core/config.py](../../app/core/config.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py).
 
 <details>
 <summary>13 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_default_is_gemini_and_env_does_not_override_admin](../../tests/test_source_model_configuration.py#L29) (Zeile 29)
-- [test_metadata_and_dependencies_use_real_openrouter_ids](../../tests/test_source_model_configuration.py#L37) (Zeile 37)
-- [test_invalid_explicit_admin_choice_is_rejected_before_write](../../tests/test_source_model_configuration.py#L48) (Zeile 48)
-- [test_admin_save_persists_choice_and_legacy_tab_preserves_active_choice](../../tests/test_source_model_configuration.py#L60) (Zeile 60)
-- [test_database_load_defaults_and_backfills_missing_or_invalid_choice](../../tests/test_source_model_configuration.py#L76) (Zeile 76)
-- [test_read_only_get_defaults_without_writing](../../tests/test_source_model_configuration.py#L95) (Zeile 95)
-- [test_runtime_reload_rolls_back_source_choice_when_later_activation_fails](../../tests/test_source_model_configuration.py#L106) (Zeile 106)
-- [test_fallback_is_opt_in_and_uses_registered_ids_without_environment_override](../../tests/test_source_model_configuration.py#L121) (Zeile 121)
-- [test_invalid_or_duplicate_fallback_is_rejected_without_write](../../tests/test_source_model_configuration.py#L133) (Zeile 133)
-- [test_fallback_save_and_legacy_admin_tab_preservation](../../tests/test_source_model_configuration.py#L145) (Zeile 145)
-- [test_fallback_database_load_migration_and_duplicate_normalization](../../tests/test_source_model_configuration.py#L162) (Zeile 162)
-- [test_failed_reload_restores_both_primary_and_fallback](../../tests/test_source_model_configuration.py#L180) (Zeile 180)
-- [test_fallback_dependency_and_read_only_get_metadata](../../tests/test_source_model_configuration.py#L198) (Zeile 198)
+- [test_default_is_gemini_and_env_does_not_override_admin](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L29) (Zeile 29)
+- [test_metadata_and_dependencies_use_real_openrouter_ids](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L37) (Zeile 37)
+- [test_invalid_explicit_admin_choice_is_rejected_before_write](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L48) (Zeile 48)
+- [test_admin_save_persists_choice_and_legacy_tab_preserves_active_choice](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L60) (Zeile 60)
+- [test_database_load_defaults_and_backfills_missing_or_invalid_choice](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L76) (Zeile 76)
+- [test_read_only_get_defaults_without_writing](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L95) (Zeile 95)
+- [test_runtime_reload_rolls_back_source_choice_when_later_activation_fails](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L106) (Zeile 106)
+- [test_fallback_is_opt_in_and_uses_registered_ids_without_environment_override](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L121) (Zeile 121)
+- [test_invalid_or_duplicate_fallback_is_rejected_without_write](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L133) (Zeile 133)
+- [test_fallback_save_and_legacy_admin_tab_preservation](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L145) (Zeile 145)
+- [test_fallback_database_load_migration_and_duplicate_normalization](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L162) (Zeile 162)
+- [test_failed_reload_restores_both_primary_and_fallback](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L180) (Zeile 180)
+- [test_fallback_dependency_and_read_only_get_metadata](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py#L198) (Zeile 198)
 
 </details>
 
@@ -5799,7 +5799,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_source_verification.py
 
-**Quelle:** [tests/test_source_verification.py](../../tests/test_source_verification.py) · **Bereiche:** Konsens und Unterschiede, Quellenprüfung, Sicherheit.
+**Quelle:** [tests/test_source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py) · **Bereiche:** Konsens und Unterschiede, Quellenprüfung, Sicherheit.
 
 **Ebene:** Verifikations-/Dokument-/Pipeline-Integration mit Fetch/Judge/HTTPX-Doubles und Threads.
 
@@ -5811,73 +5811,73 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Adversariale Dokumente, echte TLS-/Redirectpfade und semantische Source-Goldstandard-Evaluation gesondert abgleichen.
 
-**Direkte Codeverweise:** [app/services/consensus_pipeline.py](../../app/services/consensus_pipeline.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_documents.py](../../app/services/source_documents.py), [app/services/source_verification.py](../../app/services/source_verification.py), [scripts/evaluate_source_verification.py](../../scripts/evaluate_source_verification.py).
+**Direkte Codeverweise:** [app/services/consensus_pipeline.py](../../app/services/consensus_pipeline.py), [app/services/share_snapshots.py](../../app/services/share_snapshots.py), [app/services/source_documents.py](../../app/services/source_documents.py), [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py), [scripts/evaluate_source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/evaluate_source_verification.py).
 
 <details>
 <summary>62 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_relevant_and_immutable_input](../../tests/test_source_verification.py#L35) (Zeile 35)
-- [test_separate_topical_and_time_results](../../tests/test_source_verification.py#L56) (Zeile 56)
-- [test_copyright_and_retrieval_date_cannot_establish_currency](../../tests/test_source_verification.py#L63) (Zeile 63)
-- [test_multiple_sources_keep_individual_outcomes_and_deduplicate_fetches](../../tests/test_source_verification.py#L70) (Zeile 70)
-- [test_ambiguous_provider_local_source_ids_stay_unchecked](../../tests/test_source_verification.py#L84) (Zeile 84)
-- [test_invalid_judge_output_stays_unchecked](../../tests/test_source_verification.py#L95) (Zeile 95)
-- [test_reason_soft_prompt_target_does_not_discard_valid_evidence](../../tests/test_source_verification.py#L107) (Zeile 107)
-- [test_cosmetic_quote_wrapper_preserves_only_exact_original_span](../../tests/test_source_verification.py#L119) (Zeile 119)
-- [test_quote_wrapper_cannot_repair_nonverbatim_evidence](../../tests/test_source_verification.py#L128) (Zeile 128)
-- [test_wrapped_quote_has_bounded_formatting_tolerance](../../tests/test_source_verification.py#L134) (Zeile 134)
-- [test_extra_exact_quotes_preserve_all_evidence_within_hard_limits](../../tests/test_source_verification.py#L144) (Zeile 144)
-- [test_combined_quote_budget_accepts_exact_boundary](../../tests/test_source_verification.py#L158) (Zeile 158)
-- [test_quote_structure_and_total_budget_remain_hard_limits](../../tests/test_source_verification.py#L170) (Zeile 170)
-- [test_nonverbatim_evidence_is_explicitly_unverified_without_partial_acceptance](../../tests/test_source_verification.py#L179) (Zeile 179)
-- [test_exact_evidence_must_also_exist_in_original_document](../../tests/test_source_verification.py#L194) (Zeile 194)
-- [test_duplicate_invalid_evidence_remains_schema_failure](../../tests/test_source_verification.py#L205) (Zeile 205)
-- [test_duplicate_output_is_not_last_write_wins](../../tests/test_source_verification.py#L215) (Zeile 215)
-- [test_topic_only_judgment_without_evidence_cannot_establish_support](../../tests/test_source_verification.py#L223) (Zeile 223)
-- [test_truncated_provider_response_retains_only_complete_validated_pairs](../../tests/test_source_verification.py#L236) (Zeile 236)
-- [test_invalid_or_empty_cutoff_response_is_not_repaired](../../tests/test_source_verification.py#L257) (Zeile 257)
-- [test_slow_fetches_reserve_time_for_the_judge](../../tests/test_source_verification.py#L264) (Zeile 264)
-- [test_timeout_is_reported_without_leaking_provider_details](../../tests/test_source_verification.py#L282) (Zeile 282)
-- [test_negative_fit_requires_short_verifiable_evidence](../../tests/test_source_verification.py#L291) (Zeile 291)
-- [test_only_visible_consensus_citations_reach_fetch_judge_and_snapshot](../../tests/test_source_verification.py#L296) (Zeile 296)
-- [test_uncited_available_sources_never_trigger_a_check](../../tests/test_source_verification.py#L313) (Zeile 313)
-- [test_cost_budget_sends_each_excerpt_and_claim_once_without_context_or_offsets](../../tests/test_source_verification.py#L321) (Zeile 321)
-- [test_fetch_error_and_limits_do_not_call_judge_without_text](../../tests/test_source_verification.py#L344) (Zeile 344)
-- [test_missing_output_and_failure_are_advisory](../../tests/test_source_verification.py#L357) (Zeile 357)
-- [test_setup_failure_cannot_escape_into_consensus](../../tests/test_source_verification.py#L366) (Zeile 366)
-- [test_hard_input_limit_is_explicit_and_claim_target_does_not_skip_sources](../../tests/test_source_verification.py#L374) (Zeile 374)
-- [test_sentence_ids_repeated_text_tables_and_uncited_scope](../../tests/test_source_verification.py#L382) (Zeile 382)
-- [test_pipeline_starts_verification_after_successful_differences](../../tests/test_source_verification.py#L393) (Zeile 393)
-- [test_private_addresses_blocked](../../tests/test_source_verification.py#L425) (Zeile 425)
-- [test_dns_mixed_answers_fail_closed](../../tests/test_source_verification.py#L429) (Zeile 429)
-- [test_fetch_pins_ip_and_checks_redirect_again](../../tests/test_source_verification.py#L436) (Zeile 436)
-- [test_pinned_target_preserves_canonical_host_and_tls_name](../../tests/test_source_verification.py#L463) (Zeile 463)
-- [test_pinned_target_rejects_nonstandard_ports_before_dns](../../tests/test_source_verification.py#L477) (Zeile 477)
-- [test_fetch_follows_canonical_redirect_without_default_port_loop](../../tests/test_source_verification.py#L483) (Zeile 483)
-- [test_compressed_body_is_bounded_before_expansion_and_cached](../../tests/test_source_verification.py#L507) (Zeile 507)
-- [test_metadata_provenance_context_and_no_invented_date](../../tests/test_source_verification.py#L524) (Zeile 524)
-- [test_source_result_arrives_while_differences_are_blocked](../../tests/test_source_verification.py#L533) (Zeile 533)
-- [test_pending_share_and_bookmark_rehydration_preserve_snapshot](../../tests/test_source_verification.py#L547) (Zeile 547)
-- [test_evidence_verdicts_are_distinct_and_quoted](../../tests/test_source_verification.py#L564) (Zeile 564)
-- [test_each_evidence_judgment_requires_original_passages](../../tests/test_source_verification.py#L573) (Zeile 573)
-- [test_all_cited_sources_and_pairs_survive_many_bounded_packages](../../tests/test_source_verification.py#L579) (Zeile 579)
-- [test_same_source_many_statements_fetches_once_and_splits_output_budget](../../tests/test_source_verification.py#L595) (Zeile 595)
-- [test_serializable_plan_and_idempotent_incremental_merge](../../tests/test_source_verification.py#L608) (Zeile 608)
-- [test_content_version_ignores_retrieval_time_but_changes_with_document](../../tests/test_source_verification.py#L625) (Zeile 625)
-- [test_transient_and_permanent_fetch_failures_keep_explicit_records](../../tests/test_source_verification.py#L633) (Zeile 633)
-- [test_relevance_selection_finds_late_evidence_and_adjacent_qualification](../../tests/test_source_verification.py#L647) (Zeile 647)
-- [test_artificial_excerpt_join_cannot_become_an_original_quote](../../tests/test_source_verification.py#L661) (Zeile 661)
-- [test_main_content_extraction_retains_tables_and_removes_navigation](../../tests/test_source_verification.py#L669) (Zeile 669)
-- [test_document_singleflight_and_defensive_cache_copies](../../tests/test_source_verification.py#L676) (Zeile 676)
-- [test_short_negative_cache_prevents_failure_storm](../../tests/test_source_verification.py#L696) (Zeile 696)
-- [test_legacy_v2_snapshot_remains_readable_without_new_evidence_claim](../../tests/test_source_verification.py#L709) (Zeile 709)
-- [test_large_durable_snapshot_preserves_bounded_reference_and_summary](../../tests/test_source_verification.py#L717) (Zeile 717)
-- [test_large_snapshot_without_valid_durable_identity_is_rejected](../../tests/test_source_verification.py#L739) (Zeile 739)
-- [test_supported_without_applicable_time_cannot_reassure](../../tests/test_source_verification.py#L747) (Zeile 747)
-- [test_evaluation_dataset_has_complete_v3_expected_verdicts](../../tests/test_source_verification.py#L753) (Zeile 753)
-- [test_long_original_claim_is_judged_without_soft_target_truncation](../../tests/test_source_verification.py#L762) (Zeile 762)
-- [test_even_unjudgeably_large_claim_attempts_its_cited_document](../../tests/test_source_verification.py#L773) (Zeile 773)
-- [test_cached_judge_verdict_is_revalidated_and_does_not_count_a_paid_call](../../tests/test_source_verification.py#L783) (Zeile 783)
+- [test_relevant_and_immutable_input](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L35) (Zeile 35)
+- [test_separate_topical_and_time_results](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L56) (Zeile 56)
+- [test_copyright_and_retrieval_date_cannot_establish_currency](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L63) (Zeile 63)
+- [test_multiple_sources_keep_individual_outcomes_and_deduplicate_fetches](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L70) (Zeile 70)
+- [test_ambiguous_provider_local_source_ids_stay_unchecked](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L84) (Zeile 84)
+- [test_invalid_judge_output_stays_unchecked](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L95) (Zeile 95)
+- [test_reason_soft_prompt_target_does_not_discard_valid_evidence](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L107) (Zeile 107)
+- [test_cosmetic_quote_wrapper_preserves_only_exact_original_span](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L119) (Zeile 119)
+- [test_quote_wrapper_cannot_repair_nonverbatim_evidence](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L128) (Zeile 128)
+- [test_wrapped_quote_has_bounded_formatting_tolerance](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L134) (Zeile 134)
+- [test_extra_exact_quotes_preserve_all_evidence_within_hard_limits](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L144) (Zeile 144)
+- [test_combined_quote_budget_accepts_exact_boundary](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L158) (Zeile 158)
+- [test_quote_structure_and_total_budget_remain_hard_limits](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L170) (Zeile 170)
+- [test_nonverbatim_evidence_is_explicitly_unverified_without_partial_acceptance](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L179) (Zeile 179)
+- [test_exact_evidence_must_also_exist_in_original_document](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L194) (Zeile 194)
+- [test_duplicate_invalid_evidence_remains_schema_failure](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L205) (Zeile 205)
+- [test_duplicate_output_is_not_last_write_wins](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L215) (Zeile 215)
+- [test_topic_only_judgment_without_evidence_cannot_establish_support](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L223) (Zeile 223)
+- [test_truncated_provider_response_retains_only_complete_validated_pairs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L236) (Zeile 236)
+- [test_invalid_or_empty_cutoff_response_is_not_repaired](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L257) (Zeile 257)
+- [test_slow_fetches_reserve_time_for_the_judge](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L264) (Zeile 264)
+- [test_timeout_is_reported_without_leaking_provider_details](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L282) (Zeile 282)
+- [test_negative_fit_requires_short_verifiable_evidence](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L291) (Zeile 291)
+- [test_only_visible_consensus_citations_reach_fetch_judge_and_snapshot](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L296) (Zeile 296)
+- [test_uncited_available_sources_never_trigger_a_check](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L313) (Zeile 313)
+- [test_cost_budget_sends_each_excerpt_and_claim_once_without_context_or_offsets](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L321) (Zeile 321)
+- [test_fetch_error_and_limits_do_not_call_judge_without_text](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L344) (Zeile 344)
+- [test_missing_output_and_failure_are_advisory](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L357) (Zeile 357)
+- [test_setup_failure_cannot_escape_into_consensus](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L366) (Zeile 366)
+- [test_hard_input_limit_is_explicit_and_claim_target_does_not_skip_sources](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L374) (Zeile 374)
+- [test_sentence_ids_repeated_text_tables_and_uncited_scope](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L382) (Zeile 382)
+- [test_pipeline_starts_verification_after_successful_differences](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L393) (Zeile 393)
+- [test_private_addresses_blocked](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L425) (Zeile 425)
+- [test_dns_mixed_answers_fail_closed](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L429) (Zeile 429)
+- [test_fetch_pins_ip_and_checks_redirect_again](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L436) (Zeile 436)
+- [test_pinned_target_preserves_canonical_host_and_tls_name](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L463) (Zeile 463)
+- [test_pinned_target_rejects_nonstandard_ports_before_dns](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L477) (Zeile 477)
+- [test_fetch_follows_canonical_redirect_without_default_port_loop](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L483) (Zeile 483)
+- [test_compressed_body_is_bounded_before_expansion_and_cached](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L507) (Zeile 507)
+- [test_metadata_provenance_context_and_no_invented_date](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L524) (Zeile 524)
+- [test_source_result_arrives_while_differences_are_blocked](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L533) (Zeile 533)
+- [test_pending_share_and_bookmark_rehydration_preserve_snapshot](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L547) (Zeile 547)
+- [test_evidence_verdicts_are_distinct_and_quoted](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L564) (Zeile 564)
+- [test_each_evidence_judgment_requires_original_passages](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L573) (Zeile 573)
+- [test_all_cited_sources_and_pairs_survive_many_bounded_packages](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L579) (Zeile 579)
+- [test_same_source_many_statements_fetches_once_and_splits_output_budget](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L595) (Zeile 595)
+- [test_serializable_plan_and_idempotent_incremental_merge](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L608) (Zeile 608)
+- [test_content_version_ignores_retrieval_time_but_changes_with_document](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L625) (Zeile 625)
+- [test_transient_and_permanent_fetch_failures_keep_explicit_records](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L633) (Zeile 633)
+- [test_relevance_selection_finds_late_evidence_and_adjacent_qualification](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L647) (Zeile 647)
+- [test_artificial_excerpt_join_cannot_become_an_original_quote](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L661) (Zeile 661)
+- [test_main_content_extraction_retains_tables_and_removes_navigation](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L669) (Zeile 669)
+- [test_document_singleflight_and_defensive_cache_copies](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L676) (Zeile 676)
+- [test_short_negative_cache_prevents_failure_storm](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L696) (Zeile 696)
+- [test_legacy_v2_snapshot_remains_readable_without_new_evidence_claim](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L709) (Zeile 709)
+- [test_large_durable_snapshot_preserves_bounded_reference_and_summary](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L717) (Zeile 717)
+- [test_large_snapshot_without_valid_durable_identity_is_rejected](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L739) (Zeile 739)
+- [test_supported_without_applicable_time_cannot_reassure](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L747) (Zeile 747)
+- [test_evaluation_dataset_has_complete_v3_expected_verdicts](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L753) (Zeile 753)
+- [test_long_original_claim_is_judged_without_soft_target_truncation](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L762) (Zeile 762)
+- [test_even_unjudgeably_large_claim_attempts_its_cited_document](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L773) (Zeile 773)
+- [test_cached_judge_verdict_is_revalidated_and_does_not_count_a_paid_call](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L783) (Zeile 783)
 
 </details>
 
@@ -6063,7 +6063,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## test_topic_finding.py
 
-**Quelle:** [tests/test_topic_finding.py](../../tests/test_topic_finding.py) · **Bereiche:** Konsens und Unterschiede, Topics.
+**Quelle:** [tests/test_topic_finding.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py) · **Bereiche:** Konsens und Unterschiede, Topics.
 
 **Ebene:** Deterministische View-Unit-Tests.
 
@@ -6075,25 +6075,25 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Mehrsprachige Satzenden, redaktionelle Konflikte und reale lange Topic-Historien abgleichen.
 
-**Direkte Codeverweise:** [app/services/topic_finding.py](../../app/services/topic_finding.py).
+**Direkte Codeverweise:** [app/services/topic_finding.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/topic_finding.py).
 
 <details>
 <summary>14 Testdefinitionen und ihre Quellstellen</summary>
 
-- [test_the_finding_is_the_claim_the_record_puts_first](../../tests/test_topic_finding.py#L40) (Zeile 40)
-- [test_a_contested_claim_never_becomes_the_finding](../../tests/test_topic_finding.py#L60) (Zeile 60)
-- [test_a_check_that_moved_the_answer_outranks_every_other_state](../../tests/test_topic_finding.py#L78) (Zeile 78)
-- [test_a_claim_only_some_models_state_says_so_in_the_finding](../../tests/test_topic_finding.py#L88) (Zeile 88)
-- [test_supporting_lines_never_repeat_the_finding_or_run_long](../../tests/test_topic_finding.py#L98) (Zeile 98)
-- [test_an_editorial_headline_wins_over_the_derived_one](../../tests/test_topic_finding.py#L119) (Zeile 119)
-- [test_a_topic_without_a_position_map_still_states_an_answer](../../tests/test_topic_finding.py#L130) (Zeile 130)
-- [test_a_run_with_nothing_to_state_produces_no_finding](../../tests/test_topic_finding.py#L147) (Zeile 147)
-- [test_a_long_claim_stays_one_sentence_and_is_marked_as_long](../../tests/test_topic_finding.py#L152) (Zeile 152)
-- [test_a_clipped_claim_is_restated_from_the_consensus_it_came_from](../../tests/test_topic_finding.py#L166) (Zeile 166)
-- [test_a_clipped_claim_with_no_match_falls_back_to_a_whole_sentence](../../tests/test_topic_finding.py#L190) (Zeile 190)
-- [test_a_mid_sentence_fragment_is_never_the_finding_or_a_supporting_line](../../tests/test_topic_finding.py#L203) (Zeile 203)
-- [test_a_claim_that_held_through_a_fraction_of_the_record_is_not_settled](../../tests/test_topic_finding.py#L218) (Zeile 218)
-- [test_a_statement_that_ends_inside_a_quotation_keeps_one_full_stop](../../tests/test_topic_finding.py#L238) (Zeile 238)
+- [test_the_finding_is_the_claim_the_record_puts_first](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L40) (Zeile 40)
+- [test_a_contested_claim_never_becomes_the_finding](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L60) (Zeile 60)
+- [test_a_check_that_moved_the_answer_outranks_every_other_state](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L78) (Zeile 78)
+- [test_a_claim_only_some_models_state_says_so_in_the_finding](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L88) (Zeile 88)
+- [test_supporting_lines_never_repeat_the_finding_or_run_long](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L98) (Zeile 98)
+- [test_an_editorial_headline_wins_over_the_derived_one](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L119) (Zeile 119)
+- [test_a_topic_without_a_position_map_still_states_an_answer](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L130) (Zeile 130)
+- [test_a_run_with_nothing_to_state_produces_no_finding](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L147) (Zeile 147)
+- [test_a_long_claim_stays_one_sentence_and_is_marked_as_long](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L152) (Zeile 152)
+- [test_a_clipped_claim_is_restated_from_the_consensus_it_came_from](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L166) (Zeile 166)
+- [test_a_clipped_claim_with_no_match_falls_back_to_a_whole_sentence](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L190) (Zeile 190)
+- [test_a_mid_sentence_fragment_is_never_the_finding_or_a_supporting_line](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L203) (Zeile 203)
+- [test_a_claim_that_held_through_a_fraction_of_the_record_is_not_settled](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L218) (Zeile 218)
+- [test_a_statement_that_ends_inside_a_quotation_keeps_one_full_stop](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py#L238) (Zeile 238)
 
 </details>
 
@@ -6281,7 +6281,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Preflight gegen serverseitige Rennen und tatsächlich erhaltene Draft-/Quote-Zustände mit JS/E2E abgleichen.
 
-**Direkte Codeverweise:** [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/core/assets.py](../../app/core/assets.py), [static/css/components-input.css](../../static/css/components-input.css), [static/css/shell.css](../../static/css/shell.css), [static/js/agent-chat.js](../../static/js/agent-chat.js), [static/js/consensus-run.js](../../static/js/consensus-run.js), [static/js/query-send.js](../../static/js/query-send.js), [static/js/run-registry.js](../../static/js/run-registry.js), [static/js/run-view.js](../../static/js/run-view.js), [static/js/sidebar-quota.js](../../static/js/sidebar-quota.js), [static/js/token-budget.js](../../static/js/token-budget.js), [static/js/usage-limit.js](../../static/js/usage-limit.js), [templates/index.html](../../templates/index.html).
+**Direkte Codeverweise:** [app/api/routers/chat.py](../../app/api/routers/chat.py), [app/core/assets.py](../../app/core/assets.py), [static/css/components-input.css](../../static/css/components-input.css), [static/css/shell.css](../../static/css/shell.css), [static/js/agent-chat.js](../../static/js/agent-chat.js), [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js), [static/js/query-send.js](../../static/js/query-send.js), [static/js/run-registry.js](../../static/js/run-registry.js), [static/js/run-view.js](../../static/js/run-view.js), [static/js/sidebar-quota.js](../../static/js/sidebar-quota.js), [static/js/token-budget.js](../../static/js/token-budget.js), [static/js/usage-limit.js](../../static/js/usage-limit.js), [templates/index.html](../../templates/index.html).
 
 **Direkte Testhelfer:** [tests/frontend_order.py](../../tests/frontend_order.py).
 
@@ -6444,7 +6444,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [app/services/claim_ledger.py](../../app/services/claim_ledger.py), [app/services/evidence_change.py](../../app/services/evidence_change.py), [app/services/topic_runner.py](../../app/services/topic_runner.py), [app/services/watch_probe.py](../../app/services/watch_probe.py), [app/services/watch_service.py](../../app/services/watch_service.py).
+**Direkte Codeverweise:** [app/services/claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/claim_ledger.py), [app/services/evidence_change.py](../../app/services/evidence_change.py), [app/services/topic_runner.py](../../app/services/topic_runner.py), [app/services/watch_probe.py](../../app/services/watch_probe.py), [app/services/watch_service.py](../../app/services/watch_service.py).
 
 <details>
 <summary>13 Testdefinitionen und ihre Quellstellen</summary>
