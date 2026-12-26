@@ -89,6 +89,36 @@ describe("a tap on the iPhone tab bar", () => {
     expect(front()).toBe(true);
   });
 
+  it("ignores scroll markers and drawer mirrors but follows the drawer and covering layers", async () => {
+    const p = bar();
+    await p.settle();
+    const { body } = p.document;
+    const sync = vi.spyOn(p.window.App.nativeChat, "sync");
+    const scan = vi.spyOn(p.document, "querySelector");
+    for (const name of ["chat-scroll-following", "chat-scroll-attached", "is-reading-chrome-hidden", "is-sidebar-dragged"]) {
+      body.classList.add(name);
+      await p.settle();
+    }
+    expect(sync).not.toHaveBeenCalled();
+    expect(scan).not.toHaveBeenCalled();
+
+    p.document.getElementById("appSidebar").classList.add("active");
+    await p.settle();
+    expect(p.tab()).toBe("history");
+    body.classList.add("is-sidebar-over");
+    await p.settle();
+    expect(sync).toHaveBeenCalledOnce();
+
+    body.classList.remove("chat-scroll-following");
+    body.classList.add("agent-sidebar-sheet");
+    await p.settle();
+    expect(p.setNavigation).toHaveBeenLastCalledWith({ tab: "history", visible: false, language: "en" });
+    body.classList.remove("agent-sidebar-sheet");
+    p.document.getElementById("appSidebar").classList.remove("active");
+    await p.settle();
+    expect(p.setNavigation).toHaveBeenLastCalledWith({ tab: "chat", visible: true, language: "en" });
+  });
+
   // The stylesheet slides History off the chat, and only off the chat.
   it("says what History makes way for, for that one change", async () => {
     const p = bar();

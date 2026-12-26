@@ -1,5 +1,6 @@
 import ConsensKit
 import SwiftUI
+import Synchronization
 import Testing
 import UIKit
 import WebKit
@@ -86,6 +87,47 @@ import WebKit
         try await report(.history, in: shell)
         #expect(await leaves("chat.model", in: window))
         #expect(hidden(field))
+    }
+
+    @Test func scrollingMovesOnlyTheJumpButtonAndARevisionStillReplacesTheDraft() async throws {
+        let shell = try await BridgeIntegrationTests().page(body: Self.unpainted)
+        let window = try show(shell)
+        defer { window.isHidden = true }
+        try await start(shell, surface: "thread")
+        _ = try await shell.page.callJavaScript(
+            """
+            await App.native.ready();
+            window.report = (latestInset, revision, text) => App.native.setChatControls({
+                channel: "test", revision, focus: 0, surface: "thread", language: "de", text, placeholder: "Frage",
+                title: "", model: "Model A", menus: true, newChat: true, editable: true, latestInset,
+                trayHeight: latestInset ?? 0, attach: true, dictate: true, guest: false, submit: "send"
+            });
+            await report(null, 1, "Entwurf");
+            """)
+        let field = try #require(await field(of: shell.chat))
+        let jump = try #require(await button("chat.latest", in: window))
+        try await until { field.text == "Entwurf" }
+        let selection = NSRange(location: 1, length: 3)
+        field.selectedRange = selection
+        let changed = Mutex(false)
+        _ = withObservationTracking {
+            shell.chat.presentation
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+        _ = try await shell.page.callJavaScript("await report(0, 1, 'Entwurf')")
+        try await until { jump.isEnabled }
+        window.layoutIfNeeded()
+        let bottom = jump.frame.maxY
+        _ = try await shell.page.callJavaScript("await report(60, 1, 'Entwurf')")
+        try await until { abs(jump.frame.maxY - (bottom - 60)) < 1 }
+        _ = try await shell.page.callJavaScript("await report(null, 1, 'Entwurf')")
+        try await until { !jump.isEnabled }
+        #expect(!changed.withLock { $0 })
+        #expect(field.selectedRange == selection)
+        _ = try await shell.page.callJavaScript("await report(null, 2, 'Eine andere Frage')")
+        try await until { field.text == "Eine andere Frage" }
+        #expect(changed.withLock { $0 })
     }
 
     @Test func theHeaderMakesRoomForItsNewButtonInsteadOfJumping() async throws {

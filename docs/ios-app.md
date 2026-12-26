@@ -237,6 +237,12 @@ sucht sie im Fenster):
   dem Finger folgen, und nur dann nimmt ein Zug nach unten die Tastatur mit
   (`keyboardDismissMode`). Hinter der Seite liegt `Ground`
   (`underPageBackgroundColor`, Fenster), nie Schwarz.
+- **Vom Verlauf in den Chat** öffnet die Seite einen gemerkten Chat direkt
+  unter der Liste an seiner Lesestelle. Bei langen Antworten baut sie
+  zunächst nur die nächsten Nachrichten auf. Nach dem ersten Bild reagiert
+  die Seite für 600 ms auf Größenänderungen. Eine Berührung beendet das
+  Nachführen sofort. Senden und die Sprungtaste bewegen den Chat in bis
+  zu 200 ms. Über mehrere Bildschirme hinweg gleiten nur die letzten 120 px.
 - **Ein gesperrter Chat rutscht nicht weiter.** Legt sich der Verlauf (oder
   ein anderes Blatt) über den Chat, sperrt die Seite ihr Scrollen
   (`html.is-held`). Der Schwung der `WKScrollView` läuft trotzdem weiter, auf
@@ -300,9 +306,10 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   scrollt nach oben. Der Wechsel zwischen Chat und Watches ersetzt im
   iPhone-Fenster den aktuellen Verlaufseintrag, damit ein ausstehendes
   Browser-Zurück keinen schnellen zweiten Wechsel rückgängig macht.
-  Profil blendet an Ort und Stelle über. Der Verlauf gleitet nur vom Chat
-  weg: Watches steht sofort an seiner Stelle, und unter Profil bleibt er,
-  bis es deckt. Zurück aus Watches steht der Chat ohne Einblenden da.
+  Profil blendet an Ort und Stelle über. Zwischen Chat und Verlauf gleitet
+  die Liste in 150 ms. Sie nutzt dieselbe Kurve wie die Seiten und Blätter
+  der App (`--ease-out` in `foundation.css`). Watches steht sofort an ihrer
+  Stelle, und unter Profil bleibt sie, bis es deckt. Zurück aus Watches steht der Chat ohne Einblenden da.
   Profil und Verlauf dunkeln
   den Chat beim Wechsel nicht ab. Eingabefeld und Kopfzeile des Chats gehen
   mit dem Tipp auf einen anderen Tab (`Shell.showsChat`), nicht erst mit der
@@ -319,13 +326,16 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - **Eine Zeile im Verlauf nach links ziehen** zeigt daneben Anheften und
   Löschen (`native-list-swipe.js`, im Web gezeichnet wie die Zeile selbst):
   dieselben Aktionen wie im Menü der Zeile, mit derselben Rückfrage oder
-  demselben „Rückgängig“. Senkrecht scrollt die Liste, ein Tipp daneben oder
+  demselben „Rückgängig“. Die Zeile folgt dem Finger einmal pro Bild, ohne
+  die Liste neu zu sortieren. Ein erneuter Zug übernimmt die gerade sichtbare
+  Position. Senkrecht scrollt die Liste, ein Tipp daneben oder
   ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
   das Menü. Auf einer Projektzeile bewirkt er nichts, ihr Menü kommt beim
   langen Drücken.
 - **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
   Tipp auf Verlauf öffnet die Liste wieder.
-- **Geplant** bietet, solange nichts läuft, vier Beispiele. Darunter steht dasselbe schmale Feld wie
+- **Geplant** bietet, solange nichts läuft, vier Beispiele als Textzeilen
+  mit Pfeil. Darunter steht dasselbe schmale Feld wie
   im Chat (`.wc.is-resting`). Zeitplan und „Fertig, wenn“ erscheinen, sobald
   es den Fokus oder Text hat. Eigene Ergänzungen oder ein Text
   unter „Fertig, wenn“ lassen sich erst nach Bestätigung durch ein Beispiel
@@ -532,9 +542,12 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   übrig ist („62 % übrig“).
 - Mit `chat-menus` und `pick-files` bauen `ChatMenu.swift` und `ChatSession`
   die Menüs für Modell, Nachdenken, Prüfer und Plus als `UIMenu` auf. Sie
-  liegen bereit, bevor jemand tippt: 150 ms nach jeder Änderung an
-  `chat-controls` und nach jeder Auswahl holt die App alle drei mit
-  `menusAhead`. Ein Menü, das erst beim Öffnen fragt, zeigt eine Ladezeile und
+  liegen bereit, bevor jemand tippt. 150 ms nach Änderungen an
+  `ChatSession.presentation` und nach jeder Auswahl holt die App alle drei mit
+  `menusAhead`. Die Sprungtaste und die Höhe der Ablage aktualisiert
+  `ChatComposer` getrennt. Das Textecho und die Cursorposition bleiben bei
+  UIKit, die Seite ersetzt den Entwurf über eine neue Revision. So lösen
+  Positionsmeldungen beim Scrollen keine neue Menüabfrage aus. Ein Menü, das erst beim Öffnen fragt, zeigt eine Ladezeile und
   springt danach auf seine Größe. Beim Öffnen fragt die App mit `menu` noch
   einmal nach (erst das lädt Google Drive) und ersetzt die Zeilen, falls sich
   in den ersten 200 ms etwas geändert hat. Die Tastatur bleibt dabei offen.
@@ -1119,7 +1132,11 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   Laden und prüft Umschalt-Return und Return. Zum Aufziehen und Einklappen
   stellt die Testseite einen dreizeiligen Entwurf mit dem Cursor vor der
   letzten Ziffer wieder her. Die nächste Eingabe muss dort landen. Ein
-  weiterer Fall startet mit gemerktem Start. Die
+  weiterer Fall startet mit gemerktem Start. Bei diesen beiden Tests hält
+  der lokale Server alle Antworten bis zur Eingabe oder zum Tipp zurück.
+  Nur dafür verlängert die Debug-App mit `CONSENS_HELD_RESPONSE=1` auf
+  `127.0.0.1` die Anfragefrist von 15 auf 90 Sekunden. Nach 60 Sekunden
+  ohne Freigabe antwortet der Testserver mit einem Fehler. Die
   Tests nutzen den regulären App-Start
   mit `CONSENS_BASE_URL` und brauchen weder einen laufenden Dev-Server noch
   eine Anmeldung.

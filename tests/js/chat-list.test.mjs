@@ -42,6 +42,28 @@ function layout(document) {
 const ago = (days) => new Date(NOW - days * DAY).toISOString();
 
 describe("chat list groups", () => {
+  it("does not sort loose chats on selection but keeps grouping changes", async () => {
+    const { window, document } = await boot([{ id: "a", timestamp: ago(0) }, { id: "b", timestamp: ago(1) }]);
+    let orders = 0;
+    window.App.projectInstructions = { show() { orders++; } };
+    const [a, b] = document.querySelectorAll(".bookmark");
+    a.classList.add("is-active");
+    await Promise.resolve();
+    a.classList.remove("is-active");
+    b.classList.add("is-loading", "is-active");
+    await Promise.resolve();
+    expect(orders).toBe(0);
+    b.classList.remove("is-loading");
+    b.classList.add("is-undo-pending");
+    await Promise.resolve();
+    expect(orders).toBe(1);
+    a.classList.add("in-project");
+    a.classList.add("is-active");
+    await Promise.resolve();
+    expect(orders).toBe(2);
+    window.close();
+  });
+
   it("names the groups by calendar day, then month, then year", async () => {
     const { chatList } = await boot([]);
     const label = (value) => chatList.groupOf(value, NOW)?.label;

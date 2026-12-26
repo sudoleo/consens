@@ -136,6 +136,20 @@
   // stretch, so the text being read stays without the page being scrolled,
   // also under a finger and in a browser that follows scrollTo() late.
   const LAST_TURNS = 10;
+  // A phone opens on the newest answer. Two long answers above it already
+  // cover several screens. Keep more of a terse exchange or a Watch, where
+  // several updates can fold into one line.
+  function initialCount(turns) {
+    if (!document.documentElement.classList.contains("native-chat")) return LAST_TURNS;
+    let characters = 0;
+    for (let count = 1; count <= Math.min(LAST_TURNS, turns.length); count++) {
+      const turn = turns[turns.length - count];
+      if (turn.agent_settings?.watch_run) return LAST_TURNS;
+      characters += Math.min(1200, String(turn.consensus || "").length);
+      if (characters >= 2400) return count;
+    }
+    return LAST_TURNS;
+  }
   // Two to three windows: a flick of the wheel or a finger does not outrun it.
   const NEAR_PX = 2500;
   // The next page is asked for this far ahead of the first turn there is.
@@ -285,7 +299,23 @@
     if (rest.turns.length && edge > -NEAR_PX) {
       // No height to take from yet (it was hidden when it was drawn).
       if (heightOf(rest.stretch) <= 1) { settleLater(); return; }
-      build(Infinity, performance.now() + (edge > window.innerHeight ? EMPTY_FRAME_MS : FRAME_MS));
+      // During the slide back from History, leave offscreen Markdown until
+      // the compositor is done. A finger approaching the gap takes priority.
+      const native = document.documentElement.classList.contains("native-chat");
+      if (native && edge < -window.innerHeight && !touching) {
+        if (rest.sliding) return;
+        const slide = document.getElementById("appSidebar")?.getAnimations?.()
+          .find(animation => animation.transitionProperty === "transform" && animation.playState === "running");
+        if (slide) {
+          const mine = rest;
+          mine.sliding = true;
+          const resume = () => { if (mine === rest) { mine.sliding = false; soon(); } };
+          slide.finished.then(resume, resume);
+          return;
+        }
+      }
+      const budget = edge > window.innerHeight ? EMPTY_FRAME_MS : native ? 3 : FRAME_MS;
+      build(Infinity, performance.now() + budget);
       if (rest?.turns.length) { soon(); return; }
     }
     if (rest && rest.chat && rest.turns.length < LAST_TURNS && rest.stretch.getBoundingClientRect().bottom > -LOAD_PX) load();
@@ -1049,7 +1079,7 @@
         : this.turnKey(turn) === shown[0].dataset.turnKey) : -1;
       const same = start >= 0;
       const adopts = wanted.some(turn => options.adopt?.owns?.(turn));
-      const from = same ? start : adopts ? 0 : Math.max(0, wanted.length - LAST_TURNS);
+      const from = same ? start : adopts ? 0 : Math.max(0, wanted.length - initialCount(wanted));
       let kept = 0;
       while (same && kept < shown.length && from + kept < wanted.length
           && shown[kept].dataset.turnKey === this.turnKey(wanted[from + kept])) kept += 1;

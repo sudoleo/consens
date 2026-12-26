@@ -70,6 +70,25 @@ describe("App.farTurns", () => {
     expect(window.scrollY).toBe(5060);
   });
 
+  it("wakes a whole flick together, correcting the combined shift just once", () => {
+    const { window, nodes, near, report } = chat();
+    let writes = 0, reads = 0;
+    window.scrollY = 5000;
+    window.scrollTo = ({ top }) => { writes++; window.scrollY = top; };
+    nodes.forEach((node, i) => {
+      report(node, false);
+      node.getBoundingClientRect = () => {
+        reads++;
+        const added = nodes.slice(0, i + 1).filter(other => !far(other)).length * 60;
+        return { bottom: 4500 + 300 * i + added - window.scrollY };
+      };
+    });
+    near.report([...nodes].reverse().map(target => ({ target, isIntersecting: true })));
+    expect(window.scrollY).toBe(5120);
+    expect(writes).toBe(1);
+    expect(reads).toBe(4);
+  });
+
   it("moves nothing for a turn below the top of the window", () => {
     const { window, nodes, report } = chat();
     let bottom = 7000;

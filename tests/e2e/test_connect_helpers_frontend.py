@@ -90,7 +90,10 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
     context, page, rows = begin(browser, phase4_server, view, computer, helpers)
     try:
         if view[0] > 700:
-            expect(page.locator("#bookmarksContainer [data-task] .task-dot")).to_be_visible()
+            # The running chat gets its permanent id before the helpers start.
+            row = page.locator("#bookmarksContainer .run-entry")
+            expect(row).to_have_attribute("data-task", "running")
+            expect(row.locator(".task-dot.spinner")).to_be_visible()
         expect(rows.nth(0)).to_contain_text("312 Buchungen aus 6 PDF-Dateien erkannt")
         expect(rows.nth(0).locator(".helper-time")).to_have_text("1:48")
         expect(rows.nth(0).get_by_role("img", name="Fertig")).to_be_visible()

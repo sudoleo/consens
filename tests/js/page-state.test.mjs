@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 // App.pageState mirrors what a part of the page is onto <html> and <body>.
@@ -70,6 +70,36 @@ describe("App.pageState", () => {
     document.getElementById("host").replaceChildren();
     await settled();
     expect(root.classList.contains("is-held")).toBe(false);
+  });
+
+  it("does not search the document again as the chat scrolls and History updates its rows", async () => {
+    const { window, document, root, body } = page('<div id="watchDashboard"></div>');
+    await settled();
+    const sidebar = document.getElementById("appSidebar");
+    const scan = vi.spyOn(document, "querySelector");
+    body.classList.add("chat-scroll-attached");
+    await settled();
+    sidebar.classList.add("is-dragging");
+    await settled();
+    expect(body.classList.contains("is-sidebar-dragged")).toBe(true);
+    expect(scan).not.toHaveBeenCalled();
+    sidebar.classList.remove("is-dragging");
+    sidebar.classList.add("active");
+    window.App.pageState.sync();
+    expect(root.classList.contains("is-held")).toBe(true);
+    scan.mockClear();
+    await settled();
+    for (let i = 0; i < 10; ++i) {
+      sidebar.textContent = String(i);
+      await Promise.resolve();
+    }
+    expect(scan).not.toHaveBeenCalled();
+    sidebar.classList.remove("active");
+    window.App.pageState.sync();
+    expect(root.classList.contains("is-held")).toBe(false);
+    scan.mockClear();
+    await settled();
+    expect(scan).not.toHaveBeenCalled();
   });
 
   it("follows the sidebar, and at once for code that measures in the same task", async () => {

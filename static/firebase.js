@@ -4183,11 +4183,13 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     // load is never cached, so its row still loads it again.
     const onScreen = openedBookmarkId === bookmarkId && activeBookmarkId() === bookmarkId
       && !document.querySelector(".container > .thread-opening");
-    // Building a long chat takes longer than a frame: the marked row answers
-    // the tap, and the phone menu leaves once the chat stands under it whole
-    // (`show`). Left sooner, it would uncover a skeleton for a few frames.
+    // Only close once the chat stands under the menu, or it uncovers a
+    // skeleton. On mobile web a long chat can take several frames to
+    // build, so let the marked row answer the tap first.
     if (onScreen) closeMenu();
-    else if (underMenu) {
+    else if (underMenu && !document.documentElement?.classList.contains("native-chat")) {
+      // The app builds only the nearby answers. Start its slide in the
+      // same task, with the finished chat already behind the list.
       registry.beginOpening(bookmarkId);
       await nextPaint();
       if (!viewIsCurrent()) return undefined;
@@ -5311,12 +5313,14 @@ window.App.bookmarkUi = Object.freeze({
   addListRows,
   // A chat the server just made (chat-branch.js): its row, first in the list.
   added: bookmark => upsertBookmarkMeta(bookmark),
-  // A new chat on the user's own computer has the computer's id from its
-  // start there: its row and its run are that chat's from then on.
+  // The registry notifies connect-tasks synchronously. The row must already
+  // have the computer's id when that listener looks up its running task.
   adoptRunId(context, id) {
-    window.App.runRegistry?.update?.(context.runId, run => { run.bookmark.id = id; });
-    const row = document.querySelector(`.bookmark[data-run-id="${CSS.escape(context.runId)}"]`);
-    if (row) row.dataset.id = id;
+    window.App.runRegistry?.update?.(context.runId, run => {
+      run.bookmark.id = id;
+      const row = document.querySelector(`.bookmark[data-run-id="${CSS.escape(context.runId)}"]`);
+      if (row) row.dataset.id = id;
+    });
   },
   keepAhead: keepBookmarkAhead,
   withoutMessages: bookmarkId => chatsWithoutMessages.has(bookmarkId),

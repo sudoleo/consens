@@ -55,7 +55,7 @@
   function part(selector) {
     let node = parts.get(selector);
     if (!node?.isConnected) {
-      node = document.querySelector(selector);
+      node = selector === "body" ? document.body : document.getElementById(selector.slice(1));
       if (!node) return null;
       parts.set(selector, node);
       classes.observe(node, { attributes: true, attributeFilter: ["class"] });
@@ -72,21 +72,29 @@
     try { return document.querySelector(selector); } catch (_) { return null; }
   }
 
-  let removals = null;
+  // Only these two class changes can affect HOLDS. Reading a long thread
+  // changes several other body classes as the header and scroll target move.
+  const sidebarHolds = () => Boolean(part("#appSidebar")?.classList.contains("active")
+    || document.body?.classList.contains("agent-sidebar-sheet"));
+  let heldBySidebar = false;
+  let removals = null, layersInUse = [];
   function syncLayers() {
     if (!window.document?.body) return;
-    let any = false;
+    heldBySidebar = sidebarHolds();
+    layersInUse = [];
     for (const [selector, on, cls] of LAYERS) {
-      const open = Boolean(find(selector));
-      any ||= open;
-      put(on, cls, open);
+      const node = find(selector);
+      if (node) layersInUse.push({ node, parent: node.parentElement });
+      put(on, cls, Boolean(node));
     }
-    // A layer can leave with its node, which no attribute tells. Only looked
-    // for while one is open: every word of an answer adds nodes.
-    if (any && !removals) {
-      removals = new MutationObserver(records => { if (records.some(record => record.removedNodes.length)) syncLayers(); });
+    // History stays open while its rows and the chat behind it change.
+    // Only losing an actual match can undo any of the mirrored states.
+    if (layersInUse.length && !removals) {
+      removals = new MutationObserver(() => {
+        if (layersInUse.some(({ node, parent }) => !node.isConnected || node.parentElement !== parent)) syncLayers();
+      });
       removals.observe(document.body, { subtree: true, childList: true });
-    } else if (!any && removals) {
+    } else if (!layersInUse.length && removals) {
       removals.disconnect();
       removals = null;
     }
@@ -97,7 +105,10 @@
     syncLayers();
   }
 
-  const classes = new MutationObserver(sync);
+  const classes = new MutationObserver(() => {
+    syncParts();
+    if (heldBySidebar !== sidebarHolds()) syncLayers();
+  });
   const layers = new MutationObserver(records => {
     if (records.some(record => record.attributeName !== "hidden" || record.target.matches(BACKDROPS))) syncLayers();
   });

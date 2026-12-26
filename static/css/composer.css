@@ -1590,9 +1590,9 @@ body.dark-mode .dictation-bar #dictationMeter { filter: invert(1); }
   @media (max-width: 640px) {
     .composer-starter, .aw-starter { --illustration-size: clamp(30px, 9.2vw, 40px); }
     .composer-starter:not([data-starter="folder"]) .starter-icon { display: none; }
-    /* No illustration shows a folder or its open points: these questions keep
-       their drawing, centred where the illustrations stand. */
-    .composer-starter[data-starter="folder"]::before { content: none; }
+    /* A personal suggestion has no curated illustration. Leave its full
+       line to the question. A folder provides its own inline drawing. */
+    .composer-starter:is([data-starter="predicted"], [data-starter="folder"])::before { content: none; }
     .composer-starter[data-starter="folder"] .starter-icon {
       width: 22px;
       height: 22px;
