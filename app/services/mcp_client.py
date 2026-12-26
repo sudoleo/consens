@@ -142,18 +142,24 @@ def _summarize_items(value, summary, remaining, depth):
             break
         items.append(item)
         remaining -= cost
-    # A partial row must never masquerade as an element of the original array.
-    if not items and value and isinstance(value[0], (dict, list, str)):
-        space = remaining - len(',"first_item_summary":')
-        first = _summary_node(value[0], space, depth - 1)
-        if len(encode(first)) <= space:
-            summary["first_item_summary"] = first
+    else:
+        return
+    # Keep the prefix intact. Skipping the first non-fitting row to find
+    # smaller ones would misrepresent their positions in the original array.
+    field = "next_item_summary" if items else "first_item_summary"
+    space = remaining - len(f',"{field}":')
+    if space > 0 and isinstance(item, (dict, list, str)):
+        preview = _summary_node(item, space, depth - 1, index=len(items) if items else None)
+        if len(encode(preview)) <= space:
+            summary[field] = preview
 
 
-def _summary_node(value, limit, depth, *, size=None):
+def _summary_node(value, limit, depth, *, size=None, index=None):
     summary = {"truncated": True}
     if size is not None:
         summary["encoded_chars"] = size
+    if index is not None:
+        summary["index"] = index
     if isinstance(value, str):
         summary.update(type="string", characters=len(value))
         space = limit - len(encode(summary)) - len(',"text_preview":""')

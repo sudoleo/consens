@@ -96,8 +96,11 @@ limit counts characters in compact JSON, including escapes. Above it,
 `data` holds a valid JSON summary with `truncated: true`, the original type,
 encoded length and field or item count. The outer result also marks the cut.
 `fields` and `first_items` contain only whole values. Oversized fields get
-separate summaries in `field_summaries`. If even the first item is too large,
-`first_item_summary` describes it separately. Each summary has its own
+separate summaries in `field_summaries`. The array preview stops at the
+first item that does not fit. If space permits, `next_item_summary` describes
+that item separately with its zero-based `index` in the original array.
+When no whole item fits, the preview stays in `first_item_summary` instead.
+Later items are skipped. Each summary has its own
 `truncated` flag. Long strings include their original character count and
 a `text_preview` prefix when space permits. Summaries descend up to six
 levels and sample the first 128 fields per object. Known pagination fields

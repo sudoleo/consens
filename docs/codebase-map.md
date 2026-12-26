@@ -13696,8 +13696,11 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Felder oder Elemente. Sowohl das Ergebnis als auch die Zusammenfassung
   tragen `truncated: true`. `fields` und `first_items` enthalten ausschließlich
   ganze Felder und Listeneinträge. In `field_summaries` stehen gekennzeichnete
-  Auszüge, bei langen Texten der Anfang als `text_preview`. Passt schon der
-  erste Listeneintrag nicht, steht sein Auszug separat in `first_item_summary`.
+  Auszüge, bei langen Texten der Anfang als `text_preview`. Passt nach ganzen
+  Einträgen der nächste nicht mehr, enthält `next_item_summary` bei genügend
+  Platz seinen Auszug mit nullbasiertem `index` in der ursprünglichen Liste.
+  Für den ersten Eintrag bleibt der Auszug in `first_item_summary`. Die
+  Vorschau endet dort, auch wenn spätere Einträge kürzer sind.
   Die Zusammenfassung steigt bis zu sechs Ebenen tief ab und prüft je Objekt
   die ersten 128 Felder. Bekannte Seitenzeiger prüft sie unabhängig von der
   Feldposition zuerst, auch bei verschachtelten Objekten. Sie gelten für

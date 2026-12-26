@@ -337,9 +337,36 @@ def test_oversized_first_row_is_summarized_separately(peer):
     body = "Anfang " + "x" * 24_993
     summary = read_summary(peer, [{"body": body}, {"id": 2}])
     assert summary["item_count"] == 2 and summary["first_items"] == []
+    assert "next_item_summary" not in summary
     first = summary["first_item_summary"]
     assert first["truncated"] is True and first["fields"] == {}
     assert_text_preview(first["field_summaries"]["body"], body)
+
+
+@pytest.mark.parametrize("count", [1, 12])
+def test_mixed_results_preview_the_first_non_fitting_article_in_place(peer, count):
+    short = [{"id": i, "title": f"Treffer {i}"} for i in range(count)]
+    metadata = {"title": 'Langer "Artikel" 🌍', "url": "https://example.test/bericht"}
+    text = 'Grüße\n"\\🌍\x00' * 3_000
+    results = [*short, {**metadata, "text": text}, {"title": "Später Treffer"}, {"text": "z" * 30_000}]
+    summary = read_summary(peer, {"results": results, "nextCursor": "p2"})
+    assert summary["fields"] == {"nextCursor": "p2"}
+    rows = summary["field_summaries"]["results"]
+    assert rows["item_count"] == len(results) and rows["first_items"] == short
+    assert "first_item_summary" not in rows
+    preview = rows["next_item_summary"]
+    assert preview["truncated"] is True and preview["index"] == count
+    assert preview["fields"] == metadata
+    assert_text_preview(preview["field_summaries"]["text"], text)
+    encoded = mcp_client.encode(summary)
+    assert "Später Treffer" not in encoded and 23_994 <= len(encoded) <= 24_000
+
+
+def test_full_rows_are_never_displaced_to_make_room_for_a_preview(peer):
+    first = "a" * 23_870
+    summary = read_summary(peer, [first, "b" * 25_000, "last"])
+    assert summary["first_items"] == [first] and summary["item_count"] == 3
+    assert "next_item_summary" not in summary
 
 
 def test_large_article_keeps_metadata_and_start_of_text(peer):
@@ -694,6 +721,9 @@ def test_large_page_reaches_agent_as_untrusted_summary_without_fetching_more(sto
         assert_text_preview(items["first_item_summary"]["field_summaries"]["body"], rows[0]["body"])
     else:
         assert items["first_items"] == rows[:1]
+        preview = items["next_item_summary"]
+        assert preview["index"] == 1 and preview["truncated"] is True
+        assert_text_preview(preview["field_summaries"]["body"], rows[1]["body"])
     assert any(e.get("name") == agent_mcp.CALL and e.get("data") == "web"
                for e, _ in loop.work_log.entries_after(0))
 
