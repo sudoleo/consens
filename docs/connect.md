@@ -349,7 +349,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, load?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -358,7 +358,8 @@ Rechner → Server
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
   `installs`: [Claude Code einrichten](#claude-code-einrichten), `auto`: [Full Auto](#full-auto),
-  `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat), `load`: [Auslastung](#auslastung))
+  `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
+  `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung))
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
   Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
@@ -1119,6 +1120,7 @@ sagt. Wie viel Prozent frei sind, taugt dafür nicht: Ein Mac nennt 48 % frei un
 4. Erst beim nächsten Blick, wenn das nicht gereicht hat: [Projekte](#laufende-projekte), die niemand seit 5 Minuten ansieht
    (kritisch: 1 Minute), ohne laufende Antwort in ihrem Chat und ohne Verbindung an ihrem Port, auch nicht aus dem
    eigenen Browser des Nutzers. Sie enden mit `scarce` und starten von selbst, sobald jemand ihre Ansicht öffnet.
+   Ebenso ein [Simulator](#der-simulator), den das Programm selbst gestartet hat und den so lange niemand benutzt.
 
 Fremde Programme und laufende Antworten rührt das nie an.
 
@@ -2647,7 +2649,7 @@ Code gelten dieselben Namen in jeder Tiefe (die `Edit`-Regeln in `claudeSettings
 (Hardlink) kann zugleich anderswo liegen: Die Dateiwerkzeuge schreiben sie nicht, und ein Befehl,
 der sie nur liest, fragt trotzdem, wo Befehle fragen.
 
-**Was ein Befehl hinter der Sperre außerhalb des Ordners liest** (Claude Code auf Mac und Linux):
+**Was ein Befehl hinter der Sperre außerhalb des Ordners liest** (Mac und Linux; Git und die Notiz nur bei Claude Code):
 der Benutzerordner ist zu, drei Dinge darin sind es nicht, und keines davon lässt sich beschreiben.
 - Die Programme, mit denen Projekte arbeiten (`connect/toolchains.mjs`): nvm, Volta, pyenv, uv und
   Installationen von Hand legen `node` und seinesgleichen in den Benutzerordner. Ohne sie liefe kein
@@ -2658,6 +2660,9 @@ der Benutzerordner ist zu, drei Dinge darin sind es nicht, und keines davon läs
   bestimmen, was die nächste liest. Dazu kommt, was die Versionsverwalter selbst sammeln (`stores`: uv,
   pyenv, nvm, mise, asdf und andere): `venv/bin/python` eines mit uv angelegten Projekts zeigt dorthin,
   ohne dass der `PATH` davon weiß.
+  Für ChatGPT gilt dieselbe Liste (`programs` in `codexConfig`). Zwei Dinge sind dort anders, gemessen mit Codex 0.179.0
+  auf dem Mac: Codex gibt nur das Ziel eines Links frei, deshalb stehen die Ordner dahinter zusätzlich am Ende des `PATH`
+  (`behindLinks`), und Node braucht die Einstellungen des OpenSSL vom System (`CODEX_READS`), sonst endet es beim Start.
 - Git aus dem Benutzerkonto (`gitIdentity`): Name, E-Mail und die Liste dessen, was der Nutzer nirgends
   committet (`core.excludesFile` oder `~/.config/git/ignore`), als eigene Abschrift. Der Rest von
   `~/.gitconfig` bleibt draußen, dort können Programme stehen.
@@ -3343,6 +3348,62 @@ Anweisungen sagen der KI nichts von einem Browser neben dem Chat.
 
 Tests: `tests/connect/screen.test.mjs` (echter Browser, misst Klick bis Bild), `tests/connect/browser_end.test.mjs`,
 `tests/test_connect_screens.py`, `tests/js/browser-view.test.mjs`, `tests/e2e/test_connect_browser_real.py`.
+
+### Der Simulator
+
+Baut ein Chat eine iPhone- oder iPad-App, läuft sie im iOS-Simulator des eigenen Macs: Die KI baut sie hinein, sieht sie sich an
+und bedient sie, und der Nutzer hat dasselbe Gerät live neben dem Chat, auch vom Handy aus (`connect/simulator.mjs`,
+`simulator_tool.mjs`, `xcode.mjs`, `static/js/simulator-view.js`). Es braucht Xcode mit mindestens einem Simulator und nichts
+sonst. Android gibt es nicht. Zwei Werkzeuge, nur auf einem Mac mit Xcode:
+
+- `run_in_simulator {app, command?, device?}`: baut mit `command` im Arbeitsordner (`$SIMULATOR_ID` ist das Gerät), installiert
+  `app` (Pfad zur `.app` oder Bundle-ID) und startet sie. Schlägt der Bau fehl, stehen die Fehler vor den letzten Zeilen.
+- `use_simulator {steps?}`: bis zu 20 Schritte (`tap`, `swipe`, `pinch`, `type`, `key`, `home`, `rotate`, `upright`,
+  `appearance`, `text_size`, `open`, `restart`, `wait`) bis zum ersten, der nicht geht. Ohne Schritte ein Blick.
+
+Beide geben dasselbe zurück: ein Bild, was auf dem Bildschirm steht als Text mit Marken (`[e5]`, aus den
+Bedienungshilfen der App), was die App seit dem letzten Mal ausgegeben hat, und nach einem Absturz den Grund mit
+den Zeilen der App aus dem Bericht des Systems.
+
+- **Wer gefragt wird.** Eine App im Simulator ist ein Programm mit den Rechten des Nutzers; die Sperre um Befehle
+  (`contained.mjs`) erreicht sie nicht. Frei ist das nur, wo Befehle frei laufen (`all`). Sonst sieht der Nutzer
+  einmal je Antwort den ganzen Befehl, und jeden weiteren anderen Baubefehl neu (`leave`). Chats ohne Befehle und
+  eingesperrte, in denen niemand gefragt wird, haben die Werkzeuge nicht. Helfer, Prüfer und Nebenfragen auch nicht.
+- **Das Bild** liefert ein kleines Hilfsprogramm (`simulator.swift`). Das Programm trägt nur dessen Quelltext und übersetzt
+  ihn auf dem Mac mit dem Xcode, das dort ist, einmal je Version von beiden (`Xcode.helper`, etwa 2 s, liegt in
+  `~/.consens/simulator`). Es spricht mit Apples eigenen, nicht dokumentierten Schnittstellen des Simulators; kennt es
+  die eines neuen Xcode nicht, sagt die Ansicht das (`unknown_xcode`), und der Rest von connect läuft weiter.
+- **Auf der Leitung** dieselbe Rahmung und dieselbe Freigabe wie beim [Browser neben dem Chat](#der-browser-neben-dem-chat):
+  `POST /agent/chats/{chat}/simulator/open`, unterschrieben, dann `WS /connect/screen`. Ohne Xcode `409 no_simulator`.
+  Vom Computer kommen Bilder (`{w, h, n, key, …}`; mit `shot: true` das scharfe für die Nachricht) und `state` (`phase`:
+  `look`, `choice`, `starting`, `on`, `off`, `trouble` mit `code`; Geräte, Seite, dunkel, `hand`), `finger`, `parts`, `no_shot`.
+  Von der Seite: `view`, `seen`, `again`, `look`, `start`, `stop`, `touch`, `key`, `chord`, `text`, `press`, `turn`, `dark`,
+  `shot`, `parts`. Orte sind Teile des aufrechten Bildschirms von 0 bis 1, wie das Gerät auch liegt.
+- **Film oder Bilder.** Kann der Browser H.264 (`VideoDecoder`), kommt ein Film mit bis zu 60 Bildern in der Sekunde, sonst
+  einzelne JPEG. Das nächste Bild gibt es erst, wenn die letzten gezeichnet sind (`seen`), und eine Obergrenze (`BUDGET`) hält die
+  Stunde des Kontos ein. Steht alles still, fließt nichts.
+- **Bedienen.** Finger (mit Alt zwei), Rad, Tastatur und Zwischenablage gehen ans Gerät; Text geht Taste für Taste oder, wo die
+  Tastatur des Geräts keine amerikanische ist, über dessen Zwischenablage. „Stelle kommentieren“ hängt ein Element der App
+  an die nächste Nachricht (`lineNotes.pointed`), „Bild in den Chat“ ein scharfes Bild.
+- **Wessen Hand.** Solange der Nutzer das Gerät anfasst, wartet die KI (`calm`, 2,5 s nach der letzten Berührung).
+  Hat er es seit ihrem letzten Blick benutzt, tippt sie nicht blind weiter, sondern bekommt erst das neue Bild.
+- **Nichts öffnet oder startet von selbst.** Der Knopf oben erscheint, sobald ein Chat den Simulator benutzt; öffnen
+  tun ihn dieser Knopf, „Simulator öffnen“ beim Bild eines Schritts und die Zeile unter der Antwort. Hat der Chat noch
+  kein Gerät, wählt der Nutzer eines und startet es.
+- **Welches Gerät.** Jeder Chat hat sein eigenes. Ohne Namen bekommt die KI eines, das niemand benutzt (`Simulators.best`): Eines,
+  das schon läuft und das dieses Programm nicht gestartet hat, gehört vielleicht zu Xcode oder einem laufenden Test, und eine App, die
+  dort hineinkommt, schöbe die Arbeit eines anderen weg. Wer es beim Namen nennt oder in der Leiste wählt, bekommt es.
+- **Wie lange er bleibt.** 20 Minuten, nachdem niemand mehr hinsieht und keine Antwort ihn braucht. Ausgeschaltet werden nur
+  Geräte, die dieses Programm gestartet hat (`Simulators.ours`), auch mit seinem Ende. Alle anderen gehören dem
+  Nutzer; er schaltet sie mit der Taste in der Leiste aus.
+
+Im Verlauf steht je Aufruf `{kind: "tool", name: "simulator", status, action, target?, title?, device?, page, view?, app?,
+reason?}`; was getippt wurde, steht nicht darin. Die Bilder sind Dateien des Chats wie die des Browsers
+(`origin.source: "simulator"`).
+
+Tests: `tests/connect/simulator.test.mjs`, `tests/js/simulator-view.test.mjs`; mit echtem Xcode, nur auf Wunsch und nie in der CI:
+`node tests/connect/simulator.real.mjs [Gerät]` und `tests/e2e/test_connect_simulator_real.py` (`CONSENS_TEST_SIMULATOR=<UDID>`
+nimmt ein vorhandenes Gerät, sonst legt der Test eines an und löscht es wieder). Beide nach einem neuen Xcode laufen lassen.
 
 ### Bilder in der Antwort
 

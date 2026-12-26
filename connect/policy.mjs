@@ -83,6 +83,8 @@ const HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_he
 const PROJECT_TOOLS = ["start_project", "running_project"];
 /** And with the page of such a program (looks.mjs). */
 const PAGE_TOOLS = ["look_at_page", "act_on_page", "show_in_browser"];
+/** And with the iOS simulator (simulator_tool.mjs). */
+const SIMULATOR_TOOLS = ["run_in_simulator", "use_simulator"];
 /** And with the image model of consens (pictures.mjs). */
 const PICTURE_TOOLS = ["create_image"];
 /** And with the person's memory at consens (memory.mjs). */
@@ -90,7 +92,7 @@ const MEMORY_TOOLS = ["update_memory"];
 /** And for tasks at set times (planned_tool.mjs). */
 const SCHEDULE_TOOLS = ["prepare_schedule", "nothing_new"];
 /** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
-export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...PICTURE_TOOLS, ...MEMORY_TOOLS, ...SCHEDULE_TOOLS];
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...PICTURE_TOOLS, ...MEMORY_TOOLS, ...SCHEDULE_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by
@@ -407,7 +409,7 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  * one Codex has instead. The search is a tool of this program (websearch.mjs),
  * and no model ever has two of them.
  */
-export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], tools = null, review: checks = false, mend = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
+export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], programs = [], tools = null, review: checks = false, mend = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   const review = checks || mend;
   return `# Written by consens-connect before every start. Changes are overwritten.
@@ -473,7 +475,7 @@ enabled = false
 
 [projects.${toml(workspace)}]
 trust_level = "untrusted"
-${open(commands) ? "" : profile({ tmp, reads, review, platform, locked })}
+${open(commands) ? "" : profile({ tmp, reads: [...reads, ...(review || !commands ? [] : [...(CODEX_READS[platform] || []), ...programs])], review, platform, locked })}
 [shell_environment_policy]
 inherit = "core"
 ignore_default_excludes = false
@@ -484,6 +486,9 @@ TMPDIR = ${toml(tmp)}
 TMPPREFIX = ${toml(path.join(tmp, "zsh"))}
 ${access === "all" ? "" : `GIT_CONFIG_GLOBAL = ${toml(gitConfig || (process.platform === "win32" ? "NUL" : "/dev/null"))}\n`}${access !== "own" && sshAgent ? `SSH_AUTH_SOCK = ${toml(sshAgent)}\n` : ""}`;
 }
+
+/** Node on a Mac ends at its start where it may not read the settings of the system's OpenSSL. */
+const CODEX_READS = { darwin: ["/System/Library/OpenSSL", "/private/etc/ssl"] };
 
 const profile = ({ tmp, reads, review, platform, locked }) => `
 [permissions.consens]

@@ -512,6 +512,10 @@
           "note": "App.browserPages: where the browser of the AI on the user's computer is offered in its chat: the button at the top, the line under an answer that opened pages, and opening it when the AI shows a page during an answer. Called by connect-panel.js, connect-access.js and agent-activity.js; asks for App.browserView (group project-view)."
         },
         {
+          "file": "static/js/simulator-pages.js",
+          "note": "App.simulatorPages: where the iOS simulator of a chat on the user's Mac is offered: the button at the top once the chat uses one, the line under an answer that ran an app, the way there beside a step. Called by connect-panel.js, connect-access.js and agent-activity.js; asks for App.simulatorView (group project-view)."
+        },
+        {
           "file": "static/js/connect-panel.js",
           "note": "App.connectPanel: the panel beside a chat on the user's computer: what waits, the folder, the changes, the helpers. agent-chat.js tells it the chat on the page; connect-helpers.js opens a helper in it. Uses App.sideLane (agent-delegation.js), connect-access.js, connect-several.js and project-changes.js at runtime; subscribes to App.connect at load."
         },
@@ -1181,6 +1185,11 @@
           "waits": [
             "open"
           ]
+        },
+        "simulatorView": {
+          "waits": [
+            "open"
+          ]
         }
       },
       "files": [
@@ -1191,6 +1200,10 @@
         {
           "file": "static/js/browser-view.js",
           "note": "App.browserView: the browser of the AI on the user's computer, live and to be used, one level down in the panel, and the tabs in its header (project-view.js shows them too). Needs App.connect, App.connectPanel and App.panelWidth at load; connect-access.js, connect-projects.js and project-view.js at runtime."
+        },
+        {
+          "file": "static/js/simulator-view.js",
+          "note": "App.simulatorView: the iOS simulator of a chat on the user's Mac, drawn as the device it is, live and to be used, one level down in the panel. Needs App.connect, App.connectPanel and App.panelWidth at load; connect-access.js, attachments.js and line-notes.js at runtime."
         },
         {
           "file": "static/js/project-view.js",

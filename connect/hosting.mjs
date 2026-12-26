@@ -22,6 +22,7 @@ const WORDS = {
   many_here: "Too many projects are running in this chat.",
   many: "Too many projects are running on this computer.",
   shut: "The program on this computer is closing.",
+  no_simulator: "There is no Xcode with simulators on this computer.",
   not_allowed: "This chat may not run commands.",
 };
 const no = (status, code) => { throw Object.assign(new Refusal(status, code), { words: WORDS[code] }); };
@@ -67,6 +68,15 @@ export class Hosting {
     const device = this.access.admit(asked, { always: true });
     if (!this.runs.store.get(chat)) no(404, "chat_not_found");
     return await this.views.grantScreen(this.runs.looks.screen(chat), device) || no(503, "view_unavailable");
+  }
+
+  /** The iOS simulator of the chat, the same way (simulator.mjs). Whoever may look at it may also choose and start one. */
+  async openSimulator(asked, chat) {
+    const device = this.access.admit(asked, { always: true });
+    if (!this.runs.store.get(chat)) no(404, "chat_not_found");
+    const { all } = this.runs.simulator || {};
+    if (!all?.there) no(409, "no_simulator");
+    return await this.views.grantScreen(all.of(chat), device) || no(503, "view_unavailable");
   }
 
   close(chat, id, { view }) {

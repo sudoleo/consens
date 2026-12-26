@@ -117,6 +117,8 @@
       browser: showed(raw, "browser"),
       // Whether a chat can be set to Full auto there (connect-access.js).
       auto: raw.auto >= 1,
+      // Whether it has iOS simulators that can be shown here (simulator-view.js).
+      simulator: showed(raw, "simulator"),
       // Whether it tells how much of itself is free (computer-load.js).
       load: raw.load >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.

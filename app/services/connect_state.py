@@ -119,6 +119,12 @@ def carried_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
+def simulator_of(value: object) -> int:
+    """Which form of "the iOS simulator beside the chat" the program knows
+    (connect/simulator.mjs), 0 for a computer without one."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
 def browser_of(value: object) -> int:
     """Which form of "the browser of the AI beside the chat" the program knows
     (connect/screen.mjs), 0 for none."""

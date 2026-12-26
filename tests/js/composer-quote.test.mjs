@@ -200,4 +200,40 @@ describe("App.quote", () => {
     });
     expect(ctx.quote.split(`${quoteOnlyPrefix}A passage.${close}`)).toEqual({ typed: "", quote: "A passage." });
   });
+
+  it("gives the words typed after Ask about this to that passage alone", () => {
+    ctx.window.App.passages = { enabled: () => true, render() {} };
+    const { quote } = ctx;
+    const field = ctx.document.getElementById("questionInput");
+    quote.add("First.");
+    quote.claim();
+    // Alone, the question stands above it as ever.
+    expect(quote.compose("Why?")).toBe("Why?" + quote.format.typedMarker + "First." + quote.format.close);
+    field.value = "Why?";
+    quote.add("Second.");
+    quote.claim();
+    expect(field.value).toBe("");
+    expect(quote.askedNumber()).toBe(2);
+    const message = quote.compose("How?");
+    expect(quote.split(message)).toMatchObject({ typed: "", items: [{ text: "First.", comment: "Why?" }, { text: "Second.", comment: "How?" }] });
+    // A failed send brings all of it back, and it composes to the same words.
+    const kept = quote.snapshot();
+    quote.clear();
+    quote.set(JSON.parse(JSON.stringify(kept)));
+    expect(quote.compose("How?")).toBe(message);
+  });
+
+  it("leaves a question that was there before the first passage alone", () => {
+    ctx.window.App.passages = { enabled: () => true, render() {} };
+    const { quote } = ctx;
+    const field = ctx.document.getElementById("questionInput");
+    field.value = "Compare these.";
+    quote.add("First.");
+    quote.claim();
+    quote.add("Second.");
+    quote.claim();
+    expect(field.value).toBe("Compare these.");
+    expect(quote.askedNumber()).toBe(0);
+    expect(quote.split(quote.compose(field.value)).typed).toBe("Compare these.");
+  });
 });

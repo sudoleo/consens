@@ -98,7 +98,7 @@ const capital = (word) => word.slice(0, 1).toUpperCase() + word.slice(1);
 
 export const TOOLS = {
   command: "vm_exec", read: "vm_read_file", write: "vm_write_file", edit: "vm_edit_file", view: "vm_view_image",
-  search: "web_search", fetch: "read_source", own: "own_tool", browse: "browser",
+  search: "web_search", fetch: "read_source", own: "own_tool", browse: "browser", simulate: "simulator",
 };
 
 function toolFields(tool) {
@@ -117,6 +117,8 @@ function toolFields(tool) {
   }
   // `view` is the picture's file of the chat, `page` the beginning of what stood there, `pages` what was shown beside the chat (looks.mjs).
   if (tool.name === "browse") return Object.fromEntries(["action", "target", "url", "title", "page", "view", "reason", "sources", "pages"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
+  // The same of the simulator, with the app that runs in it as `title` (simulator_tool.mjs).
+  if (tool.name === "simulate") return Object.fromEntries(["action", "target", "title", "device", "command", "page", "view", "reason", "app"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
   return tool.path === undefined ? {} : { path: tool.path };
 }
 

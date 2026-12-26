@@ -27,9 +27,13 @@ export async function bundle(version = VERSION) {
   const { outputFiles } = await build({
     entryPoints: [path.join(ROOT, "connect", "cli.mjs")], bundle: true, write: false, platform: "node", format: "esm", target: "node22",
     legalComments: "none", charset: "utf8", absWorkingDir: ROOT, logLevel: "warning",
-    plugins: version === VERSION ? [] : [{
+    plugins: [{
       name: "version",
       setup: ({ onLoad }) => onLoad({ filter: /connect\/version\.mjs$/ }, ({ path: file }) => ({ contents: fs.readFileSync(file, "utf8").replace(VERSION, version), loader: "js" })),
+    }, {
+      // The program is one file, so the text of the helper it compiles on the computer stands in it.
+      name: "simulator",
+      setup: ({ onLoad }) => onLoad({ filter: /connect\/simulator_source\.mjs$/ }, () => ({ contents: `export const SOURCE = ${JSON.stringify(fs.readFileSync(path.join(ROOT, "connect", "simulator.swift"), "utf8"))};`, loader: "js" })),
     }],
   });
   return Buffer.from(outputFiles[0].contents);

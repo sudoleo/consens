@@ -18,6 +18,7 @@
     branch: "M7 8v8M17 10c0 4-10 2-10 6M9 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM19 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
     changes: "M6 4h8l4 4v12H6zM12 9v5M9.5 11.5h5M9.5 16.5h5",
     project: "M4.8 5h14.4A1.3 1.3 0 0 1 20.5 6.3v11.4a1.3 1.3 0 0 1-1.3 1.3H4.8a1.3 1.3 0 0 1-1.3-1.3V6.3A1.3 1.3 0 0 1 4.8 5zM3.5 9h17",
+    simulator: "M9 3.5h6a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM10.8 6h2.4",
     browser: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM3.8 12h16.4M12 3.5c2.4 2.3 3.5 5.1 3.5 8.5s-1.1 6.2-3.5 8.5c-2.4-2.3-3.5-5.1-3.5-8.5S9.6 5.8 12 3.5z",
     copy: "M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16",
     bin: "M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.5 11v5M13.5 11v5",
@@ -102,6 +103,7 @@
   function follow(spec) {
     followed = spec;
     App.browserPages?.follow(spec);
+    App.simulatorPages?.follow(spec);
     const own = spec?.chat ? App.connect?.chat?.(spec.chat) : null;
     if (!own) { show(null); return; }
     const same = now?.chat === spec.chat && now.uid === uid();
@@ -337,6 +339,7 @@
     say(parts.under, title);
     turn(true);
     App.browserPages?.button(now.chat, kind);
+    App.simulatorPages?.button(now.chat, kind);
     parts.turnBack.focus({ preventScroll: true });
     return parts.body;
   }
@@ -354,6 +357,7 @@
     head?.remove();
     delete parts.panel.dataset.level;
     App.browserPages?.button(now?.chat || "", "");
+    App.simulatorPages?.button(now?.chat || "", "");
     leave();
   }
 
@@ -473,6 +477,11 @@
     return [{ key: "browser", glyph: "browser", words: App.t("Browser"), arrow: true, run: node => App.browserView.open(view.chat, { from: node }) }];
   }
 
+  function simulatorOf(view) {
+    if (!App.simulatorPages?.able(view.chat)) return [];
+    return [{ key: "simulator", glyph: "simulator", words: App.t("Simulator"), arrow: true, run: node => App.simulatorView.open(view.chat, { from: node }) }];
+  }
+
   function whereabouts(view, project) {
     const device = App.connect.devices().find(item => item.id === view.device);
     const lane = App.connectAccess?.of(view.device);
@@ -561,12 +570,13 @@
       if (opener.dataset.label !== label) { opener.dataset.label = label; opener.setAttribute("aria-label", App.t(label)); opener.title = App.t("Chat details"); }
     }
     App.browserPages?.button(now?.chat || "", opened && offered ? below?.kind || "" : "");
+    App.simulatorPages?.button(now?.chat || "", opened && offered ? below?.kind || "" : "");
     if (opened && offered) {
       ensure();
       const project = projectOf(now.chat);
       say(parts.title, inProject(project) ? project.name : App.t("This chat"));
       rows(parts.waits, waiting(now));
-      rows(parts.running, [...browserOf(now), ...projectsOf(now)]);
+      rows(parts.running, [...browserOf(now), ...simulatorOf(now), ...projectsOf(now)]);
       rows(parts.where, whereabouts(now, project));
       rows(parts.work, workOf(now));
       drawTeam(now);
@@ -582,6 +592,8 @@
     if (opener) { if (opened) shut({ back: true }); else open(opener); }
     const browser = event.target.closest?.("#browserButton");
     if (browser && now) { if (opened && below?.kind === "browser") shut(); else App.browserView.open(now.chat, { from: browser }); }
+    const phone = event.target.closest?.("#simulatorButton");
+    if (phone && now) { if (opened && below?.kind === "simulator") shut(); else App.simulatorView.open(now.chat, { from: phone }); }
     if (event.target.closest?.(".connect-panel-earlier > summary")) parts.earlier.dataset.asked = "true";
   });
   document.addEventListener("consensio:reader-opening", () => shut());

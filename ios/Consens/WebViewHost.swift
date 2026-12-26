@@ -93,6 +93,40 @@ enum WebViewTuning {
     }
 }
 
+/// A page that holds itself still (History over the chat, `html.is-held`) lets
+/// its scroll view glide on, on a phone even without an end. Until that is
+/// over iOS takes every tap in the page for the one that stops the glide, and
+/// no row opens. The page cannot end it, a script's scroll leaves it running.
+///
+/// WebKit switches scrolling off past the public setter, so nothing tells of
+/// it but the glide's own next step. The shell calls `stop` as well, when the
+/// page says that something lies over the chat: a glide against the end of the
+/// page may take no further step.
+@MainActor final class GlideStop {
+    private weak var scroll: UIScrollView?
+    private var observation: NSKeyValueObservation?
+
+    init(_ scroll: UIScrollView) {
+        self.scroll = scroll
+        observation = scroll.observe(\.contentOffset) { [weak self] scroll, _ in
+            MainActor.assumeIsolated {
+                guard !scroll.isScrollEnabled, scroll.isDecelerating else { return }
+                self?.stop()
+            }
+        }
+    }
+
+    func stop() {
+        guard let scroll, scroll.isDecelerating else { return }
+        // Past an end the page would otherwise stay pulled out.
+        let inset = scroll.adjustedContentInset
+        let top = -inset.top
+        let end = max(top, scroll.contentSize.height + inset.bottom - scroll.bounds.height)
+        let place = CGPoint(x: scroll.contentOffset.x, y: min(max(scroll.contentOffset.y, top), end))
+        scroll.setContentOffset(place, animated: false)
+    }
+}
+
 /// WebKit puts its own bar (previous, next, done) above the keyboard for
 /// every field of a page, and no public API takes it away (iOS 26, 27).
 /// It cost the composer 45 points and, on the start screen, hid Send.

@@ -114,6 +114,8 @@
     // The app draws its own header, without the button of the page's (connect-panel.js).
     const browser = byId("browserButton");
     if (browser && !browser.hidden) items.push({ title: App.t("Browser"), identity: browser.id, symbol: "globe", run: () => browser.click() });
+    const simulator = byId("simulatorButton");
+    if (simulator && !simulator.hidden) items.push({ title: App.t("Simulator"), identity: simulator.id, symbol: "iphone", run: () => simulator.click() });
     const panel = byId("connectPanelButton");
     if (panel && !panel.hidden) items.push({ title: App.t("Chat details"), identity: panel.id, symbol: "sidebar.right", run: () => panel.click() });
     if (App.composer.isStartScreen() && plainStart() && !input.value && !input.disabled) {
@@ -294,6 +296,7 @@
   }
 
   function snapshot() {
+    App.settleChatTitle?.();
     const title = byId("mobileChatTitle");
     const model = modelSelect()?._customModelPicker?.displayButton;
     const view = surface();

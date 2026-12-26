@@ -241,6 +241,55 @@ def test_collect_in_any_order_edit_cancel_remove_and_send_one_message(browser, p
             [draft, "Which month?", "Are there discounts?"])
 
 
+def test_what_is_typed_after_ask_about_this_belongs_to_that_passage(browser, phase4_server):
+    """No second tap: the field is the comment on the passage just chosen, and the next one takes it over."""
+    with phone(browser, phase4_server, native_chat=True) as page:
+        saved = finished_events()[-1][1]
+        saved["turn"].update(consensus="First source.\n\nSecond source.", agent_review=unreviewed("off"))
+        load_review(page, saved)
+        surface(page, "thread")
+        paragraphs = page.locator("#agentAnswerBody p")
+        expect(paragraphs.last).to_be_visible()
+        assert page.evaluate("App.later.load('selection')")
+        field, note = page.locator("#questionInput"), page.locator(".passage-note")
+
+        def ask(paragraph, key):
+            focus = page.evaluate("snapshots.at(-1).focus")
+            assert select(paragraph, key)["ask"] == "Ask about this"
+            page.evaluate("key => App.selectionMenu.choose(key, 'ask')", key)
+            page.wait_for_function("before => snapshots.at(-1).focus > before", arg=focus)
+
+        ask(paragraphs.first, "one")
+        page.wait_for_function("() => snapshots.at(-1).placeholder === 'Ask about passage 1'")
+        expect(note).to_be_hidden()
+        assert command(page, "edit", text="Which month?")
+        ask(paragraphs.last, "two")
+        # The words moved to their passage, and the app's own field is told so.
+        expect(field).to_have_value("")
+        page.wait_for_function("() => snapshots.at(-1).text === '' && snapshots.at(-1).placeholder === 'Ask about passage 2'")
+        expect(page.locator(".passage-pin.has-comment")).to_have_text(["1"])
+        expect(page.locator("#composerQuoteText")).to_have_text("Second source.")
+        assert command(page, "edit", text="Any discounts?\nWhere?")
+        assert page.evaluate("App.quote.compose(questionInput.value)") == (
+            "↳ [1] Which month?\n↳ [2] Any discounts?\n› Where?\n\nQuoted from the previous answer:\n"
+            "“[1] First source.\n[2] Second source.”")
+        # Another chat and back: the words still belong to the second passage.
+        page.evaluate("() => { const draft = App.quote.snapshot(); App.quote.clear(); App.quote.set(draft); }")
+        assert page.evaluate("App.quote.askedNumber()") == 2
+        # The card opens with what was typed, not with an empty line beside it.
+        page.locator(".passage-edit").tap()
+        notes = page.locator(".passage-sheet textarea")
+        expect(notes.last).to_have_value("Any discounts?\nWhere?")
+        expect(field).to_have_value("")
+        page.locator(".passage-done").tap()
+        surface(page, "thread")
+        expect(note).to_contain_text("Any discounts?")
+        page.wait_for_function("() => snapshots.at(-1).placeholder === 'Ask a follow-up'")
+        # From here on the field is the question about all of them again.
+        assert command(page, "edit", text="And in general?")
+        assert page.evaluate("App.quote.compose(questionInput.value)").startswith("And in general?\n\n↳ [1] Which month?")
+
+
 def test_an_account_switch_forgets_an_open_passage_editor(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True) as page:
         paragraph = passage(page)

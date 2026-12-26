@@ -45,6 +45,7 @@
 @import url('./css/connect-panel.css');
 @import url('./css/connect-projects.css');
 @import url('./css/browser-view.css');
+@import url('./css/simulator-view.css');
 /* Several models of those plans at once (connect-several.js). */
 @import url('./css/several.css');
 @import url('./css/project-changes.css');

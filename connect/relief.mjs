@@ -2,8 +2,8 @@
  * What this program does while the computer struggles (strain.mjs). It makes
  * room with what is its own and what nobody uses right now, one step after the
  * other: programs kept ready for the next question, unused pages of the AI's
- * browser, what commands of ended answers left running, and projects nobody
- * looks at. All of that is there again as soon as it is needed. No answer is
+ * browser, what commands of ended answers left running, simulators and
+ * projects nobody looks at. All of that is there again as soon as it is needed. No answer is
  * ended, slowed or given a smaller model for it, and no program of the person's
  * is ever touched.
  *
@@ -49,8 +49,8 @@ const TELLS = 100 * MB;
 const told = (bytes) => `[From the consens app, not the person] This computer was about to run out of memory. To keep it from stalling, consens ended the command of yours that used the most, with ${(bytes / GB).toFixed(1)} GB. Its exit code comes from that and not from the command itself. Files it had written are still there.`;
 
 export class Relief {
-  constructor({ strain, runs, running, looks, load, total, platform = process.platform, execute = run, clock = Date.now, log = () => {}, kill = killTree, there = lives, room = roomForSecond, times = {} }) {
-    Object.assign(this, { strain, runs, running, looks, load, total, platform, execute, clock, log, kill, there, room });
+  constructor({ strain, runs, running, looks, simulators = null, load, total, platform = process.platform, execute = run, clock = Date.now, log = () => {}, kill = killTree, there = lives, room = roomForSecond, times = {} }) {
+    Object.assign(this, { strain, runs, running, looks, simulators, load, total, platform, execute, clock, log, kill, there, room });
     this.times = { ...TIMES, ...times };
     /** What answers run right now, as load.mjs `commands`, only looked at while the computer struggles. */
     this.commands = [];
@@ -97,6 +97,8 @@ export class Relief {
     }
     if (pages && await this.looks.rest(critical ? this.times.pageSoon : this.times.page) && this.looks.pid !== pages) spell.freed += held(pages);
     if (!again) await this.leftovers();
+    // How much it held nobody can say: its processes belong to the system.
+    else if (this.simulators && await this.simulators.rest(critical ? this.times.projectSoon : this.times.project)) this.log("relief_simulator", {});
     // What is free already may be enough, and what somebody has started themselves goes last.
     else for (const entry of idle) await this.rest(entry, critical, held(entry.pid), spell);
     spell.tidied ||= this.clock();

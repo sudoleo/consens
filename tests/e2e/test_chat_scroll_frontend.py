@@ -1,10 +1,12 @@
 """Real built chat: send, stream, reading interruption and view ownership."""
+import json
+import os
 from pathlib import Path
 import re
 import pytest
 from playwright.sync_api import expect
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json
-from test_agent_chat_frontend import CATALOG, _choose_mode
+from test_agent_chat_frontend import CATALOG, _choose_mode, _snapshot
 
 
 @pytest.mark.parametrize('width,history_open,at_end,reduced', [
@@ -492,5 +494,101 @@ def test_typing_fast_in_the_composer_keeps_a_reader_further_up_still(browser, ph
         assert page.evaluate("scrollY") == start
         assert page.locator("#questionInput").input_value() == "kannst du diese aussage mit bildern belegen?"
         assert not errors
+    finally:
+        context.close()
+
+
+# Every picture from Send on: where the page stands and how the message shows.
+WATCH = """selector => { const seen = window.__seen = []; let began = null;
+  addEventListener('keydown', () => { began ??= performance.now(); }, {capture: true, once: true});
+  const look = () => { if (seen !== window.__seen) return;
+    if (began !== null) { const node = [...document.querySelectorAll(selector)].at(-1), box = node?.getClientRects().length ? node.getBoundingClientRect() : null;
+      seen.push({ at: Math.round(performance.now() - began), y: scrollY, top: box?.top ?? null, bottom: box?.bottom ?? null,
+        seen: node ? Number(getComputedStyle(node).opacity) : 0, field: document.querySelector('.chat-input-container').getBoundingClientRect().top }); }
+    requestAnimationFrame(look); }; look(); }"""
+
+
+def _went(page, name, longest):
+    """The way to the message: how long, one direction, and in sight at its end."""
+    seen = page.evaluate("() => { const seen = window.__seen; window.__seen = null; return seen; }")
+    if os.environ.get("AGENT_SCREENSHOTS"):
+        target = Path(os.environ["AGENT_SCREENSHOTS"])
+        target.mkdir(parents=True, exist_ok=True)
+        (target / f"{name}.json").write_text(json.dumps(seen))
+    ways = [(before, after) for before, after in zip(seen, seen[1:]) if abs(after["y"] - before["y"]) >= .5]
+    assert ways and all(after["y"] > before["y"] for before, after in ways), f"one way down: {[frame['y'] for frame in seen]}"
+    # Ways that follow one another without a rest are one motion.
+    assert ways[-1][1]["at"] - ways[0][0]["at"] <= longest, [(frame["at"], frame["y"]) for _, frame in ways]
+    assert len(ways) == 1 or max(after[0]["at"] - before[1]["at"] for before, after in zip(ways, ways[1:])) <= 100, "no second jerk"
+    shows = next(frame["at"] for frame in seen if frame["bottom"] is not None and frame["seen"] > .5
+                 and 0 <= frame["top"] and frame["bottom"] <= frame["field"])
+    assert shows <= 450, f"in sight after {shows} ms"
+    assert seen[-1]["seen"] == 1 and 0 <= seen[-1]["top"] and seen[-1]["bottom"] <= seen[-1]["field"], seen[-1]
+    return seen
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_a_message_sent_from_far_up_takes_the_chat_to_it_once(browser, phase4_server, width):
+    context, page = _real_firebase_page(browser, phase4_server)
+    try:
+        page.set_viewport_size({"width": width, "height": 800})
+        page.route("**/user_status", lambda r: _json(r, {"tier": "pro", "is_pro": True, "agent_access": True, "limit": 500}))
+        page.route("**/usage", lambda r: _json(r, {"tier": "pro", "is_pro": True, "remaining": 500, "total_limit": 500}))
+        page.route("**/chats", lambda r: _json(r, {"chat": {"id": "a" * 32, "execution_mode": "agent"}}))
+        page.route("**/notes", lambda r: _json(r, {"status": "added", "id": r.request.post_data_json["note_id"]}))
+        page.route("**/agent/models", lambda r: _json(r, CATALOG))
+        page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
+        _choose_mode(page, "agent")
+        page.evaluate("""() => {
+          window.__turns = 0;
+          window.streamSSERequest = async (_url, body, signal, handlers) => {
+            const turn = String(++window.__turns).repeat(32);
+            const done = text => ({ok:true, data:{chat_id:'a'.repeat(32), turn_id:turn, response:text,
+              turn:{id:turn, question:body.question, consensus:text, status:'completed', execution_mode:'agent', sources:[], model_answers:{},
+                agent_settings:{model_id:body.model_id,label:'DeepSeek V4.1 Flash'}},
+              bookmark_meta:{id:body.bookmark_id,title:body.question,query:body.question,mode:'Agent',has_consensus:true}}});
+            if (window.__turns === 1) {
+              const text = Array.from({length:80}, (_, i) => `Paragraph ${i}. An earlier answer with enough material to read.`).join('\\n\\n');
+              handlers.delta.append(text);
+              return done(text);
+            }
+            window.__run = handlers;
+            handlers.activity.receive({version:1, step_id:'completion:0', id:'completion:0/status', kind:'status', status:'working', text:'Working'});
+            handlers.activity.receive({version:1, step_id:'completion:0', id:'completion:0:call/tool', kind:'tool', name:'web_search', status:'running'});
+            return new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError')), {once:true}); });
+          };
+        }""")
+        field = page.locator("#questionInput")
+        field.fill("First message")
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+        field.fill("Look at the rates")
+        field.press("Enter")
+        expect(page.locator("#agentAnswerActivity .agent-progress")).to_be_visible()
+
+        page.wait_for_timeout(600)
+        page.mouse.move(width // 2, 200)
+        page.mouse.wheel(0, -20000)
+        page.wait_for_function("() => scrollY < 3 && !document.body.matches('.chat-scroll-following, .chat-scroll-attached')")
+        field.fill("Only the 2026 figures")
+        page.wait_for_timeout(300)
+        assert page.evaluate("document.documentElement.scrollHeight - innerHeight") > 2400
+        page.evaluate(WATCH, ".agent-progress > .agent-user-message")
+        field.press("Enter")
+        page.wait_for_timeout(1200)
+        _went(page, f"send-far-up-{width}", 330)
+        expect(page.locator("#agentQueue")).to_be_hidden()
+        expect(page.locator(".chat-scroll-latest")).to_be_hidden()
+        _snapshot(page, f"send-far-up-{width}")
+
+        # Read, and the run goes on: the chat stays, and so does the message.
+        where = "() => [scrollY, document.querySelector('.agent-user-message').getBoundingClientRect().top]"
+        stood = page.evaluate(where)
+        page.evaluate("""() => { const [note] = App.runRegistry.visible().metadata.queue;
+          __run.activity.receive({version:1, step_id:'completion:1', id:`completion:1/note-${note.noteId}`, kind:'progress', text:note.text, from_user:true});
+          __run.activity.receive({version:1, step_id:'completion:1', id:'completion:1:call/tool', kind:'tool', name:'web_search', status:'running'}); }""")
+        expect(page.locator(".agent-user-message-state")).to_have_count(0)
+        page.wait_for_timeout(600)
+        assert all(abs(now - before) <= 1 for now, before in zip(page.evaluate(where), stood))
     finally:
         context.close()

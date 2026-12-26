@@ -1765,7 +1765,12 @@ def test_attachment_send_hard_blocks_stale_deepseek_selection(app_page):
     )
     app_page.fill("#questionInput", QUESTION)
     app_page.click("#sendButton")
-    app_page.wait_for_timeout(1500)
+    # All five, then time for a sixth that must not come.
+    for _ in range(100):
+        if len(ask_requests) >= 5:
+            break
+        app_page.wait_for_timeout(100)
+    app_page.wait_for_timeout(500)
 
     paths = [url.split("?", 1)[0].rsplit("/", 1)[-1] for url in ask_requests]
     assert sorted(paths) == sorted([

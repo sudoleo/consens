@@ -92,3 +92,21 @@ export function toolchains({ home = os.homedir(), search = process.env.PATH || "
   const all = [...found];
   return all.filter((one) => !all.some((other) => other !== one && within(other, one)));
 }
+
+/**
+ * This PATH with the folders at its end that links in the person's own folder
+ * lead to. Codex' sandbox opens what a link names, never the link: `node`
+ * found by `~/.local/bin/node` alone would not start. At the end, so that no
+ * name starts another program than it does for the person.
+ */
+export function behindLinks(search, { home = os.homedir() } = {}) {
+  const open = toolchains({ home, search });
+  const top = realFolder(home);
+  const dirs = search.split(path.delimiter);
+  const more = new Set();
+  for (const link of open.filter((one) => fs.lstatSync(one, { throwIfNoEntry: false })?.isSymbolicLink())) {
+    const dir = path.dirname(wayTo(link).at(-1) || "");
+    if (within(top, dir) && open.some((one) => within(one, dir)) && !dirs.includes(dir)) more.add(dir);
+  }
+  return [...dirs, ...more].join(path.delimiter);
+}

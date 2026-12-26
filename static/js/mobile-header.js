@@ -18,9 +18,11 @@
   const drawerFoot = document.querySelector('.sidebar-footer-row');
   const historyHeader = document.getElementById('nativeHistoryHeader');
   const newChat = document.getElementById('newRunButton');
+  const tasksRow = document.querySelector('.sidebar-tasks');
+  const listPort = sidebar?.querySelector('.sidebar-content');
   const homes = new Map();
-  [actions, views, sidebarViews, newChat].filter(Boolean).forEach(node => {
-    const marker = document.createComment(`desktop:${node.id}`);
+  [actions, views, sidebarViews, newChat, tasksRow].filter(Boolean).forEach(node => {
+    const marker = document.createComment(`desktop:${node.id || node.className}`);
     node.before(marker);
     homes.set(node, marker);
   });
@@ -99,6 +101,12 @@
   // Keep the search and list together. Moving the original buttons also
   // keeps tab order, the Watches badge and the chat reset handler intact.
   function placeDrawerActions() {
+    // The first row of the phone's list, and it scrolls with it: standing
+    // still under the header it looked stuck there.
+    if (tasksRow && listPort) {
+      if (!phone.matches) place(tasksRow, homes.get(tasksRow).parentElement);
+      else if (listPort.firstElementChild !== tasksRow) listPort.prepend(tasksRow);
+    }
     if (!drawerFoot || !newChat) return;
     if (phone.matches && historyHeader && document.documentElement.classList.contains('native-tabs-ready')) {
       place(newChat, historyHeader);
@@ -147,6 +155,13 @@
   function scheduleTitle() {
     if (!titleFrame) titleFrame = requestAnimationFrame(syncTitle);
   }
+  // The app's header is told in a frame of its own, which may come before the
+  // one above: it would show the name of the chat before.
+  window.App.settleChatTitle = () => {
+    if (!titleFrame) return;
+    cancelAnimationFrame(titleFrame);
+    syncTitle();
+  };
   title?.addEventListener('click', () => {
     window.scrollTo({ top: 0, behavior: window.App?.scrollBehavior?.() || 'smooth' });
   });
