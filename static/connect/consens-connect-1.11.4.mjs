@@ -19071,10 +19071,17 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known3, aut
       await this.gate.settled(provider);
       if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
       if (run2.fixing && !run2.begun) {
-        const { marks } = this.gate.providers.now()[provider];
-        const changed = await Promise.race([run2.fixing.changed().catch(() => true), run2.halted]);
-        if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
-        if (changed || marks !== this.gate.providers.now()[provider].marks) return { k: "failed", code: "checkout_changed" };
+        for (let attempt2 = 0; attempt2 < 2; attempt2++) {
+          const { marks } = this.gate.providers.now()[provider];
+          const changed = await Promise.race([run2.fixing.changed().catch(() => true), run2.halted]);
+          if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
+          if (changed) return { k: "failed", code: "checkout_changed" };
+          if (marks === this.gate.providers.now()[provider].marks) break;
+          await this.gate.settled(provider);
+          if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
+          const refused11 = this.strayed(run2);
+          if (refused11) return refused11;
+        }
       }
       run2.sentAt = Date.now();
       return this.strayed(run2) || this.hindered(run2, words7);

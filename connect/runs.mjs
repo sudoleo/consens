@@ -1159,11 +1159,18 @@ export class Runs {
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       // Only before the first send. A running repair may itself have pushed a new commit.
       if (run.fixing && !run.begun) {
-        const { marks } = this.gate.providers.now()[provider];
-        const changed = await Promise.race([run.fixing.changed().catch(() => true), run.halted]);
-        if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
-        // If the account needs another slow lookup, confirm both together on the next repair check.
-        if (changed || marks !== this.gate.providers.now()[provider].marks) return { k: "failed", code: "checkout_changed" };
+        // Provider files also change during ordinary use. Confirm the account before interpreting a change.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const { marks } = this.gate.providers.now()[provider];
+          const changed = await Promise.race([run.fixing.changed().catch(() => true), run.halted]);
+          if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+          if (changed) return { k: "failed", code: "checkout_changed" };
+          if (marks === this.gate.providers.now()[provider].marks) break;
+          await this.gate.settled(provider);
+          if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+          const refused = this.strayed(run);
+          if (refused) return refused;
+        }
       }
       run.sentAt = Date.now();
       return this.strayed(run) || this.hindered(run, words);

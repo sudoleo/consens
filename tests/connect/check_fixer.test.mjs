@@ -378,6 +378,38 @@ for (const [what, change, back] of [
   });
 }
 
+for (const same of [true, false]) {
+  test(`changed provider marks during the final GitHub check with ${same ? "the same" : "another"} account`, { skip }, async (t) => {
+    const { one, fixer, runs, order, before } = await queued(t);
+    const { claude } = one.drivers;
+    const sure = fixer.pulls.sure.bind(fixer.pulls);
+    const look = claude.look.bind(claude);
+    let checked = false;
+    t.mock.method(fixer.pulls, "sure", async (...args) => {
+      const pull = await sure(...args);
+      t.mock.method(claude, "marks", () => "refreshed");
+      if (!same) t.mock.method(claude, "look", async () => ({ ...await look(), owner: "another" }));
+      t.mock.method(claude, "whose", () => {
+        checked = true;
+        return claude.look();
+      });
+      return pull;
+    }, { times: 1 });
+    runs.next();
+    await until(() => !runs.running.has(one.chat));
+    assert.ok(checked, "a change of marks requires a fresh account check");
+    const turn = (await one.tries()).at(-1);
+    if (same) {
+      assert.deepEqual([order.on, order.tries, turn.status], [true, 1, "completed"]);
+      assert.equal(one.asked().length, before.length + 1);
+      assert.match(one.asked().at(-1), /try 1 of 3/);
+    } else {
+      assert.deepEqual(one.asked(), before);
+      assert.deepEqual([order.on, order.why, turn.agent_failure.code], [false, "account", "account_changed"]);
+    }
+  });
+}
+
 test("Stop during the final GitHub check takes precedence and never asks the model", { skip }, async (t) => {
   const { one, fixer, runs, order, before } = await queued(t);
   const pending = Promise.withResolvers();
