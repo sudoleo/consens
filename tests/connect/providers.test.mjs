@@ -762,3 +762,106 @@ test("another account: asked for while the last one is still signed out, the pag
   assert.equal(providers.states.chatgpt.state, "ready");
   assert.equal(providers.states.chatgpt.account, "b@example.com");
 });
+
+test("a late status cannot replace the saved models or count as a switch after logout and return", async (t) => {
+  const slow = Promise.withResolvers();
+  const ready = (owner, model) => ({ state: "ready", owner, models: [{ id: model }] });
+  const driver = { marks: () => "same", look: async () => ready("a", "first"), logout: async () => true };
+  const providers = new Providers({ drivers: { claude: driver, chatgpt: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  await providers.look("chatgpt");
+  const before = providers.now();
+  driver.look = () => slow.promise;
+  const old = providers.refresh("chatgpt");
+  await providers.logout();
+  driver.look = async () => ready("a", "current");
+  await providers.look("chatgpt");
+  const after = providers.now();
+  driver.look = async () => ready("b", "wrong");
+  slow.resolve(ready("a", "old"));
+  await old;
+  assert.equal(providers.same("chatgpt", before), "?");
+  assert.equal(providers.same("chatgpt", after), "a");
+  assert.deepEqual(providers.now(), after);
+  assert.deepEqual(providers.states.chatgpt.models, [{ id: "current" }]);
+});
+
+test("a late login progress callback or failure cannot replace the next sign-in", async (t) => {
+  const pending = Promise.withResolvers();
+  let progress;
+  const driver = {
+    marks: () => "same", logout: async () => true,
+    login: async (tell) => { progress = tell; tell("installing"); await pending.promise; },
+    look: async () => ({ state: "ready", owner: "b", models: [] }),
+  };
+  const providers = new Providers({ drivers: { chatgpt: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  providers.allowed = ["chatgpt"];
+  const old = providers.login();
+  await until(() => progress);
+  await providers.logout();
+  driver.login = async (tell) => { tell("signing_in"); };
+  await providers.login();
+  progress("signing_in");
+  assert.equal(providers.states.chatgpt.state, "ready");
+  pending.reject(new Error("late"));
+  await old;
+  assert.equal(providers.states.chatgpt.state, "ready");
+  assert.equal(providers.account("chatgpt"), "b");
+});
+
+test("a new sign-in can refresh while a stale look is still pending, and only the latest models appear", async (t) => {
+  let mark = 0;
+  const replies = [Promise.withResolvers(), Promise.withResolvers(), Promise.withResolvers()];
+  const driver = { marks: () => mark, look: () => replies[mark].promise };
+  const providers = new Providers({ drivers: { claude: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  const first = providers.refresh("claude");
+  mark += 1;
+  const second = providers.refresh("claude");
+  mark += 1;
+  const third = providers.refresh("claude");
+  replies[1].resolve({ state: "ready", owner: "b", models: [{ id: "middle" }] });
+  await second;
+  assert.equal(providers.states.claude.state, "absent");
+  replies[2].resolve({ state: "ready", owner: "a", models: [{ id: "current" }] });
+  await third;
+  replies[0].resolve({ state: "ready", owner: "a", models: [{ id: "old" }] });
+  await first;
+  assert.deepEqual(providers.states.claude.models, [{ id: "current" }]);
+});
+
+test("a suspended provider cancels only the pending sign-in and checks the account again on return", async t => {
+  const pending = Promise.withResolvers();
+  let progress;
+  const driver = {
+    marks: () => "same", cancelLogin: t.mock.fn(),
+    login: async tell => { progress = tell; tell("signing_in"); await pending.promise; },
+    look: async () => ({ state: "ready", owner: "current", models: [] }),
+  };
+  const providers = new Providers({ drivers: { chatgpt: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  providers.restrict(["chatgpt"]);
+  const old = providers.login();
+  await until(() => progress);
+  providers.restrict([]);
+  assert.equal(driver.cancelLogin.mock.callCount(), 1);
+  providers.restrict(["chatgpt"]);
+  await providers.looking.chatgpt;
+  assert.equal(progress("signing_in"), false);
+  pending.reject(new Error("cancelled"));
+  await old;
+  assert.equal(providers.shown().chatgpt.state, "ready");
+  assert.equal(providers.account("chatgpt"), "current");
+});
+
+test("cancelling a quota request on a shared Claude session leaves that session intact", posix, async t => {
+  const fake = program(t, "claude");
+  const session = claude(t, fake);
+  await session.checked;
+  const controller = new AbortController();
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  const pending = driver.usage(session, "owner", controller.signal);
+  await until(() => fs.existsSync(path.join(fake.bin, "usage.jsonl")));
+  controller.abort();
+  assert.equal(session.replies.size, 0);
+  assert.equal(await pending, null);
+  assert.equal(session.alive, true);
+  assert.equal((await session.ask("hi", collect())).k, "done");
+});

@@ -203,12 +203,16 @@ lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required, access,
 providers: {claude: Provider, chatgpt: Provider}}`
 
-`Provider` = `{state, detail, account, plan, models, usage, usage_at}`
+`Provider` = `{state, detail, account, subscription?, plan, models, usage, usage_at}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
 - `detail`: Code aus der Liste unten oder leer, nie Freitext des Anbieters
 - `account`: gekürzt (`max…k@g…l.com`, bei höchstens sieben Zeichen `m…k@…`), schon auf dem Rechner gekürzt; ohne `…`
   verwirft der Server es
+- `subscription` ist bei bekannter Identität eine Kennung mit 24 kleinen Hex-Zeichen.
+  Connect kürzt dafür den HMAC-SHA-256 über Anbieter und lokalen Kontoschlüssel mit
+  `account_key` als Schlüssel. Sie gilt nur innerhalb eines consens-Kontos. Ohne
+  E-Mail kann ChatGPT die lokale Kennung aus bestätigtem Aussteller und Subject bilden.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
@@ -349,7 +353,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -361,7 +365,8 @@ Rechner → Server
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
   `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung) (1), dazu
   [Rechner schonen](#rechner-schonen) (2),
-  `usage`: [Nutzung](#nutzung))
+  `usage`: [Nutzung](#nutzung)). Auch beim Wiederverbinden ist `providers` in
+  `hello` leer. Das Programm meldet die zugelassenen Anbieter nach `welcome`.
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
   Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
@@ -1761,6 +1766,10 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   hat (`session_lost`). Auch ein bereitgehaltenes Programm zählt nur für sein Konto. Das gilt
   ebenso für Helfer, für eine übernommene von mehreren Antworten und nach einem Abbruch. Ohne
   Vermerk (Chats von früher) geht die Sitzung weiter, und das Konto steht ab dann dabei.
+  Wechselt die Anmeldung von A zu B und wieder zu A, verfallen noch ausstehende Starts
+  einschließlich Helfern und bereits anlaufenden Fortsetzungen. Die nächste Nachricht
+  kann nach dem Abgleich auf die Aufzeichnung von A zurückgreifen. Das Programm von
+  vor dem Wechsel wird dafür nicht wiederverwendet.
 - **Wer angemeldet ist, wird direkt vor dem Absenden festgestellt** (`Providers.fresh`), denn ein
   Wechsel im Terminal meldet sich nicht: vor jeder Nachricht, beim Weitermachen nach einem Halt
   und vor allem, was von selbst hinausgeht. Eine Notiz geht in die laufende Antwort, ohne dass
@@ -4211,7 +4220,15 @@ Kosten. Antworten laufen darüber nie. Ein anderes Konto oder ein API-Schlüssel
 eigenes Codex bleibt der Verweis auf die [Verbrauchsseite](https://chatgpt.com/settings/usage).
 Auch nach dem Ende einer Antwort zählt eine Meldung des noch aktiven Programms.
 Hat sich inzwischen jemand anderes angemeldet, zählt nichts mehr, was eine Antwort des vorigen
-Kontos meldet, weder Fenster noch Limit (`Runs.current`).
+Kontos meldet, weder Fenster noch Limit (`Runs.current`). Das gilt auch nach der Rückkehr
+zu diesem Konto. Eine laufende Abfrage blockiert die erste Messung der nächsten Anmeldung
+nicht und darf keine zwischenzeitlich eingetroffene Messung überschreiben.
+Entfällt ein Anbieter in `welcome`, endet seine laufende Limitabfrage. Dasselbe gilt
+für alle Anbieter bei `disabled`, `revoked` und beim Pausieren der Desktop-App.
+Ein eigens zur Messung gestartetes Programm wird beendet. Bei einer bestehenden
+Sitzung beendet Connect das Warten auf die Messung. Späte Meldungen verfallen.
+Eine noch offene ChatGPT-Anmeldung wird bei Entzug oder Pause abgebrochen. Bei der Rückkehr prüft Connect das Konto erneut,
+bevor es die gespeicherte Messung anzeigt.
 Leere Meldungen und Werte für einzelne Modelle aktualisieren den Zeitstempel
 des Abos nicht. Fehlen die Messwerte, verlinkt die Oberfläche die Verbrauchsseite.
 Aus der Anzahl der verwendeten Tokens lässt sich das Restkontingent nicht ableiten.
@@ -4607,9 +4624,11 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   des Abos ist der Link zur Verbrauchsseite des Anbieters. Alles Weitere steht unter
   Einstellungen › Konto, ein Klick auf den Titel „Limits“ führt hin: Tarif, Stand,
   „Wieder voll“ für jedes Limit, „Verwalten“ (Vorgabe von OpenAI), Watches, Kosten eines
-  Laufs. Dasselbe Konto auf zwei Rechnern steht einmal da, mit dem jüngsten gemeldeten
-  Messwert. Ist er älter als 15 Minuten oder der Rechner aus, wird er grau und nennt
-  seine Uhrzeit; bei ChatGPT steht sie in den Einstellungen immer da, weil nur eine
+  Laufs. Bei gleicher `subscription` desselben Anbieters zeigen Ring, Limits und Nutzung
+  den jüngsten Messwert beider Rechner. Eine Meldung ohne Verbrauch verdrängt ihn nicht.
+  Fehlt die Kennung, bleibt jeder Rechner einzeln sichtbar, selbst bei gleicher gekürzter Adresse.
+  Ist die Messung älter als 15 Minuten oder der Rechner aus, erscheint der Wert grau mit
+  Uhrzeit. Bei ChatGPT steht sie in den Einstellungen immer da, weil nur eine
   Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
   (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
   steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
@@ -4878,7 +4897,9 @@ beim ersten Start ohne gültige Wahl verwirft Connect auch die unzugeordneten Su
 Bei `disabled` oder wenn ein Anbieter in `welcome` fehlt, pausiert Connect den betroffenen Leser.
 Es zeigt keine Summen dazu an und schreibt keine neuen Notizen. Die Wahl und die Daten bleiben
 erhalten. Bei der Rückkehr prüft Connect erneut, welche Quellen für diese Kopplung freigegeben
-sind. Eine Änderung am anderen Anbieter lässt die pausierte Wahl bestehen. Vor der ersten
+sind. Solange mindestens ein Anbieter zugelassen ist und der Rechner erreichbar
+bleibt, kann man eine pausierte Freigabe auf der Seite weiterhin ausschalten.
+Eine Änderung am anderen Anbieter lässt die pausierte Wahl bestehen. Vor der ersten
 Wahl bleibt die Revision über solche Pausen hinweg gültig. Fehlt eine bereits gespeicherte
 Freigabe oder gehört sie zu einer anderen Kopplung, verfällt die bisherige Revision.
 
@@ -4912,12 +4933,15 @@ sie in `usage_history/<Anbieter>.jsonl`. Die Chatordner durchsucht es nur im gek
 
 `POST /usage/history {timezone}` antwortet sofort und startet das Lesen ausschließlich für freigegebene Quellen.
 
-    {plans, revision, now?, today?, since?,
+    {plans, suspended?, revision, now?, today?, since?,
      hours:    [[Zeit in ms, Abo, Modell, consens, long, fast, …Tokens, Anfragen]],   letzte 24 Stunden
      days:     [["2026-12-26", Abo, Modell, consens, long, fast, …Tokens, Anfragen]], bis 90 Tage in `timezone`
      sessions: [[1|7|30|90, Abo, consens, Anzahl]],
      reading?: {done, total, from}, paused?: true}
 
+`plans` enthält die aktiven Quellen. Das optionale `suspended` nennt die freigegebenen
+Quellen, die wegen einer fehlenden Berechtigung ruhen. Zu ihnen liefert der Rechner
+keine Summen. Die Seite schließt ihre Zeilen auch während eines Rechtewechsels aus.
 `Abo` ist 0 (Claude) oder 1 (ChatGPT), `consens` 1 für Chats von consens. Die fünf Tokenzahlen sind neue
 Eingabe, aus dem Cache gelesen, für 5 Minuten geschrieben, für 1 Stunde geschrieben, Ausgabe.
 `long` ist 1 ab 100.000 und 2 ab 272.000 Tokens Eingabe je Anfrage, weil manche Preise daran hängen.
@@ -4928,7 +4952,9 @@ Der Server sperrt `POST /usage/spent`, damit ältere Seiten keinen unbeschränkt
 **Auf der Seite** (`static/js/usage-sums.js` rechnet, `usage-page.js` zeichnet, Gruppe `usage`): Solange ein
 Rechner liest, fragt sie alle 1,2 s, danach jede Minute, unsichtbar gar nicht. Mehrere Rechner addieren
 sich und lassen sich einzeln ansehen. Nur erreichbare Rechner mit bestätigter Auswahl zählen.
-Beim Ändern der Auswahl, Kontowechsel oder Verlassen der Seite verwirft sie ausstehende Antworten.
+Beim Ändern der Auswahl, Rechte- oder Kontowechsel und Verlassen der Seite verwirft sie
+ausstehende Verlaufsantworten. Beim Kontowechsel verwirft sie auch offene Abfragen
+der Tageskonten und noch nicht versandte Freigaben.
 Beim Tabwechsel bleibt der ausgewählte Rechner erhalten, solange er in der Geräteliste steht.
 Bis zu seiner Antwort bleiben die Zahlen leer, auch wenn ein anderer Rechner früher antwortet.
 Andere Tabs erfahren Änderungen per `BroadcastChannel`. Im `App.deviceStore` (`usage`) bleiben
@@ -5084,7 +5110,7 @@ zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für Ch
 **Fakten für Datenschutzerklärung und Hilfeseite.**
 - Gespeichert wird je Rechner: Name, Betriebssystem, Bauart, Version des Programms,
   Zeitpunkt des Verbindens, letzte Verbindung und der Stand der Abos (Zustand, gekürzte
-  Adresse, Name des Abos, Modelle, verbrauchter Anteil je Zeitfenster mit Zeitpunkt). Dazu der
+  Adresse, kontogebundene Abo-Kennung, Name des Abos, Modelle, verbrauchter Anteil je Zeitfenster mit Zeitpunkt). Dazu der
   SHA-256 des Zugangstokens, nie das Token. Ein Verbindungscode gilt 10 Minuten.
 - Durchgereicht und nicht gespeichert: Chats samt Titeln, Nachrichten, Antworten und
   Dateien. Sie liegen auf dem Computer und gehen von dort an den Anbieter des Abos.

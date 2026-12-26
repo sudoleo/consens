@@ -68,17 +68,17 @@
 
   async function askServer() {
     if (server.asking || Date.now() - server.at < SERVER_MS) return;
-    const uid = owner;
+    const mine = server;
     server.asking = true;
     try {
       const data = await App.connect.request("GET", "/api/my/usage");
-      if (uid !== owner) return;
+      if (mine !== server) return;
       server = { at: Date.now(), prices: data.prices, consens: data.consens };
       store?.put("prices", { list: data.prices });
       schedule();
     } catch (_) {
       // The page has everything about the plans without it. The next look tries again.
-      if (uid === owner) server = { ...server, asking: false, at: Date.now() - SERVER_MS + EVERY.failed };
+      if (mine === server) server = { ...server, asking: false, at: Date.now() - SERVER_MS + EVERY.failed };
     }
   }
 
@@ -91,10 +91,21 @@
     look();
   };
 
+  // Permission can shrink before a running computer has received its new welcome.
+  function history(answer) {
+    const allowed = App.connect.allowed();
+    const plans = sums.PLANS.filter(plan => answer.plans.includes(plan) || answer.suspended?.includes(plan));
+    const active = plans.filter(plan => allowed.includes(plan) && answer.plans.includes(plan) && !answer.suspended?.includes(plan));
+    const suspended = plans.filter(plan => !active.includes(plan));
+    const rows = list => (list || []).filter(row => active.includes(sums.PLANS[row[1]]));
+    const visible = active.length ? { ...answer, plans: active, hours: rows(answer.hours), days: rows(answer.days), sessions: rows(answer.sessions) } : null;
+    return { plans, suspended, answer: visible };
+  }
+
   async function askComputer(device, change = null) {
     const id = device.id;
     const previous = told.get(id);
-    const mine = { asking: true, changing: Boolean(change), revision: previous?.revision, plans: previous?.plans, answer: change ? null : previous?.answer };
+    const mine = { asking: true, changing: Boolean(change), revision: previous?.revision, plans: previous?.plans, suspended: previous?.suspended, answer: change ? null : previous?.answer };
     told.set(id, mine);
     const current = () => told.get(id) === mine && signedIn()?.uid === owner;
     if (change) {
@@ -117,7 +128,7 @@
       if (!current()) return;
       if (!Array.isArray(answer.plans) || !answer.revision) throw new Error("history");
       const state = answer.reading ? "reading" : answer.paused ? "paused" : "done";
-      Object.assign(mine, { revision: answer.revision, plans: answer.plans, answer: answer.plans.length ? answer : null, next: Date.now() + EVERY[state] });
+      Object.assign(mine, { revision: answer.revision, ...history(answer), next: Date.now() + EVERY[state] });
     } catch (error) {
       if (!current()) return;
       Object.assign(mine, { plans: previous?.plans, answer: null, failed: true, next: Date.now() + EVERY.failed });
@@ -739,7 +750,8 @@
         input.parentElement.hidden = !input.checked && !App.connect.allowed().includes(input.value);
         input.disabled = !mine?.revision || mine.changing;
       }
-      say(row.status, mine?.error || (mine?.failed ? t("{computer} didn’t answer. Trying again.", { computer: device.name }) : ""));
+      const paused = mine?.suspended?.map(plan => t("History for {provider} is paused. You can still turn it off.", { provider: NAME[plan] })).join(" ");
+      say(row.status, mine?.error || (mine?.failed ? t("{computer} didn’t answer. Trying again.", { computer: device.name }) : paused || ""));
     });
   }
 
@@ -782,6 +794,10 @@
     const devices = signedIn() ? App.connect.devices() : [];
     made.limitsPart.hidden = known && !signedIn();
     if (signedIn()) drawLimits(made.limits);
+    else {
+      delete made.limits.dataset.key;
+      made.limits.replaceChildren();
+    }
 
     drawHistory(devices);
     const answered = devices.filter(device => tells(device) && told.get(device.id)?.answer);
@@ -844,7 +860,7 @@
     // Without a plan there is nothing to choose a time for.
     const own = signedIn() ? sums.consens(server.consens, about ? choice.range : 30) : null;
     made.ownPart.hidden = !own?.requests;
-    if (own?.requests) say(made.own, [about ? "" : t("In the last 30 days"), requests(own.requests), t("{count} tokens", { count: tokens(own.tokens) })].filter(Boolean).join(" · "));
+    say(made.own, own?.requests ? [about ? "" : t("In the last 30 days"), requests(own.requests), t("{count} tokens", { count: tokens(own.tokens) })].filter(Boolean).join(" · ") : "");
     made.note.hidden = !details;
     if (details) {
       say(made.note, [server.prices ? t("API value is an estimate: what the same use would cost at the providers’ list prices (as of {date}). You pay only for your plans.", { date: App.format.date(sums.dateOf(server.prices.as_of), { year: true }) }) : "",
@@ -880,7 +896,16 @@
   window.addEventListener("consensio:view-changed", () => { if (!isOpen()) leave(); });
   window.addEventListener("consensio:token-budget", schedule);
   document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); else if (isOpen()) render(); });
-  App.connect?.subscribe?.(() => { schedule(); look(); });
+  let access = App.connect.allowed().join();
+  App.connect.subscribe?.(change => {
+    const next = App.connect.allowed().join();
+    if (change?.account || access !== next) {
+      access = next;
+      told.clear();
+      draw();
+    } else schedule();
+    look();
+  });
   App.usagePage = Object.freeze({ render });
   render();
 })();

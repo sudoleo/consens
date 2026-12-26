@@ -29,7 +29,7 @@
   const PICK_KEY = "consensio.planPick.v1";
   const FRESH_MS = 15000;
 
-  const state = { uid: "", known: false, allowed: [], status: "idle", devices: [], apps: {}, mail: false, help: false, loadedAt: 0 };
+  const state = { uid: "", known: false, access: [], allowed: [], status: "idle", devices: [], apps: {}, mail: false, help: false, loadedAt: 0 };
   // Counts accounts: an answer for the one before never lands on the next.
   let generation = 0;
   let loading = null;
@@ -57,6 +57,7 @@
       .filter(item => ["five_hour", "seven_day"].includes(item?.window) && Number.isFinite(item.used))
       .map(item => ({ window: item.window, left: Math.min(1, Math.max(0, 1 - item.used)), resetsAt: text(item.resets_at) }));
     return { state: STATES.has(raw?.state) ? raw.state : "absent", detail: text(raw?.detail, 60),
+      subscription: typeof raw?.subscription === "string" && /^[a-f0-9]{24}$/.test(raw.subscription) ? raw.subscription : "",
       account: text(raw?.account), usageAt: text(raw?.usage_at), plan: text(raw?.plan, 40), models, usage };
   }
 
@@ -165,14 +166,22 @@
     const current = user();
     if (!current) throw new Error("Log in first.");
     const asked = generation;
+    const check = () => {
+      if (asked !== generation || current.uid !== user()?.uid) throw new DOMException("Account changed", "AbortError"); // i18n-ignore
+    };
     return App.withRequestDeadline(async signal => {
       const token = await current.getIdToken();
+      check();
       const init = { method, signal, headers: { Authorization: `Bearer ${token}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }) } };
-      const response = await (sign ? App.connectKey.sent({ uid: state.uid, ...sign, body, sign: true }, text => fetch(path, { ...init, body: text }))
-        : fetch(path, { ...init, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
+      // Signing and any retry can outlast the account that made the choice.
+      const send = text => {
+        check();
+        return fetch(path, { ...init, body: text });
+      };
+      const response = await (sign ? App.connectKey.sent({ uid: current.uid, ...sign, body, sign: true }, send) : send(JSON.stringify(body)));
       const data = await App.readJson(response);
-      if (asked !== generation) throw Object.assign(new Error("Account changed"), { name: "AbortError" }); // i18n-ignore
+      check();
       if (!response.ok) throw App.httpError(response, data);
       return data;
     });
@@ -193,13 +202,15 @@
     sign ? { device, line: `${method} ${path}` } : null);
 
   function load({ force = false, afterPairing = false } = {}) {
-    if (!state.allowed.length || !user()) return Promise.resolve(false);
+    if (!state.access.length || !user()) return Promise.resolve(false);
     if (loading && !afterPairing) return loading;
     if (!force && state.status === "ready" && Date.now() - state.loadedAt < FRESH_MS) return Promise.resolve(true);
     const asked = generation;
     if (state.status !== "ready") state.status = "loading";
     const running = request("GET", "/agent/connect").then(data => {
       if (asked !== generation || loading !== running) return false;
+      // The computer list may already know that a plan was disabled since /user_status.
+      state.allowed = Array.isArray(data?.providers) ? state.access.filter(plan => data.providers.includes(plan)) : state.access;
       state.devices = (Array.isArray(data?.devices) ? data.devices : []).filter(item => !removed.has(item?.id)).map(readDevice).filter(Boolean);
       state.apps = data?.apps && typeof data.apps === "object" ? data.apps : {};
       state.mail = data?.mail === true;
@@ -276,7 +287,7 @@
   // for an account without them.
   function setAccess(uid, plans) {
     const allowed = uid && plans && typeof plans === "object" ? ORDER.filter(id => plans[id] === true) : [];
-    const same = uid === state.uid && allowed.join() === state.allowed.join();
+    const same = uid === state.uid && allowed.join() === state.access.join();
     state.known = true;
     document.body.classList.toggle("viewer-has-plans", allowed.length > 0);
     if (same) return;
@@ -284,7 +295,8 @@
     version++;
     loading = null;
     failures = 0;
-    Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], apps: {}, mail: false, loadedAt: 0 });
+    Object.assign(state, { uid: uid || "", access: allowed, allowed, status: "idle", devices: [], apps: {}, mail: false, loadedAt: 0 });
+    askedAt.clear();
     projects.clear();
     attachments.clear();
     elsewhere.clear();

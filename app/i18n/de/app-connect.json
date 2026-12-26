@@ -1188,6 +1188,7 @@
   "{amount} of {total} free": "{amount} von {total} frei",
   "Your computer can’t be reached": "Dein Computer ist nicht erreichbar",
   "Choose which local logs Connect may read for the last 90 days, including activity outside consens. Only totals leave the computer. Turning a source off deletes its saved totals.": "Wähle, welche lokalen Protokolle der letzten 90 Tage Connect lesen darf. Dazu gehört auch die Nutzung außerhalb von consens. Nur Summen verlassen den Computer. Schaltest du eine Quelle aus, werden ihre gespeicherten Summen gelöscht.",
+  "History for {provider} is paused. You can still turn it off.": "Der Verlauf für {provider} pausiert. Du kannst ihn weiterhin ausschalten.",
   "Connect checks your current limits with each provider separately, even when history is off.": "Connect fragt deine aktuellen Limits separat bei den Anbietern ab, auch wenn der Verlauf ausgeschaltet ist.",
   "Couldn’t confirm the change on {computer}. Check the selection and try again.": "Die Änderung auf {computer} konnte nicht bestätigt werden. Prüfe die Auswahl und versuche es noch einmal.",
   "{computer} is offline. Its usage is excluded.": "{computer} ist aus. Der Verbrauch dort wird nicht mitgezählt.",

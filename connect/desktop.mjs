@@ -78,7 +78,7 @@ export class Desktop {
     // One that ends lets go of its place last, and one that hangs keeps it.
     for (let i = 0; (other || served) && i < 100 && await taken(this.paths); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
     this.door = await listen(this.paths, {
-      status: () => ({ host: "desktop", pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), allowed: this.app?.providers.allowed || [], providers: this.app?.providers.states || {}, pairing: this.typed }),
+      status: () => ({ host: "desktop", pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
       login: () => { this.app?.providers.login(); return { started: Boolean(this.app) }; },
       logout: async () => ({ revoked: this.app ? await this.app.logout() : false }),
       refresh: async () => { await this.app?.providers.seen(); return {}; },
@@ -134,6 +134,8 @@ export class Desktop {
   async close(reason = "cancelled") {
     const { app } = this;
     if (!app) return;
+    app.providers.stop();
+    app.spent.stop();
     app.runs.stopAll(reason);
     // The page still gets to hear that the answers end.
     for (let i = 0; i < 60 && !app.runs.idle; i += 1) await new Promise((resolve) => { setTimeout(resolve, 50); });

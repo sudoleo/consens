@@ -2632,8 +2632,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   dasselbe Objekt; `App.agentChat.tokenBudget()` liest es nur noch.
 - **`limits.js`** (`App.limits`): was von den eigenen Abos übrig ist, als Zahlen und
   Worte, ohne DOM. `plans()` liefert die Quellen (ChatGPT, Claude; je Konto einmal) und
-  die Zeilen zum Verbinden, `ring()` den Stand des Abos für den Ring, `pace()` rechnet,
-  ob ein Fenster vor dem Auffüllen leer wird. Regeln in [`docs/connect.md`](connect.md).
+  die Zeilen zum Verbinden. `ring()` nutzt dieselbe jüngste Messung je Anbieter und
+  `subscription`. Ohne diese Kennung zählt jeder Rechner für sich, auch bei gleicher
+  gekürzter Adresse. `pace()` rechnet, ob ein Fenster vor dem Auffüllen leer wird. Regeln in [`docs/connect.md`](connect.md).
 - **`low-limit.js`** (`App.lowLimit.tell`, spätere Gruppe `low-limit`): eine Zeile
   (`App.toast`, Knopf „Limits“), wenn der Topf der nächsten Nachricht auf höchstens 10 %
   fällt (`limits.scarce`), beim Tageskontingent und bei jedem Fenster eines Abos gleich.
@@ -14273,12 +14274,26 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   weiter; sein Ende trägt es nach ([`connect.md`](connect.md)).
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
+  `Providers.generation` zählt erkannte Kontowechsel und entzogene Berechtigungen
+  je Anbieter im laufenden Programm. `Providers.restrict` beendet ausstehende
+  Limitabfragen des betroffenen Anbieters. Nach einer Sperre prüft es vor der
+  Anzeige auch bei frischen Messwerten erneut das Konto. `hello` enthält keine
+  Abodaten. Die erste Meldung folgt auf `welcome`. Während `Desktop.close`
+  noch auf laufende Antworten wartet, sind Messungen und Verlaufsleser schon gestoppt.
+  `runs.mjs` und `gate.mjs` prüfen vor der Übergabe, für welche Anmeldung ein Programm
+  geöffnet wurde. Verbrauchsabfragen und Meldungen einer alten Anmeldung verfallen auch
+  bei Rückkehr zum selben Konto. Die über Rechner hinweg vergleichbare Kennung
+  `subscription` gilt nur je consens-Konto und Anbieter. `connect_state.providers_of`
+  prüft sie vor der Weitergabe, der lokale Schlüssel `owner` bleibt auf dem Rechner.
   `runs.mjs` übergibt Modell-ID und Anzeigename an `instructions.mjs`.
   Beide gehören zum Schlüssel für die Wiederverwendung einer Sitzung.
   `chatgpt.mjs` verarbeitet gemeldete Verbrauchswerte während der Antwort
   und solange das Programm danach für eine Folgefrage bereitsteht.
   `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.
-  `faults.mjs` übersetzt, warum Claude Code nicht weiterkommt, `retries.mjs` sagt, dass der Anbieter
+  `faults.mjs` übersetzt, warum Claude Code nicht weiterkommt. Ein allgemeines 429
+  bedeutet bei beiden Anbietern `provider_busy`. Claude Code belegt ein erschöpftes
+  Abo mit `rate_limit_event` (`rejected`) oder einem ausdrücklichen Limithinweis im Chat.
+  `retries.mjs` sagt, dass der Anbieter
   nicht antwortet. Über beiden liegen `plan.mjs` (die Aufgabenlisten als `update_plan`) und
   `unknown.mjs` (Unbekanntes einmal ins Protokoll, ohne Inhalt), `printed.mjs` gibt die laufende
   Ausgabe eines Codex-Befehls gebündelt weiter und nimmt Farbcodes heraus.
@@ -14390,8 +14405,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Auswahl versucht er die Speicherung erneut. Bis das gelingt, ist er nicht neustartfest.
   Desktop und CLI räumen die vorherige Kopplung unmittelbar nach erfolgreichem `pair` auf,
   noch bevor `beginAccess` für die neue Kopplung scheitern kann.
-  Die Seite verwirft ausstehende Antworten, behält die Rechnerwahl beim Tabwechsel und speichert
-  nur Preise im Browser. `POST /usage` fragt unabhängig davon die aktuellen Limits ab.
+  `Spent.look` meldet aktive Quellen in `plans` und pausierte Freigaben separat in
+  `suspended`. Die Seite erlaubt deren Widerruf, zählt nur aktive und zugelassene
+  Quellen und verwirft beim Wechsel der Rechte die ausstehenden Antworten.
+  `connect.js` schneidet die Anbieter von `/user_status` mit denen von
+  `/agent/connect` und prüft das Konto vor dem Versand auch nach dem Signieren.
+  Beim Tabwechsel bleibt die Rechnerwahl erhalten. Im Browser bleiben nur Preise.
+  `POST /usage` fragt unabhängig vom Verlauf die aktuellen Limits ab.
 - `connect-reader.js` (`App.connectReader.open`) liest eine Antwort, die ein eigener Chat auf
   dem Rechner ist, aber zu einem anderen gehört: live über `App.agentLive`, sonst gespeichert.
   Helferfenster und Spalten zeichnen daraus.

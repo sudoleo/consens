@@ -684,8 +684,8 @@ export class ClaudeSession {
   }
 
   /** The plan's windows, also while an answer is running, or null when Claude Code does not say. */
-  async usage(limit = USAGE_LIMIT) {
-    return windowsOf(await this.asks(GET_USAGE, limit));
+  async usage(limit = USAGE_LIMIT, signal) {
+    return windowsOf(await this.asks(GET_USAGE, limit, signal));
   }
 
   /** How full the chat is after its last answer, or null. */
@@ -694,16 +694,20 @@ export class ClaudeSession {
   }
 
   /** What Claude Code answers to a request of this program, or null. */
-  asks(request, limit) {
+  asks(request, limit, signal) {
+    if (signal?.aborted) return Promise.resolve(null);
     const id = randomUUID();
     return new Promise((resolve) => {
-      const timer = setTimeout(() => this.replies.get(id)(null), limit);
+      const cancel = () => this.replies.get(id)?.(null);
+      const timer = setTimeout(cancel, limit);
       this.replies.set(id, (answer) => {
         clearTimeout(timer);
+        signal?.removeEventListener("abort", cancel);
         this.replies.delete(id);
         resolve(answer || null);
       });
-      if (!this.lines.send({ type: "control_request", request_id: id, request })) this.replies.get(id)(null);
+      signal?.addEventListener("abort", cancel, { once: true });
+      if (!this.lines.send({ type: "control_request", request_id: id, request })) cancel();
     });
   }
 
@@ -751,13 +755,15 @@ export class ClaudeSession {
  * asked and nothing is paid. Resolves to the answers that came in time. The
  * first question is always `initialize`; where no plan would pay, it is the last.
  */
-async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout }, ...more) {
+async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout, signal }, ...more) {
+  if (signal?.aborted) return [];
   const requests = [{ subtype: "initialize" }, ...more];
   const answers = [];
   let timer;
   let lines;
   await new Promise((resolve) => {
     timer = setTimeout(resolve, timeout);
+    signal?.addEventListener("abort", resolve, { once: true });
     const next = () => lines.send({ type: "control_request", request_id: String(answers.length), request: requests[answers.length] });
     lines = new JsonLines(command, [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--restricted",
@@ -776,7 +782,7 @@ async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout }
   });
   clearTimeout(timer);
   lines.kill();
-  return answers;
+  return signal?.aborted ? [] : answers;
 }
 
 /** Which models the plan offers, or null when no plan would pay. */

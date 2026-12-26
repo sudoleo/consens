@@ -477,6 +477,15 @@ describe('the card of a message that stopped', () => {
     expect(card(connect, 'limit_reached', { plan: 'chatgpt' }).body).toMatch(/^consens is signed in to ChatGPT as c…o@g…l\.com\. /);
   });
 
+  it.each([['claude', 'Claude'], ['chatgpt', 'ChatGPT']])('offers retry or sign-in for %s even with a reset time attached', async (plan, name) => {
+    const { connect } = await boot();
+    const more = { plan, resets_at: iso(Date.now() + HOUR) };
+    const busy = card(connect, 'provider_busy', more);
+    const out = card(connect, 'signed_out', more);
+    expect([busy.title, busy.actions[0][0]]).toEqual([`${name} is busy right now`, 'retry']);
+    expect([out.title, out.actions[0][0]]).toEqual([`${name} is signed out`, `connect:${plan}`]);
+  });
+
   it('lets an answer that had begun go on instead of asking a second time', async () => {
     const { connect } = await boot();
     const first = (code, more) => card(connect, code, { resumable: true, ...more }).actions[0][0];
@@ -814,4 +823,25 @@ describe('a page that was loaded without network', () => {
     fail();
     await vi.waitFor(() => expect(connect.status()).toBe('ready'));
   });
+});
+
+it.each(['token', 'signature'])('drops a history grant when the account changes during the %s', async stage => {
+  const { w, connect, calls } = await boot();
+  const wait = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const delay = async () => { started.resolve(); await wait.promise; };
+  w.auth.currentUser.getIdToken = async () => {
+    if (stage === 'token') await delay();
+    return 'token';
+  };
+  w.App.connectKey = { sent: async ({ body }, send) => {
+    if (stage === 'signature') await delay();
+    return send(JSON.stringify(body));
+  } };
+  const pending = connect.ask(DEVICE, 'POST', '/usage/history', { plan: 'claude', on: true }, { sign: true });
+  await started.promise;
+  connect.setAccess('u2', {});
+  wait.resolve();
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(calls).toEqual([]);
 });

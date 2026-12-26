@@ -115,7 +115,7 @@ export class App {
     } });
     this.changes = new Changes({ dir: paths.changes, home: this.access.home, kept: (chat) => this.store.path(chat, "changes"), undo: (chat) => this.store.path(chat, "undo"), log });
     this.lookup = new Lookup({ home: this.access.home, log });
-    this.providers = new Providers({ drivers, paths, log, session: (id, owner) => this.runs.session(id, owner), onChange: () => this.changed() });
+    this.providers = new Providers({ drivers, paths, scope: device.key, log, session: (id, owner) => this.runs.session(id, owner), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
       access: this.access, extras: this.extras, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access), refused: (id, model) => this.providers.refusal(id, model), freeAgain: (id, said) => this.providers.freeAgain(id, said),
@@ -260,8 +260,9 @@ export class App {
   }
 
   welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_cloud: cloud, news, planned_news: planned, browser }) {
+    if (this.providers.stopped) return;
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
-    this.providers.allowed = allowed;
+    this.providers.restrict(allowed);
     this.spent.restrict(allowed);
     this.checks.welcome(checks, depths);
     allowed.forEach((id) => this.providers.first(id));
@@ -319,6 +320,7 @@ export class App {
   bye(reason) {
     this.log("goodbye", { reason });
     if (reason === "revoked" || reason === "disabled") {
+      this.providers.restrict([]);
       if (reason === "revoked") {
         this.spent.stop();
         forgetHistory(this.paths, this.device, this.log);
@@ -342,7 +344,7 @@ export class App {
 
   /** For `consens-connect status`, which is another process. A full disk must not end the program over it. */
   note(reason = "") {
-    const providers = Object.fromEntries(Object.entries(this.providers?.states || {}).map(([id, { state, detail, account, plan }]) => [id, { state, detail, account, plan }]));
+    const providers = Object.fromEntries(Object.entries(this.providers?.shown() || {}).map(([id, { state, detail, account, plan }]) => [id, { state, detail, account, plan }]));
     try {
       writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: new Date().toISOString(), providers });
     } catch (error) {

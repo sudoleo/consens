@@ -319,6 +319,7 @@ export class Runs {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data, instead) => { live.record(type, data, instead); if (type === "activity" && !instead) this.step(run, data); } });
+    signedIn ??= parent?.run.signedIn || this.gate.providers.now();
     const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, cloud, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, unprompted, schedules, suggests, agreed };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
@@ -1052,7 +1053,8 @@ export class Runs {
     const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run));
     const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests]);
     let entry = this.ready.get(chatId);
-    const ready = entry?.key === key && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies);
+    const generation = this.gate.providers.generation(provider);
+    const ready = entry?.key === key && entry.generation === generation && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies);
     if (beside) {
       // Only the program that is still there knows what was said (beside.mjs).
       known = ready ? before : null;
@@ -1065,7 +1067,7 @@ export class Runs {
       entry.suggested = "";
     } else {
       this.closeWarm(chatId);
-      entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), auto, saves, remembers: provider === "claude" && offered ? offered.tool : null };
+      entry = { key, who, generation, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), auto, saves, remembers: provider === "claude" && offered ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
@@ -1107,7 +1109,7 @@ export class Runs {
         // before the promise continuation keeps the session ready.
         onIdleLimits: (windows) => {
           const active = this.running.get(chatId);
-          if (this.ready.get(chatId) === entry || (active?.entry === entry && !active.stopping)) this.ofPlan({ provider, who: entry.who }, { k: "limits", windows });
+          if (this.ready.get(chatId) === entry || (active?.entry === entry && !active.stopping)) this.ofPlan(entry, { k: "limits", windows });
         },
       }).then((session) => { entry.session = session; });
       // Opening may mean downloading Codex or waiting for a sign-in. Stop does not wait for that.
@@ -1201,9 +1203,11 @@ export class Runs {
     if (hindered) return hindered;
     const who = this.gate.account(run.provider);
     // Somebody else signed in in the middle of the answer, which goes on with a note: what it has done is in the other one's session.
-    if (run.begun && who !== run.who) return { k: "failed", code: who ? "interrupted" : "signed_out" };
+    if (!who) return { k: "failed", code: "signed_out" };
+    if (run.begun && who !== run.who) return { k: "failed", code: "interrupted" };
     // While the program opened: it is opened anew, with the chat as it stands here.
-    if (!run.begun && who && run.entry.who !== who) return { k: "failed", code: "session_lost" };
+    if (!run.begun && run.entry.who !== who) return { k: "failed", code: "session_lost" };
+    if (run.entry.generation !== this.gate.providers.generation(run.provider)) return { k: "failed", code: "interrupted" };
     run.who = who;
     return null;
   }
@@ -1215,7 +1219,11 @@ export class Runs {
    */
   strayed(run) {
     const { agreed, provider, parent, planned } = run;
-    if (!agreed || run.stopping || run.over) return null;
+    if (run.stopping || run.over) return null;
+    // A return to the same account does not confirm a queued question or a helper from the previous sign-in.
+    const changes = this.gate.providers.generation(provider) - run.signedIn[provider].turns;
+    if (changes > 1 || (parent && changes && !agreed)) return { k: "failed", code: agreed ? "account_changed" : "interrupted" };
+    if (!agreed) return null;
     const asked = parent?.one.own ? parent.run : run;
     if ((asked.later || asked.fixing) && !run.begun && this.store.get(asked.chat)?.archived_at) return { k: "failed", code: "cancelled" };
     const overtaken = planned && !run.begun ? this.plans.overtaken(planned) : "";
@@ -1266,7 +1274,8 @@ export class Runs {
   /** A provider program that is running anyway for this account, or null. */
   session(provider, owner) {
     const open = [...[...this.running.values()].filter((run) => run.provider === provider), ...[...this.ready.values()].filter((entry) => entry.provider === provider)];
-    return open.find(({ session, who, entry }) => session?.alive && (who || entry?.who || owner) === owner)?.session || null;
+    return open.find((run) => run.session?.alive && (run.who || run.entry?.who || owner) === owner
+      && (owner !== this.gate.account(provider) || this.current(run)))?.session || null;
   }
 
   /** The profile as last seen; a question waits only while there has never been one or something in it has changed. */
@@ -1391,8 +1400,9 @@ export class Runs {
    * the account whose plan is shown. After somebody else signed in, a program
    * that is still at work goes on with the one it began with.
    */
-  current({ provider, who }) {
-    return !who || who === this.gate.confirmed(provider);
+  current({ provider, who, entry, generation = entry?.generation }) {
+    const now = this.gate.account(provider);
+    return now !== UNKNOWN && (!who || who === now) && (generation === undefined || generation === this.gate.providers.generation(provider));
   }
 
   /**
@@ -1423,7 +1433,7 @@ export class Runs {
     if (run.said || said === run.spent) return;
     run.said = said;
     this.slots.ended(run.provider, said.k === "done" ? "" : said.code, alike);
-    if (!this.current(run) && (said.k === "done" || said.code === "limit_reached")) return;
+    if (!this.current(run)) return;
     // One that was refused and got its answer all the same shows that the plan is free.
     this.onOutcome(run.provider, said, run.refused ? Infinity : run.askedAt || run.startedAt);
     if (said.code === "limit_reached") this.giveUp(run.provider, said);
@@ -1431,7 +1441,7 @@ export class Runs {
 
   /** For a question beside an answer that is no run of its own: it counts for its plan like one. `hindered` as above. */
   asking(provider, given) {
-    const asker = { provider, startedAt: Date.now(), get who() { return given().who; } };
+    const asker = { provider, generation: this.gate.providers.generation(provider), startedAt: Date.now(), get who() { return given().who; } };
     return {
       heard: (event) => this.ofPlan(asker, event),
       begin: () => this.gate.last(asker, given),
@@ -1538,7 +1548,7 @@ export class Runs {
     const { entry } = run;
     if (!entry) return;
     // One that may read a copy may do so for this answer only.
-    if (run.stopping || run.parent || run.missing || !entry.session.alive || this.lost(entry) || !this.store.get(run.chat) || this.shut) {
+    if (run.stopping || run.parent || run.missing || !this.current(entry) || !entry.session.alive || this.lost(entry) || !this.store.get(run.chat) || this.shut) {
       this.discard(entry);
       return;
     }

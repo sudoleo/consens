@@ -324,6 +324,17 @@ def test_reading_an_account_ahead_never_forgets_a_deletion_that_just_began(monke
 # --- what a computer says -------------------------------------------------------
 
 
+def test_only_a_scoped_subscription_tag_identifies_a_plan_across_computers():
+    def said(tag):
+        return connect_state.providers_of({"claude": {"state": "ready", "subscription": tag}})
+
+    one = said("a" * 24)
+    assert one["claude"]["subscription"] == "a" * 24
+    assert not connect_state.same_states(one, said("b" * 24))
+    for value in ("alice@example.org", "a" * 16, "a" * 25, None, []):
+        assert "subscription" not in said(value)["claude"]
+
+
 def test_what_a_computer_says_is_cut_to_its_form():
     said = connect_state.providers_of({
         "claude": {"state": "ready", "detail": "Provider says: <b>hi</b>", "account": "someone@example.com", "plan": "max",

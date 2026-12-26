@@ -306,3 +306,20 @@ def test_turning_off_the_only_source_removes_the_totals_but_keeps_limits(browser
         assert computer.asked[-1][1]["plan"] == "claude" and computer.asked[-1][1]["on"] is False
     finally:
         context.close()
+
+
+def test_suspended_history_can_be_removed_without_showing_its_limits_or_totals(browser, phase4_server):
+    paused = {"plans": [], "suspended": ["claude"], "revision": "one"}
+    computer = Spender(access=("chatgpt",), answers={MAC: [paused, {"plans": [], "revision": "two"}]})
+    context, page = usage(browser, phase4_server, computer=computer)
+    try:
+        claude = page.get_by_role("checkbox", name="Claude Code")
+        expect(claude).to_be_checked()
+        expect(page.locator(".usage-source [role=status]")).to_contain_text("Claude")
+        expect(page.locator(".usage-limit-head b")).to_have_text(["ChatGPT", "consens"])
+        expect(page.locator(".usage-main")).to_be_hidden()
+        claude.uncheck()
+        expect(claude).to_be_hidden()
+        assert computer.asked[-1][1]["plan"] == "claude" and computer.asked[-1][1]["on"] is False
+    finally:
+        context.close()

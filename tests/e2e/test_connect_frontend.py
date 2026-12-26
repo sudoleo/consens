@@ -2013,6 +2013,20 @@ def test_limits_say_from_when_they_are(browser, phase4_server, view):
         context.close()
 
 
+def test_limits_share_a_measured_subscription_only_with_the_matching_computer(browser, phase4_server):
+    plan = {**provider("chatgpt"), "subscription": "a" * 24, "account": ""}
+    second = device("b" * 16, "Studio", chatgpt={**plan, "usage": [], "usage_at": ""})
+    other = device("c" * 16, "Mini", chatgpt={**plan, "subscription": "b" * 24})
+    computer = Computer(device(chatgpt=plan), second, other, access=("chatgpt",))
+    context, page = open_app(browser, phase4_server, computer, DESKTOP)
+    try:
+        open_limits(page)
+        assert [group[:4] for group in limits(page)[1:]] == [
+            ["ChatGPT", "MacBook Pro", "5 Stunden", "62 %"], ["ChatGPT", "Mini", "5 Stunden", "62 %"]]
+    finally:
+        context.close()
+
+
 def test_limits_scroll_inside_a_low_window(browser, phase4_server):
     second = device("b" * 16, "Studio-PC", chatgpt={**provider("chatgpt"), "account": "w…k@f…a.com"})
     context, page = open_app(browser, phase4_server, Computer(device(), second), (1280, 600, "light"))

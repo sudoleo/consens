@@ -180,3 +180,61 @@ test("what a program still says of the account it began with does not count for 
   app.runs.ofPlan({ provider: "claude", who: "b" }, limits(1));
   assert.ok(app.providers.usedUp("claude"));
 });
+
+for (const [provider, model] of [["claude", OPUS], ["chatgpt", GPT]]) {
+  test(`${provider}: a late start belongs to the old sign-in, even after a return to A`, async (t) => {
+    const all = await setUp(t, model);
+    const { drivers, say, log, app } = all;
+    const held = Promise.withResolvers();
+    drivers[provider].before = () => held.promise;
+    const pending = say("old question");
+    await until(() => app.runs.running.get(all.chat)?.entry);
+    const before = app.providers.now();
+    await signedIn(all, "b", provider);
+    await signedIn(all, "a", provider);
+    held.resolve();
+    assert.equal((await pending).data.code, "interrupted");
+    assert.equal(log.length, 0);
+    assert.equal(app.providers.same(provider, before), "?");
+    assert.equal((await say("new question")).data.turn.status, "completed");
+    assert.equal(log.length, 1);
+  });
+}
+
+test("a helper cannot deliver a pending task to a new sign-in of the parent account", async (t) => {
+  const all = await setUp(t);
+  const { drivers, say, log, app, chat } = all;
+  const held = Promise.withResolvers();
+  drivers.claude.before = () => log.length ? held.promise : null;
+  const pending = say(`delegate ${JSON.stringify([{ title: "Part", task: "old task" }])}`);
+  const helper = await until(() => [...app.runs.running.values()].find(run => run.parent && run.entry));
+  await signedIn(all, "b");
+  await signedIn(all, "a");
+  held.resolve();
+  await pending;
+  assert.equal(app.store.turn(helper.chat, 1).agent_failure.code, "interrupted");
+  assert.equal(log.length, 1);
+  assert.equal(log[0].chat, chat);
+});
+
+test("after A to B to A, the active answer and idle program cannot report limits or free the plan", async (t) => {
+  const all = await setUp(t, GPT);
+  const { app, say, chat } = all;
+  const { providers, runs } = app;
+  const answering = say("slow");
+  const run = await until(() => runs.running.get(chat)?.begun && runs.running.get(chat));
+  await signedIn(all, "b", "chatgpt");
+  await signedIn(all, "a", "chatgpt");
+  const windows = [{ window: "five_hour", used: 1, resets_at: 1_900_000_000 }];
+  assert.equal(runs.hindered(run).code, "interrupted");
+  assert.equal(runs.session("chatgpt", "a"), null);
+  runs.ofPlan(run, { k: "limits", windows });
+  run.session.options.onIdleLimits(windows);
+  runs.ofPlan(run, { k: "spent", resets_at: 1_900_000_000 });
+  assert.deepEqual(providers.states.chatgpt.usage, []);
+  assert.equal(providers.usedUp("chatgpt"), false);
+  providers.outcome("chatgpt", { k: "failed", code: "limit_reached" });
+  await answering;
+  assert.equal(providers.states.chatgpt.state, "limited");
+  assert.equal(runs.ready.has(chat), false);
+});

@@ -44,11 +44,6 @@ export class Gate {
     return this.account(provider);
   }
 
-  /** Who was signed in when that could last be said: what is known of the plan is about them. */
-  confirmed(provider) {
-    return this.providers.who[provider] || "";
-  }
-
   /** Whom a check was asked of, by what was known `then` (`providers.now`): it keeps to that account until it is over. */
   chosen(provider, then) {
     return this.providers.chosen(provider, then);
@@ -58,6 +53,7 @@ export class Gate {
   async last(run, given) {
     await this.settled(run.provider);
     run.spent ||= this.refused({ to: run.provider, ...given() });
+    if (run.generation !== this.providers.generation(run.provider)) run.spent ||= no("interrupted");
     return run.spent;
   }
 
@@ -79,7 +75,7 @@ export class Gate {
     if (wish && !this.allows(wish)) return no("interrupted");
     if (who === undefined) return null;
     // A look that failed says nothing about the plan.
-    const unready = providers.states[to].state === "error" ? null : providers.unready(to);
+    const unready = providers.allowed.includes(to) && providers.states[to].state === "error" ? null : providers.unready(to);
     if (unready) return no(unready);
     const now = this.account(to);
     if (!(soon && now === UNKNOWN) && (who !== now || who === UNKNOWN)) return no("interrupted");

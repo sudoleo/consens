@@ -10,6 +10,7 @@ const iso = ms => new Date(ms).toISOString();
 const windows = (five, week) => [
   ...(five == null ? [] : [{ window: 'five_hour', used: five, resets_at: iso(NOW + 3 * HOUR) }]),
   ...(week == null ? [] : [{ window: 'seven_day', used: week, resets_at: iso(NOW + 3 * DAY) }])];
+const subscription = 'a'.repeat(24);
 const plan = (more = {}) => ({ state: 'ready', account: 'm…k@g…l.com', plan: 'plus', models: [{ id: 'm', label: 'M' }],
   usage: windows(0.38, 0.61), usage_at: iso(NOW - 60e3), ...more });
 const computer = (id, name, providers, more = {}) => ({ id, name, platform: 'macos', online: true, last_seen_at: iso(NOW), providers, ...more });
@@ -100,19 +101,39 @@ describe('the sources', () => {
 
   it('retains a measurement when a second computer only reports a heartbeat', async () => {
     const { limits } = await boot([
-      computer('a', 'MacBook', { chatgpt: plan() }),
-      computer('b', 'Studio', { chatgpt: plan({ usage: [], usage_at: '' }) })]);
+      computer('a', 'MacBook', { chatgpt: plan({ subscription }) }),
+      computer('b', 'Studio', { chatgpt: plan({ subscription, usage: [], usage_at: '' }) })]);
     expect(limits.plans().sources.map(source => source.rows[0].left)).toEqual(['62%']);
   });
 
   it('shows one account of two computers once, with the newer state', async () => {
     const { limits } = await boot([
-      computer('a', 'MacBook', { chatgpt: plan({ usage: windows(0.1, 0.1), usage_at: iso(NOW - 5 * 60e3) }) }),
-      computer('b', 'Studio', { chatgpt: plan({ usage: windows(0.5, 0.5) }) })], { plans: { chatgpt: true } });
+      computer('a', 'MacBook', { chatgpt: plan({ subscription, usage: windows(0.1, 0.1), usage_at: iso(NOW - 5 * 60e3) }) }),
+      computer('b', 'Studio', { chatgpt: plan({ subscription, usage: windows(0.5, 0.5) }) })], { plans: { chatgpt: true } });
     const { sources } = limits.plans();
     expect(sources).toHaveLength(1);
     expect(sources[0].rows[0].left).toBe('50%');
     expect(sources[0].about).toBe('Plus · as of 11:59');
+  });
+
+  it('matches even without an address, including the ring on a computer that only sent a heartbeat', async () => {
+    const one = { subscription, account: '' };
+    const { limits } = await boot([
+      computer('a', 'MacBook', { chatgpt: plan({ ...one, usage: [], usage_at: iso(NOW) }) }),
+      computer('b', 'Studio', { chatgpt: plan({ ...one, usage: windows(0.5, 0.5) }) }),
+      computer('c', 'Air', { chatgpt: plan({ ...one, subscription: 'b'.repeat(24) }) }),
+      computer('d', 'Mini', { chatgpt: plan({ ...one, usage_at: iso(NOW - HOUR) }) }),
+    ]);
+    expect(limits.plans().sources.map(source => [source.where, source.rows[0].left])).toEqual([['Studio', '50%'], ['Air', '62%']]);
+    expect(limits.ring('chatgpt', 'a').share).toBe(0.5);
+    expect(limits.ring('chatgpt', 'd').pot).toBe(limits.ring('chatgpt', 'b').pot);
+    expect(limits.ring('chatgpt', 'c').pot).not.toBe(limits.ring('chatgpt', 'b').pot);
+  });
+
+  it('never infers identity from the same mask or an invalid or missing tag', async () => {
+    const { limits } = await boot([subscription, 'b'.repeat(24), '', '', 'invalid', 'invalid'].map((tag, i) =>
+      computer(String(i), 'Computer ' + i, { claude: plan({ subscription: tag }) })));
+    expect(limits.plans().sources.map(source => source.device)).toEqual(['0', '1', '2', '3', '4', '5']);
   });
 
   it('warns of a pace that empties the week before it fills up again', async () => {
@@ -226,4 +247,17 @@ describe('the window', () => {
     expect(await w.App.connect.askUsage()).toBe(false);
     expect(w.App.limits.plans().sources[0].rows).toHaveLength(2);
   });
+});
+
+it('removes a closed provider from the ring, the list and invitations while user status is still old', async () => {
+  const devices = [computer('a', 'MacBook', { claude: plan({ subscription }), chatgpt: plan() })];
+  const { w, limits } = await boot(devices);
+  expect(limits.ring('claude', 'a').share).toBe(0.39);
+  for (const providers of [['chatgpt'], [], ['claude']]) {
+    w.fetch = async () => new Response(JSON.stringify({ providers, devices }));
+    await w.App.connect.load({ force: true });
+    expect(limits.plans().sources.map(item => item.plan)).toEqual(providers);
+    expect(limits.plans().joins).toEqual([]);
+    expect(limits.ring('claude', 'a').share).toBe(providers.includes('claude') ? 0.39 : null);
+  }
 });

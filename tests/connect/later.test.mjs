@@ -756,3 +756,24 @@ test("turned off, what was ordered ahead is off also where that cannot be writte
   await sleep(500);
   assert.equal(one.drivers.claude.log.length, 0);
 });
+
+test("a continuation already opening for A stops after B and a return to A", async (t) => {
+  const setup = await computer(t, { later: soon });
+  const { server, app, drivers } = setup;
+  const person = await signing(setup);
+  refuses(drivers.claude, 500);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  const [turn] = await turnsOf(server, chat);
+  const gate = holding(drivers.claude);
+  assert.equal((await server.ask("POST", `/agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+  await until(() => gate.there);
+  for (const id of ["b", "a"]) {
+    person.id = id;
+    await app.providers.look("claude");
+  }
+  gate.free();
+  await until(() => app.runs.idle);
+  assert.equal((await turnsOf(server, chat))[1].agent_failure.code, "account_changed");
+  assert.equal(drivers.claude.log.length, 0);
+});

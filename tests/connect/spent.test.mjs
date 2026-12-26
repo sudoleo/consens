@@ -483,3 +483,69 @@ for (const recovery of ["another choice", "reconnect", "desktop resume", "unlock
     assert.ok(next.choose("claude", true, next.revision));
   });
 }
+
+test("a suspended grant remains removable without disclosing totals or suppressing independent quota readings", async t => {
+  const { app, server, drivers } = await granted(t, { hosts: { spent: { home: tempDir(t), env: {}, strained: () => false } } });
+  const { spent, providers } = app;
+  const route = "/usage/history";
+  assert.ok(spent.choose("claude", true, spent.revision));
+  spent.note("claude", "private-model", [2, 0, 0, 0, 0]);
+  assert.equal((await counted(spent)).days.length, 1);
+  server.welcome({ providers: ["chatgpt"] });
+  await until(() => providers.allowed.length === 1);
+  const { json: paused } = await server.ask("POST", route, {});
+  assert.deepEqual([paused.plans, paused.suspended, paused.days], [[], ["claude"], []]);
+  const { json: off } = await server.ask("POST", route, { plan: "claude", on: false, revision: paused.revision });
+  assert.deepEqual(off.plans, []);
+  assert.ok(!off.suspended?.length);
+  assert.ok(Object.values(spent.files("claude")).every(file => !fs.existsSync(file)));
+  const slow = Promise.withResolvers();
+  drivers.claude.says = () => slow.promise;
+  providers.states.claude.usage_at = "";
+  server.welcome();
+  await until(() => Boolean(providers.asking.claude));
+  slow.resolve([{ window: "five_hour", used: 0.3 }]);
+  await providers.asking.claude;
+  assert.equal(providers.shown().claude.usage[0].used, 0.3);
+  assert.deepEqual(spent.look().plans, []);
+  assert.ok(Object.values(spent.files("claude")).every(file => !fs.existsSync(file)));
+});
+
+test("withdrawing history while both measurements run cancels only the log reader", async t => {
+  const home = tempDir(t);
+  const { app: { spent, providers }, server, drivers } = await granted(t, { hosts: { spent: { home, env: {}, clock: () => NOW, strained: () => false } } });
+  const file = project(home, "while-reading.jsonl");
+  write(file, [claude("private")]);
+  assert.ok(spent.choose("claude", true, spent.revision));
+  const reader = spent.readers.get("claude");
+  const found = reader.found.bind(reader);
+  const resume = Promise.withResolvers();
+  let discovered = false;
+  reader.found = async () => {
+    const files = await found();
+    discovered = files.some(entry => entry.file === file);
+    await resume.promise;
+    return files;
+  };
+  const take = t.mock.method(reader, "take");
+  const quota = Promise.withResolvers();
+  drivers.claude.says = () => quota.promise;
+  providers.asked = {};
+  providers.states.claude.usage_at = "";
+  assert.equal((await server.ask("POST", "/usage", {})).status, 200);
+  const pending = providers.asking.claude;
+  assert.ok(pending);
+  const route = "/usage/history";
+  const { json: before } = await server.ask("POST", route, {});
+  await until(() => discovered);
+  const { json: after } = await server.ask("POST", route, { plan: "claude", on: false, revision: before.revision });
+  assert.deepEqual(after.plans, []);
+  resume.resolve();
+  quota.resolve([{ window: "five_hour", used: 0.6 }]);
+  await Promise.all([pending, spent.settled()]);
+  assert.equal(take.mock.callCount(), 0);
+  assert.deepEqual(spent.look().days, []);
+  assert.ok(Object.values(spent.files("claude")).every(name => !fs.existsSync(name)));
+  assert.ok(fs.existsSync(file));
+  assert.equal(providers.shown().claude.usage[0].used, 0.6);
+});

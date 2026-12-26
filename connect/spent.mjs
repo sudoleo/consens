@@ -303,6 +303,11 @@ export class Spent {
     const answers = [...this.readers.values()].map(reader => reader.look(options));
     const active = answers.filter(one => one.reading);
     const answer = { plans: [...this.readers.keys()], revision: this.revision };
+    // A paused approval can still be withdrawn, without reading that source.
+    if (!this.stopped) {
+      const suspended = this.approved.filter(plan => !this.readers.has(plan));
+      if (suspended.length) answer.suspended = suspended;
+    }
     if (answers.length) {
       answer.now = answers[0].now;
       answer.today = answers[0].today;

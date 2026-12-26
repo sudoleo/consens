@@ -367,6 +367,7 @@ export class Reviews {
         if (last || run.stopping || run.over) return last || { k: "failed", code: run.stopping || "interrupted" };
       }
       const { request, instructions } = this.words(run);
+      run.generation = runs.gate.providers.generation(run.provider);
       opening = this.reader(run.chat, run, instructions, { once: request.length > ONCE_FROM });
       run.session = await Promise.race([opening, run.halted]) || null;
       if (!run.session || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };

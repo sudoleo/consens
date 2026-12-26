@@ -113,6 +113,7 @@ export class Shortening {
     try {
       run.who = await Promise.race([runs.gate.settled(provider), run.halted]) ?? UNKNOWN;
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+      run.generation = runs.gate.providers.generation(run.provider);
       entry = runs.foreign(record, run.who) ? null : await this.place(run, record);
       if (!entry) return { k: "failed", code: "not_shortened" };
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };

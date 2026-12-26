@@ -667,3 +667,32 @@ test("a provider program stays ready only where nobody misses the memory", async
   assert.equal(await pluggedIn({ platform: "darwin", execute: says("Now drawing from 'Battery Power'\n") }), false);
   assert.equal(await pluggedIn({ platform: "win32" }), false);
 });
+
+test("a measurement from before a pause cannot overwrite a new account's limits or restore withdrawn history", async t => {
+  const { program, spent, is, paths } = await withHistory(t);
+  const { providers } = program.app;
+  const driver = providers.drivers.claude;
+  const slow = Promise.withResolvers();
+  driver.says = () => slow.promise;
+  providers.asked = {};
+  providers.states.claude.usage_at = "";
+  const pending = providers.askUsage("claude");
+  assert.ok(providers.asking.claude);
+  assert.ok(spent.choose("claude", false, spent.revision));
+  await program.receive("pause");
+  await is("paused");
+  const look = driver.look.bind(driver);
+  driver.look = async () => ({ ...await look(), owner: "another" });
+  driver.says = async () => [{ window: "five_hour", used: 0.3 }];
+  await program.receive("resume");
+  await is("ready");
+  await until(() => readJson(paths.usage, {}).claude?.owner === "another");
+  const saved = readJson(paths.usage);
+  assert.equal(saved.claude.usage[0].used, 0.3);
+  slow.resolve([{ window: "five_hour", used: 1 }]);
+  await pending;
+  assert.deepEqual(readJson(paths.usage), saved);
+  assert.deepEqual(program.app.spent.look().plans, ["chatgpt"]);
+  await program.app.spent.settled();
+  assert.ok(Object.values(spent.files("claude")).every(file => !fs.existsSync(file)));
+});

@@ -15,6 +15,7 @@ function page(ids = ['mac']) {
   const requests = [];
   const store = { get: vi.fn(), remove: vi.fn(), put: vi.fn() };
   const connect = {
+    subscribe: listener => { connect.changed = listener; },
     devices: () => ids.map(id => ({ id, name: id, online: true, spends: true })),
     allowed: () => ['claude', 'chatgpt'], status: () => 'ready',
     askUsage: vi.fn(), request: () => new Promise(() => {}),
@@ -112,4 +113,58 @@ it('waits for the selected computer after a tab switch, even when another answer
   connect.devices = () => [{ id: 'mac', online: true, spends: true }];
   w.App.usagePage.render();
   expect(big.textContent).toBe('123');
+});
+
+it('allows withdrawing a suspended source but counts only the available plan', async () => {
+  const { d, connect, requests, reply, claude } = page();
+  connect.allowed = () => ['chatgpt'];
+  const mixed = totals();
+  const codex = [...mixed.days[0]];
+  [codex[1], codex[2], codex[6]] = [1, 'gpt-test', 45];
+  mixed.days.push(codex);
+  await reply(0, { ...mixed, plans: ['chatgpt'], suspended: ['claude'] });
+  expect(claude.checked).toBe(true);
+  expect(claude.disabled).toBe(false);
+  expect(claude.parentElement.hidden).toBe(false);
+  expect(d.querySelector('.usage-source [role=status]').textContent).toContain('Claude');
+  expect(d.querySelector('.usage-big').textContent).toBe('45');
+  claude.click();
+  expect(requests[1]).toMatchObject({ body: { plan: 'claude', on: false, revision: 'on' }, options: { sign: false } });
+  await reply(1, { ...empty, plans: ['chatgpt'], days: [codex] });
+  expect(claude.parentElement.hidden).toBe(true);
+  expect(d.querySelector('.usage-big').textContent).toBe('45');
+});
+
+it('ignores a delayed server measurement after leaving and returning to the same account', async () => {
+  const { w, d, connect, settle } = page();
+  const polls = [];
+  connect.request = () => new Promise(resolve => polls.push(resolve));
+  for (const uid of ['two', 'one', 'two']) {
+    w.auth.currentUser = { uid };
+    w.dispatchEvent(new w.Event('consensio:auth-state'));
+  }
+  const answer = requests => ({ consens: [{ day: '2026-12-26', requests, tokens: [123] }] });
+  polls[2](answer(42));
+  await settle();
+  polls[0](answer(99));
+  await settle();
+  expect(d.querySelector('.usage-own-line').textContent).toContain('42');
+});
+
+it('immediately hides a lost plan and drops its pending poll even when access returns', async () => {
+  const { d, connect, reply, settle, claude } = page();
+  await reply(0, totals());
+  await settle(1201);
+  connect.allowed = () => ['chatgpt'];
+  connect.changed();
+  expect(d.querySelector('.usage-main').hidden).toBe(true);
+  expect(d.querySelector('.usage-table tbody').textContent).toBe('');
+  await reply(2, { ...empty, suspended: ['claude'] });
+  expect(claude.checked).toBe(true);
+  connect.allowed = () => ['claude', 'chatgpt'];
+  connect.changed();
+  await reply(3, empty);
+  await reply(1, totals());
+  expect(claude.checked).toBe(false);
+  expect(d.querySelector('.usage-big').textContent).toBe('–');
 });
