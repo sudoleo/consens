@@ -664,6 +664,7 @@
       return { title: "The answer got too long", tone: "partial",
         body: failure.resumable === true ? t("{provider} stopped in the middle. “Continue” picks up from there.", vars) : t("{provider} stopped in the middle.", vars), actions: [...again, other] };
     }
+    const direct = ["work-direct", "Work in the project directly"];
     const simple = {
       model_unavailable: ["This model isn’t available in your plan", [other]],
       account_changed: [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
@@ -679,9 +680,9 @@
       disk_full: [diskFull(device), again],
       program_error: ["The consens app on your computer couldn’t do that", again],
       chat_damaged: ["A file of this chat is damaged", []],
-      copy_incomplete: ["The project copy wasn’t finished", [["own-copy", "Create a copy and send"]], t("Nothing was sent to the AI. You can also discard the copy in the project panel.")],
-      copies_full: ["There are too many project copies", [["work-direct", "Work in the project directly"], ...again], t("Discard one that a chat no longer needs.")],
-      copy_large: ["This project is too large for a copy of its own", [["work-direct", "Work in the project directly"]]],
+      copy_incomplete: ["The project copy wasn’t finished", [["own-copy", "Create a copy and send"]], t("Nothing was sent. You can discard the copy in the project panel.")],
+      copies_full: ["There are too many project copies", [direct, ...again], t("Discard one that a chat no longer needs.")],
+      copy_large: ["This project is too large for a copy of its own", [direct]],
       too_large: [t("This message is too large for {provider}", vars), [other]],
       task_changed: ["The task was changed before this run could begin", []],
       too_late: ["This run couldn’t begin in time", []],

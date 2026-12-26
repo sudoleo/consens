@@ -475,7 +475,7 @@
   "The copy is gone. This chat works in the project now.": "Die Kopie ist weg. Dieser Chat arbeitet jetzt im Projekt.",
   "The project copy wasn’t finished": "Die Projektkopie wurde nicht fertig",
   "Create a copy and send": "Kopie erstellen und senden",
-  "Nothing was sent to the AI. You can also discard the copy in the project panel.": "Die KI hat die Nachricht nicht erhalten. Du kannst die Kopie auch im Projektbereich verwerfen.",
+  "Nothing was sent. You can discard the copy in the project panel.": "Nichts wurde gesendet. Du kannst die Kopie im Projektbereich verwerfen.",
   "There are too many project copies": "Es gibt schon zu viele Kopien von Projekten",
   "Work in the project directly": "Direkt im Projekt arbeiten",
   "Discard one that a chat no longer needs.": "Verwirf eine, die ein Chat nicht mehr braucht.",
