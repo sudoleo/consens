@@ -80,27 +80,32 @@ function rule(line) {
 /** `read(name)` gives the text of a .gitignore, or "". What comes back takes a name, relative and with "/", and whether it is a folder. */
 export function ignoring(read) {
   const known = new Map();
+  // Siblings share the same ordered set of rules. Empty levels need no relative
+  // name, and a file, unlike its folder, is never an ancestor of another entry.
+  const parentOf = (name) => name.slice(0, Math.max(0, name.lastIndexOf("/")));
   const rulesOf = (dir) => {
-    if (!known.has(dir)) known.set(dir, read(path.posix.join(dir, ".gitignore")).split("\n").map(rule).filter(Boolean));
-    return known.get(dir);
+    if (known.has(dir)) return known.get(dir);
+    const parent = dir ? rulesOf(parentOf(dir)) : [];
+    const rules = read(path.posix.join(dir, ".gitignore")).split("\n").map(rule).filter(Boolean);
+    const all = rules.length ? [...parent, { start: dir ? dir.length + 1 : 0, rules }] : parent;
+    known.set(dir, all);
+    return all;
   };
   const seen = new Map();
-  const ignored = (name, folder) => {
-    const key = `${name}${folder ? "/" : ""}`;
-    if (seen.has(key)) return seen.get(key);
-    const parent = path.posix.dirname(name);
-    let answer = parent !== "." && ignored(parent, true);
+  const ignored = (name, folder = false) => {
+    if (folder && seen.has(name)) return seen.get(name);
+    const parent = parentOf(name);
+    let answer = Boolean(parent) && ignored(parent, true);
     if (!answer) {
-      const parts = name.split("/");
-      for (let depth = 0; depth < parts.length; depth += 1) {
-        const below = parts.slice(depth).join("/");
-        for (const one of rulesOf(parts.slice(0, depth).join("/"))) if ((folder || !one.folder) && one.test.test(below)) answer = !one.again;
+      for (const { start, rules } of rulesOf(parent)) {
+        const below = name.slice(start);
+        for (const one of rules) if ((folder || !one.folder) && one.test.test(below)) answer = !one.again;
       }
     }
-    seen.set(key, answer);
+    if (folder) seen.set(name, answer);
     return answer;
   };
-  return (name, folder = false) => ignored(name, folder);
+  return ignored;
 }
 
 function rulesIn(file) {

@@ -1599,7 +1599,10 @@ Eine Ebene tiefer in der [Leiste am Chat](#die-leiste-am-chat), auf der Zeile mi
 wie der Branch zum Hauptbranch steht, der Pull Request mit seinen Checks, was die Prüfer an der
 ganzen Änderung einwenden, und jede geänderte Datei seit dem Hauptbranch mit Unterschied, egal
 wer sie änderte. Das Programm liest (`connect/repository.mjs`, `pulls.mjs`, `objections.mjs`),
-die Seite zeigt es (`static/js/connect-git.js`).
+die Seite zeigt es (`static/js/connect-git.js`). Sind zwei Commit-IDs gleich, steht ihr
+Abstand ohne Git-Aufruf fest. Ist der Vergleichscommit HEAD und meldet der Status
+keine Änderung an versionierten Dateien, entfällt `git diff`. Neue, unversionierte
+Dateien zählt das Programm gesondert.
 
 **Hier schreibt nichts.** Committen, pushen, einen Pull Request öffnen, einen roten Check oder
 eine Anmerkung beheben: Jeder Knopf schickt der KI des Chats eine gewöhnliche, sichtbare
@@ -4794,7 +4797,9 @@ ist der Pfad getönt und geht mit einmal Löschen ganz weg; das Feld bleibt ein 
   Anführungszeichen oder Steuerzeichen.
 - **Grenzen** (`connect/lookup.mjs` `LIMITS`): 60.000 Namen, 40 Ebenen, 1,5 s Lesen, 3 s bis zur
   Antwort, danach eine leere Liste. Was oben liegt, kommt zuerst dran. Gesucht wird in einem
-  Thread je Ordner, höchstens drei, der nach einer Minute endet. Gespeichert wird nichts.
+  Thread je Ordner, höchstens drei, der nach einer Minute endet. Beim Einlesen teilen sich
+  Geschwister die Regeln ihrer übergeordneten Ordner. Pro Suche bleiben nur die besten
+  20 Treffer in Reihenfolge, weitere zählen für `more`. Gespeichert wird nichts.
 - **Fähigkeit:** `hello.files`, an die Seite als `Device.files`, nur solange der Rechner da
   ist. Fehlt sie, oder schlägt die Suche fehl, erscheinen nur die Modelle.
 - Der Server reicht Wort und Namen durch wie jeden Körper: nichts davon wird gespeichert oder
